@@ -4,6 +4,7 @@ import {
   catalogURLOf,
   deleteSubscription,
   fetchRegistryCourse,
+  fetchRegistryPage,
   fetchRegistryTable,
   fetchLibraryReasons,
   fetchSubscriptions,
@@ -407,6 +408,26 @@ describe('Registry Courses and tables', () => {
       `omit https://registry.example/v0/tables/${ID}`,
       `omit https://registry.example/v0/tables/${ID}`,
     ]);
+  });
+
+  test('ask what a page is about, and refuse an answer that names nothing to add', async () => {
+    const calls: string[] = [];
+    const page = (path: string, body: unknown, status = 200) =>
+      fetchRegistryPage('https://registry.example', path, async (url, init) => {
+        calls.push(`${init?.credentials} ${url}`);
+        return json(body, status);
+      });
+    expect(await page('/artists/%E9%9F%B3', { type: 'artist', id: ID, name: '音' })).toEqual({
+      ok: true,
+      value: { type: 'artist', id: ID },
+    });
+    expect(calls).toEqual(['omit https://registry.example/v0/pages/resolve?path=%2Fartists%2F%25E9%259F%25B3']);
+    const notFound = { ok: false, failure: 'not-found' };
+    expect(await page('/artists/ann', {}, 404)).toEqual(notFound);
+    expect(await page('/artists/ann', { type: 'release', id: ID })).toEqual(notFound);
+    expect(await page('/artists/ann', { type: 'artist', id: 'ann' })).toEqual(notFound);
+    expect(await page('/artists/ann', null)).toEqual(notFound);
+    expect(await page('/artists/ann', {}, 503)).toEqual({ ok: false, failure: 'unavailable' });
   });
 });
 

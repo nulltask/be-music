@@ -10,6 +10,7 @@ import {
   parseExternalSources,
   previewStoredCatalogs,
   readStoredExternalSources,
+  registryPagePathOf,
   registryRequestOf,
 } from './external-sources.ts';
 
@@ -82,6 +83,38 @@ describe('registryRequestOf', () => {
     expect(registryRequestOf(`${REGISTRY}v0/catalogs/bemuse/${ID}`, REGISTRY)).toBeUndefined();
     expect(registryRequestOf(`${REGISTRY}artists/ann`, REGISTRY)).toBeUndefined();
     expect(registryRequestOf(`https://elsewhere.example.com/tracks/${ID}`, REGISTRY)).toBeUndefined();
+  });
+
+  test('reads a Track page under its Publisher, as the address bar shows it', () => {
+    for (const section of ['artists', 'users', 'teams']) {
+      expect(registryRequestOf(`${REGISTRY}${section}/ann/tracks/${ID}`, REGISTRY)).toEqual({ type: 'track', id: ID });
+    }
+    expect(registryRequestOf(`${REGISTRY}artists/ann/tracks/one`, REGISTRY)).toBeUndefined();
+    expect(registryRequestOf(`${REGISTRY}packages/ann/tracks/${ID}`, REGISTRY)).toBeUndefined();
+  });
+});
+
+describe('registryPagePathOf', () => {
+  test('names the pages only the Registry can tell the ID of', () => {
+    for (const path of [
+      '/artists/ann',
+      '/users/ann',
+      '/teams/duo',
+      '/packages/best',
+      '/courses/dan',
+      '/tables/insane',
+    ]) {
+      expect(registryPagePathOf(new URL(`${path}?from=share`, REGISTRY).href, REGISTRY)).toBe(path);
+    }
+    expect(registryPagePathOf(`${REGISTRY}tables/insane/`, REGISTRY)).toBe('/tables/insane');
+    expect(registryPagePathOf(`${REGISTRY}artists/%E9%9F%B3`, REGISTRY)).toBe('/artists/%E9%9F%B3');
+  });
+
+  test('leaves other URLs alone', () => {
+    for (const path of ['', 'artists', 'tracks/one', 'tables/insane/header.json', 'studio/packages', 'v0/courses']) {
+      expect(registryPagePathOf(`${REGISTRY}${path}`, REGISTRY)).toBeUndefined();
+    }
+    expect(registryPagePathOf('https://elsewhere.example.com/artists/ann', REGISTRY)).toBeUndefined();
   });
 });
 

@@ -29,12 +29,17 @@ export interface ExternalSource {
   kind: 'catalog' | 'manifest';
 }
 
+/** The Registry's sections whose pages have a Publisher's slug (`users` is another name of `artists`). */
+const PUBLISHER_SECTIONS: ReadonlySet<string> = new Set(['artists', 'users', 'teams']);
+const SLUG_SECTIONS: ReadonlySet<string> = new Set([...PUBLISHER_SECTIONS, 'packages', 'courses', 'tables']);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * What a Registry URL names, when it is one the player follows or adds instead of registering it: a Track page
- * (`/tracks/:id`), a catalog (`/v0/catalogs/:type/:id`), or a published Course or table (`/v0/courses/:id`,
- * `/v0/tables/:id`). The Registry's origin is fixed, so the ID is read from the path; nothing is fetched.
+ * (`/artists/:slug/tracks/:id`, `/teams/:slug/tracks/:id` or `/tracks/:id`), a catalog (`/v0/catalogs/:type/:id`), or a
+ * published Course or table (`/v0/courses/:id`, `/v0/tables/:id`). The Registry's origin is fixed, so the ID is read
+ * from the path; nothing is fetched. A page whose path has only a slug is {@link registryPagePathOf}'s.
  */
 export function registryRequestOf(url: string, registryOrigin: string): LibraryAddRequest | undefined {
   const parsed = new URL(url);
@@ -42,6 +47,14 @@ export function registryRequestOf(url: string, registryOrigin: string): LibraryA
   const segments = parsed.pathname.split('/').filter(Boolean);
   if (segments.length === 2 && segments[0] === 'tracks' && UUID.test(segments[1]!)) {
     return { type: 'track', id: segments[1]! };
+  }
+  if (
+    segments.length === 4 &&
+    PUBLISHER_SECTIONS.has(segments[0]!) &&
+    segments[2] === 'tracks' &&
+    UUID.test(segments[3]!)
+  ) {
+    return { type: 'track', id: segments[3]! };
   }
   if (segments[0] !== 'v0') return undefined;
   if (segments.length === 4 && segments[1] === 'catalogs' && UUID.test(segments[3]!)) {
@@ -54,6 +67,17 @@ export function registryRequestOf(url: string, registryOrigin: string): LibraryA
     return { type: segments[1] === 'courses' ? 'course' : 'table', id: segments[2]! };
   }
   return undefined;
+}
+
+/**
+ * The path of a Registry page that names its subject by slug alone: an Artist's, a Team's, a Package's, a Course's or a
+ * difficulty table's. Only the Registry can tell the ID behind it (`fetchRegistryPage`); `undefined` for another URL.
+ */
+export function registryPagePathOf(url: string, registryOrigin: string): string | undefined {
+  const parsed = new URL(url);
+  if (parsed.origin !== new URL(registryOrigin).origin) return undefined;
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  return segments.length === 2 && SLUG_SECTIONS.has(segments[0]!) ? `/${segments.join('/')}` : undefined;
 }
 
 /** Stored sources, keeping valid, distinct ones in order, at most {@link MAX_EXTERNAL_SOURCES}. */
