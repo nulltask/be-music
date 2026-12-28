@@ -23,7 +23,7 @@ import {
   resolveStageLabel,
 } from './cabinet.ts';
 import { resolveGameplayLayout } from './layout.ts';
-import type { BeMusicRect } from './types.ts';
+import type { BeMusicRect, BeMusicStage } from './types.ts';
 
 const SP7 = ['16', '11', '12', '13', '14', '15', '18', '19'];
 const DP14 = [...SP7, '21', '22', '23', '24', '25', '28', '29', '26'];
@@ -103,12 +103,18 @@ describe('resolveCabinetLayout', () => {
   });
 });
 
+/** A narrow stage of a skin's own that puts double play's banks at its edges, which no built-in stage does. */
+function splitDoublePlayStage(width: number): BeMusicStage {
+  const stage = resolveNarrowCabinetStage(width);
+  return { ...stage, playfield: { standard: { ...stage.playfield!.standard!, doublePlaySideInset: 33 } } };
+}
+
 describe('resolveNarrowCabinetStage', () => {
   it('is the 4:3 canvas at its narrowest and keeps the cabinet height and lanes', () => {
     expect(narrowCabinetStage).toMatchObject({ width: 640, height: 480 });
     const { top, judgementY } = cabinetStage.playfield!.standard!;
     expect(narrowCabinetStage.playfield).toEqual({
-      standard: { top, judgementY, twoPlayerSideInset: 33, doublePlaySideInset: 33 },
+      standard: { top, judgementY, doublePlayCenterX: 320, twoPlayerSideInset: 33 },
     });
     const narrow = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage);
     const wide = resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, cabinetStage);
@@ -199,7 +205,7 @@ describe('resolveCabinetLayout on a narrow stage', () => {
   ] as const) {
     for (const width of [640, 691, 760]) {
       it(`splits ${name} to the edges of a ${width} px stage with every panel clear`, () => {
-        const stage = resolveNarrowCabinetStage(width);
+        const stage = twoPlayer ? resolveNarrowCabinetStage(width) : splitDoublePlayStage(width);
         const layout = resolveGameplayLayout({ laneChannels: [...channels], playVariant: variant, twoPlayer }, stage);
         const one = layout.playfield.sides['1P']!;
         const two = layout.playfield.sides['2P']!;
@@ -243,9 +249,11 @@ describe('resolveCabinetLayout on a narrow stage', () => {
     }
   }
 
-  it('puts the BPM and tempo under the 2P bank in double play, and in the centre column for two players', () => {
+  it('puts the BPM and tempo under the 2P bank in split double play, and in the centre column for two players', () => {
     const stage = resolveNarrowCabinetStage(640);
-    const dp = resolveCabinetLayout(resolveGameplayLayout({ laneChannels: DP14, playVariant: '14' }, stage));
+    const dp = resolveCabinetLayout(
+      resolveGameplayLayout({ laneChannels: DP14, playVariant: '14' }, splitDoublePlayStage(640)),
+    );
     const battle = resolveCabinetLayout(
       resolveGameplayLayout({ laneChannels: DP14, playVariant: '14', twoPlayer: true }, stage),
     );
@@ -258,10 +266,19 @@ describe('resolveCabinetLayout on a narrow stage', () => {
     expect(battle.bga).toEqual({ x: 248, y: 136, w: 144, h: 144 });
   });
 
-  it('keeps a single-play field joint, and a 16:9 double-play field centred', () => {
+  it('keeps a single-play field joint, and a double-play field joint and centred on every built-in stage', () => {
     expect(
       isSplitPlayfield(resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage).playfield),
     ).toBe(false);
+    for (const width of [640, 691, 760, 854]) {
+      const { playfield } = resolveGameplayLayout(
+        { laneChannels: DP14, playVariant: '14' },
+        resolveNarrowCabinetStage(width),
+      );
+      expect(isSplitPlayfield(playfield)).toBe(false);
+      // Lanes sit on whole pixels, so an odd width leaves the field half a pixel off.
+      expect(Math.abs(playfield.centerX - width / 2)).toBeLessThanOrEqual(0.5);
+    }
     expect(
       isSplitPlayfield(resolveGameplayLayout({ laneChannels: DP14, playVariant: '14' }, cabinetStage).playfield),
     ).toBe(false);

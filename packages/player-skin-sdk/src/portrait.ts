@@ -92,16 +92,20 @@ export function supportsPortraitLayout(
 export const NARROW_STAGE_MAX_ASPECT = 1.6;
 
 /**
- * Whether a chart can be played on a {@link BeMusicSkin.narrowStage}: single play (5 / 7 KEY, 9 KEY) and double play
- * (10 / 14 KEY), whose banks the narrow stage puts at its edges. The keyboard modes (24 / 48 KEY) span the page and keep
- * the 16:9 stage. Without a play variant the lane count decides.
+ * Whether a chart can be played on a {@link BeMusicSkin.narrowStage}: single play (5 / 7 KEY, 9 KEY), and `twoPlayer`
+ * (BATTLE, a side-playfield ghost), whose banks stand at the stage's edges with the monitor between them. Double play
+ * (10 / 14 KEY) keeps the 16:9 stage: its two banks belong together at the centre, and a narrow stage leaves the panels
+ * no room beside them. So do the keyboard modes (24 / 48 KEY), which span the page. Without a play variant the lane count
+ * decides.
  */
 export function supportsNarrowLayout(
   laneChannels: readonly string[] | undefined,
   playVariant?: ChartPlayVariant,
+  twoPlayer = false,
 ): boolean {
+  if (playVariant === '10' || playVariant === '14') return twoPlayer;
   if (playVariant !== undefined) return playVariant !== '24' && playVariant !== '48';
-  return (laneChannels?.length ?? 0) <= 16;
+  return (laneChannels?.length ?? 0) <= (twoPlayer ? 16 : 9);
 }
 
 /**
@@ -121,6 +125,8 @@ export function resolveBeMusicStage(
     playVariant?: ChartPlayVariant;
     footPedalChannel?: string;
     layoutMode?: GameplayLayoutMode;
+    /** Independent players or a side-playfield ghost, as in the layout input; double play alone is not. */
+    twoPlayer?: boolean;
   },
 ): BeMusicStage {
   const landscape = skin.stage ?? wideStage;
@@ -138,7 +144,7 @@ export function resolveBeMusicStage(
     chart.layoutMode !== 'touch' &&
     screen.height > 0 &&
     screen.width / screen.height < NARROW_STAGE_MAX_ASPECT &&
-    supportsNarrowLayout(chart.laneChannels, playVariant)
+    supportsNarrowLayout(chart.laneChannels, playVariant, chart.twoPlayer)
   ) {
     stage = narrow;
   }
