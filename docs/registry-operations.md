@@ -40,7 +40,7 @@ flowchart LR
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy can stop a running job, which then runs again from the start (§6.1).
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). A changed Container image or instance setting replaces the Containers, which can cut a conversion short. A job that stops runs again (§6.1), and a preparation then converts only what is left.
 
 ### 2.3 Smoke checks
 
