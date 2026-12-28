@@ -226,19 +226,19 @@ LR2body.exe の位置変換関数（0x4ad7e0）をエミュレータで実行し
 **beatoraja**
 
 - **SCROLL** 区間ごとの段階的な倍率。0 や負の値も受け付ける [V]（[LaneRenderer L314-321][b-lane]）
-- **SPEED** オブジェクト間を時間について線形補間する。最初のオブジェクトより前は時刻 0 の 1.0 から変化する [V]（[LaneRenderer L259-286][b-lane-speed]）
+- **SPEED** その時点の値を 1 つの係数としてレーン全体に掛ける。オブジェクト間は拍について線形補間し、最初のオブジェクトより前は最初の値、最後のオブジェクトより後は最後の値を保つ。負の値も受け付ける [V]（[0.9.0 の LaneRenderer L286-324][b-lane-speed]）。0.9.0 より前のソースでは、時刻 0 の 1.0 から始めて時間について線形補間していた [V]（[L259-286][b-lane-speed-089]）。[#908](https://github.com/exch-bms2/beatoraja/pull/908) で Bemuse の読み方に直された
 - **白数字と緑数字** スキンの number 312 / 313 は、ノートの表示時間を現在の SCROLL と SPEED で割った値で、SCROLL が 0 か負の間は 0。SPEED 0 では割り算があふれて 312 が -1 になる。1312〜1327 はどちらも使わず、「lane cover on」の番号は、312 / 313 と違ってレーンカバーがオフの間も保存中のカバーの分を引く [V]（[LaneRenderer L314-330][b-lane-duration]、[IntegerPropertyFactory L541-560][b-duration-lanecover]）
 
 **その他**
 
 - **SCROLL** Qwilight と raindrop は SCROLL に対応 [V]
-- **SPEED** Bemuse は間隔の係数として対応し（Be-Music が従うモデル）、最初のオブジェクトより前は最初の値を保つ。Qwilight と raindrop は非対応 [V]
+- **SPEED** 由来元の Bemuse は、beatoraja 0.9.0 と同じ読み方をする [V]（[`spacing/index.ts`][bemuse-spacing]）。Qwilight と raindrop は非対応 [V]
 
 **Be-Music**
 
 - **SCROLL** 段階的な倍率。ノート・地雷・小節線は beatoraja の `LaneRenderer` と同じく、判定ラインの位置から譜面を順にたどり、最初にレーン上端を越えた位置で打ち切って描く。その先は、後の負の値でレーン内に戻ってくるノートも描かない（[`note-draw-window.ts`][bm-note-draw]）。負の値はノートを逆向きに動かす。Web プレイヤー では、時刻がまだ先のノートが判定ラインより下に来ればそこに描く（beatoraja も切り取らずに描く）。terminal player は距離の絶対値で動かす（逆走はしない）。`SCROLL 0` で 1 つのセルに重なったノートは順序を保つ（[BMS 実装仕様 — SCROLL/BPM/STOP 互換ポリシー](./bms-spec.ja.md#scrollbpmstop-互換ポリシー)）
-- **SPEED** キーフレーム間を拍について線形補間する。最初のキーフレームより前は、beatoraja が時刻 0 の 1.0 から変化させるのと同じく、拍 0 の 1.0 からそのキーフレームの値まで変化させる（位置 0 のキーフレームはすぐに効く）。最後の値はそのまま保つ。beatoraja は時間について補間し、その時点の値をレーン全体に掛ける。Be-Music はレーンに沿って拍について補間する（[`scroll-distance.ts`][bm-scroll]）
-- **白数字と緑数字** beatoraja スキンの 312 / 313 は、beatoraja と同じく SCROLL と SPEED に従う。SPEED はノートが実際に動く速さ（拍について補間した値）なので、BPM 変化や STOP をまたいで SPEED が変化する間は beatoraja の値とずれることがある。SPEED 0 ではどちらも 0。1312〜1327 は beatoraja と同じ計算だが、BPM 0 では 0（beatoraja は割り算があふれて -1）（[`play-numbers.ts`][bm-play-numbers]）
+- **SPEED** beatoraja 0.9.0 や Bemuse と同じ。キーフレーム間を拍について線形補間した現在位置の値を、レーン全体に掛ける。最初のキーフレームより前は、その値を保つ。負の値ではレーンの向きが逆になり、Web プレイヤーではノートが判定ラインの下から来る（[`scroll-distance.ts`][bm-scroll]）
+- **白数字と緑数字** beatoraja スキンの 312 / 313 は、beatoraja と同じく SCROLL と SPEED に従う。SPEED が 0 以下ではどちらも 0（beatoraja は 0 で -1、負の値では負の数）。1312〜1327 は beatoraja と同じ計算だが、BPM 0 では 0（beatoraja は割り算があふれて -1）（[`play-numbers.ts`][bm-play-numbers]）
 
 ### 2.11 小節長と `#BASEBPM`
 
@@ -526,7 +526,9 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [b-start-note]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214
 [b-resource]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L217-L229
 [b-lane]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L321
-[b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286
+[b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/LaneRenderer.java#L286-L324
+[b-lane-speed-089]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286
+[bemuse-spacing]: https://github.com/bemusic/bemuse/blob/4bf3e7d98a44841b323741cc403ecb7b41618ade/packages/bms/src/spacing/index.ts
 [b-lane-duration]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L330
 [b-duration-lanecover]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L541-L560
 [b-lane-bar]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L357-L364

@@ -257,18 +257,26 @@ describe('player-terminal', () => {
     expect(longNoteTailRows[0]).toBe(regularHeadRows[0]);
   });
 
-  test('speed timeline increases note spacing by interpolated keyframes', () => {
-    const baselineRows = renderRowsContaining([{ channel: '11', beat: 0.5, seconds: 0.25 }], '███');
-    const acceleratedRows = renderRowsContaining([{ channel: '11', beat: 0.5, seconds: 0.25 }], '███', 0, {
-      speedTimeline: [
-        { beat: 0, speed: 1 },
-        { beat: 0.5, speed: 4 },
-      ],
-    });
-
-    expect(baselineRows.length).toBeGreaterThanOrEqual(1);
-    expect(acceleratedRows.length).toBeGreaterThanOrEqual(1);
-    expect(acceleratedRows[0]).toBeLessThan(baselineRows[0]);
+  test('the #SPEED at the playhead scales the whole lane', () => {
+    const rowsAt = (currentBeat: number, speedTimeline?: Array<{ beat: number; speed: number }>) =>
+      renderRowsContaining(
+        [{ channel: '11', beat: currentBeat + 0.5, seconds: (currentBeat + 0.5) / 2 }],
+        '███',
+        currentBeat,
+        speedTimeline ? { speedTimeline } : {},
+      );
+    const ramp = [
+      { beat: 0, speed: 1 },
+      { beat: 0.5, speed: 4 },
+    ];
+    // The last row holds the measure line, which draws the same blocks; the note stands two rows above it at 1.
+    expect(rowsAt(0)).toEqual([14, 16]);
+    // At the ramp's start nothing has changed yet, whatever comes before the note reaches the line.
+    expect(rowsAt(0, ramp)).toEqual([14, 16]);
+    // Halfway up the ramp the lane is 2.5 times as long.
+    expect(rowsAt(0.25, ramp)).toEqual([11, 16]);
+    // The first keyframe counts from the start of the chart.
+    expect(rowsAt(0, [{ beat: 4, speed: 2 }])).toEqual([12, 16]);
   });
 
   test('renders notes that re-enter the visible window under bidirectional scroll', () => {
