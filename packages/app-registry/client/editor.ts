@@ -187,7 +187,7 @@ export function mountEditor(root: HTMLElement): void {
                                   if (kind === 'stages' && j === 1) draw();
                                 }}
                             /></label>
-                            ${search ? html`<ul class="grid gap-1 text-sm" id=${id} aria-live="polite" hidden></ul>` : nothing}
+                            ${search ? html`<div class="not-data-open:sr-only text-sm" id=${id}></div>` : nothing}
                           </div>`;
                         })}
                       </div>

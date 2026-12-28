@@ -185,7 +185,7 @@ ${tableTSV(draft.entries)}</textarea>
           /></label>
           <button class="btn" type="submit">${actionIcon('Plus')} ${shared.add}</button>
         </form>
-        <ul hidden class="grid gap-1 rounded-md border p-1 text-sm" aria-live="polite" id="release-suggestions"></ul>`,
+        <div class="not-data-open:sr-only rounded-md border p-1 text-sm" id="release-suggestions"></div>`,
     )}
     ${card(
       'add-files',

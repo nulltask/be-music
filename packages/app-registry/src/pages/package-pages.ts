@@ -229,12 +229,7 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
           /></label>
           <button class="btn" data-variant="outline" type="submit">${actionIcon('Plus')} ${t.add}</button>
         </form>
-        <ul
-          class="mt-2 grid gap-1 rounded-md border p-1 text-sm"
-          id="release-suggestions"
-          aria-live="polite"
-          hidden
-        ></ul>
+        <div class="not-data-open:sr-only mt-2 rounded-md border p-1 text-sm" id="release-suggestions"></div>
       </details>`,
   );
 }
