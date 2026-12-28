@@ -43,7 +43,7 @@ import type {
 } from './inputs.ts';
 import { BEATORAJA_CLEAR_INDICES } from './option-index.ts';
 import { resolveBeatorajaGaugeState } from './play-graphs.ts';
-import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
+import { resolveBeatorajaConstantOps, resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import { beatorajaRankingNumber, beatorajaResultRankingPosition } from './ranking.ts';
 import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
 import {
@@ -91,6 +91,8 @@ export interface BeatorajaResultFacts {
   readonly courseRun?: {
     /** The run's BP, which counts the notes of the stages it never reached. */
     readonly missCount?: number;
+    /** The notes of the stages {@link judgeTimings} are of; every note when absent. */
+    readonly playedNotes?: number;
     /** The stages, whose joined history {@link gaugeHistory} holds. */
     readonly stageHistories?: readonly { readonly gaugeHistory: readonly GaugeHistorySample[] }[];
   };
@@ -245,6 +247,22 @@ export function beatorajaAverageDurationMs(
 
 const NO_TIMINGS: readonly { deltaMs: number; judge: string }[] = [];
 
+/**
+ * The average duration a result shows, in ms. A course run's is its stages' durations added up over every note of the
+ * course (`CourseResult.updateScoreDatabase`, beatoraja 0.9.0; it was never set before), so a stage the run never
+ * reached adds no duration, and it is 0 without notes. `undefined` for a chart without notes.
+ */
+export function beatorajaResultDurationMs({
+  judgeTimings,
+  score,
+  courseRun,
+}: Pick<BeatorajaResultFacts, 'judgeTimings' | 'score' | 'courseRun'>): number | undefined {
+  if (courseRun === undefined) return beatorajaAverageDurationMs(judgeTimings ?? NO_TIMINGS, score.total);
+  if (judgeTimings === undefined || score.total <= 0) return 0;
+  const played = courseRun.playedNotes ?? score.total;
+  return ((beatorajaAverageDurationMs(judgeTimings, played) ?? 0) * played) / score.total;
+}
+
 /** The two digits after the dot of a value drawn as `(int) value` and these, with the value's sign. */
 function afterDot(value: number): number {
   return Math.trunc((Math.abs(value) * 100) % 100) * (value < 0 ? -1 : 1) || 0;
@@ -283,10 +301,12 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
   if (numbers === undefined) {
     const { result } = input;
     const gauge = resultGauge(input);
-    // Without counts or timings (a course run whose stages kept none) no judgment has a side.
+    // Without counts or timings no judgment has a side, nor in a course run with a stage that kept none.
     const earlyLate =
       result.earlyLate ??
-      (result.judgeTimings !== undefined ? beatorajaEarlyLateFromTimings(result.judgeTimings) : undefined);
+      (result.judgeTimings !== undefined && result.courseRun === undefined
+        ? beatorajaEarlyLateFromTimings(result.judgeTimings)
+        : undefined);
     numbers = {
       score: {
         ...resolveResultJudgments(result),
@@ -318,8 +338,8 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
  *   differences hide, and so they do for a record that keeps none, as an assisted play's;
  * - the ranking's ({@link beatorajaRankingNumber}) of a play that was sent to it;
  * - against the target 108, 121-123 and their twins ({@link resolveBeatorajaComparisonNumber});
- * - the average duration (372 / 373; 0 on a course run's result, where beatoraja's `CourseResult` leaves it unset) and
- *   the mean and standard deviation of the timings (374-377);
+ * - the average duration (372 / 373; {@link beatorajaResultDurationMs}) and the mean and standard deviation of the
+ *   timings (374-377), a course run's over every stage;
  * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player
  *   set them (10, 12, 310-313), the clock and the volumes ({@link beatorajaScreenNumber}), and the play time, 0 (161 /
  *   162).
@@ -331,8 +351,7 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
   switch (id) {
     case BEATORAJA_NUM.AVERAGE_DURATION:
     case BEATORAJA_NUM.AVERAGE_DURATION_AFTERDOT: {
-      if (result.courseRun !== undefined) return 0;
-      const average = beatorajaAverageDurationMs(result.judgeTimings ?? NO_TIMINGS, result.score.total);
+      const average = beatorajaResultDurationMs(result);
       if (average === undefined) return undefined;
       return id === BEATORAJA_NUM.AVERAGE_DURATION ? Math.trunc(average) : afterDot(average);
     }
@@ -422,7 +441,7 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
  * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}),
  * `RESULT_CLEAR` or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the
  * judgment-exists ops, the comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
- * ({@link resolveBeatorajaChartOps}, with the chart's facts), the BGA's, and for a course its stage ops
+ * ({@link resolveBeatorajaChartOps}, with the chart's facts), CONSTANT's, the BGA's, and for a course its stage ops
  * ({@link resolveBeatorajaCourseStageOps}). `AUTOPLAY_ON` / `AUTOPLAY_OFF` are the play screen's alone, as beatoraja's
  * properties ask for a `BMSPlayer`.
  */
@@ -431,6 +450,7 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
   const score = scoreNumberInput(input).score!;
   const ops = [
     ...resolveBeatorajaScreenOps(input),
+    ...resolveBeatorajaConstantOps(input.playConfig?.visualConstant),
     ...resolveBeatorajaGaugeTypeOps(resultGauge(input)?.type ?? result.gaugeType),
     ...beatorajaRankOps(score, score.total),
     ...beatorajaGenericRankOps(score),

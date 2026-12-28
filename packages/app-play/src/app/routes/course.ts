@@ -38,6 +38,7 @@ import type {
   ReplayRecorderInfo,
 } from '@be-music/player-engine/replay';
 import {
+  resolveCourseRunTarget,
   resolveCourseView,
   type BrowseSnapshot,
   type CourseView,
@@ -665,7 +666,14 @@ export class CourseRoute {
           : active.unkept === true
             ? undefined
             : this.records.peekCourseRecord(course, runResult.judgeRuleset);
-      const mounted = await this.showBeatorajaResult(navigation, runResult, {
+      // The target of the run's options, over the whole course; an AUTO or replayed stage carries the options it ran with.
+      const stageOptions = histories.at(-1)?.playOptions;
+      const target =
+        stageOptions !== undefined
+          ? resolveCourseRunTarget(stageOptions, result.noteCount, previousBest?.exScore)
+          : undefined;
+      const shown = target !== undefined ? { ...runResult, target } : runResult;
+      const mounted = await this.showBeatorajaResult(navigation, shown, {
         run: 'course',
         course: {
           info: courseInfo,

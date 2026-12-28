@@ -136,8 +136,9 @@ it("reads a result's timings in ms", () => {
     },
   };
   expect(resolveBeatorajaResultFloat(372, input)).toBeCloseTo(15);
-  // beatoraja leaves the average duration unset on a course's result.
-  expect(resolveBeatorajaResultFloat(372, { result: { ...input.result, courseRun: {} } })).toBe(0);
+  // A course run's is over every note of the course: here two of its six were played.
+  const course = { ...input.result, score: { ...SCORE, total: 6 }, courseRun: { playedNotes: 2 } };
+  expect(resolveBeatorajaResultFloat(372, { result: course })).toBeCloseTo(5);
   expect(Math.abs(resolveBeatorajaResultFloat(374, input)!)).toBeCloseTo(5);
   expect(resolveBeatorajaResultFloat(376, input)).toBeCloseTo(15);
   expect(resolveBeatorajaResultFloat(1102, input)).toBeDefined();

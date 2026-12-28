@@ -3,7 +3,12 @@ import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
+import {
+  joinCourseStageHistories,
+  playResultFromCourseRun,
+  resolveCourseRunScore,
+  resolveCourseRunTarget,
+} from './course.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -173,6 +178,33 @@ describe('playResultFromCourseRun', () => {
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
   });
 
+  test('joins the timed judgments of the stages that kept them, with those stages’ notes', () => {
+    const stage = (total: number, ...deltas: number[]) => ({
+      gaugeHistory: [],
+      scoreHistory: [],
+      score: { total },
+      judgeTimings: deltas.map((deltaMs) => ({ atMs: 0, deltaMs, judge: 'GREAT' as const })),
+    });
+    const givenUp = { gaugeHistory: [], scoreHistory: [] };
+    const read = (stageHistories: Parameters<typeof playResultFromCourseRun>[4]) => {
+      const { judgeTimings, courseRun } = playResultFromCourseRun(
+        course(),
+        result,
+        courseLog(),
+        stage(9, 9),
+        stageHistories,
+      );
+      return [judgeTimings?.map(({ deltaMs }) => deltaMs), courseRun?.playedNotes];
+    };
+    expect(read({ stageHistories: [stage(10, 1, -2), stage(12, 3)] })).toEqual([[1, -2, 3], 22]);
+    expect(read({ stageHistories: [stage(10, 1), givenUp] })).toEqual([[1], 10]);
+    expect(read({ stageHistories: [givenUp] })).toEqual([undefined, undefined]);
+    // The last stage's own judgments are not the run's; a NONSTOP run is one stitched play.
+    expect(read({})).toEqual([undefined, undefined]);
+    const nonstop = playResultFromCourseRun(course('nonstop'), result, courseLog(), stage(36, 4));
+    expect(nonstop).toMatchObject({ judgeTimings: [{ deltaMs: 4 }], courseRun: { playedNotes: 36 } });
+  });
+
   test('adds the early and late counts of the stages up, or leaves them out when a stage kept none', () => {
     const none = { early: 0, late: 0 };
     const counts = (early: number, late: number) => ({
@@ -267,4 +299,14 @@ describe('joinCourseStageHistories', () => {
     const joined = joinCourseStageHistories([], [0, 0]);
     expect(joined.gaugeHistory.map((sample) => sample.progress)).toEqual([0, 0.5, 0.5, 1]);
   });
+});
+
+test('a course run’s target is the player’s option over the whole course', () => {
+  expect(resolveCourseRunTarget({ scoreTarget: 'MAX' }, 36)).toEqual({ exScore: 72, name: 'MAX' });
+  expect(resolveCourseRunTarget({ scoreTarget: 'RATE_AAA' }, 36)?.exScore).toBe(64);
+  expect(resolveCourseRunTarget({ scoreTarget: 'SCORE_RATE', scoreTargetRate: 50 }, 36)?.exScore).toBe(36);
+  // The next rank above the course's best: 57 of 72 is past AA (56), so AA+ (22/27).
+  expect(resolveCourseRunTarget({ scoreTarget: 'RANK_NEXT' }, 36, 57)?.exScore).toBe(59);
+  expect(resolveCourseRunTarget({ scoreTarget: 'IR_RANK_1' }, 36)).toBeUndefined();
+  expect(resolveCourseRunTarget({ scoreTarget: 'MAX' }, 0)).toBeUndefined();
 });

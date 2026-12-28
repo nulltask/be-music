@@ -239,12 +239,22 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(beatorajaAverageDurationMs([], 0)).toBeUndefined();
   });
 
-  it("reads an average duration of 0 on a course run's result, and a stage's own on the stage's", () => {
+  it("averages a course run's durations over every note of the course, and a stage's over its own", () => {
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
     const read = (result: Partial<BeatorajaResultInput['result']>) =>
       [372, 373].map((id) => resolveBeatorajaResultNumber(id, input({ result: facts(result) })));
-    // A course run's result has no judgments of its own, which would count every note as missed.
+    // 5060 ms over the 10 notes, as on a stage; without a kept judgment beatoraja's course score has no duration.
+    expect(read({ course, courseRun: { playedNotes: 10 } })).toEqual([506, 0]);
     expect(read({ course, courseRun: {}, judgeTimings: undefined })).toEqual([0, 0]);
+    // The second stage's 15 notes were never reached: they add no duration, but the notes count.
+    const { score } = facts();
+    const failed = { course, courseRun: { playedNotes: 10 }, score: { ...score, total: 25 } };
+    expect(read(failed)).toEqual([202, 40]);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.AVERAGE_TIMING, input({ result: facts(failed) }))).toBe(
+      resolveBeatorajaResultNumber(BEATORAJA_NUM.AVERAGE_TIMING, input()),
+    );
+    // A stage that kept no early and late counts leaves the run without them, whatever the others' timings say.
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_GREAT, input({ result: facts(failed) }))).toBe(0);
     expect(read({ course: { ...course, stageIndex: 1 } })).toEqual([506, 0]);
   });
 
@@ -355,6 +365,12 @@ describe('resolveBeatorajaResultOps', () => {
     const ops = resolveBeatorajaResultOps(input({ savesScore: false, playStyle: 'DOUBLE' }));
     expect(ops.filter((op) => op >= 60 && op <= 62)).toEqual([BEATORAJA_OP.DISABLE_SAVE_SCORE]);
     expect(ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+  });
+
+  it("lights the player's CONSTANT setting", () => {
+    const ops = (visualConstant: boolean) => resolveBeatorajaResultOps(input({ playConfig: { visualConstant } }));
+    expect(ops(true)).toContain(BEATORAJA_OP.CONSTANT);
+    expect(ops(false)).not.toContain(BEATORAJA_OP.CONSTANT);
   });
 
   it('leaves the AUTOPLAY ops to the play screen', () => {
