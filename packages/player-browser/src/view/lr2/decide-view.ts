@@ -16,7 +16,7 @@ import type { LR2Kit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
-import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import { listLR2SceneElements, type LR2SceneContext, type LR2SceneElement } from '../../skin/lr2/scene-elements.ts';
 import { resolveScaledViewport } from '../../skin/lr2/scene-render.ts';
 import {
@@ -232,7 +232,7 @@ export class LR2DecideView implements DecideView {
   private async loadBitmapFonts(): Promise<void> {
     const skin = this.kit.skin;
     if (skin.lr2FontPaths.length === 0) return;
-    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
+    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files, listUsedLR2FontSlots(skin));
     if (this.disposed) releaseLR2FontSheets(this.host, loaded);
     else this.skinText.fonts = loaded;
   }

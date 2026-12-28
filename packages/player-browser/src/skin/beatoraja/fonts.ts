@@ -287,13 +287,19 @@ function isAngelCodeFntPath(path: string): boolean {
   return path.toLowerCase().endsWith('.fnt');
 }
 
+/** The `.fnt` fonts read so far, by their bytes: every song loads those of its decide and play screens anew. */
+const parsedFonts = new WeakMap<Uint8Array, BeatorajaBitmapFontData>();
+
 /** Reads the text of a `.fnt` font, or logs why it cannot be. */
 function parseFont({ path, bytes }: FontFile): BeatorajaBitmapFontData | undefined {
+  const known = parsedFonts.get(bytes);
+  if (known !== undefined) return known;
   // BMFont text format is ASCII / Latin-1 — TextDecoder defaults to UTF-8 which is a strict
   // superset for the printable subset BMFont uses, so this is safe even when the file was authored
   // on Windows with code-page 1252 line endings (the parser tolerates `\r\n`).
   const data = parseBeatorajaBitmapFont(new TextDecoder('utf-8').decode(bytes));
   if (data === undefined) log.warn(`font '${path}': not a recognized BMFont text format`);
+  else parsedFonts.set(bytes, data);
   return data;
 }
 

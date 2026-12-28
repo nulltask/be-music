@@ -85,3 +85,26 @@ it('loads the pages of a fallback only when a letter on them is needed', async (
   await expect(fallbacks[0]!.loadPage(5)).resolves.toBeUndefined();
   cache.dispose();
 });
+
+it('reads the characters of a font once, and loads its pages for each screen', async () => {
+  vi.mocked(loadTextureFromBytes).mockImplementation(() => Promise.resolve(new Texture()));
+  const fnt = new TextEncoder().encode(FNT);
+  const load = () =>
+    loadBeatorajaFonts({
+      entryPath: 'skin/play.json',
+      fonts: [{ id: 0, path: 'font/font.fnt' }],
+      files: new Map([
+        ['skin/font/font.fnt', fnt],
+        ['skin/font/page.png', new Uint8Array([1])],
+      ]),
+    });
+  (await load()).dispose();
+  // Nothing could read this again.
+  fnt.fill(0);
+  const cache = await load();
+  expect(cache.kind(0)).toBe('bitmap');
+  expect(loadTextureFromBytes).toHaveBeenCalledTimes(2);
+  const [[first], [second]] = constructFont.mock.calls as [[{ data: unknown }], [{ data: unknown }]];
+  expect(second.data).toEqual(first.data);
+  cache.dispose();
+});
