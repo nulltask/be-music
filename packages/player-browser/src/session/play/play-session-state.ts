@@ -1,4 +1,3 @@
-import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import { createOutputLatencySampler, type OutputLatencySampler } from '../../runtime/output-latency.ts';
 import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 /**
@@ -52,7 +51,11 @@ import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
-import type { WebAudioSession } from '../../runtime/web-audio-session.ts';
+import type {
+  WebAudioMIDIFile,
+  WebAudioSession,
+  WebAudioSessionSlicePlayback,
+} from '../../runtime/web-audio-session.ts';
 import type { PlayAudioHandle } from '../../runtime/audio-service.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type {
@@ -368,6 +371,8 @@ export class PlaySessionState extends PlayPresentation {
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
   /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot. */
   synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
+  /** The chart's `#MIDIFILE`, or one for each NONSTOP stage that has one, rendered while the samples decode. */
+  midiFiles: readonly WebAudioMIDIFile[] = [];
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
    * The engine's judgment counts and scores, with the POOR the readouts show beside them: under LR2 it folds the empty

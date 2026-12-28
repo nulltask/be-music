@@ -1,4 +1,9 @@
-import type { TimingResolver, TimedSampleTrigger } from '@be-music/chart-model';
+import {
+  createMIDIFileEvent,
+  midiFileSampleKey,
+  type TimingResolver,
+  type TimedSampleTrigger,
+} from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
 import { describe, expect, it } from 'vite-plus/test';
@@ -139,6 +144,14 @@ describe('resolveAudioEndSeconds', () => {
     const bmsonSlicePlayback = new Map([[tail!.event, { offsetSeconds: 0.8, durationSeconds: 2 }]]);
     const stretched = { ...stageMixer, rate: () => 1, sliceRate: () => 0.8 };
     expect(resolveAudioEndSeconds({ ...sounds, notes: [], bmsonSlicePlayback, stageMixer: stretched })).toBe(7.5);
+  });
+
+  it('waits for a MIDI file, which no trigger names, at the rate of its NONSTOP stage', () => {
+    const midiFiles = [{ event: createMIDIFileEvent(1), seconds: 2, buffer: mockBuffer(10) }];
+    expect(resolveAudioEndSeconds({ ...sounds, midiFiles })).toBe(12);
+    expect(resolveAudioEndSeconds({ ...sounds, midiFiles }, 1.5)).toBe(17);
+    const stageMixer = { stageOf: (key: string) => (key === midiFileSampleKey(1) ? 1 : undefined), rate: () => 0.8 };
+    expect(resolveAudioEndSeconds({ ...sounds, midiFiles, stageMixer })).toBe(14.5);
   });
 
   it('is 0 without a decoded sound', () => {

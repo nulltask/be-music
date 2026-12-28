@@ -1,4 +1,4 @@
-import { resolveChart } from '@be-music/chart-model';
+import { createMIDIFileEvent, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import { DEFAULT_COMPRESSOR_PARAMS } from './audio-bus.ts';
@@ -97,6 +97,19 @@ describe('resolveLoudnessCacheIdentity', () => {
     json.resources.wav = { AA: 'bgm.wav', BB: 'other.wav' };
     const renamed = await identityOf(inputOf({ 'bgm.wav': bgm, 'other.wav': key }, { chart: json }));
     expect(renamed.key).not.toBe(first.key);
+  });
+
+  it('changes with the chart’s MIDI file: added, or rendered with another font', async () => {
+    const samples = { 'bgm.wav': bgm, 'key.wav': key };
+    const withMIDI = (pcm: number[]) =>
+      identityOf(
+        inputOf(samples, { midiFiles: [{ event: createMIDIFileEvent(), seconds: 0, buffer: pcmBuffer(pcm) }] }),
+      );
+    const without = await identityOf(inputOf(samples));
+    const first = await withMIDI([0.1, 0.3]);
+    expect(first.key).not.toBe(without.key);
+    expect((await withMIDI([0.1, 0.3])).key).toBe(first.key);
+    expect((await withMIDI([0.1, 0.4])).key).not.toBe(first.key);
   });
 
   it('changes with the analyzer and with the chart', async () => {

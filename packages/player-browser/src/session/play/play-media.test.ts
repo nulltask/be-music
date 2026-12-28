@@ -4,9 +4,11 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { resolvePlayChart } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
+import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
 import { loadPlayBGA } from '../../chart/play-bga.ts';
 import { createChartSampleCache, type ChartSampleCache } from '../../runtime/chart-sample-cache.ts';
+import { createWebAudioSession } from '../../runtime/web-audio-session.ts';
 import {
   decodeGuideSounds,
   hasLoadedBGA,
@@ -20,6 +22,10 @@ import {
 vi.mock('../../chart/play-audio.ts', () => ({ loadPlaySamples: vi.fn(async () => false) }));
 vi.mock('../../chart/play-bga.ts', () => ({ loadPlayBGA: vi.fn(async () => undefined), releaseVideo: vi.fn() }));
 vi.mock('../../runtime/web-audio-session.ts', () => ({ createWebAudioSession: vi.fn(() => ({})) }));
+vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadMIDIFiles: vi.fn(async () => []),
+}));
 
 function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
   return { play: { mode: 'manual', options: { judgeTimingAutoAdjust } } } as unknown as BeMusicReplay;
@@ -40,9 +46,9 @@ function context(
   const handle = { audioContext: {}, audioBus, analyzer: undefined };
   return {
     options: { audio: { openPlayGraph: () => handle, chartSamples } as never, ...options },
-    chart: { chart: {}, chartPath: 'a/chart.bms' } as never,
+    chart: { chart: createEmptyJSON('bms'), chartPath: 'a/chart.bms' } as never,
     source: {} as never,
-    resolvedChart: {} as never,
+    resolvedChart: createEmptyJSON('bms'),
     disposed: false,
     tempo: 1,
     playbackTempo: 1,
@@ -55,6 +61,8 @@ function context(
 
 beforeEach(() => {
   vi.mocked(loadPlaySamples).mockClear();
+  vi.mocked(loadMIDIFiles).mockClear();
+  vi.mocked(createWebAudioSession).mockClear();
 });
 
 test('a play is silent under LR2 SILENT: the selected mode live, the recorded one in a replay', () => {
@@ -105,6 +113,25 @@ test('keep-pitch decodes at the effective chart and player rate', async () => {
     tempo: 2.5,
     tempoPitchMode: 'keep-pitch',
   });
+});
+
+test('the chart’s #MIDIFILE reaches the audio session, rendered at the play tempo when the pitch is kept', async () => {
+  const chart = createEmptyJSON('bms');
+  chart.bms.midiFile = 'song.mid';
+  const file = { event: planMIDIFiles(chart)[0]!.event, seconds: 0, buffer: {} as AudioBuffer };
+  vi.mocked(loadMIDIFiles).mockResolvedValue([file]);
+  const media = { ...context({ tempoPitchMode: 'keep-pitch' }), resolvedChart: chart, playbackTempo: 1.5 };
+  await prepareAudio(media);
+  expect(vi.mocked(loadMIDIFiles).mock.calls[0]![0]).toEqual(planMIDIFiles(chart, { keepPitchTempo: 1.5 }));
+  expect(media.midiFiles).toEqual([file]);
+  expect(vi.mocked(createWebAudioSession).mock.calls[0]![0].midiFiles).toEqual([file]);
+
+  // The playback rate follows the tempo otherwise, and LR2 SILENT plays nothing of the chart.
+  await prepareAudio({ ...media, options: context({ tempoPitchMode: 'pitch' }).options });
+  expect(vi.mocked(loadMIDIFiles).mock.calls[1]![0]).toEqual(planMIDIFiles(chart));
+  await prepareAudio({ ...media, options: context({ judgeTimingAutoAdjust: 'LR2-SILENT' }).options });
+  expect(vi.mocked(loadMIDIFiles).mock.calls[2]![0]).toEqual([]);
+  vi.mocked(loadMIDIFiles).mockResolvedValue([]);
 });
 
 test('the guide sounds are decoded through the audio service: the ones the set has and that decode', async () => {

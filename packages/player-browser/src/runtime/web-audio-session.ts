@@ -15,7 +15,7 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
-import type { AudioSession, GuideSound } from '@be-music/player-engine';
+import type { AudioSession, AudioSessionBackgroundSound, GuideSound } from '@be-music/player-engine';
 import {
   normalizePath,
   resolveSampleVoiceEnvelope,
@@ -75,6 +75,11 @@ export interface WebAudioSessionSlicePlayback {
   releaseSeconds?: number;
 }
 
+/** The rendered MIDI file of a chart (`#MIDIFILE`, `chart/midi-file.ts`): a background sound no object stands for. */
+export interface WebAudioMIDIFile extends AudioSessionBackgroundSound {
+  readonly buffer: AudioBuffer;
+}
+
 /**
  * Construction-time inputs for {@link createWebAudioSession}. Decoupled from `BeMusicJSON` resolution so the player's
  * existing prepare path can decode every `#WAVxx` to an `AudioBuffer` once and reuse the same buffer cache across
@@ -113,6 +118,12 @@ export interface WebAudioSessionContext {
    * gates last different times sound together.
    */
   synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
+  /**
+   * The chart's rendered MIDI files. The session hands them to the engine as {@link AudioSession.backgroundSounds} and
+   * plays each as a BGM object: on the BGM bus at the `#xxx97` volume of its start, through its NONSTOP stage's fade and
+   * rate, and at the session's playback rate.
+   */
+  midiFiles?: readonly WebAudioMIDIFile[];
   /** Lead-in (ms) the engine should wait between {@link AudioSession.start} and chart's note-zero timing. The web
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
@@ -568,6 +579,10 @@ function createSampleVoices(
   } = context;
   const sampleIdBase = resolveBMSBase(chart);
   const wavResources = resolveBmsWAVResources(chart);
+  const midiBuffers = new Map((context.midiFiles ?? []).map(({ event, buffer }) => [event, buffer]));
+  /** The buffer rendered for `event` itself, which comes before its slot's decoded sample. */
+  const renderedBuffer = (event: BeMusicEvent): AudioBuffer | undefined =>
+    synthesizedSamples?.get(event) ?? midiBuffers.get(event);
 
   /**
    * How far into its sample a sound that started `elapsedSeconds` of chart time ago is: the time it has played, at the
@@ -579,6 +594,8 @@ function createSampleVoices(
     (elapsedSeconds * state.basePlaybackRate * stageRateOf(stageMixer, sampleKey)) / state.tempo;
 
   const resolveSamplePath = (event: BeMusicEvent): { sampleKey: string; path: string } | undefined => {
+    // A MIDI file has no slot: its event's value is its key.
+    if (midiBuffers.has(event)) return { sampleKey: event.value, path: '' };
     const sampleKey = normalizeObjectKey(event.value, sampleIdBase, chart.sourceFormat === 'bmson');
     const path = wavResources[sampleKey];
     if (typeof path !== 'string') return undefined;
@@ -598,9 +615,9 @@ function createSampleVoices(
     withGainNode: boolean,
     partway = false,
     voice?: WebAudioSessionSlicePlayback,
-    synthesized?: AudioBuffer,
+    rendered?: AudioBuffer,
   ): WebAudioSourceHandle | undefined => {
-    const buffer = synthesized ?? sampleBuffers.get(path, sampleKey);
+    const buffer = rendered ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return undefined;
     const node = audioContext.createBufferSource();
     node.buffer = buffer;
@@ -677,8 +694,8 @@ function createSampleVoices(
     if (previousSlice?.startContextSeconds === startAt) return;
     dynamicGains.settle(audioContext.currentTime);
 
-    const synthesized = synthesizedSamples?.get(event);
-    const buffer = synthesized ?? sampleBuffers.get(path, sampleKey);
+    const rendered = renderedBuffer(event);
+    const buffer = rendered ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return;
     const elapsed = elapsedSeconds > 0 ? elapsedInBuffer(sampleKey, elapsedSeconds) * voiceRateOf(slice) : 0;
     const sliceRate = sliceRateOf(stageMixer, sampleKey);
@@ -696,7 +713,7 @@ function createSampleVoices(
       hasEnvelope,
       elapsedSeconds > 0,
       slice,
-      synthesized,
+      rendered,
     );
     if (!built) return;
     const { node } = built;
@@ -748,7 +765,7 @@ function createSampleVoices(
 
   /** Whether `event`'s sound, started `elapsedSeconds` ago, still has something left to play. */
   const isStillRinging = (event: BeMusicEvent, sampleKey: string, path: string, elapsedSeconds: number): boolean => {
-    const buffer = synthesizedSamples?.get(event) ?? sampleBuffers.get(path, sampleKey);
+    const buffer = renderedBuffer(event) ?? sampleBuffers.get(path, sampleKey);
     if (!buffer) return false;
     const slice = bmsonSlicePlayback?.get(event);
     const sliceRate = sliceRateOf(stageMixer, sampleKey);
@@ -850,6 +867,7 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
   const playGuideSound = createGuideSoundPlayer(audioContext, audioBus, context.guideSounds);
   return {
     ...(playGuideSound !== undefined ? { playGuideSound } : {}),
+    ...(context.midiFiles !== undefined && context.midiFiles.length > 0 ? { backgroundSounds: context.midiFiles } : {}),
     backendLabel: context.backendLabel ?? 'web-audio',
     // The engine reads it after `start`: the output latency is in it from then on.
     get chartStartDelayMs(): number {

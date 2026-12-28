@@ -6,6 +6,7 @@ import {
   clampSampleDuration,
   clampSampleOffset,
   decodedSampleKey,
+  type WebAudioMIDIFile,
   type WebAudioSessionSlicePlayback,
 } from '../../runtime/web-audio-session.ts';
 
@@ -47,6 +48,8 @@ export interface PlaySounds {
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
   /** The synthesized sounds of a `.bmd` chart's objects, which come before the slots' decoded samples. */
   synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
+  /** The chart's rendered MIDI files, which no trigger names. */
+  midiFiles?: readonly WebAudioMIDIFile[];
   /** How fast the session plays each stage's samples in a NONSTOP play: FIT slows a stage down or speeds it up. */
   stageMixer?: Pick<WebAudioStageMixer, 'stageOf' | 'rate' | 'sliceRate'>;
 }
@@ -61,6 +64,11 @@ export function resolveAudioEndSeconds(sounds: PlaySounds, chartSecondsPerSample
   return Math.max(
     resolveLatestSampleEndSeconds(sounds.notes, sounds, wavResources, chartSecondsPerSampleSecond),
     resolveLatestSampleEndSeconds(sounds.autoSampleTriggers, sounds, wavResources, chartSecondsPerSampleSecond),
+    ...(sounds.midiFiles ?? []).map(({ event, seconds, buffer }) => {
+      const stage = sounds.stageMixer?.stageOf(event.value);
+      const stageRate = stage === undefined ? 1 : sounds.stageMixer!.rate(stage);
+      return seconds + (buffer.duration / stageRate) * chartSecondsPerSampleSecond;
+    }),
   );
 }
 
