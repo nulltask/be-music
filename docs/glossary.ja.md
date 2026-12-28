@@ -155,7 +155,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 ## 実行時と表示
 
 - **candidate note**: 入力イベントが来たときに、そのレーン集合で判定対象として探す未判定ノートです。
-- **keysound fallback**: LR2 互換の空打鍵時発音です。判定対象ノートがない場合、manual play は early BAD 窓がすでに開いた同レーン最新の可視または不可視 WAV を再発音できます。ただし、そのノートの判定窓が開く前の未来 pending WAV は先読みしません。
+- **keysound fallback**: ノートを判定しない押下の発音です。LR2 や beatoraja と同じく、空 POOR は対象のノートの音を鳴らします。それ以外の押下はレーン自身の keysound を鳴らします。レーンが最後に到達した可視または不可視ノートの音で、まだどれにも到達していなければ最初の可視ノートの音です。
 - **empty POOR / 空POOR**: LR2 互換の空打鍵副作用です。判定表示を `POOR` にし、POOR BGA を発火し、`EMPTY_POOR` gauge delta を適用しますが、判定カウンター、combo、EX-SCORE、score は変えません。回数は別に数え（`emptyPoor`）、beatoraja の 5 鍵と PMS の規則ではコンボも切れます。
 - **stateSignals / uiSignals**: engine 本体から UI adapter へ状態を渡す信号群です。judge、combo、frame、lane flash、hold state などを通知します（`@be-music/player-engine/signals` の `createPlayerStateSignals`、`createPlayerUISignalBus`）。
 - **UI runtime**: player core と TUI/PixiJS などの具体的 frontend をつなぐ runtime display adapter です。

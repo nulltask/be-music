@@ -197,6 +197,7 @@ export function playResultFromCourseRun(
       poor: result.judge.poor,
       emptyPoor: result.judge.emptyPoor,
       ...(result.minePoor !== undefined ? { minePoor: result.minePoor } : {}),
+      ...(result.judgedNotes !== undefined ? { judgedNotes: result.judgedNotes } : {}),
       exScore: result.exScore,
       score: resolveCourseRunScore(result, judgeRuleset),
     },

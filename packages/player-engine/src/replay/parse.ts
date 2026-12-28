@@ -57,6 +57,8 @@ export function parseResults(
     };
     if (record.minePoor !== undefined)
       result.minePoor = expectNonNegativeInteger(record.minePoor, `${prefix}.${key}.minePoor`);
+    if (record.judgedNotes !== undefined)
+      result.judgedNotes = expectNonNegativeInteger(record.judgedNotes, `${prefix}.${key}.judgedNotes`);
     if (record.fullCombo !== undefined) {
       if (typeof record.fullCombo !== 'boolean')
         throw new ReplayParseError(`${prefix}.${key}.fullCombo: expected a boolean`);

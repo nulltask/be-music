@@ -14,6 +14,12 @@ describe('countJudgmentTotals', () => {
     });
   });
 
+  test('takes the play’s own count of the notes judged over the judgments', () => {
+    const ownCount = { ...counts, judgedNotes: 81 };
+    expect(countJudgedNotes(ownCount)).toBe(81);
+    expect(countJudgmentTotals(ownCount)).toEqual({ ...countJudgmentTotals(counts), judgedNotes: 81 });
+  });
+
   test('takes the empty POORs into the BP alone', () => {
     expect(countJudgmentTotals({ ...counts, emptyPoor: 4 })).toEqual({
       notePoor: 2,

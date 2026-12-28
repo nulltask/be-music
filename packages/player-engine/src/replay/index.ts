@@ -15,6 +15,7 @@ export * from './note-statistics.ts';
 export * from './recorder.ts';
 export * from './rejudge.ts';
 export * from './result-lamp.ts';
+export type { ReplayJudgmentEvent, ReplayJudgmentKind, ReplayJudgmentObserver } from './judgment-event.ts';
 export {
   REPLAY_SIMULATOR_RULESETS,
   resolveBeatorajaDefaultTotal,
@@ -26,9 +27,6 @@ export {
   simulateReplay,
   simulateReplayRulesets,
   type BeatorajaJudgeAlgorithm,
-  type ReplayJudgmentEvent,
-  type ReplayJudgmentKind,
-  type ReplayJudgmentObserver,
   type ResolveRulesetOptions,
   type RulesetId,
   type SimulateReplayOptions,

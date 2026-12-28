@@ -90,31 +90,29 @@ function noteIsJudged(note: JudgeableNote): boolean {
 }
 
 /**
- * The note whose sound a press at `nowSec` with nothing to judge plays on `candidateChannels`: the last one whose early
- * window (`activationWindowSec`) has opened, among those `isOnLane` keeps (all of them without it).
+ * The note whose sound a press at `nowSec` with nothing to judge plays on `candidateChannels`: the last one the lane has
+ * got to, or the lane's first note (never an invisible one) before that. A lane gets to a note at its time, and to a
+ * visible note as early as it is judged, at most `judgeReachSec` ahead. `isOnLane` leaves notes out.
+ *
+ * LR2 (OpenLR2 `noteVal`, `LR2f.cpp:7434-7535`) moves the lane's sound on as a note is judged or missed and as an
+ * invisible note passes, and starts it at the lane's first note; beatoraja (`JudgeManager`) looks for the last note
+ * passed and falls back to the first.
  */
-export function findLaneSoundCandidate<T extends JudgeCandidate>(
+export function findLaneSoundCandidate<T extends JudgeableNote & { readonly invisible?: boolean }>(
   notes: ReadonlyArray<T>,
   candidateChannels: ReadonlySet<string>,
   nowSec: number,
-  activationWindowSec = 0,
+  judgeReachSec = 0,
   isOnLane?: (note: T) => boolean,
 ): T | undefined {
   if (notes.length === 0 || candidateChannels.size === 0) {
     return undefined;
   }
-
-  // LR2-style lane sound hold: do not look ahead to the closest future note. A lane's fallback sound only advances
-  // when that note's early judgment window has opened, then remains current until the next same-lane window opens.
-  const latestEligibleSeconds = nowSec + Math.max(0, activationWindowSec) + 1e-9;
-  for (let index = lowerBoundBySeconds(notes, latestEligibleSeconds); index > 0;) {
+  const isCandidate = (note: T): boolean => candidateChannels.has(note.channel) && isOnLane?.(note) !== false;
+  for (let index = lowerBoundBySeconds(notes, nowSec + Math.max(0, judgeReachSec) + 1e-9); index > 0;) {
     index -= 1;
     const note = notes[index]!;
-    if (!candidateChannels.has(note.channel) || isOnLane?.(note) === false) {
-      continue;
-    }
-    return note;
+    if (isCandidate(note) && (note.seconds <= nowSec || (note.judged && note.invisible !== true))) return note;
   }
-
-  return undefined;
+  return notes.find((note) => note.invisible !== true && isCandidate(note));
 }

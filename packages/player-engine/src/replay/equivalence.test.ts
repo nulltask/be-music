@@ -786,8 +786,8 @@ describe.concurrent('engine / simulator equivalence', () => {
       1,
     );
     json.bms.lnObjs = ['AA'];
-    // No input between the BAD press and the LN head's deadline, so the next advance spans that deadline.
-    const inputs = [down(0, 1_091_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
+    // No input before the LN head's deadline, so the press's advance spans it. The press is a BAD on the note ahead.
+    const inputs = [down(0, 1_160_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -810,14 +810,20 @@ describe.concurrent('engine / simulator equivalence', () => {
     json.bms.lnObjs = ['AA'];
     const inputs = [down(0, 1_150_000, '13'), up(1, 1_490_000, '13'), down(2, 1_490_001, '13'), up(3, 1_600_000, '13')];
 
-    const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '9' });
+    const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '7' });
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
 
-    expect(summary.bad).toBe(1);
-    expect(summary.emptyPoor).toBe(1);
-    expect(simulated.judge.emptyPoor).toBe(summary.emptyPoor);
-    expect(summary.gauge).toMatchObject({ max: 120, current: 16 });
+    expect(summary).toMatchObject({ bad: 1, emptyPoor: 1, poor: 1 });
+    expect(simulated.judge).toMatchObject({ bad: 1, emptyPoor: 1, poor: 1 });
     expect(simulated.gauge.final).toBe((summary.gauge!.current / summary.gauge!.max) * 100);
+
+    // On 9 KEY the BAD starts no hold and leaves the head, which goes by; the note ahead has drawn its miss.
+    const nine = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '9' });
+    const nineSimulated = simulateReplay(nine.replay, { ruleset: 'beatoraja' });
+    expect(nine.summary).toMatchObject({ bad: 1, emptyPoor: 1, poor: 0, judgedNotes: 2 });
+    expect(nineSimulated.judge).toMatchObject({ bad: 1, emptyPoor: 1, poor: 0 });
+    expect(nine.summary.gauge).toMatchObject({ max: 120, current: 22 });
+    expect(nineSimulated.gauge.final).toBe((22 / 120) * 100);
   });
 
   // beatoraja ticks the Hell Charge note crossing the judge line. Pressing the lane's next HCN early, before the one

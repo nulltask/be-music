@@ -263,7 +263,7 @@ function defineConditionalResults(
   autoScratchChannels: ReadonlySet<string> | undefined,
 ): void {
   const { summary, scoreTracker } = player.score;
-  const { autoScratchUnjudged, comboBreaksOnEmptyPoor, noteCount } = player.ruleset;
+  const { autoScratchUnjudged, comboBreaksOnEmptyPoor, noteCount, oneMissPerNote } = player.ruleset;
   const notes = {
     conditional,
     scorableNotes: chart.scorableNotes,
@@ -276,7 +276,7 @@ function defineConditionalResults(
     chartLNMode: chart.resolvedChart.lnMode,
     noteCount,
   });
-  const facts = { ...notes, playedNoteCount, summary };
+  const facts = { ...notes, playedNoteCount, summary, oneMissPerNote };
   Object.defineProperties(summary, {
     playedNoteCount: { get: playedNoteCount, enumerable: true, configurable: true },
     fullCombo: {

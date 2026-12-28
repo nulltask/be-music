@@ -4,7 +4,7 @@
  */
 
 import { getPlayModeLayouts } from '@be-music/chart-model';
-import { resolveMissCount } from '@be-music/player-engine/ruleset';
+import { countJudgedNotes, resolveMissCount } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, type CourseStageHistory, type PlayResult } from '@be-music/player-scene-model';
 import {
   bmzHiSpeedOfOptions,
@@ -87,8 +87,8 @@ function courseStageOf({ stageOutcome, gaugeHistory, scoreHistory }: CourseStage
     const gauge = gaugeHistory.at(-1)?.value;
     return { ...(exScore !== undefined ? { exScore } : {}), ...(gauge !== undefined ? { gauge } : {}) };
   }
-  const { judge, exScore, noteCount, playedNoteCount = noteCount } = stageOutcome;
-  const judged = judge.pgreat + judge.great + judge.good + judge.bad + judge.poor - (stageOutcome.minePoor ?? 0);
+  const { judge, exScore, noteCount, playedNoteCount = noteCount, minePoor, judgedNotes } = stageOutcome;
+  const judged = countJudgedNotes({ ...judge, perfect: judge.pgreat, minePoor, judgedNotes });
   const gauge = gaugeHistory.at(-1)?.value;
   return {
     exScore,

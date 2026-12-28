@@ -42,7 +42,14 @@ describe('readBMZResultFacts', () => {
     const course = { ...result, courseRun: { stageHistories } } as unknown as PlayResult;
     expect(readBMZResultFacts(course, { playChart: undefined })).toMatchObject({
       firstPlay: true,
-      courseStages: [{ exScore: 11, notes: 10, gauge: 50 }, { exScore: 4 }],
+      courseStages: [{ exScore: 11, notes: 10, gauge: 50, missCount: 6 }, { exScore: 4 }],
     });
+    // The stage's own count of the notes judged: one went by after its miss, without a POOR.
+    const counted = {
+      ...stageHistories[0],
+      stageOutcome: { ...stageHistories[0]!.stageOutcome!, judgedNotes: 9 },
+    };
+    const countedCourse = { ...result, courseRun: { stageHistories: [counted] } } as unknown as PlayResult;
+    expect(readBMZResultFacts(countedCourse, { playChart: undefined }).courseStages).toMatchObject([{ missCount: 5 }]);
   });
 });
