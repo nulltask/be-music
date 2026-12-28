@@ -1,10 +1,13 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { manualPlay } from '../index.ts';
+import { manualPlay, LATE_TIMERS } from './virtual-player.ts';
 import type { PlayerOptions, PlayerSummary } from '../core/engine.ts';
 import type { BeMusicReplay, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
 import type { RulesetId } from '../ruleset/index.ts';
 
-/** Drive the engine from exact recorded input timestamps and capture its newly written replay. */
+/**
+ * Drive the engine from exact recorded input timestamps and capture its newly written replay. The host's timers run late
+ * ({@link LATE_TIMERS}), so a play sees its inputs after their time, as a live one does.
+ */
 interface ReplayRun {
   summary: PlayerSummary;
   replay: BeMusicReplay;
@@ -28,21 +31,25 @@ export async function runRecordedPlay(
   extra: PlayerOptions = {},
 ): Promise<ReplayRun> {
   let replay: BeMusicReplay | undefined;
-  const summary = await manualPlay(json, {
-    // The play's log goes to stdout unless a test reads it.
-    writeOutput: () => undefined,
-    ...extra,
-    speed: 16,
-    leadInMs: 0,
-    audio: false,
-    tui: false,
-    judgeRuleset: ruleset,
-    replayInputs: inputs,
-    replayInputSources: extra.replayInputSources ?? defaultInputSources(inputs),
-    recordReplay: extra.recordReplay ?? {},
-    onReplayRecorded: (recorded) => {
-      replay = recorded;
+  const summary = await manualPlay(
+    json,
+    {
+      // The play's log goes to stdout unless a test reads it.
+      writeOutput: () => undefined,
+      ...extra,
+      speed: 16,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      judgeRuleset: ruleset,
+      replayInputs: inputs,
+      replayInputSources: extra.replayInputSources ?? defaultInputSources(inputs),
+      recordReplay: extra.recordReplay ?? {},
+      onReplayRecorded: (recorded) => {
+        replay = recorded;
+      },
     },
-  });
+    LATE_TIMERS,
+  );
   return { summary, replay: replay! };
 }
