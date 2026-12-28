@@ -186,15 +186,17 @@ describe('confirmByRegistry', () => {
     expect(chartFiles).toHaveBeenCalledTimes(2);
   });
 
-  test('asks about one chart’s files, and again later when the Registry cannot say', async () => {
-    const alice = await member();
+  test('asks about one chart’s or one player’s files, and again later when the Registry cannot say', async () => {
+    const [alice, bob] = [await member(), await member()];
     await claim(alice, genuine);
     await claim(alice, other, [MD5]);
     expect(await confirmByRegistry(db, {}, NOW)).toBe(0);
     const { chartFiles, env: bound } = registry(async () => ({}));
-    await confirmByRegistry(db, bound, NOW, other);
+    await confirmByRegistry(db, bound, NOW, { chartFingerprint: other });
     expect(chartFiles.mock.calls).toEqual([[[MD5]]]);
-    await confirmByRegistry(db, bound, NOW);
+    await confirmByRegistry(db, bound, NOW, { userId: bob.userId });
+    expect(chartFiles).toHaveBeenCalledTimes(1);
+    await confirmByRegistry(db, bound, NOW, { userId: alice.userId });
     expect(chartFiles.mock.calls[1]).toEqual([[SHA]]);
   });
 });
