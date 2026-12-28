@@ -229,17 +229,19 @@ describe('a note charged one miss at most (beatoraja’s 9 KEY)', () => {
   test('a BAD that leaves its note breaks the combo and is timed, but settles no note', () => {
     const state = run(createPlayState({ totalSeconds: 100 }), judge('PERFECT', 1, 5, 0, '12'), frame(2, 30), keptBAD);
     expect(state.combo).toBe(0);
-    expect(state.judgeTimings.map(({ judge: kind }) => kind)).toEqual(['PERFECT', 'BAD']);
+    expect([...state.judgeTimings].map(({ judge: kind }) => kind)).toEqual(['PERFECT', 'BAD']);
     expect(state.earlyLate.BAD).toEqual({ early: 1, late: 0 });
     expect(state.gaugeHistory.at(-1)).toEqual({ progress: 0.1, value: 30 });
-    expect(state.judgments).toEqual([{ judge: 'PERFECT', seconds: 5, deltaMs: 0, channel: '12' }]);
+    expect([...state.judgments]).toEqual([{ judge: 'PERFECT', seconds: 5, deltaMs: 0, channel: '12' }]);
   });
 
   test('a note that then goes by is missed at the press that drew its miss, and moves nothing else', () => {
     const before = run(createPlayState({ totalSeconds: 100 }), keptBAD);
     const event = playEventFromUICommand({ kind: 'note-passed', channel: '11', seconds: 10, deltaMs: -150 })!;
     const missed = { judge: 'POOR', seconds: 10, deltaMs: -150, channel: '11' };
-    expect(reducePlayState(before, event)).toEqual({ ...before, judgments: [missed] });
+    const { judgments, ...rest } = reducePlayState(before, event);
+    expect([...judgments]).toEqual([missed]);
+    expect({ ...rest, judgments: before.judgments }).toEqual(before);
   });
 
   test('a seek carries the notes that went by', () => {
@@ -258,7 +260,7 @@ describe('a note charged one miss at most (beatoraja’s 9 KEY)', () => {
         passedNotes: [{ channel: '11', seconds: 10, deltaMs: -150 }],
       },
     });
-    expect(sought.judgments).toEqual([
+    expect([...sought.judgments]).toEqual([
       { judge: 'PERFECT', seconds: 20, deltaMs: 0, channel: '12' },
       { judge: 'POOR', seconds: 10, deltaMs: -150, channel: '11' },
     ]);

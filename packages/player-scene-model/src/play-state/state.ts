@@ -384,7 +384,7 @@ export function reducePlayState(state: PlayState, event: PlayEvent): PlayState {
     case 'empty-poor':
       return { ...state, ...sample(state, event.seconds) };
     case 'note-passed':
-      return { ...state, judgments: [...state.judgments, passedNoteJudgment(event.note)] };
+      return { ...state, judgments: appendPlayHistory(state.judgments, passedNoteJudgment(event.note)) };
     case 'finish':
       return applyFinish(state, event.summary);
     case 'seek':
