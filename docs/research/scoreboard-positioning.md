@@ -1,6 +1,6 @@
 [日本語](./scoreboard-positioning.ja.md)
 
-> This comparison records the initial investigation, before rivals, table progress, events, replay statistics, local reference scores and reporting were added. See the specification for current behavior.
+> This note compares the Scoreboard as of `9cf4bacb9`. Since then it has gained score reports and moderation, replay statistics, local reference scores, lists that compare a player's bests with a rival's, rivals on LR2 and beatoraja skins, and progress for the tables the Registry publishes. See the specification for current behavior.
 
 # Scoreboard positioning
 
