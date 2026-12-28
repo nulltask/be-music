@@ -1,3 +1,4 @@
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { advanceConditionalPlay, conditionalPlayValues } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
@@ -81,18 +82,18 @@ export function abandonConditionalBlocks(state: JudgeCoreState, emit: JudgeCoreE
   judgeWaitingInputs(state, emit);
 }
 
-/** The lanes' reference notes for an empty POOR: the times of the notes in play, judged or not. */
+/** The lanes' reference notes for an empty POOR: the notes in play, judged or not. */
 export function readEmptyPoorNotes({
   scorableNotes,
-}: Pick<JudgeCoreConfig, 'scorableNotes'>): JudgeCoreState['scorableNoteSecondsByChannel'] {
-  const byChannel = new Map<string, number[]>();
+}: Pick<JudgeCoreConfig, 'scorableNotes'>): JudgeCoreState['emptyPoorNotesByChannel'] {
+  const byChannel = new Map<string, TimedPlayableNote[]>();
   for (const note of scorableNotes) {
     // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it. Nor are the notes of
     // a `#CONDITIONAL` branch not in play, which are not on the lane.
     if (note.zone !== undefined || note.conditionalHidden === true) continue;
     const lane = byChannel.get(note.channel);
-    if (lane === undefined) byChannel.set(note.channel, [note.seconds]);
-    else lane.push(note.seconds);
+    if (lane === undefined) byChannel.set(note.channel, [note]);
+    else lane.push(note);
   }
   return byChannel;
 }
@@ -111,6 +112,6 @@ function refreshNoteTimes(state: JudgeCoreState): void {
     }
   }
   refreshPendingAutoLongNotes(state.pendingAutoScratchLongNotes);
-  state.scorableNoteSecondsByChannel = readEmptyPoorNotes(state.config);
+  state.emptyPoorNotesByChannel = readEmptyPoorNotes(state.config);
   refreshJudgedZoneTimes(state);
 }

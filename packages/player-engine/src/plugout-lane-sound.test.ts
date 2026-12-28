@@ -69,8 +69,8 @@ describe('plugout lane sounds', () => {
     const json = chart('<n c="1" s="960" p="0" />', '<n c="1" s="1920" p="1" />', '<n c="1" s="2880" p="2" />');
     const inputs = taps(0.3, 1, 2.4);
     expect(await sounds(json, 'plugout', inputs)).toEqual(['01', '01', '01']);
-    // LR2 plays nothing before the first window opens, and the missed note once its window has.
-    expect(await sounds(json, 'lr2', inputs)).toEqual(['01', '02']);
+    // LR2 starts at the first note too. The last press is an empty POOR on the third note, and plays that note.
+    expect(await sounds(json, 'lr2', inputs)).toEqual(['01', '01', '03']);
   }, 20_000);
 
   test('a hidden note that played on the lane takes over until the next judged press', async () => {
@@ -88,6 +88,7 @@ describe('plugout lane sounds', () => {
       ...taps(1.8).map((input, index) => ({ ...input, seq: 2 + index })),
     ];
     expect(await sounds(json, 'plugout', inputs)).toEqual(['01', '02']);
-    expect(await sounds(json, 'lr2', inputs)).toEqual(['01', '01']);
+    // Under LR2 the empty press is an empty POOR on the note ahead, and plays it.
+    expect(await sounds(json, 'lr2', inputs)).toEqual(['01', '02']);
   }, 20_000);
 });

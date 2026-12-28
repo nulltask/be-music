@@ -117,7 +117,7 @@
       "generations": ["300.000 generation=1 seconds=2.2 output=0.3 tempo=1","900.000 generation=2 seconds=1.4 output=0.9 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -234,7 +234,7 @@
       "generations": ["300.000 generation=1 seconds=1.6 output=0.3 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -344,7 +344,7 @@
       "generations": ["300.000 generation=1 seconds=2.2 output=0.3 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -445,7 +445,7 @@
       "generations": ["800.000 generation=1 seconds=2.2 output=0.6 tempo=1 paused"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -539,7 +539,7 @@
       "generations": ["500.000 generation=1 seconds=2.2 output=0 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -682,7 +682,7 @@
       "generations": ["5000.000 generation=1 seconds=3 output=5 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -789,7 +789,7 @@
       "generations": ["1000.000 generation=1 seconds=2.2 output=1 tempo=0.5"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -930,7 +930,7 @@
       "generations": ["300.000 generation=1 seconds=3.5 output=0.3 tempo=1","400.000 generation=2 seconds=0 output=0.4 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -997,7 +997,7 @@
     "ui": [],
     "frames": {"count":0,"judged":[]},
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 input-runtime start",
@@ -1098,7 +1098,7 @@
       "300.000 trigger-at 01:01@0+0/1 +2.2",
       "300.000 trigger-at 01:01@1+0/1 +0.2",
       "500.000 trigger 11:02@1+1/4",
-      "780.000 trigger 12:03@0+3/8",
+      "780.000 trigger 12:03@1+1/2",
       "940.000 trigger 13:04@0+2/4",
       "1370.000 trigger 16:05@0+5/8",
       "1500.000 trigger 14:02@0+3/4",
@@ -1172,7 +1172,7 @@
       "generations": ["300.000 generation=1 seconds=2.2 output=0.3 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",

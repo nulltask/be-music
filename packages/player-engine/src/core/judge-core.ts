@@ -95,7 +95,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
       : [],
-    scorableNoteSecondsByChannel: readEmptyPoorNotes(config),
+    emptyPoorNotesByChannel: readEmptyPoorNotes(config),
     autoScratchCursor: 0,
     scorableMissCursor: 0,
     landmineExpireCursor: 0,
