@@ -267,7 +267,7 @@ function isPackedScrollChannel(packed: number): boolean {
 }
 
 function isLandmineNormalizedChannel(normalized: string): boolean {
-  return /^[DE][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x44, 0x45);
 }
 
 function isSampleTriggerNormalizedChannel(normalized: string): boolean {
@@ -286,15 +286,15 @@ function isSampleTriggerNormalizedChannel(normalized: string): boolean {
 }
 
 export function isPlayableNormalizedChannel(normalized: string): boolean {
-  return /^[12][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x31, 0x32);
 }
 
 function isBMSLongNoteNormalizedChannel(normalized: string): boolean {
-  return /^[56][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x35, 0x36);
 }
 
 function isPlayLaneSoundNormalizedChannel(normalized: string): boolean {
-  return /^[1-6][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x31, 0x36);
 }
 
 function isBmsBGMVolumeChangeNormalizedChannel(normalized: string): boolean {
@@ -313,8 +313,20 @@ export function mapBMSLongNoteNormalizedChannelToPlayable(normalized: string): s
   if (!isBMSLongNoteNormalizedChannel(normalized)) {
     return undefined;
   }
-  const lane = normalized[1]!;
-  return normalized.charCodeAt(0) === 0x35 ? `1${lane}` : `2${lane}`;
+  const lanes = normalized.charCodeAt(0) === 0x35 ? PLAYABLE_1P_CHANNELS : PLAYABLE_2P_CHANNELS;
+  return lanes[normalized.charCodeAt(1) - FIRST_LANE_CODE]!;
+}
+
+const FIRST_LANE_CODE = 0x31; // '1'
+/** The `1x` / `2x` channels by lane code from {@link FIRST_LANE_CODE}, so mapping an object to its lane builds no string. */
+const PLAYABLE_1P_CHANNELS = listPlayableChannels('1');
+const PLAYABLE_2P_CHANNELS = listPlayableChannels('2');
+
+function listPlayableChannels(side: '1' | '2'): readonly string[] {
+  return Array.from(
+    { length: EXTENDED_LANE_CODE_MAX - FIRST_LANE_CODE + 1 },
+    (_, index) => side + String.fromCharCode(FIRST_LANE_CODE + index),
+  );
 }
 
 /**
@@ -324,6 +336,13 @@ export function mapBMSLongNoteNormalizedChannelToPlayable(normalized: string): s
  */
 function isLaneCode(code: number): boolean {
   return (code >= 0x31 && code <= 0x39) || (code >= EXTENDED_LANE_CODE_MIN && code <= EXTENDED_LANE_CODE_MAX);
+}
+
+/** Whether a normalized channel is a lane of the families whose first characters run from `highStart` to `highEnd`. */
+function isNormalizedLaneRange(normalized: string, highStart: number, highEnd: number): boolean {
+  if (normalized.length !== 2) return false;
+  const high = normalized.charCodeAt(0);
+  return high >= highStart && high <= highEnd && isLaneCode(normalized.charCodeAt(1));
 }
 
 function isPackedLaneRange(packed: number, highStart: number, highEnd: number): boolean {

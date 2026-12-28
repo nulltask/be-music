@@ -32,13 +32,14 @@ import {
   type ChartPlayVariant,
 } from './index.ts';
 import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-options.ts';
-import { isLRXLaneType, isPMSChartPath, resolveExtensionLane } from './play-variant.ts';
+import { collectAuthoredChannels, isLRXLaneType, isPMSChartPath, resolveExtensionLane } from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
 import {
   collectExRankChanges,
   detectFootPedal,
   hasFootPedalPath,
+  readPedalLanes,
   resolveJudgeRankFacts,
   resolveTotalFacts,
 } from './resolved-chart.ts';
@@ -1239,21 +1240,18 @@ export function resolveLaneModeSource(chartPath: string | undefined, json: BeMus
 function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
   const bms = json.sourceFormat === 'bms';
   if (!bms && json.bms.channel26Role !== 'pedal') return [];
-  const always = new Set<string>();
-  for (const event of json.events) always.add(event.channel);
-  const possible = new Set(always);
-  for (const entry of json.bms.controlFlow) {
-    if (entry.kind === 'object' && entry.events.length > 0) possible.add(entry.channel);
-  }
-  const holds = (channels: ReadonlySet<string>, pattern: RegExp): boolean =>
-    [...channels].some((channel) => pattern.test(channel));
+  const channels = collectAuthoredChannels(json.events);
+  const always = readPedalLanes(channels);
   // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
-  if (holds(always, /^[26][1-57-9]$/)) return [];
+  if (always.secondKey || always.secondZone) return [];
+  const possibleChannels = new Set(channels);
+  for (const entry of json.bms.controlFlow) {
+    if (entry.kind === 'object' && entry.events.length > 0) possibleChannels.add(entry.channel);
+  }
+  const possible = possibleChannels.size === channels.size ? always : readPedalLanes(possibleChannels);
   const candidates: FootPedalChannel[] = [];
-  if (bms && hasFootPedalPath(chartPath) && holds(possible, /^[15]7$/) && !holds(always, /^[26]6$/))
-    candidates.push('17');
-  if (json.bms.channel26Role !== 'scratch' && holds(possible, /^[26]6$/) && holds(possible, /^[15][1-589]$/))
-    candidates.push('26');
+  if (bms && possible.zone && !always.secondScratch && hasFootPedalPath(chartPath)) candidates.push('17');
+  if (json.bms.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
   return candidates;
 }
 
