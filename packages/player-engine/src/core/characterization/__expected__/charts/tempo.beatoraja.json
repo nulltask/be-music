@@ -52,8 +52,8 @@
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":240},
-        "chartFingerprint": "bmfp0:e5caf19e2bd4a8e681c9d0b3bc66ada7347c6b88ceb28ef78f2606c427ffc128",
-        "playFingerprint": "bmfp0:e5caf19e2bd4a8e681c9d0b3bc66ada7347c6b88ceb28ef78f2606c427ffc128",
+        "chartFingerprint": "bmfp0:48c9baf37d7d30c80fecd58d9bc26d4ae17ce2a5932ea091106f693e9254b087",
+        "playFingerprint": "bmfp0:48c9baf37d7d30c80fecd58d9bc26d4ae17ce2a5932ea091106f693e9254b087",
         "title": "tempo",
         "artist": "Be-Music Dev Team"
       },

@@ -193,7 +193,7 @@ function noteDuration(bpm: number, hiSpeed: number, scrollRate: number, laneCove
  * The white number at the playhead (`LaneRenderer.getCurrentDuration`), rounded: less the lane cover while it is on,
  * as drawn (a sliding one included, so the number fits what the player sees); the LIFT does not shorten it. The only
  * one that follows the `#SCROLL` and `#SPEED` in effect. A zero or negative `#SCROLL` reads 0, as there. So does a
- * `#SPEED` of 0, where beatoraja divides by it and overflows to -1.
+ * `#SPEED` of 0, where beatoraja divides by it and overflows to -1, and a negative one, where it reads below 0.
  */
 function currentDuration(input: BeatorajaPlayNumberInput): number {
   const { cover, chart, hiSpeed } = input;
