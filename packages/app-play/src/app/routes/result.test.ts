@@ -211,6 +211,7 @@ async function harness(
     builtIn: { builtInKit: BUILT_IN_KIT },
     replayAutoSave: { savePlay: vi.fn<ResultRouteDeps['replayAutoSave']['savePlay']>() },
     scoreboard: {
+      setFirstResult: vi.fn(),
       maybeSubmit: vi.fn<ResultRouteDeps['scoreboard']['maybeSubmit']>(),
       ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
     },
@@ -276,6 +277,23 @@ describe('ResultRoute.showResult: a single play', () => {
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
     expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
+  });
+
+  test('offers ranking sign-in only when a single play raises the total from zero to one', async () => {
+    for (const [before, after] of [
+      [0, 1],
+      [1, 2],
+      [0, 0],
+      [1, 1],
+    ] as const) {
+      const h = await harness();
+      h.deps.records.playerTotals.plays = before;
+      h.deps.records.countPlay.mockImplementation(() => {
+        h.deps.records.playerTotals.plays = after;
+      });
+      await h.route.showResult(h.over(), resultOf(chartEntry('a')));
+      expect(h.deps.scoreboard.setFirstResult).toHaveBeenCalledTimes(before === 0 && after === 1 ? 1 : 0);
+    }
   });
 
   test('the screen names the signed-in player', async () => {

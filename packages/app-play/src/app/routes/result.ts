@@ -111,7 +111,8 @@ export interface ResultRouteDeps {
   /** A single play's replay auto-save, by the setting latched at the play's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'savePlay'>;
   /** Ranks a single play. */
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit' | 'setFirstResult'> &
+    Partial<Pick<ScoreboardPanel, 'playerName'>>;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
   readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
   readonly audio: AudioService;
@@ -346,7 +347,7 @@ export class ResultRoute {
       this.unlockOptions(navigation);
       return;
     }
-    this.records.countPlay(data);
+    const firstPlay = this.countSinglePlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =
@@ -368,11 +369,19 @@ export class ResultRoute {
       ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
       ...(previousBest !== undefined ? { previousBest } : {}),
     });
+    if (mounted && navigation.current && firstPlay) this.scoreboard.setFirstResult(true);
     if (!mounted) await this.goOn(navigation);
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
     if (!data.practice) this.replayAutoSave.savePlay(data.replay);
     if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     this.unlockOptions(navigation);
+  }
+
+  /** Totals exclude practice, autoplay and replay viewing. A new chart alone is not a first play. */
+  private countSinglePlay(data: PlayResult): boolean {
+    const before = this.records.playerTotals.plays;
+    this.records.countPlay(data);
+    return before === 0 && this.records.playerTotals.plays === 1 && data.secondPlayer === undefined;
   }
 
   /** The play is over, and its options with it, unless a newer navigation has started another play meanwhile. */
@@ -617,7 +626,7 @@ export class ResultRoute {
             // Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
             void this.leaveThen((next) => retry(next, asked));
           };
-    if (run === 'single') this.records.countPlay(data);
+    const firstPlay = run === 'single' && this.countSinglePlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =
@@ -669,6 +678,7 @@ export class ResultRoute {
     });
     // A newer navigation that took the stage first keeps its own status; the play is still kept, saved and ranked.
     if (shown) {
+      if (firstPlay) this.scoreboard.setFirstResult(true);
       // What the play did to its record, from the policy the record went through; the Scoreboard's line follows it.
       const record = run === 'single' ? describeResultRecord(data, kept !== undefined) : undefined;
       this.setPlayStatus(`Result: ${data.chart.title}${record !== undefined ? ` — ${record}` : ''}`);

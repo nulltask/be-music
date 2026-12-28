@@ -52,6 +52,7 @@ function harness() {
     },
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
+    showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: () => {},

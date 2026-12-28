@@ -67,6 +67,7 @@ test('renders the shared header with Settings where Play would be', () => {
   expect(html).not.toContain('aria-label="Play"');
   expect(html).not.toContain('lucide-play');
   const ja = playerServiceHeaderHTML({ locale: 'ja', hostname: 'play.be-music.app', requestURL: '/?chart=1' });
+  expect(ja).toContain('href="/api/auth/sign-in?returnTo=%2F%3Fchart%3D1"');
   expect(ja).toContain('aria-label="設定"');
   expect(ja).toContain('aria-label="ヘルプ"');
   expect(ja).toContain('data-tooltip="設定"');
