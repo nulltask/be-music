@@ -13,6 +13,7 @@ import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
 import { renderOwned } from './owned.ts';
+import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
 import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
@@ -54,8 +55,6 @@ const CONCURRENT_SENDS = 8;
  * BMS alone on the connection otherwise.
  */
 const PARTS_IN_FLIGHT = 3;
-/** How long to wait after the Registry's rate limit (a minute's window) refused a request. */
-const RATE_LIMITED_WAIT_MS = 15_000;
 
 interface DistributionFile {
   path: string;
@@ -91,9 +90,12 @@ interface UploadState {
 
 class RequestError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The problem's code, when the answer carried one. */
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -104,7 +106,7 @@ async function requestError(response: Response): Promise<RequestError> {
   const explained = problem.code === undefined ? undefined : problemText(locale, problem.code);
   // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
   const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
-  return new RequestError(response.status, message ?? `HTTP ${response.status}`);
+  return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code);
 }
 
 const renewSession = sharedRenewal(renewInFrame);
@@ -666,9 +668,9 @@ export function mountUpload(root: HTMLElement): void {
   let committed = false;
 
   /** Starts the registration this upload begins, once; uploading is agreeing to the terms shown beside it. */
-  async function ensureDraft() {
+  async function ensureDraft(signal: AbortSignal) {
     if (draftId !== '') return;
-    const draft = await createRegistration(root);
+    const draft = await sendWithinLimit(() => createRegistration(root), signal);
     draftId = draft.id;
     if (active) {
       active.draftId = draftId;
@@ -740,7 +742,7 @@ export function mountUpload(root: HTMLElement): void {
       if (paths.kind === 'collision') throw new Error(messages().pathCollision(paths.path, paths.previous));
       const current = controller;
       await protectUpload(async () => {
-        await ensureDraft();
+        await ensureDraft(current.signal);
         await transferFiles({ draftId, picked: paths.entries, controller: current, state, update });
       });
     } catch (error) {
