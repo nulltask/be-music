@@ -26,17 +26,43 @@ export function isLR2JudgeTimingAutoAdjust(mode: JudgeTimingAutoAdjust | undefin
   return mode === 'LR2-ON' || mode === 'LR2-SILENT';
 }
 
+/** beatoraja's correction a play has not applied yet, under a millisecond. */
+export interface BeatorajaJudgeTimingCorrection {
+  pendingMs: number;
+}
+
+/** No correction left over, as a play starts with. */
+export function createBeatorajaJudgeTimingCorrection(): BeatorajaJudgeTimingCorrection {
+  return { pendingMs: 0 };
+}
+
+const BEATORAJA_ADJUST_NOTES = 30;
+const BEATORAJA_ADJUST_MAX_STEP_MS = 5;
+const BEATORAJA_JUDGE_TIMING_LIMIT_MS = 500;
+
 /**
- * beatoraja 0.8.9 JudgeManager.updateMicro: PG/GR/GD within ±150 ms adjust by
- * nearest 30 ms, with half ties away from zero. Our signed delta is late-positive;
- * upstream mfast is early-positive. Automatic updates bypass the launcher's ±500 clamp.
+ * beatoraja 0.9.0 `NotesDisplayTimingAutoAdjuster` at its standard speed: every PG/GR/GD within ±150 ms adds a 30th of
+ * its offset to `correction`, whose whole milliseconds move the timing at once, at most 5 ms a hit and within ±500 ms.
+ * Our signed delta is late-positive; upstream's deviation is early-positive.
  */
-export function adjustBeatorajaJudgeTiming(currentMs: number, judge: string, deltaMs: number | undefined): number {
+export function adjustBeatorajaJudgeTiming(
+  currentMs: number,
+  correction: BeatorajaJudgeTimingCorrection,
+  judge: string,
+  deltaMs: number | undefined,
+): number {
   if (!['PERFECT', 'GREAT', 'GOOD'].includes(judge) || deltaMs === undefined || !Number.isFinite(deltaMs))
     return currentMs;
   const deltaUs = Math.round(deltaMs * 1000);
   if (Math.abs(deltaUs) > 150000) return currentMs;
-  return currentMs + Math.trunc((deltaUs + (deltaUs >= 0 ? 15000 : -15000)) / 30000);
+  const pendingMs = Math.max(
+    -BEATORAJA_ADJUST_MAX_STEP_MS,
+    Math.min(BEATORAJA_ADJUST_MAX_STEP_MS, correction.pendingMs + deltaUs / 1000 / BEATORAJA_ADJUST_NOTES),
+  );
+  const step = Math.trunc(pendingMs);
+  correction.pendingMs = pendingMs - step;
+  if (step === 0) return currentMs;
+  return Math.max(-BEATORAJA_JUDGE_TIMING_LIMIT_MS, Math.min(BEATORAJA_JUDGE_TIMING_LIMIT_MS, currentMs + step));
 }
 
 /** LR2's adjustment window: the hits sampled since the last step (`midcount`) and their summed offsets (`midsum`). */

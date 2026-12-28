@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 import {
   adjustBeatorajaJudgeTiming,
+  createBeatorajaJudgeTimingCorrection,
   createLR2JudgeTimingSamples,
   isLR2JudgeTimingAutoAdjust,
   JUDGE_TIMING_AUTO_ADJUST_MODES,
@@ -9,31 +10,74 @@ import {
   settleLR2JudgeTiming,
 } from './judge-timing.ts';
 
-test('ports upstream microsecond rounding, early/late signs and inclusive eligibility', () => {
+/** The timing after each hit, from one play's correction. */
+function adjusted(startMs: number, hits: readonly (readonly [judge: string, deltaMs: number | undefined])[]): number[] {
+  const correction = createBeatorajaJudgeTimingCorrection();
+  let current = startMs;
+  return hits.map(([judge, deltaMs]) => (current = adjustBeatorajaJudgeTiming(current, correction, judge, deltaMs)));
+}
+
+test('beatoraja adds a 30th of each offset and moves by every whole millisecond', () => {
   for (const judge of ['PERFECT', 'GREAT', 'GOOD']) {
-    for (const [delta, adjustment] of [
-      [0, 0],
-      [14.999, 0],
-      [15, 1],
-      [44.999, 1],
-      [45, 2],
-      [150, 5],
-      [150.001, 0],
-    ]) {
-      expect(adjustBeatorajaJudgeTiming(20, judge, delta)).toBe(20 + adjustment);
-      expect(adjustBeatorajaJudgeTiming(20, judge, -delta)).toBe(20 - adjustment);
-    }
+    // Small offsets add up: 10 ms late takes three hits.
+    expect(
+      adjusted(20, [
+        [judge, 10],
+        [judge, 10],
+        [judge, 11],
+        [judge, 10],
+      ]),
+    ).toEqual([20, 20, 21, 21]);
+    expect(
+      adjusted(20, [
+        [judge, -10],
+        [judge, -10],
+        [judge, -11],
+        [judge, -10],
+      ]),
+    ).toEqual([20, 20, 19, 19]);
+    // What a hit leaves over goes to the next.
+    expect(
+      adjusted(20, [
+        [judge, 45],
+        [judge, 45],
+      ]),
+    ).toEqual([21, 23]);
+    expect(
+      adjusted(20, [
+        [judge, 45],
+        [judge, -45],
+      ]),
+    ).toEqual([21, 20]);
+    // The largest offset that counts moves by the limit of a hit.
+    expect(
+      adjusted(20, [
+        [judge, 150],
+        [judge, 150.001],
+        [judge, -150],
+      ]),
+    ).toEqual([25, 25, 20]);
   }
 });
 
-test('ignores misses, mines, bad hits, automated hits and invalid samples', () => {
-  for (const judge of ['BAD', 'POOR', 'READY']) expect(adjustBeatorajaJudgeTiming(7, judge, 100)).toBe(7);
-  for (const delta of [undefined, NaN, Infinity]) expect(adjustBeatorajaJudgeTiming(7, 'PERFECT', delta)).toBe(7);
+test('beatoraja ignores misses, mines, bad hits, automated hits and invalid samples', () => {
+  for (const judge of ['BAD', 'POOR', 'READY']) expect(adjusted(7, [[judge, 100]])).toEqual([7]);
+  for (const delta of [undefined, NaN, Infinity]) expect(adjusted(7, [['PERFECT', delta]])).toEqual([7]);
 });
 
-test('does not apply the launcher clamp to automatic updates', () => {
-  expect(adjustBeatorajaJudgeTiming(500, 'GOOD', 150)).toBe(505);
-  expect(adjustBeatorajaJudgeTiming(-500, 'GOOD', -150)).toBe(-505);
+test('beatoraja keeps automatic updates within ±500 ms', () => {
+  expect(
+    adjusted(498, [
+      ['GOOD', 150],
+      ['GOOD', 150],
+    ]),
+  ).toEqual([500, 500]);
+  expect(
+    adjusted(-498, [
+      ['GOOD', -150],
+      ['GOOD', -150],
+    ]),
+  ).toEqual([-500, -500]);
 });
 
 test('reads every mode, and the boolean replays recorded before the modes', () => {

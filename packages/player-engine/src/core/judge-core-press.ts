@@ -7,9 +7,9 @@ import {
 } from './judge-core-zone.ts';
 import { resolveZonePress } from '../ruleset/judged-zone.ts';
 import { notePlugoutLaneJudged, notePlugoutLaneReleased, resolvePlugoutLaneSound } from './plugout-lane-sound.ts';
-import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import { findLaneSoundCandidate, lowerBoundBySeconds } from '../judging.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { GAUGE_JUDGE_BAD, GAUGE_JUDGE_GOOD } from '../ruleset/gauge.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
 import {
   ignoresLateLongNoteHeadBad,
@@ -18,7 +18,7 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock, nextConditionalSeconds } from './conditional-play.ts';
+import { awaitsConditionalBlock, keepJudgedTail, nextConditionalSeconds } from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -30,13 +30,21 @@ import {
 } from './judge-rules.ts';
 import {
   advanceJudgeState,
-  detonateLandminesOnPress,
   finalizeActiveLongNote,
-  laneHoldHistory,
-  processLandminePassage,
+  lnReleaseWaitsForTail,
   setHCNGaining,
   startHCNPassing,
 } from './judge-core-advance.ts';
+import {
+  findChainedLandmine,
+  isSilencedByLandmine,
+  laneHoldHistory,
+  mayPressLandmines,
+  pressChainedLandmine,
+  pressLandmines,
+  processLandminePassage,
+  settleLandminesBehind,
+} from './judge-core-mines.ts';
 import { recordLaneDown, recordLaneUp } from './lane-hold.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import {
@@ -126,6 +134,8 @@ export function forEachReachableNote(
       typeof note.endSeconds === 'number' && note.endSeconds > note.seconds
         ? resolvePlayableLongNoteMode(note)
         : undefined;
+    // A note that drew its one miss (`oneMissPerNote`) is taken within GOOD only.
+    if (note.missDeltaMs !== undefined && judge > GAUGE_JUDGE_GOOD) continue;
     if (ignoresLateLongNoteHeadBad(ruleset, judge, note.seconds < nowSec, playedMode)) {
       // LR2: a long-note head has no LATE bad — the press falls through to whatever else is in reach. That
       // covers the notes with an LN's single judgment; a CN or HCN head keeps its late BAD.
@@ -246,9 +256,20 @@ function waitsForBranch(
     : preferJudgeCandidate(ruleset.selection, selected.selection, awaited.selection, inputTimeUs);
 }
 
+/** Whether a press that went on from a BAD reaches an object at `seconds`: inside the BAD window (`multiBadAheadUs`). */
+function isInRejudgeReach(state: JudgeCoreState, channel: string, seconds: number, nowSec: number): boolean {
+  const { config } = state;
+  const { multiBadAheadUs = Number.POSITIVE_INFINITY } = config.ruleset;
+  const [lateUs, earlyUs] = judgeWindowsFor(config, channel, nowSec).judges[3];
+  const deltaUs = judgeDeltaUs(seconds, nowSec);
+  return deltaUs >= lateUs && deltaUs <= earlyUs && deltaUs < multiBadAheadUs;
+}
+
 /**
- * LR2 ProcSinglenote reuses a BAD press for the next tap on that lane, judging its own delta. A non-BAD,
- * a long note or a note outside BAD reach stops the forward chain. Effect times retain the true clock past reversal.
+ * LR2 `ProcSinglenote` gives a press that was BAD to the lane's next object too, when that is inside the BAD window, and
+ * so on until one is judged better: a tap by its own timing, an LN once, as a tap, and a mine, which ends the chain. A
+ * CN or HCN, which LR2 does not have and which is judged twice, ends it untouched. Effect times retain the true clock
+ * past reversal.
  */
 function applyLR2RejudgeChain(
   state: JudgeCoreState,
@@ -260,6 +281,25 @@ function applyLR2RejudgeChain(
 ): void {
   if (consumedJudge !== 3 || isLongPlayableNote(consumed) || isJudgingClosed(state)) return;
   const { config } = state;
+  const { channel } = consumed;
+  // The chain goes on once the block has picked its branch.
+  const waitForBranch = (): void =>
+    waitForBlock(state, {
+      channels: new Set([channel]),
+      judge: (sink) => {
+        applyLR2RejudgeChain(state, nowSec, consumed, consumedJudge, atSeconds, sink);
+        settleLandminesBehind(state, channel, atSeconds, sink);
+      },
+    });
+  // Gives the press to the mine before chart second `untilSeconds`, if one is next.
+  const pressMineBefore = (untilSeconds: number): boolean => {
+    const next = findChainedLandmine(state, consumed, atSeconds);
+    if (next === undefined || next.landmine.seconds >= untilSeconds) return false;
+    if (!isInRejudgeReach(state, channel, next.landmine.seconds, nowSec)) return true;
+    if (next.awaited) waitForBranch();
+    else pressChainedLandmine(state, next.landmine, nowSec, emit);
+    return true;
+  };
   let passedConsumed = false;
   for (
     let index = lowerBoundBySeconds(config.scorableNotes, consumed.seconds);
@@ -271,39 +311,43 @@ function applyLR2RejudgeChain(
       passedConsumed = note === consumed;
       continue;
     }
-    if (note.zone !== undefined || note.channel !== consumed.channel) continue;
+    if (note.zone !== undefined || note.channel !== channel) continue;
     const awaited = note.judged && awaitsBranch(state, note);
     if (note.judged && !awaited) continue;
-    if (isLongPlayableNote(note) && !awaited) break;
-    const windows = judgeWindowsFor(config, note.channel, nowSec);
-    const deltaUs = judgeDeltaUs(note.seconds, nowSec);
-    if (deltaUs < windows.judges[3][0] || deltaUs > windows.judges[3][1]) break;
-    if (config.ruleset.multiBadAheadUs !== undefined && deltaUs >= config.ruleset.multiBadAheadUs) break;
+    if (pressMineBefore(note.seconds) || !isInRejudgeReach(state, channel, note.seconds, nowSec)) return;
     if (awaited) {
-      // The chain goes on once the block has picked its branch.
-      waitForBlock(state, {
-        channels: new Set([note.channel]),
-        judge: (sink) => applyLR2RejudgeChain(state, nowSec, consumed, consumedJudge, atSeconds, sink),
-      });
-      break;
+      waitForBranch();
+      return;
     }
-    if (!markScorableJudged(state, note)) break;
-    const judge = resolveManualTimedJudge((nowSec - note.seconds) * 1000, windows);
-    emit({ kind: 'ui', command: { kind: 'flash-lane', channel: note.channel } });
+    const longNoteMode = resolvePlayableLongNoteMode(note);
+    if (longNoteMode !== undefined && isChargeLongNoteMode(longNoteMode)) return;
+    if (!markScorableJudged(state, note)) return;
+    emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
     for (const event of note.soundEvents ?? [note.event])
-      emit({ kind: 'sound', source: 'manual-note', event, seconds: atSeconds, channel: note.channel });
-    if (note.chainSounds)
-      emit({ kind: 'chain-sounds', sounds: note.chainSounds, seconds: atSeconds, channel: note.channel });
-    notePlugoutLaneJudged(state, note.channel, note);
-    applyResolvedManualJudge(state, note.channel, judge, atSeconds, emit);
-    if (judge.kind !== 'BAD' || isJudgingClosed(state)) break;
+      emit({ kind: 'sound', source: 'manual-note', event, seconds: atSeconds, channel });
+    if (note.chainSounds) emit({ kind: 'chain-sounds', sounds: note.chainSounds, seconds: atSeconds, channel });
+    notePlugoutLaneJudged(state, channel, note);
+    if (longNoteMode !== undefined) {
+      // The LN is not held: it goes by like a missed one.
+      note.visibleUntilBeat = note.endBeat;
+      startHCNPassing(state, note, toJudgeUs(atSeconds), emit);
+    }
+    const judge = resolveManualTimedJudge((nowSec - note.seconds) * 1000, judgeWindowsFor(config, channel, nowSec));
+    applyResolvedManualJudge(state, channel, judge, atSeconds, emit, longNoteMode !== undefined);
+    if (judge.kind !== 'BAD' || isJudgingClosed(state)) return;
   }
+  pressMineBefore(Number.POSITIVE_INFINITY);
 }
 
 /** The lane a note-less press charges an empty POOR on, and how late (ms, < 0 early) the press is for its nearest note. */
 export interface EmptyPoorPress {
   readonly channel: string;
   readonly signedDeltaMs: number;
+  /**
+   * The note it is about, whose sound it plays. A ruleset that charges a note one miss at most (`oneMissPerNote`)
+   * charges it to the note.
+   */
+  readonly note: TimedPlayableNote;
 }
 
 /**
@@ -311,43 +355,68 @@ export interface EmptyPoorPress {
  * ruleset's own miss (`ms`) window, which is not symmetric: LR2's is early-only, beatoraja's reaches 500 ms early and
  * 150 ms late. Both neighbours of the press are tested, since the late side matters where the ruleset has one, and the
  * nearer one in reach times the press (the earlier note on a tie), as beatoraja picks its note (`JudgeManager.java`
- * L384-L418). The notes are those in play at the press: a `#CONDITIONAL` block ahead has its `#DEFAULT` notes on the
- * lane until then.
+ * L384-L418). LR2 and plugout look at the lane's next unjudged note alone (`emptyPoorOnNextNoteOnly`). The notes are
+ * those in play at the press: a `#CONDITIONAL` block ahead has its `#DEFAULT` notes on the lane until then.
  */
 function findEmptyPoorPress(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
 ): EmptyPoorPress | undefined {
+  const { oneMissPerNote, emptyPoorOnNextNoteOnly } = state.config.ruleset;
+  if (oneMissPerNote === true) return findUnchargedPoorPress(state, channels, nowSec);
   for (const channel of channels) {
-    const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
-    if (!noteTimes) {
-      continue;
-    }
+    const notes = state.emptyPoorNotesByChannel.get(channel);
     const missWindow = judgeWindowsFor(state.config, channel, nowSec).ms;
-    if (!missWindow) {
-      continue;
+    if (notes === undefined || missWindow === undefined) continue;
+    let index = lowerBoundBySeconds(notes, nowSec);
+    const neighbours = [notes[index]];
+    if (emptyPoorOnNextNoteOnly === true) {
+      while (notes[index]?.judged === true) index += 1;
+      neighbours[0] = notes[index];
+    } else neighbours.unshift(notes[index - 1]);
+    let nearest: { note: TimedPlayableNote; dmUs: number } | undefined;
+    for (const note of neighbours) {
+      if (note === undefined) continue;
+      const dmUs = judgeDeltaUs(note.seconds, nowSec);
+      if (dmUs < missWindow[0] || dmUs > missWindow[1]) continue;
+      if (nearest === undefined || Math.abs(dmUs) < Math.abs(nearest.dmUs)) nearest = { note, dmUs };
     }
-    const index = findFirstIndexNumberAtOrAfter(noteTimes, nowSec);
-    let nearestUs: number | undefined;
-    for (const neighbour of [index - 1, index]) {
-      const noteSeconds = noteTimes[neighbour];
-      if (noteSeconds === undefined) {
-        continue;
-      }
-      const dmUs = judgeDeltaUs(noteSeconds, nowSec);
-      if (dmUs < missWindow[0] || dmUs > missWindow[1]) {
-        continue;
-      }
-      if (nearestUs === undefined || Math.abs(dmUs) < Math.abs(nearestUs)) {
-        nearestUs = dmUs;
-      }
-    }
-    if (nearestUs !== undefined) {
-      return { channel, signedDeltaMs: -nearestUs / 1000 };
-    }
+    if (nearest !== undefined) return { channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
   }
   return undefined;
+}
+
+/**
+ * {@link findEmptyPoorPress} under a ruleset that charges a note one miss at most (`oneMissPerNote`): the note nearest to
+ * the press in the miss window (the earlier one on a tie), of those not judged yet that have drawn no miss, as
+ * beatoraja's `MissCondition.ONE` picks it.
+ */
+function findUnchargedPoorPress(
+  { config }: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+): EmptyPoorPress | undefined {
+  const { scorableNotes } = config;
+  let nearest: { note: TimedPlayableNote; dmUs: number } | undefined;
+  for (const channel of channels) {
+    const missWindow = judgeWindowsFor(config, channel, nowSec).ms;
+    if (!missWindow) continue;
+    for (
+      let index = scanStartIndex(scorableNotes, nowSec, -missWindow[0] / 1e6);
+      index < scorableNotes.length;
+      index += 1
+    ) {
+      const note = scorableNotes[index]!;
+      const dmUs = judgeDeltaUs(note.seconds, nowSec);
+      if (dmUs > missWindow[1]) break;
+      if (dmUs < missWindow[0] || note.channel !== channel) continue;
+      if (note.judged || note.missDeltaMs !== undefined || note.zone !== undefined) continue;
+      const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
+      if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { note, dmUs };
+    }
+  }
+  return nearest && { channel: nearest.note.channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
 }
 
 /** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
@@ -370,9 +439,8 @@ function readUndecidedPress(
   const judgeSec = toJudgeClock(config, nowSec);
   let noteSeconds: number | undefined;
   for (const channel of channels) {
-    const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
-    if (noteTimes === undefined) continue;
-    const ahead = noteTimes[findFirstIndexNumberAtOrAfter(noteTimes, judgeSec)];
+    const notes = state.emptyPoorNotesByChannel.get(channel);
+    const ahead = notes?.[lowerBoundBySeconds(notes, judgeSec)]?.seconds;
     if (ahead !== undefined && (noteSeconds === undefined || ahead < noteSeconds)) noteSeconds = ahead;
   }
   return noteSeconds === undefined ? {} : { noteSeconds };
@@ -446,20 +514,18 @@ export function recordLanePress(state: JudgeCoreState, input: LanePressInput, em
 /** A press on `input.channels`. */
 export function handleLanePress(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  const { channels, nowMs, nowSec, source, waited } = input;
+  const { channels, nowSec, source, waited } = input;
   if (waited === undefined) recordLanePress(state, input, emit);
 
   for (const channel of channels) {
     emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   }
 
-  // Record the press before settling any crossings. LR2 also accepts an early GREAT press, the Be-Music AC
-  // extension accepts a press on either side within PGREAT, and beatoraja only checks the held key at crossing.
-  // A ruleset's own detonation never consumes the press, so regular note judgment still runs.
+  // Record the press before settling any crossings: a mine at this instant finds the lane held.
   for (const channel of channels) {
-    recordLaneDown(laneHoldHistory(state, channel), input.tokens, nowMs);
+    recordLaneDown(laneHoldHistory(state, channel), input.tokens, toJudgeUs(nowSec));
   }
-  processLandminePassage(state, nowSec, nowMs, emit);
+  processLandminePassage(state, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
   for (const channel of channels) {
     setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
@@ -482,43 +548,26 @@ export function handleLanePress(state: JudgeCoreState, input: LanePressInput, em
   );
 }
 
-/** Gives a press to the mines and potions of its lanes, then to their notes. */
+/** Gives a press to the mines and potions of its lanes, where one can take it, then to the notes of the other lanes. */
 function takeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCoreEffectSink): void {
-  if (state.config.ruleset.strictMine === true) {
-    // An item takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
-    const landmines = isLaneWaiting(state, press.channels)
-      ? undefined
-      : detonateLandminesOnPress(state, press.channels, press.nowSec, emit);
-    if (landmines === undefined || landmines.undecided === true) {
-      waitForBranch(state, press, emit, takeLanePress);
-      return;
-    }
-    judgeLanePress(state, { ...press, absorbedChannels: landmines.absorbed }, emit);
+  if (!mayPressLandmines(state.config.ruleset)) {
+    judgeLanePress(state, press, emit);
     return;
   }
-  detonateDecidedLandmines(state, press.channels, press.nowSec, emit);
-  judgeLanePress(state, press, emit);
-}
-
-/** Sets off the mines a press at `nowSec` reaches, each once it is known to be in play. The press judges its notes anyway. */
-function detonateDecidedLandmines(
-  state: JudgeCoreState,
-  pressed: ReadonlySet<string>,
-  nowSec: number,
-  emit: JudgeCoreEffectSink,
-): void {
-  if (detonateLandminesOnPress(state, pressed, nowSec, emit).undecided !== true) return;
-  const channels = new Set(pressed);
-  waitForBlock(state, {
-    channels: new Set(),
-    judge: (sink) => detonateDecidedLandmines(state, channels, nowSec, sink),
-  });
+  // A mine takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
+  if (isLaneWaiting(state, press.channels)) {
+    waitBehindLane(state, press, emit, takeLanePress);
+    return;
+  }
+  const landmines = pressLandmines(state, press.channels, press.nowSec, emit);
+  if (landmines.undecided === true) waitForBranch(state, press, emit, takeLanePress);
+  else judgeLanePress(state, { ...press, absorbedChannels: landmines.absorbed }, emit);
 }
 
 /** What a press is judged by, once its lanes are down and the mines are settled. */
 interface LanePress {
   readonly channels: ReadonlySet<string>;
-  /** The lanes whose press a STRICTMINE item took. */
+  /** The lanes whose press a mine or potion took. */
   readonly absorbedChannels: ReadonlySet<string> | undefined;
   readonly judgeSec: number;
   readonly nowSec: number;
@@ -547,10 +596,7 @@ function findPressedZone(
 function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCoreEffectSink): void {
   const { channels: candidateChannels, absorbedChannels, judgeSec, nowSec, source } = press;
   if (isLaneWaiting(state, candidateChannels)) {
-    // The lane's inputs are judged in the order they happened. Its zone may end first, so it is pressed now.
-    const zone = findPressedZone(state, press, candidateChannels);
-    if (zone !== undefined && !state.activeLongNotes.has(zone.note.channel)) zone.pressed = true;
-    waitForBranch(state, press, emit);
+    waitBehindLane(state, press, emit, judgeLanePress);
     return;
   }
   // A press on a lane whose long note is still unresolved is part of that long note: it judges no other note there.
@@ -631,18 +677,36 @@ function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCore
       // The press is part of a long note's sustain, not a phantom press.
       return;
     }
-    const { waited } = press;
-    if (waited === undefined) playLaneSound(state, judgedChannels, judgeSec, nowSec, emit);
     // Without a note in the ruleset's miss window, or inside a judged FREE ZONE, the press is harmless: only the lane
     // keysound plays.
-    if (zonePress === 'silent') return;
-    const emptyPoor = waited === undefined ? findEmptyPoorPress(state, judgedChannels, judgeSec) : waited.emptyPoor;
+    const { waited } = press;
+    const emptyPoor =
+      zonePress === 'silent'
+        ? undefined
+        : waited === undefined
+          ? findEmptyPoorPress(state, judgedChannels, judgeSec)
+          : waited.emptyPoor;
+    if (waited === undefined) playLaneSound(state, judgedChannels, judgeSec, nowSec, emit, emptyPoor?.note);
     if (emptyPoor !== undefined && judgedChannels.has(emptyPoor.channel)) {
       chargeEmptyPoor(state, emptyPoor, nowSec, emit);
     }
     return;
   }
   judgeSelectedPress(state, selected, press, emit);
+  settleLandminesBehind(state, selected.note.channel, nowSec, emit);
+}
+
+/** Leaves `press` waiting behind an earlier input of its lanes: they are judged in the order they happened. */
+function waitBehindLane(
+  state: JudgeCoreState,
+  press: LanePress,
+  emit: JudgeCoreEffectSink,
+  resume: typeof judgeLanePress,
+): void {
+  // Its judged FREE ZONE may end first, so it is pressed now.
+  const zone = findPressedZone(state, press, press.channels);
+  if (zone !== undefined && !state.activeLongNotes.has(zone.note.channel)) zone.pressed = true;
+  waitForBranch(state, press, emit, resume);
 }
 
 /** Whether an input on one of `channels` is waiting for a `#CONDITIONAL` block. */
@@ -690,36 +754,58 @@ export function startWaiting(
   ownChannels: ReadonlySet<string> = channels,
 ): WaitedPress {
   emit({ kind: 'record-wait' });
-  return {
-    sounded: playLaneSound(state, channels, judgeSec, nowSec, emit, true),
-    emptyPoor: findEmptyPoorPress(state, ownChannels, judgeSec),
-  };
+  const emptyPoor = findEmptyPoorPress(state, ownChannels, judgeSec);
+  const reached = findLikelyNote(state, channels, judgeSec);
+  return { sounded: playLaneSound(state, channels, judgeSec, nowSec, emit, reached ?? emptyPoor?.note), emptyPoor };
+}
+
+/** The note a press that waits may yet hit: one the block can still bring in, or else one in play. */
+function findLikelyNote(
+  state: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  judgeSec: number,
+): TimedPlayableNote | undefined {
+  const { note, zone } =
+    selectPressCandidate(state, judgeSec, channels, true) ?? selectPressCandidate(state, judgeSec, channels) ?? {};
+  // Two branches can have an inner note of a judged FREE ZONE at one place: the one in play may be about to leave.
+  const twin = zone?.inner.find(
+    (inner) => inner.channel === note?.channel && inner.seconds === note?.seconds && awaitsBranch(state, inner),
+  );
+  return twin ?? note;
 }
 
 /**
- * Plays the lane keysound of a press that judges no note, and returns the note it is the sound of. The notes of a
- * `#CONDITIONAL` branch not in play are not on the lane; a press that waits for a block (`waits`) also finds those the
- * block can still bring in.
+ * Plays the lane keysound of a press that judges no note, and returns the note it is the sound of: `about`, the note an
+ * empty POOR is about, as LR2 (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7524-7527`) and beatoraja play it, or else the lane's
+ * own sound ({@link findLaneSoundCandidate}). plugout's lane has a sound of its own for both. The notes of a
+ * `#CONDITIONAL` branch not in play are not on the lane.
  */
-export function playLaneSound(
+function playLaneSound(
   state: JudgeCoreState,
   judgedChannels: ReadonlySet<string>,
   judgeSec: number,
   nowSec: number,
   emit: JudgeCoreEffectSink,
-  waits = false,
+  about: TimedPlayableNote | undefined,
 ): TimedPlayableNote | undefined {
   const { config } = state;
+  let channels = judgedChannels;
+  for (const channel of judgedChannels) {
+    if (about?.channel === channel || !isSilencedByLandmine(state, channel, nowSec)) continue;
+    if (channels === judgedChannels) channels = new Set(judgedChannels);
+    (channels as Set<string>).delete(channel);
+  }
   const fallback =
     state.plugoutLaneSounds !== undefined
-      ? resolvePlugoutLaneSound(state, judgedChannels, judgeSec)
-      : findLaneSoundCandidate(
+      ? resolvePlugoutLaneSound(state, channels, judgeSec)
+      : (about ??
+        findLaneSoundCandidate(
           config.laneSoundNotes,
-          judgedChannels,
+          channels,
           judgeSec,
           maxJudgeEarlyReachSeconds(config, judgeSec),
-          (note) => note.conditionalHidden !== true || (waits && awaitsBranch(state, note)),
-        );
+          (note) => note.conditionalHidden !== true,
+        ));
   if (fallback) {
     for (const event of fallback.soundEvents ?? [fallback.event])
       emit({ kind: 'sound', source: 'lane-fallback', event, seconds: nowSec, channel: fallback.channel });
@@ -741,17 +827,26 @@ function judgeSelectedPress(
   const { config } = state;
   const { ruleset } = config;
   const candidate = selected.note;
-  if (!markScorableJudged(state, candidate)) {
+  // Under `oneMissPerNote` a BAD is charged to its note, which stays on the lane.
+  const keepsNote = ruleset.oneMissPerNote === true && selected.selection.judge === GAUGE_JUDGE_BAD;
+  if (!keepsNote && !markScorableJudged(state, candidate)) {
     return;
   }
   const channel = candidate.channel;
   const signedDeltaMs = (judgeSec - candidate.seconds) * 1000;
+  if (keepsNote) candidate.missDeltaMs = signedDeltaMs;
+  else delete candidate.missDeltaMs;
   // A press that waited for its branch flashed its lane when it happened, and may have sounded the note.
   if (press.waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   if (press.waited?.sounded !== candidate) {
     for (const event of candidate.soundEvents ?? [candidate.event])
       emit({ kind: 'sound', source: 'manual-note', event, seconds: nowSec, channel });
     if (candidate.chainSounds) emit({ kind: 'chain-sounds', sounds: candidate.chainSounds, seconds: nowSec, channel });
+  }
+  if (keepsNote) {
+    const bad = resolveManualTimedJudge(signedDeltaMs, judgeWindowsFor(config, channel, judgeSec));
+    applyResolvedManualJudge(state, channel, bad, nowSec, emit, isLongPlayableNote(candidate), true);
+    return;
   }
   notePlugoutLaneJudged(state, channel, candidate);
   const endSeconds = candidate.endSeconds;
@@ -880,7 +975,8 @@ function judgeBackSpinScratchTail(
 
 /**
  * A press on a lane whose long note is held, by the ruleset's {@link PressDuringLongNoteRule}: LR2 judges the LN's head
- * again when the press is within its BAD window and charges an empty POOR otherwise; beatoraja and That-Which-Must-Not-Be-Named ignore it.
+ * again when the press is within its BAD window and charges an empty POOR otherwise, and plays the LN's sound either way
+ * (OpenLR2 `ProcLongnote`); beatoraja and That-Which-Must-Not-Be-Named ignore it.
  */
 function applyPressDuringLongNote(
   state: JudgeCoreState,
@@ -894,7 +990,10 @@ function applyPressDuringLongNote(
     return;
   }
   const hold = state.activeLongNotes.get(channel)!;
-  const dmUs = judgeDeltaUs(hold.note.seconds, judgeSec);
+  const { note } = hold;
+  for (const event of note.soundEvents ?? [note.event])
+    emit({ kind: 'sound', source: 'lane-fallback', event, seconds: nowSec, channel });
+  const dmUs = judgeDeltaUs(note.seconds, judgeSec);
   if (hold.mode === 1 && !hold.headScored) {
     const judge = classifyRulesetJudge(dmUs, judgeWindowsFor(config, channel, judgeSec));
     if (judge !== RULESET_JUDGE_NONE) {
@@ -902,13 +1001,14 @@ function applyPressDuringLongNote(
       return;
     }
   }
-  chargeEmptyPoor(state, { channel, signedDeltaMs: -dmUs / 1000 }, nowSec, emit);
+  chargeEmptyPoor(state, { channel, signedDeltaMs: -dmUs / 1000, note }, nowSec, emit);
 }
 
 /**
  * Empty POOR (空POOR): a phantom press near a note but outside every judgable window. It costs gauge and fires the POOR
- * cue of the lane pressed without consuming the note, so it never reaches EX-SCORE. Repeatable per note (LR2's
- * `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
+ * cue of the lane pressed without consuming the note, so it never reaches EX-SCORE. Repeatable per note (as LR2 and
+ * beatoraja's `MissCondition.ALWAYS`), or charged to the note once where the ruleset says so (`oneMissPerNote`). Whether
+ * it breaks the combo is the ruleset's call.
  */
 function chargeEmptyPoor(
   state: JudgeCoreState,
@@ -917,6 +1017,12 @@ function chargeEmptyPoor(
   emit: JudgeCoreEffectSink,
 ): void {
   const { ruleset } = state.config;
+  const { note } = press;
+  if (ruleset.oneMissPerNote === true) {
+    // The press may have waited for a `#CONDITIONAL` block, and an earlier one taken the note or drawn its miss since.
+    if (note.missDeltaMs !== undefined || (note.judged && note.conditionalHidden !== true)) return;
+    note.missDeltaMs = press.signedDeltaMs;
+  }
   if (isJudgingClosed(state)) {
     return;
   }
@@ -972,7 +1078,7 @@ export function handleLaneRelease(
   let settleNow = false;
   for (const channel of input.channels) {
     const history = laneHoldHistory(state, channel);
-    recordLaneUp(history, input.tokens, input.nowMs);
+    recordLaneUp(history, input.tokens, toJudgeUs(input.nowSec));
     setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
     const { ruleset, scratchChannels } = state.config;
@@ -1031,9 +1137,15 @@ function releaseLongNote(
   notePlugoutLaneReleased(state, channel);
   state.longHoldReleaseSeconds.set(channel, input.nowSec);
   const marginMs = resolveLongNoteReleaseMarginMs(state, channel, input.nowSec);
-  // A release settles its long note at once, unless the ruleset lets a BAD-or-worse early release wait out a
-  // margin in which the lane can be pressed again (beatoraja's `longnoteMargin`).
+  // A release settles its long note at once, unless the ruleset lets it wait, for a margin (beatoraja's
+  // `longnoteMargin`) or for the tail, while the lane can be pressed again.
   state.longNoteSettleMs.set(channel, marginMs > 0 ? input.nowMs + marginMs : Number.NEGATIVE_INFINITY);
+  if (marginMs > 0 && hold.mode === 1 && lnReleaseWaitsForTail(state.config, hold)) {
+    // The release was judged against this tail, though the judgment waits to be given. A tempo change of a
+    // `#CONDITIONAL` branch leaves the tail there, as it does one that settled, also when the lane is pressed again: a
+    // replay holds one tail for the note.
+    keepJudgedTail(state.config.conditional, hold.note);
+  }
   return marginMs === 0;
 }
 
@@ -1087,7 +1199,8 @@ function endsBackSpinScratchOnRelease(
 
 /**
  * How long (ms on the judge's clock) a long note released at `nowSec` waits before it settles: the ruleset's release
- * margin when the release would score an early BAD or worse before the tail (`JudgeManager` L509, L537), 0 otherwise.
+ * margin when the release would score an early BAD or worse before the tail (`JudgeManager` L509, L537), until the tail
+ * for a better LN under `lnReleaseWaitsForTail` (`Infinity`) that has the lane to itself, 0 otherwise.
  */
 function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, nowSec: number): number {
   const { config } = state;
@@ -1095,7 +1208,8 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const margins = config.ruleset.longNoteReleaseMarginUs;
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
-  if (marginUs === 0 || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
+  const waitsForTail = hold.mode === 1 && lnReleaseWaitsForTail(config, hold);
+  if ((marginUs === 0 && !waitsForTail) || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
     return 0;
   }
   const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;
@@ -1106,6 +1220,19 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
       : resolveManualTimedJudge(releaseDeltaMs, endWindows);
   // beatoraja waits only when the judgment is BAD or worse AND its timing is early (`judge >= 3 && dmtime > 0`); an
   // LN's timing is the head's when the head was further off than the release, so a late head settles at once.
-  const waits = (judge.kind === 'BAD' || judge.kind === 'POOR') && judge.signedDeltaMs < 0;
-  return waits ? (marginUs / 1e6) * config.judgeMsPerChartSecond : 0;
+  if (judge.signedDeltaMs >= 0) return 0;
+  if (judge.kind === 'BAD' || judge.kind === 'POOR') return (marginUs / 1e6) * config.judgeMsPerChartSecond;
+  return waitsForTail && !hasNoteInLongNote(state, channel, hold) ? Number.POSITIVE_INFINITY : 0;
+}
+
+/**
+ * Whether a note stands on the lane after the head of `hold` and no later than its tail. beatoraja drops such notes, so
+ * it has no rule for them. Here a release settles the long note at once, and the next press is free to hit the note.
+ */
+function hasNoteInLongNote(state: JudgeCoreState, channel: string, { note, endSeconds }: ActiveLongNoteState): boolean {
+  const notes = state.emptyPoorNotesByChannel.get(channel) ?? [];
+  const headUs = toJudgeUs(note.seconds);
+  let index = lowerBoundBySeconds(notes, note.seconds);
+  while (index < notes.length && toJudgeUs(notes[index]!.seconds) === headUs) index += 1;
+  return index < notes.length && toJudgeUs(notes[index]!.seconds) <= toJudgeUs(endSeconds);
 }

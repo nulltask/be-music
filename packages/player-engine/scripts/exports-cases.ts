@@ -1637,6 +1637,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.hasLegacyLongNoteStructure(BENCH_REPLAY, 'lr2');
     },
   });
+  define('player-engine.replay.resolveReplayBeatorajaRules', {
+    run: () => {
+      replayAPI.resolveReplayBeatorajaRules(BENCH_REPLAY.play);
+    },
+  });
   define('player-engine.replay.hasNativeLongNotes', {
     run: () => {
       replayAPI.hasNativeLongNotes(BENCH_REPLAY);
@@ -2123,9 +2128,16 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
       lanesAPI.drawLaneRandomIndex(9, () => 0.5);
     },
   });
+  const judgeTimingCorrection = displayAPI.createBeatorajaJudgeTimingCorrection();
   define('player-engine.display.adjustBeatorajaJudgeTiming', {
+    revision: 2,
     run() {
-      displayAPI.adjustBeatorajaJudgeTiming(0, 'GREAT', 45);
+      displayAPI.adjustBeatorajaJudgeTiming(0, judgeTimingCorrection, 'GREAT', 45);
+    },
+  });
+  define('player-engine.display.createBeatorajaJudgeTimingCorrection', {
+    run() {
+      displayAPI.createBeatorajaJudgeTimingCorrection();
     },
   });
   define('player-engine.display.resolveJudgeTimingAutoAdjust', {

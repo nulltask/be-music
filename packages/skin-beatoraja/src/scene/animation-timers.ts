@@ -26,7 +26,9 @@ export interface BeatorajaScoreTimerInput {
   readonly exScore: number;
   readonly totalNotes: number;
   readonly hasJudgment: boolean;
+  /** 0 without a record, which any score reaches. */
   readonly bestEXScore?: number;
+  /** Absent without a target, whose timer then stays off (beatoraja 0.9.0; 0 before). */
   readonly targetEXScore?: number;
   readonly started: ReadonlySet<number>;
 }
@@ -42,7 +44,7 @@ export function resolveBeatorajaScoreTimers(input: BeatorajaScoreTimerInput): Be
     rank(21),
     rank(24),
     exScore >= target(input.bestEXScore),
-    exScore >= target(input.targetEXScore),
+    input.targetEXScore !== undefined && exScore >= target(input.targetEXScore),
   ];
   const start: number[] = [];
   const stop: number[] = [];

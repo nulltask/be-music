@@ -1,10 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
@@ -12,13 +7,10 @@ import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
 import { preparePlaybackChartData } from './core/bootstrap.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './replay/index.ts';
 import {
-  resetAudioSinkState,
   createLandmineOnlyChart,
   HELD_LANDMINE_INPUT,
   createScheduledInputRuntime,
 } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 describe('player', () => {
   test('player: an LR2 BAD press never re-judges another lane', async () => {
@@ -135,7 +127,12 @@ describe('player', () => {
     ).toBe('7 KEY SP');
   });
 
-  test('player: blank press between same-lane notes plays the previous keysound, not the next pending keysound', async () => {
+  test.each([
+    // LR2 plays the note an empty POOR is about: the lane's next one, less than a second ahead.
+    { next: 1.5, sound: '02', emptyPoor: true },
+    // Farther ahead there is no empty POOR, and the lane keeps the previous sound.
+    { next: 2.5, sound: '01', emptyPoor: false },
+  ])('player: blank press before a same-lane note at $next s plays $sound', async ({ next, sound, emptyPoor }) => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
     json.resources.wav = {
@@ -144,11 +141,11 @@ describe('player', () => {
     };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1] as const, value: '01' },
-      { measure: 1, channel: '11', position: [1, 2] as const, value: '02' },
+      { measure: Math.floor(next), channel: '11', position: [1, 2] as const, value: '02' },
     ];
     const preparedChart = preparePlaybackChartData(json, {}, false, 0);
     expect(preparedChart.scorableNotes[0]?.seconds).toBeCloseTo(1, 6);
-    expect(preparedChart.scorableNotes[1]?.seconds).toBeCloseTo(1.5, 6);
+    expect(preparedChart.scorableNotes[1]?.seconds).toBeCloseTo(next, 6);
 
     const triggeredEvents: string[] = [];
     const output: string[] = [];
@@ -181,14 +178,14 @@ describe('player', () => {
       ]),
     });
 
-    expect(triggeredEvents).toEqual(['01']);
+    expect(triggeredEvents).toEqual([sound]);
     expect(preparedChart.scorableNotes[0]?.judged).toBe(true);
     expect(preparedChart.scorableNotes[1]?.judged).toBe(false);
     expect(summary.poor).toBe(1);
     expect(output.some((line) => line.includes('kind:sample-trigger') && line.includes('source:lane-fallback'))).toBe(
       true,
     );
-    expect(output.some((line) => line.includes('kind:judge') && line.includes('result:EMPTY_POOR'))).toBe(true);
+    expect(output.some((line) => line.includes('kind:judge') && line.includes('result:EMPTY_POOR'))).toBe(emptyPoor);
   });
 
   test('player: invisible objects update the same-lane fallback keysound', async () => {
@@ -202,12 +199,12 @@ describe('player', () => {
     json.events = [
       { measure: 1, channel: '11', position: [0, 1] as const, value: '01' },
       { measure: 1, channel: '31', position: [1, 5] as const, value: '03' },
-      { measure: 1, channel: '11', position: [1, 2] as const, value: '02' },
+      { measure: 2, channel: '11', position: [1, 2] as const, value: '02' },
     ];
     const preparedChart = preparePlaybackChartData(json, {}, false, 0);
     expect(preparedChart.scorableNotes[0]?.seconds).toBeCloseTo(1, 6);
     expect(preparedChart.invisibleNotes[0]?.seconds).toBeCloseTo(1.2, 6);
-    expect(preparedChart.scorableNotes[1]?.seconds).toBeCloseTo(1.5, 6);
+    expect(preparedChart.scorableNotes[1]?.seconds).toBeCloseTo(2.5, 6);
 
     const triggeredEvents: string[] = [];
     const output: string[] = [];
@@ -235,8 +232,8 @@ describe('player', () => {
         stopChannel: () => undefined,
       }),
       createInputRuntime: createScheduledInputRuntime([
-        { delayMs: 1180, command: { kind: 'lane-input', tokens: ['z'] } },
-        { delayMs: 1260, command: { kind: 'interrupt', reason: 'escape' } },
+        { delayMs: 1250, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 1330, command: { kind: 'interrupt', reason: 'escape' } },
       ]),
     });
 
@@ -245,7 +242,8 @@ describe('player', () => {
     expect(preparedChart.scorableNotes[1]?.judged).toBe(false);
     expect(summary.poor).toBe(1);
     expect(output.some((line) => line.includes('kind:sample-trigger') && line.includes('value:03'))).toBe(true);
-    expect(output.some((line) => line.includes('kind:judge') && line.includes('result:EMPTY_POOR'))).toBe(true);
+    // The next note is over a second ahead: no empty POOR, which would play that note.
+    expect(output.some((line) => line.includes('kind:judge') && line.includes('result:EMPTY_POOR'))).toBe(false);
   });
 
   test('player: invisible objects do not auto-trigger without lane input in manual play', async () => {

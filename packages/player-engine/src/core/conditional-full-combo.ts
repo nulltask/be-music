@@ -14,6 +14,8 @@ export interface ConditionalFullComboFacts {
   readonly summary: JudgeCoreSummary;
   /** The running combo, given when the ruleset breaks combo on an empty POOR. */
   readonly combo?: number;
+  /** A BAD leaves its note to be judged again (`RulesetConfig.oneMissPerNote`), so the combo tells whether one counts. */
+  readonly oneMissPerNote?: true | undefined;
 }
 
 /**
@@ -23,10 +25,10 @@ export interface ConditionalFullComboFacts {
  * has notes left, or a block left to evaluate that could bring some in, is none.
  */
 export function isConditionalFullCombo(facts: ConditionalFullComboFacts): boolean {
-  const { conditional, scorableNotes, uncountedChannels, summary, combo } = facts;
-  if (summary.bad > 0 || summary.poor > (summary.minePoor ?? 0)) return false;
+  const { conditional, scorableNotes, uncountedChannels, summary, combo, oneMissPerNote } = facts;
+  if ((summary.bad > 0 && oneMissPerNote !== true) || summary.poor > (summary.minePoor ?? 0)) return false;
   const hits = summary.perfect + summary.great + summary.good;
-  if (hits === 0 || (combo !== undefined && summary.emptyPoor > 0 && combo !== hits)) return false;
+  if (hits === 0 || (combo !== undefined && summary.emptyPoor + summary.bad > 0 && combo !== hits)) return false;
   // From the last note back: it is the one a play in progress still has to judge.
   for (let index = scorableNotes.length - 1; index >= 0; index -= 1) {
     const note = scorableNotes[index]!;

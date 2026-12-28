@@ -1,6 +1,8 @@
 import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
+import { resolveReplayBeatorajaRules } from '../replay/beatoraja-rules.ts';
 import type { BeMusicReplay } from '../replay/format.ts';
 import type { ReplayOptionChange, ReplayOptionState } from '../replay/options.ts';
+import { hasBeatorajaRulesSince } from '../ruleset/beatoraja-rules.ts';
 import { isCustomJudgeAssist } from '../ruleset/custom-judge.ts';
 import { compareClearLamps, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -205,7 +207,12 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
       );
       break;
     case 'BATTLE-AS':
-      add({ option: 'BATTLE-AS', source: 'beatoraja', assistClass: 'light' });
+      // `KeyModeConvert.assist`: ASSIST since beatoraja 0.9.0, LIGHT_ASSIST before (`BMSPlayer` L252).
+      add({
+        option: 'BATTLE-AS',
+        source: 'beatoraja',
+        assistClass: hasBeatorajaRulesSince(resolveReplayBeatorajaRules(play), '0.9.0') ? 'assist' : 'light',
+      });
       break;
     case 'D-BATTLE':
       add({ option: 'D-BATTLE', source: 'lr2', assistClass: 'light', lr2Slot: 'd-battle' });

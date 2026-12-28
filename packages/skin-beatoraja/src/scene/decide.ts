@@ -5,6 +5,7 @@ import { beatorajaDifficultyOps, resolveBeatorajaChartOps } from './chart-ops.ts
 import { resolveBeatorajaCourseStageOps } from './course.ts';
 import type { BeatorajaChartFacts } from './inputs.ts';
 import { beatorajaVolumeRate } from './rates.ts';
+import { resolveBeatorajaConstantOps } from './play-ops.ts';
 import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen-ops.ts';
 import { beatorajaUnplayedNumber } from './score.ts';
 import {
@@ -43,12 +44,14 @@ function clampUnit(value: number): number {
 /**
  * The ops the decide screen lights: every screen's ({@link resolveBeatorajaScreenOps}), the chart's ({@link
  * resolveBeatorajaChartOps}; only its difficulty without facts), the course stage's ({@link
- * resolveBeatorajaCourseStageOps}), the BGA's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to continue" prompt on the other). beatoraja loads on the
- * play screen and lights those two there alone; Be-Music's decide screen covers the load, so it lights them too.
+ * resolveBeatorajaCourseStageOps}), the BGA's, CONSTANT's, and `NOW_LOADING` while the play loads, then `LOADED` (the
+ * loading bar shows on the one, a "press to continue" prompt on the other). beatoraja loads on the play screen and lights
+ * those two there alone; Be-Music's decide screen covers the load, so it lights them too.
  */
 export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[] {
   return [
     ...resolveBeatorajaScreenOps(input),
+    ...resolveBeatorajaConstantOps(input.playConfig?.visualConstant),
     ...(input.facts !== undefined
       ? resolveBeatorajaChartOps(input.facts)
       : beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart))),

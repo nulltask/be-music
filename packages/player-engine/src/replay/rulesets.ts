@@ -5,6 +5,7 @@
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */
+import { CURRENT_BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
 import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchChannels } from '../core/auto-scratch.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
@@ -21,6 +22,7 @@ import {
   mapLongNoteCounts,
   type RulesetNoteTally,
 } from '../ruleset/facts.ts';
+import { resolveReplayBeatorajaRules } from './beatoraja-rules.ts';
 import { hasNativeLongNotes, legacyLongNoteMode, withJudgedLongNotes } from './legacy-long-notes.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayCourseStage, type ReplayGaugeNotes } from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
@@ -53,6 +55,8 @@ function createChartFacts(replay: BeMusicReplay, notes: RulesetNoteCounts): Rule
   };
   if (chart.totalUnit !== undefined) facts.totalUnit = chart.totalUnit;
   if (chart.total !== undefined) facts.total = chart.total;
+  const beatorajaRules = resolveReplayBeatorajaRules(replay.play);
+  if (beatorajaRules !== CURRENT_BEATORAJA_RULES) facts.beatorajaRules = beatorajaRules;
   return facts;
 }
 

@@ -66,7 +66,7 @@ async function playAndSimulate(json: BeMusicJSON, inputs: readonly ReplayInputEv
   return { summary, replay, simulated };
 }
 
-describe.concurrent('ANY KEY engine / simulator equivalence', () => {
+describe('ANY KEY engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: one key takes the notes of every lane, the scratch included', async (ruleset) => {
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1], value: '01' }, // 1.000

@@ -549,9 +549,10 @@ function normalizeRank(rank: number): number {
 
 /** The TOTAL the fingerprint reads from the replay's raw TOTAL and format (docs/fingerprint-spec.md section 3.5). */
 function checkTotal(chart: ReplayChart, document: PlayDocument): ReplayChartVerification | undefined {
-  // Only a stitched NONSTOP chart names its TOTAL unit.
-  if (chart.totalUnit !== undefined) return mismatch('total', 'total unit');
-  const bmson = chart.sourceFormat === 'bmson';
+  // Apart from a stitched NONSTOP chart, only a v0.21 bmson names its TOTAL unit: its TOTAL is absolute.
+  const legacyBmson = chart.sourceFormat === 'bmson' && chart.totalUnit === 'absolute';
+  if (chart.totalUnit !== undefined && !legacyBmson) return mismatch('total', 'total unit');
+  const bmson = chart.sourceFormat === 'bmson' && !legacyBmson;
   const positive = chart.total !== undefined && chart.total > 0;
   const recorded: PlayDocument['total'] =
     !positive || (bmson && sameValue(chart.total!, 100))

@@ -65,7 +65,8 @@ export const BEATORAJA_PLAY_STARTED_OPS: { readonly on: number; readonly off: nu
 };
 
 /**
- * The CONSTANT op (`OPTION_CONSTANT`, 400) while the player's CONSTANT setting is on. beatoraja's
+ * The CONSTANT op (`OPTION_CONSTANT`, 400) while the player's CONSTANT setting is on, from the select screen to the
+ * result (beatoraja 0.9.0; the select and play screens alone before). beatoraja's
  * `BooleanPropertyFactory` reads the player's play config, not the lane renderer's copy, so a course's `NO_SPEED`
  * constraint, which stops CONSTANT drawing, leaves the op lit.
  */

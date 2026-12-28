@@ -79,7 +79,7 @@ export function resolveEffectiveBattleMode(
   }
   if (selected === 'TWO-PLAYER') {
     // LR2 copies the 1x cells of a 5/7KEY chart for the second player at parse time, and on a 10/14KEY chart each player
-    // takes one side (COUPLE); a course plays one player. beatoraja has no two-player play of its own: LR2's BATTLE
+    // takes one side (COUPLE); a course plays one player. beatoraja 0.9.0's own BATTLE is not offered: LR2's
     // builds the chart there, and each player is judged by beatoraja's windows and gauges (#774).
     const variants = ruleset === 'dx' ? ['5', '7'] : ['5', '7', '10', '14'];
     return !course && variants.includes(sourceVariant) ? selected : 'OFF';

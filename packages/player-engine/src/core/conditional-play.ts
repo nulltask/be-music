@@ -251,6 +251,11 @@ export function keepsJudgedHead(conditional: ConditionalPlay, note: TimedPlayabl
   return conditional.earlyHeads?.has(note) === true || conditional.shared?.second.earlyHeads?.has(note) === true;
 }
 
+/** Leaves the tail of `note`, just let go, at the second it was judged against ({@link ConditionalPlay.judgedTails}). */
+export function keepJudgedTail(conditional: ConditionalPlay | undefined, note: TimedPlayableNote): void {
+  if (conditional !== undefined) (conditional.judgedTails ??= new Set()).add(note);
+}
+
 /** Whether the clock of `conditional` leaves the tail of `note` where it was judged ({@link ConditionalPlay.judgedTails}). */
 export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote): boolean {
   return conditional.judgedTails?.has(note) === true || conditional.shared?.second.judgedTails?.has(note) === true;

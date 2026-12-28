@@ -38,6 +38,8 @@ export interface SimNote {
   freeRelease?: true;
   judged: boolean;
   holding: boolean;
+  /** The note drew its one miss and waits on the lane, or went by (`RulesetConfig.oneMissPerNote`). */
+  missCharged?: boolean;
   /** AUTO: a charge note's head was cleared; its tail clears at the tail. */
   autoHeadDone?: boolean;
   /**
@@ -165,6 +167,11 @@ export interface SimMine {
   applied: boolean;
   /** It went off, rather than being passed. */
   detonated?: true;
+  /**
+   * It crossed the line while a note before it was still to be judged, and waits for that note to leave the lane.
+   * `held`: whether the lane was down as it crossed.
+   */
+  behindNote?: { readonly held: boolean };
   /** A KaleidBeat potion: `damage` is its recovery, negated; no POOR, no press-ahead reach. */
   potion?: true;
   /** As {@link SimNote.entry}. */
@@ -181,9 +188,10 @@ export interface ActiveHold {
   tailMissDeadlineUs: number;
   /**
    * A release waiting out the ruleset's long-note release margin: settled with `judge` at `atUs` unless the lane is
-   * pressed again first, which resumes the hold.
+   * pressed again first, which resumes the hold. With `tailDmUs`, its time against the tail, it settles the LN at the
+   * tail if that comes first ({@link RulesetConfig.lnReleaseWaitsForTail}).
    */
-  pendingRelease?: { atUs: number; judge: GaugeJudgeIndex; dmUs: number };
+  pendingRelease?: { atUs: number; judge: GaugeJudgeIndex; dmUs: number; tailDmUs?: number | undefined };
   /** A back-spin scratch: its tail is judged on a press from another source than {@link headSource} (`endsBackSpinScratch`). */
   backSpinScratch?: true;
   /** The source that hit the head of a scratch long note (beatoraja's `sckey`), as the engine's judge core keeps it. */
@@ -240,6 +248,19 @@ export function firstNoteInReach(notes: readonly SimNote[], pressUs: number, lat
     }
   }
   return low;
+}
+
+/**
+ * Whether a note is on the lane after the head of `hold` and no later than its tail, at chart µs `viewUs`: a release
+ * then settles the LN at once, as in the engine's judge core.
+ */
+export function hasNoteInLongNote({ notes }: Pick<SimLane, 'notes'>, hold: SimNote, viewUs: number): boolean {
+  for (let index = firstNoteInReach(notes, hold.timeUs + 1, 0); index < notes.length; index += 1) {
+    const note = notes[index]!;
+    if (note.timeUs > hold.endTimeUs!) return false;
+    if (note.zone === undefined && isInView(note, viewUs)) return true;
+  }
+  return false;
 }
 
 /**
@@ -337,7 +358,7 @@ export function findWaitingNoteAtOrBefore(
   for (const [notes, from] of [[lane.notes, lane.sweepCursor] as const, [lane.untaken?.notes ?? [], 0] as const]) {
     for (let index = from; index < notes.length && notes[index]!.timeUs <= timeUs; index += 1) {
       const note = notes[index]!;
-      if (note.zone !== undefined) continue;
+      if (note.zone !== undefined || note.holding) continue;
       if (isUndecided(note, view)) found = 'undecided';
       else if (!note.judged && isInView(note, view.viewUs)) return 'in-play';
     }

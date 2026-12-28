@@ -132,6 +132,7 @@ describe('designed entries', () => {
       'ScrollDistanceMapper',
       'TUI_NOTE_HEIGHT_HALF',
       'adjustBeatorajaJudgeTiming',
+      'createBeatorajaJudgeTimingCorrection',
       'createLR2ConstantScrollMapper',
       'createScrollDistanceMapper',
       'estimateDifficultyFromNames',

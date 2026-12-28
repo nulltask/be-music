@@ -6,6 +6,7 @@ import type { GaugeJudgeIndex } from '../ruleset/gauge.ts';
 import type { GrooveGaugeJudgmentKind } from './groove-gauge.ts';
 import { isLongPlayableNote, resolvePlayableLongNoteMode, type TimedManualJudge } from './judge-rules.ts';
 import { applyJudgeToSummary, type JudgmentKind } from './scoring.ts';
+import type { PlayerUIPassedNote } from './ui-signal-bus.ts';
 import {
   JUDGE_TIME_EPSILON_SECONDS,
   type JudgeCoreConfig,
@@ -286,6 +287,7 @@ export function waitForBlock(state: JudgeCoreState, input: WaitingLaneInput): vo
   state.waitingInputs.push(isJudgingClosed(state) ? { ...input, closed: true } : input);
 }
 
+/** Applies `judge`. `keepsNote`: a BAD that leaves its note to be judged again (`RulesetConfig.oneMissPerNote`). */
 export function applyResolvedManualJudge(
   state: JudgeCoreState,
   channel: string,
@@ -293,13 +295,14 @@ export function applyResolvedManualJudge(
   atSeconds: number,
   emit: JudgeCoreEffectSink,
   longNote = false,
+  keepsNote = false,
 ): void {
   if (isJudgingClosed(state)) {
     return;
   }
   const { summary } = state;
   const deltaMs = Math.abs(judge.signedDeltaMs);
-  applyJudgeToSummary(summary, judge.kind, state.scoreTracker);
+  applyJudgeToSummary(summary, judge.kind, state.scoreTracker, keepsNote);
   applyGaugeJudge(state, atSeconds, judge.kind, emit);
   if (judge.kind === 'PERFECT' || judge.kind === 'GREAT' || judge.kind === 'GOOD') {
     applyFastSlow(summary, judge.kind, judge.signedDeltaMs);
@@ -351,6 +354,7 @@ export function applyResolvedManualJudge(
       channel,
       signedDeltaMs: judge.signedDeltaMs,
       ...(longNote ? { longNote } : {}),
+      ...(keepsNote ? { keepsNote } : {}),
     });
     return;
   }
@@ -377,6 +381,22 @@ export function applyResolvedManualJudge(
     signedDeltaMs: judge.signedDeltaMs,
     ...(longNote ? { longNote } : {}),
   });
+}
+
+/**
+ * Lets a note that drew its one miss go by (`RulesetConfig.oneMissPerNote`): it counts as judged without a POOR, and a
+ * host hears that it is missed.
+ */
+export function passChargedNote(state: JudgeCoreState, note: TimedPlayableNote, emit: JudgeCoreEffectSink): void {
+  if (isJudgingClosed(state)) return;
+  if (state.summary.judgedNotes !== undefined) state.summary.judgedNotes += 1;
+  if (!noteOwesTailMiss(state.config.ruleset, note))
+    emit({ kind: 'ui', command: { kind: 'note-passed', ...describePassedNote(note) } });
+}
+
+/** A note that went by after it drew its one miss, as a host hears of it: at the press that drew the miss. */
+export function describePassedNote({ channel, seconds, missDeltaMs = 0 }: TimedPlayableNote): PlayerUIPassedNote {
+  return { channel, seconds: seconds + missDeltaMs / 1000, deltaMs: missDeltaMs };
 }
 
 /** Charges a POOR (gauge + tally) with no other cue — the second judgment a missed charge note owes. */

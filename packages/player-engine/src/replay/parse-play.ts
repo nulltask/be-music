@@ -9,6 +9,7 @@ import type { LongNoteModifier } from '../core/long-note-modifier.ts';
 import { isLongNoteOverride, LONG_NOTE_OVERRIDES } from '../core/long-note-override.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
 import { isSoftLanding, type ScrollModifier } from '../core/scroll-modifier.ts';
+import { BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
 import type { BmsonTotalMode } from '../ruleset/bmson-total.ts';
 import type { CourseGaugeSet, CourseJudgeConstraint, RulesetCourseKind } from '../ruleset/course.ts';
 import {
@@ -220,6 +221,11 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
   longNoteSemantics: (raw, path) => {
     if (raw !== LONG_NOTE_SEMANTICS) throw new ReplayParseError(`${path}: expected ${LONG_NOTE_SEMANTICS}`);
     return LONG_NOTE_SEMANTICS;
+  },
+  beatorajaRules: (raw, path) => {
+    const rules = BEATORAJA_RULES.find((release) => release === raw);
+    if (rules === undefined) throw new ReplayParseError(`${path}: expected one of ${BEATORAJA_RULES.join(' | ')}`);
+    return rules;
   },
   longNoteOverride: (raw, path) => {
     if (!isLongNoteOverride(raw))

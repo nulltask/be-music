@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
 import { computeFingerprintOfDocument, createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { parseBMS, parseChartFile } from '@be-music/chart-parser';
+import { parseBMS, parseBmson, parseChartFile } from '@be-music/chart-parser';
 import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
@@ -314,6 +314,25 @@ describe('verifyReplayChart', () => {
     expect(replay.chart.notes.some((note) => note.type === 'long')).toBe(true);
     expect(replay.chart.notes.some((note) => note.type === 'mine')).toBe(true);
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
+  test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
+    const source = parseBmson(
+      JSON.stringify({
+        info: { initBPM: 120, total: 300, judgeRank: 80 },
+        soundChannel: [{ name: 'a.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }],
+      }),
+    );
+    const { replay, playDocument } = await record(source, 'chart.bmson');
+    expect(replay.chart).toMatchObject({ total: 300, totalUnit: 'absolute' });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.chart.total = 400;
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
+    replay.chart.total = 300;
+    delete replay.chart.totalUnit;
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
+    replay.chart.totalUnit = 'percent';
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
   });
 
   test.each(['ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL', 'LEGACY', 'REMOVE'] as const)(

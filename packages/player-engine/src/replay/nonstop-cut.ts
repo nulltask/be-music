@@ -210,6 +210,7 @@ const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   controlInputs: cutControlInputs,
   mode: 'keep',
   longNoteSemantics: 'keep',
+  beatorajaRules: 'keep',
   autoScratch: 'keep',
   judgeAlgorithm: 'keep',
   lr2Gambol: 'keep',

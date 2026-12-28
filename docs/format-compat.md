@@ -86,7 +86,7 @@ flowchart LR
 
 - **BMS → bmson** Not written: an absolute `#TOTAL` has no exact percentage, so the bmson default `100` applies
 - **bmson → BMS** Not written: a percentage of the player's default has no exact absolute `#TOTAL`, so the BMS default applies, which is what bmson's default `100` means
-- A bmson chart whose TOTAL Be-Music JSON marks as absolute (`info.totalUnit`, set on a chart stitched from a NONSTOP course) follows the unit, not the format: BMS gets it as `#TOTAL`, bmson does not get it
+- A bmson chart whose TOTAL Be-Music JSON marks as absolute (`info.totalUnit`, set on a v0.21 chart and on one stitched from a NONSTOP course) follows the unit, not the format: BMS gets it as `#TOTAL`, bmson does not get it
 
 **STOP**
 

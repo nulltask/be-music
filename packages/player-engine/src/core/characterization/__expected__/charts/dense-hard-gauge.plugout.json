@@ -101,6 +101,7 @@
         "autoScratch": false,
         "gauge": "HARD",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "plugout"
       },
       "results": {
@@ -378,6 +379,7 @@
         "autoScratch": false,
         "gauge": "HARD",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "plugout"
       },
       "results": "(same as manual)"
@@ -570,6 +572,7 @@
         "autoScratch": false,
         "gauge": "HARD",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "plugout"
       },
       "results": {

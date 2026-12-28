@@ -4,8 +4,8 @@ import { loadReplayStats } from './replay-stats.ts';
 
 /**
  * What the Registry reads from the Scoreboard over a service binding besides file-hash lookups (ADR 0055): only what
- * the Scoreboard's public chart and chartset pages show. A chart still provisional, or one nobody played in a ranking,
- * is left out.
+ * the Scoreboard's public chart and chartset pages show. A chart still provisional has no chartset here, and its plays
+ * count as none.
  */
 
 /** The work (BMS Search's) each listed chart is filed under, by chart fingerprint. */
