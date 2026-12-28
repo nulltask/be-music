@@ -203,7 +203,7 @@ describe('fingerprint invariance', () => {
       chart('#BMP01 bg.bmp', '#00104:01', '#00107:01', '#00106:01'),
       chart('#00101:0102', '#00201:02'),
       chart().replace('#00111:01020102', '#00111:02010201'),
-      chart('#00131:01', '#00241:02'),
+      chart('#00131:01', '#00235:02'),
       chart('#GENRE other', '#PLAYLEVEL 12', '#DIFFICULTY 4', '#STAGEFILE s.png', '#BANNER b.png', '#COMMENT hi'),
       chart('#WAV03 c.wav', '#VOLWAV 50', '#00197:80'),
       chart('#CHANGEOPTION01 MIRROR', '#OPTION HRAN'),
@@ -211,6 +211,31 @@ describe('fingerprint invariance', () => {
     for (const variant of variants) {
       expect(playFingerprint(variant)).toBe(base);
     }
+  });
+
+  test('reads the lane mode with the lanes of mines and invisible notes', () => {
+    const modes = (line: string): string => playDocument(['#BPM 150', '#00111:01', line].join('\n')).laneMode;
+    expect(['#00231:01', '#00239:01', '#002D8:01', '#00241:01', '#002E1:01', '#00248:01'].map(modes)).toEqual([
+      '5',
+      '7',
+      '7',
+      '10',
+      '10',
+      '14',
+    ]);
+  });
+
+  test('leaves out the mines a note takes the place of, and all but one of those at one position', () => {
+    const lines = ['#BPM 150', '#LNTYPE 1', '#00112:01', '#00151:0101', '#001D3:05'];
+    const base = playDocument(lines.join('\n'));
+    expect(base.mines).toEqual([{ m: '1', p: '0', lane: '13', damage: '5' }]);
+    // On a tap, on the start, inside and on the end of a long note, and on another mine.
+    for (const line of ['#001D2:0A', '#001D1:0A', '#001D1:000A0000', '#001D1:000A', '#001D3:0A']) {
+      expect(playDocument([...lines, line].join('\n')), line).toEqual(base);
+    }
+    expect(playDocument([...lines, '#001D1:0000000A'].join('\n')).mines).toHaveLength(2);
+    // A potion is no mine.
+    expect(playDocument([...lines, '#001F2:0A'].join('\n')).mines).toHaveLength(2);
   });
 
   test('treats LNOBJ and channel 5x long notes alike', () => {

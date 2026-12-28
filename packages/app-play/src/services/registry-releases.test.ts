@@ -9,6 +9,7 @@ import {
   readRegistryReleaseFiles,
   readRegistryReleaseSummary,
   registryReleaseFolder,
+  planReleaseReads,
   releaseFingerprintMismatches,
   verifyReleaseFileBytes,
 } from './registry-releases.ts';
@@ -416,6 +417,15 @@ describe('releaseFingerprintMismatches', () => {
       ]),
     ).toEqual([{ chartPath: 'song/14key.bms', expected: 'bmfp0:b', actual: undefined }]);
   });
+
+  test('takes the first of several expected paths with the same end', () => {
+    const expected = new Map([
+      ['A/song/7key.bms', 'bmfp0:a'],
+      ['B/song/7key.bms', 'bmfp0:b'],
+    ]);
+    expect(releaseFingerprintMismatches(expected, [{ chartPath: '7key.bms', fingerprint: 'bmfp0:a' }])).toEqual([]);
+    expect(releaseFingerprintMismatches(expected, [{ chartPath: 'key.bms', fingerprint: 'bmfp0:z' }])).toEqual([]);
+  });
 });
 
 describe('playerReleaseCapabilities', () => {
@@ -437,5 +447,24 @@ describe('playerReleaseCapabilities', () => {
       (await readRegistryReleaseFiles(MANIFEST_URL, { fetch: fakeRegistry(withOpus).fetch, capabilities })).profileId;
     expect(await read(await playerReleaseCapabilities(async () => 1920))).toBe('native-web-opus');
     expect(await read(await playerReleaseCapabilities(async () => 0))).toBe('native-web');
+  });
+});
+
+describe('planReleaseReads', () => {
+  const slice = (url: string, length: number) => ({ url, range: { offset: 0, length } });
+  const sizes = new Map([
+    ['one', 100],
+    ['two', 100],
+  ]);
+
+  test('reads the one small slice an opened chart needs of a bundle alone', () => {
+    const files = [slice('one', 25), slice('two', 5), slice('two', 5), { url: 'file' }];
+    expect(files.map(planReleaseReads(files, sizes, true))).toEqual(['range', 'bundle', 'bundle', 'whole']);
+  });
+
+  test('reads the bundle for a larger slice, and for every slice of a whole release', () => {
+    const files = [slice('one', 26)];
+    expect(files.map(planReleaseReads(files, sizes, true))).toEqual(['bundle']);
+    expect([slice('one', 1)].map(planReleaseReads(files, sizes, false))).toEqual(['bundle']);
   });
 });

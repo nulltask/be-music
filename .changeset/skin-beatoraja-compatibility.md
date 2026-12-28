@@ -14,7 +14,7 @@ Read and resolve beatoraja skins closer to beatoraja, checked against its source
 - Offer beatoraja's own offsets on every play skin: "All offset(%)", "Notes offset", "Judge offset" and "Judge Detail offset".
 - Convert a value of another type as beatoraja does, so a number in quotes (`r = "10"`) and a number given for a text work.
 - Keep each entry of a `songlist` in its place, holes included, and export the rules of its bars (`resolveBeatorajaBarValue`, `resolveBeatorajaBarTextIndex`, `resolveBeatorajaBarLabels` and the rest).
-- Bundle the videos a `source[]` names (`BeatorajaSourceAsset.movie`) instead of reporting them as missing.
+- Bundle the videos a `source[]` names, as the files they are (`BeatorajaSourceMovie`), instead of reporting them as missing.
 - Read beatoraja 0.9's custom numbers (`number[]`, `normalizeBeatorajaSkinCustomNumbers`) and its judge readouts for the keys and the scratch, and `include`, `clip_x` to `clip_h`, `offsetcenter`, a font's `type` and `fallback`, and a text's `overflow`.
 - Show what the player has done: the judgments, score, clears, fails and last play of the best record, the totals over every play, and the internet ranking and the rival of a chart. The highest EX score (72) of a chart never played reads twice its notes instead of 0.
 - Step the MODE filter in beatoraja's order (`BEATORAJA_KEYS_FILTER_CYCLE`), and tell the charts the library took in within the last 24 hours (`isBeatorajaBarNew`).

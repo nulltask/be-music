@@ -423,27 +423,26 @@ function pairJudgedZones(objects: ZoneObject[]): JudgedZone[] {
 /**
  * Marks the taps inside a judged zone: those of the scratch lane beside the zone's column (`16` for `17`, `26` for
  * `27`) from the zone's start to its end, both included. A tap inside two zones belongs to the one that starts first.
- * Long notes keep their own judgment.
+ * Long notes keep their own judgment. `notes` is in beat order, so the zones that start by a note are followed along
+ * with it, and the latest end among them tells whether one still covers it.
  */
 function markZoneInnerNotes(notes: MutableNote[]): void {
-  const zonesByLane = new Map<string, MutableNote[]>();
+  const zonesByLane = new Map<string, { zones: MutableNote[]; next: number; coveredUntil: number }>();
   for (const note of notes) {
     if (note.judgedZone !== true) continue;
     const lane = note.channel === '17' ? '16' : '26';
     const list = zonesByLane.get(lane);
-    if (list) list.push(note);
-    else zonesByLane.set(lane, [note]);
+    if (list) list.zones.push(note);
+    else zonesByLane.set(lane, { zones: [note], next: 0, coveredUntil: Number.NEGATIVE_INFINITY });
   }
   if (zonesByLane.size === 0) return;
   for (const note of notes) {
     if (note.endBeat !== undefined) continue;
-    for (const zone of zonesByLane.get(note.channel) ?? []) {
-      if (zone.beat > note.beat) break;
-      if (note.beat <= zone.endBeat! + ZONE_MERGE_EPSILON_BEATS) {
-        note.zoneInner = true;
-        break;
-      }
-    }
+    const lane = zonesByLane.get(note.channel);
+    if (lane === undefined) continue;
+    for (; lane.next < lane.zones.length && lane.zones[lane.next]!.beat <= note.beat; lane.next += 1)
+      lane.coveredUntil = Math.max(lane.coveredUntil, lane.zones[lane.next]!.endBeat!);
+    if (note.beat <= lane.coveredUntil + ZONE_MERGE_EPSILON_BEATS) note.zoneInner = true;
   }
 }
 
@@ -471,9 +470,15 @@ function linkLRXChainSounds(context: ResolvedNoteContext, notes: MutableNote[]):
   }
 }
 
-/** Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. */
+/**
+ * Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. Of several mines at one
+ * position of a lane one counts, as in LR2. LR2 does not define which; this is the one of the first line, as in
+ * beatoraja. The notes of the lane can still take the place of a mine ({@link dropCoveredMines}).
+ */
 export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
   const mines: ResolvedNote[] = [];
+  /** The index in `mines` of the last mine of each lane. */
+  const lastOfLane = new Map<string, number>();
   for (const event of context.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const side = channel.charCodeAt(0);
@@ -481,9 +486,15 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
       continue;
     }
     const beat = context.beatResolver.eventToBeat(event);
-    mines.push({
+    const lane = `${side === 0x44 ? '1' : '2'}${channel[1]!}`;
+    const last = lastOfLane.get(lane);
+    const stacked = last !== undefined && mines[last]!.beat === beat;
+    if (stacked && lineOrderOf(mines[last]!.event) <= lineOrderOf(event)) continue;
+    const index = stacked ? last : mines.length;
+    lastOfLane.set(lane, index);
+    mines[index] = {
       kind: 'mine',
-      channel: `${side === 0x44 ? '1' : '2'}${channel[1]!}`,
+      channel: lane,
       beat,
       seconds: context.timing.beatToSeconds(beat),
       sampleKey: normalizeObjectKey(event.value, context.idBase, context.json.sourceFormat === 'bmson'),
@@ -494,9 +505,73 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
         resolveLandmineDamageBase(context.json),
       ),
       event,
-    });
+    };
   }
   return mines;
+}
+
+/** The place of an event's line in the file; an event that does not tell it comes after those that do. */
+function lineOrderOf(event: BeMusicEvent): number {
+  return event.bmsLineOrder ?? Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The `mines` that no judged note of their lane takes the place of: a note at the same position, or a long note from its
+ * start to its end, both included. LR2 sorts the objects of a lane into one list that holds one object at a time, and
+ * drops what falls in a long note; beatoraja drops the same mines. Which of a note and a mine at one position LR2 keeps
+ * depends on its sort, so this follows beatoraja, where the note always stays.
+ *
+ * A FREE ZONE note only covers its own position, as its tail is no long note, and a judged zone, which sits beside the
+ * lanes, covers nothing.
+ */
+export function dropCoveredMines(mines: ResolvedNote[], notes: readonly ResolvedNote[]): ResolvedNote[] {
+  if (mines.length === 0) return mines;
+  const spans: MineCover<number>[] = [];
+  for (const { channel, beat, endBeat, freeZone, judgedZone } of notes) {
+    if (judgedZone !== true)
+      spans.push({ lane: channel, from: beat, to: freeZone === true ? beat : (endBeat ?? beat) });
+  }
+  const isCovered = createMineCoverTest(spans, (left, right) => left - right);
+  return mines.filter(({ channel, beat }) => !isCovered(channel, beat));
+}
+
+/** The stretch of a lane where a judged note leaves no place for a mine, both ends included. */
+export interface MineCover<Time> {
+  readonly lane: string;
+  readonly from: Time;
+  readonly to: Time;
+}
+
+/** Tells whether one of `covers` holds a place on a lane. The rule of {@link dropCoveredMines}, on any clock. */
+export function createMineCoverTest<Time>(
+  covers: Iterable<MineCover<Time>>,
+  compare: (left: Time, right: Time) => number,
+): (lane: string, at: Time) => boolean {
+  const lanes = new Map<string, { from: Time; to: Time }[]>();
+  for (const { lane, from, to } of covers) {
+    const list = lanes.get(lane);
+    if (list) list.push({ from, to });
+    else lanes.set(lane, [{ from, to }]);
+  }
+  for (const list of lanes.values()) {
+    list.sort((left, right) => compare(left.from, right.from));
+    // Each entry then tells how far the lane is covered by the notes up to it.
+    for (let index = 1; index < list.length; index += 1) {
+      if (compare(list[index - 1]!.to, list[index]!.to) > 0) list[index]!.to = list[index - 1]!.to;
+    }
+  }
+  return (lane, at) => {
+    const list = lanes.get(lane);
+    if (list === undefined) return false;
+    let low = 0;
+    let high = list.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (compare(list[middle]!.from, at) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    return low > 0 && compare(at, list[low - 1]!.to) <= 0;
+  };
 }
 
 /**

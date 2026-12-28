@@ -182,6 +182,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     replayAutoSave: { saveCourse: vi.fn<CourseRouteDeps['replayAutoSave']['saveCourse']>() },
     scoreboard: { maybeSubmitCourse: vi.fn<CourseRouteDeps['scoreboard']['maybeSubmitCourse']>() },
     familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
+    playOptions: { current: { scoreTarget: 'MAX' as const, scoreTargetRate: 90 } },
     replayRecorder: { name: 'be-music-web' },
     selectNavigation: () => AT_COURSE_BAR,
     setStatus: vi.fn<CourseRouteDeps['setStatus']>(),
@@ -595,6 +596,8 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(options.run).toBe('course');
     expect(options.course.info).toMatchObject({ title: 'Dan' });
     expect(data.courseRun?.stageHistories).toHaveLength(2);
+    // Compared with the player's target over the notes of the whole course, as beatoraja's is.
+    expect(data.target).toEqual({ name: 'MAX', exScore: data.score.total * 2 });
     expect(options).not.toHaveProperty('playChart');
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import { FIXTURE_CHARTS } from '../../../scripts/course-checklist/fixtures.ts';
 import type { TestHookFamily } from '../src/test-hook.ts';
-import { expect, openWithLibrary, SMOKE, smokeGroup, SONGS, test, type Player } from './support.ts';
+import { expect, openWithLibrary, smokeGroup, SONGS, test, type Player } from './support.ts';
 
 /**
  * The lane options apply on every family (ADR 0001): an AUTO play of Fixture A with the Options dialog's Random 1P on
@@ -84,34 +84,37 @@ const FAMILIES: readonly FamilyCase[] = [
 ];
 
 for (const setup of FAMILIES) {
-  const smoke = setup.name === 'LR2' ? SMOKE : smokeGroup(3);
-  test(`MIRROR plays the keys mirrored and is recorded on the ${setup.name} family`, smoke, async ({ player }) => {
-    await setup.open(player);
-    await player.setOption(PLAY_OPTIONS, 'Random 1P', 'MIRROR');
-    await player.browseTo(SONGS, 'Fixture A');
-    await setup.startAuto(player);
-    const playing = await player.waitFor(
-      (state) => state.scene.kind === 'play' && state.play?.title === 'Fixture A',
-      'Fixture A to play',
-    );
-    expect(playing.scene.family).toBe(setup.family);
-    expect(playing.play?.autoPlay).toBe(true);
-    const state = await player.waitForResult(0);
-    expect(state.results[0]).toMatchObject({ run: 'single', family: setup.family, title: 'Fixture A' });
+  test(
+    `MIRROR plays the keys mirrored and is recorded on the ${setup.name} family`,
+    smokeGroup(3),
+    async ({ player }) => {
+      await setup.open(player);
+      await player.setOption(PLAY_OPTIONS, 'Random 1P', 'MIRROR');
+      await player.browseTo(SONGS, 'Fixture A');
+      await setup.startAuto(player);
+      const playing = await player.waitFor(
+        (state) => state.scene.kind === 'play' && state.play?.title === 'Fixture A',
+        'Fixture A to play',
+      );
+      expect(playing.scene.family).toBe(setup.family);
+      expect(playing.play?.autoPlay).toBe(true);
+      const state = await player.waitForResult(0);
+      expect(state.results[0]).toMatchObject({ run: 'single', family: setup.family, title: 'Fixture A' });
 
-    const replay = await player.lastReplay();
-    if (replay === undefined) throw new Error('the play recorded no log');
-    expect(replay.play.mode).toBe('auto');
-    expect(replay.play.randomLane?.p1).toBe('MIRROR');
-    // The log's notes are the lanes the chart played on: every key mirrored, the scratch where it was.
-    const played = replay.chart.notes
-      .filter((note) => note.type === 'normal')
-      .sort((left, right) => left.timeUs - right.timeUs)
-      .map((note) => note.channel);
-    const written = fixtureAChannels();
-    expect(played).toEqual(written.map(mirrored));
-    expect(played).not.toEqual(written);
-    // Every note was played where it fell: AUTO judges each one PGREAT on the mirrored lane.
-    expect(state.results[0]!.judged).toMatchObject({ pgreat: written.length, poor: 0 });
-  });
+      const replay = await player.lastReplay();
+      if (replay === undefined) throw new Error('the play recorded no log');
+      expect(replay.play.mode).toBe('auto');
+      expect(replay.play.randomLane?.p1).toBe('MIRROR');
+      // The log's notes are the lanes the chart played on: every key mirrored, the scratch where it was.
+      const played = replay.chart.notes
+        .filter((note) => note.type === 'normal')
+        .sort((left, right) => left.timeUs - right.timeUs)
+        .map((note) => note.channel);
+      const written = fixtureAChannels();
+      expect(played).toEqual(written.map(mirrored));
+      expect(played).not.toEqual(written);
+      // Every note was played where it fell: AUTO judges each one PGREAT on the mirrored lane.
+      expect(state.results[0]!.judged).toMatchObject({ pgreat: written.length, poor: 0 });
+    },
+  );
 }

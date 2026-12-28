@@ -1,4 +1,4 @@
-import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
+import { distributionPathCollisionKey } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { unzipSync } from 'fflate';
 import { and, eq, ne } from 'drizzle-orm';
@@ -9,6 +9,7 @@ import { Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import { loadDraftFor } from './drafts.ts';
 import { zipModifiedTimes } from './modified-time.ts';
+import { uploadPathClashes, uploadPathProblems } from './upload-paths.ts';
 import {
   discardStoredFiles,
   requireEditable,
@@ -60,16 +61,7 @@ function readBundle(bytes: Uint8Array): { files: Map<string, Uint8Array>; times:
   if (files.size > UPLOAD_BUNDLE_LIMITS.files) {
     throw invalid(`A bundle holds at most ${UPLOAD_BUNDLE_LIMITS.files} files.`);
   }
-  const problems: { path: string; message: string }[] = [];
-  const keys = new Map<string, string>();
-  for (const path of files.keys()) {
-    const problem = checkDistributionPath(path);
-    if (problem !== undefined) problems.push({ path, message: problem });
-    const key = distributionPathCollisionKey(path);
-    const other = keys.get(key);
-    if (other !== undefined) problems.push({ path, message: `collides with ${JSON.stringify(other)}` });
-    keys.set(key, path);
-  }
+  const problems = uploadPathProblems(files.keys());
   if (problems.length > 0) throw invalid('The bundle names files a BMS cannot hold.', problems.slice(0, 20));
   // An entry with a DOS time alone is read as UTC, the Worker's clock; the client sends the instant beside it.
   return { files, times: zipModifiedTimes(bytes, () => 0) };
@@ -108,10 +100,7 @@ export async function createUploadBundle(
     .from(uploadSessions)
     .where(and(eq(uploadSessions.draftId, draftId), ne(uploadSessions.state, 'aborted')));
   const replaced = existing.filter((session) => files.has(session.path));
-  const keys = new Map([...files.keys()].map((path) => [distributionPathCollisionKey(path), path]));
-  const clashes = existing
-    .filter((session) => keys.has(session.pathKey) && keys.get(session.pathKey) !== session.path)
-    .map((session) => ({ path: keys.get(session.pathKey)!, message: `collides with ${JSON.stringify(session.path)}` }));
+  const clashes = uploadPathClashes(existing, files.keys());
   if (clashes.length > 0) {
     throw new Problem(
       409,

@@ -29,6 +29,7 @@ import {
   resolveInvisibleNotes,
   resolveJudgedNoteEntries,
   resolveJudgedNotes,
+  dropCoveredMines,
   resolveMineNotes,
   type ResolvedNote,
   type ResolvedNoteContext,
@@ -454,7 +455,7 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get mines(): ReadonlyArray<ResolvedNote> {
-    this.minesCache ??= resolveMineNotes(this.noteContext());
+    this.minesCache ??= dropCoveredMines(resolveMineNotes(this.noteContext()), this.notes);
     return this.minesCache;
   }
 

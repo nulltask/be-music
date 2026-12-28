@@ -6,7 +6,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { preparePlaybackChart } from './bootstrap.ts';
 
 const source = () =>
-  resolveChart(parseChart('#BPM 120\n#PLAYER 3\n#00011:01\n#00031:01\n#000D1:01\n#000D6:02\n#000E1:03', 'bms'), {
+  resolveChart(parseChart('#BPM 120\n#PLAYER 3\n#00011:01\n#00031:01\n#000D2:01\n#000D6:02\n#000E1:03', 'bms'), {
     playVariant: '14',
   });
 
@@ -218,4 +218,26 @@ test('restored generated mines retain original lanes after a recorded arrangemen
   expect(() =>
     prepareMineModifier(resolved, 'ADD_RANDOM', { placements: [{ channel: '15', sourceChannel: 'D1', timeUs: 0 }] }),
   ).toThrow(/mine lane/);
+});
+
+test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
+  const note = resolved.notes[0]!;
+  const notes = Array.from({ length: 200_000 }, (_, index) => ({ ...note, beat: index / 48 }));
+  const large: typeof resolved = Object.create(resolved, { notes: { value: notes } });
+  const added = prepareMineModifier(large, 'NANASI_ADD', { random: () => 0.5 });
+  // Lane 11 holds a note at every position, so its candidates are all skipped.
+  expect(added.mines.some((mine) => mine.channel === '11')).toBe(false);
+  expect(Math.max(...added.mines.map((mine) => mine.beat))).toBeGreaterThan(4_000);
+});
+
+test("nanasigroove's ADDMINE finds the measure of a mine among measures of any length", () => {
+  const chart = '#BPM 120\n#00002:0.5\n#00102:2\n#00302:0.25\n#00511:01';
+  const resolved = resolveChart(parseChart(chart, 'bms'), { playVariant: '7' });
+  // The measures start at beats 0, 2, 10, 14 and 15.
+  const measureAt = (beat: number) =>
+    prepareMineModifier(resolved, 'NANASI_ADD', {
+      placements: [{ channel: '11', timeUs: beat * 500_000, damage: 1 }],
+    }).mines.map((mine) => mine.event.measure);
+  expect([1, 2, 9, 10, 14, 14.5, 15, 23].map(measureAt)).toEqual([[0], [1], [1], [2], [3], [3], [4], [6]]);
 });

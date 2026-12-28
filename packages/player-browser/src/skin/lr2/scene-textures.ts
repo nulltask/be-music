@@ -10,7 +10,12 @@ import {
 } from '@be-music/skin-lr2';
 import type { LR2LoadedFont } from './bitmap-text.ts';
 import { filterLR2Texture } from './render.ts';
-import { destroyTextureAndRevokeBlobURL, loadSkinAssetTexture, loadTextureFromBytes } from './textures.ts';
+import {
+  destroyTextureAndRevokeBlobURL,
+  loadSkinAssetTexture,
+  loadTextureFromBytes,
+  prepareSkinVideos,
+} from './textures.ts';
 import { chartAssetKey } from '../../collection/chart-asset-key.ts';
 import { logger } from '../../logger.ts';
 import { loadAssetBytes, resolveChartImageAsset, resolveChartSource } from '../../collection/collection.ts';
@@ -233,6 +238,16 @@ export function collectSelectSkinTexturePaths(skin: LR2Skin): Set<string> {
 /** The image files a decide, result or course-result skin draws. */
 export function collectSceneSkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths(listSceneSources(skin));
+}
+
+/**
+ * Transcodes the videos of an LR2 decide skin that the browser cannot play, before the screen shows. The decide screen
+ * lasts a few seconds, and two transcodes run at once for the screens: started with the decide screen, its video would
+ * wait for those of the select screen, which stays loaded behind it, and come too late. Call it as the select screen
+ * loads.
+ */
+export function prepareLR2DecideVideos(skin: LR2Skin): void {
+  prepareSkinVideos(skin, collectSceneSkinTexturePaths(skin));
 }
 
 /** The image files a result skin draws, its gauge and score graphs' included: beatoraja's shows the final gauge too. */

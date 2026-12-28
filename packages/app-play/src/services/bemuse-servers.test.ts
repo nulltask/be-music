@@ -8,6 +8,7 @@ import {
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
   readBemuseServerFiles,
+  reusableChartKeys,
 } from './bemuse-servers.ts';
 import { createMemoryRemoteStore } from './remote-cache.ts';
 
@@ -199,6 +200,28 @@ describe('readBemuseServerFiles', () => {
   test('fails when the index cannot be read', async () => {
     const server = fakeServer({});
     await expect(read('https://ex.com/index.json', server.fetch)).rejects.toThrow(/HTTP 404/);
+  });
+});
+
+describe('reusableChartKeys', () => {
+  test('keeps the keys of the songs that still list the same files', async () => {
+    const url = 'https://ex.com/index.json';
+    const song = (path: string, file: string) => ({ path, bemusepack_url: null, charts: [{ file }] });
+    const listed = async (songs: object[]) => {
+      const files = { 'a/A.bms': '#TITLE A\n', 'b/B.bms': '#TITLE B\n', 'b/B2.bms': '#TITLE B2\n' };
+      const routes = Object.entries(files).map(([path, body]) => [`https://ex.com/${path}`, body]);
+      return (await read(url, fakeServer({ [url]: { songs }, ...Object.fromEntries(routes) }).fetch)).indexedSongs;
+    };
+    const before = await listed([song('a', 'A.bms'), song('b', 'B.bms')]);
+    const [a, b] = before.map(({ folder }) => folder);
+    const chartKeys: Array<[string, string]> = [
+      [`${a}/A.bms`, 'key a'],
+      [`${b}/B.bms`, 'key b'],
+    ];
+    const after = await listed([song('a', 'A.bms'), song('b', 'B2.bms')]);
+    expect([...reusableChartKeys({ songs: before, chartKeys }, before)]).toEqual(chartKeys);
+    expect([...reusableChartKeys({ songs: before, chartKeys }, after)]).toEqual([[`${a}/A.bms`, 'key a']]);
+    expect(reusableChartKeys(undefined, after).size).toBe(0);
   });
 });
 

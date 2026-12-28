@@ -510,6 +510,26 @@ describe('search, resolution and reports', () => {
     expect((await registry.request('/v0/tracks?cursor=nope')).status).toBe(400);
   });
 
+  test("lists each of a track's Distributions with its own charts, by path", async () => {
+    const chart = (title: string) => `#TITLE ${title}\n#WAV01 kick.wav\n#00315:01`;
+    const a = await published('dist-ann', { files: { 'z.bms': chart('Z'), 'a.bms': chart('A'), 'kick.wav': 'RIFF' } });
+    const b = await published('dist-ann', { files: { 'b.bms': chart('B'), 'kick.wav': 'RIFF' } });
+    const trackOf = (id: string) =>
+      env.DB.prepare('select track_id from distributions where id = ?').bind(id).first<string>('track_id');
+    const trackId = await trackOf(a.release.distributionId);
+    await env.DB.prepare('update distributions set track_id = ? where id = ?')
+      .bind(trackId, b.release.distributionId)
+      .run();
+    const track = await json(await registry.request(`/v0/tracks/${trackId}`));
+    const paths = Object.fromEntries(
+      track.distributions.map((entry: { release: { id: string }; charts: { sourcePath: string }[] }) => [
+        entry.release.id,
+        entry.charts.map(({ sourcePath }) => sourcePath),
+      ]),
+    );
+    expect(paths).toEqual({ [a.release.id]: ['a.bms', 'z.bms'], [b.release.id]: ['b.bms'] });
+  });
+
   test('resolves a chart by SHA-256, MD5 or fingerprint to every public Release delivering it', async () => {
     const chart = '#TITLE Resolve\n#WAV01 kick.wav\n#00111:01';
     const { release } = await published('res-ann', { files: { 'r.bms': chart, 'kick.wav': 'RIFF' } });

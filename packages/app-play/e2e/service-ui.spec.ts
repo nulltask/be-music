@@ -2,7 +2,7 @@ import { renderAccountPage } from '../../app-dashboard/src/accounts/page.ts';
 import { renderDashboard } from '../../app-dashboard/src/page.ts';
 import { CLIENT_JS as ACCOUNTS_CLIENT_JS } from '../../app-dashboard/src/accounts/client.generated.ts';
 import { CLIENT_JS } from '../../app-scoreboard/src/pages/client.generated.ts';
-import { expect, SMOKE, test } from './support.ts';
+import { expect, smokeGroup, test } from './support.ts';
 
 test('Lit status messages survive htmx partial navigation without exposing markup', async ({ page }) => {
   let partialRequests = 0;
@@ -215,7 +215,7 @@ test('Play uses the shared auth panel, and leaves the handle and name of a new a
 
 test(
   'the language picked in the header stays after a reload, and ?lang= picks one too',
-  SMOKE,
+  smokeGroup(3),
   async ({ player, page }) => {
     const html = page.locator('html');
     await player.open();

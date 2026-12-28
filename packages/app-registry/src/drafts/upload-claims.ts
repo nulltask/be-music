@@ -1,5 +1,5 @@
 import { readBlob, type BlobBody } from '../storage/blob-read.ts';
-import { checkDistributionPath, distributionPathCollisionKey } from '@be-music/registry-schema';
+import { distributionPathCollisionKey } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { and, eq, ne } from 'drizzle-orm';
@@ -13,6 +13,7 @@ import { assertIntakeOpen } from '../operations/intake.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { claimProofPrefix } from './claim-proof.ts';
 import { loadDraftFor } from './drafts.ts';
+import { splitByDeclaredBytes, uploadPathClashes, uploadPathProblems } from './upload-paths.ts';
 import {
   discardStoredFiles,
   modifiedAtSchema,
@@ -110,32 +111,13 @@ export async function claimUploads(
   const artifacts = c.env.ARTIFACTS;
   if (artifacts === undefined) throw new Problem(503, 'storage-unavailable', 'Upload storage is not configured.');
 
-  const problems: { path: string; message: string }[] = [];
-  const keys = new Map<string, string>();
-  for (const { path } of input.files) {
-    const problem = checkDistributionPath(path);
-    if (problem !== undefined) problems.push({ path, message: problem });
-    const key = distributionPathCollisionKey(path);
-    const other = keys.get(key);
-    if (other !== undefined) problems.push({ path, message: `collides with ${JSON.stringify(other)}` });
-    keys.set(key, path);
-  }
+  const problems = uploadPathProblems(input.files.map((file) => file.path));
   if (problems.length > 0) throw invalid('The claim names files a BMS cannot hold.', problems.slice(0, 20));
 
   // A blob is read whole to check its proof, so the bytes one request may read are bounded by what the files declare,
   // not by what exists: which files are deferred then tells nothing about the blobs. The first file always fits.
   const prefix = claimProofPrefix(draftId);
-  const deferred: string[] = [];
-  const checked: (typeof input.files)[number][] = [];
-  let declared = 0;
-  for (const file of input.files) {
-    if (checked.length > 0 && declared + file.size > UPLOAD_CLAIM_LIMITS.checkedBytes) {
-      deferred.push(file.path);
-      continue;
-    }
-    declared += file.size;
-    checked.push(file);
-  }
+  const { within: checked, deferred } = splitByDeclaredBytes(input.files, UPLOAD_CLAIM_LIMITS.checkedBytes);
   const proven = new Set<string>();
   await runWithConcurrency(checked, R2_CONCURRENCY, async (file) => {
     const object = await readBlob(artifacts, blobKey(file.sha256));
@@ -154,13 +136,10 @@ export async function claimUploads(
     .select()
     .from(uploadSessions)
     .where(and(eq(uploadSessions.draftId, draftId), ne(uploadSessions.state, 'aborted')));
-  const heldKeys = new Map(held.map((file) => [distributionPathCollisionKey(file.path), file.path]));
-  const clashes = existing
-    .filter((session) => heldKeys.has(session.pathKey) && heldKeys.get(session.pathKey) !== session.path)
-    .map((session) => ({
-      path: heldKeys.get(session.pathKey)!,
-      message: `collides with ${JSON.stringify(session.path)}`,
-    }));
+  const clashes = uploadPathClashes(
+    existing,
+    held.map((file) => file.path),
+  );
   if (clashes.length > 0) {
     throw new Problem(
       409,
