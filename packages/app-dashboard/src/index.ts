@@ -106,7 +106,14 @@ function pageResponse(request: Request, body: string, policy = ''): Response {
  */
 async function introduction(request: Request, env: Env): Promise<Response> {
   const reader = await readAccount(request, env).catch(() => undefined);
-  return pageResponse(request, renderIntroduction({ ...pageInput(request, env), account: reader?.account }));
+  return pageResponse(
+    request,
+    renderIntroduction({
+      ...pageInput(request, env),
+      account: reader?.account,
+      userAgent: request.headers.get('user-agent') ?? '',
+    }),
+  );
 }
 
 async function dashboard(request: Request, env: Env): Promise<Response> {

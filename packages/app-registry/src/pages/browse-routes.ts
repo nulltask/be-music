@@ -135,10 +135,11 @@ async function publicationsOf(
   ownerPublisherId: string,
 ): Promise<NonNullable<PublicPageInput['publications']>> {
   const query = { ownerPublisherId, limit: MAX_PAGE_SIZE };
+  const showCoursesAndTables = c.env.SHOW_COURSES_AND_TABLES === 'true';
   const [packages, courses, tables] = await Promise.all([
     searchPackages(c, query),
-    searchCourses(c, query),
-    searchTables(c, query),
+    showCoursesAndTables ? searchCourses(c, query) : { items: [] },
+    showCoursesAndTables ? searchTables(c, query) : { items: [] },
   ]);
   return {
     packages: await packageRowItems(c, packages.items),

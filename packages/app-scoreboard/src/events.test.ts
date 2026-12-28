@@ -249,18 +249,26 @@ describe('events', () => {
     expect(mine.events.map((entry) => entry.id)).toEqual([event.id]);
     expect(((await (await call('/me/events', outsider)).json()) as { events: unknown[] }).events).toEqual([]);
 
-    const page = await fetchApp(path, { headers: { cookie: guest } });
+    const signedIn = { headers: { cookie: guest } };
+    const menu = await (await fetchApp('/', signedIn)).text();
+    expect(menu).toContain('href="/rivals"');
+    expect(menu).not.toContain('href="/events"');
+    expect((await fetchApp('/events', signedIn)).status).toBe(404);
+    expect((await fetchApp(path, signedIn)).status).toBe(404);
+
+    const eventPage = (url: string, cookie?: string) =>
+      app.request(ORIGIN + url, cookie ? { headers: { cookie } } : undefined, { ...env, SHOW_EVENTS: 'true' });
+    const page = await eventPage(path, guest);
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('Weekly');
+    expect(html).toContain('href="/events"');
     expect(html).toContain('data-account-action="leave-event"');
     expect(html).toContain('name="robots" content="noindex"');
-    expect(await (await fetchApp(path, { headers: { cookie: outsider } })).text()).toContain(
-      'data-account-action="join-event"',
-    );
-    expect((await fetchApp('/events/nothing')).status).toBe(404);
-    expect(await (await fetchApp('/events', { headers: { cookie: owner } })).text()).toContain('data-event-form');
-    expect(await (await fetchApp('/events', { headers: { cookie: guest } })).text()).not.toContain('data-event-form');
+    expect(await (await eventPage(path, outsider)).text()).toContain('data-account-action="join-event"');
+    expect((await eventPage('/events/nothing')).status).toBe(404);
+    expect(await (await eventPage('/events', owner)).text()).toContain('data-event-form');
+    expect(await (await eventPage('/events', guest)).text()).not.toContain('data-event-form');
 
     // Leaving takes the player out of the ranking; an ended event takes no new player.
     expect((await call(`${path}/entry`, guest, 'DELETE')).status).toBe(204);

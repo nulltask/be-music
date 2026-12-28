@@ -92,9 +92,28 @@ describe('renderDashboard', () => {
     expect(html).toContain('aria-label="サービス"');
     expect(html).toContain('href="https://donate.preview.be-music.app/"');
     expect(html.split('</main>')[0]).not.toContain('https://donate.');
-    expect(html).toContain(
-      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="サービス"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.preview.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.preview.be-music.app/">Scoreboard</a><a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.preview.be-music.app/">Registry</a></nav><div class="space-y-2"><a class="underline underline-offset-4 hover:text-foreground" href="/">Be-Music について</a>·<a class="underline underline-offset-4 hover:text-foreground" href="https://donate.preview.be-music.app/">寄付</a></div><p>© 2026 Be-Music Dev Team · MIT License</p></footer>',
+    const footer = html.slice(html.lastIndexOf('<footer'));
+    expect(footer).toContain(
+      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
     );
+    expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="サービス">');
+    expect(footer).toContain('<span aria-current="page">Dashboard</span>');
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.preview.be-music.app/">Play</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.preview.be-music.app/">Scoreboard</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.preview.be-music.app/">Registry</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" href="/">Be-Music について</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" href="https://donate.preview.be-music.app/">寄付</a>',
+    );
+    expect(footer).toContain('<p>© 2026 Be-Music Dev Team · MIT License</p>');
     expect(html).not.toContain('>Dashboard</a>');
     expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
     expect(html).not.toContain('>beta</span>');
@@ -107,9 +126,25 @@ describe('renderDashboard', () => {
       const html = renderDashboard({ account: undefined, hostname: 'be-music.app', locale: 'en', showDonateLink });
       expect(html).not.toContain('https://donate.');
       expect(html).toContain('>Be-Music Dashboard</a><span class="badge" data-variant="outline">Beta</span>');
-      expect(html).toContain(
-        '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><span aria-current="page">Dashboard</span><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.be-music.app/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a><a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.be-music.app/">Registry</a></nav><div class="space-y-2"><a class="underline underline-offset-4 hover:text-foreground" href="/">About Be-Music</a></div><p>© 2026 Be-Music Dev Team · MIT License</p></footer>',
+      const footer = html.slice(html.lastIndexOf('<footer'));
+      expect(footer).toContain(
+        '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
       );
+      expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services">');
+      expect(footer).toContain('<span aria-current="page">Dashboard</span>');
+      expect(footer).toContain(
+        '<a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.be-music.app/">Play</a>',
+      );
+      expect(footer).toContain(
+        '<a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a>',
+      );
+      expect(footer).toContain(
+        '<a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.be-music.app/">Registry</a>',
+      );
+      expect(footer).toContain(
+        '<a class="underline underline-offset-4 hover:text-foreground" href="/">About Be-Music</a>',
+      );
+      expect(footer).toContain('<p>© 2026 Be-Music Dev Team · MIT License</p>');
     }
   });
 

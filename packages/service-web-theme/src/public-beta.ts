@@ -12,8 +12,8 @@ export const PUBLIC_BETA_DELETION: Readonly<Record<Locale, string>> = {
   ja: 'データは予告なく削除されることがあります。',
 };
 
-/** The label and the deletion warning as one line. Japanese joins them with のため and no space. */
+/** Standalone warning for service footers and the Play start screen. */
 export function publicBetaNotice(locale: Locale): string {
-  if (locale === 'ja') return `${PUBLIC_BETA_LABEL.ja}のため${PUBLIC_BETA_DELETION.ja}`;
-  return `${PUBLIC_BETA_LABEL.en}. ${PUBLIC_BETA_DELETION.en}`;
+  if (locale === 'ja') return 'パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。';
+  return 'During the Public Beta, we may delete scores and account data without notice.';
 }

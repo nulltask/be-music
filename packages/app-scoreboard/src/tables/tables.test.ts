@@ -243,15 +243,21 @@ describe('difficulty tables in the database', () => {
     expect((await fetchApp(`/api/v0/players/${player.handle}/tables/nothing`)).status).toBe(404);
     expect((await fetchApp('/api/v0/players/nobody_here/tables/first')).status).toBe(404);
 
-    const profile = await (await fetchApp(`/players/${player.handle}`)).text();
+    const path = `/players/${player.handle}`;
+    const hidden = await fetchApp(path);
+    expect(hidden.status).toBe(200);
+    expect(await hidden.text()).not.toContain(`${path}/tables/`);
+    expect((await fetchApp(`${path}/tables/first`)).status).toBe(404);
+    const withTables = (url: string) => app.request(ORIGIN + url, undefined, { ...env, SHOW_TABLE_PROGRESS: 'true' });
+    const profile = await (await withTables(path)).text();
     expect(profile).toContain(`/players/${player.handle}/tables/first`);
-    const page = await fetchApp(`/players/${player.handle}/tables/first?level=1`);
+    const page = await withTables(`${path}/tables/first?level=1`);
     expect(page.status).toBe(200);
     const body = await page.text();
     expect(body).toContain('Easy one');
     expect(body).toContain('Nobody played');
     expect(body).not.toContain('Hard one');
-    expect((await fetchApp(`/players/${player.handle}/tables/nothing`)).status).toBe(404);
+    expect((await withTables(`${path}/tables/nothing`)).status).toBe(404);
   });
 
   test('a chart a table names is listed with its first play', async () => {

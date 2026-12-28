@@ -50,7 +50,10 @@ describe('profiles', () => {
     const avatar = await fetchApp(`/players/${before.handle}/avatar?v=2`);
     expect(avatar.headers.get('location')).toBe('/players/dj_taro/avatar?v=2');
     expect(avatar.headers.get('cache-control')).toBe('no-cache');
-    const table = await fetchApp(`/players/${before.handle}/tables/insane?level=1`);
+    const table = await app.request(`${ORIGIN}/players/${before.handle}/tables/insane?level=1`, undefined, {
+      ...env,
+      SHOW_TABLE_PROGRESS: 'true',
+    });
     expect(table.status).toBe(301);
     expect(table.headers.get('location')).toBe('/players/dj_taro/tables/insane?level=1');
     expect((await fetchApp('/players/DJ_TARO')).status).toBe(200);

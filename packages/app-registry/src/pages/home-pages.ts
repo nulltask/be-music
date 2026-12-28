@@ -30,8 +30,8 @@ export const SEARCH_PATH = '/search';
 const TEXT = {
   en: {
     heading: 'Be-Music Registry',
-    lead: 'BMS tracks, Packages, Courses and difficulty tables, published by their Creators.',
-    searchLabel: 'Search tracks, Creators, Packages, Courses and difficulty tables',
+    lead: 'BMS tracks and Packages published by their Creators.',
+    searchLabel: 'Search the Registry',
     search: 'Search',
     counts: 'What the Registry holds',
     newTracks: 'New tracks',
@@ -54,8 +54,8 @@ const TEXT = {
   },
   ja: {
     heading: 'Be-Music Registry',
-    lead: 'クリエイター自身が公開した BMS の楽曲、パッケージ、コース、難易度表を探せます。',
-    searchLabel: '楽曲、クリエイター、パッケージ、コース、難易度表を検索',
+    lead: 'クリエイター自身が公開した BMS の楽曲やパッケージを探せます。',
+    searchLabel: '楽曲やクリエイターを検索',
     search: '検索',
     counts: 'Registry の登録数',
     newTracks: '新着の楽曲',
@@ -96,6 +96,7 @@ export interface LandingInput extends HomeLists {
    * account instead; an author goes on to Studio.
    */
   viewer: 'visitor' | 'guest' | 'author';
+  showCoursesAndTables?: boolean | undefined;
   counts: RegistryCounts;
 }
 
@@ -133,11 +134,14 @@ function searchForm(t: Text, q?: string): TemplateResult {
 }
 
 /** How many of each kind the Registry holds, each a link to its list. */
-function countLinks(locale: Locale, t: Text, counts: RegistryCounts): TemplateResult {
+function countLinks(locale: Locale, t: Text, counts: RegistryCounts, showCoursesAndTables = false): TemplateResult {
   const nav = browseText(locale).nav;
   return html`<nav aria-label=${t.counts}>
-    <ul class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-registry-counts>
-      ${LISTS.map(
+    <ul
+      class=${showCoursesAndTables ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5' : 'grid grid-cols-1 gap-2 sm:grid-cols-3'}
+      data-registry-counts
+    >
+      ${LISTS.filter(({ key }) => showCoursesAndTables || (key !== 'courses' && key !== 'tables')).map(
         (list) =>
           html`<li>
             <a
@@ -232,7 +236,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
         <h1 class="text-2xl font-semibold tracking-tight">${t.heading}</h1>
         <p class="text-muted-foreground text-sm">${t.lead}</p>
       </div>
-      ${searchForm(t)} ${countLinks(locale, t, input.counts)}
+      ${searchForm(t)} ${countLinks(locale, t, input.counts, input.showCoursesAndTables)}
     </div>
     <div class="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div class="grid min-w-0 content-start gap-8">

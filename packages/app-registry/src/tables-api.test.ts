@@ -161,8 +161,10 @@ describe('Difficulty tables', () => {
       currentRevision: { revision: 1, entries: 3 },
     });
 
-    expect((await registry.request('/tables/insane')).headers.get('location')).toBe('/tables/insane/');
-    const page = await registry.request('/tables/insane/');
+    expect((await registry.request('/tables/insane/')).status).toBe(404);
+    const withPages = createTestRegistry({ ...env, SHOW_COURSES_AND_TABLES: 'true' });
+    expect((await withPages.request('/tables/insane')).headers.get('location')).toBe('/tables/insane/');
+    const page = await withPages.request('/tables/insane/');
     expect(page.headers.get('access-control-allow-origin')).toBe('*');
     const html = await page.text();
     expect(resolveTableHeaderURL('http://localhost/tables/insane/', html)).toBe(

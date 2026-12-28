@@ -14,8 +14,7 @@ const TEXT = {
     settingsLead: 'Publish under your own name as an Artist.',
     myPage: 'My public profile',
     teamsTitle: 'Teams',
-    teamsLead:
-      'In a Team, members manage its tracks, Packages, Courses and difficulty tables together, each with their own role.',
+    teamsLead: 'In a Team, members manage its tracks and Packages together, each with their own role.',
     profile: 'Your Artist profile',
     profileLead: 'Your name and handle come from your Be-Music account.',
     manageAccount: 'Change them in your account',
@@ -31,7 +30,7 @@ const TEXT = {
     manage: 'Manage',
     newTeam: 'New Team',
     newTeamLead:
-      'Members of a Team manage its tracks, Packages, Courses and difficulty tables together. You become its owner, and the Team becomes the Creator you act as.',
+      'Members of a Team manage its tracks and Packages together. You become its owner, and the Team becomes the Creator you act as.',
     cancel: 'Cancel',
     slug: 'Handle (in its page address)',
     slugHint: 'Use 3–40 lowercase letters, digits or hyphens. Avoid consecutive hyphens. Leave blank to use the ID.',
@@ -79,7 +78,7 @@ const TEXT = {
     settingsLead: '個人の名義（アーティスト）で公開するときのプロフィールです。',
     myPage: '自分の公開ページ',
     teamsTitle: 'チーム',
-    teamsLead: 'チームでは、メンバーが役割に応じて、楽曲やパッケージ、コース、難易度表を共同で管理できます。',
+    teamsLead: 'チームでは、メンバーが役割に応じて、楽曲やパッケージを共同で管理できます。',
     profile: 'アーティストのプロフィール',
     profileLead: 'Be-Music アカウントの表示名とユーザー名を使います。',
     manageAccount: 'アカウントで変更する',
@@ -95,7 +94,7 @@ const TEXT = {
     manage: '管理',
     newTeam: 'チームを作る',
     newTeamLead:
-      'チームのメンバーは、楽曲やパッケージ、コース、難易度表を共同で管理できます。作成した人がオーナーになり、クリエイターが新しいチームに切り替わります。',
+      'チームのメンバーは、楽曲やパッケージを共同で管理できます。作成した人がオーナーになり、クリエイターが新しいチームに切り替わります。',
     cancel: 'キャンセル',
     slug: 'チームのユーザー名（ページの URL に使います）',
     slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',

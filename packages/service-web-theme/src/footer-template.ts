@@ -62,8 +62,17 @@ export function serviceFooterTemplate(input: ServiceFooterInput = {}): TemplateR
         <p class="sm:justify-self-end">${input.siteHTML ? html`${site} · ` : nothing}${copyright}</p>
       </footer>`
     : html`<footer class=${footerClass}>
-        ${notice}${nav}${input.siteHTML ? html`<div class="space-y-2">${site}</div>` : nothing}
-        <p>${copyright}</p>
-        ${buildInfoTemplate(input.buildInfo)}
+        <div
+          class="text-foreground flex flex-wrap items-start justify-between gap-x-6 gap-y-3 text-sm lg:justify-start"
+        >
+          ${nav}${input.siteHTML ? html`<div class="space-y-2">${site}</div>` : nothing}
+        </div>
+        ${input.publicBeta === false ? nothing : html`<div class="text-balance [word-break:auto-phrase]">${notice}</div>`}
+        <div
+          class="flex flex-wrap justify-between gap-x-6 gap-y-1 text-balance lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex-col lg:items-end lg:justify-start lg:gap-y-2"
+        >
+          <p>${copyright}</p>
+          ${buildInfoTemplate(input.buildInfo)}
+        </div>
       </footer>`;
 }

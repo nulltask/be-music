@@ -9,6 +9,7 @@ let registry: ReturnType<typeof createTestRegistry>;
 
 beforeAll(async () => {
   ({ env, dispose } = await startTestBindings());
+  env.SHOW_COURSES_AND_TABLES = 'true';
   registry = createTestRegistry(env);
 }, 60_000);
 
