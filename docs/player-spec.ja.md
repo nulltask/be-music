@@ -303,7 +303,7 @@ bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` �
 - `dx` ruleset — 名前を言ってはいけないあのゲームに地雷はないため、再現すべき本家の規則がありません。Be-Music は LR2 の地雷の方針をまとめて取り入れます（[Reference Compatibility Rules](../AGENTS.md#reference-compatibility-rules) の基準）。レーンのオブジェクトの順序、前方だけに届く押下、押したままの通過、POOR/BP の加算は LR2 と同じです。届く範囲だけは ruleset 自身の判定幅で読み、押下は判定線から `dx` の早い側の GREAT 境界（33.33 ms）の手前までで地雷を踏みます（境界は含めない）。これは Be-Music の拡張であり、AC の挙動を示すものではありません。以前の暫定モデル（前後対称の PGREAT 窓内の押下、ゲージのみ減少）を置き換えます。リプレイは取り入れた方針で再判定し、暫定モデルの結果は残しません（[#1169](https://github.com/nulltask/be-music/issues/1169)）。
 - `plugout` ruleset — plugout にも地雷はないため、同じ方針を取り入れ、自身の GREAT 窓で読みます。
 - 爆発はゲージを減らし `#WAV00` を鳴らします。LR2 と、その方針を取り入れた `dx` と `plugout` は POOR/BP も1回加算しますが、判定表示・コンボ切断・EX-SCORE 変更・通常 POOR 分の追加ゲージダメージは発生しません。`minePoor` は `poor` に含まれる地雷数を記録し、コース BP で未判定ノートの代わりに数えないようにします。beatoraja はゲージのみを減らします。`beatoraja` では地雷とノートは独立していて、地雷が押下を受けることはありません。
-- ダメージは地雷オブジェクト値（大文字 base36）を **そのままパーセントとして解釈**します（LR2 / beatoraja 準拠。nanasi 系仕様の `value / 2` とは異なります）。bmson の `mine_channels[].notes[].damage` が付いた地雷はその値を優先します。`damage` のない bmson の地雷は 0 % です（オブジェクト値はパーサーが割り当てた WAV スロットでありダメージ表現ではないため、ダメージとしては読みません）。
+- ダメージは地雷オブジェクト値（base36。`#BASE 62` でも大文字と小文字を区別しない）を **そのままパーセントとして解釈**します（LR2 / beatoraja 準拠。nanasi 系仕様の `value / 2` とは異なります）。bmson の `mine_channels[].notes[].damage` が付いた地雷はその値を優先します。`damage` のない bmson の地雷は 0 % です（オブジェクト値はパーサーが割り当てた WAV スロットでありダメージ表現ではないため、ダメージとしては読みません）。
 - ダメージは HARD の 32% 未満での緩和・`#TOTAL` 補正の対象外です（beatoraja の `gauge.addValue()` 直接加算と同じ）。
 - `ZZ`（= 1295%）は survival 系（HARD / DEATH）では即 FAILED、GROOVE / EASY では下限 `2%` で止まります。
 - kitty keyboard protocol 入力では押下/解放の実状態を使います。解放イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
