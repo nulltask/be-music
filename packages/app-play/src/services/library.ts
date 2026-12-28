@@ -45,7 +45,7 @@ import type { CourseDefinition } from '@be-music/player-engine/course';
 import { navigationAfterDrop } from '../drop-navigation.ts';
 import { applyLoadProgress, hideLoadingOverlay, showLoadingOverlay } from '../loading-overlay.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
-import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
+import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
 import { limitedFetch, readStoredExternalSources, previewStoredCatalogs } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
@@ -54,7 +54,7 @@ import {
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
   readBemuseServerFiles,
-  type BemuseServerFiles,
+  reusableChartKeys,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
 import {
@@ -1233,35 +1233,43 @@ export class LibraryService {
     showLoadingOverlay(this.elements);
     await this.leaveSelect();
     try {
-      for (const indexURL of indexURLs) await this.loadBemuseServer(indexURL);
+      // Read at once, and listed in the order given, that of their folders; a failure is reported in its turn.
+      const readings = [...new Set(indexURLs)].map((url) => [url, this.readBemuseServer(url)] as const);
+      for (const [, reading] of readings) reading.catch(() => undefined);
+      for (const [url, reading] of readings) await this.listBemuseServer(url, reading);
       await this.showSelect();
     } finally {
       hideLoadingOverlay(this.elements);
     }
   }
 
-  private async readBemuseURL(
-    url: string,
-    refreshedSince = this.remoteRefreshedSince,
-    displayedIndex?: BemuseLibraryIndex,
-    signal?: AbortSignal,
-  ): Promise<BemuseServerFiles> {
-    const server = await readBemuseServerFiles(url, {
+  /** Reads a server and what its kept index held, without touching the library. */
+  private async readBemuseServer(indexURL: string, refreshedSince = this.remoteRefreshedSince, signal?: AbortSignal) {
+    const displayed = this.displayedBemuseIndexes.get(indexURL);
+    const index = displayed ?? (await readBemuseLibraryIndex(indexURL));
+    const server = await readBemuseServerFiles(indexURL, {
       ...(refreshedSince === undefined ? {} : { refreshedSince }),
-      ...(displayedIndex === undefined ? {} : { displayedIndex }),
+      ...(displayed === undefined ? {} : { displayedIndex: displayed }),
       ...(signal === undefined ? {} : { signal }),
     });
-    this.bemuseSongs.remember(server.songs);
-    return server;
+    return { displayed, index, server };
   }
 
-  private async loadBemuseServer(indexURL: string, refreshedSince?: number, signal?: AbortSignal): Promise<boolean> {
+  private loadBemuseServer(indexURL: string, refreshedSince?: number, signal?: AbortSignal): Promise<boolean> {
+    return this.listBemuseServer(indexURL, this.readBemuseServer(indexURL, refreshedSince, signal), signal);
+  }
+
+  /** Lists what `reading` gives of the server in the library. Returns whether the library changed. */
+  private async listBemuseServer(
+    indexURL: string,
+    reading: ReturnType<LibraryService['readBemuseServer']>,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     const label = bemuseServerLabel(indexURL);
     this.setStatus(`Fetching Bemuse server ${label}…`);
     try {
-      const displayed = this.displayedBemuseIndexes.get(indexURL);
-      const index = displayed ?? (await readBemuseLibraryIndex(indexURL));
-      const server = await this.readBemuseURL(indexURL, refreshedSince, displayed, signal);
+      const { displayed, index, server } = await reading;
+      this.bemuseSongs.remember(server.songs);
       if (server.indexSource === 'stale') dropLog.warn(`Bemuse server ${label}: unreachable, listing its kept index`);
       if (server.unchanged || (displayed !== undefined && server.skipped.length > 0)) return false;
       for (const { track, reason } of server.skipped)
@@ -1271,15 +1279,7 @@ export class LibraryService {
         this.setStatus(`Bemuse server ${label} contains no playable charts`);
         return false;
       }
-      // Reuse parse keys only for songs whose index entry still describes the same files.
-      const unchanged = new Set<string>();
-      const before = new Map(index?.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
-      for (const { folder, track, paths } of server.indexedSongs) {
-        if (before.get(folder) === bemuseTrackVersionJSON(track)) {
-          for (const path of paths) unchanged.add(`${folder}/${path}`);
-        }
-      }
-      const keys = new Map(index?.chartKeys.filter(([path]) => unchanged.has(path)));
+      const keys = reusableChartKeys(index, server.indexedSongs);
       await this.loadCharts(
         server.files,
         {

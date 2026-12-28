@@ -1,5 +1,6 @@
 import {
   countsAsZoneHit,
+  createZoneLookup,
   isJudgedZoneOpen,
   judgedZoneDueUs,
   judgedZoneJudge,
@@ -40,10 +41,15 @@ export interface SimZone<N> {
   hits: number;
 }
 
-interface SimZoneLane<N> {
+/** What the simulator's lane keeps of the judged FREE ZONEs played on it. */
+export interface SimZoneLane<N> {
   notes: N[];
   /** The zones played on the lane, by start. */
   zones?: SimZone<N>[];
+  /** The first of `zones` a time lies in. */
+  zoneAt?: (timeUs: number) => SimZone<N> | undefined;
+  /** The first of `zones` not judged yet, or one before it ({@link firstPendingSimZone}). */
+  zoneCursor?: number;
 }
 
 /**
@@ -74,11 +80,12 @@ export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>
     (lane.zones ??= []).push(note.zone);
     lane.notes.push(note);
   }
+  for (const lane of lanes.values()) lane.zoneAt = createZoneLookup(lane.zones!);
   for (const recordedInner of notes) {
     if (recordedInner.zoneInner !== true || recordedInner.type !== 'normal') continue;
     const lane = lanes.get(recordedInner.channel);
     const timeUs = recordedInner.timeUs;
-    const zone = lane?.zones?.find((entry) => entry.startUs <= timeUs && timeUs <= entry.endUs);
+    const zone = lane?.zoneAt?.(timeUs);
     if (lane === undefined || zone === undefined) continue;
     const inner = createNote(lane, timeUs, recordedInner);
     inner.innerOf = zone;
@@ -91,7 +98,19 @@ export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>
 /** Whether `note` is a recorded inner note {@link buildSimZones} gave to a zone of `lane`. */
 export function isSimZoneInner<N>(lane: SimZoneLane<N> | undefined, note: ReplayNote): boolean {
   if (note.zoneInner !== true || note.type !== 'normal') return false;
-  return lane?.zones?.some((zone) => zone.startUs <= note.timeUs && note.timeUs <= zone.endUs) === true;
+  return lane?.zoneAt?.(note.timeUs) !== undefined;
+}
+
+/**
+ * Where to look for the zones of `lane` not judged yet: every one before it is judged, and stays so. Zones are judged
+ * as they end, so a press does not pass all those the play is through with.
+ */
+export function firstPendingSimZone<N extends SimZoneNote<N>>(lane: SimZoneLane<N>): number {
+  const { zones = [] } = lane;
+  let cursor = lane.zoneCursor ?? 0;
+  while (cursor < zones.length && zones[cursor]!.note.judged) cursor += 1;
+  lane.zoneCursor = cursor;
+  return cursor;
 }
 
 /** The zone a press on `lanes` at `timeUs` falls in: the first one, by start, that is open and not judged yet. */
@@ -101,8 +120,14 @@ export function findOpenSimZone<N extends SimZoneNote<N>>(
 ): SimZone<N> | undefined {
   let open: SimZone<N> | undefined;
   for (const lane of lanes) {
-    const zone = lane.zones?.find((entry) => !entry.note.judged && isJudgedZoneOpen(entry, timeUs));
-    if (zone !== undefined && (open === undefined || zone.startUs < open.startUs)) open = zone;
+    const { zones = [] } = lane;
+    for (let index = firstPendingSimZone(lane); index < zones.length; index += 1) {
+      const zone = zones[index]!;
+      if (zone.startUs > timeUs) break;
+      if (zone.note.judged || !isJudgedZoneOpen(zone, timeUs)) continue;
+      if (open === undefined || zone.startUs < open.startUs) open = zone;
+      break;
+    }
   }
   return open;
 }

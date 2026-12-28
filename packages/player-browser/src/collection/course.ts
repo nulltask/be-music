@@ -108,6 +108,39 @@ export interface HashedLibraryChart {
   md5?: string;
 }
 
+/** The ends of a path at each folder boundary, the longest first: `b/c.bms` and `c.bms` of `a/b/c.bms`. */
+function pathEnds(path: string): string[] {
+  const ends: string[] = [];
+  for (let at = path.indexOf('/'); at >= 0; at = path.indexOf('/', at + 1)) ends.push(path.slice(at + 1));
+  return ends;
+}
+
+/** Finds the chart {@link bindCourseStagePaths} binds a path to, without passing the whole library for each stage. */
+function createChartPathLookup(
+  entries: readonly HashedLibraryChart[],
+): (path: string) => HashedLibraryChart | undefined {
+  // The place in library order of the first chart at a path, and of the first whose path ends with one.
+  const at = new Map<string, number>();
+  const endingWith = new Map<string, number>();
+  for (const [index, { chart }] of entries.entries()) {
+    const path = normalizePath(chart.chartPath).toLowerCase();
+    if (!at.has(path)) at.set(path, index);
+    for (const end of pathEnds(path)) if (!endingWith.has(end)) endingWith.set(end, index);
+  }
+  return (stagePath) => {
+    const path = stagePath.toLowerCase();
+    let found = at.get(path);
+    if (found === undefined) {
+      found = endingWith.get(path);
+      for (const end of pathEnds(path)) {
+        const index = at.get(end);
+        if (index !== undefined && (found === undefined || index < found)) found = index;
+      }
+    }
+    return found === undefined ? undefined : entries[found];
+  };
+}
+
 /**
  * The course groups with each stage named by path (an `.n2x` list's) bound to the chart at that path: the stage takes
  * the chart's hashes and title, so it resolves, keys records and replays like any other stage. A path matches a chart's
@@ -124,19 +157,7 @@ export function bindCourseStagePaths(
   ) {
     return [...groups];
   }
-  const entries = [...chartEntries].map((entry) => ({
-    entry,
-    path: normalizePath(entry.chart.chartPath).toLowerCase(),
-  }));
-  const byPath = new Map<string, HashedLibraryChart>();
-  for (const { entry, path } of entries) if (!byPath.has(path)) byPath.set(path, entry);
-  const find = (stagePath: string): HashedLibraryChart | undefined => {
-    const path = stagePath.toLowerCase();
-    return (
-      byPath.get(path) ??
-      entries.find((candidate) => candidate.path.endsWith(`/${path}`) || path.endsWith(`/${candidate.path}`))?.entry
-    );
-  };
+  const find = createChartPathLookup([...chartEntries]);
   return groups.map((group) => {
     let changed = false;
     const courses = group.courses.map((course) => {

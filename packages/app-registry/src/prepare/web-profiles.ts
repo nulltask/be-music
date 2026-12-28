@@ -79,6 +79,42 @@ export interface WebConversions {
   convertedBytes: number;
 }
 
+/** A source with the recipes to run on it. */
+export interface WebConversionItem {
+  path: string;
+  sha256: string;
+  size: number;
+  recipes: ConversionRecipe[];
+}
+
+/**
+ * The sources the web recipes take, by SHA-256, and how many conversions are left out: of a file too large to convert,
+ * and, where `keepsFrequency` says a chart plays a sound at an `#EXWAV` frequency, of every sound to Opus. A file two
+ * paths share is taken once.
+ */
+export function planWebConversions(
+  files: readonly { path: string; sha256: string; size: number }[],
+  assetPaths: readonly string[],
+  keepsFrequency: boolean,
+): { items: Map<string, WebConversionItem>; kept: number } {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const items = new Map<string, WebConversionItem>();
+  const seen = new Set<string>();
+  let kept = 0;
+  for (const path of assetPaths) {
+    const file = byPath.get(path);
+    const recipes = recipesOfExtension(path);
+    if (file === undefined || recipes.length === 0 || seen.has(file.sha256)) continue;
+    seen.add(file.sha256);
+    const wanted = recipes.filter(
+      (recipe) => file.size <= MAX_CONVERSION_INPUT_BYTES && !(keepsFrequency && recipe === WEB_OPUS_RECIPE),
+    );
+    kept += recipes.length - wanted.length;
+    if (wanted.length > 0) items.set(file.sha256, { path, sha256: file.sha256, size: file.size, recipes: wanted });
+  }
+  return { items, kept };
+}
+
 /** The web conversions of a preparation, which hands them the sources as it reads them. */
 export interface WebConversionRun {
   /** How many sources are left to convert. */
@@ -121,16 +157,21 @@ export async function startWebConversions(
   if (!input.rights.derivatives || converter === undefined) return undefined;
   const { ARTIFACTS: artifacts, DB } = runner.env;
   if (artifacts === undefined) throw new Error('Storage is not configured.');
-  const files = new Map(input.report.files.map((file) => [file.path, file]));
   const relay = input.relay;
   const sizeOf = async (key: string) =>
     relay === undefined ? await input.r2(() => blobSize(artifacts, key)) : relay.size(key);
+  // Each source with the recipes still to run on it.
+  const { items, kept } = planWebConversions(
+    input.report.files,
+    input.assetPaths,
+    input.report.charts.some((chart) => chart.features.includes(EXWAV_FREQUENCY_FEATURE)),
+  );
   const result: WebConversions = {
     sounds: new Map(),
     images: new Map(),
     vorbisSounds: new Map(),
     pngImages: new Map(),
-    kept: 0,
+    kept,
     sourceBytes: 0,
     convertedBytes: 0,
   };
@@ -140,23 +181,7 @@ export async function startWebConversions(
     [BEMUSE_OGG_RECIPE, result.vorbisSounds],
     [WEB_PNG_RECIPE, result.pngImages],
   ]);
-  // Each source with the recipes still to run on it.
-  const items = new Map<string, { path: string; sha256: string; size: number; recipes: ConversionRecipe[] }>();
-  const seen = new Set<string>();
   const counted = new Set<string>();
-  const keepOpus = input.report.charts.some((chart) => chart.features.includes(EXWAV_FREQUENCY_FEATURE));
-  for (const path of input.assetPaths) {
-    const file = files.get(path);
-    const recipes = recipesOfExtension(path);
-    if (file === undefined || recipes.length === 0 || seen.has(file.sha256)) continue;
-    seen.add(file.sha256);
-    const wanted = recipes.filter((recipe) => {
-      const kept = file.size > MAX_CONVERSION_INPUT_BYTES || (keepOpus && recipe === WEB_OPUS_RECIPE);
-      if (kept) result.kept += 1;
-      return !kept;
-    });
-    if (wanted.length > 0) items.set(file.sha256, { path, sha256: file.sha256, size: file.size, recipes: wanted });
-  }
   const record = (item: { sha256: string; size: number }, recipe: ConversionRecipe, pointer: DerivedPointer) => {
     if ('kept' in pointer) {
       result.kept += 1;

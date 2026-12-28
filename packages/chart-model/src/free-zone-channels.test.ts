@@ -155,6 +155,27 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(isCountedNote({})).toBe(true);
   });
 
+  test('a note inside a long zone stays inner after a shorter zone inside it has ended', () => {
+    // A zone over measures 1 to 3 (`SG`), one of a beat at measure 2 (`SF`), and scratch notes across them.
+    const json = chart([
+      event(0, '11'),
+      event(0, '16', '02'),
+      event(1, 'SG'),
+      event(2, 'SF'),
+      event(2, '16', '02'),
+      event(2, '16', '02', [1, 2]),
+      event(3, 'SG'),
+      event(3, '16', '02'),
+      event(3, '16', '02', [1, 2]),
+      event(4, '16', '02'),
+    ]);
+    expect(innerBeats(json)).toEqual([
+      ['16', 8],
+      ['16', 10],
+      ['16', 12],
+    ]);
+  });
+
   test('objects on 17 and 27 keep the FREE ZONE nobody judges', () => {
     const json = chart([event(0, '11'), event(1, '17'), event(1, '16', '02'), event(2, 'SF')]);
     const resolved = resolveChart(json);

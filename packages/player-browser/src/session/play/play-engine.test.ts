@@ -318,7 +318,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(state.gauge).toBe(17);
     expect(state.exScore).toBe(5);
     // Each sample takes the gauge and EX score of the frame drained with it, at its chart-time fraction.
-    expect(state.gaugeHistory).toEqual([
+    expect([...state.gaugeHistory]).toEqual([
       { progress: 0, value: 20 },
       { progress: 0.1, value: 22 },
       { progress: 0.2, value: 20 },
@@ -326,9 +326,9 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
       { progress: 0.4, value: 15 },
       { progress: 0.5, value: 17 },
     ]);
-    expect(state.scoreHistory.map((sample) => sample.exScore)).toEqual([0, 2, 2, 3, 3, 5]);
+    expect([...state.scoreHistory].map((sample) => sample.exScore)).toEqual([0, 2, 2, 3, 3, 5]);
     // Only judgments with a timing are kept, on the play clock and with their lane; the last one had none.
-    expect(state.judgeTimings).toEqual([
+    expect([...state.judgeTimings]).toEqual([
       { atMs: 1000, deltaMs: -3, judge: 'PERFECT', channel: '11' },
       { atMs: 3000, deltaMs: 12, judge: 'GREAT', channel: '12' },
       { atMs: 4000, deltaMs: 40, judge: 'BAD', channel: '13' },
