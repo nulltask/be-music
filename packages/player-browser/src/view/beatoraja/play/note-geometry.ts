@@ -17,6 +17,11 @@ export interface BeatorajaNoteFit {
   readonly offset: Readonly<Pick<BeatorajaSkinOffsetValue, 'x' | 'y' | 'w' | 'h'>>;
   /** The size the beat gives the notes ({@link beatorajaNotePulse}): 1 between beats. */
   readonly pulse: { readonly x: number; readonly y: number };
+  /**
+   * Whether the destination names an `offsetcenter`: the beat then grows a note around the middle of its own box, and
+   * the falling and hidden notes take the offsets too (`LaneRenderer`, beatoraja 0.9.0).
+   */
+  readonly anchored?: boolean;
 }
 
 export const PLAIN_NOTE_FIT: BeatorajaNoteFit = Object.freeze({
@@ -46,20 +51,22 @@ export function beatorajaNotePulse(elapsedMs: number): number {
 /**
  * The box of a note `height` tall whose place in the lane is `y`. The offsets move its bottom left corner and add to
  * its size. While the beat has it grown, the box sits centred on the lane and on the note's own height, which leaves
- * the width and height offsets out, as `LaneRenderer` has it.
+ * the width and height offsets out unless the fit is `anchored`, as `LaneRenderer` has it.
  */
 export function placeBeatorajaNote(
   lane: Pick<BeatorajaNoteRect, 'x' | 'w'>,
   y: number,
   height: number,
-  { offset, pulse }: BeatorajaNoteFit = PLAIN_NOTE_FIT,
+  { offset, pulse, anchored = false }: BeatorajaNoteFit = PLAIN_NOTE_FIT,
 ): BeatorajaNoteBox {
   const w = (lane.w + offset.w) * pulse.x;
   const h = (height + offset.h) * pulse.y;
   const x = lane.x + offset.x;
   const bottom = y - offset.y;
   if (pulse.x === 1 && pulse.y === 1) return { x, bottom, w, h };
-  return { x: x - (w - lane.w) / 2, bottom: bottom + (h - height) / 2, w, h };
+  const restingW = lane.w + (anchored ? offset.w : 0);
+  const restingH = height + (anchored ? offset.h : 0);
+  return { x: x - (w - restingW) / 2, bottom: bottom + (h - restingH) / 2, w, h };
 }
 
 /**

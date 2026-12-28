@@ -7,6 +7,7 @@ import {
   parseConditionalTag,
   type ReplayConditionalBlock,
 } from './conditional-blocks.ts';
+import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
 import { isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
@@ -344,6 +345,11 @@ export interface ReplayPlay {
    * from an older replay, whose ruleset converted them; it is still judged as it was played (`withJudgedLongNotes`).
    */
   longNoteSemantics?: typeof LONG_NOTE_SEMANTICS;
+  /**
+   * The beatoraja release whose rules the play ran on (`BEATORAJA_RULES`), by which it is judged again. Absent from an
+   * older replay, played by those of 0.8.9.
+   */
+  beatorajaRules?: BeatorajaRules;
   autoScratch: boolean;
   /** Effective manual assist per side; older replays fall back to autoScratch for both. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';

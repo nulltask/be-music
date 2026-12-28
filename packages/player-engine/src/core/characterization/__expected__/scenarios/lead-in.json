@@ -99,6 +99,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "endOnFailure": true
       },
       "results": {
@@ -345,7 +346,15 @@
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
-      "play": {"inputSources":[],"mode":"auto","autoScratch":false,"gauge":"GROOVE","longNoteSemantics":1,"endOnFailure":true},
+      "play": {
+        "inputSources": [],
+        "mode": "auto",
+        "autoScratch": false,
+        "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
+        "endOnFailure": true
+      },
       "results": {
         "native": {
           "ruleset": "be-music/native",

@@ -154,7 +154,8 @@ also stand inside an `op` list.
 - **`clip_x`, `clip_y`, `clip_w`, `clip_h`** of a keyframe cut the destination, with y up, and move between keyframes like
   the other fields. The clip also limits where a button can be clicked; in beatoraja the whole rect stays clickable.
 - **`offsetcenter`** 1-9, placed as on a numeric keypad, is the point that stays put when an offset changes the size. 0 is
-  the middle.
+  the middle. On the `notes` destination it also makes a note grow on the beat around its own middle, offsets included,
+  and moves the falling and the hidden notes by the offsets, as in beatoraja 0.9.0.
 - **Fonts** take a `type` (0 a bitmap font, 1 and 2 distance fields) and a `fallback` (paths, or `{ path, type }`).
 - **`overflow`** of a text: 0 lets it run over its box, 1 squeezes it and 2 cuts it at the box. A `wrapping` text ignores it.
 
@@ -292,7 +293,8 @@ An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in
   320-330), and the player's options on any bar. A bar never played reads 0 on the score (100, 72), the judgment counts, the
   best-score numbers (150, 152, 154, 170, 172, 183 / 184) and the play time (161 / 162), and hides the EX score, its
   rates, the max combo and the BP. The level bars (103,
-  105-109) are full at level 10 in every key mode, as beatoraja's `getLevelRate` has it.
+  105-109) are full at level 9 on 5 and 10 keys, 12 on 7 and 14, 50 on 9, and 10 on 24 and 48, as in beatoraja 0.9.0's
+  `getLevelRate`. A course bar's title is on the title texts (10, 12).
 - **Decide** reads the chart, the options and the loading progress (165), and the score numbers as for a bar never played. A course stage also
   lights the course's op (290) and the stage's (280-283, and 289 for the last one), and texts 150-159 name the stages.
   The title texts (10, 12) are then the course's name, while the subtitle, the genre and the artist (11, 13-16) stay the
@@ -459,8 +461,11 @@ of its own latest judgment [V]
   artist (11, 13-16), level, difficulty, BPM, note counts by kind and images. beatoraja's `CourseResult` reads the song
   data that stage left. The number of notes (74 / 106) is the whole course's. An LR2 skin and the Be-Music Skin show the
   stages reached as the subtitle, and the first stage's song.
-- A course result reads an average duration (372 / 373) of 0, since beatoraja's `CourseResult` never sets it. A stage's
-  result reads the stage's own.
+- A course result reads the average duration (372 / 373) and the timing's mean and deviation (374-377) over every stage,
+  and compares the run with the target of the player's options over the whole course, as beatoraja 0.9.0's `CourseResult`
+  does. A stage the run never reached adds no duration, but its notes count. A ranking or rival target has no score on a
+  course, so the run is compared with NO DATA, a score of 0.
+- Timer 352, for a score past the target's, stays off in a play without a target, as in beatoraja 0.9.0.
 - The hit error meter and the timing distribution take the timing of presses alone (`JudgeManager.updateMicro`), so a
   missed note leaves them as they were.
 - A result reads its max combo as the combo (104) too.
@@ -512,7 +517,7 @@ of its own latest judgment [V]
   `StringPropertyFactory`): number 92 is the main BPM (LR2's internet-ranking place), op 400 the CONSTANT option (LR2's
   key-config page), and beatoraja defines no numbers 38-41 or 93-94, no texts 17-29 and no op 34, so they read nothing
   (#430).
-- Op 400 (CONSTANT) is lit on the select and play screens while the player has
+- Op 400 (CONSTANT) is lit on every screen from select to the results, as in beatoraja 0.9.0, while the player has
   [Visual CONSTANT](./play-options.md#visual-constant) on (`resolveBeatorajaConstantOps`). As beatoraja's
   `BooleanPropertyFactory` reads the player's play config, it stays lit in a course whose `NO_SPEED` constraint stops
   CONSTANT drawing (#776).
@@ -600,7 +605,6 @@ Not implemented, for want of the feature or the screen:
 - the skin select and key-config screens (slider 7, ops 401, 402 and 3100-3116) and the ranking's own page (slider 8
   shows the place and takes no drag);
 - the trophy ops of a course's score (118, 119, 121, 125-131 and 1128-1131);
-- the select screen's text 3, the target's name;
 - the buttons 73, 79, 80, 82, 88, 211-213, 289, 290, 342, 344 and 345, and the images 61-63, 80, 82 and 342, which read 0;
 - game controllers in Lua, and a tap that does not move the pointer Lua reads.
 
@@ -635,8 +639,9 @@ S-RANDOM-EX) unless the focused chart is PMS, else `Random.OPTION_PMS` (OFF, MIR
 H-RANDOM, CONVERGE, RANDOM_PLAYABLE, S_RANDOM_PLAYABLE). A choice from the other list steps on from its slot, and one
 beatoraja does not offer (SCATTER, …) reads as slot 0. The label images read the same options, the RANDOM labels showing
 the slot (`resolveBeatorajaPlayOptionIndex`). PLAY and PRACTICE (315)
-start in the regular and the practice mode. The LNMODE image shows the player's LN MODE on the select and decide
-screens and the played chart's long-note mode on the play and result screens, as beatoraja's does.
+start in the regular and the practice mode. The LNMODE image shows the player's LN MODE on the select
+screen. On the later screens it shows the mode the chart names itself, or the player's for a chart that names none, as
+beatoraja's does.
 The play view draws through `BeatorajaPlayBridge`: the play's state is the play session's `PlayState`, and the bridge
 applies the ops and timers the mapping resolves for each frame, judgment and lane action
 ([player-browser.md](./player-browser-scenes.md#the-play-screen)).

@@ -20,6 +20,7 @@ import { resolveDummyNoteAlpha } from '../../shared/playfield/dummy-note.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
 import { isFreeZoneNote, resolveFreeZoneEndBeat, resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
+import { resolveConstantCutBeat } from '../../../chart/constant-cut.ts';
 import { resolvePedalSkinLane } from '../../../chart/pedal-lane.ts';
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import {
@@ -33,6 +34,7 @@ import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
 import type { PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import {
+  beatorajaOffsetShift,
   combineBeatorajaOffsets,
   imageFrameAt,
   imageFrameRect,
@@ -270,6 +272,8 @@ export interface BeatorajaNoteLayerOptions {
   autoplay?: boolean;
   /** The `OFFSET_*` ids the skin's `notes` destination lists, which move and size every note. */
   offsetIds?: readonly number[];
+  /** That destination's `offsetcenter` (1-9): the point of a note the offsets' size leaves in place. */
+  offsetCenter?: number;
 }
 
 /** What a frame tells the notes of the skin and the play besides the clock. */
@@ -361,6 +365,7 @@ export class BeatorajaNoteLayer {
   /** The lanes' images by id, looked up on first use and kept for the layer's lifetime. */
   private readonly laneImages = new Map<BeatorajaImageId, LaneImage | undefined>();
   private readonly offsetIds: readonly number[];
+  private readonly offsetCenter: number | undefined;
   /** The frame's skin context, for the timers the note images step by. */
   private context: BeatorajaRenderContext | undefined;
   /** What moves and sizes the frame's notes: the skin's offsets and the beat. */
@@ -402,6 +407,7 @@ export class BeatorajaNoteLayer {
     this.timelineBeats = options.timelineBeats;
     this.autoplay = options.autoplay === true;
     this.offsetIds = options.offsetIds ?? [];
+    this.offsetCenter = options.offsetCenter;
     // Inspection markers behind bodies, then caps / taps in front. See field doc for rationale.
     this.container.addChild(this.invisibleLayer);
     this.container.addChild(this.zoneLayer);
@@ -429,7 +435,8 @@ export class BeatorajaNoteLayer {
     showInvisibleNotes = false,
     /**
      * Visual CONSTANT: a note shows only in the last `durationMs` before its time, faded by `fadeMs`, as beatoraja's
-     * `LaneRenderer` sets each timeline's colour; a long note by its head's time. Omitted or off: every note is opaque.
+     * `LaneRenderer` sets each timeline's colour; a long note by its head's time, its body cut at
+     * {@link resolveConstantCutBeat}. Omitted or off: every note is opaque.
      */
     constant?: ConstantVisibility,
     /** Lanes whose notes are not drawn: the scratch lanes AUTO SCRATCH plays while their notes are hidden (#1137). */
@@ -532,6 +539,7 @@ export class BeatorajaNoteLayer {
       : undefined;
     const firstIndex = this.advanceLR2DrawCursor(frame, drawWindow, notes);
     const lr2LastBeat = lr2LastWalkedBeat(drawWindow, pixelsPerBeat);
+    const cutBeat = resolveConstantCutBeat(constant, frame.currentSeconds, state.beatAtSeconds);
     for (let noteIndex = firstIndex; noteIndex < notes.length; noteIndex += 1) {
       const note = notes[noteIndex]!;
       if (scrolling && isPastDrawWindow(drawWindow, note.beat)) break;
@@ -569,7 +577,9 @@ export class BeatorajaNoteLayer {
         // beatoraja keeps a long note while its end is ahead (the frame carries no end time, so its beat stands in).
         if (scrolling && note.endBeat! < drawWindow.currentBeat) continue;
         // A long note keeps its lane geometry: only CHANGE-HS moves its tail, and its head's HIDDEN opacity applies.
-        const rawEndY = judgementY - distance(resolveFreeZoneEndBeat(notes, noteIndex)!) * pixelsPerBeat;
+        const endBeat = resolveFreeZoneEndBeat(notes, noteIndex)!;
+        if (note.beat >= cutBeat) continue;
+        const rawEndY = judgementY - distance(Math.min(endBeat, cutBeat)) * pixelsPerBeat;
         const yEnd = resolveDrawY(drawWindow, chartVisual?.(rawEndY, rect, note).y ?? rawEndY, judgementY);
         // Under beatoraja's rules a tail below the stage bottom has nothing left to draw (LR2's hold it on the line).
         if (yEnd > drawBottom) continue;
@@ -612,6 +622,7 @@ export class BeatorajaNoteLayer {
           isThisNoteBeingJudged ? state.hellCharge?.(note.channel, note.beat) : undefined,
           note.longNoteMode,
           alpha,
+          endBeat > cutBeat,
         );
         usedG = r.g;
         usedS = r.s;
@@ -688,8 +699,10 @@ export class BeatorajaNoteLayer {
       if (y < rect.y - TAP_LEAD_IN_PX || y > drawBottom) continue;
       const alpha = constant === undefined ? 1 : resolveConstantAlpha(note.seconds, frame.currentSeconds, constant);
       if (alpha <= 0) continue;
+      const { offset, anchored } = this.fit;
+      const { x: dx, y: dy, w: dw } = anchored === true ? offset : PLAIN_NOTE_FIT.offset;
       this.invisibleLayer
-        .rect(rect.x + 2, y - 4, Math.max(4, rect.w - 4), 4)
+        .rect(rect.x + dx + 2, y - dy - 4, Math.max(4, rect.w + dw - 4), 4)
         .fill({ color: 0x33dd66, alpha: 0.7 * alpha });
       this.invisibleLayer.visible = true;
     }
@@ -699,21 +712,26 @@ export class BeatorajaNoteLayer {
   private resolveFit(frame: BeatorajaNoteClock, state: BeatorajaNoteFrameState): BeatorajaNoteFit {
     const { x, y } = this.noteSection.expansionRate;
     const resolveOffset = state.context?.resolveOffset;
-    const offset =
-      this.offsetIds.length > 0 && resolveOffset !== undefined
-        ? combineBeatorajaOffsets(this.offsetIds, resolveOffset)
-        : PLAIN_NOTE_FIT.offset;
+    const { offsetCenter } = this;
+    const anchored = offsetCenter !== undefined;
+    let { offset } = PLAIN_NOTE_FIT;
+    if (this.offsetIds.length > 0 && resolveOffset !== undefined) {
+      const sum = combineBeatorajaOffsets(this.offsetIds, resolveOffset);
+      // Without an `offsetcenter` a note keeps its bottom left corner, unlike the other destinations' middle.
+      offset = anchored ? { ...beatorajaOffsetShift({ relative: false, offsetCenter }, sum), w: sum.w, h: sum.h } : sum;
+    }
     if ((x === 100 && y === 100) || state.barLines === undefined || state.context === undefined) {
-      return offset === PLAIN_NOTE_FIT.offset ? PLAIN_NOTE_FIT : { offset, pulse: PLAIN_NOTE_FIT.pulse };
+      return offset === PLAIN_NOTE_FIT.offset ? PLAIN_NOTE_FIT : { offset, pulse: PLAIN_NOTE_FIT.pulse, anchored };
     }
     const elapsed = this.quarterClock.follow(state.barLines, frame.currentBeat, state.context.nowMs);
     const grown = elapsed === undefined ? 0 : beatorajaNotePulse(elapsed);
-    return { offset, pulse: { x: 1 + (x / 100 - 1) * grown, y: 1 + (y / 100 - 1) * grown } };
+    return { offset, pulse: { x: 1 + (x / 100 - 1) * grown, y: 1 + (y / 100 - 1) * grown }, anchored };
   }
 
   /**
    * The missed notes under a skin whose `note.dst2` lets them fall (9 KEY's POOR notes): each stays on the line until
-   * its late window has ended, then falls below it at the speed of hi-speed 1 until it reaches `dst2`.
+   * its late window has ended, then falls below it at the speed of hi-speed 1 until it reaches `dst2`. The skin's
+   * offsets reach it only under an `offsetcenter`.
    */
   private paintFallingNotes(
     usedG: number,
@@ -734,6 +752,7 @@ export class BeatorajaNoteLayer {
       canvasHeight: this.canvasHeight,
     });
     const nowBeat = beatAtSeconds(currentSeconds);
+    const fit = this.fit.anchored === true ? this.fit : { ...PLAIN_NOTE_FIT, pulse: this.fit.pulse };
     for (let i = findFirstIndexAtOrAfter(notes, currentSeconds, (note) => note.seconds) - 1; i >= 0; i -= 1) {
       const note = notes[i]!;
       const fall = beatorajaNoteFall(laneHeight, nowBeat - beatAtSeconds(note.seconds + fallAfterMs / 1000));
@@ -747,6 +766,7 @@ export class BeatorajaNoteLayer {
       const r = this.paintTapNote(g, s, rect, index!, note, lane.judgementY + fall, resolveDummyNoteAlpha(note), 1, {
         plain: true,
         rotation: 0,
+        fit,
       });
       g = r.g;
       s = r.s;
@@ -924,8 +944,16 @@ export class BeatorajaNoteLayer {
     alpha: number,
     /** CRAZY size: the cell height follows the rect's width scale. */
     scale = 1,
-    /** STAR's colour and SPIN's rotation (#931); a mine keeps its own colour. `plain` never draws it as processed. */
-    style?: { readonly tint?: number; readonly rotation: number; readonly plain?: boolean },
+    /**
+     * STAR's colour and SPIN's rotation (#931); a mine keeps its own colour. `plain` never draws it as processed, and
+     * `fit` stands in for the frame's.
+     */
+    style?: {
+      readonly tint?: number;
+      readonly rotation: number;
+      readonly plain?: boolean;
+      readonly fit?: BeatorajaNoteFit;
+    },
   ): { g: number; s: number } {
     // A processed note takes the skin's processed image; a skin without one keeps the note, dimmed.
     const processed = this.markProcessedNotes && !note.mine && note.judged === true && style?.plain !== true;
@@ -946,7 +974,8 @@ export class BeatorajaNoteLayer {
       sprite.texture = cropped.texture;
       // The width is the lane's and the height the note's own, whatever the image's aspect: the default skin's note
       // images are 12 px tall and 21 / 27 / 46 px wide on lanes of 40 / 50 / 70 px.
-      const box = placeBeatorajaNote(rect, y, (this.noteHeight(lane) ?? cropped.cellH) * scale, this.fit);
+      const height = (this.noteHeight(lane) ?? cropped.cellH) * scale;
+      const box = placeBeatorajaNote(rect, y, height, style?.fit ?? this.fit);
       sprite.x = box.x;
       sprite.y = box.bottom - box.h;
       sprite.width = box.w;
@@ -1015,6 +1044,8 @@ export class BeatorajaNoteLayer {
     longNoteMode: 1 | 2 | 3 | 4 | undefined,
     /** Visual CONSTANT's opacity of the long note's head timeline (1 without CONSTANT). */
     alpha: number,
+    /** Whether Visual CONSTANT cuts the body before the note's end, whose cap is not drawn then. */
+    cut: boolean,
   ): { g: number; s: number; t: number } {
     // **upstream skin-spec convention** (`JsonPlaySkinObjectLoader.java:48-49` is the
     // ground truth):
@@ -1063,7 +1094,7 @@ export class BeatorajaNoteLayer {
     const isHCN = longNoteMode === 3 || longNoteMode === 4;
     const bottomCapId = isHCN ? this.noteSection.hcnstart[lane] : this.noteSection.lnstart[lane];
     const topCapId =
-      longNoteMode === 1 || longNoteMode === 4
+      cut || longNoteMode === 1 || longNoteMode === 4
         ? undefined
         : isHCN
           ? this.noteSection.hcnend[lane]
@@ -1081,7 +1112,7 @@ export class BeatorajaNoteLayer {
       g.alpha = alpha;
       g.rect(rect.x + 4, yEnd, rect.w - 8, yStart - yEnd).fill({ color, alpha: 0.6 });
       g.rect(rect.x, yStart - 6, rect.w, 12).fill({ color });
-      g.rect(rect.x, yEnd - 6, rect.w, 12).fill({ color });
+      if (!cut) g.rect(rect.x, yEnd - 6, rect.w, 12).fill({ color });
       return { g: usedG + 1, s: usedS, t: usedT };
     }
     // The head sits as a tap note does, the ends are as tall as one, and the end lies the note's length above the head

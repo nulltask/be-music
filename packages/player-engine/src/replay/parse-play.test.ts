@@ -12,6 +12,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   optionChanges: [],
   mode: 'manual',
   longNoteSemantics: 1,
+  beatorajaRules: '0.9.0',
   autoScratch: true,
   judgeAlgorithm: 'duration',
   lr2Gambol: 2,

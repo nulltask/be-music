@@ -12,6 +12,7 @@ import { simulateReplay } from '../replay/simulate.ts';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
+import { readEmptyPoorNotes } from './judge-core-conditional.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
@@ -349,6 +350,25 @@ describe('judge core', () => {
       channel: '11',
       reason: 'long-note-release',
     });
+  });
+
+  test.each([
+    { name: 'inside it', tapSeconds: 1.9375, great: 1 },
+    { name: 'at its tail', tapSeconds: 2, great: 1 },
+    { name: 'past its tail', tapSeconds: 3, great: 0 },
+  ])('beatoraja: an LN let go early settles at once when the next note is $name', ({ tapSeconds, great }) => {
+    const state = createCore(LONG_AND_MINE, 'beatoraja');
+    // The tap goes to the long note's lane here, since a chart may leave such a note out.
+    const tap = state.config.scorableNotes[1]!;
+    Object.assign(tap, { channel: '11', seconds: tapSeconds });
+    state.emptyPoorNotesByChannel = readEmptyPoorNotes(state.config);
+
+    stepJudgeCore(state, { kind: 'hold', channels: new Set(['11']) });
+    stepJudgeCore(state, press(1, '11'));
+    stepJudgeCore(state, { kind: 'release', channels: new Set(['11']), tokens: [], nowSec: 1.9, nowMs: 1900 });
+    // The release 100 ms before the tail is a GREAT; the long note waits for its tail when it has the lane to itself.
+    expect(state.summary.great).toBe(great);
+    expect(state.activeLongNotes.has('11')).toBe(great === 0);
   });
 
   test('a long note’s judgment is marked as one, and a BAD carries its instant', () => {

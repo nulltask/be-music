@@ -16,6 +16,7 @@ import {
   type SimMine,
   type SimNote,
   type SimView,
+  hasNoteInLongNote,
 } from './simulate-lane.ts';
 import {
   classifyJudge,
@@ -752,7 +753,9 @@ class ReplaySimulation {
         lane.hold = undefined;
         hold.note.holding = false;
         hold.note.judged = true;
-        this.applyJudge(hold.headJudge ?? JUDGE_BAD, hold.headDmUs);
+        const { pendingRelease } = hold;
+        if (pendingRelease?.tailDmUs !== undefined) this.applyJudge(pendingRelease.judge, pendingRelease.tailDmUs);
+        else this.applyJudge(hold.headJudge ?? JUDGE_BAD, hold.headDmUs);
       } else {
         // Charge tail held past its late window — the tail resolves as a missed POOR (beatoraja / That-Which-Must-Not-Be-Named);
         // under plugout a key's is a BAD, and a scratch's a PGREAT already at its end (`heldChargeTail`).
@@ -1147,12 +1150,25 @@ class ReplaySimulation {
     }
     const { longNoteReleaseMarginUs } = this.config;
     const marginUs = note.scratch ? longNoteReleaseMarginUs.scratch : longNoteReleaseMarginUs.note;
-    if (marginUs > 0 && note.freeRelease !== true && released.judge >= JUDGE_BAD && released.dmUs > 0) {
-      // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).
-      hold.pendingRelease = { atUs: clockUs + marginUs, ...released };
-      return;
+    if (note.freeRelease !== true && released.dmUs > 0) {
+      const waitsForTail = this.lnReleaseWaitsForTail(note);
+      if (released.judge >= JUDGE_BAD && marginUs > 0) {
+        // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).
+        hold.pendingRelease = { atUs: clockUs + marginUs, tailDmUs: waitsForTail ? dmUs : undefined, ...released };
+        return;
+      }
+      if (released.judge < JUDGE_BAD && waitsForTail && !hasNoteInLongNote(lane, note, clockUs)) {
+        hold.pendingRelease = { atUs: Number.POSITIVE_INFINITY, tailDmUs: dmUs, ...released };
+        return;
+      }
     }
     this.settleChargeTail(lane, note, timeUs, released.judge, released.dmUs);
+  }
+
+  /** Whether an LN let go early for a GOOD or better waits for its tail, as the engine's judge core has it. */
+  private lnReleaseWaitsForTail({ longStyle, endTimeUs }: SimNote): boolean {
+    const { reversalTimeUs = Number.POSITIVE_INFINITY } = this.replay.chart;
+    return this.config.lnReleaseWaitsForTail === true && longStyle === 1 && endTimeUs! < reversalTimeUs;
   }
 
   /**

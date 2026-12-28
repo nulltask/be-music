@@ -24,6 +24,9 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   playOptions?: PlayOptions;
   /** How many of each judgment's timed hits were early and late (its result's `earlyLate`), when known. */
   earlyLate?: PlayResult['earlyLate'];
+  /** The stage's timed judgments and its note count (its result's `judgeTimings` and `score`), when known. */
+  judgeTimings?: PlayResult['judgeTimings'];
+  score?: Pick<PlayResult['score'], 'total'>;
 }
 
 /** A stage without graphs (given up, or played without them). */
@@ -85,6 +88,21 @@ function runEarlyLateOf(stages: readonly CourseStageHistory[]): PlayResult['earl
     };
   }
   return sum;
+}
+
+/**
+ * The timed judgments of a whole run, its stages' in order, with the notes of those stages. A stage that kept none, as
+ * one given up, adds neither, as beatoraja's `CourseResult` adds nothing for a stage without a score.
+ */
+function runTimingsOf(stages: readonly CourseStageHistory[]): {
+  judgeTimings?: PlayResult['judgeTimings'];
+  playedNotes: number;
+} {
+  const timed = stages.filter(({ judgeTimings }) => judgeTimings !== undefined);
+  const playedNotes = timed.reduce((sum, { score }) => sum + (score?.total ?? 0), 0);
+  return timed.length > 0
+    ? { judgeTimings: timed.flatMap(({ judgeTimings }) => judgeTimings!), playedNotes }
+    : { playedNotes };
 }
 
 function addEarlyLate(a: EarlyLateCount, b: EarlyLateCount): EarlyLateCount {
@@ -151,7 +169,9 @@ export function playResultFromCourseRun(
   const first = course.stages[0]!.chart!;
   const lastSong =
     options.lastStageSong === true ? (course.stages[result.stagesPlayed - 1]?.chart ?? first) : undefined;
-  const earlyLate = runEarlyLateOf(options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []));
+  const played = options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []);
+  const earlyLate = runEarlyLateOf(played);
+  const { judgeTimings, playedNotes } = runTimingsOf(played);
   const lastStage = [...(courseLog?.stages ?? [])].reverse().find((entry) => entry.played);
   const judgeRuleset =
     lastStage?.played === true
@@ -206,11 +226,13 @@ export function playResultFromCourseRun(
       stagesPlayed: result.stagesPlayed,
       ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),
       missCount: result.missCount,
+      ...(judgeTimings !== undefined ? { playedNotes } : {}),
       ...(options.stageHistories !== undefined ? { stageHistories: options.stageHistories } : {}),
     },
     judgeRuleset,
     fast: result.fast,
     slow: result.slow,
     ...(earlyLate !== undefined ? { earlyLate } : {}),
+    ...(judgeTimings !== undefined ? { judgeTimings } : {}),
   };
 }
