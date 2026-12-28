@@ -2,12 +2,14 @@ import {
   collectBmsWAVVolumeMultipliers,
   collectBmsWAVPlaybackModifiers,
   collectLNOBJEndEvents,
+  createMIDIFileEvent,
   isBmsBGMVolumeChangeChannel,
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
   playsAtKeysoundVolume,
   parseBMSDynamicVolumeGain,
   resolveBmsWAVResources,
+  resolveChartMIDIFile,
   usesMonophonicWAVPlayback,
   volWAVToLinearGain,
   type ResolvedChart,
@@ -24,7 +26,13 @@ import {
   type SampleSliceEnvelope,
 } from '@be-music/shared-utils/core';
 import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
-import { measurePeak, type RenderResult, renderSingleSample, synthesizeChartBMDSounds } from '@be-music/audio-sample';
+import {
+  measurePeak,
+  renderChartMIDIFile,
+  type RenderResult,
+  renderSingleSample,
+  synthesizeChartBMDSounds,
+} from '@be-music/audio-sample';
 import { createNodeAudioSink, type AudioSink } from './audio-sink.ts';
 import type { AudioSession, CreateAudioSessionContext, PlayerOptions } from '@be-music/player-engine';
 
@@ -149,6 +157,7 @@ export async function createNodeAudioSession({
     chartWAVGain,
     writeOutput,
   );
+  const midiFile = await renderMIDIFileSample(json, options, runtimeSampleRate, chartWAVGain, writeOutput);
   // Cache the chart's object-ID radix so the per-event runtime lookup below uses the same case-sensitivity as the keys
   // in `samplesByKey` (which were extracted from `json.resources.wav` and therefore mirror the chart's authored case).
   const runtimeSampleIdBase = resolveBMSBase(json);
@@ -199,6 +208,7 @@ export async function createNodeAudioSession({
     runtimeSampleIdBase,
     samplesByKey,
     synthesizedByEvent,
+    midiFile,
     eventPlaybackMap,
     activeVoices,
     output,
@@ -277,6 +287,9 @@ export async function createNodeAudioSession({
     },
     getActiveAudioFiles: () => collectActiveAudioFileNames(activeVoices),
     getActiveAudioVoiceCount: () => activeVoices.length,
+    ...(midiFile !== undefined
+      ? { backgroundSounds: [{ event: midiFile.event, seconds: 0, path: midiFile.path }] }
+      : {}),
     triggerEvent: (event: BeMusicEvent) => {
       if (draining || abortRequested || paused) {
         return;
@@ -304,6 +317,7 @@ interface NodeAudioVoiceContext {
   readonly runtimeSampleIdBase: 36 | 62;
   readonly samplesByKey: Map<string, RenderResult>;
   readonly synthesizedByEvent: Map<BeMusicEvent, RenderResult> | undefined;
+  readonly midiFile: MIDIFileSample | undefined;
   readonly eventPlaybackMap: Map<BeMusicEvent, PlayableNotePlayback>;
   readonly activeVoices: ActiveVoice[];
   readonly output: AudioSink;
@@ -321,6 +335,7 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
     runtimeSampleIdBase,
     samplesByKey,
     synthesizedByEvent,
+    midiFile,
     eventPlaybackMap,
     activeVoices,
     output,
@@ -344,10 +359,14 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
   if (lnobjEndEvents.has(event)) {
     return;
   }
-  const normalized = normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
+  // The MIDI file's key is no `#WAVxx` key, so it stays as it is.
+  const playsMIDIFile = midiFile !== undefined && event === midiFile.event;
+  const normalized = playsMIDIFile
+    ? event.value
+    : normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
   // An object of a `.bmd` chart that plays a synthesizer definition has a sound of its own: the same slot is a
   // different sound at each BPM it is played at.
-  const sample = synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized);
+  const sample = playsMIDIFile ? midiFile.sample : (synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized));
   if (!sample) {
     return;
   }
@@ -380,7 +399,7 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
     ...window,
     channel: normalizeChannel(event.channel),
     sampleKey: normalized,
-    samplePath: wavResources[normalized],
+    samplePath: playsMIDIFile ? midiFile.path : wavResources[normalized],
     sliceId: playback?.sliceId,
     startSeconds,
     gain: voiceGain,
@@ -951,20 +970,53 @@ async function synthesizeEventSamples(
   for (const [event, sound] of sounds) {
     let result = results.get(sound);
     if (result === undefined) {
-      const left = gain === 1 ? sound.left : sound.left.map((value) => value * gain);
-      const right = gain === 1 ? sound.right : sound.right.map((value) => value * gain);
-      result = {
-        sampleRate,
-        left,
-        right,
-        durationSeconds: left.length / sampleRate,
-        peak: measurePeak(left, right),
-      };
+      result = toRenderResult(sound, gain);
       results.set(sound, result);
     }
     byEvent.set(event, result);
   }
   return byEvent;
+}
+
+/** The chart's rendered `#MIDIFILE`, the event the engine starts it with, and the file's name. */
+interface MIDIFileSample {
+  readonly event: BeMusicEvent;
+  readonly path: string;
+  readonly sample: RenderResult;
+}
+
+/** Renders the chart's `#MIDIFILE` at the chart's `#VOLWAV` gain; `undefined` when it names none or it cannot play. */
+async function renderMIDIFileSample(
+  json: ResolvedChart['source'],
+  options: PlayerOptions,
+  sampleRate: number,
+  gain: number,
+  writeOutput: (text: string) => void,
+): Promise<MIDIFileSample | undefined> {
+  const midiFile = resolveChartMIDIFile(json);
+  if (midiFile === undefined) return undefined;
+  const sound = await renderChartMIDIFile(json, {
+    sampleRate,
+    baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+    soundFontPath: options.soundFontPath,
+    signal: options.signal,
+    onWarning: (message) => writeOutput(`${message}\n`),
+  });
+  if (sound === undefined) return undefined;
+  return { event: createMIDIFileEvent(), path: midiFile.path, sample: toRenderResult(sound, gain) };
+}
+
+/** A synthesized sound at `gain`. */
+function toRenderResult(sound: Pick<RenderResult, 'sampleRate' | 'left' | 'right'>, gain: number): RenderResult {
+  const left = gain === 1 ? sound.left : sound.left.map((value) => value * gain);
+  const right = gain === 1 ? sound.right : sound.right.map((value) => value * gain);
+  return {
+    sampleRate: sound.sampleRate,
+    left,
+    right,
+    durationSeconds: left.length / sound.sampleRate,
+    peak: measurePeak(left, right),
+  };
 }
 
 function buildEventPlaybackMap(resolved: ResolvedChart): Map<BeMusicEvent, PlayableNotePlayback> {
