@@ -118,14 +118,14 @@ export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyAr
     resolveBMSBase(json),
     sortedEvents,
     isScrollChannel,
-    true,
     json.sourceFormat === 'bmson',
   );
 }
 
 /**
- * The SPEED keyframes of a chart, in chart order: `SP` objects whose `#SPEEDxx` is a finite number of at least 0. Not
- * part of the package API (the chart fingerprint reads exact positions from the events).
+ * The SPEED keyframes of a chart, in chart order: `SP` objects whose `#SPEEDxx` is a finite number (negative values
+ * included, as in Bemuse and beatoraja). Not part of the package API (the chart fingerprint reads exact positions from
+ * the events).
  */
 export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
@@ -133,7 +133,6 @@ export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArr
     resolveBMSBase(json),
     sortedEvents,
     (channel) => normalizeChannel(channel) === 'SP',
-    false,
     json.sourceFormat === 'bmson',
   );
 }
@@ -143,7 +142,6 @@ function collectKeyframeChanges(
   idBase: 36 | 62,
   sortedEvents: ReadonlyArray<BeMusicEvent>,
   isChannel: (channel: string) => boolean,
-  allowNegative: boolean,
   allowLongKeys: boolean,
 ): KeyframeChange[] {
   const changes: KeyframeChange[] = [];
@@ -156,7 +154,7 @@ function collectKeyframeChanges(
       continue;
     }
     const value = values[key];
-    if (typeof value !== 'number' || !Number.isFinite(value) || (!allowNegative && value < 0)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
       continue;
     }
     changes.push({ event, value });

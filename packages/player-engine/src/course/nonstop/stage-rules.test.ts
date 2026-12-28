@@ -1,7 +1,13 @@
-import { keysOutBGALayerBlack, resolveChart, usesMonophonicWAVPlayback } from '@be-music/chart-model';
+import {
+  createBeatAtSecondsResolverFromTimingResolver,
+  keysOutBGALayerBlack,
+  resolveChart,
+  usesMonophonicWAVPlayback,
+} from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
+import { createScrollDistanceMapper } from '../../core/scroll-distance.ts';
 import { resolveRuleset } from '../../ruleset/index.ts';
 import { stitchNonstopCourse, type StitchNonstopOptions } from './compose.ts';
 
@@ -137,6 +143,31 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     ]);
     const legacy = resolveChart(stitch([plain('#SCROLL01 0.5', '#002SC:01'), plain()], { stitch: 3 }).chart);
     expect(legacy.scroll).toEqual([]);
+  });
+
+  test('SPEED of a later stage counts from its start, and not in the stages before it (rule version 8)', () => {
+    const late = plain('#SPEED01 2', '#002SP:01');
+    const speeds = (options: Partial<StitchNonstopOptions> = {}) => {
+      const { chart, map } = stitch([plain(), late, plain()], options);
+      const resolved = resolveChart(chart);
+      const [, second, third] = map.stages.map((stage) => stage.windowStart);
+      const mapper = createScrollDistanceMapper(resolved.scroll, resolved.speed);
+      const beatAt = createBeatAtSecondsResolverFromTimingResolver(resolved.timing);
+      return {
+        points: resolved.speed.map((point) => point.speed),
+        at: (seconds: number) => mapper.rateAt(beatAt(seconds)),
+        second: second!,
+        third: third!,
+      };
+    };
+    const current = speeds();
+    expect(current.points).toEqual([1, 2, 2, 2, 1]);
+    // The stage alone plays at 2 throughout; its neighbours at 1.
+    expect([0, 1, current.second - 0.01].map(current.at)).toEqual([1, 1, 1]);
+    expect([current.second + 0.01, current.third - 0.01].map(current.at)).toEqual([2, 2]);
+    expect(current.at(current.third + 0.01)).toBe(1);
+    // The chart of an earlier run stays as it was played, so it still matches its fingerprint.
+    expect(speeds({ stitch: 7 }).points).toEqual([2, 2, 1]);
   });
 
   test('SCROLL survives bmson output', () => {
