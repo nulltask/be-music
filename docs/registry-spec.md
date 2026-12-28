@@ -1406,6 +1406,19 @@ Not built yet: the review before a publication, the notice to the author, object
 | AC-37 | `usercontent.be-music.app` serves no HTML or SVG, every response carries `nosniff` and a `sandbox` CSP, and every cookie ADR 0048 asks it of uses the `__Host-` prefix                                                            |
 | AC-38 | A guest account cannot publish; a Publisher's first publication waits for review; a rights report hides the release and notifies the author; an objection can lead to republication                                               |
 
+The table states the goal. Compared with the code and its tests on 2026-12-28, these criteria are not met in full:
+
+| ID    | What is missing                                                                                                                               |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-05 | LRX files are kept but not scanned, so their charts have no fingerprint                                                                       |
+| AC-10 | The packer's tests check the format of §6.3 and that the player reads its packages back. None compares them with the official packer's output |
+| AC-11 | The preparation job's result says why a chart is left out of the Bemuse export, but the draft page does not                                   |
+| AC-17 | There is no browser compatibility table                                                                                                       |
+| AC-24 | The player takes the URL of a Track page or a catalog, but not that of an Artist, Team or Package page                                        |
+| AC-38 | Publications are not reviewed beforehand, the author is not notified, and there are no objections (§10.1)                                     |
+
+These have no recorded run with the data or in the environment they name: AC-08 (the tests use self-made data), AC-09 and AC-27 (the real Bemuse), AC-18 (512 MiB-class input and the limits on the preview) and AC-35 (beatoraja). AC-33 does not apply yet, because the Registry publishes no loudness. The [operations guide](./registry-operations.md#7-not-measured-yet) lists the work left on the preview. Update both lists when a criterion is met.
+
 Test layers: unit tests of the parser / resolver, schemas and packer; integration tests of the API, D1 and R2; browser E2E; compatibility tests against the real Bemuse; load tests on Cloudflare preview. Keep small self-made fixtures in the repository and never redistribute third-party tracks without permission. Record the Bemuse commit or release tested and the date. Test the browser's audio autoplay restrictions with E2E that uses user gestures.
 
 Initial performance targets: p95 of 500 ms or less for a public search of 100 items (measured on preview in the same region), no Worker memory overruns on large uploads, and time to start trying a chart measured with and without cache and by number of keysound files. Report the conditions and failure rates, and never count a target as met before measuring it.
