@@ -660,9 +660,35 @@ describe('chart', () => {
     expect(resolveChartPlayVariant(chart('main.bms', ['11', '61']))).toBe('10');
     expect(resolveChartPlayVariant(chart('main.bms', ['11', '61', '69']))).toBe('14');
     expect(resolveChartPlayVariant(chart('main.bms', ['5a']))).toBe('24');
-    // Mines (`D*` / `E*`) and invisible objects (`3*` / `4*`) are not lanes the player presses, so they never
-    // decide the lane mode.
-    expect(resolveChartPlayVariant(chart('main.bms', ['11', 'D8', '39', 'E1', '41']))).toBe('5');
+  });
+
+  test('resolveChartPlayVariant counts mines and invisible objects for the 2P side and the 6 / 7 key columns', () => {
+    const resolve = (channels: string[], player?: number) =>
+      resolveChartPlayVariant({
+        chartPath: 'main.bms',
+        events: channels.map((channel) => ({ channel })),
+        bms: { player },
+      });
+    for (const [first, second] of [
+      ['3', '4'],
+      ['D', 'E'],
+    ]) {
+      expect(resolve(['11', `${first}2`])).toBe('5');
+      expect(resolve(['11', `${first}8`])).toBe('7');
+      expect(resolve(['11', `${second}1`])).toBe('10');
+      expect(resolve(['11', `${second}9`])).toBe('14');
+      expect(resolve(['11', `${first}8`, `${second}1`])).toBe('14');
+      // They are no sign of a 24-key or POPN-9 chart, which LR2 and beatoraja never read from the lanes.
+      expect(resolve(['11', `${first}A`])).toBe('5');
+      expect(resolve(['11', `${first}7`], 3)).toBe('5');
+      expect(resolve(['11', '12', '13', '14', '15', '16', '18', '19', `${first}7`])).toBe('7');
+      expect(resolve(['11', `${second}2`])).toBe('10');
+      // The 2P side rules a POPN-9 chart out all the same, and makes a 24-key chart a double one.
+      expect(resolve(['11', '22', `${second}1`])).toBe('10');
+      expect(resolve(['11', '17', `${second}1`], 3)).toBe('10');
+      expect(resolve(['11', '12', '13', '14', '15', '16', '17', '18', '19', `${second}1`])).toBe('14');
+      expect(resolve(['1A', `${second}1`])).toBe('48');
+    }
   });
 
   test('resolveChartPlayVariant takes 5 / 10 KEY vs 7 / 14 KEY from the lanes in use, not the `.bme` extension', () => {
