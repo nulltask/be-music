@@ -14,6 +14,9 @@ export const LR2_COURSE_MAKER_MAX_STAGES = 5;
 /** The connections LR2's select-screen buttons 240-248 edit, whatever the course's length: those after stages 1-9. */
 const LR2_CONNECTION_SLOTS = 9;
 
+/** The connections an LR2 course hash holds: those after stages 1-10. */
+const LR2_HASH_CONNECTIONS = 10;
+
 const LR2_COURSE_TYPES: Readonly<Record<CourseKind, number>> = { expert: 0, nonstop: 1, grade: 2 };
 
 /** One chart picked into a course being made. */
@@ -93,12 +96,15 @@ export function buildLR2CourseHash(course: {
   stageMD5s: readonly string[];
   connections?: readonly NonstopConnection[];
 }): string {
-  const keys = Array.from({ length: 10 }, (_, index) => {
-    const connection = course.kind === 'nonstop' ? course.connections?.[index] : undefined;
-    return String(Math.max(0, connection === undefined ? 0 : LR2_NONSTOP_CONNECTIONS.indexOf(connection)));
-  }).join('');
-  const header = `${keys}${LR2_COURSE_TYPES[course.kind]}${'0'.repeat(21)}`;
-  return `${header}${course.stageMD5s.map((md5) => md5.toLowerCase()).join('')}`;
+  const connections = course.kind === 'nonstop' ? course.connections : undefined;
+  let hash = '';
+  for (let index = 0; index < LR2_HASH_CONNECTIONS; index += 1) {
+    const connection = connections?.[index];
+    hash += connection === undefined ? 0 : Math.max(0, LR2_NONSTOP_CONNECTIONS.indexOf(connection));
+  }
+  hash += `${LR2_COURSE_TYPES[course.kind]}${'0'.repeat(21)}`;
+  for (const md5 of course.stageMD5s) hash += md5.toLowerCase();
+  return hash;
 }
 
 /**
@@ -132,14 +138,17 @@ function lr2CourseDefinition(
     source: { format: 'lr2crs', type: LR2_COURSE_TYPES[kind], header, hash },
   };
   if (keyMode !== undefined) course.keyMode = keyMode;
-  if (kind === 'nonstop') course.connections = parseLR2NonstopConnections(header).slice(0, stages.length - 1);
+  // Not read back from the header, which holds only the first of a long course's.
+  if (kind === 'nonstop') course.connections = connectionKeys.slice(0, stages.length - 1);
   return course;
 }
 
 /**
  * Turns a course being made into a course, as LR2's finish (button 230) saves it: `undefined` for a course with no
- * chart. The course starts unranked (`release: false`), as LR2's and beatoraja's made courses do. A NONSTOP course gets `defaultConnection` (LR2's `config.course.defaultconnection`, button 268) after each of
- * stages 1-5; the per-stage connections are edited afterwards ({@link withNonstopConnection}).
+ * chart. The course starts unranked (`release: false`), as LR2's and beatoraja's made courses do. A NONSTOP course gets
+ * `defaultConnection` (LR2's `config.course.defaultconnection`, button 268) after each of stages 1-5, and after every
+ * stage of a longer draft, which LR2's maker cannot make; the per-stage connections are edited afterwards
+ * ({@link withNonstopConnection}).
  */
 export function finishCourseDraft(
   draft: CourseDraft,
@@ -147,7 +156,11 @@ export function finishCourseDraft(
 ): CourseDefinition | undefined {
   if (draft.stages.length === 0) return undefined;
   const connection = options.defaultConnection ?? 'fade';
-  const keys = Array.from({ length: 10 }, (_, index) => (index < LR2_COURSE_MAKER_MAX_STAGES ? connection : 'fade'));
+  const connected = Math.max(LR2_COURSE_MAKER_MAX_STAGES, draft.stages.length - 1);
+  const keys: NonstopConnection[] = [];
+  for (let index = 0; index < Math.max(LR2_HASH_CONNECTIONS, connected); index += 1) {
+    keys.push(index < connected ? connection : 'fade');
+  }
   const course = lr2CourseDefinition(draft.name, draft.kind, draft.stages, draft.stages[0]?.keyMode, keys);
   return draft.constraints !== undefined ? withCourseConstraints(course, draft.constraints) : course;
 }
