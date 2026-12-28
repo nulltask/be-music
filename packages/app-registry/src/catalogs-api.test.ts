@@ -14,7 +14,7 @@ import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
 import { CATALOG_SNAPSHOT_GRACE_MS, collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
 import { sweepAndDispatch } from './jobs/dispatch.ts';
-import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
+import { draftSteps, RIGHTS_REPORT, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
 
 let env: Env;
@@ -332,15 +332,22 @@ describe('visibility after publication', () => {
 describe('moderation', () => {
   test('a rights report holds the Release until a moderator dismisses it', async () => {
     const { release } = await published('mod-ann');
-    const report = (contact?: string) =>
+    const report = (fields: Partial<typeof RIGHTS_REPORT>) =>
       registry.request('/v0/reports', {
         method: 'POST',
         as: 'mod-reporter',
         key: steps.key(),
-        json: { releaseId: release.id, category: 'rights', details: 'Mine.', ...(contact ? { contact } : {}) },
+        json: { releaseId: release.id, category: 'rights', details: 'Mine.', ...fields },
       });
-    expect((await report()).status).toBe(400);
-    const filed = await json(await report('owner@example.com'));
+    for (const field of ['name', 'contact', 'work', 'basis'] as const) {
+      const { [field]: _left, ...others } = RIGHTS_REPORT;
+      const refused = await report(others);
+      expect(refused.status).toBe(400);
+      expect((await json(refused)).issues).toEqual([{ path: field, message: expect.any(String) }]);
+    }
+    expect((await json(await report({}))).issues).toHaveLength(4);
+    expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(200);
+    const filed = await json(await report(RIGHTS_REPORT));
     await registry.runBackground();
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
@@ -349,9 +356,7 @@ describe('moderation', () => {
 
     expect((await registry.request('/v0/admin/reports', { as: 'mod-reporter' })).status).toBe(404);
     const queue = await json(await registry.request('/v0/admin/reports', { as: 'mod-one' }));
-    expect(queue.items).toEqual([
-      expect.objectContaining({ id: filed.id, contact: 'owner@example.com', details: 'Mine.' }),
-    ]);
+    expect(queue.items).toEqual([expect.objectContaining({ id: filed.id, details: 'Mine.', ...RIGHTS_REPORT })]);
     const dismissed = await registry.request(`/v0/admin/reports/${filed.id}/decision`, {
       method: 'POST',
       as: 'mod-two',
@@ -378,7 +383,7 @@ describe('moderation', () => {
             method: 'POST',
             as: 'mod-reporter',
             key: steps.key(),
-            json: { releaseId: release.id, category, details: 'See this.', contact: 'owner@example.com' },
+            json: { releaseId: release.id, category, details: 'See this.', ...RIGHTS_REPORT },
           }),
         )
       ).id as string;
@@ -400,6 +405,51 @@ describe('moderation', () => {
     expect((await dismiss(second)).status).toBe(200);
     await registry.runBackground();
     expect(await served()).toBe(200);
+  });
+
+  test('moderators read what a rights report names, and a report filed before it had to name it', async () => {
+    const { release } = await published('mod-dot');
+    const file = async (details: string) =>
+      json(
+        await registry.request('/v0/reports', {
+          method: 'POST',
+          as: 'mod-reporter',
+          key: steps.key(),
+          json: { releaseId: release.id, category: 'rights', details, ...RIGHTS_REPORT },
+        }),
+      );
+    const filed = await file('A new report.');
+    const earlier = await file('An earlier report.');
+    await env.ARTIFACTS!.put(
+      `reports/${earlier.id}.json`,
+      JSON.stringify({
+        releaseId: release.id,
+        category: 'rights',
+        details: 'An earlier report.',
+        contact: 'a@b.example',
+      }),
+    );
+    const { items } = await json(await registry.request('/v0/admin/reports', { as: 'mod-one' }));
+    const listed = (id: string) => items.find((item: { id: string }) => item.id === id);
+    expect(listed(filed.id)).toMatchObject({ details: 'A new report.', ...RIGHTS_REPORT });
+    expect(listed(earlier.id)).toMatchObject({
+      details: 'An earlier report.',
+      name: null,
+      contact: 'a@b.example',
+      work: null,
+      basis: null,
+    });
+    const page = await (await registry.request('/admin', { as: 'mod-one' })).text();
+    for (const text of [...Object.values(RIGHTS_REPORT), 'An earlier report.', 'a@b.example']) {
+      expect(page).toContain(text);
+    }
+    for (const { id } of [filed, earlier]) {
+      await registry.request(`/v0/admin/reports/${id}/decision`, {
+        method: 'POST',
+        as: 'mod-one',
+        json: { decision: 'dismiss' },
+      });
+    }
   });
 
   test('a moderator takes a reported Release down, from the API or the admin page', async () => {

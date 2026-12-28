@@ -12,7 +12,7 @@
 
 解決済みの初期 OPTION 宣言と A6 を、バージョン付きの `ChartOptionProgram` にコンパイルします。version 1 は命令時刻を最も近い整数の譜面マイクロ秒へ丸め、完全な実効表示状態を持ち、現時点の実行フィールドは `hiSpeed` だけです。未知の ID、不正な値、未定義参照、動的変更できない旧別名は構造化した診断を出し、先に受理した操作を解除しません。
 
-新形式の `774:HI-SPEED_x...` は、0.25–100 の小数第2位までを正確に受理します。数値の旧 HSP 別名は初期指定に対応し、旧 0.2 は観測された最小値 0.25 にします。A6 では旧別名を受理しません。ベンダー引数全体と大文字小文字を保持し、接頭辞のない別名を推測しません。同時刻は正規化済み IR 順で実行し、後の受理操作を優先します。これは Be-Music の規則で、ネイティブ順序の再現を示しません。
+新形式の `774:HI-SPEED_x...` は、0.25–100 の小数第2位までを正確に受理します。数値の旧 HSP 別名は初期指定に対応し、旧 0.2 は観測された最小値 0.25 にします。A6 では旧別名を受理しません。ベンダー引数全体と大文字小文字を保持し、接頭辞のない別名を推測しません。同時刻は正規化済み IR 順で実行し、後の受理操作を優先します。ただし、同時刻の HIDDEN STEALTH と HIDDEN OFF では STEALTH を優先します（[nanasigroove での観測](../research/chart-authored-options.ja.md)による）。それ以外は Be-Music の規則で、ネイティブ順序の再現を示しません。
 
 engine は譜面時計で `PlayerUIFramePayload.chartOptions` を公開します。pause は状態を保持し、seek は状態を持たない検索を使い、反転では反転時刻に固定します。practice の終了指定がなければ、最後の実行可能命令から 1 譜面秒の表示時間を確保します。HI-SPEED は音声の tempo、ノート、判定、スコア、ランキング可否を変えません。コースのユーザー速度変更禁止も、譜面の強制表示操作は抑制しません。
 
@@ -30,4 +30,4 @@ NONSTOP は合成した実効プログラムを `NonstopStitchMap.chartOptions`�
 
 通常再生と NONSTOP で HI-SPEED を実行します。他の系列は効果なしで診断します。理由と、実装する場合に必要なものは[対応範囲](../research/chart-authored-options.ja.md#対応範囲決定)に記録しています。HIDDEN・CHANGE-HS・CRAZY のネイティブ数式や表示一致は主張しません。
 
-[ADR 0032](./0032-chart-authored-visual-families.ja.md) は、HIDDEN・CHANGE-HS・CRAZY のサイズ / 揺れを加えてプログラムをプロファイル version 2 に拡張し、[ADR 0036](./0036-chart-authored-skin-level-options.ja.md) は、M-SUDDEN・残りの表示系 CRAZY・旧別名を加えて version 3 に拡張します。
+[ADR 0032](./0032-chart-authored-visual-families.ja.md) は、HIDDEN・CHANGE-HS・CRAZY のサイズ / 揺れを加えてプログラムをプロファイル version 2 に拡張し、[ADR 0036](./0036-chart-authored-skin-level-options.ja.md) は、M-SUDDEN・残りの表示系 CRAZY・旧別名を加えて version 3 に拡張します。version 4 では charatbeatHDX の BGAMODE を加えました（[リプレイ形式](../replay.ja.md#譜面の実効表示オプション)）。
