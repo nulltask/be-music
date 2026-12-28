@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { Texture } from 'pixi.js';
-import { DxaArchivedFile, type LR2SkinFileEntry } from '@be-music/skin-lr2';
-import { loadSkinBitmapFonts } from './font-loader.ts';
+import { DxaArchivedFile, loadLR2SkinFromSourceFiles, type LR2SkinFileEntry } from '@be-music/skin-lr2';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from './font-loader.ts';
 
 const loadImage = vi.hoisted(() => vi.fn());
 vi.mock('../../media/textures.ts', () => ({ loadTextureFromBytes: loadImage, attachBlobURLToTexture: vi.fn() }));
@@ -17,6 +17,7 @@ describe('LR2 bitmap font sheets', () => {
         ['font/title/font.lr2font', font],
         ['font/title/font_0.png', png],
       ]),
+      new Set([0]),
     );
     expect(loadImage).toHaveBeenCalledWith('font_0.png', png);
     expect(loaded.get(0)?.textures.get(0)).toBe(Texture.WHITE);
@@ -51,7 +52,7 @@ describe('LR2 bitmap font sheets', () => {
         );
         files.set(path, file);
       }
-      await loadSkinBitmapFonts(['Theme/title.lr2font'], files);
+      await loadSkinBitmapFonts(['Theme/title.lr2font'], files, new Set([0]));
       return { read, bytes: loadImage.mock.calls[0]?.[1] as Uint8Array | undefined };
     };
     const [far, near, exact] = [Uint8Array.of(1), Uint8Array.of(2), Uint8Array.of(3)];
@@ -93,6 +94,7 @@ describe('LR2 bitmap font sheets', () => {
         ['ok.png', new Uint8Array([1])],
         ['broken.png', new Uint8Array()],
       ]),
+      new Set([0]),
     );
     expect([...loaded.get(0)!.textures.keys()]).toEqual([0]);
     expect(warn).toHaveBeenCalledOnce();
@@ -100,5 +102,50 @@ describe('LR2 bitmap font sheets', () => {
       'title.lr2font lacks sheets: broken.png (cannot be decoded), gone.png (not found)',
     );
     warn.mockRestore();
+  });
+
+  it('reads the characters of a font once, and its sheets for every screen', async () => {
+    loadImage.mockReset().mockImplementation(async () => new Texture());
+    const text = new TextEncoder().encode('#S,84\n#T,0,font.png\n#R,82,0,0,0,42,82') as Uint8Array<ArrayBuffer>;
+    const file = Object.create(DxaArchivedFile.prototype) as DxaArchivedFile;
+    const read = vi.spyOn(file, 'read').mockReturnValue(text);
+    const files = new Map<string, LR2SkinFileEntry>([
+      ['title.lr2font', file],
+      ['font.png', new Uint8Array([1])],
+    ]);
+    const [first, second] = [
+      await loadSkinBitmapFonts(['title.lr2font'], files, new Set([0])),
+      await loadSkinBitmapFonts(['title.lr2font'], files, new Set([0])),
+    ].map((fonts) => fonts.get(0)!);
+    expect(read).toHaveBeenCalledOnce();
+    expect(second!.font).toBe(first!.font);
+    // Each screen frees its own sheets.
+    expect(second!.textures.get(0)).not.toBe(first!.textures.get(0));
+  });
+});
+
+describe('listUsedLR2FontSlots', () => {
+  it('lists the fonts of the texts and of the titles on the bars', () => {
+    const skin = loadLR2SkinFromSourceFiles(
+      new Map([
+        [
+          'skin/a.lr2skin',
+          new TextEncoder().encode(
+            [
+              '#INFORMATION,5,s,a',
+              '#ENDOFHEADER',
+              ...['a', 'b', 'c', 'd'].map((name) => `#LR2FONT,${name}.lr2font`),
+              '#SRC_TEXT,0,0,10,0,0,0',
+              '#DST_TEXT,0,0,0,0,10,10,0,255,255,255,255,0,0,0,0,0,0,0,0,0',
+              '#SRC_BAR_TITLE,1,3,0,0',
+              '#DST_BAR_TITLE,1,0,0,0,10,10,0,255,255,255,255,0,0,0,0,0,0,0,0,0',
+            ].join('\n'),
+          ),
+        ],
+      ]),
+      { kind: 'select' },
+    )!;
+    expect(skin.lr2FontPaths).toHaveLength(4);
+    expect(listUsedLR2FontSlots(skin)).toEqual(new Set([0, 3]));
   });
 });

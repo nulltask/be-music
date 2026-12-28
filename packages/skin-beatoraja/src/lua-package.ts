@@ -5,6 +5,7 @@
 
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
+import { loadLuaFile } from './lua-chunks.ts';
 import { logLuaRequire } from './lua-diagnostics.ts';
 import type { BeatorajaLuaModuleSource } from './lua.ts';
 
@@ -34,7 +35,7 @@ const {
   lua_tojsstring,
   lua_type,
 } = lua;
-const { luaL_error, luaL_loadbufferx } = lauxlib;
+const { luaL_error } = lauxlib;
 
 const REGISTRY_PACKAGE = '__be_music_beatoraja_package';
 const REGISTRY_LOADED = '__be_music_beatoraja_package_loaded';
@@ -207,8 +208,7 @@ function createRequire(
         return 0;
       }
       logLuaRequire(name, 'module');
-      const chunkName = to_luastring(`@${found.file}`);
-      if (luaL_loadbufferx(state, found.source, found.source.length, chunkName, to_luastring('t')) !== LUA_OK) {
+      if (loadLuaFile(state, found.source, found.file) !== LUA_OK) {
         luaL_error(state, to_luastring(`failed to load '${name}': ${lua_tojsstring(state, -1)}`));
         return 0;
       }

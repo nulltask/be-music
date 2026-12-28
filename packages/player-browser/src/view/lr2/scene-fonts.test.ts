@@ -13,7 +13,8 @@ const fontLoads = vi.hoisted(() => ({
   gate: Promise.resolve() as Promise<void>,
 }));
 
-vi.mock('../../skin/lr2/font-loader.ts', () => ({
+vi.mock('../../skin/lr2/font-loader.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../skin/lr2/font-loader.ts')>()),
   loadSkinBitmapFonts: vi.fn(async () => {
     await fontLoads.gate;
     const sheet = new Texture({ source: new TextureSource({ width: 8, height: 8 }) });

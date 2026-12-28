@@ -254,3 +254,31 @@ test("applies an LR2 skin's transparent colour to a TGA only without alpha", asy
   }
   expect(uploaded.map((pixels) => pixels.data[3])).toEqual([0, 255]);
 });
+
+test('keys the colour of an LR2 skin and black, and no colour next to them', async () => {
+  // Each pixel but the first two differs from the key or from black in one channel.
+  const colors = [
+    [10, 255, 20],
+    [0, 0, 0],
+    [11, 255, 20],
+    [10, 254, 20],
+    [10, 255, 21],
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  nativePixels = new Pixels(Uint8ClampedArray.from(colors.flatMap((color) => [...color, 255])), colors.length, 1);
+  const bytes = new Uint8Array([255, 216, 255, 224]);
+  const keyed = async (options: Parameters<typeof loadTextureFromBytes>[2]) => {
+    const texture = await loadTextureFromBytes('sheet.jpg', bytes, options);
+    texture!.destroy(true);
+    const { data } = uploaded.pop()!;
+    expect([...data].filter((_, index) => index % 4 !== 3)).toEqual(colors.flat());
+    return colors.flatMap((_, index) => (data[index * 4 + 3] === 0 ? [index] : []));
+  };
+  const transparentColor = { r: 10, g: 255, b: 20 };
+  expect(await keyed({ transparentColor })).toEqual([0]);
+  expect(await keyed({ keyOutBlack: true })).toEqual([1]);
+  expect(await keyed({ transparentColor, keyOutBlack: true })).toEqual([0, 1]);
+  expect(await keyed({ transparentColor: { r: 0, g: 0, b: 0 } })).toEqual([1]);
+});

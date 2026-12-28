@@ -39,7 +39,7 @@ import {
 } from '../../stage/viewport.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
-import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import { drawLR2Cell, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
 import {
   listLR2SceneElements,
@@ -315,7 +315,7 @@ export class LR2ResultView implements ResultView {
   private async loadBitmapFonts(): Promise<void> {
     const skin = this.kit.skin;
     if (skin.lr2FontPaths.length === 0) return;
-    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
+    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files, listUsedLR2FontSlots(skin));
     if (this.disposed) releaseLR2FontSheets(this.host, loaded);
     else this.skinText.fonts = loaded;
   }

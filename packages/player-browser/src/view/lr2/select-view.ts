@@ -48,7 +48,7 @@ import {
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { PerfTracker } from '../shared/perf.ts';
 import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
-import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import type { LR2DestinationElement } from '../../skin/lr2/keyframes.ts';
 import { drawLR2Source, normalizeRect } from '../../skin/lr2/render.ts';
 import {
@@ -617,7 +617,7 @@ export class LR2SelectView implements SelectView {
       .preload(skin, collectSelectSkinTexturePaths(skin), () => !this.disposed && this.kit.skin === skin)
       .catch((error: unknown) => log.warn('skin textures failed to load', error));
     if (skin.lr2FontPaths.length === 0) return;
-    void loadSkinBitmapFonts(skin.lr2FontPaths, skin.files)
+    void loadSkinBitmapFonts(skin.lr2FontPaths, skin.files, listUsedLR2FontSlots(skin))
       .then((fonts) => {
         if (!this.disposed && this.kit.skin === skin) this.skinText.fonts = fonts;
         else releaseLR2FontSheets(this.host, fonts);
