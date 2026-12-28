@@ -6,7 +6,7 @@ import {
   type ClearLamp,
   type GaugeType,
 } from '@be-music/player-engine/ruleset';
-import { isAutoPlayResult, type PlayOptions, type PlayResult } from '@be-music/player-scene-model';
+import { isAutoPlayResult, type PlayOptions, type PlayResult, type PlaySide } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import { isLR2RankingPlaceImproved, lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
 import { resolveLR2KeyModeOp } from './chart.ts';
@@ -172,9 +172,8 @@ function resultScene(source: LR2ResultInput): ResultScene {
   const flipped = source.flipResult === true;
   const first = flipped ? rival : result;
   const last = flipped ? result : rival;
-  const { record: _before, ...rest } = source;
   return {
-    input: { ...rest, ...(record !== undefined ? { record } : {}) },
+    input: record !== undefined ? { ...source, record } : source,
     own,
     player: flipped ? other : own,
     second: flipped ? own : other,
@@ -203,12 +202,12 @@ function resultOptions(input: LR2ResultInput): Partial<PlayOptions> {
 function resultOps(scene: ResultScene): Set<number> {
   const { input, own, player, second } = scene;
   const { result } = input;
-  const ops = resolveLR2SongSceneOps(
-    result.chart,
-    { ...input, options: resultOptions(input) },
+  const ops = resolveLR2SongSceneOps(result.chart, input, {
+    options: resultOptions(input),
     // AUTOPLAY is the play's mode, kept through its results as the replay status is (a course replay's too).
-    { autoPlay: isAutoPlayResult(result), replay: result.fromReplay === true },
-  );
+    autoPlay: isAutoPlayResult(result),
+    replay: result.fromReplay === true,
+  });
   // LR2 reads LOADED off the play's READY timer, which runs on the play screen only.
   ops.add(LR2_OP.LOADING);
   ops.add(result.cleared ? LR2_OP.RESULT_CLEAR : LR2_OP.RESULT_FAIL);
@@ -219,16 +218,17 @@ function resultOps(scene: ResultScene): Set<number> {
   for (const op of resolveLR2UpdateOps(own, scene.before)) ops.add(op);
   if (isLR2RankingPlaceImproved(input.ranking)) ops.add(LR2_OP.IR_RANK_UPDATED);
   // The rank over the notes judged and the gauge range stay as the play left them; a target judges no note.
-  for (const [slot, stats, rank, gauge] of [
-    [scene.firstResult, player, LR2_OP.RANK_1P_AAA, '1P'],
-    [scene.secondResult, second, LR2_OP.RANK_2P_AAA, '2P'],
-  ] as const) {
-    if (slot === undefined) continue;
-    const index = lr2RankIndex(stats.exScore, stats.rateNotes);
-    if (index !== undefined) ops.add(rank + index);
-    ops.add(resolveLR2GaugeRangeOp(slot.gauge, gauge));
-  }
+  addPlayedOps(ops, scene.firstResult, player, '1P');
+  addPlayedOps(ops, scene.secondResult, second, '2P');
   return ops;
+}
+
+/** Adds the rank over the notes judged and the gauge range of the play in a player's slot, where one fills it. */
+function addPlayedOps(ops: Set<number>, played: PlayResult | undefined, stats: LR2PlayerStats, side: PlaySide): void {
+  if (played === undefined) return;
+  const index = lr2RankIndex(stats.exScore, stats.rateNotes);
+  if (index !== undefined) ops.add((side === '2P' ? LR2_OP.RANK_2P_AAA : LR2_OP.RANK_1P_AAA) + index);
+  ops.add(resolveLR2GaugeRangeOp(played.gauge, side));
 }
 
 function resultFastSlow(result: PlayResult | undefined): LR2FastSlow | undefined {

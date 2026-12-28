@@ -3,12 +3,12 @@ import type { ChartRankingState } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '../ids/index.ts';
 import {
+  addLR2ChartFactOps,
   isLR2CatalogGap,
   isLR2RankingPlaceImproved,
   lr2UnansweredNumber,
   resolveLR2ChartFactBargraph,
   resolveLR2ChartFactNumber,
-  resolveLR2ChartFactOps,
   type LR2ChartFacts,
 } from './chart-facts.ts';
 import { makeChart, makeChartWith } from './test-support.ts';
@@ -17,14 +17,16 @@ const KEYS_7 = ['11', '18'];
 const chart = makeChartWith({ channels: KEYS_7, difficulty: 3 }, { totalNotes: 200, playLevel: 11 });
 
 function ops(facts: LR2ChartFacts, of = chart): Set<number> {
-  return new Set(resolveLR2ChartFactOps(of, facts));
+  const lit = new Set<number>();
+  addLR2ChartFactOps(lit, of, facts);
+  return lit;
 }
 
 function within(lit: ReadonlySet<number>, from: number, to: number): number[] {
   return [...lit].filter((op) => op >= from && op <= to).sort((a, b) => a - b);
 }
 
-describe('resolveLR2ChartFactOps', () => {
+describe('addLR2ChartFactOps', () => {
   it.each<[ClearLamp | undefined, number]>([
     [undefined, LR2_OP.LAMP_NO_PLAY],
     ['NO_PLAY', LR2_OP.LAMP_NO_PLAY],
@@ -150,7 +152,8 @@ describe('resolveLR2ChartFactOps', () => {
   });
 
   it('lights nothing of a chart on another bar', () => {
-    const lit = new Set(resolveLR2ChartFactOps(undefined, {}));
+    const lit = new Set<number>();
+    addLR2ChartFactOps(lit, undefined, {});
     expect(within(lit, 70, 186)).toEqual([LR2_OP.DIFFICULTY_UNDEFINED, LR2_OP.NO_TEXT]);
     expect(within(lit, 196, 197)).toEqual([LR2_OP.NO_REPLAY]);
     expect(within(lit, 500, 575)).toEqual([]);
