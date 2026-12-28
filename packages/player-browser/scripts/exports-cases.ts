@@ -414,13 +414,16 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.seededChartFileHashes(BENCH_HASHED_CHART);
     },
   });
+  let benchParsedChart: ReturnType<typeof playerBrowserAPI.parseChartThroughCache> | undefined;
   define('player-browser.readParsedCharts', {
+    revision: 2,
     run: async () => {
-      const parsed = await playerBrowserAPI.parseChartThroughCache(
+      // Parsed once: the case times reading the cache, not parsing the chart kept in it.
+      benchParsedChart ??= playerBrowserAPI.parseChartThroughCache(
         { path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES },
         undefined,
       );
-      const entries = new Map([['kept', parsed]]);
+      const entries = new Map([['kept', await benchParsedChart]]);
       const cache = {
         get: async (key: string) => entries.get(key),
         getMany: async (keys: readonly string[]) => keys.map((key) => entries.get(key)),

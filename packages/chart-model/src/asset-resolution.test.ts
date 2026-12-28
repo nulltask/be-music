@@ -40,6 +40,7 @@ describe('chartAssetCandidatesInFolder', () => {
       'song/kick.wav',
       'kick.wav',
     ]);
+    expect(chartAssetCandidatesInFolder('song/7key.bms', 'kick.wav')).toEqual(['song/kick.wav', 'kick.wav']);
     expect(chartAssetCandidatesInFolder('7key.bms', 'kick.wav')).toEqual(['kick.wav']);
   });
 

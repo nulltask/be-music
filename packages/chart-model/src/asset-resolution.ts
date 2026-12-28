@@ -32,9 +32,10 @@ export function chartAssetCandidatesInFolder(folderChartPath: string, assetPath:
   const base = dirname(folderChartPath);
   const normalized = normalizePath(assetPath);
   const baseName = basename(normalized);
-  return [
-    ...new Set([normalizePath(`${base}/${normalized}`), normalized, normalizePath(`${base}/${baseName}`), baseName]),
-  ];
+  const inFolder = normalizePath(`${base}/${normalized}`);
+  // Most assets are a bare file name, whose file-name lookups would only repeat the first two.
+  if (baseName === normalized) return inFolder === normalized ? [normalized] : [inFolder, normalized];
+  return [...new Set([inFolder, normalized, normalizePath(`${base}/${baseName}`), baseName])];
 }
 
 /** The key `assetPath` resolves to by name alone, in the chart's folder before its parent's. */
