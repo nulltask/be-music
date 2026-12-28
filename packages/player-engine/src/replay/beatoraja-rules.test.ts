@@ -133,17 +133,17 @@ describe('an LN let go early', () => {
     expect(await judged('0.8.9')).toMatchObject({ pgreat: 1, bad: 0 });
   });
 
-  test('settles at once when the chart has another note inside it or at its tail', async () => {
-    // At BPM 240, a long note on 11 from 1 s to 2 s with a tap on its tail, or 62.5 ms before it.
-    for (const tapLines of [['#00211:01'], [`#00111:${'00'.repeat(15)}01`]]) {
+  test('settles at once when the replay has another note inside it or at its tail', async () => {
+    // At BPM 240, a long note on 11 from 1 s to 2 s. Its tap at 3 s is moved to the tail, or 62.5 ms before it: a replay
+    // can hold such a note where the chart leaves it out.
+    const spaced = parseBMS(
+      ['#BPM 240', '#RANK 2', '#TOTAL 200', '#WAV01 a.wav', '#00151:01', '#00251:01', '#00311:01'].join('\n'),
+    );
+    for (const tapMs of [2000, 1937.5]) {
       // The release 100 ms before the tail is a GREAT, and the press after it a PGREAT on the tap.
-      const overlapping = parseBMS(
-        ['#BPM 240', '#RANK 2', '#TOTAL 200', '#WAV01 a.wav', '#00151:01', '#00251:01', ...tapLines].join('\n'),
-      );
-      const tapMs = tapLines[0]!.startsWith('#002') ? 2000 : 1937.5;
       const { replay } = await observePlay({
         driver: 'manual',
-        chart: overlapping,
+        chart: spaced,
         options: { judgeRuleset: 'beatoraja', gauge: 'GROOVE' },
         script: [
           { atMs: 1000, down: ['11'] },
@@ -153,10 +153,26 @@ describe('an LN let go early', () => {
         ],
       });
       const recorded = parseReplay(serializeReplay(replay!));
-      const native = recorded.results!.native!;
       expect(recorded.play.beatorajaRules).toBe('0.9.0');
-      expect(native.judge).toMatchObject({ pgreat: 1, great: 1, good: 0, bad: 0, poor: 0, emptyPoor: 0 });
-      expect(simulateReplay(recorded, { ruleset: 'beatoraja' }).judge).toEqual(native.judge);
+      const taps = recorded.chart.notes.filter((note) => note.type !== 'long');
+      expect(taps).toHaveLength(1);
+      const overlapping: BeMusicReplay = {
+        ...recorded,
+        chart: {
+          ...recorded.chart,
+          notes: recorded.chart.notes.map((note) => (note === taps[0] ? { ...note, timeUs: tapMs * 1000 } : note)),
+        },
+      };
+      expect(simulateReplay(overlapping, { ruleset: 'beatoraja' }).judge).toMatchObject({
+        pgreat: 1,
+        great: 1,
+        good: 0,
+        bad: 0,
+        poor: 0,
+        emptyPoor: 0,
+      });
+      // Without the tap in the way, that press takes the long note back.
+      expect(simulateReplay(recorded, { ruleset: 'beatoraja' }).judge).toMatchObject({ great: 0 });
     }
   });
 });
