@@ -42,6 +42,8 @@ const MESSAGES = {
     signInAgain: 'Sign in again',
     formSignedOut:
       'Your session expired before we could save your changes. Sign in again in another tab, then resubmit the form.',
+    suggestions: 'Suggestions',
+    suggestionCount: (count: number) => `${count} ${count === 1 ? 'suggestion' : 'suggestions'}`,
   },
   ja: {
     progress: (done: number, files: number, sent: number, total: number) =>
@@ -83,6 +85,8 @@ const MESSAGES = {
     signInAgain: 'ログインし直す',
     formSignedOut:
       'ログインの有効期限が切れたため、変更を保存できませんでした。別のタブでログインし直してから、もう一度送信してください。',
+    suggestions: '候補',
+    suggestionCount: (count: number) => `候補 ${count} 件`,
   },
 } as const;
 

@@ -344,7 +344,7 @@ function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInpu
         >
         <button class="btn" type="submit">${actionIcon('UserRoundPlus')} ${t.invite}</button>
       </form>
-      <ul hidden class="grid gap-1 rounded-md border p-1 text-sm" id="artist-suggestions" aria-live="polite"></ul>`,
+      <div class="not-data-open:sr-only rounded-md border p-1 text-sm" id="artist-suggestions"></div>`,
   );
 }
 
