@@ -22,6 +22,7 @@ const SEVEN_KEYS = '#TITLE Song\n#WAV01 kick.wav\n#00111:01\n#00118:01';
 const files = {
   'song/a.bms': SEVEN_KEYS,
   'song/dp.bms': '#TITLE Song\n#WAV01 kick.wav\n#00121:01',
+  'song/dp 2.bms': '#TITLE Song\n#WAV01 kick.wav\n#00122:01',
   'song/nine.pms': '#TITLE Song\n#WAV01 kick.wav\n#00111:01',
   'song/kick.wav': 'RIFF',
 };
@@ -31,7 +32,8 @@ async function shown(as: string, draftId: string, language = 'en') {
   const response = await registry.request(`/drafts/${draftId}`, { as, headers: { 'accept-language': language } });
   const [, part] = /<div[^>]*data-bemuse-export[^>]*>([\s\S]*?)<\/div>/.exec(await response.text()) ?? [];
   return part
-    ?.replace(/<!--[\s\S]*?-->|<[^>]+>/g, ' ')
+    ?.replace(/<!--[\s\S]*?-->|<\/?code>/g, '')
+    .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -42,11 +44,11 @@ describe('the Bemuse export on the draft page', () => {
     const draft = await steps.readyDraft(as, { rights: BEMUSE, files });
     const expected =
       'Bemuse Server gets 1 chart. Left out of Bemuse Server: ' +
-      'Not a 5-key or 7-key chart: song/dp.bms Not a .bms, .bme or .bml file: song/nine.pms';
+      'Not a 5-key or 7-key chart: song/dp 2.bms, song/dp.bms Not a .bms, .bme or .bml file: song/nine.pms';
     expect(await shown(as, draft.id)).toBe(expected);
     expect(await shown(as, draft.id, 'ja')).toBe(
       'Bemuse Server で配信する譜面は 1 件です。 Bemuse Server で配信しない譜面: ' +
-        '5 鍵・7 鍵の譜面ではない: song/dp.bms .bms・.bme・.bml ではない: song/nine.pms',
+        '5 鍵・7 鍵の譜面ではない: song/dp 2.bms, song/dp.bms .bms・.bme・.bml ではない: song/nine.pms',
     );
     const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
       method: 'POST',
