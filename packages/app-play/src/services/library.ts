@@ -57,12 +57,7 @@ import {
   reusableChartKeys,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
-import {
-  readRegistryReleaseFiles,
-  registryReleaseFolder,
-  releaseFingerprintMismatches,
-  type RegistryReleaseFiles,
-} from './registry-releases.ts';
+import { registryReleaseFolder, releaseFingerprintMismatches, type RegistryReleaseFiles } from './registry-releases.ts';
 import { dateLibraryCharts } from './chart-additions.ts';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
@@ -75,7 +70,14 @@ import {
 } from './library-folders.ts';
 import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
 import type { RegistryChartMiss, ReleaseLoadFailure } from './release-load-failure.ts';
-import { loadStartedChart, readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
+import {
+  loadStartedChart,
+  readListedReleases,
+  readRegistryReleases,
+  runRegistryLoad,
+  unreadCatalogReleases,
+  type RegistryLoad,
+} from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { DrawnCourses } from './drawn-courses.ts';
@@ -1143,6 +1145,7 @@ export class LibraryService {
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
     this.registrySubscriptions = await subscriptionsToList(this.registrySubscriptions);
     const external = readStoredExternalSources();
+    const warn = (message: string, error: unknown) => dropLog.warn(message, error);
     const catalogs = await readLibraryCatalogs({
       subscriptions: this.registrySubscriptions,
       externalURLs: external.filter((item) => item.kind === 'catalog').map(({ url }) => url),
@@ -1150,7 +1153,7 @@ export class LibraryService {
       contextNames: this.linkContextNames,
       externalFetch: limitedFetch((url, init) => fetch(url, init)),
       signal,
-      warn: (message, error) => dropLog.warn(message, error),
+      warn,
     });
 
     const remote = catalogs.flatMap(({ issuer, entries }) => entries.map((entry) => ({ issuer, entry })));
@@ -1158,32 +1161,28 @@ export class LibraryService {
     const downloads: RegistryReleaseFiles[] = [];
     // Kept once their charts are in the library: a play may interrupt this read, which then starts again.
     const read = new Set(this.registryLibraryReleases);
+    const add = (key: string, release: RegistryReleaseFiles, externalURL?: string) => {
+      downloads.push(release);
+      files.push(...release.files);
+      this.membership.noteRelease(externalURL, release);
+      read.add(key);
+    };
+    const listed = await readListedReleases(unreadCatalogReleases(remote, read), { signal, warn });
     const routes = new Map<string, RegistryRoute[]>();
     for (const { issuer, source, entries } of catalogs) {
       for (const entry of entries) {
         const releaseKey = `${issuer}:${entry.releaseId}`;
+        const release = listed.get(releaseKey);
         if (entry.charts !== undefined) {
           const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
           this.registryRoutes.setFolder(releaseKey, folder);
-        } else if (!read.has(releaseKey)) {
-          try {
-            const release = await readRegistryReleaseFiles(entry.manifestURL, {
-              signal,
-              expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
-            });
-            downloads.push(release);
-            files.push(...release.files);
-            this.membership.noteRelease(undefined, release);
-            read.add(releaseKey);
-            this.registryRoutes.setFolder(releaseKey, release.folder);
-            this.legacyRegistryChartPaths.set(
-              releaseKey,
-              new Map(release.manifest.charts.map(({ chartId, sourcePath }) => [chartId, sourcePath])),
-            );
-          } catch (error) {
-            signal.throwIfAborted();
-            dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
-          }
+        } else if (release !== undefined && !read.has(releaseKey)) {
+          add(releaseKey, release);
+          this.registryRoutes.setFolder(releaseKey, release.folder);
+          this.legacyRegistryChartPaths.set(
+            releaseKey,
+            new Map(release.manifest.charts.map(({ chartId, sourcePath }) => [chartId, sourcePath])),
+          );
         }
         const route = catalogEntryRoute(source, releaseKey, entry, this.legacyRegistryChartPaths.get(releaseKey));
         routes.set(releaseKey, [...(routes.get(releaseKey) ?? []), route]);
@@ -1192,19 +1191,16 @@ export class LibraryService {
     this.registryRoutes.setSubscribed(routes);
     if (this.catalogCharts.replace(remote)) this.registryLibraryUnlisted = true;
     this.collection = this.catalogCharts.withCollection(this.collection);
-    for (const source of external.filter((item) => item.kind === 'manifest')) {
-      if (read.has(source.url)) continue;
-      try {
-        const release = await readRegistryReleaseFiles(source.url, { signal });
-        downloads.push(release);
-        files.push(...release.files);
-        this.membership.noteRelease(source.url, release);
-        read.add(source.url);
-        this.registryRoutes.addLinked(release);
-      } catch (error) {
-        signal.throwIfAborted();
-        dropLog.warn(`Library: ${source.url} could not be read`, error);
-      }
+    const manifests = external.filter(({ kind, url }) => kind === 'manifest' && !read.has(url)).map(({ url }) => url);
+    const linked = await readListedReleases(
+      manifests.map((url) => ({ key: url, manifestURL: url })),
+      { signal, warn },
+    );
+    for (const url of new Set(manifests)) {
+      const release = linked.get(url);
+      if (release === undefined) continue;
+      add(url, release, url);
+      this.registryRoutes.addLinked(release);
     }
     this.membership.list(catalogs);
     // A subscription added or removed moves releases already loaded between the Registry's folders.
