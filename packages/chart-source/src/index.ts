@@ -672,11 +672,19 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
 type FieldCloners<Source> = { readonly [Key in keyof Source]?: (value: NonNullable<Source[Key]>) => Source[Key] };
 
 /**
- * A deep copy of a chart. A field needs no line here to be copied: the few named ones are the long lists, which have a
- * faster copy, and the unknown bmson fields, which are checked as they are copied.
+ * A deep copy of a chart. A field needs no line here to be copied: the few named ones are the long lists and tables,
+ * which have a faster copy, and the unknown bmson fields, which are checked as they are copied.
  */
 export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
   return cloneFields(json, {
+    resources: (resources) =>
+      cloneFields(resources, {
+        wav: cloneFlatTable,
+        bmp: cloneFlatTable,
+        bpm: cloneFlatTable,
+        stop: cloneFlatTable,
+        text: cloneFlatTable,
+      }),
     events: cloneEvents,
     bms: (bms) => cloneFields(bms, { controlFlow: cloneBMSLines }),
     bmson: (bmson) =>
@@ -705,6 +713,14 @@ function cloneFields<Source extends object>(source: Source, cloners?: FieldClone
 function clonePlain<Value>(value: Value): Value {
   if (typeof value !== 'object' || value === null) return value;
   return Array.isArray(value) ? (value.map(clonePlain) as Value) : cloneFields(value);
+}
+
+/**
+ * A copy of a table that holds no objects, without a look at each of its hundreds of entries. The type refuses a table
+ * whose values would need a deep copy.
+ */
+function cloneFlatTable<Value extends string | number>(table: Readonly<Record<string, Value>>): Record<string, Value> {
+  return { ...table };
 }
 
 function cloneExtraFieldTable(table: Readonly<Record<string, JSONFields>>): Record<string, JSONFields> {

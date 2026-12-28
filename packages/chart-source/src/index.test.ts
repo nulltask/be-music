@@ -154,6 +154,26 @@ describe('json', () => {
     expect(source.bms.speed['01']).toBe(1.5);
   });
 
+  test('json: cloneJSON copies every resource table independently', () => {
+    const source = createEmptyJSON('bms');
+    source.resources = {
+      wav: { '01': 'kick.wav' },
+      bmp: { '01': 'back.png' },
+      bpm: { '01': 150 },
+      stop: { '01': 48 },
+      text: { '01': 'hello' },
+      wavSynthesis: {},
+    };
+
+    const cloned = cloneJSON(source);
+
+    expect(cloned.resources).toEqual(source.resources);
+    expect(Object.keys(cloned.resources)).toEqual(Object.keys(source.resources));
+    for (const key of ['wav', 'bmp', 'bpm', 'stop', 'text', 'wavSynthesis'] as const) {
+      expect(cloned.resources[key]).not.toBe(source.resources[key]);
+    }
+  });
+
   test('json: cloneJSON preserves omitted optional fields', () => {
     const source = createEmptyJSON('bms');
     source.bms.lnObjs = undefined;
