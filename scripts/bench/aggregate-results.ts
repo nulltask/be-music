@@ -96,6 +96,7 @@ function assertCompatibleSnapshot(expected: ExportsBenchmarkSnapshot, actual: Ex
     ['exports', stableStringify(expected.exports), stableStringify(actual.exports)],
     ['totals', stableStringify(expected.totals), stableStringify(actual.totals)],
     ['skipped', stableStringify(expected.skipped), stableStringify(actual.skipped)],
+    ['revisions', stableStringify(expected.revisions ?? {}), stableStringify(actual.revisions ?? {})],
     [
       'resultKeys',
       stableStringify(Object.keys(expected.results).sort((left, right) => left.localeCompare(right))),

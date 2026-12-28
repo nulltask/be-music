@@ -1,5 +1,5 @@
 /**
- * A layer of an LR2 play skin's elements, drawn in the order they are asked for.
+ * A layer of an LR2 skin's elements, drawn in the order they are asked for.
  *
  * LR2 draws every element in the order the skin declares it, whatever its kind, while a `ChildPool` keeps its texts
  * over its sprites. A slice therefore splits its layer into segments, each a pool with its bitmap-font texts over it,
@@ -8,7 +8,7 @@
 
 import { Container, type Sprite, type Text } from 'pixi.js';
 import { ChildPool } from '../../stage/pixi-utils.ts';
-import type { SpriteSink } from '../../skin/lr2/render.ts';
+import type { SpriteSink } from './render.ts';
 
 /** What the last drawn child of a segment is, by its height in the segment. */
 const Top = { Sprite: 0, Text: 1, Node: 2 } as const;
@@ -61,7 +61,8 @@ export class LR2DrawSlice implements SpriteSink {
    * last one's, as adding a child Pixi already holds rebuilds the render group's draw list.
    */
   public end(): void {
-    this.segments.forEach((segment, index) => {
+    for (let index = 0; index < this.segments.length; index += 1) {
+      const segment = this.segments[index]!;
       const drawn = index <= this.current;
       if (!drawn) {
         segment.pool.begin();
@@ -70,10 +71,10 @@ export class LR2DrawSlice implements SpriteSink {
       segment.pool.end();
       segment.host.visible = drawn;
       syncChildren(segment.nodeHost, segment.nodes);
-    });
+    }
   }
 
-  /** Frees the slice's own children; the nodes stay their owner's. */
+  /** Frees the slice's own children; the nodes stay their owner's. A later frame starts from an empty layer. */
   public destroy(): void {
     for (const { host, pool, nodeHost } of this.segments) {
       nodeHost.removeChildren();
@@ -107,8 +108,13 @@ export class LR2DrawSlice implements SpriteSink {
 }
 
 function syncChildren(host: Container, nodes: readonly Container[]): void {
-  const { children } = host;
-  if (children.length === nodes.length && nodes.every((node, index) => children[index] === node)) return;
+  if (holdsExactly(host, nodes)) return;
   host.removeChildren();
   if (nodes.length > 0) host.addChild(...nodes);
+}
+
+function holdsExactly({ children }: Container, nodes: readonly Container[]): boolean {
+  if (children.length !== nodes.length) return false;
+  for (let index = 0; index < nodes.length; index += 1) if (children[index] !== nodes[index]) return false;
+  return true;
 }

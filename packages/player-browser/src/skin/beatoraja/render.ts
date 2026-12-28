@@ -24,7 +24,6 @@ import {
   evaluateBeatorajaLuaNumber,
   isElementVisible,
   sampleBeatorajaDestination,
-  ZERO_BEATORAJA_OFFSET,
   type BeatorajaDestinationGroup,
   type BeatorajaDestinationKeyframe,
   type BeatorajaLuaFunctionValue,
@@ -148,7 +147,7 @@ export interface BeatorajaRenderContext {
  * combiner. Beatoraja's `JSONSkinLoader.setDestination` does the same — appends the singular
  * value onto the array before passing it to `SkinObject.setOffsetID(int[])`. Returns
  * `undefined` when there's nothing to apply (no plural list AND no non-zero singular), so the
- * caller can short-circuit to {@link ZERO_BEATORAJA_OFFSET} without allocating.
+ * caller can short-circuit to no offset without allocating.
  *
  * `0` (the singular default) is filtered out — it's the "no offset" sentinel, not a valid
  * `OFFSET_*` id. Values inside `offsets[]` are passed through as-is; the resolver decides how
@@ -179,20 +178,47 @@ function collectOffsetIdsOnce(group: BeatorajaDestinationGroup): ReadonlyArray<n
 
 /** Where a destination stands this frame, y up, with the sizes signed as beatoraja keeps them. */
 interface BeatorajaRegion {
-  readonly keyframe: BeatorajaDestinationKeyframe;
-  readonly offsetIds: ReadonlyArray<number> | undefined;
+  keyframe: BeatorajaDestinationKeyframe | undefined;
+  offsetIds: ReadonlyArray<number> | undefined;
   /** The sum of its offsets. */
-  readonly offset: Readonly<BeatorajaSkinOffsetValue>;
+  readonly offset: BeatorajaSkinOffsetValue;
   /** How far its offsets, and the word it belongs to, move its corner. */
-  readonly shift: { readonly x: number; readonly y: number };
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
+  readonly shift: { x: number; y: number };
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The region {@link destinationToSpriteProps} works in: a skin asks for hundreds of them every frame. */
+const REGION: BeatorajaRegion = {
+  keyframe: undefined,
+  offsetIds: undefined,
+  offset: { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 },
+  shift: { x: 0, y: 0 },
+  x: 0,
+  y: 0,
+  w: 0,
+  h: 0,
+};
+
+/** Whether the destination's op functions all pass. */
+function passesOpFunctions(ops: ReadonlyArray<BeatorajaLuaFunctionValue>, context: BeatorajaRenderContext): boolean {
+  for (let index = 0; index < ops.length; index += 1) {
+    if (!evaluateBeatorajaLuaBoolean(ops[index]!, context.lua)) return false;
+  }
+  return true;
+}
+
+/** Whether the destination's `draw` passes: an op code, or a function of the skin's. */
+function passesDraw(draw: number | BeatorajaLuaFunctionValue, context: BeatorajaRenderContext): boolean {
+  if (typeof draw !== 'number') return evaluateBeatorajaLuaBoolean(draw, context.lua) === true;
+  if (draw === 0) return true;
+  return draw > 0 ? context.activeOps.has(draw) : !context.activeOps.has(-draw);
 }
 
 /**
- * A destination's region at the current frame (`SkinObject.prepare`), or none while it hides:
+ * Writes a destination's region at the current frame (`SkinObject.prepare`) into `out`; false while it hides:
  *
  * - its parent `if` codes, its `op` codes and functions, or its `draw` don't pass, or
  * - its timer hasn't started, or
@@ -201,22 +227,23 @@ interface BeatorajaRegion {
  * - the judge word it belongs to hides ({@link BeatorajaDestinationGroup.parent}).
  */
 function resolveRegion(
+  out: BeatorajaRegion,
   group: BeatorajaDestinationGroup,
   context: BeatorajaRenderContext,
   canvasHeight: number,
-): BeatorajaRegion | undefined {
-  if (!isElementVisible(group.ifCodes, context.activeOps)) return undefined;
-  if (!isElementVisible(group.op, context.activeOps)) return undefined;
-  if (group.opFunctions?.some((op) => !evaluateBeatorajaLuaBoolean(op, context.lua))) return undefined;
-  if (group.draw !== undefined) {
-    const visible =
-      typeof group.draw === 'number'
-        ? isElementVisible([group.draw], context.activeOps)
-        : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
-    if (!visible) return undefined;
+): boolean {
+  if (!isElementVisible(group.ifCodes, context.activeOps)) return false;
+  if (!isElementVisible(group.op, context.activeOps)) return false;
+  if (group.opFunctions !== undefined && !passesOpFunctions(group.opFunctions, context)) return false;
+  if (group.draw !== undefined && !passesDraw(group.draw, context)) return false;
+  let parentX = 0;
+  let parentY = 0;
+  if (group.parent !== undefined) {
+    // Read before this region takes its place in `out`.
+    if (!resolveRegion(out, group.parent, context, canvasHeight)) return false;
+    parentX = out.x;
+    parentY = out.y;
   }
-  const parent = group.parent === undefined ? undefined : resolveRegion(group.parent, context, canvasHeight);
-  if (group.parent !== undefined && parent === undefined) return undefined;
 
   const timerStart =
     group.timerFunction !== undefined
@@ -224,23 +251,26 @@ function resolveRegion(
       : group.timer === 0
         ? 0
         : context.getTimerStart(group.timer);
-  if (timerStart === undefined) return undefined;
+  if (timerStart === undefined) return false;
 
   const elapsed = context.nowMs - timerStart;
-  if (elapsed < 0) return undefined;
+  if (elapsed < 0) return false;
 
   const keyframe = sampleBeatorajaDestination(group, elapsed);
-  if (keyframe === undefined) return undefined;
+  if (keyframe === undefined) return false;
 
   // The offsets come from the plural `offsets[]` and the singular `offset`, which beatoraja's
   // `JSONSkinLoader.setDestination` appends to it: `"offset":3` is `"offsets":[3]`.
   const offsetIds = collectOffsetIds(group);
-  const offset =
-    offsetIds !== undefined && context.resolveOffset !== undefined
-      ? combineBeatorajaOffsets(offsetIds, context.resolveOffset)
-      : ZERO_BEATORAJA_OFFSET;
-  const own = beatorajaOffsetShift(group, offset);
-  const shift = parent === undefined ? own : { x: own.x + parent.x, y: own.y + parent.y };
+  const { offset, shift } = out;
+  combineBeatorajaOffsets(
+    context.resolveOffset === undefined ? NO_OFFSET_IDS : (offsetIds ?? NO_OFFSET_IDS),
+    context.resolveOffset ?? resolveNoOffset,
+    offset,
+  );
+  beatorajaOffsetShift(group, offset, shift);
+  shift.x += parentX;
+  shift.y += parentY;
   const x = keyframe.x + shift.x;
   const y = keyframe.y + shift.y;
   const w = keyframe.w + offset.w;
@@ -250,10 +280,19 @@ function resolveRegion(
     const mouseX = context.mousePosition.x - Math.min(x, x + w);
     const mouseY = canvasHeight - context.mousePosition.y - Math.min(y, y + h);
     const rect = group.mouseRect;
-    if (mouseX < rect.x || mouseX > rect.x + rect.w || mouseY < rect.y || mouseY > rect.y + rect.h) return undefined;
+    if (mouseX < rect.x || mouseX > rect.x + rect.w || mouseY < rect.y || mouseY > rect.y + rect.h) return false;
   }
-  return { keyframe, offsetIds, offset, shift, x, y, w, h };
+  out.keyframe = keyframe;
+  out.offsetIds = offsetIds;
+  out.x = x;
+  out.y = y;
+  out.w = w;
+  out.h = h;
+  return true;
 }
+
+const NO_OFFSET_IDS: ReadonlyArray<number> = [];
+const resolveNoOffset = (): undefined => undefined;
 
 /**
  * Compute the sprite props for a destination group at the current frame: hidden while {@link resolveRegion} has no
@@ -273,9 +312,10 @@ export function destinationToSpriteProps(
   out?: BeatorajaSpriteProps,
   keepsEmpty = false,
 ): BeatorajaSpriteProps {
-  const region = resolveRegion(group, context, canvasHeight);
-  if (region === undefined) return HIDDEN_PROPS;
-  const { keyframe, offsetIds, offset } = region;
+  const region = REGION;
+  if (!resolveRegion(region, group, context, canvasHeight)) return HIDDEN_PROPS;
+  const { offsetIds, offset } = region;
+  const keyframe = region.keyframe!;
 
   // `SkinObject.prepareColor` clamps the alpha after each offset, so a saturating step "burns off" the excess before the
   // next is applied. See `applyBeatorajaOffsetAlpha`.
@@ -321,7 +361,7 @@ export function destinationToSpriteProps(
   // rings (audit 1.8).
   result.angle = angle;
   result.blendMode = blendCodeToPixi(group.blend);
-  result.clip = resolveClip(region, canvasHeight);
+  result.clip = keyframe.clip === undefined ? undefined : resolveClip(keyframe.clip, region, canvasHeight);
   return result;
 }
 
@@ -329,9 +369,11 @@ export function destinationToSpriteProps(
  * The clip of a region in Pixi space (`SkinObject.prepareClip`): it takes the destination's offsets as the region does,
  * and one left without a width or a height clips nothing.
  */
-function resolveClip(region: BeatorajaRegion, canvasHeight: number): BeatorajaSpriteProps['clip'] {
-  const { clip } = region.keyframe;
-  if (clip === undefined) return undefined;
+function resolveClip(
+  clip: NonNullable<BeatorajaDestinationKeyframe['clip']>,
+  region: BeatorajaRegion,
+  canvasHeight: number,
+): BeatorajaSpriteProps['clip'] {
   const width = clip.w + region.offset.w;
   const height = clip.h + region.offset.h;
   if (!(width > 0 && height > 0)) return undefined;
@@ -433,109 +475,122 @@ export interface BeatorajaStretchedRect {
  * Source dimensions ≤ 0 fall through to STRETCH (degenerate texture; no aspect to preserve).
  */
 export function applyBeatorajaStretchRect(
-  dst: { x: number; y: number; width: number; height: number },
+  dst: BeatorajaRect,
   source: { width: number; height: number },
   stretch: number,
 ): BeatorajaStretchedRect {
-  const sw = source.width;
-  const sh = source.height;
-  if (stretch <= BEATORAJA_STRETCH.STRETCH || sw <= 0 || sh <= 0) {
-    return { ...dst, trim: false };
-  }
-  const cx = dst.x + dst.width * 0.5;
-  const cy = dst.y + dst.height * 0.5;
-  const fitWidth = (w: number): { x: number; width: number } => {
-    return { x: cx - w * 0.5, width: w };
-  };
-  const fitHeight = (h: number): { y: number; height: number } => {
-    return { y: cy - h * 0.5, height: h };
-  };
-  switch (stretch) {
-    case BEATORAJA_STRETCH.FIT_INNER: {
-      // Pick the SMALLER scale so the source fits inside the dst rect.
-      const scaleX = dst.width / sw;
-      const scaleY = dst.height / sh;
-      if (scaleX <= scaleY) {
-        const { y, height } = fitHeight(sh * scaleX);
-        return { x: dst.x, y, width: dst.width, height, trim: false };
+  const out = { x: 0, y: 0, width: 0, height: 0, trim: false };
+  out.trim = stretchRectInto(out, dst, source.width, source.height, stretch);
+  return out;
+}
+
+interface BeatorajaRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Writes the rect {@link applyBeatorajaStretchRect} describes into `out`, and gives its `trim`. */
+function stretchRectInto(
+  out: { -readonly [Key in keyof BeatorajaRect]: number },
+  dst: BeatorajaRect,
+  sw: number,
+  sh: number,
+  stretch: number,
+): boolean {
+  let { width, height } = dst;
+  let trim = false;
+  if (stretch > BEATORAJA_STRETCH.STRETCH && sw > 0 && sh > 0) {
+    switch (stretch) {
+      case BEATORAJA_STRETCH.FIT_INNER:
+        // Pick the SMALLER scale so the source fits inside the dst rect.
+        if (dst.width / sw <= dst.height / sh) height = sh * (dst.width / sw);
+        else width = sw * (dst.height / sh);
+        break;
+      case BEATORAJA_STRETCH.FIT_OUTER:
+      case BEATORAJA_STRETCH.FIT_OUTER_TRIMMED:
+        // Pick the LARGER scale so the source covers the dst rect.
+        trim = stretch === BEATORAJA_STRETCH.FIT_OUTER_TRIMMED;
+        if (dst.width / sw >= dst.height / sh) height = sh * (dst.width / sw);
+        else width = sw * (dst.height / sh);
+        break;
+      case BEATORAJA_STRETCH.FIT_WIDTH:
+      case BEATORAJA_STRETCH.FIT_WIDTH_TRIMMED:
+        trim = stretch === BEATORAJA_STRETCH.FIT_WIDTH_TRIMMED;
+        height = (sh * dst.width) / sw;
+        break;
+      case BEATORAJA_STRETCH.FIT_HEIGHT:
+      case BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED:
+        trim = stretch === BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED;
+        width = (sw * dst.height) / sh;
+        break;
+      case BEATORAJA_STRETCH.NO_EXPANDING: {
+        // Scale down only when the source exceeds the dst — otherwise leave at source dimensions.
+        const scale = Math.min(1, dst.width / sw, dst.height / sh);
+        width = sw * scale;
+        height = sh * scale;
+        break;
       }
-      const { x, width } = fitWidth(sw * scaleY);
-      return { x, y: dst.y, width, height: dst.height, trim: false };
+      case BEATORAJA_STRETCH.NO_RESIZE:
+      case BEATORAJA_STRETCH.NO_RESIZE_TRIMMED:
+        trim = stretch === BEATORAJA_STRETCH.NO_RESIZE_TRIMMED;
+        width = sw;
+        height = sh;
+        break;
+      default:
+      // Unknown stretch code → STRETCH for defensive sanity. Keeps the renderer from blowing up on a future enum
+      // addition.
     }
-    case BEATORAJA_STRETCH.FIT_OUTER:
-    case BEATORAJA_STRETCH.FIT_OUTER_TRIMMED: {
-      // Pick the LARGER scale so the source covers the dst rect.
-      const scaleX = dst.width / sw;
-      const scaleY = dst.height / sh;
-      const trim = stretch === BEATORAJA_STRETCH.FIT_OUTER_TRIMMED;
-      if (scaleX >= scaleY) {
-        const { y, height } = fitHeight(sh * scaleX);
-        return { x: dst.x, y, width: dst.width, height, trim };
-      }
-      const { x, width } = fitWidth(sw * scaleY);
-      return { x, y: dst.y, width, height: dst.height, trim };
-    }
-    case BEATORAJA_STRETCH.FIT_WIDTH:
-    case BEATORAJA_STRETCH.FIT_WIDTH_TRIMMED: {
-      const trim = stretch === BEATORAJA_STRETCH.FIT_WIDTH_TRIMMED;
-      const { y, height } = fitHeight((sh * dst.width) / sw);
-      return { x: dst.x, y, width: dst.width, height, trim };
-    }
-    case BEATORAJA_STRETCH.FIT_HEIGHT:
-    case BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED: {
-      const trim = stretch === BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED;
-      const { x, width } = fitWidth((sw * dst.height) / sh);
-      return { x, y: dst.y, width, height: dst.height, trim };
-    }
-    case BEATORAJA_STRETCH.NO_EXPANDING: {
-      // Scale down only when the source exceeds the dst — otherwise leave at source dimensions.
-      const scale = Math.min(1, dst.width / sw, dst.height / sh);
-      const { x, width } = fitWidth(sw * scale);
-      const { y, height } = fitHeight(sh * scale);
-      return { x, y, width, height, trim: false };
-    }
-    case BEATORAJA_STRETCH.NO_RESIZE:
-    case BEATORAJA_STRETCH.NO_RESIZE_TRIMMED: {
-      const trim = stretch === BEATORAJA_STRETCH.NO_RESIZE_TRIMMED;
-      const { x, width } = fitWidth(sw);
-      const { y, height } = fitHeight(sh);
-      return { x, y, width, height, trim };
-    }
-    default:
-      // Unknown stretch code → fall through to STRETCH for defensive sanity. Keeps the renderer
-      // from blowing up on a future enum addition.
-      return { ...dst, trim: false };
   }
+  // What changed size stays centred on the destination.
+  out.x = width === dst.width ? dst.x : dst.x + dst.width * 0.5 - width * 0.5;
+  out.y = height === dst.height ? dst.y : dst.y + dst.height * 0.5 - height * 0.5;
+  out.width = width;
+  out.height = height;
+  return trim;
+}
+
+/** Where a cell goes under a stretch, and the part of it that shows; see {@link resolveBeatorajaStretch}. */
+export interface BeatorajaStretchedCell {
+  readonly rect: { x: number; y: number; width: number; height: number };
+  readonly source: PixiCropRect;
 }
 
 /**
  * The rect `cell` of a texture takes in `dst` under `stretch`, and the part of the cell it shows: a TRIMMED stretch
  * keeps the picture inside the destination and cuts the cell around its middle (`StretchType.fitWidthTrimmed` /
- * `fitHeightTrimmed`, whole pixels), and the others show the whole cell.
+ * `fitHeightTrimmed`, whole pixels), and the others show the whole cell. Written into `out`, which a renderer that asks
+ * for many every frame gives it.
  */
 export function resolveBeatorajaStretch(
-  dst: { x: number; y: number; width: number; height: number },
-  cell: PixiCropRect,
+  dst: BeatorajaRect,
+  cell: Readonly<PixiCropRect>,
   stretch: number,
-): { rect: { x: number; y: number; width: number; height: number }; source: PixiCropRect } {
-  const { trim, ...rect } = applyBeatorajaStretchRect(dst, { width: cell.w, height: cell.h }, stretch);
-  if (!trim) return { rect, source: cell };
-  const source = { ...cell };
-  if (rect.width > dst.width) {
-    const shown = (dst.width * cell.w) / rect.width;
-    source.x = Math.trunc(cell.x + (cell.w - shown) / 2);
-    source.w = Math.trunc(shown);
-    rect.x = dst.x;
-    rect.width = dst.width;
+  out: BeatorajaStretchedCell = { rect: { x: 0, y: 0, width: 0, height: 0 }, source: { x: 0, y: 0, w: 0, h: 0 } },
+): BeatorajaStretchedCell {
+  const { rect, source } = out;
+  source.x = cell.x;
+  source.y = cell.y;
+  source.w = cell.w;
+  source.h = cell.h;
+  if (stretchRectInto(rect, dst, cell.w, cell.h, stretch)) {
+    if (rect.width > dst.width) {
+      const shown = (dst.width * cell.w) / rect.width;
+      source.x = Math.trunc(cell.x + (cell.w - shown) / 2);
+      source.w = Math.trunc(shown);
+      rect.x = dst.x;
+      rect.width = dst.width;
+    }
+    if (rect.height > dst.height) {
+      const shown = (dst.height * cell.h) / rect.height;
+      source.y = Math.trunc(cell.y + (cell.h - shown) / 2);
+      source.h = Math.trunc(shown);
+      rect.y = dst.y;
+      rect.height = dst.height;
+    }
   }
-  if (rect.height > dst.height) {
-    const shown = (dst.height * cell.h) / rect.height;
-    source.y = Math.trunc(cell.y + (cell.h - shown) / 2);
-    source.h = Math.trunc(shown);
-    rect.y = dst.y;
-    rect.height = dst.height;
-  }
-  return { rect, source };
+  return out;
 }
 
 function clampUnit(v: number): number {

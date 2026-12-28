@@ -8,6 +8,8 @@
  * onto an offscreen canvas.
  */
 
+import { copyBGRAPixels } from './pixels.ts';
+
 interface TGAHeader {
   idLength: number;
   colorMapType: number;
@@ -114,6 +116,22 @@ function decodeUncompressed(
   totalPixels: number,
   isGrayscale: boolean,
 ): void {
+  // The two layouts of LR2's fonts, whole: `writePixel` also covers a file cut short, whose missing bytes read as 0.
+  if (!isGrayscale && src.length >= totalPixels * bytesPerPixel) {
+    if (bytesPerPixel === 4) {
+      copyBGRAPixels(src, 0, dest, totalPixels, false);
+      return;
+    }
+    if (bytesPerPixel === 3) {
+      for (let from = 0, to = 0; to < totalPixels * 4; from += 3, to += 4) {
+        dest[to] = src[from + 2]!;
+        dest[to + 1] = src[from + 1]!;
+        dest[to + 2] = src[from]!;
+        dest[to + 3] = 255;
+      }
+      return;
+    }
+  }
   for (let i = 0; i < totalPixels; i += 1) {
     writePixel(src, i * bytesPerPixel, bytesPerPixel, dest, i * 4, isGrayscale);
   }
@@ -145,17 +163,20 @@ function decodeRLE(
     if (isRun) {
       if (srcIdx + bytesPerPixel > src.length) return false;
       // Read once, replicate.
-      const tmp = new Uint8ClampedArray(4);
-      writePixel(src, srcIdx, bytesPerPixel, tmp, 0, isGrayscale);
+      const first = pixelIdx * 4;
+      writePixel(src, srcIdx, bytesPerPixel, dest, first, isGrayscale);
       srcIdx += bytesPerPixel;
-      for (let i = 0; i < count && pixelIdx + i < totalPixels; i += 1) {
-        const destIdx = (pixelIdx + i) * 4;
-        dest[destIdx] = tmp[0]!;
-        dest[destIdx + 1] = tmp[1]!;
-        dest[destIdx + 2] = tmp[2]!;
-        dest[destIdx + 3] = tmp[3]!;
+      pixelIdx = Math.min(pixelIdx + count, totalPixels);
+      const r = dest[first]!;
+      const g = dest[first + 1]!;
+      const b = dest[first + 2]!;
+      const a = dest[first + 3]!;
+      for (let destIdx = first + 4; destIdx < pixelIdx * 4; destIdx += 4) {
+        dest[destIdx] = r;
+        dest[destIdx + 1] = g;
+        dest[destIdx + 2] = b;
+        dest[destIdx + 3] = a;
       }
-      pixelIdx += count;
     } else {
       if (srcIdx + count * bytesPerPixel > src.length) return false;
       for (let i = 0; i < count && pixelIdx + i < totalPixels; i += 1) {

@@ -15,7 +15,7 @@ import { CAUTION_MINE_HEIGHT, drawCautionMine } from './mine.ts';
 import { fontGeneration } from './font-arrival.ts';
 import { drawFreeZoneBand } from './free-zone-band.ts';
 import { noteGraphicsAt } from './note-fade.ts';
-import { ChildPool, LaggedDisposer } from './pools.ts';
+import { ChildPool, clearGraphics, LaggedDisposer } from './pools.ts';
 import { setTextResolution } from './resolution.ts';
 import { collectHitAreas, type PixiHitArea } from './skin-text.ts';
 import type { PixiDecideSkin, PixiSelectFrame, PixiSelectRenderer, PixiSkinDefinition } from './types.ts';
@@ -271,7 +271,7 @@ class GameplayScreen {
       this.overlayLayerPool.end();
     }
 
-    this.lanes.clear();
+    clearGraphics(this.lanes);
     skin.renderLanes({
       graphics: this.lanes,
       lanes: frame.lanes,
@@ -284,9 +284,9 @@ class GameplayScreen {
     });
 
     const notes = this.notes;
-    notes.clear();
+    clearGraphics(notes);
     const whiteLaneWidth = findWhiteLaneWidth(frame.lanes);
-    this.droppedLongNotes.clear();
+    clearGraphics(this.droppedLongNotes);
     this.fadedNotePool.begin();
     this.fadedPotionPool.begin();
     // FREE ZONEs first, so the notes draw over them: a band, not a long note.
@@ -330,7 +330,7 @@ class GameplayScreen {
     }
     // Mines after the notes, so a mine sharing a beat with a note paints on top. Potions go to their inverted layer.
     const potions = this.potions;
-    potions.clear();
+    clearGraphics(potions);
     for (const mine of frame.mines) {
       const graphics = mine.potion
         ? noteGraphicsAt(potions, this.fadedPotionPool, mine.alpha)

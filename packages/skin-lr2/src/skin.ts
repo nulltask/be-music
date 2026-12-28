@@ -1,5 +1,5 @@
 import { basename } from '@be-music/shared-utils/core';
-import { asLoadedBytes, readFilesIntoBytesMap } from './file-lookup.ts';
+import { readLR2FileBytes, readFilesIntoBytesMap } from './file-lookup.ts';
 import type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
 import {
   informationTypeToKind,
@@ -97,7 +97,7 @@ export function loadLR2SkinFromSourceFiles(
   const lr2SkinPaths = [...sourceFiles.keys()].filter((path) => path.toLowerCase().endsWith('.lr2skin'));
   const skinTypeByPath = new Map<string, number>();
   for (const path of lr2SkinPaths) {
-    const type = peekLR2SkinInformationType(asLoadedBytes(sourceFiles.get(path)));
+    const type = peekLR2SkinInformationType(readLR2FileBytes(sourceFiles.get(path)));
     if (type !== undefined) skinTypeByPath.set(path, type);
   }
   // Two-tier filter:

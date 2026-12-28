@@ -37,16 +37,18 @@ import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { isLR2AutoLane, resolveLR2JudgeCombo, type LR2PlayState } from '@be-music/skin-lr2/state';
 import type { CourseView } from '@be-music/player-scene-model';
 import { PLAYFIELD } from '@be-music/player-skin-sdk';
-import type { Container, Texture } from 'pixi.js';
+import { TextStyle, type Container, type Texture } from 'pixi.js';
 import { drawLabel } from '../../stage/draw-label.ts';
 import type { ChildPool } from '../../stage/pixi-utils.ts';
 import { resolveInvertedTexture } from '../../stage/inverted-texture.ts';
 import { pickLR2ImageSetSource, resolveLR2RateValue } from '../../skin/lr2/dialect-elements.ts';
+import type { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { evaluateElementDestination } from '../../skin/lr2/keyframes.ts';
 import { applyLR2Offsets, resizeByLR2Offsets, type LR2OffsetResolver } from '../../skin/lr2/offsets.ts';
 import {
   applyDestinationToSprite,
   createCroppedTexture,
+  drawLR2Cell,
   filterLR2Texture,
   normalizeRect,
   pickAnimatedCell,
@@ -58,6 +60,9 @@ import {
   resolveLR2ButtonCell,
   resolveSourceElapsed,
 } from '../../skin/lr2/render.ts';
+import type { LR2SkinText } from '../../skin/lr2/skin-text.ts';
+import { LR2_JUDGE_FALLBACK_FONT } from '../shared/fonts.ts';
+import { BLUE } from '../shared/play-constants.ts';
 import type { PlayfieldRuntime } from '../shared/playfield/context.ts';
 import type {
   PlayfieldBGATarget,
@@ -71,7 +76,6 @@ import type {
 import type { LR2DialectCharts } from './dialect-charts.ts';
 import { resolveBeatorajaLaneTop } from './dialect-geometry.ts';
 import type { LR2DialectPlay } from './dialect-play.ts';
-import type { LR2DrawSlice } from './draw-slice.ts';
 import {
   layoutBeatorajaJudge,
   layoutLR2Judge,
@@ -81,7 +85,6 @@ import {
   resolveLR2GaugeFlicker,
 } from './play-hud.ts';
 import type { LR2JudgeRegionState } from './judge-regions.ts';
-import type { LR2PlayText } from './play-text.ts';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { LR2PlayTimers } from './play-timers.ts';
 import type { LR2Turntable } from './play-turntable.ts';
@@ -116,7 +119,7 @@ export interface LR2PlayElementsContext {
   readonly skinSlice: LR2DrawSlice;
   readonly overlaySlice: LR2DrawSlice;
   readonly textLayerPool: ChildPool;
-  readonly text: LR2PlayText;
+  readonly text: LR2SkinText;
   /** The graphs of a skin of beatoraja's dialect, once the chart is there. */
   readonly dialectCharts: LR2DialectCharts | undefined;
   /** What only a skin of beatoraja's dialect draws and moves; absent on an LR2 skin. */
@@ -491,6 +494,7 @@ export function drawLR2PlaySkin(ctx: LR2PlayElementsContext, width: number, heig
   const bgaOrder = bga?.declarationOrder ?? Number.NEGATIVE_INFINITY;
   const noteOrder = skin.noteDeclarationOrder ?? Number.POSITIVE_INFINITY;
   const slices = [ctx.backSlice, ctx.skinSlice, ctx.overlaySlice];
+  ctx.text.begin();
   for (const slice of slices) slice.begin();
   for (const { order, draw } of drawListOf(skin)) {
     draw(ctx, order < bgaOrder ? ctx.backSlice : order < noteOrder ? ctx.skinSlice : ctx.overlaySlice);
@@ -515,7 +519,13 @@ export function drawLR2FallbackJudge(ctx: LR2PlayElementsContext, seconds: numbe
   const play = ctx.play;
   if (hidesLR2Judge(ctx)) return;
   if (!play.lastJudge || seconds > play.lastJudgeUntil || hasSkinnedJudge(ctx.skin, play.lastJudge)) return;
-  const style = ctx.text.fallbackJudgeStyle();
+  const style = (fallbackJudgeStyle ??= new TextStyle({
+    fill: BLUE,
+    stroke: { color: 0xffffff, width: 2 },
+    fontSize: 32,
+    fontWeight: '800',
+    fontFamily: LR2_JUDGE_FALLBACK_FONT,
+  }));
   const judge = ctx.textLayerPool.acquireText(play.lastJudge, style);
   if (judge.style !== style) judge.style = style;
   judge.text = play.lastJudge;
@@ -523,6 +533,9 @@ export function drawLR2FallbackJudge(ctx: LR2PlayElementsContext, seconds: numbe
   judge.anchor.set(0.5);
   judge.position.set(PLAYFIELD.x + PLAYFIELD.w / 2, 230);
 }
+
+/** The style of a judgement drawn as text, made with the first one. */
+let fallbackJudgeStyle: TextStyle | undefined;
 
 /** Whether the skin draws `judge` on either side. */
 function hasSkinnedJudge(skin: LR2Skin, judge: string): boolean {
@@ -560,9 +573,8 @@ function drawImage(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, image: LR2I
   const baseTexture = ctx.textures.get(resolveLR2ImageTextureKey(ctx, path));
   const dst = evaluateLR2ElementDst(ctx, image);
   if (!baseTexture || !dst) return;
-  const sprite = drawCell(slice, dst, dst, cellTexture(ctx, image, baseTexture));
+  const sprite = drawLR2Cell(slice, cellTexture(ctx, image, baseTexture), dst, dst, drawLabel(image, 'image', path));
   if (!sprite) return;
-  sprite.label = drawLabel(image, 'image', path);
   // op4 = 1 / 2 mark the 1P / 2P scratch turntable: the sprite spins about its centre with the turntable's angle.
   if (dst.op4 === 1 || dst.op4 === 2) {
     const { x, y, w, h } = normalizeRect(dst);
@@ -582,9 +594,9 @@ function drawImageSet(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, imageSet
   const dst = texture && evaluateLR2ElementDst(ctx, imageSet);
   if (!dst) return;
   const cell = pickAnimatedCell(source, ctx.timers.elapsed(source.timer), texture);
-  const sprite = drawCell(slice, dst, dst, resolveLR2CellTexture(source.imagePath, texture, cell));
+  const picture = resolveLR2CellTexture(source.imagePath, texture, cell);
+  const sprite = drawLR2Cell(slice, picture, dst, dst, drawLabel(imageSet, 'imageset', imageSet.ref));
   if (!sprite) return;
-  sprite.label = drawLabel(imageSet, 'imageset', imageSet.ref);
   const fadeAlpha = ctx.timers.releaseFadeAlpha(imageSet.destination.timer);
   if (fadeAlpha !== undefined) sprite.alpha = fadeAlpha;
 }
@@ -599,24 +611,6 @@ function cellTexture(
   return resolveLR2CellTexture(element.source.imagePath, texture, pickAnimatedCell(element.source, elapsed, texture));
 }
 
-/** Draws `texture` over `rect` with the colour, blend and angle of `dst`; a rect without a width or height is nothing. */
-function drawCell(
-  slice: LR2DrawSlice,
-  rect: { x: number; y: number; w: number; h: number },
-  dst: LR2DestinationRect,
-  texture: Texture | undefined,
-): ReturnType<LR2DrawSlice['acquireSprite']> | undefined {
-  const { x, y, w, h } = normalizeRect(rect);
-  if (!texture || w === 0 || h === 0) return undefined;
-  const sprite = slice.acquireSprite();
-  sprite.texture = filterLR2Texture(texture, dst);
-  sprite.position.set(x, y);
-  sprite.width = w;
-  sprite.height = h;
-  applyDestinationToSprite(sprite, dst);
-  return sprite;
-}
-
 /** A `#SRC_BUTTON` on the cell of the option it shows, the last one for a value past its cells. */
 function drawButton(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, button: LR2ButtonElement): void {
   const { source } = button;
@@ -626,8 +620,7 @@ function drawButton(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, button: LR
   const value = ctx.lr2State?.button(button.type) ?? 0;
   const index = resolveLR2ButtonCell(button, value, ctx.timers.elapsedSince(source.timer));
   const cell = resolveLR2CellTexture(source.imagePath, texture, resolveSourceCell(source, index, texture));
-  const sprite = drawCell(slice, dst, dst, cell);
-  if (sprite) sprite.label = drawLabel(button, 'button', button.type);
+  drawLR2Cell(slice, cell, dst, dst, drawLabel(button, 'button', button.type));
 }
 
 /** The `#DST_JUDGELINE` bar; its source cell carries the colour. A DP skin has one per side. */
@@ -637,8 +630,13 @@ function drawJudgeLine(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, judgeLi
   if (!baseTexture || !dst) return;
   // LR2 leaves the bar unfiltered, as it does the notes.
   const look = ctx.skin.dialect === 'lr2' ? { ...dst, filter: 0 } : dst;
-  const sprite = drawCell(slice, dst, look, cellTexture(ctx, judgeLine, baseTexture));
-  if (sprite) sprite.label = drawLabel(judgeLine, 'judgeline', judgeLine.index);
+  drawLR2Cell(
+    slice,
+    cellTexture(ctx, judgeLine, baseTexture),
+    dst,
+    look,
+    drawLabel(judgeLine, 'judgeline', judgeLine.index),
+  );
 }
 
 /** A `#SRC_NUMBER`; in an expert or grade course the combo numbers count the whole course. */
@@ -704,8 +702,8 @@ function drawBarGraph(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, bargraph
   const bar = dst && rate !== undefined && resolveLR2BargraphRect(bargraph, dst, rate);
   if (!baseTexture || !bar) return;
   const cell = pickAnimatedCell(bargraph.source, ctx.timers.elapsed(bargraph.source.timer), baseTexture);
-  const sprite = drawCell(slice, bar, dst, resolveLR2CellTexture(bargraph.source.imagePath, baseTexture, cell));
-  if (sprite) sprite.label = drawLabel(bargraph, 'bargraph', bargraph.type);
+  const picture = resolveLR2CellTexture(bargraph.source.imagePath, baseTexture, cell);
+  drawLR2Cell(slice, picture, bar, dst, drawLabel(bargraph, 'bargraph', bargraph.type));
 }
 
 /** A `#SRC_SLIDER`: its knob moved along its `range` by its value (0..1) from the LR2 state. */
@@ -720,8 +718,7 @@ function drawSlider(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, slider: LR
   if (!baseTexture || !dst || rate === undefined) return;
   const shift = resolveLR2SliderShift(slider, rate);
   const knob = { x: dst.x + shift.x, y: dst.y + shift.y, w: dst.w, h: dst.h };
-  const sprite = drawCell(slice, knob, dst, cellTexture(ctx, slider, baseTexture));
-  if (sprite) sprite.label = drawLabel(slider, 'slider', slider.type);
+  drawLR2Cell(slice, cellTexture(ctx, slider, baseTexture), knob, dst, drawLabel(slider, 'slider', slider.type));
 }
 
 /**
@@ -785,8 +782,7 @@ function drawJudgePlate(
   const dst = layout && evaluateLR2ElementDst(ctx, judge);
   if (!baseTexture || !dst) return;
   const plate = { x: dst.x + layout.plate, y: dst.y, w: dst.w, h: dst.h };
-  const sprite = drawCell(slice, plate, dst, cellTexture(ctx, judge, baseTexture));
-  if (sprite) sprite.label = `nowjudge[side=${side},kind=${kind}]`;
+  drawLR2Cell(slice, cellTexture(ctx, judge, baseTexture), plate, dst, drawLabel(judge, 'nowjudge', side, kind));
 }
 
 /** The combo beside one side's plate: a number whose destination counts from the plate's. */

@@ -7,7 +7,13 @@ interface Comparison {
   head: ExportsBenchmarkSnapshot;
 }
 
-/** Select regressions with a measurement in every run on both sides. */
+/**
+ * The least time a call must have lost for an issue. Below it a loss of any percentage goes unnoticed: a function called
+ * a thousand times a frame then costs less than a millisecond more. The report still lists such a case.
+ */
+export const MIN_ISSUE_LOSS_MS = 0.001;
+
+/** Select regressions with a measurement in every run on both sides that lost {@link MIN_ISSUE_LOSS_MS} or more. */
 export function findBenchmarkRegressions({ base, head }: Comparison, threshold: number) {
   const runs = base.aggregation?.runCount;
   if (runs === undefined || runs < 2 || runs !== head.aggregation?.runCount) return [];
@@ -17,6 +23,7 @@ export function findBenchmarkRegressions({ base, head }: Comparison, threshold: 
       row.significant &&
       !row.ioBound &&
       row.headHz <= row.baseHz * cutoff &&
+      1000 / row.headHz - 1000 / row.baseHz >= MIN_ISSUE_LOSS_MS &&
       base.results[row.key]?.runMedianHz?.length === runs &&
       head.results[row.key]?.runMedianHz?.length === runs,
   );

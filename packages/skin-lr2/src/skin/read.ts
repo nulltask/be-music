@@ -1,7 +1,13 @@
 import { dirname } from '@be-music/shared-utils/core';
-import { asLoadedBytes } from '../file-lookup.ts';
+import { readLR2FileBytes } from '../file-lookup.ts';
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
-import { listLR2PatternFiles, listLR2PatternFolder, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
+import {
+  listLR2PatternFiles,
+  listLR2PatternFolder,
+  searchOnce,
+  normalizeLR2Path,
+  resolveLR2IncludePath,
+} from '../assets.ts';
 import { decodeText, parseRows } from '../csv.ts';
 import {
   appendDestinationKeyframe,
@@ -120,9 +126,8 @@ export function readLR2Path(
   if (including.has(path)) {
     return;
   }
-  // `.lr2skin` / `.csv` files are CSV text, never audio, so the map entry is always a `Uint8Array` here.
-  // `asLoadedBytes` narrows the union type without any runtime cost.
-  const bytes = asLoadedBytes(sourceFiles.get(path));
+  // `.lr2skin` / `.csv` files are CSV text, never audio, so their bytes are always at hand here.
+  const bytes = readLR2FileBytes(sourceFiles.get(path));
   if (!bytes) {
     return;
   }
@@ -766,6 +771,10 @@ function findCustomFile<T extends { readonly value: string }>(files: readonly T[
 
 /** The folder in the dropped tree that a path written from LR2's own folder names, or `undefined` when it has no file. */
 function resolveFolder(files: ReadonlyMap<string, LR2SkinFileEntry>, path: string): string | undefined {
+  return searchOnce(files, `resolve:${path}`, () => searchFolder(files, path));
+}
+
+function searchFolder(files: ReadonlyMap<string, LR2SkinFileEntry>, path: string): string | undefined {
   for (let suffix = path.toLowerCase(); suffix; suffix = suffix.slice(suffix.indexOf('/') + 1)) {
     for (const key of files.keys()) {
       const lowerKey = `/${key.toLowerCase()}`;

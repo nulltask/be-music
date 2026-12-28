@@ -25,7 +25,7 @@ import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen
 import { resolveBeatorajaScreenText, type BeatorajaScreenTextInput } from './screen-text.ts';
 import type { BeatorajaPlayConfigOptions, BeatorajaScreenNumberInput } from './screen-numbers.ts';
 import { resolveBeatorajaSelectRecordOps, type BeatorajaSelectRecord } from './select-record.ts';
-import { resolveBeatorajaChartText, joinBeatorajaText } from './chart-text.ts';
+import { joinBeatorajaText, resolveBeatorajaChartText, type BeatorajaChartTextInput } from './chart-text.ts';
 
 const KEYS_FILTER_BY_VARIANT: Readonly<Record<string, KeysFilter>> = {
   '5': 'KEYS_5',
@@ -166,6 +166,39 @@ function courseView(course: LibraryCourse): { view: CourseView; missing: Readonl
   return cached;
 }
 
+/** What the song's and the screen's texts read of an input, made once for all the texts of a frame. */
+interface SelectTextSources {
+  readonly song: BeatorajaChartTextInput;
+  readonly screen: BeatorajaScreenTextInput;
+}
+
+const TEXT_SOURCES = new WeakMap<BeatorajaSelectInput, SelectTextSources>();
+
+function textSources(input: BeatorajaSelectInput): SelectTextSources {
+  let sources = TEXT_SOURCES.get(input);
+  if (sources === undefined) {
+    const chart = input.focused?.kind === 'chart' ? input.focused.chart : undefined;
+    sources = {
+      song: {
+        title: chart?.title,
+        subtitle: chart?.subtitle,
+        genre: chart?.genre,
+        artist: chart?.artist,
+        subartist: chart !== undefined ? input.chart?.subartist : undefined,
+        ...(chart !== undefined ? input.hashes : {}),
+      },
+      screen: {
+        skin: input.skin,
+        host: input.host,
+        judgeRuleset: input.judgeRuleset,
+        options: { ...input.options, ...input.list },
+      },
+    };
+    TEXT_SOURCES.set(input, sources);
+  }
+  return sources;
+}
+
 /**
  * The select screen's text for the bar under the cursor. A course bar names its stages on 150-159, marking the ones the
  * library lacks. The title and full title read a folder bar's label (`StringPropertyFactory`'s `DirectoryBar` case);
@@ -201,15 +234,8 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
     case BEATORAJA_TEXT.DIRECTORY:
       return chartEntry?.directoryLabel ?? input.folderLabel;
   }
-  const songText = resolveBeatorajaChartText(id, {
-    title: chartEntry?.title,
-    subtitle: chartEntry?.subtitle,
-    genre: chartEntry?.genre,
-    artist: chartEntry?.artist,
-    subartist: chartEntry !== undefined ? input.chart?.subartist : undefined,
-    ...(chartEntry !== undefined ? input.hashes : {}),
-  });
-  return songText ?? resolveBeatorajaScreenText(id, { ...input, options: { ...input.options, ...input.list } });
+  const { song, screen } = textSources(input);
+  return resolveBeatorajaChartText(id, song) ?? resolveBeatorajaScreenText(id, screen);
 }
 
 /**

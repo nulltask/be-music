@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { Texture } from 'pixi.js';
+import { DxaArchivedFile, type LR2SkinFileEntry } from '@be-music/skin-lr2';
 import { loadSkinBitmapFonts } from './font-loader.ts';
 
 const loadImage = vi.hoisted(() => vi.fn());
@@ -35,5 +36,45 @@ describe('LR2 bitmap font sheets', () => {
     );
     expect(loadImage).toHaveBeenCalledOnce();
     expect([...loaded.keys()]).toEqual([1]);
+  });
+
+  it('reads the closest match of a sheet alone, whatever the case of its path', async () => {
+    const font = new TextEncoder().encode('#S,84\n#T,0,font.png\n#R,82,0,0,0,42,82');
+    const loadedSheet = async (sheets: readonly (readonly [string, Uint8Array | undefined])[]) => {
+      loadImage.mockClear().mockResolvedValue(Texture.WHITE);
+      const read: string[] = [];
+      const files = new Map<string, LR2SkinFileEntry>([['Theme/title.lr2font', font]]);
+      for (const [path, bytes] of sheets) {
+        const file = Object.create(DxaArchivedFile.prototype) as DxaArchivedFile;
+        vi.spyOn(file, 'read').mockImplementation(
+          () => (read.push(path), bytes as Uint8Array<ArrayBuffer> | undefined),
+        );
+        files.set(path, file);
+      }
+      await loadSkinBitmapFonts(['Theme/title.lr2font'], files);
+      return { read, bytes: loadImage.mock.calls[0]?.[1] as Uint8Array | undefined };
+    };
+    const [far, near, exact] = [Uint8Array.of(1), Uint8Array.of(2), Uint8Array.of(3)];
+
+    expect(
+      await loadedSheet([
+        ['LR2beta3/skins/Theme/font.png', far],
+        ['LR2beta3/Theme/font.png', near],
+        ['THEME/Font.png', exact],
+      ]),
+    ).toEqual({ read: ['THEME/Font.png'], bytes: exact });
+    expect(
+      await loadedSheet([
+        ['LR2beta3/skins/Theme/font.png', far],
+        ['LR2beta3/Theme/font.png', near],
+      ]),
+    ).toEqual({ read: ['LR2beta3/Theme/font.png'], bytes: near });
+    // A damaged file gives no bytes, so the next match is taken.
+    expect(
+      await loadedSheet([
+        ['LR2beta3/skins/Theme/font.png', far],
+        ['LR2beta3/Theme/font.png', undefined],
+      ]),
+    ).toEqual({ read: ['LR2beta3/Theme/font.png', 'LR2beta3/skins/Theme/font.png'], bytes: far });
   });
 });

@@ -19,6 +19,8 @@
  * Spec reference: <https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header>.
  */
 
+import { copyBGRAPixels } from './pixels.ts';
+
 /** Decoded image ready to hand to `createImageBitmap` / `Texture.from`. RGBA byte order; 8 bits per channel. */
 export interface DecodedDDSImage {
   width: number;
@@ -109,9 +111,11 @@ export function decodeDDSImageData(bytes: Uint8Array): DecodedDDSImage | undefin
   const dataStart = DDS_HEADER_SIZE;
   if (bytes.length < dataStart + expectedDataLength) return undefined;
   const rgba = new Uint8ClampedArray(expectedDataLength);
-  // Walk pixel-by-pixel. Each iteration reads 4 bytes from the source, picks the channels using the mask-derived
-  // byte indices, and writes them in RGBA order to the destination. The branchless aIndex check (`aIndex < 0` →
-  // opaque) keeps the inner loop tight on the common no-alpha-channel surfaces.
+  if (bIndex === 0 && gIndex === 1 && rIndex === 2 && (aIndex < 0 || aIndex === 3)) {
+    copyBGRAPixels(bytes, dataStart, rgba, pixelCount, aIndex < 0);
+    return { width, height, rgba };
+  }
+  // Any other order of the channels: each pixel's four bytes are picked by the mask-derived indices.
   for (let p = 0; p < pixelCount; p += 1) {
     const src = dataStart + p * 4;
     const dst = p * 4;

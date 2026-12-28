@@ -103,13 +103,11 @@ export function spectrumLevels(bands: readonly number[], out: Float32Array): Flo
 }
 
 /**
- * How high (world units) the floor rises at `position` across the spectrum (0 = bass at the screen's left edge, 1 =
- * highs at its right) and depth `z`: that band as it was when the wave now at `z` left the viewer. The level is eased in
- * so quiet bands lie flat and loud ones stand up as ridges.
+ * How high (world units) the floor rises where a band of the spectrum stood at `level` (0..1) when the wave now there left
+ * the viewer. The level is eased in (to the power of 1.5), so quiet bands lie flat and loud ones stand up as ridges.
  */
-export function spectrumRise(history: SpectrumHistory, position: number, z: number): number {
-  const level = history.sample(position, Math.max(0, z) / SPECTRUM_WAVE_SPEED);
-  return SPECTRUM_RIDGE_HEIGHT * level ** 1.5;
+export function spectrumRidge(level: number): number {
+  return SPECTRUM_RIDGE_HEIGHT * level * Math.sqrt(level);
 }
 
 /** Widest gap (world units) between a floor row's points, used for the far rows. */

@@ -220,12 +220,11 @@ function frameCourseCombo(
 /** The judgment of a note a judgment stands for: none for a readout reset or a POOR that takes no note. */
 function noteJudgment(judge: PlayJudgeInput, seconds: number): PlayJudgment | undefined {
   if (!isJudgmentKind(judge.judge) || judge.poor !== undefined) return undefined;
-  return {
-    judge: judge.judge,
-    seconds,
-    ...(judge.deltaMs !== undefined && Number.isFinite(judge.deltaMs) ? { deltaMs: judge.deltaMs } : {}),
-    ...(judge.channel !== undefined ? { channel: judge.channel } : {}),
-  };
+  // Filled in, not spread together: a seek makes one for every judgment of the play.
+  const judgment: { -readonly [K in keyof PlayJudgment]: PlayJudgment[K] } = { judge: judge.judge, seconds };
+  if (judge.deltaMs !== undefined && Number.isFinite(judge.deltaMs)) judgment.deltaMs = judge.deltaMs;
+  if (judge.channel !== undefined) judgment.channel = judge.channel;
+  return judgment;
 }
 
 function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, atMs: number): PlayState {
@@ -294,7 +293,10 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   const scoreHistory: ScoreHistorySample[] = startGauge !== undefined ? [{ progress: 0, exScore: 0 }] : [];
   const judgeTimings: JudgmentTiming[] = [];
   const judgments: PlayJudgment[] = [];
-  const earlyLate: Record<JudgmentKind, EarlyLateCount> = { ...NO_EARLY_LATE };
+  const earlyLate = Object.fromEntries(JUDGMENT_KINDS.map((judge) => [judge, { early: 0, late: 0 }])) as Record<
+    JudgmentKind,
+    { -readonly [K in keyof EarlyLateCount]: EarlyLateCount[K] }
+  >;
   let lastJudgeDeltaMs: number | undefined;
   let gaugeValue = startGauge ?? 0;
   for (const judgment of snapshot.judgments) {
@@ -316,11 +318,8 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     if (judgment.channel !== undefined) timing.channel = judgment.channel;
     judgeTimings.push(timing);
     lastJudgeDeltaMs = deltaMs;
-    if (deltaMs !== 0) {
-      const count = earlyLate[judgment.judge];
-      earlyLate[judgment.judge] =
-        deltaMs < 0 ? { ...count, early: count.early + 1 } : { ...count, late: count.late + 1 };
-    }
+    if (deltaMs < 0) earlyLate[judgment.judge].early += 1;
+    else if (deltaMs > 0) earlyLate[judgment.judge].late += 1;
   }
   const { lastJudgeDeltaMs: _previousDelta, ...kept } = state;
   const gaugeType = gauge?.type ?? state.gaugeType;

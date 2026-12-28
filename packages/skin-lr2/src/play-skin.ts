@@ -1,8 +1,8 @@
 import { detectFootPedal, type ChartPlayVariant, resolveChartPlayVariant } from '@be-music/chart-model';
 import { isSPToDPBattleMode, resolveEffectiveBattleMode, type BattleMode } from '@be-music/player-engine/lanes';
 import { normalizePath } from '@be-music/shared-utils/core';
-import { extractDxaArchivesAsFlatFiles } from './dxa.ts';
-import { asLoadedBytes, readFilesIntoBytesMap, type LR2SkinFileEntry } from './file-lookup.ts';
+import { openDxaArchivesAsFlatFiles } from './dxa.ts';
+import { readLR2FileBytes, readFilesIntoBytesMap, type LR2SkinFileEntry } from './file-lookup.ts';
 import type { LR2SkinInputFile } from './file-lookup.ts';
 import { informationTypeToPlayVariant, peekLR2SkinInformationType } from './paths.ts';
 import { loadLR2SkinFromSourceFiles, type LoadLR2SkinOptions, type LR2PlayVariant, type LR2Skin } from './skin.ts';
@@ -180,18 +180,16 @@ export async function loadLR2ThemeSkinsFromFiles(
   // We expand here, once per theme load, into the same map every downstream consumer reads. On-disk files always win
   // over DXA-internal candidates so an explicitly extracted folder (LR2 default ships `parts/normal/lane/default.dds`
   // both as a bare file AND inside `parts/normal.dxa`) doesn't get shadowed by stale bytes from inside the archive.
-  // Failures during DXA decode are silent — a malformed archive simply contributes no virtual entries.
+  // Failures during DXA decode are silent — a malformed archive simply contributes no virtual entries. The files stay
+  // packed until a scene reads them (`readLR2FileBytes`): LITONE4's 380 MB of archives unpack to 1.6 GB.
   const dxaSeed: Array<readonly [string, Uint8Array]> = [];
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.dxa')) continue;
-    const bytes = asLoadedBytes(entry);
+    const bytes = readLR2FileBytes(entry);
     if (bytes) dxaSeed.push([path, bytes]);
   }
-  for (const { path, bytes } of extractDxaArchivesAsFlatFiles(dxaSeed)) {
-    if (sharedFiles.has(path)) continue;
-    // The asset map is `Map<string, LR2SkinFileEntry>` where `AssetFileEntry = Uint8Array | InputFile`. The Uint8Array
-    // branch is the eager-loaded one that `asLoadedBytes` returns directly, so DXA-extracted bytes can go in as-is.
-    (sharedFiles as Map<string, LR2SkinFileEntry>).set(path, bytes);
+  for (const { path, file } of openDxaArchivesAsFlatFiles(dxaSeed)) {
+    if (!sharedFiles.has(path)) sharedFiles.set(path, file);
   }
   // Total = play variants (one per LR2_PLAY_VARIANTS entry) + select skin + result skin + decide skin + course-result
   // skin + 7 theme BGMs (select / decide / clear / fail / result / course clear / course fail) + 7 system sounds
@@ -208,7 +206,7 @@ export async function loadLR2ThemeSkinsFromFiles(
     });
   // LR2 finds its system sounds through the sound set (`LR2files/Sound/lr2.lr2ss`), which names each file; the
   // stems below are only the fallback for a drop that has no sound set or lacks the file it names.
-  const soundSet = readLR2SoundSet(sharedFiles, (path) => asLoadedBytes(sharedFiles.get(path)));
+  const soundSet = readLR2SoundSet(sharedFiles, (path) => readLR2FileBytes(sharedFiles.get(path)));
   const pickSound = (key: LR2SoundSetKey, stems: readonly string[]): LR2ThemeAudioRef | undefined =>
     pickFromSoundSet(sharedFiles, soundSet, key) ??
     stems.reduce<LR2ThemeAudioRef | undefined>(
@@ -235,7 +233,7 @@ export async function loadLR2ThemeSkinsFromFiles(
   const declaredVariants = new Set<LR2PlayVariant>();
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.lr2skin')) continue;
-    const declared = informationTypeToPlayVariant(peekLR2SkinInformationType(asLoadedBytes(entry)) ?? -1);
+    const declared = informationTypeToPlayVariant(peekLR2SkinInformationType(readLR2FileBytes(entry)) ?? -1);
     if (declared === '7-battle') declaredVariants.add('7-battle').add('5-battle');
     if (declared === 'fp') declaredVariants.add('fp');
     if (declared === '5-battle') declaredVariants.add('5-battle');

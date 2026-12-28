@@ -508,6 +508,7 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
     },
   });
   define('skin-beatoraja.imageRefFrame', {
+    revision: 2,
     run: () => {
       skinAPI.imageRefFrame(fixtures().groupedImage, 4, 64_537);
     },

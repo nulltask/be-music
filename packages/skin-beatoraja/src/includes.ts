@@ -73,7 +73,10 @@ function isInclude(value: unknown): value is Fields & { readonly include: string
 /** `owner` is the field the object was found in. */
 function resolveObject(fields: Fields, owner: string, context: Context): Fields {
   let resolved: Record<string, unknown> | undefined;
-  for (const [name, value] of Object.entries(fields)) {
+  for (const name of Object.keys(fields)) {
+    const value = fields[name];
+    // Nearly every field of a skin is a number or a text, which includes nothing.
+    if (typeof value !== 'object' || value === null) continue;
     if (owner === '' && PLAIN_FIELDS.has(name)) continue;
     // The branches of a conditional entry stand where the entry does.
     const place = name === 'value' || name === 'values' ? (owner === '' ? name : owner) : name;

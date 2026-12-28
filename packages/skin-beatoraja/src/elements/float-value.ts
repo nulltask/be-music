@@ -16,6 +16,7 @@ import {
   beatorajaDigitCellCount,
   beatorajaDigitCellRect,
   beatorajaDigitFrameAt,
+  countHiddenCells,
   type BeatorajaDigitSheet,
 } from './digit-sheet.ts';
 import { integerPropertyField, numberArrayField, numberField, positiveIntField, sourceIdValueField } from './fields.ts';
@@ -267,7 +268,7 @@ export function composeBeatorajaFloatValueCells(
 
 /** The frame of a `floatvalue[]` strip's animation at `elapsedMs`; {@link beatorajaDigitFrameAt} over its own layout. */
 export function floatValueFrameAt(element: BeatorajaFloatValueElement, elapsedMs: number): number {
-  return beatorajaDigitFrameAt(floatDigitSheet(element), element.cycle, elapsedMs);
+  return element.cycle <= 0 ? 0 : beatorajaDigitFrameAt(floatDigitSheet(element), element.cycle, elapsedMs);
 }
 
 /**
@@ -322,13 +323,11 @@ export function composeBeatorajaFloatValueShift(
   element: BeatorajaFloatValueElement,
   value: number,
   slotWidth: number,
+  /** The cells of `value`, for a renderer that keeps them from the frame the value changed in. */
+  cells?: ReturnType<typeof composeBeatorajaFloatValueCells>,
 ): number {
   if (element.align !== 1 && element.align !== 2) return 0;
-  const cells = composeBeatorajaFloatValueCells(element, value);
-  let shiftbase = 0;
-  for (const cell of cells) {
-    if (cell.hidden) shiftbase += 1;
-  }
+  const shiftbase = countHiddenCells(cells ?? composeBeatorajaFloatValueCells(element, value));
   if (shiftbase === 0) return 0;
   const space = Number.isFinite(element.space) ? element.space : 0;
   const baseShift = shiftbase * (slotWidth + space);

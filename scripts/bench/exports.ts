@@ -139,6 +139,7 @@ export async function runExportsBenchmark(options: CLIOptions): Promise<ExportsB
 
   const skipped: Record<string, string> = {};
   const ioBound: string[] = [];
+  const revisions: Record<string, number> = {};
   const results: Record<string, BenchmarkTaskStats> = {};
   let filteredOutCount = 0;
 
@@ -165,6 +166,7 @@ export async function runExportsBenchmark(options: CLIOptions): Promise<ExportsB
       const taskStats = await runBenchmarkCase(key, benchmarkCase, fixtures, options);
       results[key] = taskStats;
       if (benchmarkCase.ioBound) ioBound.push(key);
+      if (benchmarkCase.revision !== undefined) revisions[key] = benchmarkCase.revision;
     }
   }
 
@@ -191,6 +193,7 @@ export async function runExportsBenchmark(options: CLIOptions): Promise<ExportsB
     },
     skipped,
     ioBound,
+    revisions,
     results,
   };
 

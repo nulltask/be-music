@@ -12,6 +12,7 @@ import {
 import { attachBGAVideoStream } from './bga-stream/media-source.ts';
 import { canStreamBGAVideo, openBGAVideoStream, pickInputExtension } from './bga-stream/stream.ts';
 import { loadFFmpeg, withExclusiveFFmpeg } from './ffmpeg-instance.ts';
+import { decodeTGAPixels, type TGAPixels } from './tga.ts';
 import { videoMIMETypeOf } from './video-type.ts';
 
 const log = logger('bga-video');
@@ -1013,8 +1014,8 @@ export async function loadTextureFromBytes(
  * (chroma key, nearest sampling, transparent-color handling) so decoder-sourced (e.g. DDS) textures look identical to
  * PNG/BMP counterparts at the same authored size.
  *
- * `new ImageData(...)` allocates its own buffer copy when given a `Uint8ClampedArray`, so we avoid the
- * `createImageBitmap(blob)` round-trip altogether — decoded bytes never become a blob, only a typed-array view.
+ * The bitmap is made straight from `rgba`, as a sheet can hold tens of megabytes. The pixels stay the decoder's: a colour
+ * key is applied to a copy.
  */
 async function loadTextureFromImageData(
   rgba: Uint8ClampedArray,
@@ -1025,18 +1026,13 @@ async function loadTextureFromImageData(
   hasAlphaChannel = true,
 ): Promise<Texture | undefined> {
   try {
-    // `new ImageData(rgba, width, height)` rejects a `Uint8ClampedArray` whose backing buffer is typed as
-    // `ArrayBufferLike` (the DOM lib only narrows to `ArrayBuffer`-backed views). Copy into a fresh buffer that's
-    // unambiguously typed as a regular `ArrayBuffer` — the bytes themselves are the same, just the type narrows.
-    const ownedBuffer = new ArrayBuffer(rgba.byteLength);
-    const pixels = new Uint8ClampedArray(ownedBuffer);
-    pixels.set(rgba);
+    let pixels = rgba;
     if (options.bmsColorKey || options.swBGAColorKey) {
+      pixels = rgba.slice();
       if (!hasAlphaChannel) for (let offset = 3; offset < pixels.length; offset += 4) pixels[offset] = 255;
       applyBGAColorKeys(pixels, options, hasAlphaChannel);
     }
-    const imageData = new ImageData(new Uint8ClampedArray(ownedBuffer), width, height);
-    const imageBitmap = await createImageBitmap(imageData);
+    const imageBitmap = await createImageBitmap(imageDataOf(pixels, width, height));
     let finalBitmap = imageBitmap;
     if (
       (options.transparentColor && !hasAlphaChannel) ||
@@ -1073,6 +1069,12 @@ async function loadTextureFromImageData(
   }
 }
 
+/** The pixels a decoder made, as `ImageData` over the same memory. */
+function imageDataOf(rgba: Uint8ClampedArray, width: number, height: number): ImageData {
+  // The decoders all fill a regular `ArrayBuffer`; the DOM's type wants to be told so.
+  return new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, width, height);
+}
+
 /**
  * Decodes an image asset (PNG, BMP, JPG, TGA, registered formats, …) into an `ImageBitmap`, for consumers that draw
  * with the canvas APIs rather than Pixi (Be-Music Skins' song images). No chroma key is applied. `undefined` when the
@@ -1082,15 +1084,12 @@ export async function loadImageBitmapFromBytes(path: string, bytes: Uint8Array):
   const lower = path.toLowerCase();
   try {
     if (lower.endsWith('.tga')) {
-      const imageData = decodeTGAImageData(bytes);
-      return imageData ? await createImageBitmap(imageData) : undefined;
+      const image = decodeTGA(bytes);
+      return image ? await createImageBitmap(imageDataOf(image.data, image.width, image.height)) : undefined;
     }
     const decoded = needsImageDecoder(lower) ? await decodeRegisteredImage(lower, bytes) : undefined;
     if (decoded) {
-      // Copy into an `ArrayBuffer`-backed view: `ImageData` rejects views typed over `ArrayBufferLike`.
-      const pixels = new Uint8ClampedArray(new ArrayBuffer(decoded.rgba.byteLength));
-      pixels.set(decoded.rgba);
-      return await createImageBitmap(new ImageData(pixels, decoded.width, decoded.height));
+      return await createImageBitmap(imageDataOf(decoded.rgba, decoded.width, decoded.height));
     }
     return await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]));
   } catch {
@@ -1195,123 +1194,24 @@ async function decodeTGATexture(
   options: LoadTextureOptions = {},
   label?: string,
 ): Promise<Texture | undefined> {
-  const imageData = decodeTGAImageData(bytes, options);
-  if (!imageData) {
+  const image = decodeTGA(bytes, options);
+  if (!image) {
     return undefined;
   }
-  return loadTextureFromImageData(imageData.data, imageData.width, imageData.height, label ?? 'TGA', {});
+  return loadTextureFromImageData(image.data, image.width, image.height, label ?? 'TGA', {});
 }
 
-/**
- * Decodes an uncompressed or RLE true-colour / grayscale TGA into RGBA pixels, applying the chroma keys in `options`.
- * `undefined` for truncated files and variants it doesn't handle (colour-mapped, 15/16-bit).
- */
-function decodeTGAImageData(bytes: Uint8Array, options: LoadTextureOptions = {}): ImageData | undefined {
-  const transparentColor = sourceHasAlphaChannel(bytes, '.tga') ? undefined : options.transparentColor;
-  const keyOutBlack =
-    options.keyOutBlack === true && options.bmsColorKey === undefined && options.swBGAColorKey === undefined;
-  if (bytes.length < 18) {
-    return undefined;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const idLength = bytes[0] ?? 0;
-  const colorMapType = bytes[1] ?? 0;
-  const imageType = bytes[2] ?? 0;
-  const width = view.getUint16(12, true);
-  const height = view.getUint16(14, true);
-  const bitsPerPixel = bytes[16] ?? 0;
-  const descriptor = bytes[17] ?? 0;
-  const bytesPerPixel = bitsPerPixel / 8;
-  const isRLE = imageType === 10 || imageType === 11;
-  const isTrueColor = imageType === 2 || imageType === 10;
-  const isGrayscale = imageType === 3 || imageType === 11;
-
-  if (
-    colorMapType !== 0 ||
-    width <= 0 ||
-    height <= 0 ||
-    !Number.isInteger(bytesPerPixel) ||
-    !((isTrueColor && (bitsPerPixel === 24 || bitsPerPixel === 32)) || (isGrayscale && bitsPerPixel === 8))
-  ) {
-    return undefined;
-  }
-
-  const pixelCount = width * height;
-  const imageData = new ImageData(width, height);
-  const topOrigin = (descriptor & 0x20) !== 0;
-  const rightOrigin = (descriptor & 0x10) !== 0;
-  let sourceOffset = 18 + idLength;
-  let written = 0;
-
-  const writePixel = (source: number): boolean => {
-    if (source + bytesPerPixel > bytes.length || written >= pixelCount) {
-      return false;
-    }
-    const sourceX = written % width;
-    const sourceY = Math.floor(written / width);
-    const x = rightOrigin ? width - 1 - sourceX : sourceX;
-    const y = topOrigin ? sourceY : height - 1 - sourceY;
-    const target = (y * width + x) * 4;
-    if (isGrayscale) {
-      const value = bytes[source] ?? 0;
-      imageData.data[target] = value;
-      imageData.data[target + 1] = value;
-      imageData.data[target + 2] = value;
-      imageData.data[target + 3] = 255;
-    } else {
-      const r = bytes[source + 2] ?? 0;
-      const g = bytes[source + 1] ?? 0;
-      const b = bytes[source] ?? 0;
-      let a =
-        bitsPerPixel === 32 && (!(options.bmsColorKey || options.swBGAColorKey) || (descriptor & 15) !== 0)
-          ? (bytes[source + 3] ?? 255)
-          : 255;
-      if (transparentColor && r === transparentColor.r && g === transparentColor.g && b === transparentColor.b) {
-        a = 0;
-      } else if (keyOutBlack && r === 0 && g === 0 && b === 0) {
-        a = 0;
-      }
-      imageData.data[target] = r;
-      imageData.data[target + 1] = g;
-      imageData.data[target + 2] = b;
-      imageData.data[target + 3] = a;
-    }
-    written += 1;
-    return true;
-  };
-
-  if (isRLE) {
-    while (written < pixelCount && sourceOffset < bytes.length) {
-      const packet = bytes[sourceOffset++] ?? 0;
-      const count = (packet & 0x7f) + 1;
-      if ((packet & 0x80) !== 0) {
-        const pixelOffset = sourceOffset;
-        sourceOffset += bytesPerPixel;
-        for (let index = 0; index < count; index += 1) {
-          if (!writePixel(pixelOffset)) {
-            return undefined;
-          }
-        }
-      } else {
-        for (let index = 0; index < count; index += 1) {
-          if (!writePixel(sourceOffset)) {
-            return undefined;
-          }
-          sourceOffset += bytesPerPixel;
-        }
-      }
-    }
-  } else {
-    while (written < pixelCount) {
-      if (!writePixel(sourceOffset)) {
-        return undefined;
-      }
-      sourceOffset += bytesPerPixel;
-    }
-  }
-
-  applyBGAColorKeys(imageData.data, options, bitsPerPixel === 32 && (descriptor & 15) !== 0);
-  return imageData;
+/** Decodes a TGA into RGBA pixels (see {@link decodeTGAPixels}), applying the chroma keys in `options`. */
+function decodeTGA(bytes: Uint8Array, options: LoadTextureOptions = {}): TGAPixels | undefined {
+  const hasAlphaChannel = sourceHasAlphaChannel(bytes, '.tga');
+  const hasBGAColorKey = options.bmsColorKey !== undefined || options.swBGAColorKey !== undefined;
+  const image = decodeTGAPixels(bytes, {
+    transparentColor: hasAlphaChannel ? undefined : options.transparentColor,
+    keyOutBlack: options.keyOutBlack === true && !hasBGAColorKey,
+    ignoreUndeclaredAlpha: hasBGAColorKey,
+  });
+  if (image) applyBGAColorKeys(image.data, options, hasAlphaChannel);
+  return image;
 }
 
 /** Known container metadata; custom RGBA decoders otherwise expose an alpha-bearing pixel buffer. */

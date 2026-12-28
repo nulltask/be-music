@@ -99,86 +99,6 @@ export function scratchProjected(): Projected {
   return { x: 0, y: 0, scale: 0, visible: false };
 }
 
-/** A point-cloud transform (scale → yaw → pitch → offset) with its sines and cosines worked out once per cloud. */
-export interface CloudBasis {
-  scale: number;
-  cosYaw: number;
-  sinYaw: number;
-  /** Whether the transform pitches at all (a zero pitch skips the turn, as `drawPointCloud` always did). */
-  pitched: boolean;
-  cosPitch: number;
-  sinPitch: number;
-  x: number;
-  y: number;
-  z: number;
-}
-
-/** The basis of a cloud transform, written into `out` (a fresh object when omitted). */
-export function cloudBasis(
-  transform: { scale: number; x: number; y: number; z: number; yaw: number; pitch?: number },
-  out?: CloudBasis,
-): CloudBasis {
-  const basis = out ?? { scale: 1, cosYaw: 1, sinYaw: 0, pitched: false, cosPitch: 1, sinPitch: 0, x: 0, y: 0, z: 0 };
-  basis.scale = transform.scale;
-  basis.cosYaw = Math.cos(transform.yaw);
-  basis.sinYaw = Math.sin(transform.yaw);
-  basis.pitched = Boolean(transform.pitch);
-  basis.cosPitch = basis.pitched ? Math.cos(transform.pitch!) : 1;
-  basis.sinPitch = basis.pitched ? Math.sin(transform.pitch!) : 0;
-  basis.x = transform.x;
-  basis.y = transform.y;
-  basis.z = transform.z;
-  return basis;
-}
-
-/**
- * A unit-shape point placed by `cloud` and projected, seen from `camera` when given, written into `out` without
- * allocating: the same arithmetic, in the same order, as `projectPoint(viewPoint(placed, camera, orbit))` over
- * `rotateX(rotateY(scaled, yaw), pitch)` plus the offset.
- */
-export function projectCloudPointInto(
-  out: Projected,
-  x: number,
-  y: number,
-  z: number,
-  cloud: CloudBasis,
-  camera: CameraBasis | undefined,
-  cx: number,
-  cy: number,
-  focal: number,
-  orbit = 0,
-): Projected {
-  const sx = x * cloud.scale;
-  const sy = y * cloud.scale;
-  const sz = z * cloud.scale;
-  const rx = sx * cloud.cosYaw + sz * cloud.sinYaw;
-  let ry = sy;
-  let rz = -sx * cloud.sinYaw + sz * cloud.cosYaw;
-  if (cloud.pitched) {
-    const py = ry * cloud.cosPitch - rz * cloud.sinPitch;
-    rz = ry * cloud.sinPitch + rz * cloud.cosPitch;
-    ry = py;
-  }
-  const px = rx + cloud.x;
-  const py = ry + cloud.y;
-  const pz = rz + cloud.z;
-  if (camera) return projectViewInto(out, px, py, pz, camera, cx, cy, focal, orbit);
-  const depth = focal + pz;
-  if (depth <= 1e-3) {
-    out.x = cx;
-    out.y = cy;
-    out.scale = 0;
-    out.visible = false;
-    return out;
-  }
-  const scale = focal / depth;
-  out.x = cx + px * scale;
-  out.y = cy + py * scale;
-  out.scale = scale;
-  out.visible = true;
-  return out;
-}
-
 export function rotateY(point: Vec3, angle: number): Vec3 {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -240,55 +160,6 @@ export function burstParticles(seed: number, count: number, particles: BurstPart
  * Position of burst particle `particle` at normalized time `t` (0..1): ease-out launch with drag, plus a little
  * gravity pulling sparks back down late in their life.
  */
-/** {@link burstParticlePosition} written into `out` without allocating. */
-export function burstParticlePositionInto(
-  out: Vec3,
-  particle: BurstParticle,
-  t: number,
-  radius: number,
-  gravity: number,
-): Vec3 {
-  const clamped = Math.max(0, Math.min(1, t));
-  const travel = (1 - (1 - clamped) ** 3) * radius * particle.speed;
-  out.x = particle.direction.x * travel;
-  out.y = particle.direction.y * travel + gravity * clamped * clamped;
-  out.z = particle.direction.z * travel;
-  return out;
-}
-
-/**
- * `projectPoint(rotateY({ x, y, z }, angle), cx, cy, focal)` without allocating, for an angle whose cosine and sine
- * are worked out once: the same arithmetic in the same order, written into `out`.
- */
-export function projectYawedInto(
-  out: Projected,
-  x: number,
-  y: number,
-  z: number,
-  cos: number,
-  sin: number,
-  cx: number,
-  cy: number,
-  focal: number,
-): Projected {
-  const rx = x * cos + z * sin;
-  const rz = -x * sin + z * cos;
-  const depth = focal + rz;
-  if (depth <= 1e-3) {
-    out.x = cx;
-    out.y = cy;
-    out.scale = 0;
-    out.visible = false;
-    return out;
-  }
-  const scale = focal / depth;
-  out.x = cx + rx * scale;
-  out.y = cy + y * scale;
-  out.scale = scale;
-  out.visible = true;
-  return out;
-}
-
 export function burstParticlePosition(particle: BurstParticle, t: number, radius: number, gravity: number): Vec3 {
   const clamped = Math.max(0, Math.min(1, t));
   const travel = (1 - (1 - clamped) ** 3) * radius * particle.speed;
@@ -300,37 +171,70 @@ export function burstParticlePosition(particle: BurstParticle, t: number, radius
 }
 
 /**
- * Star `index` of a looping starfield flying toward the camera. Depth cycles over `[near, far]` at `speed` units/s;
- * lateral position is a fixed per-star spread in `[-spread, spread]`.
+ * {@link hash01} values that stay the same for a particle from frame to frame, worked out once instead of in every
+ * frame: row `index` holds `columns` hashes, those of `base + index * step + 1` onwards. It grows with the rows asked for.
  */
-/** {@link starfieldPoint} written into `out` instead of a fresh object. */
-export function starfieldInto(
-  out: Vec3,
-  index: number,
-  seconds: number,
-  options: { spread: number; near: number; far: number; speed: number },
-): Vec3 {
-  const span = options.far - options.near;
-  const phase = hash01(index * 7 + 3) * span;
-  out.x = (hash01(index * 7 + 1) * 2 - 1) * options.spread;
-  out.y = (hash01(index * 7 + 2) * 2 - 1) * options.spread * 0.62;
-  out.z = options.far - ((seconds * options.speed + phase) % span);
-  return out;
+export class HashRows {
+  /** The rows one after another. Read it again after {@link row}, which may replace it. */
+  public values: Float64Array = new Float64Array(0);
+  private readonly columns: number;
+  private readonly base: number;
+  private readonly step: number;
+
+  public constructor(columns: number, base: number, step: number) {
+    this.columns = columns;
+    this.base = base;
+    this.step = step;
+  }
+
+  /** Where row `index` starts in {@link values}. */
+  public row(index: number): number {
+    const at = index * this.columns;
+    if (at >= this.values.length) this.grow(index);
+    return at;
+  }
+
+  private grow(index: number): void {
+    const { columns } = this;
+    const from = this.values.length / columns;
+    const values = new Float64Array(Math.max(64, (index + 1) * 2) * columns);
+    values.set(this.values);
+    for (let row = from; row * columns < values.length; row += 1) {
+      const seed = this.base + row * this.step;
+      for (let column = 0; column < columns; column += 1) values[row * columns + column] = hash01(seed + column + 1);
+    }
+    this.values = values;
+  }
 }
+
+/** A star's lateral spread (x, y) and its phase. */
+const STAR_HASHES = new HashRows(3, 0, 7);
 
 export function starfieldPoint(
   index: number,
   seconds: number,
   options: { spread: number; near: number; far: number; speed: number },
 ): Vec3 {
+  return starfieldInto({ x: 0, y: 0, z: 0 }, index, seconds, options);
+}
+
+/**
+ * Star `index` of a looping starfield flying toward the camera, written into `out`. Depth cycles over `[near, far]` at
+ * `speed` units/s; lateral position is a fixed per-star spread in `[-spread, spread]`.
+ */
+export function starfieldInto(
+  out: Vec3,
+  index: number,
+  seconds: number,
+  options: { spread: number; near: number; far: number; speed: number },
+): Vec3 {
+  const at = STAR_HASHES.row(index);
+  const hashes = STAR_HASHES.values;
   const span = options.far - options.near;
-  const phase = hash01(index * 7 + 3) * span;
-  const z = options.far - ((seconds * options.speed + phase) % span);
-  return {
-    x: (hash01(index * 7 + 1) * 2 - 1) * options.spread,
-    y: (hash01(index * 7 + 2) * 2 - 1) * options.spread * 0.62,
-    z,
-  };
+  out.x = (hashes[at]! * 2 - 1) * options.spread;
+  out.y = (hashes[at + 1]! * 2 - 1) * options.spread * 0.62;
+  out.z = options.far - ((seconds * options.speed + hashes[at + 2]! * span) % span);
+  return out;
 }
 
 /**
@@ -339,11 +243,14 @@ export function starfieldPoint(
  */
 export function mixColor(base: number, over: number, alpha: number): number {
   const t = Math.max(0, Math.min(1, alpha));
-  const channel = (shift: number): number => {
-    const from = (base >> shift) & 0xff;
-    return Math.round(from + (((over >> shift) & 0xff) - from) * t);
-  };
-  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+  const r = (base >> 16) & 0xff;
+  const g = (base >> 8) & 0xff;
+  const b = base & 0xff;
+  return (
+    (Math.round(r + (((over >> 16) & 0xff) - r) * t) << 16) |
+    (Math.round(g + (((over >> 8) & 0xff) - g) * t) << 8) |
+    Math.round(b + ((over & 0xff) - b) * t)
+  );
 }
 
 /** HSV (all in 0..1, hue wrapping) to a 0xRRGGBB number. */
@@ -486,6 +393,19 @@ export interface RiverOptions {
   seed?: number;
 }
 
+/** What stays fixed about each river's particles, by the river's seed. */
+const RIVER_HASHES = new Map<number, HashRows>();
+
+/** The fixed hashes of the river seeded `seed`: each particle's start along the flow, then two pairs of offsets. */
+function riverHashes(seed: number): HashRows {
+  let hashes = RIVER_HASHES.get(seed);
+  if (hashes === undefined) {
+    hashes = new HashRows(5, seed * 211, 23);
+    RIVER_HASHES.set(seed, hashes);
+  }
+  return hashes;
+}
+
 /** {@link particleRiverPoint} written into `out`, for the per-frame loops. */
 export function particleRiverPointInto(
   out: Vec3,
@@ -494,15 +414,18 @@ export function particleRiverPointInto(
   options: RiverOptions,
   distance?: number,
 ): Vec3 {
-  const base = (options.seed ?? 0) * 211 + index * 23;
+  const seed = options.seed ?? 0;
+  const rows = riverHashes(seed);
+  const at = rows.row(index);
+  const hashes = rows.values;
   // `distance` (world units travelled, accumulated by the caller) lets the river's speed change without the particles
   // jumping; without it the flow is `seconds × speed`.
   const travelled = distance ?? seconds * options.speed;
-  const along = (hash01(base + 1) + travelled / options.length) % 1;
+  const along = (hashes[at]! + travelled / options.length) % 1;
   // Sum of two uniforms ≈ triangular spread: dense core, feathered edges.
-  const across = (hash01(base + 2) + hash01(base + 3) - 1) * options.width;
-  const depth = (hash01(base + 4) + hash01(base + 5) - 1) * options.width;
-  const wave = Math.sin(along * Math.PI * 2 * 1.5 + seconds * 0.6 + (options.seed ?? 0)) * options.amplitude;
+  const across = (hashes[at + 1]! + hashes[at + 2]! - 1) * options.width;
+  const depth = (hashes[at + 3]! + hashes[at + 4]! - 1) * options.width;
+  const wave = Math.sin(along * Math.PI * 2 * 1.5 + seconds * 0.6 + seed) * options.amplitude;
   out.x = (along - 0.5) * options.length;
   out.y = wave + across;
   out.z = depth;
@@ -707,52 +630,96 @@ const PERLIN_PERM: Uint8Array = (() => {
   return perm;
 })();
 
-function perlinGrad(hash: number, x: number, y: number): number {
-  // Eight gradient directions: the four axes and the four diagonals.
-  switch (hash & 7) {
-    case 0:
-      return x + y;
-    case 1:
-      return -x + y;
-    case 2:
-      return x - y;
-    case 3:
-      return -x - y;
-    case 4:
-      return x;
-    case 5:
-      return -x;
-    case 6:
-      return y;
-    default:
-      return -y;
-  }
+/**
+ * The eight gradient directions, the diagonals then the axes, looked up by a hash's low bits: a table where a `switch`
+ * on a hash would send the processor down an unpredictable branch for every lattice corner.
+ */
+const PERLIN_GRADIENT_X = new Float64Array([1, -1, 1, -1, 1, -1, 0, 0]);
+const PERLIN_GRADIENT_Y = new Float64Array([1, 1, -1, -1, 0, 0, 1, -1]);
+
+/** What {@link perlin2} works out from `y` alone, so a run of points at one `y` works it out once. */
+interface PerlinRow {
+  yi: number;
+  dy: number;
+  v: number;
 }
+
+function perlinRowInto(out: PerlinRow, y: number): PerlinRow {
+  const yf = Math.floor(y);
+  const dy = y - yf;
+  out.yi = yf & 255;
+  out.dy = dy;
+  out.v = dy * dy * dy * (dy * (dy * 6 - 15) + 10);
+  return out;
+}
+
+/** The noise at `x` along `row`. */
+function perlinAt(row: PerlinRow, x: number): number {
+  const p = PERLIN_PERM;
+  const gx = PERLIN_GRADIENT_X;
+  const gy = PERLIN_GRADIENT_Y;
+  const { yi, dy } = row;
+  const xf = Math.floor(x);
+  const xi = xf & 255;
+  const dx = x - xf;
+  const u = dx * dx * dx * (dx * (dx * 6 - 15) + 10);
+  const a = p[xi]! + yi;
+  const b = p[xi + 1]! + yi;
+  const aa = p[a]! & 7;
+  const ab = p[a + 1]! & 7;
+  const ba = p[b]! & 7;
+  const bb = p[b + 1]! & 7;
+  const lower = gx[aa]! * dx + gy[aa]! * dy;
+  const x1 = lower + u * (gx[ba]! * (dx - 1) + gy[ba]! * dy - lower);
+  const upper = gx[ab]! * dx + gy[ab]! * (dy - 1);
+  const x2 = upper + u * (gx[bb]! * (dx - 1) + gy[bb]! * (dy - 1) - upper);
+  return x1 + row.v * (x2 - x1);
+}
+
+const PERLIN_SCRATCH: PerlinRow = { yi: 0, dy: 0, v: 0 };
 
 /** Classic 2D Perlin gradient noise: smooth, zero on integer lattice points, roughly within -1..1. */
 export function perlin2(x: number, y: number): number {
-  const xf = Math.floor(x);
-  const yf = Math.floor(y);
-  const xi = xf & 255;
-  const yi = yf & 255;
-  const dx = x - xf;
-  const dy = y - yf;
-  const u = dx * dx * dx * (dx * (dx * 6 - 15) + 10);
-  const v = dy * dy * dy * (dy * (dy * 6 - 15) + 10);
-  const p = PERLIN_PERM;
-  const aa = p[p[xi]! + yi]!;
-  const ab = p[p[xi]! + yi + 1]!;
-  const ba = p[p[xi + 1]! + yi]!;
-  const bb = p[p[xi + 1]! + yi + 1]!;
-  const lower = perlinGrad(aa, dx, dy);
-  const x1 = lower + u * (perlinGrad(ba, dx - 1, dy) - lower);
-  const upper = perlinGrad(ab, dx, dy - 1);
-  const x2 = upper + u * (perlinGrad(bb, dx - 1, dy - 1) - upper);
-  return x1 + v * (x2 - x1);
+  return perlinAt(perlinRowInto(PERLIN_SCRATCH, y), x);
 }
 
 /** World units per noise cell of the floor's terrain; the second octave runs at 2.3x the frequency. */
 const TERRAIN_CELL = 520;
+
+/** The floor's terrain along one row of points, which share a depth: what {@link terrainRiseAt} reads for each. */
+export interface TerrainRow {
+  /** Both octaves at the row's depth. */
+  readonly wide: PerlinRow;
+  readonly fine: PerlinRow;
+  drift: number;
+  amplitude: number;
+}
+
+/** A blank {@link TerrainRow} to fill with {@link terrainRowInto}. */
+export function createTerrainRow(): TerrainRow {
+  return { wide: { yi: 0, dy: 0, v: 0 }, fine: { yi: 0, dy: 0, v: 0 }, drift: 0, amplitude: 0 };
+}
+
+/** Sets `out` to the terrain at depth `worldZ`, for {@link terrainRiseAt}; see {@link floorRise} for the arguments. */
+export function terrainRowInto(out: TerrainRow, worldZ: number, seconds: number, amplitude: number): TerrainRow {
+  const nz = worldZ / TERRAIN_CELL;
+  perlinRowInto(out.wide, nz);
+  perlinRowInto(out.fine, nz * 2.3 + 17.3);
+  out.drift = seconds * 0.05;
+  out.amplitude = amplitude;
+  return out;
+}
+
+/** {@link floorRise} at `x` along `row`. */
+export function terrainRiseAt(row: TerrainRow, x: number): number {
+  const nx = x / TERRAIN_CELL;
+  const n = perlinAt(row.wide, nx + row.drift) * 0.7 + perlinAt(row.fine, nx * 2.3 - row.drift) * 0.3;
+  // Most of the noise swells into rounded hills (smoothstep over it); only its lowest stretches stay flat valley floor.
+  const crest = Math.max(0, Math.min(1, n * 1.5 + 0.4));
+  return row.amplitude * crest * crest * (3 - 2 * crest);
+}
+
+const TERRAIN_SCRATCH = createTerrainRow();
 
 /**
  * Height (world units, >= 0, upward) the floor rises at `(x, worldZ)`: two octaves of Perlin noise shaped into rounded
@@ -761,13 +728,7 @@ const TERRAIN_CELL = 520;
  */
 export function floorRise(x: number, worldZ: number, seconds: number, amplitude: number): number {
   if (amplitude <= 0) return 0;
-  const drift = seconds * 0.05;
-  const nx = x / TERRAIN_CELL;
-  const nz = worldZ / TERRAIN_CELL;
-  const n = perlin2(nx + drift, nz) * 0.7 + perlin2(nx * 2.3 - drift, nz * 2.3 + 17.3) * 0.3;
-  // Most of the noise swells into rounded hills (smoothstep over it); only its lowest stretches stay flat valley floor.
-  const crest = Math.max(0, Math.min(1, n * 1.5 + 0.4));
-  return amplitude * crest * crest * (3 - 2 * crest);
+  return terrainRiseAt(terrainRowInto(TERRAIN_SCRATCH, worldZ, seconds, amplitude), x);
 }
 
 /** Nearest the fly-past pushes an object off the vanishing point (px), so one sitting on it still slides past. */

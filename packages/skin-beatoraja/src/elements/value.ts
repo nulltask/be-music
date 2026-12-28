@@ -24,6 +24,7 @@ import {
   beatorajaDigitCellCount,
   beatorajaDigitCellRect,
   beatorajaDigitFrameAt,
+  countHiddenCells,
   type BeatorajaDigitSheet,
 } from './digit-sheet.ts';
 import { integerPropertyField, numberArrayField, numberField, positiveIntField, sourceIdField } from './fields.ts';
@@ -318,7 +319,7 @@ function valueDigitSheet(element: Pick<BeatorajaValueElement, 'divx' | 'divy'>):
 
 /** The frame of a `value[]` strip's animation at `elapsedMs`; {@link beatorajaDigitFrameAt} over its own layout. */
 export function valueFrameAt(element: BeatorajaValueElement, elapsedMs: number): number {
-  return beatorajaDigitFrameAt(valueDigitSheet(element), element.cycle, elapsedMs);
+  return element.cycle <= 0 ? 0 : beatorajaDigitFrameAt(valueDigitSheet(element), element.cycle, elapsedMs);
 }
 
 /**
@@ -344,13 +345,15 @@ export function valueFrameAt(element: BeatorajaValueElement, elapsedMs: number):
  * values shift the whole row LEFT (= `align == 1`, LEFT-flush) or HALF-LEFT (= `align == 2`,
  * CENTER).
  */
-export function composeBeatorajaValueShift(element: BeatorajaValueElement, value: number, slotWidth: number): number {
+export function composeBeatorajaValueShift(
+  element: BeatorajaValueElement,
+  value: number,
+  slotWidth: number,
+  /** The cells of `value`, for a renderer that keeps them from the frame the value changed in. */
+  cells?: ReadonlyArray<Pick<BeatorajaValueDigitCell, 'hidden'>>,
+): number {
   if (element.align !== 1 && element.align !== 2) return 0;
-  const cells = composeBeatorajaValueCells(element, value);
-  let shiftbase = 0;
-  for (const cell of cells) {
-    if (cell.hidden) shiftbase += 1;
-  }
+  const shiftbase = countHiddenCells(cells ?? composeBeatorajaValueCells(element, value));
   if (shiftbase === 0) return 0;
   const space = Number.isFinite(element.space) ? element.space : 0;
   const baseShift = shiftbase * (slotWidth + space);
