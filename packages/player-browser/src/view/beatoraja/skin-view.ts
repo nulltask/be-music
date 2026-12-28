@@ -375,6 +375,8 @@ export class BeatorajaPlaySkinView {
   readonly noteLayerInsertIndex: number;
   /** The `OFFSET_*` ids of the notes destination, which move and size every note the host draws there. */
   readonly noteOffsetIds: readonly number[] = [];
+  /** The `offsetcenter` (1-9) of the notes destination, when it names one. */
+  readonly noteOffsetCenter: number | undefined;
   readonly laneCoverLayers: Container[] = [];
   /**
    * One empty container per `{id = skin.bga.id}` destination, at its place in the skin's order, for the host to put its
@@ -485,6 +487,7 @@ export class BeatorajaPlaySkinView {
       if (noteAnchorId !== undefined && group.id === noteAnchorId && noteAnchorIndex === undefined) {
         noteAnchorIndex = this.container.children.length;
         this.noteOffsetIds = [...group.offsets, group.offset].filter((id) => id !== 0);
+        this.noteOffsetCenter = group.offsetCenter;
         continue;
       }
       // BGA anchors: the skin authors `bga = {id = "bga"}` and the `destination[]` entries whose dst rect / `if[]`

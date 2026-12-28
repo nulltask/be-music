@@ -1,4 +1,5 @@
 import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
+import { resolveConstantCutBeat } from '../../../chart/constant-cut.ts';
 import { resolvePlayfieldConstantDurationMs } from './constant-duration.ts';
 import { isFreeZoneNote, resolveFreeZoneEndBeat, resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
@@ -196,6 +197,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     chartVisual,
     beatDistance,
     placeMania,
+    resolveConstantCutBeat(constant, displaySeconds, (at) => ctx.play.currentBeat(at)),
   );
   // Landmine notes — same scroll math, separate sprite. Drawn after regular notes so a mine sitting at the same beat
   // as a playable note paints on top (LR2 default skin's mine sprites carry their own outline so the visual hierarchy
@@ -343,6 +345,8 @@ function renderPlayableNotes(
   chartVisual: ChartVisualAt,
   beatDistance: BeatDistance,
   placeMania: PlaceMania,
+  /** Where Visual CONSTANT cuts long-note bodies. */
+  cutBeat: number,
 ): void {
   const overscan = ctx.noteOverscan;
   const missed = ctx.playfieldSkin.missedNotes;
@@ -378,9 +382,11 @@ function renderPlayableNotes(
     const scrolledY = headVisual?.y ?? lane.bottom - beatDistance(note.beat) * pixelsPerBeat * (lane.scrollScale ?? 1);
     // A long note's end before the mania options, which move it with the head.
     const endBeat = resolveFreeZoneEndBeat(ctx.play.drawNotes, noteIndex);
+    if (endBeat !== undefined && note.beat >= cutBeat) continue;
+    const drawnEndBeat = endBeat !== undefined ? Math.min(endBeat, cutBeat) : undefined;
     const scrolledEndY =
-      endBeat !== undefined
-        ? scrolledLongNoteEndY(endBeat, lane, drawChannel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
+      drawnEndBeat !== undefined
+        ? scrolledLongNoteEndY(drawnEndBeat, lane, drawChannel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
         : undefined;
     const maniaPlacement = placeMania?.(note, lane, laneIndex, scrolledY, scrolledEndY);
     const y = resolveDrawY(
@@ -420,10 +426,11 @@ function renderPlayableNotes(
         renderFreeZone(ctx, laneIndex, drawChannel, longLane, headY, yEnd, drawBottom, noteAlpha);
         continue;
       }
-      if (noteAlpha === 1) renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom);
+      const cut = endBeat !== undefined && endBeat > cutBeat;
+      if (noteAlpha === 1) renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, 1, cut);
       else
         ctx.noteLayerPool.withAlpha(noteAlpha, () =>
-          renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, noteAlpha),
+          renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, noteAlpha, cut),
         );
       continue;
     }
