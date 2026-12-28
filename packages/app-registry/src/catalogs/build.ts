@@ -182,35 +182,55 @@ export async function chartRelease(ctx: CatalogContext, chartId: string): Promis
 
 /** The name a native catalog gives its target, or `undefined` when the target does not exist (or is suspended). */
 export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarget): Promise<string | undefined> {
-  if (target.kind === 'bemuse') return 'Be-Music Registry';
-  if (isPackage(target)) {
-    const pkg = await ctx.env.DB.prepare(
-      `select c.title as name from packages c join publishers p on p.id = c.owner_publisher_id
-       where c.id = ? and c.state = 'published' and c.visibility <> 'private' and p.status = 'active'`,
-    )
-      .bind(target.id)
-      .first<{ name: string }>();
-    return pkg?.name;
+  return (await catalogTargetNames(ctx, [target]))[0];
+}
+
+/** Where a target's name is read: a query of the rows whose ID is in the JSON list `?1`, each with its `name`. */
+const NAME_QUERIES = {
+  package: `select c.id, c.title as name from packages c join publishers p on p.id = c.owner_publisher_id
+    where c.id in (select value from json_each(?1))
+      and c.state = 'published' and c.visibility <> 'private' and p.status = 'active'`,
+  chart: `select c.id, t.title as name from charts c join tracks t on t.id = c.track_id
+    where c.id in (select value from json_each(?1))`,
+  track: 'select id, title as name from tracks where id in (select value from json_each(?1))',
+  artist: `select id, display_name as name from publishers
+    where id in (select value from json_each(?1)) and kind = 'artist' and status = 'active'`,
+  team: `select id, display_name as name from publishers
+    where id in (select value from json_each(?1)) and kind = 'team' and status = 'active'`,
+} as const;
+
+/** The names of `targets` ({@link catalogTargetName}), in their order: one round trip however many there are. */
+export async function catalogTargetNames(
+  ctx: CatalogContext,
+  targets: readonly CatalogTarget[],
+): Promise<(string | undefined)[]> {
+  const sourceOf = ({ kind }: CatalogTarget) =>
+    kind === 'bemuse' ? undefined : (kind.replace(/^bemuse-/, '') as keyof typeof NAME_QUERIES);
+  const ids = new Map<keyof typeof NAME_QUERIES, string[]>();
+  for (const target of targets) {
+    const source = sourceOf(target);
+    if (source === undefined) continue;
+    const list = ids.get(source);
+    if (list === undefined) ids.set(source, [target.id]);
+    else list.push(target.id);
   }
-  if (target.kind === 'chart') {
-    const chart = await ctx.env.DB.prepare(
-      'select t.title as name from charts c join tracks t on t.id = c.track_id where c.id = ?',
-    )
-      .bind(target.id)
-      .first<{ name: string }>();
-    return chart?.name;
-  }
-  const row =
-    target.kind === 'track'
-      ? await ctx.env.DB.prepare('select title as name from tracks where id = ?')
-          .bind(target.id)
-          .first<{ name: string }>()
-      : await ctx.env.DB.prepare(
-          `select display_name as name from publishers where id = ? and kind = ? and status = 'active'`,
-        )
-          .bind(target.id, target.kind.replace(/^bemuse-/, ''))
-          .first<{ name: string }>();
-  return row?.name;
+  const DB = ctx.env.DB;
+  const results =
+    ids.size === 0
+      ? []
+      : await DB.batch<{ id: string; name: string }>(
+          [...ids].map(([source, list]) => DB.prepare(NAME_QUERIES[source]).bind(JSON.stringify(list))),
+        );
+  const names = new Map(
+    [...ids.keys()].map((source, index) => [
+      source,
+      new Map(results[index]!.results.map((row) => [row.id, row.name] as const)),
+    ]),
+  );
+  return targets.map((target) => {
+    const source = sourceOf(target);
+    return source === undefined ? 'Be-Music Registry' : names.get(source)!.get(target.id);
+  });
 }
 
 /** The Registry's origin for absolute URLs, or `''` for root-relative ones where it has no HTTPS one (local). */

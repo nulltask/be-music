@@ -351,6 +351,31 @@ describe('subscriptions', () => {
     expect((await registry.request(path, { method: 'DELETE', as: 'sub-ben' })).status).toBe(204);
     expect((await json(await registry.request('/v0/me/subscriptions', { as: 'sub-ben' }))).items).toEqual([]);
   });
+
+  test('are listed with the name of each target, whatever its kind, and none for one that is gone', async () => {
+    const release = await published('name-ann', 'Named Track');
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const pkg = await createPackage('name-ann', 'name-pack');
+    await editDraft('name-ann', pkg.id, 1, { entries: [{ releaseId: release.id }] });
+    expect((await publishEdition('name-ann', pkg.id, 2)).status).toBe(201);
+    const targets = [
+      ['track', manifest.trackId, 'Named Track'],
+      ['package', pkg.id, 'name-pack title'],
+      ['artist', await registry.artistOf('name-ann'), 'NAME-ANN'],
+      ['chart', manifest.charts[0].chartId, 'Named Track'],
+    ];
+    for (const [type, id] of targets) {
+      const put = await registry.request(`/v0/me/subscriptions/${type}/${id}`, { method: 'PUT', as: 'name-ben' });
+      expect(put.status).toBe(201);
+    }
+    const names = async () => {
+      const { items } = await json(await registry.request('/v0/me/subscriptions', { as: 'name-ben' }));
+      return Object.fromEntries(items.map((item: { type: string; name: string | null }) => [item.type, item.name]));
+    };
+    expect(await names()).toEqual(Object.fromEntries(targets.map(([type, , name]) => [type, name])));
+    await env.DB.prepare(`update packages set state = 'yanked' where id = ?`).bind(pkg.id).run();
+    expect(await names()).toMatchObject({ package: null, track: 'Named Track' });
+  });
 });
 
 describe('chart subscriptions', () => {

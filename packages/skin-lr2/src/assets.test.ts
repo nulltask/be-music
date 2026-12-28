@@ -69,6 +69,34 @@ describe('resolveLR2AssetBytes', () => {
     expect(resolveLR2AssetBytes(skin, 'custom/blue-*.png')).toBe(BYTES_B);
   });
 
+  it("takes a wildcard's file from the path's folders before any other", () => {
+    const skin = skinWithFiles(
+      new Map([
+        ['Other/blue-1.png', BYTES_A],
+        ['Deep/LR2files/Theme/Play/blue-3.png', BYTES_A],
+        ['LR2files/THEME/Play/blue-2.png', BYTES_B],
+      ]),
+    );
+
+    expect(resolveLR2AssetBytes(skin, 'LR2files\\Theme\\Play\\blue-*.png')).toBe(BYTES_B);
+    // The folder's name alone is enough; without it, the first file whose name fits.
+    expect(resolveLR2AssetBytes(skin, 'Missing/Play/blue-*.png')).toBe(BYTES_B);
+    expect(resolveLR2AssetBytes(skin, 'Missing/blue-*.png')).toBe(BYTES_A);
+    expect(resolveLR2AssetBytes(skin, 'Missing/red-*.png')).toBeUndefined();
+  });
+
+  it('lets the * of a wildcard reach into the folders below, and a folder have one too', () => {
+    const skin = skinWithFiles(
+      new Map([
+        ['Theme/frame.png', BYTES_A],
+        ['Theme/Play/custom/frame.png', BYTES_B],
+      ]),
+    );
+
+    expect(resolveLR2AssetBytes(skin, 'Play/*.png')).toBe(BYTES_B);
+    expect(resolveLR2AssetBytes(skin, 'P*/f*.png')).toBe(BYTES_B);
+  });
+
   it('does not return lazy file entries from the synchronous resolver', () => {
     const file = new File([BYTES_A], 'parts.tga');
     const skin = skinWithFiles(new Map([['parts.tga', file]]));

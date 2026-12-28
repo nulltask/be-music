@@ -48,11 +48,13 @@ export * from './play-options/judge-timing.ts';
 export * from './play-options/constant-visibility.ts';
 export * from './play-state/lift.ts';
 
+export { playHistoryArray, type PlayHistory } from './play-state/history.ts';
 export * from './play-state/types.ts';
 export * from './play-state/judgment-totals.ts';
 export * from './play-state/hi-speed.ts';
 export * from './play-state/lane-cover.ts';
 export * from './play-state/state.ts';
+export { skinPlayState, type SkinPlayState } from './play-state/skin-state.ts';
 export * from './play-state/view.ts';
 export * from './play-state/display-area.ts';
 export * from './play-state/lane-cover-transition.ts';

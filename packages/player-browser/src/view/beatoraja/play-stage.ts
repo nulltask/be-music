@@ -9,6 +9,7 @@ import {
   type ConstantVisibility,
   resolveLaneCover,
   type LaneCoverState,
+  type PlayHistory,
   type PlayJudgment,
 } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
@@ -288,7 +289,7 @@ export class BeatorajaPlayStage {
       /** beatoraja's mark processed note. */
       markProcessedNotes?: boolean;
       /** The play's judgments so far, oldest first, which tell the notes that fall in a 9 KEY skin. */
-      judgments?: readonly PlayJudgment[];
+      judgments?: PlayHistory<PlayJudgment>;
       /** The windows the play is judged by, which time that fall. */
       judgeWindows?: Pick<BeMusicJudgeWindows, 'note'>;
       /** AC 34's lane brightness as the opacity of the black layer over the lanes. */

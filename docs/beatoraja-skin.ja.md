@@ -244,6 +244,7 @@ play の変化は、始める timer と止める timer を返します（`Beator
 
 - ロングノートの hold の timer（70-79、80-89）は、始点からノートが終わるまで動き、ルールセットの猶予の間にキーを離しても止まりません。HCN では、gauge が増えている間だけ動きます（`JudgeManager`）。
 - リズムの timer（140）は、直前の小節線から 1 拍を 1000 ms として数え、STOP の間も進みます（`advanceBeatorajaRhythm`。beatoraja の `RhythmTimerProcessor`）。
+- timer 141 は始まりません。beatoraja がこれを動かすのは譜面プレビューの間、つまり譜面の読み込み中に START か SELECT を押している間だけで（`BMSPlayer`）、Be-Music にはこのプレビューがありません。ModernChic は、これが動いている間、レーンに「Pattern Preview...」と表示します。
 
 ```mermaid
 sequenceDiagram
