@@ -100,7 +100,10 @@ export interface DecideRouteDeps {
   /** The play options in force, which the screen shows. */
   readonly playOptions: Pick<PlayOptionsService, 'current'>;
   /** The Options dialog's auto play, and the tempo the status line shows. */
-  readonly guiState: Pick<PlayerGUIState, 'autoPlay' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'>;
+  readonly guiState: Pick<
+    PlayerGUIState,
+    'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'
+  >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
   readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
   /** The signed-in player's name, which a classic skin shows. */
@@ -376,6 +379,7 @@ export class DecideRoute {
       },
       volumes: this.sceneSettings.volumes,
       savesScore: this.sceneSettings.savesScore({ practice }),
+      judgeRuleset: this.guiState.judgeRuleset,
       ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
       ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       source: resolveChartSource(this.library.collection, chartEntry),
