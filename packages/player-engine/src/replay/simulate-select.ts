@@ -2,6 +2,7 @@ import { preferAnyKeyCandidate, type AnyKeyCandidate } from '../core/any-key.ts'
 import {
   classifyRulesetJudge,
   ignoresLateLongNoteHeadBad,
+  judgeWindowEarlyReachUs,
   preferJudgeCandidate,
   RULESET_JUDGE_NONE,
   selectJudgeWindowSet,
@@ -21,6 +22,7 @@ import {
   type SimNote,
   type SimView,
 } from './simulate-lane.ts';
+import { firstPendingSimZone } from './simulate-zone.ts';
 
 /**
  * Which note a press of the replay simulator (`simulate.ts`) is judged against, and whether it waits for a
@@ -124,7 +126,10 @@ export function selectCandidate(
     }
     if (lane.zones === undefined) continue;
     // The inner notes of the lane's judged FREE ZONEs, scoreable only: no empty POOR is measured against them.
-    for (const zone of lane.zones) {
+    const zoneReachUs = judgeWindowEarlyReachUs(set);
+    for (let index = firstPendingSimZone(lane); index < lane.zones.length; index += 1) {
+      const zone = lane.zones[index]!;
+      if (zone.startUs - timeUs > zoneReachUs) break;
       if (zone.note.judged) continue;
       for (const note of zone.inner) {
         const accepted = awaited ? awaitedBlockUs(note, press) !== undefined : isInView(note, press.viewUs);
