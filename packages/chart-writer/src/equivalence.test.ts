@@ -4,7 +4,9 @@ import {
   areBMSChartsEquivalent,
   areBmsonChartsEquivalent,
   areEventBmsonExtensionsEqual,
+  areFieldsEqual,
   areObjectsEqual,
+  areValuesEqual,
 } from './equivalence.ts';
 
 const bms = (title: string): string => [`#TITLE ${title}`, '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n');
@@ -35,6 +37,51 @@ describe('areEventBmsonExtensionsEqual', () => {
       areEventBmsonExtensionsEqual({ extraFields: { vendor: [null, 1] } }, { extraFields: { vendor: [1, null] } }),
     ).toBe(false);
   });
+});
+
+describe('areFieldsEqual', () => {
+  test('compares the fields of either side, one without a value or entries being the same as none', () => {
+    type Fields = Readonly<Record<string, unknown>>;
+    const same: ReadonlyArray<readonly [Fields, Fields]> = [
+      [{}, { a: undefined, b: [], c: {} }],
+      [
+        { a: undefined, b: 1 },
+        { b: 1, c: undefined },
+      ],
+      [
+        { b: 1, a: { x: [1] } },
+        { a: { x: [1], y: undefined }, b: 1 },
+      ],
+    ];
+    const different: ReadonlyArray<readonly [Fields, Fields]> = [
+      [{}, { a: 1 }],
+      [{ a: undefined }, { b: 1 }],
+      [
+        { a: 1, b: undefined },
+        { a: 1, c: null },
+      ],
+      [{ a: [1] }, { a: [2] }],
+    ];
+    for (const [left, right] of same) {
+      expect([areFieldsEqual(left, right), areFieldsEqual(right, left)]).toEqual([true, true]);
+    }
+    for (const [left, right] of different) {
+      expect([areFieldsEqual(left, right), areFieldsEqual(right, left)]).toEqual([false, false]);
+    }
+  });
+
+  test('compares a named field its own way, on whichever side it is', () => {
+    const comparisons = { a: () => true, b: (left: unknown, right: unknown) => (left ?? 0) === (right ?? 0) };
+    expect(areFieldsEqual<{ a?: number; b?: number }>({ a: 1 }, { b: 0 }, comparisons)).toBe(true);
+    expect(areFieldsEqual<{ a?: number; b?: number }>({ a: 1 }, { b: 2 }, comparisons)).toBe(false);
+  });
+});
+
+test('areValuesEqual takes no inherited property for a key', () => {
+  const own = JSON.parse('{"__proto__": {}}') as unknown;
+  expect(areValuesEqual(own, { x: 1 })).toBe(false);
+  expect(areValuesEqual({ toString: 'a' }, { x: 1 })).toBe(false);
+  expect(areValuesEqual(own, JSON.parse('{"__proto__": {}}'))).toBe(true);
 });
 
 describe('areBMSChartsEquivalent', () => {
