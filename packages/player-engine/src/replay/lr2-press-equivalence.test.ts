@@ -253,20 +253,17 @@ function randomLane(random: () => number, withLongNotes: boolean): LanePlay {
   return { objects, presses };
 }
 
+// One play at a time: a virtual clock is the engine's scheduler while its play runs.
 test('random lanes of taps and mines come to what LR2 judges, live and re-judged', { timeout: 60_000 }, async () => {
-  await Promise.all(
-    Array.from({ length: 60 }, async (_, seed) => {
-      const lane = randomLane(randomFrom(seed), false);
-      expect(await judgeLane(lane), JSON.stringify(lane)).toEqual(judgeAsLR2(lane));
-    }),
-  );
+  for (let seed = 0; seed < 60; seed += 1) {
+    const lane = randomLane(randomFrom(seed), false);
+    expect(await judgeLane(lane), JSON.stringify(lane)).toEqual(judgeAsLR2(lane));
+  }
 });
 
 test('random lanes with long notes are judged the same live and re-judged', { timeout: 60_000 }, async () => {
-  await Promise.all(
-    Array.from({ length: 60 }, async (_, seed) => {
-      const ruleset = (['lr2', 'lr2', 'plugout', 'beatoraja'] as const)[seed % 4]!;
-      await play(randomLane(randomFrom(1000 + seed), true), ruleset, ((seed % 3) + 1) as 1 | 2 | 3);
-    }),
-  );
+  for (let seed = 0; seed < 60; seed += 1) {
+    const ruleset = (['lr2', 'lr2', 'plugout', 'beatoraja'] as const)[seed % 4]!;
+    await play(randomLane(randomFrom(1000 + seed), true), ruleset, ((seed % 3) + 1) as 1 | 2 | 3);
+  }
 });

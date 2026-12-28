@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseLRX } from '../../chart-parser/src/index.ts';
 import type { BeMusicEvent } from '../../chart-source/src/index.ts';
+import { getEngineScheduler } from './core/engine-clock.ts';
 import type { AudioSession, PlayerOptions } from './index.ts';
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
 import { createScheduledInputRuntime } from './test-support/player-fixtures.ts';
 
 // BPM 120: a beat (480 ticks) lasts 0.5 s. The key note sounds `01` at 1 s; its chain note `02` follows 0.25 s later.
@@ -28,7 +29,6 @@ function recordingSession(
   triggered: Triggered[],
   extra: Partial<AudioSession> = {},
 ): PlayerOptions['createAudioSession'] {
-  const startedAt = performance.now();
   return async (): Promise<AudioSession> => ({
     backendLabel: 'recording-audio',
     chartStartDelayMs: 0,
@@ -38,7 +38,7 @@ function recordingSession(
     finish: async () => undefined,
     dispose: async () => undefined,
     triggerEvent: (event: BeMusicEvent) => {
-      triggered.push({ value: event.value, atMs: performance.now() - startedAt });
+      triggered.push({ value: event.value, atMs: Math.round(getEngineScheduler().now()) });
     },
     stopChannel: () => undefined,
     ...extra,
@@ -59,13 +59,10 @@ describe('LRX chain notes', () => {
         { delayMs: 1600, command: { kind: 'interrupt', reason: 'escape' } },
       ]),
     });
-    const key = triggered.find((sound) => sound.value === '01');
-    const chain = triggered.find((sound) => sound.value === '02');
-    expect(key).toBeDefined();
-    expect(chain).toBeDefined();
-    expect(chain!.atMs - key!.atMs).toBeGreaterThanOrEqual(200);
-    expect(chain!.atMs - key!.atMs).toBeLessThan(400);
-    expect(chain!.atMs).toBeLessThan(1200);
+    expect(triggered).toEqual([
+      { value: '01', atMs: 850 },
+      { value: '02', atMs: 1100 },
+    ]);
   });
 
   test('without a press the chain note stays silent', async () => {
@@ -77,7 +74,7 @@ describe('LRX chain notes', () => {
         { delayMs: 1600, command: { kind: 'interrupt', reason: 'escape' } },
       ]),
     });
-    expect(triggered.map((sound) => sound.value)).not.toContain('02');
+    expect(triggered).toEqual([]);
   });
 
   test('AUTO play sounds the chain note at its own time', async () => {
@@ -89,7 +86,10 @@ describe('LRX chain notes', () => {
         { delayMs: 1600, command: { kind: 'interrupt', reason: 'escape' } },
       ]),
     });
-    expect(triggered.filter((sound) => sound.value === '02')).toHaveLength(1);
+    expect(triggered).toEqual([
+      { value: '01', atMs: 1000 },
+      { value: '02', atMs: 1250 },
+    ]);
   });
 
   test('a replay sought past the press starts its chain notes partway or queues them', async () => {
@@ -128,6 +128,7 @@ describe('LRX chain notes', () => {
     const partway = started.find((sound) => sound.value === '02');
     expect(partway?.offsetSeconds).toBeCloseTo(0.25, 3);
     expect(started.some((sound) => sound.value === '03')).toBe(false);
-    expect(triggered.filter((sound) => sound.value === '03')).toHaveLength(1);
+    // The seek comes 100 ms in, so the note at 1.75 s sounds 250 ms after it.
+    expect(triggered).toEqual([{ value: '03', atMs: 350 }]);
   });
 });

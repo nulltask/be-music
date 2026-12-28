@@ -1,4 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
+import * as nodeAudioPlayer from './test-support/node-audio-player.ts';
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 
 // The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
@@ -22,7 +23,6 @@ import {
   type PlayerSummary,
 } from './index.ts';
 import { formatRandomPatternSummary, resolveBMSControlFlowForPlayback } from './core/engine-preparation.ts';
-import { createVirtualClock } from './core/characterization/virtual-clock.ts';
 import { extractPlayableNotes } from './display.ts';
 import type { PlayerUICommand } from './core/ui-signal-bus.ts';
 import { simulateReplay, type BeMusicReplay } from './replay/index.ts';
@@ -129,7 +129,7 @@ describe('player', () => {
   });
 
   test('player: auto play does not sound invisible objects', async () => {
-    await autoPlay(createInvisibleOnlyChart(), {
+    await nodeAudioPlayer.autoPlay(createInvisibleOnlyChart(), {
       auto: true,
       speed: 240,
       leadInMs: 0,
@@ -149,7 +149,7 @@ describe('player', () => {
     // bmson `keyboard-24k` hidden notes (`key_channels`) land on the extended invisible lanes `3A`-`3Q` / `4A`-`4Q`,
     // which must stay as silent in AUTO as the classic `31`-`49`.
     const output: string[] = [];
-    await autoPlay(createInvisibleOnlyChart(channel), {
+    await nodeAudioPlayer.autoPlay(createInvisibleOnlyChart(channel), {
       auto: true,
       speed: 240,
       leadInMs: 0,
@@ -167,7 +167,7 @@ describe('player', () => {
     const json = createBGMOnlyChart();
     const output: string[] = [];
 
-    await autoPlay(json, {
+    await nodeAudioPlayer.autoPlay(json, {
       auto: true,
       speed: 240,
       leadInMs: 0,
@@ -299,7 +299,7 @@ describe('player', () => {
   });
 
   test('player: global volume 0 mutes playable sounds', async () => {
-    await autoPlay(createPlayableOnlyChart(), {
+    await nodeAudioPlayer.autoPlay(createPlayableOnlyChart(), {
       auto: true,
       speed: 240,
       leadInMs: 0,
@@ -317,7 +317,7 @@ describe('player', () => {
   });
 
   test('player: global volume 0 mutes BGM sounds', async () => {
-    await autoPlay(createBGMOnlyChart(), {
+    await nodeAudioPlayer.autoPlay(createBGMOnlyChart(), {
       auto: true,
       speed: 240,
       leadInMs: 0,
@@ -370,7 +370,7 @@ describe('player', () => {
       value: queueMicrotaskSpy,
     });
     try {
-      await manualPlay(json, {
+      await nodeAudioPlayer.manualPlay(json, {
         speed: 1000,
         leadInMs: 0,
         audio: false,
@@ -877,23 +877,19 @@ describe('player', () => {
 
   test('player: a long note held to its end completes', async () => {
     const commands: PlayerUICommand[] = [];
-    await createVirtualClock()
-      .run(() =>
-        manualPlay(createLNOBJLongNoteChart(), {
-          speed: 1,
-          leadInMs: 0,
-          audio: false,
-          createUIRuntime: createLongNoteCommandRecorder(commands),
-          createInputRuntime: createScheduledInputRuntime([
-            { delayMs: 520, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
-            { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
-            { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
-          ]),
-        }),
-      )
-      .catch((error: unknown) => {
-        if (!(error instanceof PlayerInterruptedError)) throw error;
-      });
+    await manualPlay(createLNOBJLongNoteChart(), {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      createUIRuntime: createLongNoteCommandRecorder(commands),
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 520, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+        { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    }).catch((error: unknown) => {
+      if (!(error instanceof PlayerInterruptedError)) throw error;
+    });
     expect(commands).toEqual([
       { kind: 'long-note-start', channel: '11', beat: 4, mode: 'ln' },
       { kind: 'long-note-end', channel: '11', outcome: 'complete' },
@@ -902,24 +898,20 @@ describe('player', () => {
 
   test('player: a long note released early is dropped', async () => {
     const commands: PlayerUICommand[] = [];
-    await createVirtualClock()
-      .run(() =>
-        manualPlay(createLNOBJLongNoteChart(1), {
-          speed: 1,
-          leadInMs: 0,
-          audio: false,
-          createUIRuntime: createLongNoteCommandRecorder(commands),
-          createInputRuntime: createScheduledInputRuntime([
-            { delayMs: 520, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
-            { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
-            { delayMs: 900, command: { kind: 'kitty-state', pressTokens: [], repeatTokens: [], releaseTokens: ['z'] } },
-            { delayMs: 1200, command: { kind: 'interrupt', reason: 'escape' } },
-          ]),
-        }),
-      )
-      .catch((error: unknown) => {
-        if (!(error instanceof PlayerInterruptedError)) throw error;
-      });
+    await manualPlay(createLNOBJLongNoteChart(1), {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      createUIRuntime: createLongNoteCommandRecorder(commands),
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 520, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+        { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 900, command: { kind: 'kitty-state', pressTokens: [], repeatTokens: [], releaseTokens: ['z'] } },
+        { delayMs: 1200, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    }).catch((error: unknown) => {
+      if (!(error instanceof PlayerInterruptedError)) throw error;
+    });
     expect(commands).toEqual([
       { kind: 'long-note-start', channel: '11', beat: 4, mode: 'ln' },
       { kind: 'long-note-end', channel: '11', outcome: 'dropped' },
