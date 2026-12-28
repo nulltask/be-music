@@ -770,7 +770,7 @@
           "min": 96,
           "max": 220
         },
-        "playFingerprint": "bmfp0:348b8d9a9052e855046b60d5a583cf535617f97bef8ba9fd8714ff1853b05422",
+        "playFingerprint": "bmfp0:974ac63d33614ff7456cfd604973cef526efcaacac27348505b2f01147e0649e",
         "title": "Four-Measure Command Combo Test",
         "subtitle": "Visual 4-Bar Command Blocks",
         "artist": "Be-Music Dev Team",
@@ -840,13 +840,11 @@
         "24914773 11 normal",
         "24914773 12 long ->25187500 ln1",
         "25187500 11 normal",
-        "25460227 11 mine dmg1",
         "25460227 11 normal",
         "25460227 17 freezone ->25732955",
         "25460227 21 mine dmg2",
         "25460227 27 freezone ->25732955",
         "25698864 21 normal",
-        "25937500 11 mine dmg1",
         "25937500 11 normal",
         "25937500 17 freezone ->26210227",
         "25937500 21 mine dmg2",
@@ -1100,7 +1098,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -1114,7 +1112,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 200000
           },
           "beatoraja": {
@@ -1146,7 +1143,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -1159,8 +1156,7 @@
               "type": "NORMAL",
               "final": 100,
               "cleared": true
-            },
-            "minePoor": 2
+            }
           },
           "plugout": {
             "ruleset": "plugout/0",
@@ -1169,7 +1165,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -1183,7 +1179,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 100000
           },
           "engine": {
@@ -1195,7 +1190,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 200000,
@@ -1211,8 +1206,7 @@
                 "type": "GROOVE",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "beatoraja": {
               "total": 86,
@@ -1248,7 +1242,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 172,
@@ -1264,8 +1258,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "plugout": {
               "total": 86,
@@ -1275,7 +1268,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 100000,
@@ -1291,8 +1284,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             }
           }
         },
@@ -1305,7 +1297,7 @@
               "great": 19,
               "good": 17,
               "bad": 8,
-              "poor": 15,
+              "poor": 13,
               "emptyPoor": 2
             },
             "fast": 19,
@@ -1319,7 +1311,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 99418
           },
           "beatoraja": {
@@ -1351,7 +1342,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1
             },
             "fast": 19,
@@ -1362,10 +1353,9 @@
             "djLevel": "C",
             "gauge": {
               "type": "NORMAL",
-              "final": 98.63,
+              "final": 100,
               "cleared": true
-            },
-            "minePoor": 2
+            }
           },
           "plugout": {
             "ruleset": "plugout/0",
@@ -1374,7 +1364,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1
             },
             "fast": 19,
@@ -1388,7 +1378,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 49707
           },
           "engine": {
@@ -1400,7 +1389,7 @@
               "great": 19,
               "good": 17,
               "bad": 8,
-              "poor": 15,
+              "poor": 13,
               "emptyPoor": 2,
               "exScore": 77,
               "score": 99418,
@@ -1416,8 +1405,7 @@
                 "type": "GROOVE",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "beatoraja": {
               "total": 86,
@@ -1453,14 +1441,14 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1,
               "exScore": 77,
               "score": 77,
               "combo": 3,
               "maxCombo": 6,
               "gauge": {
-                "current": 98.63,
+                "current": 100,
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
@@ -1469,8 +1457,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "plugout": {
               "total": 86,
@@ -1480,7 +1467,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1,
               "exScore": 77,
               "score": 49707,
@@ -1496,8 +1483,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             }
           }
         }
@@ -1654,7 +1640,7 @@
           "min": 96,
           "max": 220
         },
-        "playFingerprint": "bmfp0:cac06dc42ad1c314c004d6186ecff37edc66d0308128f4aac883cdf5383a65b0",
+        "playFingerprint": "bmfp0:93bc667163bf5a82a6a97090df7ac64f5a69ef10d0754318cf918bda770c861e",
         "title": "Four-Measure Command Combo Test",
         "subtitle": "Visual 4-Bar Command Blocks",
         "artist": "Be-Music Dev Team",
@@ -1724,13 +1710,11 @@
         "24914773 11 normal",
         "24914773 12 long ->25187500 ln1",
         "25187500 11 normal",
-        "25460227 11 mine dmg1",
         "25460227 11 normal",
         "25460227 17 freezone ->25732955",
         "25460227 21 mine dmg2",
         "25460227 27 freezone ->25732955",
         "25698864 21 normal",
-        "25937500 11 mine dmg1",
         "25937500 11 normal",
         "25937500 17 freezone ->26210227",
         "25937500 21 mine dmg2",
@@ -1984,7 +1968,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -1998,7 +1982,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 200000
           },
           "beatoraja": {
@@ -2030,7 +2013,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -2043,8 +2026,7 @@
               "type": "NORMAL",
               "final": 100,
               "cleared": true
-            },
-            "minePoor": 2
+            }
           },
           "plugout": {
             "ruleset": "plugout/0",
@@ -2053,7 +2035,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1
             },
             "fast": 0,
@@ -2067,7 +2049,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 100000
           },
           "engine": {
@@ -2079,7 +2060,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 200000,
@@ -2095,8 +2076,7 @@
                 "type": "GROOVE",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "beatoraja": {
               "total": 86,
@@ -2132,7 +2112,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 172,
@@ -2148,8 +2128,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "plugout": {
               "total": 86,
@@ -2159,7 +2138,7 @@
               "great": 0,
               "good": 0,
               "bad": 0,
-              "poor": 2,
+              "poor": 0,
               "emptyPoor": 1,
               "exScore": 172,
               "score": 100000,
@@ -2175,8 +2154,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             }
           }
         },
@@ -2189,7 +2167,7 @@
               "great": 19,
               "good": 17,
               "bad": 8,
-              "poor": 15,
+              "poor": 13,
               "emptyPoor": 2
             },
             "fast": 19,
@@ -2203,7 +2181,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 99418
           },
           "beatoraja": {
@@ -2235,7 +2212,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1
             },
             "fast": 19,
@@ -2246,10 +2223,9 @@
             "djLevel": "C",
             "gauge": {
               "type": "NORMAL",
-              "final": 98.63,
+              "final": 100,
               "cleared": true
-            },
-            "minePoor": 2
+            }
           },
           "plugout": {
             "ruleset": "plugout/0",
@@ -2258,7 +2234,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1
             },
             "fast": 19,
@@ -2272,7 +2248,6 @@
               "final": 100,
               "cleared": true
             },
-            "minePoor": 2,
             "score": 49707
           },
           "engine": {
@@ -2284,7 +2259,7 @@
               "great": 19,
               "good": 17,
               "bad": 8,
-              "poor": 15,
+              "poor": 13,
               "emptyPoor": 2,
               "exScore": 77,
               "score": 99418,
@@ -2300,8 +2275,7 @@
                 "type": "GROOVE",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "beatoraja": {
               "total": 86,
@@ -2337,14 +2311,14 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1,
               "exScore": 77,
               "score": 77,
               "combo": 3,
               "maxCombo": 6,
               "gauge": {
-                "current": 98.63,
+                "current": 100,
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
@@ -2353,8 +2327,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             },
             "plugout": {
               "total": 86,
@@ -2364,7 +2337,7 @@
               "great": 19,
               "good": 17,
               "bad": 9,
-              "poor": 14,
+              "poor": 12,
               "emptyPoor": 1,
               "exScore": 77,
               "score": 49707,
@@ -2380,8 +2353,7 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              },
-              "minePoor": 2
+              }
             }
           }
         }

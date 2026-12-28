@@ -1,4 +1,4 @@
-import { catalogTargetName, chartRelease, type CatalogContext } from '../catalogs/build.ts';
+import { catalogTargetName, catalogTargetNames, chartRelease, type CatalogContext } from '../catalogs/build.ts';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 
@@ -74,12 +74,11 @@ export async function listSubscriptions(ctx: LibraryContext, accountSub: string)
   )
     .bind(accountSub)
     .all<SubscriptionRow>();
-  const views: SubscriptionView[] = [];
-  for (const row of rows.results) {
-    const name = await catalogTargetName(ctx, { kind: row.target_kind, id: row.target_id });
-    views.push(view(ctx, row, name ?? null));
-  }
-  return views;
+  const names = await catalogTargetNames(
+    ctx,
+    rows.results.map((row) => ({ kind: row.target_kind, id: row.target_id })),
+  );
+  return rows.results.map((row, index) => view(ctx, row, names[index] ?? null));
 }
 
 const keyWhere = 'account_sub = ? and target_kind = ? and target_id = ?';

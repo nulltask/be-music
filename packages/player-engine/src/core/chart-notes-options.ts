@@ -10,6 +10,7 @@ import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts'
 import { duplicateBattleChart } from './battle-chart.ts';
 import { resolveLaneOptionChannels, type ChannelLike } from './lane-layout.ts';
 import { nanasiDoubleSupports } from './nanasi-notes-double.ts';
+import { OccupiedSpans } from './occupied-spans.ts';
 
 /**
  * Chart-authored `774:NOTES_*` (#932, #1184; docs/adr/0035-chart-authored-notes-options.md). A version 3 gameplay
@@ -147,18 +148,28 @@ export function doubleChartNotes(
   }
   if (mirror.size === 0) return 0;
   // Occupied spans per lane in µs, inclusive; a tap is a point.
-  const spans = new Map<string, Array<[number, number]>>();
-  const occupy = (channel: string, start: number, end: number): void => {
-    const list = spans.get(channel);
-    if (list) list.push([start, end]);
-    else spans.set(channel, [[start, end]]);
-  };
   const spanOf = (note: TimedPlayableNote): [number, number] => {
     const start = toMicroseconds(note.seconds);
     return [start, note.endSeconds === undefined ? start : Math.max(start, toMicroseconds(note.endSeconds))];
   };
-  for (const note of notes) occupy(note.channel, ...spanOf(note));
-  for (const mine of mines) occupy(mine.channel, toMicroseconds(mine.seconds), toMicroseconds(mine.seconds));
+  const times = new Map<string, number[]>();
+  const nameTimes = (channel: string, ...span: number[]): void => {
+    const named = times.get(channel);
+    if (named) named.push(...span);
+    else times.set(channel, span);
+  };
+  for (const note of notes) {
+    nameTimes(note.channel, ...spanOf(note));
+    const partner = mirror.get(note.channel);
+    if (partner !== undefined) nameTimes(partner, ...spanOf(note));
+  }
+  for (const mine of mines) nameTimes(mine.channel, toMicroseconds(mine.seconds));
+  const spans = new Map([...times].map(([channel, named]) => [channel, new OccupiedSpans(named)]));
+  for (const note of notes) spans.get(note.channel)!.add(...spanOf(note));
+  for (const mine of mines) {
+    const at = toMicroseconds(mine.seconds);
+    spans.get(mine.channel)!.add(at, at);
+  }
   const originals = notes
     .filter((note) => mirror.has(note.channel))
     .sort((a, b) => a.seconds - b.seconds || a.channel.localeCompare(b.channel));
@@ -166,7 +177,8 @@ export function doubleChartNotes(
   for (const original of originals) {
     const partner = mirror.get(original.channel)!;
     const [start, end] = spanOf(original);
-    if ((spans.get(partner) ?? []).some(([from, to]) => from <= end && start <= to)) continue;
+    const occupied = spans.get(partner)!;
+    if (occupied.meets(start, end)) continue;
     const { generatedLongNote: _generated, ...fields } = original;
     notes.push({
       ...fields,
@@ -178,7 +190,7 @@ export function doubleChartNotes(
         channel: channelOnLane(original.event.channel, partner),
       },
     });
-    occupy(partner, start, end);
+    occupied.add(start, end);
     added++;
   }
   if (added > 0) notes.sort((a, b) => a.seconds - b.seconds || a.channel.localeCompare(b.channel));

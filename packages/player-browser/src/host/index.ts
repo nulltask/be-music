@@ -25,6 +25,7 @@ export {
 // The host API: each screen as a scene, made of its session and the view of the kit's family.
 export { createDecideScene, type DecideScene, type DecideSceneKit, type DecideSceneOptions } from './decide.ts';
 export type { DecideSessionEvents } from '../session/decide/decide-session.ts';
+export { createBeatorajaDecideLoadState, type BeatorajaDecideLoadInput } from '../view/beatoraja/decide-view.ts';
 export { createResultScene, type ResultScene, type ResultSceneKit, type ResultSceneOptions } from './result.ts';
 export type { ResultGaugeGraph, ResultSessionEvents } from '../session/result/result-session.ts';
 export { createBeatorajaResultLoadState, type BeatorajaResultLoadInput } from '../view/beatoraja/result-view.ts';

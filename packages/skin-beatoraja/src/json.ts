@@ -22,9 +22,21 @@ export function parseBeatorajaIncludedJSON(source: Uint8Array | string): unknown
   });
 }
 
+/**
+ * A skin file's text: UTF-8 when its bytes are, else Shift_JIS. beatoraja reads it in the platform's encoding (a plain
+ * `FileReader`), so a skin written on Japanese Windows may be either.
+ */
+function decodeSkinText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('shift_jis').decode(bytes);
+  }
+}
+
 /** Parses JSON written for libGDX's reader. `check` refuses what bare words alone can make of any text file. */
 function parseLoose<T>(source: Uint8Array | string, check: (value: unknown) => T): T {
-  const text = typeof source === 'string' ? source : new TextDecoder('utf-8').decode(source);
+  const text = typeof source === 'string' ? source : decodeSkinText(source);
   const sanitized = relaxBeatorajaJSON(text);
   try {
     return check(JSON.parse(sanitized));

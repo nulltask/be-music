@@ -78,8 +78,14 @@ export function prepareMineModifier(
     throw new RangeError('Mine ADD RANDOM requires supplied randomness or recorded placements.');
   if (mode === 'NANASI_ADD') {
     const noteBeats = new Map<string, number[]>();
-    for (const note of notes) noteBeats.set(note.channel, [...(noteBeats.get(note.channel) ?? []), note.beat]);
-    const endBeat = Math.max(0, ...timelines.map((row) => row.beat), ...notes.map((note) => note.endBeat ?? note.beat));
+    let endBeat = 0;
+    for (const row of timelines) endBeat = Math.max(endBeat, row.beat);
+    for (const note of notes) {
+      endBeat = Math.max(endBeat, note.endBeat ?? note.beat);
+      const beats = noteBeats.get(note.channel);
+      if (beats) beats.push(note.beat);
+      else noteBeats.set(note.channel, [note.beat]);
+    }
     const added = addNanasiMines(lanes, noteBeats, endBeat, options.random!).map((mine) =>
       makeMine(locateRow(resolved, mine.beat), mine.lane, resolved.timing.beatToSeconds(mine.beat), mine.damage, false),
     );
@@ -133,8 +139,14 @@ export function prepareMineModifier(
 /** A modifier row at `beat`, with its measure and position, for a mine placed between source rows. */
 function locateRow(resolved: ResolvedChart, beat: number): ModifierTimeline {
   const POSITION_STEPS = 1_000_000;
+  // The last measure that starts at or before `beat`: a later measure never starts earlier.
   let measure = 0;
-  while (measure < 4999 && resolved.beatResolver.measureToBeat(measure + 1, 0) <= beat) measure += 1;
+  let last = 4999;
+  while (measure < last) {
+    const middle = Math.ceil((measure + last) / 2);
+    if (resolved.beatResolver.measureToBeat(middle, 0) <= beat) measure = middle;
+    else last = middle - 1;
+  }
   const start = resolved.beatResolver.measureToBeat(measure, 0);
   const length = resolved.beatResolver.measureToBeat(measure + 1, 0) - start;
   const fraction = length > 0 ? Math.min(1 - 1 / POSITION_STEPS, Math.max(0, (beat - start) / length)) : 0;

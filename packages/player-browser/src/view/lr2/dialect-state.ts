@@ -20,6 +20,10 @@ import {
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultText,
+  resolveBMZIndex,
+  resolveBMZNumber,
+  resolveBMZOps,
+  resolveBMZText,
   type BeatorajaDecideInput,
   type BeatorajaLaneMove,
   type BeatorajaSelectRecord,
@@ -56,6 +60,7 @@ import {
 import { resolveBeatorajaOptionRef } from '../beatoraja/option-refs.ts';
 import { resolveResultAssignedLane } from '../beatoraja/result-lanes.ts';
 import { readBeatorajaResult, type BeatorajaResultReading } from '../beatoraja/result-view.ts';
+import { readBMZDecideFacts } from '../beatoraja/bmz-scene-facts.ts';
 import { beatorajaHostInputs } from '../beatoraja/host-inputs.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from '../beatoraja/screen-clock.ts';
 import { resolveBeatorajaChartText } from '../beatoraja/scene-frame.ts';
@@ -173,11 +178,14 @@ export function readDecideIds(frame: DecideFrame, frameRate: FrameRate): Beatora
     savesScore: frame.savesScore,
     playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(chart), playOptions.battleMode),
   };
+  const bmz = readBMZDecideFacts(frame);
   return {
-    ops: resolveBeatorajaDecideOps(input),
-    number: (id) => resolveBeatorajaDecideNumber(id, input),
-    text: (id) => resolveBeatorajaChartText(id, { chart, skin: {}, playOptions, hostFacts: frame.chartFacts, host }),
-    button: (type) => resolveBeatorajaOptionRef(type, { chart: playChart, playOptions }),
+    ops: [...resolveBeatorajaDecideOps(input), ...resolveBMZOps(bmz)],
+    number: (id) => resolveBeatorajaDecideNumber(id, input) ?? resolveBMZNumber(id, bmz),
+    text: (id) =>
+      resolveBMZText(id, bmz) ??
+      resolveBeatorajaChartText(id, { chart, skin: {}, playOptions, hostFacts: frame.chartFacts, host }),
+    button: (type) => resolveBeatorajaOptionRef(type, { chart: playChart, playOptions }) ?? resolveBMZIndex(type, bmz),
   };
 }
 
@@ -231,16 +239,18 @@ export class ResultIds {
       volumes: beatorajaVolumesOf(frame.volumes),
     });
     return {
-      ops: [...reading.ops, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
-      number: (id) => resolveBeatorajaResultNumber(id, input),
-      text: (id) => resolveBeatorajaResultText(id, input),
+      ops: [...reading.ops, ...reading.bmzOps, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
+      number: (id) => resolveBeatorajaResultNumber(id, input) ?? resolveBMZNumber(id, reading.bmz),
+      text: (id) => resolveBMZText(id, reading.bmz) ?? resolveBeatorajaResultText(id, input),
       button: (type) =>
         resolveBeatorajaOptionRef(type, {
           ...(playChart !== undefined ? { chart: playChart } : {}),
           ...(result.playOptions !== undefined ? { playOptions: result.playOptions } : {}),
           lamp: result.lamp,
           previousLamp: input.previousBest?.lamp ?? 'NO_PLAY',
-        }) ?? resolveResultAssignedLane(type, result),
+        }) ??
+        resolveResultAssignedLane(type, result) ??
+        resolveBMZIndex(type, reading.bmz),
     };
   }
 }
@@ -424,9 +434,15 @@ export class PlayIds {
               playVariant: this.lanes.chartPlayVariant,
               playOptions: frame.playOptions,
               moves: () => this.resolveLaneMoves(frame.playOptions?.dpFlip === true),
-            })),
+            }) ??
+            this.bridge.resolveBMZIndex(type)),
       slider: (type) => (LANE_COVER_SLIDERS.has(type) ? this.bridge.resolveSliderValue(type) : undefined),
     };
+  }
+
+  /** Whether the skin draws the chart's text itself. */
+  public get drawsChartText(): boolean {
+    return this.bridge.drawsChartText;
   }
 
   /** The play's timers and conditions in the frame {@link read} last; absent before the first. */

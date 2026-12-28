@@ -104,9 +104,18 @@ export const tableDigest = (header: unknown, entries: readonly StoredTableEntry[
 
 /** The levels in the order a page shows them: the table's level order, then the others as they first appear. */
 export function orderedLevels(levelOrder: readonly string[], entries: readonly { level: string }[]): string[] {
-  const levels = [...levelOrder];
-  for (const entry of entries) if (!levels.includes(entry.level)) levels.push(entry.level);
-  return levels;
+  const others = new Set(entries.map((entry) => entry.level));
+  for (const level of levelOrder) others.delete(level);
+  return [...levelOrder, ...others];
+}
+
+/** The entries of `added` for charts `listed` does not have, by MD5. */
+export function entriesNotListed<E extends { md5: string }>(
+  listed: readonly { md5: string }[],
+  added: readonly E[],
+): E[] {
+  const known = new Set(listed.map((entry) => entry.md5));
+  return added.filter((entry) => !known.has(entry.md5));
 }
 
 /** The columns of the edit page's tab-separated entries, in order. */

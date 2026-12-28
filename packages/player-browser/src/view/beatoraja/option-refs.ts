@@ -5,16 +5,7 @@ import {
   resolveBeatorajaPlayOptionIndex,
   type BeatorajaOptionIndexInput,
 } from '@be-music/skin-beatoraja/scene';
-
-/**
- * The long-note mode a chart names itself (`#LNMODE`, bmson `ln_type`), numbered from 1; `undefined` for a chart that
- * leaves it to the player's LN MODE.
- */
-export function chartOwnLongNoteMode(json: BeMusicJSON): number | undefined {
-  if (json.sourceFormat === 'bms') return json.bms.lnMode;
-  const lnType = json.bmson.info.lnType;
-  return lnType === undefined || lnType === 0 ? undefined : lnType;
-}
+import { chartOwnLongNoteMode } from '../../chart/beatoraja/bmz-chart.ts';
 
 /**
  * Whether `ref` is a gauge image that shows the gauge run on, by its class: `gauge1p` (40) and `gauge2p` (41) during a

@@ -9,7 +9,7 @@ import {
   type RandomMixConditions,
 } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
-import { DEFAULT_PLAY_OPTIONS, type PlayOptions, type PlayResult } from '@be-music/player-scene-model';
+import type { PlayResult } from '@be-music/player-scene-model';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
@@ -182,6 +182,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     replayAutoSave: { saveCourse: vi.fn<CourseRouteDeps['replayAutoSave']['saveCourse']>() },
     scoreboard: { maybeSubmitCourse: vi.fn<CourseRouteDeps['scoreboard']['maybeSubmitCourse']>() },
     familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
+    playOptions: { current: { scoreTarget: 'MAX' as const, scoreTargetRate: 90 } },
     replayRecorder: { name: 'be-music-web' },
     selectNavigation: () => AT_COURSE_BAR,
     setStatus: vi.fn<CourseRouteDeps['setStatus']>(),
@@ -595,6 +596,8 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(options.run).toBe('course');
     expect(options.course.info).toMatchObject({ title: 'Dan' });
     expect(data.courseRun?.stageHistories).toHaveLength(2);
+    // Compared with the player's target over the notes of the whole course, as beatoraja's is.
+    expect(data.target).toEqual({ name: 'MAX', exScore: data.score.total * 2 });
     expect(options).not.toHaveProperty('playChart');
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();
@@ -645,28 +648,6 @@ describe('CourseRoute: the stages and the course result', () => {
     // An AUTO run keeps no record, and is compared with the stored one.
     expect((await finish(true)).previousBest).toBe(STORED);
     expect(h.deps.records.peekCourseRecord).toHaveBeenCalledExactlyOnceWith(grade(), 'lr2');
-  });
-
-  test("a course result on a beatoraja skin is compared with the target of the run's options over the whole course", async () => {
-    const h = harness({ family: 'beatoraja' });
-    const finish = async (scoreTarget?: PlayOptions['scoreTarget']) => {
-      await startFirstStage(h);
-      const { run } = h.courses.active!;
-      const playOptions = scoreTarget !== undefined ? { ...DEFAULT_PLAY_OPTIONS, scoreTarget } : undefined;
-      for (const gauge of [70, 60]) {
-        run.recordStage(stageLog(gauge), {
-          gaugeHistory: [],
-          scoreHistory: [],
-          ...(playOptions ? { playOptions } : {}),
-        });
-      }
-      await h.route.showCourseResult(h.goOn());
-      const [, data] = h.deps.showBeatorajaResult.mock.calls.at(-1)!;
-      return { target: data.target, notes: data.score.total };
-    };
-    const { target, notes } = await finish('MAX');
-    expect(target?.exScore).toBe(notes * 2);
-    expect((await finish()).target).toBeUndefined();
   });
 
   test('a course result on a beatoraja skin reads the chart of the stage last played, as its scroll modifier left it', async () => {

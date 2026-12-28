@@ -50,6 +50,7 @@ import {
   type BeatorajaImageElement,
   type BeatorajaImageId,
   type BeatorajaImagesetElement,
+  type BeatorajaLuaRuntimeContext,
   type BeatorajaPmCharaElement,
   type BeatorajaSliderElement,
   type BeatorajaTextElement,
@@ -950,6 +951,7 @@ export class BeatorajaPlaySkinView {
       const isText = entry.kind === 'text';
       const props = destinationToSpriteProps(entry.group, renderContext, canvasHeight, scratch, isText);
       if (props.visible) scratch = props;
+      else this.runHiddenValue(entry, luaContext);
       this.clips.get(entry)?.mask.set(props.clip);
       switch (entry.kind) {
         case 'image':
@@ -1002,6 +1004,30 @@ export class BeatorajaPlaySkinView {
           this.images.updatePmCharaEntry(entry, props, renderContext);
           break;
       }
+    }
+  }
+
+  /**
+   * Runs the Lua function behind a number, an image set or a text that is hidden this frame, by an op, its `draw`, its
+   * timer or its alpha. beatoraja calls it before it looks at any of those (`SkinNumber.prepare`, `SkinFloat`,
+   * `SkinImage`, `SkinText`), and a skin may follow the player's keys in the function of an unseen number (BniTHM's
+   * result). It reads a graph's and a slider's only when they show.
+   */
+  private runHiddenValue(entry: ViewEntry, luaContext: BeatorajaLuaRuntimeContext): void {
+    switch (entry.kind) {
+      case 'value':
+      case 'floatvalue':
+        // beatoraja leaves out an object without an image altogether.
+        if (entry.baseTexture !== undefined) this.lua.runFunction(entry.value.valueProperty, luaContext);
+        break;
+      case 'imageset':
+        this.lua.runFunction(entry.element.valueProperty, luaContext);
+        break;
+      case 'text':
+        if (entry.element.constantText === undefined) {
+          this.lua.runFunction(entry.element.valueProperty, luaContext);
+        }
+        break;
     }
   }
 

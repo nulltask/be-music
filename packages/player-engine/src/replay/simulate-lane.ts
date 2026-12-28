@@ -10,7 +10,7 @@ import {
 import { isReplayNotePlayed, resolveReplayNoteEntry, type ReplayNoteEntry } from './conditional-blocks.ts';
 import type { ReplayChart, ReplayNote } from './format.ts';
 import type { RulesetConfig } from './rulesets.ts';
-import type { SimZone } from './simulate-zone.ts';
+import type { SimZone, SimZoneLane } from './simulate-zone.ts';
 
 /** The lanes of the replay simulator (`simulate.ts`): their notes and mines, and which of them a press sees. */
 
@@ -191,7 +191,7 @@ export interface ActiveHold {
   headSource?: InputSource;
 }
 
-export interface SimLane {
+export interface SimLane extends SimZoneLane<SimNote> {
   channel: string;
   scratch: boolean;
   notes: SimNote[];
@@ -209,8 +209,6 @@ export interface SimLane {
   /** Auto-played lane (AUTO mode or AUTO SCRATCH): every note resolves PGREAT on schedule. */
   auto: boolean;
   autoCursor: number;
-  /** The judged FREE ZONEs played on the lane, by start. */
-  zones?: SimZone<SimNote>[];
   /**
    * The notes and mines a `#CONDITIONAL` block took away or did not bring in, and the places a branch's tempo moved the
    * others from, by time: never judged, but a press before the block found them or waited for them.

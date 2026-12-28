@@ -29,6 +29,15 @@ export function boolField(record: Readonly<Record<string, unknown>>, key: string
   return fallback;
 }
 
+/**
+ * A `timer` id, with 0 for the scene's own clock. A negative id is no timer to beatoraja
+ * (`TimerPropertyFactory.getTimerProperty`), so its element runs on that clock too: skins write
+ * `timer = -1 + 144 * started` to pick between the two.
+ */
+export function timerIdField(value: unknown): number {
+  return Math.max(0, finiteNumber(value) ?? 0);
+}
+
 export function positiveIntField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
   const v = finiteNumber(record[key]);
   if (v === undefined) return fallback;

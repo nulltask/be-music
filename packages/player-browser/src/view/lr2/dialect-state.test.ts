@@ -83,6 +83,19 @@ describe('beatoraja’s ids by screen', () => {
     expect(readDecideIds(plain, new FrameRate()).button(308)).toBe(2);
   });
 
+  test('decide, play and result answer bmz-player’s ids too', () => {
+    const decide = { clock, chart, playChart: json, playOptions: options, judgeRuleset: 'lr2' };
+    const ids = readDecideIds(decide as unknown as DecideFrame, new FrameRate());
+    expect([ids.number(1903), ids.text(1987), ids.button(1987), ids.button(1918)]).toEqual([5, 'LR2', 3, 1]);
+    expect([...ids.ops]).toEqual(expect.arrayContaining([1906, 1991, 19196]));
+
+    const score = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 };
+    const result = { chart, cleared: true, score, maxCombo: 4, playSeconds: 1, judgeRuleset: 'beatoraja' };
+    const shown = new ResultIds({ name: 'skin' }).read({ clock, result, chartFacts: {} } as unknown as ResultFrame);
+    expect([shown.text(1974), shown.number(1980), shown.button(1987)]).toEqual(['AA', 0, 0]);
+    expect([...shown.ops]).toContain(1986);
+  });
+
   test('select graphs show the chart under the cursor and nothing on another bar', () => {
     const entries = [{ kind: 'chart', chart }, { kind: 'folder' }] as unknown as SelectFrame['entries'];
     const frame = {

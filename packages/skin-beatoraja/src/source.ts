@@ -11,16 +11,28 @@ import type { BeatorajaSkinFileEntry } from './file-lookup.ts';
 import { describeMissingWildcardDirectory, resolveSourcePath } from './resolver.ts';
 import type { BeatorajaSkinFilepath, BeatorajaSkinSource, BeatorajaSkinSourceId } from './types.ts';
 
-export interface BeatorajaSourceAsset {
+interface BeatorajaSourceFile {
   /** Source slot id — matches `image[].src`. May be numeric or a symbolic string. */
   id: BeatorajaSkinSourceId;
   /** Canonical case-corrected path inside the bundle. Useful for cache keys. */
   path: string;
+}
+
+/** A source that is a picture. */
+export interface BeatorajaSourcePicture extends BeatorajaSourceFile {
+  movie: false;
   /** Decoded bytes, ready to feed into `Texture.from(...)` / `Image.decode`. */
   bytes: Uint8Array;
-  /** The file is a video, which beatoraja plays in a loop as the picture of every image cut from it (`SkinSourceMovie`). */
-  movie: boolean;
 }
+
+/** A source that is a video, which beatoraja plays in a loop as the picture of every image cut from it (`SkinSourceMovie`). */
+export interface BeatorajaSourceMovie extends BeatorajaSourceFile {
+  movie: true;
+  /** The theme's file as it is: a theme loads without reading its videos, which can take tens of megabytes. */
+  file: BeatorajaSkinFileEntry;
+}
+
+export type BeatorajaSourceAsset = BeatorajaSourcePicture | BeatorajaSourceMovie;
 
 /** The video files beatoraja plays, and two more containers browsers read. */
 const MOVIE_PATH = /\.(?:mp4|wmv|m4v|webm|mpg|mpeg|m1v|m2v|avi|mov|mkv)$/i;
@@ -57,8 +69,8 @@ export interface BundleBeatorajaSourcesOptions {
 
 /**
  * Resolve every `source[]` entry's path and (when the entry's bytes have been loaded already) bundle them into a
- * renderer-ready map. Deferred file handles are reported as unresolved for now — the caller is expected to
- * pre-load image bytes via `readFilesIntoBytesMap({ deferAudio: true })` so that `.png`/`.jpg`/`.tga` arrive as
+ * renderer-ready map. A movie is bundled as the file it is, loaded or not. Any other deferred file handle is reported as
+ * unresolved — the caller is expected to pre-load image bytes via `readFilesIntoBytesMap({ deferAudio: true })` so that `.png`/`.jpg`/`.tga` arrive as
  * `Uint8Array`s by the time this runs.
  */
 export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): BeatorajaSourceBundle {
@@ -95,7 +107,12 @@ export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): 
 
     const entry = lookupBytesCaseInsensitive(options.files, resolved);
     const bytes = asLoadedBytes(entry);
-    if (bytes === undefined) {
+    let asset: BeatorajaSourceAsset;
+    if (entry !== undefined && MOVIE_PATH.test(resolved)) {
+      asset = { id: source.id, path: resolved, movie: true, file: entry };
+    } else if (bytes !== undefined) {
+      asset = { id: source.id, path: resolved, movie: false, bytes };
+    } else {
       unresolved.push({
         id: source.id,
         path: source.path,
@@ -104,7 +121,6 @@ export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): 
       continue;
     }
 
-    const asset: BeatorajaSourceAsset = { id: source.id, path: resolved, bytes, movie: MOVIE_PATH.test(resolved) };
     assets.push(asset);
     byId.set(source.id, asset);
   }
