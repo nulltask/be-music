@@ -1,6 +1,7 @@
 import {
   collectBmsWAVVolumeMultipliers,
   collectBmsWAVPlaybackModifiers,
+  createMIDIFileEvent,
   firesBeforeTempoReversal,
   planBMDSynthesis,
   playsAtKeysoundVolume,
@@ -32,6 +33,7 @@ import { detectAudioFormat, encodeAIFF16, encodeWAV16 } from './file-codec.ts';
 import {
   createSampleLoader,
   measurePeak,
+  renderChartMIDIFile,
   synthesizeChartBMDSounds,
   type RenderSampleLoadProgress,
   type RenderResult,
@@ -50,11 +52,11 @@ export interface RenderOptions {
   onSampleLoadProgress?: (progress: RenderSampleLoadProgress) => void;
   inferBmsLNTypeWhenMissing?: boolean;
   /**
-   * A SoundFont file for the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the chart's own `#SOUNDFONT`
-   * is not in its folder. Without it the default font is fetched once and cached (`synthesizeChartBMDSounds`).
+   * A SoundFont file for the chart's `#MIDIFILE` and the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the
+   * chart's own `#SOUNDFONT` is not in its folder. Without it the default font is fetched once and cached.
    */
   soundFontPath?: string;
-  /** Told when a `.bmd` chart's SoundFont cannot be used. */
+  /** Told when the chart's MIDI file or a SoundFont cannot be used. */
   onWarning?: (message: string) => void;
 }
 
@@ -140,25 +142,25 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
   // tick only the BGM ordered before the negative BPM does (Scene04_Play.cpp:1267-1269). Match that audibility in the
   // offline render.
   const reversal = resolved.reversal;
-  const triggers =
+  const chartTriggers =
     reversal === undefined
       ? resolved.sampleTriggers
       : resolved.sampleTriggers.filter((trigger) =>
           firesBeforeTempoReversal(reversal, trigger.seconds, trigger.channel),
         );
 
-  const synthesized = await synthesizeChartBMDSounds(resolved, {
-    sampleRate,
-    baseDir,
-    soundFontPath: options.soundFontPath,
-    signal,
-    onWarning: options.onWarning,
-  });
+  const synthesis = { sampleRate, baseDir, soundFontPath: options.soundFontPath, signal, onWarning: options.onWarning };
+  const synthesized = await synthesizeChartBMDSounds(resolved, synthesis);
+  const midiFile = await renderChartMIDIFile(json, synthesis);
+  const midiTrigger = midiFile === undefined ? undefined : createMIDIFileTrigger(startSeconds);
+  const triggers = midiTrigger === undefined ? chartTriggers : [midiTrigger, ...chartTriggers];
+  const renderedByEvent = new Map<BeMusicEvent, StereoSample>(synthesized);
+  if (midiTrigger !== undefined && midiFile !== undefined) renderedByEvent.set(midiTrigger.event, midiFile);
 
   const { scheduled, maxFrame } = await scheduleSampleRenders({
     json,
     triggers,
-    synthesized,
+    synthesized: renderedByEvent,
     ...(synthesized === undefined ? {} : { synthesizedVoices: planBMDSynthesis(resolved)?.voiceByEvent }),
     sampleRate,
     tailSeconds,
@@ -191,6 +193,19 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
   };
 }
 
+/** The trigger that starts the chart's `#MIDIFILE` with the chart, already `startSeconds` in when the render is. */
+function createMIDIFileTrigger(startSeconds: number): TimedSampleTrigger {
+  const event = createMIDIFileEvent();
+  return {
+    event,
+    beat: 0,
+    seconds: 0,
+    channel: event.channel,
+    sampleKey: event.value,
+    sampleOffsetSeconds: startSeconds,
+  };
+}
+
 function splitDynamicVolumeChangesByBus(changes: ReadonlyArray<DynamicVolumeChange>): DynamicVolumeChangesByBus {
   const partitioned: DynamicVolumeChangesByBus = {
     bgm: [],
@@ -205,8 +220,8 @@ function splitDynamicVolumeChangesByBus(changes: ReadonlyArray<DynamicVolumeChan
 async function scheduleSampleRenders(params: {
   json: BeMusicJSON;
   triggers: ReadonlyArray<TimedSampleTrigger>;
-  /** The sound of each object of a `.bmd` chart that plays a synthesizer definition. */
-  synthesized?: ReadonlyMap<BeMusicEvent, StereoSample>;
+  /** The sound of each trigger rendered from a SoundFont: a `.bmd` chart's definitions and the chart's `#MIDIFILE`. */
+  synthesized: ReadonlyMap<BeMusicEvent, StereoSample>;
   /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot (`bmdVoiceKey`). */
   synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
   sampleRate: number;
@@ -260,7 +275,7 @@ async function scheduleSampleRenders(params: {
     throwIfAborted(signal);
     // A synthesized sound is already what the object plays: `#WAVCMD` and `#EXWAV` tweak files, not definitions.
     const sample =
-      synthesized?.get(trigger.event) ??
+      synthesized.get(trigger.event) ??
       (await loadSample(trigger.sampleKey, trigger.samplePath, playbackModifiers.get(trigger.sampleKey)));
     const frameWindow = resolveScheduledSampleFrameWindow(trigger, sampleRate, sample);
     if (!frameWindow) {
