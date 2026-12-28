@@ -112,9 +112,12 @@ export type BeatorajaJudgeAlgorithm = 'combo' | 'duration' | 'lowest' | 'score';
 /**
  * When a mine detonates.
  *
- * - `'press-ahead-or-hold'` — LR2beta3: strict GREAT reach ahead of the line on key-down, or held crossing;
- *   passed mines retire immediately and hits count as POOR without changing combo or EX-SCORE. That-Which-Must-Not-Be-Named has no
- *   mines, so its ruleset imports this policy whole, reading the reach on its own GREAT window (#1169).
+ * - `'press-ahead-or-hold'` — LR2beta3 takes the objects of a lane one at a time, in time order. While a mine is the
+ *   lane's next object, a press goes to it alone: it sets the mine off strictly inside the GREAT window and does nothing
+ *   otherwise. A mine also goes off when its lane is held as it crosses the line, or, while a note before it is still to
+ *   be judged, as that note leaves the lane. Hits count as POOR without changing combo or EX-SCORE.
+ *   That-Which-Must-Not-Be-Named has no mines, so its ruleset imports this policy whole, reading the reach on its own
+ *   GREAT window (#1169).
  * - `'hold'` — beatoraja (`JudgeManager` L244): the key is down at the moment the mine crosses the line; a press
  *   shortly before or after does nothing.
  */
@@ -154,7 +157,11 @@ export interface RulesetConfig {
    */
   windowsAt: (timeUs: number) => RulesetWindowTables;
   selection: BeatorajaJudgeAlgorithm;
-  /** LR2: after a tap BAD, re-judge the next tap on that lane with the same press until a non-BAD stops it. */
+  /**
+   * LR2: after a tap BAD the same press goes to the lane's next object, until one it does not judge BAD. An LN there is
+   * judged once, as a tap, and a mine ends it, going off inside the GREAT window (OpenLR2 `ProcSinglenote`,
+   * `LR2f.cpp:7518-7521`). A CN or HCN, which LR2 does not have, ends it untouched.
+   */
   multiBad: boolean;
   /**
    * How far after the press, in µs, a note {@link multiBad} re-judges may lie (exclusive). Absent: the BAD window's early
@@ -191,6 +198,12 @@ export interface RulesetConfig {
    * a note draws an empty POOR as often as it is pressed too far from.
    */
   oneMissPerNote?: true;
+  /**
+   * An empty POOR is about the lane's next note not judged yet, never about one already judged. LR2 (OpenLR2
+   * `ProcSinglenote`, `LR2f.cpp:7524`) and plugout look at that note alone. Absent: the note
+   * nearest to the press in the miss window, judged or not (beatoraja's `MissCondition.ALWAYS`).
+   */
+  emptyPoorOnNextNoteOnly?: true;
   /** When a mine detonates (see {@link MineTrigger}). */
   mineTrigger: MineTrigger;
   /**
@@ -233,9 +246,10 @@ export interface RulesetConfig {
    */
   heldChargeTail?: { note: 'BAD'; scratch: 'PGREAT'; earlyRelease: 'BAD' };
   /**
-   * How a press with nothing to judge picks its lane's sound. Absent: the last note whose early window has opened
-   * (LR2's lane sound hold). `plugout`: the lane's sound cursor, moved by judged presses, long-note releases and hidden
-   * notes (`core/plugout-lane-sound.ts`). Audio only: no judgment or score depends on it.
+   * How a press with nothing to judge picks its lane's sound. Absent: the note an empty POOR is about, or else the last
+   * note the lane has got to (`findLaneSoundCandidate`), as LR2 and beatoraja play it. `plugout`: the lane's sound
+   * cursor, moved by judged presses, long-note releases and hidden notes (`core/plugout-lane-sound.ts`). Audio only: no
+   * judgment or score depends on it.
    */
   laneSound?: 'plugout';
   /** plugout: AUTO SCRATCH notes only sound; they are neither judged nor counted. */
@@ -300,7 +314,8 @@ const scale = (windows: { pgreat: number; great: number; good: number; bad: numb
     [-windows.good * 1000, windows.good * 1000],
     [-windows.bad * 1000, windows.bad * 1000],
   ],
-  ms: [0, 1_000_000],
+  // The note has to be less than 1000 ms ahead (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7524`).
+  ms: [0, 999_999],
 });
 
 /** LR2 long-note end tolerance is the (rank-scaled) GOOD window on both ends (OpenLR2 `ProcLongnote`). */
@@ -999,6 +1014,7 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     headBadSkipsTail: false,
     scratchHoldsBySource: false,
     comboBreaksOnEmptyPoor: false,
+    emptyPoorOnNextNoteOnly: true,
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
     gaugeSource,

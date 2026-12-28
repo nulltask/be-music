@@ -61,7 +61,7 @@ export {
   noteOwesTailMiss,
   toJudgeClock,
 } from './judge-core-score.ts';
-export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-advance.ts';
+export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-mines.ts';
 export { resolveAnyKeyPressRoute } from './judge-core-any-key.ts';
 export { hasPressCandidate } from './judge-core-press.ts';
 
@@ -95,7 +95,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
       : [],
-    scorableNoteSecondsByChannel: readEmptyPoorNotes(config),
+    emptyPoorNotesByChannel: readEmptyPoorNotes(config),
     autoScratchCursor: 0,
     scorableMissCursor: 0,
     landmineExpireCursor: 0,

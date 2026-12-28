@@ -63,6 +63,9 @@
 （通常ノート / ロングノート終端）ごとに解決します。LR2 は 4 つの文脈すべてで同じテーブルを使いますが、
 beatoraja はスクラッチを判定ごとに 10 ms 広げ、ロングノート終端に専用テーブルを持ちます。
 
+LR2 は時刻を整数のミリ秒で比べます。Be-Music は、LR2 を含むすべてのルールセットでマイクロ秒で比べます。リプレイが
+マイクロ秒で記録し、lr2oraja も LR2 の窓をマイクロ秒で判定するためで、両者の差は 1 ms を超えません。
+
 ### 基準幅
 
 player は LR2 の実測判定幅を基準にします（hitkey 日記 2015-01-19 の実測値、lr2oraja の LR2 互換テーブルと一致）。
@@ -222,19 +225,29 @@ bmson の `judgeRank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の�
 
 ```mermaid
 flowchart TD
-  press(["レーンへの押下"]) --> mines["地雷を確定<br/>（押下は消費しない）"]
-  mines --> held{"レーンでロングノートを<br/>押している?"}
+  press(["レーンへの押下"]) --> held{"レーンでロングノートを<br/>押している?"}
   held -->|"はい（そのレーン）"| ln["押し直し、または<br/>pressDuringLongNote"]
-  held -->|いいえ| scan{"自身の窓に押下が入る<br/>未判定ノートがある?"}
+  held -->|いいえ| mines{"LR2 の地雷の規則で、<br/>レーンの次が地雷?"}
+  mines -->|はい| mine(["地雷だけが<br/>押下を受ける"])
+  mines -->|いいえ| scan{"自身の窓に押下が入る<br/>未判定ノートがある?"}
   scan -->|"はい: ルールセットの<br/>選び方で最良"| judge["そのノートを判定<br/>（+ multi-BAD）"]
-  scan -->|いいえ| fb["レーンの<br/>代替 keysound"]
-  fb --> miss{"ルールセットの miss 窓に<br/>ノートがある?"}
-  miss -->|はい| empty["空 POOR"]
-  miss -->|いいえ| harmless(["ほかは何もしない"])
+  scan -->|いいえ| miss{"ルールセットの miss 窓に<br/>ノートがある?"}
+  miss -->|はい| empty["空 POOR と<br/>そのノートの keysound"]
+  miss -->|いいえ| harmless(["レーンの<br/>keysound だけ"])
 ```
 
-- 発生条件は **同レーンのノートが「そのルールセットの miss 窓」の中にあること** です。LR2 の miss 窓は `{0, 1 s}`（lr2oraja の `JudgeProperty` LR2 ミス窓。rank / EXRANK に依存しない固定窓）なので、`lr2` ではノート通過後（遅い側）に空POOR は発生せず、1 秒以内に次のノートが無いレーンの空打鍵は keysound 再生のみで無害です。beatoraja の窓は早側 500 ms・遅側 150 ms（9 KEY は 175 ms）です。
-- 同一ノートの手前であれば連打で **何度でも** 発生します（LR2 の `MissCondition.ALWAYS`。判定済みノートの手前でも発生）。例外は `beatoraja` の 9 KEY です。
+- `lr2`・`dx`・`plugout` では、先に地雷を見ます。[地雷](./player-spec.ja.md#地雷)を参照してください。
+- 発生条件は **同レーンのノートが「そのルールセットの miss 窓」の中にあること** です。LR2 の miss 窓は、ノートの手前 1 秒未満だけで、通過後には届きません（OpenLR2 `ProcSinglenote`、`LR2f.cpp:7524`。rank / EXRANK に依存しない固定窓）。そのため `lr2` ではノート通過後（遅い側）に空POOR は発生せず、1 秒以内に次のノートが無いレーンの空打鍵は keysound 再生のみで無害です。beatoraja の窓は早側 500 ms・遅側 150 ms（9 KEY は 175 ms）です。
+- `lr2` と `plugout` の空POOR は、レーンの **次の未判定ノート** だけを見ます（`emptyPoorOnNextNoteOnly`）。判定済みのノートからは発生しないので、最後のノートを判定し終えたレーンは押しても無害です。`beatoraja` と `dx` は、判定済みかどうかを問わず、押下に最も近いノートを見ます（beatoraja の `MissCondition.ALWAYS`）。
+- 同一ノートの手前であれば連打で **何度でも** 発生します。例外は `beatoraja` の 9 KEY です。
+
+1 回の押下が 2 つ以上のノートを判定することもあります（**multi-BAD**、`multiBad`）。`lr2` では、タップを BAD と判定した押下が、BAD 窓の中にあるレーンの次のオブジェクトへ進み、BAD にならないものに当たるまで続きます（OpenLR2 `ProcSinglenote`、`LR2f.cpp:7518-7521`）。
+
+- 次が LN なら、始点で 1 回だけ判定し、タップと同じようにレーンから外します。
+- 次が CN か HCN なら、判定せずにそこで終わります。LR2 にはない種類のノートです。
+- 次が地雷なら、そこで終わります。早い側の GREAT 境界より手前にあれば爆発します。
+
+`plugout` が押下を次へ渡すのは、押下から 3 ms 未満のノートだけです。
 
 `beatoraja` の 9 KEY では、1 つのノートにつくミスは **1 回まで** です（`oneMissPerNote`。beatoraja の `JudgeProperty.PMS` は `MissCondition.ONE` で、`judgeVanish` に BAD を含まない）。
 
@@ -253,9 +266,14 @@ flowchart TD
 - **POOR BGA を発火する** (`trigger-poor-bga`)。
 - **押したレーンの側の judge 表示に `POOR` を出す**。表示する長さはほかの判定と同じ（スキンが決める。ターミナルでは 1 秒）（`publishJudgeCombo` にレーンの `channel` と `poor: 'empty'`、範囲内で最も近いノートとのずれ `emptyPoorDeltaMs` を渡す。ずれは押下が遅いと正、早いと負で、FAST / SLOW には数えない）。2P 側のレーンを押した空POOR は、2 人プレイでも 1 人の DP でも 2P 側に出る。この点は LR2 と beatoraja で一致している。LR2 は空POOR を押したレーンとともに適用し、そのレーンから側を決める（OpenLR2 `LR2f.cpp:7525`、`7585`、`ApplyJudgeNote`）。beatoraja はレーンとともに `updateMicro` に渡し、レーンから判定表示の領域を選ぶ（`JudgeManager.java:440`、`452`、`458`、`677-692`）。1 回の押下が複数のレーンに届くときは、範囲内にノートがある最初のレーンとする。beatoraja スキンでは、[MISS の画像](./beatoraja-skin.ja.md#判定プレートの判定画像)を出し、そのレーンで押さえている LN を終わらせず、レーンの[判定値](./beatoraja-skin.ja.md#レーンの判定値)を 10 か 11 にする。画像が 2 枚のキービームは最初の画像に戻る。LR2 spec 上は op 246 (1P 空POOR) / 266 (2P 空POOR) と op 245 / 265 (見逃しPOOR) が分岐するが、本実装では NOWJUDGE index 0 / 1 を同じ `'poor'` skin slot に解決しているため、視覚上は同一の POOR 表示になる。
 
-keysound fallback が存在する場合は、fallback 音を先に再生できます。
-fallback は early `BAD` 窓がすでに開いた同レーン最新 WAV です。そのため 2 ノート間の空打鍵では、次ノートの判定窓が始まるまで前 WAV を鳴らし続けます。
-次ノートの WAV は、その判定窓が開く前には使いません。
+ノートを判定しない押下も、LR2 や beatoraja と同じく音を鳴らします。
+
+- 空POOR は、対象のノートの keysound を鳴らします。
+- それ以外の押下は、レーン自身の keysound を鳴らします。レーンが最後に到達したノートの音です。可視ノートには判定した時点か、判定しなければそのノートの時刻に、不可視ノートにはその時刻に到達します。まだどれにも到達していなければ、レーンの最初の可視ノートの音です。
+- LR2 の地雷の規則では、レーンの次のオブジェクトが地雷の間、押下は何も鳴らしません。
+
+`plugout` は、レーンの音を独自の規則で進めます（[`plugout-lane-sound.ts`](../packages/player-engine/src/core/plugout-lane-sound.ts)）。
+
 キーの離鍵が取れない入力（離鍵イベントを送らない端末で、キーリピートが LN を弾いたキーを送り直す）では、LN を弾いたレーンでその LN の終点より前に押したノートなしの押下も同様に空POOR を発火させません。離鍵が取れる入力（kitty キーボードプロトコル、ブラウザ、リプレイ）ではこの窓はなく、すべての押下を実際の押下として LR2 / beatoraja と同じく判定します。
 
 ### 地雷

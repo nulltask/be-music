@@ -43,8 +43,8 @@ Pause, resume, restart, and hi-speed controls remain available.
 ### `MANUAL`
 
 `MANUAL` selects the most appropriate candidate note within the `BAD` window from the set of lanes corresponding to the input token.
-If there are no candidates, the runtime may play the latest same-lane keysound whose early `BAD` window has already opened, then applies LR2-compatible empty POOR unless, without key-state input, the press falls before the tail of a long note played on that lane.
-It does not play the next pending lane keysound before that note's judgment window opens.
+If there are no candidates, the runtime applies the ruleset's empty POOR unless, without key-state input, the press falls before the tail of a long note played on that lane.
+Such a press sounds as well: the note the empty POOR is about, or else the lane's own keysound. While a mine takes the press, there is neither. See [Blank keystroke](./player-judgment.md#blank-keystroke-no-candidate--lr2-compatible-empty-poor).
 
 In manual input, objects that pass the `BAD` window without any note input are automatically set to `POOR`.
 Invisible notes are not included in this miss judgment.

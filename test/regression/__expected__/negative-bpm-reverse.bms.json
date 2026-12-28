@@ -408,7 +408,7 @@
               "good": 0,
               "bad": 0,
               "poor": 0,
-              "emptyPoor": 4
+              "emptyPoor": 0
             },
             "fast": 0,
             "slow": 0,
@@ -476,7 +476,7 @@
               "good": 0,
               "bad": 0,
               "poor": 0,
-              "emptyPoor": 4
+              "emptyPoor": 0
             },
             "fast": 0,
             "slow": 0,
@@ -501,7 +501,7 @@
               "good": 0,
               "bad": 0,
               "poor": 0,
-              "emptyPoor": 4,
+              "emptyPoor": 0,
               "exScore": 24,
               "score": 104347,
               "combo": 12,
@@ -580,7 +580,7 @@
               "good": 0,
               "bad": 0,
               "poor": 0,
-              "emptyPoor": 4,
+              "emptyPoor": 0,
               "exScore": 24,
               "score": 52173,
               "combo": 12,
@@ -609,7 +609,7 @@
               "good": 1,
               "bad": 1,
               "poor": 1,
-              "emptyPoor": 4
+              "emptyPoor": 0
             },
             "fast": 1,
             "slow": 3,
@@ -677,7 +677,7 @@
               "good": 1,
               "bad": 1,
               "poor": 1,
-              "emptyPoor": 4
+              "emptyPoor": 0
             },
             "fast": 1,
             "slow": 3,
@@ -702,7 +702,7 @@
               "good": 1,
               "bad": 1,
               "poor": 1,
-              "emptyPoor": 4,
+              "emptyPoor": 0,
               "exScore": 15,
               "score": 67391,
               "combo": 4,
@@ -781,7 +781,7 @@
               "good": 1,
               "bad": 1,
               "poor": 1,
-              "emptyPoor": 4,
+              "emptyPoor": 0,
               "exScore": 15,
               "score": 33693,
               "combo": 4,
