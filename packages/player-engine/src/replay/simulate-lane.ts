@@ -167,6 +167,11 @@ export interface SimMine {
   applied: boolean;
   /** It went off, rather than being passed. */
   detonated?: true;
+  /**
+   * It crossed the line while a note before it was still to be judged, and waits for that note to leave the lane.
+   * `held`: whether the lane was down as it crossed.
+   */
+  behindNote?: { readonly held: boolean };
   /** A KaleidBeat potion: `damage` is its recovery, negated; no POOR, no press-ahead reach. */
   potion?: true;
   /** As {@link SimNote.entry}. */
@@ -339,7 +344,7 @@ export function findWaitingNoteAtOrBefore(
   for (const [notes, from] of [[lane.notes, lane.sweepCursor] as const, [lane.untaken?.notes ?? [], 0] as const]) {
     for (let index = from; index < notes.length && notes[index]!.timeUs <= timeUs; index += 1) {
       const note = notes[index]!;
-      if (note.zone !== undefined) continue;
+      if (note.zone !== undefined || note.holding) continue;
       if (isUndecided(note, view)) found = 'undecided';
       else if (!note.judged && isInView(note, view.viewUs)) return 'in-play';
     }

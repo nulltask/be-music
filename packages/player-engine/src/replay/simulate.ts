@@ -3,11 +3,8 @@ import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import {
   blockAheadUs,
   compareLaneNotes,
-  findWaitingNoteAtOrBefore,
   isAwaited,
   isInView,
-  isUndecided,
-  minesAhead,
   compareTimeUs,
   createSimMine,
   createSimNote,
@@ -37,6 +34,14 @@ import {
   type PressReach,
   type SelectionCandidate,
 } from './simulate-select.ts';
+import {
+  crossesLine,
+  findChainedMine,
+  mineDeadlineUs,
+  minesWaitBehindNotes,
+  pressMines,
+  settleMinesBehind,
+} from './simulate-mines.ts';
 import { ReopenedMines, ReplayBlockWaits } from './simulate-wait.ts';
 import {
   buildSimZones,
@@ -258,6 +263,7 @@ const TIMED_EVENT_ORDER = {
   miss: 2,
   mine: 3,
   'mine-settle': 3,
+  'mines-behind': 3,
   'late-mines': 3,
 } as const;
 
@@ -326,7 +332,7 @@ class ReplaySimulation {
   /** The `#CONDITIONAL` blocks ahead and the inputs that wait for them. */
   private readonly waits: ReplayBlockWaits;
   /** ANY KEY: the mines that passed while a press waited for its lane. */
-  private readonly reopenedMines = new ReopenedMines((mine) => this.mineDeadlineUs(mine));
+  private readonly reopenedMines = new ReopenedMines((mine) => mineDeadlineUs(this.config, mine));
 
   constructor(
     replay: BeMusicReplay,
@@ -603,6 +609,7 @@ class ReplaySimulation {
     }
     const events: TimedEvent[] = [];
     for (const lane of this.laneList) {
+      const minesWait = lane.mineCursor < lane.mines.length && minesWaitBehindNotes(this.config);
       if (lane.auto) {
         for (let index = lane.autoCursor; index < lane.notes.length; index += 1) {
           const note = lane.notes[index]!;
@@ -624,6 +631,7 @@ class ReplaySimulation {
           if (note.timeUs >= untilUs) break;
           if (!note.judged && !note.holding && note.missDeadlineUs < untilUs) {
             events.push({ timeUs: note.missDeadlineUs, kind: 'miss', lane, note });
+            if (minesWait) events.push({ timeUs: note.missDeadlineUs, kind: 'mines-behind', lane });
             // No input falls inside this span, so a missed Hell Charge head starts ticking at its deadline.
             if (note.isLong && note.hellTicks === true && note.missDeadlineUs >= this.lastAdvanceUs) {
               this.startHCNPassing(lane, note, note.missDeadlineUs);
@@ -653,9 +661,15 @@ class ReplaySimulation {
         if (mine.timeUs >= this.lastAdvanceUs) {
           events.push({ timeUs: mine.timeUs, kind: 'mine', lane, mine });
         }
-        const deadline = this.mineDeadlineUs(mine);
+        const deadline = mineDeadlineUs(this.config, mine);
         if (deadline >= this.lastAdvanceUs && deadline < untilUs)
           events.push({ timeUs: deadline, kind: 'mine-settle', lane, mine });
+      }
+      // A note a `#CONDITIONAL` block takes away leaves the mines behind it too.
+      for (const { entry } of (minesWait && lane.untaken?.notes) || []) {
+        const leavesUs = (entry?.untilUs ?? Number.POSITIVE_INFINITY) - 1;
+        if (leavesUs >= this.lastAdvanceUs && leavesUs < untilUs)
+          events.push({ timeUs: leavesUs, kind: 'mines-behind', lane });
       }
     }
     const { pendingLane } = this.reopenedMines;
@@ -712,9 +726,13 @@ class ReplaySimulation {
         }
       } else if (event.kind === 'mine') {
         // Held as it crosses the line (every ruleset).
-        if (event.lane.downTokens.size > 0) this.detonateMine(event.mine!);
+        const { lane, mine } = event;
+        if (crossesLine(this.config, lane, mine!, this.viewAt(event.timeUs + 1))) this.detonateMine(mine!);
       } else if (event.kind === 'mine-settle') {
-        event.mine!.applied = true;
+        if (event.mine!.behindNote === undefined) event.mine!.applied = true;
+      } else if (event.kind === 'mines-behind') {
+        const held = event.lane.downTokens.size > 0;
+        this.settleMinesBehind(event.lane, this.viewAt(event.timeUs + 1), () => held);
       } else if (event.kind === 'late-mines') {
         this.reopenedMines.settleAll((mine) => this.detonateMine(mine));
       } else if (event.kind === 'hcn-tick') {
@@ -774,11 +792,6 @@ class ReplaySimulation {
     this.lastAdvanceUs = untilUs;
   }
 
-  /** The chart µs `mine` leaves its lane at: `STRICTMINE` keeps it through the late GREAT window. */
-  private mineDeadlineUs({ timeUs }: SimMine): number {
-    return timeUs - (this.config.strictMine ? this.config.windowsAt(timeUs).note.judges[1][0] : 0);
-  }
-
   private detonateMine(mine: SimMine): void {
     if (mine.applied) return;
     mine.applied = true;
@@ -797,54 +810,18 @@ class ReplaySimulation {
     this.noteFailure();
   }
 
-  /**
-   * LR2beta3's strict ahead-only GREAT reach, which That-Which-Must-Not-Be-Named imports on its own GREAT window. The
-   * mines in play go off at once, and the press looks again at each block for those the block decides, as the engine's
-   * `detonateDecidedLandmines` does.
-   */
-  private detonateMinesOnPress(press: SimPress): void {
-    if (this.config.mineTrigger === 'hold' || !press.minesLive) return;
-    const { timeUs } = press;
-    // Read the window at the press, including a dynamic LR2 rank.
-    const greatUs = press.windows.note.judges[1][1];
-    let undecided = false;
-    for (const lane of press.lanes) {
-      for (const mine of minesAhead(lane, press, this.replay.chart.reversalTimeUs)) {
-        if (mine.potion === true || mine.timeUs < timeUs || mine.timeUs - timeUs >= greatUs) continue;
-        if (blockAheadUs(mine, press) !== undefined) undecided = true;
-        else if (mine.entry?.untilUs === undefined) this.detonateMine(mine);
-      }
-    }
-    if (undecided) this.waitForBlock([], (view) => this.detonateMinesOnPress({ ...press, ...view }));
+  private settleMinesBehind(lane: SimLane, view: SimView, isHeld: (mine: SimMine) => boolean): void {
+    settleMinesBehind(this.config, lane, view, isHeld, (mine) => this.detonateMine(mine));
   }
 
-  /**
-   * KaleidBeat's `STRICTMINE`: the first mine or potion in reach on a lane takes its press, as the engine's
-   * `absorbPressOnStrictItems` does. Returns those lanes, or `undefined` when a block ahead decides it: nothing goes off
-   * then.
-   */
-  private absorbPressOnStrictItems(press: SimPress): readonly SimLane[] | undefined {
-    if (!press.minesLive) return [];
-    const { timeUs } = press;
-    const taking: { readonly lane: SimLane; readonly mine: SimMine }[] = [];
-    for (const lane of press.lanes) {
-      if (lane.hold !== undefined) continue;
-      const mine = minesAhead(lane, press, this.replay.chart.reversalTimeUs).find(
-        (item) => item.timeUs >= timeUs || item.timeUs - timeUs > this.config.windowsAt(item.timeUs).note.judges[1][0],
-      );
-      if (mine === undefined) continue;
-      const waiting = findWaitingNoteAtOrBefore(lane, mine.timeUs, press);
-      if (waiting === 'in-play') continue;
-      if (waiting === 'undecided' || isUndecided(mine, press)) return undefined;
-      taking.push({ lane, mine });
-    }
-    // The replay says the press waited, so an item that would take it whole was not the one ahead for sure.
-    const isTaken = (lane: SimLane): boolean => lane.hold !== undefined || taking.some((item) => item.lane === lane);
-    if (press.waits === true && taking.length > 0 && press.lanes.every(isTaken)) return undefined;
-    const greatUs = press.windows.note.judges[1][1];
-    for (const { mine } of taking)
-      if (mine.timeUs - timeUs < greatUs && mine.entry?.untilUs === undefined) this.detonateMine(mine);
-    return taking.map(({ lane }) => lane);
+  /** A press judged a note of `lane`: it holds the lane, so the mines that crossed the line behind the note go off. */
+  private settleMinesBehindPress(lane: SimLane, press: SimPress): void {
+    this.settleMinesBehind(
+      lane,
+      press,
+      (mine) =>
+        mine.timeUs <= press.timeUs || mine.behindNote?.held === true || this.reopenedMines.wasHeld(lane, mine.timeUs),
+    );
   }
 
   /**
@@ -944,28 +921,36 @@ class ReplaySimulation {
     this.takePress(press);
   }
 
-  /** The mines come first, whatever the press then judges: a lane whose long note is held sets off its mines too. */
+  /** Gives a press to the mines of its lanes, then to the notes of the lanes where no mine takes it. */
   private takePress(press: SimPress): void {
-    if (this.config.strictMine !== true) {
-      this.detonateMinesOnPress(press);
-      this.judgePress(press);
+    if (this.waits.holdsLane(press.lanes)) {
+      this.waitBehindLane(press, (waited) => this.takePress(waited));
       return;
     }
-    // An item takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
-    const absorbed = this.waits.holdsLane(press.lanes) ? undefined : this.absorbPressOnStrictItems(press);
-    if (absorbed === undefined) this.waitForBranch(press, (waited) => this.takePress(waited));
-    else this.judgePress(press, absorbed);
+    // A mine takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
+    const mines = pressMines(this.config, press, this.replay.chart.reversalTimeUs);
+    if (mines === undefined) {
+      this.waitForBranch(press, (waited) => this.takePress(waited));
+      return;
+    }
+    for (const mine of mines.goOff) this.detonateMine(mine);
+    this.judgePress(press, mines.absorbed);
+  }
+
+  /** Leaves a press waiting behind an earlier input of its lanes: they are judged in the order they happened. */
+  private waitBehindLane(press: SimPress, resume: (press: SimPress) => void): void {
+    // Its judged FREE ZONE may end first, so it is pressed now.
+    const zone = this.findPressedZone(press, press.lanes);
+    if (zone !== undefined && press.lanes.some((lane) => lane.hold === undefined && lane.zones?.includes(zone)))
+      zone.pressed = true;
+    this.waitForBranch(press, resume);
   }
 
   /** Judges a press on the notes of its lanes but the `absorbed` ones, or leaves it waiting for a `#CONDITIONAL` block. */
   private judgePress(press: SimPress, absorbed?: readonly SimLane[]): void {
     const { input, source, timeUs, waited } = press;
     if (this.waits.holdsLane(press.lanes)) {
-      // The lane's inputs are judged in the order they happened. Its zone may end first, so it is pressed now.
-      const zone = this.findPressedZone(press, press.lanes);
-      if (zone !== undefined && press.lanes.some((lane) => lane.hold === undefined && lane.zones?.includes(zone)))
-        zone.pressed = true;
-      this.waitForBranch(press, (resumed) => this.judgePress(resumed, absorbed));
+      this.waitBehindLane(press, (resumed) => this.judgePress(resumed, absorbed));
       return;
     }
     // Pressing a lane whose release is waiting out the margin resumes its hold: that press judges nothing else. A lane
@@ -1039,6 +1024,7 @@ class ReplaySimulation {
       // Only scoreable judgments (PGREAT..BAD) consume a note, so the judge is a real window index here.
       this.applyLR2RejudgeChain(press, lane, note, selected.judge as RulesetJudgeIndex);
     }
+    this.settleMinesBehindPress(lane, press);
   }
 
   /**
@@ -1326,7 +1312,10 @@ class ReplaySimulation {
     return (this.replay.play.judgeRuleset ?? 'lr2') === this.config.rulesetId;
   }
 
-  /** LR2's forward tap chain: every BAD reuses this press for the next tap, until a non-BAD stops it. */
+  /**
+   * LR2's forward chain: after a BAD the press goes to the lane's next object, until one it judges better, a mine, or a CN
+   * or HCN stops it. An LN is judged once, as a tap.
+   */
   private applyLR2RejudgeChain(
     press: SimPress,
     lane: SimLane,
@@ -1337,33 +1326,50 @@ class ReplaySimulation {
     const { timeUs } = press;
     const set = selectJudgeWindowSet(press.windows, { scratch: lane.scratch });
     const bad = set.judges[JUDGE_BAD]!;
+    const { multiBadAheadUs = Number.POSITIVE_INFINITY } = this.config;
+    const isInReach = (atUs: number): boolean =>
+      atUs - timeUs >= bad[0] && atUs - timeUs <= bad[1] && atUs - timeUs < multiBadAheadUs;
+    // The chain goes on once the block has picked its branch.
+    const waitForBranch = (): void =>
+      this.waitForBlock([lane], (view) => {
+        this.applyLR2RejudgeChain({ ...press, ...view }, lane, consumed, consumedJudge);
+        this.settleMinesBehindPress(lane, { ...press, ...view });
+      });
+    // Gives the press to the mine before `untilUs`, if one is next.
+    const pressMineBefore = (untilUs: number): boolean => {
+      const mine = findChainedMine(this.config, lane, consumed, press, this.replay.chart.reversalTimeUs);
+      if (mine === undefined || mine.timeUs >= untilUs) return false;
+      if (!isInReach(mine.timeUs)) return true;
+      if (blockAheadUs(mine, press) !== undefined) waitForBranch();
+      else if (mine.timeUs - timeUs < press.windows.note.judges[1][1]) this.detonateMine(mine);
+      return true;
+    };
+    const isCharge = ({ longStyle = 1 }: SimNote): boolean => longStyle !== 1;
     const following = lane.notes.slice(lane.notes.indexOf(consumed) + 1);
-    // A long note the block takes away stops the chain while it is there. A tap the chain reached was judged, and stayed.
+    // A charge note the block takes away stops the chain while it is there. A tap or an LN the chain reached was judged,
+    // and stayed.
     for (const note of lane.untaken?.notes ?? [])
-      if (compareLaneNotes(note, consumed) >= 0 && (note.isLong || isAwaited(note, press))) following.push(note);
+      if (compareLaneNotes(note, consumed) >= 0 && (isCharge(note) || isAwaited(note, press))) following.push(note);
     if (lane.untaken !== undefined) following.sort(compareLaneNotes);
     for (const note of following) {
       if (note.judged || note.holding || note.zone !== undefined) continue;
       const awaited = isAwaited(note, press);
       if (!awaited && !isInView(note, press.viewUs)) continue;
-      if (note.isLong && !awaited) break;
-      const deltaUs = note.timeUs - timeUs;
-      if (deltaUs < bad[0] || deltaUs > bad[1]) break;
-      if (this.config.multiBadAheadUs !== undefined && deltaUs >= this.config.multiBadAheadUs) break;
+      if (pressMineBefore(note.timeUs) || !isInReach(note.timeUs)) return;
       if (awaited) {
-        // The chain goes on once the block has picked its branch.
-        this.waitForBlock([lane], (view) =>
-          this.applyLR2RejudgeChain({ ...press, ...view }, lane, consumed, consumedJudge),
-        );
+        waitForBranch();
         return;
       }
+      const deltaUs = note.timeUs - timeUs;
       const judge = classifyRulesetJudge(deltaUs, set);
-      if (judge === RULESET_JUDGE_NONE || judge > JUDGE_BAD) break;
+      if (isCharge(note) || judge === RULESET_JUDGE_NONE || judge > JUDGE_BAD) return;
       note.judged = true;
+      this.startHCNPassing(lane, note, timeUs);
       this.judgingAt(timeUs, lane, note);
       this.applyJudge(judge, deltaUs);
-      if (judge !== JUDGE_BAD || this.closed()) break;
+      if (judge !== JUDGE_BAD || this.closed()) return;
     }
+    pressMineBefore(Number.POSITIVE_INFINITY);
   }
 
   /**

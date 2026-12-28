@@ -190,14 +190,15 @@ export interface JudgeCoreState {
   settledThroughSeconds: number;
   readonly pendingAutoScratchLongNotes: PendingAutoLongNoteState[];
   readonly autoScratchNotes: TimedPlayableNote[];
-  /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
-  scorableNoteSecondsByChannel: ReadonlyMap<string, readonly number[]>;
+  /** The notes in play on each lane by time, judged or not: those a press on no note can charge an empty POOR about. */
+  emptyPoorNotesByChannel: ReadonlyMap<string, readonly TimedPlayableNote[]>;
   autoScratchCursor: number;
   scorableMissCursor: number;
   landmineExpireCursor: number;
   /**
-   * How far each unsettled mine has been checked: 1 once its LR2 PGREAT-window entry, 2 once its crossing of the judge
-   * line. A mine is settled (judged) after its last check.
+   * How far each unsettled mine has been checked: 1 once it crossed the judge line behind a note still to be judged,
+   * which it waits for under LR2's rule, 2 once its crossing was checked. A mine is settled (judged) after its last
+   * check.
    */
   readonly landminePhases: Map<TimedLandmineNote, number>;
   /** The Hell Charge note passing each lane, while its gauge ticks run. */

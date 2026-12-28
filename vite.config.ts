@@ -117,6 +117,7 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/replay/judgment-event.ts',
   'packages/player-engine/src/replay/simulate.ts',
   'packages/player-engine/src/replay/simulate-lane.ts',
+  'packages/player-engine/src/replay/simulate-mines.ts',
   'packages/player-engine/src/replay/simulate-select.ts',
   'packages/player-engine/src/replay/simulate-wait.ts',
   'packages/player-engine/src/replay/simulate-zone.ts',

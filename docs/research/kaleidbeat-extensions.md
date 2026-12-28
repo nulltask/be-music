@@ -289,9 +289,9 @@ A display word turns the aid on when the chart or the player asks for it. It doe
 
 ### `STRICTMINE`
 
-KaleidBeat sets a mine off the beatoraja way by default: only when the key is held as the mine crosses. Be-Music already follows the selected ruleset there, and LR2 rules also set a mine off on a press ahead of it, inside the early GREAT window, without taking the press away from the notes.
+KaleidBeat sets a mine off the beatoraja way by default: only when the key is held as the mine crosses. Be-Music already follows the selected ruleset there. Under LR2's rule the first mine of a lane also takes a press, and goes off inside the early GREAT window.
 
-`STRICTMINE` replaces the press rule under every ruleset: the first mine or potion in reach on a lane takes the press.
+`STRICTMINE` gives mines the press under every ruleset, and potions too: the first mine or potion in reach on a lane takes it.
 
 ```mermaid
 flowchart TD

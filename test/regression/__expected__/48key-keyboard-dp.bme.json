@@ -1312,7 +1312,7 @@
             "slow": 44,
             "exScore": 171,
             "noteCount": 200,
-            "maxCombo": 42,
+            "maxCombo": 41,
             "djLevel": "D",
             "gauge": {
               "type": "GROOVE",
@@ -1402,7 +1402,7 @@
               "exScore": 171,
               "score": 96500,
               "combo": 0,
-              "maxCombo": 42,
+              "maxCombo": 41,
               "gauge": {
                 "current": 18,
                 "max": 100,

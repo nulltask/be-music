@@ -155,7 +155,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 ## Runtime And Display
 
 - **candidate note**: Unjudged note searched as the judgment target when an input event arrives for a lane set.
-- **keysound fallback**: LR2-compatible blank-press sound routing. If no note is judged, manual play may retrigger the latest same-lane visible or invisible WAV whose early BAD window has already opened; it never looks ahead to a future pending WAV before that note's window opens.
+- **keysound fallback**: The sound of a press that judges no note, as LR2 and beatoraja play it. An empty POOR plays the note it is about. Any other press plays the lane's own keysound: the last visible or invisible note the lane has got to, or its first visible note before that.
 - **empty POOR**: LR2-compatible blank-keystroke side effect. It flashes `POOR`, triggers POOR BGA, and applies the `EMPTY_POOR` gauge delta without changing judgment counters, combo, EX-SCORE, or score. It is counted apart (`emptyPoor`), and beatoraja's five-key and PMS rules also break the combo on it.
 - **stateSignals / uiSignals**: Signal groups that send engine state to UI adapters, including judge, combo, frame, lane flash, and hold state (`createPlayerStateSignals`, `createPlayerUISignalBus` on `@be-music/player-engine/signals`).
 - **UI runtime**: Runtime display adapter between the player core and a concrete frontend such as TUI or PixiJS.

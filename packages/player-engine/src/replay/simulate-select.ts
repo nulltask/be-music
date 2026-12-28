@@ -82,7 +82,10 @@ function classifyCandidate(
   set: JudgeWindowSetUs,
 ): JudgeClassification {
   const inMissWindow = set.ms !== undefined && dmUs >= set.ms[0] && dmUs <= set.ms[1];
-  if (note.judged) return inMissWindow && config.oneMissPerNote !== true ? JUDGE_EMPTY_POOR : JUDGE_NONE;
+  if (note.judged) {
+    const draws = config.oneMissPerNote !== true && config.emptyPoorOnNextNoteOnly !== true;
+    return inMissWindow && draws ? JUDGE_EMPTY_POOR : JUDGE_NONE;
+  }
   const scored = classifyJudge(dmUs, set);
   // A note that drew its one miss is taken within GOOD only.
   if (note.missCharged === true && scored > JUDGE_GOOD) return JUDGE_NONE;
@@ -286,6 +289,12 @@ export function findEmptyPoorTarget(
   const { timeUs, windows, viewUs } = press;
   if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press);
   const aheadUs = undecided?.noteTimeUs;
+  if (config.emptyPoorOnNextNoteOnly === true) {
+    const lane = lanes.find((candidate) =>
+      hasNextNote(candidate, press, channels.includes(candidate.channel) ? aheadUs : undefined),
+    );
+    return lane && { lane };
+  }
   const lane = lanes.find((candidate) => {
     const { ms } = selectJudgeWindowSet(windows, { scratch: candidate.scratch });
     if (ms === undefined) return false;
@@ -301,6 +310,27 @@ export function findEmptyPoorTarget(
     });
   });
   return lane && { lane };
+}
+
+/**
+ * {@link findEmptyPoorTarget} where only the lane's next unjudged note counts (`RulesetConfig.emptyPoorOnNextNoteOnly`):
+ * whether `lane` had one in the miss window of the press. `aheadUs` is the chart µs of the note ahead that the press
+ * recorded, judged or not: it tells of a note the replay has nowhere on the lane.
+ */
+function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, aheadUs: number | undefined): boolean {
+  const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
+  if (ms === undefined) return false;
+  let recorded = aheadUs !== undefined && aheadUs - timeUs >= ms[0] && aheadUs - timeUs <= ms[1];
+  for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
+    for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
+      const note = notes[index]!;
+      if (note.timeUs - timeUs > ms[1]) break;
+      if (note.zone !== undefined || !isInView(note, viewUs)) continue;
+      if (!note.judged && !note.holding) return true;
+      if (note.timeUs === aheadUs) recorded = false;
+    }
+  }
+  return recorded;
 }
 
 /**
