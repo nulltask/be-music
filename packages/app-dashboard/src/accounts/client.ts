@@ -11,7 +11,11 @@ const auth = createAuthClient({
   disableDefaultFetchPlugins: true,
   plugins: [anonymousClient(), passkeyClient(), oauthProviderClient()],
 });
-const query = location.pathname === '/sign-in' ? location.search.slice(1) : '';
+// A locale choice alone is not a request to return to another service.
+const query =
+  location.pathname === '/sign-in' && new URLSearchParams(location.search).has('client_id')
+    ? location.search.slice(1)
+    : '';
 defineServiceUI();
 const status = document.querySelector<BeMusicStatusElement>('#status')!;
 const profileStatus = document.querySelector<BeMusicStatusElement>('#profile-status') ?? status;
@@ -67,9 +71,9 @@ async function done(result: unknown): Promise<void> {
     location.assign(value.data.url);
     return;
   }
-  // On the welcome, keeping the account goes on to its last step.
+  // Refresh the last screen after linking so it shows the updated account and no guest controls.
   if (welcome !== null) {
-    showWelcomeStep('finish');
+    location.replace(welcomeReturnURL());
     return;
   }
   // A new account is welcomed first, before going back to the app (docs/services.md, "Welcome after sign-up").
@@ -132,12 +136,12 @@ document.addEventListener('click', (event) => {
       case 'link-discord':
       case 'link-google': {
         // From the welcome, linking comes back to its last step, keeping where the welcome goes next.
-        const back = welcome === null ? '/account' : welcomeReturnURL('finish');
+        const back = welcome === null ? '/account' : welcomeReturnURL();
         return done(
           await auth.linkSocial({
             provider: action === 'link-discord' ? 'discord' : 'google',
             callbackURL: back,
-            errorCallbackURL: welcome === null ? '/account' : welcomeReturnURL('keep'),
+            errorCallbackURL: back,
           }),
         );
       }
@@ -161,13 +165,49 @@ document.addEventListener('click', (event) => {
     });
 });
 
+// Keep the signed request intact while switching between the two server-rendered panels.
+const entryTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-entry-tabs] [role="tab"]'));
+for (const tab of entryTabs) {
+  tab.addEventListener('click', () => {
+    for (const other of entryTabs) {
+      const selected = tab === other;
+      other.ariaSelected = String(selected);
+      other.tabIndex = selected ? 0 : -1;
+      document.getElementById(other.getAttribute('aria-controls')!)!.hidden = !selected;
+    }
+    tab.focus();
+  });
+  tab.addEventListener('keydown', (event) => {
+    const index = entryTabs.indexOf(tab);
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        next = (index + 1) % entryTabs.length;
+        break;
+      case 'ArrowLeft':
+        next = (index + entryTabs.length - 1) % entryTabs.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = entryTabs.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    entryTabs[next]!.click();
+  });
+}
+
 document.documentElement.dataset.authReady = 'true';
 
 /** Starts Google or Discord when this sign-in page was opened from that button on another service. */
 function startRequestedProvider(): void {
   const requested = new URLSearchParams(location.search).get('sign_in_method');
   const button = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-auth-action]')).find(
-    (candidate) => candidate.dataset.authAction === requested,
+    (candidate) => candidate.dataset.authAction === requested && !candidate.closest('[hidden]'),
   );
   const method = socialSignInToStart({
     pathname: location.pathname,
@@ -191,6 +231,12 @@ async function saveProfile(path: string, init: RequestInit): Promise<void> {
   if (!response.ok) {
     const body = (await response.json()) as { error?: string };
     throw new Error(describeClientError(body.error, messages.profileFailed, messages));
+  }
+  if (welcome && path === '/api/profile/avatar') {
+    // Replacing the document would discard the name and handle the player just entered.
+    const { avatarURL } = (await response.json()) as { avatarURL: string };
+    for (const image of document.querySelectorAll<HTMLImageElement>('.avatar img')) image.src = avatarURL;
+    return;
   }
   location.reload();
 }
@@ -241,10 +287,10 @@ document.querySelector<HTMLInputElement>('#avatar-input')?.addEventListener('cha
     });
 });
 
-/** This welcome's URL at `step`, keeping where it goes next and the app's sign-in request. */
-function welcomeReturnURL(step: 'keep' | 'finish'): string {
+/** The final welcome screen's URL, keeping where it goes next and the app's sign-in request. */
+function welcomeReturnURL(): string {
   const params = new URLSearchParams(location.search);
-  params.set('step', step);
+  params.set('step', 'finish');
   params.delete('error');
   return `/welcome?${params}`;
 }
@@ -284,13 +330,49 @@ checkHandle('#profile-handle', '#handle-status');
 
 // The welcome: the steps move forward without reloading, and its handle is checked as it is typed.
 if (welcome !== null) {
+  const form = document.querySelector<HTMLFormElement>('#welcome-profile-form');
+  const handle = form?.querySelector<HTMLInputElement>('#welcome-handle');
+  const name = form?.querySelector<HTMLInputElement>('#welcome-display-name');
+  const previewName = welcome.querySelector<HTMLOutputElement>('output[for="welcome-display-name"]');
+  const previewHandle = welcome.querySelector<HTMLOutputElement>('output[for="welcome-handle"]');
+  if (previewName && previewHandle && name && handle) {
+    name.addEventListener('input', () => {
+      previewName.value = name.value.trim() || previewName.defaultValue;
+    });
+    handle.addEventListener('input', () => {
+      previewHandle.value = handle.value ? `@${handle.value.toLowerCase()}` : previewHandle.defaultValue;
+    });
+  }
   const initial = new URLSearchParams(location.search).get('step');
-  if (initial === 'finish' || initial === 'keep') showWelcomeStep(initial);
+  if (initial === 'finish' || initial === 'keep') showWelcomeStep('finish');
   document.addEventListener('click', (event) => {
     const target = (event.target as Element).closest<HTMLButtonElement>('button[data-welcome-go]');
-    if (target) showWelcomeStep(target.dataset.welcomeGo ?? 'finish');
+    if (target) {
+      if (target.form === form) {
+        if (previewName) previewName.value = previewName.defaultValue;
+        if (previewHandle) previewHandle.value = previewHandle.defaultValue;
+      }
+      status.message = '';
+      showWelcomeStep(target.dataset.welcomeGo ?? 'finish');
+    }
   });
-  const form = document.querySelector<HTMLFormElement>('#welcome-profile-form');
+  const details = handle?.closest('details');
+  const revealHandle = () => {
+    if (!handle || !details) return;
+    const focus = () => {
+      handle.focus();
+      handle.reportValidity();
+    };
+    if (details.open) return focus();
+    requestAnimationFrame(() => requestAnimationFrame(focus));
+    details.open = true;
+  };
+  handle?.addEventListener('invalid', (event) => {
+    if (!details || details.open) return;
+    // Wait until the browser can focus the newly revealed field before showing the validation message.
+    event.preventDefault();
+    revealHandle();
+  });
   checkHandle('#welcome-handle', '#welcome-handle-status');
   form?.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -307,6 +389,7 @@ if (welcome !== null) {
       .then(async (response) => {
         if (!response.ok) {
           const body = (await response.json()) as { error?: string };
+          if (body.error === 'handle-taken' || body.error === 'invalid-handle') revealHandle();
           throw new Error(describeClientError(body.error, messages.profileFailed, messages));
         }
         status.message = '';

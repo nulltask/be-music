@@ -120,17 +120,19 @@ describe('renderIntroduction', () => {
     expect(section.match(/<li>/g)).toHaveLength(4);
     for (const benefit of account.benefits) expect(section).toContain(`<li>${benefit}</li>`);
     expect(section).toContain(account.text);
-    expect(section).toContain('href="/sign-in"');
+    expect(section).toContain('href="/sign-up"');
     expect(section).toContain(signUp);
   });
 
   test('offers sign-up to visitors and the Dashboard to a signed-in reader', () => {
     const visitor = renderIntroduction();
-    expect(mainOf(visitor)).toMatch(/href="\/sign-in"><svg [^>]*><path [^>]*><\/path><\/svg>Sign up or sign in<\/a>/);
+    expect(mainOf(visitor)).toMatch(/href="\/sign-up"><svg [^>]*><path [^>]*><\/path><\/svg>Sign up or sign in<\/a>/);
+    expect(mainOf(visitor).match(/href="\/sign-up"/g)).toHaveLength(3);
+    expect(visitor.slice(0, visitor.indexOf('</header>'))).toContain('href="/sign-in"');
     expect(mainOf(visitor)).not.toContain('href="/dashboard"');
     const reader = renderIntroduction({ account: { handle: 'alice', displayName: 'Alice', anonymous: false } });
     expect(mainOf(reader)).toMatch(/href="\/dashboard"><svg [^>]*><path [^>]*><\/path><\/svg>Open the Dashboard<\/a>/);
-    expect(mainOf(reader)).not.toContain('href="/sign-in"');
+    expect(mainOf(reader)).not.toContain('href="/sign-up"');
     expect(mainOf(reader).match(/href="\/dashboard"/g)).toHaveLength(3);
     const menu = reader.slice(reader.indexOf('id="account-menu"'), reader.indexOf('</header>'));
     expect(menu.indexOf('href="/dashboard"')).toBeGreaterThan(0);

@@ -11,10 +11,12 @@ import {
 import {
   configuredServiceOrigins,
   SERVICE_STYLESHEET_PATH,
+  SERVICE_LABELS,
   SERVICE_FOOTER_LINK_CLASS,
   type BuildInfo,
   type Locale,
 } from '@be-music/service-web-theme';
+import { buttonIcon } from '../button-icon.ts';
 import { IMAGES } from '../images.generated.ts';
 
 const TEXT = {
@@ -42,7 +44,7 @@ const TEXT = {
       'If you sign out now, you won’t be able to sign back in to this guest account. Add a sign-in method first.',
 
     signedIn: (name: string, guest: boolean) => `Signed in as ${name}${guest ? ' (guest)' : ''}.`,
-    lead: 'One account for all Be-Music services.',
+    lead: 'No email address required.',
     continue: 'Continue with this account',
     passkey: 'Sign in with a passkey',
     signInWith: (label: string) => `Sign in with ${label}`,
@@ -51,10 +53,9 @@ const TEXT = {
     link: (label: string) => `Link ${label}`,
     guestStart: 'Start a guest account',
     entry: 'Sign up or sign in',
-    signUp: 'New to Be-Music?',
+    signUp: 'Sign up',
     signUpWith: (label: string) => `Sign up with ${label}`,
     passkeyStart: 'Sign up with a passkey',
-    returning: 'Already have an account?',
     guestHint: 'Guest accounts work only in this browser. You can add a sign-in method later.',
     addPasskey: 'Add a passkey',
     signOut: 'Sign out of Accounts',
@@ -76,28 +77,29 @@ const TEXT = {
       'We couldn’t create a passkey. You’re signed in as a guest. You can add a sign-in method in the next step.',
     welcome: {
       title: 'Welcome to Be-Music',
-      lead: 'Your account is ready. You can finish setup now or later.',
-      steps: ['Profile', 'Sign-in method', 'Done'],
+      lead: 'Your account is ready.',
+      steps: ['Profile', 'Done'],
       stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
-      profileTitle: 'Name your account',
-      profileLead:
-        'Your display name and handle appear in the rankings and on your player page. You can change them later in your account settings.',
+      profileTitle: 'What name would you like to play under?',
+      profileLead: 'Your display name appears in the rankings and on your player page. You can change it later.',
       displayNameHint: 'Up to 32 characters, in any script.',
       handleHint: 'Use 3–15 letters, digits or underscores. Your player page URL is /players/your-handle.',
-      avatarLead: 'Upload an image to replace your automatically generated avatar.',
+      customize: 'Set your handle and avatar',
+      profileLater: 'Set up later',
+      avatarLead: 'Choose an image to replace your avatar. It saves immediately.',
       saveAndNext: 'Save and continue',
-      later: 'Later',
+      doneTitle: 'You’re all set!',
+      guestLead: 'Your guest account works only in this browser.',
+      guestPlay: 'Play now',
       keepTitle: 'Add a sign-in method',
-      keepLead:
-        'Your guest account works only in this browser. Add a passkey or link Google or Discord to play on other devices and join the rankings.',
+      keepLead: 'Add a sign-in method to use this account on other devices and join the rankings.',
       keepPasskey: 'Add a passkey',
       keepWith: (label: string) => `Link ${label}`,
-      doneTitle: "You're all set",
-      doneLead: 'You can change these settings later on your account page.',
+      doneLead: 'One account gives you access to all Be-Music services.',
       continueBack: 'Continue',
-      goPlay: 'Play',
-      goScoreboard: 'Scoreboard',
-      goDashboard: 'Dashboard',
+      returnTo: (service: string) => `Return to ${service}`,
+      services: { play: 'Play tracks', scoreboard: 'View rankings', registry: 'Find and publish tracks' },
+      goDashboard: 'Open the dashboard',
     },
   },
   ja: {
@@ -124,7 +126,7 @@ const TEXT = {
 
     signedIn: (name: string, guest: boolean) =>
       guest ? `${name}（ゲスト）でログイン中です。` : `${name} でログイン中です。`,
-    lead: 'Be-Music 共通のアカウントです。',
+    lead: 'メールアドレスの入力は不要です。',
     continue: 'このアカウントで続ける',
     passkey: 'パスキーでログイン',
     signInWith: (label: string) => `${label} でログイン`,
@@ -133,11 +135,10 @@ const TEXT = {
     link: (label: string) => `${label} を連携`,
     guestStart: 'ゲストアカウントで始める',
     entry: '新規登録・ログイン',
-    signUp: '初めての方',
+    signUp: '新規登録',
     signUpWith: (label: string) => `${label} で新規登録`,
     passkeyStart: 'パスキーで新規登録',
-    returning: 'アカウントをお持ちの方',
-    guestHint: 'ゲストで遊べるのはこのブラウザだけです。あとからログイン方法を追加できます。',
+    guestHint: 'ゲストアカウントはこのブラウザでのみ使えます。あとからログイン方法を追加できます。',
     addPasskey: 'パスキーを追加',
     signOut: 'Accounts からログアウト',
     profile: 'プロフィール',
@@ -158,27 +159,29 @@ const TEXT = {
       'パスキーを作成できなかったため、いまはゲストアカウントです。次のステップでログイン方法を追加できます。',
     welcome: {
       title: 'Be-Music へようこそ',
-      lead: 'アカウントを作成しました。設定はあとからでもできます。',
-      steps: ['プロフィール', 'ログイン方法', '完了'],
-      stepOf: (step: number, total: number) => `${total} 段階中 ${step}`,
-      profileTitle: 'アカウントの名前を決める',
-      profileLead: 'ランキングやプレイヤーページに表示されます。あとからアカウントページで変えられます。',
+      lead: 'アカウントを作成しました。',
+      steps: ['プロフィール', '完了'],
+      stepOf: (step: number, total: number) => `ステップ ${step} / ${total}`,
+      profileTitle: 'どんな名前で遊びますか？',
+      profileLead: '表示名はランキングやプレイヤーページに表示されます。あとから変更できます。',
       displayNameHint: '32 文字まで。日本語も使えます。',
       handleHint: '半角英数字と「_」で 3〜15 文字にしてください。プレイヤーページの URL は /players/ユーザー名 です。',
-      avatarLead: '画像をアップロードすると、自動生成されたアバターを変更できます。',
+      customize: 'ユーザー名とアバターを設定する',
+      profileLater: 'あとで設定する',
+      avatarLead: '画像を選ぶと、すぐにアバターが変更されます。',
       saveAndNext: '保存して次へ',
-      later: 'あとで',
+      doneTitle: '準備ができました！',
+      guestLead: 'ゲストアカウントは、このブラウザでのみ利用できます。',
+      guestPlay: 'プレイする',
       keepTitle: 'ログイン方法を追加',
-      keepLead:
-        'ゲストアカウントはこのブラウザでのみ使えます。パスキーを追加するか、Google または Discord と連携すると、ほかの端末でも遊べるようになり、ランキングにも参加できます。',
+      keepLead: 'ログイン方法を追加すると、ほかの端末でも同じアカウントを使えます。ランキングにも参加できます。',
       keepPasskey: 'パスキーを追加',
       keepWith: (label: string) => `${label} と連携`,
-      doneTitle: '準備ができました',
-      doneLead: '設定はあとからアカウントページで変更できます。',
+      doneLead: 'Be-Music のすべてのサービスを、ひとつのアカウントで利用できます。',
       continueBack: '続ける',
-      goPlay: 'プレイ',
-      goScoreboard: 'Scoreboard',
-      goDashboard: 'ダッシュボード',
+      returnTo: (service: string) => `${service} に戻る`,
+      services: { play: '楽曲をプレイする', scoreboard: 'ランキングを見る', registry: '楽曲を探す・公開する' },
+      goDashboard: 'ダッシュボードを開く',
     },
   },
 } as const;
@@ -292,11 +295,26 @@ function profileControls(t: (typeof TEXT)[Locale], profile: AccountProfile | und
   </div>`;
 }
 
+function entryTab(id: 'register' | 'login', label: string, selected: boolean) {
+  return html`<button
+    type="button"
+    role="tab"
+    id=${id + '-tab'}
+    aria-controls=${id + '-panel'}
+    aria-selected=${String(selected)}
+    tabindex=${selected ? '0' : '-1'}
+    class="text-muted-foreground aria-selected:bg-background aria-selected:text-foreground min-h-10 cursor-pointer rounded-md text-sm font-medium aria-selected:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+  >
+    ${label}
+  </button>`;
+}
+
 export function renderAccountPage(input: {
   signedIn: boolean;
   anonymous: boolean;
   name: string;
   login: boolean;
+  register?: boolean;
   discord: boolean;
   google: boolean;
   linkedDiscord?: boolean;
@@ -314,6 +332,7 @@ export function renderAccountPage(input: {
     authButtonTemplate({
       action,
       label,
+      className: input.signedIn ? undefined : 'btn min-h-11 w-full whitespace-normal',
       variant: primary ? undefined : 'outline',
       method:
         action === 'passkey' || action === 'add-passkey' || action === 'passkey-start'
@@ -343,17 +362,22 @@ export function renderAccountPage(input: {
     if (linked) return html`<p class="text-muted-foreground text-sm">${t.linked(label)}</p>`;
     return button(`link-${provider}`, t.link(label));
   };
-  // Social providers create an account on first use and return to the same account on later visits.
+  const registering = input.register === true;
   const entryMethods = (register: boolean) => {
+    const id = register ? 'register' : 'login';
     const label = register ? t.signUpWith : t.signInWith;
-    return html`<section class="grid gap-2" aria-labelledby=${register ? 'register-title' : 'login-title'}>
-      <h2 class="text-base font-semibold" id=${register ? 'register-title' : 'login-title'}>
-        ${register ? t.signUp : t.returning}
-      </h2>
-      ${register ? button('passkey-start', t.passkeyStart, true) : button('passkey', t.passkey, true)}
-      <div class=${input.google && input.discord ? 'grid gap-2 sm:grid-cols-2' : 'contents'}>
-        ${input.google ? button('google', label('Google')) : nothing}
-        ${input.discord ? button('discord', label('Discord')) : nothing}
+    return html`<section
+      role="tabpanel"
+      id=${id + '-panel'}
+      aria-labelledby=${id + '-tab'}
+      ?hidden=${register !== registering}
+    >
+      <div class="grid gap-2">
+        ${register ? button('passkey-start', t.passkeyStart, true) : button('passkey', t.passkey, true)}
+        <div class=${input.google && input.discord ? 'grid gap-2 sm:grid-cols-2' : 'contents'}>
+          ${input.google ? button('google', label('Google')) : nothing}
+          ${input.discord ? button('discord', label('Discord')) : nothing}
+        </div>
       </div>
     </section>`;
   };
@@ -438,7 +462,7 @@ export function renderAccountPage(input: {
   return accountsDocument(input, {
     account,
     accountHref: input.signedIn ? '/account' : '/sign-in',
-    requestPath: input.login ? '/sign-in' : '/account',
+    requestPath: registering ? '/sign-up' : input.login ? '/sign-in' : '/account',
     // The account page belongs to the Dashboard, so its header keeps the Dashboard's title.
     headerTitle: input.login ? undefined : 'Be-Music Dashboard',
     main: html`<main class="mx-auto w-full max-w-lg px-4 pt-12 pb-12" id="main">
@@ -461,6 +485,14 @@ export function renderAccountPage(input: {
                 ${button('add-passkey', t.addPasskey, !input.login)}${button('sign-out', t.signOut)}
               </section>`
             : html`<div class="grid gap-5 px-4">
+                <div
+                  class="bg-muted grid grid-cols-2 rounded-lg p-1"
+                  role="tablist"
+                  aria-labelledby="accounts-title"
+                  data-entry-tabs
+                >
+                  ${entryTab('register', t.signUp, registering)} ${entryTab('login', t.signIn, !registering)}
+                </div>
                 ${entryMethods(true)} ${entryMethods(false)}
                 <section class="grid gap-2 border-t pt-4">
                   ${button('guest', t.guestStart)}
@@ -554,12 +586,148 @@ function accountsDocument(
   );
 }
 
-/**
- * The welcome a new account sees after signing up (`/welcome`): name the account (display name, handle, avatar),
- * then, for a guest, keep it with a passkey, Google or Discord, then go on. Every step can be left for later; the page
- * script (`client.ts`) moves between the steps and records the welcome as done (`/api/profile/onboarded`). `next` is
- * where it goes afterwards, on this host; `continuing` means it returns to the app that asked for the sign-in.
- */
+/** Seven play lanes frame the avatar. The outputs follow the player's profile fields. */
+function welcomeIdentity(profile: { handle: string; displayName: string; avatarURL: string }) {
+  return html`<div class="flex min-w-0 items-center gap-3 md:flex-col md:gap-4">
+    <div class="relative grid size-16 shrink-0 place-items-center md:h-52 md:w-full lg:h-60" aria-hidden="true">
+      <svg class="absolute hidden h-full w-full text-foreground md:block" viewBox="0 0 336 240" fill="currentColor">
+        <g class="opacity-[0.07]" stroke="currentColor" fill="none">
+          <path d="M0 48h336M0 120h336M0 192h336" stroke-dasharray="4 4"></path>
+          <path d="M24 12v216M72 12v216M120 12v216M168 12v216M216 12v216M264 12v216M312 12v216"></path>
+        </g>
+        <path
+          class="opacity-30"
+          d="M4 75h40v6H4zM4 183h40v6H4zM100 39h40v6h-40zM196 201h40v6h-40zM292 93h40v6h-40zM292 165h40v6h-40z"
+        ></path>
+        <path
+          class="text-blue-600/70 dark:text-blue-400"
+          d="M52 129h40v6H52zM52 201h40v6H52zM148 21h40v6h-40zM244 57h40v6h-40zM244 147h40v6h-40z"
+        ></path>
+      </svg>
+      <div class="bg-muted relative size-16 rounded-full ring-8 ring-muted md:size-28 lg:size-32">
+        ${avatarTemplate({ src: profile.avatarURL, size: 128, className: 'size-full! [&>img]:size-full!', alt: '' })}
+      </div>
+    </div>
+    <div class="grid min-w-0 gap-0.5 [overflow-wrap:anywhere] md:w-full md:text-center">
+      <output for="welcome-display-name" dir="auto" class="text-lg font-semibold tracking-tight md:text-2xl"
+        >${profile.displayName}</output
+      >
+      <output for="welcome-handle" dir="ltr" class="text-sm text-muted-foreground">@${profile.handle}</output>
+    </div>
+  </div>`;
+}
+
+type WelcomeInput = Parameters<typeof renderWelcomePage>[0];
+
+/** Only known service names appear on the button. The original sign-in request controls the destination. */
+function returnButton(input: WelcomeInput) {
+  const w = TEXT[input.locale ?? 'en'].welcome;
+  const client = input.returnClient;
+  const label =
+    client === 'play' || client === 'scoreboard' || client === 'registry'
+      ? w.returnTo(SERVICE_LABELS[client])
+      : !input.continuing && input.next === '/dashboard'
+        ? w.goDashboard
+        : w.continueBack;
+  return html`<button class="btn min-h-10 w-full whitespace-normal" type="button" data-action="welcome-finish">
+    ${label}
+  </button>`;
+}
+
+function serviceChoices(input: WelcomeInput) {
+  const w = TEXT[input.locale ?? 'en'].welcome;
+  const apps = input.apps ?? {};
+  return html`<p class="text-muted-foreground text-sm leading-relaxed text-balance [word-break:auto-phrase]">
+      ${w.doneLead}
+    </p>
+    ${
+      input.continuing
+        ? returnButton(input)
+        : html`<nav class="grid gap-2" aria-label=${TEXT[input.locale ?? 'en'].services}>
+            ${(['play', 'scoreboard', 'registry'] as const).map((service) => {
+              const origin = apps[service];
+              return !origin
+                ? nothing
+                : html`<a
+                    class="group hover:bg-muted focus-visible:ring-ring flex items-center gap-3 rounded-lg border p-3 no-underline focus-visible:ring-2"
+                    href=${new URL('/api/auth/sign-in', origin).href}
+                  >
+                    <span class="bg-muted grid size-9 shrink-0 place-items-center rounded-md"
+                      >${buttonIcon(service)}</span
+                    >
+                    <span class="grid min-w-0 gap-0.5 text-sm">
+                      <span class="font-semibold">${SERVICE_LABELS[service]}</span>
+                      <span class="text-muted-foreground">${w.services[service]}</span>
+                    </span>
+                    <svg
+                      aria-hidden="true"
+                      class="text-muted-foreground group-hover:text-foreground ms-auto size-4 shrink-0"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                    >
+                      <path d="m6 3 5 5-5 5"></path>
+                    </svg>
+                  </a>`;
+            })}
+            <a
+              class="btn mt-2 min-h-10 w-full whitespace-normal"
+              data-variant="outline"
+              href=${apps.dashboard ?? '/dashboard'}
+              >${buttonIcon('dashboard')}${w.goDashboard}</a
+            >
+          </nav>`
+    }`;
+}
+
+/** Offer linking on the last screen without interrupting the return to the requesting app. */
+function guestFinish(input: WelcomeInput) {
+  const w = TEXT[input.locale ?? 'en'].welcome;
+  const play = !input.continuing && input.next === '/account' && input.apps?.play;
+  const link = (method: 'google' | 'discord' | 'passkey', label: string) =>
+    authButtonTemplate({
+      action: method === 'passkey' ? 'add-passkey' : `link-${method}`,
+      method,
+      label,
+      variant: 'outline',
+    });
+  return html`
+    <p class="text-muted-foreground text-sm leading-relaxed">${w.guestLead}</p>
+    ${
+      play
+        ? html`<a class="btn min-h-10 w-full" href=${new URL('/api/auth/sign-in', play).href}>${w.guestPlay}</a>`
+        : returnButton(input)
+    }
+    <div class="mt-2 grid gap-3 border-t pt-5">
+      <p class="text-muted-foreground text-sm leading-relaxed">${w.keepLead}</p>
+      <details class="group" data-guest-methods ?open=${input.step === 'finish' && !!input.notice}>
+        <summary
+          class="flex min-h-10 cursor-pointer list-none items-center justify-center gap-2 rounded-md border text-sm font-medium hover:bg-muted [&::-webkit-details-marker]:hidden"
+        >
+          ${w.keepTitle}
+          <svg
+            aria-hidden="true"
+            class="size-4 group-open:rotate-180"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path d="m5 8 5 5 5-5"></path>
+          </svg>
+        </summary>
+        <div class="grid gap-2 pt-3">
+          ${link('passkey', w.keepPasskey)}
+          ${input.google && !input.linkedGoogle ? link('google', w.keepWith('Google')) : nothing}
+          ${input.discord && !input.linkedDiscord ? link('discord', w.keepWith('Discord')) : nothing}
+        </div>
+      </details>
+    </div>
+  `;
+}
+
+/** The profile and finish screens share the original destination, including a pending app sign-in. */
 export function renderWelcomePage(input: {
   anonymous: boolean;
   name: string;
@@ -569,6 +737,7 @@ export function renderWelcomePage(input: {
   linkedGoogle?: boolean;
   next: string;
   continuing: boolean;
+  returnClient?: string;
   step: 'profile' | 'finish';
   notice?: string;
   locale?: Locale;
@@ -581,38 +750,28 @@ export function renderWelcomePage(input: {
   const locale = input.locale ?? 'en';
   const t = TEXT[locale];
   const w = t.welcome;
-  // A guest gets the step that keeps the account; anyone else goes from the profile straight to the end.
-  const steps = input.anonymous ? (['profile', 'keep', 'finish'] as const) : (['profile', 'finish'] as const);
-  const labels = { profile: w.steps[0], keep: w.steps[1], finish: w.steps[2] } as const;
+  const steps = ['profile', 'finish'] as const;
   // The placeholder names (`Anonymous`, `Player`) are left out of the field, so the player types their own.
   const placeholderName = ['Anonymous', 'Player'].includes(input.profile?.displayName ?? '');
-  const button = (action: string, label: string, primary = false, method?: 'passkey' | 'google' | 'discord') =>
-    authButtonTemplate({ action, label, variant: primary ? undefined : 'outline', method });
   const progress = (current: (typeof steps)[number]) => {
-    const index = steps.indexOf(current as never) + 1;
-    return html`<p class="text-muted-foreground text-xs" data-welcome-progress>
-      ${w.stepOf(index, steps.length)} · ${labels[current]}
-    </p>`;
+    const index = steps.indexOf(current) + 1;
+    return html`<div class="flex items-center justify-between gap-2" data-welcome-progress>
+      <p class="text-sm font-medium text-blue-700 dark:text-blue-300">
+        ${w.stepOf(index, steps.length)} · ${w.steps[index - 1]}
+      </p>
+      <div aria-hidden="true" class="flex gap-1.5">
+        ${steps.map((_, i) => html`<span class=${i < index ? 'h-1 w-6 rounded-full bg-blue-600 dark:bg-blue-400' : 'bg-muted h-1 w-6 rounded-full'}></span>`)}
+      </div>
+    </div>`;
   };
-  const later = (to: string) =>
-    html`<button class="btn w-full whitespace-normal" data-variant="ghost" type="button" data-welcome-go=${to}>
-      ${w.later}
-    </button>`;
-  const afterProfile = steps[1];
   const profileStep = input.profile
-    ? html`<section class="grid gap-4" data-welcome-step="profile" ?hidden=${input.step !== 'profile'}>
+    ? html`<section class="grid min-w-0 gap-4" data-welcome-step="profile" ?hidden=${input.step !== 'profile'}>
         ${progress('profile')}
-        <h2 class="text-lg font-semibold" tabindex="-1">${w.profileTitle}</h2>
-        <p class="text-muted-foreground text-sm">${w.profileLead}</p>
-        <div class="flex items-center gap-4">
-          ${avatarTemplate({ src: input.profile.avatarURL, size: 64, className: 'size-16', alt: t.yourAvatar })}
-          <p class="text-muted-foreground text-sm">${w.avatarLead}</p>
-        </div>
-        <div class="field">
-          <label for="avatar-input">${t.uploadAvatar}</label
-          ><input class="input" type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp" />
-        </div>
-        <form id="welcome-profile-form" class="grid gap-4" data-next=${afterProfile}>
+        <h2 class="text-2xl leading-tight font-semibold tracking-tight text-balance lg:text-[1.75rem]" tabindex="-1">
+          ${w.profileTitle}
+        </h2>
+        <p class="text-muted-foreground text-sm leading-relaxed">${w.profileLead}</p>
+        <form id="welcome-profile-form" class="grid min-w-0 gap-4" data-next="finish">
           <div class="field">
             <label for="welcome-display-name">${t.displayName}</label
             ><input
@@ -627,62 +786,64 @@ export function renderWelcomePage(input: {
             />
             <p class="text-xs" id="welcome-display-name-hint">${w.displayNameHint}</p>
           </div>
-          <div class="field">
-            <label for="welcome-handle">${t.handle}</label
-            ><input
-              class="input"
-              id="welcome-handle"
-              name="handle"
-              value=${input.profile.handle}
-              required
-              minlength="3"
-              maxlength="15"
-              pattern="[A-Za-z0-9_]{3,15}"
-              autocomplete="username"
-              aria-describedby="welcome-handle-status"
-            />
-            <p class="text-xs" id="welcome-handle-status" aria-live="polite">${w.handleHint}</p>
+          <details class="group border-y">
+            <summary
+              class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+            >
+              ${w.customize}
+              <svg
+                aria-hidden="true"
+                class="size-5 shrink-0 group-open:rotate-180"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path d="m5 8 5 5 5-5"></path>
+              </svg>
+            </summary>
+            <div class="grid min-w-0 gap-4 pb-4">
+              <div class="field">
+                <label for="welcome-handle">${t.handle}</label
+                ><input
+                  class="input"
+                  id="welcome-handle"
+                  name="handle"
+                  value=${input.profile.handle}
+                  required
+                  minlength="3"
+                  maxlength="15"
+                  pattern="[A-Za-z0-9_]{3,15}"
+                  autocomplete="username"
+                  aria-describedby="welcome-handle-status"
+                />
+                <p class="text-xs" id="welcome-handle-status" aria-live="polite">${w.handleHint}</p>
+              </div>
+              <div class="flex items-center gap-4">
+                ${avatarTemplate({ src: input.profile.avatarURL, size: 64, className: 'size-16', alt: t.yourAvatar })}
+                <p class="text-muted-foreground text-sm leading-relaxed">${w.avatarLead}</p>
+              </div>
+              <div class="field">
+                <label for="avatar-input">${t.uploadAvatar}</label
+                ><input class="input" type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp" />
+              </div>
+            </div>
+          </details>
+          <div class="mt-2 flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+            <button class="btn min-h-10 min-w-36 whitespace-normal" type="submit">${w.saveAndNext}</button>
+            <button class="btn min-h-10 whitespace-normal" data-variant="ghost" type="button" data-welcome-go="finish">
+              ${w.profileLater}
+            </button>
           </div>
-          <button class="btn w-full whitespace-normal" type="submit">${w.saveAndNext}</button>
         </form>
-        ${later(afterProfile)}
       </section>`
     : nothing;
-  const keepStep = input.anonymous
-    ? html`<section class="grid gap-4" data-welcome-step="keep" hidden>
-        ${progress('keep')}
-        <h2 class="text-lg font-semibold" tabindex="-1">${w.keepTitle}</h2>
-        <p class="text-muted-foreground text-sm">${w.keepLead}</p>
-        ${button('add-passkey', w.keepPasskey, true, 'passkey')}
-        ${input.google && input.linkedGoogle !== true ? button('link-google', w.keepWith('Google'), false, 'google') : nothing}
-        ${
-          input.discord && input.linkedDiscord !== true
-            ? button('link-discord', w.keepWith('Discord'), false, 'discord')
-            : nothing
-        }
-        ${later('finish')}
-      </section>`
-    : nothing;
-  const apps = input.apps ?? {};
-  const go = (href: string | undefined, label: string) =>
-    href === undefined ? nothing : html`<a class="btn w-full" data-variant="outline" href=${href}>${label}</a>`;
   const finishStep = html`<section class="grid gap-4" data-welcome-step="finish" ?hidden=${input.step !== 'finish'}>
     ${progress('finish')}
-    <h2 class="text-lg font-semibold" tabindex="-1">${w.doneTitle}</h2>
-    <p class="text-muted-foreground text-sm">${w.doneLead}</p>
-    <button class="btn w-full whitespace-normal" type="button" data-action="welcome-finish">${w.continueBack}</button>
-    ${
-      input.continuing
-        ? nothing
-        : html`<div class="grid gap-2 sm:grid-cols-3">
-            ${go(apps.play === undefined ? undefined : new URL('/api/auth/sign-in', apps.play).href, w.goPlay)}
-            ${go(
-              apps.scoreboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.scoreboard).href,
-              w.goScoreboard,
-            )}
-            ${go(apps.dashboard ?? '/dashboard', w.goDashboard)}
-          </div>`
-    }
+    <h2 class="text-2xl leading-tight font-semibold tracking-tight text-balance lg:text-[1.75rem]" tabindex="-1">
+      ${w.doneTitle}
+    </h2>
+    ${input.anonymous ? guestFinish(input) : serviceChoices(input)}
   </section>`;
   const displayName = input.profile?.displayName || input.name || t.guest;
   return accountsDocument(input, {
@@ -695,22 +856,28 @@ export function renderWelcomePage(input: {
     accountHref: '/account',
     requestPath: '/welcome',
     main: html`<main
-      class="mx-auto w-full max-w-lg px-4 pt-12 pb-12"
+      class="mx-auto grid w-full max-w-5xl content-center px-4 py-6 md:min-h-[calc(100svh-11rem)] md:py-12"
       id="main"
       data-welcome
       data-welcome-next=${input.next}
     >
-      <section class="card" data-size="sm" aria-labelledby="welcome-title">
-        <header>
-          <h1 class="text-2xl font-semibold tracking-tight" id="welcome-title">${w.title}</h1>
-          <p class="text-muted-foreground text-sm">${w.lead}</p>
+      <section
+        class="bg-card text-card-foreground mx-auto grid w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg shadow-slate-900/5 md:min-h-[32rem] md:max-w-none md:grid-cols-[45%_55%]"
+        aria-labelledby="welcome-title"
+      >
+        <header class="bg-muted grid min-w-0 content-center gap-4 p-5 md:gap-6 md:px-8 md:py-12 md:text-center">
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight lg:text-2xl" id="welcome-title">${w.title}</h1>
+            <p class="mt-1 text-sm text-muted-foreground">${w.lead}</p>
+          </div>
+          ${input.profile ? welcomeIdentity(input.profile) : nothing}
         </header>
-        ${profileStep} ${keepStep} ${finishStep}
-        <section>
-          <be-music-status class="text-destructive min-h-6 text-sm" id="status" role="status" aria-live="polite"
+        <div class="grid min-w-0 content-center p-5 sm:p-8 lg:p-12">
+          ${profileStep} ${finishStep}
+          <be-music-status class="text-destructive text-sm" id="status" role="status" aria-live="polite"
             >${input.notice ?? ''}</be-music-status
           >
-        </section>
+        </div>
       </section>
     </main>`,
   });

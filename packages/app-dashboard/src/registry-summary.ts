@@ -73,25 +73,35 @@ const TEXT = {
     failedJobs: 'Failed jobs',
     releases: 'Releases',
     packages: 'Packages',
-    courses: 'Courses',
-    tables: 'Difficulty tables',
+    signIn: 'Sign in to Registry',
+    browse: 'Find tracks',
+    publish: 'Open Studio',
+    library: 'Library',
+    works: 'Publishing',
+    libraryHint: 'Add tracks in Registry to find them in Play.',
+    worksHint: 'Upload your first track and share it from Studio.',
     openReports: 'Open reports',
     subscriptions: 'In your library',
     updated: 'Updated this week',
   },
   ja: {
     loading: 'Registry を読み込み中…',
-    signedOut: 'Registry にログインすると、下書きやリリースの状況がここに表示されます。',
+    signedOut: 'Registry にログインすると、ライブラリと作品の公開状況が表示されます。',
     unavailable: '登録状況を読み込めませんでした。Registry でご確認ください。',
     drafts: '編集中の下書き',
     needsAttention: '修正が必要な下書き',
     failedJobs: '失敗したジョブ',
-    releases: 'Release',
+    releases: '公開済みの作品',
     packages: 'パッケージ',
-    courses: 'コース',
-    tables: '難易度表',
+    signIn: 'Registry にログイン',
+    browse: '楽曲を探す',
+    publish: 'Studio を開く',
+    library: 'ライブラリ',
+    works: '作品の公開',
+    libraryHint: 'Registry で楽曲を追加すると、Play の選曲画面に並びます。',
+    worksHint: 'Studio から作品をアップロードして公開できます。',
     openReports: '未対応の報告',
-    subscriptions: 'ライブラリに追加済み',
+    subscriptions: '追加済み',
     updated: '今週の更新',
   },
 } as const;
@@ -102,6 +112,7 @@ export interface RegistrySummaryItem {
   value: number;
   href: string;
   attention: boolean;
+  library?: boolean;
 }
 
 /** The card's figures, each linking to the Registry page (or the player, for what is in the library) with the details. */
@@ -113,16 +124,14 @@ export function registrySummaryItems(
   const t = TEXT[locale];
   const registry = (path: string) => new URL(path, origins.registry).href;
   const items: RegistrySummaryItem[] = [
-    { label: t.drafts, value: summary.drafts.inProgress, href: registry('/'), attention: false },
-    { label: t.needsAttention, value: summary.drafts.needsAttention, href: registry('/'), attention: true },
-    { label: t.failedJobs, value: summary.failedJobs, href: registry('/'), attention: true },
-    { label: t.openReports, value: summary.openReports, href: registry('/'), attention: true },
-    { label: t.releases, value: summary.published.releases, href: registry('/'), attention: false },
+    { label: t.drafts, value: summary.drafts.inProgress, href: registry('/studio'), attention: false },
+    { label: t.needsAttention, value: summary.drafts.needsAttention, href: registry('/studio'), attention: true },
+    { label: t.failedJobs, value: summary.failedJobs, href: registry('/studio'), attention: true },
+    { label: t.openReports, value: summary.openReports, href: registry('/studio'), attention: true },
+    { label: t.releases, value: summary.published.releases, href: registry('/studio'), attention: false },
     { label: t.packages, value: summary.published.packages, href: registry('/packages'), attention: false },
-    { label: t.courses, value: summary.published.courses, href: registry('/courses'), attention: false },
-    { label: t.tables, value: summary.published.tables, href: registry('/tables'), attention: false },
-    { label: t.subscriptions, value: summary.subscriptions.total, href: origins.play, attention: false },
-    { label: t.updated, value: summary.subscriptions.updated, href: origins.play, attention: false },
+    { label: t.subscriptions, value: summary.subscriptions.total, href: origins.play, attention: false, library: true },
+    { label: t.updated, value: summary.subscriptions.updated, href: origins.play, attention: false, library: true },
   ];
   // A figure that asks for attention is shown only when there is something to attend to.
   return items.filter((item) => !item.attention || item.value > 0);
@@ -136,17 +145,40 @@ export function registrySummaryTemplate(
 ): TemplateResult {
   const t = TEXT[locale];
   if (state.kind === 'loading') return html`<p class="text-muted-foreground text-sm" role="status">${t.loading}</p>`;
-  if (state.kind === 'signed-out') return html`<p class="text-muted-foreground text-sm">${t.signedOut}</p>`;
+  if (state.kind === 'signed-out')
+    return html`<p class="text-muted-foreground text-sm">${t.signedOut}</p>
+      <a data-link class="mt-3 inline-block text-sm" href=${new URL('/api/auth/sign-in', origins.registry).href}
+        >${t.signIn} →</a
+      >`;
   if (state.kind === 'unavailable') return html`<p class="text-muted-foreground text-sm">${t.unavailable}</p>`;
-  return html`<dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-    ${registrySummaryItems(state.summary, locale, origins).map(
-      (item) =>
-        html`<div class="grid gap-1">
-          <dt class="text-muted-foreground text-xs">${item.label}</dt>
-          <dd class=${item.attention ? 'text-destructive text-lg font-semibold' : 'text-lg font-semibold'}>
-            <a class="no-underline" href=${item.href}>${item.value}</a>
-          </dd>
-        </div>`,
-    )}
-  </dl>`;
+  const items = registrySummaryItems(state.summary, locale, origins);
+  return html`<div class="grid gap-5 divide-y">
+    ${[true, false].map((library) => {
+      const figures = items.filter((item) => Boolean(item.library) === library);
+      const href = new URL(library ? '/tracks' : '/studio', origins.registry).href;
+      return html`<section class="grid gap-3 first:pb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <h3 class="font-semibold">${library ? t.library : t.works}</h3>
+          <a data-link href=${href}>${library ? t.browse : t.publish} →</a>
+        </div>
+        ${
+          figures.some((item) => item.value > 0)
+            ? html`<dl class="grid grid-cols-2 gap-3">
+                ${figures.map(
+                  (item) =>
+                    html`<div class="grid gap-1">
+                      <dt class="text-muted-foreground text-xs">${item.label}</dt>
+                      <dd class=${item.attention ? 'text-destructive text-lg font-semibold' : 'text-lg font-semibold'}>
+                        <a class="no-underline" href=${item.href}>${item.value.toLocaleString(locale)}</a>
+                      </dd>
+                    </div>`,
+                )}
+              </dl>`
+            : html`<p class="text-muted-foreground text-sm leading-relaxed text-pretty">
+                ${library ? t.libraryHint : t.worksHint}
+              </p>`
+        }
+      </section>`;
+    })}
+  </div>`;
 }
