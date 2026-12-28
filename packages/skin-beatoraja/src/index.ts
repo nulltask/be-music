@@ -229,6 +229,8 @@ export {
 export type {
   BeatorajaSourceAsset,
   BeatorajaSourceBundle,
+  BeatorajaSourceMovie,
+  BeatorajaSourcePicture,
   BeatorajaUnresolvedSource,
   BundleBeatorajaSourcesOptions,
 } from './source.ts';

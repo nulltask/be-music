@@ -102,6 +102,13 @@ describe('sample triggers of replaced objects', () => {
     expect(sounds('#00111:AA', '#00111:BB')).toEqual(['BB@4']);
   });
 
+  test('an object the end of a long note replaces does not sound, whatever the other lanes hold', () => {
+    const lines = ['#LNOBJ ZZ', '#00111:AA00', '#00111:00BB', '#00111:00ZZ'];
+    expect(notes(...lines)).toEqual([['AA', 4, 6]]);
+    expect(sounds(...lines)).toEqual(['AA@4']);
+    expect(sounds(...lines, '#00112:CC', '#00112:DD')).toEqual(['AA@4', 'DD@4']);
+  });
+
   test('a note under the start of a 5x note sounds in the background when its sound differs', () => {
     expect(sounds('#LNTYPE 1', '#00111:BB', '#00151:AA00CC00')).toEqual(['AA@4', 'BB@4']);
   });

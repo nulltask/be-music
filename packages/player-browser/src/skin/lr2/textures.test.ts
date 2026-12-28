@@ -1,14 +1,20 @@
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import { resolveLR2AssetBytes } from '@be-music/skin-lr2';
-import { attachBlobURLToTexture, loadTextureFromBytes, loadVideoTexture } from '../../media/textures.ts';
-import { loadSkinAssetTexture } from './textures.ts';
+import {
+  attachBlobURLToTexture,
+  loadTextureFromBytes,
+  loadVideoTexture,
+  prepareVideoStream,
+} from '../../media/textures.ts';
+import { loadSkinAssetTexture, prepareSkinVideos } from './textures.ts';
 
 vi.mock('@be-music/skin-lr2', () => ({ resolveLR2AssetBytes: vi.fn(), decodeDDSImageData: vi.fn() }));
 vi.mock('../../media/textures.ts', () => ({
   attachBlobURLToTexture: vi.fn(),
   loadTextureFromBytes: vi.fn(),
   loadVideoTexture: vi.fn(),
+  prepareVideoStream: vi.fn(async () => {}),
   registerImageDecoder: vi.fn(),
 }));
 const skin = {} as LR2Skin;
@@ -49,4 +55,23 @@ test('skips missing and undecodable movie assets', async () => {
   expect(loadVideoTexture).not.toHaveBeenCalled();
   vi.mocked(loadVideoTexture).mockResolvedValue(undefined);
   expect(await loadSkinAssetTexture(skin, 'bad.mpg')).toBeUndefined();
+});
+
+test('warns of an image or a video that cannot be decoded', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(loadTextureFromBytes).mockResolvedValue(undefined);
+  vi.mocked(loadVideoTexture).mockResolvedValue(undefined);
+  expect(await loadSkinAssetTexture(skin, 'frame.png')).toBeUndefined();
+  expect(await loadSkinAssetTexture(skin, 'back.avi')).toBeUndefined();
+  expect(warn.mock.calls.map((call) => call.at(-1))).toEqual([
+    'cannot decode the skin image frame.png',
+    'cannot play the skin video back.avi',
+  ]);
+  warn.mockRestore();
+});
+
+test('prepares the videos of a skin alone, the ones it ships', () => {
+  vi.mocked(resolveLR2AssetBytes).mockImplementation((_skin, path) => (path === 'gone.avi' ? undefined : bytes));
+  prepareSkinVideos(skin, ['frame.png', 'decide.avi', 'gone.avi']);
+  expect(vi.mocked(prepareVideoStream).mock.calls).toEqual([['decide.avi', bytes]]);
 });

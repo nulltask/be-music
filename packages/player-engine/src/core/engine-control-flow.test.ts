@@ -3,7 +3,9 @@ import { drawRandomOutcomes, type RandomDraws } from '../../../chart-model/src/i
 import type { BeMusicJSON } from '../../../chart-source/src/index.ts';
 import { parseChart, resolveBMSControlFlowWithDraws } from '../../../chart-parser/src/index.ts';
 import type { BeMusicReplay } from '../replay/index.ts';
-import { autoPlay, manualPlay, type PlayerOptions } from './engine.ts';
+import { autoPlay, manualPlay } from '../test-support/virtual-player.ts';
+import { getEngineScheduler } from './engine-clock.ts';
+import type { PlayerOptions } from './engine.ts';
 
 // Branch 1 puts a note on lane 11, branch 2 one on lane 12; the trailing `#SETRANDOM 3` only shows up in the summary.
 const SOURCE = parseChart(
@@ -112,7 +114,7 @@ describe('holding a manual play open after its chart', () => {
     let settledAt: number | undefined;
     let settledCount = 0;
     let endedAt: number | undefined;
-    const run = manualPlay(chart, {
+    const summary = await manualPlay(chart, {
       speed: 64,
       leadInMs: 0,
       audio: false,
@@ -123,18 +125,18 @@ describe('holding a manual play open after its chart', () => {
         signal: controller.signal,
         onSettled: () => {
           settledCount += 1;
-          settledAt = performance.now();
+          settledAt = getEngineScheduler().now();
           // The host's outro: let go a little later.
-          setTimeout(() => controller.abort(), 120);
+          getEngineScheduler().setTimeout(() => controller.abort(), 120);
         },
       },
-    }).then((summary) => {
-      endedAt = performance.now();
-      return summary;
+      onReplayRecorded: () => {
+        endedAt = getEngineScheduler().now();
+      },
     });
-    const summary = await run;
     expect(settledCount).toBe(1);
-    expect(endedAt! - settledAt!).toBeGreaterThanOrEqual(100);
+    // The play looks at the signal once a frame (60 a second): the first one after 120 ms is the eighth.
+    expect(endedAt! - settledAt!).toBeCloseTo(8000 / 60, 3);
     // Letting go is not an interrupt: the play ends with its summary.
     expect(summary.total).toBe(1);
   });
@@ -147,7 +149,7 @@ describe('holding a manual play open after its chart', () => {
     controller.abort();
     let settledCount = 0;
     let replay: BeMusicReplay | undefined;
-    const startedAt = performance.now();
+    let endedAt: number | undefined;
     const summary = await manualPlay(chart, {
       speed: 64,
       leadInMs: 0,
@@ -157,6 +159,7 @@ describe('holding a manual play open after its chart', () => {
       writeOutput: () => {},
       onReplayRecorded: (recorded) => {
         replay = recorded;
+        endedAt = getEngineScheduler().now();
       },
       holdAfterChart: {
         signal: controller.signal,
@@ -165,8 +168,8 @@ describe('holding a manual play open after its chart', () => {
         },
       },
     });
-    // The chart's end at x64 is over a second away; the note is judged within a few dozen ms.
-    expect(performance.now() - startedAt).toBeLessThan(500);
+    // The note at 0 s is missed within a few frames. The chart's last sound is at 400 s, 6.25 s away at x64.
+    expect(endedAt).toBeLessThan(100);
     expect(settledCount).toBe(0);
     expect(summary.total).toBe(1);
     expect(summary.poor).toBe(1);

@@ -7,6 +7,7 @@
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { finiteNumber, numberField } from './convert.ts';
+import { timerIdField } from './fields.ts';
 import type { BeatorajaImageId } from './image.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 
@@ -270,7 +271,7 @@ function normalizeOne(
   // frame, which costs several times as much over objects of many shapes.
   return {
     id,
-    timer: finiteNumber(f.timer) ?? 0,
+    timer: timerIdField(f.timer),
     timerFunction,
     // Default to `0` matching beatoraja's Java int default — see field doc above for why this
     // matters for static (length-1) destinations.

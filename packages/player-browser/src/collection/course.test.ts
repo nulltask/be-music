@@ -160,7 +160,7 @@ describe('random courses', () => {
         '#00111:0101',
         '#00211:ZZ00',
         '#00311:01',
-        '#003D1:01',
+        '#003D2:01',
       ].join('\n'),
       'bms',
     );
@@ -179,7 +179,7 @@ describe('random courses', () => {
       difficulty: 4,
       notes: 100,
       judge: 2,
-      // Only lane 1 is used, so the chart plays as 5 KEYS (beatoraja mode 5).
+      // Only lanes 1 and 2 are used, so the chart plays as 5 KEYS (beatoraja mode 5).
       mode: 5,
       minbpm: 150,
       maxbpm: 300,

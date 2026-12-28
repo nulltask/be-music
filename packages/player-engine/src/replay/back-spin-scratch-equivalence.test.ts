@@ -74,7 +74,7 @@ async function judge(ruleset: RulesetId, lnMode: 1 | 2 | 3, steps: readonly Step
 }
 
 // `[pgreat, great, good, bad, poor]`, the never-pressed tap on `19` included.
-describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
+describe('back-spin scratch: engine / simulator equivalence', () => {
   test.each(['beatoraja', 'dx'] as const)('%s: another key on the tail judges it', async (ruleset) => {
     const { judges, replay } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'shift'],
@@ -258,7 +258,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
 
 // LR2 reads the two directions of a turntable as one button, up only once neither is held, and DX Mode and plugout
 // say nothing else. A press on the held lane is LR2's own affair: 0.5 s after the head, an empty POOR.
-describe.concurrent('scratch lane held by two sources: engine / simulator equivalence', () => {
+describe('scratch lane held by two sources: engine / simulator equivalence', () => {
   const RULESETS = ['lr2', 'dx', 'plugout'] as const;
 
   test.each(RULESETS)('%s: another key pressed and let go leaves a scratch LN held', async (ruleset) => {
@@ -330,7 +330,7 @@ describe.concurrent('scratch lane held by two sources: engine / simulator equiva
 });
 
 // beatoraja `JudgeManager` L522-L531: a scratch LN (`#LNMODE 1`) is let go only by the key that hit its head.
-describe.concurrent('scratch LN keyed by source: engine / simulator equivalence', () => {
+describe('scratch LN keyed by source: engine / simulator equivalence', () => {
   test('beatoraja: a scratch LN is no BSS, settled by its release', async () => {
     const { judges } = await judge('beatoraja', 1, [
       [1_000_000, 'down', 'shift'],
