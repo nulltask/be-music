@@ -180,25 +180,23 @@ sequenceDiagram
 
 ### Welcome after sign-up
 
-A new account is welcomed once, on Accounts' `/welcome`, before it goes back to where the sign-up started. The welcome has three steps, and each can be left for later:
+After sign-up, Accounts shows two screens at `/welcome`:
 
-1. **Profile**: the display name (the placeholder `Anonymous` / `Player` is left out of the field), the handle, checked as it is typed (`GET /api/profile/handle`), and the avatar.
-2. **Keep the account** (guests only): what a guest cannot do (sign in on other devices, appear in rankings), and a passkey, Google or Discord to keep it.
-3. **Done**: back to the app that asked for the sign-in, or on to Play, the Scoreboard or the Dashboard.
+1. **Profile**: choose a display name or skip setup. The field omits the placeholders `Anonymous` and `Player`. Expand the optional settings to change the handle (checked as you type with `GET /api/profile/handle`) and avatar.
+2. **Done**: return to the app that requested sign-in. After direct registration, choose Play, Scoreboard, Registry or the dashboard. Guests can add a passkey or link Google or Discord here. Guests who started on the home page can go straight to Play.
 
 ```mermaid
 flowchart LR
   signUp[Sign-up] --> check{welcomed?}
   check -->|no| profile[Profile]
-  profile --> guest{guest?}
-  guest -->|yes| keep[Keep the account]
-  guest -->|no| finish[Done]
-  keep --> finish
-  finish --> back[Back to the app]
+  profile --> finish[Done]
+  finish -->|optional for guests| link[Add a sign-in method]
+  link --> finish
+  finish --> back[Open the app]
   check -->|yes| back
 ```
 
-- **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the last step, or leaving it for later there, records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
+- **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the final screen records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
 - **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
 - **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and `/dashboard` redirect there too, while the top page stays open. `next` is a path on this host only.
 - **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees. If the passkey is not created, the welcome says that the account is a guest for now.

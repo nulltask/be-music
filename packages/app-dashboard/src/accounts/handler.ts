@@ -53,8 +53,9 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
   }
   if (url.pathname === '/assets/client.js' && request.method === 'GET')
     return new Response(CLIENT_JS, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });
-  if (['/sign-in', '/account', '/welcome'].includes(url.pathname) && request.method === 'GET') {
+  if (['/sign-in', '/sign-up', '/account', '/welcome'].includes(url.pathname) && request.method === 'GET') {
     const session = await auth.api.getSession({ headers: request.headers });
+    if (session && url.pathname === '/sign-up') return redirect('/account');
     let current;
     let linkedDiscord = false;
     let linkedGoogle = false;
@@ -112,9 +113,16 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
             ...common,
             next: welcomeNextPath(url.searchParams.get('next')),
             continuing: url.searchParams.has('oauth_query'),
-            step: url.searchParams.get('step') === 'finish' ? 'finish' : 'profile',
+            returnClient: new URLSearchParams(url.searchParams.get('oauth_query') ?? '').get('client_id') ?? undefined,
+            step: ['finish', 'keep'].includes(url.searchParams.get('step') ?? '') ? 'finish' : 'profile',
           })
-        : renderAccountPage({ ...common, passkeyCount, signedIn: !!session, login: url.pathname === '/sign-in' });
+        : renderAccountPage({
+            ...common,
+            passkeyCount,
+            signedIn: !!session,
+            login: url.pathname !== '/account',
+            register: url.pathname === '/sign-up',
+          });
     return new Response(body, {
       headers: {
         'content-type': 'text/html; charset=utf-8',
