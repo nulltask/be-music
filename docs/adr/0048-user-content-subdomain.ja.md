@@ -8,7 +8,7 @@
 
 - **ほかのものを配信しないホスト**: 配信ホストは `/releases/…` だけに答え、Registry のホストはそのパスを配信しません。配信ホストは Cookie を発行せず、Accounts も呼びません（応答する Registry Worker 自体は Accounts への binding を持ちます）。
 - **実行させない**: HTML、SVG、XML など、スクリプトを実行しうる形式は配信しません。すべての応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付け、ダウンロードには `Content-Disposition: attachment` を付けます。
-- **ホスト専用の Cookie**: サービスと Accounts の Cookie はすべて `__Host-` 付きにして、サブドメインから上書きできないようにします。Better Auth には専用の設定がないので、Accounts は Better Auth の Cookie の接頭辞に `__Host-` を含め、Better Auth 自身の `__Secure-` 接頭辞を切ります。プラグインがパスを限定する Cookie は、`__Host-` が求める `Path=/` に書き換えます（`packages/app-dashboard/src/accounts/cookies.ts`）。名前が変わるので、すべてのアカウントが一度サインアウトされます。
+- **ホスト専用の Cookie**: サービスと Accounts の Cookie のうち、認証情報を持つものとサインインの処理に使うものは、すべて `__Host-` 付きにして、サブドメインから上書きできないようにします。設定を覚えておくだけの Cookie（ページの言語、Scoreboard の ruleset、Registry の著者ページでどの publisher として操作するか）には付けなくてもかまいません。サービスは知っている値だけを受け付け、アカウントに何が許されるかはリクエストごとに確かめるからです。サインインの状態を共有する Cookie には付けられませんが、この Cookie は何の権限も与えません（[ADR 0050](./0050-shared-sign-in-state.ja.md)）。Better Auth には専用の設定がないので、Accounts は Better Auth の Cookie の接頭辞に `__Host-` を含め、Better Auth 自身の `__Secure-` 接頭辞を切ります。プラグインがパスを限定する Cookie は、`__Host-` が求める `Path=/` に書き換えます（`packages/app-dashboard/src/accounts/cookies.ts`）。名前が変わるので、すべてのアカウントが一度サインアウトされます。
 - **Origin の完全一致**: `SameSite` は配信ホストとサービスを分けないので、状態を変えるリクエストは従来どおり `Origin` の完全一致で守ります（[ADR 0009](./0009-accounts-profiles.ja.md)）。
 - **評判を守る**: 悪意のあるアップロードで `be-music.app` 全体が危険なサイトと判定されるおそれがあります。原本のアーカイブを検査し、ドメインへの警告を監視し、通報されたリリースはすぐ取り下げます。
 
