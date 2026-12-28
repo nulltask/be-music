@@ -27,14 +27,16 @@ export function registerEditorExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-editor.setMetadata', {
+    revision: 2,
     run: (fixtures) => {
-      editorAPI.setMetadata(fixtures.sampleBmsJSON, 'title', 'Updated by benchmark');
+      editorAPI.setMetadata(fixtures.largeBmsJSON, 'title', 'Updated by benchmark');
     },
   });
   define('chart-editor.addNote', {
+    revision: 2,
     run: (fixtures) => {
-      editorAPI.addNote(fixtures.sampleBmsJSON, {
-        measure: 3,
+      editorAPI.addNote(fixtures.largeBmsJSON, {
+        measure: 50,
         channel: '11',
         positionNumerator: 1,
         positionDenominator: 4,
@@ -43,9 +45,10 @@ export function registerEditorExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-editor.deleteNote', {
+    revision: 2,
     run: (fixtures) => {
-      editorAPI.deleteNote(fixtures.sampleBmsJSON, {
-        measure: 1,
+      editorAPI.deleteNote(fixtures.largeBmsJSON, {
+        measure: 50,
         channel: '11',
         positionNumerator: 0,
         positionDenominator: 2,
@@ -53,8 +56,9 @@ export function registerEditorExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-editor.listNotes', {
+    revision: 2,
     run: (fixtures) => {
-      editorAPI.listNotes(fixtures.sampleBmsJSON, 1);
+      editorAPI.listNotes(fixtures.largeBmsJSON, 50);
     },
   });
   define('chart-editor.createBlankJSON', {

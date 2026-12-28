@@ -160,9 +160,12 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.resolveLibraryChartPlayVariant', {
-    run: () => {
-      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!);
-      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, BENCH_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      // A new chart object each time, which no cache knows; the second call finds it in the cache.
+      const chart = { ...fixtures.largeControlFlowJSON };
+      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, chart);
+      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, chart);
     },
   });
   define('player-scene-model.resolveListedChart', {
@@ -700,11 +703,12 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.reducePlayState', {
+    revision: 2,
     run: () => {
-      let state = sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME);
-      state = sceneModelAPI.reducePlayState(state, BENCH_JUDGE);
+      // A play of 2,000 judgments, from its start.
+      const state = playBenchJudgments();
       sceneModelAPI.reducePlayState(state, { type: 'hi-speed-step', delta: 0.1 });
-      // A seek rebuilding 200 judgments.
+      // A seek rebuilding them.
       sceneModelAPI.reducePlayState(BENCH_PLAYED, BENCH_SEEK);
     },
   });
@@ -719,8 +723,12 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playHistoryArray', {
+    revision: 2,
     run: () => {
-      sceneModelAPI.playHistoryArray(BENCH_PLAYED.gaugeHistory);
+      // A new list each time, as after every judgment of a play; the second call finds its array in the cache.
+      const history: typeof BENCH_PLAYED.gaugeHistory = Object.create(BENCH_PLAYED.gaugeHistory);
+      sceneModelAPI.playHistoryArray(history);
+      sceneModelAPI.playHistoryArray(history);
     },
   });
   define('player-scene-model.skinPlayState', {
@@ -796,6 +804,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playResultFromPlayState', {
+    revision: 2,
     run: () => {
       sceneModelAPI.playResultFromPlayState(BENCH_PLAYED, {
         chart: BENCH_CHARTS[0]!,
@@ -807,6 +816,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.joinCourseStageHistories', {
+    revision: 2,
     run: () => {
       sceneModelAPI.joinCourseStageHistories([BENCH_STAGE_HISTORY, BENCH_STAGE_HISTORY], [120, 90, 100]);
     },
@@ -817,6 +827,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playResultFromCourseRun', {
+    revision: 2,
     run: () => {
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);
     },
@@ -945,46 +956,52 @@ const BENCH_FRAME: sceneModelAPI.PlayEvent = {
     summary: { exScore: 40, gauge: { current: 46, max: 100, cleared: false, type: 'GROOVE' } },
   },
 };
-const BENCH_JUDGE: sceneModelAPI.PlayEvent = {
+const BENCH_JUDGMENTS = Array.from({ length: 2000 }, (_, index) => ({
+  judge: index % 3 === 0 ? 'GREAT' : 'PERFECT',
+  combo: index + 1,
+  channel: '11',
+  deltaMs: (index % 21) - 10,
+  seconds: index / 20,
+}));
+const BENCH_JUDGE_EVENTS = BENCH_JUDGMENTS.map(({ seconds, ...judge }): sceneModelAPI.PlayEvent => ({
   type: 'judge',
-  judge: { judge: 'GREAT', combo: 21, channel: '11', deltaMs: -12 },
-  seconds: 30,
-  atMs: 30_000,
-};
-const BENCH_PLAYED = Array.from({ length: 200 }, (_, index): sceneModelAPI.PlayEvent => ({
-  type: 'judge',
-  judge: { judge: index % 3 === 0 ? 'GREAT' : 'PERFECT', combo: index + 1, deltaMs: (index % 21) - 10 },
-  seconds: index / 2,
-  atMs: index * 500,
-})).reduce(sceneModelAPI.reducePlayState, sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME));
+  judge,
+  seconds,
+  atMs: seconds * 1000,
+}));
+/** The state of a play after {@link BENCH_JUDGE_EVENTS}. */
+function playBenchJudgments(): sceneModelAPI.PlayState {
+  return BENCH_JUDGE_EVENTS.reduce(
+    sceneModelAPI.reducePlayState,
+    sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME),
+  );
+}
+const BENCH_PLAYED = playBenchJudgments();
 const BENCH_SEEK: sceneModelAPI.PlayEvent = {
   type: 'seek',
   seconds: 100,
   atMs: 100_000,
   snapshot: {
-    summary: { exScore: 334, gauge: { current: 80, max: 100, initial: 20, cleared: true, type: 'GROOVE' } },
-    combo: 200,
-    maxCombo: 200,
-    judgments: Array.from({ length: 200 }, (_, index) => ({
-      judge: index % 3 === 0 ? 'GREAT' : 'PERFECT',
-      combo: index + 1,
-      deltaMs: (index % 21) - 10,
-      seconds: index / 2,
-      gauge: Math.min(100, 20 + index),
+    summary: { exScore: 3333, gauge: { current: 80, max: 100, initial: 20, cleared: true, type: 'GROOVE' } },
+    combo: 2000,
+    maxCombo: 2000,
+    judgments: BENCH_JUDGMENTS.map((judgment, index) => ({
+      ...judgment,
+      gauge: Math.min(100, 20 + index / 20),
       exScore: index * 2,
     })),
   },
 };
 const BENCH_SCORE = {
-  total: 200,
-  perfect: 133,
-  great: 67,
+  total: 2000,
+  perfect: 1333,
+  great: 667,
   good: 0,
   bad: 0,
   poor: 0,
   emptyPoor: 0,
-  exScore: 333,
-  score: 333,
+  exScore: 3333,
+  score: 3333,
 };
 const BENCH_STAGE_HISTORY: sceneModelAPI.CourseStageHistory = {
   gaugeHistory: sceneModelAPI.playHistoryArray(BENCH_PLAYED.gaugeHistory),
@@ -993,13 +1010,13 @@ const BENCH_STAGE_HISTORY: sceneModelAPI.CourseStageHistory = {
 };
 const BENCH_COURSE_RESULT: Parameters<typeof sceneModelAPI.playResultFromCourseRun>[1] = {
   ruleset: 'lr2',
-  judge: { pgreat: 133, great: 67, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
-  fast: 30,
-  slow: 37,
-  exScore: 333,
-  noteCount: 200,
+  judge: { pgreat: 1333, great: 667, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
+  fast: 300,
+  slow: 367,
+  exScore: 3333,
+  noteCount: 2000,
   missCount: 0,
-  maxCombo: 200,
+  maxCombo: 2000,
   djLevel: 'AA',
   gauge: { type: 'GRADE', final: 80, cleared: true },
   stagesPlayed: 1,
