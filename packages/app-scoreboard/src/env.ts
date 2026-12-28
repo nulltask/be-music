@@ -2,6 +2,9 @@ import type { RegistryLibraryBinding } from './library.ts';
 
 /** Bindings of the Scoreboard Worker (see `cloudflare.config.ts`). */
 export interface Env {
+  /** These switches affect HTML pages only. The APIs remain available. */
+  SHOW_EVENTS?: string;
+  SHOW_TABLE_PROGRESS?: string;
   BUILD_TIMESTAMP?: string;
   BUILD_REVISION?: string;
   AUTH_ISSUER?: string;
