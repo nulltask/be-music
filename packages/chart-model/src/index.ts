@@ -130,10 +130,12 @@ export {
 } from './resolved-chart.ts';
 
 export {
+  createMineCoverTest,
   isFreeZoneChannel,
   isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
+  type MineCover,
   type ResolvedChainSound,
   type ResolvedNote,
   type ResolvedNoteKind,

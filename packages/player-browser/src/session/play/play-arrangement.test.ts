@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { resolvePlayChart } from '@be-music/player-engine';
+import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
@@ -847,4 +848,67 @@ test('the Long Note Override and LN MODE read the same under every judge ruleset
       prepare({ judgeRuleset, longNoteMode: 'HCN', longNoteOverride: 'FORCE_LN' }, plain).notes[0]?.longNoteMode,
     ).toBe(1);
   }
+});
+
+test('a replay from before the mines on a note were left out plays with them, and a new one without', () => {
+  const source = parseChart('#BPM 120\n#LNTYPE 1\n#00111:01\n#001D1:0A\n#00252:0101\n#002D2:0A0A\n#003D3:0A', 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'mines.bms',
+    fileLabel: 'mines.bms',
+    totalNotes: 2,
+    chart: source,
+  };
+  const record = (keepCoveredMines: boolean) =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { keepCoveredMines })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
+      ),
+    );
+  const placesOf = (replay: ReturnType<typeof record>) =>
+    prepare({ replay }, entry).mineNotes.map(({ channel, beat }) => [channel, beat]);
+  expect(placesOf(record(true))).toEqual([
+    ['11', 4],
+    ['12', 8],
+    ['12', 10],
+    ['13', 12],
+  ]);
+  expect(placesOf(record(false))).toEqual([['13', 12]]);
+  expect(prepare({}, entry).mineNotes).toHaveLength(1);
+});
+
+test.each([
+  ['invisible notes', '#00138:01\n#00241:01'],
+  ['mines', '#001D8:0A\n#002E1:0A'],
+])('a replay from before %s told the lane mode plays in the mode it was recorded in', (_objects, lines) => {
+  const source = parseChart(`#BPM 120\n#WAV01 a.wav\n#00111:01\n${lines}`, 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'former.bms',
+    fileLabel: 'former.bms',
+    totalNotes: 1,
+    chart: source,
+  };
+  const record = (playVariant?: '5') =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { playVariant })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
+      ),
+    );
+  expect(prepare({}, entry).chartPlayVariant).toBe('14');
+  expect(record().chart.laneMode).toBe('14 KEY DP');
+  expect(prepare({ replay: record() }, entry).chartPlayVariant).toBe('14');
+  const former = record('5');
+  expect(former.chart.laneMode).toBe('5 KEY SP');
+  const replayed = prepare({ replay: former }, entry);
+  expect(replayed.chartPlayVariant).toBe('5');
+  expect(replayed.preparedChart?.laneDisplayMode).toBe('5 KEY SP');
 });

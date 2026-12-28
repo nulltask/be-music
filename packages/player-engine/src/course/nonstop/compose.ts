@@ -255,6 +255,14 @@ const GRID_PER_MEASURE = 9600;
 const STOP_THAW_SECONDS = (2 * MEASURE_SECONDS) / GRID_PER_MEASURE;
 /** Taken off a long note's length in pulses, so that no rounding puts an end on a STOP's position after that STOP. */
 const LENGTH_SLACK = 1e-4;
+/**
+ * A stage with every mine its chart has. The stitched chart then leaves out those a note takes the place of like any
+ * other chart, or keeps them for a replay that was recorded with them.
+ */
+function resolveStage(source: BeMusicJSON, pms: boolean): ResolvedChart {
+  return resolveChart(source, { keepCoveredMines: true, ...(pms ? { chartPath: '.pms' } : {}) });
+}
+
 /** {@link stitchNonstopCourse}, with bmson output forced by `bmsonOutput`. */
 function stitchNonstopCourseAs(
   stages: readonly NonstopStageInput[],
@@ -281,7 +289,7 @@ function stitchNonstopCourseAs(
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.events.some((event) => event.bmson?.up === true)) {
       source = { ...source, events: source.events.map(withoutBmsonUp) };
     }
-    return resolveChart(source, bmsonStage >= 0 && stage.pms === true ? { chartPath: '.pms' } : {});
+    return resolveStage(source, bmsonStage >= 0 && stage.pms === true);
   });
   if (resolved.some((chart) => chart.playVariant.startsWith('generic-'))) {
     const incompatible = resolved.findIndex((chart) => chart.playVariant !== resolved[0]!.playVariant);
@@ -304,9 +312,7 @@ function stitchNonstopCourseAs(
       ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 3 &&
         resolved.some((stage) => stage.notes.some((note) => isHeldLongNote(note) && note.lnMode !== 1))));
   if (asBmson && bmsonStage < 0)
-    resolved = resolved.map((stage, index) =>
-      resolveChart(stage.source, stages[index]!.pms === true ? { chartPath: '.pms' } : {}),
-    );
+    resolved = resolved.map((stage, index) => resolveStage(stage.source, stages[index]!.pms === true));
   const state = createStitchState({
     stages,
     options,
@@ -562,6 +568,7 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
     bmson?: BeMusicEvent['bmson'],
     endSeconds?: number,
     lrx?: LRXEventExtensions,
+    bmsLineOrder?: number,
   ): boolean => {
     if (value === undefined) return false;
     objects.push({
@@ -572,6 +579,7 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
       ...(bmson !== undefined ? { bmson } : {}),
       ...(lrx !== undefined ? { lrx } : {}),
       ...(endSeconds !== undefined ? { endSeconds: stitchedSeconds(index, endSeconds) } : {}),
+      ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
     });
     return true;
   };
@@ -979,6 +987,7 @@ function addStageObjects(
     bmson?: BeMusicEvent['bmson'],
     endSeconds?: number,
     lrx?: LRXEventExtensions,
+    bmsLineOrder?: number,
   ) => boolean,
   wav: StageSampleKey,
   bmp: (key: string) => string | undefined,
@@ -1041,23 +1050,16 @@ function addStageObjects(
     for (const note of chart.shadowedNotes) add(note.seconds, '01', wav(note.sampleKey, note.event), note.event);
   for (const note of chart.invisibleNotes)
     add(note.seconds, normalizeChannel(note.event.channel), wav(note.sampleKey, note.event), note.event);
-  for (const mine of chart.mines) {
-    if (asBmson) {
-      if (
-        !push(
-          mine.seconds,
-          normalizeChannel(mine.event.channel),
-          wav(chart.sourceFormat === 'bmson' ? mine.sampleKey : '00'),
-          { damage: mine.damage },
-        )
-      )
-        ok = false;
-    } else {
-      // The stitched chart reads a mine's value in base 36, whatever base its stage read it in.
-      const value =
-        keepBMDValues && mine.damage !== undefined ? encodeMineDamage(mine.damage) : mine.event.value.toUpperCase();
-      add(mine.seconds, normalizeChannel(mine.event.channel), value);
-    }
+  for (const { seconds, event, sampleKey, damage } of chart.mines) {
+    // The stitched chart reads a mine's value in base 36, whatever base its stage read it in.
+    const value = asBmson
+      ? wav(chart.sourceFormat === 'bmson' ? sampleKey : '00')
+      : keepBMDValues && damage !== undefined
+        ? encodeMineDamage(damage)
+        : event.value.toUpperCase();
+    const bmson = asBmson ? { damage } : undefined;
+    if (!push(seconds, normalizeChannel(event.channel), value, bmson, undefined, undefined, event.bmsLineOrder))
+      ok = false;
   }
   for (const event of chart.sortedEvents) {
     const channel = normalizeChannel(event.channel);
@@ -1227,6 +1229,7 @@ function layOnGrid(
       value: object.value,
       ...(bmson !== undefined ? { bmson } : {}),
       ...(lrx !== undefined ? { lrx } : {}),
+      ...(object.bmsLineOrder !== undefined ? { bmsLineOrder: object.bmsLineOrder } : {}),
     });
   }
   for (const stop of stops) {
