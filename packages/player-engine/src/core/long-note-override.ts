@@ -39,8 +39,8 @@ export function resolvePlayedLongNoteOverride(options: {
 
 /**
  * Applies `override` to the judged long notes in `notes`, a play's own copies: each note whose mode changes keeps the one
- * it had in `sourceLongNoteMode`. Heads, tails and sounds stay. A judged FREE ZONE is no long note and stays too. Returns
- * how many notes changed.
+ * it had in `sourceLongNoteMode`. Heads, tails and sounds stay. A FREE ZONE is no long note, judged or not, and stays too.
+ * Returns how many notes changed.
  */
 export function applyLongNoteOverride(
   notes: readonly TimedPlayableNote[],
@@ -51,7 +51,8 @@ export function applyLongNoteOverride(
   if (forced === undefined) return 0;
   let changed = 0;
   for (const note of notes) {
-    if (note.endSeconds === undefined || note.endSeconds <= note.seconds || note.judgedZone === true) continue;
+    if (note.endSeconds === undefined || note.endSeconds <= note.seconds) continue;
+    if (note.freeZone === true || note.judgedZone === true) continue;
     const mode = note.longNoteMode ?? chartLNMode;
     if (mode === forced) continue;
     note.sourceLongNoteMode = mode;
