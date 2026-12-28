@@ -3,8 +3,8 @@
  * changed (#1198). A caller that must not convert with such a loss can throw from the handler.
  *
  * - Judging changes: `mine-damage` (the gauge a mine drains), `total` (the gauge's TOTAL), `long-note-mode` (how a long
- *   note is judged), `long-note-overlap` (a long note cut where the next one on its lane starts, or a note on the end of
- *   an `#LNOBJ` long note that plays in the background), `stp` (BMS `#STP` stops, which move every later note), `exrank`
+ *   note is judged), `long-note-overlap` (a long note cut just before the next note on its lane, or a note inside a long
+ *   note that plays in the background, where the format holds no other), `stp` (BMS `#STP` stops, which move every later note), `exrank`
  *   (BMS `#EXRANKxx` changes, which the LR2 ruleset judges by), `bpm` (BMS negative or undefined `#BPMxx`, LR2's reverse
  *   scroll, or a negative `#BPM`), `stop` (BMS STOPs without a positive `#STOPxx`, which move every later note 1/192 of a
  *   measure earlier; in BMS output, STOPs that are not a whole number of 1/192 measures, which are rounded),

@@ -482,6 +482,9 @@ function collectDynamicKeys(
       if (target.legacy) {
         // A `5x` / `6x` object also resets `#LNOBJ` pairing at its tick.
         widen(`obj:${target.stream.slice(3)}`, time);
+      } else {
+        // The long notes of the lane decide whether it is a note at all, and no delta lists one they cover.
+        widen(`ln:${target.stream.slice(4)}`, time);
       }
     }
   }

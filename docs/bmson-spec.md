@@ -132,6 +132,7 @@ How beatoraja and other players read the same fields is compared in [BMS / bmson
 - [x] Playback based on sound channel slicing rules (`c` and restart)
 - [x] BGM discard when a playable note and a BGM note share the same `y` in one sound channel (applied at parse time; the BGM note is dropped)
 - [x] Layered notes (several sound channels with a note on the same `x` and `y`) form one judged note. Every constituent slice sounds on its input, including early/late presses and replay; a miss sounds none. A note whose length differs from the first sound channel's note is dropped with its sound, as in beatoraja. NONSTOP preserves the input binding ([player spec — Duplicate notes](./player-spec.md#duplicate-notes))
+- [x] A note inside a long note of its lane, or at its end, plays as background sound instead of being judged, as in beatoraja. The order of the sound channels decides between the two
 
 Each sound channel is cut into independently triggered slices at every distinct pulse. `c=true` continues the source offset from the last restart; it does not suppress the note's audio trigger. Notes on one pulse share a slice, and mixed continuation flags restart the source. Different slices may sound independently during manual play, so missing a later note cannot leave its audio playing through the preceding slice. Browser, Node and offline rendering share this rule.
 
@@ -226,7 +227,7 @@ flowchart TD
 - The beatoraja extensions are read as jbms-parser (beatoraja) reads them. Both go through the same `mode_hint` lane map as `sound_channels`; a note whose `x` has no lane is dropped. Their WAVs are registered after `sound_channels`, `key_channels` first, then `mine_channels`
   - `key_channels` are hidden notes: each note becomes a BMS invisible object (`3x` / `4x`, including the extended `3A`-`3Q` / `4A`-`4Q`) that plays its channel's sample as the lane's keysound and is never judged. Only `x` and `y` are read
   - `mine_channels` are mines: each note becomes a BMS landmine (`Dx` / `Ex`) and keeps `damage` in `events[].bmson.damage`. The event value is the WAV slot registered for the mine channel, so the player never reads it as damage: a mine without `damage` deals zero damage.
-  - beatoraja drops a mine inside a long note or on a position a note already uses; Be-Music keeps it, as LR2 keeps such BMS mines (see [BMS / bmson compatibility notes §2.6](./format-compat-bms.md#26-mines))
+  - A mine inside a long note or on a position a note already uses is dropped, as in beatoraja (see [BMS / bmson compatibility notes §2.6](./format-compat-bms.md#26-mines))
 - `bga` is kept in `bmson.bga`
 
 ## BMS/bmson intermediate representation -> bmson conversion (chart-writer)

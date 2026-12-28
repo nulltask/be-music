@@ -910,10 +910,9 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
     if (isPlayableChannel(channel) && length > 0) {
       const longNoteChannel = `${channel[0] === '1' ? '5' : '6'}${channel[1]}`;
       const { measure, position, value } = event;
-      const endValue = placement.endValues.get(event) ?? value;
       events.push(
         { measure, position, channel: longNoteChannel, value },
-        { ...endPositionResolver(event, length), channel: longNoteChannel, value: endValue },
+        { ...endPositionResolver(event, length), channel: longNoteChannel, value },
       );
       const type = isLRXSource ? LRX_LONG_NOTE_TYPE : event.bmson?.t;
       longNoteTypes.push(typeof type === 'number' && BMSON_LONG_NOTE_TYPES.has(type) ? type : chartLNType);
