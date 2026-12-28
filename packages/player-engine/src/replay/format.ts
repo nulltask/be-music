@@ -277,7 +277,7 @@ export interface ReplayChart {
    * tell its scores apart: KaleidBeat sends none of them to its ranking. Omitted for every other chart.
    */
   bmd?: true;
-  /** Explicit TOTAL units for mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
+  /** Explicit TOTAL units for v0.21 bmson and mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
   totalUnit?: 'absolute' | 'percent';
   /** Engine lane display mode (`'7keys'` / `'14keys'` / ... — `resolveLaneDisplayMode` output). */
   laneMode: string;
