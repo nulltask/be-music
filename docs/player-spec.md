@@ -267,23 +267,24 @@ Therefore, both LNs derived from `#LNOBJ` and LNs derived from `#mmm51-69` are c
 
 ### Duplicate notes
 
-A lane holds at most one note per position, as in beatoraja, whose timeline keeps one note per lane.
+A lane holds at most one note per position, as in LR2 and beatoraja.
 When several notes start on the same lane and position (two BMS object lines writing the same cell, a tap on the start of a `#mmm51-69` / `#LNOBJ` long note, or layered bmson notes with the same `x` and `y`), only one is judged:
 
 - In BMS, a `5x` / `6x` long note wins over a tap, as in beatoraja, which replaces a tap with the long note that starts on it.
-- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. The replacement comes before `#LNOBJ` objects are paired. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
+- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; which one LR2 keeps does not follow the lines ([compatibility notes §2.1](./format-compat-bms.md#21-lines-headers-and-object-data)). The replacement comes before `#LNOBJ` objects are paired. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
 - For bmson, the first sound channel's note wins, whatever its length. This is the note beatoraja judges.
 
 The other notes are not judged, drawn, or counted in `summary.total`. For BMS, an object that a later line replaced is dropped with its keysound; the keysound of a tap under a long note plays at its own time as background audio, unless it uses the kept note's `#WAVxx`.
 For bmson, one judged note holds all constituent source events in `soundEvents`, including the representative `event`. Every slice sounds on that note's press, including early/late input, lane fallback and replay; a missed note sounds none. AUTO schedules all constituent slices at chart time. Only notes with the same length as the first sound channel's note layer onto it. A note of another length, including a tap stacked on a long note, is dropped with its sound, as beatoraja does ([BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306), which logs a warning); the chart still loads.
 The resolved chart returns the remaining source notes as `shadowedNotes` for inspection (`extractTimedNotes` too); a bmson host must not schedule them as BGM.
-Landmines and invisible notes are not collapsed.
+Invisible notes are not collapsed. A mine gives way to a note ([Landmines](#landmines)).
 With `#CONDITIONAL` blocks, the notes of the branches taken count as lines of the chart: which note a place holds is settled at each choice ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#conditional)).
 
 ### Landmines
 
 Mine channels are mapped to their corresponding playable lane and kept in a separate array.
 Mines are not included in `summary.total`.
+A mine whose place a note takes is left out: one on a note, one from the start of a long note through its end, and all but the one of the lowest value where several mines share a place. It is not drawn and never goes off, as in LR2 and beatoraja, for BMS and bmson alike ([compatibility notes §2.6](./format-compat-bms.md#26-mines)). A judged FREE ZONE and the notes inside one take no mine's place, and potions are not left out. The chart document of the fingerprint lists such a mine all the same, and a replay recorded before the rule plays with the mines it holds ([Replay — Versioning](./replay.md#versioning)).
 
 When a mine detonates belongs to the judge ruleset (`mineTrigger` in [`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts)); the engine and the replay simulators apply the same rule. The damage model is the same everywhere (confirmed against beatoraja's `JudgeManager`).
 
