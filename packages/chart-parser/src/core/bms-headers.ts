@@ -254,7 +254,7 @@ export function pushHeaderLine(
       return;
     case 'WAVCMD':
       if (value.length > 0) {
-        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / loop). Real charts
+        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / duration). Real charts
         // emit ONE line per `(parameter, slot)` pair, so we collect every line into `wavCmds`. The legacy single-string
         // `wavCmd` field is preserved for the first occurrence so older consumers that only read the head value keep
         // compiling.
