@@ -12,7 +12,7 @@ import {
   resolveBMSControlFlow,
   resolveBMSControlFlowWithDraws,
 } from './index.ts';
-import { drawRandomOutcomes } from '../../chart-model/src/index.ts';
+import { drawRandomOutcomes, resolveChart } from '../../chart-model/src/index.ts';
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const unifiedBMSChartPath = resolve(rootDir, 'test/fixtures/four-measure-command-combo-test.bms');
@@ -432,6 +432,16 @@ describe('parser', () => {
       ]),
     );
     expect(parsed.bms.controlFlow.find((entry) => entry.kind === 'object')?.events[0]?.bmsLineOrder).toBe(4);
+  });
+
+  test.each([
+    [['#001D1:0B', '#001D1:0A'], 11],
+    [['#001D1:0A', '#001D1:0B'], 10],
+    [['#RANDOM 1', '#IF 1', '#001D1:0A', '#ENDIF', '#ENDRANDOM', '#001D1:0B'], 10],
+    [['#001D1:0B', '#RANDOM 1', '#IF 1', '#001D1:0A', '#ENDIF', '#ENDRANDOM'], 11],
+  ])('BMS: of two mines at one position the one of the first line counts (%s)', (lines, damage) => {
+    const resolved = resolveBMSControlFlow(parseChart(lines.join('\n')), { random: () => 0 });
+    expect(resolveChart(resolved).mines.map((mine) => mine.damage)).toEqual([damage]);
   });
 
   test('BMS: counts complete slots in captured and preserved object streams', () => {

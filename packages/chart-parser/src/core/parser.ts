@@ -14,6 +14,7 @@ import {
   drawRandomOutcomes,
   hasConditionalBlock,
   isFileOrderChannel,
+  isLandmineChannel,
   sortEventsInPlace,
   type RandomDraws,
 } from '@be-music/chart-model';
@@ -152,8 +153,9 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       else unlistedLines += 1;
       if (entry.measureLength !== undefined) lengthLines.push({ entry, captured, order: bmsLineOrder });
       const copyStart = captured || !listed ? undefined : json.events.length;
-      // Where the later line wins a position, a line needs its order: the lines of a branch are applied after the others.
-      if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel)) {
+      // Where the line decides which object of a position counts (the last one, of mines the first one), a line needs
+      // its order: the lines of a branch are applied after the others.
+      if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel) || isLandmineChannel(channel)) {
         const key = measure * 0x10000 + channel.charCodeAt(0) * 0x100 + channel.charCodeAt(1);
         const first = firstObjectLines.get(key);
         if (first === undefined) {

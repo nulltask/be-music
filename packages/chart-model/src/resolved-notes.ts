@@ -471,9 +471,10 @@ function linkLRXChainSounds(context: ResolvedNoteContext, notes: MutableNote[]):
 /**
  * Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. Of several mines at one
  * position of a lane one counts, as in LR2. LR2 does not define which; this is the one of the first line, as in
- * beatoraja. The notes of the lane can still take the place of a mine ({@link dropCoveredMines}).
+ * beatoraja. The notes of the lane can still take the place of a mine ({@link dropCoveredMines}). With `keepStacked`,
+ * every mine of a position counts.
  */
-export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
+export function resolveMineNotes(context: ResolvedNoteContext, keepStacked = false): ResolvedNote[] {
   const mines: ResolvedNote[] = [];
   /** The index in `mines` of the last mine of each lane. */
   const lastOfLane = new Map<string, number>();
@@ -486,7 +487,7 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
     const beat = context.beatResolver.eventToBeat(event);
     const lane = `${side === 0x44 ? '1' : '2'}${channel[1]!}`;
     const last = lastOfLane.get(lane);
-    const stacked = last !== undefined && mines[last]!.beat === beat;
+    const stacked = !keepStacked && last !== undefined && mines[last]!.beat === beat;
     if (stacked && lineOrderOf(mines[last]!.event) <= lineOrderOf(event)) continue;
     const index = stacked ? last : mines.length;
     lastOfLane.set(lane, index);
