@@ -1,4 +1,4 @@
-import { COURSES, expect, openWithLibrary, SMOKE, SONGS, test } from './support.ts';
+import { COURSES, expect, openWithLibrary, smokeGroup, SONGS, test } from './support.ts';
 
 /**
  * A navigation the scenes did not ask for ends the run on stage (the scene router's `onInterrupt`, ADR 0006): files
@@ -12,7 +12,7 @@ const SKIN = ['Skin & display'];
 
 test(
   'a skin dropped during a GRADE stage keeps the play, files dropped end the course, and the next chart plays as a single play',
-  SMOKE,
+  smokeGroup(1),
   async ({ player }) => {
     await openWithLibrary(player);
     await player.setOption(PLAY_OPTIONS, 'Auto play', true);

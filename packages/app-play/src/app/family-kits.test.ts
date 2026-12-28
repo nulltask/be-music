@@ -16,7 +16,13 @@ import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { CourseStagePlay } from '../course-flow.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../types.ts';
+import { prepareLR2DecideVideos } from '@be-music/player-browser/skin';
 import { FamilyKits, type FamilyKitsOptions } from './family-kits.ts';
+
+vi.mock('@be-music/player-browser/skin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@be-music/player-browser/skin')>()),
+  prepareLR2DecideVideos: vi.fn(),
+}));
 
 function skin(name: string): LR2Skin {
   return { name } as unknown as LR2Skin;
@@ -247,4 +253,17 @@ test('header-mode skins use the same pre-resolved chart as gameplay and old repl
     }),
   ).toEqual({ kit: { family: 'lr2', skin: play7 } });
   expect(entry.chart.bms.player).toBeUndefined();
+});
+
+test('prepares the videos of the LR2 decide screen only when that screen is the one shown', () => {
+  const prepare = vi.mocked(prepareLR2DecideVideos).mockClear();
+  fakes().kits.prepareDecideVideos();
+  const decideSkin = skin('decide');
+  const { kits, guiState } = fakes({ decideSkin });
+  guiState.skinFamilyOverride = 'default';
+  kits.prepareDecideVideos();
+  expect(prepare).not.toHaveBeenCalled();
+  guiState.skinFamilyOverride = 'lr2';
+  kits.prepareDecideVideos();
+  expect(prepare.mock.calls).toEqual([[decideSkin]]);
 });
