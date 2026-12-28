@@ -1,3 +1,4 @@
+import { createMIDIFileEvent } from '@be-music/chart-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent } from '../../../chart-source/src/index.ts';
 import type { AudioBusHandle } from './audio-bus.ts';
@@ -761,6 +762,34 @@ describe('createWebAudioSession', () => {
     session.triggerEvent?.(shortAgain);
     expect(first!.stop).toHaveBeenCalledTimes(1);
     expect(second!.stop).not.toHaveBeenCalled();
+  });
+
+  test('plays the chart’s MIDI file on the BGM bus, and partway after a seek', () => {
+    const { audioContext, audioBus, trackedBufferSources, bgmMixer } = createMocks();
+    const midiFile = { event: createMIDIFileEvent(), seconds: 0, path: 'song.mid', buffer: makeMockAudioBuffer(60) };
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map(),
+      wavCmdVolumeMultipliers: new Map(),
+      midiFiles: [midiFile],
+    });
+    expect(session.backgroundSounds).toEqual([midiFile]);
+
+    session.triggerEvent?.(midiFile.event);
+    expect(trackedBufferSources[0]!.buffer).toBe(midiFile.buffer);
+    session.triggerEventAt?.(midiFile.event, 12.5);
+    expect(trackedBufferSources).toHaveLength(2);
+    expect(vi.mocked(trackedBufferSources[1]!.node.start).mock.calls[0]![1]).toBeCloseTo(12.5, 9);
+    // Past its end nothing is left to hear.
+    session.triggerEventAt?.(midiFile.event, 61);
+    expect(trackedBufferSources).toHaveLength(2);
+    // A voice reaches the BGM bus itself or through its own gain.
+    const { connectedTo } = trackedBufferSources[0]!;
+    const reached =
+      connectedTo === bgmMixer ? [bgmMixer] : vi.mocked(connectedTo!.connect).mock.calls.map(([to]) => to);
+    expect(reached).toContain(bgmMixer);
   });
 
   test('schedules the previous BMS source to stop when a later same-slot BGM cue starts', () => {

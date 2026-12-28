@@ -23,6 +23,7 @@ import { connectStereoBalance, decodedSampleKey, scheduleSliceEnvelope } from '.
 import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
 import { orderPreviewDecodePaths, PREVIEW_DECODE_AHEAD_CONCURRENCY } from './preview-decode.ts';
 import { loadBMDSynthSamples, type BMDSynthSamples } from './bmd-synthesis.ts';
+import { loadMIDIFiles, planMIDIFiles } from './midi-file.ts';
 import { PreviewStretchStore } from './preview-stretch.ts';
 import {
   previewVoiceRate,
@@ -881,7 +882,7 @@ export class ChartPreviewEngine {
    * What a window of the chart sounds: the triggers in it, those carried into it, their sounds, and with the pitch kept
    * at another tempo (`stretching` to `rate`), what of each to stretch (a sample that has finished before the window
    * sounds nothing in it and is left out; of a long one, only the part the window sounds). `awaited` when the window
-   * plays now, not in the background.
+   * plays now, not in the background. The chart's `#MIDIFILE` is left out: its bar would wait for the whole song.
    */
   private async planWindow(
     cache: WindowCache,
@@ -1056,7 +1057,15 @@ export class ChartPreviewEngine {
     const chart = target.chart.chart;
     const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     const triggers = collectResolvedPreviewTriggers(resolved, this.fallbackDurationSeconds);
-    if (triggers.length === 0) return;
+    const midiPlans = this.fallbackDurationSeconds > 0 ? planMIDIFiles(resolved.source) : [];
+    if (triggers.length === 0 && midiPlans.length === 0) return;
+    // The chart's `#MIDIFILE`, only as much of it as the preview plays.
+    const renderingMIDI = loadMIDIFiles(midiPlans, {
+      audioContext: this.audioContext,
+      source: target.source,
+      chartPath: target.chart.chartPath,
+      preview: { maxSeconds: this.fallbackDurationSeconds, isCancelled: () => this.isStale(sequence) },
+    }).catch(() => []);
     // A `.bmd` chart's synthesizer sounds, rendered as a play renders them (one per object, for its gate's length).
     const synthesized = loadBMDSynthSamples({
       audioContext: this.audioContext,
@@ -1084,6 +1093,7 @@ export class ChartPreviewEngine {
       }),
     );
     const synthesizedSounds = await synthesized;
+    const [midiFile] = await renderingMIDI;
     if (this.isStale(sequence)) return;
     const bufferOf = (trigger: TimedSampleTrigger): AudioBuffer | undefined =>
       synthesizedSounds?.byEvent.get(trigger.event) ?? buffers.get(trigger.sampleKey);
@@ -1092,13 +1102,11 @@ export class ChartPreviewEngine {
     // `packages/player-engine`'s CLI preview trims its rendered waveform. We pick the earliest trigger whose WAV actually
     // decoded — a missing-buffer trigger contributes no audio, so leaving its `seconds` as the anchor would just
     // re-introduce the silence we're trying to remove.
-    let leadOffsetSeconds = 0;
-    for (const trigger of triggers) {
-      if (bufferOf(trigger) !== undefined) {
-        leadOffsetSeconds = trigger.seconds;
-        break;
-      }
-    }
+    // A MIDI file starts with the chart, often on a silent bar of setup: its first sound counts, not its start.
+    const leads = midiFile === undefined ? [] : [midiFile.seconds + findFirstAudibleOffsetSeconds(midiFile.buffer)];
+    const firstAudible = triggers.find((trigger) => bufferOf(trigger) !== undefined);
+    if (firstAudible !== undefined) leads.push(firstAudible.seconds);
+    const leadOffsetSeconds = leads.length === 0 ? 0 : Math.min(...leads);
     const startAt = this.audioContext.currentTime;
     const voices = this.createVoices(chart, sounds, synthesizedSounds, {
       tempo: 1,
@@ -1108,6 +1116,18 @@ export class ChartPreviewEngine {
         CHART_PREVIEW_FALLBACK_FADE_OUT_SECONDS,
       ),
     });
+    if (midiFile !== undefined) {
+      const { event, seconds, buffer } = midiFile;
+      const trigger = {
+        event,
+        beat: 0,
+        seconds,
+        channel: event.channel,
+        sampleKey: event.value,
+        sampleOffsetSeconds: 0,
+      };
+      voices.start(trigger, { buffer }, startAt, leadOffsetSeconds);
+    }
     for (const trigger of triggers) {
       const buffer = bufferOf(trigger);
       if (buffer !== undefined)

@@ -213,6 +213,35 @@ describe('analyzeDraftFiles', () => {
     expect(report.issues).toEqual([]);
   });
 
+  test('delivers a chart’s MIDI file and its whole SoundFont, and warns of one that resolves to no file', () => {
+    const lines = ['#TITLE Song', '#BPM 150', '#MIDIFILE Song.MID', '#WAV01 kick.wav', '#00111:01'];
+    const named = chartFile('song/a.bms', [...lines, '#SOUNDFONT own.sf2'].join('\n'));
+    const missing = chartFile('other/b.bms', [...lines, '#SOUNDFONT own.sf2'].join('\n'));
+    const synth = chartFile('song/c.bmd', [...lines, '#SOUNDFONT own.sf2', '#WAV02 P0 N60', '#00112:02'].join('\n'));
+    const charts = [named, missing, synth];
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [
+        ...charts.map(({ file }) => file),
+        ...['song/song.mid', 'song/own.sf2', 'song/kick.wav', 'other/kick.wav', 'other/own.sf2'].map((path) =>
+          asset(path),
+        ),
+      ],
+      chartBytes: new Map(charts.map(({ file, bytes }) => [file.path, bytes])),
+    });
+    const [other, first, bmd] = report.charts;
+    for (const chart of [first, bmd]) {
+      expect(chart!.assetRefs).toEqual(['song/kick.wav', 'song/song.mid', 'song/own.sf2']);
+      expect(chart).toMatchObject({ soundFontPath: 'song/own.sf2', resolutionComplete: true });
+      expect(chart!.soundFontNotes).toBeUndefined();
+    }
+    // Nothing plays the font of a chart whose MIDI file is missing.
+    expect(other).toMatchObject({ path: 'other/b.bms', assetRefs: ['other/kick.wav'], resolutionComplete: true });
+    expect(report.issues).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'missing-midi', path: 'other/b.bms' }),
+    ]);
+  });
+
   test('warns of a .bmd SoundFont that resolves to no file, and ignores one a chart without definitions names', () => {
     const named = chartFile(
       'song/a.bmd',

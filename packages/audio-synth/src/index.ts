@@ -8,6 +8,7 @@ export {
   type RenderBMDSoundOptions,
   type SynthesizedSound,
 } from './render.ts';
+export { MIDI_FILE_MAX_SECONDS, renderMIDIFile, type RenderMIDIFileOptions } from './midi.ts';
 export { DEFAULT_SOUND_FONT, type DefaultSoundFont } from './default-sound-font.ts';
 export {
   compressSoundBank,

@@ -1,4 +1,4 @@
-import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
+import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 /**
  * The engine side of a play on the built-in and LR2 play screens (`PlaySession`): launches the shared engine
  * (`runEngineDriver`) on the prepared chart, drains its UI signals each frame into the score, gauge, judgement, combo
@@ -191,6 +191,7 @@ export interface PlayEngineContext
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
   readonly synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
+  readonly midiFiles: readonly WebAudioMIDIFile[];
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
   readonly outputDelaySeconds: number;
@@ -651,6 +652,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      midiFiles: ctx.midiFiles,
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
     },
     ctx.playbackTempo / samplePlaybackRate(ctx),

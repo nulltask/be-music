@@ -78,6 +78,8 @@ export interface TestAudioSessionOptions {
   onSchedule?: (event: BeMusicEvent, seconds: number) => void;
   /** Whether the session places the realtime sounds at their due time (`scheduleEventAt`), as the web session does. */
   schedulesAhead?: boolean;
+  /** Sounds the session adds to the chart's background, as a host adds the chart's `#MIDIFILE`. */
+  backgroundSounds?: AudioSession['backgroundSounds'];
 }
 
 export interface CharacterizationPlay {
@@ -249,6 +251,7 @@ function createTestAudioSession(
   const entry = (text: string): void => record(`${formatMs(time.now())} ${text}`);
   return {
     backendLabel: 'characterization',
+    ...(options.backgroundSounds !== undefined ? { backgroundSounds: options.backgroundSounds } : {}),
     chartStartDelayMs: options.chartStartDelayMs ?? 0,
     start: () => {
       startedAtMs = time.now();

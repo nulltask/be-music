@@ -341,7 +341,7 @@ A full example:
 - `swBGA`: Map of `#SWBGAxx`
 - `videoFile`: value of `#VIDEOFILE`
 - `charFile`: value of `#CHARFILE`, the chart's POMYU character (`.chp`)
-- `midiFile`: value of `#MIDIFILE`
+- `midiFile`: value of `#MIDIFILE`, a MIDI file the players synthesize as background music ([ADR 0069](./adr/0069-midi-file-background-sound.md))
 - `materials`: value of `#MATERIALS`
 - `divideProp`: value of `#DIVIDEPROP`
 - `charset`: value of `#CHARSET`

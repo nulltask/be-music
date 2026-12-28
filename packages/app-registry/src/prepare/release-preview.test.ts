@@ -64,6 +64,14 @@ describe('previewSource', () => {
     expect(Object.keys(source.chart)).toEqual(['path', 'sha256', 'size']);
   });
 
+  test('leaves out a chart’s MIDI file and the font only it plays', () => {
+    const assetRefs = ['song/a.wav', 'song/song.mid', 'song/font.sf2'];
+    const midi = { path: 'song/a.bms', soundFontPath: 'song/font.sf2' };
+    const source = previewSource(reportOf([{ ...midi, assetRefs }]))!;
+    expect(source.sounds.map((file) => file.path)).toEqual(['song/a.wav']);
+    expect(previewSource(reportOf([{ ...midi, assetRefs: assetRefs.slice(1) }]))).toBeUndefined();
+  });
+
   test('has nothing for a chart without sounds, or with more of them than the Container renders', () => {
     expect(previewSource(reportOf([{ path: 'a.bms', assetRefs: ['back.png'] }]))).toBeUndefined();
     const charts = [{ path: 'a.bms', assetRefs: ['a.wav', 'b.ogg'] }];

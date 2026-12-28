@@ -148,9 +148,10 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   charFile: 'left out',
   // One play has one overflow rule: the host decides it from the images.
   bgaOverflow: 'left out',
+  // Each stage plays its own (`NonstopStitchStage.midiFile`).
+  midiFile: 'per stage',
   // Nothing in a play reads these.
   videoFile: 'left out',
-  midiFile: 'left out',
   materials: 'left out',
   divideProp: 'left out',
   charset: 'left out',
