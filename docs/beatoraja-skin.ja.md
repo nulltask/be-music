@@ -113,6 +113,7 @@ beatoraja がプロパティを受け取る箇所のテキストは、プロパ�
 
 - JSON の skin では、`main_state`、`timer_util`、`event_util` の呼び出しを、`skin_config` と並ぶグローバルとして使えます。引用符で囲んだ id は script です。
 - Lua の skin では、これらを `require` で読み込みます。引用符で囲んだ id は id のままで、event も名前で指定できます。
+- `draw` と `op` の項目には、[bmz-player](#bmz-player-の-id) の条件も書けます。`number(id)` か `event_index(id)` と数値の比較、`option(id)` を `&&` でつなぎます（`"number(19062) >= 10 && number(19062) < 100"`。[`bmz-conditions.ts`](../packages/skin-beatoraja/src/bmz-conditions.ts)）。Lua の skin でも JSON の skin でも読み方は同じです。beatoraja は `&&` を含むテキストを実行できないので、beatoraja 用の skin の script の読み方は変わりません。
 - コンパイルできない script は、そのプロパティがないものとして扱い、console に警告を出します。
 
 ## custom number・include・clip
@@ -353,6 +354,42 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 - [判定タイミングの自動調整](./play-options.ja.md#判定タイミングと自動調整)が LR2 SILENT のプレイでは、組み込みと LR2 のプレイ画面と同じく、`judge[]` の表示（判定の文字とコンボの数字）を描きません（`resolveBeatorajaJudgeDisplayOps`）。beatoraja に SILENT はなく、LR2 は SILENT で NOWJUDGE / NOWCOMBO を隠します（#917）。プレイヤーの `judgeDisplay: 'OFF'` と、譜面の `#OPTION 774:CRAZY_HIDJUDGE` でも同じように隠れます。
 - ブレンドコード 2 は加算で、3 も加算です。beatoraja は 3 で減算を設定しますが、描く前に加算へ戻します（`Skin.java` の `preDraw` [V]）。コード 4 と 9 は beatoraja の係数で合成します（`Skin.java` L663-L664 [V]）。コード 4 は描画先にソースの色を掛け、コード 9 は `src × (1 − dst)` を書きます。これは差の絶対値ではありません（src = dst = 0.5 で 0.25）。不透明なテクセルの色は WebGL・WebGPU とも beatoraja と完全に一致します。beatoraja はストレートな色を、アルファが表示されないウィンドウへ合成しますが、Be-Music は乗算済みの色を透明なキャンバスへ合成するため、2 点を合わせ込んでいます。完全に透明なテクセルは描画先を変えません（beatoraja はそのテクセルが持つ色をそのまま合成しますが、乗算済みの色にはその情報が残りません）。半透明のテクセルはその中間になります。また、どちらのコードもアルファは beatoraja の式ではなく通常の合成と同じ被覆を書きます。beatoraja の式のままだとキャンバスに穴が開くためです。式は `skin/beatoraja/blend.ts` とそのテストを参照してください（#1194）。
 - ゲージ上昇の timer（42 / 43）は、これを使って描くスキンのために、PERFECT・GREAT のたびに始まります。beatoraja 0.9 は定義だけして始めません。
+
+### bmz-player の id
+
+[bmz-player](https://github.com/hyrorre/bmz-player) は、beatoraja の id に独自の id を足しています。beatoraja スキンと、[beatoraja 向けに書かれた LR2 スキン](./lr2-skin.ja.md#beatoraja-向けに書かれたスキン)は、そのうち下の表にある decide・play・result 画面の id を使えます。beatoraja の id の意味は変わりません。スキンが自分のオプションに割り当てた op は、スキンのものとして扱います。挙動は bmz-player の `docs/skin.md`（`4ba148f1e3f20763555fbc5225c1d9e6dc559068`）に合わせています（`bmz-ids.ts`、`scene/bmz*.ts`）。
+
+| id                                                     | 画面         | 読む内容                                                                                |
+| ------------------------------------------------------ | ------------ | --------------------------------------------------------------------------------------- |
+| 1900-1902、1916-1918                                   | 3 画面       | ハイスピード：FLOATING かどうか、緑数字、NORMAL か CLASSIC か、NORMAL のレベル          |
+| 1903-1915、20500、20501                                | 3 画面       | 判定に使うキーモード。1904 はスクラッチを含むレーン数                                   |
+| 19180-19188、20502、20503                              | 3 画面       | BATTLE や 7 TO 9 を適用する前の、chart 自体のキーモード                                 |
+| 1920、1921、1928、timer 19000、19001、19008、19009     | play         | START（E1）と SELECT（E2）                                                              |
+| 1971-1985                                              | play、result | 現在・次・最寄りのランクと、その境界からの EX スコアの差                                |
+| 1986                                                   | 3 画面       | この play の前に、その chart の記録がなかった                                           |
+| 1987、1988-1991                                        | 3 画面       | 判定ルールセット：beatoraja、DX、LR2                                                    |
+| timer 19010-19015、19020-19055                         | play         | 判定プレートごとの、スクラッチと鍵盤それぞれの直前の判定：PERFECT、FAST、SLOW と timing |
+| 19170                                                  | play         | 1P の直前の判定の向き：0 はなし、1 は FAST、2 は SLOW                                   |
+| 19060-19067、timer 19068、19069                        | play         | BPM × `#SCROLL` の次の変化                                                              |
+| timer 19075                                            | play         | リザルトの確定：全ノートの判定が済み、遅い側の受付も終わった                            |
+| 19100、19110-19149                                     | result       | コースの各ステージの EX スコア、gauge、BP、rate                                         |
+| 19150-19159                                            | 3 画面       | ロングノートの扱い：AUTO（既定の種類つき）か FORCE か                                   |
+| 19190-19196                                            | 3 画面       | chart に書かれたロングノートの種類                                                      |
+| text 20100、20103、op 20101、20104、timer 20102、20105 | play         | chart のテキスト（チャンネル 99 の `#TEXTxx`）とミス時のテキスト（`#TEXT00`）           |
+
+- **値**：値のない number と画像の index は隠れ、text は空になります。Lua の `event_index()` は、beatoraja の id なら `Integer.MIN_VALUE` を返すところで、これらの id には 0 を返します。
+- **chart のテキスト**：スキンが text 20100 か 20103 を一度読むと、スキンを読み込み直すまで、Be-Music 自身はテキストを表示しません。READY の間と、最初のテキストのイベントより前は空です。
+- **BPM の変化**：op 19064 と timer 19068 は、スキンに `"bmzBpmChangePreview": { "leadMs": 2000 }` の宣言があるときだけ動きます（既定は 2000、範囲は 0 から 10000）。STOP は BPM 0 として数えます。残り時間は実時間で、chart のテキストの timer は chart の時間で進みます。REMOVE では予告する変化がなくなり、負の BPM による折り返しより後の変化も予告しません。
+- **リザルトの確定**：失敗した play とプレイヤーが途中で抜けた play では、timer 19075 は始まりません。
+
+bmz-player と Be-Music で違う点：
+
+- NORMAL でも CLASSIC でもないハイスピードは、CLASSIC として読みます。
+- FLOATING の目標値は、beatoraja の緑数字の尺度です。
+- Be-Music に LR2oraja のルールセットはないので、1989（LR2oraja）は点きません。bmz-player にないルールセットでは、4 つのどれも点きません。
+- ランク差の向きの設定（1971-1973）は、次のランクに固定です。
+
+次の id は、機能かデータがないため、この 3 画面でも未実装です：E3 と E4 の入力（1922-1927、timer 19002-19007）、7 KEY から 6 KEY・8 KEY への変換の op（19189 と 19197）、自己ベストの配置（19200-19203）、システムメッセージ（20300 と 20301）、result のルールの text（1014 と 1015）、拡張した配置の index（344 と 345）。bmz-player の選曲画面の id も実装していません。
 
 ### 既知の未対応
 

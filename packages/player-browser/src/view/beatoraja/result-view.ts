@@ -23,9 +23,14 @@ import {
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultOps,
   resolveBeatorajaResultText,
+  resolveBMZIndex,
+  resolveBMZNumber,
+  resolveBMZOps,
+  resolveBMZText,
   type BeatorajaJudgeStateTracker,
   type BeatorajaNoteBreakdown,
   type BeatorajaResultInput,
+  type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
@@ -48,6 +53,7 @@ import type { BeatorajaChartNoteDistribution } from '../../chart/beatoraja/note-
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
+import { readBMZResultFacts } from './bmz-scene-facts.ts';
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 import { resolveResultAssignedLane } from './result-lanes.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
@@ -110,6 +116,8 @@ export interface BeatorajaResultReading {
   /** What the host said of the player as the reading was made. */
   readonly player: BeatorajaResultPlayer;
   readonly input: BeatorajaResultInput;
+  /** What bmz-player's own ids read. */
+  readonly bmz: BMZFacts;
   /** The run's ops (rank, verdict, lamp, judgments, course stage) and those that compare it with the record before it. */
   readonly ops: readonly number[];
   /** The BPM graph of the chart as the play ran it; absent without the chart as played. */
@@ -164,7 +172,7 @@ function resultSkinResolvers(
   };
   return {
     resolveRefValue: (ref) => {
-      const { result, playChart, input } = readingOf() ?? {};
+      const { result, playChart, input, bmz } = readingOf() ?? {};
       return (
         (input !== undefined && isGaugeRef(ref, 1) ? resolveBeatorajaResultGaugeState(input)?.mode : undefined) ??
         resolveBeatorajaOptionRef(ref, {
@@ -175,11 +183,14 @@ function resultSkinResolvers(
           ...(input !== undefined ? { previousLamp: input.previousBest?.lamp ?? 'NO_PLAY' } : {}),
         }) ??
         (result !== undefined ? resolveResultAssignedLane(ref, result) : undefined) ??
+        (bmz !== undefined ? resolveBMZIndex(ref, bmz) : undefined) ??
         0
       );
     },
-    resolveTextContent: (ref) => read((input) => resolveBeatorajaResultText(ref, textsOf(input))),
-    resolveNumberValue: (ref) => read((input) => resolveBeatorajaResultNumber(ref, input)),
+    resolveTextContent: (ref) =>
+      resolveBMZText(ref, readingOf()?.bmz ?? {}) ?? read((input) => resolveBeatorajaResultText(ref, textsOf(input))),
+    resolveNumberValue: (ref) =>
+      read((input) => resolveBeatorajaResultNumber(ref, input)) ?? resolveBMZNumber(ref, readingOf()?.bmz ?? {}),
     resolveGraphValue: (type) => read((input) => resolveBeatorajaResultGraphValue(type, input)),
     // beatoraja's graphs and sliders share their types.
     resolveSliderValue: (type) => read((input) => resolveBeatorajaResultGraphValue(type, input)),
@@ -514,6 +525,7 @@ export function readBeatorajaResult(
     ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...beatorajaHostChartText(chartFacts) } } : {}),
     skin: { name: skin.name, author: skin.author },
   };
+  const bmz = readBMZResultFacts(result, { playChart, ...player });
   return {
     result,
     playChart,
@@ -523,7 +535,8 @@ export function readBeatorajaResult(
       previousBest: player.previousBest,
     },
     input,
-    ops: resolveBeatorajaResultOps(input),
+    bmz,
+    ops: [...resolveBeatorajaResultOps(input), ...resolveBMZOps(bmz)],
     get bpmGraph(): BeatorajaBPMGraph | undefined {
       return graphs.bpmGraph;
     },

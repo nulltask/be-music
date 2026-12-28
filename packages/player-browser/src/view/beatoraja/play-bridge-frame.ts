@@ -5,16 +5,24 @@
  */
 
 import { resolveChartPlayfieldVisual } from '@be-music/chart-model';
-import { chartToPlaySeconds, resolvePlayTime } from '@be-music/player-engine/replay';
+import { resolvePlayedLongNoteOverride, type LongNoteOverride } from '@be-music/player-engine/lanes';
+import type { NonstopStitchMap } from '@be-music/player-engine/course';
+import { chartToPlaySeconds, resolvePlayTime, type PlayedTempo } from '@be-music/player-engine/replay';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { resolveLibraryChartPlayVariant, type PlayOptions } from '@be-music/player-scene-model';
-import { beatorajaPlannedPlayStyle, beatorajaPlayStyle } from '@be-music/skin-beatoraja/scene';
+import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
+import { beatorajaPlannedPlayStyle, beatorajaPlayStyle, bmzKeyMode } from '@be-music/skin-beatoraja/scene';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import type { PlayFrame } from '../types.ts';
 import type { BeatorajaPlayBridgeFrame, BeatorajaPlayBridgeOptions, BeatorajaPlayEngineInput } from './play-bridge.ts';
 import type { BeatorajaPlayRuntime } from './play-view.ts';
 import { showsChartBGA } from './screen-clock.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
+
+/** What the bridge reads of a recorded play: a replay played back, or the arrangement a retry keeps. */
+export interface RecordedPlay {
+  readonly play: { readonly longNoteOverride?: LongNoteOverride };
+}
 
 /** What the bridge reads of the running play. */
 export type BeatorajaPlayBridgeSource = Pick<
@@ -34,7 +42,9 @@ export type BeatorajaPlayBridgeSource = Pick<
 > & {
   readonly options?: {
     readonly bga?: PlayOptions['bga'];
-    readonly replay?: unknown;
+    readonly replay?: RecordedPlay;
+    readonly fixedArrangement?: RecordedPlay;
+    readonly nonstop?: { readonly chartText?: NonstopStitchMap['chartText'] };
     readonly battleMode?: PlayOptions['battleMode'];
     readonly judgeRuleset?: string;
   };
@@ -58,7 +68,7 @@ export function beatorajaPlayBridgeStart(
   autoPlay: boolean,
 ): Pick<
   BeatorajaPlayBridgeOptions,
-  'chartPlayVariant' | 'autoPlay' | 'replay' | 'bga' | 'chartFacts' | 'playStyle' | 'judgeRuleset'
+  'chartPlayVariant' | 'autoPlay' | 'replay' | 'bga' | 'chartFacts' | 'playStyle' | 'judgeRuleset' | 'bmz'
 > {
   const { chart, options } = play;
   const facts = chart !== undefined ? selectChartFacts(chart) : undefined;
@@ -67,7 +77,18 @@ export function beatorajaPlayBridgeStart(
     chart !== undefined ? resolveLibraryChartPlayVariant(chart) : play.chartPlayVariant,
     options?.battleMode,
   );
+  const keyMode = bmzKeyMode(play.chartPlayVariant);
+  const sourceKeyMode =
+    chart !== undefined ? bmzKeyMode(resolveLibraryChartPlayVariant(chart, play.resolvedChart)) : undefined;
+  const nonstopText = options?.nonstop?.chartText;
   return {
+    bmz: {
+      facts: {
+        ...(keyMode !== undefined ? { keyMode } : {}),
+        ...(sourceKeyMode !== undefined ? { sourceKeyMode } : {}),
+      },
+      ...(nonstopText !== undefined ? { nonstopText } : {}),
+    },
     chartPlayVariant: play.chartPlayVariant,
     autoPlay,
     replay: options?.replay !== undefined,
@@ -117,7 +138,22 @@ export function beatorajaPlayBridgeFrame(
     volumes: frame.volumes,
     savesScore: frame.savesScore,
     playOptions: frame.playOptions,
+    longNotes: {
+      longNoteMode: frame.playOptions.longNoteMode,
+      longNoteOverride: resolvePlayedLongNoteOverride({
+        longNoteOverride: frame.playOptions.longNoteOverride,
+        ...(play.options?.replay !== undefined ? { replay: play.options.replay } : {}),
+        ...(play.options?.fixedArrangement !== undefined ? { fixedArrangement: play.options.fixedArrangement } : {}),
+      }),
+    },
+    ...(frame.chartText !== undefined ? { chartText: frame.chartText } : {}),
   };
+}
+
+/** How fast the chart runs at `chartSeconds`. */
+function speedAt(chartSeconds: number, { tempo = 1, changes = [], baseSpeed = 1 }: PlayedTempo): number {
+  const latest = changes[findLastIndexAtOrBefore(changes, chartSeconds, ({ timeUs }) => timeUs / 1e6)];
+  return (latest?.tempo ?? tempo) * baseSpeed;
 }
 
 /** The engine's latest frame; before its first one, a loaded chart stands where the play starts. */
@@ -126,10 +162,13 @@ function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): Beatoraj
   if (frame === undefined && !loaded) return undefined;
   const totalSeconds = play.resolveChartDurationSeconds();
   const { chartStartSeconds, playedTempo } = play;
+  const playSecondsAt = (seconds: number): number => chartToPlaySeconds(seconds, playedTempo, chartStartSeconds);
   if (frame === undefined) {
     const summary = { ...play.score, gauge: play.gaugeState };
     return {
       runSeconds: 0,
+      playSecondsAt,
+      speed: speedAt(chartStartSeconds, playedTempo),
       currentSeconds: chartStartSeconds,
       currentBeat: play.currentBeat(chartStartSeconds),
       totalSeconds,
@@ -138,7 +177,9 @@ function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): Beatoraj
     };
   }
   return {
-    runSeconds: chartToPlaySeconds(frame.currentSeconds, playedTempo, chartStartSeconds),
+    runSeconds: playSecondsAt(frame.currentSeconds),
+    playSecondsAt,
+    speed: speedAt(frame.currentSeconds, playedTempo),
     currentSeconds: frame.currentSeconds,
     currentBeat: frame.currentBeat,
     totalSeconds,

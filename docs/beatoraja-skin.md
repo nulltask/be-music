@@ -134,6 +134,10 @@ also stand inside an `op` list.
 - In a JSON skin the calls of `main_state`, `timer_util` and `event_util` are globals beside `skin_config`, and an id in
   quotes is a script.
 - In a Lua skin they come from `require`, an id in quotes is an id, and events go by name too.
+- A `draw` or an entry of `op` may also be a condition of [bmz-player's](#bmz-players-ids): `number(id)` or
+  `event_index(id)` compared with a number, and `option(id)`, joined with `&&` (`"number(19062) >= 10 && number(19062) <
+  100"`, [`bmz-conditions.ts`](../packages/skin-beatoraja/src/bmz-conditions.ts)). It reads the same in a Lua skin and a
+  JSON skin. beatoraja cannot run a text with `&&`, so no script of its skins changes.
 - A script that does not compile leaves the property out and warns in the console.
 
 ## Custom numbers, includes and clips
@@ -522,6 +526,53 @@ of its own latest judgment [V]
   `skin/beatoraja/blend.ts` and its tests for the equations (#1194).
 - The gauge-rise timers (42 / 43) start on every PERFECT or GREAT, for the skins that draw on them. beatoraja 0.9 defines
   them but never starts them.
+
+### bmz-player's ids
+
+[bmz-player](https://github.com/hyrorre/bmz-player) adds ids of its own to beatoraja's. A beatoraja skin, and an LR2 skin
+[written for beatoraja](./lr2-skin.md#skins-written-for-beatoraja), may use those of the decide, play and result screens
+below. None of them changes what an id of beatoraja's means, and an op the skin gives to one of its own options stays the
+skin's. The behaviour follows bmz-player's `docs/skin.md` at `4ba148f1e3f20763555fbc5225c1d9e6dc559068` (`bmz-ids.ts`,
+`scene/bmz*.ts`).
+
+| Ids                                                   | Screens      | What they read                                                                                           |
+| ----------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------- |
+| 1900-1902, 1916-1918                                  | all three    | The hi-speed: floating or not, the green number, NORMAL or CLASSIC, the level of NORMAL                  |
+| 1903-1915, 20500, 20501                               | all three    | The key mode the play is judged on; 1904 counts the lanes with the scratches                             |
+| 19180-19188, 20502, 20503                             | all three    | The key mode of the chart before BATTLE or 7 TO 9                                                        |
+| 1920, 1921, 1928; timers 19000, 19001, 19008, 19009   | play         | START (E1) and SELECT (E2)                                                                               |
+| 1971-1985                                             | play, result | The current, the next and the nearest grade, and the EX score from their borders                         |
+| 1986                                                  | all three    | The player had no record on the chart before this play                                                   |
+| 1987, 1988-1991                                       | all three    | The judge ruleset: beatoraja, DX or LR2                                                                  |
+| Timers 19010-19015; 19020-19055                       | play         | The last judgment of the scratch and of the keys of each judge plate: PERFECT, FAST, SLOW and the timing |
+| 19170                                                 | play         | The direction of the last 1P judgment: 0 neither, 1 FAST, 2 SLOW                                         |
+| 19060-19067; timers 19068, 19069                      | play         | The next change of BPM × `#SCROLL`                                                                       |
+| Timer 19075                                           | play         | The result is settled: every note is judged and no late window is open                                   |
+| 19100, 19110-19149                                    | result       | A course's stages: EX score, gauge, BP and rate                                                          |
+| 19150-19159                                           | all three    | The long-note policy, AUTO with its default or FORCE                                                     |
+| 19190-19196                                           | all three    | The kinds of long note in the chart as written                                                           |
+| Texts 20100, 20103; 20101, 20104; timers 20102, 20105 | play         | The chart's text (`#TEXTxx` on channel 99) and its miss text (`#TEXT00`)                                 |
+
+- **Values**: a number without a value hides, an image index without one hides too, and a text is empty. In Lua,
+  `event_index()` reads 0 for one of these ids where beatoraja's own read `Integer.MIN_VALUE`.
+- **The chart's text**: once a skin has read text 20100 or 20103, Be-Music no longer draws the text itself, until the skin
+  is loaded again. The text is empty during READY and before the chart's first text event.
+- **The BPM change**: op 19064 and timer 19068 need the skin's declaration, `"bmzBpmChangePreview": { "leadMs": 2000 }`
+  (2000 by default, 0 to 10000). A STOP counts as a BPM of 0. The time left is real time, while the chart's text runs on
+  chart time. REMOVE leaves no change to announce, and nothing past a negative-BPM reversal is announced.
+- **The settled result**: neither a play that failed nor one the player leaves starts timer 19075.
+
+Where bmz-player and Be-Music differ:
+
+- a multiplier that is neither NORMAL nor CLASSIC HI-SPEED reads as CLASSIC;
+- the target of a floating hi-speed is on the scale of beatoraja's green number;
+- 1989 (LR2oraja) never lights, since Be-Music has no such ruleset, and a ruleset bmz-player lacks lights none of the four;
+- the setting for the direction of the grade difference (1971-1973) is fixed at the next grade.
+
+Not implemented on these screens, for want of the feature or the data: the inputs E3 and E4 (1922-1927, timers
+19002-19007), the ops of the 7 to 6 and 7 to 8 KEY conversions (19189 and 19197), the arrangement of the best score
+(19200-19203), the system message (20300 and 20301), the result's rule texts (1014 and 1015) and the extended arrangement
+indices (344 and 345). The ids of bmz-player's select screen are not implemented either.
 
 ### Known gaps
 
