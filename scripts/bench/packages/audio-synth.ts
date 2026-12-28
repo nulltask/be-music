@@ -1,6 +1,7 @@
 import * as api from '@be-music/audio-synth';
 import * as ffmpegAPI from '@be-music/audio-synth/ffmpeg';
 import { parseBMDSoundDefinition } from '@be-music/chart-model';
+import { buildTestMIDIFile } from '../../../packages/audio-synth/src/test-midi-file.ts';
 import { buildTestSoundFont } from '../../../packages/audio-synth/src/test-sound-font.ts';
 import type { BenchmarkPackageDefinition } from '../exports.types.ts';
 
@@ -23,6 +24,20 @@ export const audioSynthBenchmarkPackage: BenchmarkPackageDefinition = {
       run: async () => {
         soundBank ??= api.loadSoundBank(font);
         api.renderBMDSound(definition, { soundBank: await soundBank, sampleRate: 44100, bpm: 120 });
+      },
+    });
+    // Two seconds of four-voice chords.
+    const midiFile = buildTestMIDIFile({
+      notes: Array.from({ length: 16 }, (_, index) => ({
+        beat: Math.floor(index / 4),
+        beats: 1,
+        note: 60 + (index % 4) * 4,
+      })),
+    });
+    define('audio-synth.renderMIDIFile', {
+      run: async () => {
+        soundBank ??= api.loadSoundBank(font);
+        await api.renderMIDIFile(midiFile, { soundBank: await soundBank, sampleRate: 44100 });
       },
     });
     // An encoder that keeps every sample: the cost of reading and writing the bank, without FFmpeg.
