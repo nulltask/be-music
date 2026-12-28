@@ -1,4 +1,4 @@
-import type { FolderFilter, CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
+import type { FolderFilter, CourseView, PlayOptions, SkinPlayState } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord, BeMusicChartScoreboard, LibraryChart, LibraryEntry } from './chart.ts';
 import type { BeMusicResultData } from './result-data.ts';
 import type { BeMusicSkinSettingValues } from './settings.ts';
@@ -80,9 +80,9 @@ export interface BeMusicDOMGameplayFrame extends BeMusicDOMPresentation {
   /** Design stage, layout mode, lanes, lane bounds and BGA rect, for placing DOM controls clear of the playfield. */
   readonly layout: Pick<BeMusicGameplayLayout, 'mode' | 'stage' | 'orientation' | 'lanes' | 'playfield' | 'bga'>;
   readonly chart: LibraryChart | undefined;
-  readonly state: Readonly<PlayState>;
+  readonly state: Readonly<SkinPlayState>;
   /** The 2P player's play state of a two-player play (LR2 BATTLE); `runtime.secondPlayer` has its figures. */
-  readonly state2P?: Readonly<PlayState>;
+  readonly state2P?: Readonly<SkinPlayState>;
   /** The same resource-free HUD values available to Canvas skins. */
   readonly runtime: Readonly<BeMusicGameplayRuntime>;
   readonly playOptions: Readonly<PlayOptions>;

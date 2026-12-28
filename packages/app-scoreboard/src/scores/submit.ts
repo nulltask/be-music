@@ -4,17 +4,13 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import {
   checkReplayEligibility,
   findReplayNotSimulatedReason,
-  rejudgeReplay,
   REPLAY_ENGINE_VERSION,
-  resolveReplayNotesEndUs,
   resolveRulesetResultLamp,
   resolveRulesetResultMissCount,
   type BeMusicReplay,
-  type ReplayNotSimulatedReason,
   type RulesetId,
   type ReplayRulesetResult,
   type ReplayUnrankedReason,
-  hasLegacyLongNoteStructure,
 } from '@be-music/player-engine/replay';
 import { refreshChartListing } from '../charts.ts';
 import type { Database } from '../db/client.ts';
@@ -36,6 +32,7 @@ import {
 } from './played-chart.ts';
 import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
 import { mergedBestColumns, selectBestScores, toBestScoreRow, toBestScores } from './bests.ts';
+import { simulatePlay, type NotSimulatedOutcome } from './simulate-play.ts';
 import { storeOnce } from './store-once.ts';
 
 export interface SubmissionInput {
@@ -71,12 +68,6 @@ export interface RulesetOutcome {
    * Why the figures are stored unranked ({@link ResultOutcome}). Absent for a play judged in full by today's rules.
    */
   outcome?: ResultOutcome;
-}
-
-/** A ruleset a play cannot be judged under, with the reason (ADR 0019): it has no figures. */
-export interface NotSimulatedOutcome {
-  ruleset: RulesetId;
-  reason: ReplayNotSimulatedReason;
 }
 
 export type SubmissionOutcome =
@@ -133,35 +124,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   }
   const { verification } = replayChart;
 
-  // A play given up with ESC did not clear, whatever its gauge stood at: it is ranked as a failed play, as LR2 and
-  // beatoraja save one, its BP counting the notes it never reached.
-  const givenUp = input.replay.play.aborted === true;
-  // Each ruleset re-judges the play by ADR 0019's rules: one that cannot read it stores nothing, and one under which a
-  // run that ended on failure would have survived stores its truncated figures, unranked.
-  const notSimulated: NotSimulatedOutcome[] = [];
-  const chartEndUs = resolveReplayNotesEndUs(input.replay.chart) ?? 0;
-  const failures = new Map<RulesetId, number>();
-  const simulated = RULESET_IDS.flatMap((ruleset) => {
-    const outcome = rejudgeReplay(input.replay, {
-      ruleset,
-      onFailure(atUs) {
-        if (!givenUp && chartEndUs > 0)
-          failures.set(ruleset, Math.max(0, Math.min(9, Math.floor((10 * atUs) / chartEndUs))));
-      },
-    });
-    if (outcome.status === 'not-simulated') {
-      notSimulated.push({ ruleset, reason: outcome.reason });
-      return [];
-    }
-    const { result } = outcome;
-    return [
-      {
-        ruleset,
-        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyLongNoteStructure(input.replay, ruleset)),
-        result: givenUp ? { ...result, gauge: { ...result.gauge, cleared: false } } : result,
-      },
-    ];
-  });
+  const { simulated, notSimulated } = simulatePlay(input.replay);
 
   const now = deps.now();
   const scoreId = deps.newId();
@@ -176,7 +139,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     putChartDocument(blobs, played),
   ]);
   const playedRuleset = input.replay.play.judgeRuleset ?? 'lr2';
-  const figures = simulated.map(({ ruleset, outcome, result }) => {
+  const figures = simulated.map(({ ruleset, outcome, result, failureSegment }) => {
     // The lamp each ruleset gives the play, limited by its assisted options under that ruleset's rules (#602).
     const lamp = clearLampRank(
       applyRecordPolicyLamp(
@@ -186,7 +149,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     );
     const missCount = resolveRulesetResultMissCount(result);
     const play = { scoreId, playedAt: now, exScore: result.exScore, lamp, missCount };
-    return { ruleset, outcome, result, lamp, missCount, play };
+    return { ruleset, outcome, result, lamp, missCount, play, failureSegment };
   });
   // A result with an outcome moves no personal best and takes no place in a ranking.
   const ranked = figures.filter(({ outcome }) => outcome === undefined);
@@ -215,10 +178,10 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       createdAt: new Date(now),
       updatedAt: new Date(now),
     }),
-    ...figures.map(({ ruleset, outcome, result, lamp, missCount }) =>
+    ...figures.map(({ ruleset, outcome, result, lamp, missCount, failureSegment }) =>
       db.insert(scoreResult).values({
         ...toScoreResultRow(scoreId, ruleset, result, lamp, missCount, outcome),
-        failureSegment: failures.get(ruleset) ?? null,
+        failureSegment: failureSegment ?? null,
       }),
     ),
     // An unranked play moves no personal best. The row holds this play alone; a stored best is merged with it.
@@ -330,12 +293,6 @@ async function findStoredPlay(
 /** The `notSimulated` field of an outcome: absent when every ruleset judged the play. */
 export function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: NotSimulatedOutcome[] } {
   return notSimulated.length > 0 ? { notSimulated } : {};
-}
-
-/** Why a result is stored unranked, if it is: `truncated` first, as its figures also stop short. */
-export function resultOutcome(truncated: boolean, legacyLongNotes: boolean): ResultOutcome | undefined {
-  if (truncated) return 'truncated';
-  return legacyLongNotes ? 'legacy-long-notes' : undefined;
 }
 
 /** The `outcome` field of a result: absent when there is none. */

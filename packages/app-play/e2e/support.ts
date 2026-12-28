@@ -717,7 +717,10 @@ export { expect } from '@playwright/test';
  */
 export const SMOKE = { tag: '@smoke' } as const;
 
-/** Assign a smoke test to a CI group. Smoke tests without a group run in the fourth job. */
+/**
+ * Assigns a smoke test to a CI group. Smoke tests without a group run in the fourth job, which is kept the lightest since
+ * new ones land there. When one job comes to run much longer than the others, move tests to even out their times.
+ */
 export function smokeGroup(group: 1 | 2 | 3): { tag: string[] } {
   return { tag: [SMOKE.tag, `@smoke-group-${group}`] };
 }

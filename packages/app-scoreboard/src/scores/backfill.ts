@@ -1,11 +1,14 @@
 import { eq, isNull, or } from 'drizzle-orm';
 import { parseReplay } from '@be-music/player-engine/replay';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import type { Database } from '../db/client.ts';
 import { score } from '../db/schema.ts';
 import { playedFileOf, type PlayedFile } from './played-file.ts';
 
 /** How many plays one run fills in; the hourly cron gets through older plays a batch at a time. */
 const BACKFILL_BATCH = 50;
+/** How many plays are read and written at once: a Worker holds six connections open at a time. */
+const BACKFILL_CONCURRENCY = 6;
 
 /**
  * Fills in the chart file, length and lane option of plays stored before they were recorded (`duration_ms` or
@@ -18,13 +21,14 @@ export async function backfillPlayedFiles(db: Database, blobs: R2Bucket, limit =
     .from(score)
     .where(or(isNull(score.durationMs), isNull(score.laneOption)))
     .limit(limit);
-  for (const play of pending) {
+  // Each play is written as soon as it is read, so a run cut short keeps what it filled in.
+  await runWithConcurrency(pending, BACKFILL_CONCURRENCY, async (play) => {
     const filled = await readPlayedFile(blobs, play.replayKey).catch(() => undefined);
     await db
       .update(score)
       .set(filled ?? { fileSha256: null, fileMd5: null, durationMs: 0, laneOption: '-' })
       .where(eq(score.id, play.id));
-  }
+  });
   return pending.length;
 }
 
