@@ -245,15 +245,31 @@ describe('BeatorajaPlayBridge — construction', () => {
     expect(bridge.hasOp(BEATORAJA_OP.AUTOPLAY_OFF)).toBe(false);
   });
 
-  it('starts the scene and preview timers on the first frame shown, or at the scene start before it', () => {
+  it('starts the scene timer on the first frame shown, or at the scene start before it', () => {
     const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
     const state = createPlayState();
     bridge.update({ nowMs: 300, state, events: [{ kind: 'scene-start', atMs: 250 }] });
     expect(bridge.getTimerStart(TIMER_SCENE_START)).toBe(250);
-    expect(bridge.getTimerStart(TIMER_PREVIEW)).toBe(250);
-    // Once started, a later scene start does not start them again.
+    // Once started, a later scene start does not start it again.
     bridge.update({ nowMs: 900, state, events: [{ kind: 'scene-start', atMs: 900 }] });
     expect(bridge.getTimerStart(TIMER_SCENE_START)).toBe(250);
+  });
+
+  it('never starts the preview timer, which gates the "Pattern Preview..." text of ModernChic', () => {
+    const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    const state = createPlayState();
+    const previewAfter = (nowMs: number, events: Parameters<typeof bridge.update>[0]['events']) => {
+      bridge.update({ nowMs, state, events });
+      return bridge.getTimerStart(TIMER_PREVIEW);
+    };
+    expect(previewAfter(0, [{ kind: 'scene-start', atMs: 0 }])).toBeUndefined();
+    expect(previewAfter(500, [{ kind: 'load-end', atMs: 500 }])).toBeUndefined();
+    expect(previewAfter(1500, [{ kind: 'play-start', atMs: 1500 }])).toBeUndefined();
+
+    const joined = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    joined.joinRunning(100, true);
+    expect(joined.getTimerStart(TIMER_PLAY)).toBe(100);
+    expect(joined.getTimerStart(TIMER_PREVIEW)).toBeUndefined();
   });
 
   it('lights OPTION_CONSTANT (400) while the frame carries Visual CONSTANT on', () => {
