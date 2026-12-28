@@ -104,6 +104,7 @@ function EventForm(props: { ruleset: string }, messages: Messages) {
  * 9.1). Events are listed nowhere else; this page is the player's own index of them.
  */
 export async function eventsPage(c: PageContext<'/events'>) {
+  if (c.env.SHOW_EVENTS !== 'true') return notFound(c, 'page');
   const viewer = c.get('viewer');
   c.header('cache-control', PAGE_CACHE);
   const messages = pageMessages(c);
@@ -193,6 +194,7 @@ function Ranking(props: { event: EventDetail }, messages: Messages) {
  * joined. Whoever has the link can open it; it stays out of search engines.
  */
 export async function eventPage(c: PageContext<'/events/:id'>) {
+  if (c.env.SHOW_EVENTS !== 'true') return notFound(c, 'page');
   const db = openDatabase(c.env.DB);
   const event = await loadEvent(db, c.req.param('id'));
   if (event === undefined) return notFound(c, 'event');
