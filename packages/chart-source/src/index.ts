@@ -142,8 +142,9 @@ export interface BeMusicEvent {
   position: BeMusicPosition;
   value: string;
   /**
-   * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), BPM, STOP, SCROLL and SPEED objects when the
-   * file has several lines of their measure and channel, inside control flow or not: the later line wins a position.
+   * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and
+   * SPEED objects when the file has several lines of their measure and channel, inside control flow or not: the later
+   * line wins a position, among mines the earlier one.
    */
   bmsLineOrder?: number;
   bmson?: BmsonEventExtensions;

@@ -73,6 +73,23 @@ describe('resolveChart', () => {
     ]);
   });
 
+  test('keeps every mine with keepCoveredMines', () => {
+    const json = bmsChart([
+      { channel: '11', measure: 0, position: [0, 4], value: '01' },
+      { channel: 'D1', measure: 0, position: [0, 4], value: '0A' },
+      { channel: 'D2', measure: 0, position: [1, 4], value: '0B' },
+      { channel: 'D2', measure: 0, position: [1, 4], value: '0C' },
+    ]);
+    const damageOf = (keepCoveredMines?: boolean) =>
+      resolveChart(json, { keepCoveredMines }).mines.map(({ channel, damage }) => [channel, damage]);
+    expect(damageOf(true)).toEqual([
+      ['11', 10],
+      ['12', 11],
+      ['12', 12],
+    ]);
+    expect(damageOf()).toEqual([['12', 11]]);
+  });
+
   test('keeps the mine of the first line at one position', () => {
     const at = (value: string, bmsLineOrder: number): BeMusicEvent => ({ ...event(1, 'D1', value), bmsLineOrder });
     for (const events of [

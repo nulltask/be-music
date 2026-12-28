@@ -10,6 +10,8 @@ export interface StitchedObject {
   /** An LRX stage's per-note values, carried into an LRX course (a long note's `length` is set on the grid). */
   lrx?: LRXEventExtensions;
   endSeconds?: number;
+  /** The order of a mine's line in its stage: of several at one position, the first one counts. */
+  bmsLineOrder?: number;
 }
 
 /**

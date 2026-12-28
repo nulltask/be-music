@@ -69,6 +69,11 @@ export interface ResolveChartOptions {
    * otherwise such a chart reads `5x` / `6x` the strict way. Defaults to `false`, the engine's default.
    */
   inferBmsLNTypeWhenMissing?: boolean;
+  /**
+   * Keep every mine the chart has: those a note takes the place of (`dropCoveredMines`), and all that share a position.
+   * For a replay recorded with them, and for a chart whose objects go into another chart. Defaults to `false`.
+   */
+  keepCoveredMines?: boolean;
 }
 
 /** The judge-rank inputs a ruleset turns into judge windows. Raw chart values: each ruleset applies its own defaults. */
@@ -363,6 +368,7 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly playVariantInput: ChartPlayVariant | undefined;
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
+  private readonly keepCoveredMines: boolean;
   private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
@@ -390,6 +396,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
+    this.keepCoveredMines = options.keepCoveredMines === true;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -455,7 +462,9 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get mines(): ReadonlyArray<ResolvedNote> {
-    this.minesCache ??= dropCoveredMines(resolveMineNotes(this.noteContext()), this.notes);
+    this.minesCache ??= this.keepCoveredMines
+      ? resolveMineNotes(this.noteContext(), true)
+      : dropCoveredMines(resolveMineNotes(this.noteContext()), this.notes);
     return this.minesCache;
   }
 
