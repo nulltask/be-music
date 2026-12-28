@@ -2,4 +2,4 @@
 '@be-music/skin-lr2': patch
 ---
 
-Use catalog note counts and BPM on chart selection. Leave unknown numbers unset.
+Show the note count and BPM a catalog gives for a chart (`LibraryChart.catalogStats`) on the select screen, and leave the numbers it does not give unset.

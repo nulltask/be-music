@@ -2,4 +2,11 @@
 '@be-music/app-registry': minor
 ---
 
-Link each chart on a track page to its Scoreboard ranking with its player count, and name the Scoreboard work the track's charts are filed under. Course pages link the course ranking, the LR2-placement ranking of a NONSTOP course and each stage's chart. A draft's page shows the work its charts belong to and the Registry's other tracks of it, as suggestions only. An hourly sweep records each track's work (`tracks.chartset_id`, migration 0013). The `RegistryLibrary` entrypoint also tells the Scoreboard where a chart or a course is published, lists the published difficulty tables and serves their files. Links to the Scoreboard use the new `SCOREBOARD_ORIGIN` binding instead of guessing from the host, which failed on `workers.dev`.
+Link the Registry's works to the Scoreboard.
+
+- Each chart on a track page links its Scoreboard ranking with its player count, and the page names the Scoreboard work the track's charts are filed under. An hourly sweep records each track's work.
+- Artist, Team and track pages link the Scoreboard's statistics of their published charts.
+- Course pages link the course ranking, the LR2-placement ranking of a NONSTOP course and each stage's chart.
+- A registration's page shows the work its charts belong to and the Registry's other tracks of it, as suggestions only.
+
+The links use the `SCOREBOARD_ORIGIN` binding, which a deployment on `workers.dev` needs. Without it they go to the sibling of the Registry's host.
