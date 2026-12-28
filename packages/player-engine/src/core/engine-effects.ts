@@ -211,6 +211,7 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.signedDeltaMs,
           effect.poor,
           effect.emptyPoorDeltaMs,
+          effect.keepsNote,
         );
         // beatoraja's GUIDE SE: the judgment's sound, from an audio session that has the sound set's.
         if (audioSession?.playGuideSound !== undefined) {

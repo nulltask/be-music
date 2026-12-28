@@ -234,8 +234,16 @@ flowchart TD
   miss -->|no| harmless(["nothing else"])
 ```
 
-- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's is `{0, 1 s}` (lr2oraja's `JudgeProperty` LR2 miss window — fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late.
-- It fires **repeatedly** for the same note while mashing in front of it (LR2's `MissCondition.ALWAYS`, including in front of already-judged notes).
+- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's is `{0, 1 s}` (lr2oraja's `JudgeProperty` LR2 miss window — fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
+- It fires **repeatedly** for the same note while mashing in front of it (LR2's `MissCondition.ALWAYS`, including in front of already-judged notes), except on 9 KEY under `beatoraja`.
+
+On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, from beatoraja's `JudgeProperty.PMS`: `MissCondition.ONE`, and no BAD in `judgeVanish`):
+
+- A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
+- From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
+- If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
+- A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
 Empty POOR mirrors LR2's phantom-press behaviour:
 
@@ -306,7 +314,7 @@ Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `Sc
 An empty POOR (空POOR) is a press with no note in reach but one inside the ruleset's miss window. It costs gauge
 and fires the POOR cue without consuming a note, so it never reaches EX-SCORE and is counted in
 `summary.emptyPoor` rather than `summary.poor`. LR2's miss window is early-only (`{0, 1 s}`) — a press up to a
-second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late.
+second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
 Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes; LR2, DX Mode and plugout say no.
 
 Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice, carried by the

@@ -80,8 +80,10 @@ function classifyCandidate(
   set: JudgeWindowSetUs,
 ): JudgeClassification {
   const inMissWindow = set.ms !== undefined && dmUs >= set.ms[0] && dmUs <= set.ms[1];
-  if (note.judged) return inMissWindow ? JUDGE_EMPTY_POOR : JUDGE_NONE;
+  if (note.judged) return inMissWindow && config.oneMissPerNote !== true ? JUDGE_EMPTY_POOR : JUDGE_NONE;
   const scored = classifyJudge(dmUs, set);
+  // A note that drew its one miss is taken within GOOD only.
+  if (note.missCharged === true && scored > JUDGE_GOOD) return JUDGE_NONE;
   const judge = scored === JUDGE_NONE && inMissWindow ? JUDGE_MISS_POOR : scored;
   // LR2: long-note heads have no late BAD — the press falls through.
   return ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined)
@@ -237,7 +239,7 @@ export function routeAnyKeyPress(
         if (dmUs > scanEarly) break;
         if (note.judged || note.holding || note.zone !== undefined) continue;
         const judge = classifyJudge(dmUs, set);
-        if (judge === JUDGE_NONE) continue;
+        if (judge === JUDGE_NONE || (note.missCharged === true && judge > JUDGE_GOOD)) continue;
         if (ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined))
           continue;
         const candidate = { channel: lane.channel, noteTimeUs: note.timeUs, dmUs, lane, note };
@@ -259,23 +261,32 @@ export function routeAnyKeyPress(
   return { ...route, undecided: mayWait && (inPlay === undefined || inPlay.note.missDeadlineUs >= decidedAtUs) };
 }
 
+/** What a press charges its empty POOR on: a lane, and the note there where a note draws one miss at most. */
+export interface EmptyPoorTarget {
+  readonly lane: SimLane;
+  readonly note?: SimNote;
+}
+
 /**
- * The lane a press shortly before a `#CONDITIONAL` block charges its empty POOR on: one with a note in the ruleset's
- * miss window. The note ahead on the lanes of its keys is the one the press recorded. ANY KEY may send it to another
- * lane, where the notes are those in play at the press.
+ * What a press shortly before a `#CONDITIONAL` block charges its empty POOR on: a lane with a note in the ruleset's miss
+ * window. The note ahead on the lanes of its keys is the one the press recorded. ANY KEY may send it to another lane,
+ * where the notes are those in play at the press.
  */
-export function findEmptyPoorLane(
+export function findEmptyPoorTarget(
+  config: RulesetConfig,
   lanes: readonly SimLane[],
-  { timeUs, windows, viewUs }: PressReach,
+  press: PressReach,
   { channels, undecided }: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
-): SimLane | undefined {
+): EmptyPoorTarget | undefined {
+  const { timeUs, windows, viewUs } = press;
+  if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press);
   const aheadUs = undecided?.noteTimeUs;
-  return lanes.find((lane) => {
-    const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
+  const lane = lanes.find((candidate) => {
+    const { ms } = selectJudgeWindowSet(windows, { scratch: candidate.scratch });
     if (ms === undefined) return false;
-    const recorded = channels.includes(lane.channel);
+    const recorded = channels.includes(candidate.channel);
     if (recorded && aheadUs !== undefined && aheadUs - timeUs >= ms[0] && aheadUs - timeUs <= ms[1]) return true;
-    return [lane.notes, lane.untaken?.notes ?? []].some((notes) => {
+    return [candidate.notes, candidate.untaken?.notes ?? []].some((notes) => {
       for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
         const note = notes[index]!;
         if (note.timeUs - timeUs > ms[1] || (recorded && note.timeUs >= timeUs)) return false;
@@ -284,4 +295,32 @@ export function findEmptyPoorLane(
       return false;
     });
   });
+  return lane && { lane };
+}
+
+/**
+ * {@link findEmptyPoorTarget} where a note draws one miss at most (`RulesetConfig.oneMissPerNote`): the note nearest to
+ * the press of those in play then that were not judged and have drawn no miss, as the engine's judge core picks it
+ * (`findUnchargedPoorPress`).
+ */
+function findUnchargedNote(
+  lanes: readonly SimLane[],
+  { timeUs, windows, viewUs }: PressReach,
+): EmptyPoorTarget | undefined {
+  let nearest: { lane: SimLane; note: SimNote; dmUs: number } | undefined;
+  for (const lane of lanes) {
+    const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
+    if (ms === undefined) continue;
+    for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
+      for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
+        const note = notes[index]!;
+        const dmUs = note.timeUs - timeUs;
+        if (dmUs > ms[1]) break;
+        if (note.judged || note.holding || note.missCharged === true || !isInView(note, viewUs)) continue;
+        const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
+        if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { lane, note, dmUs };
+      }
+    }
+  }
+  return nearest;
 }

@@ -33,7 +33,7 @@ export function lr2Ratio(value: number, max: number): number {
  * `note_current`.
  */
 export function notesJudged(
-  score: Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
+  score: Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'judgedNotes'>,
 ): number {
   return countJudgedNotes(score);
 }
