@@ -897,6 +897,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.planBMZKeyMode('7', 'BATTLE', 0);
     },
   });
+  define('skin-beatoraja.scene.planBMZSessionMode', {
+    run: () => {
+      sceneAPI.planBMZSessionMode({ autoPlay: true, battle: true });
+    },
+  });
   define('skin-beatoraja.scene.bmzHiSpeedOfOptions', {
     run: () => {
       sceneAPI.bmzHiSpeedOfOptions({ classicHiSpeed: false, floatingHiSpeed: true, normalHiSpeedLevel: 7 });
