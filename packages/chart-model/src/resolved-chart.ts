@@ -35,7 +35,7 @@ import {
   type ResolvedNoteLists,
   variantUsesFreeZone,
 } from './resolved-notes.ts';
-import { collectSampleTriggersWithContext, type TimedSampleTrigger } from './sample-triggers.ts';
+import { collectSampleTriggersOfNotes, type TimedSampleTrigger } from './sample-triggers.ts';
 import {
   createMeasureBoundariesBeats,
   createScrollTimeline,
@@ -474,11 +474,12 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get sampleTriggers(): ReadonlyArray<TimedSampleTrigger> {
-    this.triggersCache ??= collectSampleTriggersWithContext(
+    this.triggersCache ??= collectSampleTriggersOfNotes(
       this.source,
       this.timing,
       { sortedEvents: this.sortedEvents as BeMusicEvent[], beatResolver: this.beatResolver },
       { inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing },
+      () => this.judged(),
     );
     return this.triggersCache;
   }

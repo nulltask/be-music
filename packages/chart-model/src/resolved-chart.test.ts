@@ -66,6 +66,19 @@ describe('resolveChart', () => {
     expect(popn.notes.find((note) => note.channel === '17')).toMatchObject({ kind: 'tap' });
   });
 
+  test('sounds the notes it judges where 17 is an ordinary key: a long note in place of a tap of its sample', () => {
+    const json = bmsChart([event(0, '17', '02'), event(0, '57', '02'), event(0, '57', '02', [1, 2])]);
+    json.bms.lnType = 1;
+    const sounded = (options: Parameters<typeof resolveChart>[1]) => {
+      const { notes, sampleTriggers } = resolveChart(json, options);
+      return [notes.map((note) => note.event.channel), sampleTriggers.map((trigger) => trigger.channel)];
+    };
+    // As a FREE ZONE, the object on 17 holds the place.
+    expect(sounded({ playVariant: '7' })).toEqual([['17'], ['17']]);
+    expect(sounded({ chartPath: 'chart.pms' })).toEqual([['57'], ['57']]);
+    expect(sounded({ playVariant: '24' })).toEqual([['57'], ['57']]);
+  });
+
   test('countScoredNotes counts the resolved notes without FREE ZONE ones, with the variant that decided it', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01'), event(1, '51', '02')]);
     json.events.push(event(2, '51', '02'));
