@@ -9,7 +9,7 @@ import {
 } from '../convert/recipes.ts';
 import { bmpText, wavText } from '../test-support/support.ts';
 import { PASSTHROUGH_RECIPE } from './manifest.ts';
-import { hasWebRecipe, planWebProfiles, webRecipesFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
+import { hasWebRecipe, planWebConversions, planWebProfiles, webRecipesFor, WEB_SOUND_MIN_MS } from './web-profiles.ts';
 
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 const sha = (n: number) => n.toString(16).padStart(64, '0');
@@ -147,5 +147,28 @@ describe('planWebProfiles', () => {
     });
     expect(mixed[0]!.converted?.get(sha(4))).toEqual(file(14, 'application/octet-stream'));
     expect(mixed[1]!.converted?.has(sha(4))).toBe(false);
+  });
+});
+
+describe('planWebConversions', () => {
+  const file = (path: string, sha256 = path, size = 1) => ({ path, sha256, size });
+  const recipesOf = (plan: ReturnType<typeof planWebConversions>) =>
+    [...plan.items].map(([sha256, item]) => [sha256, item.path, item.recipes]);
+
+  test('lists each source once with the recipes its extension names', () => {
+    const files = [file('a.wav', 'a'), file('copy.wav', 'a'), file('b.bmp'), file('c.ogg'), file('unused.wav')];
+    const plan = planWebConversions(files, ['a.wav', 'copy.wav', 'b.bmp', 'c.ogg', 'missing.wav'], false);
+    expect(recipesOf(plan)).toEqual([
+      ['a', 'a.wav', [WEB_OPUS_RECIPE, BEMUSE_OGG_RECIPE]],
+      ['b.bmp', 'b.bmp', [WEB_WEBP_RECIPE, WEB_PNG_RECIPE]],
+    ]);
+    expect(plan.kept).toBe(0);
+  });
+
+  test('counts what it leaves out: files too large, and Opus where a chart sets a frequency', () => {
+    const files = [file('a.wav'), file('b.bmp', 'b', Number.MAX_SAFE_INTEGER)];
+    const plan = planWebConversions(files, ['a.wav', 'b.bmp'], true);
+    expect(recipesOf(plan)).toEqual([['a.wav', 'a.wav', [BEMUSE_OGG_RECIPE]]]);
+    expect(plan.kept).toBe(3);
   });
 });
