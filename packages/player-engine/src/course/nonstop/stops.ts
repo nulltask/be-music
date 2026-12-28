@@ -4,14 +4,44 @@ export interface StitchedStop {
   duration: number;
 }
 
-/** Seconds of scroll at stitched `seconds`: the time with the STOPs before it (and the part of one it is in) removed. */
-export function scrollSeconds(seconds: number, stops: readonly StitchedStop[]): number {
-  let frozen = 0;
-  for (const stop of stops) {
-    if (stop.seconds >= seconds) break;
-    frozen += Math.min(stop.duration, seconds - stop.seconds);
+/** Well above the rounding of a time in seconds, and well below anything a chart tells apart. */
+const ROUNDING_SECONDS = 1e-6;
+
+/**
+ * Answers the seconds of scroll at a stitched time: the time with the STOPs before it (and the part of one it is in)
+ * removed. `stops` are in time order.
+ *
+ * The STOPs that have ended are summed up once, in order, and only those still running are looked at for each time. The
+ * additions are the same as when every STOP is added for each time, so a stitched chart is the same to the last bit,
+ * which the replays of earlier runs rely on.
+ */
+export function createScrollClock(stops: readonly StitchedStop[]): (seconds: number) => number {
+  /** The time the STOPs before each index freeze, and when the last of them ends. */
+  const frozenBefore = new Float64Array(stops.length + 1);
+  const endedBy = new Float64Array(stops.length + 1);
+  endedBy[0] = Number.NEGATIVE_INFINITY;
+  for (const [index, { seconds, duration }] of stops.entries()) {
+    frozenBefore[index + 1] = frozenBefore[index]! + duration;
+    endedBy[index + 1] = Math.max(endedBy[index]!, seconds, seconds + duration);
   }
-  return seconds - frozen;
+  return (seconds) => {
+    let index = lastIndexReached(endedBy, seconds - ROUNDING_SECONDS);
+    let frozen = frozenBefore[index]!;
+    for (; index < stops.length && stops[index]!.seconds < seconds; index += 1)
+      frozen += Math.min(stops[index]!.duration, seconds - stops[index]!.seconds);
+    return seconds - frozen;
+  };
+}
+
+/** The last index of ascending `values` whose value is at most `at`, or 0. */
+export function lastIndexReached(values: ArrayLike<number>, at: number): number {
+  let [low, high] = [0, values.length - 1];
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (values[middle]! <= at) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /**
