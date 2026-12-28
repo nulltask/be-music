@@ -122,6 +122,16 @@ describe('a long note let go just before a tempo change', () => {
     expect(long.playedEndTimeUs).toBeUndefined();
   });
 
+  test('resumes when it is pressed again before that tail under beatoraja', async () => {
+    const head = tap(1985, '11', 7);
+    expect((await play(lines, head, 'beatoraja')).counts).toMatchObject({ pgreat: 0, good: 1 });
+    // Before the branch and after it.
+    for (const again of [1995, 2050]) {
+      const { counts } = await play(lines, [...head, ...tap(again, '11', 400)], 'beatoraja');
+      expect(counts).toMatchObject({ pgreat: 1, good: 0, bad: 0 });
+    }
+  });
+
   test('stops a Hell Charge note there too', async () => {
     for (const ruleset of RULESETS) await play(['#LNMODE 3', ...lines], script, ruleset);
   });

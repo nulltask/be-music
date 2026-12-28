@@ -1,6 +1,7 @@
 import { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 import { applyChartGaugeModifiers, applyChartJudgeModifiers, type ChartJudgeModifiers } from './chart-judge.ts';
 import { applyCustomJudgeTables, type BeatorajaCustomJudge } from './custom-judge.ts';
+import { hasBeatorajaRulesSince } from './beatoraja-rules.ts';
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import {
   mapGaugeValues,
@@ -174,6 +175,11 @@ export interface RulesetConfig {
    * elsewhere); LR2 and That-Which-Must-Not-Be-Named settle every release at once.
    */
   longNoteReleaseMarginUs: { note: number; scratch: number };
+  /**
+   * beatoraja 0.9.0: an LN let go early for a GOOD or better is judged once its tail passes, by the release. Pressing the
+   * lane again first takes the release back, and the head's judgment stays. Absent: such a release settles the LN at once.
+   */
+  lnReleaseWaitsForTail?: true;
   /** That-Which-Must-Not-Be-Named: a BAD / POOR on a charge-note head skips the tail judgment entirely. */
   headBadSkipsTail: boolean;
   /**
@@ -1076,6 +1082,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
       ),
       scratch: 0,
     },
+    ...(hasBeatorajaRulesSince(chart.beatorajaRules, '0.9.0') ? { lnReleaseWaitsForTail: true as const } : {}),
     headBadSkipsTail: false,
     scratchHoldsBySource: true,
     comboBreaksOnEmptyPoor,

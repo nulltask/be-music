@@ -74,7 +74,6 @@ export type ReplayRecorderChartData = Pick<
 type RecordedPlayField =
   | 'inputSources'
   | 'longNoteSemantics'
-  | 'beatorajaRules'
   | 'gauge2P'
   | 'aborted'
   | 'abortedAtUs'
@@ -436,7 +435,7 @@ function buildReplayPlay(
     autoScratch: settings.autoScratch,
     gauge: settings.gauge ?? 'GROOVE',
     longNoteSemantics: LONG_NOTE_SEMANTICS,
-    beatorajaRules: CURRENT_BEATORAJA_RULES,
+    beatorajaRules: settings.beatorajaRules ?? CURRENT_BEATORAJA_RULES,
     gauge2P: secondPlayer?.gauge,
     randomLane: settings.randomLane,
     playerChartPlayOptions: Object.keys(playerChartPlayOptions).length > 0 ? { ...playerChartPlayOptions } : undefined,

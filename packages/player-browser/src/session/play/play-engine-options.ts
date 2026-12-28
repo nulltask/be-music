@@ -8,6 +8,7 @@ import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
+import { resolveReplayBeatorajaRules } from '@be-music/player-engine/replay';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
 import { resolvePlayerMineModifier } from './play-options.ts';
@@ -89,7 +90,7 @@ export function resolveEngineSetupOptions(ctx: PlayEngineContext): Partial<Share
 }
 
 /** The judging setup: a replay's recorded options, a fixed arrangement's, or the player's. */
-function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySettings {
+export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySettings {
   const { options } = ctx;
   const replay = options.replay?.play;
   // What a repeated arrangement plays as recorded, as a replay does.
@@ -126,6 +127,8 @@ function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySettings {
     judgeAlgorithm: replay?.judgeAlgorithm ?? options.judgeAlgorithm,
     bmsonTotalMode: replay !== undefined ? (replay.bmsonTotalMode ?? 'beatoraja') : options.bmsonTotalMode,
     customJudge: replay !== undefined ? replay.customJudge : options.customJudge,
+    // A replay plays by the rules of the beatoraja release it was recorded under, a new play by the current ones.
+    beatorajaRules: replay !== undefined ? resolveReplayBeatorajaRules(replay) : undefined,
     lr2Gambol: replay !== undefined ? replay.lr2Gambol : options.lr2Gambol,
     judgeTimingAutoAdjust: replay === undefined ? (options.judgeTimingAutoAdjust ?? 'OFF') : 'OFF',
     judgeTimingMs: options.judgeTimingMs,

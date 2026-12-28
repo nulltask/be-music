@@ -432,10 +432,16 @@ In manual performance, the start point side judgment is calculated when inputtin
 However, the final decision timing depends on the note's mode, after the play options.
 
 - Mode `1` (LN): the head judgment is held and confirmed once, at the end point. Releasing before the end point
-  stops the lane sound and settles the LN at once, by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
+  stops the lane sound and is judged by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
   the `GOOD` window before the tail a `BAD` and otherwise keeps the head judgment (OpenLR2 `ProcLongnote`);
   `beatoraja` takes the worse of the head and the release judged against the long-note-end windows, and makes it a
-  `BAD` when that is `BAD` or worse (`JudgeManager` L533-545). Under `lr2` the head has no late `BAD`: it is missed
+  `BAD` when that is `BAD` or worse. The release settles the LN at once, except under `beatoraja`, which follows
+  beatoraja 0.9.0 ([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)):
+  a release judged `GOOD` or better counts only once the tail passes (`lnReleaseWaitsForTail`), and pressing the lane
+  again before then takes it back, so the LN keeps its head judgment. A `BAD` waits out the release margin (200 ms on
+  PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
+  gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
+  (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
   once time moves past its late `GOOD` leg, and a press after that judges whatever else is in reach (OpenLR2
   `ProcLongnote`, LR2f.cpp:7542).
 - Mode `2` (CN): the head scores immediately on the press. The tail is judged on the RELEASE — against the exact
@@ -565,16 +571,16 @@ The life of a long note in manual play, by its mode:
 stateDiagram-v2
   state "waiting for the head" as Pending
   state "held" as Held
-  state "release margin" as Margin
+  state "let go, not settled" as Margin
   state "head missed" as Missed
   state "settled" as Done
   [*] --> Pending
   Pending --> Missed: head window passes
   Pending --> Held: head pressed
   Pending --> Done: DX Mode / plugout CN/HCN head BAD/POOR
-  Held --> Margin: early release under a margin
+  Held --> Margin: early release that waits
   Margin --> Held: pressed again
-  Margin --> Done: margin elapses
+  Margin --> Done: margin elapses / LN tail passes
   Held --> Done: LN let go early
   Held --> Done: LN / HLN reaches its tail
   Held --> Done: CN / HCN released

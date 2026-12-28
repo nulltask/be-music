@@ -181,9 +181,10 @@ export interface ActiveHold {
   tailMissDeadlineUs: number;
   /**
    * A release waiting out the ruleset's long-note release margin: settled with `judge` at `atUs` unless the lane is
-   * pressed again first, which resumes the hold.
+   * pressed again first, which resumes the hold. With `tailDmUs`, its time against the tail, it settles the LN at the
+   * tail if that comes first ({@link RulesetConfig.lnReleaseWaitsForTail}).
    */
-  pendingRelease?: { atUs: number; judge: GaugeJudgeIndex; dmUs: number };
+  pendingRelease?: { atUs: number; judge: GaugeJudgeIndex; dmUs: number; tailDmUs?: number | undefined };
   /** A back-spin scratch: its tail is judged on a press from another source than {@link headSource} (`endsBackSpinScratch`). */
   backSpinScratch?: true;
   /** The source that hit the head of a scratch long note (beatoraja's `sckey`), as the engine's judge core keeps it. */

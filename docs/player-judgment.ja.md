@@ -424,7 +424,7 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
 手動演奏では、ロングノートの始点入力時に始点側の判定を計算します。
 ただし、最終的に確定するタイミングは、プレイオプションを適用したあとのノートのモードによります。
 
-- モード `1`（LN）: 始点判定を保持し、終点到達時に 1 回だけ確定します。終点より前に離した場合はレーン音を止め、その時点でルールセットの規則（`lnEarlyRelease`）に従って確定します。`lr2` は終点より `GOOD` 窓を超えて早い離しを `BAD` とし、それ以外は始点判定のまま確定します（OpenLR2 `ProcLongnote`）。`beatoraja` は始点判定と、離した時点を LN 終端の判定窓で判定した結果の悪い方を取り、それが `BAD` 以下なら `BAD` とします（`JudgeManager` L533-545）。`lr2` の始点には遅い `BAD` がなく、遅れ側の `GOOD` 窓を過ぎた時点で見逃しになり、その後の押下は届く範囲の別のノートを判定します（OpenLR2 `ProcLongnote`、LR2f.cpp:7542）。
+- モード `1`（LN）: 始点判定を保持し、終点到達時に 1 回だけ確定します。終点より前に離した場合はレーン音を止め、ルールセットの規則（`lnEarlyRelease`）で判定します。`lr2` は終点より `GOOD` 窓を超えて早い離しを `BAD` とし、それ以外は始点判定のまま確定します（OpenLR2 `ProcLongnote`）。`beatoraja` は始点判定と、離した時点を LN 終端の判定窓で判定した結果の悪い方を取り、それが `BAD` 以下なら `BAD` とします。離した時点で判定が確定しますが、`beatoraja` だけは beatoraja 0.9.0（[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)）に従います。`GOOD` 以上の離しは終点を過ぎてから確定し（`lnReleaseWaitsForTail`）、それまでにレーンを押し直すと取り消されて、始点判定のままになります。`BAD` は離しマージン（PMS のキーは 200 ms、ほかは 0）が過ぎるか、終点を過ぎるか、早い方で確定します。beatoraja 0.8.9 では、`GOOD` 以上はすぐに確定し、マージンの途中で終点を過ぎたときは始点判定になりました。この規則でプレイしたリプレイは、再判定でも同じ規則を使います（`play.beatorajaRules`、[バージョニング](./replay.ja.md#バージョニング)）。`lr2` の始点には遅い `BAD` がなく、遅れ側の `GOOD` 窓を過ぎた時点で見逃しになり、その後の押下は届く範囲の別のノートを判定します（OpenLR2 `ProcLongnote`、LR2f.cpp:7542）。
 - モード `2`（CN）: 始点は押下時に即座に加点されます。終点は**離した瞬間**の時刻で判定し（フレーム時刻ではなく
   実際の解放時刻を使います）、2 つ目の判定として加算します。終点を過ぎても押し続けている間はまだ判定になりません —
   終点の遅れ側の窓が閉じるまで離す猶予があります。窓が閉じても押し続けていた場合、終点は見逃し `POOR` です
@@ -546,16 +546,16 @@ FREE ZONE はロングノートではなく、`#LNMODE` の対象外です。描
 stateDiagram-v2
   state "始点待ち" as Pending
   state "押下中" as Held
-  state "離鍵マージン" as Margin
+  state "離したが未確定" as Margin
   state "始点を見逃し" as Missed
   state "確定" as Done
   [*] --> Pending
   Pending --> Missed: 始点の窓を過ぎる
   Pending --> Held: 始点を押す
   Pending --> Done: DX Mode / plugout の CN/HCN 始点 BAD/POOR
-  Held --> Margin: マージンのある早い離鍵
+  Held --> Margin: すぐに確定しない早い離鍵
   Margin --> Held: 押し直す
-  Margin --> Done: マージンが過ぎる
+  Margin --> Done: マージンが過ぎる / LN の終点を過ぎる
   Held --> Done: LN を早く離す
   Held --> Done: LN / HLN が終点に届く
   Held --> Done: CN / HCN を離す
