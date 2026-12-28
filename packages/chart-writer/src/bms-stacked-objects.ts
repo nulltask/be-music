@@ -17,16 +17,10 @@ import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 export interface BMSNotePlacement {
   /** Notes the player leaves out: a bmson note as long as no other at its place counts, and a sound that is there twice. */
   readonly omitted: ReadonlySet<BeMusicEvent>;
-  /** Notes that only add their sound to the one played at their place: BMS plays them in the background. */
+  /** Notes that only add their sound, to the one played at their place or during a long note: BMS plays them in the background. */
   readonly background: ReadonlySet<BeMusicEvent>;
-  /** The new length, in pulses, of each long note that ran into the next one on its lane. */
+  /** The new length, in pulses, of each long note that reached the next note on its lane. */
   readonly shortened: ReadonlyMap<BeMusicEvent, number>;
-  /**
-   * The object id of the end of each long note that ends where the next one on its lane starts: that note's own. The two
-   * objects share a place and pair in turn, so alike they make the same notes in whichever order LR2 or Be-Music reads
-   * them. beatoraja takes an object at the end of a long note as part of it, and so leaves the next one out.
-   */
-  readonly endValues: ReadonlyMap<BeMusicEvent, string>;
 }
 
 interface PlacedNote {
@@ -76,8 +70,11 @@ function resolveHeardObjects(json: BeMusicJSON): HeardObjects {
  * bmson plays the first sound channel's with the sounds of those as long as it, LRX a long note before a tap with the
  * other sounds in the background. Of the objects of Be-Music JSON, or of a BMS chart where no line order is known (a note
  * added in the editor), the one with the lowest id is judged and the others sound in the background; where the order is
- * known, the object lines keep the last. A long note that runs into the next one on its lane ends where that starts:
- * `5x` / `6x` objects pair in turn, so two that overlap would become other notes.
+ * known, the object lines keep the last.
+ *
+ * A BMS lane takes no note until the long note before it has ended. bmson plays a note there in the background, and so
+ * does the BMS chart. LRX and Be-Music JSON judge it: a long note ends one pulse before a long note that starts there, or
+ * a tap at its end, and a tap inside becomes a background sound.
  */
 export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnosticHandler): BMSNotePlacement {
   const { eventToBeat } = createBeatResolver(json);
@@ -94,10 +91,20 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
   const omitted = new Set<BeMusicEvent>();
   const background = new Set<BeMusicEvent>();
   const shortened = new Map<BeMusicEvent, number>();
-  const endValues = new Map<BeMusicEvent, string>();
   const pulsesPerBeat = sourcePulsesPerBeat(json);
   let heard: HeardObjects | undefined;
-  let notesOnEnds = 0;
+  let notesInLongNotes = 0;
+  // bmson plays these in the background too.
+  const covered: ReadonlySet<BeMusicEvent> =
+    json.sourceFormat === 'bmson' && json.events.some((event) => sourceNoteLength(json, event) > 0)
+      ? resolveChart(json).coveredBmsonEvents
+      : new Set();
+  if (covered.size > 0)
+    for (const [channel, lane] of lanes)
+      lanes.set(
+        channel,
+        lane.filter(({ event }) => !covered.has(event)),
+      );
   for (const lane of lanes.values()) {
     lane.sort((left, right) => left.beat - right.beat || compareText(left.event.value, right.event.value));
     let previousLongNote: PlacedNote | undefined;
@@ -111,11 +118,11 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
         // An end object and its end sound go on a line each.
         if (stack.some(({ event }) => endSounds.has(event))) continue;
         const firstOf = (events: ReadonlySet<BeMusicEvent>) => stack.find(({ event }) => events.has(event));
+        // A note on the end of a long note does not play.
         played = firstOf(longNoteEnds) ?? firstOf(judged) ?? firstOf(sounded) ?? played;
         for (const { event } of stack) {
           if (event === played.event) continue;
-          if (judged.has(event)) notesOnEnds += 1;
-          (judged.has(event) || sounded.has(event) ? background : omitted).add(event);
+          (sounded.has(event) ? background : omitted).add(event);
         }
       } else {
         const sounds = new Set([played.event.value]);
@@ -127,13 +134,18 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
           if (sounded) sounds.add(event.value);
         }
       }
-      if (played.length === 0) continue;
       if (previousLongNote !== undefined) {
-        const distance = Math.max(1, Math.round((played.beat - previousLongNote.beat) * pulsesPerBeat));
-        if (distance < previousLongNote.length) shortened.set(previousLongNote.event, distance);
-        if (distance <= previousLongNote.length) endValues.set(previousLongNote.event, played.event.value);
+        const distance = Math.round((played.beat - previousLongNote.beat) * pulsesPerBeat);
+        if (distance <= previousLongNote.length) {
+          if ((played.length === 0 && distance < previousLongNote.length) || distance < 2) {
+            background.add(played.event);
+            notesInLongNotes += 1;
+            continue;
+          }
+          shortened.set(previousLongNote.event, distance - 1);
+        }
       }
-      previousLongNote = played;
+      previousLongNote = played.length > 0 ? played : undefined;
     }
   }
 
@@ -146,14 +158,15 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
   if (shortened.size > 0)
     report?.({
       code: 'long-note-overlap',
-      message: `${shortened.size} long note(s) run into the next long note on their lane, which BMS cannot hold: each ends where the next one starts.`,
+      message: `${shortened.size} long note(s) reach the next note on their lane, which BMS cannot hold: each ends just before that note.`,
     });
-  if (notesOnEnds > 0)
+  if (notesInLongNotes > 0)
     report?.({
       code: 'long-note-overlap',
-      message: `${notesOnEnds} note(s) lie on the end of a long note on their lane, which BMS cannot hold: the long note stays, and each plays in the background (channel 01).`,
+      message: `${notesInLongNotes} note(s) lie inside a long note on their lane, which BMS cannot hold: the long note stays, and each plays in the background (channel 01).`,
     });
-  return { omitted, background, shortened, endValues };
+  for (const event of covered) background.add(event);
+  return { omitted, background, shortened };
 }
 
 function compareText(left: string, right: string): number {

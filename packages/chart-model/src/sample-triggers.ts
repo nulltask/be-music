@@ -135,9 +135,10 @@ export function collectSampleTriggersOfNotes(
 
   const idBase = resolveBMSBase(json);
   const wavResources = resolveBmsWAVResources(json);
-  // Keep every up entry in the slicing pass, but only an attached LN-end sample is audible on a playable lane. Of the
-  // notes that share a lane and position, those the player leaves out with their sound are not audible either: a bmson
-  // note of another length, and a BMS object a later line replaced.
+  // Keep every up entry in the slicing pass, but only an attached LN-end sample is audible on a playable lane. The notes
+  // the player leaves out with their sound are not audible either: a bmson note of another length than the one at its
+  // place, a BMS object a later line replaced, and a BMS note a long note covers. A covered bmson note is a background
+  // sound.
   const hasUp = json.sourceFormat === 'bmson' && events.some((event) => event.bmson?.up === true);
   const judged =
     hasUp || ((json.sourceFormat === 'bmson' || isBMSChart) && hasStackedLaneEvents(soundEvents, beatResolver))
@@ -153,6 +154,7 @@ export function collectSampleTriggersOfNotes(
       : isBMSChart
         ? collectSilentBMSObjects(selectedEvents, judged)
         : new Set(judged.shadowedNotes.map((note) => note.event).filter((event) => !layeredEvents.has(event)));
+  const coveredEvents = judged?.coveredBmsonEvents ?? EMPTY_EVENT_SET;
   const triggers: TimedSampleTrigger[] = [];
   for (const item of selectedEvents) {
     const event = item.event;
@@ -166,7 +168,7 @@ export function collectSampleTriggersOfNotes(
       event,
       beat,
       seconds: resolver.beatToSeconds(beat),
-      channel: item.normalizedChannel,
+      channel: coveredEvents.has(event) ? '01' : item.normalizedChannel,
       sampleKey,
       samplePath: wavResources[sampleKey],
       sampleOffsetSeconds: playback?.offsetSeconds ?? lrx?.offsetSeconds ?? 0,
@@ -206,17 +208,27 @@ function toLane(normalizedChannel: string): string | undefined {
 }
 
 /**
- * Whether two objects share a lane and beat, the only case where a lane object can be dropped. The end of a long note
- * counts: it can replace an object, though it has no sound of its own.
+ * Whether two objects share a lane and beat, or a lane has a long note besides other notes: the only cases where a lane
+ * object can be dropped. The end of a long note counts: it can replace an object, though it has no sound of its own. A
+ * `#LNOBJ` long note has no other object inside it, so only those of `5x` / `6x` and of bmson matter.
  */
 function hasStackedLaneEvents(
   items: ReadonlyArray<{ event: BeMusicEvent; normalizedChannel: string }>,
   beatResolver: BeatResolver,
 ): boolean {
   const seen = new Set<string>();
+  const holding = new Set<string>();
+  const others = new Set<string>();
   for (const { event, normalizedChannel } of items) {
     const lane = toLane(normalizedChannel);
     if (lane === undefined) continue;
+    if (event.bmson?.l) {
+      if (holding.has(lane) || others.has(lane)) return true;
+      holding.add(lane);
+    } else {
+      (lane === normalizedChannel ? others : holding).add(lane);
+      if (holding.has(lane) && others.has(lane)) return true;
+    }
     const key = `${lane}:${beatResolver.eventToBeat(event)}`;
     if (seen.has(key)) return true;
     seen.add(key);

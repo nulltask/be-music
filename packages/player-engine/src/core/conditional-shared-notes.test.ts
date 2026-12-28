@@ -266,6 +266,41 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     expect(counts).toEqual({ ...NONE, pgreat: 4 });
   });
 
+  const LONG = '#00351:01000100';
+  const INSIDE = '#00311:00010000';
+  test.each([
+    ['a note of the branch taken inside a long note outside', [LONG, ...block(TAKEN, [INSIDE], [], 3)], 0, true],
+    ['a note outside inside a long note of the branch taken', [INSIDE, ...block(TAKEN, [LONG], [], 3)], 0, true],
+    ['a note outside inside a long note of #DEFAULT', [INSIDE, ...block(NOT_TAKEN, [], [LONG], 3)], 1, true],
+    ['no note outside where only the other branch has a long note', [INSIDE, ...block(TAKEN, [], [LONG], 3)], 0, false],
+  ] as const)('leaves out %s', async (_case, lines, pick, isCovered) => {
+    const press = isCovered ? tap(3000, '11', 520) : tap(3250, '11');
+    const { counts } = await playAsWritten({
+      lines: ['#LNTYPE 1', ...lines, '#00512:01'],
+      picks: [pick],
+      judgeRuleset,
+      script: [...press, ...last],
+    });
+    expect(counts).toEqual({ ...NONE, pgreat: 2 });
+  });
+
+  test('brings a long note back with the one before it, and leaves out what that covers', async () => {
+    // Under #DEFAULT a long note ends where the one outside the blocks starts, so the lane is free for the first note of
+    // the second block. The branch taken has no such note.
+    const lines = [
+      '#LNTYPE 1',
+      '#00251:0000020000000000',
+      '#00351:0201000000000000',
+      ...block(TAKEN, [], ['#00251:0001010000000000']),
+      ...block(TAKEN, ['#00311:0200000100000100'], [], 3),
+      '#00512:01',
+    ];
+    const taps = [3125, 3375, 3750].flatMap((atMs) => tap(atMs, '11'));
+    const script = [...tap(2250, '11', 755), ...taps, ...last];
+    const { counts } = await playAsWritten({ lines, picks: [0, 0], judgeRuleset, script });
+    expect(counts).toEqual({ ...NONE, pgreat: 5 });
+  });
+
   test('gives its place to the end object of a block, which ends the note of another', async () => {
     // The end object replaces the note at measure 4, so it ties to the note of the second block, not to that one.
     const lines = [
@@ -297,14 +332,15 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
       script: [...tap(2000, '11', 1020), ...tap(4500, '11'), ...last],
     });
     expect(replaced.counts).toEqual({ ...NONE, pgreat: 3 });
-    // An object where a long note just ended begins the next one, which ends at the third object outside the blocks.
+    // An object where a long note just ended begins the next one, which ends at the third object outside the blocks. The
+    // lane is still held where it starts, so it is not played, and the object of the second block stands alone.
     const begun = await playAsWritten({
       lines: lines(['#00351:02'], ['#00251:01', '#00351:0101']),
       picks: [0, 0],
       judgeRuleset,
       script: [...tap(2000, '11', 980), ...tap(3010, '11', 510), ...tap(4500, '11'), ...last],
     });
-    expect(begun.counts).toEqual({ ...NONE, pgreat: 4 });
+    expect(begun.counts).toEqual({ ...NONE, pgreat: 3 });
   });
 
   test('is a short note of its own beside a 5x object of a block, whose later objects then change their part', async () => {

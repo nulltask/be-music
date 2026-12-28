@@ -68,6 +68,7 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 - Be-Music：`t` > `ln_type` > LN の順で決める。BMS の `#LNMODE` と同じく、どのルールセットでも変わらない（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[`resolved-notes.ts`][bm-resolved-notes]）。`up` はロングノート終点の音として読む。`c` は仕様どおりで、「同じパルスに 1 つでも `false` があれば鳴らし直す」も含む（[`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`）。
 - Bemuse は `ln_type` を無視し、Qwilight は 2 と 3 を CN 風に遊ぶ [V]。
 - KaleidBeat は `ln_type` と `t` に HLN の `4` を加える [C]。Be-Music は BMS の `#LNMODE 4` として読む（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#hln)）。
+- 同じレーンのロングノートの中にあるノートも、仕様に定めがない。beatoraja は sound channel を順に処理し、先に置いたロングノートの始点より後から終点まで（終点を含む）にあるノートと、先に置いたノートに重なるロングノートを、背景音として鳴らす [V]（[BMSONDecoder L213-296][j-bmson-ln]）。LR2 には bmson がないので、Be-Music はどの ruleset でも beatoraja に合わせる（[`resolved-notes.ts`][bm-resolved-notes] `takeCoveredBmsonNotes`）。
 
 ### 3.5 地雷と隠しノート
 

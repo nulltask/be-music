@@ -274,11 +274,19 @@ function changedSpans(
   });
 }
 
-/** The long notes `objects` make on their lane, by start and end: to the end of the chart for one without an end. */
+/**
+ * The long notes `objects` make on their lane, by start and end: to the end of the chart for one without an end. One that
+ * starts while the lane is still held is none, so a branch can bring it back, or take it away, with the note before it.
+ */
 function pairLongSpans(objects: readonly LaneSpot[]): Map<string, { from: number; to: number }> {
   const { pairs, open, strayEnds } = pairLaneObjects(objects);
+  let heldTo = -Infinity;
   const spans = [
-    ...pairs.map(({ start, end }) => ({ from: start.at, to: end.at })),
+    ...pairs.flatMap(({ start, end }) => {
+      if (start.at <= heldTo) return [];
+      heldTo = end.at;
+      return [{ from: start.at, to: end.at }];
+    }),
     ...(open === undefined ? [] : [{ from: open.at, to: Infinity }]),
     // A branch of another block can hold the note an end object without one would end.
     ...strayEnds.map(({ at }) => ({ from: -Infinity, to: at })),
