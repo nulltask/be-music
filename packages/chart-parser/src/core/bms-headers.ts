@@ -33,12 +33,14 @@ const EXBPM_HEADER_COMMAND = /^EXBPM([0-9A-Za-z]{2})$/;
 /**
  * Maps a header alias onto its canonical command, so file order, control flow, fingerprints and output all see one
  * definition. `#EXBPMxx` is nanasi's alias of `#BPMxx`, added to dodge a BMSC bug that confused `#BPMxx` with `#BPM`
- * (https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX).
+ * (https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX). `#GENLE` is a misspelling of `#GENRE` that uBMplay reads
+ * (https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE).
  */
 export function resolveHeaderCommandAlias(
   command: string,
   commandRaw: string,
 ): { readonly command: string; readonly commandRaw: string } {
+  if (command === 'GENLE') return { command: 'GENRE', commandRaw: 'GENRE' };
   const exBPM = command.match(EXBPM_HEADER_COMMAND);
   if (exBPM) {
     return { command: `BPM${exBPM[1]!}`, commandRaw: `BPM${commandRaw.slice('EXBPM'.length)}` };

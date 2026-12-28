@@ -129,6 +129,11 @@ function migrateBMSExtensionHeadersFromExtras(json: BeMusicJSON): void {
 
 /** Migrate a leftover scalar BMS header (`#PREVIEW`, `#LNTYPE`, ...) from `metadata.extras`; false when `upper` is not one. */
 function migrateBMSScalarExtensionHeader(json: BeMusicJSON, upper: string, value: string, idBase: 36 | 62): boolean {
+  // Be-Music JSON written before `#GENLE` became a `#GENRE` alias kept it here.
+  if (upper === 'GENLE') {
+    json.metadata.genre ||= value;
+    return true;
+  }
   if (upper === 'PREVIEW') {
     if (typeof json.bms.preview !== 'string' && value.length > 0) {
       json.bms.preview = value;

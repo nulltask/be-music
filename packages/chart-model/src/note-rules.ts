@@ -42,8 +42,8 @@ const BASE36_OBJECT_KEY_PATTERN = /^[0-9A-Z]{2}$/;
  * The gauge damage (a percentage) a landmine object deals when hit.
  *
  * Mine damage encodes the value in base-36 regardless of the chart's `#BASE` setting (the damage encoding is a
- * chart-format constant, not an indexed-resource lookup), so the ID is normalized under the chart's base only to
- * match the rest of the resource-key handling. LR2 and beatoraja both interpret the value DIRECTLY as the gauge-damage
+ * chart-format constant, not an indexed-resource lookup) and ignores case: `0a` under `#BASE 62` is 10, as in beatoraja,
+ * and as LR2, which has no `#BASE`, reads it. `_base`, the chart's ID base, therefore changes nothing. LR2 and beatoraja both interpret the value DIRECTLY as the gauge-damage
  * percentage (losak's LR2 mine writeup; jbms-parser passes the raw base-36 value into `MineNote`) — the nanasi-era
  * `value / 2` rule in hitkey's memo is a different lineage and is NOT what LR2 does. `ZZ` (= 1295) therefore wipes any
  * gauge: survival gauges die instantly, GROOVE / EASY hit their 2 % floor.
@@ -61,7 +61,7 @@ const BASE36_OBJECT_KEY_PATTERN = /^[0-9A-Z]{2}$/;
  */
 export function resolveLandmineDamage(
   landmineEvent: Pick<BeMusicEvent, 'value' | 'bmson'>,
-  base: 36 | 62 = 36,
+  _base: 36 | 62 = 36,
   sourceFormat: BeMusicSourceFormat = 'bms',
   damageBase: 36 | 62 = 36,
 ): number {
@@ -69,12 +69,12 @@ export function resolveLandmineDamage(
   if (typeof bmsonDamage === 'number' && Number.isFinite(bmsonDamage) && bmsonDamage >= 0) {
     return bmsonDamage;
   }
-  const objectValue = normalizeObjectKey(landmineEvent.value, base);
   if (sourceFormat === 'bmson') return 0;
   if (damageBase === 62) {
     const parsed = parseBase62Pair(landmineEvent.value);
     return parsed !== undefined && parsed > 0 ? parsed : DEFAULT_LANDMINE_DAMAGE;
   }
+  const objectValue = normalizeObjectKey(landmineEvent.value, 36);
   if (!BASE36_OBJECT_KEY_PATTERN.test(objectValue)) {
     return DEFAULT_LANDMINE_DAMAGE;
   }

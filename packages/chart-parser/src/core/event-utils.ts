@@ -34,7 +34,8 @@ export function normalizeBmsonNoteLength(value: unknown): number | undefined {
  *
  * - Channel `02` carries a measure-length factor — parsed as float, non-positive / non-finite values are dropped.
  * - Every other channel is a token stream — `00` is a rest, non-zero 2-char tokens become events positioned as
- *   `[tokenIndex, tokenCount]`.
+ *   `[tokenIndex, tokenCount]`. As in LR2, every two characters take a slot and a character that no ID has reads as
+ *   `0`, so a damaged line keeps its other objects in place; a last odd character is dropped.
  *
  * Returns `undefined` when the line contributes nothing (invalid measure length / only rests).
  */
@@ -59,31 +60,16 @@ export function buildBMSObjectLineEntry(
 
   const normalize = base === 62 ? normalizeASCIIBase62Code : normalizeASCIIBase36Code;
   const events: Array<Omit<BeMusicEvent, 'position'> & { position: [number, number] }> = [];
-  let tokenCount = 0;
-  let highCode = -1;
-  for (let index = 0; index < data.length; index += 1) {
-    const code = data.charCodeAt(index);
-    // BMS reads one contiguous run of slots. Text after whitespace takes no space in the measure.
-    if (code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c) break;
-    const normalizedCode = normalize(code);
-    if (normalizedCode < 0) continue;
-    if (highCode < 0) {
-      highCode = normalizedCode;
-      continue;
-    }
-    if (highCode !== 0x30 || normalizedCode !== 0x30) {
-      events.push({
-        measure,
-        channel,
-        position: [tokenCount, 0],
-        value: String.fromCharCode(highCode, normalizedCode),
-      });
-    }
-    tokenCount += 1;
-    highCode = -1;
+  // Every complete slot counts, including rests.
+  const slotCount = data.length >> 1;
+  for (let slot = 0; slot < slotCount; slot += 1) {
+    let high = normalize(data.charCodeAt(slot * 2));
+    let low = normalize(data.charCodeAt(slot * 2 + 1));
+    if (high < 0) high = 0x30;
+    if (low < 0) low = 0x30;
+    if (high === 0x30 && low === 0x30) continue;
+    events.push({ measure, channel, position: [slot, slotCount], value: String.fromCharCode(high, low) });
   }
-  // The denominator counts every complete slot, including rests.
-  for (const event of events) event.position[1] = tokenCount;
   if (events.length === 0) {
     return undefined;
   }

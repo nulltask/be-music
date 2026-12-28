@@ -153,13 +153,19 @@ describe('BMS → bmson conversion', () => {
   });
 
   test('writes the BMS fallback explicitly for a mine with an invalid damage encoding', () => {
-    // Under #BASE 62 the lower-case `0a` is not an upper-case base-36 damage; without #WAV00 the sample is silent.
-    const source = bms('#BASE 62', '#BPM 120', '#WAV01 key.wav', '#00111:01', '#001D1:0a');
+    // The parser reads an unusable character as 0, so only an edited chart holds one. Without #WAV00 the sample is silent.
+    const source = bms('#BPM 120', '#WAV01 key.wav', '#00111:01', '#001D1:0A');
+    source.events.find((event) => event.channel === 'D1')!.value = '!!';
     const output = toBmson(source);
 
     expect(output.mine_channels).toEqual([{ name: '', notes: [{ x: 1, y: 960, damage: 4 }] }]);
     expect(mineDamages(parseBmson(JSON.stringify(output)))).toEqual(mineDamages(source));
   });
+});
+
+test('BMS → bmson: a lower-case mine value under #BASE 62 is written as its base-36 damage', () => {
+  const source = bms('#BASE 62', '#BPM 120', '#WAV01 key.wav', '#00111:01', '#001D1:0a');
+  expect(toBmson(source).mine_channels).toEqual([{ name: '', notes: [{ x: 1, y: 960, damage: 10 }] }]);
 });
 
 describe('bmson → BMS conversion', () => {
