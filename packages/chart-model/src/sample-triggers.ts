@@ -118,20 +118,17 @@ export function collectSampleTriggersOfNotes(
   const suppressedBMSLongNoteEvents = isBMSChart
     ? resolveBMSLongNotes(json, longNoteOptions).suppressedTriggerEvents
     : EMPTY_EVENT_SET;
-  const selectedEvents: Array<{ event: BeMusicEvent; normalizedChannel: string }> = [];
+  const soundEvents: Array<{ event: BeMusicEvent; normalizedChannel: string }> = [];
   for (const event of sortedEvents) {
     const normalizedChannel = normalizeChannel(event.channel);
     if (!isSampleTriggerChannel(normalizedChannel) || isLandmineChannel(normalizedChannel)) {
       continue;
     }
-    if (lnobjEndEvents.has(event)) {
-      continue;
-    }
-    if (suppressedBMSLongNoteEvents.has(event)) {
-      continue;
-    }
-    selectedEvents.push({ event, normalizedChannel });
+    soundEvents.push({ event, normalizedChannel });
   }
+  const selectedEvents = soundEvents.filter(
+    ({ event }) => !lnobjEndEvents.has(event) && !suppressedBMSLongNoteEvents.has(event),
+  );
   const events = selectedEvents.map((item) => item.event);
   const bmsonPlaybackMap =
     json.sourceFormat === 'bmson' ? createBmsonSamplePlaybackMap(json, resolver, events, beatResolver) : undefined;
@@ -143,7 +140,7 @@ export function collectSampleTriggersOfNotes(
   // note of another length, and a BMS object a later line replaced.
   const hasUp = json.sourceFormat === 'bmson' && events.some((event) => event.bmson?.up === true);
   const judged =
-    hasUp || ((json.sourceFormat === 'bmson' || isBMSChart) && hasStackedLaneEvents(selectedEvents, beatResolver))
+    hasUp || ((json.sourceFormat === 'bmson' || isBMSChart) && hasStackedLaneEvents(soundEvents, beatResolver))
       ? resolveNotes()
       : undefined;
   const endSounds = hasUp
@@ -208,7 +205,10 @@ function toLane(normalizedChannel: string): string | undefined {
     : mapBMSLongNoteNormalizedChannelToPlayable(normalizedChannel);
 }
 
-/** Whether two objects share a lane and beat, the only case where a lane object can be dropped. */
+/**
+ * Whether two objects share a lane and beat, the only case where a lane object can be dropped. The end of a long note
+ * counts: it can replace an object, though it has no sound of its own.
+ */
 function hasStackedLaneEvents(
   items: ReadonlyArray<{ event: BeMusicEvent; normalizedChannel: string }>,
   beatResolver: BeatResolver,
