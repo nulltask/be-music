@@ -2,24 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import type { PackageRelease } from './package-release.ts';
 
 interface CreateReleaseOptions {
   repo: string;
   releaseTarget: string;
   releasesJSONPath: string;
   assetsDir: string;
-}
-
-interface PackageRelease {
-  packageSlug: string;
-  packageName: string;
-  packageDir: string;
-  version: string;
-  tagName: string;
-  releaseTitle: string;
-  notes: string;
-  isSEAPackage: boolean;
-  archiveBaseName: string;
 }
 
 function parseArgs(argv: string[]): CreateReleaseOptions {
