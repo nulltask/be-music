@@ -100,7 +100,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] チャンネル `E1-E9` (地雷) を解釈
 - [x] LR2beta3 の地雷は早い側の GREAT 境界の手前の押下、または押したままの通過で爆発。beatoraja は通過時のみのモデルを維持し、地雷のない DX Mode は LR2 の方針を取り入れる。
 - [x] 地雷ダメージを直接適用し、コンボと EX-SCORE を維持。LR2 と DX Mode は被弾ごとに POOR/BP を1回加算し、beatoraja はゲージのみを変更。
-- [x] 地雷のオブジェクト値が 2 文字の大文字 base36 ID でない場合や `00` の場合は既定ダメージ `4%` にフォールバック（`#BASE 62` の小文字の値もこの既定値になる）
+- [x] 地雷のオブジェクト値が 2 文字の base36 ID でない場合や `00` の場合は既定ダメージ `4%` にフォールバック（`#BASE 62` でも大文字と小文字は区別しない。beatoraja と同じく `0a` は 10%）
 - [x] `#WAV00` が定義されている場合、MANUAL モードの地雷ヒットで爆発音として使用
 - [x] 地雷を `TOTAL` / `EX-SCORE` の対象ノート数から除外
 
@@ -188,6 +188,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] `#EXRANKxx` と `#xxxA0` を プレイヤーの動的判定幅変更として解釈
 - [x] `#BPMxx` による LR2 100001倍 BPM 系ギミックを時刻解決でサポート
 - [x] nanasi の `#EXBPMxx` を `#BPMxx` の別名として読む。`#BPMxx` として保存・書き出しするため、同じ番号では後の行が勝つ（[cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX)）
+- [x] 綴りの誤り `#GENLE` を、uBMplay と同じく `#GENRE` として読む（[cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE)）
 - [x] すべての `#WAVCMD` 行を `bms.wavCmds` に保持し、browser・Node・オフライン再生で `01` の百分率音量を反映
 - [x] `#EXWAVxx` を parse し、`v` volume parameter を browser・Node・オフライン再生で反映
 
@@ -435,7 +436,7 @@ flowchart TD
   kind -->|"#IF / #ELSEIF / #ELSE"| ifs["最も内側の #IF フレームを<br/>積む、または更新"]
   kind -->|"#CASE / #DEF / #SKIP"| sw["最も内側の #SWITCH<br/>フレームを更新"]
   kind -->|"#ENDIF / #ENDRANDOM / #ENDSW"| pop["その種類の最も内側の<br/>フレームを外す"]
-  kind -->|"ヘッダかオブジェクト"| active{"#IF と #SWITCH のフレームが<br/>すべて有効?"}
+  kind -->|"ヘッダかオブジェクト"| active{"最も内側の #IF と、<br/>すべての #SWITCH が有効?"}
   active -->|はい| apply["行を適用"]
   active -->|いいえ| skip["行を飛ばす"]
 ```

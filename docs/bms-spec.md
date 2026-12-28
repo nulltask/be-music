@@ -100,7 +100,7 @@ A file may mix the three.
 - [x] Interpret channel `E1-E9` (mine)
 - [x] Detonate LR2beta3 mines on a key-down strictly inside ahead-only GREAT, or a held crossing; retain hold-only beatoraja, and import LR2's policy under DX Mode, which has no mines.
 - [x] Apply mine damage directly, preserving combo and EX-SCORE. LR2, and DX Mode with it, also counts one POOR/BP per hit; beatoraja keeps gauge-only accounting.
-- [x] Fall back to a default damage of `4%` when the mine object value is not a two-character upper-case base36 ID or is `00` (under `#BASE 62`, lower-case values also take this default)
+- [x] Fall back to a default damage of `4%` when the mine object value is not a two-character base36 ID or is `00` (case does not count, under `#BASE 62` either: `0a` is 10%, as in beatoraja)
 - [x] When `#WAV00` is defined, use it as the landmine explosion sound on manual mine hit
 - [x] Exclude landmines from the number of target notes for `TOTAL` / `EX-SCORE`
 
@@ -188,6 +188,7 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Interpret `#EXRANKxx` and `#xxxA0` as dynamic decision width changes of player
 - [x] Supports LR2 100001x BPM gimmick by `#BPMxx` with time resolution
 - [x] Read nanasi `#EXBPMxx` as an alias of `#BPMxx`: it is stored and written as `#BPMxx`, so the later line for one index wins ([cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX))
+- [x] Read `#GENLE`, a misspelling, as `#GENRE`, as uBMplay does ([cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE))
 - [x] Keep every `#WAVCMD` line in `bms.wavCmds`; browser, Node and offline playback apply the `01` percentage-volume parameter
 - [x] Parse `#EXWAVxx` and apply its `v` volume parameter in browser, Node and offline playback
 
@@ -438,7 +439,7 @@ flowchart TD
   kind -->|"#IF / #ELSEIF / #ELSE"| ifs["push or update the<br/>innermost #IF frame"]
   kind -->|"#CASE / #DEF / #SKIP"| sw["update the innermost<br/>#SWITCH frame"]
   kind -->|"#ENDIF / #ENDRANDOM / #ENDSW"| pop["remove the innermost<br/>frame of its kind"]
-  kind -->|"header or object"| active{"every #IF and #SWITCH<br/>frame active?"}
+  kind -->|"header or object"| active{"innermost #IF and every<br/>#SWITCH frame active?"}
   active -->|yes| apply["apply the line"]
   active -->|no| skip["skip the line"]
 ```
