@@ -545,23 +545,25 @@ below. None of them changes what an id of beatoraja's means, and an op a beatora
 the skin's. On the result screen only a beatoraja skin reads START and SELECT. The behaviour follows bmz-player's `docs/skin.md` at `4ba148f1e3f20763555fbc5225c1d9e6dc559068` (`bmz-ids.ts`,
 `scene/bmz*.ts`).
 
-| Ids                                                   | Screens      | What they read                                                                                           |
-| ----------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------- |
-| 1900-1902, 1916-1918                                  | all three    | The hi-speed: floating or not, the green number, NORMAL or CLASSIC, the level of NORMAL                  |
-| 1903-1915, 20500, 20501                               | all three    | The key mode the play is judged on; 1904 counts the lanes with the scratches                             |
-| 19180-19188, 20502, 20503                             | all three    | The key mode of the chart before BATTLE or 7 TO 9                                                        |
-| 1920, 1921, 1928; timers 19000, 19001, 19008, 19009   | play, result | START (E1) and SELECT (E2)                                                                               |
-| 1971-1985                                             | play, result | The current, the next and the nearest grade, and the EX score from their borders                         |
-| 1986                                                  | all three    | The player had no record on the chart before this play                                                   |
-| 1987, 1988-1991                                       | all three    | The judge ruleset: beatoraja, DX or LR2                                                                  |
-| Timers 19010-19015; 19020-19055                       | play         | The last judgment of the scratch and of the keys of each judge plate: PERFECT, FAST, SLOW and the timing |
-| 19170                                                 | play         | The direction of the last 1P judgment: 0 neither, 1 FAST, 2 SLOW                                         |
-| 19060-19067; timers 19068, 19069                      | play         | The next change of BPM × `#SCROLL`                                                                       |
-| Timer 19075                                           | play         | The result is settled: every note is judged and no late window is open                                   |
-| 19100, 19110-19149                                    | result       | A course's stages: EX score, gauge, BP and rate                                                          |
-| 19150-19159                                           | all three    | The long-note policy, AUTO with its default or FORCE                                                     |
-| 19190-19196                                           | all three    | The kinds of long note in the chart as written                                                           |
-| Texts 20100, 20103; 20101, 20104; timers 20102, 20105 | play         | The chart's text (`#TEXTxx` on channel 99) and its miss text (`#TEXT00`)                                 |
+| Ids                                                   | Screens      | What they read                                                                                                         |
+| ----------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| 1900-1902, 1916-1918                                  | all three    | The hi-speed: floating or not, the green number, NORMAL or CLASSIC, the level of NORMAL                                |
+| 1903-1915, 20500, 20501                               | all three    | The key mode the play is judged on; 1904 counts the lanes with the scratches                                           |
+| 19180-19188, 20502, 20503                             | all three    | The key mode of the chart before BATTLE or 7 TO 9                                                                      |
+| 1920, 1921, 1928; timers 19000, 19001, 19008, 19009   | play, result | START (E1) and SELECT (E2)                                                                                             |
+| 1970                                                  | all three    | The session mode the play was started in: 0 NORMAL, 1 PRACTICE, 2 AUTOPLAY, 3 AUTOPLAY BATTLE                          |
+| 1971-1985                                             | play, result | The current, the next and the nearest grade, and the EX score from their borders                                       |
+| 1986                                                  | all three    | The player had no record on the chart before this play                                                                 |
+| 1987, 1988-1991                                       | all three    | The judge ruleset: beatoraja, DX or LR2                                                                                |
+| Timers 19010-19015; 19020-19055                       | play         | The last judgment of the scratch and of the keys of each judge plate: PERFECT, FAST, SLOW and the timing               |
+| 19170                                                 | play         | The direction of the last 1P judgment: 0 neither, 1 FAST, 2 SLOW                                                       |
+| 19060-19067; timers 19068, 19069                      | play         | The next change of BPM × `#SCROLL`                                                                                     |
+| Timer 19075                                           | play         | The result is settled: every note is judged and no late window is open                                                 |
+| 19100, 19110-19149                                    | result       | A course's stages: EX score, gauge, BP and rate                                                                        |
+| 19150-19159                                           | all three    | The long-note policy, AUTO with its default or FORCE                                                                   |
+| 19190-19196                                           | all three    | The kinds of long note in the chart as written                                                                         |
+| Texts 20100, 20103; 20101, 20104; timers 20102, 20105 | play         | The chart's text (`#TEXTxx` on channel 99) and its miss text (`#TEXT00`)                                               |
+| Texts 20400, 20401-20410; 20411                       | all three    | The difficulty tables that list the chart (`★11 sl7`): all of them, the first ten one by one, and whether there is one |
 
 - **Values**: a number without a value hides, an image index without one hides too, and a text is empty. In Lua,
   `event_index()` reads 0 for one of these ids where beatoraja's own read `Integer.MIN_VALUE`.
@@ -571,18 +573,32 @@ the skin's. On the result screen only a beatoraja skin reads START and SELECT. T
   (2000 by default, 0 to 10000). A STOP counts as a BPM of 0. The time left is real time, while the chart's text runs on
   chart time. REMOVE leaves no change to announce, and nothing past a negative-BPM reversal is announced.
 - **The settled result**: neither a play that failed nor one the player leaves starts timer 19075.
+- **The session mode**: a replay played back reads NORMAL. A course reads AUTOPLAY in AUTO PLAY and NORMAL otherwise. No
+  result reads PRACTICE, since a PRACTICE play never reaches one.
+- **The difficulty tables**: the labels follow the order of the player's tables, then that of each table's song list, and
+  keep the level as the table writes it. A table lists a chart by its SHA-256, or by its MD5 where one of the two has no
+  SHA-256. A course's decide screen, a stage's result and a course's result name no table, while the play of a stage names
+  those of its chart; a NONSTOP play, one chart made of several, names none.
+- **Reading the tables**: the LR2 and beatoraja select screens open no table's folder, so Be-Music Play reads the song
+  lists in the background while a beatoraja theme, or an LR2 decide, play or result skin written for beatoraja, is in use
+  (`services/table-levels.ts` in `app-play`). It keeps each for a day, as it keeps the tables. The texts are empty until a
+  list is read.
 
 Where bmz-player and Be-Music differ:
 
 - a multiplier that is neither NORMAL nor CLASSIC HI-SPEED reads as CLASSIC;
 - the target of a floating hi-speed is on the scale of beatoraja's green number;
 - 1989 (LR2oraja) never lights, since Be-Music has no such ruleset, and a ruleset bmz-player lacks lights none of the four;
-- the setting for the direction of the grade difference (1971-1973) is fixed at the next grade.
+- the setting for the direction of the grade difference (1971-1973) is fixed at the next grade;
+- AUTOPLAY BATTLE, a mode to choose in bmz-player, is AUTO PLAY under a two-player BATTLE, and G-BATTLE (4) never shows,
+  since a ghost is no session mode here;
+- bmz-player lists the tables of the player's IR account after the others, and Be-Music has no such tables.
 
 Not implemented on these screens, for want of the feature or the data: the inputs E3 and E4 (1922-1927, timers
 19002-19007), the ops of the 7 to 6 and 7 to 8 KEY conversions (19189 and 19197), the arrangement of the best score
-(19200-19203), the system message (20300 and 20301), the result's rule texts (1014 and 1015) and the extended arrangement
-indices (344 and 345). The ids of bmz-player's select screen are not implemented either.
+(19200-19203), the system message (20300 and 20301), the result's rule texts (1014 and 1015), the extended arrangement
+indices (344 and 345) and the result's choice between the whole ranking and the rivals (1964-1969). Lua's
+`main_state.difficulty_tables()` is missing too. The ids of bmz-player's select screen are not implemented either.
 
 ### Known gaps
 
