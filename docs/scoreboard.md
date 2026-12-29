@@ -355,10 +355,14 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   one chart for each file, the latest. A file is **confirmed** to be a chart in one of two ways:
   - Two players who are not guests claim it. When players disagree, the chart most of them claim has the file, and an
     even split changes nothing.
-  - The Registry has read the file: one a published Release delivers, or one identified for a Course or a table. The
-    Scoreboard asks it (`RegistryLibrary.chartFiles`) after a submission and once an hour, and again after a week about
-    files it did not know. Its answer overrides the players', so identifying the file on the Registry also corrects a
-    wrong one.
+  - The Registry has read the file: one a published Release delivers, or one identified for a Course or a table. Its
+    answer overrides the players', so identifying the file on the Registry also corrects a wrong one. The Scoreboard
+    asks it (`RegistryLibrary.chartFiles`) after a submission and once an hour. It asks again after a week about a file
+    the Registry did not know, and about one the Registry confirmed while a player claims another chart for it, as
+    happens when the chart's fingerprint has changed. A new claim is asked about without that wait, and a file whose
+    claims all agree with the Registry is not asked about again. A file the Registry confirmed moves only when the
+    Registry names another chart: the players' claims alone do not move it, nor does an answer that names no chart or
+    several.
 
   Only confirmed files list a chart through a difficulty table, look its work up on BMS Search, answer the Registry, and
   show on the chart's page. A player also sees their own claims there. A guest's claims count once the guest has an
