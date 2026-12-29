@@ -1,4 +1,4 @@
-import { expectRecord, ReplayParseError } from './parse.ts';
+import { expectFields, expectRecord, ReplayParseError, type FieldNames } from './parse.ts';
 
 /** Lossless selected option values; effective chart/engine state remains in the replay's typed fields. */
 export type ReplayOptionState = Record<string, string | number | boolean | null>;
@@ -25,6 +25,8 @@ export function parseReplayOptionState(raw: unknown, path = 'play.options'): Rep
   return Object.fromEntries(entries) as ReplayOptionState;
 }
 
+const OPTION_CHANGE_FIELDS: FieldNames<ReplayOptionChange> = { timeUs: true, values: true };
+
 /**
  * Reads a nondecreasing option timeline, preserving the order of edits made at one timestamp. Times are negative before
  * the chart's second 0, in a play that starts before its chart.
@@ -33,7 +35,7 @@ export function parseReplayOptionChanges(raw: unknown, path = 'play.optionChange
   if (!Array.isArray(raw)) throw new ReplayParseError(`${path}: expected an array`);
   let previous = -Infinity;
   return raw.map((value, index) => {
-    const entry = expectRecord(value, `${path}[${index}]`);
+    const entry = expectFields<ReplayOptionChange>(value, `${path}[${index}]`, OPTION_CHANGE_FIELDS);
     const timeUs = entry.timeUs;
     if (typeof timeUs !== 'number' || !Number.isSafeInteger(timeUs) || timeUs < previous)
       throw new ReplayParseError(`${path}[${index}].timeUs: expected nondecreasing integer microseconds`);

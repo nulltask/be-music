@@ -110,3 +110,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0071: Limit handle changes, and release former handles in time](./0071-handle-changes.md)
 - [0072: Set every version to 0, and skip data another version wrote](./0072-versions-start-at-zero.md)
 - [0073: Play a chart's `#VIDEOFILE` under its images and its `#MOVIE` as its base image](./0073-chart-video-headers.md)
+- [0075: Refuse a replay that holds a field its reader does not know](./0075-replay-unknown-fields.md)

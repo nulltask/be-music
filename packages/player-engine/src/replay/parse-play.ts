@@ -26,18 +26,22 @@ import {
   type GaugeShiftBottom,
 } from '../ruleset/gauge-type.ts';
 import { LONG_NOTE_SEMANTICS } from './format.ts';
-import type { ReplayControlInputEvent, ReplayCourseStage, ReplayPlay } from './format.ts';
+import type { ReplayControlInputEvent, ReplayCourseCarry, ReplayCourseStage, ReplayPlay } from './format.ts';
 import { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
 import { parseReplayOptionChanges, parseReplayOptionState } from './options.ts';
 import {
+  expectFields,
   expectFiniteNumber,
   expectNonNegativeInteger,
   expectRecord,
+  onlyKnownFields,
   optionalString,
   parseGaugeNotes,
   parseGaugeValues,
   parseRandomDraws,
   ReplayParseError,
+  type FieldNames,
+  type RawFields,
 } from './parse.ts';
 import { parseReplayTempoChanges, parseReplayViewChanges, parseReplayViewState } from './view.ts';
 
@@ -47,6 +51,16 @@ type FieldParser<Value> = (raw: unknown, path: string) => Value;
 type OptionalPlayField = {
   [Field in keyof ReplayPlay]-?: Record<never, never> extends Pick<ReplayPlay, Field> ? Field : never;
 }[keyof ReplayPlay];
+
+// Before the readers of `play`, which take it as a value.
+const COURSE_STAGE_FIELDS: FieldNames<ReplayCourseStage> = {
+  kind: true,
+  gaugeSet: true,
+  judge: true,
+  carryIn: true,
+  rate: true,
+  gaugeNotes: true,
+};
 
 const parseFlag = (raw: unknown): boolean => raw === true;
 const parseTrueOnly = (raw: unknown): true | undefined => (raw === true ? true : undefined);
@@ -134,14 +148,14 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
     BEST_CLEAR: true,
     SELECT_TO_UNDER: true,
   }),
-  course: (raw, path) => parseCourseStage(expectRecord(raw, path)),
+  course: (raw, path) => parseCourseStage(expectFields<ReplayCourseStage>(raw, path, COURSE_STAGE_FIELDS)),
   openingMeasureUs: parsePositiveNumber,
   tempo: (raw, path) => {
     const tempo = parsePositiveNumber(raw, path);
     return tempo === 1 ? undefined : tempo;
   },
   tempoChanges: unlessEmpty(parseReplayTempoChanges),
-  view: (raw, path) => parseReplayViewState(expectRecord(raw, path), path),
+  view: parseReplayViewState,
   viewChanges: unlessEmpty(parseReplayViewChanges),
   controlInputs: unlessEmpty(parseControlInputs),
   lr2Gambol: oneOfIntegers<1 | 2>({ 1: true, 2: true }),
@@ -232,8 +246,20 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
   native: parseNativeSettings,
 };
 
+/** Every field of a replay's `play`: the optional ones by their readers, and those every play has. */
+const PLAY_FIELDS: { readonly [Field in keyof ReplayPlay]-?: unknown } = {
+  ...OPTIONAL_PLAY_FIELDS,
+  inputSources: true,
+  mode: true,
+  autoScratch: true,
+  gauge: true,
+  longNoteSemantics: true,
+  beatorajaRules: true,
+};
+
 /** The `play` section of a replay file. */
-export function parseReplayPlay(play: Record<string, unknown>): ReplayPlay {
+export function parseReplayPlay(record: Record<string, unknown>): ReplayPlay {
+  const play = record as RawFields<ReplayPlay>;
   const { mode } = play;
   if (mode !== 'manual' && mode !== 'auto') throw new ReplayParseError(`play.mode: expected 'manual' | 'auto'`);
   const gauge = parseGaugePick(play.gauge, 'play.gauge');
@@ -248,6 +274,8 @@ export function parseReplayPlay(play: Record<string, unknown>): ReplayPlay {
   if (play.beatorajaRules !== BEATORAJA_RULES) {
     throw new ReplayParseError(`play.beatorajaRules: unsupported release ${JSON.stringify(play.beatorajaRules)}`);
   }
+  // After the revisions: a play of other rules is refused by their name, not by a field that came with them.
+  onlyKnownFields<ReplayPlay>(record, 'play', PLAY_FIELDS);
   const parsed: ReplayPlay = {
     inputSources: parseReplayInputSources(play.inputSources),
     mode,
@@ -280,15 +308,18 @@ function assertScrollModifier({
     throw new ReplayParseError('play.scrollModifierTimeline: expected initial beat zero');
 }
 
-function parseRandomLane(raw: unknown, path: string): NonNullable<ReplayPlay['randomLane']> {
-  const randomLane = expectRecord(raw, path);
+type ReplayRandomLane = NonNullable<ReplayPlay['randomLane']>;
+const RANDOM_LANE_FIELDS: FieldNames<ReplayRandomLane> = { p1: true, p2: true };
+
+function parseRandomLane(raw: unknown, path: string): ReplayRandomLane {
+  const randomLane = expectFields<ReplayRandomLane>(raw, path, RANDOM_LANE_FIELDS);
   const p1 = optionalString(randomLane.p1, `${path}.p1`);
   const p2 = optionalString(randomLane.p2, `${path}.p2`);
   return { ...(p1 !== undefined ? { p1 } : {}), ...(p2 !== undefined ? { p2 } : {}) };
 }
 
 function parseCustomJudge(raw: unknown, path: string): BeatorajaCustomJudge {
-  const record = expectRecord(raw, path);
+  const record = expectFields<BeatorajaCustomJudge>(raw, path, DEFAULT_BEATORAJA_CUSTOM_JUDGE);
   const judge = {} as BeatorajaCustomJudge;
   for (const field of Object.keys(DEFAULT_BEATORAJA_CUSTOM_JUDGE) as Array<keyof BeatorajaCustomJudge>) {
     const value = expectNonNegativeInteger(record[field], `${path}.${field}`);
@@ -299,11 +330,13 @@ function parseCustomJudge(raw: unknown, path: string): BeatorajaCustomJudge {
   return judge;
 }
 
+const SCROLL_POINT_FIELDS: FieldNames<ScrollTimelinePoint> = { beat: true, speed: true };
+
 function parseScrollModifierTimeline(raw: unknown, path: string): ScrollTimelinePoint[] {
   if (!Array.isArray(raw)) throw new ReplayParseError(`${path}: expected an array`);
   let previous = 0;
   return raw.map((value, index) => {
-    const point = expectRecord(value, `${path}[${index}]`);
+    const point = expectFields<ScrollTimelinePoint>(value, `${path}[${index}]`, SCROLL_POINT_FIELDS);
     const beat = expectFiniteNumber(point.beat, `${path}[${index}].beat`);
     const speed = expectFiniteNumber(point.speed, `${path}[${index}].speed`);
     if (beat < previous) throw new ReplayParseError(`${path}: expected ordered non-negative beats`);
@@ -331,11 +364,19 @@ function parseNativeSettings(raw: unknown, path: string): NonNullable<ReplayPlay
   return native;
 }
 
+const CONTROL_INPUT_FIELDS: FieldNames<ReplayControlInputEvent> = {
+  seq: true,
+  timeUs: true,
+  action: true,
+  button: true,
+  code: true,
+};
+
 function parseControlInputs(value: unknown, listPath: string): ReplayControlInputEvent[] {
   if (!Array.isArray(value)) throw new ReplayParseError(`${listPath}: expected an array`);
   return value.map((entry, index) => {
     const path = `${listPath}[${index}]`;
-    const record = expectRecord(entry, path);
+    const record = expectFields<ReplayControlInputEvent>(entry, path, CONTROL_INPUT_FIELDS);
     const action = record.action;
     if (action !== 'down' && action !== 'up') throw new ReplayParseError(`${path}.action: expected 'down' | 'up'`);
     if (typeof record.button !== 'string' || record.button.length === 0) {
@@ -374,7 +415,9 @@ const COURSE_KINDS: ReadonlySet<string> = new Set(['grade', 'expert', 'nonstop']
 const COURSE_GAUGE_SETS: ReadonlySet<string> = new Set(['lr2', '5k', '7k', '9k', '24k']);
 const COURSE_JUDGE_CONSTRAINTS: ReadonlySet<string> = new Set(['no-good', 'no-great']);
 
-function parseCourseStage(course: Record<string, unknown>): ReplayCourseStage {
+const COURSE_CARRY_FIELDS: FieldNames<ReplayCourseCarry> = { gauges: true, gauge: true, combo: true, maxCombo: true };
+
+function parseCourseStage(course: RawFields<ReplayCourseStage>): ReplayCourseStage {
   if (typeof course.kind !== 'string' || !COURSE_KINDS.has(course.kind)) {
     throw new ReplayParseError(`play.course.kind: expected 'grade' | 'expert' | 'nonstop'`);
   }
@@ -392,7 +435,7 @@ function parseCourseStage(course: Record<string, unknown>): ReplayCourseStage {
     parsed.judge = course.judge as CourseJudgeConstraint;
   }
   if (course.carryIn !== undefined) {
-    const carry = expectRecord(course.carryIn, 'play.course.carryIn');
+    const carry = expectFields<ReplayCourseCarry>(course.carryIn, 'play.course.carryIn', COURSE_CARRY_FIELDS);
     parsed.carryIn = {
       ...(carry.gauges !== undefined
         ? { gauges: parseGaugeValues(carry.gauges, 'play.course.carryIn.gauges', true) }
@@ -421,10 +464,21 @@ export interface ReplayLR2Mania {
 }
 
 const LR2_MANIA_FIELDS = ['addNotes', 'loudness', 'addLongNotes', 'addMines'] as const;
+const LR2_MANIA_CHANGE_FIELDS: FieldNames<ReplayLR2Mania['changes']> = {
+  addNotes: true,
+  loudness: true,
+  addLongNotes: true,
+  addMines: true,
+};
+const LR2_MANIA_RECORD_FIELDS: FieldNames<ReplayLR2Mania> = { ...LR2_MANIA_CHANGE_FIELDS, seed: true, changes: true };
 
 function parseLR2Mania(value: unknown): ReplayLR2Mania {
-  const record = expectRecord(value, 'play.lr2Mania');
-  const changes = expectRecord(record.changes, 'play.lr2Mania.changes');
+  const record = expectFields<ReplayLR2Mania>(value, 'play.lr2Mania', LR2_MANIA_RECORD_FIELDS);
+  const changes = expectFields<ReplayLR2Mania['changes']>(
+    record.changes,
+    'play.lr2Mania.changes',
+    LR2_MANIA_CHANGE_FIELDS,
+  );
   const rate = (field: (typeof LR2_MANIA_FIELDS)[number]): number => {
     const parsed = expectNonNegativeInteger(record[field], `play.lr2Mania.${field}`);
     if (parsed > 100) throw new ReplayParseError(`play.lr2Mania.${field}: expected 0..100`);
