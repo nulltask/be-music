@@ -1,3 +1,5 @@
+import { resolveChart, resolveLandmineDamage } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   parseReplay,
@@ -255,4 +257,59 @@ test('a mismatched original lane fails atomically instead of assigning a differe
     ).ok,
   ).toBe(false);
   expect(target.notes).toEqual(before);
+});
+
+describe('two objects of one lane at one time', () => {
+  const resolvedChart = resolveChart(parseChart('#LNMODE 2\n#00111:01', 'bms'));
+  const place = (target: Partial<Parameters<typeof applyReplayArrangement>[1]>, recorded: ReplayNote[]) =>
+    applyReplayArrangement(recorded, {
+      notes: [],
+      landmineNotes: [],
+      invisibleNotes: [],
+      activeFreeZoneChannels: new Set<string>(),
+      resolvedChart,
+      ...target,
+    });
+  const long = { channel: '11', sourceChannel: '11', type: 'long' as const, timeUs: 1_000_000, endTimeUs: 2_000_000 };
+
+  test('long notes keep the mode and the marks recorded for their lanes', () => {
+    // The second is of the chart's mode, CN. The third is a copy of the first, which has no mark of the option.
+    const notes = [
+      { ...note('11', 1, 2), longNoteMode: 3 as const, generatedLongNote: true },
+      { ...note('11', 1, 2) },
+      { ...note('11', 1, 2), longNoteMode: 3 as const },
+    ];
+    const recorded = [
+      replayNote({ ...long, channel: '13', lnMode: 2 }),
+      replayNote({ ...long, channel: '14', lnMode: 3 }),
+      replayNote({ ...long, channel: '15', lnMode: 3, generatedLongNote: true }),
+    ];
+    expect(place({ notes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(['15', '13', '14']);
+  });
+
+  test('mines keep the damage and the silence recorded for their lanes', () => {
+    const mine = { channel: '11', seconds: 1 };
+    const landmineNotes = [
+      { ...mine, event: { channel: 'D1', value: '0A' } },
+      { ...mine, event: { channel: 'D1', value: 'ZZ' } },
+      { ...mine, event: { channel: 'D1', value: '0A', bmson: { damage: 1.5 } } },
+      { ...mine, event: { channel: 'D1', value: '0A' }, silent: true as const },
+    ];
+    const recordedMine = { sourceChannel: '11', type: 'mine' as const, timeUs: 1_000_000 };
+    const recorded = [
+      replayNote({ ...recordedMine, channel: '12', damage: 10, silent: true }),
+      replayNote({ ...recordedMine, channel: '13', damage: 1.5 }),
+      replayNote({ ...recordedMine, channel: '14', damage: 10 }),
+      replayNote({ ...recordedMine, channel: '15', damage: resolveLandmineDamage({ value: 'ZZ' }) }),
+    ];
+    expect(place({ landmineNotes }, recorded)).toEqual({ ok: true });
+    expect(landmineNotes.map(({ channel }) => channel)).toEqual(['14', '15', '13', '12']);
+  });
+
+  test('a note whose mode is not the recorded one still takes the lane', () => {
+    const notes = [{ ...note('11', 1, 2), longNoteMode: 1 as const }];
+    expect(place({ notes }, [replayNote({ ...long, channel: '15', lnMode: 3 })])).toEqual({ ok: true });
+    expect(notes[0]!.channel).toBe('15');
+  });
 });
