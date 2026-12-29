@@ -88,13 +88,15 @@ export interface PackedEvents {
   readonly values: PackedIds;
   readonly numerators: PackedIntegers | Float64Array;
   readonly denominators: PackedIntegers | Float64Array;
+  /** The order of an event's line in the file (`bmsLineOrder`), by event index: few events of few charts have one. */
+  readonly lineOrders?: ReadonlyMap<number, number>;
   /** bmson per-note extensions, by event index. Only bmson charts carry them. */
   readonly bmson: ReadonlyMap<number, BmsonEventExtensions> | undefined;
   /** LRX per-note values, by event index. Only LRX charts carry them. */
   readonly lrx?: ReadonlyMap<number, LRXEventExtensions>;
 }
 
-const EVENT_KEYS = new Set(['measure', 'channel', 'position', 'value', 'bmson', 'lrx']);
+const EVENT_KEYS = new Set(['measure', 'channel', 'position', 'value', 'bmsLineOrder', 'bmson', 'lrx']);
 
 /**
  * Packs `events` into columns. Returns `undefined` when an event carries a field this format doesn't model, in which
@@ -126,6 +128,7 @@ export function packEvents(events: readonly BeMusicEvent[], strings: PackedEvent
   const values = createIdColumn(length, largestPossibleId);
   const numerators = integral ? createIntegerColumn(length, numeratorBits) : new Float64Array(length);
   const denominators = integral ? createIntegerColumn(length, denominatorBits) : new Float64Array(length);
+  let lineOrders: Map<number, number> | undefined;
   let bmson: Map<number, BmsonEventExtensions> | undefined;
   let lrx: Map<number, LRXEventExtensions> | undefined;
   for (let index = 0; index < length; index += 1) {
@@ -135,6 +138,10 @@ export function packEvents(events: readonly BeMusicEvent[], strings: PackedEvent
     values[index] = strings.idOf(event.value);
     numerators[index] = event.position[0];
     denominators[index] = event.position[1];
+    if (event.bmsLineOrder !== undefined) {
+      lineOrders ??= new Map();
+      lineOrders.set(index, event.bmsLineOrder);
+    }
     if ('bmson' in event) {
       bmson ??= new Map();
       bmson.set(index, event.bmson!);
@@ -151,6 +158,7 @@ export function packEvents(events: readonly BeMusicEvent[], strings: PackedEvent
     values: narrowIds(values),
     numerators,
     denominators,
+    ...(lineOrders ? { lineOrders } : {}),
     bmson,
     ...(lrx ? { lrx } : {}),
   };
@@ -188,7 +196,7 @@ function narrowIds(column: PackedIds): PackedIds {
 /** Rebuilds the event objects {@link packEvents} packed, with the same fields in the same order. */
 export function unpackEvents(packed: PackedEvents, strings: PackedEventStrings): BeMusicEvent[] {
   const events: BeMusicEvent[] = Array.from({ length: packed.length });
-  const { measures, channels, values, numerators, denominators, bmson, lrx } = packed;
+  const { measures, channels, values, numerators, denominators, lineOrders, bmson, lrx } = packed;
   for (let index = 0; index < packed.length; index += 1) {
     const event: BeMusicEvent = {
       measure: measures[index]!,
@@ -196,6 +204,8 @@ export function unpackEvents(packed: PackedEvents, strings: PackedEventStrings):
       position: [numerators[index]!, denominators[index]!],
       value: strings.valueOf(values[index]!),
     };
+    const lineOrder = lineOrders?.get(index);
+    if (lineOrder !== undefined) event.bmsLineOrder = lineOrder;
     const extensions = bmson?.get(index);
     if (extensions !== undefined) {
       event.bmson = extensions;

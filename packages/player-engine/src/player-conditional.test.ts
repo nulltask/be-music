@@ -32,7 +32,7 @@ describe('#CONDITIONAL in play', () => {
     const { chart, conditionalChart: all } = resolvePlayChart(parseChart(conditionalChart('AUTO==1')), {
       conditionalBranches: true,
     });
-    expect(all?.bms.conditionalBlocks).toHaveLength(1);
+    expect(all?.prepared?.conditionalBlocks).toHaveLength(1);
     expect(chart.events.filter((event) => event.measure === 3)).toHaveLength(1);
     const facts = resolveChartRulesetFacts(chart);
     expect(facts.notes.normal).toBe(5);
@@ -179,7 +179,7 @@ describe('#CONDITIONAL in play', () => {
       random: () => 0,
     });
     // Play the notes of the branch, and those before it only for #DEFAULT.
-    const played = prepared.notes.filter(({ event: { conditional: tag } }) =>
+    const played = prepared.notes.filter(({ event: { prepared: { conditional: tag } = {} } }) =>
       tag === undefined ? taken === 1 : tag.branch === taken,
     );
     const inputs = played
@@ -218,7 +218,7 @@ describe('#CONDITIONAL in play', () => {
             note.channel,
             note.event.channel.replace(/^5/, '1'),
             Math.round(note.seconds * 1_000_000),
-            note.event.conditional?.branch,
+            note.event.prepared?.conditional?.branch,
           ),
         )
         .sort(),

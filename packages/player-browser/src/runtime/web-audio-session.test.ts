@@ -1064,7 +1064,7 @@ test('maps extended bmson resource keys and source slices into keep-pitch FIT bu
   const event = mkEvent('11', '100');
   const chart = makeChartWithSamples();
   chart.sourceFormat = 'bmson';
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.resources.wav['100'] = 'kick.wav';
   const session = createWebAudioSession({
     audioContext,

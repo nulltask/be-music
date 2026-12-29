@@ -1,5 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveRuleset, rulesetChartFactsFromChart } from '../ruleset/index.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
@@ -75,7 +75,7 @@ describe('AnyKeyRoutes', () => {
 function chart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   json.events = [
     { measure: 1, channel: '13', position: [0, 1], value: '01' },
@@ -104,7 +104,7 @@ function createCore(options: { autoScratch?: boolean } = {}): JudgeCoreState {
       judgeMsPerChartSecond: 1000,
       endOnFailure: false,
       wavResources: source.resources.wav,
-      idBase: resolveBMSBase(source),
+      idBase: resolveIdBase(source),
       sourceFormat: source.sourceFormat,
     },
     {

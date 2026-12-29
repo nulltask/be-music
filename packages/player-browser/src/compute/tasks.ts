@@ -8,9 +8,8 @@ import {
   resolveUndrawnControlFlow,
 } from '@be-music/chart-parser/core';
 import { type BeMusicJSON } from '@be-music/chart-source';
-import { listedPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
-import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
+import { deferChartFields, dropWritingFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
 import { unzipEntries } from '@be-music/shared-utils/zip';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
@@ -64,8 +63,7 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
     chartPath: input.path,
     inferBmsLNTypeWhenMissing: false,
   });
-  // Not copied: the deferred fields leave as text, which holds nothing of the source.
-  chart.preservation = listedPreservation(chart);
+  dropWritingFields(chart);
   const strings = new PackedEventStrings();
   const packed = packEvents(chart.events, strings);
   if (packed) chart.events = [];

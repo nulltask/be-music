@@ -13,7 +13,7 @@ function change(channel: string, measure: number, block: number, branch: number)
     measure: whole,
     position: [Math.round((measure - whole) * 192), 192],
     value: '01',
-    conditional: { block, branch },
+    prepared: { conditional: { block, branch } },
   };
 }
 
@@ -33,7 +33,7 @@ describe('settleConditionalTiming', () => {
   );
 
   test('leaves the changes from the block on, the notes and the untagged objects as they are', () => {
-    const { conditional: _, ...shared } = change('08', 1, 0, WHEN);
+    const { prepared: _, ...shared } = change('08', 1, 0, WHEN);
     const events = [change('08', 2.5, 0, WHEN), change('09', 3, 0, DEFAULT), change('11', 2, 0, WHEN), shared];
     expect(settleConditionalTiming(events, blocks)).toEqual(events);
   });
@@ -45,7 +45,9 @@ describe('settleConditionalTiming', () => {
       { measure: 4, branches, parent: { block: 0, branch: DEFAULT } },
     ];
     const settle = (measure: number, block: number, branch: number) =>
-      settleConditionalTiming([change('08', measure, block, branch)], nested).map((event) => event.conditional);
+      settleConditionalTiming([change('08', measure, block, branch)], nested).map(
+        (event) => event.prepared?.conditional,
+      );
     expect(settle(3, 1, DEFAULT)).toEqual([{ block: 0, branch: WHEN }]);
     expect(settle(3, 1, WHEN)).toEqual([]);
     expect(settle(1, 1, DEFAULT)).toEqual([]);

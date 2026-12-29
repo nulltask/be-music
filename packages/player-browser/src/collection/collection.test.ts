@@ -869,7 +869,7 @@ test.each([false, true])(
       ['Synth', 3],
     ]);
     const chart = charts[1]!.chart;
-    expect(chart.bms).toMatchObject({ bmd: true, base: 62, soundFont: 'Fonts/Piano.sf2' });
+    expect(chart).toMatchObject({ idBase: 62, bms: { bmd: true, soundFont: 'Fonts/Piano.sf2' } });
     expect(chart.resources.wav).toMatchObject({ '01': 'P0 N60 V100 G48', '0a': 'kick.wav', '0A': 'snare.wav' });
     expect(resolveChart(chart).notes.map((note) => note.sampleKey)).toEqual(['01', '0a', '0A']);
     expect(charts[0]!.chart.bms.bmd).toBeUndefined();

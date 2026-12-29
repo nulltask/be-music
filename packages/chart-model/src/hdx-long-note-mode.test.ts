@@ -39,8 +39,7 @@ test('last valid declaration wins without splitting arguments or letting malform
   );
   expect(resolveHDXLongNoteMode(chart)).toBe(3);
   expect(resolveChartLongNoteMode(chart)).toBe(3);
-  delete chart.bms.options;
-  chart.bms.option = 'charatbeatHDX:LONGMODE 0';
+  chart.bms.options = ['charatbeatHDX:LONGMODE 0'];
   expect(resolveChartLongNoteMode(chart)).toBe(2);
   chart.bms.options = [];
   expect(resolveChartLongNoteMode(chart)).toBe(1);

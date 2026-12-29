@@ -54,6 +54,6 @@ test('the winner survives Be-Music JSON and BMS round trips', () => {
   expect(tempoAtMeasure1(parseChart(JSON.stringify(source), 'json'))).toBe(100);
   expect(tempoAtMeasure1(parseChart(stringifyBMS(source), 'chart.bms'))).toBe(100);
   source.metadata.title = 'Edited';
-  source.preservation.bms.objectLines = [];
+  source.preservation.bms.sourceLines = [];
   expect(tempoAtMeasure1(parseChart(stringifyBMS(source), 'chart.bms'))).toBe(100);
 });

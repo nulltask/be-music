@@ -317,7 +317,7 @@ describe('loadPlayBGA', () => {
 
   test('loads host-remapped SWBGA frames with long ids even when the stitched chart has no A5 controls', async () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp.longImage = 'stage/image.png';
     chart.bms.bga.longAlias = 'longImage 0 0 1 1 32 64';
     mocks.loadTextureFromBytes.mockImplementation(
@@ -728,7 +728,7 @@ describe('registerSubRegionBGATextures', () => {
 
   test('resolves a long internal bmson dependency chain without recursive calls', () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp['root'] = 'sheet.png';
     // All generated IDs are valid base-62 strings, and deliberately list consumers before dependencies.
     for (let index = 0; index < 5000; index++)
@@ -743,7 +743,7 @@ describe('registerSubRegionBGATextures', () => {
   });
   test('loads and cuts internal long resource ids from mixed NONSTOP bmson output without truncation', () => {
     const chart = createEmptyJSON('bmson');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.resources.bmp['101'] = 'source.png';
     chart.bms.bga['100'] = '101 8 4 24 20 10 12';
     const resources = collectPlayBGAResources(

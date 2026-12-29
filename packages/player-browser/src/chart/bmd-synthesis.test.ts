@@ -168,10 +168,10 @@ describe('loadBMDSynthSamples', () => {
   test('renders a NONSTOP stage’s sounds with its own font, and at its own tempo when the pitch is kept', async () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 150;
-    json.bms.base = 62;
+    json.idBase = 62;
     json.resources.wav = { '01': 'P0 N69 V100 G48', '02': 'P0 N69 V100 G48' };
     const sound = { definition: 'P0 N69 V100 G48', bpm: 120, gateMs: 500 };
-    json.resources.wavSynthesis = {
+    (json.prepared ??= {}).wavSynthesis = {
       '01': { ...sound, voice: '0:01@500ms', soundFont: 's0/own.sf2' },
       '02': { ...sound, voice: '1:01@500ms', rate: 2 },
     };

@@ -30,7 +30,6 @@ test('M-SUDDEN and the skin-level CRAZY options reach engine frames and leave ju
   });
   const plain = parseBMS(source);
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.bms.changeOption = {};
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   plain.events.push({ measure: 3, channel: '99', position: [0, 1], value: '01' });

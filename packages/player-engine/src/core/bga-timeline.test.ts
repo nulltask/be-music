@@ -11,7 +11,7 @@ const resolver = {
 describe('bga-timeline', () => {
   test('collects BMS base, layer, layer2, and poor cues using the chart base', () => {
     const chart = createEmptyJSON('bms');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.events = [
       { measure: 0, channel: '04', position: [0, 1], value: '01' },
       { measure: 2, channel: '04', position: [0, 1], value: '02' },

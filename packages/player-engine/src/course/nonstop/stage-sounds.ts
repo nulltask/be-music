@@ -8,7 +8,7 @@ import {
   volWAVToLinearGain,
   type ResolvedChart,
 } from '@be-music/chart-model';
-import { resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopKeyAllocator } from './ids.ts';
 
 /** The stitched key of a stage's WAV slot, for the object that plays it when there is one; `undefined` when keys ran out. */
@@ -20,7 +20,7 @@ export type StageSampleKey = (key: string, event?: BeMusicEvent) => string | und
  *
  * A `.bmd` stage's synthesizer sounds come along. The stitched chart runs at one
  * tempo, so a slot whose sound lasts differently from object to object becomes one stitched slot for each length, which
- * keeps the length, the font and the voice it has in the stage (`resources.wavSynthesis`).
+ * keeps the length, the font and the voice it has in the stage (`prepared.wavSynthesis`).
  */
 export function createNonstopWAVAllocator(params: {
   resolved: ResolvedChart;
@@ -37,7 +37,7 @@ export function createNonstopWAVAllocator(params: {
   const { resolved, target, stage, keys, stageKeys, assetPath, rate, keepsBMSPlayback } = params;
   const { source } = resolved;
   const wavResources = resolveBmsWAVResources(source);
-  const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveBMSBase(source)));
+  const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveIdBase(source)));
   const plan = planBMDSynthesis(resolved);
   // A `#WAVxx` of a `.bmd` chart that defines a sound names no file.
   const pathOf = (path: string): string =>
@@ -51,11 +51,11 @@ export function createNonstopWAVAllocator(params: {
     if (stitched === undefined || known.has(stitched)) return stitched;
     known.add(stitched);
     stageKeys.push(stitched);
-    if (keepsBMSPlayback) (target.resources.wavSourceFormat ??= {})[stitched] = 'bms';
+    if (keepsBMSPlayback) ((target.prepared ??= {}).wavSourceFormat ??= {})[stitched] = 'bms';
     const path = wavResources[key];
     if (path !== undefined) target.resources.wav[stitched] = pathOf(path);
     if (render !== undefined && path !== undefined) {
-      (target.resources.wavSynthesis ??= {})[stitched] = {
+      ((target.prepared ??= {}).wavSynthesis ??= {})[stitched] = {
         definition: path,
         bpm: render.bpm,
         ...(render.gateMs !== undefined ? { gateMs: render.gateMs } : {}),
@@ -64,9 +64,9 @@ export function createNonstopWAVAllocator(params: {
         ...(rate !== 1 ? { rate } : {}),
       };
     }
-    const intrinsicGain = (source.resources.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
+    const intrinsicGain = (source.prepared?.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
     if (!Number.isFinite(intrinsicGain) || intrinsicGain < 0) throw new RangeError(`Invalid stage WAV gain: ${key}`);
-    if (intrinsicGain !== 1) (target.resources.wavGain ??= {})[stitched] = intrinsicGain;
+    if (intrinsicGain !== 1) ((target.prepared ??= {}).wavGain ??= {})[stitched] = intrinsicGain;
     // Only an EXWAV no later #WAV of the slot redefined carries over (#1197).
     const rawExWAV = resolveBmsExWAVDeclarations(source)[key];
     const exWAV = rawExWAV === undefined ? undefined : parseBMSExWAV(rawExWAV);

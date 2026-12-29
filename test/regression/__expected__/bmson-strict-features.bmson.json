@@ -9,12 +9,19 @@
       "subtitle": "Strict",
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
-      "playLevel": 9,
-      "rank": 125,
-      "total": 340,
       "backBMP": "back.png",
+      "stageFile": "eye.png",
       "banner": "banner.png",
-      "stageFile": "eye.png"
+      "preview": "preview.ogg",
+      "playLevel": 9,
+      "rank": {
+        "value": 125,
+        "unit": "percent"
+      },
+      "total": {
+        "value": 340,
+        "unit": "percent"
+      }
     },
     "resources": {
       "wav": {
@@ -28,29 +35,20 @@
       "stop": {
         "01": 19.2
       },
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bmson": {
       "info": {
-        "title": "BMSON Strict Test",
-        "subtitle": "Strict",
-        "artist": "Be-Music Dev Team",
-        "genre": "TEST",
         "chartName": "HYPER",
         "modeHint": "beat-7k",
-        "backImage": "back.png",
-        "eyecatchImage": "eye.png",
-        "bannerImage": "banner.png",
-        "previewMusic": "preview.ogg",
         "subartists": [
           "Alice",
           "Bob"
         ],
-        "level": 9,
-        "initBPM": 160,
-        "judgeRank": 125,
-        "total": 340,
         "resolution": 240
       },
       "bga": {
@@ -87,7 +85,8 @@
           }
         ]
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 3
     },
     "controlFlow": [],
     "events": [
@@ -241,7 +240,6 @@
         "lnMode": 1,
         "judgeRank": {
           "percent": 93.75,
-          "sourceRank": 125,
           "sourceExRank": 125
         },
         "noteCount": 2,

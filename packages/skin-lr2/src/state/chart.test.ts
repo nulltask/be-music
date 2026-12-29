@@ -90,9 +90,21 @@ describe('chart ops', () => {
     expect(resolveLR2DifficultyOp(1)).toBe(LR2_OP.DIFFICULTY_BEGINNER);
     expect(resolveLR2DifficultyOp(5)).toBe(LR2_OP.DIFFICULTY_INSANE);
     expect(resolveLR2DifficultyOp(9)).toBe(LR2_OP.DIFFICULTY_UNDEFINED);
-    expect(resolveLR2JudgeRankOp(0)).toBe(LR2_OP.JUDGE_VERY_HARD);
-    expect(resolveLR2JudgeRankOp(3)).toBe(LR2_OP.JUDGE_EASY);
+    expect(resolveLR2JudgeRankOp({ value: 0, unit: 'index' })).toBe(LR2_OP.JUDGE_VERY_HARD);
+    expect(resolveLR2JudgeRankOp({ value: 3, unit: 'index' })).toBe(LR2_OP.JUDGE_EASY);
+    expect(resolveLR2JudgeRankOp({ value: 4, unit: 'index' })).toBe(LR2_OP.JUDGE_EASY);
     expect(resolveLR2JudgeRankOp(undefined)).toBe(LR2_OP.JUDGE_NORMAL);
+  });
+
+  it.each([
+    [10, LR2_OP.JUDGE_VERY_HARD],
+    [33, LR2_OP.JUDGE_VERY_HARD],
+    [67, LR2_OP.JUDGE_HARD],
+    [100, LR2_OP.JUDGE_NORMAL],
+    [133, LR2_OP.JUDGE_EASY],
+    [200, LR2_OP.JUDGE_EASY],
+  ])('names the judge rank op nearest a bmson judge_rank of %i', (value, op) => {
+    expect(resolveLR2JudgeRankOp({ value, unit: 'percent' })).toBe(op);
   });
 });
 

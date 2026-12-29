@@ -77,19 +77,21 @@ test('edited sequence and conditions appear in output instead of stale preserved
   expect(output.bga.layer_events[0]).toMatchObject({ id_set: [11], condition: 'miss', interval: 4 });
 });
 
-test('normalizes external aliases on Be-Music JSON input and ignores malformed sequence entries', () => {
+test('ignores malformed sequence entries of Be-Music JSON, and the names of a bmson document', () => {
   const source = chart();
   const raw = JSON.parse(JSON.stringify(source));
-  raw.bmson.bga.bga_sequence = [
+  raw.bmson.bga.sequences = [
     null,
     { id: -1, sequence: [] },
     { id: 3, sequence: [null, { time: -1 }, { time: 0, id: -1 }, { time: 1, id: 2 }, { time: 2 }] },
   ];
-  delete raw.bmson.bga.sequences;
-  raw.bmson.bga.layerEvents = [{ y: 0, id_set: [1, -1, '2', 2], condition: 'miss', interval: -1 }];
+  raw.bmson.bga.layerEvents = [{ y: 0, idSet: [1, -1, '2', 2], condition: 'miss', interval: -1 }];
+  raw.bmson.bga.poorEvents = undefined;
+  raw.bmson.bga.poor_events = [{ y: 0, id: 1 }];
   const json = parseChart(JSON.stringify(raw), 'json');
   expect(json.bmson.bga.sequences).toEqual([{ id: 3, sequence: [{ time: 1, id: 2 }, { time: 2 }] }]);
   expect(json.bmson.bga.layerEvents).toEqual([{ y: 0, idSet: [1, 2], condition: 'miss' }]);
+  expect(json.bmson.bga.poorEvents).toEqual([]);
 });
 
 test.each(['sequence', 'idSet', 'condition', 'interval'])('equivalence detects edits to %s', (field) => {

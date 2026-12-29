@@ -32,6 +32,7 @@ import {
   type BeatorajaResultInput,
   type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
+import { resolveChartTotal } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
@@ -515,6 +516,7 @@ export function readBeatorajaResult(
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
   const previousBest = player.previousBest ?? chartFacts?.record;
+  const chartTotal = playChart === undefined ? undefined : resolveChartTotal(playChart).value;
   const hostInputs = beatorajaHostInputs(chartFacts, playerName);
   const input: BeatorajaResultInput = {
     result,
@@ -531,7 +533,7 @@ export function readBeatorajaResult(
     ...(previousBest !== undefined ? { previousBest } : {}),
     ...(result.target !== undefined ? { target: result.target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),
-    ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
+    ...(chartTotal !== undefined ? { chartTotal } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {
       const { chart } = graphs;
       if (chart === undefined) return undefined;
