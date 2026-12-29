@@ -4,6 +4,7 @@ import {
   resolveChart,
   type ChartPlayVariant,
   type PlayModeLayout,
+  type ResolvedChart,
   type ResolvedNote,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
@@ -97,7 +98,7 @@ class DocumentError extends Error {}
  * the one the document gives: which notes the long-note options changed, how many mines were removed, whether scroll
  * REMOVE changed anything and the range of BPMs. An option that builds another chart
  * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays. A chart
- * with a negative BPM or STOP has only its judge rank and TOTAL compared.
+ * with a negative BPM or STOP has only its judge rank and TOTAL compared, and the notes of a NONSTOP play.
  *
  * A NONSTOP play ran on a chart no file holds, so it is compared only with `stitched`, the chart rebuilt from the course's
  * stages, whose document `playDocument` then is.
@@ -130,6 +131,7 @@ export function verifyReplayChart(
     checkBaseJudgeRank(chart, document) ??
     checkTotal(chart, document);
   if (untimed !== undefined) return untimed;
+  const stitchedNotes = stitched && resolveChart(stitched.chart);
 
   const branchTimeUs = findFirstBranchTimeUs(chart);
   let reversalUnchecked = false;
@@ -146,10 +148,12 @@ export function verifyReplayChart(
     document.tempo.some((change) => change.value <= 0) ||
     document.stops.some((s) => s.value < 0)
   )
-    return { status: 'unchecked', reason: 'timing' };
+    return checkStitchedNotes(replay, stitchedNotes) ?? { status: 'unchecked', reason: 'timing' };
 
   const laneLabels = document.footPedalChannel ? ['FOOTPEDAL'] : laneModeLabels(document.laneMode);
-  if (laneLabels !== undefined && !laneLabels.includes(chart.laneMode))
+  // A play of a chart without a single object ran on no lanes at all.
+  const hasLanes = chart.laneMode !== 'UNKNOWN' || chart.notes.length > 0;
+  if (laneLabels !== undefined && hasLanes && !laneLabels.includes(chart.laneMode))
     return mismatch('lane-mode', `replay ${chart.laneMode}, document ${document.laneMode}`);
 
   const timing = createDocumentTiming(document);
@@ -167,8 +171,8 @@ export function verifyReplayChart(
     checkBPMRange(replay, document, timing) ??
     checkScrollRemoval(replay, document, timing, branchTimeUs) ??
     checkNotes(defaultReplay, document, timing) ??
-    (stitched === undefined ? undefined : checkStitchedNotes(replay, stitched)) ??
-    checkMines(defaultReplay, document, timing) ??
+    checkStitchedNotes(replay, stitchedNotes) ??
+    checkMines(defaultReplay, listMines(document, stitchedNotes, timing), timing) ??
     checkPlayedEnds(chart) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
@@ -626,10 +630,12 @@ const toUs = (seconds: number): number => Math.round(seconds * 1_000_000);
  */
 function checkStitchedNotes(
   { chart: { notes, lnMode }, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
-  { chart }: StitchedChart,
+  stitched: ResolvedChart | undefined,
 ): ReplayChartVerification | undefined {
+  if (stitched === undefined) return undefined;
+  const { source: chart } = stitched;
   const starts = new Map<string, ResolvedNote[]>();
-  for (const note of resolveChart(chart).notes) {
+  for (const note of stitched.notes) {
     const start = `${resolveReplaySourceChannel(note)}|${toUs(note.seconds)}`;
     const sameStart = starts.get(start);
     if (sameStart) sameStart.push(note);
@@ -1029,9 +1035,43 @@ function isMine({ type, recovery = 0 }: ReplayNote, damage: number): boolean {
   return type === 'potion' ? damage <= 0 && sameValue(recovery, -damage) : damage >= 0;
 }
 
+/**
+ * The mines a play is held to: those of the document and, in a NONSTOP play, the ones it leaves out for its rounding. A
+ * mine right behind the end of a long note, where one stage takes over from another, can fall under the note there.
+ */
+function listMines(
+  { mines }: PlayDocument,
+  stitched: ResolvedChart | undefined,
+  timing: DocumentTiming,
+): PlayDocument['mines'] {
+  if (stitched === undefined) return mines;
+  const listed = byLane(mines, ({ lane }) => lane);
+  const played = byLane(
+    stitched.mines.filter(({ event }) => event.prepared?.conditional === undefined),
+    ({ channel }) => channel,
+  );
+  const leftOut = [...played].flatMap(([lane, inLane]) => {
+    const others = listed.get(lane) ?? [];
+    if (inLane.length <= others.length) return [];
+    return inLane
+      .map(({ event, damage = 0 }) => ({
+        measure: event.measure,
+        position: event.position[0] / event.position[1],
+        lane,
+        damage,
+      }))
+      .filter((mine) => {
+        const timeUs = timing.timeUs(mine);
+        const toleranceUs = timing.toleranceUs(mine, timeUs);
+        return others.every((other) => Math.abs(timing.timeUs(other) - timeUs) > toleranceUs);
+      });
+  });
+  return [...mines, ...leftOut];
+}
+
 function checkMines(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
-  document: PlayDocument,
+  documentMines: PlayDocument['mines'],
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
@@ -1046,7 +1086,7 @@ function checkMines(
     chart.notes.filter((note) => note.type === 'mine' || note.type === 'potion'),
     sourceLane,
   );
-  const expected = byLane(document.mines, (mine) => mine.lane);
+  const expected = byLane(documentMines, (mine) => mine.lane);
   let removed = 0;
   let potions = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {

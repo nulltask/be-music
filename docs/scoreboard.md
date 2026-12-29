@@ -112,7 +112,7 @@ A play that passes is stored as `L5` when it also holds L4. These plays cannot b
 
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;
 - a chart whose NOTES option the play applied ([ADR 0035](./adr/0035-chart-authored-notes-options.md));
-- a chart with a negative BPM or STOP, whose progression the document does not fix. Its judge rank and TOTAL are still compared;
+- a chart with a negative BPM or STOP, whose progression the document does not fix. Its judge rank and TOTAL are still compared, and so are the notes of a NONSTOP play, whose stitched chart is at hand;
 - a play that reversed in a `#CONDITIONAL` branch when the document leaves out its `conditionalReversals`, or when the reversal depends on a nested block the play did not reach. The notes, mines, judge rank and TOTAL are still compared;
 - a play that took a branch other than the `#DEFAULT` one of a `#CONDITIONAL` block. The document holds the `#DEFAULT` branches only, so the notes the play brought in from another branch cannot be checked. The rest is compared, and a note may have ended elsewhere than charted (`playedEndTimeUs`) only if a block at or before its end took such a branch.
 

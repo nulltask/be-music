@@ -329,6 +329,11 @@ describe('the long notes of a NONSTOP run', () => {
   test.each<[string, BeMusicJSON[], string[]]>([
     ['stages that name LN', names(207, 1), []],
     ['a course that asks for LN', open(208), ['ln']],
+    [
+      'stages that name LN, one with a negative BPM',
+      [stage(209, '#LNMODE 1', '#BPM01 -150', '#00408:01'), stage(209, '#LNMODE 1')],
+      [],
+    ],
   ])('refuses CNs of %s', async (_name, sources, longNote) => {
     const cookie = await signInAnonymously(fetchApp);
     const log = await nonstopRun(undefined, sources, undefined, {

@@ -127,6 +127,16 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'timing' });
   });
 
+  test('a chart without a single object verifies, and a play of another chart does not pass for it', async () => {
+    const { replay, playDocument } = await record(bms(['#00104:01']), undefined);
+    expect(replay.chart).toMatchObject({ laneMode: 'UNKNOWN', notes: [] });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    const other = await record(bms(['#00111:01']), undefined);
+    expect(verifyReplayChart(replay, other.playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    other.replay.chart.laneMode = 'UNKNOWN';
+    expect(verifyReplayChart(other.replay, other.playDocument)).toMatchObject({ reason: 'lane-mode' });
+  });
+
   test('a chart whose lane mode a dummy object decides verifies', async () => {
     const { replay, playDocument } = await record(bms(['#00111:0101', '#001H8:01']), undefined);
     expect(replay.chart.laneMode).toBe('7 KEY SP');
@@ -928,6 +938,28 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason });
   });
 
+  // The document rounds both positions to the same one, and has no mine where a long note is.
+  test.each(['OFF', 'REMOVE'] as const)(
+    'a mine right behind the end of a long note of the stage before is known, mines %s',
+    async (mineModifier) => {
+      const before = bms(['#BPM 173', '#LNMODE 2', '#LNTYPE 1', '#00011:01', '#00152:00000001', '#00252:00010000']);
+      const after = bms(['#BPM 120', '#LNMODE 1', '#00011:01', '#000D2:0A0A0A0A', '#00111:01']);
+      const { replay, playDocument, stitched } = await recordNonstop([before, after], 'fade-fit', { mineModifier });
+      expect((playDocument as { mines: unknown[] }).mines).toHaveLength(2);
+      expect(resolveChart(stitched.chart).mines).toHaveLength(3);
+      expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+
+      const { chart, play } = replay;
+      expect(chart.notes.filter(({ type }) => type === 'mine')).toHaveLength(mineModifier === 'REMOVE' ? 0 : 3);
+      if (mineModifier === 'REMOVE') play.mines = { modifier: 'REMOVE', removed: 2 };
+      else {
+        const first = chart.notes.findIndex(({ type }) => type === 'mine');
+        chart.notes.splice(first, 1);
+      }
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    },
+  );
+
   describe('long-note modes', () => {
     const longNotes = (...lines: string[]) => bms([...lines, '#LNTYPE 1', '#00111:01', '#00251:0100010001000100']);
     const open = longNotes();
@@ -956,6 +988,26 @@ describe('verifyReplayChart of a NONSTOP play', () => {
             status: 'verified',
           });
         }
+      }
+    });
+
+    // The document does not say how such a chart runs, so its timed facts stay unchecked. The stitched chart does.
+    const reverses = (...lines: string[]) =>
+      bms([...lines, '#LNTYPE 1', '#BPM01 -150', '#00111:01', '#00251:0100010001000100', '#00408:01', '#00511:01']);
+
+    test.each<[string, BeMusicJSON[]]>([
+      ['the first stage', [reverses('#LNMODE 1'), namesLN]],
+      ['the last stage', [namesLN, reverses('#LNMODE 1')]],
+      ['a stage that names no mode', [namesLN, reverses()]],
+    ])('are checked when %s has a negative BPM', async (_name, stages) => {
+      for (const longNoteMode of [1, 2, 3] as const) {
+        const { replay, playDocument, stitched } = await recordNonstop(stages, 'cut', { longNoteMode });
+        expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'unchecked', reason: 'timing' });
+        claim(replay.chart, 2);
+        expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({
+          status: 'mismatch',
+          reason: 'notes',
+        });
       }
     });
 
