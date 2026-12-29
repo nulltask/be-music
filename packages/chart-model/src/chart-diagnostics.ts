@@ -25,10 +25,10 @@ export function collectChartDiagnostics(
   const references: Readonly<Record<string, readonly [string, ...Readonly<Record<string, unknown>>[]]>> = {
     '08': ['#BPM', resources.bpm],
     '09': ['#STOP', resources.stop],
-    SC: ['#SCROLL', bms.scroll],
-    SP: ['#SPEED', bms.speed],
+    SC: ['#SCROLL', resources.scroll],
+    SP: ['#SPEED', resources.speed],
     '99': ['#TEXT', resources.text, bms.songText],
-    A0: ['#EXRANK', bms.exRank],
+    A0: ['#EXRANK', resources.exRank],
     A1: ['#ARGB', bms.argb],
     A2: ['#ARGB', bms.argb],
     A3: ['#ARGB', bms.argb],

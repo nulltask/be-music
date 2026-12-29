@@ -1,4 +1,4 @@
-import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 
 /**
  * Parsed `#EXWAVxx [flags] params filename` directive.
@@ -249,8 +249,10 @@ export function collectBmsWAVCmdVolumeMultipliers(
 }
 
 /** Per-slot authored volume, including exact intrinsic gain retained by composed Be-Music JSON charts. */
-export function collectBmsWAVVolumeMultipliers(json: Pick<BeMusicJSON, 'bms' | 'resources'>): Map<string, number> {
-  const result = collectBmsWAVCmdVolumeMultipliers(json.bms.wavCmds, json.bms.base ?? 36);
+export function collectBmsWAVVolumeMultipliers(
+  json: Pick<BeMusicJSON, 'bms' | 'resources' | 'idBase'>,
+): Map<string, number> {
+  const result = collectBmsWAVCmdVolumeMultipliers(json.bms.wavCmds, resolveIdBase(json));
   for (const [key, gain] of collectBMSExWAVVolumeMultipliers(resolveBmsExWAVDeclarations(json)))
     result.set(key, (result.get(key) ?? 1) * gain);
   for (const [key, gain] of Object.entries(json.resources.wavGain ?? {})) {

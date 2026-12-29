@@ -3,7 +3,7 @@ import {
   DEFAULT_BPM,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -265,7 +265,7 @@ export interface TempoChange {
  */
 export function collectTempoChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): TempoChange[] {
   const changes: TempoChange[] = [];
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     if (channel !== '03' && channel !== '08') {
@@ -294,9 +294,9 @@ const LR2_UNSET_EXTENDED_BPM = -1;
  * `08` objects asks here, so all of them agree on which one reverses the scroll.
  */
 export function resolveExtendedBPM(
-  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'idBase'>,
   value: string,
-  idBase: 36 | 62 = resolveBMSBase(json),
+  idBase: 36 | 62 = resolveIdBase(json),
 ): number | undefined {
   const bpm = json.resources.bpm[normalizeObjectKey(value, idBase, json.sourceFormat === 'bmson')];
   if (bpm === undefined) return json.sourceFormat === 'bms' ? LR2_UNSET_EXTENDED_BPM : undefined;
@@ -305,7 +305,7 @@ export function resolveExtendedBPM(
 
 /** Whether an event is a channel `08` object that reverses the scroll: LR2 truncates its BPM before the `< 0` check. */
 export function isReversingBPMEvent(
-  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'idBase'>,
   event: Pick<BeMusicEvent, 'channel' | 'value'>,
 ): boolean {
   return normalizeChannel(event.channel) === '08' && Math.trunc(resolveExtendedBPM(json, event.value) ?? 0) < 0;
@@ -338,7 +338,7 @@ export function collectStopChanges(
   sortedEvents: ReadonlyArray<BeMusicEvent>,
   beatResolver: BeatResolver,
 ): StopChange[] {
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const lastStopWins = json.sourceFormat === 'bms';
   const changes: StopChange[] = [];
   const indexByBeat = new Map<number, number>();

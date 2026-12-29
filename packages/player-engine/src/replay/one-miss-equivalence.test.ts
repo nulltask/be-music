@@ -17,7 +17,7 @@ function chart(notes: readonly { channel: string; ms: number; endMs?: number }[]
   json.metadata.bpm = 240;
   json.metadata.rank = { value: 3, unit: 'index' };
   json.bms.lnObjs = ['ZZ'];
-  if (lnMode !== undefined) json.bms.lnMode = lnMode;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   const place = (channel: string, ms: number, value: string): void => {
     json.events.push({ measure: Math.floor(ms / 1000), channel, position: [ms % 1000, 1000], value });
   };

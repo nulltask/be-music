@@ -119,7 +119,7 @@ export function resolveControlFlow(
   json.measures.sort((left, right) => left.index - right.index);
   // Honor `#BASE 62` so post-control-flow event normalization preserves lowercase IDs instead of folding them. The
   // base was recorded on the chart by the initial `parseBMS` pass.
-  const replayBase: 36 | 62 = json.bms.base === 62 ? 62 : 36;
+  const replayBase: 36 | 62 = json.idBase === 62 ? 62 : 36;
   json.events = sortAndNormalizeEvents(json.events, replayBase);
   return json;
 }
@@ -244,7 +244,7 @@ function applyActiveControlFlowEntry(
       const next = { index: entry.measure, length: entry.measureLength, ...lineOrderOf(entry.bmsLineOrder) };
       upsertMeasureLength(json, next, measureByIndex);
     }
-    const replayBase: 36 | 62 = json.bms.base === 62 ? 62 : 36;
+    const replayBase: 36 | 62 = json.idBase === 62 ? 62 : 36;
     for (const event of entry.events) {
       // Optional fields are assigned, not spread, to keep the hidden classes of the parser's other events.
       const resolved: BeMusicEvent = {

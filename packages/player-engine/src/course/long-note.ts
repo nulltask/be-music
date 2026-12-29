@@ -27,11 +27,6 @@ export function applyCourseLongNoteConstraint(
  * player's LN / CN / HCN choice, or a course constraint). A chart that names its own mode keeps it.
  */
 export function applyUndefinedLongNoteMode(json: BeMusicJSON, mode: LongNoteMode): BeMusicJSON {
-  if (json.sourceFormat === 'bms') {
-    if (json.bms.lnMode !== undefined || resolveChartLongNoteMode(json) !== 1) return json;
-    return { ...json, bms: { ...json.bms, lnMode: mode } };
-  }
-  const lnType = json.bmson.info.lnType;
-  if (lnType !== undefined && lnType !== 0) return json;
-  return { ...json, bmson: { ...json.bmson, info: { ...json.bmson.info, lnType: mode } } };
+  if (json.metadata.lnMode !== undefined || resolveChartLongNoteMode(json) !== 1) return json;
+  return { ...json, metadata: { ...json.metadata, lnMode: mode } };
 }

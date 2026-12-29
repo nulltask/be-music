@@ -11,7 +11,7 @@ import type { WebAudioStageMixer } from './nonstop-audio.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -577,7 +577,7 @@ function createSampleVoices(
     synthesizedVoices,
     stageMixer,
   } = context;
-  const sampleIdBase = resolveBMSBase(chart);
+  const sampleIdBase = resolveIdBase(chart);
   const wavResources = resolveBmsWAVResources(chart);
   const midiBuffers = new Map((context.midiFiles ?? []).map(({ event, buffer }) => [event, buffer]));
   /** The buffer rendered for `event` itself, which comes before its slot's decoded sample. */

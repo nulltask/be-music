@@ -13,7 +13,7 @@ const folder = { label: 'Pack', charts: [chart(['51'])] } as unknown as LibraryF
 /** A chart with a long note and `#LNMODE mode`. */
 function longNoteChart(mode?: 1 | 2 | 3): LibraryChart {
   const entry = chart(['11', '51']);
-  if (mode !== undefined) entry.chart.bms.lnMode = mode;
+  if (mode !== undefined) entry.chart.metadata.lnMode = mode;
   return entry;
 }
 

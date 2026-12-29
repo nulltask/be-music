@@ -164,7 +164,7 @@ describe('json', () => {
       name: 'sample.wav',
       notes: [{ x: 1, y: 0, l: 120, c: true }],
     });
-    source.bms.speed['01'] = 1.5;
+    source.resources.speed['01'] = 1.5;
 
     const cloned = cloneJSON(source);
     cloned.metadata.title = 'changed';
@@ -173,7 +173,7 @@ describe('json', () => {
     cloned.preservation.bms.sourceLines[1] = { ...line(), channel: '12' };
     cloned.preservation.bms.sourceLines[0] = { kind: 'header', command: 'TITLE', value: 'changed' };
     cloned.preservation.bmson.soundChannels[0]!.notes[0]!.y = 240;
-    cloned.bms.speed['01'] = 2;
+    cloned.resources.speed['01'] = 2;
 
     expect(source.metadata.title).toBe('original');
     expect(source.events[0]!.value).toBe('01');
@@ -181,7 +181,7 @@ describe('json', () => {
     expect(source.preservation.bms.sourceLines[1]).toEqual(line());
     expect(source.preservation.bms.sourceLines[0]).toEqual({ kind: 'header', command: 'TITLE', value: 'original' });
     expect(source.preservation.bmson.soundChannels[0]!.notes[0]!.y).toBe(0);
-    expect(source.bms.speed['01']).toBe(1.5);
+    expect(source.resources.speed['01']).toBe(1.5);
   });
 
   test('json: cloneJSON copies every resource table independently', () => {
@@ -191,6 +191,9 @@ describe('json', () => {
       bmp: { '01': 'back.png' },
       bpm: { '01': 150 },
       stop: { '01': 48 },
+      scroll: { '01': 2 },
+      speed: { '01': 1.5 },
+      exRank: { '01': '50' },
       text: { '01': 'hello' },
       wavSynthesis: {},
     };

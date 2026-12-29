@@ -70,7 +70,7 @@ describe('the rank and the TOTAL of a document', () => {
 describe('parseJSONDocument', () => {
   test('preserves exact gain values, clones the map and keeps base-62 slot case through JSON', () => {
     const source = createEmptyJSON('bms');
-    source.bms.base = 62;
+    source.idBase = 62;
     source.resources.wavGain = { '0a': 0.77 * 0.37, '0A': 1.41, '01': 0 };
     const parsed = parseJSONDocument(source);
     expect(parsed.resources.wavGain).toEqual(source.resources.wavGain);
@@ -110,7 +110,7 @@ describe('parseJSONDocument', () => {
 
 test('JSON round-trip preserves stitched bmson resource keys and source-audio coordinates', () => {
   const chart = createEmptyJSON('bmson');
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.metadata.total = { value: 300, unit: 'absolute' };
   chart.resources.wav['100'] = 'stage/sample.wav';
   chart.events = [

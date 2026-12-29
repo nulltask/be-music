@@ -12,7 +12,7 @@ test('remaps EXBMP paths, authored color fields and sub-region dependencies per 
   );
   const original = structuredClone(source);
   const target = createEmptyJSON('bms');
-  target.bms.base = 62;
+  target.idBase = 62;
   const keys = new NonstopKeyAllocator();
   const stageKeys: string[] = [];
   const assetPath = vi.fn((path: string) => `s0/${path}`);
@@ -90,7 +90,7 @@ test('reports key exhaustion even when the cue slot fits but its dependency does
 
 test('walks long dependency chains iteratively and preserves internal long ids in mixed bmson output', () => {
   const source = createEmptyJSON('bmson');
-  source.bms.base = 62;
+  source.idBase = 62;
   for (let index = 0; index < 5000; index++) source.bms.bga[`node${index}`] = `node${index + 1} 0 0 64 64 0 0`;
   source.resources.bmp.node5000 = 'source.png';
   const target = createEmptyJSON('bmson');

@@ -10,6 +10,7 @@ import { classifyExtensionChannel } from './extension-channels.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
   isLongNoteMode,
+  resolveBmsonChartLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
   resolveLandmineDamageBase,
@@ -206,8 +207,7 @@ function resolveMutableJudgedNotes(
   const pulsesPerBeat = json.sourceFormat === 'lrx' ? LRX_TICKS_PER_BEAT : bmsonResolution;
   const beatAfter =
     pulsesPerBeat === undefined ? undefined : createPulseOffsetResolver(json, beatResolver, pulsesPerBeat);
-  const lnType = json.bmson.info.lnType;
-  const chartLongNoteType: LongNoteMode | undefined = isLongNoteMode(lnType) ? lnType : undefined;
+  const chartLongNoteMode = resolveBmsonChartLongNoteMode(json);
   const notes: MutableNote[] = [];
 
   // KaleidBeat's FREE ZONE objects, in chart order: `SF` / `SH` objects by lane, and `SG` / `SI` objects by lane.
@@ -252,7 +252,7 @@ function resolveMutableJudgedNotes(
       note.endSeconds = timing.beatToSeconds(note.endBeat);
       // plugout judges an LRX long note's end as a note of its own: a CN.
       note.lnMode =
-        json.sourceFormat === 'lrx' ? LRX_LONG_NOTE_MODE : resolveBmsonLongNoteMode(event, chartLongNoteType);
+        json.sourceFormat === 'lrx' ? LRX_LONG_NOTE_MODE : resolveBmsonLongNoteMode(event, chartLongNoteMode);
     }
     notes.push(note);
   }
@@ -271,7 +271,7 @@ function resolveMutableJudgedNotes(
           seconds: timing.beatToSeconds(zone.start.beat),
           endBeat: zone.endBeat,
           endSeconds: timing.beatToSeconds(zone.endBeat),
-          lnMode: resolveBmsonLongNoteMode(zone.start.event, chartLongNoteType),
+          lnMode: resolveBmsonLongNoteMode(zone.start.event, chartLongNoteMode),
           judgedZone: true,
           tail: zone.tail,
         });
@@ -1010,11 +1010,11 @@ function resolveBMSLongNoteMode(json: BeMusicJSON): LongNoteMode {
  */
 export function resolveBmsonLongNoteMode(
   event: BeMusicEvent,
-  chartLongNoteType: LongNoteMode | undefined,
+  chartLongNoteMode: LongNoteMode | undefined,
 ): LongNoteMode {
   const noteType = event.bmson?.t;
   if (isLongNoteMode(noteType)) {
     return noteType;
   }
-  return chartLongNoteType ?? DEFAULT_LONG_NOTE_MODE;
+  return chartLongNoteMode ?? DEFAULT_LONG_NOTE_MODE;
 }

@@ -9,7 +9,7 @@ import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
   type BMSControlFlowEntry,
@@ -157,7 +157,7 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
     top: json,
     topBuckets,
     topItems,
-    base: resolveBMSBase(json),
+    base: resolveIdBase(json),
     laneCache: new Map(),
   };
   const pairing = resolvePairingStreams(json, entries, topBuckets);

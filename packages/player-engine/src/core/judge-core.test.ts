@@ -1,5 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -93,7 +93,7 @@ function createCore(
       endOnFailure: options.endOnFailure ?? false,
       practiceFromSeconds: options.practiceFromSeconds,
       wavResources: source.resources.wav,
-      idBase: resolveBMSBase(source),
+      idBase: resolveIdBase(source),
       sourceFormat: source.sourceFormat,
       reversalSeconds: resolved.reversal?.seconds,
       ...(options.conditional !== undefined ? { conditional: options.conditional } : {}),
@@ -294,7 +294,7 @@ describe('judge core', () => {
         ],
         (json) => {
           json.bms.lnType = 1;
-          json.bms.lnMode = lnMode;
+          json.metadata.lnMode = lnMode;
         },
       );
       const state = createCore(json, 'lr2');

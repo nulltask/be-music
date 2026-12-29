@@ -242,7 +242,7 @@ describe('computeBeatorajaChartNoteDistribution', () => {
       { channel: '51', pos: [1, 2] },
       { channel: 'D2', pos: [0, 1] },
     ]);
-    chart.bms.lnMode = 2;
+    chart.metadata.lnMode = 2;
     const { buckets, judgedNotes } = computeBeatorajaChartNoteDistribution(chart);
     expect(judgedNotes).toEqual([
       { channel: '11', startMs: 0, endMs: 0, head: true },
@@ -301,7 +301,7 @@ describe('computeBeatorajaChartNoteDistribution', () => {
       120,
       { bpm: { XX: 60 }, stop: { XX: 48 } },
     );
-    chart.bms.scroll = { '01': 0.5, '02': 2 };
+    chart.resources.scroll = { '01': 0.5, '02': 2 };
     const { bpmSegments, mainBPM } = computeBeatorajaChartNoteDistribution(chart);
     const graph = computeBeatorajaShownBPMGraph(chart);
     expect(graph?.segments).toEqual([

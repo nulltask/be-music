@@ -404,7 +404,7 @@ describe('BeatorajaSelectView', () => {
 
   it("steps the player's LN MODE on the LNMODE button and shows it, not the chart's own #LNMODE", () => {
     const chart = makeChart('a', 'pack');
-    chart.chart.bms.lnMode = 2;
+    chart.chart.metadata.lnMode = 2;
     const { draw, internals, session } = setup(makeCollection([chart]));
     session.dispatch({ type: 'activate' });
     draw();

@@ -1,10 +1,10 @@
 import { parseBMSExBMP, parseBmsBGA, type BMSSubRegionBGA } from '@be-music/chart-model';
-import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 
 /** Effective aliases only: an authored image declaration takes precedence even when its asset fails to load. */
 export function collectBGASubRegions(chart: BeMusicJSON): Map<string, BMSSubRegionBGA> {
   const regions = new Map<string, BMSSubRegionBGA>();
-  const base = resolveBMSBase(chart);
+  const base = resolveIdBase(chart);
   const allowLongKeys = chart.sourceFormat === 'bmson';
   const direct = new Set(chart.bmson.bga.header.map((entry) => entry.name));
   for (const [key, path] of Object.entries(chart.resources.bmp)) if (path) direct.add(key);

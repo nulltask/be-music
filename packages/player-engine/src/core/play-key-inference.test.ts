@@ -1,5 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveRuleset, rulesetChartFactsFromChart } from '../ruleset/index.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
@@ -42,7 +42,7 @@ function createCore(judgeMsPerChartSecond = 1000): JudgeCoreState {
       judgeMsPerChartSecond,
       endOnFailure: false,
       wavResources: source.resources.wav,
-      idBase: resolveBMSBase(source),
+      idBase: resolveIdBase(source),
       sourceFormat: source.sourceFormat,
     },
     {
@@ -166,7 +166,7 @@ describe('createKeyStateInference: back-spin scratch', () => {
     source.metadata.bpm = 240;
     source.metadata.rank = { value: 2, unit: 'index' };
     source.bms.lnObjs = ['AA'];
-    source.bms.lnMode = 2;
+    source.metadata.lnMode = 2;
     source.events = [
       { measure: 1, channel: '16', position: [0, 1], value: '01' },
       { measure: 2, channel: '16', position: [0, 1], value: 'AA' },
@@ -185,7 +185,7 @@ describe('createKeyStateInference: back-spin scratch', () => {
         judgeMsPerChartSecond: 1000,
         endOnFailure: false,
         wavResources: source.resources.wav,
-        idBase: resolveBMSBase(source),
+        idBase: resolveIdBase(source),
         sourceFormat: source.sourceFormat,
       },
       {

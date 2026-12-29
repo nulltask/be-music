@@ -165,7 +165,7 @@ describe('chart-writer', () => {
 
   test('BMS stringify: writes SPEED indexed headers', () => {
     const json = createEmptyJSON('bms');
-    json.bms.speed = { '01': 1, '02': 0.5 };
+    json.resources.speed = { '01': 1, '02': 0.5 };
 
     const output = stringifyBMS(json);
     expect(output).toMatch(/#SPEED01 1/);
@@ -419,7 +419,7 @@ describe('chart-writer', () => {
     };
 
     json.bms.changeOption = { '0B': 'MIRROR', '0A': 'RANDOM' };
-    json.bms.exRank = { '0B': '120,90,60,30', '0A': '100,80,50,20' };
+    json.resources.exRank = { '0B': '120,90,60,30', '0A': '100,80,50,20' };
     json.bms.exWAV = { '0B': 'b.wav', '0A': 'a.wav' };
     json.bms.exBMP = { '0B': 'b.bmp', '0A': 'a.bmp' };
     json.bms.swBGA = { '0B': '0B', '0A': '0A' };
@@ -590,7 +590,7 @@ describe('chart-writer', () => {
   test('BMS stringify: round-trips `#BASE 62` and preserves lowercase IDs in headers + channel data', () => {
     const input = ['#BASE 62', '#WAV0a lower.wav', '#WAV0A upper.wav', '#00111:0a0AZz', ''].join('\n');
     const parsed = parseChart(input);
-    expect(parsed.bms.base).toBe(62);
+    expect(parsed.idBase).toBe(62);
 
     // Re-parsing the stringified output must yield an equivalent chart. We assert at the JSON level (not raw line text)
     // because the stringifier may reorder or rewrap lines — what matters is that the case-sensitive base-62 IDs survive
@@ -599,7 +599,7 @@ describe('chart-writer', () => {
     expect(output).toContain('#BASE 62');
 
     const reparsed = parseChart(output);
-    expect(reparsed.bms.base).toBe(62);
+    expect(reparsed.idBase).toBe(62);
     expect(reparsed.resources.wav['0a']).toBe('lower.wav');
     expect(reparsed.resources.wav['0A']).toBe('upper.wav');
     expect(reparsed.events).toEqual([

@@ -17,7 +17,7 @@ import { createScoreTracker } from './scoring.ts';
 /** BPM 240 → one measure per second. A tap on `11` at 1 s, a long note of `lnMode` on `12` from 1.5 s to 2.5 s. */
 function longNoteChart(lnMode?: 1 | 2 | 3 | 4): BeMusicJSON {
   const json = createEmptyJSON('bms');
-  if (lnMode !== undefined) json.bms.lnMode = lnMode;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   json.metadata.bpm = 240;
   json.bms.lnObjs = ['AA'];
   json.events = [

@@ -515,10 +515,10 @@ describe('LRX long notes', () => {
     ]);
     const asBMS = parseBMS(stringifyBMS(chart(), { onDiagnostic }));
     expect(played(asBMS)).toEqual(notes);
-    expect(asBMS.bms.lnMode).toBe(2);
+    expect(asBMS.metadata.lnMode).toBe(2);
     const asBmson = parseBmson(stringifyBmson(chart(), { onDiagnostic }));
     expect(played(asBmson)).toEqual(notes);
-    expect(asBmson.bmson.info.lnType).toBe(2);
+    expect(asBmson.metadata.lnMode).toBe(2);
     // The absolute gauge total, in bmson; nothing about the notes.
     expect(reported).toEqual(['total']);
   });

@@ -67,6 +67,12 @@ export interface BeMusicMetadata {
   rank?: BeMusicRank;
   /** Absent when the chart sets none, and then the format's default applies. */
   total?: BeMusicTotal;
+  /**
+   * The kind of the chart's long notes: `1` = LN, `2` = CN, `3` = HCN, `4` = HLN (`#LNMODE`, bmson `info.ln_type`). Absent
+   * when the chart sets none, and then the player's own mode applies. A long note with a kind of its own keeps that
+   * ({@link BmsonEventExtensions.t}).
+   */
+  lnMode?: number;
   difficulty?: number;
   bpm: number;
   extras: Record<string, string>;
@@ -111,6 +117,12 @@ export interface BMSResources {
   bmpSourceFormat?: Record<string, BeMusicSourceFormat>;
   bpm: Record<string, number>;
   stop: Record<string, number>;
+  /** How many times its normal speed the lane scrolls from an object on: `#SCROLLxx`, bmson's `scroll_events`. */
+  scroll: Record<string, number>;
+  /** How far apart the notes are drawn at an object: `#SPEEDxx`. */
+  speed: Record<string, number>;
+  /** The judge rank from an object on, as written: `#EXRANKxx`. */
+  exRank: Record<string, string>;
   text: Record<string, string>;
 }
 
@@ -227,11 +239,6 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
   chartName?: string;
   resolution?: number;
   modeHint?: string;
-  /**
-   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN, and
-   * KaleidBeat's `4` = HLN. A per-note `t` overrides this; unspecified charts follow the player's default LN mode.
-   */
-  lnType?: number;
 }
 
 export interface BmsonBGAHeaderEntry extends BmsonExtraFields {
@@ -432,12 +439,11 @@ export interface BMSExtensions {
   /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
   conditionalBlocks?: BMSConditionalBlock[];
   conditionalReversals?: ConditionalReversalPath[];
+  /** `#LNTYPE`: how the objects of channels `5x` / `6x` make long notes. {@link BeMusicMetadata.lnMode} is their kind. */
   lnType?: number;
-  lnMode?: number;
   lnObjs?: string[];
   volWAV?: number;
   defExRank?: number;
-  exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
   /**
@@ -471,8 +477,6 @@ export interface BMSExtensions {
   exWAVOverridden?: string[];
   exBMP: Record<string, string>;
   bga: Record<string, string>;
-  scroll: Record<string, number>;
-  speed: Record<string, number>;
   poorBGA?: string;
   swBGA: Record<string, string>;
   /** `#VIDEOFILE`: a video played from the start of the chart, over and over, under the BGA images. */
@@ -497,13 +501,6 @@ export interface BMSExtensions {
    * `@be-music/chart-model`), which few charts have.
    */
   wavNameBytePrefixes?: Record<string, string>;
-  /**
-   * `#BASE` directive — the radix used for object IDs (`#WAVxx`, `#BMPxx`, `#BPMxx`, channel object tokens, …). Default
-   * is base 36 (case-insensitive `0-9A-Z`). The value `62` opts into the beatoraja-style base-62 extension where
-   * lowercase `a-z` is a separate ID space (so `#WAV0a` and `#WAV0A` reference different sounds). Only `36` and `62`
-   * are recognized; the field is omitted for the default base-36 case.
-   */
-  base?: 62;
   // The headers only KaleidBeat defines. Paths are relative to the chart, as written. See
   // `docs/research/kaleidbeat-extensions.md`.
   /**
@@ -595,6 +592,12 @@ export interface BeMusicJSON {
   sourceFormat: BeMusicSourceFormat;
   /** Warnings from reading the original input, when available. */
   diagnostics?: readonly ChartDiagnostic[];
+  /**
+   * The radix of the ids that name the chart's resources, in `resources`, `bms` and `events` alike. Base 36 when absent:
+   * `0-9A-Z`, whatever the case. `62` has lowercase `a-z` as ids of their own, so `0a` and `0A` name different sounds: a
+   * chart with `#BASE 62`, a `.bmd` chart, or one of another format with more resources than base 36 has ids for.
+   */
+  idBase?: 62;
   metadata: BeMusicMetadata;
   resources: BMSResources;
   measures: BeMusicMeasure[];
@@ -630,6 +633,9 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
       bmp: {},
       bpm: {},
       stop: {},
+      scroll: {},
+      speed: {},
+      exRank: {},
       text: {},
     },
     measures: [],
@@ -637,7 +643,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
     bms: {
       controlFlow: [],
       lnObjs: [],
-      exRank: {},
       argb: {},
       stp: [],
       wavCmds: [],
@@ -646,8 +651,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
       exWAV: {},
       exBMP: {},
       bga: {},
-      scroll: {},
-      speed: {},
       swBGA: {},
     },
     bmson: {
@@ -688,6 +691,9 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
         bmp: cloneFlatTable,
         bpm: cloneFlatTable,
         stop: cloneFlatTable,
+        scroll: cloneFlatTable,
+        speed: cloneFlatTable,
+        exRank: cloneFlatTable,
         text: cloneFlatTable,
       }),
     events: cloneEvents,
@@ -889,11 +895,10 @@ export function normalizeChannel(value: string): string {
  * `json.resources.bpm`, etc. — passing the result through `normalizeObjectKey(value, base)` so the lookup honors the
  * chart's authored case-sensitivity.
  *
- * Accepts a partial (`Pick<...>`) chart so callers that only have a `bms` slice (e.g. preservation walks) can use the
- * same helper without rebuilding the full JSON.
+ * Reads only `idBase`, so a caller with part of a chart can use it too.
  */
-export function resolveBMSBase(json: { bms?: { base?: 36 | 62 } } | undefined): 36 | 62 {
-  return json?.bms?.base === 62 ? 62 : 36;
+export function resolveIdBase(json: { readonly idBase?: 62 } | undefined): 36 | 62 {
+  return json?.idBase ?? 36;
 }
 
 export function intToBase36(value: number, pad = 2): string {

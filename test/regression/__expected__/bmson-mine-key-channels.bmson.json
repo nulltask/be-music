@@ -17,7 +17,8 @@
       "total": {
         "value": 260,
         "unit": "percent"
-      }
+      },
+      "lnMode": 2
     },
     "resources": {
       "wav": {
@@ -29,13 +30,15 @@
       "bmp": {},
       "bpm": {},
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bmson": {
       "info": {
         "modeHint": "beat-7k",
-        "lnType": 2,
         "resolution": 240
       },
       "bga": {

@@ -157,7 +157,7 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     ...extensionValueCounts,
   ]);
   if (keyBase === 62) {
-    json.bms.base = 62;
+    json.idBase = 62;
   }
   // The document's sound channels take WAV slots 1..n; the slots after them go out in order through `nextWAVIndex`.
   const context: BmsonChannelContext = {
@@ -287,7 +287,7 @@ function registerBmsonTimingValues(
   const scrollKeys = createBmsonValueKeyTable(values.scrollRates, keyBase);
   Object.assign(json.resources.bpm, bpmKeys.table);
   Object.assign(json.resources.stop, stopKeys.table);
-  Object.assign(json.bms.scroll, scrollKeys.table);
+  Object.assign(json.resources.scroll, scrollKeys.table);
   let nextBPM = 0;
   let nextStop = 0;
   let nextScroll = 0;

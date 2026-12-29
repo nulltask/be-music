@@ -19,7 +19,7 @@ import {
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import { throwIfAborted } from '@be-music/shared-utils/core';
-import { type BeMusicEvent, type BeMusicJSON, resolveBMSBase } from '@be-music/chart-source';
+import { type BeMusicEvent, type BeMusicJSON, resolveIdBase } from '@be-music/chart-source';
 import { createPlayerStateSignals, type PlayerStateSignals } from '../state-signals.ts';
 import { resolveHighSpeedMultiplier } from './high-speed-control.ts';
 import { createPlayerUISignalBus, type PlayerUISignalBus, type PlayerHCNLaneState } from './ui-signal-bus.ts';
@@ -233,7 +233,7 @@ export async function createPlaySession(
   const chartBaseSpeed = chartPlayOptions.options.baseSpeed ?? 1;
   const speed = playerSpeed * chartBaseSpeed;
   // Constant for the whole play and read on every tick and judgment: hoisted out of the hot paths.
-  const idBase = resolveBMSBase(resolvedJSON);
+  const idBase = resolveIdBase(resolvedJSON);
   const wavResources = resolvedJSON.resources.wav;
 
   const rulesetInput = {

@@ -252,7 +252,7 @@ describe('ruleset chart-facts adapters agree', () => {
     const json = createEmptyJSON('bms');
     json.metadata.rank = { value: 2, unit: 'index' };
     json.metadata.total = { value: 300, unit: 'absolute' };
-    json.bms.lnMode = 2;
+    json.metadata.lnMode = 2;
 
     const scorableNotes = [
       { channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never },

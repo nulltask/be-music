@@ -36,7 +36,7 @@ function makeJSON(): BeMusicJSON {
   json.metadata.rank = { value: 2, unit: 'index' };
   json.metadata.playLevel = 12;
   json.metadata.difficulty = 3;
-  json.bms.lnMode = 2;
+  json.metadata.lnMode = 2;
   return json;
 }
 
@@ -113,7 +113,7 @@ describe('replay recorder', () => {
   test("records a .bmd chart's mine damage read in base 62", () => {
     const json = makeJSON();
     json.bms.bmd = true;
-    json.bms.base = 62;
+    json.idBase = 62;
     const chart = { ...makeChartData(), landmineNotes: [landmine('14', 0.75, '1a')] };
     const replay = createReplayRecorder(makeRecorderOptions({ json, chart })).finalize({ summary: makeSummary() });
     expect(replay.chart.notes.find((note) => note.type === 'mine')?.damage).toBe(62 + 36);

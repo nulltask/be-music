@@ -81,6 +81,7 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   diagnostics: [
     { code: 'missing-reference', message: 'm', subject: '#WAV01', position: { kind: 'field', path: 'info.title' } },
   ],
+  idBase: 62,
   metadata: {
     title: 'Title',
     subtitle: 'Subtitle',
@@ -95,6 +96,7 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     playLevel: 7,
     rank: { value: 2, unit: 'index' },
     total: { value: 300, unit: 'absolute' },
+    lnMode: 2,
     difficulty: 3,
     bpm: 155,
     extras: { MAKER: 'Maker' },
@@ -108,6 +110,9 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     bmpSourceFormat: { '01': 'bms' },
     bpm: { '01': 180 },
     stop: { '01': 48 },
+    scroll: { '01': 2 },
+    speed: { '01': 1.5 },
+    exRank: { '01': '50' },
     text: { '01': 'Text' },
   },
   measures: [{ index: 2, length: 0.5, bmsLineOrder: 4 }],
@@ -121,11 +126,9 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     conditionalBlocks,
     conditionalReversals: [{ blocks: [{ branch: 0, defaultBranch: 0, timeUs: 1000 }], reversalTimeUs: 2000 }],
     lnType: 1,
-    lnMode: 2,
     lnObjs: ['02'],
     volWAV: 80,
     defExRank: 120,
-    exRank: { '01': '50' },
     argb: { '01': '255,0,0,0' },
     player: 1,
     channel26Role: 'pedal',
@@ -141,8 +144,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     exWAVOverridden: ['03'],
     exBMP: { '02': '255,0,0,0 b.png' },
     bga: { '03': '01 0 0 128 128 0 0' },
-    scroll: { '01': 2 },
-    speed: { '01': 1.5 },
     poorBGA: '1',
     swBGA: { '01': '100:400:11:0:255,0,0,0 01' },
     videoFile: 'video.mpg',
@@ -156,7 +157,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     divideProp: '192',
     charset: 'UTF-8',
     wavNameBytePrefixes: { 'a.wav': '61' },
-    base: 62,
     bmd: true,
     cnObjs: ['04'],
     hcnObjs: ['05'],
@@ -186,7 +186,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
       chartName: 'ANOTHER',
       resolution: 240,
       modeHint: 'beat-14k',
-      lnType: 2,
       extraFields: { vendor: 1 },
     },
     bga: {
@@ -381,7 +380,11 @@ describe('every field a chart can have', () => {
 
   const noteOf = ({ events }: BeMusicJSON): BeMusicEvent => events.find(({ channel }) => /^1[12]$/u.test(channel))!;
 
+  /** The fields of the chart itself that are no section of their own. */
+  const CHART_FIELDS = ['idBase'];
+
   const PARTS: Record<string, (chart: BeMusicJSON) => object> = {
+    chart: (chart) => chart,
     metadata: (chart) => chart.metadata,
     resources: (chart) => chart.resources,
     bms: (chart) => chart.bms,
@@ -415,14 +418,13 @@ describe('every field a chart can have', () => {
           return false;
         }
       };
-      return Object.keys(fields)
-        .filter(isSilent)
-        .map((key) => `${part}.${key}`);
+      const keys = part === 'chart' ? CHART_FIELDS : Object.keys(fields);
+      return keys.filter(isSilent).map((key) => `${part}.${key}`);
     });
   }
 
-  const BMS_FIELDS = ['metadata', 'resources', 'bms', 'event'];
-  const BMSON_FIELDS = ['metadata', 'resources', 'bmson', 'bmson.info', 'bmson.bga', 'event.bmson'];
+  const BMS_FIELDS = ['chart', 'metadata', 'resources', 'bms', 'event'];
+  const BMSON_FIELDS = ['chart', 'metadata', 'resources', 'bmson', 'bmson.info', 'bmson.bga', 'event.bmson'];
   const LRX_FIELDS = ['lrx', 'event.lrx'];
   /** What says nothing of the chart itself: worked out from another field, or taken from the file it was read from. */
   const BMS_INTERNAL = [
@@ -468,15 +470,15 @@ describe('every field a chart can have', () => {
         ...BMS_INTERNAL,
         // How the BMS text is written.
         'bms.charset',
-        'bms.base',
+        'chart.idBase',
         // The way `5x` / `6x` objects make long notes; each note has its length. `1` is the default.
         'bms.lnType',
         // The lanes say it, or the report on the play mode where they do not.
         'bms.player',
         'bms.channel26Role',
         // Reported with the objects that use them.
-        'bms.exRank',
-        'bms.speed',
+        'resources.exRank',
+        'resources.speed',
         'bms.argb',
         'bms.poorBGA',
         // Reported with the synthesizer sounds such a chart defines.

@@ -23,6 +23,7 @@ import {
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
   normalizeBmsonTotal,
+  normalizePositiveInteger,
 } from './bmson.ts';
 import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
@@ -68,12 +69,14 @@ function readTotal(input: unknown): BeMusicTotal | undefined {
 }
 
 function readMetadata(input: Partial<BeMusicMetadata> | undefined, empty: BeMusicMetadata): BeMusicMetadata {
-  const { rank: rawRank, total: rawTotal, ...fields } = input ?? {};
+  const { rank: rawRank, total: rawTotal, lnMode: rawLNMode, ...fields } = input ?? {};
   const metadata: BeMusicMetadata = { ...empty, ...fields, extras: { ...empty.extras, ...fields.extras } };
   const rank = readRank(rawRank);
   if (rank !== undefined) metadata.rank = rank;
   const total = readTotal(rawTotal);
   if (total !== undefined) metadata.total = total;
+  const lnMode = normalizePositiveInteger(rawLNMode);
+  if (lnMode !== undefined && lnMode > 0) metadata.lnMode = lnMode;
   return metadata;
 }
 
@@ -83,9 +86,15 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   const rawBMS = structured.bms;
   const rawBmson = structured.bmson;
   json.metadata = readMetadata(raw.metadata, json.metadata);
+  const idBase: 36 | 62 = raw.idBase === 62 ? 62 : 36;
+  if (idBase === 62) json.idBase = 62;
+  const allowLongKeys = json.sourceFormat === 'bmson';
   json.resources = {
     ...json.resources,
     ...raw.resources,
+    scroll: normalizeIndexedBMSExtensionNumericMap(raw.resources?.scroll, idBase, allowLongKeys),
+    speed: normalizeIndexedBMSExtensionNumericMap(raw.resources?.speed, idBase, allowLongKeys),
+    exRank: normalizeIndexedBMSExtensionMap(raw.resources?.exRank, idBase, allowLongKeys),
   };
   json.measures = (raw.measures ?? [])
     .map((measure) => ({
@@ -96,11 +105,6 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     .filter((measure) => measure.length > 0)
     .sort((left, right) => left.index - right.index);
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  // When re-parsing a previously-emitted BMS-JSON, honor the chart's recorded base so case-sensitive base-62 IDs don't
-  // get folded back to uppercase. The full `bms` extension is normalized a few lines below; we only need the `base`
-  // hint here.
-  const rawBMSBase = (rawBMS as { base?: unknown } | undefined)?.base;
-  const reparseBase: 36 | 62 = rawBMSBase === 62 ? 62 : 36;
   const rawGains: unknown = raw.resources?.wavGain;
   if (rawGains !== undefined) {
     if (rawGains === null || typeof rawGains !== 'object' || Array.isArray(rawGains))
@@ -109,36 +113,35 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     for (const [key, gain] of Object.entries(rawGains)) {
       if (typeof gain !== 'number' || !Number.isFinite(gain) || gain < 0)
         throw new TypeError(`resources.wavGain.${key} must be finite and nonnegative`);
-      gains[normalizeObjectKey(key, reparseBase, json.sourceFormat === 'bmson')] = gain;
+      gains[normalizeObjectKey(key, idBase, allowLongKeys)] = gain;
     }
     json.resources.wavGain = gains;
   }
   json.events = sortAndNormalizeEvents(
     rawEvents as Array<BeMusicEvent | Record<string, unknown>>,
-    reparseBase,
-    json.sourceFormat === 'bmson',
+    idBase,
+    allowLongKeys,
   );
   if (json.events.length !== rawEvents.length) {
     throw new Error('Invalid bms-json event: position [numerator, denominator] is required.');
   }
-  json.bms = normalizeBMSExtensions(rawBMS, json.sourceFormat === 'bmson');
+  json.bms = normalizeBMSExtensions(rawBMS, idBase, allowLongKeys);
   json.bmson = normalizeBmsonExtensions(rawBmson);
   const conditional = normalizeBmsonConditionalBranches(
     (rawBmson as { conditional?: unknown } | undefined)?.conditional,
-    reparseBase,
+    idBase,
   );
   if (conditional) json.bmson.conditional = conditional;
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
-  json.preservation = normalizePreservation(structured.preservation, reparseBase);
+  json.preservation = normalizePreservation(structured.preservation, idBase);
   return json;
 }
 
-function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusicJSON['bms'] {
+function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: boolean): BeMusicJSON['bms'] {
   const normalized: BeMusicJSON['bms'] = {
     controlFlow: [],
     lnObjs: [],
-    exRank: {},
     argb: {},
     stp: [],
     wavCmds: [],
@@ -147,8 +150,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     exWAV: {},
     exBMP: {},
     bga: {},
-    scroll: {},
-    speed: {},
     swBGA: {},
   };
   if (!input || typeof input !== 'object') {
@@ -156,12 +157,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   }
 
   const raw = input as Record<string, unknown>;
-  // Honor `#BASE 62` on re-parsed JSON so the indexed maps below (`exRank`, `argb`, `wav`/`bmp`/…) preserve lowercase
-  // keys instead of folding them through the default base-36 path.
-  if (raw.base === 62) {
-    normalized.base = 62;
-  }
-  const idBase: 36 | 62 = normalized.base === 62 ? 62 : 36;
   if (Array.isArray(raw.controlFlow)) {
     const entries: BMSControlFlowEntry[] = [];
     for (const item of raw.controlFlow) {
@@ -180,11 +175,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.lnType = Math.floor(lnType);
   }
 
-  const lnMode = normalizeNumericBMSExtensionValue(raw.lnMode);
-  if (typeof lnMode === 'number' && lnMode > 0) {
-    normalized.lnMode = Math.floor(lnMode);
-  }
-
   const lnObjs = normalizeBMSExtensionStringList(raw.lnObjs);
   if (lnObjs.length > 0) {
     normalized.lnObjs = lnObjs.map((value) => normalizeObjectKey(value, idBase));
@@ -200,7 +190,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.defExRank = defExRank;
   }
 
-  normalized.exRank = normalizeIndexedBMSExtensionMap(raw.exRank, idBase, allowLongKeys);
   normalized.argb = normalizeIndexedBMSExtensionMap(raw.argb, idBase, allowLongKeys);
 
   const player = normalizeNumericBMSExtensionValue(raw.player);
@@ -247,8 +236,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (exWAVOverridden.length > 0) normalized.exWAVOverridden = [...new Set(exWAVOverridden)];
   normalized.exBMP = normalizeIndexedBMSExtensionMap(raw.exBMP, idBase, allowLongKeys);
   normalized.bga = normalizeIndexedBMSExtensionMap(raw.bga, idBase, allowLongKeys);
-  normalized.scroll = normalizeIndexedBMSExtensionNumericMap(raw.scroll, idBase, allowLongKeys);
-  normalized.speed = normalizeIndexedBMSExtensionNumericMap(raw.speed, idBase, allowLongKeys);
   normalized.swBGA = normalizeIndexedBMSExtensionMap(raw.swBGA, idBase, allowLongKeys);
 
   if (typeof raw.poorBGA === 'string' && raw.poorBGA.length > 0) {

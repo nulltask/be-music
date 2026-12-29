@@ -406,8 +406,16 @@ function createStitchState(
   // SCROLL (`SC`) and SPEED (`SP`): the channels an earlier stage set, and one key per distinct value.
   const keyframeChannels = new Set<string>();
   const keyframeKeys = {
-    SC: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.scroll },
-    SP: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.speed },
+    SC: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.scroll,
+    },
+    SP: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.speed,
+    },
   };
   const landmineSampleKeys: { seconds: number; sampleKey?: string }[] = [];
   const exRankChanges: { seconds: number; exRank: number }[][] = stages.map(() => []);
@@ -434,7 +442,7 @@ function createStitchState(
       chart.bms.channel26Role = 'pedal';
     }
   }
-  chart.bms.base = 62;
+  chart.idBase = 62;
   const objects: StitchedObject[] = [];
   const stops: StitchedStop[] = [];
   const barLines: number[] = [];

@@ -52,7 +52,7 @@ test('BPM/STOP timing and equal-time normalized IR order survive sorting', () =>
 
 test('normalizes padded channels, preserves base-62 keys, ignores rests and retains missing references', () => {
   const json = chart();
-  json.bms.base = 62;
+  json.idBase = 62;
   json.bms.changeOption['0a'] = '774:HI-SPEED_x0.77';
   json.events = ['0a', '0A', '00', ''].map((value) => ({ measure: 1, channel: ' a6 ', position: [0, 1], value }));
   expect(buildChartOptionTimeline(json).cues).toEqual([
