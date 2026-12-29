@@ -11,7 +11,7 @@ import {
   laneObjectKey,
   taggedKey,
 } from './conditional-shared-objects.ts';
-import { isFromBlockOn, keepsJudgedHead } from './conditional-play.ts';
+import { isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes } from './judged-zones.ts';
 import { measurePosition } from './scroll-modifier.ts';
@@ -304,7 +304,7 @@ function settleObjects(
     (conditional.settledAt ??= new Map()).set(note, index);
   };
   // A note judged ahead of the block keeps its place.
-  const isJudged = ({ note, judges }: Candidate): boolean => judges && note.judged && note.conditionalHidden !== true;
+  const isJudged = ({ note, judges }: Candidate): boolean => judges && isJudgedInPlay(note);
   const placeOf = ({ note: { channel, event } }: Candidate): string => `${channel}/${chartPosition(event)}`;
   const occupied = new Set([...objects.values()].flat().filter(isJudged).map(placeOf));
   for (const [object, versions] of objects) {

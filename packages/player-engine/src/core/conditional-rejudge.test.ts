@@ -512,3 +512,37 @@ test('a press on several lanes near a block charges an empty POOR on none withou
     expect(counts.emptyPoor).toBe(0);
   }
 });
+
+describe('a 9 KEY press before a block under beatoraja, which leaves a note on the lane after its BAD', () => {
+  // The lanes 22 and 25 make the chart a 9 KEY one. The block is at 3 s.
+  const nine = ['#RANK 3', '#BPM01 480', '#00122:01', '#00125:01', '#00511:01'];
+  const block = (branch: string[], fallback: string[]) => [
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    ...branch,
+    '#DEFAULT',
+    ...fallback,
+    '#ENDCONDITIONAL',
+  ];
+
+  test.each<[string, string[], string[]]>([
+    ['brings in no note', [], ['#00314:01']],
+    ['has a note in the same place', ['#00314:02'], ['#00314:01']],
+    ['has a later note', ['#00314:0002'], ['#00314:01']],
+    ['has a long note there', ['#LNTYPE 1', '#00354:02000200'], ['#00314:01']],
+    ['moves the notes behind it', ['#00308:01'], ['#00314:01']],
+  ])('the BAD keeps its default note when the branch taken %s', async (_name, branch, fallback) => {
+    const lines = [...nine, ...block(branch, fallback)];
+    const bad = await play(lines, tap(2860, '14', 20), 'beatoraja');
+    expect(bad.replay.chart.laneMode).toContain('9 KEY');
+    expect(bad.counts).toMatchObject({ bad: 1, emptyPoor: 0 });
+    // It is still on the lane, for a press within GOOD.
+    const hit = await play(lines, [...tap(2860, '14', 20), ...tap(3010, '14', 20)], 'beatoraja');
+    expect(hit.counts).toMatchObject({ bad: 1, pgreat: 1, emptyPoor: 0 });
+  });
+
+  test('an empty POOR does not keep the default note', async () => {
+    const { counts } = await play([...nine, ...block([], ['#00314:01'])], tap(2805, '14', 20), 'beatoraja');
+    expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
+  });
+});

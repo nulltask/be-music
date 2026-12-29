@@ -855,8 +855,13 @@ function judgeSelectedPress(
   }
   const channel = candidate.channel;
   const signedDeltaMs = (judgeSec - candidate.seconds) * 1000;
-  if (keepsNote) candidate.missDeltaMs = signedDeltaMs;
-  else delete candidate.missDeltaMs;
+  if (keepsNote) {
+    candidate.missDeltaMs = signedDeltaMs;
+    candidate.missIsBad = true;
+  } else {
+    delete candidate.missDeltaMs;
+    delete candidate.missIsBad;
+  }
   // A press that waited for its branch flashed its lane when it happened, and may have sounded the note.
   if (press.waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   if (press.waited?.sounded !== candidate) {

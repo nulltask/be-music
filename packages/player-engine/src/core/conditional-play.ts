@@ -449,7 +449,15 @@ function retimeConditionalNotes(conditional: ConditionalPlay, notes: Conditional
 
 /** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */
 function isJudgedEarly(note: TimedPlayableNote | TimedLandmineNote, seconds: number): boolean {
-  return isFromBlockOn(note, seconds) && note.judged === true && note.conditionalHidden !== true;
+  return isFromBlockOn(note, seconds) && isJudgedInPlay(note);
+}
+
+/** Whether `note` is in play and judged, also by a BAD that left it on the lane (`RulesetConfig.oneMissPerNote`). */
+export function isJudgedInPlay(
+  note: Pick<TimedPlayableNote | TimedLandmineNote, 'judged' | 'conditionalHidden'> &
+    Pick<Partial<TimedPlayableNote>, 'missIsBad'>,
+): boolean {
+  return (note.judged === true || note.missIsBad === true) && note.conditionalHidden !== true;
 }
 
 /** Marks the notes judged ahead of `seconds`, where the clock is about to move, to stay where they were judged. */

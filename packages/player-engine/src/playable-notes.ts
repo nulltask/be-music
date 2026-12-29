@@ -45,6 +45,8 @@ export interface TimedPlayableNote {
    * waits on the lane, or went by. Absent once a press took the note.
    */
   missDeltaMs?: number;
+  /** That miss was a BAD, which judged the note, and not an empty POOR. */
+  missIsBad?: true;
   invisible?: true;
   /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
   dummy?: true;

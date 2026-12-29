@@ -255,6 +255,7 @@ On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, fro
 - A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
 - From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
 - If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- A BAD judges its note all the same, so a `#DEFAULT` note that drew one before its `#CONDITIONAL` block stays on the lane when the block takes another branch. A note that drew an empty POOR leaves with its branch.
 - `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
 - A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
