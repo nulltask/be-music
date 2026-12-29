@@ -144,7 +144,7 @@ describe('json', () => {
   });
 
   test('json: cloneJSON returns a deep copy', () => {
-    const source = createEmptyJSON('json');
+    const source = createEmptyJSON('bms');
     source.metadata.title = 'original';
     source.events.push({
       measure: 0,

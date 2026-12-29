@@ -29,6 +29,12 @@ Its version, the `0.0.0` in `format`, says that the shape may still change witho
 
 `resources.wavGain` is an optional map from WAV slot ids to finite, nonnegative linear gain. Missing slots use 1. The map belongs to Be-Music JSON and is not a BMS or bmson field. It preserves composition gain without rounding authored WAVCMD parameters. NONSTOP stores each stage's effective VOLWAV multiplied by any existing intrinsic slot gain; its target chart has no global VOLWAV. Cloning and JSON parsing copy the map independently and retain base-62 slot case.
 
+## Source format
+
+`sourceFormat` names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. A chart read from a file keeps the format of that file.
+
+A chart written directly as Be-Music JSON has its events on BMS channels, so it is a `bms` chart. Its long notes come from the `5x` / `6x` channels and `#LNOBJ`, and it has the same fingerprint and exports as the same content read from a BMS file. A document can say so with `bms` or `json`, or leave `sourceFormat` out; `parseChart(…, 'json')` reads all three as `bms`, and the IR never holds `json`. Any other value is an error, because the rules to play the chart by would be unknown.
+
 ## Per-slot source format
 
 `resources.wavSourceFormat` and `resources.bmpSourceFormat` are optional maps from WAV / BMP slot ids to the format (`bms` or `bmson`) whose rules that slot follows where it differs from `sourceFormat`; missing slots follow `sourceFormat`. They are Be-Music JSON fields. A NONSTOP chart stitched as bmson lists its BMS stages' slots as `bms`, so those keysounds stay monophonic (`usesMonophonicWAVPlayback(json, key)`) and those layer images keep their black keyed out (`keysOutBGALayerBlack(json, key)`). Cloning copies the maps independently.
@@ -116,7 +122,7 @@ A full example:
 ```json
 {
   "format": "be-music-json/0.0.0",
-  "sourceFormat": "bms | bmson | lrx | json",
+  "sourceFormat": "bms | bmson | lrx",
   "metadata": {
     "title": "Example",
     "bpm": 130,

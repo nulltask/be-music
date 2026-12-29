@@ -29,6 +29,12 @@
 
 `resources.wavGain` は WAV スロット ID から有限・非負の線形ゲインへの任意のマップです。省略したスロットは 1 とします。Be-Music JSON の情報であり、BMS や bmson のフィールドではありません。譜面が指定した WAVCMD を丸めずに合成ゲインを保持します。NONSTOP は各ステージの有効な VOLWAV と既存のスロット固有ゲインを掛けて格納し、合成先の全体 VOLWAV は設定しません。clone と JSON パースはマップを独立にコピーし、base-62 の大文字・小文字を保持します。
 
+## 元形式
+
+`sourceFormat` は、譜面がどの形式の規則で再生されるかを `bms`、`bmson`、`lrx` のいずれかで示します。ファイルから読んだ譜面では、そのファイルの形式になります。
+
+Be-Music JSON として直接書いた譜面は、イベントを BMS のチャンネルに置くので、`bms` の譜面です。ロングノートは `5x` / `6x` チャンネルと `#LNOBJ` から決まり、同じ内容を BMS ファイルから読んだ場合と、フィンガープリントも書き出しの結果も同じになります。文書では `sourceFormat` に `bms` か `json` を書くか、`sourceFormat` を省略します。`parseChart(…, 'json')` はこの 3 通りをどれも `bms` として読み、IR に `json` が入ることはありません。ほかの値は、どの規則で再生するかが決まらないのでエラーにします。
+
 ## スロットごとの元形式
 
 `resources.wavSourceFormat` と `resources.bmpSourceFormat` は、WAV / BMP スロット ID から、`sourceFormat` と異なる規則に従うときのその形式（`bms` または `bmson`）への任意のマップです。省略したスロットは `sourceFormat` に従います。Be-Music JSON の情報です。bmson として結合した NONSTOP の譜面は BMS ステージのスロットを `bms` として持ち、そのキーサウンドは単音のまま（`usesMonophonicWAVPlayback(json, key)`）、そのレイヤー画像は黒を透過したままになります（`keysOutBGALayerBlack(json, key)`）。clone はマップを独立にコピーします。
@@ -116,7 +122,7 @@ classDiagram
 ```json
 {
   "format": "be-music-json/0.0.0",
-  "sourceFormat": "bms | bmson | lrx | json",
+  "sourceFormat": "bms | bmson | lrx",
   "metadata": {
     "title": "Example",
     "bpm": 130,

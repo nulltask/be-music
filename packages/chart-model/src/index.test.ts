@@ -574,7 +574,7 @@ describe('chart', () => {
   test('usesMonophonicWAVPlayback is true only for BMS-sourced charts', () => {
     expect(usesMonophonicWAVPlayback({ sourceFormat: 'bms' })).toBe(true);
     expect(usesMonophonicWAVPlayback({ sourceFormat: 'bmson' })).toBe(false);
-    expect(usesMonophonicWAVPlayback({ sourceFormat: 'json' })).toBe(false);
+    expect(usesMonophonicWAVPlayback({ sourceFormat: 'lrx' })).toBe(false);
   });
 
   test("usesMonophonicWAVPlayback follows a slot's own format when the chart lists one", () => {
@@ -785,7 +785,7 @@ describe('chart', () => {
   });
 
   test('resolve long note helpers return empty results for non-BMS charts and missing LNOBJ markers', () => {
-    const nonBMS = createEmptyJSON('json');
+    const nonBMS = createEmptyJSON('bmson');
     const nonBMSLongNotes = resolveBMSLongNotes(nonBMS);
     const nonBmsLNOBJ = resolveLNOBJLongNotes(nonBMS);
     expect(nonBMSLongNotes.notes).toEqual([]);

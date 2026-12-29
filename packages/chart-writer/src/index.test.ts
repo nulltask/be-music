@@ -16,7 +16,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const unifiedBMSChartPath = resolve(rootDir, 'test/fixtures/four-measure-command-combo-test.bms');
 describe('chart-writer', () => {
   test('BMS stringify: generates measure resolution from fractional positions', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Stringify BMS Test';
     json.metadata.artist = 'Be-Music Dev Team';
     json.resources.wav['01'] = 'sample.wav';
@@ -70,7 +70,7 @@ describe('chart-writer', () => {
   });
 
   test('bmson stringify: generates lines from measure lengths when IR has no lines', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Lines Fallback Test';
     json.metadata.artist = 'Be-Music Dev Team';
     json.metadata.bpm = 120;
@@ -139,7 +139,7 @@ describe('chart-writer', () => {
   });
 
   test('BMS stringify: writes the headers of the chart’s own video as they are spelled', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     Object.assign(json.bms, { videoFile: 'op.avi', videoFPS: 29.97, videoDelay: 0, videoColors: 16, movie: 'b.mpg' });
     // Headers with a field of their own are not written a second time from the leftovers.
     json.metadata.extras = { 'VIDEOF/S': '15', MOVIE: 'old.mpg' };
@@ -501,7 +501,7 @@ describe('chart-writer', () => {
   });
 
   test('bmson stringify: handles resolution/version/lines normalization and fallback metadata', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.title = 'Fallback';
     json.metadata.artist = 'Composer';
     json.metadata.genre = 'Genre';
@@ -569,7 +569,7 @@ describe('chart-writer', () => {
   });
 
   test('stringifier: stringifyBMS/stringifyBmson handle equivalent chart content', () => {
-    const demo = createEmptyJSON('json');
+    const demo = createEmptyJSON('bms');
     demo.metadata.title = 'Demo Chart';
     demo.metadata.artist = 'unknown';
     demo.resources.wav['01'] = 'kick.wav';
