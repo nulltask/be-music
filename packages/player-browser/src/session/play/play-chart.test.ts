@@ -431,6 +431,26 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.bgaTimeline.base).toEqual([]);
 });
 
+test.each(['VIDEOFILE', 'MOVIE'] as const)('a #%s alone counts as a BGA', (command) => {
+  const entry: LibraryChart = {
+    id: 'video',
+    sourceId: 'video',
+    sourceLabel: 'video',
+    sourceKind: 'directory',
+    chartPath: 'video.bms',
+    directoryLabel: '',
+    fileLabel: 'video.bms',
+    title: 'video',
+    totalNotes: 1,
+    chart: parseChart(`#BPM 120\n#WAV01 a.wav\n#${command} back.mpg\n#00111:01`, 'bms'),
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.hasBGA).toBe(true);
+  expect(play.bgaTimeline.videoFile).toMatchObject({ seconds: 0 });
+});
+
 test('a key-bound BGA only a branch names counts as a BGA', () => {
   const block = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#001A5:01', '#DEFAULT', '#ENDCONDITIONAL'];
   const prepareWith = (swBGA: string) => {

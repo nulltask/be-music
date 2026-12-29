@@ -356,3 +356,20 @@ test('lays the lanes out again when the foot pedal changes', () => {
   const pedal = resolveLaneGeometry(context);
   expect(pedal.lanes.find((lane) => lane.channel === '17')).toMatchObject({ isPedal: true, side: '1P' });
 });
+
+test('takes the size of the video the chart starts by itself when no base video is loaded', () => {
+  const own = { video: { videoWidth: 640, videoHeight: 480 } };
+  const base = { video: { videoWidth: 1280, videoHeight: 720 } };
+  const size = (videos: Record<string, unknown>, nonstop?: unknown) =>
+    firstBGAVideoSize({
+      bgaTimeline: { videoFile: { seconds: 0, bmpKey: 'videofile:0' }, base: [{ seconds: 0, bmpKey: '01' }] },
+      bgaVideos: new Map(Object.entries(videos)),
+      nonstopBGATimelines: nonstop,
+    } as unknown as Parameters<typeof firstBGAVideoSize>[0]);
+  expect(size({ 'videofile:0': own })).toEqual({ width: 640, height: 480 });
+  expect(size({ 'videofile:0': own, '01': base })).toEqual({ width: 1280, height: 720 });
+  expect(size({ 'videofile:1': own }, [{}, { videoFile: { seconds: 5, bmpKey: 'videofile:1' } }])).toEqual({
+    width: 640,
+    height: 480,
+  });
+});

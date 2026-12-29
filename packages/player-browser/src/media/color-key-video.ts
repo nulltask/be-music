@@ -1,4 +1,4 @@
-import { applyBMSColorKey, type BmsARGB } from '@be-music/chart-model';
+import { applyBMSColorKey, reduceVideoColors, type BmsARGB, type VideoColorDepth } from '@be-music/chart-model';
 import { Texture } from 'pixi.js';
 import { canDrawBGAPixelsOnGPU, drawBGAPixelsOnGPU } from './bga-gpu-pixels.ts';
 
@@ -8,12 +8,13 @@ export function isColorKeyVideoCanvas(resource: object): boolean {
 }
 
 /**
- * Key decoded video pixels before sub-region views are cut; every alias shares the live native-size canvas. Each frame
- * is keyed on the shared GPU context (`bga-gpu-pixels.ts`), or on the CPU where WebGL2 is unavailable.
+ * Key decoded video pixels before sub-region views are cut; every alias shares the live native-size canvas. A
+ * `#VIDEOCOLORS` reduces the colours of its video the same way. Each frame is worked on the shared GPU context
+ * (`bga-gpu-pixels.ts`), or on the CPU where WebGL2 is unavailable.
  */
 export function createColorKeyVideoTexture(
   video: HTMLVideoElement,
-  keys: { bmsColorKey?: BmsARGB; swBGAColorKey?: BmsARGB },
+  keys: { bmsColorKey?: BmsARGB; swBGAColorKey?: BmsARGB; colorDepth?: VideoColorDepth },
 ): {
   texture: Texture;
   dispose: () => void;
@@ -46,6 +47,7 @@ export function createColorKeyVideoTexture(
       // EXBMP compares the inserted alpha of opaque movies against zero.
       if (keys.bmsColorKey) applyBMSColorKey(pixels.data, keys.bmsColorKey, false);
       if (keys.swBGAColorKey) applyBMSColorKey(pixels.data, keys.swBGAColorKey, true);
+      if (keys.colorDepth) reduceVideoColors(pixels.data, keys.colorDepth);
       context.putImageData(pixels, 0, 0);
       texture.source.update();
     } catch {
