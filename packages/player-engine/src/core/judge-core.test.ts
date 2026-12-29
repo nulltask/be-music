@@ -14,6 +14,7 @@ import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../r
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
 import { readEmptyPoorNotes } from './judge-core-conditional.ts';
+import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
@@ -449,6 +450,20 @@ describe('judge core', () => {
     const effects = [...stepJudgeCore(state, advance(2.501)), ...stepJudgeCore(state, press(2.505, '12'))];
     effects.push(...stepJudgeCore(state, advance(2.6)));
     expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(hits);
+  });
+
+  test('a mine behind a note goes off once, also when a press that waited looks at it again', () => {
+    const behindNote = chart([
+      { measure: 2, channel: '12', position: [9, 20], value: '01' },
+      { measure: 2, channel: 'D2', position: [1, 2], value: '0A' },
+    ]);
+    const state = createCore(behindNote, 'lr2');
+    // It crosses the line behind the note, and goes off once a press has judged that one.
+    const effects = [...stepJudgeCore(state, advance(2.51)), ...stepJudgeCore(state, press(2.52, '12'))];
+    expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(1);
+    // A press at 2.46 s that waited for its lane has the mines crossed since checked again, but for those that went off.
+    reopenRetiredLandmines(state, 2.46);
+    expect(state.config.landmineNotes.map(({ judged }) => judged)).toEqual([true]);
   });
 
   test('beatoraja: a mine held through detonates as soon as time moves past the crossing', () => {
