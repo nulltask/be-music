@@ -242,7 +242,9 @@ test('the playlist of a play picks another chart, or leaves the play for the lis
   const playlist = hud.getByRole('region', { name: 'Playlist' });
   const rows = playlist.getByRole('list', { name: 'Charts' }).getByRole('button');
   await expect(rows).toHaveCount(2);
-  await expect(playlist.locator('[aria-current="true"]')).toContainText('Fixture D');
+  // By the title alone: Fixture D's genre and difficulty, "FIXTURE" and "ANOTHER", together match "Fixture A".
+  const currentTitle = playlist.locator('[aria-current="true"] .title');
+  await expect(currentTitle).toHaveText('Fixture D dense');
   await page.screenshot({ path: info.outputPath('embed-playlist.png') });
   // The play goes on under the open playlist, and Tab moves through it instead of pausing the play.
   const before = Number(await seek.inputValue());
@@ -256,12 +258,12 @@ test('the playlist of a play picks another chart, or leaves the play for the lis
   await expect(hud.getByRole('heading', { name: 'Fixture D' })).toBeVisible();
 
   await button.click();
-  await rows.filter({ hasText: 'Fixture A' }).click();
+  await rows.filter({ has: page.locator('.title', { hasText: /^Fixture A$/ }) }).click();
   await expect(hud.getByRole('heading', { name: 'Fixture A' })).toBeVisible();
   await expect(playlist).toHaveCount(0);
   await expect(seek).toBeEnabled({ timeout: 30_000 });
   await button.click();
-  await expect(playlist.locator('[aria-current="true"]')).toContainText('Fixture A');
+  await expect(currentTitle).toHaveText('Fixture A');
   await playlist.getByRole('button', { name: 'Back to list' }).click();
   await expect(list.getByRole('button')).toHaveCount(2, { timeout: 30_000 });
   await expect(hud).toHaveCount(0);
