@@ -116,7 +116,9 @@ A play that passes is stored as `L5` when it also holds L4. These plays cannot b
 - a play that reversed in a `#CONDITIONAL` branch when the document leaves out its `conditionalReversals`, or when the reversal depends on a nested block the play did not reach. The notes, mines, judge rank and TOTAL are still compared;
 - a play that took a branch other than the `#DEFAULT` one of a `#CONDITIONAL` block. The document holds the `#DEFAULT` branches only, so the notes the play brought in from another branch cannot be checked. The rest is compared, and a note may have ended elsewhere than charted (`playedEndTimeUs`) only if a block at or before its end took such a branch.
 
-A NONSTOP run plays a chart no file holds, so it sends no play document. The server compares it in the same way with the document of the chart it rebuilds from the stage charts (section 6.1). That document leaves out the format the chart was stitched as, the judge rank of each later stage and which long notes a stage gives a mode, so those are compared with the rebuilt chart itself. The run is stored as `L5` when its play passes, and as `L4` when it is one of the plays above.
+A NONSTOP run plays a chart no file holds, so it sends no play document. The server compares it in the same way with the document of the chart it rebuilds from the stage charts (section 6.1). That document leaves out the judge rank of each later stage and which long notes a stage gives a mode, so those are compared with the rebuilt chart itself. The run is stored as `L5` when its play passes, and as `L4` when it is one of the plays above.
+
+The document names no format, but only a bmson chart has a `bmson` judge rank in it ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)). A replay of a bmson chart sent for any other chart, or the reverse, is refused, also when the play is one of those above that are not compared further: the rulesets choose the judgment windows by the format.
 
 These gaps remain:
 

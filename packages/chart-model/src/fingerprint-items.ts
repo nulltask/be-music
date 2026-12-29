@@ -130,7 +130,7 @@ export interface TimelineItem {
   v: Rational;
 }
 
-export type JudgeItem = { kind: 'rank'; v: Rational } | { kind: 'exRank'; v: Rational };
+export type JudgeItem = { kind: 'rank' | 'exRank' | 'bmson'; v: Rational };
 export type TotalItem = { kind: 'bms'; v: Rational } | { kind: 'bmson'; v: Rational } | null;
 
 export interface HeaderItems {
@@ -974,13 +974,13 @@ function collectLanes(
 
 /**
  * The judge axis: bmson `judge_rank` (100 when absent or not positive); otherwise a positive `#DEFEXRANK`; otherwise
- * `#RANK` (NORMAL when absent), from `resolveJudgeRankFacts`.
+ * `#RANK` (NORMAL when absent), from `resolveJudgeRankFacts`. The rulesets read each through a table of its own.
  */
 function resolveJudge(json: BeMusicJSON): JudgeItem {
   const { rank, exRank } = resolveJudgeRankFacts(json);
   const positiveExRank = exRank !== undefined && exRank > 0 ? optionalSnapped(exRank) : undefined;
   if (json.sourceFormat === 'bmson') {
-    return { kind: 'exRank', v: positiveExRank ?? createRational(100n) };
+    return { kind: 'bmson', v: positiveExRank ?? createRational(100n) };
   }
   if (positiveExRank !== undefined) {
     return { kind: 'exRank', v: positiveExRank };
@@ -1072,7 +1072,7 @@ export interface FingerprintTimelineEvent {
 
 export type FingerprintLength = [measure: string, length: string];
 
-export type FingerprintJudge = { rank: string } | { exRank: string };
+export type FingerprintJudge = { rank: string } | { exRank: string } | { bmson: string };
 
 export type FingerprintTotal = { bms: string } | { bmson: string } | null;
 
@@ -1105,7 +1105,8 @@ export function formatTimeline(item: TimelineItem): FingerprintTimelineEvent {
 }
 
 export function formatJudge(judge: JudgeItem): FingerprintJudge {
-  return judge.kind === 'rank' ? { rank: formatRational(judge.v) } : { exRank: formatRational(judge.v) };
+  const v = formatRational(judge.v);
+  return judge.kind === 'rank' ? { rank: v } : judge.kind === 'bmson' ? { bmson: v } : { exRank: v };
 }
 
 export function formatTotal(total: TotalItem): FingerprintTotal {
@@ -1147,9 +1148,9 @@ export function parseTimeline(item: FingerprintTimelineEvent): TimelineItem {
 }
 
 export function parseJudge(judge: FingerprintJudge): JudgeItem {
-  return 'rank' in judge
-    ? { kind: 'rank', v: parseRationalText(judge.rank) }
-    : { kind: 'exRank', v: parseRationalText(judge.exRank) };
+  if ('rank' in judge) return { kind: 'rank', v: parseRationalText(judge.rank) };
+  if ('bmson' in judge) return { kind: 'bmson', v: parseRationalText(judge.bmson) };
+  return { kind: 'exRank', v: parseRationalText(judge.exRank) };
 }
 
 export function parseTotal(total: FingerprintTotal): TotalItem {
