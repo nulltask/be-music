@@ -13,6 +13,22 @@ export function clampExtraNoteDepth(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.trunc(value))) : 0;
 }
 
+/** Where a recorded play has an object: its lane before the lane options, and its time. */
+export interface RecordedObject {
+  channel: string;
+  timeUs: number;
+}
+
+const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
+
+/** What a recorded play tells about the cells that were open in it. */
+export interface RecordedExtraNotes {
+  /** The lanes whose long notes and mines the replay does not record: whether a cell of them was open is unsure. */
+  unsureLanes?: ReadonlySet<string>;
+  /** The recorded notes without a tail. */
+  notes: readonly RecordedObject[];
+}
+
 /**
  * ExtraNoteModifier at 83574048, after LN/mine modification and before lane shuffling.
  * The source computes blank cells once per row: later depth iterations can overwrite a
@@ -24,7 +40,7 @@ export function addExtraNotes(
   source: ResolvedChart,
   notes: TimedPlayableNote[],
   mines: readonly TimedLandmineNote[],
-  options: { depth?: number; scratch?: boolean; laneModeExtension?: string } = {},
+  options: { depth?: number; scratch?: boolean; laneModeExtension?: string; recorded?: RecordedExtraNotes } = {},
 ): { chart: ResolvedChart; changes: number } {
   const depth = clampExtraNoteDepth(options.depth ?? 0);
   if (depth === 0) return { chart: source, changes: 0 };
@@ -34,6 +50,7 @@ export function addExtraNotes(
       .filter((lane) => lane.kind !== 'key')
       .map((lane) => lane.channel),
   );
+  const isIncluded = (lane: string): boolean => options.scratch === true || !scratch.has(lane);
   const rows = new Map<number, TimedSampleTrigger[]>();
   for (const trigger of source.sampleTriggers) {
     if (trigger.channel !== '01') continue;
@@ -41,9 +58,6 @@ export function addExtraNotes(
     row.push(trigger);
     rows.set(trigger.beat, row);
   }
-  const removed = new Set<TimedSampleTrigger>();
-  const effective = new Map<string, { trigger: TimedSampleTrigger; note: ResolvedNote }>();
-  const lastNote: Array<string | undefined> = lanes.map(() => undefined);
   const orderedNotes = [...notes].sort((a, b) => a.beat - b.beat);
   const occupied = new Map<number, Set<string>>();
   for (const note of [...notes, ...mines]) {
@@ -51,51 +65,72 @@ export function addExtraNotes(
     row.add(note.channel);
     occupied.set(note.beat, row);
   }
-  const heldUntil = new Map<string, number>();
+  const holds = new Map<string, { untilBeat: number; untilUs: number }>();
   let noteIndex = 0;
-  let lastOffset = 0;
+  const isUnsure = (lane: string): boolean => options.recorded?.unsureLanes?.has(lane) === true;
+  const noteCells = new Set(notes.map(({ beat, channel }) => `${channel}:${beat}`));
+  const recordedCells = new Set(options.recorded?.notes.map(({ channel, timeUs }) => `${channel}:${timeUs}`));
+  let searches: ExtraNoteSearch[] = [{ lastNote: lanes.map(() => undefined), lastOffset: 0 }];
   for (const [beat, background] of [...rows].sort((a, b) => a[0] - b[0])) {
     while (noteIndex < orderedNotes.length && orderedNotes[noteIndex]!.beat <= beat) {
       const note = orderedNotes[noteIndex++]!;
-      if (note.endBeat !== undefined) heldUntil.set(note.channel, note.endBeat);
+      if (note.endBeat !== undefined)
+        holds.set(note.channel, { untilBeat: note.endBeat, untilUs: toMicroseconds(note.endSeconds ?? -Infinity) });
     }
-    const blank = lanes.map(
-      (lane) =>
-        (options.scratch === true || !scratch.has(lane)) &&
-        !occupied.get(beat)?.has(lane) &&
-        (heldUntil.get(lane) ?? -Infinity) < beat,
-    );
-    let backgroundIndex = 0;
-    for (let d = 0; d < depth && backgroundIndex < background.length; d++) {
-      const trigger = background[backgroundIndex]!;
-      let offset = lastOffset;
-      for (let j = 1; j < lanes.length; j++, offset = (offset + 1) % lanes.length)
-        if (lastNote[offset] === trigger.sampleKey) break;
-      lastOffset = offset;
-      for (let j = 0; j < lanes.length; j++) {
-        const key = (offset + j) % lanes.length;
-        if (!blank[key]) continue;
-        const channel = lanes[key]!;
-        lastNote[key] = trigger.sampleKey;
-        removed.add(trigger);
-        backgroundIndex++;
-        effective.set(`${beat}:${channel}`, {
-          trigger,
-          note: {
-            kind: 'tap',
-            channel,
-            beat,
-            seconds: trigger.seconds,
-            sampleKey: trigger.sampleKey,
-            event: { ...trigger.event, channel },
-          },
-        });
-        break;
+    const timeUs = toMicroseconds(background[0]!.seconds);
+    const isHeld = (lane: string): boolean => {
+      const hold = holds.get(lane);
+      // The last bit of a hold's end decides one that ends on the row, and in the play it can have come from another
+      // option than here: a recorded note on the cell tells that it was open.
+      if (options.recorded !== undefined && hold?.untilUs === timeUs) return !recordedCells.has(`${lane}:${timeUs}`);
+      return hold !== undefined && hold.untilBeat >= beat;
+    };
+    const blank = lanes.map((lane) => isIncluded(lane) && !occupied.get(beat)?.has(lane) && !isHeld(lane));
+    // An unsure cell without a note is tried both ways, first as it seems here. The ways that give the recorded notes on
+    // the other lanes go on.
+    let ways = [blank];
+    for (const [key, lane] of lanes.entries()) {
+      if (!isUnsure(lane) || !isIncluded(lane) || noteCells.has(`${lane}:${beat}`)) continue;
+      ways = [...ways, ...ways.map((cells) => cells.map((open, index) => (index === key ? !open : open)))];
+    }
+    let next = searches.flatMap((search) => ways.map((cells) => convertRow(search, background, cells, depth, beat)));
+    if (next.length > 1) {
+      const matching = next.filter(({ row }) =>
+        lanes.every(
+          (lane, key) =>
+            !blank[key] || isUnsure(lane) || recordedCells.has(`${lane}:${timeUs}`) === row!.placed.has(key),
+        ),
+      );
+      // Searches in the same state go on alike: the first stands for all of them.
+      const byState = new Map<string, ExtraNoteSearch>();
+      for (const search of matching.length > 0 ? matching : next) {
+        const state = JSON.stringify([search.lastOffset, search.lastNote]);
+        if (!byState.has(state)) byState.set(state, search);
       }
+      next = [...byState.values()].slice(0, MAX_SEARCHES);
+    }
+    searches = next;
+  }
+  const removed = new Set<TimedSampleTrigger>();
+  const added: { trigger: TimedSampleTrigger; note: ResolvedNote }[] = [];
+  for (let row = searches[0]!.row; row !== undefined; row = row.previous) {
+    for (const trigger of row.removed) removed.add(trigger);
+    for (const [key, trigger] of row.placed) {
+      const channel = lanes[key]!;
+      added.push({
+        trigger,
+        note: {
+          kind: 'tap',
+          channel,
+          beat: row.beat,
+          seconds: trigger.seconds,
+          sampleKey: trigger.sampleKey,
+          event: { ...trigger.event, channel },
+        },
+      });
     }
   }
   if (removed.size === 0) return { chart: source, changes: 0 };
-  const added = [...effective.values()];
   for (const { note } of added) notes.push(toTimedPlayableNote(note));
   notes.sort((a, b) => a.seconds - b.seconds || a.channel.localeCompare(b.channel));
   const converted = new Map(
@@ -116,4 +151,54 @@ export function addExtraNotes(
     }),
     changes: removed.size,
   };
+}
+
+/** How many ways of the conversion go on at once. A dense chart has a few thousand at the very most. */
+const MAX_SEARCHES = 4096;
+
+/** The conversion up to a row: what its sound search reads, and the rows it converted, the last first. */
+interface ExtraNoteSearch {
+  /** The sound each lane last got. */
+  readonly lastNote: readonly (string | undefined)[];
+  readonly lastOffset: number;
+  readonly row?: ConvertedRow;
+}
+
+interface ConvertedRow {
+  readonly beat: number;
+  /** The note each lane (by index) ends up with; a later one of the row takes the place of an earlier one. */
+  readonly placed: ReadonlyMap<number, TimedSampleTrigger>;
+  /** Every background sound that became a note, replaced ones included. */
+  readonly removed: readonly TimedSampleTrigger[];
+  readonly previous?: ConvertedRow;
+}
+
+/** Converts up to `depth` of a row's background sounds into notes on its `blank` lanes. */
+function convertRow(
+  search: ExtraNoteSearch,
+  background: readonly TimedSampleTrigger[],
+  blank: readonly boolean[],
+  depth: number,
+  beat: number,
+): ExtraNoteSearch {
+  const lastNote = [...search.lastNote];
+  let { lastOffset } = search;
+  const placed = new Map<number, TimedSampleTrigger>();
+  const removed: TimedSampleTrigger[] = [];
+  for (let d = 0; d < depth && removed.length < background.length; d++) {
+    const trigger = background[removed.length]!;
+    let offset = lastOffset;
+    for (let j = 1; j < blank.length; j++, offset = (offset + 1) % blank.length)
+      if (lastNote[offset] === trigger.sampleKey) break;
+    lastOffset = offset;
+    for (let j = 0; j < blank.length; j++) {
+      const key = (offset + j) % blank.length;
+      if (!blank[key]) continue;
+      lastNote[key] = trigger.sampleKey;
+      removed.push(trigger);
+      placed.set(key, trigger);
+      break;
+    }
+  }
+  return { lastNote, lastOffset, row: { beat, placed, removed, previous: search.row } };
 }

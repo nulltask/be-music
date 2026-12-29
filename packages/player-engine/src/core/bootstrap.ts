@@ -10,12 +10,13 @@ import {
   createLR2ManiaLocator,
   hasLR2ManiaChart,
   resolveLR2ManiaEndSeconds,
+  resolveRecordedLR2ManiaEndSeconds,
   resolveLR2ManiaSides,
   type LR2ManiaChartChanges,
   type LR2ManiaChartRates,
 } from './lr2-mania-chart.ts';
 import { createBeatorajaLaneRandom, type LaneRandomSource } from '../lane-random-source.ts';
-import { getPlayModeLayouts, type ChartNotesOption } from '@be-music/chart-model';
+import { getPlayModeLayouts, PLAY_MODE_LAYOUTS, type ChartNotesOption } from '@be-music/chart-model';
 import { chartNotesCopies, chartNotesDoubles, copyChartNotes, resolveChartNotesOption } from './chart-notes-options.ts';
 import { doubleNanasiChartNotes } from './nanasi-notes-double.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
@@ -33,7 +34,7 @@ import { convertLR2SPToDPChart } from './lr2-sp-to-dp-chart.ts';
 import type { EffectiveBattleMode } from './battle-mode.ts';
 import { convertLR2ExtraChart } from './lr2-extra-chart.ts';
 import type { LR2ExtraLevel } from './lr2-extra-lanes.ts';
-import { addExtraNotes, clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { addExtraNotes, clampExtraNoteDepth, type RecordedObject } from './extra-note-modifier.ts';
 import { prepareMineModifier, type MineModifier } from './mine-modifier.ts';
 import {
   addScrollChanges,
@@ -363,6 +364,11 @@ type PreparePlaybackChartOptions = Pick<
    * copies only the note cells at load time (L26244) and 2P gets none.
    */
   twoPlayerMines?: boolean;
+  /**
+   * A recorded play's notes without a tail and its mines, by the lane each had before the lane options. The generators
+   * settle by them what neither the seed nor the other recorded options tell.
+   */
+  recordedObjects?: Record<'notes' | 'mines', readonly RecordedObject[]>;
 };
 
 /**
@@ -600,6 +606,7 @@ function placePlaybackNotes(
 ) {
   let resolved = converted.chart;
   const { lr2ExtraMode, battleSourceVariant, chartNotes, battleMode } = converted;
+  const { recordedObjects } = options;
   let playVariant = resolved.playVariant;
   const notes = resolved.notes.map(toTimedPlayableNote);
   // LR2's mania chart generators (#1110-#1113), outside courses and PRACTICE as LR2 skips them in a course. One seeded
@@ -616,6 +623,7 @@ function placePlaybackNotes(
     if (mania.rates.loudness > 0)
       mania.changes.loudness = applyLR2Loudness(notes, resolved.mines, maniaSides, mania.rates.loudness, mania.random);
   }
+  const maniaKeyLanes = new Set(maniaSides.flatMap(({ keys }) => keys));
   const longMode = options.longNoteModifier ?? 'OFF';
   const longChanges =
     longMode === 'ADD_LN' || longMode === 'ADD_CN' || longMode === 'ADD_HCN' || longMode === 'ADD_ALL'
@@ -624,15 +632,30 @@ function placePlaybackNotes(
           random,
           laneModeExtension: options.laneModeExtension,
           placements: options.longNoteModifierPlacements,
+          lr2AddLongNotes:
+            mania !== undefined && mania.rates.addLongNotes > 0
+              ? { rate: mania.rates.addLongNotes, keyLanes: maniaKeyLanes }
+              : undefined,
         })
       : removeLongNoteTails(notes, longMode, resolved.lnMode);
   // Invisible 3x/4x objects are not score targets, but they do update the lane's current keysound in manual play.
   // They are always prepared, independently of the debug overlay option, so audio never depends on rendering settings.
-  const mineResult = prepareMineModifier(resolved, options.mineModifier ?? 'OFF', {
+  const mineMode = options.mineModifier ?? 'OFF';
+  const dBattleScratch = battleMode === 'D-BATTLE' && options.dBattleScratch === true;
+  const backgroundScratch = battleMode === 'BATTLE-AS' || (battleMode === 'D-BATTLE' && !dBattleScratch);
+  // The long notes and the mines that go to the background with the scratch are in no replay.
+  const addsLongNotes = longMode !== 'OFF' && longMode !== 'LEGACY' && longMode !== 'REMOVE';
+  const unrecordedLanes =
+    backgroundScratch && playVariant !== '9' && isDuplicatedBattleMode(battleMode, battleSourceVariant)
+      ? new Set(PLAY_MODE_LAYOUTS[playVariant].lanes.filter(({ kind }) => kind !== 'key').map(({ channel }) => channel))
+      : undefined;
+  const mineResult = prepareMineModifier(resolved, mineMode, {
     notes,
     laneModeExtension: options.laneModeExtension,
     random,
     placements: options.mineModifierPlacements,
+    lr2AddMines: (mania?.rates.addMines ?? 0) > 0,
+    unrecordedLanes,
   });
   const landmineNotes = mineResult.mines;
   // KaleidBeat potions travel with the mines and outlive mine REMOVE; dummy mines leave with the mines, and every
@@ -640,9 +663,7 @@ function placePlaybackNotes(
   const dummySources = lr2ExtraMode ? [] : resolved.dummyNotes;
   const potionNotes = [
     ...(lr2ExtraMode ? [] : resolved.potions),
-    ...dummySources.filter(
-      (note) => note.kind === 'potion' || (note.kind === 'mine' && (options.mineModifier ?? 'OFF') !== 'REMOVE'),
-    ),
+    ...dummySources.filter((note) => note.kind === 'potion' || (note.kind === 'mine' && mineMode !== 'REMOVE')),
   ].map(toTimedPotionNote);
   if (potionNotes.length > 0) {
     landmineNotes.push(...potionNotes);
@@ -657,7 +678,8 @@ function placePlaybackNotes(
         maniaSides,
         mania.rates.addLongNotes,
         mania.random,
-        resolveLR2ManiaEndSeconds(resolved, notes),
+        resolveRecordedLR2ManiaEndSeconds(resolved, notes, options.longNoteModifierPlacements ?? [], maniaKeyLanes) ??
+          resolveLR2ManiaEndSeconds(resolved, notes),
         (seconds) => createLR2ManiaLocator(resolved)(seconds).beat,
       );
     const playStartSeconds = -(options.openingMeasureSeconds ?? 0);
@@ -670,12 +692,21 @@ function placePlaybackNotes(
         mania.random,
         createLR2ManiaLocator(resolved, playStartSeconds),
         playStartSeconds,
+        // REMOVE drops them after this: the replay has none.
+        mineMode === 'REMOVE' || recordedObjects === undefined
+          ? undefined
+          : new Set(recordedObjects.mines.map(({ channel, timeUs }) => `${channel}:${timeUs}`)),
       );
   }
   const extraResult = addExtraNotes(resolved, notes, landmineNotes, {
     depth: options.extraNoteDepth,
     scratch: options.extraNoteScratch,
     laneModeExtension: options.laneModeExtension,
+    recorded: recordedObjects && {
+      unsureLanes:
+        addsLongNotes || mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD' ? unrecordedLanes : undefined,
+      notes: recordedObjects.notes,
+    },
   });
   resolved = extraResult.chart;
   const invisibleNotes = resolved.invisibleNotes.map(toTimedInvisibleNote);
@@ -689,7 +720,6 @@ function placePlaybackNotes(
   }
   if (chartNotesDoubles(chartNotes))
     chartNotesChangedObjectCount += doubleNanasiChartNotes(notes, invisibleNotes, resolved.playVariant);
-  const dBattleScratch = battleMode === 'D-BATTLE' && options.dBattleScratch === true;
   const duplicateBattle = isDuplicatedBattleMode(battleMode, battleSourceVariant)
     ? duplicateBattleChart(resolved, notes, landmineNotes, invisibleNotes, {
         // LR2 copies only 1x/3x/5x cells (D-BATTLE, BATTLE); That-Which-Must-Not-Be-Named gives both players one chart.
@@ -697,7 +727,7 @@ function placePlaybackNotes(
           battleMode === 'D-BATTLE' ||
           (battleMode === 'TWO-PLAYER' && options.judgeRuleset !== 'dx' && options.twoPlayerMines !== true)
         ),
-        backgroundScratch: battleMode === 'BATTLE-AS' || (battleMode === 'D-BATTLE' && !dBattleScratch),
+        backgroundScratch,
         backgroundMineSample: battleMode === 'D-BATTLE',
       })
     : undefined;

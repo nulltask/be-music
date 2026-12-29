@@ -1,5 +1,6 @@
 import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } from '@be-music/chart-model';
-import { addNanasiMines } from './nanasi-add-mine.ts';
+import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
+import { addNanasiMines, NANASI_UNITS_PER_BEAT } from './nanasi-add-mine.ts';
 import { resolveModifierLanes, collectModifierTimelines, type ModifierTimeline } from './chart-modifier-timelines.ts';
 import {
   createTimedLandmineNote,
@@ -14,9 +15,17 @@ import {
  */
 export type MineModifier = 'OFF' | 'REMOVE' | 'ADD_RANDOM' | 'ADD_NEAR' | 'ADD_BLANK' | 'NANASI_ADD';
 
-/** Effective mine placements from a replay; random generation is bypassed when these are supplied. */
+/** The gauge damage of a mine beatoraja's modifier adds. */
+const BEATORAJA_MINE_DAMAGE = 10;
+
+/**
+ * Effective mine placements from a replay, the chart's own mines among them; random generation is bypassed when these
+ * are supplied.
+ */
 export interface MinePlacement {
+  /** The lane to put the mine on. */
   channel: string;
+  /** The lane the mine had before the lane options, when it is not `channel`. */
   sourceChannel?: string;
   timeUs: number;
   damage?: number;
@@ -37,6 +46,13 @@ export function prepareMineModifier(
     notes?: readonly TimedPlayableNote[];
     random?: () => number;
     placements?: readonly MinePlacement[];
+    /**
+     * With `placements`: whether LR2's ADD MINES ran after this modifier. Its mines are left out of the placements for its
+     * seed to rebuild: they are silent, as beatoraja's are, but never deal the damage of those.
+     */
+    lr2AddMines?: boolean;
+    /** The lanes whose mines the play moves to the background: a replay holds none of them. */
+    unrecordedLanes?: ReadonlySet<string>;
   } = {},
 ): { mines: TimedLandmineNote[]; changes: number } {
   const original = resolved.mines.map(toTimedLandmineNote);
@@ -45,16 +61,18 @@ export function prepareMineModifier(
   const notes = options.notes ?? resolved.notes.map((note) => ({ ...note, judged: false }));
   const lanes = resolveModifierLanes(resolved, options.laneModeExtension);
   const timelines = collectModifierTimelines(resolved, lanes);
+  const byRow = (a: TimedLandmineNote, b: TimedLandmineNote): number =>
+    a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel);
   if (options.placements !== undefined) {
-    if (options.placements.length < original.length)
-      throw new RangeError('Recorded added-mine population is missing authored mines.');
-    const rows = new Map(timelines.map((row) => [Math.round(resolved.timing.beatToSeconds(row.beat) * 1e6), row]));
+    const placements = takeAuthoredMines(resolved, original, options.placements, options.unrecordedLanes).filter(
+      ({ silent, damage }) =>
+        options.lr2AddMines !== true || silent !== true || (mode !== 'NANASI_ADD' && damage === BEATORAJA_MINE_DAMAGE),
+    );
+    const rows = new Map(timelines.map((row) => [toMicroseconds(resolved.timing.beatToSeconds(row.beat)), row]));
     // nanasigroove's ADDMINE places mines between source rows: those are located from their time.
     const beatAt = mode === 'NANASI_ADD' ? createBeatAtSecondsResolverFromTimingResolver(resolved.timing) : undefined;
-    const mines = options.placements.map((placement) => {
-      const row =
-        rows.get(placement.timeUs) ??
-        (beatAt === undefined ? undefined : locateRow(resolved, beatAt(placement.timeUs / 1e6)));
+    const added = placements.map((placement) => {
+      const row = rows.get(placement.timeUs) ?? (beatAt && locateNanasiMine(resolved, beatAt, placement.timeUs));
       if (!row) throw new RangeError('Recorded mine is not on a source timeline.');
       if (
         !/^[12][0-9A-Z]$/.test(placement.channel) ||
@@ -63,16 +81,18 @@ export function prepareMineModifier(
         throw new RangeError('Invalid recorded mine lane.');
       const damage = placement.damage ?? 4;
       if (!Number.isFinite(damage) || damage < 0) throw new RangeError('Invalid recorded mine damage.');
-      return makeMine(
-        row,
-        placement.channel,
-        placement.timeUs / 1e6,
-        damage,
-        placement.silent === true,
-        placement.sourceChannel,
-      );
+      // The time the generation gave it, which the recording rounds: LR2's ADD MINES measures from it.
+      const rowSeconds = resolved.timing.beatToSeconds(row.beat);
+      const seconds = toMicroseconds(rowSeconds) === placement.timeUs ? rowSeconds : placement.timeUs / 1e6;
+      return makeMine(row, placement.channel, seconds, damage, placement.silent === true, placement.sourceChannel);
     });
-    return { mines, changes: Math.max(0, mines.length - original.length) };
+    // ADD NEAR and ADD BLANK draw nothing, so what they put on a lane the replay does not record is made again. Where the
+    // play had a long note the replay lacks, a mine can take the place of its hold: the cell is as full.
+    if (options.unrecordedLanes !== undefined && (mode === 'ADD_NEAR' || mode === 'ADD_BLANK')) {
+      const { mines } = prepareMineModifier(resolved, mode, { ...options, placements: undefined });
+      added.push(...mines.filter((mine) => mine.silent && options.unrecordedLanes!.has(mine.channel)));
+    }
+    return { mines: [...original, ...added].sort(byRow), changes: added.length };
   }
   if ((mode === 'ADD_RANDOM' || mode === 'NANASI_ADD') && !options.random)
     throw new RangeError('Mine ADD RANDOM requires supplied randomness or recorded placements.');
@@ -89,10 +109,7 @@ export function prepareMineModifier(
     const added = addNanasiMines(lanes, noteBeats, endBeat, options.random!).map((mine) =>
       makeMine(locateRow(resolved, mine.beat), mine.lane, resolved.timing.beatToSeconds(mine.beat), mine.damage, false),
     );
-    const mines = [...original, ...added].sort(
-      (a, b) => a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel),
-    );
-    return { mines, changes: added.length };
+    return { mines: [...original, ...added].sort(byRow), changes: added.length };
   }
   const scoring = new Map<number, (typeof notes)[number][]>();
   for (const note of notes) {
@@ -129,11 +146,56 @@ export function prepareMineModifier(
         if (!Number.isFinite(draw) || draw < 0 || draw >= 1) throw new RangeError('Mine randomness must be in [0, 1).');
         add = draw > 0.9;
       }
-      if (add) mines.push(makeMine(row, lane, resolved.timing.beatToSeconds(row.beat), 10, true));
+      if (add) mines.push(makeMine(row, lane, resolved.timing.beatToSeconds(row.beat), BEATORAJA_MINE_DAMAGE, true));
     }
   }
-  mines.sort((a, b) => a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel));
+  mines.sort(byRow);
   return { mines, changes: mines.length - original.length };
+}
+
+const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
+
+/**
+ * Takes the chart's own mines out of the recorded ones and puts each on its recorded lane: they come from the chart, with
+ * the sound and the `#CONDITIONAL` branch a placement does not hold. Returns the placements left, the added mines.
+ */
+function takeAuthoredMines(
+  resolved: ResolvedChart,
+  original: readonly TimedLandmineNote[],
+  placements: readonly MinePlacement[],
+  unrecordedLanes: ReadonlySet<string> | undefined,
+): MinePlacement[] {
+  const cells = new Map<string, MinePlacement[]>();
+  for (const placement of placements) {
+    // An added mine can share the cell of the chart's (nanasigroove's ADDMINE), but a silent one never is the chart's.
+    if (placement.silent === true) continue;
+    const key = `${placement.sourceChannel ?? placement.channel}:${placement.timeUs}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(placement);
+    else cells.set(key, [placement]);
+  }
+  const authored = new Set<MinePlacement>();
+  for (const [index, mine] of original.entries()) {
+    if (unrecordedLanes?.has(mine.channel)) continue;
+    const cell = cells.get(`${resolveReplaySourceChannel(mine)}:${toMicroseconds(mine.seconds)}`) ?? [];
+    const placement = cell.find(({ damage }) => damage === resolved.mines[index]!.damage) ?? cell[0];
+    if (!placement) throw new RangeError('Recorded added-mine population is missing authored mines.');
+    cell.splice(cell.indexOf(placement), 1);
+    authored.add(placement);
+    mine.channel = placement.channel;
+  }
+  return placements.filter((placement) => !authored.has(placement));
+}
+
+/** The row of a nanasigroove mine: its position on ADDMINE's grid, or its time where none is there. */
+function locateNanasiMine(
+  resolved: ResolvedChart,
+  beatAt: (seconds: number) => number,
+  timeUs: number,
+): ModifierTimeline {
+  const beat = beatAt(timeUs / 1e6);
+  const onGrid = Math.round(beat * NANASI_UNITS_PER_BEAT) / NANASI_UNITS_PER_BEAT;
+  return locateRow(resolved, toMicroseconds(resolved.timing.beatToSeconds(onGrid)) === timeUs ? onGrid : beat);
 }
 
 /** A modifier row at `beat`, with its measure and position, for a mine placed between source rows. */
