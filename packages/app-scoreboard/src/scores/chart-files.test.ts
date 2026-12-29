@@ -212,13 +212,6 @@ test('the migration keeps the files two players with accounts reported', async (
   await env.DB.batch([
     env.DB.prepare('drop table chart_file_claim'),
     env.DB.prepare('drop table confirmed_chart_file'),
-    // What the Worker before it kept: the first chart each file was reported as, by anyone.
-    env.DB.prepare("insert into chart_alias values ('sha256', ?, ?), ('sha256', ?, ?)").bind(
-      SHA.hash,
-      other,
-      solo.hash,
-      other,
-    ),
   ]);
   await runMigration(env.DB, '0030_chart_file_claims');
   expect(await chartOf(SHA)).toEqual({ chart: genuine, by: 'players', at: 0 });

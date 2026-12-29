@@ -325,7 +325,7 @@ flowchart TD
 
 ## 7. Data model (D1)
 
-The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; events, their charts and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, chart files and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; events, their charts and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
 
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
