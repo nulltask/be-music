@@ -62,8 +62,7 @@ export type ReplayChartVerification =
 
 /**
  * The chart a NONSTOP play was stitched into, rebuilt from its stage charts (`prepareNonstopCourse`). Its play document
- * leaves out the ranks its later stages are judged by, and says neither which format the chart was stitched as nor
- * whether its rank is a `#DEFEXRANK` or a bmson `judge_rank`.
+ * leaves out the ranks its later stages are judged by, and holds the one it opens with in the fingerprint's precision.
  */
 export interface StitchedChart {
   chart: BeMusicJSON;
@@ -97,8 +96,9 @@ class DocumentError extends Error {}
  * modifier may convert exactly what it is defined to convert, and each fact that decides the play's assist class must be
  * the one the document gives: which notes the long-note options changed, how many mines were removed, whether scroll
  * REMOVE changed anything and the range of BPMs. An option that builds another chart
- * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays. A chart
- * with a negative BPM or STOP has only its judge rank and TOTAL compared, and the notes of a NONSTOP play.
+ * ({@link CHART_BUILDING_ASSISTS}) leaves all but the format unchecked; such a play never ranks with unassisted plays.
+ * A chart with a negative BPM or STOP has only its format, judge rank and TOTAL compared, and the notes of a NONSTOP
+ * play.
  *
  * A NONSTOP play ran on a chart no file holds, so it is compared only with `stitched`, the chart rebuilt from the course's
  * stages, whose document `playDocument` then is.
@@ -116,8 +116,6 @@ export function verifyReplayChart(
 ): ReplayChartVerification {
   const { chart, play } = replay;
   if (play.course?.kind === 'nonstop' && stitched === undefined) return { status: 'unchecked', reason: 'nonstop' };
-  if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
-  if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
 
   let document: PlayDocument;
   try {
@@ -126,6 +124,11 @@ export function verifyReplayChart(
     if (error instanceof DocumentError) return mismatch('document', error.message);
     throw error;
   }
+  const otherFormat = checkSourceFormat(chart, document);
+  if (otherFormat !== undefined) return otherFormat;
+  if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
+  if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
+
   const untimed =
     (stitched === undefined ? checkNoStageRanks(chart) : checkStitchedChart(chart, stitched)) ??
     checkBaseJudgeRank(chart, document) ??
@@ -236,7 +239,7 @@ interface PlayDocument {
   laneMode: string;
   footPedalChannel?: '17' | '26';
   bpm: number;
-  judge: { kind: 'rank' | 'exRank'; value: number };
+  judge: { kind: 'rank' | 'exRank' | 'bmson'; value: number };
   total: { kind: 'bms' | 'bmson'; value: number } | undefined;
   /** Measure lengths other than 1, by measure, in measure order. */
   lengths: Array<{ measure: number; length: number }>;
@@ -271,9 +274,11 @@ function readPlayDocument(input: unknown): PlayDocument {
       document.footPedalChannel === '17' || document.footPedalChannel === '26' ? document.footPedalChannel : undefined,
     bpm: rational(document.bpm, 'bpm'),
     judge:
-      judge.exRank !== undefined
-        ? { kind: 'exRank', value: rational(judge.exRank, 'judge.exRank') }
-        : { kind: 'rank', value: rational(judge.rank, 'judge.rank') },
+      judge.bmson !== undefined
+        ? { kind: 'bmson', value: rational(judge.bmson, 'judge.bmson') }
+        : judge.exRank !== undefined
+          ? { kind: 'exRank', value: rational(judge.exRank, 'judge.exRank') }
+          : { kind: 'rank', value: rational(judge.rank, 'judge.rank') },
     total:
       total === undefined
         ? undefined
@@ -513,15 +518,26 @@ function sameValue(left: number, right: number): boolean {
   return Math.abs(left - right) <= VALUE_RELATIVE_TOLERANCE * Math.max(1, Math.abs(right));
 }
 
+/** The rulesets choose the judgment windows by the format, and only a bmson chart has a `bmson` judge rank. */
+function checkSourceFormat(
+  { sourceFormat }: ReplayChart,
+  { judge }: PlayDocument,
+): ReplayChartVerification | undefined {
+  return (sourceFormat === 'bmson') === (judge.kind === 'bmson')
+    ? undefined
+    : mismatch('source-format', `replay ${sourceFormat}, document ${judge.kind}`);
+}
+
 /** The judge rank the fingerprint reads from the facts a replay records (docs/fingerprint-spec.md section 3.5). */
 function checkBaseJudgeRank(chart: ReplayChart, document: PlayDocument): ReplayChartVerification | undefined {
   const { rank } = chart.judgeRank;
   const isBmson = chart.sourceFormat === 'bmson';
   // A bmson chart has no `#RANK`, and the rulesets would judge by one.
   if (isBmson && rank?.unit === 'index') return mismatch('judge-rank', '#RANK on a bmson chart');
-  const exRank = resolveExRankValue(chart.judgeRank) ?? (isBmson ? 100 : undefined);
-  const recorded: PlayDocument['judge'] =
-    exRank !== undefined
+  const exRank = resolveExRankValue(chart.judgeRank);
+  const recorded: PlayDocument['judge'] = isBmson
+    ? { kind: 'bmson', value: exRank ?? 100 }
+    : exRank !== undefined
       ? { kind: 'exRank', value: exRank }
       : { kind: 'rank', value: normalizeRank(rank?.unit === 'index' ? rank.value : 2) };
   return recorded.kind === document.judge.kind && sameValue(recorded.value, document.judge.value)
@@ -592,15 +608,14 @@ function checkNoStageRanks({ judgeRank }: ReplayChart): ReplayChartVerification 
 }
 
 /**
- * The facts of a stitched NONSTOP chart its document leaves out ({@link StitchedChart}): its format, the rank it opens
- * with, and the rank each later stage is judged by. Both sides come from the same stitch, so they are equal to the bit.
+ * The facts of a stitched NONSTOP chart its document leaves out ({@link StitchedChart}): the rank it opens with, which the
+ * document rounds, and the rank each later stage is judged by. Both sides come from the same stitch, so they are equal
+ * to the bit.
  */
 function checkStitchedChart(
-  { sourceFormat, judgeRank, conditionalBlocks }: ReplayChart,
+  { judgeRank, conditionalBlocks }: ReplayChart,
   { chart, stageRanks }: StitchedChart,
 ): ReplayChartVerification | undefined {
-  if (sourceFormat !== chart.sourceFormat)
-    return mismatch('source-format', `replay ${sourceFormat}, stitched as ${chart.sourceFormat}`);
   // Each stage is stitched with its branches settled.
   if (conditionalBlocks !== undefined) return mismatch('notes', 'a #CONDITIONAL block in a stitched chart');
   const opening = readChartJudgeRank(chart);

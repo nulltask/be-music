@@ -387,11 +387,39 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
-  test('a chart with a negative STOP has its judge rank and TOTAL compared', async () => {
+  test('a replay that names another format than its chart has is a mismatch', async () => {
+    const source = bms(['#DEFEXRANK 60', '#00111:01000100']);
+    const bmson = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240, judge_rank: 60, mode_hint: 'beat-7k' },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960 }] }],
+      }),
+    );
+    for (const [chart, other] of [
+      [source, 'bmson'],
+      [bmson, 'bms'],
+    ] as const) {
+      const { replay, playDocument } = await record(chart, undefined);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      // Pressed 10 ms late: PGREAT reaches 9 ms at `#DEFEXRANK 60` and 12 ms at `judge_rank` 60.
+      replay.play.inputSources = [{ id: 0, kind: 'button', device: 'controller', label: 'b1' }];
+      const timeUs = replay.chart.notes[0]!.timeUs + 10_000;
+      replay.inputs = [{ timeUs, action: 'down', channels: ['11'], source: 0 }];
+      const exScore = (): number => simulateReplay(replay, { ruleset: 'beatoraja' }).exScore;
+      expect(exScore()).toBe(chart === source ? 1 : 2);
+      replay.chart.sourceFormat = other;
+      expect(exScore()).toBe(chart === source ? 2 : 1);
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'source-format' });
+    }
+  });
+
+  test('a chart with a negative STOP has its format, judge rank and TOTAL compared', async () => {
     const source = bms(['#DEFEXRANK 60', '#TOTAL 200', '#STOP01 -48', '#00111:01000100', '#00209:01']);
     const { replay, playDocument } = await record(source, undefined);
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'timing' });
     const edits: Array<[string, (chart: ReplayChart) => void]> = [
+      ['source-format', (chart) => (chart.sourceFormat = 'bmson')],
       ['judge-rank', (chart) => (chart.judgeRank.defExRank = 200)],
       ['judge-rank', (chart) => (chart.judgeRank.stageRanks = [{ timeUs: 0, rank: 4, table: 'chart' }])],
       ['total', (chart) => (chart.total = { value: 900, unit: 'absolute' })],
@@ -401,6 +429,14 @@ describe('verifyReplayChart', () => {
       edit(edited.chart);
       expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason });
     }
+  });
+
+  test('a play whose option builds another chart has its format compared', async () => {
+    const { replay, playDocument } = await record(bms(['#DEFEXRANK 60', '#00111:01000100']), undefined);
+    replay.play.extraNotes = { depth: 1, scratch: false, changed: true };
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'assisted' });
+    replay.chart.sourceFormat = 'bmson';
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'source-format' });
   });
 
   test('notes the engine plays as one on a FREE ZONE column verify', async () => {

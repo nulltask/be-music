@@ -50,8 +50,8 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
    `chart.md5` には同じバイト列の MD5（LR2 と LR2IR が使うキー）を刻印します。
    KaleidBeat の `.bmd` 譜面には `chart.bmd: true` を付け、表示側がそのスコアを見分けられるようにします。ほかの譜面では省略します。
    2 つの Be-Music Fingerprint（`bmfp0:…`、[fingerprint-spec.ja.md](./fingerprint-spec.ja.md) を参照）は、
-   ファイルのバイト列ではなく遊ぶ内容で譜面を識別するので、キー音 / BGA / メタデータの編集、保存し直し、
-   BMS ↔ bmson の変換を経ても同じ譜面のログどうしが一致します。`chart.chartFingerprint` はすべての
+   ファイルのバイト列ではなく遊ぶ内容で譜面を識別するので、キー音 / BGA / メタデータの編集や
+   保存し直しを経ても、同じ譜面のログどうしが一致します。BMS ↔ bmson の変換をすると一致しません。`chart.chartFingerprint` はすべての
    `#RANDOM` / `#SWITCH` の枝を含むので、どの枝を引いたかに関わらず同じ譜面のプレイはすべて同じ値を持ちます
    （譜面ごとにプレイをまとめるキーです）。`chart.playFingerprint` はこのプレイで引いた枝を表します。制御構文の
    ない譜面では 2 つは等しくなります。レーンオプション（RANDOM / MIRROR / S-RANDOM、DP FLIP）はどちらにも
