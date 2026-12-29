@@ -65,7 +65,8 @@ per judge and gives long-note ends their own table.
 
 LR2 compares times in whole milliseconds. Be-Music compares them in microseconds under every ruleset, LR2's included: a
 replay records microseconds, lr2oraja judges LR2's windows in microseconds too, and the two never differ by more than
-1 ms.
+1 ms. The note's time and the input's are each rounded to a microsecond before they are compared, so an input on the very
+edge of a window gets the same judgment in the play and from its replay.
 
 ### Baseline widths
 

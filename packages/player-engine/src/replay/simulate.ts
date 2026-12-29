@@ -1116,7 +1116,8 @@ class ReplaySimulation {
     }
     const { longNoteReleaseMarginUs } = this.config;
     const marginUs = note.scratch ? longNoteReleaseMarginUs.scratch : longNoteReleaseMarginUs.note;
-    if (note.freeRelease !== true && released.dmUs > 0) {
+    // A release at the tail is not early, whatever the timing of the head it is judged by.
+    if (note.freeRelease !== true && dmUs > 0 && released.dmUs > 0) {
       const waitsForTail = this.lnReleaseWaitsForTail(note);
       if (released.judge >= JUDGE_BAD && marginUs > 0) {
         // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).

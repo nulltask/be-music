@@ -7,6 +7,8 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { judgeWindowLateReachUs } from '../ruleset/judge.ts';
 import { addHCNPassing, hasHellChargeTicks, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
 import {
+  judgeDeltaMs,
+  judgeDeltaUs,
   combineLongNoteJudges,
   insertPendingAutoLongNote,
   longNoteScoresTail,
@@ -26,7 +28,7 @@ import {
   applyResolvedManualJudge,
   applyTailMissPoor,
   badWindowSeconds,
-  clampToReversal,
+  isFrozenByReversal,
   applyHCNGaugeTick,
   compareJudgeChannels,
   judgeWindowsFor,
@@ -34,7 +36,6 @@ import {
   markScorableJudged,
   noteOwesTailMiss,
   passChargedNote,
-  resolveMissDeadlineSeconds,
   resolveMissDeadlineUs,
   setCombo,
   toJudgeClock,
@@ -380,7 +381,7 @@ export function lnReleaseWaitsForTail(config: JudgeCoreState['config'], hold: Ac
   return (
     config.ruleset.lnReleaseWaitsForTail === true &&
     hold.freeRelease !== true &&
-    (config.reversalSeconds === undefined || hold.endSeconds < config.reversalSeconds)
+    !isFrozenByReversal(config, toJudgeUs(hold.endSeconds))
   );
 }
 
@@ -395,7 +396,7 @@ function earlyReleaseJudge(
   return resolveLongNoteEarlyReleaseJudge(
     config.ruleset,
     hold.headJudge,
-    (releaseSeconds - hold.endSeconds) * 1000,
+    judgeDeltaMs(hold.endSeconds, releaseSeconds),
     judgeWindowsFor(config, channel, releaseSeconds, true),
   );
 }
@@ -634,7 +635,7 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
     const tailJudgeSeconds = releaseSeconds === undefined ? judgeSec : toJudgeClock(config, releaseSeconds);
     // When the tail resolves on the true clock (the release instant, or this step).
     const tailAtSeconds = releaseSeconds ?? nowSec;
-    if (hold.mode === 1 && !isHolding && tailJudgeSeconds < hold.endSeconds) {
+    if (hold.mode === 1 && !isHolding && judgeDeltaUs(hold.endSeconds, tailJudgeSeconds) > 0) {
       if (!hold.audioStopped) {
         stopLongNoteSound(hold, channel, nowSec, 'release', emit);
       }
@@ -650,9 +651,11 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
     }
     // A tail at the reversal itself is frozen with the pump like a note there: the clock runs a frame past it before the
     // reversal takes effect, which must not complete a hold.
-    if (isHolding && config.reversalSeconds !== undefined && hold.endSeconds >= config.reversalSeconds) continue;
-    // A tail settles once time has moved past it (whole microseconds, like every timed judgment).
-    if (judgeUs > toJudgeUs(hold.endSeconds)) {
+    if (isHolding && isFrozenByReversal(config, toJudgeUs(hold.endSeconds))) continue;
+    // A tail settles once time has moved past it (whole microseconds, like every timed judgment), and an LN let go at the
+    // tail itself settles there: a release settles its long note at once, so the next press is free.
+    const tailUs = toJudgeUs(hold.endSeconds);
+    if (judgeUs > tailUs || (hold.mode === 1 && !isHolding && judgeUs === tailUs)) {
       const heldTail = config.ruleset.heldChargeTail;
       if (
         heldTail !== undefined &&
@@ -670,7 +673,7 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
           event: hold.note.event,
           endSeconds: hold.endSeconds,
         });
-        const signedDeltaMs = (judgeSec - hold.endSeconds) * 1000;
+        const signedDeltaMs = judgeDeltaMs(hold.endSeconds, judgeSec);
         finalizeActiveLongNote(
           state,
           channel,
@@ -701,10 +704,12 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
         });
         // Let go before the tail and not pressed again: the release judges it.
         const judge =
-          releaseSeconds !== undefined && tailJudgeSeconds < hold.endSeconds && lnReleaseWaitsForTail(config, hold)
+          releaseSeconds !== undefined &&
+          judgeDeltaUs(hold.endSeconds, tailJudgeSeconds) > 0 &&
+          lnReleaseWaitsForTail(config, hold)
             ? {
                 kind: earlyReleaseJudge(config, channel, hold, tailJudgeSeconds).kind,
-                signedDeltaMs: (tailJudgeSeconds - hold.endSeconds) * 1000,
+                signedDeltaMs: judgeDeltaMs(hold.endSeconds, tailJudgeSeconds),
               }
             : hold.headJudge;
         finalizeActiveLongNote(state, channel, judge, nowSec, emit);
@@ -729,12 +734,12 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
       const finalJudge = isMissed
         ? resolveLongNoteTailJudge(hold, {
             kind: heldTail !== undefined ? heldTail.note : 'POOR',
-            signedDeltaMs: (judgeSec - hold.endSeconds) * 1000,
+            signedDeltaMs: judgeDeltaMs(hold.endSeconds, judgeSec),
           })
         : resolveLongNoteTailJudge(
             hold,
             resolveManualTimedJudge(
-              (tailJudgeSeconds - hold.endSeconds) * 1000,
+              judgeDeltaMs(hold.endSeconds, tailJudgeSeconds),
               judgeWindowsFor(config, channel, tailJudgeSeconds, true),
             ),
           );
@@ -753,7 +758,7 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
         stopLongNoteSound(hold, channel, nowSec, 'release', emit);
       }
       const released = resolveManualTimedJudge(
-        (tailJudgeSeconds - hold.endSeconds) * 1000,
+        judgeDeltaMs(hold.endSeconds, tailJudgeSeconds),
         judgeWindowsFor(config, channel, tailJudgeSeconds, true),
       );
       // plugout: a release before the tail's windows is a BAD ("RELASE TOO FAST"), not a missed POOR.
@@ -824,9 +829,11 @@ export function advanceJudgeState(
 
   // Clamped to the reversal: notes whose miss deadline falls before it are still missed on time, while everything past
   // it stays unjudged forever — matching LR2's frozen judge pump.
-  applyAutoScratchJudgements(state, clampToReversal(config, nowSec), emit);
-  applyExpiredScorableJudgements(state, clampToReversal(config, nowSec), emit);
-  retireZoneInnerNotes(state, clampToReversal(config, nowSec), emit);
+  // Each is due only once time has moved past it, so a sweep to the reversal itself leaves what stands there.
+  const sweptToSec = Math.min(nowSec, config.reversalSeconds ?? Number.POSITIVE_INFINITY);
+  applyAutoScratchJudgements(state, sweptToSec, emit);
+  applyExpiredScorableJudgements(state, sweptToSec, emit);
+  retireZoneInnerNotes(state, sweptToSec, emit);
 
   processLandminePassage(state, nowSec, emit);
   markExpiredInvisibleNotes(state, nowSec);
@@ -981,7 +988,7 @@ export function finishJudgeState(state: JudgeCoreState, totalSeconds: number, em
       continue;
     }
     note.judged = true;
-    if (reversalSeconds !== undefined && note.seconds + resolveMissDeadlineSeconds(config, note) >= reversalSeconds) {
+    if (isFrozenByReversal(config, resolveMissDeadlineUs(config, note))) {
       outstandingPastReversal = true;
       continue;
     }

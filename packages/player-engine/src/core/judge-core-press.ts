@@ -26,6 +26,7 @@ import {
 } from './conditional-play.ts';
 import {
   isLongPlayableNote,
+  judgeDeltaMs,
   judgeDeltaUs,
   RULESET_JUDGE_KINDS,
   resolveLongNoteEarlyReleaseJudge,
@@ -69,6 +70,7 @@ import {
   markScorableJudged,
   maxJudgeEarlyReachSeconds,
   maxJudgeReachSeconds,
+  lowerBoundByJudgeUs,
   resolveMissDeadlineUs,
   setCombo,
   toJudgeClock,
@@ -353,7 +355,7 @@ function applyLR2RejudgeChain(
       note.visibleUntilBeat = note.endBeat;
       startHCNPassing(state, note, toJudgeUs(atSeconds), emit);
     }
-    const judge = resolveManualTimedJudge((nowSec - note.seconds) * 1000, judgeWindowsFor(config, channel, nowSec));
+    const judge = resolveManualTimedJudge(judgeDeltaMs(note.seconds, nowSec), judgeWindowsFor(config, channel, nowSec));
     applyResolvedManualJudge(state, channel, judge, atSeconds, emit, longNoteMode !== undefined);
     if (judge.kind !== 'BAD' || isJudgingClosed(state)) return;
   }
@@ -390,7 +392,7 @@ function findEmptyPoorPress(
     const notes = state.emptyPoorNotesByChannel.get(channel);
     const missWindow = judgeWindowsFor(state.config, channel, nowSec).ms;
     if (notes === undefined || missWindow === undefined) continue;
-    let index = lowerBoundBySeconds(notes, nowSec);
+    let index = lowerBoundByJudgeUs(notes, nowSec);
     const neighbours = [notes[index]];
     if (emptyPoorOnNextNoteOnly === true) {
       while (notes[index]?.judged === true) index += 1;
@@ -440,8 +442,8 @@ function findUnchargedPoorPress(
   return nearest && { channel: nearest.note.channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
 }
 
-/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
-const EMPTY_POOR_REACH_SECONDS = 1;
+/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart time. */
+const EMPTY_POOR_REACH_US = 1_000_000;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
@@ -456,12 +458,12 @@ function readUndecidedPress(
   const { config } = state;
   const next = nextConditionalSeconds(config.conditional, state.conditionalCursor);
   // Notes are judged on the chart's time, whatever tempo it plays at.
-  if (next === undefined || next - nowSec > EMPTY_POOR_REACH_SECONDS) return undefined;
+  if (next === undefined || judgeDeltaUs(next, nowSec) > EMPTY_POOR_REACH_US) return undefined;
   const judgeSec = toJudgeClock(config, nowSec);
   const noteSeconds = new Map<string, number>();
   for (const channel of channels) {
     const notes = state.emptyPoorNotesByChannel.get(channel);
-    const ahead = notes?.[lowerBoundBySeconds(notes, judgeSec)]?.seconds;
+    const ahead = notes?.[lowerBoundByJudgeUs(notes, judgeSec)]?.seconds;
     if (ahead !== undefined) noteSeconds.set(channel, ahead);
   }
   return { noteSeconds };
@@ -854,7 +856,7 @@ function judgeSelectedPress(
     return;
   }
   const channel = candidate.channel;
-  const signedDeltaMs = (judgeSec - candidate.seconds) * 1000;
+  const signedDeltaMs = judgeDeltaMs(candidate.seconds, judgeSec);
   if (keepsNote) {
     candidate.missDeltaMs = signedDeltaMs;
     candidate.missIsBad = true;
@@ -991,7 +993,7 @@ function judgeBackSpinScratchTail(
     endSeconds: hold.endSeconds,
   });
   const tail = resolveManualTimedJudge(
-    (judgeSec - hold.endSeconds) * 1000,
+    judgeDeltaMs(hold.endSeconds, judgeSec),
     judgeWindowsFor(state.config, channel, judgeSec, true),
   );
   // The tail resolves on this press as a charge tail does on its release.
@@ -1217,7 +1219,7 @@ function endsBackSpinScratchOnRelease(
   if (!isSameInputSource(hold.headSource, input.source)) return false;
   const judgeSec = toJudgeClock(config, input.nowSec);
   const tail = resolveManualTimedJudge(
-    (judgeSec - hold.endSeconds) * 1000,
+    judgeDeltaMs(hold.endSeconds, judgeSec),
     judgeWindowsFor(config, channel, judgeSec, true),
   );
   return tail.kind === 'POOR';
@@ -1235,10 +1237,10 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
   const waitsForTail = hold.mode === 1 && lnReleaseWaitsForTail(config, hold);
-  if ((marginUs === 0 && !waitsForTail) || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
+  const releaseDeltaMs = judgeDeltaMs(hold.endSeconds, judgeSec);
+  if ((marginUs === 0 && !waitsForTail) || releaseDeltaMs >= 0 || hold.freeRelease === true) {
     return 0;
   }
-  const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;
   const endWindows = judgeWindowsFor(config, channel, judgeSec, true);
   const judge =
     hold.mode === 1

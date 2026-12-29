@@ -1,3 +1,4 @@
+import { lowerBoundBySeconds, type JudgeCandidate } from '../judging.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeWindowSetUs, RulesetConfig, RulesetWindowTables } from '../ruleset/definitions.ts';
 import { judgeWindowEarlyReachUs, judgeWindowLateReachUs, selectJudgeWindowSet } from '../ruleset/judge.ts';
@@ -35,7 +36,9 @@ export function toJudgeClock(
   seconds: number,
 ): number {
   const reversal = config.reversalAnchor?.seconds ?? config.reversalSeconds;
-  return reversal !== undefined && seconds > reversal ? 2 * reversal - seconds : seconds;
+  if (reversal === undefined || toJudgeUs(seconds) <= toJudgeUs(reversal)) return seconds;
+  // Mirrored in whole microseconds, as the replay mirrors its inputs.
+  return (2 * toJudgeUs(reversal) - toJudgeUs(seconds)) / 1e6;
 }
 
 /**
@@ -106,14 +109,10 @@ export function badWindowSeconds(config: JudgeCoreConfig): number {
 }
 
 /**
- * How long past its own time a note stays reachable, in seconds. Resolved from the window set active at THAT NOTE's
+ * How long past its own time a note stays reachable, in microseconds. Resolved from the window set active at THAT NOTE's
  * time and on THAT NOTE's lane: a mid-chart `#EXRANKxx` must not retroactively move the deadline of notes that had
  * already scrolled past under the old rank. The replay simulator freezes the same per-note deadline.
  */
-export function resolveMissDeadlineSeconds(config: JudgeCoreConfig, note: TimedPlayableNote): number {
-  return resolveNoteLateReachUs(config, note) / 1e6;
-}
-
 function resolveNoteLateReachUs(config: JudgeCoreConfig, note: TimedPlayableNote): number {
   const { ruleset } = config;
   return noteLateReachUs(
@@ -131,9 +130,30 @@ export function toJudgeUs(seconds: number): number {
   return Math.round(seconds * 1e6);
 }
 
+/**
+ * Whether what is due at `atUs` lies at or past the LR2 reversal, where the frozen event pump never comes. Compared in
+ * whole microseconds, as the replay has both instants: in seconds a rounding error can put them the other way round.
+ */
+export function isFrozenByReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, atUs: number): boolean {
+  return config.reversalSeconds !== undefined && atUs >= toJudgeUs(config.reversalSeconds);
+}
+
+/** Whether `seconds` is past the LR2 reversal, by at least a microsecond: a press at the reversal itself still counts. */
+export function isPastReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, seconds: number): boolean {
+  return config.reversalSeconds !== undefined && toJudgeUs(seconds) > toJudgeUs(config.reversalSeconds);
+}
+
 /** The microsecond past which a note can no longer be pressed: it is missed once time has moved beyond it. */
 export function resolveMissDeadlineUs(config: JudgeCoreConfig, note: TimedPlayableNote): number {
   return toJudgeUs(note.seconds) + resolveNoteLateReachUs(config, note);
+}
+
+/** The first of `notes`, which are in time order, that is due at the microsecond of `seconds` or later. */
+export function lowerBoundByJudgeUs(notes: readonly JudgeCandidate[], seconds: number): number {
+  const atUs = toJudgeUs(seconds);
+  let index = lowerBoundBySeconds(notes, seconds - 1e-6);
+  while (index < notes.length && toJudgeUs(notes[index]!.seconds) < atUs) index += 1;
+  return index;
 }
 
 /** Channel order, the tie-break for timed judgments that fall on the same microsecond. */
