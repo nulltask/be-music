@@ -9,7 +9,7 @@ The Be-Music Fingerprint identifies a chart by **what the player plays and sees 
 - one has no BGA, a different BGM, other keysounds, or other metadata;
 - one was saved by editor A and re-saved by editor B (different line order, `#WAV` numbering, measure-position resolution, decimal precision).
 
-A BMS chart and its bmson conversion have different fingerprints, because the rulesets judge them with different windows (section 3.5).
+A BMS chart and its bmson conversion have different fingerprints, because the `lr2` and `beatoraja` rulesets judge them with different windows (section 3.5).
 
 Anything that changes judging, the gauge, timing, or how the notes look on their way down changes the fingerprint.
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseBMS, resolveBMSControlFlowWithDraws } from '../../chart-parser/src/index.ts';
+import { parseBMS, parseBmson, resolveBMSControlFlowWithDraws } from '../../chart-parser/src/index.ts';
 import { drawRandomOutcomes } from './control-flow.ts';
 import { matchChartDocumentOutcome } from './fingerprint-compose.ts';
 import { resolveChart } from './resolved-chart.ts';
@@ -53,6 +53,21 @@ describe('matchChartDocumentOutcome', () => {
         ),
       ).toBe('outcome');
     }
+  });
+
+  test('tells a bmson chart from a BMS chart whose #DEFEXRANK has the same value', () => {
+    const bmson = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 150, judge_rank: 60, mode_hint: 'beat-7k' },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960 }] }],
+      }),
+    );
+    const document = createChartFingerprintDocument(bmson, OPTIONS);
+    const play = createPlayFingerprintDocument(bmson, OPTIONS);
+    expect(document).toMatchObject({ judge: { bmson: '60' } });
+    expect(matchChartDocumentOutcome(document, play)).toBe('outcome');
+    expect(matchChartDocumentOutcome(document, { ...play, judge: { exRank: '60' } })).toBe('not-an-outcome');
   });
 
   test('refuses a play document the chart cannot resolve to', () => {

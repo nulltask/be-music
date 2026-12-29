@@ -52,7 +52,7 @@ The replay format records the information needed to compute judgments again. Its
    that a display can tell its scores apart; it is omitted for every other chart.
    Two Be-Music Fingerprints (`bmfp0:…`, see [fingerprint-spec.md](./fingerprint-spec.md)) identify the chart by
    what is played rather than by the file bytes, so logs of one chart still match after keysound / BGA / metadata
-   edits, re-saves, or a BMS ↔ bmson conversion. `chart.chartFingerprint` covers every `#RANDOM` / `#SWITCH`
+   edits or re-saves, though not after a BMS ↔ bmson conversion. `chart.chartFingerprint` covers every `#RANDOM` / `#SWITCH`
    branch, so every play of one chart shares it whatever it rolled — the key to group plays of a chart.
    `chart.playFingerprint` covers the branches this play rolled. The two are equal for a chart without control
    flow. Lane options (RANDOM / MIRROR / S-RANDOM, DP FLIP) are part of neither — they are recorded in `play`.
