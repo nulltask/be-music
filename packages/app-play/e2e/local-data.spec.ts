@@ -4,6 +4,8 @@ import { expect, openWithLibrary, test } from './support.ts';
 test('the local data viewer lists localStorage keys and IndexedDB databases, and opens a value', async ({ player }) => {
   const { page } = player;
   await openWithLibrary(player, { 'be-music.hi-speed': '3.25' });
+  // The settings document is written once a setting changes.
+  await player.setOption(['Play options'], 'Auto play', true);
   await player.pressOption(['Library & records'], 'Local data…');
   const dialog = page.locator('dialog.local-data-dialog');
   // A Basecoat dialog is an empty box; its panel, the child, is what shows.
