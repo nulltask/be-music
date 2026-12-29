@@ -1018,8 +1018,10 @@ function conditionalReversal(
   replay: boolean,
   beatAtSeconds: (seconds: number) => number,
 ): SessionReversal {
-  const seconds =
-    replay && options.replayReversalActivationUs !== undefined ? options.replayReversalActivationUs / 1e6 : Infinity;
+  const activationUs = replay ? options.replayReversalActivationUs : Infinity;
+  // A replay without the activation mirrors its inputs around the reversal in play, as its re-judging does.
+  if (activationUs === undefined) return {};
+  const seconds = activationUs / 1e6;
   return { reversalAnchor: { seconds, beat: Number.isFinite(seconds) ? beatAtSeconds(seconds) : 0 } };
 }
 

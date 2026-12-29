@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vite-plus/test';
 import { createPlayFingerprintDocument } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser/core';
 import { verifyReplayChart } from '../../replay/chart-verification.ts';
-import { parseReplay, serializeReplay } from '../../replay/index.ts';
+import { parseReplay, serializeReplay, simulateReplay, type ReplayInputEvent } from '../../replay/index.ts';
+import { runRecordedPlay } from '../../test-support/recorded-play.ts';
 import { resolvePlayChart } from '../play-chart.ts';
 import { command, observePlay } from './harness.ts';
 
@@ -114,6 +115,26 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     for (const block of forged.chart.conditionalBlocks!) block.branch = block.defaultBranch;
     expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
   });
+});
+
+test('a replay without the activation judges past the reversal on the mirrored clock', async () => {
+  // The note is where the chart reverses, so a press 0.6 s later is 0.6 s ahead of it on the mirrored clock.
+  const lines = [
+    '#BPM 240',
+    '#BPM01 -120',
+    '#00311:0001',
+    '#00308:0001',
+    '#CONDITIONAL 9',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS(lines.join('\n')), { conditionalBranches: true });
+  const press: ReplayInputEvent = { timeUs: 4_100_000, action: 'down', channels: ['11'], source: 0 };
+  const { summary, replay } = await runRecordedPlay(chart, [press], 'lr2', { conditionalChart });
+  expect(replay.chart.reversalTimeUs).toBe(3_500_000);
+  expect(replay.chart.reversalActivationUs).toBeUndefined();
+  expect(summary.emptyPoor).toBe(1);
+  expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toEqual(replay.results!.native!.judge);
 });
 
 test('a #DEFAULT branch keeps the length of a measure that has begun, as the fingerprint reads it', async () => {
