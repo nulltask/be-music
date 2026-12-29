@@ -618,8 +618,8 @@ export function normalizeBmsonExtensions(input: unknown): BeMusicJSON['bmson'] {
   if (lineExtraFields) normalized.lineExtraFields = lineExtraFields;
   normalized.info = normalizeBmsonInfoFromIR(raw.info);
   normalized.bga = normalizeBmsonBGAFromIR(raw.bga);
-  if (raw.barlinesSuppressed === true) {
-    normalized.barlinesSuppressed = true;
+  if (Number.isSafeInteger(raw.barLines) && (raw.barLines as number) >= 0) {
+    normalized.barLines = raw.barLines as number;
   }
 
   return normalized;

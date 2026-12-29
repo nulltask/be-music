@@ -95,6 +95,8 @@ export {
   type StopBeatWindow,
 } from './timelines.ts';
 
+export { createBmsonLinePulses } from './bmson-bar-lines.ts';
+
 export {
   resolvePoorBGAMode,
   type PoorBGAMode,

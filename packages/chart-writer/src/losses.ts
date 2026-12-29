@@ -267,7 +267,7 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     channelKinds: 'internal',
     // Of the format, not of the chart.
     version: 'internal',
-    barlinesSuppressed: { code: 'bar-lines', name: 'lines: []' },
+    barLines: { code: 'bar-lines', name: 'lines: []', value: ({ bmson }) => (bmson.barLines === 0 ? 0 : undefined) },
     // `conditional_blocks`, one of the unknown fields.
     conditional: 'converted',
   },
@@ -391,7 +391,7 @@ const BMS_OUTPUT_FATES: FormatFates = {
     bga: 'converted',
     channelKinds: 'internal',
     version: 'internal',
-    barlinesSuppressed: { code: 'bar-lines', name: 'lines: []' },
+    barLines: { code: 'bar-lines', name: 'lines: []', value: ({ bmson }) => (bmson.barLines === 0 ? 0 : undefined) },
     conditional: { code: 'control-flow', name: 'conditional_blocks' },
   },
   info: {

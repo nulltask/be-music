@@ -10,7 +10,7 @@ export function listedPreservation(chart: BeMusicJSON): BeMusicJSON['preservatio
   );
   return {
     bms: { sourceLines },
-    bmson: { lines: [], bpmEvents: [], stopEvents: [], soundChannels: [] },
+    bmson: { bpmEvents: [], stopEvents: [], soundChannels: [] },
   };
 }
 

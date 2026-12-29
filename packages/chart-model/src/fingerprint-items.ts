@@ -8,6 +8,7 @@
  * the drops that depend on the state in effect (a BPM change to the BPM already in effect, …) and the FREE ZONE rule
  * (which depends on the lane mode) are applied afterwards by {@link canonicalizeItems}.
  */
+import { createBmsonLinePulses } from './bmson-bar-lines.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
 import { resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
@@ -573,7 +574,7 @@ function createItemContext(json: BeMusicJSON): ItemContext {
     bmson = {
       resolution,
       ticksPerMeasure: Math.max(1, Math.floor(resolution * 4)),
-      lines: json.preservation.bmson.lines,
+      lines: createBmsonLinePulses(json, resolution),
     };
   } else if (json.sourceFormat === 'lrx') {
     // An LRX long note's length is in ticks over measures that start at the chart's measure ticks, as bmson pulses are.
@@ -830,26 +831,18 @@ function lastChangePerTime(
 
 /**
  * STOPs in beats (`collectStopChanges`: of several BMS `#STOPxx` at one position the last wins, bmson stops on one pulse
- * add up). A bmson stop's length is read exactly from its `duration` in pulses. A negative BMS `#STOPxx` is the
- * `-1/48` beat LR2 plays for it.
+ * add up). A bmson stop's length is the exact one of its `duration` in pulses ({@link bmsonStopPulses}). A negative BMS
+ * `#STOPxx` is the `-1/48` beat LR2 plays for it.
  */
 function computeStops(context: ItemContext, events: BeMusicEvent[]): TimelineItem[] {
   const { json, bmson } = context;
   const items: TimelineItem[] = [];
   const beatResolver = createBeatResolver(json);
-  // Resource keys deduplicate durations and use the chart's radix; they are not source-event indices.
-  const preservedDurationByUnits = new Map<number, number>();
-  if (bmson) {
-    for (const stop of json.preservation.bmson.stopEvents) {
-      preservedDurationByUnits.set((stop.duration * 48) / bmson.resolution, stop.duration);
-    }
-  }
   for (const stop of collectStopChanges(json, events, beatResolver)) {
     let beats: Rational | undefined;
-    const duration = preservedDurationByUnits.get(stop.duration);
-    if (bmson && duration !== undefined && duration > 0) {
-      const pulses = rationalFromNumber(duration);
-      beats = pulses && divideRational(snapValue(pulses), createRational(BigInt(bmson.resolution)));
+    const pulses = bmson && json.sourceFormat === 'bmson' ? bmsonStopPulses(stop.duration, bmson.resolution) : undefined;
+    if (bmson && pulses !== undefined) {
+      beats = divideRational(snapValue(createRational(BigInt(pulses))), createRational(BigInt(bmson.resolution)));
     } else {
       const units = rationalFromNumber(stop.duration);
       beats = units && divideRational(snapValue(units), STOP_UNITS_PER_BEAT);
@@ -866,6 +859,15 @@ function computeStops(context: ItemContext, events: BeMusicEvent[]): TimelineIte
     }
   }
   return items;
+}
+
+/**
+ * The `duration` in pulses of a bmson stop, whose length the chart has in the 1/48 beats of a `#STOPxx`. bmson defines
+ * whole pulses, and dividing by the resolution loses none of them; `undefined` for a length that is not one.
+ */
+function bmsonStopPulses(units: number, resolution: number): number | undefined {
+  const pulses = Math.round((units * resolution) / 48);
+  return pulses > 0 && (pulses * 48) / resolution === units ? pulses : undefined;
 }
 
 /** `#STP xxx.yyy ms` (`parseStpStop`): at position yyy/1000 of measure xxx, in milliseconds; several at one time add up. */
@@ -948,7 +950,7 @@ function computeHeader(json: BeMusicJSON, bucketed: ReadonlyMap<string, readonly
     lrxLaneType: json.sourceFormat === 'lrx' && isLRXLaneType(json.lrx?.laneType) ? json.lrx.laneType : null,
     extensionLanes: collectLanes(bucketed, resolveExtensionLane),
     unjudgedLanes: collectLanes(bucketed, resolveModeDecidingUnjudgedLane),
-    barLines: json.bmson.barlinesSuppressed !== true,
+    barLines: json.bmson.barLines !== 0,
     playOptions: compileChartPlayOptions({ initial: json.bms.options ?? [] }).options,
   };
 }

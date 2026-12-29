@@ -196,7 +196,7 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
       poorEvents: [bgaEvent],
       extraFields: { vendor: 1 },
     },
-    barlinesSuppressed: true,
+    barLines: 0,
     conditional: { blocks: conditionalBlocks, events: [event], wavKeys: ['02'] },
     extraFields: { vendor: 1 },
   },
@@ -241,7 +241,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
       sourceLines: [{ kind: 'directive', command: 'ENDIF', value: '1' }],
     },
     bmson: {
-      lines: [0, 960],
       bpmEvents: [{ y: 960, bpm: 180, extraFields: { vendor: 1 } }],
       stopEvents: [{ y: 960, duration: 240, extraFields: { vendor: 1 } }],
       scrollEvents: [{ y: 960, rate: 2, extraFields: { vendor: 1 } }],

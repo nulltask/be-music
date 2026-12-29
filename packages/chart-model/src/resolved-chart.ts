@@ -529,7 +529,7 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get barLinesSuppressed(): boolean {
-    return this.source.bmson.barlinesSuppressed === true;
+    return this.source.bmson.barLines === 0;
   }
 
   get barLines(): ReadonlyArray<number> {
