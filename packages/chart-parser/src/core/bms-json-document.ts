@@ -235,6 +235,33 @@ function migrateBMSScalarExtensionHeader(json: BeMusicJSON, upper: string, value
     }
     return true;
   }
+  if (upper === 'VIDEOF/S') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.videoFPS !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.videoFPS = parsed;
+    }
+    return true;
+  }
+  if (upper === 'VIDEODLY') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.videoDelay !== 'number' && typeof parsed === 'number' && parsed >= 0) {
+      json.bms.videoDelay = parsed;
+    }
+    return true;
+  }
+  if (upper === 'VIDEOCOLORS') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.videoColors !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.videoColors = Math.floor(parsed);
+    }
+    return true;
+  }
+  if (upper === 'MOVIE') {
+    if (typeof json.bms.movie !== 'string' && value.length > 0) {
+      json.bms.movie = value;
+    }
+    return true;
+  }
   if (upper === 'CHARFILE') {
     if (typeof json.bms.charFile !== 'string' && value.length > 0) {
       json.bms.charFile = value;
@@ -542,6 +569,21 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   const videoFile = raw.videoFile ?? raw.video_file;
   if (typeof videoFile === 'string' && videoFile.length > 0) {
     normalized.videoFile = videoFile;
+  }
+  const videoFPS = normalizeNumericBMSExtensionValue(raw.videoFPS);
+  if (typeof videoFPS === 'number' && videoFPS > 0) {
+    normalized.videoFPS = videoFPS;
+  }
+  const videoDelay = normalizeNumericBMSExtensionValue(raw.videoDelay);
+  if (typeof videoDelay === 'number' && videoDelay >= 0) {
+    normalized.videoDelay = videoDelay;
+  }
+  const videoColors = normalizeNumericBMSExtensionValue(raw.videoColors);
+  if (typeof videoColors === 'number' && videoColors > 0) {
+    normalized.videoColors = Math.floor(videoColors);
+  }
+  if (typeof raw.movie === 'string' && raw.movie.length > 0) {
+    normalized.movie = raw.movie;
   }
 
   if (typeof raw.charFile === 'string' && raw.charFile.length > 0) {
