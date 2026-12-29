@@ -365,3 +365,17 @@ describe('the gauge of a stage cut out of a NONSTOP play', () => {
     expect(simulateCourseReplay(parsed, { ruleset }).stages[0]!.gauge.final).toBe(alone.gauge.final);
   });
 });
+
+test('a chart no player could finish is refused, not stitched without end', () => {
+  const options = { constraints: [], connections: ['cut'], placement: 'intended' } as const;
+  const edits: Array<(chart: BeMusicJSON) => void> = [
+    (chart) => (chart.metadata.bpm = 0),
+    (chart) => (chart.measures = [{ index: 0, length: 1e308 }]),
+    (chart) => (chart.measures = [{ index: 0, length: 1e9 }]),
+  ];
+  for (const edit of edits) {
+    const chart = bms('#BPM 240', '#WAV01 a.wav', '#00111:0101');
+    edit(chart);
+    expect(() => prepareNonstopCourse([{ chart }, { chart }], options)).toThrow('too long to stitch');
+  }
+});

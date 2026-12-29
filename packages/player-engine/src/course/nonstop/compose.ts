@@ -239,6 +239,8 @@ export function stitchNonstopCourse(
 /** The stitched chart's tempo: LR2 scrolls a NONSTOP play at `realtime × 1.2` per 1920-unit measure, 150 BPM. */
 const STITCHED_BPM = 150;
 const MEASURE_SECONDS = 240 / STITCHED_BPM;
+/** The most measures a stitched chart may have: more than two days. */
+const MAX_STITCHED_MEASURES = 100_000;
 /** Positions are placed on a grid this fine per 150-BPM measure (~0.17 ms). */
 const GRID_PER_MEASURE = 9600;
 /** How far the scroll moves inside a STOP for an object there: two grid steps, so that rounding never closes the gap. */
@@ -1103,6 +1105,8 @@ function layOnGrid(
   }
   let lastObject = 0;
   for (const seconds of objectTimes(objects)) lastObject = Math.max(lastObject, toMeasures(seconds));
+  // Also a time that is no finite number, from a chart with a tempo of 0 or a measure without end.
+  if (!(lastObject <= MAX_STITCHED_MEASURES)) throw new RangeError('The chart of the course is too long to stitch.');
   while (lines.at(-1)! <= lastObject) lines.push(lines.at(-1)! + 1);
   for (let index = 0; index < lines.length - 1; index += 1) {
     const length = lines[index + 1]! - lines[index]!;
