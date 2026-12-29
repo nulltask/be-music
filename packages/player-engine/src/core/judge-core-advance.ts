@@ -443,6 +443,14 @@ export function finalizeActiveLongNote(
 
 // ---- Hell Charge gauge ticks -----------------------------------------------------------------------------------
 
+/**
+ * The microsecond the gauge ticks of Hell Charge notes have run to at `atUs`. They stop with LR2's event pump at a
+ * negative-BPM reversal, as misses and mines do: a key event past it changes what a lane does, but nothing ticks.
+ */
+function toHCNTickUs(config: JudgeCoreState['config'], atUs: number): number {
+  return config.reversalSeconds === undefined ? atUs : Math.min(atUs, toJudgeUs(config.reversalSeconds));
+}
+
 function isGoodOrBetter(kind: TimedManualJudge['kind']): boolean {
   return kind === 'PERFECT' || kind === 'GREAT' || kind === 'GOOD';
 }
@@ -471,7 +479,7 @@ export function startHCNPassing(
       return;
     }
   }
-  const startUs = Math.max(toJudgeUs(note.seconds), judgedUs);
+  const startUs = Math.max(toJudgeUs(note.seconds), toHCNTickUs(config, judgedUs));
   const counter = new HCNTickCounter(startUs);
   const gaining = isLaneDown(state, note.channel);
   counter.setGaining(gaining, startUs, () => undefined);
@@ -498,7 +506,13 @@ function reportHCNGaining(passing: HCNPassingState, gaining: boolean, emit: Judg
 }
 
 /** Re-reads whether a lane with a passing Hell Charge note gains (a key on it is down, or its tail went well). */
-export function setHCNGaining(state: JudgeCoreState, channel: string, atUs: number, emit: JudgeCoreEffectSink): void {
+export function setHCNGaining(
+  state: JudgeCoreState,
+  channel: string,
+  eventUs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  const atUs = toHCNTickUs(state.config, eventUs);
   for (let passing = state.hcnPassing.get(channel); passing !== undefined; passing = passing.next) {
     const gaining = passing.tailGood || isLaneDown(state, channel);
     passing.counter.setGaining(gaining, Math.min(atUs, passing.endUs), (gain, tickUs) =>
@@ -806,7 +820,7 @@ export function advanceJudgeState(
 
   settleOverdueLongNotes(state, nowSec, emit);
   settleHeldLongNotes(state, nowSec, nowMs, emit);
-  advanceHCNPassing(state, toJudgeUs(nowSec), emit);
+  advanceHCNPassing(state, toHCNTickUs(config, toJudgeUs(nowSec)), emit);
 
   // Clamped to the reversal: notes whose miss deadline falls before it are still missed on time, while everything past
   // it stays unjudged forever — matching LR2's frozen judge pump.
@@ -870,7 +884,8 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
     }
   };
   for (const passing of state.hcnPassing.values()) {
-    consider(Math.min(passing.counter.nextTickUs(), passing.endUs));
+    const nextUs = Math.min(passing.counter.nextTickUs(), passing.endUs);
+    if (nextUs < reversalUs) consider(nextUs);
   }
   // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
   const nextBlockSeconds = nextConditionalSeconds(config.conditional, state.conditionalCursor);

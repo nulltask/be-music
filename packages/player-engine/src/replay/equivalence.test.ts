@@ -1223,6 +1223,31 @@ describe('engine / simulator equivalence', () => {
     expect(simulated.gauge.final).toBe(summary.gauge?.current);
   });
 
+  test.each(RULESETS)('%s: the gauge ticks of an HCN stop at a negative-BPM reversal', async (ruleset) => {
+    // The HCN runs from 1 s to 3 s, its head is never hit, and the chart reverses at 2 s.
+    const json = chart([
+      { measure: 1, channel: '11', position: [0, 1], value: '01' },
+      { measure: 2, channel: '08', position: [0, 1], value: '02' },
+      { measure: 3, channel: '11', position: [0, 1], value: 'ZZ' },
+    ]);
+    json.bms.lnObjs = ['ZZ'];
+    json.metadata.lnMode = 3;
+    json.resources.bpm['02'] = -240;
+    const gaugeAfter = async (inputs: ReplayInputEvent[]): Promise<number> => {
+      const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
+      const { gauge } = simulateReplay(replay, { ruleset });
+      expect(gauge.final).toBe(summary.gauge?.current);
+      return gauge.final;
+    };
+
+    const untouched = await gaugeAfter([]);
+    // A key that goes down past the reversal gains nothing, and one that comes up there loses nothing.
+    expect(await gaugeAfter([down(2_100_000, '11')])).toBe(untouched);
+    const held = await gaugeAfter([down(1_500_000, '11')]);
+    expect(held).toBeGreaterThan(untouched);
+    expect(await gaugeAfter([down(1_500_000, '11'), up(2_100_000, '11')])).toBe(held);
+  });
+
   test.each(RULESETS)('%s: an untouched chart misses every note on both sides', async (ruleset) => {
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1], value: '01' },

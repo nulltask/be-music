@@ -782,6 +782,12 @@ class ReplaySimulation {
     );
   }
 
+  /** How far Hell Charge ticks have run at `atUs`: they stop at an LR2 reversal, past which `atUs` is mirrored. */
+  private hcnTickUs(atUs: number): number {
+    const reversalUs = this.replay.chart.reversalTimeUs ?? Number.POSITIVE_INFINITY;
+    return this.clockUs > reversalUs ? reversalUs : Math.min(atUs, reversalUs);
+  }
+
   /**
    * Starts the gauge ticks of a Hell Charge note whose head was judged at `judgedUs` (pressed, or missed at its
    * deadline), as the engine does: from the later of the head and that instant until the tail passes.
@@ -791,14 +797,15 @@ class ReplaySimulation {
     for (let passing = lane.passing; passing !== undefined; passing = passing.next) {
       if (passing.note === note) return;
     }
-    const startUs = Math.max(note.timeUs, judgedUs);
+    const startUs = Math.max(note.timeUs, this.hcnTickUs(judgedUs));
     const counter = new HCNTickCounter(startUs);
     counter.setGaining(lane.downTokens.size > 0, startUs, () => undefined);
     lane.passing = addHCNPassing(lane.passing, { note, endUs: note.endTimeUs!, counter, tailGood: false }, startUs);
   }
 
   /** Re-reads whether a lane's passing Hell Charge note gains: a key on it is down, or its tail went well. */
-  private setHCNGaining(lane: SimLane, atUs: number): void {
+  private setHCNGaining(lane: SimLane, eventUs: number): void {
+    const atUs = this.hcnTickUs(eventUs);
     for (let passing = lane.passing; passing !== undefined; passing = passing.next) {
       passing.counter.setGaining(passing.tailGood || lane.downTokens.size > 0, Math.min(atUs, passing.endUs), (gain) =>
         this.applyHCNTick(gain),
