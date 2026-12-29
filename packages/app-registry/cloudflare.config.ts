@@ -49,9 +49,25 @@ export default defineConfig(({ mode }) => {
     instanceType: 'standard-2',
     maxInstances: 2,
   });
+  // The two above are on Cloudflare's deprecated default scheduling policy, and an application keeps the policy it was
+  // created with. These replace them under the Durable Object policy, with Durable Object classes of their own, which
+  // give the image, the instance size and the labels as they start a Container (src/convert/scheduled-container.ts).
+  // Both sets stay until production has moved (docs/registry-operations.md section 2.4).
+  const converterObject = defineContainer({
+    name: `registry-converter-object${suffix}`,
+    schedulingPolicy: 'durable-object',
+    images: { converter: { dockerfile: './container/Dockerfile' } },
+  });
+  const videoConverterObject = defineContainer({
+    name: `registry-video-converter-object${suffix}`,
+    schedulingPolicy: 'durable-object',
+    images: { converter: { dockerfile: './container/Dockerfile' } },
+  });
+  // Which set converts: the new one in the preview and in `cf dev`, the old one in production.
+  const objectScheduling = preview || dev;
   return {
     accountId: cloudflareAccountId(),
-    containers: [converter, videoConverter],
+    containers: [converter, videoConverter, converterObject, videoConverterObject],
     worker: {
       name: workerName,
       compatibilityDate: '2026-10-01',
@@ -71,6 +87,8 @@ export default defineConfig(({ mode }) => {
       exports: {
         ConverterContainer: exports.durableObject({ storage: 'sqlite', container: converter }),
         VideoConverterContainer: exports.durableObject({ storage: 'sqlite', container: videoConverter }),
+        ConverterObject: exports.durableObject({ storage: 'sqlite', container: converterObject }),
+        VideoConverterObject: exports.durableObject({ storage: 'sqlite', container: videoConverterObject }),
         // Relays of a job's R2 calls, each with its own connections to R2 (src/storage/relay.ts); they keep no state.
         BlobRelayObject: exports.durableObject({ storage: 'sqlite' }),
         // One instance per job run (src/jobs/workflow.ts); the job keeps its attempts in D1.
@@ -132,8 +150,14 @@ export default defineConfig(({ mode }) => {
         ...(dev ? { DEV_ACCOUNT_SUB: bindings.secret() } : {}),
         // The moderators' Account IDs (comma-separated), a secret like the session secret (README, "Setup").
         MODERATOR_SUBS: bindings.secret(),
-        CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'ConverterContainer' }),
-        VIDEO_CONVERTER: bindings.durableObject({ worker: workerName, exportName: 'VideoConverterContainer' }),
+        CONVERTER: bindings.durableObject({
+          worker: workerName,
+          exportName: objectScheduling ? 'ConverterObject' : 'ConverterContainer',
+        }),
+        VIDEO_CONVERTER: bindings.durableObject({
+          worker: workerName,
+          exportName: objectScheduling ? 'VideoConverterObject' : 'VideoConverterContainer',
+        }),
         BLOB_RELAY: bindings.durableObject({ worker: workerName, exportName: 'BlobRelayObject' }),
         JOB_WORKFLOW: bindings.workflow({
           name: `registry-jobs${suffix}`,
