@@ -150,6 +150,15 @@ describe('a stage cut out of a NONSTOP play', () => {
         { timeUs: 2_000_000, speed: 0.5 },
       ],
     });
+    // The second stage starts at 4 s and its window opens at 5 s: it scrolls as the stitched play did by then.
+    const between = [...timeline.slice(0, 2), { timeUs: 4_500_000, speed: 2 }, timeline[2]!];
+    expect(cut(stitchedReplay({}, { scroll: { ...drawn, timeline: between } }))[1]!.play.scroll).toEqual({
+      ...drawn,
+      timeline: [
+        { timeUs: 0, speed: 2 },
+        { timeUs: 2_000_000, speed: 0.5 },
+      ],
+    });
     const removal = { modifier: 'REMOVE', changed: true } as const;
     expect(cut(stitchedReplay({}, { scroll: removal })).map(({ play }) => play.scroll)).toEqual([removal, removal]);
   });

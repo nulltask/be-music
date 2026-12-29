@@ -159,8 +159,10 @@ export interface ReplayCourseResult {
   fullCombo?: boolean;
 
   djLevel: string;
-  /** The gauge the course ended on. */
-  /** The last stage's gauge; `source` as in a play's result, when it is another source's than the ruleset's own. */
+  /**
+   * The gauge the course ended on: the last stage's. `source` is as in a play's result, when it is another source's than
+   * the ruleset's own.
+   */
   gauge: { type: string; source?: RulesetId; final: number; cleared: boolean };
   /** The number of stages the run reached. */
   stagesPlayed: number;
@@ -492,8 +494,9 @@ export function listCourseStageReplays(
 
 /** A course stage's own replay, ready to replay or re-simulate as a single-chart log. `undefined` for an unreached stage. */
 export function extractCourseStage(courseLog: BeMusicCourseReplay, index: number): BeMusicReplay | undefined {
-  const stage = listCourseStageReplays(courseLog)[index];
-  return stage !== undefined ? structuredClone(stage) : undefined;
+  if (courseLog.nonstop !== undefined) return structuredClone(listCourseStageReplays(courseLog)[index]);
+  const stage = courseLog.stages[index];
+  return stage?.played === true ? structuredClone(stage.replay) : undefined;
 }
 
 /**

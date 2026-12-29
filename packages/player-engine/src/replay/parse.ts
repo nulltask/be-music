@@ -84,6 +84,8 @@ export function expectChannel(raw: unknown, path: string): string {
 const LANE_MODES: ReadonlySet<string> = new Set([
   ...Object.values(PLAY_MODE_LAYOUTS).map(({ label }) => label),
   'FOOTPEDAL',
+  // A chart without a note on a lane.
+  'UNKNOWN',
 ]);
 
 /** A lane mode as the engine names it (`resolveLaneDisplayMode`): it picks the judge windows, the gauge and the scratch. */

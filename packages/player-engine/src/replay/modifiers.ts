@@ -6,7 +6,8 @@ import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
 import type { ScrollModifier } from '../core/scroll-modifier.ts';
 import type { SevenToNinePattern, SevenToNineType } from '../core/seven-to-nine.ts';
-import type { GaugePick } from '../ruleset/gauge-type.ts';
+import type { GaugeAutoShift, GaugePick } from '../ruleset/gauge-type.ts';
+import type { ReplayPlay } from './format.ts';
 import {
   expectFields,
   expectFiniteNumber,
@@ -358,6 +359,17 @@ export function parseExtraNotes(raw: unknown, path: string): ReplayExtraNotes {
     scratch: parseBoolean(record.scratch, `${path}.scratch`),
     changed: parseBoolean(record.changed, `${path}.changed`),
   };
+}
+
+/** The lane options as a replay records them: absent when neither side arranges its lanes. */
+export function recordedRandomLane(randomLane: ReplayPlay['randomLane']): ReplayPlay['randomLane'] {
+  const { p1 = 'OFF', p2 = 'OFF' } = randomLane ?? {};
+  return p1 === 'OFF' && p2 === 'OFF' ? undefined : randomLane;
+}
+
+/** The gauge auto-shift as a replay records it: absent when the gauge does not shift. */
+export function recordedGaugeAutoShift(policy: GaugeAutoShift | undefined): ReplayPlay['gaugeAutoShift'] {
+  return policy === 'NONE' ? undefined : policy;
 }
 
 /** Whether two players shared the play (`TWO-PLAYER`, or a chart for two, `COUPLE`), each with a gauge of their own. */

@@ -159,7 +159,7 @@ describe('rejudgeReplay', () => {
   });
 
   test('a run that did not end on failure is never truncated', () => {
-    const kept = { ...FAILED_EARLY, play: { ...FAILED_EARLY.play, endOnFailure: false } };
+    const kept = { ...FAILED_EARLY, play: { ...FAILED_EARLY.play, endOnFailure: undefined } };
     expect(rejudgeReplay(kept, { ruleset: 'beatoraja' }).status).toBe('simulated');
     const givenUp: BeMusicReplay = {
       ...FAILED_EARLY,

@@ -29,6 +29,8 @@ import {
   parseScrollModifier,
   parseSevenToNine,
   parseSideSwitches,
+  recordedGaugeAutoShift,
+  recordedRandomLane,
 } from './modifiers.ts';
 import { parseReplayOptionChanges, parseReplayOptionState } from './options.ts';
 import {
@@ -92,19 +94,13 @@ const unlessEmpty =
 const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser<ReplayPlay[Field]> } = {
   analogScratch: parseReplayAnalogScratch,
   randomLane: parseRandomLane,
-  dpFlip: parseBoolean,
+  dpFlip: parseSwitch,
   judgeWindowOverrideMs: expectFiniteNumber,
   randomDraws: parseRandomDraws,
   endOnFailure: parseSwitch,
   bmsonTotalMode: oneOf<BmsonTotalMode>({ beatoraja: true, spec: true }),
   bottomShiftableGauge: oneOf<GaugeShiftBottom>({ 'ASSIST-EASY': true, EASY: true, GROOVE: true }),
-  gaugeAutoShift: oneOf<GaugeAutoShift>({
-    NONE: true,
-    CONTINUE: true,
-    SURVIVAL_TO_GROOVE: true,
-    BEST_CLEAR: true,
-    SELECT_TO_UNDER: true,
-  }),
+  gaugeAutoShift: (raw, path) => recordedGaugeAutoShift(parseGaugeAutoShift(raw, path)),
   course: (raw, path) => parseCourseStage(expectFields<ReplayCourseStage>(raw, path, COURSE_STAGE_FIELDS)),
   openingMeasureUs: expectPositiveNumber,
   tempo: (raw, path) => {
@@ -128,9 +124,9 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
   extraNotes: parseExtraNotes,
   lr2Extra: parseLR2Extra,
   lr2Mania: parseLR2Mania,
-  anyKey: parseBoolean,
+  anyKey: parseSwitch,
   options: parseReplayOptionState,
-  optionChanges: parseReplayOptionChanges,
+  optionChanges: unlessEmpty(parseReplayOptionChanges),
 };
 
 /** Every field of a replay's `play`: the optional ones by their readers, and those every play has. */
@@ -185,15 +181,23 @@ function parseGauge(raw: unknown, path: string): ReplayPlay['gauge'] {
 }
 
 type ReplayRandomLane = NonNullable<ReplayPlay['randomLane']>;
+const parseGaugeAutoShift = oneOf<GaugeAutoShift>({
+  NONE: true,
+  CONTINUE: true,
+  SURVIVAL_TO_GROOVE: true,
+  BEST_CLEAR: true,
+  SELECT_TO_UNDER: true,
+});
+
 const RANDOM_LANE_FIELDS: FieldNames<ReplayRandomLane> = { p1: true, p2: true };
 
-function parseRandomLane(raw: unknown, path: string): ReplayRandomLane {
+function parseRandomLane(raw: unknown, path: string): ReplayRandomLane | undefined {
   const randomLane = expectFields<ReplayRandomLane>(raw, path, RANDOM_LANE_FIELDS);
   const parsed: ReplayRandomLane = {};
   for (const side of ['p1', 'p2'] as const) {
     if (randomLane[side] !== undefined) parsed[side] = parseLaneOption(randomLane[side], `${path}.${side}`);
   }
-  return parsed;
+  return recordedRandomLane(parsed);
 }
 
 const parseLaneOption = oneOf<CourseLaneOption>({

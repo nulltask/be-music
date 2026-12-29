@@ -7,8 +7,8 @@ import { resolveAssistClass, type AssistClass } from '../records/assist-policy.t
  * Why a course run cannot be submitted. `auto-play` and `missing-fingerprint` mean what they mean for a single play, for
  * any stage (`missing-fingerprint` also covers an unreached stage without its chart fingerprint, and a NONSTOP run's
  * stitched play without its fingerprints). `not-a-course-run` is a log whose stages do not make one run:
- * no stage played, a played stage after an unreached one, a stage log that was not played as a stage of this course (no
- * `play.course`, or another course kind), or a NONSTOP run whose stitched play does not cover the course's stages.
+ * no stage played, a played stage after an unreached one, or a log that was not played as a stage of this course or as
+ * its stitched play (no `play.course`, or another course kind).
  */
 export type CourseReplayIneligibleReason = 'auto-play' | 'two-player' | 'missing-fingerprint' | 'not-a-course-run';
 

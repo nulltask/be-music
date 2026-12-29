@@ -10,7 +10,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   analogScratch: { algorithm: 'v2' },
   bmsonTotalMode: 'spec',
   options: { displayAreaInfo: 'ON' },
-  optionChanges: [],
+  optionChanges: [{ timeUs: 4, values: { hiSpeedFix: 'MAX' } }],
   mode: 'manual',
   rules: createReplayRules('beatoraja'),
   autoScratch: { p1: true, p2: false },
@@ -92,6 +92,22 @@ describe('the play section of a replay file', () => {
   )('refuses a field it does not know in %s', (field, value) => {
     const changed = Array.isArray(value) ? [{ ...value[0], futureField: 1 }] : { ...value, futureField: 1 };
     expect(() => read({ ...EVERY_FIELD, [field]: changed })).toThrow(/^play\.\w+(\[0\])?\.futureField: /);
+  });
+
+  test('reads an option that was off as one the play did not have', () => {
+    const { inputSources, mode, rules, autoScratch, end } = EVERY_FIELD;
+    const plain = { inputSources, mode, rules, autoScratch, gauge: { p1: 'GROOVE' }, end };
+    const off = {
+      randomLane: { p1: 'OFF', p2: 'OFF' },
+      dpFlip: false,
+      anyKey: false,
+      endOnFailure: false,
+      gaugeAutoShift: 'NONE',
+      tempo: 1,
+      optionChanges: [],
+    };
+    expect(read({ ...plain, ...off })).toEqual(plain);
+    expect(read({ ...plain, randomLane: { p1: 'RANDOM', p2: 'OFF' } }).randomLane).toEqual({ p1: 'RANDOM', p2: 'OFF' });
   });
 
   test('has only the fields the file has', () => {

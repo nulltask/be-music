@@ -40,7 +40,8 @@ import { compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
-import type { GaugePick } from '../ruleset/gauge-type.ts';
+import type { GaugeAutoShift, GaugePick } from '../ruleset/gauge-type.ts';
+import { recordedGaugeAutoShift, recordedRandomLane } from './modifiers.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import {
@@ -86,7 +87,14 @@ type RecordedPlayField =
   | 'controlInputs';
 
 /** The settings a play starts with, as its replay records them: every field of {@link ReplayPlay} of that kind. */
-export interface ReplayRecorderPlaySettings extends Omit<ReplayPlay, RecordedPlayField | 'gauge' | 'randomDraws'> {
+export interface ReplayRecorderPlaySettings extends Omit<
+  ReplayPlay,
+  RecordedPlayField | 'gauge' | 'randomDraws' | 'dpFlip' | 'gaugeAutoShift'
+> {
+  /** Whether the sides were swapped. Recorded when they were. */
+  dpFlip?: boolean;
+  /** `PlayerOptions.gaugeAutoShift`. Recorded unless it is `NONE`. */
+  gaugeAutoShift?: GaugeAutoShift;
   /** `PlayerOptions.judgeRuleset`, recorded as `rules.ruleset`; `lr2` when it is not set. */
   judgeRuleset?: RulesetId;
   /** The gauge the engine ran (`PlayerOptions.gauge`, else `recordReplay.gauge`); `GROOVE` when neither is set. */
@@ -418,15 +426,15 @@ function buildReplayPlay(
     rules: createReplayRules(settings.judgeRuleset ?? 'lr2'),
     autoScratch: { ...settings.autoScratch },
     gauge: { p1: settings.gauge ?? 'GROOVE', ...(secondPlayer !== undefined ? { p2: secondPlayer.gauge } : {}) },
-    randomLane: settings.randomLane,
+    randomLane: recordedRandomLane(settings.randomLane),
     playerChartPlayOptions: Object.keys(playerChartPlayOptions).length > 0 ? { ...playerChartPlayOptions } : undefined,
-    dpFlip: settings.dpFlip,
+    dpFlip: settings.dpFlip === true ? true : undefined,
     judgeWindowOverrideMs: settings.judgeWindowOverrideMs,
     randomDraws: copyUnlessEmpty(settings.randomDraws),
     end: 'seconds' in end ? { reason: end.reason, timeUs: secondsToMicroseconds(end.seconds) } : { ...end },
     bmsonTotalMode: settings.bmsonTotalMode,
     bottomShiftableGauge: settings.bottomShiftableGauge,
-    gaugeAutoShift: settings.gaugeAutoShift,
+    gaugeAutoShift: recordedGaugeAutoShift(settings.gaugeAutoShift),
     endOnFailure: settings.endOnFailure === true ? true : undefined,
     course: structuredClone(settings.course),
     openingMeasureUs: openingMeasureSeconds > 0 ? secondsToMicroseconds(openingMeasureSeconds) : undefined,
