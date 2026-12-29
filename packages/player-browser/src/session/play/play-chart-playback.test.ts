@@ -200,9 +200,14 @@ const score = ({ perfect, great, good, bad, poor, exScore, maxCombo }: PlayerSum
   maxCombo,
 });
 
-async function expectSamePlay(entry: LibraryChart, options: PlaySessionOptions, seed = 1): Promise<BeMusicReplay> {
+async function expectSamePlay(
+  entry: LibraryChart,
+  options: PlaySessionOptions,
+  seed = 1,
+  presses?: readonly ReplayInputEvent[],
+): Promise<BeMusicReplay> {
   try {
-    const { live, summary, replay, back, played } = await playAndPlayBack(entry, options, seed);
+    const { live, summary, replay, back, played } = await playAndPlayBack(entry, options, seed, presses);
     expect(layout(back)).toEqual(layout(live));
     expect(score(played)).toEqual(score(summary));
     expect(played.gauge).toEqual(summary.gauge);
@@ -367,6 +372,55 @@ describe('a recorded play plays back on a chart of', () => {
           { judgeRuleset: 'lr2', longNoteModifier, longNoteRate: 0.5, lr2Mania: { addLongNotes: 50 * (seed % 3) } },
           seed,
         );
+  });
+});
+
+describe('a play near `#CONDITIONAL` blocks that share a place on a lane plays back', () => {
+  const HEAD = '#PLAYER 1\n#BPM 240\n#TOTAL 200\n#RANK 3\n#LNTYPE 1\n#STOP01 192\n#WAV01 a.wav';
+  const block = (measure: number, when: readonly string[], fallback: readonly string[], combo = 0) => [
+    `#CONDITIONAL ${measure}`,
+    `#WHEN COMBO>=${combo}`,
+    ...when,
+    '#DEFAULT',
+    ...fallback,
+    '#ENDCONDITIONAL',
+  ];
+  const chart = (...body: string[]) => chartEntry('blocks.bmd', [HEAD, ...body, '#00513:01'].join('\n'));
+  /** Presses `channel` at `downMs` for `holdMs`. */
+  const hold = (channel: string, downMs: number, holdMs: number): ReplayInputEvent[] => [
+    { timeUs: downMs * 1000, action: 'down', channels: [channel], source: 0 },
+    { timeUs: (downMs + holdMs) * 1000, action: 'up', channels: [channel], source: 0 },
+  ];
+
+  test.each(['lr2', 'beatoraja'] as const)('pressed just before a block under %s', async (judgeRuleset) => {
+    // The first block leaves the note out, and the second brings it in.
+    const entry = chart(...block(1, [], ['#00251:01']), ...block(2, ['#00251:01'], []));
+    const { summary } = await playAndPlayBack(entry, { judgeRuleset }, 1, hold('11', 1970, 5));
+    expect(judgments(summary)).toMatchObject({ great: 1, poor: 1, emptyPoor: 0 });
+    await expectSamePlay(entry, { judgeRuleset }, 1, hold('11', 1970, 5));
+    await expectSamePlay(entry, { judgeRuleset, anyKey: true }, 1, hold('14', 1970, 5));
+  });
+
+  test("with a mine of LR2's ADD MINES at the place of one that a block leaves out", async () => {
+    // It lies half-way from that mine to the next note: a STOP of a second keeps it at the place of that one.
+    const mine = '#002D1:0004';
+    // The long note of lane 12 has the blocks settle what is in play at every place.
+    const pairs = ['#00152:01', '#00352:01', ...block(1, [], ['#00252:0101'])];
+    const entry = chart('#00311:01', '#00209:0001', ...pairs, ...block(2, [mine], [], 99));
+    const options: PlaySessionOptions = { judgeRuleset: 'lr2', lr2Mania: { addMines: 100 } };
+    const replay = await expectSamePlay(entry, options, 1, hold('11', 3000, 500));
+    expect(replay.chart.notes.filter(({ silent }) => silent)).toMatchObject([{ channel: '11', timeUs: 3_250_000 }]);
+    expect(replay.chart.notes.find(({ silent }) => silent)).not.toHaveProperty('conditional');
+  });
+
+  test("with a long-note object that LR2's EXTRA MODE makes a tap", async () => {
+    // As written it is the head of a long note that ends at the second block, whose branch then has one start there.
+    const branches = [...block(2, ['#00311:01'], ['#00351:01'], 99), ...block(3, ['#00451:01'], [])];
+    const entry = chart('#RANK 2', '#00464:01', ...branches);
+    const options: PlaySessionOptions = { judgeRuleset: 'beatoraja', lr2ExtraMode: true };
+    const { summary } = await playAndPlayBack(entry, options, 1, hold('11', 2886, 5));
+    expect(judgments(summary)).toMatchObject({ bad: 1 });
+    await expectSamePlay(entry, options, 1, hold('11', 2886, 5));
   });
 });
 

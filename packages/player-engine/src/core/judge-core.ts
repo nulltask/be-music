@@ -13,6 +13,7 @@ import {
   advanceJudgeStateThrough,
   finishJudgeState,
   nextTimedJudgmentUs,
+  settleOverdueLongNotes,
 } from './judge-core-advance.ts';
 import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
@@ -198,6 +199,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       };
       if (state.config.anyKey === true) pressAnyKey(state, press, emit);
       else handleLanePress(state, press, emit);
+      settleOverdueLongNotes(state, input.nowSec, emit);
       return;
     }
     case 'hold':

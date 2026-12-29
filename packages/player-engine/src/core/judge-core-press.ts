@@ -18,7 +18,12 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock, keepJudgedTail, nextConditionalSeconds } from './conditional-play.ts';
+import {
+  awaitedConditionalBlock,
+  awaitsConditionalBlock,
+  keepJudgedTail,
+  nextConditionalSeconds,
+} from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -34,9 +39,11 @@ import {
   lnReleaseWaitsForTail,
   setHCNGaining,
   startHCNPassing,
+  waitToJudge,
 } from './judge-core-advance.ts';
 import {
   findChainedLandmine,
+  findPressedLandmines,
   isSilencedByLandmine,
   laneHoldHistory,
   mayPressLandmines,
@@ -67,7 +74,6 @@ import {
   toJudgeClock,
   toJudgeUs,
   isJudgingClosed,
-  waitForBlock,
 } from './judge-core-score.ts';
 import {
   type ActiveLongNoteState,
@@ -245,7 +251,7 @@ function waitsForBranch(
   const selectedUs = selected.selection.noteTimeUs;
   const block =
     awaited.zone === undefined
-      ? awaited.note.event.prepared!.conditional!.block
+      ? awaitedConditionalBlock(conditional, state.conditionalCursor, awaited.note)!
       : awaitedZoneBlock(state, awaited.zone, awaited.note)!;
   const blockUs = toJudgeUs(conditional.blocks[block]!.seconds);
   if (awaitedUs === selectedUs || resolveMissDeadlineUs(config, selected.note) < blockUs) return false;
@@ -254,6 +260,20 @@ function waitsForBranch(
   return awaitedUs < selectedUs
     ? !preferJudgeCandidate(ruleset.selection, awaited.selection, selected.selection, inputTimeUs)
     : preferJudgeCandidate(ruleset.selection, selected.selection, awaited.selection, inputTimeUs);
+}
+
+/**
+ * Whether a press at `nowSec` on `channels` would wait there for a `#CONDITIONAL` block still ahead, for the mines of the
+ * lanes or for their notes ({@link waitsForBranch}). Reads the state only.
+ */
+export function awaitsBranchOnLanes(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): boolean {
+  const mines = findPressedLandmines(state, channels, nowSec);
+  if (mines === 'undecided') return true;
+  const judged = new Set(
+    [...channels].filter((channel) => !state.activeLongNotes.has(channel) && mines?.absorbed.has(channel) !== true),
+  );
+  const judgeSec = toJudgeClock(state.config, nowSec);
+  return judged.size > 0 && waitsForBranch(state, judgeSec, judged, selectPressCandidate(state, judgeSec, judged));
 }
 
 /** Whether a press that went on from a BAD reaches an object at `seconds`: inside the BAD window (`multiBadAheadUs`). */
@@ -284,7 +304,7 @@ function applyLR2RejudgeChain(
   const { channel } = consumed;
   // The chain goes on once the block has picked its branch.
   const waitForBranch = (): void =>
-    waitForBlock(state, {
+    waitToJudge(state, atSeconds, {
       channels: new Set([channel]),
       judge: (sink) => {
         applyLR2RejudgeChain(state, nowSec, consumed, consumedJudge, atSeconds, sink);
@@ -733,7 +753,7 @@ function waitForBranch(
   const channels = new Set(press.channels);
   const waited = press.waited ?? startWaiting(state, channels, press, emit);
   const zone = findPressedZone(state, press, channels);
-  waitForBlock(state, {
+  waitToJudge(state, press.nowSec, {
     channels,
     judge: (sink) => {
       for (const channel of channels) state.heldChannels.add(channel);
@@ -1159,7 +1179,7 @@ function waitToRelease(
   if (!isLaneWaiting(state, channels)) return;
   // The driver may reuse the tokens and channels it handed over.
   const release = { ...input, channels, tokens: [...input.tokens] };
-  waitForBlock(state, {
+  waitToJudge(state, input.nowSec, {
     channels,
     judge: (sink) => {
       const hold = state.activeLongNotes.get(channel);
