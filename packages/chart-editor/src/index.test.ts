@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveChart } from '../../chart-model/src/index.ts';
-import { createEmptyJSON, type BeMusicJSON } from '../../chart-source/src/index.ts';
+import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
@@ -113,6 +113,23 @@ describe('editor', () => {
         await rm(tempDir, { recursive: true, force: true });
       }
     }
+
+    test('does not save a chart prepared for play, in the chart or in one of its objects', async () => {
+      const chart = createBlankJSON();
+      const event: BeMusicEvent = { measure: 1, channel: '11', position: [0, 1], value: '01' };
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+      try {
+        const jsonPath = resolve(tempDir, 'chart.json');
+        for (const prepared of [
+          { ...chart, prepared: { wavGain: { '01': 0.5 } } },
+          { ...chart, events: [event, { ...event, prepared: { conditional: { block: 0, branch: 1 } } }] },
+        ])
+          await expect(saveJSONFile(jsonPath, prepared)).rejects.toThrow('prepared for play');
+        await expect(readFile(jsonPath)).rejects.toThrow('ENOENT');
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    });
 
     test('adds and takes out an #OPTION of a chart that has one inside #RANDOM', async () => {
       const branches = ['#RANDOM 2', '#IF 1', '#OPTION 774:B', '#ENDIF', '#ENDRANDOM'];
