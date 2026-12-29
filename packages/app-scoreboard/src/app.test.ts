@@ -5,7 +5,7 @@ import {
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
 } from '@be-music/chart-model';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
   makeChart,
@@ -387,6 +387,39 @@ describe('POST /api/v0/scores', () => {
     expect(kept.play.inputSources).toEqual(inputSources);
     expect(kept.play.analogScratch).toEqual({ algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 });
     expect(new Set(kept.inputs.map((input) => input.source))).toEqual(new Set([1]));
+  });
+});
+
+describe("the path of the chart on the player's disk", () => {
+  const chart = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0102']);
+  const native = { chartPath: 'Real Name/songs/a.bms' };
+
+  test('is not stored with a play that was sent with it', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const replay = makeReplay(chart, { noteCount: 10, hits: 9, play: { native } });
+    const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));
+    expect(response.status).toBe(201);
+    const { scoreId } = (await response.json()) as { scoreId: string };
+    const object = await env.BLOBS.get(`replays/${scoreId}.bmplay.json.gz`);
+    const text = gunzipSync(Buffer.from(await object!.arrayBuffer())).toString('utf8');
+    expect(text).not.toContain('Real Name');
+    expect((JSON.parse(text) as typeof replay).inputs).toEqual(replay.inputs);
+  });
+
+  test('is left out of a replay that was stored with it', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitPlay(cookie, chart, 8);
+    const { scoreId } = (await response.json()) as { scoreId: string };
+    const stored = makeReplay(chart, { noteCount: 10, hits: 8, play: { native } });
+    await env.BLOBS.put(`replays/${scoreId}.bmplay.json.gz`, gzipSync(JSON.stringify(stored)), {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+    });
+    const served = await fetchApp(`/api/v0/scores/${scoreId}/replay`, { headers: { cookie } });
+    expect(served.status).toBe(200);
+    expect(JSON.parse(gunzipSync(new Uint8Array(await served.arrayBuffer())).toString('utf8'))).toEqual({
+      ...stored,
+      play: { ...stored.play, native: {} },
+    });
   });
 });
 

@@ -93,9 +93,8 @@ export class ReplayRoute {
   }
 
   /**
-   * Parses a dropped replay file and starts replay playback when the matching song is loaded. Matching prefers
-   * the exact `chartPath` the log recorded (`play.native.chartPath`); a log that names neither falls back to a
-   * title + artist match. When no match (or the chart's `#RANDOM` roll differs so the resolved notes can't be
+   * Parses a dropped replay file and starts replay playback when the matching song is loaded
+   * ({@link findSongForReplay}). When no match (or the chart's `#RANDOM` roll differs so the resolved notes can't be
    * re-aligned), the failure lands in the status row instead of throwing — a bad drop must never wedge the UI.
    *
    * `navigation` is the drop's: what the player starts while the replay is read and its chart looked for leaves the
@@ -281,7 +280,7 @@ export class ReplayRoute {
   /**
    * Finds the chart `replay` was recorded on by what identifies it, its file's SHA-256 (the recorded one or `sha256`),
    * then its chart fingerprint among the charts of its title. Unlike {@link findSongForReplay} it never falls back to
-   * the path or the title, for a replay whose source the player did not pick (a link).
+   * the title, for a replay whose source the player did not pick (a link).
    */
   public async findRecordedChart(replay: BeMusicReplay, sha256?: string): Promise<LibraryChart | undefined> {
     const recorded = replay.chart.sha256?.toLowerCase();
@@ -296,26 +295,12 @@ export class ReplayRoute {
   }
 
   /**
-   * Finds the loaded song a replay belongs to. Chart-file SHA-256 first (`chart.sha256`), then the recorded
-   * `chartPath`, then a title + artist heuristic for a chart that moved or was edited.
+   * Finds the loaded song a replay belongs to: the chart it was recorded on ({@link findRecordedChart}), else one of the
+   * same title and artist, for a chart that was edited.
    */
   private async findSongForReplay(replay: BeMusicReplay): Promise<LibraryChart | undefined> {
-    // Content hash first — stable across sessions, machines, and file moves.
-    const sha256 = replay.chart.sha256?.toLowerCase();
-    if (sha256 !== undefined && sha256.length > 0) {
-      for (const entry of this.library.collection.charts) {
-        if ((await this.records.resolveChartSHA256(entry)) === sha256) {
-          return entry;
-        }
-      }
-    }
-    const nativeChartPath = replay.play.native?.chartPath;
-    if (typeof nativeChartPath === 'string' && nativeChartPath.length > 0) {
-      const exact = this.library.collection.charts.find((entry) => entry.chartPath === nativeChartPath);
-      if (exact) {
-        return exact;
-      }
-    }
+    const recorded = await this.findRecordedChart(replay);
+    if (recorded !== undefined) return recorded;
     const title = replay.chart.title;
     if (title === undefined || title.length === 0) {
       return undefined;
@@ -326,12 +311,9 @@ export class ReplayRoute {
   }
 }
 
-/** How the missing-chart dialog names a replay's chart: its title and artist, else the hash or path it was looked for by. */
-export function describeReplayChart(replay: Pick<BeMusicReplay, 'chart' | 'play'>): string {
+/** How the missing-chart dialog names a replay's chart: its title and artist, else the hash it was looked for by. */
+export function describeReplayChart(replay: Pick<BeMusicReplay, 'chart'>): string {
   const { title, artist, sha256 } = replay.chart;
   if (title !== undefined && title.length > 0) return artist !== undefined ? `${title} / ${artist}` : title;
-  const chartPath = replay.play.native?.chartPath;
-  return (
-    sha256 ?? (typeof chartPath === 'string' && chartPath.length > 0 ? chartPath : playerText().replay.untitledChart)
-  );
+  return sha256 ?? playerText().replay.untitledChart;
 }
