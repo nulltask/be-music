@@ -703,6 +703,7 @@ function resolvePlaybackPreparation(
             .map((note) => ({
               channel: note.sourceChannel ?? note.channel,
               timeUs: note.timeUs,
+              beat: note.beat,
               damage: note.damage,
               silent: note.silent,
             })),

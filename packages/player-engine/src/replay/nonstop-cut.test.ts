@@ -237,6 +237,14 @@ describe('a stage cut out of a NONSTOP play', () => {
     expect(cut(replay)[1].inputs[0]!.undecided).toEqual({ noteTimesUs: { 16: 2_500_000, 17: 3_000_000 } });
   });
 
+  test('leaves out the beat of an added mine, which counts from the start of the course', () => {
+    const replay = stitchedReplay();
+    Object.assign(replay.chart.notes[1]!, { type: 'mine', damage: 10, silent: true, beat: 9 });
+    const [note] = cut(replay)[1].chart.notes;
+    expect(note).toMatchObject({ type: 'mine', damage: 10, silent: true });
+    expect(note).not.toHaveProperty('beat');
+  });
+
   test('is given up only where the play was', () => {
     const [first, second] = cut(
       stitchedReplay({ reversalTimeUs: 5_000_000 }, { end: { reason: 'quit-after-reversal', timeUs: 6_500_000 } }),

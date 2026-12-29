@@ -147,6 +147,11 @@ export interface ReplayNote {
   /** Generated mines carry no explosion sample. Valid only for mine notes. */
   silent?: boolean;
   /**
+   * On a mine the mine option added: the beat of its row, when {@link timeUs} does not tell the row. A very fast tempo
+   * puts several rows in one microsecond, and EXTRA NOTE fills each by the cells its mines leave open.
+   */
+  beat?: number;
+  /**
    * A note plugout judges but leaves out of its note count: an LRX chain note at the start of its lane. Only the
    * `plugout` ruleset reads it.
    */
@@ -863,6 +868,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   damage: true,
   recovery: true,
   silent: true,
+  beat: true,
   uncounted: true,
   zone: true,
   zoneInner: true,
@@ -919,6 +925,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
     if (type !== 'potion' || recovery < 0)
       throw new ReplayParseError(`${path}.recovery: expected a potion's recovery, 0 or more`);
     note.recovery = recovery;
+  }
+  const beat = optionalFiniteNumber(record.beat, `${path}.beat`);
+  if (beat !== undefined) {
+    if (type !== 'mine' || beat < 0) throw new ReplayParseError(`${path}.beat: expected a mine's beat, 0 or more`);
+    note.beat = beat;
   }
   if (record.generatedLongNote !== undefined) {
     if (

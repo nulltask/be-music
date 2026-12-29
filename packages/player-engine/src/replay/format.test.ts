@@ -1082,6 +1082,16 @@ test('replay chart: the number of a note among those that share its place and it
     expect(() => withAlternate(alternate)).toThrow(/chart\.notes\[0\]\.conditional\.alternate/);
 });
 
+test("replay chart: the beat of an added mine's row", () => {
+  const replay = makeReplay();
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const mine = { channel: '11', type: 'mine', timeUs: 0, damage: 10, silent: true };
+  const { chart } = parseReplay(serializeReplay(withNote({ ...mine, beat: 4.25 })));
+  expect(chart.notes[0]).toEqual({ ...mine, beat: 4.25 });
+  for (const beat of [-1, '4', null]) expect(() => withNote({ ...mine, beat })).toThrow(/chart\.notes\[0\]\.beat/);
+  expect(() => withNote({ channel: '11', type: 'normal', timeUs: 0, beat: 4 })).toThrow(/chart\.notes\[0\]\.beat/);
+});
+
 test('replay chart: when a branch put a note where it is recorded', () => {
   const blocks = [
     { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },

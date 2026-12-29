@@ -44,6 +44,7 @@ const NOTE: EveryField<ReplayNote> = {
   // Another type's: a potion's, a mine's, that of a note a modifier shortened and those of a FREE ZONE.
   recovery: undefined,
   silent: undefined,
+  beat: undefined,
   tailRemoved: undefined,
   zone: undefined,
   zoneInner: undefined,

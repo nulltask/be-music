@@ -103,6 +103,8 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   zoneInner: 'keep',
   conditional: 'keep',
   movedAtUs: 'shift',
+  // A beat of the stitched chart, and a run does not hold the one the stage starts at.
+  beat: 'drop',
 };
 
 const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {

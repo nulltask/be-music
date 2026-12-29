@@ -92,6 +92,8 @@ export interface TimedLandmineNote {
   recovery?: number;
   /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
   dummy?: true;
+  /** A mine the mine option added on a row that its microsecond does not tell: a replay records its beat. */
+  recordsBeat?: true;
   /** See {@link TimedPlayableNote.alternate}. */
   alternate?: number;
   /** See {@link TimedPlayableNote.conditionalHidden}. */

@@ -230,6 +230,34 @@ test('a recorded ADDMINE mine less than a microsecond off a source row stays off
   expect(mines.map(({ beat, seconds }) => [beat, seconds])).toEqual([[8, 4]]);
 });
 
+test('a mine keeps its row where a very fast tempo puts several rows in one microsecond', () => {
+  const text = '#BPM 120\n#BPM01 1e12\n#BPM02 120\n#00108:01\n#00101:01010101\n#00208:02\n#00211:01';
+  const resolved = resolveChart(parseChart(text, 'bms'), { playVariant: '7' });
+  const { mines } = prepareMineModifier(resolved, 'ADD_BLANK', {});
+  const cells = mines.map(({ channel, beat }) => `${channel}:${beat}`);
+  // Measure 1 and the start of measure 2 are at 2 s: only the mines of the last of those rows go without their beat.
+  expect(mines.filter(({ recordsBeat }) => recordsBeat === true).map(({ beat }) => beat)).toEqual(
+    [4, 5, 6, 7].flatMap((beat) => Array.from({ length: 8 }, () => beat)),
+  );
+  const placementOf = ({ channel, seconds, beat, recordsBeat }: (typeof mines)[number]) => ({
+    channel,
+    timeUs: Math.round(seconds * 1e6),
+    damage: 10,
+    silent: true,
+    ...(recordsBeat === true ? { beat } : {}),
+  });
+  const placements = mines.map(placementOf);
+  const restored = prepareMineModifier(resolved, 'ADD_BLANK', { placements }).mines;
+  expect(restored.map(({ channel, beat }) => `${channel}:${beat}`)).toEqual(cells);
+  expect(restored.map(placementOf)).toEqual(placements);
+  // A beat that is not at the recorded time, or on no row, counts for nothing.
+  const shared = placements.find(({ timeUs }) => timeUs === 2_000_000)!;
+  const moved = [16, 4.5].map((beat) => ({ ...shared, beat }));
+  expect(prepareMineModifier(resolved, 'ADD_BLANK', { placements: moved }).mines.map(({ beat }) => beat)).toEqual([
+    8, 8,
+  ]);
+});
+
 test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
   const note = resolved.notes[0]!;

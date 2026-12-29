@@ -224,7 +224,7 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 
 - a long note an ADD modifier made carries `generatedLongNote: true` (at a very fast tempo it can end in the microsecond it starts in, `endTimeUs` equal to `timeUs`), and a note whose tail LEGACY NOTE or REMOVE took carries `tailRemoved: true` (a note has both when LR2's ADD LONGNOTES gave it another tail, and its NOTES DOUBLE copy has `tailRemoved` alone);
 - a copy that NOTES DOUBLE made carries `doubled: true`: under DBLCOPY it can share its source lane and its time with a note COPY mirrored to another lane;
-- a generated mine carries `silent: true` with its resolved `damage`;
+- a generated mine carries `silent: true` with its resolved `damage`, and the `beat` of its row where a very fast tempo puts several rows in its microsecond: EXTRA NOTE fills the cells the mines of each row leave open;
 - a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`.
 
 Three values stand in the options because the notes no longer show them: the mines REMOVE took away, whether scroll REMOVE had anything to take out, and whether EXTRA NOTE put a sound on a lane. Each decides an [assist class](./play-options.md#assist-and-record-policy). The Scoreboard compares the first two with the chart ([Verification layers](./scoreboard.md#53-verification-layers)); a play with EXTRA NOTE has another chart, which it does not compare. `chart.headerBPM` and `chart.bpmRange` keep the header BPM and the BPM extrema for the options that classify a chart by its tempo.

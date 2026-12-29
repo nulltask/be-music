@@ -565,6 +565,7 @@ function buildReplayChart(
           damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json))
             .damage,
           ...(mine.silent ? { silent: true } : {}),
+          ...(mine.recordsBeat ? { beat: mine.beat } : {}),
         },
         mine,
       ),

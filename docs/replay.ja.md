@@ -226,7 +226,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 - ADD 系のオプションが作ったロングノートは `generatedLongNote: true`（テンポが極端に速い箇所では、始点と同じマイクロ秒で終わり、`endTimeUs` が `timeUs` と等しくなることがあります）、LEGACY NOTE か REMOVE で終点を失ったノートは `tailRemoved: true` を持ちます（LR2 の ADD LONGNOTES が終点を付け直したノートは両方を持ち、NOTES DOUBLE によるその複製は `tailRemoved` だけを持ちます）。
 - NOTES DOUBLE が作った複製は `doubled: true` を持ちます。DBLCOPY では、COPY が別のレーンに反転させたノートと、元のレーンも時刻も同じになることがあるためです。
-- 生成した地雷は、`silent: true` と解決済みの `damage` を持ちます。
+- 生成した地雷は、`silent: true` と解決済みの `damage` を持ちます。テンポが極端に速く、複数の行が同じマイクロ秒に重なる箇所では、行の拍の位置 `beat` も持ちます。EXTRA NOTE は、各行の地雷が空けたレーンにノートを置くためです。
 - 移動したノートは `sourceChannel`、Long Note Override が変えたノートは `sourceLNMode` を持ちます。
 
 ノートから分からなくなる 3 つの値だけは、オプションのフィールドに記録します。REMOVE が外した地雷の数、SCROLL の REMOVE に外すものがあったか、EXTRA NOTE が音をレーンに置いたか、です。どれも[アシストの区分](./play-options.ja.md#アシストと記録の方針)を決めます。Scoreboard は、初めの 2 つを譜面と照らし合わせます（[検証の層](./scoreboard.ja.md#53-検証レイヤー)）。EXTRA NOTE のプレイは譜面そのものが変わるので、照らし合わせません。`chart.headerBPM` と `chart.bpmRange` は、テンポで譜面を分類するオプションが読むヘッダ BPM と BPM の最小・最大を保持します。

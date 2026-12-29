@@ -664,6 +664,22 @@ test('long notes that end in the microsecond they start in', async () => {
   }
 });
 
+test('EXTRA NOTE beside mines added to rows of one microsecond', async () => {
+  // Measure 2 passes in a fraction of a microsecond. Each of its rows has a sound for a cell its mines leave open.
+  const entry = chartEntry(
+    'warp-extra.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02\n#00111:01\n#00201:0102030102030102\n#00311:01'].join('\n'),
+  );
+  for (const options of [{ mineModifier: 'ADD_RANDOM' }, { crazyAddMine: true }] as const) {
+    let recorded = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { chart } = await expectSamePlay(entry, { judgeRuleset: 'lr2', extraNoteDepth: 1, ...options }, seed);
+      recorded += chart.notes.filter(({ beat }) => beat !== undefined).length;
+    }
+    expect(recorded).toBeGreaterThan(0);
+  }
+});
+
 describe.each(['lr2', 'beatoraja'] as const)('re-judging reaches the live score under %s', (judgeRuleset) => {
   test.each<[name: string, options: PlaySessionOptions]>([
     ["LR2's ADD LONGNOTES", { lr2Mania: { addLongNotes: 90 } }],
