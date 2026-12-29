@@ -29,6 +29,12 @@ Its version, the `0.0.0` in `format`, says that the shape may still change witho
 
 `resources.wavGain` is an optional map from WAV slot ids to finite, nonnegative linear gain. Missing slots use 1. The map belongs to Be-Music JSON and is not a BMS or bmson field. It preserves composition gain without rounding authored WAVCMD parameters. NONSTOP stores each stage's effective VOLWAV multiplied by any existing intrinsic slot gain; its target chart has no global VOLWAV. Cloning and JSON parsing copy the map independently and retain base-62 slot case.
 
+## Source format
+
+`sourceFormat` names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. A chart read from a file keeps the format of that file.
+
+A chart written directly as Be-Music JSON has its events on BMS channels, so it is a `bms` chart. Its long notes come from the `5x` / `6x` channels and `#LNOBJ`, and it has the same fingerprint and exports as the same content read from a BMS file. A document can say so with `bms` or `json`, or leave `sourceFormat` out; `parseChart(…, 'json')` reads all three as `bms`, and the IR never holds `json`. Any other value is an error, because the rules to play the chart by would be unknown.
+
 ## Per-slot source format
 
 `resources.wavSourceFormat` and `resources.bmpSourceFormat` are optional maps from WAV / BMP slot ids to the format (`bms` or `bmson`) whose rules that slot follows where it differs from `sourceFormat`; missing slots follow `sourceFormat`. They are Be-Music JSON fields. A NONSTOP chart stitched as bmson lists its BMS stages' slots as `bms`, so those keysounds stay monophonic (`usesMonophonicWAVPlayback(json, key)`) and those layer images keep their black keyed out (`keysOutBGALayerBlack(json, key)`). Cloning copies the maps independently.
@@ -41,7 +47,7 @@ BMS export converts intrinsic gain into a final integer WAVCMD volume only when 
 
 ## Identifier and key naming
 
-Abbreviations in code identifiers and Be-Music JSON keys use uppercase, while the first segment of lowerCamelCase stays lowercase: `BeMusicJSON`, `backBMP`, `initBPM`, `poorBGA`, and `bpm`. In consecutive abbreviations, only the last is uppercase (`BmsJSON`, `inferBmsLNTypeWhenMissing`). `Id` / `Ids` and `bmson` / `Bmson` keep their conventional spelling. External BMS and bmson keys, database schemas, and external tool and API contract keys retain their required spelling.
+Abbreviations in code identifiers and Be-Music JSON keys use uppercase, while the first segment of lowerCamelCase stays lowercase: `BeMusicJSON`, `backBMP`, `baseBPM`, `poorBGA`, and `bpm`. In consecutive abbreviations, only the last is uppercase (`BmsJSON`, `inferBmsLNTypeWhenMissing`). `Id` / `Ids` and `bmson` / `Bmson` keep their conventional spelling. External BMS and bmson keys, database schemas, and external tool and API contract keys retain their required spelling.
 
 Protected proper names are indivisible and retain their official capitalization ahead of the consecutive-abbreviation rule: `LR2BGAElement`, `LR2JSON`, `FFmpegAPI`, and `WebGLAPI`. The protected names are listed in [Naming Rules](../AGENTS.md#naming-rules). LowerCamelCase starts with the conventional leading form (`ffmpegQueue`, `lr2Skin`, `webGLContext`, `libavFactory`), while `sRGB` keeps its distinctive lowercase prefix (`sRGBChannelToLinear`). Official short names such as `Pixi` may stay abbreviated. Ordinary format abbreviations such as `BMS` and `JSON` remain subject to the consecutive-abbreviation rule (`BmsJSON`).
 
@@ -92,7 +98,6 @@ classDiagram
   }
   class BMSPreservation {
     sourceLines
-    objectLines
   }
   class BmsonPreservation {
     lines
@@ -116,7 +121,7 @@ A full example:
 ```json
 {
   "format": "be-music-json/0.0.0",
-  "sourceFormat": "bms | bmson | lrx | json",
+  "sourceFormat": "bms | bmson | lrx",
   "metadata": {
     "title": "Example",
     "bpm": 130,
@@ -210,11 +215,7 @@ A full example:
       "resolution": 240,
       "chartName": "HYPER",
       "modeHint": "beat-7k",
-      "judgeRank": 100,
-      "total": 100,
-      "backImage": "back.png",
-      "bannerImage": "banner.png",
-      "previewMusic": "preview.ogg"
+      "subartists": ["obj:Someone"]
     },
     "barlinesSuppressed": false,
     "bga": {
@@ -255,20 +256,6 @@ A full example:
             }
           ]
         }
-      ],
-      "objectLines": [
-        {
-          "measure": 1,
-          "channel": "13",
-          "events": [
-            {
-              "measure": 1,
-              "channel": "13",
-              "position": [1, 4],
-              "value": "22"
-            }
-          ]
-        }
       ]
     },
     "bmson": {
@@ -286,22 +273,24 @@ A full example:
 }
 ```
 
-`metadata` is the normalized, format-neutral metadata area.
+`metadata` holds what every format can say of a chart, whichever it was read from ([ADR 0074](./adr/0074-be-music-json-layout.md)). A value is here only, not in `bms` or `bmson` as well, and a chart that leaves one out has no field for it.
 
 - `titleImage`: bmson `info.title_image`, the pre-play title artwork, independent of the loading image
-- `stageFile`: BMS `#STAGEFILE`; bmson mirrors `info.eyecatch_image` here when present
-- `backBMP`: BMS `#BACKBMP`; bmson mirrors `info.back_image` here when present
-- `banner`: BMS `#BANNER`; bmson mirrors `info.banner_image` here when present
+- `stageFile`: BMS `#STAGEFILE` or bmson `info.eyecatch_image`
+- `backBMP`: BMS `#BACKBMP` or bmson `info.back_image`
+- `banner`: BMS `#BANNER` or bmson `info.banner_image`
+- `preview`: BMS `#PREVIEW` or bmson `info.preview_music`
 - `playLevel`: BMS `#PLAYLEVEL` or bmson `info.level`; can be a number or a string
-- `rank`: BMS `#RANK` (a `0`–`4` rank index) or bmson `info.judge_rank` (a percentage, `100` = NORMAL); the chart-writer converts between the two units when writing bmson
-- `total`: BMS `#TOTAL` or bmson `info.total`
+- `rank`: `{ "value": number, "unit": "index" | "percent" }`. BMS `#RANK` is an `index` (`0`–`4`) and bmson `info.judge_rank` a `percent` (`100` = NORMAL); the chart-writer converts an index when writing bmson
+- `total`: `{ "value": number, "unit": "absolute" | "percent" }`. BMS `#TOTAL` is `absolute` and bmson `info.total` a `percent` of the ruleset's default TOTAL. The TOTAL of a v0.21 bmson chart is `absolute`, and a stitched NONSTOP chart has the value and unit of the last stage that declares one. Use `resolveChartTotal` (`@be-music/chart-model`) for the TOTAL with the default of the format: 100% for bmson, and no value for BMS, as each ruleset has its own
 - `difficulty`: BMS `#DIFFICULTY`
 - `bpm`: BMS `#BPM` or bmson `info.init_bpm`; BMS defaults to `130`, while bmson requires a positive `init_bpm`
 - `extras`: format-specific metadata that does not have a normalized field
 
+The reader rejects a `rank` or `total` that is a bare number, as its unit is not known.
+
 `bms` is an extension area that holds additional BMS-specific information.
 
-- `preview`: value of `#PREVIEW`
 - `lnType`: value of `#LNTYPE`
 - `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN, `4` = KaleidBeat's HLN); only positive values are kept
 - `lnObjs`: Array of `#LNOBJ` declarations in declaration order. Playback uses only the final ID after resolving the selected branches.
@@ -315,12 +304,10 @@ A full example:
 - `base`: `62` when the chart declares `#BASE 62`, is a `.bmd` chart, or is a bmson or LRX chart that needs more than 1,295 keys in one table; omitted otherwise, which means `36`.
 - `baseBPM`: value of `#BASEBPM`
 - `stp`: `#STP` value array
-- `option`: legacy last unconditional `#OPTION` payload; after branch resolution, the last active declaration
-- `options`: optional ordered array of whole `#OPTION` payloads, including vendor arguments with spaces; when present it owns the declarations and an empty array clears the legacy alias
+- `options`: optional ordered array of whole `#OPTION` payloads, including vendor arguments with spaces
 - `optionHeadersInControlFlow`: optional `true` when `controlFlow` includes every `#OPTION` in whole-file order, including unconditional lines; branch resolution rebuilds `options` from the active program once and removes this marker
 - `changeOption`: Map of `#CHANGEOPTIONxx`
 - `songText`: Map of pomu `#SONGxx`, the obsolete name of `#TEXTxx`. Chart text reads an entry only where `resources.text` leaves the index undefined, and the BMS writer emits it back as `#SONGxx`.
-- `wavCmd`: first value of `#WAVCMD`, kept for legacy compatibility
 - `wavCmds`: all `#WAVCMD` lines as raw post-directive text in declaration order
 - `exWAV`: Map of `#EXWAVxx`
 - `exBMP`: Map of `#EXBMPxx`
@@ -368,7 +355,7 @@ This keeps `0a` and `0A` distinct for base-62 charts while preserving base-36 be
 `bmson` is an extension area that holds additional bmson-specific information.
 
 - `version`: bmson version string
-- `info`: In addition to `resolution`, retains `subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN), and image/preview fields.
+- `info`: the fields of `info` that no other format has: `resolution`, `subartists`, `chartName`, `modeHint` and `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN). The others are in `metadata`.
 - `barlinesSuppressed`: `true` only when the bmson source authored an explicit `lines: []`; missing `lines` remains distinct and means the default 4/4 barline model.
 - `bga`: Keep `header`, `sequences`, `events`, `layerEvents`, `poorEvents`
 - `conditional`: KaleidBeat's `conditional_blocks`: the blocks, the objects of the branches other than `default`, and the WAV keys only branches use
@@ -377,9 +364,7 @@ This keeps `0a` and `0A` distinct for base-62 charts while preserving base-36 be
 
 - `preservation.bms.sourceLines`: Snapshot that preserves all lines of BMS in declaration order, excluding blank lines/comments.
 - `preservation.bms.sourceLines` is the first choice to reproduce `stringifyBMS(parseChart(...))` while preserving the relative position of BMS header / object / control syntax
-- `preservation.bms.objectLines`: declaration order snapshot of object lines outside of control constructs
-- `preservation.bms.objectLines` is a partial snapshot for processing where you only want to handle object lines outside the control syntax
-- If `preservation.bms.objectLines` does not match `events` / `measures`, chart-writer ignores and regenerates this array
+- `listObjectLinesOutsideControlFlow` (`@be-music/chart-parser/core`) picks the object lines outside control constructs from `preservation.bms.sourceLines`. If they do not match `events` / `measures`, the chart-writer ignores them and writes the lines anew
 - `preservation.bmson.lines`: Array of bar line `y` values ​​(ascending order, no duplicates, starting from `0`)
 - `preservation.bmson.bpmEvents`: ordered snapshot of `bpm_events`
 - `preservation.bmson.stopEvents`: ordered snapshot of `stop_events`
@@ -415,7 +400,7 @@ It stores the authored gauge damage as a non-negative number and is absent on ev
 `bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
 `bmson.freeZoneSound: true` marks the BGM object a KaleidBeat `free_zone_channels` entry's `name` plays at the start of each of its zones. The bmson writer leaves it out while the document keeps its `free_zone_channels`.
 
-Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. `bmson.info.totalUnit` retains the last stage's TOTAL unit (`absolute` or `percent`); a v0.21 chart has `absolute` too. These are Be-Music IR fields, not external bmson keys.
+Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. These are Be-Music IR fields, not external bmson keys.
 
 ## Meaning of `position`
 

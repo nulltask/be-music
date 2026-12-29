@@ -1,7 +1,7 @@
 import { compareEvents, sortEvents } from '@be-music/chart-model';
 import {
   normalizeChannel,
-  type BMSObjectLineEntry,
+  type BMSControlFlowObjectEntry,
   type BMSSourceLineEntry,
   type BeMusicEvent,
   type BeMusicJSON,
@@ -91,8 +91,7 @@ const CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
 
 const BMS_CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
   ...CHART_COMPARISONS,
-  preservation: ({ bms: a }, { bms: b }) =>
-    areFieldsEqual(a, b, { sourceLines: areControlFlowEntriesEqual, objectLines: areBMSObjectLinesEqual }),
+  preservation: ({ bms: a }, { bms: b }) => areFieldsEqual(a, b, { sourceLines: areControlFlowEntriesEqual }),
 };
 
 const BMSON_CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
@@ -141,20 +140,10 @@ const BMS_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bms']> = {
   exWAVOverridden: (a, b) => areValuesEqual([...(a ?? [])].sort(), [...(b ?? [])].sort()),
   // Taken from the bytes of the file, which the text of a chart does not have.
   wavNameBytePrefixes: notCompared,
-  // `optionListOf` compares these two.
-  option: notCompared,
-  options: notCompared,
 };
 
 function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms']): boolean {
-  return (
-    areValuesEqual(optionListOf(left), optionListOf(right)) && areFieldsEqual(left, right, BMS_EXTENSION_COMPARISONS)
-  );
-}
-
-/** `option` is the last of `options`, or stands for the list in Be-Music JSON written before there was one. */
-function optionListOf({ option, options }: BeMusicJSON['bms']): readonly string[] {
-  return options ?? (option ? [option] : []);
+  return areFieldsEqual(left, right, BMS_EXTENSION_COMPARISONS);
 }
 
 const BMSON_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bmson']> = {
@@ -173,21 +162,14 @@ export function areControlFlowEntriesEqual(left: BMSSourceLineEntry[], right: BM
   );
 }
 
-function areBMSObjectLinesEqual(left: BMSObjectLineEntry[], right: BMSObjectLineEntry[]): boolean {
-  return areListsEqual(left, right, areBMSObjectLineEqual);
-}
-
-const BMS_OBJECT_LINE_COMPARISONS: FieldComparisons<BMSObjectLineEntry & { bmsLineOrder?: number }> = {
+const BMS_OBJECT_LINE_COMPARISONS: FieldComparisons<BMSControlFlowObjectEntry> = {
   channel: (a, b) => normalizeChannel(a) === normalizeChannel(b),
   events: areEventsEqual,
   // The number of the line.
   bmsLineOrder: notCompared,
 };
 
-function areBMSObjectLineEqual(
-  left: BMSObjectLineEntry & { bmsLineOrder?: number },
-  right: BMSObjectLineEntry & { bmsLineOrder?: number },
-): boolean {
+function areBMSObjectLineEqual(left: BMSControlFlowObjectEntry, right: BMSControlFlowObjectEntry): boolean {
   return areFieldsEqual(left, right, BMS_OBJECT_LINE_COMPARISONS);
 }
 

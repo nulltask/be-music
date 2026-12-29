@@ -102,7 +102,7 @@ iidx.org's "±120, ±160, ±200, {+220, -280}" release windows describe beatoraj
 BMS determines the judgment range at the start of playback using the following priority order.
 
 1. `#DEFEXRANK`
-2. `metadata.rank` (`#RANK`)
+2. `metadata.rank`: `#RANK` (`index`), or a value in `percent` on the `#DEFEXRANK` axis
 3. Default value `#RANK 2`
 
 `#DEFEXRANK` is treated as a percentage value.
@@ -110,7 +110,7 @@ BMS determines the judgment range at the start of playback using the following p
 The player interprets `#DEFEXRANK` with `Number.parseFloat()` and only accepts values ​​​​that are finite and greater than `0`.
 
 `#RANK` maps onto the internal judgerank percent axis `[25, 50, 75, 100, 75]` (`VERY HARD` = 25 / `HARD` = 50 / `NORMAL` = 75 / `EASY` = 100 / `VERY EASY` treated as `NORMAL`).
-`metadata.rank` is interpreted by rounding down to an integer, and values ​​​​outside the range are invalidated and fallback to the default value.
+A `#RANK` is interpreted by rounding down to an integer, and values ​​​​outside the range are invalidated and fallback to the default value.
 
 ### BMS conversion formula
 
@@ -147,12 +147,11 @@ the width at the mine. The engine and the replay simulator read the same instant
 
 bmson determines the judgment width using the following priority order.
 
-1. `bmson.info.judgeRank`
-2. `metadata.rank`
-3. Default value `100`
+1. `metadata.rank` in `percent` (`info.judge_rank`)
+2. Default value `100`
 
-bmson's `judgeRank` shares the `100 = NORMAL` percentage unit with `#DEFEXRANK`, but converts through the LR2 anchor interpolation instead of scaling the `#RANK 2` widths. The two agree at `100` and differ away from it: a `judgeRank` of `120` is `±19.8/±52/±112ms`, where `#DEFEXRANK 120` is `±21.6/±48/±120ms`.
-Therefore `judgeRank=100` is exactly `NORMAL` (`±18/±40/±100/±200ms`).
+bmson's `judge_rank` shares the `100 = NORMAL` percentage unit with `#DEFEXRANK`, but converts through the LR2 anchor interpolation instead of scaling the `#RANK 2` widths. The two agree at `100` and differ away from it: a `judge_rank` of `120` is `±19.8/±52/±112ms`, where `#DEFEXRANK 120` is `±21.6/±48/±120ms`.
+Therefore `judge_rank: 100` is exactly `NORMAL` (`±18/±40/±100/±200ms`).
 The `beatoraja` ruleset uses `judge_rank` as the judgerank directly, and a bmson chart without it judges like
 `judge_rank: 100` (the bmson default; PGREAT `±20ms` in 7 KEY), never like BMS `#RANK 2`.
 

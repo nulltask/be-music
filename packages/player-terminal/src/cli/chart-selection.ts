@@ -713,13 +713,9 @@ function resolveChartSelectionSubartist(json: BeMusicJSON): string | undefined {
 }
 
 function resolveChartSelectionBannerPath(json: BeMusicJSON): string | undefined {
-  const bmsonBanner = sanitizeChartSelectionMetadataText(json.bmson.info.bannerImage);
-  if (bmsonBanner) {
-    return bmsonBanner;
-  }
-  const bmsBanner = sanitizeChartSelectionMetadataText(json.metadata.banner);
-  if (bmsBanner) {
-    return bmsBanner;
+  const banner = sanitizeChartSelectionMetadataText(json.metadata.banner);
+  if (banner) {
+    return banner;
   }
   return sanitizeChartSelectionMetadataText(json.metadata.extras.BANNER);
 }

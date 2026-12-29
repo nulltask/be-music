@@ -7,13 +7,18 @@ import {
   replacesMeasureLength,
   sortEvents,
 } from '@be-music/chart-model';
-import { EXTENSION_HEADER_COMMANDS, END_OBJECT_HEADER_COMMANDS, parseBMS } from '@be-music/chart-parser/core';
+import {
+  EXTENSION_HEADER_COMMANDS,
+  END_OBJECT_HEADER_COMMANDS,
+  listObjectLinesOutsideControlFlow,
+  parseBMS,
+} from '@be-music/chart-parser/core';
 import {
   intToBase36,
   normalizeChannel,
   normalizeObjectKey,
   resolveBMSBase,
-  type BMSObjectLineEntry,
+  type BMSControlFlowObjectEntry,
   type BMSSourceLineEntry,
   type BeMusicEvent,
   type BeMusicJSON,
@@ -32,7 +37,6 @@ import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
 import { mergeStopsForBMS, placeNotesForBMS, sourceNoteLength, sourcePulsesPerBeat } from './bms-stacked-objects.ts';
 import { convertBmsonBGAToBMS } from './bga-export.ts';
-import { chartTotalForOutput } from './chart-total.ts';
 import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {}): string {
@@ -185,12 +189,9 @@ function pushMetadataLines(lines: string[], json: BeMusicJSON): void {
   } else if (typeof json.metadata.playLevel === 'string' && json.metadata.playLevel.length > 0) {
     lines.push(`#PLAYLEVEL ${json.metadata.playLevel}`);
   }
-  if (typeof json.metadata.rank === 'number') {
-    lines.push(`#RANK ${formatNumber(json.metadata.rank)}`);
-  }
-  if (typeof json.metadata.total === 'number') {
-    lines.push(`#TOTAL ${formatNumber(json.metadata.total)}`);
-  }
+  const { rank, total } = json.metadata;
+  if (rank?.unit === 'index') lines.push(`#RANK ${formatNumber(rank.value)}`);
+  if (total?.unit === 'absolute') lines.push(`#TOTAL ${formatNumber(total.value)}`);
   if (typeof json.metadata.difficulty === 'number') {
     lines.push(`#DIFFICULTY ${formatNumber(json.metadata.difficulty)}`);
   }
@@ -223,10 +224,7 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   if (base === 62) {
     lines.push('#BASE 62');
   }
-  const preview = json.bms.preview ?? json.bmson.info.previewMusic;
-  if (typeof preview === 'string' && preview.length > 0) {
-    lines.push(`#PREVIEW ${preview}`);
-  }
+  if (json.metadata.preview) lines.push(`#PREVIEW ${json.metadata.preview}`);
   if (typeof json.bms.player === 'number') {
     lines.push(`#PLAYER ${formatNumber(json.bms.player)}`);
   }
@@ -246,21 +244,14 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
     }
   }
 
-  const optionDeclarations = json.bms.optionHeadersInControlFlow
-    ? []
-    : (json.bms.options ?? (json.bms.option ? [json.bms.option] : []));
+  const optionDeclarations = json.bms.optionHeadersInControlFlow ? [] : (json.bms.options ?? []);
   for (const option of optionDeclarations) {
     if (option.length > 0) lines.push(`#OPTION ${option}`);
   }
   pushIndexedStringLines(lines, 'CHANGEOPTION', json.bms.changeOption, base);
 
-  // Charts declare one `#WAVCMD` line per (parameter, slot) pair, so write every line; the legacy `wavCmd` only holds the
-  // first, and stands in when `wavCmds` is empty.
-  const wavCmds = (json.bms.wavCmds?.length ?? 0) > 0 ? json.bms.wavCmds : [json.bms.wavCmd];
-  for (const wavCmd of wavCmds) {
-    if (typeof wavCmd === 'string' && wavCmd.length > 0) {
-      lines.push(`#WAVCMD ${wavCmd}`);
-    }
+  for (const wavCmd of json.bms.wavCmds) {
+    if (wavCmd.length > 0) lines.push(`#WAVCMD ${wavCmd}`);
   }
 
   if (typeof json.bms.lnType === 'number') {
@@ -404,7 +395,11 @@ function pushIndexedNumberLines(
   }
 }
 
-function pushMeasureLines(lines: string[], json: BeMusicJSON, preservedObjectLines?: BMSObjectLineEntry[]): void {
+function pushMeasureLines(
+  lines: string[],
+  json: BeMusicJSON,
+  preservedObjectLines?: BMSControlFlowObjectEntry[],
+): void {
   if (preservedObjectLines) {
     for (const objectLine of preservedObjectLines) {
       if (typeof objectLine.measureLength === 'number' && objectLine.measureLength > 0) {
@@ -427,7 +422,7 @@ function pushEventLines(
   lines: string[],
   json: BeMusicJSON,
   maxResolution?: number,
-  preservedObjectLines?: BMSObjectLineEntry[],
+  preservedObjectLines?: BMSControlFlowObjectEntry[],
 ): void {
   const rules = resolveObjectLineRules(json);
   if (preservedObjectLines) {
@@ -518,9 +513,9 @@ function resolveCellIndex(event: BeMusicEvent, resolution: number): number {
 function resolvePreservedObjectLinesForOutput(
   json: BeMusicJSON,
   skipValidation: boolean,
-): BMSObjectLineEntry[] | undefined {
-  const objectLines = json.preservation.bms.objectLines;
-  if (!Array.isArray(objectLines) || objectLines.length === 0) {
+): BMSControlFlowObjectEntry[] | undefined {
+  const objectLines = listObjectLinesOutsideControlFlow(json.preservation.bms.sourceLines);
+  if (objectLines.length === 0) {
     return undefined;
   }
   if (skipValidation) {
@@ -529,7 +524,7 @@ function resolvePreservedObjectLinesForOutput(
   return doPreservedObjectLinesMatchChart(json, objectLines) ? objectLines : undefined;
 }
 
-function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSObjectLineEntry[]): boolean {
+function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSControlFlowObjectEntry[]): boolean {
   const flattenedEvents: BeMusicEvent[] = [];
   const preservedMeasureLengths = new Map<number, number>();
   // Compare values under the chart's authored radix so a base-62 chart's lowercase IDs aren't folded to uppercase
@@ -995,23 +990,15 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
       bms.lnMode = lnMode;
     }
   }
-  const metadata = { ...json.metadata };
-  if (isBmsonSource) {
-    const judgeRank = json.bmson.info.judgeRank ?? json.metadata.rank;
-    if (bms.defExRank === undefined && typeof judgeRank === 'number' && Number.isFinite(judgeRank) && judgeRank > 0) {
-      bms.defExRank = judgeRank;
-    }
-    delete metadata.rank;
-    delete metadata.total;
-    const total = chartTotalForOutput(json);
-    if (total?.unit === 'absolute') metadata.total = total.value;
-    // bmson's default is 100 % of the player's default TOTAL, which is what a BMS chart without `#TOTAL` gets.
-    else if (total !== undefined && total.value !== 100)
-      report?.({
-        code: 'total',
-        message: `bmson total ${total.value} is a percentage of the player's default TOTAL, which BMS #TOTAL cannot express; no #TOTAL is written and the player's default applies.`,
-      });
-  }
+  // bmson's `judge_rank` is on `#DEFEXRANK`'s axis. `#RANK` and `#TOTAL` are written from values in their own units.
+  const { rank, total } = json.metadata;
+  if (rank?.unit === 'percent' && rank.value > 0) bms.defExRank ??= rank.value;
+  // bmson's default is 100 % of the player's default TOTAL, which is what a BMS chart without `#TOTAL` gets.
+  if (total?.unit === 'percent' && total.value !== 100)
+    report?.({
+      code: 'total',
+      message: `bmson total ${total.value} is a percentage of the player's default TOTAL, which BMS #TOTAL cannot express; no #TOTAL is written and the player's default applies.`,
+    });
   const wav = { ...json.resources.wav };
   if (mineSample && !wav[BMS_MINE_SAMPLE_KEY]) {
     wav[BMS_MINE_SAMPLE_KEY] = mineSample;
@@ -1021,7 +1008,7 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   const bmp = bga ? { ...json.resources.bmp, ...bga.bmp } : json.resources.bmp;
   for (const event of bga?.events ?? []) events.push(event);
 
-  return { ...json, metadata, bms, resources: { ...json.resources, wav, bmp }, events };
+  return { ...json, bms, resources: { ...json.resources, wav, bmp }, events };
 }
 
 /**

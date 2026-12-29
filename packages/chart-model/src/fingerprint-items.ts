@@ -47,7 +47,7 @@ import {
   hasFootPedalPath,
   readPedalLanes,
   resolveJudgeRankFacts,
-  resolveTotalFacts,
+  resolveChartTotal,
 } from './resolved-chart.ts';
 import {
   createMineCoverTest,
@@ -950,9 +950,7 @@ function computeHeader(json: BeMusicJSON, bucketed: ReadonlyMap<string, readonly
     extensionLanes: collectLanes(bucketed, resolveExtensionLane),
     unjudgedLanes: collectLanes(bucketed, resolveModeDecidingUnjudgedLane),
     barLines: json.bmson.barlinesSuppressed !== true,
-    playOptions: compileChartPlayOptions({
-      initial: json.bms.options ?? (json.bms.option ? [json.bms.option] : []),
-    }).options,
+    playOptions: compileChartPlayOptions({ initial: json.bms.options ?? [] }).options,
   };
 }
 
@@ -1010,12 +1008,12 @@ export function normalizeRank(rank: Rational): Rational {
 }
 
 /**
- * TOTAL from `resolveTotalFacts`, on its own axis: a positive `#TOTAL` (absolute), or a positive bmson `total` other
+ * TOTAL from `resolveChartTotal`, on its own axis: a positive `#TOTAL` (absolute), or a positive bmson `total` other
  * than 100 (a percentage of the ruleset's default). Everything the rulesets read as their default TOTAL is `null`: a
  * BMS chart without a positive `#TOTAL`, and a bmson chart whose `total` is absent, 0 or below, or 100 (100 %).
  */
 function resolveTotal(json: BeMusicJSON): TotalItem {
-  const { value, unit } = resolveTotalFacts(json);
+  const { value, unit } = resolveChartTotal(json);
   const snapped = optionalSnapped(value);
   if (snapped === undefined || snapped.n <= 0n) {
     return null;

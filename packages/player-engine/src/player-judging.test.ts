@@ -18,7 +18,7 @@ describe('player', () => {
     // another lane's BAD. The other lane and the later 19 note miss normally, as under beatoraja.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '12', position: [3, 10], value: '01' }, // +300 ms

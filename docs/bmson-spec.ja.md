@@ -138,7 +138,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 
 音源ファイルの途中で切れるスライスは、切れ目でプチノイズが出ないようフェードをかける。ファイルの途中から始まるスライスは無音から 1 ms かけて立ち上げ、ファイルの末尾より前で終わるスライスは終端を越えて鳴らし続けながら 1 ms かけて下げる（いずれも残りの音声の長さで制限する）。同じファイルの次のスライスは同じ区間で立ち上がるため、継続スライスは自身とクロスフェードして切らない波形と同じ和になり、再始動したスライスとはフェードの長さだけ前のスライスの末尾が重なる。ファイルの先頭から始まる端や末尾まで鳴る端にはフェードをかけない。ノートの時刻、判定、スライスの重複排除は変わらない。browser、Node、オフラインレンダラーで同じ線形ランプを使う。
 
-`info.title_image` は `bmson.info.titleImage` に保持し、`metadata.titleImage` にも反映する。Native は決定画面で、デコード済みの画像をタイトル文字の代わりに表示する。画像が見つからない場合やデコードできない場合は文字を表示する。Canvas スキンは `chartImage(chart, 'titleImage')` で画像を取得でき、DOM の決定画面には `titleImage` の URL を渡す。読み込み用の `eyecatch_image` と背景用の `back_image` は別の役割を保つ。
+`info.title_image` は `metadata.titleImage` に保持する。Native は決定画面で、デコード済みの画像をタイトル文字の代わりに表示する。画像が見つからない場合やデコードできない場合は文字を表示する。Canvas スキンは `chartImage(chart, 'titleImage')` で画像を取得でき、DOM の決定画面には `titleImage` の URL を渡す。読み込み用の `eyecatch_image` と背景用の `back_image` は別の役割を保つ。
 
 beatoraja の `up` 拡張は LN 終端キー音を表します。演奏レーンの `up=true` イベントは sound channel の順序によらず、同じレーン・同じ pulse で終わるロングノートに結び付け、自身の `l` から別ノートを作りません。複数ある場合は後の定義を採用します。対応する LN がない定義や置き換えられた定義はソースに保持し、スライスの境界には使いますが、判定・発音しません。BGM の `up` は BGM のままです。パース、Be-Music JSON、bmson 出力では明示的な `false` も含めて真偽値の `up` を保持し、編集時は保持済み出力を無効化します。BMS への非可逆変換では演奏レーンの終端音イベントを除外します。
 
@@ -236,8 +236,8 @@ flowchart TD
 - `bmson.version` を `version` に出力 (未指定時は `1.0.0`)
 - `bmson.info.resolution` を `info.resolution` に出力。値を持たない BMS 譜面には、下記 `stringifyBmson` の正確な分解能を使う
 - `bmson.info` の拡張項目 (`subartists`, `chart_name`, `judge_rank`, `total`, 画像/プレビュー系など) を出力
-- `info.total` は `bmson.info.total`、bmson ソースなら `metadata.total` から出力する。BMS / JSON 譜面の `metadata.total` はゲージの絶対 TOTAL であり、bmson の `total` はプレイヤー既定 TOTAL（ノーツ数とルールセットに依存）に対する百分率なので出力せず、bmson 既定値 `100` に委ねる。`totalUnit` が `absolute` の `bmson.info.total` も同じ理由で出力しない
-- `info.judge_rank` は `bmson.info.judge_rank`、bmson ソースなら `metadata.rank` から出力する。BMS / JSON 譜面では、bmson の `judge_rank` が `#DEFEXRANK` と同じ単位（`100` = NORMAL）なので正の `#DEFEXRANK` をそのまま出力し、なければ整数の `#RANK 0`〜`4`（`metadata.rank`、ランク番号）を `33` / `67` / `100` / `133` / `167`（そのランクと同じ判定幅になる `#DEFEXRANK` 値。VERY EASY は beatoraja の judgerank `125` に合わせる。LR2 は NORMAL 扱い）へ変換する。それ以外の `#RANK`（範囲外や小数）は NORMAL 判定なので出力せず、bmson 既定値 `100` に委ねる。Be-Music の ruleset では、DX Mode の判定幅は一致し、LR2 は NORMAL と `#DEFEXRANK` で一致（`#RANK 0`・`1`・`3` は `0.4ms` 以内、`#RANK 4` は広くなる）、beatoraja は bmson の `judge_rank` を `#DEFEXRANK` のように換算せず judgerank として直接使うため、どのランクも約 4/3 倍広くなる
+- `info.total` は、単位が `percent` の `metadata.total` から出力する。`absolute` の `metadata.total`（BMS 譜面、v0.21 の bmson 譜面、それらで終わる NONSTOP コース）はゲージの絶対 TOTAL であり、bmson の `total` はプレイヤー既定 TOTAL（ノーツ数とルールセットに依存）に対する百分率なので、出力せずに報告し、bmson 既定値 `100` に委ねる。`metadata.total` がなければ `total` は出力しない
+- `info.judge_rank` は、単位が `percent` の `metadata.rank` から出力する。bmson の `judge_rank` は `#DEFEXRANK` と同じ単位（`100` = NORMAL）なので、BMS 譜面に正の `#DEFEXRANK` があれば、`metadata.rank` より優先してそのまま出力する。なければ整数の `#RANK 0`〜`4`（単位が `index` の `metadata.rank`）を `33` / `67` / `100` / `133` / `167`（そのランクと同じ判定幅になる `#DEFEXRANK` 値。VERY EASY は beatoraja の judgerank `125` に合わせる。LR2 は NORMAL 扱い）へ変換する。それ以外の `#RANK`（範囲外や小数）は NORMAL 判定なので出力せず、bmson 既定値 `100` に委ねる。Be-Music の ruleset では、DX Mode の判定幅は一致し、LR2 は NORMAL と `#DEFEXRANK` で一致（`#RANK 0`・`1`・`3` は `0.4ms` 以内、`#RANK 4` は広くなる）、beatoraja は bmson の `judge_rank` を `#DEFEXRANK` のように換算せず judgerank として直接使うため、どのランクも約 4/3 倍広くなる
 - `preservation.bmson.lines` があり、小節と一致していれば `lines[].y` として出力。一致しなければ小節から作り直す
 - `preservation.bmson.lines` がない場合は IR の小節長から `lines` を自動生成
 - `bmson.barlinesSuppressed` が `true` の場合は `lines: []` を出力

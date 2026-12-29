@@ -10,7 +10,10 @@
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
       "playLevel": 5,
-      "total": 400,
+      "total": {
+        "value": 400,
+        "unit": "absolute"
+      },
       "difficulty": 3
     },
     "resources": {

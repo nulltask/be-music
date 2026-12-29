@@ -26,6 +26,7 @@ import {
 import { countDistinctValues, createBmsonValueKeyTable, encodeBmsonKey, resolveBmsonKeyBase } from './bmson-keys.ts';
 import { normalizeBmsonNoteLength, sortAndNormalizeEvents } from './event-utils.ts';
 import {
+  applyBmsonInfoMetadata,
   bmsPlayableChannelToInvisibleChannel,
   bmsPlayableChannelToLandmineChannel,
   buildBmsonLaneMap,
@@ -61,8 +62,6 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
 
   const resolution = resolveBmsonResolution(document);
   json.bmson.info = normalizeBmsonInfoForIR(info, resolution);
-  // v0.21's `total` is a gauge TOTAL, as `#TOTAL`; 1.0.0 made it "relative value" (its change log).
-  if (legacy && json.bmson.info.total !== undefined) json.bmson.info.totalUnit = 'absolute';
   // Per spec, the difference between "lines missing" and "lines: []" matters: missing → assume 4/4 and generate a
   // barline every 4 quarter notes (the renderer's default derive-from-events path); explicit empty → no barlines at all
   // (the "100 % minimoo-G effect"). Detect the explicit- empty case here so the IR carries the suppress flag, since
@@ -88,7 +87,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     json.measures = measureLengths;
   }
 
-  applyBmsonInfoMetadata(json);
+  // v0.21's `total` is a gauge TOTAL, as `#TOTAL`; 1.0.0 made it "relative value" (its change log).
+  applyBmsonInfoMetadata(json.metadata, info, legacy ? 'absolute' : 'percent');
   // KaleidBeat's fields for its BMS headers (`difficulty`, `midi_file`, `options`, `bga.poor_mode`, ...).
   applyBmsonHeaderFields(json, document.info, document.bga);
 
@@ -227,52 +227,6 @@ function collectBmsonDocumentDiagnostics(legacy: boolean, info: BmsonInfo): Char
     });
   }
   return diagnostics;
-}
-
-/** Mirror the normalized `bmson.info` onto the unified `metadata` slots; throws when `init_bpm` is missing. */
-function applyBmsonInfoMetadata(json: BeMusicJSON): void {
-  json.metadata.title = json.bmson.info.title;
-  json.metadata.subtitle = json.bmson.info.subtitle;
-  json.metadata.artist = json.bmson.info.artist;
-  json.metadata.genre = json.bmson.info.genre;
-  if (Number.isFinite(json.bmson.info.level)) {
-    json.metadata.playLevel = json.bmson.info.level;
-  }
-
-  if (Number.isFinite(json.bmson.info.initBPM) && (json.bmson.info.initBPM ?? 0) > 0) {
-    json.metadata.bpm = json.bmson.info.initBPM!;
-  } else {
-    // bmson 1.0.0 spec — "It is a fatal error if `info.init_bpm` is unspecified." A chart that omits / zeroes / negates
-    // `init_bpm` has no anchor for tempo-driven timing, so every downstream calculation (note seconds, BGA cues, gauge
-    // timing) silently falls back to whatever `metadata.bpm` was seeded with — typically the `DEFAULT_BPM = 130`
-    // placeholder, which produces visibly wrong playback for any chart that wasn't authored at 130. Surface the
-    // violation as a parse error so the loader surfaces a clear "broken chart" diagnostic rather than playing the chart
-    // back at the wrong tempo.
-    throw new Error('bmson: info.init_bpm is required (spec: "It is a fatal error if info.init_bpm is unspecified")');
-  }
-  if (Number.isFinite(json.bmson.info.judgeRank)) {
-    json.metadata.rank = json.bmson.info.judgeRank;
-  }
-  if (Number.isFinite(json.bmson.info.total)) {
-    json.metadata.total = json.bmson.info.total;
-  } else {
-    // bmson 1.0.0 spec — `info.total` default is 100. We pin that here (rather than letting the BMS-flavored
-    // `LR2_GROOVE_GAUGE_DEFAULT_TOTAL = 160` fallback take over) so a bmson chart that omits `total` runs with the
-    // gauge curve its author / the spec assumed.
-    json.metadata.total = 100;
-  }
-  // Mirror bmson's `info.backImage` / `bannerImage` / `eyecatchImage` onto the unified `metadata` slots so consumers
-  // (the select view's BACKBMP loader, rendered banner, etc.) don't need to branch on chart format.
-  if (json.bmson.info.backImage) {
-    json.metadata.backBMP = json.bmson.info.backImage;
-  }
-  if (json.bmson.info.bannerImage) {
-    json.metadata.banner = json.bmson.info.bannerImage;
-  }
-  if (json.bmson.info.eyecatchImage && !json.metadata.stageFile) {
-    json.metadata.stageFile = json.bmson.info.eyecatchImage;
-  }
-  if (json.bmson.info.titleImage) json.metadata.titleImage = json.bmson.info.titleImage;
 }
 
 /** Collapses duplicate pulses within one branch only. A later BPM or scroll wins, while STOP durations add. */

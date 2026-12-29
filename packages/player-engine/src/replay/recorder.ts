@@ -31,6 +31,7 @@ import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
+import { defaultTotalUnit } from '../ruleset/bmson-total.ts';
 import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
@@ -632,7 +633,7 @@ function buildReplayChart(
 
   const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
-    sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
+    sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
@@ -663,7 +664,7 @@ function buildReplayChart(
     maxBPM = Math.max(maxBPM, bpm);
   }
   if (minBPM <= maxBPM) result.bpmRange = { min: minBPM, max: maxBPM };
-  if (json.bmson.info.totalUnit !== undefined) result.totalUnit = json.bmson.info.totalUnit;
+  if (resolved.total.unit !== defaultTotalUnit(json.sourceFormat)) result.totalUnit = resolved.total.unit;
   recordBranchFacts(result, options);
   if (typeof options.chartSHA256 === 'string' && options.chartSHA256.length > 0) {
     result.sha256 = options.chartSHA256.toLowerCase();

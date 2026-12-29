@@ -44,7 +44,7 @@ test('a chart read back from its Be-Music JSON keeps the branches, so an edited 
   const again = parseChart(JSON.stringify(source), 'json');
   expect(again.bmson.conditional).toEqual(source.bmson.conditional);
   expect(again.events).toEqual(source.events);
-  again.bmson.info.title = 'Edited';
+  again.metadata.title = 'Edited';
   const output = JSON.parse(stringifyBmson(again));
   expect(output.info.title).toBe('Edited');
   expect(output.conditional_blocks).toEqual(CONDITIONAL_BLOCKS);

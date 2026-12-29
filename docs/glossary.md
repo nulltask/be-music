@@ -124,11 +124,10 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 
 - **IR (`@be-music/chart-source`)**: Internal intermediate representation for BMS/bmson/JSON charts. It is not an external exchange format.
 - **pure IR**: Design policy that `@be-music/chart-source` stores normalized structure and preservation data without owning score semantics.
-- **sourceFormat**: IR attribute that records whether the chart came from `bms`, `bmson`, `lrx`, or `json`.
+- **sourceFormat**: IR attribute that names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. It is the format of the file the chart was read from; a chart written as Be-Music JSON is `bms`.
 - **round-trip**: Recreate source structure as much as possible through `parse -> IR -> stringify`.
 - **preservation**: Auxiliary source-level data retained for round-trip output, separate from normalized `events` and `measures`.
 - **sourceLines**: BMS preservation data that keeps header, object, and control-flow lines in declaration order.
-- **objectLines**: BMS preservation data that keeps object lines outside control-flow blocks.
 - **event**: Normalized score event with `measure`, `channel`, `position`, and `value`.
 - **position**: IR event position. `[numerator, denominator]` represents a relative position inside the measure.
 - **chart semantics (`@be-music/chart-model`)**: Score semantics above IR, including beat resolution, event order, long-note resolution, sample triggers, BGA timelines, and reference BPM.

@@ -28,7 +28,6 @@ describe('compactCollectionChart', () => {
 
     expect(chart).toBe(parsed);
     expect(chart.preservation.bms.sourceLines).toEqual([{ kind: 'header', command: 'WAV01', value: 'kick.wav' }]);
-    expect(chart.preservation.bms.objectLines).toEqual([]);
     expect(chart.preservation.bmson.soundChannels).toEqual([]);
     expect({ metadata: chart.metadata, resources: chart.resources, events: chart.events, bms: chart.bms }).toEqual(
       snapshot,

@@ -8,7 +8,6 @@ function chart() {
   const json = createEmptyJSON();
   json.metadata.bpm = 120;
   json.bms.options = ['774:HI-SPEED_x2.00', 'charatbeatHDX:BGAMODE 0', 'unknown:raw argument'];
-  json.bms.option = 'legacy stale alias';
   json.bms.changeOption = { '01': '774:HIDDEN_STEALTH', '02': '774:HIDDEN_OFF' };
   json.events = [
     { measure: 1, channel: 'A6', position: [0, 1] as [number, number], value: '01' },
@@ -31,10 +30,10 @@ test('retains complete ordered declarations without interpreting unknown vendors
   expect(json).toEqual(before);
 });
 
-test('legacy single-option input works and an explicit empty ordered list overrides it', () => {
+test('a chart without declarations starts with none', () => {
   const json = chart();
   delete json.bms.options;
-  expect(buildChartOptionTimeline(json).initial).toEqual(['legacy stale alias']);
+  expect(buildChartOptionTimeline(json).initial).toEqual([]);
   json.bms.options = [];
   expect(buildChartOptionTimeline(json).initial).toEqual([]);
 });

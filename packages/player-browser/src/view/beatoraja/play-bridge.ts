@@ -524,7 +524,7 @@ export class BeatorajaPlayBridge {
     this.play = {
       combo: 0,
       maxCombo: 0,
-      ...(metadata?.total !== undefined ? { chartTotal: metadata.total } : {}),
+      ...(chart?.total.value !== undefined ? { chartTotal: chart.total.value } : {}),
       // The play state's from the first frame; `DEFAULT_PLAY_OPTIONS.hiSpeed` until then.
       hiSpeed: 2.0,
       cover: NO_COVER,
