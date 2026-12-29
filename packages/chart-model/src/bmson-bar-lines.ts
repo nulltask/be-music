@@ -1,4 +1,4 @@
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 
 /**
  * The most `lines` a bmson chart may have. A few bytes of Be-Music JSON can state any count, and every line of it takes
@@ -29,4 +29,52 @@ export function createBmsonLinePulses(json: Pick<BeMusicJSON, 'bmson' | 'measure
     lines.push(pulse);
   }
   return lines;
+}
+
+/** The grid a stitched NONSTOP chart places its objects on, per 4/4 measure (`layOnGrid` in the player engine). */
+const STITCHED_GRID_PER_MEASURE = 9600;
+/** How far short of a measure's end a position may fall, in pulses, and still be the start of the next. */
+const PULSE_EPSILON = 1e-3;
+
+/** A position some pulses after an event. `numerator` may equal `denominator`, for the start of the next measure. */
+export interface PulsePosition {
+  measure: number;
+  numerator: number;
+  denominator: number;
+}
+
+/**
+ * Finds the position a number of pulses after an event in a chart without `lines` to count the pulses along. Each
+ * measure is `ticksPerMeasure` pulses, or the length it has: a stitched NONSTOP chart has measures of any length, and
+ * long notes that end between two pulses.
+ */
+export function createPulseWalker(
+  measures: BeMusicJSON['measures'],
+  ticksPerMeasure: number,
+): (event: Pick<BeMusicEvent, 'measure' | 'position'>, pulses: number) => PulsePosition {
+  const lengths = new Map<number, number>();
+  let defined = 0;
+  for (const { index, length } of measures) {
+    if (!(length > 0)) continue;
+    lengths.set(index, length);
+    defined = Math.max(defined, index + 1);
+  }
+  const grid = STITCHED_GRID_PER_MEASURE % ticksPerMeasure === 0 ? STITCHED_GRID_PER_MEASURE : ticksPerMeasure;
+  return (event, pulses) => {
+    let measure = Math.max(0, Math.floor(event.measure));
+    let span = (lengths.get(measure) ?? 1) * ticksPerMeasure;
+    let offset = (event.position[0] / event.position[1]) * span + pulses;
+    while (measure < defined && offset >= span - PULSE_EPSILON) {
+      offset -= span;
+      measure += 1;
+      span = (lengths.get(measure) ?? 1) * ticksPerMeasure;
+    }
+    if (measure >= defined) {
+      const whole = Math.max(0, Math.floor((offset + PULSE_EPSILON) / ticksPerMeasure));
+      measure += whole;
+      offset -= whole * ticksPerMeasure;
+    }
+    const denominator = Math.max(1, Math.round((span / ticksPerMeasure) * grid));
+    return { measure, numerator: Math.max(0, Math.round((offset / span) * denominator)), denominator };
+  };
 }
