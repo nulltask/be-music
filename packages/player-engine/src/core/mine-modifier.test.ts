@@ -270,7 +270,13 @@ test('a replay may lack the mines of the lanes whose mines went to the backgroun
   const placements = live.mines
     .filter((mine) => mine.channel !== '16')
     .map((mine) => ({ channel: mine.channel, timeUs: mine.seconds * 1e6, damage: 10, silent: true }));
-  expect(() => prepareMineModifier(resolved, 'ADD_NEAR', { placements })).toThrow(/missing authored mines/);
+  // The chart's own mine stays where it is without a placement: a later conversion can drop it, as the play's did.
+  expect(cells(prepareMineModifier(resolved, 'ADD_NEAR', { placements }).mines)).toEqual([
+    '19@0',
+    '16@0',
+    '18@2',
+    '12@4',
+  ]);
   const restored = prepareMineModifier(resolved, 'ADD_NEAR', { placements, unrecordedLanes: new Set(['16']) });
   expect(cells(restored.mines)).toEqual(cells(live.mines));
 });

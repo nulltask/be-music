@@ -179,7 +179,9 @@ function takeAuthoredMines(
     if (unrecordedLanes?.has(mine.channel)) continue;
     const cell = cells.get(`${resolveReplaySourceChannel(mine)}:${toMicroseconds(mine.seconds)}`) ?? [];
     const placement = cell.find(({ damage }) => damage === resolved.mines[index]!.damage) ?? cell[0];
-    if (!placement) throw new RangeError('Recorded added-mine population is missing authored mines.');
+    // Left where it is: a battle that copies the chart drops the mines of a lane neither side has, after this. A replay
+    // of another chart is refused when its notes are matched.
+    if (!placement) continue;
     cell.splice(cell.indexOf(placement), 1);
     authored.add(placement);
     mine.channel = placement.channel;

@@ -18,7 +18,7 @@ import {
 import { createBeatorajaLaneRandom, type LaneRandomSource } from '../lane-random-source.ts';
 import { getPlayModeLayouts, PLAY_MODE_LAYOUTS, type ChartNotesOption } from '@be-music/chart-model';
 import { chartNotesCopies, chartNotesDoubles, copyChartNotes, resolveChartNotesOption } from './chart-notes-options.ts';
-import { doubleNanasiChartNotes } from './nanasi-notes-double.ts';
+import { createDoubledKeyNoteResolver, doubleNanasiChartNotes, type RecordedLongNote } from './nanasi-notes-double.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { duplicateBattleChart } from './battle-chart.ts';
 import {
@@ -318,6 +318,14 @@ const GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX: Record<GrooveGaugeJudgmentKind, Gauge
   EMPTY_POOR: GAUGE_JUDGE_EMPTY_POOR,
 };
 
+/** What a recorded play's chart holds, by the lane each object had before the lane options. */
+export interface RecordedChartObjects {
+  /** The notes without a tail. */
+  notes: readonly RecordedObject[];
+  longNotes: readonly RecordedLongNote[];
+  mines: readonly RecordedObject[];
+}
+
 /** The play options {@link preparePlaybackChart} reads. */
 type PreparePlaybackChartOptions = Pick<
   PlayerOptions,
@@ -365,10 +373,10 @@ type PreparePlaybackChartOptions = Pick<
    */
   twoPlayerMines?: boolean;
   /**
-   * A recorded play's notes without a tail and its mines, by the lane each had before the lane options. The generators
-   * settle by them what neither the seed nor the other recorded options tell.
+   * A recorded play's notes and mines, by the lane each had before the lane options. The generators settle by them what
+   * neither the seed nor the other recorded options tell.
    */
-  recordedObjects?: Record<'notes' | 'mines', readonly RecordedObject[]>;
+  recordedObjects?: RecordedChartObjects;
 };
 
 /**
@@ -703,9 +711,17 @@ function placePlaybackNotes(
     scratch: options.extraNoteScratch,
     laneModeExtension: options.laneModeExtension,
     recorded: recordedObjects && {
-      unsureLanes:
-        addsLongNotes || mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD' ? unrecordedLanes : undefined,
+      unrecordedLanes,
+      unsure: addsLongNotes || mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD',
       notes: recordedObjects.notes,
+      resolveCopies: chartNotesDoubles(chartNotes)
+        ? createDoubledKeyNoteResolver(
+            notes,
+            resolved.invisibleNotes.map(toTimedInvisibleNote),
+            playVariant,
+            recordedObjects.longNotes,
+          )
+        : undefined,
     },
   });
   resolved = extraResult.chart;

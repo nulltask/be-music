@@ -382,3 +382,64 @@ test('the scratch that goes to the background leaves enough to rebuild the keys'
           index + extraNoteDepth,
         );
 });
+
+describe('NOTES DOUBLE copies what EXTRA NOTE put on the keys while the scratch goes to the background', () => {
+  // With most keys open, the sounds that find the scratch full go to keys that NOTES DOUBLE copies.
+  const entry = chartEntry(
+    'open-keys.bme',
+    [HEADER, '#00111:00010000\n#00112:02030000\n#00158:0002000000000000\n#00119:01000200\n#00101:00030300'].join('\n'),
+  );
+  test.each<[string, PlaySessionOptions]>([
+    ['mine ADD RANDOM', { mineModifier: 'ADD_RANDOM' }],
+    ['mine ADD NEAR', { mineModifier: 'ADD_NEAR' }],
+    ['ADDMINE', { crazyAddMine: true }],
+    ['ADD CN', { longNoteModifier: 'ADD_CN', longNoteRate: 0.5 }],
+    ['ADD ALL and ADD RANDOM', { longNoteModifier: 'ADD_ALL', longNoteRate: 0.5, mineModifier: 'ADD_RANDOM' }],
+  ])('%s', async (_name, options) => {
+    for (const battleMode of ['BATTLE-AS', 'D-BATTLE'] as const)
+      for (const extraNoteDepth of [1, 2])
+        for (let seed = 1; seed <= 12; seed++)
+          await expectSamePlay(
+            entry,
+            {
+              judgeRuleset: 'lr2',
+              battleMode,
+              crazyNotes: 'DOUBLE',
+              extraNoteDepth,
+              extraNoteScratch: true,
+              ...options,
+            },
+            seed,
+          );
+  });
+});
+
+test('a mine on a lane neither side of a copied chart has', async () => {
+  // #17 is no lane of a 7 KEY chart: the battles that copy the chart, and 7 TO 9, drop its mine, so a replay has none.
+  const entry = chartEntry('lane17.bme', [HEADER, ...NOTES, '#001D7:000A0000', '#002D7:0A'].join('\n'));
+  const modes: PlaySessionOptions[] = [
+    { judgeRuleset: 'lr2', battleMode: 'TWO-PLAYER' },
+    { judgeRuleset: 'lr2', battleMode: 'D-BATTLE' },
+    { judgeRuleset: 'beatoraja', battleMode: 'BATTLE-AS' },
+    { judgeRuleset: 'beatoraja', battleMode: 'beatoraja:BATTLE' },
+    { judgeRuleset: 'beatoraja', sevenToNinePattern: 1 },
+    { judgeRuleset: 'beatoraja' },
+  ];
+  for (const mode of modes)
+    for (const added of [{ mineModifier: 'ADD_RANDOM' }, { mineModifier: 'ADD_NEAR' }, { crazyAddMine: true }] as const)
+      await expectSamePlay(entry, { ...mode, ...added });
+});
+
+test('long notes that end in the microsecond they start in', async () => {
+  // Measure 2 passes in a fraction of a microsecond.
+  const entry = chartEntry(
+    'warp.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02', '#00111:0102\n#00211:01\n#00212:0001\n#00311:0101'].join(
+      '\n',
+    ),
+  );
+  for (const options of [{ longNoteModifier: 'ADD_LN' }, { lr2Mania: { addLongNotes: 100 } }] as const) {
+    const replay = await expectSamePlay(entry, { judgeRuleset: 'lr2', ...options });
+    expect(replay.chart.notes.some((note) => note.type === 'long' && note.endTimeUs === note.timeUs)).toBe(true);
+  }
+});

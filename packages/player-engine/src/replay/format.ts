@@ -917,8 +917,8 @@ function parseNote(value: unknown, path: string): ReplayNote {
       type !== 'long' ||
       note.lnMode === undefined ||
       !Number.isSafeInteger(note.timeUs) ||
-      !Number.isSafeInteger(note.endTimeUs) ||
-      !(note.endTimeUs! > note.timeUs)
+      // It can end in the microsecond it starts in: half-way to an object a rounding error away, or in a very fast tempo.
+      !Number.isSafeInteger(note.endTimeUs)
     )
       throw new ReplayParseError(`${path}.generatedLongNote: expected a timed long note with a resolved mode`);
     note.generatedLongNote = true;

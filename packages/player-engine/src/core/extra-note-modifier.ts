@@ -23,10 +23,17 @@ const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 
 /** What a recorded play tells about the cells that were open in it. */
 export interface RecordedExtraNotes {
-  /** The lanes whose long notes and mines the replay does not record: whether a cell of them was open is unsure. */
-  unsureLanes?: ReadonlySet<string>;
+  /** The lanes whose notes and mines the replay does not record. */
+  unrecordedLanes?: ReadonlySet<string>;
+  /** Whether a random option filled cells of the unrecorded lanes, so which of them were open is unsure. */
+  unsure?: boolean;
   /** The recorded notes without a tail. */
   notes: readonly RecordedObject[];
+  /**
+   * The lanes that a conversion after this one gave a note at `timeUs`, which the recorded notes hold too, when this one
+   * put its notes on the `placed` lanes there.
+   */
+  resolveCopies?: (timeUs: number, placed: readonly string[]) => ReadonlySet<string>;
 }
 
 /**
@@ -67,44 +74,79 @@ export function addExtraNotes(
   }
   const holds = new Map<string, { untilBeat: number; untilUs: number }>();
   let noteIndex = 0;
-  const isUnsure = (lane: string): boolean => options.recorded?.unsureLanes?.has(lane) === true;
+  const isUnrecorded = (lane: string): boolean => options.recorded?.unrecordedLanes?.has(lane) === true;
   const noteCells = new Set(notes.map(({ beat, channel }) => `${channel}:${beat}`));
   const recordedCells = new Set(options.recorded?.notes.map(({ channel, timeUs }) => `${channel}:${timeUs}`));
+  const knownCells = new Set(notes.map(({ seconds, channel }) => `${channel}:${toMicroseconds(seconds)}`));
+  const orderedRows = [...rows].sort((a, b) => a[0] - b[0]);
+  // A very fast tempo puts several rows in one microsecond: the recorded notes there do not tell which row they are of.
+  const rowTimes = orderedRows.map(([, row]) => toMicroseconds(row[0]!.seconds));
+  const sharedTimes = new Set(rowTimes.filter((timeUs, index) => timeUs === rowTimes[index - 1]));
+  const lastRowOf = new Map(
+    orderedRows.flatMap(([beat, row]) => row.map(({ sampleKey }) => [sampleKey, beat] as const)),
+  );
   let searches: ExtraNoteSearch[] = [{ lastNote: lanes.map(() => undefined), lastOffset: 0 }];
-  for (const [beat, background] of [...rows].sort((a, b) => a[0] - b[0])) {
+  for (const [beat, background] of orderedRows) {
     while (noteIndex < orderedNotes.length && orderedNotes[noteIndex]!.beat <= beat) {
       const note = orderedNotes[noteIndex++]!;
       if (note.endBeat !== undefined)
         holds.set(note.channel, { untilBeat: note.endBeat, untilUs: toMicroseconds(note.endSeconds ?? -Infinity) });
     }
     const timeUs = toMicroseconds(background[0]!.seconds);
+    const isRecorded = (lane: string): boolean => recordedCells.has(`${lane}:${timeUs}`);
+    const recordTells = options.recorded !== undefined && !sharedTimes.has(timeUs);
     const isHeld = (lane: string): boolean => {
       const hold = holds.get(lane);
+      if (hold === undefined) return false;
       // The last bit of a hold's end decides one that ends on the row, and in the play it can have come from another
       // option than here: a recorded note on the cell tells that it was open.
-      if (options.recorded !== undefined && hold?.untilUs === timeUs) return !recordedCells.has(`${lane}:${timeUs}`);
-      return hold !== undefined && hold.untilBeat >= beat;
+      if (recordTells && !isUnrecorded(lane) && hold.untilUs === timeUs && Math.abs(hold.untilBeat - beat) < 1e-6)
+        return !isRecorded(lane);
+      return hold.untilBeat >= beat;
     };
-    const blank = lanes.map((lane) => isIncluded(lane) && !occupied.get(beat)?.has(lane) && !isHeld(lane));
-    // An unsure cell without a note is tried both ways, first as it seems here. The ways that give the recorded notes on
-    // the other lanes go on.
+    // A mine that nanasigroove's ADDMINE put less than a microsecond off the row left the cell open, and here it is on the
+    // row: the recorded note that is not one of `notes` tells, unless it can be a copy, which a mine does not keep off.
+    const isBesideMine = (lane: string): boolean =>
+      recordTells &&
+      isIncluded(lane) &&
+      occupied.get(beat)?.has(lane) === true &&
+      isRecorded(lane) &&
+      !knownCells.has(`${lane}:${timeUs}`);
+    const resolveCopies = options.recorded?.resolveCopies;
+    const blank = lanes.map(
+      (lane) =>
+        isIncluded(lane) &&
+        (!occupied.get(beat)?.has(lane) || (resolveCopies === undefined && isBesideMine(lane))) &&
+        !isHeld(lane),
+    );
+    // An unsure cell is tried both ways, first as it seems here. The ways that give the recorded notes go on.
+    const isEither = (lane: string): boolean =>
+      isUnrecorded(lane)
+        ? options.recorded?.unsure === true && isIncluded(lane) && !noteCells.has(`${lane}:${beat}`)
+        : resolveCopies !== undefined && isBesideMine(lane);
     let ways = [blank];
     for (const [key, lane] of lanes.entries()) {
-      if (!isUnsure(lane) || !isIncluded(lane) || noteCells.has(`${lane}:${beat}`)) continue;
+      if (!isEither(lane)) continue;
       ways = [...ways, ...ways.map((cells) => cells.map((open, index) => (index === key ? !open : open)))];
     }
     let next = searches.flatMap((search) => ways.map((cells) => convertRow(search, background, cells, depth, beat)));
     if (next.length > 1) {
-      const matching = next.filter(({ row }) =>
-        lanes.every(
-          (lane, key) =>
-            !blank[key] || isUnsure(lane) || recordedCells.has(`${lane}:${timeUs}`) === row!.placed.has(key),
-        ),
-      );
-      // Searches in the same state go on alike: the first stands for all of them.
+      const told = [...lanes.entries()].filter(([key, lane]) => !isUnrecorded(lane) && (blank[key] || isEither(lane)));
+      const givesRecorded = (placed: ConvertedRow['placed']): boolean => {
+        const copies = resolveCopies?.(
+          timeUs,
+          [...placed.keys()].map((key) => lanes[key]!),
+        );
+        return told.every(([key, lane]) => isRecorded(lane) === (placed.has(key) || copies?.has(lane) === true));
+      };
+      const matching = told.length === 0 ? next : next.filter(({ row }) => givesRecorded(row!.placed));
+      // Searches in the same state go on alike: the first stands for all of them. A sound no later row has is as good as
+      // none.
+      const isOver = (sound: string | undefined): boolean => sound === undefined || lastRowOf.get(sound)! <= beat;
       const byState = new Map<string, ExtraNoteSearch>();
       for (const search of matching.length > 0 ? matching : next) {
-        const state = JSON.stringify([search.lastOffset, search.lastNote]);
+        let state = String(search.lastOffset);
+        for (const sound of search.lastNote) state += isOver(sound) ? '\n' : `\n${sound}`;
         if (!byState.has(state)) byState.set(state, search);
       }
       next = [...byState.values()].slice(0, MAX_SEARCHES);
@@ -113,7 +155,10 @@ export function addExtraNotes(
   }
   const removed = new Set<TimedSampleTrigger>();
   const added: { trigger: TimedSampleTrigger; note: ResolvedNote }[] = [];
-  for (let row = searches[0]!.row; row !== undefined; row = row.previous) {
+  const convertedRows: ConvertedRow[] = [];
+  for (let row = searches[0]!.row; row !== undefined; row = row.previous) convertedRows.push(row);
+  // In time order: notes of one lane at the same time keep the order of their rows.
+  for (const row of convertedRows.reverse()) {
     for (const trigger of row.removed) removed.add(trigger);
     for (const [key, trigger] of row.placed) {
       const channel = lanes[key]!;
@@ -153,7 +198,11 @@ export function addExtraNotes(
   };
 }
 
-/** How many ways of the conversion go on at once. A dense chart has a few thousand at the very most. */
+/**
+ * How many ways of the conversion go on at once, which bounds the time a chart can take. Charts with open keys have a few.
+ * One whose rows have every key full for hundreds of rows on end tells nothing meanwhile, and the ways go up with its
+ * sounds: past this many, the play's own way can be lost, and its replay then does not open.
+ */
 const MAX_SEARCHES = 4096;
 
 /** The conversion up to a row: what its sound search reads, and the rows it converted, the last first. */
