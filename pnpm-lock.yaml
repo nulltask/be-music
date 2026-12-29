@@ -489,8 +489,8 @@ importers:
         specifier: 1.61.0
         version: 1.61.0
       valibot:
-        specifier: ^1.5.0
-        version: 1.5.0(typescript@7.1.2)
+        specifier: ^1.6.0
+        version: 1.6.0(typescript@7.1.2)
     devDependencies:
       '@be-music/audio-synth':
         specifier: workspace:*
@@ -560,7 +560,7 @@ importers:
         version: 0.12.23(hono@5.0.0)
       '@valibot/to-json-schema':
         specifier: ^1.8.1
-        version: 1.8.1(valibot@1.5.0(typescript@7.1.2))
+        version: 1.8.1(valibot@1.6.0(typescript@7.1.2))
       better-auth:
         specifier: ^1.7.32
         version: 1.7.32(@types/react@19.3.3)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@types/sql.js@1.16.1)(kysely@0.29.7)(sql.js@1.17.0))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)(vue@3.5.48(typescript@7.1.2))
@@ -572,7 +572,7 @@ importers:
         version: 5.0.0
       hono-openapi:
         specifier: ^1.5.0
-        version: 1.5.0(patch_hash=2709c4d9e064e6d2e6d4e41c21f234ff821b09013a8bc11d8cc063c60784d28d)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(hono@5.0.0)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
+        version: 1.5.0(patch_hash=2709c4d9e064e6d2e6d4e41c21f234ff821b09013a8bc11d8cc063c60784d28d)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(hono@5.0.0)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
       lit:
         specifier: ^3.3.3
         version: 3.3.3
@@ -583,8 +583,8 @@ importers:
         specifier: 1.17.0
         version: 1.17.0
       valibot:
-        specifier: ^1.5.0
-        version: 1.5.0(typescript@7.1.2)
+        specifier: ^1.6.0
+        version: 1.6.0(typescript@7.1.2)
     devDependencies:
       '@be-music/chart-parser':
         specifier: workspace:*
@@ -997,10 +997,10 @@ importers:
         version: link:../shared-utils
       '@valibot/to-json-schema':
         specifier: ^1.8.1
-        version: 1.8.1(valibot@1.5.0(typescript@7.1.2))
+        version: 1.8.1(valibot@1.6.0(typescript@7.1.2))
       valibot:
-        specifier: ^1.5.0
-        version: 1.5.0(typescript@7.1.2)
+        specifier: ^1.6.0
+        version: 1.6.0(typescript@7.1.2)
 
   packages/service-auth-client:
     dependencies:
@@ -4486,8 +4486,8 @@ packages:
       synckit:
         optional: true
 
-  valibot@1.5.0:
-    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
     peerDependencies:
       typescript: '>=5'
     peerDependenciesMeta:
@@ -5802,23 +5802,23 @@ snapshots:
 
   '@speed-highlight/core@1.2.24': {}
 
-  '@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)':
+  '@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
       quansync: 0.2.11
     optionalDependencies:
-      '@valibot/to-json-schema': 1.8.1(valibot@1.5.0(typescript@7.1.2))
-      valibot: 1.5.0(typescript@7.1.2)
+      '@valibot/to-json-schema': 1.8.1(valibot@1.6.0(typescript@7.1.2))
+      valibot: 1.6.0(typescript@7.1.2)
       zod: 4.6.7
 
-  '@standard-community/standard-openapi@0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)':
+  '@standard-community/standard-openapi@0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)':
     dependencies:
-      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
+      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       openapi-types: 12.1.3
     optionalDependencies:
-      valibot: 1.5.0(typescript@7.1.2)
+      valibot: 1.6.0(typescript@7.1.2)
       zod: 4.6.7
 
   '@standard-schema/spec@1.1.0': {}
@@ -6117,9 +6117,9 @@ snapshots:
 
   '@uwx/libav.js-fat@6.0.0-nightly.29.f420ff.ffmpeg.6.1.1': {}
 
-  '@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2))':
+  '@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2))':
     dependencies:
-      valibot: 1.5.0(typescript@7.1.2)
+      valibot: 1.6.0(typescript@7.1.2)
 
   '@vitest/browser-playwright@5.1.2(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.37)(yaml@2.9.0))(playwright@1.66.0)(vitest@5.1.2)':
     dependencies:
@@ -6647,11 +6647,11 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  hono-openapi@1.5.0(patch_hash=2709c4d9e064e6d2e6d4e41c21f234ff821b09013a8bc11d8cc063c60784d28d)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(hono@5.0.0)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7):
+  hono-openapi@1.5.0(patch_hash=2709c4d9e064e6d2e6d4e41c21f234ff821b09013a8bc11d8cc063c60784d28d)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(hono@5.0.0)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7):
     dependencies:
       '@hono/standard-validator': 0.4.3(@standard-schema/spec@1.1.0)(hono@5.0.0)
-      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
-      '@standard-community/standard-openapi': 0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.5.0(typescript@7.1.2)))(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
+      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
+      '@standard-community/standard-openapi': 0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2)))(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
       hono: 5.0.0
@@ -7281,7 +7281,7 @@ snapshots:
       rolldown: 1.0.0-rc.17
     optional: true
 
-  valibot@1.5.0(typescript@7.1.2):
+  valibot@1.6.0(typescript@7.1.2):
     optionalDependencies:
       typescript: 7.1.2
 
