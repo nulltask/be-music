@@ -232,16 +232,18 @@ function zoneCover(
 
 /**
  * Answers whether a recorded note is marked as the inner note of a zone (`zoneInner`) exactly when it is one: a charted
- * tap inside a zone of its source lane that is played on a lane with a zone at that time (`linkJudgedZones`). A mark
- * outside every zone changes nothing, and a `#CONDITIONAL` branch not looked at here can explain it.
+ * tap inside a zone of its source lane that is played on a lane with a zone at that time (`linkJudgedZones`). A marked
+ * note is left out of the note count, so a mark outside every zone is wrong too, unless a zone of a `#CONDITIONAL`
+ * branch, which is not looked at here, can explain it (`hasBranches`).
  */
 export function zoneInnerCheck(
   zones: readonly ReplayNote[],
+  hasBranches: boolean,
 ): (note: ReplayNote, sourceLane: string, chartedTap: boolean) => boolean {
   const played = zoneCover(zones, (zone) => zone.channel);
   const charted = zoneCover(zones, sourceColumn);
   return (note, sourceLane, chartedTap) => {
-    if (!played(note.channel, note.timeUs)) return true;
+    if (!played(note.channel, note.timeUs)) return hasBranches || note.zoneInner !== true;
     const inner = chartedTap && note.type === 'normal' && charted(sourceLane, note.timeUs);
     return (note.zoneInner === true) === inner;
   };
