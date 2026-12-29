@@ -652,7 +652,7 @@ export function collectExRankChanges(
   idBase: 36 | 62,
 ): ExRankChange[] {
   const changes: ExRankChange[] = [];
-  if (json.sourceFormat !== 'bms' && json.sourceFormat !== 'bmson') {
+  if (json.sourceFormat === 'lrx') {
     return changes;
   }
   for (const event of sortedEvents) {

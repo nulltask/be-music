@@ -265,18 +265,22 @@ describe('stitchNonstopCourse', () => {
     expect(lr2.map.stageRanks).toEqual([{ seconds: b!.offsetSeconds, rank: 1, table: 'lr2-nonstop' }]);
   });
 
-  test('refuses bmson under LR2 placement, charts of no format and a course without stages', () => {
+  test('refuses bmson under LR2 placement and a course without stages', () => {
     expect(stitchNonstopCourse([{ chart: createEmptyJSON('bmson') }], { connections: [], placement: 'lr2' })).toEqual({
       ok: false,
       reason: 'bmson',
       stage: 0,
     });
-    expect(stitchNonstopCourse([{ chart: createEmptyJSON('json') }], { connections: [] })).toEqual({
-      ok: false,
-      reason: 'bmson',
-      stage: 0,
-    });
     expect(stitchNonstopCourse([], { connections: [] })).toEqual({ ok: false, reason: 'no-stage' });
+  });
+
+  test('stitches a chart written as Be-Music JSON as a BMS stage', () => {
+    const source = bms('#BPM 120', '#WAV01 a.wav', '#00151:0101');
+    const chart = parseChart(JSON.stringify({ ...source, sourceFormat: 'json' }), 'json');
+    const result = stitchNonstopCourse([{ chart }], { connections: [] });
+    if (!result.ok) throw new Error('stitch failed');
+    expect(result).toEqual(stitchNonstopCourse([{ chart: source }], { connections: [] }));
+    expect(resolveChart(result.chart).notes.map(({ kind }) => kind)).toEqual(['ln']);
   });
 });
 

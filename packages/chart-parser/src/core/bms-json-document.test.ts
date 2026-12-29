@@ -1,8 +1,40 @@
-import { computeChartFingerprint } from '@be-music/chart-model';
+import { computeChartFingerprint, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseJSONDocument } from './bms-json-document.ts';
 import { parseBMS, parseChart } from './parser.ts';
+
+describe('the sourceFormat of a document', () => {
+  const HEADERS = ['#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav'];
+
+  test.each([
+    ['5x channels', ['#00151:0101'], [{ kind: 'ln', channel: '11', beat: 4, endBeat: 6 }]],
+    ['6x channels', ['#00161:0101'], [{ kind: 'ln', channel: '21', beat: 4, endBeat: 6 }]],
+    ['#LNOBJ', ['#LNOBJ 02', '#00111:0102'], [{ kind: 'ln', channel: '11', beat: 4, endBeat: 6 }]],
+  ])('json plays by the BMS rules: long notes by %s', (_name, lines, notes) => {
+    const source = parseBMS([...HEADERS, ...lines].join('\n'));
+    const { sourceFormat: _omitted, ...withoutFormat } = source;
+    for (const document of [{ ...source, sourceFormat: 'json' }, withoutFormat]) {
+      const json = parseChart(JSON.stringify(document), 'json');
+      expect(json).toEqual(source);
+      expect(resolveChart(json).notes).toMatchObject(notes);
+      expect(computeChartFingerprint(json, { chartPath: undefined })).toBe(
+        computeChartFingerprint(source, { chartPath: undefined }),
+      );
+    }
+  });
+
+  test.each(['bms', 'bmson', 'lrx'] as const)('%s is kept', (sourceFormat) => {
+    expect(parseJSONDocument(createEmptyJSON(sourceFormat)).sourceFormat).toBe(sourceFormat);
+  });
+
+  test.each(['BMS', 'n2s', '', 1, null])('%j is refused', (sourceFormat) => {
+    const document = JSON.stringify({ ...createEmptyJSON(), sourceFormat });
+    expect(() => parseChart(document, 'json')).toThrow(
+      `Invalid Be-Music JSON: sourceFormat ${JSON.stringify(sourceFormat)} is not`,
+    );
+  });
+});
 
 describe('parseJSONDocument', () => {
   test('preserves exact gain values, clones the map and keeps base-62 slot case through JSON', () => {

@@ -632,7 +632,7 @@ function buildReplayChart(
 
   const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
-    sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
+    sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,

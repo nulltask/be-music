@@ -96,7 +96,7 @@ export function rulesetChartFactsFromChart(
   }
 
   const facts: RulesetChartFacts = {
-    sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
+    sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,

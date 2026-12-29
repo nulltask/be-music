@@ -28,7 +28,7 @@ test('offline rendering loads an EXWAV-only sample and applies percentage volume
 });
 
 function createSingleTriggerChart(samplePath: string) {
-  const json = createEmptyJSON('json');
+  const json = createEmptyJSON('bms');
   json.metadata.bpm = 120;
   json.resources.wav['01'] = samplePath;
   json.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];

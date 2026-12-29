@@ -124,7 +124,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 
 - **IR (`@be-music/chart-source`)**: BMS/bmson/JSON chart を共通表現として扱う内部中間表現です。外部交換フォーマットではありません。
 - **pure IR**: `@be-music/chart-source` が譜面意味論を持たず、正規化済みデータ構造と preservation data の保持に徹する設計方針です。
-- **sourceFormat**: その IR がもともと `bms`、`bmson`、`lrx`、`json` のどれから来たかを示す属性です。
+- **sourceFormat**: 譜面がどの形式の規則で再生されるかを `bms`、`bmson`、`lrx` のいずれかで示す、IR の属性です。譜面を読んだファイルの形式と同じで、Be-Music JSON として書いた譜面は `bms` になります。
 - **round-trip**: `parse -> IR -> stringify` の往復で、元の譜面構造をできるだけ再現することです。
 - **preservation**: round-trip のために source-level 情報を保持する補助レイヤーです。正規化済みの `events` / `measures` とは分けて管理します。
 - **sourceLines**: BMS の header、object、control-flow 行を宣言順で保持する preservation 情報です。
