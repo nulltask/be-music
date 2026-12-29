@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
@@ -16,16 +17,14 @@ for (const playVariant of ['5', '7'] as const) {
       battleMode: 'SP-TO-DP',
       speed: 16,
     });
-    const inputs = preparedChart.notes.flatMap((note, index) => [
+    const inputs = preparedChart.notes.flatMap((note) => [
       {
-        seq: index * 2,
         timeUs: Math.round(note.seconds * 1e6),
         action: 'down' as const,
         channels: [note.channel],
         source: 0,
       },
       {
-        seq: index * 2 + 1,
         timeUs: Math.round(note.seconds * 1e6) + 10000,
         action: 'up' as const,
         channels: [note.channel],
@@ -43,7 +42,7 @@ for (const playVariant of ['5', '7'] as const) {
     });
     // The 10-key mode is labelled `5 KEY DP`, the 14-key one `14 KEY DP`.
     expect(replay.chart.laneMode).toBe(playVariant === '5' ? '5 KEY DP' : '14 KEY DP');
-    expect(replay.chart.noteCount).toBe(4);
+    expect(countReplayNotes(replay.chart)).toBe(4);
     expect(replay.chart.notes.some((note) => note.channel.startsWith('2'))).toBe(true);
     expect(played.summary.perfect).toBe(4);
     expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toMatchObject({

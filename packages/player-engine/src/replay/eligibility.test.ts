@@ -5,14 +5,13 @@ import type { BeMusicReplay } from './format.ts';
 function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<BeMusicReplay['chart']> = {}) {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       chartFingerprint: 'bmfp0:c',
       playFingerprint: 'bmfp0:p',
@@ -107,13 +106,14 @@ test.each(['COUPLE', 'TWO-PLAYER'] as const)(
 );
 
 test('only an affected no-recovery play is stored unranked; fingerprints remain chart identities', () => {
-  const chart = { sourceFormat: 'bmson' as const, total: 0 };
+  const chart = { sourceFormat: 'bmson' as const, total: { value: 0, unit: 'percent' as const } };
   expect(checkReplayEligibility(replay({ bmsonTotalMode: 'spec' }, chart))).toMatchObject({
     eligible: true,
     unranked: 'bmson-total',
     chartFingerprint: 'bmfp0:c',
   });
-  for (const total of [100, undefined, -100]) {
+  for (const value of [100, undefined, -100]) {
+    const total = value === undefined ? undefined : { value, unit: 'percent' as const };
     expect(checkReplayEligibility(replay({ bmsonTotalMode: 'spec' }, { ...chart, total }))).not.toHaveProperty(
       'unranked',
     );
@@ -121,7 +121,7 @@ test('only an affected no-recovery play is stored unranked; fingerprints remain 
   expect(checkReplayEligibility(replay({}, chart))).not.toHaveProperty('unranked');
   expect(checkReplayEligibility(replay({ bmsonTotalMode: 'beatoraja' }, chart))).not.toHaveProperty('unranked');
   expect(
-    checkReplayEligibility(replay({ bmsonTotalMode: 'spec' }, { ...chart, totalUnit: 'absolute' })),
+    checkReplayEligibility(replay({ bmsonTotalMode: 'spec' }, { ...chart, total: { value: 0, unit: 'absolute' } })),
   ).not.toHaveProperty('unranked');
 });
 

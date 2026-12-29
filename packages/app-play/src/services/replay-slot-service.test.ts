@@ -8,7 +8,7 @@ const CHART: ReplaySlotTarget = { kind: 'chart', id: 'bmfp0:aaaa' };
 function replay(): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: '2026-10-26T03:00:00.000Z',
     chart: {
@@ -17,8 +17,7 @@ function replay(): BeMusicReplay {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],

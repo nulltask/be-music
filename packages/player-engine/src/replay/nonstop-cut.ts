@@ -1,3 +1,4 @@
+import { diffArrangedNotes, resolveReplayArrangedNotes } from './arranged-notes.ts';
 import { shiftChartOptionProgram } from './chart-options.ts';
 import type { ReplayConditionalBlock } from './conditional-blocks.ts';
 import type { ReplayEnd } from './end.ts';
@@ -79,12 +80,10 @@ function cutControlInputs(
     else held.delete(key);
     return here;
   });
-  return own.length > 0 ? allToStageClock(own, cut).map((input, seq) => ({ ...input, seq })) : undefined;
+  return own.length > 0 ? allToStageClock(own, cut) : undefined;
 }
 
 const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
-  // Numbered again within the stage.
-  id: 'given',
   channel: 'keep',
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
@@ -105,8 +104,6 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
 };
 
 const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
-  // Numbered again within the stage.
-  seq: 'given',
   timeUs: 'shift',
   action: 'keep',
   channels: 'keep',
@@ -121,7 +118,7 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
-  const copies = cut.inputs.map((input, seq) => ({ ...input, seq }));
+  const copies = cut.inputs.map((input) => ({ ...input }));
   return applyFieldRulesToAll(copies, INPUT_RULES, cut.stage.offsetUs, cut);
 }
 
@@ -134,19 +131,18 @@ const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCu
 };
 
 const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
-  percent: 'keep',
-  sourceRank: 'keep',
-  sourceExRank: 'keep',
+  rank: 'keep',
+  defExRank: 'keep',
   timeline: (timeline, cut) => timeline && allToStageClock(timeline, cut),
   stageRanks: (ranks, cut) => ranks && allToStageClock(ranks, cut),
 };
 
 function cutNotes(notes: readonly ReplayNote[], cut: NonstopStageCut): ReplayNote[] {
-  const copies = notes.map((note, id) => ({ ...note, id }));
+  const copies = notes.map((note) => ({ ...note }));
   return applyFieldRulesToAll(copies, NOTE_RULES, cut.stage.offsetUs, cut);
 }
 
-const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
+const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut & { chart: ReplayChart }> = {
   // The stage's own chart, which the stitched one is not.
   title: (_title, { facts }) => facts.title,
   subtitle: (_subtitle, { facts }) => facts.subtitle,
@@ -163,7 +159,6 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   headerBPM: 'drop',
   bpmRange: 'drop',
   sourceFormat: 'keep',
-  totalUnit: 'keep',
   laneMode: 'keep',
   total: 'keep',
   lnMode: 'keep',
@@ -177,15 +172,13 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   conditionalBlocks: (blocks, cut) =>
     blocks?.map((block) => applyFieldRules({ ...block }, CONDITIONAL_BLOCK_RULES, cut.stage.offsetUs, cut)),
   conditionalLamp: 'keep',
-  noteCount: (_count, { notes }) => notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
   notes: (_notes, cut) => cutNotes(cut.notes, cut),
-  // A run names no stage for these. Only a play with `#CONDITIONAL` blocks has them.
-  arrangedNotes: (notes, cut) =>
-    notes &&
-    cutNotes(
-      notes.filter((note) => isInWindow(note.timeUs, cut)),
-      cut,
-    ),
+  // A run names no stage for the notes as the play laid them out. Only a play with `#CONDITIONAL` blocks has them.
+  arrangedNotes: (change, cut) => {
+    if (change === undefined) return undefined;
+    const arranged = resolveReplayArrangedNotes(cut.chart).filter((note) => isInWindow(note.timeUs, cut));
+    return diffArrangedNotes(cutNotes(cut.notes, cut), cutNotes(arranged, cut));
+  },
 };
 
 /** The end of the whole play for the stage it was given up in; the stages before it were played to their end. */
@@ -288,7 +281,7 @@ const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
   createdAt: 'keep',
   recorder: 'keep',
   clock: 'keep',
-  chart: (chart, cut) => applyFieldRules({ ...chart }, CHART_RULES, cut.stage.offsetUs, cut),
+  chart: (chart, cut) => applyFieldRules({ ...chart }, CHART_RULES, cut.stage.offsetUs, { ...cut, chart }),
   inputs: (_inputs, cut) => cutInputs(cut),
   play: (play, cut) => applyFieldRules({ ...play }, PLAY_RULES, cut.stage.offsetUs, { ...cut, play }),
   // The results of the whole play.

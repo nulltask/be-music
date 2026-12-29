@@ -1,3 +1,4 @@
+import { countReplayNotes } from '../replay/index.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseBMS, parseBmson } from '@be-music/chart-parser';
 import { observePlay, tap } from './characterization/harness.ts';
@@ -127,7 +128,7 @@ test.each(['bms', 'bmson'])(
     expect(beats[0]).toBeCloseTo(10, 1);
     const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
     const replay = parseReplay(serializeReplay(played.replay!));
-    expect(replay.chart.noteCount).toBe(2);
+    expect(countReplayNotes(replay.chart)).toBe(2);
     expect(replay.chart.conditionalBlocks?.at(-1)?.branch).toBe(0);
     for (const ruleset of ['lr2', 'beatoraja'] as const)
       expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);

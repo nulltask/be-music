@@ -20,12 +20,12 @@ function chart(endHeader: 'lnObjs' | 'cnObjs' | 'hcnObjs' | 'hlnObjs'): BeMusicJ
   return json;
 }
 
-function input(seq: number, timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
-  return { seq, timeUs, action, channels: [channel], source: 0 };
+function input(timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
+  return { timeUs, action, channels: [channel], source: 0 };
 }
 
-const HELD = [input(0, 1_000_000, 'down', '11'), input(1, 3_000_000, 'up', '11'), input(2, 4_000_000, 'down', '12')];
-const LET_GO = [input(0, 1_000_000, 'down', '11'), input(1, 1_500_000, 'up', '11'), input(2, 4_000_000, 'down', '12')];
+const HELD = [input(1_000_000, 'down', '11'), input(3_000_000, 'up', '11'), input(4_000_000, 'down', '12')];
+const LET_GO = [input(1_000_000, 'down', '11'), input(1_500_000, 'up', '11'), input(4_000_000, 'down', '12')];
 
 async function play(endHeader: Parameters<typeof chart>[0], inputs: ReplayInputEvent[], ruleset: 'beatoraja') {
   const run = await runRecordedPlay(chart(endHeader), inputs, ruleset, { gauge: 'GROOVE' });

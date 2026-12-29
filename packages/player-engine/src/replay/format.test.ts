@@ -1,8 +1,8 @@
+import { resolveReplayArrangedNotes } from './arranged-notes.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
-  resolveReplayArrangedNotes,
   resolveReplayNotesEndUs,
   resolveReplayConditionalBranch,
   BE_MUSIC_REPLAY_FORMAT,
@@ -38,28 +38,26 @@ function makeReplay(): BeMusicReplay {
       playFingerprint: `bmfp0:${'b'.repeat(64)}`,
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
-      total: 300,
+      total: { value: 300, unit: 'absolute' },
       lnMode: 2,
       judgeRank: {
-        percent: 75,
-        sourceRank: 2,
-        sourceExRank: 100,
+        rank: { value: 2, unit: 'index' },
+        defExRank: 100,
         timeline: [{ timeUs: 4_000_000, exRankValue: 48 }],
       },
-      noteCount: 3,
       notes: [
-        { id: 0, channel: '11', type: 'normal', timeUs: 500_000 },
-        { id: 1, channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
-        { id: 2, channel: '13', type: 'mine', timeUs: 1_500_000, damage: 10 },
-        { id: 3, channel: '14', type: 'invisible', timeUs: 1_600_000 },
-        { id: 4, channel: '17', type: 'freezone', timeUs: 1_700_000, endTimeUs: 1_900_000 },
+        { channel: '11', type: 'normal', timeUs: 500_000 },
+        { channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
+        { channel: '13', type: 'mine', timeUs: 1_500_000, damage: 10 },
+        { channel: '14', type: 'invisible', timeUs: 1_600_000 },
+        { channel: '17', type: 'freezone', timeUs: 1_700_000, endTimeUs: 1_900_000 },
       ],
     },
     inputs: [
-      { seq: 0, timeUs: 499_000, action: 'down', channels: ['11'], source: 0, code: 'KeyZ' },
-      { seq: 1, timeUs: 520_000, action: 'up', channels: ['11', '12'], source: 3, code: 'touch' },
-      { seq: 3, timeUs: 600_000, action: 'down', channels: ['16'], source: 1, spin: 'ccw' },
-      { seq: 2, timeUs: 640_000, action: 'up', channels: ['13'], source: 2, inferred: true },
+      { timeUs: 499_000, action: 'down', channels: ['11'], source: 0, code: 'KeyZ' },
+      { timeUs: 520_000, action: 'up', channels: ['11', '12'], source: 3, code: 'touch' },
+      { timeUs: 600_000, action: 'down', channels: ['16'], source: 1, spin: 'ccw' },
+      { timeUs: 640_000, action: 'up', channels: ['13'], source: 2, inferred: true },
     ],
     play: {
       inputSources: [
@@ -74,8 +72,8 @@ function makeReplay(): BeMusicReplay {
       longNoteSemantics: 0,
       beatorajaRules: '0.9.0',
       controlInputs: [
-        { seq: 0, timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
-        { seq: 1, timeUs: 350_000, action: 'up', button: '1P-start' },
+        { timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
+        { timeUs: 350_000, action: 'up', button: '1P-start' },
       ],
       gauge: 'HARD',
       randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
@@ -184,8 +182,7 @@ describe('replay format', () => {
         sourceFormat: 'bmson',
         laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 75 },
-        noteCount: 0,
+        judgeRank: {},
         notes: [],
       },
       inputs: [],
@@ -258,15 +255,17 @@ describe('replay format', () => {
     }
   });
 
-  test('writes the unstable revision 0 and rejects logs stamped 1', () => {
-    expect(BE_MUSIC_REPLAY_VERSION).toBe(0);
-    expect(() =>
-      parseReplay(
-        corrupt((value) => {
-          value.version = 1;
-        }),
-      ),
-    ).toThrow(/^version:/);
+  test('writes the unstable version 0.0.0 and rejects a replay of any other', () => {
+    expect(BE_MUSIC_REPLAY_VERSION).toBe('0.0.0');
+    // Replays had the number 0 before.
+    for (const version of [0, 1, '1.0.0', undefined])
+      expect(() =>
+        parseReplay(
+          corrupt((value) => {
+            value.version = version;
+          }),
+        ),
+      ).toThrow(/^version:/);
   });
 
   test('round-trips the input-source table and the analog scratch algorithm', () => {
@@ -493,10 +492,17 @@ describe('replay format', () => {
     expect(() =>
       parseReplay(
         corrupt((value) => {
-          delete value.chart.judgeRank.percent;
+          value.chart.judgeRank.rank = 2;
         }),
       ),
-    ).toThrow('chart.judgeRank.percent: expected a finite number');
+    ).toThrow('chart.judgeRank.rank: expected an object');
+    expect(() =>
+      parseReplay(
+        corrupt((value) => {
+          value.chart.judgeRank.rank = { value: 2, unit: 'rank' };
+        }),
+      ),
+    ).toThrow('chart.judgeRank.rank.unit: expected index or percent');
     expect(() =>
       parseReplay(
         corrupt((value) => {
@@ -602,16 +608,17 @@ describe('replay format', () => {
 test('replay round-trip preserves mixed NONSTOP rank units and absolute TOTAL', () => {
   const replay = makeReplay();
   replay.chart.sourceFormat = 'bmson';
-  replay.chart.totalUnit = 'absolute';
+  replay.chart.total = { value: 300, unit: 'absolute' };
   replay.chart.judgeRank.stageRanks = [
     { timeUs: 0, rank: 125, table: 'bmson' },
     { timeUs: 1e6, rank: 150, table: 'bms-exrank' },
     { timeUs: 2e6, rank: 50, table: 'bms-exrank-change' },
   ];
   const parsed = parseReplay(serializeReplay(replay));
-  expect(parsed.chart.totalUnit).toBe('absolute');
+  expect(parsed.chart.total).toEqual({ value: 300, unit: 'absolute' });
   expect(parsed.chart.judgeRank.stageRanks).toEqual(replay.chart.judgeRank.stageRanks);
-  expect(() => parseReplay({ ...replay, chart: { ...replay.chart, totalUnit: 'bad' } })).toThrow(/totalUnit/);
+  for (const total of [{ value: 300, unit: 'bad' }, { value: 300 }, 300])
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, total } })).toThrow(/chart\.total/);
   expect(() =>
     parseReplay({
       ...replay,
@@ -750,7 +757,7 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
   (mode) => {
     const replay = makeReplay();
     replay.play.mineModifier = mode;
-    replay.chart.notes.push({ id: 999, channel: '16', type: 'mine', timeUs: 0, damage: 10, silent: true });
+    replay.chart.notes.push({ channel: '16', type: 'mine', timeUs: 0, damage: 10, silent: true });
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play.mineModifier).toBe(mode);
     expect(parsed.chart.notes.at(-1)?.silent).toBe(true);
@@ -795,7 +802,6 @@ test.each([
   replay.play.longNoteModifierChangeCount = 1;
   replay.chart.notes = [
     {
-      id: 0,
       channel: '15',
       sourceChannel: '11',
       timeUs: 1_000_000,
@@ -1104,7 +1110,7 @@ test('strict replay facts require normalized percentage TOTAL', () => {
   const replay = makeReplay();
   replay.play.bmsonTotalMode = 'spec';
   replay.chart.sourceFormat = 'bmson';
-  replay.chart.total = -100;
+  replay.chart.total = { value: -100, unit: 'percent' };
   expect(() => parseReplay(serializeReplay(replay))).toThrow(/chart.total.*normalized/);
   delete replay.play.bmsonTotalMode;
   expect(() => parseReplay(serializeReplay(replay))).not.toThrow();
@@ -1121,16 +1127,16 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   const replay = makeReplay();
   const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
   replay.chart.conditionalBlocks = blocks;
-  replay.chart.conditionalLamp = 5;
+  replay.chart.conditionalLamp = 'HARD';
   replay.chart.notes = [
-    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
-    { id: 1, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
-    { id: 2, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } },
-    { id: 3, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 1 } },
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
+    { channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } },
+    { channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 1 } },
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.conditionalBlocks).toEqual(blocks);
-  expect(parsed.chart.conditionalLamp).toBe(5);
+  expect(parsed.chart.conditionalLamp).toBe('HARD');
   expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, blocks))).toEqual([true, false, true, false]);
   expect(parsed.chart.notes.map((note) => isReplayDefaultNote(note, blocks))).toEqual([true, false, false, true]);
   // A block the play never evaluated keeps its default.
@@ -1139,13 +1145,14 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(() =>
     parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
   ).toThrow(/defaultBranch/);
-  expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
+  for (const conditionalLamp of [5, 'hard'])
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp } })).toThrow(/conditionalLamp/);
 });
 
 test('a note tagged with a #CONDITIONAL block the chart does not have is rejected', () => {
   // The simulation would leave the note out, and a play that missed it would pass for a full combo.
   const replay = makeReplay();
-  const tagged = { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } };
+  const tagged = { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } };
   const parse = (chart: object) => () => parseReplay({ ...replay, chart: { ...replay.chart, ...chart } });
   const blocks = [{ timeUs: 0, defaultBranch: 0 }];
   expect(parse({ notes: [tagged] })).toThrow(/chart\.notes\[0\]\.conditional\.block/);
@@ -1153,30 +1160,36 @@ test('a note tagged with a #CONDITIONAL block the chart does not have is rejecte
   expect(parse({ notes: [tagged], conditionalBlocks: blocks })).not.toThrow();
   const beyond = { ...tagged, conditional: { block: 1, branch: 0 } };
   expect(parse({ notes: [tagged, beyond], conditionalBlocks: blocks })).toThrow(/chart\.notes\[1\]/);
-  expect(parse({ arrangedNotes: [beyond], conditionalBlocks: blocks })).toThrow(/chart\.arrangedNotes\[0\]/);
+  expect(parse({ arrangedNotes: { removed: [], added: [beyond] }, conditionalBlocks: blocks })).toThrow(
+    /chart\.arrangedNotes\.added\[0\]/,
+  );
 });
 
 test('the notes as the play laid them out round-trip beside those a #CONDITIONAL branch moved', () => {
   const replay = makeReplay();
   expect(resolveReplayArrangedNotes(replay.chart)).toBe(replay.chart.notes);
   replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
-  replay.chart.notes = [{ id: 0, channel: '11', type: 'normal', timeUs: 2_500_000 }];
-  replay.chart.arrangedNotes = [
-    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+  replay.chart.notes = [{ channel: '11', type: 'normal', timeUs: 2_500_000 }];
+  const added: ReplayNote[] = [
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
   ];
+  replay.chart.arrangedNotes = { removed: [0], added };
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart).toMatchObject({ notes: replay.chart.notes, arrangedNotes: replay.chart.arrangedNotes });
-  expect(resolveReplayArrangedNotes(parsed.chart)).toEqual(replay.chart.arrangedNotes);
+  expect(resolveReplayArrangedNotes(parsed.chart)).toEqual(added);
   for (const [arrangedNotes, error] of [
-    [{}, /chart\.arrangedNotes: expected an array/],
-    [[{ id: 0, channel: '11', type: 'tap', timeUs: 0 }], /chart\.arrangedNotes\[0\]\.type/],
+    [added, /chart\.arrangedNotes/],
+    [{}, /chart\.arrangedNotes: expected the lists/],
+    [{ removed: [], added: [{ channel: '11', type: 'tap', timeUs: 0 }] }, /chart\.arrangedNotes\.added\[0\]\.type/],
+    [{ removed: [1], added: [] }, /chart\.arrangedNotes\.removed\[0\]/],
+    [{ removed: [0, 0], added: [] }, /chart\.arrangedNotes\.removed\[1\]/],
   ] as const)
     expect(() => parseReplay({ ...replay, chart: { ...replay.chart, arrangedNotes } })).toThrow(error);
 });
 
 test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {
   const replay = makeReplay();
-  const note = { id: 0, channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };
+  const note = { channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };
   replay.chart.notes = [{ ...note, playedEndTimeUs: 4_000_000 }];
   expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
   const withNote = (value: object) => ({ ...replay, chart: { ...replay.chart, notes: [value] } });
@@ -1190,7 +1203,7 @@ test('the tail a #CONDITIONAL branch moved round-trips beside the default one, a
 });
 
 test('the notes of a replay end where the last note played does', () => {
-  const tap = { id: 0, channel: '11', type: 'normal' as const };
+  const tap = { channel: '11', type: 'normal' as const };
   const long = { ...tap, type: 'long' as const, timeUs: 1_000_000, endTimeUs: 3_000_000 };
   const branches = [0, 1].map((branch) => ({
     ...tap,
@@ -1208,7 +1221,6 @@ test('the notes of a replay end where the last note played does', () => {
 test('replay chart: a two-player play keeps the branches of each player', () => {
   const replay = makeReplay();
   const note = (id: number, channel: string, branch: number): ReplayNote => ({
-    id,
     channel,
     type: 'normal',
     timeUs: 2_500_000,
@@ -1256,7 +1268,7 @@ test("replay chart: the 1P player's branch decides the notes its tempo moved, on
     ...replay,
     chart: {
       ...replay.chart,
-      notes: [{ id: 0, channel, type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch, clock } }],
+      notes: [{ channel, type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch, clock } }],
     },
   });
   const played = (channel: string, branch: number): boolean => {
@@ -1337,7 +1349,7 @@ test('what a press near a block had ahead survives serialization, and bad values
   expect(() => parseReplay(down({ noteTimeUs: 'soon' }))).toThrow(/undecided\.noteTimeUs/);
   const moved = (movedAtUs: unknown) => ({
     ...replay,
-    chart: { ...replay.chart, notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },
+    chart: { ...replay.chart, notes: [{ channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },
   });
   expect(parseReplay(serializeReplay(parseReplay(moved(500)))).chart.notes[0]!.movedAtUs).toBe(500);
   expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
@@ -1348,7 +1360,7 @@ test('the rule markers and the Long Note Override survive serialization, and oth
   replay.play.longNoteOverride = 'FORCE_CN';
   replay.play.longNoteOverrideChangeCount = 1;
   replay.chart.notes = [
-    { id: 0, channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
+    { channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.play).toMatchObject({
@@ -1392,7 +1404,7 @@ describe('play.openingMeasureUs', () => {
     const replay = makeReplay();
     replay.play.openingMeasureUs = 2_000_000;
     replay.play.end = { reason: 'quit', timeUs: -250_000 };
-    replay.inputs = [{ seq: 0, timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
+    replay.inputs = [{ timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
     replay.play.optionChanges = [{ timeUs: -1_000_000, values: { hiSpeed: 2 } }];
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play).toMatchObject({

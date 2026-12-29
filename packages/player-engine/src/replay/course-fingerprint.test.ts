@@ -15,21 +15,20 @@ const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
   laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75 },
+  judgeRank: {},
   notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       ...(chartFingerprint !== undefined ? { chartFingerprint, playFingerprint: chartFingerprint } : {}),
     },

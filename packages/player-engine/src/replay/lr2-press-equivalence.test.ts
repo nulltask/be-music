@@ -51,9 +51,9 @@ function chartOf(objects: readonly LaneObject[], lnMode?: 1 | 2 | 3): BeMusicJSO
 }
 
 function inputsOf(presses: LanePlay['presses']): ReplayInputEvent[] {
-  return presses.flatMap(([down, up], index) => [
-    { seq: index * 2, timeUs: Math.round(down * 1000), action: 'down' as const, channels: ['11'], source: 0 },
-    { seq: index * 2 + 1, timeUs: Math.round(up * 1000), action: 'up' as const, channels: ['11'], source: 0 },
+  return presses.flatMap(([down, up]) => [
+    { timeUs: Math.round(down * 1000), action: 'down' as const, channels: ['11'], source: 0 },
+    { timeUs: Math.round(up * 1000), action: 'up' as const, channels: ['11'], source: 0 },
   ]);
 }
 

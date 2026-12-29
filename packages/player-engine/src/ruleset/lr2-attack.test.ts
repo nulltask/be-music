@@ -9,9 +9,9 @@ const facts: RulesetChartFacts = {
   sourceFormat: 'bms',
   laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75 },
+  judgeRank: {},
   notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
-  total: 300,
+  total: { value: 300, unit: 'absolute' },
 };
 
 test('P.ATTACK uses fixed source deltas, independent of note count and TOTAL', () => {
@@ -28,7 +28,11 @@ test('P.ATTACK uses fixed source deltas, independent of note count and TOTAL', (
   });
   for (const total of [80, 300, 1000])
     for (const count of [1, 100, 1000]) {
-      const chart = { ...facts, total, notes: { ...facts.notes, normal: count } };
+      const chart = {
+        ...facts,
+        total: { value: total, unit: 'absolute' as const },
+        notes: { ...facts.notes, normal: count },
+      };
       expect(resolveRuleset(chart, 'lr2', { selectedGauge: 'P-ATTACK' }).gauge).toEqual(spec);
     }
 });
@@ -94,7 +98,11 @@ test('G.ATTACK scales only PGREAT, POOR and empty POOR, while GREAT, GOOD and BA
   }
   for (const total of [80, 300, 1000])
     for (const count of [1, 30, 1000]) {
-      const chart = { ...facts, total, notes: { ...facts.notes, normal: count } };
+      const chart = {
+        ...facts,
+        total: { value: total, unit: 'absolute' as const },
+        notes: { ...facts.notes, normal: count },
+      };
       const expected = createLR2GoodAttackGauge(resolveLR2HardDamageMultiplier(total, count));
       expect(resolveRuleset(chart, 'lr2', { selectedGauge: 'G-ATTACK' }).gauge).toEqual(expected);
     }

@@ -104,7 +104,7 @@ describe('resolveResultPlayTag', () => {
     play: Partial<NonNullable<BeMusicResultData['replay']>['play']> = {},
   ): NonNullable<BeMusicResultData['replay']> =>
     ({
-      chart: { notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 0 }] },
+      chart: { notes: [{ channel: '11', type: 'normal', timeUs: 0 }] },
       play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
     }) as unknown as NonNullable<BeMusicResultData['replay']>;
 

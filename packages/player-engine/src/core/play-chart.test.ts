@@ -99,7 +99,7 @@ describe('resolveChartRulesetFacts', () => {
       'bms',
     );
     const facts = resolveChartRulesetFacts(json);
-    expect(facts).toMatchObject({ sourceFormat: 'bms', total: 300, lnMode: 1 });
+    expect(facts).toMatchObject({ sourceFormat: 'bms', total: { value: 300, unit: 'absolute' }, lnMode: 1 });
     expect(facts.notes.normal).toBe(3);
     expect(resolveChartRulesetFacts(json)).toEqual(facts);
   });

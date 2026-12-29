@@ -279,7 +279,7 @@ function courseReplay(
 ): BeMusicCourseReplay {
   const file = {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: { name: 'Dan', kind, constraints: ['grade'], trophies: [] },
   } as const;
   if (kind === 'nonstop') {

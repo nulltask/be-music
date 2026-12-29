@@ -1,3 +1,4 @@
+import type { ClearLamp } from '../ruleset/clear-lamp.ts';
 import type {
   ChartOptionProgram,
   ChartOptionDiagnostic,
@@ -195,10 +196,10 @@ export interface PlayerPlaySettings {
    */
   conditionalChart?: BeMusicJSON;
   /**
-   * The `LAMP` a `#CONDITIONAL` condition reads: the clear lamp of the player's best on this chart when play started,
-   * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
+   * The clear lamp of the player's best on this chart when play started, whose place in `CLEAR_LAMPS` a `#CONDITIONAL`
+   * condition reads as `LAMP`. NO PLAY when absent.
    */
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   /**
    * The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. In a
    * two-player play they are the 1P player's, and the 2P player's too without {@link conditionalSelections2P}.

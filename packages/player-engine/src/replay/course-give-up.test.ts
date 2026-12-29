@@ -11,9 +11,8 @@ import { simulateReplay } from './simulate.ts';
 /** Three notes, one a second (BPM 240 plays a measure a second). */
 const chart = parseChart('#BPM 240\n#00111:01\n#00212:01\n#00313:01', 'bms');
 const everyNote = ['11', '12', '13'].flatMap((channel, index) => [
-  { seq: index * 2, action: 'down' as const, channels: [channel], source: 0, timeUs: (index + 1) * 1_000_000 },
+  { action: 'down' as const, channels: [channel], source: 0, timeUs: (index + 1) * 1_000_000 },
   {
-    seq: index * 2 + 1,
     action: 'up' as const,
     channels: [channel],
     source: 0,

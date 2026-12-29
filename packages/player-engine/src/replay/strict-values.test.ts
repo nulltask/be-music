@@ -16,22 +16,21 @@ const RESULT: ReplayRulesetResult = {
 
 const REPLAY: BeMusicReplay = {
   format: 'be-music-replay',
-  version: 0,
+  version: '0.0.0',
   createdAt: '2026-12-29T00:00:00.000Z',
   clock: { unit: 'us', origin: 'chart-zero' },
   chart: {
     sourceFormat: 'bms',
     laneMode: '7 KEY SP',
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 2 },
-    noteCount: 2,
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: [
-      { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-      { id: 1, channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 3_000_000 },
+      { channel: '11', type: 'normal', timeUs: 1_000_000 },
+      { channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 3_000_000 },
     ],
     reversalTimeUs: 4_000_000,
   },
-  inputs: [{ seq: 0, timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 }],
+  inputs: [{ timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 }],
   play: {
     inputSources: [{ id: 0, device: 'keyboard', kind: 'key', label: 'z' }],
     mode: 'manual',
@@ -49,7 +48,7 @@ const REPLAY: BeMusicReplay = {
 
 const COURSE: BeMusicCourseReplay = {
   format: 'be-music-course-replay',
-  version: 0,
+  version: '0.0.0',
   createdAt: '2026-12-29T00:00:00.000Z',
   course: { name: 'Dan', kind: 'grade', constraints: ['grade_mirror', 'no_good', 'gauge_lr2'], trophies: [] },
   stages: [{ played: true, replay: REPLAY }],

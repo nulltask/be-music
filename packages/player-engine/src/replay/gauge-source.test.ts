@@ -19,14 +19,13 @@ import { simulateReplay } from './simulate.ts';
 
 /** Ten notes on lane 11, every 200 ms from 1 s. */
 const NOTES: ReplayNote[] = Array.from({ length: 10 }, (_, id) => ({
-  id,
   channel: '11',
   type: 'normal',
   timeUs: 1_000_000 + id * 200_000,
 }));
 
 /** A press on each of the first `count` notes, dead on. */
-function presses(count: number): Array<Omit<ReplayInputEvent, 'seq'>> {
+function presses(count: number): Array<ReplayInputEvent> {
   return NOTES.slice(0, count).flatMap((note) => [
     { timeUs: note.timeUs, action: 'down' as const, channels: ['11'], source: 0 },
     { timeUs: note.timeUs + 50_000, action: 'up' as const, channels: ['11'], source: 0 },
@@ -35,7 +34,7 @@ function presses(count: number): Array<Omit<ReplayInputEvent, 'seq'>> {
 
 function makeReplay(
   play: Partial<BeMusicReplay['play']> = {},
-  inputs: Array<Omit<ReplayInputEvent, 'seq'>> = presses(NOTES.length),
+  inputs: Array<ReplayInputEvent> = presses(NOTES.length),
 ): BeMusicReplay {
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
@@ -45,12 +44,11 @@ function makeReplay(
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      total: 300,
-      noteCount: NOTES.length,
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      total: { value: 300, unit: 'absolute' },
       notes: NOTES,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       mode: 'manual',
       autoScratch: false,

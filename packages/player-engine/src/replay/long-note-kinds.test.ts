@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { parseBMS, parseBmson } from '@be-music/chart-parser';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LongNoteMode } from '@be-music/chart-model';
@@ -293,7 +294,7 @@ describe('Long Note Override', () => {
     expect(chart.chartFingerprint).toMatch(/^bmfp0:/u);
     expect(forced.chartFingerprint).toBe(chart.chartFingerprint);
     expect(forced.playFingerprint).toBe(chart.playFingerprint);
-    expect(forced.noteCount).toBe(chart.noteCount);
+    expect(countReplayNotes(forced)).toBe(countReplayNotes(chart));
   });
 
   test('dummy long notes stay as they are', async () => {

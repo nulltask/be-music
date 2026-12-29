@@ -393,7 +393,6 @@ function parseNativeSettings(raw: unknown, path: string): NonNullable<ReplayPlay
 }
 
 const CONTROL_INPUT_FIELDS: FieldNames<ReplayControlInputEvent> = {
-  seq: true,
   timeUs: true,
   action: true,
   button: true,
@@ -411,7 +410,6 @@ function parseControlInputs(value: unknown, listPath: string): ReplayControlInpu
       throw new ReplayParseError(`${path}.button: expected a non-empty string`);
     }
     const event: ReplayControlInputEvent = {
-      seq: expectFiniteNumber(record.seq, `${path}.seq`),
       timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
       action,
       button: record.button,

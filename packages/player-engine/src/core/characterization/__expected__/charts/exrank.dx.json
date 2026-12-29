@@ -30,26 +30,24 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 75,
-          "sourceRank": 2,
+          "rank": {"value":2,"unit":"index"},
           "timeline": [{"timeUs":1000000,"exRankValue":25},{"timeUs":2000000,"exRankValue":200}]
         },
-        "noteCount": 4,
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":500000},
-          {"id":1,"channel":"12","type":"normal","timeUs":1500000},
-          {"id":2,"channel":"15","type":"mine","timeUs":1750000,"damage":10},
-          {"id":3,"channel":"16","type":"invisible","timeUs":2250000},
-          {"id":4,"channel":"13","type":"normal","timeUs":2500000},
-          {"id":5,"channel":"14","type":"normal","timeUs":3000000},
-          {"id":6,"channel":"15","type":"mine","timeUs":3250000,"damage":10}
+          {"channel":"11","type":"normal","timeUs":500000},
+          {"channel":"12","type":"normal","timeUs":1500000},
+          {"channel":"15","type":"mine","timeUs":1750000,"damage":10},
+          {"channel":"16","type":"invisible","timeUs":2250000},
+          {"channel":"13","type":"normal","timeUs":2500000},
+          {"channel":"14","type":"normal","timeUs":3000000},
+          {"channel":"15","type":"mine","timeUs":3250000,"damage":10}
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":120},
@@ -59,14 +57,14 @@
         "artist": "Be-Music Dev Team"
       },
       "inputs": [
-        {"seq":0,"timeUs":535000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":585000,"action":"up","channels":["11"],"source":0},
-        {"seq":2,"timeUs":1535000,"action":"down","channels":["12"],"source":1},
-        {"seq":3,"timeUs":1585000,"action":"up","channels":["12"],"source":1},
-        {"seq":4,"timeUs":2535000,"action":"down","channels":["13"],"source":2},
-        {"seq":5,"timeUs":2585000,"action":"up","channels":["13"],"source":2},
-        {"seq":6,"timeUs":3035000,"action":"down","channels":["14"],"source":3},
-        {"seq":7,"timeUs":3085000,"action":"up","channels":["14"],"source":3}
+        {"timeUs":535000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":585000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":1535000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":1585000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":2535000,"action":"down","channels":["13"],"source":2},
+        {"timeUs":2585000,"action":"up","channels":["13"],"source":2},
+        {"timeUs":3035000,"action":"down","channels":["14"],"source":3},
+        {"timeUs":3085000,"action":"up","channels":["14"],"source":3}
       ],
       "play": {
         "inputSources": [
@@ -261,7 +259,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -380,7 +378,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],

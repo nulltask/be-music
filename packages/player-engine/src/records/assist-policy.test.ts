@@ -14,7 +14,6 @@ import {
 } from './assist-policy.ts';
 
 const note = (channel: string, extra: Partial<ReplayNote> = {}): ReplayNote => ({
-  id: 0,
   channel,
   type: 'normal',
   timeUs: 0,

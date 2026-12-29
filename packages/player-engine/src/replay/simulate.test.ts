@@ -20,26 +20,26 @@ import {
 } from './simulate.ts';
 
 function note(timeUs: number, overrides: Partial<ReplayNote> = {}): ReplayNote {
-  return { id: 0, channel: '11', type: 'normal', timeUs, ...overrides };
+  return { channel: '11', type: 'normal', timeUs, ...overrides };
 }
 
-function down(timeUs: number, channels: string[] = ['11']): Omit<ReplayInputEvent, 'seq'> {
+function down(timeUs: number, channels: string[] = ['11']): ReplayInputEvent {
   return { timeUs, action: 'down', channels, source: 0 };
 }
 
-function up(timeUs: number, channels: string[] = ['11']): Omit<ReplayInputEvent, 'seq'> {
+function up(timeUs: number, channels: string[] = ['11']): ReplayInputEvent {
   return { timeUs, action: 'up', channels, source: 0 };
 }
 
 interface MakeReplayOverrides {
   notes?: ReplayNote[];
-  inputs?: Array<Omit<ReplayInputEvent, 'seq'>>;
+  inputs?: Array<ReplayInputEvent>;
   chart?: Partial<BeMusicReplay['chart']>;
   play?: Partial<BeMusicReplay['play']>;
 }
 
 function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
-  const notes = (overrides.notes ?? []).map((entry, index) => ({ ...entry, id: index }));
+  const notes = overrides.notes ?? [];
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
@@ -49,12 +49,11 @@ function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
       laneMode: '7 KEY SP',
       lnMode: 1,
       // LR2 #RANK 2 (NORMAL): internal percent 75; beatoraja reads sourceRank 2 → judgerank 75 %.
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.filter((entry) => entry.type === 'normal' || entry.type === 'long').length,
+      judgeRank: { rank: { value: 2, unit: 'index' } },
       notes,
       ...overrides.chart,
     },
-    inputs: (overrides.inputs ?? []).map((input, seq) => ({ ...input, seq })),
+    inputs: overrides.inputs ?? [],
     play: {
       mode: 'manual',
       autoScratch: false,
@@ -80,7 +79,7 @@ describe('simulateReplay mines', () => {
   /** How much the mine took off the final gauge: the run with it against the same run without it. */
   function mineDamage(
     ruleset: RulesetId,
-    inputs: Array<Omit<ReplayInputEvent, 'seq'>>,
+    inputs: Array<ReplayInputEvent>,
     chart: Partial<BeMusicReplay['chart']> = {},
   ): number {
     const all = [down(500_000), up(510_000), ...inputs];
@@ -432,7 +431,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
   '%s re-simulates strict zero-total from the typed play setting',
   (ruleset) => {
     const replay = makeReplay({
-      chart: { sourceFormat: 'bmson', total: 0 },
+      chart: { sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } },
       notes: [note(500_000)],
       inputs: [down(500_000)],
     });

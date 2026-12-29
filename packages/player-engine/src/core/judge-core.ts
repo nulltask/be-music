@@ -320,7 +320,7 @@ export function createJudgeCoreReplay(
   sources?: readonly IdentifiedInputSource[],
 ): JudgeCoreReplay {
   return {
-    events: [...inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq),
+    events: [...inputs].sort((left, right) => left.timeUs - right.timeUs),
     sourceOf: createInputSourceLookup(sources),
     cursor: 0,
     judgedThroughSeconds: Number.NEGATIVE_INFINITY,

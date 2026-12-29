@@ -5,8 +5,7 @@ import { fileHashAliases, laneOptionOf, playedFileOf } from './played-file.ts';
 function log(chart: Partial<BeMusicReplay['chart']>, inputs: Array<{ timeUs: number }> = []) {
   return {
     chart: { notes: [], ...chart } as unknown as BeMusicReplay['chart'],
-    inputs: inputs.map((input, seq) => ({
-      seq,
+    inputs: inputs.map((input) => ({
       action: 'down',
       channels: ['11'],
       ...input,
@@ -32,8 +31,8 @@ describe('playedFileOf', () => {
 
   test('runs to the last note end or the last input, whichever is later', () => {
     const notes = [
-      { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-      { id: 1, channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 95_400_000 },
+      { channel: '11', type: 'normal', timeUs: 1_000_000 },
+      { channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 95_400_000 },
     ] as BeMusicReplay['chart']['notes'];
     expect(playedFileOf(log({ notes })).durationMs).toBe(95_400);
     expect(playedFileOf(log({ notes }, [{ timeUs: 97_000_400 }])).durationMs).toBe(97_000);

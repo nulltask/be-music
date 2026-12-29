@@ -4,7 +4,13 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay, preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
-import { createReplayRecorder, parseReplay, serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  createReplayRecorder,
+  parseReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  resolveReplayArrangedNotes,
+} from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 
@@ -370,7 +376,7 @@ test('a play whose #CONDITIONAL branch moved its notes plays back and retries on
     expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0, defaultBranch: 1 }]);
     // The branch moved the notes the replay is judged by, so it also keeps them as they were laid out.
     expect(replay.chart.notes.map((note) => note.timeUs)).not.toEqual(
-      replay.chart.arrangedNotes?.map((note) => note.timeUs),
+      resolveReplayArrangedNotes(replay.chart).map((note) => note.timeUs),
     );
     expect(layoutOf(prepare({ replay }))).toEqual(layout);
     expect(layoutOf(prepare({ fixedArrangement: replay }))).toEqual(layout);

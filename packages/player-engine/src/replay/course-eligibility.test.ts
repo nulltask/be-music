@@ -9,7 +9,7 @@ const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
   laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75 },
+  judgeRank: {},
   notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
@@ -18,14 +18,13 @@ function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): 
     played: true,
     replay: {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
         laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 75 },
-        noteCount: 0,
+        judgeRank: {},
         notes: [],
         chartFingerprint: fingerprint,
         playFingerprint: `${fingerprint}-play`,
@@ -53,7 +52,7 @@ function unreached(chartFingerprint?: string): ReplayCourseStageEntry {
 function courseLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
     stages,
   };
@@ -208,10 +207,10 @@ test('an affected stage makes the whole course unranked', () => {
   const entry = stage('bmfp0:zero', { bmsonTotalMode: 'spec' });
   if (!entry.played) throw new Error('expected played stage');
   entry.replay.chart.sourceFormat = 'bmson';
-  entry.replay.chart.total = 0;
+  entry.replay.chart.total = { value: 0, unit: 'percent' };
   const log = courseLog([stage('bmfp0:normal'), entry]);
   expect(checkCourseReplayEligibility(log)).toMatchObject({ eligible: true, unranked: 'bmson-total' });
-  entry.replay.chart.total = 100;
+  entry.replay.chart.total = { value: 100, unit: 'percent' };
   expect(checkCourseReplayEligibility(log)).not.toHaveProperty('unranked');
 });
 
@@ -219,9 +218,8 @@ test('NONSTOP ranking follows only its stitched TOTAL policy', () => {
   const log = nonstopLog(['bmfp0:a', 'bmfp0:b'], { bmsonTotalMode: 'spec' });
   const replay = log.nonstop!.replay;
   replay.chart.sourceFormat = 'bmson';
-  replay.chart.total = 0;
-  replay.chart.totalUnit = 'percent';
+  replay.chart.total = { value: 0, unit: 'percent' };
   expect(checkCourseReplayEligibility(log)).toMatchObject({ eligible: true, unranked: 'bmson-total' });
-  replay.chart.totalUnit = 'absolute';
+  replay.chart.total = { value: 0, unit: 'absolute' };
   expect(checkCourseReplayEligibility(log)).not.toHaveProperty('unranked');
 });

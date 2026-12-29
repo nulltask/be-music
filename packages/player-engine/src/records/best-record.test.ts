@@ -480,19 +480,22 @@ it('no-recovery plays leave ordinary bests alone', () => {
   const play = { autoPlay: false, replay: false, tempo: 1, course: false, recoveryDisabled: true };
   expect(playKeepsRecord(play)).toBe(false);
   expect(courseStageKeepsRecord(play)).toBe(false);
-  const replay = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { sourceFormat: 'bmson', total: 0 } };
+  const replay = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { total: { value: 0, unit: 'percent' } } };
   const stages = [{ played: true, replay }] as unknown as ReplayCourseStageEntry[];
   expect(courseRunKeepsRecord({ stages })).toBe(false);
   expect(courseRunKeepsRecord({ nonstop: { replay } as unknown as ReplayNonstopRun })).toBe(false);
-  replay.chart.total = 100;
+  replay.chart.total.value = 100;
   expect(courseRunKeepsRecord({ stages })).toBe(true);
 });
 
 it('NONSTOP records use the stitched TOTAL', () => {
-  const stitched = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { sourceFormat: 'bmson', total: 100 } };
+  const stitched = {
+    play: { mode: 'manual', bmsonTotalMode: 'spec' },
+    chart: { total: { value: 100, unit: 'percent' } },
+  };
   const log = { nonstop: { replay: stitched } as unknown as ReplayNonstopRun };
   expect(courseRunKeepsRecord(log)).toBe(true);
-  stitched.chart.total = 0;
+  stitched.chart.total.value = 0;
   expect(courseRunKeepsRecord(log)).toBe(false);
 });
 

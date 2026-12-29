@@ -15,7 +15,7 @@ function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
     sourceFormat: 'bms',
     laneMode: '7 KEY SP',
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 2 },
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 100 },
     ...overrides,
   };
@@ -39,7 +39,7 @@ describe('ruleset judge windows', () => {
   test("classifyRulesetJudge honours both legs of beatoraja's asymmetric BAD window", () => {
     // SEVENKEYS at judgerank 100. `dm = noteTime - inputTime`, so the pair reads [late bound, early bound]: BAD
     // reaches 280 ms LATE but only 220 ms early.
-    const set = resolveRuleset(facts({ judgeRank: { percent: 100, sourceRank: 3 } }), 'beatoraja').windows.note;
+    const set = resolveRuleset(facts({ judgeRank: { rank: { value: 3, unit: 'index' } } }), 'beatoraja').windows.note;
     expect(set.judges[3]).toEqual([-280_000, 220_000]);
 
     expect(classifyRulesetJudge(-250_000, set)).toBe(3); // 250 ms late — inside
@@ -50,7 +50,7 @@ describe('ruleset judge windows', () => {
   });
 
   test('the reaches follow the widest leg on each side, not the BAD window alone', () => {
-    const set = resolveRuleset(facts({ judgeRank: { percent: 100, sourceRank: 3 } }), 'beatoraja').windows.note;
+    const set = resolveRuleset(facts({ judgeRank: { rank: { value: 3, unit: 'index' } } }), 'beatoraja').windows.note;
 
     expect(judgeWindowLateReachUs(set)).toBe(280_000);
     expect(judgeWindowEarlyReachUs(set)).toBe(220_000);
@@ -58,8 +58,8 @@ describe('ruleset judge windows', () => {
   });
 
   test('That-Which-Must-Not-Be-Named windows are symmetric and rank independent', () => {
-    const veryHard = resolveRuleset(facts({ judgeRank: { percent: 25, sourceRank: 0 } }), 'dx').windows.note;
-    const easy = resolveRuleset(facts({ judgeRank: { percent: 100, sourceRank: 3 } }), 'dx').windows.note;
+    const veryHard = resolveRuleset(facts({ judgeRank: { rank: { value: 0, unit: 'index' } } }), 'dx').windows.note;
+    const easy = resolveRuleset(facts({ judgeRank: { rank: { value: 3, unit: 'index' } } }), 'dx').windows.note;
 
     expect(veryHard).toEqual(easy);
     expect(judgeWindowLateReachUs(veryHard)).toBe(250_000);
@@ -68,10 +68,10 @@ describe('ruleset judge windows', () => {
 });
 
 describe('That-Which-Must-Not-Be-Named provisional windows (#1189)', () => {
-  const ac = resolveRuleset(facts({ judgeRank: { percent: 75, sourceRank: 2 } }), 'dx').windows;
+  const ac = resolveRuleset(facts({ judgeRank: { rank: { value: 2, unit: 'index' } } }), 'dx').windows;
   // beatoraja's SEVENKEYS tables at judgerank 100, where no window is scaled: the donor of the borrowed values.
   const donor = resolveRuleset(
-    facts({ sourceFormat: 'bmson', judgeRank: { percent: 75, sourceExRank: 100 } }),
+    facts({ sourceFormat: 'bmson', judgeRank: { rank: { value: 100, unit: 'percent' } } }),
     'beatoraja',
   ).windows;
 
@@ -127,7 +127,10 @@ describe('beatoraja scaled BAD limits', () => {
     ['7K', [-350000, 275000], [-362500, 287500], [-350000, 275000], [-362500, 287500]],
     ['24K', [-400000, 300000], [-400000, 300000], [-400000, 300000], [-400000, 300000]],
   ] as const)('scales all %s contexts above 100%%', (laneMode, note, scratch, tail, scratchTail) => {
-    const windows = resolveRuleset(facts({ laneMode, judgeRank: { percent: 75, sourceRank: 4 } }), 'beatoraja').windows;
+    const windows = resolveRuleset(
+      facts({ laneMode, judgeRank: { rank: { value: 4, unit: 'index' } } }),
+      'beatoraja',
+    ).windows;
     expect(windows.note.judges[3]).toEqual(note);
     expect(windows.scratch.judges[3]).toEqual(scratch);
     expect(windows.longNoteEnd.judges[3]).toEqual(tail);
@@ -135,16 +138,16 @@ describe('beatoraja scaled BAD limits', () => {
   });
 
   test('includes both scaled BAD boundaries and excludes the next microsecond', () => {
-    const set = resolveRuleset(facts({ judgeRank: { percent: 75, sourceRank: 4 } }), 'beatoraja').windows.note;
+    const set = resolveRuleset(facts({ judgeRank: { rank: { value: 4, unit: 'index' } } }), 'beatoraja').windows.note;
     expect([-350001, -350000, 275000, 275001].map((dm) => classifyRulesetJudge(dm, set))).toEqual([-1, 3, 3, -1]);
   });
 
   test('uses the same scaling for bmson judge_rank and BMS DEFEXRANK', () => {
     const bmson = resolveRuleset(
-      facts({ sourceFormat: 'bmson', judgeRank: { percent: 75, sourceExRank: 150 } }),
+      facts({ sourceFormat: 'bmson', judgeRank: { rank: { value: 150, unit: 'percent' } } }),
       'beatoraja',
     ).windows;
-    const bms = resolveRuleset(facts({ judgeRank: { percent: 150, sourceExRank: 200 } }), 'beatoraja').windows;
+    const bms = resolveRuleset(facts({ judgeRank: { defExRank: 200 } }), 'beatoraja').windows;
     expect(bms).toEqual(bmson);
     expect(bms.note.judges[3]).toEqual([-420000, 330000]);
   });
@@ -152,7 +155,7 @@ describe('beatoraja scaled BAD limits', () => {
   test('keeps ordinary-rank scaling and PMS fixed BAD limits', () => {
     expect(resolveRuleset(facts(), 'beatoraja').windows.note.judges[3]).toEqual([-210000, 165000]);
     const pms = resolveRuleset(
-      facts({ laneMode: '9 KEY (PMS-STD)', judgeRank: { percent: 75, sourceRank: 4 } }),
+      facts({ laneMode: '9 KEY (PMS-STD)', judgeRank: { rank: { value: 4, unit: 'index' } } }),
       'beatoraja',
     ).windows;
     expect(pms.note.judges[0]).toEqual([-20000, 20000]);

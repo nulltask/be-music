@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
@@ -53,16 +54,15 @@ function pressesOf(
     .sort((left, right) => left.timeUs - right.timeUs)
     .forEach((note, index) => {
       if (miss(index)) return;
-      events.push({ seq: events.length, timeUs: note.timeUs, action: 'down', channels: [note.channel], source: 0 });
+      events.push({ timeUs: note.timeUs, action: 'down', channels: [note.channel], source: 0 });
       events.push({
-        seq: events.length,
         timeUs: note.timeUs + 40_000,
         action: 'up',
         channels: [note.channel],
         source: 0,
       });
     });
-  return events.sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 async function playStitched(
@@ -107,8 +107,10 @@ describe('NONSTOP replays', () => {
       { title: 'B', md5: 'b'.repeat(32) },
     ]);
     const [first, second] = splitNonstopReplay({ replay, stages, noteStages }, { ruleset: 'lr2' });
-    expect(first!.chart).toMatchObject({ title: 'A', noteCount: 3 });
-    expect(second!.chart).toMatchObject({ title: 'B', noteCount: 4 });
+    expect([first!, second!].map(({ chart }) => [chart.title, countReplayNotes(chart)])).toEqual([
+      ['A', 3],
+      ['B', 4],
+    ]);
     // Stage 2's notes are timed from its own zero: its first note is a quarter into its measure 2 (2.25 s).
     expect(second!.chart.notes[0]!.timeUs).toBe(2_250_000);
     expect(first!.inputs).toHaveLength(4);
@@ -171,9 +173,9 @@ describe('NONSTOP replays', () => {
     const zoned = bms('#BPM 240', '#WAV01 b.wav', '#00111:01', '#002SG:01010000', '#00311:01');
     const { stitched, replay } = await playStitched(undefined, {}, stitch([STAGES[0]!, zoned]));
     const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
-    const zone = replay.chart.notes.find((note) => note.zone === true)!;
-    expect(zone.type).toBe('freezone');
-    expect(noteStages[zone.id]).toBe(1);
+    const zone = replay.chart.notes.findIndex((note) => note.zone === true);
+    expect(replay.chart.notes[zone]?.type).toBe('freezone');
+    expect(noteStages[zone]).toBe(1);
   });
 
   test('hands a cut-out stage every gauge of the auto-shift ladder', async () => {
@@ -230,18 +232,17 @@ describe('NONSTOP replays', () => {
   test('keeps input routing stable when notes are out of order or tied', async () => {
     const { replay } = await playStitched();
     replay.chart.notes = [
-      { id: 0, timeUs: 200_000, channel: '11', type: 'normal' },
-      { id: 1, timeUs: 100_000, channel: '11', type: 'normal' },
-      { id: 2, timeUs: 200_000, channel: '11', type: 'normal' },
-      { id: 3, timeUs: 150_000, channel: '12', type: 'normal' },
-      { id: 4, timeUs: 150_000, channel: '11', type: 'mine', damage: 1 },
+      { timeUs: 200_000, channel: '11', type: 'normal' },
+      { timeUs: 100_000, channel: '11', type: 'normal' },
+      { timeUs: 200_000, channel: '11', type: 'normal' },
+      { timeUs: 150_000, channel: '12', type: 'normal' },
+      { timeUs: 150_000, channel: '11', type: 'mine', damage: 1 },
     ];
-    replay.chart.noteCount = 4;
     replay.inputs = [
-      { seq: 0, timeUs: 150_000, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 160_000, action: 'up', channels: ['11'], source: 0 },
-      { seq: 2, timeUs: 175_000, action: 'down', channels: ['12', '11'], source: 0 },
-      { seq: 3, timeUs: 200_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 150_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 160_000, action: 'up', channels: ['11'], source: 0 },
+      { timeUs: 175_000, action: 'down', channels: ['12', '11'], source: 0 },
+      { timeUs: 200_000, action: 'down', channels: ['11'], source: 0 },
     ];
     const [first, second] = splitNonstopReplay(
       {

@@ -1,6 +1,6 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
-import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
+import type { ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
 import { isReplayDefaultNote, isReplayNotePlayed } from './conditional-blocks.ts';
@@ -33,8 +33,9 @@ import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
-import { defaultTotalUnit } from '../ruleset/bmson-total.ts';
-import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
+import { readChartJudgeRank } from '../core/judge-window.ts';
+import { readChartTotal, toRulesetRankTimeline } from '../ruleset/chart-facts.ts';
+import { compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import { BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
@@ -239,7 +240,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
-  let seq = 0;
   let emptyPoorCount = 0;
   /** The last input, when it is a press that was recorded. */
   let lastPress: ReplayInputEvent | undefined;
@@ -270,7 +270,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         return;
       }
       const event: ReplayInputEvent = {
-        seq: seq++,
         timeUs: secondsToMicroseconds(timeSeconds),
         action,
         channels: channelList,
@@ -312,7 +311,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
     recordControlInput: (action, timeSeconds, button, code): void => {
       if (discarded || button === '') return;
       const event: ReplayControlInputEvent = {
-        seq: controlInputs.length,
         timeUs: secondsToMicroseconds(timeSeconds),
         action,
         button,
@@ -521,7 +519,6 @@ function buildReplayChart(
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     const entry: ReplayNote = {
-      id: 0,
       channel: note.channel,
       ...(resolveReplaySourceChannel(note) !== note.channel ? { sourceChannel: resolveReplaySourceChannel(note) } : {}),
       type: isFreeZone ? 'freezone' : hasTail ? 'long' : 'normal',
@@ -547,7 +544,6 @@ function buildReplayChart(
       notes.push(
         withConditionalTag(
           {
-            id: 0,
             channel: mine.channel,
             ...(resolveReplaySourceChannel(mine) !== mine.channel
               ? { sourceChannel: resolveReplaySourceChannel(mine) }
@@ -564,7 +560,6 @@ function buildReplayChart(
     notes.push(
       withConditionalTag(
         {
-          id: 0,
           channel: mine.channel,
           ...(resolveReplaySourceChannel(mine) !== mine.channel
             ? { sourceChannel: resolveReplaySourceChannel(mine) }
@@ -583,7 +578,6 @@ function buildReplayChart(
     notes.push(
       withConditionalTag(
         {
-          id: 0,
           channel: invisible.channel,
           ...(resolveReplaySourceChannel(invisible) !== invisible.channel
             ? { sourceChannel: resolveReplaySourceChannel(invisible) }
@@ -596,11 +590,8 @@ function buildReplayChart(
     );
   }
   notes.sort(compareReplayNotes);
-  for (let index = 0; index < notes.length; index += 1) {
-    notes[index]!.id = index;
-  }
 
-  const judgeRank: ReplayChart['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
+  const judgeRank: ReplayChart['judgeRank'] = readChartJudgeRank(json);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
     judgeRank.stageRanks = options.stageRanks.map((change) => ({
       timeUs: secondsToMicroseconds(change.seconds),
@@ -609,18 +600,11 @@ function buildReplayChart(
     }));
   }
 
-  const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
     sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
-    // A chart with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches.
-    noteCount:
-      conditionalBlocks === undefined
-        ? chart.scorableNotes.length
-        : chart.scorableNotes.filter((note) => !isDormantConditionalTag(note.event.conditional, conditionalBlocks))
-            .length,
     ...(options.conditional !== undefined
       ? {
           conditionalBlocks: options.conditional.blocks.map((block) => ({
@@ -642,7 +626,6 @@ function buildReplayChart(
     maxBPM = Math.max(maxBPM, bpm);
   }
   if (minBPM <= maxBPM) result.bpmRange = { min: minBPM, max: maxBPM };
-  if (resolved.total.unit !== defaultTotalUnit(json.sourceFormat)) result.totalUnit = resolved.total.unit;
   recordBranchFacts(result, options);
   if (typeof options.chartSHA256 === 'string' && options.chartSHA256.length > 0) {
     result.sha256 = options.chartSHA256.toLowerCase();
@@ -669,9 +652,8 @@ function buildReplayChart(
   if (typeof json.metadata.difficulty === 'number' && Number.isFinite(json.metadata.difficulty)) {
     result.difficulty = json.metadata.difficulty;
   }
-  if (resolved.total.value !== undefined) {
-    result.total = resolved.total.value;
-  }
+  const total = readChartTotal(resolved);
+  if (total !== undefined) result.total = total;
   if (hasChartPlayOptions(options.chartPlayOptions))
     result.chartPlayOptions = structuredClone(options.chartPlayOptions);
   return result;
@@ -785,19 +767,6 @@ function buildNativeResult(
   return result;
 }
 
-function compareReplayNotes(left: ReplayNote, right: ReplayNote): number {
-  if (left.timeUs !== right.timeUs) {
-    return left.timeUs - right.timeUs;
-  }
-  if (left.channel !== right.channel) {
-    return left.channel < right.channel ? -1 : 1;
-  }
-  if (left.type !== right.type) {
-    return left.type < right.type ? -1 : 1;
-  }
-  return 0;
-}
-
 function secondsToMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
 }
@@ -867,9 +836,6 @@ function recordSelectedNotes(
       changed = true;
     }
     chart.notes = chart.notes.filter((note) => !omitted.has(note));
-    chart.notes.forEach((note, index) => {
-      note.id = index;
-    });
   }
   if (conditional?.rebuildTiming && chart.conditionalBlocks) {
     const blocks = chart.conditionalBlocks;
@@ -924,13 +890,10 @@ function recordSelectedNotes(
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
       }
       chart.notes.sort(compareReplayNotes);
-      chart.notes.forEach((note, id) => {
-        note.id = id;
-      });
     }
   }
   if (recordSettledNotes(chart, options, branchHeads)) changed = true;
-  if (changed) chart.arrangedNotes = arranged;
+  if (changed) chart.arrangedNotes = diffArrangedNotes(chart.notes, arranged);
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   type BeMusicReplay,
   type ReplayJudgmentKind,
   type RulesetId,
+  countReplayNotes,
 } from '@be-music/player-engine/replay';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 
@@ -157,7 +158,7 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
     });
   }
   const inputs: GhostInputStep[] = [];
-  const sorted = [...replay.inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+  const sorted = [...replay.inputs].sort((left, right) => left.timeUs - right.timeUs);
   for (const input of sorted) {
     for (const channel of input.channels)
       inputs.push({ seconds: input.timeUs / 1_000_000, channel, pressed: input.action === 'down' });
@@ -167,7 +168,7 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
     mines,
     judgments,
     inputs,
-    noteCount: replay.chart.noteCount,
+    noteCount: countReplayNotes(replay.chart),
     gaugeType: result.gauge.type,
     ruleset: rulesetId,
   };

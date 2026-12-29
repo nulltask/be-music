@@ -89,7 +89,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   tempoChanges: [{ timeUs: 1, tempo: 0.5 }],
   view: { hiSpeed: 3 },
   viewChanges: [{ timeUs: 2, hiSpeed: 4 }],
-  controlInputs: [{ seq: 0, timeUs: 3, action: 'down', button: '1P-start' }],
+  controlInputs: [{ timeUs: 3, action: 'down', button: '1P-start' }],
   native: { skin: 'default', nothing: null },
 };
 

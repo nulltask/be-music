@@ -20,16 +20,12 @@ import { DEFAULT_BEATORAJA_CUSTOM_JUDGE } from '../ruleset/custom-judge.ts';
 
 /** Three notes on lane 11, at 1 s, 1.5 s and 2 s. */
 const NOTES: ReplayNote[] = [0, 1, 2].map((id) => ({
-  id,
   channel: '11',
   type: 'normal',
   timeUs: 1_000_000 + id * 500_000,
 }));
 
-function makeReplay(
-  play: Partial<BeMusicReplay['play']> = {},
-  inputs: Array<Omit<ReplayInputEvent, 'seq'>> = [],
-): BeMusicReplay {
+function makeReplay(play: Partial<BeMusicReplay['play']> = {}, inputs: Array<ReplayInputEvent> = []): BeMusicReplay {
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
@@ -38,11 +34,10 @@ function makeReplay(
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: NOTES.length,
+      judgeRank: { rank: { value: 2, unit: 'index' } },
       notes: NOTES,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       mode: 'manual',
       autoScratch: false,

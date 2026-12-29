@@ -369,7 +369,7 @@ function stageReplay(sha256: string, final = 80, givenUp = false): BeMusicReplay
 function replayLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: {
       name: 'Dan',
       kind: 'grade',

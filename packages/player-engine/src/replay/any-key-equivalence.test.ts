@@ -16,13 +16,12 @@ const KEYS = ['z', 's', 'x'] as const;
 const INPUT_SOURCES = KEYS.map((label, id) => ({ id, kind: 'key' as const, device: 'keyboard' as const, label }));
 
 function key(
-  seq: number,
   timeUs: number,
   action: 'down' | 'up',
   channel: string,
   label: (typeof KEYS)[number] = 'z',
 ): ReplayInputEvent {
-  return { seq, timeUs, action, channels: [channel], source: KEYS.indexOf(label) };
+  return { timeUs, action, channels: [channel], source: KEYS.indexOf(label) };
 }
 
 /** BPM 240 → one measure per second, so `measure` + `position` read directly as seconds. */
@@ -75,14 +74,14 @@ describe('ANY KEY engine / simulator equivalence', () => {
       { measure: 1, channel: '18', position: [3, 4], value: '01' }, // 1.750
     ]);
     const inputs = [
-      key(0, 1_000_000, 'down', '11', 'z'),
-      key(1, 1_050_000, 'up', '11', 'z'),
-      key(2, 1_260_000, 'down', '11', 'z'),
-      key(3, 1_300_000, 'up', '11', 'z'),
-      key(4, 1_500_000, 'down', '11', 'z'),
-      key(5, 1_550_000, 'up', '11', 'z'),
-      key(6, 1_700_000, 'down', '11', 'z'),
-      key(7, 1_720_000, 'up', '11', 'z'),
+      key(1_000_000, 'down', '11', 'z'),
+      key(1_050_000, 'up', '11', 'z'),
+      key(1_260_000, 'down', '11', 'z'),
+      key(1_300_000, 'up', '11', 'z'),
+      key(1_500_000, 'down', '11', 'z'),
+      key(1_550_000, 'up', '11', 'z'),
+      key(1_700_000, 'down', '11', 'z'),
+      key(1_720_000, 'up', '11', 'z'),
     ];
     const { summary, replay } = await playAndSimulate(json, inputs, ruleset);
     expect(summary.poor).toBe(0);
@@ -99,10 +98,10 @@ describe('ANY KEY engine / simulator equivalence', () => {
       { measure: 1, channel: '18', position: [0, 1], value: '01' },
     ]);
     const inputs = [
-      key(0, 1_000_000, 'down', '11', 'z'),
-      key(1, 1_000_000, 'down', '13', 'x'),
-      key(2, 1_080_000, 'up', '11', 'z'),
-      key(3, 1_080_000, 'up', '13', 'x'),
+      key(1_000_000, 'down', '11', 'z'),
+      key(1_000_000, 'down', '13', 'x'),
+      key(1_080_000, 'up', '11', 'z'),
+      key(1_080_000, 'up', '13', 'x'),
     ];
     const { summary } = await playAndSimulate(json, inputs, ruleset);
     // Two presses take two of the three notes; the third is missed.
@@ -121,12 +120,12 @@ describe('ANY KEY engine / simulator equivalence', () => {
       'ZZ',
     );
     const inputs = [
-      key(0, 1_000_000, 'down', '11', 'z'), // takes the LN head on 13
-      key(1, 1_500_000, 'down', '12', 's'), // the LN lane is held: takes the tap on 14
-      key(2, 1_550_000, 'up', '12', 's'), // lets go of 14 only
-      key(3, 1_750_000, 'down', '12', 's'), // takes the tap on 15
-      key(4, 1_800_000, 'up', '12', 's'),
-      key(5, 2_000_000, 'up', '11', 'z'), // releases the LN at its tail
+      key(1_000_000, 'down', '11', 'z'), // takes the LN head on 13
+      key(1_500_000, 'down', '12', 's'), // the LN lane is held: takes the tap on 14
+      key(1_550_000, 'up', '12', 's'), // lets go of 14 only
+      key(1_750_000, 'down', '12', 's'), // takes the tap on 15
+      key(1_800_000, 'up', '12', 's'),
+      key(2_000_000, 'up', '11', 'z'), // releases the LN at its tail
     ];
     const { summary } = await playAndSimulate(json, inputs, ruleset);
     expect(summary.poor).toBe(0);
@@ -140,10 +139,10 @@ describe('ANY KEY engine / simulator equivalence', () => {
       { measure: 1, channel: '16', position: [1, 2], value: '01' },
     ]);
     const inputs = [
-      key(0, 1_010_000, 'down', '11'),
-      key(1, 1_060_000, 'up', '11'),
-      key(2, 1_490_000, 'down', '11'),
-      key(3, 1_540_000, 'up', '11'),
+      key(1_010_000, 'down', '11'),
+      key(1_060_000, 'up', '11'),
+      key(1_490_000, 'down', '11'),
+      key(1_540_000, 'up', '11'),
     ];
     const { summary } = await playAndSimulate(json, inputs, ruleset);
     expect(summary.poor).toBe(0);
@@ -155,13 +154,13 @@ describe('ANY KEY engine / simulator equivalence', () => {
       { measure: 3, channel: '13', position: [0, 1], value: '01' },
     ]);
     const inputs = [
-      key(0, 1_000_000, 'down', '11', 'z'),
-      key(1, 1_050_000, 'up', '11', 'z'),
+      key(1_000_000, 'down', '11', 'z'),
+      key(1_050_000, 'up', '11', 'z'),
       // Far from any note: harmless, or an empty POOR where the ruleset's miss window reaches a note on 11 (none).
-      key(2, 2_000_000, 'down', '11', 'z'),
-      key(3, 2_050_000, 'up', '11', 'z'),
-      key(4, 3_000_000, 'down', '12', 'x'),
-      key(5, 3_050_000, 'up', '12', 'x'),
+      key(2_000_000, 'down', '11', 'z'),
+      key(2_050_000, 'up', '11', 'z'),
+      key(3_000_000, 'down', '12', 'x'),
+      key(3_050_000, 'up', '12', 'x'),
     ];
     const { summary } = await playAndSimulate(json, inputs, ruleset);
     expect(summary.perfect).toBe(2);

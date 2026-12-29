@@ -37,11 +37,11 @@ const chart = makeChart(['#LNMODE 2', '#00111:01010101', '#00251:01010101', '#00
 /** Plays the chart, hitting its first `hits` notes and holding each to its end. */
 async function play(cookie: string, hits: number) {
   const replay = makeReplay(chart, { noteCount: 8, hits: 8, play: { longNoteSemantics: 0 } });
-  replay.inputs = replay.chart.notes.slice(0, hits).flatMap((note, index) => {
+  replay.inputs = replay.chart.notes.slice(0, hits).flatMap((note) => {
     const press = { channels: [note.channel], source: 0 };
     return [
-      { seq: index * 2, timeUs: note.timeUs, action: 'down' as const, ...press },
-      { seq: index * 2 + 1, timeUs: note.endTimeUs ?? note.timeUs + 50_000, action: 'up' as const, ...press },
+      { timeUs: note.timeUs, action: 'down' as const, ...press },
+      { timeUs: note.endTimeUs ?? note.timeUs + 50_000, action: 'up' as const, ...press },
     ];
   });
   const response = await fetchApp('/api/v0/scores', {

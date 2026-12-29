@@ -6,7 +6,7 @@ import { parseBmson, parseChart } from '../../chart-parser/src/index.ts';
 import { preparePlaybackChart } from './core/bootstrap.ts';
 import { resolvePlayChart, resolveChartRulesetFacts } from './index.ts';
 import { arrangeChartLanes } from './lane-arrangement.ts';
-import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from './replay/index.ts';
+import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay, countReplayNotes } from './replay/index.ts';
 
 /** Four taps in measure 1; from measure 3 a branch of three taps when `condition` holds, else one tap. */
 function conditionalChart(condition: string): string {
@@ -103,7 +103,7 @@ describe('#CONDITIONAL in play', () => {
       ...base,
       randomDraws,
       conditionalChart: all,
-      conditionalLamp: 4,
+      conditionalLamp: 'EASY',
       onReplayRecorded: (recorded) => {
         replay = recorded;
       },
@@ -111,9 +111,9 @@ describe('#CONDITIONAL in play', () => {
     // The four misses of measure 1 take the branch of three notes.
     expect(summary.poor).toBe(7);
     const parsed = parseReplay(serializeReplay(replay!));
-    expect(parsed.chart.noteCount).toBe(5);
+    expect(countReplayNotes(parsed.chart)).toBe(5);
     expect(parsed.chart.conditionalBlocks).toEqual([{ timeUs: 3_000_000, defaultBranch: 1, branch: 0 }]);
-    expect(parsed.chart.conditionalLamp).toBe(4);
+    expect(parsed.chart.conditionalLamp).toBe('EASY');
     expect(parsed.chart.notes.filter((note) => note.conditional !== undefined)).toHaveLength(4);
     const lr2 = simulateReplay(parsed, { ruleset: 'lr2' });
     expect(lr2.judge.poor).toBe(7);
@@ -188,7 +188,7 @@ describe('#CONDITIONAL in play', () => {
         { action: 'up' as const, seconds: note.endSeconds ?? note.seconds + 0.05, channels: [note.channel] },
       ])
       .sort((a, b) => a.seconds - b.seconds)
-      .map(({ seconds, ...input }, seq) => ({ ...input, seq, timeUs: Math.round(seconds * 1_000_000), source: 0 }));
+      .map(({ seconds, ...input }) => ({ ...input, timeUs: Math.round(seconds * 1_000_000), source: 0 }));
     let replay: BeMusicReplay | undefined;
     const summary = await manualPlay(chart, {
       ...base,

@@ -198,17 +198,16 @@ describe('POST /api/v0/scores', () => {
     // The notes never pressed taken out, which would leave a full combo.
     const dropped = await send((replay) => {
       replay.chart.notes.length = 3;
-      replay.chart.noteCount = 3;
     });
     expect(dropped).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     // Wider judgment windows and a more generous gauge than the chart declares.
     const widened = await send((replay) => {
-      replay.chart.judgeRank = { percent: 400 };
+      replay.chart.judgeRank = { defExRank: 400 };
     });
     expect(widened).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(widened.body.detail).toMatch(/^judge-rank: /);
     const generous = await send((replay) => {
-      replay.chart.total = 9_999;
+      replay.chart.total = { value: 9_999, unit: 'absolute' };
     });
     expect(generous).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(generous.body.detail).toMatch(/^total: /);
@@ -832,7 +831,7 @@ test('stores an affected bmson zero-total play without moving ordinary rankings 
   const replay = makeReplay(chart, {
     noteCount: 2,
     hits: 2,
-    chart: { sourceFormat: 'bmson', total: 0 },
+    chart: { sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } },
     play: { bmsonTotalMode: 'spec', gauge: 'GROOVE' },
   });
   const cookie = await signInAnonymously(fetchApp);

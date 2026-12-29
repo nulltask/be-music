@@ -20,7 +20,6 @@ const object = (beat: number, paired = false): DocumentZoneObject => ({
   tail: at(beat + 1),
 });
 const zone = (from: number, to: number, column = '17'): ReplayNote => ({
-  id: 0,
   type: 'freezone',
   zone: true,
   channel: column,
@@ -67,7 +66,6 @@ describe('findZoneMismatch', () => {
 
 describe('zoneInnerCheck', () => {
   const tap = (beat: number, zoneInner: boolean, channel = '16'): ReplayNote => ({
-    id: 0,
     type: 'normal',
     channel,
     timeUs: beat * BEAT_US,

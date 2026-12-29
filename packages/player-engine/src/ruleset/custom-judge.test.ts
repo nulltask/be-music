@@ -55,7 +55,7 @@ const CHART: RulesetChartFacts = {
   sourceFormat: 'bms',
   laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 100, sourceRank: 3 },
+  judgeRank: { rank: { value: 3, unit: 'index' } },
   notes: { normal: 10, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 

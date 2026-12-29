@@ -32,16 +32,15 @@ function setup() {
   const target = service.targetOf(entry)!;
   const replay: BeMusicReplay = {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     chart: {
       title: 'A: Take 1',
       chartFingerprint: target.id,
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 1,
-      notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 500_000 }],
+      judgeRank: {},
+      notes: [{ channel: '11', type: 'normal', timeUs: 500_000 }],
     },
     clock: { unit: 'us', origin: 'chart-zero' },
     play: {
@@ -107,7 +106,7 @@ test('saving from the result updates the slot button and plays that slot from se
   expect(playSlot).toHaveBeenCalledExactlyOnceWith(1);
   await expect(store.read(target, 1)).resolves.toMatchObject({
     kind: 'chart',
-    replay: { chart: { title: 'A: Take 1', noteCount: 1 } },
+    replay: { chart: { title: 'A: Take 1' } },
   });
 });
 

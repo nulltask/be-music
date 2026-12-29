@@ -1350,7 +1350,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.isBmsonRecoveryDisabled', {
     run() {
-      rulesetAPI.isBmsonRecoveryDisabled({ sourceFormat: 'bmson', total: 0 }, 'spec');
+      rulesetAPI.isBmsonRecoveryDisabled({ total: { value: 0, unit: 'percent' } }, 'spec');
     },
   });
   define('player-engine.ruleset.isCustomJudgeAssist', {
@@ -1691,7 +1691,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
           sourceFormat: 'bms',
           laneMode: '7 KEY SP',
           lnMode: 1,
-          judgeRank: { percent: 75 },
+          judgeRank: {},
           notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
         },
         chartFingerprint: 'bmfp0:bench-stage-2',
@@ -1861,6 +1861,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveReplayArrangedNotes({ notes: [] });
     },
   });
+  define('player-engine.replay.countReplayNotes', {
+    run: () => {
+      replayAPI.countReplayNotes(BENCH_REPLAY.chart);
+    },
+  });
   define('player-engine.replay.isReplayDefaultNote', {
     run: () => {
       replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);
@@ -1908,6 +1913,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.resolveJudgeWindowsMs', {
     run: (fixtures) => {
       rulesetAPI.resolveJudgeWindowsMs(fixtures.sampleBmsJSON, 250);
+    },
+  });
+  define('player-engine.ruleset.resolveJudgeRankPercent', {
+    run: () => {
+      rulesetAPI.resolveJudgeRankPercent({ rank: { value: 1, unit: 'index' }, defExRank: 120 });
     },
   });
   define('player-engine.ruleset.isRulesetId', {
@@ -2586,25 +2596,22 @@ const BENCH_BGA_CUES = Array.from({ length: 512 }, (_, index) => ({ seconds: ind
 
 const BENCH_REPLAY: BeMusicReplay = {
   format: 'be-music-replay',
-  version: 0,
+  version: '0.0.0',
   clock: { unit: 'us', origin: 'chart-zero' },
   chart: {
     title: 'bench',
     sourceFormat: 'bms',
     laneMode: '7 KEY SP',
-    total: 300,
+    total: { value: 300, unit: 'absolute' },
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 2 },
-    noteCount: 64,
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: Array.from({ length: 64 }, (_, index) => ({
-      id: index,
       channel: `1${(index % 7) + 1}`,
       type: 'normal' as const,
       timeUs: 250_000 * (index + 1),
     })),
   },
   inputs: Array.from({ length: 128 }, (_, index) => ({
-    seq: index,
     timeUs: 125_000 * (index + 1) + (index % 2 === 0 ? 5_000 : 0),
     action: index % 2 === 0 ? ('down' as const) : ('up' as const),
     channels: [`1${((index >> 1) % 7) + 1}`],

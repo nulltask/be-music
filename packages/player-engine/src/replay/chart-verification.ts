@@ -4,8 +4,7 @@ import {
   type ChartPlayVariant,
   type PlayModeLayout,
 } from '@be-music/chart-model';
-import type { BeMusicJSON } from '@be-music/chart-source';
-import { resolveJudgeRankPercent } from '../core/judge-window.ts';
+import { resolveExRankValue } from '../core/judge-window.ts';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import {
@@ -468,8 +467,7 @@ function sameValue(left: number, right: number): boolean {
 }
 
 /**
- * The judge rank the fingerprint reads from the facts a replay records (docs/fingerprint-spec.md section 3.5), so the
- * replay's `#RANK` / `#DEFEXRANK` are the document's, and the percent is the one the engine resolves from them. The
+ * The judge rank the fingerprint reads from the facts a replay records (docs/fingerprint-spec.md section 3.5). The
  * document holds the `#EXRANK` changes of the `#DEFAULT` branches, so they are compared up to the first block the play
  * took another branch of (`branchTimeUs`).
  */
@@ -479,27 +477,17 @@ function checkJudgeRank(
   timing: DocumentTiming,
   branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
-  const { sourceRank, sourceExRank, percent, timeline, stageRanks } = chart.judgeRank;
-  const bmson = chart.sourceFormat === 'bmson';
-  const hasExRank = sourceExRank !== undefined && sourceExRank > 0;
-  const recorded: PlayDocument['judge'] = bmson
-    ? { kind: 'exRank', value: hasExRank ? sourceExRank : 100 }
-    : hasExRank
-      ? { kind: 'exRank', value: sourceExRank }
-      : { kind: 'rank', value: normalizeRank(sourceRank ?? 2) };
+  const { rank, timeline, stageRanks } = chart.judgeRank;
+  const isBmson = chart.sourceFormat === 'bmson';
+  // A bmson chart has no `#RANK`, and the rulesets would judge by one.
+  if (isBmson && rank?.unit === 'index') return mismatch('judge-rank', '#RANK on a bmson chart');
+  const exRank = resolveExRankValue(chart.judgeRank) ?? (isBmson ? 100 : undefined);
+  const recorded: PlayDocument['judge'] =
+    exRank !== undefined
+      ? { kind: 'exRank', value: exRank }
+      : { kind: 'rank', value: normalizeRank(rank?.unit === 'index' ? rank.value : 2) };
   if (recorded.kind !== document.judge.kind || !sameValue(recorded.value, document.judge.value))
     return mismatch('judge-rank', `replay ${recorded.kind} ${recorded.value}, document ${document.judge.kind}`);
-
-  // The percent every LR2-axis window is scaled from, resolved as the recorder resolves it.
-  const expectedPercent = resolveJudgeRankPercent({
-    sourceFormat: chart.sourceFormat,
-    metadata: bmson
-      ? { rank: sourceExRank === undefined ? undefined : { value: sourceExRank, unit: 'percent' } }
-      : { rank: sourceRank === undefined ? undefined : { value: sourceRank, unit: 'index' } },
-    bms: { defExRank: sourceExRank },
-  } as BeMusicJSON);
-  if (!sameValue(percent, expectedPercent))
-    return mismatch('judge-rank', `percent ${percent}, expected ${expectedPercent}`);
 
   // Only a stitched NONSTOP play changes rank by stage.
   if (stageRanks !== undefined && stageRanks.length > 0) return mismatch('judge-rank', 'stage ranks');
@@ -547,22 +535,19 @@ function normalizeRank(rank: number): number {
   return rank <= -1 || (rank > 2 && rank < 3) || rank > 4 ? 2 : rank;
 }
 
-/** The TOTAL the fingerprint reads from the replay's raw TOTAL and format (docs/fingerprint-spec.md section 3.5). */
-function checkTotal(chart: ReplayChart, document: PlayDocument): ReplayChartVerification | undefined {
-  // Apart from a stitched NONSTOP chart, only a v0.21 bmson names its TOTAL unit: its TOTAL is absolute.
-  const legacyBmson = chart.sourceFormat === 'bmson' && chart.totalUnit === 'absolute';
-  if (chart.totalUnit !== undefined && !legacyBmson) return mismatch('total', 'total unit');
-  const bmson = chart.sourceFormat === 'bmson' && !legacyBmson;
-  const positive = chart.total !== undefined && chart.total > 0;
+/** The TOTAL the fingerprint reads from the one the replay records (docs/fingerprint-spec.md section 3.5). */
+function checkTotal({ total }: ReplayChart, document: PlayDocument): ReplayChartVerification | undefined {
+  // The document's kinds are the units: a v0.21 bmson's TOTAL is absolute, as `#TOTAL` is.
+  const isPercent = total?.unit === 'percent';
   const recorded: PlayDocument['total'] =
-    !positive || (bmson && sameValue(chart.total!, 100))
+    total === undefined || total.value <= 0 || (isPercent && sameValue(total.value, 100))
       ? undefined
-      : { kind: bmson ? 'bmson' : 'bms', value: chart.total! };
+      : { kind: isPercent ? 'bmson' : 'bms', value: total.value };
   const equal =
     recorded === undefined || document.total === undefined
       ? recorded === document.total
       : recorded.kind === document.total.kind && sameValue(recorded.value, document.total.value);
-  return equal ? undefined : mismatch('total', `replay ${chart.total}, document ${document.total?.value ?? 'none'}`);
+  return equal ? undefined : mismatch('total', `replay ${total?.value}, document ${document.total?.value ?? 'none'}`);
 }
 
 /**
