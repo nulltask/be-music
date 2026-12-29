@@ -14,3 +14,5 @@ Judging a replay of a chart with `#CONDITIONAL` blocks again under the ruleset i
 - When a long note ended, or was let go, between two presses that waited for the same block. It was still held at the second press, so an ANY KEY press went to another lane.
 
 A long note first pressed after its tail also settles with that press now when a replay is played back, on every chart. It settled at the next judgment, which could change the max combo.
+
+A replay recorded before keeps its re-judged result, except for an empty POOR that the play had not. When you watch one of a chart with `#CONDITIONAL` blocks, the presses shortly before a block wait for it as they do in a new play, so the score can differ from the recorded one.
