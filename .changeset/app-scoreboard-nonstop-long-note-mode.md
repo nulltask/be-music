@@ -1,0 +1,5 @@
+---
+'@be-music/app-scoreboard': patch
+---
+
+Refuse a NONSTOP course run that plays the LNs of its charts, or of a course that asks for LN, as charge notes (`replay-chart-mismatch`). Each counts twice, so such a run could score more than the course allows. Runs that a player without the matching fix recorded this way are refused too; results already stored stay.
