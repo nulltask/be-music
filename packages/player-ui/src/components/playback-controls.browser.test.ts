@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'vite-plus/test';
-import type { BeMusicPlaybackData } from '../models.ts';
+import { parseBMS } from '@be-music/chart-parser';
+import type { LibraryChart, LibraryCourse } from '@be-music/player-skin-sdk';
+import type { BeMusicPlaybackData, BeMusicPlaylist } from '../models.ts';
 import { defineBeMusicElements } from '../register.ts';
 
 defineBeMusicElements();
@@ -144,6 +146,7 @@ test('requests each option of the menu, and closes it on Escape or a press outsi
   button('Options').click();
   await controls.updateComplete;
   expect(controls.optionsOpen).toBe(true);
+  expect(root.activeElement).toBe(menu());
   const boxes = [...menu()!.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
   expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
   for (const box of boxes) box.click();
@@ -173,6 +176,159 @@ test('requests each option of the menu, and closes it on Escape or a press outsi
   document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   await controls.updateComplete;
   expect(controls.optionsOpen).toBe(false);
+});
+
+const plain = parseBMS('#BPM 150\n#00111:01');
+
+const playlist: BeMusicPlaylist = {
+  heading: 'Pack',
+  charts: [
+    {
+      id: 'a',
+      title: 'First',
+      subtitle: '[HYPER]',
+      artist: 'Artist',
+      genre: 'POP',
+      playLevel: 7,
+      totalNotes: 1,
+      chart: parseBMS('#DIFFICULTY 3\n#BPM 150\n#00111:01'),
+    },
+    { id: 'b', title: 'Second', totalNotes: 1, chart: plain },
+  ] as LibraryChart[],
+  current: 1,
+};
+
+test('opens the playlist from a button left of the options gear, with the one playing marked', async () => {
+  const { controls, button } = await mount({ ...playing, autoPlay: true });
+  const root = controls.shadowRoot!;
+  const menu = () => root.querySelector<HTMLElement>('[part=playlist-menu]');
+  expect(button('Playlist')).toBeNull();
+
+  controls.data = { ...playing, autoPlay: true, playlist };
+  await controls.updateComplete;
+  expect(button('Playlist').nextElementSibling).toBe(button('Options'));
+  expect(menu()).toBeNull();
+  button('Playlist').click();
+  await controls.updateComplete;
+  expect([controls.playlistOpen, controls.optionsOpen, controls.menuOpen]).toEqual([true, false, true]);
+  expect(button('Playlist').getAttribute('aria-expanded')).toBe('true');
+  expect(menu()!.querySelector('h2')!.textContent).toBe('Pack');
+  const rows = [...menu()!.querySelectorAll<HTMLButtonElement>('li button')];
+  expect(rows.map((row) => row.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+    '1 First [HYPER] Lv. 7 Artist · POP HYPER 5 KEYS · BPM 150 · 1 note · 0:02',
+    'Second 5 KEYS · BPM 150 · 1 note · 0:02',
+  ]);
+  expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true']);
+
+  // The options replace it, and the other way round.
+  button('Options').click();
+  await controls.updateComplete;
+  expect(menu()).toBeNull();
+  expect(controls.optionsOpen).toBe(true);
+  button('Playlist').click();
+  await controls.updateComplete;
+  expect(root.querySelector('[part=options-menu]')).toBeNull();
+  button('Playlist').click();
+  await controls.updateComplete;
+  expect(controls.menuOpen).toBe(false);
+});
+
+test('requests the row picked, or leaving the play, and closes the playlist', async () => {
+  const { controls, host, button } = await mount({ ...playing, playlist });
+  const root = controls.shadowRoot!;
+  const requests: unknown[] = [];
+  for (const name of ['activate-request', 'quit-request'])
+    host.addEventListener(name, (event) => requests.push([name, (event as CustomEvent).detail]));
+  const open = async (): Promise<HTMLElement> => {
+    button('Playlist').click();
+    await controls.updateComplete;
+    return root.querySelector<HTMLElement>('[part=playlist-menu]')!;
+  };
+  (await open()).querySelector<HTMLButtonElement>('li button')!.click();
+  expect(controls.playlistOpen).toBe(false);
+  await controls.updateComplete;
+  const back = (await open()).querySelector<HTMLButtonElement>('[part=playlist-back]')!;
+  expect(back.textContent!.trim()).toBe('Back to list');
+  back.click();
+  expect(controls.playlistOpen).toBe(false);
+  expect(requests).toEqual([
+    ['activate-request', { index: 0 }],
+    ['quit-request', null],
+  ]);
+});
+
+test('closes the playlist on Escape, with the focus back on its button, or on a press outside', async () => {
+  const { controls, button } = await mount({ ...playing, playlist });
+  const root = controls.shadowRoot!;
+  const menu = () => root.querySelector<HTMLElement>('[part=playlist-menu]');
+  button('Playlist').click();
+  await controls.updateComplete;
+  expect(root.activeElement).toBe(menu());
+  // Incoming frames of the play leave the open playlist alone.
+  const row = menu()!.querySelector('li button');
+  controls.data = { ...playing, currentSeconds: 11, playlist };
+  await controls.updateComplete;
+  expect(menu()!.querySelector('li button')).toBe(row);
+  menu()!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+  await controls.updateComplete;
+  expect(menu()).toBeNull();
+  expect(root.activeElement).toBe(button('Playlist'));
+
+  button('Playlist').click();
+  await controls.updateComplete;
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  await controls.updateComplete;
+  expect(controls.playlistOpen).toBe(false);
+});
+
+test('opens a long playlist on the one playing', async () => {
+  const charts = Array.from({ length: 80 }, (_, index) => ({
+    id: String(index),
+    title: `Song ${index}`,
+    totalNotes: 1,
+    chart: plain,
+  }));
+  const { controls, host, button } = await mount({
+    ...playing,
+    playlist: { heading: 'Pack', charts: charts as LibraryChart[], current: 60 },
+  });
+  Object.assign(host.style, { containerType: 'size', height: '300px', width: '600px', paddingTop: '240px' });
+  button('Playlist').click();
+  await controls.updateComplete;
+  const menu = controls.shadowRoot!.querySelector<HTMLElement>('[part=playlist-menu]')!;
+  const list = menu.querySelector('ul')!.getBoundingClientRect();
+  const row = menu.querySelector('[aria-current=true]')!.getBoundingClientRect();
+  expect(menu.getBoundingClientRect().height).toBeLessThanOrEqual(240);
+  expect(row.top).toBeGreaterThanOrEqual(list.top);
+  expect(row.bottom).toBeLessThanOrEqual(list.bottom);
+});
+
+test('lists courses by their kind, and does not offer one with missing charts', async () => {
+  const course = (id: string, playable: boolean) => ({
+    id,
+    definition: { name: id, kind: 'expert' },
+    stages: [{ title: 'One' }, { title: 'Two' }],
+    playable,
+  });
+  const { controls, button } = await mount({
+    ...playing,
+    playlist: { heading: 'Pack', courses: [course('A', true), course('B', false)] as unknown as LibraryCourse[] },
+  });
+  button('Playlist').click();
+  await controls.updateComplete;
+  const list = controls.shadowRoot!.querySelector('[part=playlist-menu] ul')!;
+  expect(list.getAttribute('aria-label')).toBe('Courses');
+  const rows = [...list.querySelectorAll<HTMLButtonElement>('button')];
+  expect(
+    rows.map((row) => [
+      row.querySelector('.artist')!.textContent,
+      row.querySelector('.stats')!.textContent!.trim(),
+      row.disabled,
+    ]),
+  ).toEqual([
+    ['One → Two', 'EXPERT · 2 stages', false],
+    ['One → Two', 'EXPERT · 2 stages · Missing charts', true],
+  ]);
 });
 
 test('names each icon button in a tooltip', async () => {
