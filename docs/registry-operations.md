@@ -34,13 +34,13 @@ flowchart LR
 ```
 
 - **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
-- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
+- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests. Under the Durable Object scheduling policy (§2.4) a running Container is replaced only when one of these toolchains changes; any other change to the image reaches it after it has stopped, which takes 5 minutes without work, or 20 for the video Container.
 - **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
 
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). A changed Container image or instance setting replaces the Containers, which can cut a conversion short. A job that stops runs again (§6.1), and a preparation then converts only what is left.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). In production any deploy may replace the Containers, which can cut a conversion short; on the preview only a changed toolchain does (§2.4). A job that stops runs again (§6.1), and a preparation then converts only what is left.
 
 ### 2.3 Smoke checks
 
@@ -58,11 +58,37 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 
 While the intake is paused (§4), the admin page shows the pause and its reason instead, and the fixture cannot be uploaded.
 
+### 2.4 Moving the Containers to the Durable Object scheduling policy
+
+Cloudflare has deprecated the default [scheduling policy](https://developers.cloudflare.com/containers/configuration/scheduling-policy/) that `registry-converter` and `registry-video-converter` were created with. It has given no end date. An application cannot change its policy, so two new applications replace them, each with a Durable Object class of its own:
+
+| Default policy                                        | Durable Object policy                                     |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| `registry-converter`, `ConverterContainer`            | `registry-converter-object`, `ConverterObject`            |
+| `registry-video-converter`, `VideoConverterContainer` | `registry-video-converter-object`, `VideoConverterObject` |
+
+The preview's applications end in `-preview`. Do not add `schedulingPolicy` to an old entry: the deploy fails after the new Worker is live.
+
+1. **Both side by side** (now). Every environment has all four applications. `objectScheduling` in `cloudflare.config.ts` selects the new classes for the preview and `cf dev`, and the old ones for production. The new applications start no Container in production.
+2. **Check the preview.** Prepare a draft with WAV sounds, a BMP image, an MPEG video and no `#PREVIEW`, and one with a SoundFont. Both must become READY and play. Then deploy again and prepare another draft.
+3. **Switch production**, best while the intake is paused (§4): set `objectScheduling` to `true` and deploy. A job that is already running finishes in the old Containers, as its Workflow keeps the version it started with (spec §5.4).
+4. **Remove the old set** once nothing has used it for a few days: delete the old classes from the code and their applications from `containers`, and replace their entries in `exports` with [`deleted` tombstones](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/). The classes store nothing, so no data is lost. The deploy leaves the applications in the account; delete each by its ID _(unverified)_:
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications list
+   ```
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications delete <application-id>
+   ```
+
+**Rolling back** a switch, on the preview or in production: set `objectScheduling` back and deploy. This works until step 4. Finished conversions are kept in R2 under their recipe and source, whichever Container made them, so a job that runs again converts only what is left. Keep the new classes in `exports`: a deploy that drops a class without a tombstone is refused.
+
 ## 3. Rolling back
 
 Roll back the Worker, not the data.
 
-1. List the versions and roll back to the last good one _(unverified)_:
+1. List the versions and roll back to the last good one _(unverified)_. Cloudflare [refuses a version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) from before a deployment that created or deleted a Durable Object class, such as steps 1 and 4 of §2.4. Past such a deployment, revert the faulty change in the repository, keep the classes, and deploy:
 
    ```bash
    pnpm --filter @be-music/app-registry exec cf workers versions list --worker registry
@@ -94,21 +120,21 @@ Production opened with its intake paused. Resume it only once the terms and the 
 
 ## 5. Limits
 
-| Limit                             | Value                                                                              | Where                                                                   |
-| --------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts`                              |
-| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                                                       |
-| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                        |
-| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                        |
-| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                         |
-| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                 |
-| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                         |
-| Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts` |
-| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                  |
-| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                           |
-| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                           |
-| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                   |
-| Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `maxInstances` in `cloudflare.config.ts`                                |
+| Limit                             | Value                                                                              | Where                                                                            |
+| --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Upload sessions                   | 300 a minute per Account                                                           | `UPLOAD_LIMITER` in `cloudflare.config.ts`                                       |
+| Publications (all kinds)          | 10 a minute per Account                                                            | `PUBLISH_LIMITER`                                                                |
+| Reports                           | 5 a minute per Account or address                                                  | `REPORT_LIMITER`                                                                 |
+| Searches and chart resolution     | 120 a minute per Account or address                                                | `SEARCH_LIMITER`                                                                 |
+| New drafts                        | 30 a minute per Account                                                            | `DRAFT_LIMITER`                                                                  |
+| New drafts                        | 100 a day per Account                                                              | `DRAFT_QUOTA` in `src/drafts/drafts.ts`                                          |
+| Job retries                       | 10 a minute per Account                                                            | `RETRY_LIMITER`                                                                  |
+| Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
+| Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
+| Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
+| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                                    |
+| Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
+| Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 
 Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours, deleted ones included. Changing a rate limit or the Container count takes a deploy.
 

@@ -10,6 +10,8 @@ import { sweepTrackChartsets } from './scoreboard/chartsets.ts';
 export type { AppType } from './app.ts';
 export { ConverterContainer } from './convert/container.ts';
 export { VideoConverterContainer } from './convert/video-container.ts';
+export { ConverterObject } from './convert/converter-object.ts';
+export { VideoConverterObject } from './convert/video-converter-object.ts';
 export { JobWorkflow } from './jobs/workflow.ts';
 export { BlobRelayObject } from './storage/relay-object.ts';
 export { RegistryLibrary } from './library/entrypoint.ts';

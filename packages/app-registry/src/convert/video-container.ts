@@ -31,7 +31,7 @@ import {
  * How long a container may sit idle before it stops. Every call about a running conversion counts as activity, and a
  * job that stopped is claimed again within its lease (10 minutes), so a conversion outlives the gap.
  */
-const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
+export const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** How long FFmpeg may run on one video before it is stopped. */
 export const VIDEO_CONVERSION_TIMEOUT_SECONDS = 45 * 60;
@@ -98,14 +98,23 @@ export class VideoConverterContainer extends DurableObject<Env> {
     }
   }
 
-  /** Starts the container when it is not running. */
+  /** Checks that there is a container, and has it running. */
   private async started(): Promise<void> {
     const container = this.ctx.container;
     if (container === undefined) throw new Error('No container is attached to the video converter.');
-    if (!container.running) {
-      container.start({ enableInternet: false });
-      await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-    }
+    await this.ensureRunning(container);
+  }
+
+  /** Starts the container when it is not running. */
+  protected async ensureRunning(container: Container): Promise<void> {
+    if (container.running) return;
+    container.start({ enableInternet: false });
+    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+  }
+
+  /** The error to end on when a command failed because the container did not start; undefined to try it again. */
+  protected startFailure(_error: unknown): Error | undefined {
+    return undefined;
   }
 
   private async advanceOnce(request: VideoConversionRequest): Promise<VideoConversion> {
@@ -209,7 +218,10 @@ export class VideoConverterContainer extends DurableObject<Env> {
         }
         return result.stdout;
       } catch (error) {
-        if (!options.retryWhileStarting || attempt >= STARTUP_ATTEMPTS) throw error;
+        if (!options.retryWhileStarting) throw error;
+        const failure = this.startFailure(error);
+        if (failure !== undefined) throw failure;
+        if (attempt >= STARTUP_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     }
