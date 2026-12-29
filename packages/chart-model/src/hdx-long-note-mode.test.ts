@@ -87,3 +87,15 @@ test('branch selection determines the effective mode before note extraction', ()
     expect(resolveChart(chart).notes[0]?.lnMode).toBe(mode);
   }
 });
+
+test('a `5x` / `6x` long note keeps the mode a stitched chart has for it, whatever the chart mode', () => {
+  const chart = parseBMS('#BPM 120\n#LNTYPE 1\n#00151:0101\n#00161:0101');
+  chart.events.find(({ channel }) => channel === '51')!.prepared = { lnMode: 1 };
+  for (const lnMode of [undefined, 2, 3]) {
+    chart.metadata.lnMode = lnMode;
+    expect(resolveChart(chart).notes.map((note) => [note.channel, note.lnMode])).toEqual([
+      ['11', 1],
+      ['21', lnMode ?? 1],
+    ]);
+  }
+});

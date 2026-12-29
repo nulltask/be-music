@@ -1,6 +1,6 @@
 import { normalizeObjectKey, type BeMusicEvent } from '@be-music/chart-source';
 import { classifyExtensionChannel } from './extension-channels.ts';
-import { isLongNoteMode, resolveChartLongNoteMode } from './note-rules.ts';
+import { isLongNoteMode, resolveChartLongNoteMode, resolveObjectLongNoteMode } from './note-rules.ts';
 import type { ResolvedNote, ResolvedNoteContext } from './resolved-notes.ts';
 
 const BASE62_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -73,7 +73,9 @@ export function resolveDummyNotes(context: ResolvedNoteContext): ResolvedNote[] 
         start.endBeat = beat;
         start.endSeconds = context.timing.beatToSeconds(beat);
         const type = start.event.bmson?.t;
-        start.lnMode = isLongNoteMode(type) ? type : resolveChartLongNoteMode(context.json);
+        start.lnMode = isLongNoteMode(type)
+          ? type
+          : resolveObjectLongNoteMode(start.event, resolveChartLongNoteMode(context.json));
       }
       continue;
     }

@@ -70,8 +70,8 @@ export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
   rank: 'first',
   // The last stage's that declares one.
   total: 'stitched',
-  // Every long note is written out as a pair of its own, or with its own mode in bmson output.
-  lnMode: 'left out',
+  // In BMS output, when every long note has the same mode of its stage. LN MODE decides the notes whose stage names none.
+  lnMode: 'stitched',
   bpm: 'stitched',
   extras: 'left out',
 };

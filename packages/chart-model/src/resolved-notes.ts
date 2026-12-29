@@ -12,6 +12,7 @@ import {
   isLongNoteMode,
   resolveBmsonChartLongNoteMode,
   resolveChartLongNoteMode,
+  resolveObjectLongNoteMode,
   resolveLandmineDamage,
   resolveLandmineDamageBase,
   type LongNoteMode,
@@ -988,7 +989,7 @@ function appendLNTypeLongNotes(context: ResolvedNoteContext, notes: MutableNote[
       seconds: timing.beatToSeconds(longNote.beat),
       endBeat,
       endSeconds: endBeat !== undefined ? timing.beatToSeconds(endBeat) : undefined,
-      lnMode: endBeat !== undefined ? longNoteMode : undefined,
+      lnMode: endBeat !== undefined ? resolveObjectLongNoteMode(longNote.event, longNoteMode) : undefined,
       tail:
         endBeat !== undefined
           ? { kind: resolved.lnType === 2 ? 'after-event' : 'event', event: longNote.endEvent! }

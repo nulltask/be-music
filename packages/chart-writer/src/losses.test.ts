@@ -165,3 +165,27 @@ describe('the TOTAL of a stitched bmson course, which is absolute', () => {
     expect(JSON.parse(stringifyBmson(course())).info).not.toHaveProperty('total');
   });
 });
+
+// What a chart stitched as BMS has where a stage that names LN is beside one that names no mode.
+describe('the mode a long note keeps from its NONSTOP stage', () => {
+  const stitched = (): BeMusicJSON => {
+    const chart = bms('#LNTYPE 1', '#00151:0101', '#00251:0101');
+    chart.events.find(({ channel }) => channel === '51')!.prepared = { lnMode: 1 };
+    return chart;
+  };
+
+  test('is the type of the bmson note, and the others stay without one', () => {
+    expect(lost(stringifyBmson, stitched())).toEqual([]);
+    const { info, sound_channels } = JSON.parse(stringifyBmson(stitched())) as {
+      info: object;
+      sound_channels: { notes: { l: number; t?: number }[] }[];
+    };
+    expect(info).not.toHaveProperty('ln_type');
+    const longNotes = sound_channels.flatMap(({ notes }) => notes).filter(({ l }) => l > 0);
+    expect(longNotes.map(({ t }) => t)).toEqual([1, undefined]);
+  });
+
+  test('is reported in the BMS output, which has one mode for all of them', () => {
+    expect(lost(stringifyBMS, stitched())).toEqual(['long-note-mode: the mode of a long note (1 object(s))']);
+  });
+});
