@@ -1,4 +1,8 @@
-import { computeChartFingerprint, computePlayFingerprint } from '@be-music/chart-model';
+import {
+  computeChartFingerprint,
+  computeFingerprintOfDocument,
+  createPlayFingerprintDocument,
+} from '@be-music/chart-model';
 import { isPreparedChart } from '@be-music/chart-source';
 import {
   normalizeCourseConstraints,
@@ -9,12 +13,14 @@ import {
 import {
   resolveChartRulesetFacts,
   resolveCourseStageChartFingerprints,
+  verifyReplayChart,
   type BeMusicCourseReplay,
   type RulesetChartFacts,
   type StagedCourseReplay,
   type NonstopCourseReplay,
   type ReplayNonstopStagePlacement,
 } from '@be-music/player-engine/replay';
+import type { PlayVerification } from '../scores/played-chart.ts';
 
 type ChartJSON = Parameters<typeof computeChartFingerprint>[0];
 
@@ -42,10 +48,14 @@ export type StageChartRejection =
   | 'course-stage-facts-mismatch'
   /** The stage charts, stitched again, are not the chart the NONSTOP play was recorded on. */
   | 'nonstop-chart-mismatch'
+  /** The chart the NONSTOP play carries is not the stitched chart (`verifyReplayChart`). */
+  | 'replay-chart-mismatch'
   /** The NONSTOP run's stage map (placements, note stages, stages reached) is not what the stitched chart gives. */
   | 'nonstop-stage-mismatch';
 
-export type StageChartCheck = { ok: true } | { ok: false; reason: StageChartRejection; stage?: number };
+export type StageChartCheck =
+  /** `verification`: of a NONSTOP run, the layer its stitched play passed (docs/scoreboard.md section 5.3). */
+  { ok: true; verification?: PlayVerification } | { ok: false; reason: StageChartRejection; stage?: number };
 
 interface LoadedChart {
   json: ChartJSON;
@@ -149,9 +159,10 @@ const sameStage = (left: ReplayNonstopStagePlacement, right: ReplayNonstopStageP
  * Rebuilds a NONSTOP run's stitched chart from its stage charts with the pipeline the host stitched it with
  * (`prepareNonstopCourse` in `@be-music/player-engine/course`, which is deterministic): each stage chart (checked against its
  * chart fingerprint) resolved with the `#RANDOM` draws its stage recorded, the course's long-note constraint applied,
- * and the stages stitched with the recorded connections and placement. The stitched play (`nonstop.replay`) must have been recorded on that chart — its play fingerprint must
- * be the rebuilt chart's — and the run's stage map must be the one the rebuilt chart gives (`resolveNonstopRun`): the
- * stage placements, and which stage each note belongs to.
+ * and the stages stitched with the recorded connections and placement. The stitched play (`nonstop.replay`) must have been
+ * recorded on that chart: its play fingerprint must be the rebuilt chart's, and so must the chart it carries, which the
+ * run is judged from (`verifyReplayChart`). The run's stage map must be the one the rebuilt chart gives
+ * (`resolveNonstopRun`): the stage placements, and which stage each note belongs to.
  */
 export function checkNonstopStageCharts(
   courseLog: NonstopCourseReplay,
@@ -185,9 +196,15 @@ export function checkNonstopStageCharts(
   const { course } = prepared;
   // The stitched chart is played as `nonstop.bms`: no lane-mode extension, unless its stages are `.pms` charts.
   const pms = course.stages.some((stage) => stage.chartPath === '.pms');
-  const fingerprints = [computePlayFingerprint(course.chart, { chartPath: undefined })];
-  if (pms) fingerprints.push(computePlayFingerprint(course.chart, { chartPath: '.pms' }));
-  if (!fingerprints.includes(playFingerprint)) return { ok: false, reason: 'nonstop-chart-mismatch' };
+  const document = (pms ? [undefined, '.pms'] : [undefined])
+    .map((chartPath) => createPlayFingerprintDocument(course.chart, { chartPath }))
+    .find((candidate) => computeFingerprintOfDocument(candidate) === playFingerprint);
+  if (document === undefined) return { ok: false, reason: 'nonstop-chart-mismatch' };
+  const played = verifyReplayChart(run.replay, document, {
+    chart: course.chart,
+    stageRanks: course.map.stageRanks,
+  });
+  if (played.status === 'mismatch') return { ok: false, reason: 'replay-chart-mismatch' };
 
   const rebuilt = resolveNonstopRun(course, run.replay);
   const misplaced = rebuilt.stages.findIndex((stage, index) => !sameStage(stage, run.stages[index]!));
@@ -195,7 +212,7 @@ export function checkNonstopStageCharts(
   if (rebuilt.noteStages.some((stage, index) => stage !== run.noteStages[index])) {
     return { ok: false, reason: 'nonstop-stage-mismatch' };
   }
-  return { ok: true };
+  return { ok: true, verification: played.status === 'verified' ? 'L5' : 'L4' };
 }
 
 function stageOf(stage: number | undefined): { stage?: number } {

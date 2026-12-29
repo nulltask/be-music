@@ -451,3 +451,15 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     expect(strict.exScore).toBe(legacy.exScore);
   },
 );
+
+test('a press marked as ahead of a #CONDITIONAL block is judged like any other on a chart without one', () => {
+  // 300 ms ahead of the note: an empty POOR under beatoraja, which the mark would take away.
+  const notes = [note(1_000_000)];
+  const judged = (undecided?: ReplayInputEvent['undecided']) =>
+    simulateReplay(makeReplay({ notes, inputs: [{ ...down(700_000), undecided }, up(720_000)] }), {
+      ruleset: 'beatoraja',
+    }).judge;
+  expect(judged()).toMatchObject({ emptyPoor: 1 });
+  for (const undecided of [{}, { waited: true }, { noteTimeUs: 5_000_000 }] as const)
+    expect(judged(undecided)).toEqual(judged());
+});

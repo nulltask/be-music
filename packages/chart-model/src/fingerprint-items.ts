@@ -8,7 +8,7 @@
  * the drops that depend on the state in effect (a BPM change to the BPM already in effect, …) and the FREE ZONE rule
  * (which depends on the lane mode) are applied afterwards by {@link canonicalizeItems}.
  */
-import { createBmsonLinePulses } from './bmson-bar-lines.ts';
+import { createBmsonLinePulses, createPulseWalker } from './bmson-bar-lines.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
 import { resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
@@ -439,6 +439,8 @@ interface BmsonGeometry {
   resolution: number;
   ticksPerMeasure: number;
   lines: ReadonlyArray<number>;
+  /** Without `lines`: where a long note ends. */
+  walk?: ReturnType<typeof createPulseWalker>;
 }
 
 /**
@@ -698,10 +700,15 @@ function resolveTailTime(context: ItemContext, entry: JudgedNoteEntry): FpTime |
       return eventTime(tail.event);
     case 'after-event':
       return nextCellTime(tail.event);
-    case 'pulses':
-      return context.bmson === undefined
-        ? undefined
-        : bmsonPulseToTime(context.bmson, bmsonEventPulse(context.bmson, entry.event) + Math.round(tail.pulses));
+    case 'pulses': {
+      const { bmson } = context;
+      if (bmson === undefined) return undefined;
+      if (bmson.lines.length >= 2)
+        return bmsonPulseToTime(bmson, bmsonEventPulse(bmson, entry.event) + Math.round(tail.pulses));
+      bmson.walk ??= createPulseWalker(context.json.measures, bmson.ticksPerMeasure);
+      const end = bmson.walk(entry.event, tail.pulses);
+      return createTime(end.measure, end.numerator, end.denominator);
+    }
     default:
       return undefined;
   }
@@ -712,9 +719,6 @@ function bmsonEventPulse(geometry: BmsonGeometry, event: BeMusicEvent): number {
   const denominator = normalizePositionDenominator(event.position[1]);
   const numerator = normalizePositionNumerator(event.position[0], denominator);
   const { lines, ticksPerMeasure } = geometry;
-  if (lines.length < 2) {
-    return measure * ticksPerMeasure + numerator;
-  }
   const last = lines.length - 1;
   if (measure < last) {
     return lines[measure]! + numerator;
@@ -723,12 +727,9 @@ function bmsonEventPulse(geometry: BmsonGeometry, event: BeMusicEvent): number {
 }
 
 /** Exact inverse of the parser's bmson position mapping: pulse `y` to (measure, position) through `lines`. */
-export function bmsonPulseToTime(geometry: BmsonGeometry, pulse: number): FpTime {
+function bmsonPulseToTime(geometry: BmsonGeometry, pulse: number): FpTime {
   const y = Math.max(0, Math.round(pulse));
   const { lines, ticksPerMeasure } = geometry;
-  if (lines.length < 2) {
-    return createTime(Math.floor(y / ticksPerMeasure), y % ticksPerMeasure, ticksPerMeasure);
-  }
   let low = 0;
   let high = lines.length - 1;
   let index = 0;

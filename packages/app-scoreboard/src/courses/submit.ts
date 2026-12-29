@@ -156,6 +156,7 @@ export async function submitCourseScore(
       ? checkNonstopStageCharts(courseLog, stageCharts, nonstop!.playFingerprint)
       : checkUnreachedStageCharts(courseLog, stageCharts);
   if (!charts.ok) return { status: 'rejected', httpStatus: 422, reason: charts.reason, ...stageOf(charts.stage) };
+  if (charts.verification !== undefined) stageVerifications.push(charts.verification);
   const { simulated, notSimulated } = simulateCourseRun(courseLog);
   // The run is checked under the ruleset it was played with, which the Scoreboard need not rank.
   const playedRun =

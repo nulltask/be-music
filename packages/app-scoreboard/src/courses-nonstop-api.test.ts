@@ -169,7 +169,7 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
     const stored = await db.query.course.findFirst({ where: eq(course.courseFingerprint, body.courseFingerprint) });
     expect(stored).toMatchObject({ kind: 'nonstop', constraints: ['gauge_lr2'] });
     const run = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(run).toMatchObject({ stagesPlayed: 2, verification: 'L4' });
+    expect(run).toMatchObject({ stagesPlayed: 2, verification: 'L5' });
 
     const again = await submit(cookie, log);
     expect(again.status).toBe(200);
@@ -234,6 +234,62 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
   });
 });
 
+/** What an edited replay of a NONSTOP run claims, each of which would raise its result, and why it is refused. */
+const EDITS: Array<[string, string, (replay: BeMusicReplay, run: NonstopCourseReplay['nonstop']) => void]> = [
+  [
+    'a note left out',
+    'replay-chart-mismatch',
+    (replay, run) => {
+      replay.chart.notes.pop();
+      run.noteStages.pop();
+    },
+  ],
+  ['a note moved onto a press', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 60_000)],
+  ['a note moved a little', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 20)],
+  ['a note left out of the note count', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.zoneInner = true)],
+  ['a wider judge rank', 'replay-chart-mismatch', ({ chart }) => (chart.judgeRank.rank = { value: 4, unit: 'index' })],
+  [
+    'a wider judge rank of a later stage',
+    'replay-chart-mismatch',
+    ({ chart }) => (chart.judgeRank.stageRanks![0]!.rank = 4),
+  ],
+  ['no judge rank of a later stage', 'replay-chart-mismatch', ({ chart }) => delete chart.judgeRank.stageRanks],
+  [
+    'the judge rank of a later stage at another time',
+    'replay-chart-mismatch',
+    ({ chart }) => (chart.judgeRank.stageRanks![0]!.timeUs += 1_000_000),
+  ],
+  ['a larger TOTAL', 'replay-chart-mismatch', ({ chart }) => (chart.total = { value: 9999, unit: 'absolute' })],
+  ['another source format', 'replay-chart-mismatch', ({ chart }) => (chart.sourceFormat = 'bmson')],
+  [
+    'a combo and a gauge carried in',
+    'course-carry-in-mismatch',
+    ({ play }) => (play.course!.carryIn = { gauge: 100, combo: 500, maxCombo: 500 }),
+  ],
+  [
+    'the note counts of another gauge',
+    'course-carry-in-mismatch',
+    ({ play }) => (play.course!.gaugeNotes = { all: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } } }),
+  ],
+];
+
+describe('a NONSTOP run edited after the play', () => {
+  const sources = [
+    parseBMS(['#PLAYER 1', '#BPM 240', '#RANK 0', '#WAV01 a.wav', '#00111:01010101'].join('\n')),
+    parseBMS(['#PLAYER 1', '#BPM 240', '#RANK 1', '#WAV01 b.wav', '#00211:01010101'].join('\n')),
+  ];
+
+  test.each(EDITS)('refuses %s as %s', async (_name, error, edit) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources);
+    expect(log.nonstop.replay.chart.judgeRank.stageRanks).toHaveLength(1);
+    edit(log.nonstop.replay, log.nonstop);
+    const response = await submit(cookie, log, sources);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error });
+  });
+});
+
 test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', async () => {
   const bmson = parseChart(
     JSON.stringify({
@@ -273,7 +329,7 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
     });
     const db = openDatabase(env.DB);
     const stored = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(stored?.verification).toBe('L4');
+    expect(stored?.verification).toBe('L5');
   }
 });
 

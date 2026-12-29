@@ -74,7 +74,9 @@ describe('zoneInnerCheck', () => {
 
   test('takes a zone from its start to its end, and zones that overlap or touch together', () => {
     // On the lane of column 17: 1-4 with 2-3 inside it, 4-5 touching it, and 7-8. On that of 27: 0-9.
-    const check = zoneInnerCheck([zone(7, 8), zone(1, 4), zone(2, 3), zone(4, 5), zone(0, 9, '27')]);
+    const zones = [zone(7, 8), zone(1, 4), zone(2, 3), zone(4, 5), zone(0, 9, '27')];
+    const check = zoneInnerCheck(zones, false);
+    const checkWithBranches = zoneInnerCheck(zones, true);
     for (const [beat, inside] of [
       [0.5, false],
       [1, true],
@@ -86,17 +88,23 @@ describe('zoneInnerCheck', () => {
       [8, true],
       [8.5, false],
     ] as const) {
-      expect(check(tap(beat, true), '16', true)).toBe(true);
+      expect(check(tap(beat, true), '16', true)).toBe(inside);
       expect(check(tap(beat, false), '16', true)).toBe(!inside);
       // A tap that is charted elsewhere or as another object is no inner note.
       expect(check(tap(beat, false), '11', true)).toBe(true);
-      expect(check(tap(beat, true), '16', false)).toBe(!inside);
+      expect(check(tap(beat, true), '16', false)).toBe(false);
+      // A zone of a `#CONDITIONAL` branch, which is not looked at, may explain a mark outside these zones.
+      expect(checkWithBranches(tap(beat, true), '16', true)).toBe(true);
+      expect(checkWithBranches(tap(beat, true), '16', false)).toBe(!inside);
     }
   });
 
   test('checks any number of notes against any number of zones', () => {
     const count = 100_000;
-    const check = zoneInnerCheck(Array.from({ length: count }, (_, index) => zone(index, index + 0.5)));
+    const check = zoneInnerCheck(
+      Array.from({ length: count }, (_, index) => zone(index, index + 0.5)),
+      false,
+    );
     for (let index = 0; index < count; index += 1) {
       if (!check(tap(index + 0.25, true), '16', true) || check(tap(index + 0.25, false), '16', true))
         expect.unreachable(`tap ${index}`);
