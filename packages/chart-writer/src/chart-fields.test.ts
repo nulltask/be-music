@@ -120,7 +120,14 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   bms: {
     controlFlow: [
       { kind: 'directive', command: 'RANDOM', value: '2' },
-      { kind: 'header', command: 'TITLE', value: 'Branch', commandRaw: 'title', overriddenByLaterHeader: true },
+      {
+        kind: 'header',
+        command: 'TITLE',
+        value: 'Branch',
+        commandRaw: 'title',
+        overriddenByLaterHeader: true,
+        wavLinesAbove: 1,
+      },
       { kind: 'object', measure: 1, channel: '11', events: [event], measureLength: 2, bmsLineOrder: 9 },
     ],
     conditionalBlocks,
@@ -140,6 +147,10 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     changeOption: { '01': '774:NAME' },
     songText: { '02': 'Song' },
     wavCmds: ['00 01 48'],
+    wavLines: [
+      { id: '02', path: 'b.wav' },
+      { id: '01', path: 'first.wav' },
+    ],
     exWAV: { '03': 'p 100 c.wav' },
     exWAVOverridden: ['03'],
     exBMP: { '02': '255,0,0,0 b.png' },
@@ -475,6 +486,8 @@ describe('every field a chart can have', () => {
         // The lanes say it, or the report on the play mode where they do not.
         'bms.player',
         'bms.channel26Role',
+        // Only LR2 reads the order of the `#WAVxx` lines.
+        'bms.wavLines',
         // Reported with the objects that use them.
         'resources.exRank',
         'resources.speed',

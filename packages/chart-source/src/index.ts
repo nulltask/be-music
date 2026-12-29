@@ -183,7 +183,8 @@ export interface BeMusicEvent {
   /**
    * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and
    * SPEED objects when the file has several lines of their measure and channel, inside control flow or not: the later
-   * line wins a position, among mines the earlier one.
+   * line wins a position, among mines the earlier one. Also set on a visible note and an object before the first one
+   * whose line comes below the note's, which LR2 takes as the first note of the chart.
    */
   bmsLineOrder?: number;
   bmson?: BmsonEventExtensions;
@@ -415,6 +416,18 @@ export interface BMSControlFlowHeaderEntry {
    * entry. Never set on repeatable headers (`#STP`, `#WAVCMD`, `#LNOBJ`), which add up instead.
    */
   overriddenByLaterHeader?: true;
+  /**
+   * On a `#WAVxx` line: how many `#WAVxx` lines outside control flow stand above it, whose order
+   * {@link BMSExtensions.wavLines} has. Absent when all of them do.
+   */
+  wavLinesAbove?: number;
+}
+
+/** A `#WAVxx` line outside control flow, in {@link BMSExtensions.wavLines}. */
+export interface BmsWAVLine {
+  id: string;
+  /** The name the line gives the id, where a later line gives it another. */
+  path?: string;
 }
 
 export interface BMSControlFlowObjectEntry {
@@ -466,6 +479,12 @@ export interface BMSExtensions {
    * `(parameter, slot)` pair. `@be-music/chart-model`'s `parseBmsWAVCmd` reads an entry.
    */
   wavCmds: string[];
+  /**
+   * The `#WAVxx` lines outside control flow in file order, which LR2 groups the sounds of a chart by. Absent when they
+   * come in ascending order of their ids and each id once, as `resources.wav` tells then, and in a `#BASE 62` chart, which
+   * LR2 does not read.
+   */
+  wavLines?: BmsWAVLine[];
   exWAV: Record<string, string>;
   /**
    * Slots whose `#EXWAVxx` a later `#WAVxx` redefines (#1197): nanasigroove keeps one table for both, so the line later

@@ -4,6 +4,7 @@ import {
   isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
+  listWAVDeclarations,
   replacesMeasureLength,
   sortEvents,
 } from '@be-music/chart-model';
@@ -337,7 +338,8 @@ function pushExtensionHeaderLines(lines: string[], json: BeMusicJSON, base: 36 |
 
 function pushResourceLines(lines: string[], json: BeMusicJSON): void {
   const base = resolveJSONBase(json);
-  pushIndexedStringLines(lines, 'WAV', json.resources.wav, base);
+  if (json.bms.wavLines === undefined) pushIndexedStringLines(lines, 'WAV', json.resources.wav, base);
+  else for (const { id, path } of listWAVDeclarations(json)) lines.push(`#WAV${id} ${path}`);
   pushIndexedStringLines(lines, 'EXWAV', splitExWAVByWAVOrder(json).afterWAV, base);
   pushIndexedStringLines(lines, 'BMP', json.resources.bmp, base);
   pushIndexedNumberLines(lines, 'BPM', json.resources.bpm, base);
