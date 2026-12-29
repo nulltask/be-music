@@ -29,7 +29,7 @@ function play(overrides: Partial<ConditionalPlay> = {}): ConditionalPlay {
   return {
     blocks,
     startSeconds: blocks.map((block) => block.seconds),
-    lamp: 0,
+    lamp: 'NO_PLAY',
     auto: false,
     selections: blocks.map(() => undefined),
     ...overrides,
@@ -37,7 +37,7 @@ function play(overrides: Partial<ConditionalPlay> = {}): ConditionalPlay {
 }
 
 function values(miss: number): ReturnType<typeof conditionalPlayValues> {
-  return { ...conditionalPlayValues({ lamp: 0, auto: false }, 3, summary(), 0, 0), MISS: miss };
+  return { ...conditionalPlayValues({ lamp: 'NO_PLAY', auto: false }, 3, summary(), 0, 0), MISS: miss };
 }
 
 function summary(overrides: Partial<JudgeCoreSummary> = {}): JudgeCoreSummary {
@@ -71,7 +71,7 @@ describe('conditional play', () => {
 
   test('the values read the summary, the combo and the play', () => {
     const values = conditionalPlayValues(
-      { lamp: 4, auto: true },
+      { lamp: 'EASY', auto: true },
       10,
       summary({ perfect: 3, great: 2, bad: 1, poor: 2, emptyPoor: 1, exScore: 8, gauge: { current: 42 } as never }),
       5,

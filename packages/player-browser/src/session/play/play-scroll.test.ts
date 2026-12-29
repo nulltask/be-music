@@ -46,10 +46,9 @@ test('scroll REMOVE shares the flattened coordinate map across notes, bar lines,
         chart: original.preparedChart!,
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'beatoraja',
-          scrollModifier: 'REMOVE',
-          scrollModifierChanged: true,
+          scroll: { modifier: 'REMOVE', changed: true },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -88,13 +87,17 @@ test('scroll ADD restores the exact generated curve and parameters without rerol
           chart: original.preparedChart!,
           play: {
             mode: 'manual',
-            autoScratch: false,
+            autoScratch: { p1: false, p2: false },
             judgeRuleset: 'beatoraja',
-            scrollModifier: 'ADD',
-            scrollSection: 4,
-            scrollRate: 0.5,
-            scrollModifierTimeline: timeline,
-            scrollModifierChanged: true,
+            scroll: {
+              modifier: 'ADD',
+              section: 4,
+              rate: 0.5,
+              timeline: timeline.map(({ beat, speed }) => ({
+                timeUs: Math.round(original.timingResolver!.beatToSeconds(beat) * 1e6),
+                speed,
+              })),
+            },
           },
         }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
       ),
@@ -119,8 +122,6 @@ test('scroll ADD restores the exact generated curve and parameters without rerol
       );
     }
     expect(random).not.toHaveBeenCalled();
-    delete replay.play.scrollModifierTimeline;
-    expect(() => prepare({ judgeRuleset: 'beatoraja', replay })).toThrow(/effective timeline/);
     expect(prepare({ judgeRuleset: 'lr2', scrollModifier: 'ADD' }).preparedChart!.scrollModifierApplied).toBe('ADD');
   } finally {
     random.mockRestore();
@@ -139,7 +140,12 @@ test('the result says the scroll modifier the play ran with, a replay’s record
         createReplayRecorder({
           json: entry.chart,
           chart: prepare({ judgeRuleset: 'beatoraja', scrollModifier }).preparedChart!,
-          play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja', scrollModifier },
+          play: {
+            mode: 'manual',
+            autoScratch: { p1: false, p2: false },
+            judgeRuleset: 'beatoraja',
+            ...(scrollModifier === 'REMOVE' ? { scroll: { modifier: scrollModifier, changed: true } } : {}),
+          },
         }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
       ),
     );

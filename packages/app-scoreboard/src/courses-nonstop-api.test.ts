@@ -11,7 +11,7 @@ import {
   normalizeCourseConstraints,
   prepareNonstopCourse,
 } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayInputEvent } from '@be-music/player-engine/replay';
+import type { NonstopCourseReplay, BeMusicReplay, ReplayInputEvent } from '@be-music/player-engine/replay';
 import { ORIGIN, signInAnonymously, startTestBindings } from './test-support/support.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
@@ -73,10 +73,10 @@ function presses(chart: Parameters<typeof resolveChart>[0], untilUs = Number.POS
     const timeUs = Math.round(note.seconds * 1_000_000);
     if (timeUs >= untilUs) continue;
     const upUs = note.endSeconds !== undefined ? Math.round(note.endSeconds * 1_000_000) : timeUs + 40_000;
-    events.push({ seq: 0, timeUs, action: 'down', channels: [note.channel], source: 0 });
-    events.push({ seq: 0, timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
+    events.push({ timeUs, action: 'down', channels: [note.channel], source: 0 });
+    events.push({ timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
   }
-  return events.sort((left, right) => left.timeUs - right.timeUs).map((event, seq) => ({ ...event, seq }));
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 /**
@@ -88,7 +88,7 @@ async function nonstopRun(
   untilUs?: number,
   sources: readonly BeMusicJSON[] = SOURCES,
   chartPath?: string,
-): Promise<BeMusicCourseReplay> {
+): Promise<NonstopCourseReplay> {
   const constraints = normalizeCourseConstraints(COURSE.constraints);
   const prepared = prepareNonstopCourse(
     sources.map((chart) => ({ chart, ...(chartPath !== undefined ? { chartPath } : {}) })),
@@ -113,15 +113,14 @@ async function nonstopRun(
   });
   const replay = recorded!;
   if (untilUs !== undefined) {
-    replay.play.aborted = true;
-    replay.play.abortedAtUs = untilUs;
+    replay.play.end = { reason: 'quit', timeUs: untilUs };
   }
   return buildNonstopCourseReplay({ ...COURSE, constraints, release: true }, stitched, replay);
 }
 
 function submit(
   cookie: string,
-  log: BeMusicCourseReplay,
+  log: NonstopCourseReplay,
   charts: readonly unknown[] = SOURCES,
   flags: { pedal?: boolean } = {},
 ): Promise<Response> {
@@ -157,7 +156,7 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
   test('stitches the stage charts again and ranks the stitched play', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const log = await nonstopRun();
-    expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
+    expect(log.nonstop.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
     const response = await submit(cookie, log);
     expect(response.status).toBe(201);
     const body = (await response.json()) as Outcome;
@@ -196,24 +195,24 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
 
     // The other branch of stage 1's `#RANDOM` is another chart than the one played.
     const redrawn = structuredClone(log);
-    redrawn.nonstop!.stages[0]!.randomDraws = [{ command: 'RANDOM', range: 2, value: 2 }];
+    redrawn.nonstop.stages[0]!.randomDraws = [{ command: 'RANDOM', range: 2, value: 2 }];
     expect(await (await submit(cookie, redrawn)).json()).toEqual({ error: 'nonstop-chart-mismatch' });
     // So are the stages placed apart by another connection.
     const blank = structuredClone(log);
-    blank.nonstop!.connections = ['blank2'];
+    blank.nonstop.connections = ['blank2'];
     expect(await (await submit(cookie, blank)).json()).toEqual({ error: 'nonstop-chart-mismatch' });
 
     // A run stitched by another version of the rules, or by one it does not name, is not read.
     for (const stitch of [1, 9, undefined]) {
       const other = structuredClone(log) as unknown as { nonstop: { stitch?: number } };
       other.nonstop.stitch = stitch;
-      const refused = await submit(cookie, other as unknown as BeMusicCourseReplay);
+      const refused = await submit(cookie, other as unknown as NonstopCourseReplay);
       expect(refused.status).toBe(422);
       expect(await refused.json()).toMatchObject({ error: 'invalid-replay' });
     }
 
     const reassigned = structuredClone(log);
-    reassigned.nonstop!.noteStages = reassigned.nonstop!.noteStages.map(() => 0);
+    reassigned.nonstop.noteStages = reassigned.nonstop.noteStages.map(() => 0);
     expect(await (await submit(cookie, reassigned)).json()).toEqual({ error: 'nonstop-stage-mismatch' });
   });
 
@@ -259,9 +258,9 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
   ]) {
     const cookie = await signInAnonymously(fetchApp);
     const log = await nonstopRun(undefined, sources);
-    expect(log.nonstop!.replay.chart.sourceFormat).toBe('bmson');
+    expect(log.nonstop.replay.chart.sourceFormat).toBe('bmson');
     expect(
-      log.nonstop!.replay.chart.judgeRank.stageRanks!.some((change) => change.table === 'bmson' && change.rank === 125),
+      log.nonstop.replay.chart.judgeRank.stageRanks!.some((change) => change.table === 'bmson' && change.rank === 125),
     ).toBe(true);
     const response = await submit(cookie, log, sources);
     expect(response.status, await response.clone().text()).toBe(201);
@@ -300,7 +299,7 @@ test('matches NONSTOP runs by their continuous input sequence', async () => {
     return ((await response.json()) as Outcome).courseScoreId;
   };
   const original = await post();
-  for (const input of log.nonstop!.replay.inputs) input.timeUs++;
+  for (const input of log.nonstop.replay.inputs) input.timeUs++;
   const shifted = await post();
   const db = openDatabase(env.DB);
   const row = await db.query.courseScore.findFirst({ where: eq(courseScore.id, shifted) });

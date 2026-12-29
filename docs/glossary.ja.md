@@ -84,7 +84,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **ロングノート (long note / LN)**: 始点と終点を持つノートです。保持、離し、終点到達の扱いは `LNMODE` に依存します。
 - **LNOBJ**: BMS の `#LNOBJ` で宣言する long note 終端オブジェクトです。
 - **LNMODE**: 譜面のロングノートの種別を指定する BMS のヘッダーです。`1` が LN、`2` が CN、`3` が HCN、`4` が HLN です。どのルールセットでも譜面の指定した種別で演奏します。
-- **判定単位 (judgment unit)**: 譜面が持つ判定 1 回分です。タップ、LN、HLN は 1 単位、CN と HCN は 2 単位です。ルールセットと結果の `noteCount` は判定単位の数、リプレイの譜面の `noteCount` はノートの数です。コード: `longNoteJudgmentUnits`、`countJudgmentUnits`。
+- **判定単位 (judgment unit)**: 譜面が持つ判定 1 回分です。タップ、LN、HLN は 1 単位、CN と HCN は 2 単位です。ルールセットと結果の `noteCount` は判定単位の数、`countReplayNotes` はリプレイの譜面のノートの数です。コード: `longNoteJudgmentUnits`、`countJudgmentUnits`。
 - **Long Note Override**: 判定するすべてのロングノートを 1 つの種別で演奏する（FORCE LN / CN / HCN）か、譜面の種別を保つ（AUTO）プレイオプションです。コード: `LongNoteOverride`。
 - **正規譜面 (canonical chart) / 実効譜面 (effective chart)**: 原典が定めるとおりの譜面と、プレイオプションを適用してプレイに使う譜面です。ルールセットは実効譜面を判定し、どちらも変えません。
 - **チャージノート (CN) / ヘルチャージノート (HCN)**: 終点も判定するロングノートです（`#LNMODE 2` / `3`）。HCN は押していない間ゲージが減ります。判定ラインを通過している間、HCN は **gaining**（レーンのキーが押されている、または終点を GOOD 以上で離した）か **draining**（レーンが離されている。押せば再び増える）のどちらかです。コード: `hell-charge` UI コマンド、ロングノートの状態 `'draining'`。狭義の **LN**（`#LNMODE 1`）の判定は 1 つで、始点の判定です。離すのが早すぎると、それより悪くなります。

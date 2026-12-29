@@ -58,7 +58,7 @@ import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { ReplayTempo } from '../../runtime/play-tempo.ts';
 import { drainWebUISignals, type WebUIRuntimeCallbacks } from '../../runtime/web-ui-runtime.ts';
 import type { PlayChartContext } from './play-chart.ts';
-import { resolvePlayerMineModifier, type PlaySessionOptions } from './play-options.ts';
+import type { PlaySessionOptions } from './play-options.ts';
 import { toBeMusicJudgeWindows } from './judge-windows.ts';
 import type { LongNoteTracker } from './long-note-tracker.ts';
 import type { LiveTempo } from './live-tempo.ts';
@@ -466,10 +466,10 @@ function buildSharedEngineChart(ctx: PlayEngineContext): BeMusicJSON {
 }
 
 /**
- * What a recorded play's log says of its settings and chart, for every family: the gauge, the file hashes and the
- * recorder the host gave, the lane options and DP FLIP it played with, the view at the start, and the chart path in
- * `native` so a dropped log can be matched back to its song. The engine plays the chart the session resolved (and
- * flipped); the song's chart is the source both fingerprints describe (`#RANDOM` unresolved, no lane option applied).
+ * What a recorded play's replay says of its settings and chart beyond what the engine knows, for every family: the
+ * gauge, the file hashes and the recorder the host gave, the lane options and DP FLIP it played with, the view at the
+ * start, and the options that no other field holds. The engine plays the chart the session resolved (and flipped); the
+ * song's chart is the source both fingerprints describe (`#RANDOM` unresolved, no lane option applied).
  */
 export function resolveReplayRecording(
   options: Pick<
@@ -490,9 +490,6 @@ export function resolveReplayRecording(
     | 'random2P'
     | 'dpFlip'
     | 'recordingOptionState'
-    | 'autoPlay'
-    | 'initialHiSpeed'
-    | 'hsFix'
     | 'classicHiSpeed'
     | 'floatingHiSpeed'
     | 'fixedDisplayArea'
@@ -506,48 +503,18 @@ export function resolveReplayRecording(
     | 'liftOn2P'
     | 'noteDurationMs'
     | 'constantFadeMs'
-    | 'bpmGuide'
     | 'hiddenSudden1P'
     | 'hiddenSudden2P'
     | 'shutter'
     | 'laneCover'
-    | 'judgeAlgorithm'
-    | 'customJudge'
-    | 'longNoteModifier'
-    | 'longNoteRate'
-    | 'longNoteOverride'
-    | 'sevenToNinePattern'
-    | 'sevenToNineType'
-    | 'battleMode'
-    | 'dBattleScratch'
-    | 'lr2ExtraMode'
-    | 'lr2ExtraLevel'
-    | 'extraNoteDepth'
-    | 'extraNoteScratch'
-    | 'scrollSection'
-    | 'scrollRate'
-    | 'scrollModifier'
-    | 'mineModifier'
-    | 'gaugeAutoShift'
-    | 'bmsonTotalMode'
     | 'openingMeasure'
-    | 'bottomShiftableGauge'
-    | 'autoScratch1P'
-    | 'autoScratch2P'
   >,
   chartEntry: Pick<LibraryChart, 'chart' | 'chartPath'> | undefined,
   view: ReplayViewState,
-  effectivePlayerHiSpeed?: number,
   effectiveRandomSeeds?: { p1?: string; p2?: string },
 ): ReplayRecordingOptions {
   const effectiveOptions: ReplayOptionState = {};
   for (const [key, value] of Object.entries({
-    autoPlay: options.autoPlay,
-    hiSpeed: effectivePlayerHiSpeed ?? options.initialHiSpeed,
-    hsFix:
-      options.floatingHiSpeed || options.classicHiSpeed || (options.normalHiSpeedLevel ?? 0) > 0
-        ? 'OFF'
-        : options.hsFix,
     classicHiSpeed: options.classicHiSpeed,
     floatingHiSpeed: options.floatingHiSpeed,
     fixedDisplayArea: options.fixedDisplayArea,
@@ -556,7 +523,6 @@ export function resolveReplayRecording(
     ...(!options.classicHiSpeed && (options.normalHiSpeedLevel ?? 0) > 0
       ? { normalHiSpeedProfile: 'AC32-measured' }
       : {}),
-    bpmGuide: options.bpmGuide,
     judgeTimingMs: options.judgeTimingMs,
     judgeTimingAutoAdjust: options.judgeTimingAutoAdjust,
     visualConstant: options.visualConstant,
@@ -571,8 +537,6 @@ export function resolveReplayRecording(
     hiddenSudden2P: options.hiddenSudden2P,
     shutter: options.shutter,
     laneCover: options.laneCover,
-    gauge1P: options.gauge,
-    random1P: options.random1P,
     randomSeed1P: effectiveRandomSeeds?.p1 ?? options.randomSeed1P,
     randomSeed2P: effectiveRandomSeeds?.p2 ?? options.randomSeed2P,
     randomFixedLane1P: options.randomFixedLane1P,
@@ -581,38 +545,7 @@ export function resolveReplayRecording(
     lr2RandomScratch2P: options.lr2RandomScratch2P,
     hRandomThresholdBPM:
       options.hRandomThresholdBPM === undefined ? undefined : clampHRandomThresholdBPM(options.hRandomThresholdBPM),
-    random2P: options.random2P,
-    dpFlip: options.dpFlip,
-    judgeAlgorithm: options.judgeAlgorithm,
-    customJudge: options.customJudge === undefined ? undefined : true,
-    customJudgeKeyPerfectGreat: options.customJudge?.keyPerfectGreat,
-    customJudgeKeyGreat: options.customJudge?.keyGreat,
-    customJudgeKeyGood: options.customJudge?.keyGood,
-    customJudgeScratchPerfectGreat: options.customJudge?.scratchPerfectGreat,
-    customJudgeScratchGreat: options.customJudge?.scratchGreat,
-    customJudgeScratchGood: options.customJudge?.scratchGood,
-    customJudgeLongNoteMargin: options.customJudge?.longNoteMargin,
-    longNoteModifier: options.longNoteModifier,
-    longNoteRate: options.longNoteRate,
-    longNoteOverride: options.longNoteOverride,
-    sevenToNinePattern: options.sevenToNinePattern,
-    sevenToNineType: options.sevenToNineType,
-    battleMode: options.battleMode,
-    dBattleScratch: options.dBattleScratch,
-    lr2ExtraMode: options.lr2ExtraMode,
-    lr2ExtraLevel: options.lr2ExtraLevel,
-    extraNoteDepth: options.extraNoteDepth,
-    extraNoteScratch: options.extraNoteScratch,
-    mineModifier: resolvePlayerMineModifier(options),
-    scrollModifier: options.scrollModifier,
-    scrollSection: options.scrollSection,
-    scrollRate: options.scrollRate,
-    gaugeAutoShift: options.gaugeAutoShift,
-    bmsonTotalMode: options.bmsonTotalMode,
     openingMeasure: options.openingMeasure,
-    bottomShiftableGauge: options.bottomShiftableGauge,
-    autoScratch1P: options.autoScratch1P,
-    autoScratch2P: options.autoScratch2P,
   })) {
     if (value !== undefined) effectiveOptions[key] = value;
   }
@@ -681,7 +614,6 @@ function resolveReplayEngineOptions(
     // records no new replay (replaying a replay would only duplicate the file). The judging setup is the recorded
     // one too (`resolveEngineSetupOptions`), with the debug judge-window override restored here.
     replayInputs: replay.inputs,
-    replayCompletedAtReversal: replay.play.completedAtReversal,
     replayReversalActivationUs: replay.chart.reversalActivationUs,
     replayInputSources: replay.play.inputSources,
     // The tempo changes of the play, followed as the replay reaches them (`resolveReplayTempo`).
@@ -689,12 +621,7 @@ function resolveReplayEngineOptions(
       ? { replayTempoChanges: ctx.replayTempo.changes }
       : {}),
     // A play given up with ESC replays up to where it was given up, as its re-simulations do.
-    ...(replay.play.aborted === true && replay.play.abortedAtUs !== undefined
-      ? {
-          replayAbortedAtUs: replay.play.abortedAtUs,
-          replayExitedReversal: replay.play.exitedReversal,
-        }
-      : {}),
+    replayEnd: replay.play.end,
     ...(replay.play.judgeWindowOverrideMs !== undefined ? { judgeWindowMs: replay.play.judgeWindowOverrideMs } : {}),
   };
 }
@@ -714,7 +641,6 @@ function resolveRecordingEngineOptions(ctx: PlayEngineContext): Partial<SharedEn
         { ...ctx.options, ...ctx.chartPlay?.selection } as typeof ctx.options,
         ctx.chart,
         startReplayView(ctx),
-        ctx.playState.view.hiSpeed.player,
         ctx.randomSeeds,
       ),
       ...(ctx.chartPlay !== undefined && Object.keys(ctx.chartPlay.player).length > 0

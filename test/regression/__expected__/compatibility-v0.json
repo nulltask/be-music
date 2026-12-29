@@ -155,7 +155,6 @@
     "kind": "note",
     "timeUs": 1000000,
     "data": {
-      "id": 0,
       "channel": "11",
       "type": "normal",
       "timeUs": 1000000
@@ -165,7 +164,6 @@
     "kind": "note",
     "timeUs": 2000000,
     "data": {
-      "id": 1,
       "channel": "12",
       "type": "normal",
       "timeUs": 2000000,
@@ -179,7 +177,6 @@
     "kind": "note",
     "timeUs": 2000000,
     "data": {
-      "id": 2,
       "channel": "12",
       "type": "normal",
       "timeUs": 2000000,
@@ -193,7 +190,6 @@
     "kind": "note",
     "timeUs": 3000000,
     "data": {
-      "id": 3,
       "channel": "11",
       "type": "normal",
       "timeUs": 3000000
@@ -203,7 +199,6 @@
     "kind": "input",
     "timeUs": 1000000,
     "data": {
-      "seq": 0,
       "timeUs": 1000000,
       "action": "down",
       "channels": [
@@ -219,7 +214,6 @@
     "kind": "input",
     "timeUs": 1060000,
     "data": {
-      "seq": 1,
       "timeUs": 1060000,
       "action": "up",
       "channels": [
@@ -232,7 +226,6 @@
     "kind": "input",
     "timeUs": 2000000,
     "data": {
-      "seq": 2,
       "timeUs": 2000000,
       "action": "down",
       "channels": [
@@ -245,7 +238,6 @@
     "kind": "input",
     "timeUs": 2060000,
     "data": {
-      "seq": 3,
       "timeUs": 2060000,
       "action": "up",
       "channels": [
@@ -258,7 +250,6 @@
     "kind": "input",
     "timeUs": 3000000,
     "data": {
-      "seq": 4,
       "timeUs": 3000000,
       "action": "down",
       "channels": [
@@ -271,7 +262,6 @@
     "kind": "input",
     "timeUs": 3060000,
     "data": {
-      "seq": 5,
       "timeUs": 3060000,
       "action": "up",
       "channels": [

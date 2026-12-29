@@ -8,7 +8,7 @@ import {
 import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent } from '@be-music/chart-source';
 import { baselineBranch } from './conditional-branches.ts';
 import { laneObjectKey } from './conditional-shared-objects.ts';
-import { resolveMissCount } from '../ruleset/clear-lamp.ts';
+import { resolveMissCount, CLEAR_LAMPS, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
 import { rewindDummyNotes } from './dummy-notes.ts';
@@ -61,8 +61,8 @@ export interface ConditionalPlay {
   readonly blocks: readonly ConditionalPlayBlock[];
   /** The blocks' own seconds on the chart's default clock, to start again from. */
   readonly startSeconds: readonly number[];
-  /** `LAMP`: the clear lamp of the player's best on the chart when play started (`PlayerOptions.conditionalLamp`). */
-  readonly lamp: number;
+  /** The clear lamp of the player's best on the chart when play started (`PlayerOptions.conditionalLamp`). */
+  readonly lamp: ClearLamp;
   /** `AUTO`: the play is AUTO play. */
   readonly auto: boolean;
   /** The second each block is due at on the clock of the branches taken, closed or not ({@link rebuildTiming}). */
@@ -125,14 +125,14 @@ export function resolveConditionalPlayBlocks(
 export function createConditionalPlay(
   blocks: ReadonlyArray<BMSConditionalBlock> | undefined,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
-  options: { lamp?: number; auto: boolean; forcedSelections?: ReadonlyArray<number | undefined> },
+  options: { lamp?: ClearLamp; auto: boolean; forcedSelections?: ReadonlyArray<number | undefined> },
 ): ConditionalPlay | undefined {
   if (blocks === undefined || blocks.length === 0) return undefined;
   const playBlocks = resolveConditionalPlayBlocks(blocks, resolved);
   return {
     blocks: playBlocks,
     startSeconds: playBlocks.map((block) => block.seconds),
-    lamp: options.lamp ?? 0,
+    lamp: options.lamp ?? 'NO_PLAY',
     auto: options.auto,
     selections: playBlocks.map(() => undefined),
     ...(options.forcedSelections !== undefined ? { forcedSelections: options.forcedSelections } : {}),
@@ -172,7 +172,8 @@ export function conditionalPlayValues(
     POOR: summary.poor + summary.emptyPoor,
     MISS: resolveMissCount(summary),
     GAUGE: summary.gauge?.current ?? 0,
-    LAMP: conditional.lamp,
+    // beatoraja's `ClearType` order: 0 NO PLAY to 10 MAX.
+    LAMP: CLEAR_LAMPS.indexOf(conditional.lamp),
     AUTO: conditional.auto ? 1 : 0,
   };
 }

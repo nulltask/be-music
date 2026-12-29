@@ -76,8 +76,8 @@ const largeSplitInput = oncePerFixtures((fixtures) => {
   return {
     replay: { ...replay, chart: { ...replay.chart, chartOptions } },
     stages: [
-      { offsetUs: 0, windowStartUs: 0, windowEndUs: cutUs, rate: 1 },
-      { offsetUs: 500_000, windowStartUs: cutUs, rate: 1 },
+      { chart: { title: 'A' }, offsetUs: 0, windowStartUs: 0, windowEndUs: cutUs, rate: 1 },
+      { chart: { title: 'B' }, offsetUs: 500_000, windowStartUs: cutUs, rate: 1 },
     ],
     noteStages: replay.chart.notes.map(({ timeUs }) => (timeUs < cutUs ? 0 : 1)),
   };
@@ -435,7 +435,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.splitNonstopReplay', {
     revision: 2,
     run: (fixtures) => {
-      replayAPI.splitNonstopReplay(largeSplitInput(fixtures), [{ title: 'A' }, { title: 'B' }], { ruleset: 'lr2' });
+      replayAPI.splitNonstopReplay(largeSplitInput(fixtures), { ruleset: 'lr2' });
     },
   });
   define('player-engine.course.prepareNonstopCourse', {
@@ -815,7 +815,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       const recorder = replayAPI.createReplayRecorder({
         json: fixtures.largeBmsJSON,
         chart: preparedLargeChart(fixtures),
-        play: { mode: 'manual', autoScratch: false },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false } },
       });
       recorder.recordInput('down', 0.5, { kind: 'key', device: 'keyboard', label: 'z' }, ['11']);
       recorder.discard();
@@ -922,9 +922,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.rejudgeReplayRulesets(largeReplay(fixtures), ['lr2', 'beatoraja', 'dx']);
     },
   });
-  const benchCourseInfo = {
+  const benchCourseInfo: replayAPI.ReplayCourseInfo = {
     name: 'Dan',
-    kind: 'grade' as const,
+    kind: 'grade',
     constraints: ['grade_mirror', 'gauge_lr2'],
     trophies: [{ name: 'gold', missRate: 5, scoreRate: 80 }],
   };
@@ -940,6 +940,12 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     return replayAPI.createCourseReplay({ course: benchCourseInfo, stages: [stage, stage] });
   };
   const largeGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeReplay(fixtures)));
+  const createLargeNonstopReplay = (fixtures: BenchFixtures) =>
+    replayAPI.createNonstopCourseReplay({
+      course: { ...benchCourseInfo, kind: 'nonstop' },
+      nonstop: { ...largeSplitInput(fixtures), connections: ['cut'], placement: 'intended', stitch: 0 },
+    });
+  const largeNonstopReplay = oncePerFixtures(createLargeNonstopReplay);
   const largeGradeReplayText = oncePerFixtures((fixtures) =>
     replayAPI.serializeCourseReplay(largeGradeReplay(fixtures)),
   );
@@ -968,7 +974,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     revision: 2,
     run: (fixtures) => {
       courseAPI.resolveGivenUpPlaySeconds(largeReplay(fixtures));
-      courseAPI.resolveGivenUpPlaySeconds({ play: { ...BENCH_REPLAY.play, aborted: true, abortedAtUs: 4_000_000 } });
+      courseAPI.resolveGivenUpPlaySeconds({
+        play: { ...BENCH_REPLAY.play, end: { reason: 'quit', timeUs: 4_000_000 } },
+      });
     },
   });
   define('player-engine.replay.aggregateCourseResult', {
@@ -989,6 +997,38 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
         course: benchCourseInfo,
         stages: [{ played: true, replay: largeReplay(fixtures) }],
       });
+    },
+  });
+  define('player-engine.replay.createNonstopCourseReplay', {
+    run: (fixtures) => {
+      createLargeNonstopReplay(fixtures);
+    },
+  });
+  define('player-engine.replay.listCourseStageReplays', {
+    run: (fixtures) => {
+      replayAPI.listCourseStageReplays(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.listCoursePlays', {
+    run: (fixtures) => {
+      replayAPI.listCoursePlays(largeGradeReplay(fixtures));
+      replayAPI.listCoursePlays(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.countCourseStages', {
+    run: (fixtures) => {
+      replayAPI.countCourseStages(largeGradeReplay(fixtures));
+      replayAPI.countCourseStages(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.countNonstopStagesReached', {
+    run: (fixtures) => {
+      replayAPI.countNonstopStagesReached(largeSplitInput(fixtures));
+    },
+  });
+  define('player-engine.replay.isReplayGivenUp', {
+    run: () => {
+      replayAPI.isReplayGivenUp(BENCH_REPLAY.play);
     },
   });
   define('player-engine.replay.extractCourseStage', {
@@ -1012,6 +1052,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.matchesCourseReplayStageChart', {
     run: () => {
       replayAPI.matchesCourseReplayStageChart(benchCourseReplayStage, { sha256: 'a'.repeat(64), md5: 'b'.repeat(32) });
+    },
+  });
+  define('player-engine.replay.resolveCourseReplayNativeResult', {
+    run: () => {
+      replayAPI.resolveCourseReplayNativeResult({ ...benchCourseLog, results: undefined });
     },
   });
   define('player-engine.replay.planCourseReplayPlayback', {
@@ -1075,7 +1120,10 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.records.resolveLR2ClearOptions', {
     run: () => {
-      recordsAPI.resolveLR2ClearOptions({ play: { gauge: 'HARD', autoScratch: false } }, 'HARD');
+      recordsAPI.resolveLR2ClearOptions(
+        { play: { gauge: { p1: 'HARD' }, autoScratch: { p1: false, p2: false } } },
+        'HARD',
+      );
     },
   });
   const benchJudgments = Array.from({ length: 1000 }, (_, i) =>
@@ -1126,9 +1174,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       recordsAPI.resolveCourseRunAssistClass(benchCourseLog);
     },
   });
-  const benchAssistedReplay = {
+  const benchAssistedReplay: BeMusicReplay = {
     ...BENCH_REPLAY,
-    play: { ...BENCH_REPLAY.play, randomLane: { p1: 'H-RANDOM' }, autoScratch1P: true },
+    play: { ...BENCH_REPLAY.play, randomLane: { p1: 'H-RANDOM' }, autoScratch: { p1: true, p2: false } },
   };
   const benchAssistFindings = recordsAPI.classifyReplayAssists(benchAssistedReplay);
   const benchRecordPolicy = recordsAPI.resolveRecordPolicy(benchAssistFindings, 'beatoraja');
@@ -1155,7 +1203,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   const benchPlannedPlay = {
     judgeRuleset: 'beatoraja' as const,
-    randomLane: { p1: 'H-RANDOM' },
+    randomLane: { p1: 'H-RANDOM' as const },
     autoScratch1P: true,
     options: { bpmGuide: true },
   };
@@ -1310,7 +1358,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.isBmsonRecoveryDisabled', {
     run() {
-      rulesetAPI.isBmsonRecoveryDisabled({ sourceFormat: 'bmson', total: 0 }, 'spec');
+      rulesetAPI.isBmsonRecoveryDisabled({ total: { value: 0, unit: 'percent' } }, 'spec');
     },
   });
   define('player-engine.ruleset.isCustomJudgeAssist', {
@@ -1649,9 +1697,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
         played: false,
         facts: {
           sourceFormat: 'bms',
-          laneMode: '7keys',
+          laneMode: '7 KEY SP',
           lnMode: 1,
-          judgeRank: { percent: 75 },
+          judgeRank: {},
           notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
         },
         chartFingerprint: 'bmfp0:bench-stage-2',
@@ -1694,8 +1742,8 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       });
     },
   });
-  const optionState = { hiSpeed: 2, hsFix: 'STARTBPM', displayAreaInfo: 'ON' };
-  const optionChanges = [{ timeUs: 1_000_000, values: { hiSpeed: 3 } }];
+  const optionState = { judgeTimingMs: 2, judgeTimingAutoAdjust: 'BEATORAJA', displayAreaInfo: 'ON' };
+  const optionChanges = [{ timeUs: 1_000_000, values: { judgeTimingMs: 3 } }];
   define('player-engine.replay.parseReplayOptionState', {
     run: () => {
       replayAPI.parseReplayOptionState(optionState);
@@ -1711,12 +1759,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveReplayOptionsAt(optionState, optionChanges, 2_000_000);
     },
   });
-  define('player-engine.replay.diffReplayOptions', {
+  define('player-engine.replay.selectReplayOptions', {
     run: () => {
-      replayAPI.diffReplayOptions(optionState, { ...optionState, hiSpeed: 3 });
+      replayAPI.selectReplayOptions({ ...optionState, gauge1P: 'HARD', random1P: 'MIRROR' });
     },
   });
-  const benchView = { hiSpeed: 2, hsFix: 'MAIN', covers: [{ side: '1P' as const, sudden: 0.2, hidden: 0, lift: 0.1 }] };
+  define('player-engine.replay.diffReplayOptions', {
+    run: () => {
+      replayAPI.diffReplayOptions(optionState, { ...optionState, judgeTimingMs: 3 });
+    },
+  });
+  const benchView = {
+    hiSpeed: 2,
+    hsFix: 'MAXBPM' as const,
+    covers: [{ side: '1P' as const, sudden: 0.2, hidden: 0, lift: 0.1 }],
+  };
   const benchViewChanges = [
     { timeUs: 1_000_000, hiSpeed: 2.5 },
     { timeUs: 2_000_000, covers: [{ side: '1P' as const, sudden: 0.3, hidden: 0, lift: 0.1 }] },
@@ -1821,6 +1878,26 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveReplayArrangedNotes({ notes: [] });
     },
   });
+  define('player-engine.replay.resolveReplayNativeResult', {
+    run: () => {
+      replayAPI.resolveReplayNativeResult({ ...BENCH_REPLAY, results: undefined });
+    },
+  });
+  define('player-engine.replay.countReplayNotes', {
+    run: () => {
+      replayAPI.countReplayNotes(BENCH_REPLAY.chart);
+    },
+  });
+  define('player-engine.replay.createReplayRules', {
+    run: () => {
+      replayAPI.createReplayRules('beatoraja');
+    },
+  });
+  define('player-engine.replay.resolveReplayGaugePick', {
+    run: () => {
+      replayAPI.resolveReplayGaugePick(BENCH_REPLAY.play, 2);
+    },
+  });
   define('player-engine.replay.isReplayDefaultNote', {
     run: () => {
       replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);
@@ -1868,6 +1945,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.resolveJudgeWindowsMs', {
     run: (fixtures) => {
       rulesetAPI.resolveJudgeWindowsMs(fixtures.sampleBmsJSON, 250);
+    },
+  });
+  define('player-engine.ruleset.resolveJudgeRankPercent', {
+    run: () => {
+      rulesetAPI.resolveJudgeRankPercent({ rank: { value: 1, unit: 'index' }, defExRank: 120 });
     },
   });
   define('player-engine.ruleset.isRulesetId', {
@@ -2256,7 +2338,7 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.lanes.resolveAutoScratchChannels', {
     run: () => {
-      lanesAPI.resolveAutoScratchChannels({ autoScratch1P: true }, ['16', '26']);
+      lanesAPI.resolveAutoScratchChannels({ p1: true, p2: false }, ['16', '26']);
     },
   });
   define('player-engine.lanes.resolveLaneChannels', {
@@ -2546,25 +2628,22 @@ const BENCH_BGA_CUES = Array.from({ length: 512 }, (_, index) => ({ seconds: ind
 
 const BENCH_REPLAY: BeMusicReplay = {
   format: 'be-music-replay',
-  version: 0,
+  version: '0.0.0',
   clock: { unit: 'us', origin: 'chart-zero' },
   chart: {
     title: 'bench',
     sourceFormat: 'bms',
-    laneMode: '7keys',
-    total: 300,
+    laneMode: '7 KEY SP',
+    total: { value: 300, unit: 'absolute' },
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 2 },
-    noteCount: 64,
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: Array.from({ length: 64 }, (_, index) => ({
-      id: index,
       channel: `1${(index % 7) + 1}`,
       type: 'normal' as const,
       timeUs: 250_000 * (index + 1),
     })),
   },
   inputs: Array.from({ length: 128 }, (_, index) => ({
-    seq: index,
     timeUs: 125_000 * (index + 1) + (index % 2 === 0 ? 5_000 : 0),
     action: index % 2 === 0 ? ('down' as const) : ('up' as const),
     channels: [`1${((index >> 1) % 7) + 1}`],
@@ -2578,15 +2657,19 @@ const BENCH_REPLAY: BeMusicReplay = {
       label,
     })),
     mode: 'manual',
-    autoScratch: false,
-    longNoteSemantics: 0,
-    beatorajaRules: '0.9.0',
-    gauge: 'GROOVE',
+    rules: replayAPI.createReplayRules('lr2'),
+    autoScratch: { p1: false, p2: false },
+    end: { reason: 'complete' },
+    gauge: { p1: 'GROOVE' },
   },
 };
 const BENCH_COUPLE_REPLAY: BeMusicReplay = {
   ...BENCH_REPLAY,
-  play: { ...BENCH_REPLAY.play, battleMode: 'COUPLE', gauge2P: 'HARD' },
+  play: {
+    ...BENCH_REPLAY.play,
+    battle: { mode: 'COUPLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+    gauge: { p1: 'GROOVE', p2: 'HARD' },
+  },
 };
 async function runSilently<T>(task: () => Promise<T>): Promise<T> {
   const stdout = process.stdout as NodeJS.WriteStream & { write: typeof process.stdout.write };

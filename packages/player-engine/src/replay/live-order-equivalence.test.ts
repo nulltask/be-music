@@ -1,4 +1,5 @@
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { isReplayGivenUp } from './end.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { observePlay, tap, type ScriptStep } from '../core/characterization/harness.ts';
 import type { ReplayRulesetResult } from './format.ts';
@@ -135,7 +136,7 @@ describe('a long note let go around a negative-BPM reversal', () => {
       ui: false,
       options: { judgeRuleset: ruleset, gauge: 'GROOVE', laneModeExtension: '.pms' },
     });
-    expect(replay!.play.aborted).toBe(true);
+    expect(isReplayGivenUp(replay!.play)).toBe(true);
     const native = replay!.results!.native!;
     expect(comparable(simulated![ruleset]!)).toEqual(comparable(native));
     return native;

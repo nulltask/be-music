@@ -1,9 +1,10 @@
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
-import type {
-  BeMusicCourseReplay,
-  BeMusicReplay,
-  ReplayCourseResult,
-  ReplayRulesetResult,
+import {
+  isReplayGivenUp,
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type ReplayRulesetResult,
 } from '@be-music/player-engine/replay';
 
 /** Why a course run that passed `checkCourseReplayEligibility` is still refused. */
@@ -69,7 +70,7 @@ function stageFailed(result: ReplayRulesetResult): boolean {
  *   arrangement (`chart.chartPlayOptions.options.random`, which wins over the lock);
  * - every stage after the first carried in exactly the state the previous stage, re-simulated, left (gauge, course
  *   combo and max combo), and the first carried in nothing;
- * - no stage was played after one that ended the run: one that failed, or one given up (ESC, `play.aborted`) where the
+ * - no stage was played after one that ended the run: one that failed, or one given up (`isReplayGivenUp`) where the
  *   course gauge does not go on past it (`courseGoesOnAfterGivingUp`: LR2's does while it holds);
  * - a run that stopped before the last stage stopped because its last stage played failed or was given up. A course with
  *   a stage given up is a failed run, as LR2 records it.
@@ -113,7 +114,8 @@ export function checkCourseRun(courseLog: BeMusicCourseReplay, simulated: Replay
     }
   }
   const last = simulated.stages.at(-1);
-  const givenUp = played.at(-1)?.play.aborted === true;
+  const lastPlayed = played.at(-1);
+  const givenUp = lastPlayed !== undefined && isReplayGivenUp(lastPlayed.play);
   if (played.length < courseLog.stages.length && !givenUp && (last === undefined || !stageFailed(last))) {
     return { ok: false, reason: 'aborted', stage: played.length - 1 };
   }

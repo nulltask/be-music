@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { parseChart } from '@be-music/chart-parser';
 import {
   computeChartFingerprint,
@@ -198,17 +199,16 @@ describe('POST /api/v0/scores', () => {
     // The notes never pressed taken out, which would leave a full combo.
     const dropped = await send((replay) => {
       replay.chart.notes.length = 3;
-      replay.chart.noteCount = 3;
     });
     expect(dropped).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     // Wider judgment windows and a more generous gauge than the chart declares.
     const widened = await send((replay) => {
-      replay.chart.judgeRank = { percent: 400 };
+      replay.chart.judgeRank = { defExRank: 400 };
     });
     expect(widened).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(widened.body.detail).toMatch(/^judge-rank: /);
     const generous = await send((replay) => {
-      replay.chart.total = 9_999;
+      replay.chart.total = { value: 9_999, unit: 'absolute' };
     });
     expect(generous).toMatchObject({ status: 422, body: { error: 'replay-chart-mismatch' } });
     expect(generous.body.detail).toMatch(/^total: /);
@@ -251,7 +251,7 @@ describe('POST /api/v0/scores', () => {
   test('ranks a play given up with ESC as a failed play, the notes it never reached in its BP (#584)', async () => {
     const cookie = await signInAnonymously(fetchApp);
     // Three PGREATs, then ESC at 2.1 s: the seven notes from 2.5 s on were never reached.
-    const given = makeReplay(chart, { noteCount: 10, hits: 3, play: { aborted: true, abortedAtUs: 2_100_000 } });
+    const given = makeReplay(chart, { noteCount: 10, hits: 3, play: { end: { reason: 'quit', timeUs: 2_100_000 } } });
     const response = await submit(cookie, submissionBody(given, chart.playDocument, chart.chartDocument));
     expect(response.status).toBe(201);
     const body = (await response.json()) as {
@@ -312,13 +312,21 @@ describe('POST /api/v0/scores', () => {
 
   test('rejects auto plays and malformed replays', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    const auto = makeReplay(chart, { noteCount: 10, hits: 10, play: { mode: 'auto' } });
+    const auto = makeReplay(chart, {
+      noteCount: 10,
+      hits: 10,
+      play: { mode: 'auto', rules: createReplayRules('lr2') },
+    });
     const autoResponse = await submit(cookie, submissionBody(auto, chart.playDocument, chart.chartDocument));
     expect(autoResponse.status).toBe(422);
     expect(await autoResponse.json()).toEqual({ error: 'auto-play' });
 
     for (const battleMode of ['COUPLE', 'TWO-PLAYER'] as const) {
-      const two = makeReplay(chart, { noteCount: 10, hits: 10, play: { battleMode } });
+      const two = makeReplay(chart, {
+        noteCount: 10,
+        hits: 10,
+        play: { battle: { mode: battleMode, sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } },
+      });
       const response = await submit(cookie, submissionBody(two, chart.playDocument, chart.chartDocument));
       expect(response.status).toBe(422);
       expect(await response.json()).toEqual({ error: 'two-player' });
@@ -378,7 +386,11 @@ describe('POST /api/v0/scores', () => {
         analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
       },
     });
-    const played = { ...replay, inputs: replay.inputs.map((input) => ({ ...input, source: 1 })) };
+    // Its keys were pressed at other times than those of the other plays here, or it would be one of them.
+    const played = {
+      ...replay,
+      inputs: replay.inputs.map((input) => ({ ...input, timeUs: input.timeUs + 1000, source: 1 })),
+    };
     const response = await submit(cookie, submissionBody(played, chart.playDocument, chart.chartDocument));
     expect(response.status).toBe(201);
     const { scoreId } = (await response.json()) as { scoreId: string };
@@ -392,25 +404,26 @@ describe('POST /api/v0/scores', () => {
 
 describe("the path of the chart on the player's disk", () => {
   const chart = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0102']);
-  const native = { chartPath: 'Real Name/songs/a.bms' };
+  /** A replay as older players sent it, with the path. */
+  const withPath = (hits: number) => {
+    const replay = makeReplay(chart, { noteCount: 10, hits });
+    return { ...replay, play: { ...replay.play, native: { chartPath: 'Real Name/songs/a.bms' } } };
+  };
 
-  test('is not stored with a play that was sent with it', async () => {
+  test('is not taken with a play', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    const replay = makeReplay(chart, { noteCount: 10, hits: 9, play: { native } });
-    const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));
-    expect(response.status).toBe(201);
-    const { scoreId } = (await response.json()) as { scoreId: string };
-    const object = await env.BLOBS.get(`replays/${scoreId}.bmplay.json.gz`);
-    const text = gunzipSync(Buffer.from(await object!.arrayBuffer())).toString('utf8');
-    expect(text).not.toContain('Real Name');
-    expect((JSON.parse(text) as typeof replay).inputs).toEqual(replay.inputs);
+    const response = await submit(cookie, submissionBody(withPath(9), chart.playDocument, chart.chartDocument));
+    expect(response.status).toBe(422);
+    const refusal = (await response.json()) as { error: string };
+    expect(refusal.error).toBe('invalid-replay');
+    expect(JSON.stringify(refusal)).not.toContain('Real Name');
   });
 
   test('is left out of a replay that was stored with it', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const response = await submitPlay(cookie, chart, 8);
     const { scoreId } = (await response.json()) as { scoreId: string };
-    const stored = makeReplay(chart, { noteCount: 10, hits: 8, play: { native } });
+    const stored = withPath(8);
     await env.BLOBS.put(`replays/${scoreId}.bmplay.json.gz`, gzipSync(JSON.stringify(stored)), {
       httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
     });
@@ -522,7 +535,11 @@ describe('rankings', () => {
   test('ranks assisted plays apart from unassisted ones', async () => {
     const assistedChart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00511:0101']);
     const cookie = await signInAnonymously(fetchApp);
-    const replay = makeReplay(assistedChart, { noteCount: 10, hits: 10, play: { autoScratch: true } });
+    const replay = makeReplay(assistedChart, {
+      noteCount: 10,
+      hits: 10,
+      play: { autoScratch: { p1: true, p2: true } },
+    });
     const response = await submit(
       cookie,
       submissionBody(replay, assistedChart.playDocument, assistedChart.chartDocument),
@@ -554,7 +571,10 @@ describe('rankings', () => {
     const battle = makeReplay(assistedChart, {
       noteCount: 10,
       hits: 9,
-      play: { battleMode: 'BATTLE', judgeRuleset: 'dx' },
+      play: {
+        battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('dx'),
+      },
     });
     const stored = await submit(
       cookie,
@@ -569,7 +589,7 @@ describe('rulesets the Scoreboard does not rank', () => {
   test('a play under plugout is accepted, and scored and ranked under the ranked rulesets only', async () => {
     const chart = makeChart(['#00111:0101', '#00211:0101', '#00311:0101', '#00411:0101', '#00711:0101']);
     const cookie = await signInAnonymously(fetchApp);
-    const replay = makeReplay(chart, { noteCount: 10, hits: 10, play: { judgeRuleset: 'plugout' } });
+    const replay = makeReplay(chart, { noteCount: 10, hits: 10, play: { rules: createReplayRules('plugout') } });
     const body = submissionBody(replay, chart.playDocument, chart.chartDocument);
     const accepted = await submit(cookie, body);
     expect(accepted.status).toBe(201);
@@ -668,7 +688,7 @@ describe('reassignScores', () => {
         ['lr2', 6],
         ['beatoraja', 8],
       ] as const) {
-        const replay = makeReplay(chart, { noteCount: 10, hits, play: { judgeRuleset } });
+        const replay = makeReplay(chart, { noteCount: 10, hits, play: { rules: createReplayRules(judgeRuleset) } });
         const response = await submit(anonymous, submissionBody(replay, chart.playDocument, chart.chartDocument));
         expect(response.status).toBe(201);
       }
@@ -832,8 +852,8 @@ test('stores an affected bmson zero-total play without moving ordinary rankings 
   const replay = makeReplay(chart, {
     noteCount: 2,
     hits: 2,
-    chart: { sourceFormat: 'bmson', total: 0 },
-    play: { bmsonTotalMode: 'spec', gauge: 'GROOVE' },
+    chart: { sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } },
+    play: { bmsonTotalMode: 'spec', gauge: { p1: 'GROOVE' } },
   });
   const cookie = await signInAnonymously(fetchApp);
   const response = await submit(cookie, submissionBody(replay, chart.playDocument, chart.chartDocument));

@@ -138,7 +138,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     ),
     putChartDocument(blobs, played),
   ]);
-  const playedRuleset = input.replay.play.judgeRuleset ?? 'lr2';
+  const playedRuleset = input.replay.play.rules.ruleset;
   const figures = simulated.map(({ ruleset, outcome, result, failureSegment }) => {
     // The lamp each ruleset gives the play, limited by its assisted options under that ruleset's rules (#602).
     const lamp = clearLampRank(
@@ -166,7 +166,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       device: replayDevice(input.replay),
       ...playedFileOf(input.replay),
       playedRuleset,
-      gauge: input.replay.play.gauge,
+      gauge: input.replay.play.gauge.p1,
       assisted,
       assistFlags,
       verification,
@@ -322,14 +322,22 @@ function unrankedOutcome(
 }
 
 /**
- * What identifies a play regardless of who recorded it or when: the chart that was played, the play settings that
- * affect scoring, and the input stream. Its hash is the submission id, so a retry of the same play is recognised, and
- * the same play submitted from a second account (a downloaded replay) is refused. Recording time, the recorder and the
- * host's `native` extras are left out.
+ * What identifies a play regardless of who recorded it or when: the chart that was played, the rules and the gauge, how
+ * the play ended, and the input stream, whose times no two plays share. Its hash is the submission id, so a retry of the
+ * same play is recognised, and the same play submitted from a second account (a downloaded replay) is refused. The
+ * values are named one by one, so neither a change of the replay format nor an edit of a display option makes a play
+ * another one. A play without a press has no times of its own, so when it was recorded tells it from the others.
  */
-export function identifyPlay(replay: BeMusicReplay, playFingerprint: string): string {
-  const { native: _native, ...play } = replay.play;
-  return JSON.stringify({ playFingerprint, play, inputs: replay.inputs });
+export function identifyPlay({ createdAt, play, inputs }: BeMusicReplay, playFingerprint: string): string {
+  return JSON.stringify([
+    playFingerprint,
+    play.rules.ruleset,
+    play.gauge.p1,
+    play.gauge.p2 ?? null,
+    play.end.reason,
+    'timeUs' in play.end ? play.end.timeUs : null,
+    inputs.length > 0 ? inputs.map(({ timeUs, action, channels }) => [timeUs, action, channels]) : (createdAt ?? null),
+  ]);
 }
 
 function toScoreResultRow(

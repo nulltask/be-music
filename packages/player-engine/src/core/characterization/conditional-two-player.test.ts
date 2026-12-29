@@ -6,6 +6,7 @@ import {
   simulateReplay,
   type BeMusicReplay,
   type ReplayRulesetResult,
+  countReplayNotes,
 } from '../../replay/index.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from '../bootstrap.ts';
@@ -108,7 +109,7 @@ describe.each(['lr2', 'beatoraja', 'plugout'] as const)('two players on differen
       { timeUs: 3_000_000, defaultBranch: 1, branch: branches[0], secondPlayer: { branch: branches[1] } },
     ]);
     // The chart is counted with its #DEFAULT branches, both sides.
-    expect(replay!.chart.noteCount).toBe(8);
+    expect(countReplayNotes(replay!.chart)).toBe(8);
   });
 });
 
@@ -117,7 +118,7 @@ test.each(['TWO-PLAYER', 'COUPLE'] as const)(
   async (mode) => {
     const script = [...missed(1), ...clean(2)];
     const { replay } = await play('lr2', { sides: [1, 2], script, options: { battleMode: mode } });
-    expect(replay!.play.battleMode).toBe(mode);
+    expect(replay!.play.battle?.mode).toBe(mode);
     const live = liveResults(replay!);
     expect(live[0]).toMatchObject(MISSED);
     expect(live[1]).toMatchObject(CLEAN);

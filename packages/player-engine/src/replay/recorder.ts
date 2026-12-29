@@ -1,6 +1,6 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
-import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
+import type { ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
 import { isReplayDefaultNote, isReplayNotePlayed } from './conditional-blocks.ts';
@@ -13,12 +13,15 @@ import {
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import type { ScratchSpin } from '../core/scratch-spin.ts';
 import { createInputSourceTable, type InputSource } from '../core/input-source.ts';
+import type { ReplayEnd } from './end.ts';
 import {
   diffReplayOptions,
   parseReplayOptionState,
+  selectReplayOptions,
   type ReplayOptionState,
   type ReplayOptionChange,
 } from './options.ts';
+import { REPLAY_NATIVE_RULESET_ID } from './parse-results.ts';
 import type { ReplayTempoChange, ReplayViewChange, ReplayViewState } from './view.ts';
 import {
   computeChartFingerprint,
@@ -31,18 +34,20 @@ import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
-import { defaultTotalUnit } from '../ruleset/bmson-total.ts';
-import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
+import { readChartJudgeRank } from '../core/judge-window.ts';
+import { readChartTotal, toRulesetRankTimeline } from '../ruleset/chart-facts.ts';
+import { compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
-import { BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
-import type { GaugePick } from '../ruleset/gauge-type.ts';
+import type { RulesetId } from '../ruleset/definitions.ts';
+import type { GaugeAutoShift, GaugePick } from '../ruleset/gauge-type.ts';
+import { recordedGaugeAutoShift, recordedRandomLane } from './modifiers.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import {
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
-  LONG_NOTE_SEMANTICS,
+  createReplayRules,
   type BeMusicReplay,
   type ReplayChart,
   type ReplayInputAction,
@@ -54,8 +59,7 @@ import {
   type ReplayRulesetResult,
 } from './format.ts';
 
-/** Ruleset id used for the engine's own summary cached into `results` at record time. */
-export const REPLAY_NATIVE_RULESET_ID = 'be-music/native';
+export { REPLAY_NATIVE_RULESET_ID };
 
 /** `@be-music/player-engine` version stamped into `recorder.engine` of every log this engine records. */
 export const REPLAY_ENGINE_VERSION: string = packageJSON.version;
@@ -74,13 +78,8 @@ export type ReplayRecorderChartData = Pick<
 /** The fields of a replay's `play` that the recorder writes from what happened during the play, not from its settings. */
 type RecordedPlayField =
   | 'inputSources'
-  | 'longNoteSemantics'
-  | 'beatorajaRules'
-  | 'gauge2P'
-  | 'aborted'
-  | 'abortedAtUs'
-  | 'exitedReversal'
-  | 'completedAtReversal'
+  | 'rules'
+  | 'end'
   | 'openingMeasureUs'
   | 'tempoChanges'
   | 'optionChanges'
@@ -88,7 +87,16 @@ type RecordedPlayField =
   | 'controlInputs';
 
 /** The settings a play starts with, as its replay records them: every field of {@link ReplayPlay} of that kind. */
-export interface ReplayRecorderPlaySettings extends Omit<ReplayPlay, RecordedPlayField | 'gauge' | 'randomDraws'> {
+export interface ReplayRecorderPlaySettings extends Omit<
+  ReplayPlay,
+  RecordedPlayField | 'gauge' | 'randomDraws' | 'dpFlip' | 'gaugeAutoShift'
+> {
+  /** Whether the sides were swapped. Recorded when they were. */
+  dpFlip?: boolean;
+  /** `PlayerOptions.gaugeAutoShift`. Recorded unless it is `NONE`. */
+  gaugeAutoShift?: GaugeAutoShift;
+  /** `PlayerOptions.judgeRuleset`, recorded as `rules.ruleset`; `lr2` when it is not set. */
+  judgeRuleset?: RulesetId;
   /** The gauge the engine ran (`PlayerOptions.gauge`, else `recordReplay.gauge`); `GROOVE` when neither is set. */
   gauge?: GaugePick;
   /** The play's `#RANDOM` / `#SWITCH` outcomes (`PlayerOptions.randomDraws`). Recorded when non-empty. */
@@ -110,7 +118,7 @@ export interface ReplayRecorderPlaySettings extends Omit<ReplayPlay, RecordedPla
  */
 export type ReplayRecordingOptions = Pick<
   ReplayRecorderPlaySettings,
-  'gauge' | 'randomLane' | 'playerChartPlayOptions' | 'dpFlip' | 'view' | 'native' | 'options' | 'analogScratch'
+  'gauge' | 'randomLane' | 'playerChartPlayOptions' | 'dpFlip' | 'view' | 'options' | 'analogScratch'
 > & {
   chartSHA256?: string;
   chartMD5?: string;
@@ -179,14 +187,16 @@ export interface ReplayRecorderOptions {
   now?: () => Date;
 }
 
+/** {@link ReplayEnd}, as the engine has it: a play given up has the chart second the judge had settled through. */
+export type RecordedPlayEnd =
+  | Exclude<ReplayEnd, { timeUs: number }>
+  | { reason: Extract<ReplayEnd, { timeUs: number }>['reason']; seconds: number };
+
 export interface ReplayRecorderFinalizeInput {
   summary: PlayerSummary;
   maxCombo?: number;
-  aborted?: boolean;
-  /** Chart seconds the judge had settled through when the play was aborted. */
-  abortedAtSeconds?: number;
-  completedAtReversal?: boolean;
-  exitedReversal?: boolean;
+  /** How the play ended (`ReplayPlay.end`), in chart seconds. Absent: the chart was over. */
+  end?: RecordedPlayEnd;
   reversalActivationSeconds?: number;
   /** The 2P player of a two-player play: its summary, max combo and gauge (recorded as `results.secondPlayer`). */
   secondPlayer?: { summary: PlayerSummary; maxCombo: number; gauge: GaugePick };
@@ -239,13 +249,13 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
-  let seq = 0;
   let emptyPoorCount = 0;
   /** The last input, when it is a press that was recorded. */
   let lastPress: ReplayInputEvent | undefined;
   const viewChanges: ReplayViewChange[] = [];
   const controlInputs: ReplayControlInputEvent[] = [];
-  const initialOptions = options.play.options === undefined ? undefined : parseReplayOptionState(options.play.options);
+  const initialOptions =
+    options.play.options === undefined ? undefined : parseReplayOptionState(selectReplayOptions(options.play.options));
   let currentOptions = { ...initialOptions };
   const optionChanges: ReplayOptionChange[] = [];
   const tempoChanges: ReplayTempoChange[] = [];
@@ -270,7 +280,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         return;
       }
       const event: ReplayInputEvent = {
-        seq: seq++,
         timeUs: secondsToMicroseconds(timeSeconds),
         action,
         channels: channelList,
@@ -301,7 +310,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
     },
     recordOptionChange: (timeSeconds, values): void => {
       if (discarded) return;
-      const change = diffReplayOptions(currentOptions, parseReplayOptionState(values));
+      const change = diffReplayOptions(currentOptions, parseReplayOptionState(selectReplayOptions(values)));
       if (!change) return;
       const timeUs = secondsToMicroseconds(timeSeconds);
       if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? -Infinity))
@@ -312,7 +321,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
     recordControlInput: (action, timeSeconds, button, code): void => {
       if (discarded || button === '') return;
       const event: ReplayControlInputEvent = {
-        seq: controlInputs.length,
         timeUs: secondsToMicroseconds(timeSeconds),
         action,
         button,
@@ -334,16 +342,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       currentTempo = tempo;
       tempoChanges.push({ timeUs: secondsToMicroseconds(timeSeconds), tempo });
     },
-    finalize: ({
-      summary,
-      maxCombo,
-      aborted,
-      abortedAtSeconds,
-      completedAtReversal,
-      exitedReversal,
-      reversalActivationSeconds,
-      secondPlayer,
-    }): BeMusicReplay => {
+    finalize: ({ summary, maxCombo, end, reversalActivationSeconds, secondPlayer }): BeMusicReplay => {
       if (discarded) throw new Error('Cannot finalize a discarded practice replay');
       recordSelectedTimeline(chart, options, reversalActivationSeconds);
       if (branchHeads) recordSelectedNotes(chart, options, branchHeads);
@@ -352,10 +351,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         {
           summary,
           maxCombo,
-          aborted,
-          abortedAtSeconds,
-          completedAtReversal,
-          exitedReversal,
+          end,
           secondPlayer,
         },
         {
@@ -384,7 +380,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
             summary,
             maxCombo,
             secondPlayer === undefined ? emptyPoorCount : summary.emptyPoor,
-            play.gauge,
+            play.gauge.p1,
             options.moneyScore === true,
           ),
           ...(secondPlayer !== undefined
@@ -420,38 +416,25 @@ interface RecordedPlayChanges {
  */
 function buildReplayPlay(
   { play: settings, conditional }: ReplayRecorderOptions,
-  {
-    aborted,
-    abortedAtSeconds,
-    completedAtReversal,
-    exitedReversal,
-    secondPlayer,
-  }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
+  { end = { reason: 'complete' }, secondPlayer }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
   recorded: RecordedPlayChanges,
 ): ReplayPlay {
-  const isAborted = aborted === true;
-  const { openingMeasureSeconds = 0, playerChartPlayOptions = {}, lr2Mania } = settings;
+  const { openingMeasureSeconds = 0, playerChartPlayOptions = {} } = settings;
   return withoutUndefined<ReplayPlay>({
     inputSources: recorded.inputSources,
     mode: settings.mode,
-    autoScratch: settings.autoScratch,
-    gauge: settings.gauge ?? 'GROOVE',
-    longNoteSemantics: LONG_NOTE_SEMANTICS,
-    beatorajaRules: BEATORAJA_RULES,
-    gauge2P: secondPlayer?.gauge,
-    randomLane: settings.randomLane,
+    rules: createReplayRules(settings.judgeRuleset ?? 'lr2'),
+    autoScratch: { ...settings.autoScratch },
+    gauge: { p1: settings.gauge ?? 'GROOVE', ...(secondPlayer !== undefined ? { p2: secondPlayer.gauge } : {}) },
+    randomLane: recordedRandomLane(settings.randomLane),
     playerChartPlayOptions: Object.keys(playerChartPlayOptions).length > 0 ? { ...playerChartPlayOptions } : undefined,
-    dpFlip: settings.dpFlip,
+    dpFlip: settings.dpFlip === true ? true : undefined,
     judgeWindowOverrideMs: settings.judgeWindowOverrideMs,
-    judgeRuleset: settings.judgeRuleset,
     randomDraws: copyUnlessEmpty(settings.randomDraws),
-    completedAtReversal: completedAtReversal ? true : undefined,
-    aborted: isAborted ? true : undefined,
-    exitedReversal: isAborted && exitedReversal ? true : undefined,
-    abortedAtUs: isAborted && abortedAtSeconds !== undefined ? secondsToMicroseconds(abortedAtSeconds) : undefined,
+    end: 'seconds' in end ? { reason: end.reason, timeUs: secondsToMicroseconds(end.seconds) } : { ...end },
     bmsonTotalMode: settings.bmsonTotalMode,
     bottomShiftableGauge: settings.bottomShiftableGauge,
-    gaugeAutoShift: settings.gaugeAutoShift,
+    gaugeAutoShift: recordedGaugeAutoShift(settings.gaugeAutoShift),
     endOnFailure: settings.endOnFailure === true ? true : undefined,
     course: structuredClone(settings.course),
     openingMeasureUs: openingMeasureSeconds > 0 ? secondsToMicroseconds(openingMeasureSeconds) : undefined,
@@ -461,52 +444,28 @@ function buildReplayPlay(
     judgeAlgorithm: settings.judgeAlgorithm,
     lr2Gambol: settings.lr2Gambol,
     customJudge: settings.customJudge && { ...settings.customJudge },
-    scrollModifier: settings.scrollModifier,
-    scrollSection: settings.scrollSection,
-    scrollRate: settings.scrollRate,
-    scrollModifierTimeline: settings.scrollModifierTimeline?.map((point) => ({ ...point })),
-    scrollModifierChanged:
-      settings.scrollModifierChanged === undefined
-        ? undefined
-        : (conditional?.scrollModifierChanged ?? settings.scrollModifierChanged),
-    mineModifier: settings.mineModifier,
-    mineModifierChangeCount: settings.mineModifierChangeCount,
-    sevenToNinePattern: settings.sevenToNinePattern,
-    sevenToNineType: settings.sevenToNineType,
-    sevenToNineThresholdBPM: settings.sevenToNineThresholdBPM,
-    sevenToNineApplied: settings.sevenToNineApplied,
-    battleMode: settings.battleMode,
-    battleSourceVariant: settings.battleSourceVariant,
-    battleTempo: settings.battleTempo,
-    battleAssist1P: settings.battleAssist1P,
-    battleAssist2P: settings.battleAssist2P,
-    battleChangedObjectCount: settings.battleChangedObjectCount,
-    battleDroppedObjectCount: settings.battleDroppedObjectCount,
-    dBattleScratch: settings.dBattleScratch,
-    lr2ExtraMode: settings.lr2ExtraMode,
-    lr2ExtraLevel: settings.lr2ExtraLevel,
-    lr2ExtraEffectiveLevel: settings.lr2ExtraEffectiveLevel,
-    lr2ExtraConvertedObjectCount: settings.lr2ExtraConvertedObjectCount,
-    lr2ExtraTempo: settings.lr2ExtraTempo,
-    lr2Mania: lr2Mania && { ...lr2Mania, changes: { ...lr2Mania.changes } },
-    extraNoteDepth: settings.extraNoteDepth,
-    extraNoteScratch: settings.extraNoteScratch,
-    extraNoteChangeCount: settings.extraNoteChangeCount,
-    longNoteRate: settings.longNoteRate,
-    longNoteModifierChangeCount: settings.longNoteModifierChangeCount,
-    longNoteModifier: settings.longNoteModifier,
+    longNotes: settings.longNotes && { ...settings.longNotes },
     longNoteOverride: settings.longNoteOverride,
-    longNoteOverrideChangeCount: settings.longNoteOverrideChangeCount,
-    autoScratch1P: settings.autoScratch1P,
-    autoScratch2P: settings.autoScratch2P,
+    mines: settings.mines && { ...settings.mines },
+    scroll: recordedScroll(settings.scroll, conditional),
+    battle: structuredClone(settings.battle),
+    sevenToNine: settings.sevenToNine && { ...settings.sevenToNine },
+    extraNotes: settings.extraNotes && { ...settings.extraNotes },
+    lr2Extra: settings.lr2Extra && { ...settings.lr2Extra },
+    lr2Mania: settings.lr2Mania && { ...settings.lr2Mania },
     anyKey: settings.anyKey === true ? true : undefined,
     options: recorded.initialOptions && { ...recorded.initialOptions },
     optionChanges: recorded.optionChanges.length > 0 ? structuredClone(recorded.optionChanges) : undefined,
     viewChanges: recorded.viewChanges.length > 0 ? structuredClone(recorded.viewChanges) : undefined,
     controlInputs: copyUnlessEmpty(recorded.controlInputs),
     analogScratch: settings.analogScratch && { ...settings.analogScratch },
-    native: settings.native,
   });
+}
+
+/** The scroll modifier of the play: a `#CONDITIONAL` branch taken can give the chart changes to take out. */
+function recordedScroll(scroll: ReplayPlay['scroll'], conditional: ConditionalPlay | undefined): ReplayPlay['scroll'] {
+  if (scroll?.modifier !== 'REMOVE') return structuredClone(scroll);
+  return { ...scroll, changed: conditional?.scrollModifierChanged ?? scroll.changed };
 }
 
 function copyUnlessEmpty<Entry extends object>(entries: readonly Entry[] = []): Entry[] | undefined {
@@ -543,7 +502,6 @@ function buildReplayChart(
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     const entry: ReplayNote = {
-      id: 0,
       channel: note.channel,
       ...(resolveReplaySourceChannel(note) !== note.channel ? { sourceChannel: resolveReplaySourceChannel(note) } : {}),
       type: isFreeZone ? 'freezone' : hasTail ? 'long' : 'normal',
@@ -557,6 +515,7 @@ function buildReplayChart(
         if (note.generatedLongNote) entry.generatedLongNote = true;
       }
     }
+    if (note.tailRemoved) entry.tailRemoved = true;
     if (note.event.lrx?.chain === true && !isFreeZone) entry.uncounted = true;
     if (zoneColumns.has(note)) entry.zone = true;
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
@@ -569,7 +528,6 @@ function buildReplayChart(
       notes.push(
         withConditionalTag(
           {
-            id: 0,
             channel: mine.channel,
             ...(resolveReplaySourceChannel(mine) !== mine.channel
               ? { sourceChannel: resolveReplaySourceChannel(mine) }
@@ -586,7 +544,6 @@ function buildReplayChart(
     notes.push(
       withConditionalTag(
         {
-          id: 0,
           channel: mine.channel,
           ...(resolveReplaySourceChannel(mine) !== mine.channel
             ? { sourceChannel: resolveReplaySourceChannel(mine) }
@@ -605,7 +562,6 @@ function buildReplayChart(
     notes.push(
       withConditionalTag(
         {
-          id: 0,
           channel: invisible.channel,
           ...(resolveReplaySourceChannel(invisible) !== invisible.channel
             ? { sourceChannel: resolveReplaySourceChannel(invisible) }
@@ -618,11 +574,8 @@ function buildReplayChart(
     );
   }
   notes.sort(compareReplayNotes);
-  for (let index = 0; index < notes.length; index += 1) {
-    notes[index]!.id = index;
-  }
 
-  const judgeRank: ReplayChart['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
+  const judgeRank: ReplayChart['judgeRank'] = readChartJudgeRank(json);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
     judgeRank.stageRanks = options.stageRanks.map((change) => ({
       timeUs: secondsToMicroseconds(change.seconds),
@@ -631,19 +584,11 @@ function buildReplayChart(
     }));
   }
 
-  const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
     sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
-    // A chart with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches.
-    noteCount:
-      conditionalBlocks === undefined
-        ? chart.scorableNotes.length
-        : chart.scorableNotes.filter(
-            (note) => !isDormantConditionalTag(note.event.prepared?.conditional, conditionalBlocks),
-          ).length,
     ...(options.conditional !== undefined
       ? {
           conditionalBlocks: options.conditional.blocks.map((block) => ({
@@ -665,7 +610,6 @@ function buildReplayChart(
     maxBPM = Math.max(maxBPM, bpm);
   }
   if (minBPM <= maxBPM) result.bpmRange = { min: minBPM, max: maxBPM };
-  if (resolved.total.unit !== defaultTotalUnit(json.sourceFormat)) result.totalUnit = resolved.total.unit;
   recordBranchFacts(result, options);
   if (typeof options.chartSHA256 === 'string' && options.chartSHA256.length > 0) {
     result.sha256 = options.chartSHA256.toLowerCase();
@@ -692,9 +636,8 @@ function buildReplayChart(
   if (typeof json.metadata.difficulty === 'number' && Number.isFinite(json.metadata.difficulty)) {
     result.difficulty = json.metadata.difficulty;
   }
-  if (resolved.total.value !== undefined) {
-    result.total = resolved.total.value;
-  }
+  const total = readChartTotal(resolved);
+  if (total !== undefined) result.total = total;
   if (hasChartPlayOptions(options.chartPlayOptions))
     result.chartPlayOptions = structuredClone(options.chartPlayOptions);
   return result;
@@ -808,19 +751,6 @@ function buildNativeResult(
   return result;
 }
 
-function compareReplayNotes(left: ReplayNote, right: ReplayNote): number {
-  if (left.timeUs !== right.timeUs) {
-    return left.timeUs - right.timeUs;
-  }
-  if (left.channel !== right.channel) {
-    return left.channel < right.channel ? -1 : 1;
-  }
-  if (left.type !== right.type) {
-    return left.type < right.type ? -1 : 1;
-  }
-  return 0;
-}
-
 function secondsToMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
 }
@@ -890,9 +820,6 @@ function recordSelectedNotes(
       changed = true;
     }
     chart.notes = chart.notes.filter((note) => !omitted.has(note));
-    chart.notes.forEach((note, index) => {
-      note.id = index;
-    });
   }
   if (conditional?.rebuildTiming && chart.conditionalBlocks) {
     const blocks = chart.conditionalBlocks;
@@ -947,13 +874,10 @@ function recordSelectedNotes(
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
       }
       chart.notes.sort(compareReplayNotes);
-      chart.notes.forEach((note, id) => {
-        note.id = id;
-      });
     }
   }
   if (recordSettledNotes(chart, options, branchHeads)) changed = true;
-  if (changed) chart.arrangedNotes = arranged;
+  if (changed) chart.arrangedNotes = diffArrangedNotes(chart.notes, arranged);
 }
 
 /**

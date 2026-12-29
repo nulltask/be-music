@@ -28,6 +28,8 @@ export interface TimedPlayableNote {
   sourceLongNoteMode?: LongNoteMode;
   /** Added by the source long-note modifier; its effective endpoint is recorded for replay. */
   generatedLongNote?: true;
+  /** A long note whose tail the long-note modifier took: it is played as a tap, and a replay records that it was not. */
+  tailRemoved?: true;
   visibleUntilBeat?: number;
   seconds: number;
   judged: boolean;
@@ -177,6 +179,7 @@ function createTimedPlayableNote(
     longNoteMode,
     sourceLongNoteMode: undefined,
     generatedLongNote: undefined,
+    tailRemoved: undefined,
     visibleUntilBeat: undefined,
     seconds: note.seconds,
     judged: false,

@@ -1,6 +1,6 @@
 import { resolveChart } from '@be-music/chart-model';
 import type { LR2Skin } from '@be-music/skin-lr2';
-import { CLEAR_LAMPS, isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
+import { isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // The play route: the play screen (`createPlayScene`), whichever family draws it. A chart plays at once (no decide
 // screen, a retry, F5, a course stage, a NONSTOP run or a replay): the select screen goes off the stage, kept, the play
@@ -9,7 +9,7 @@ import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // of a course, or back to the select screen.
 
 import type { ResolvedPlayChart } from '@be-music/player-engine';
-import { resolvePlayChart } from '@be-music/player-engine/replay';
+import { resolvePlayChart, isReplayGivenUp } from '@be-music/player-engine/replay';
 import type { AudioService } from '@be-music/player-browser/audio';
 import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
@@ -477,7 +477,7 @@ export class PlayRoute {
       fixedArrangement:
         replay === undefined && courseStage === undefined && nonstop === undefined
           ? overrides.fixedArrangement !== undefined &&
-            (overrides.fixedArrangement.play.judgeRuleset ?? 'lr2') === this.guiState.judgeRuleset
+            overrides.fixedArrangement.play.rules.ruleset === this.guiState.judgeRuleset
             ? overrides.fixedArrangement
             : this.playOptions.arrangementFor?.(chartEntry.id)
           : undefined,
@@ -578,7 +578,7 @@ export class PlayRoute {
       ...(overrides.preResolved !== undefined ? { preResolved: overrides.preResolved } : {}),
       // KaleidBeat `#CONDITIONAL` conditions read `LAMP`: the chart's best clear lamp as the play starts.
       ...(replay === undefined
-        ? { conditionalLamp: CLEAR_LAMPS.indexOf(this.records.lookupChartBestRecord(chartEntry)?.lamp ?? 'NO_PLAY') }
+        ? { conditionalLamp: this.records.lookupChartBestRecord(chartEntry)?.lamp ?? 'NO_PLAY' }
         : {}),
       audio: this.audio,
       sounds: this.familyKits.selectSoundSet(kit.family),
@@ -735,9 +735,9 @@ export class PlayRoute {
     const { chartEntry, autoPlay, replay, courseStage, nonstop, practicing } = context;
     const navigation = this.router.begin({ continuesRun: true });
     // A course replay's stage that its run gave up shows FAILED, as the stage given up live did.
+    const recorded = courseStage && this.activeCourse?.replay?.stages[this.activeCourse.run.stagesPlayed]?.replay;
     const result: PlayResult =
-      courseStage !== undefined &&
-      this.activeCourse?.replay?.stages[this.activeCourse.run.stagesPlayed]?.replay.play.aborted === true
+      recorded !== undefined && isReplayGivenUp(recorded.play)
         ? { ...finished, cleared: false, lamp: 'FAILED' }
         : finished;
     if (practicing) {

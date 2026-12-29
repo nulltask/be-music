@@ -15,7 +15,7 @@ import { RulesetGauge } from './gauge.ts';
 function facts(laneMode = '7-key-sp', notes = 500): RulesetChartFacts {
   const counts = createEmptyRulesetNoteCounts();
   counts.normal = notes;
-  return { sourceFormat: 'bms', laneMode, lnMode: 1, judgeRank: { percent: 75 }, notes: counts };
+  return { sourceFormat: 'bms', laneMode, lnMode: 1, judgeRank: {}, notes: counts };
 }
 
 describe('resolveCourseGaugeId', () => {

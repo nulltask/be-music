@@ -197,7 +197,12 @@ test('a replay of a copied chart rebuilds the recorded double-play notes', () =>
         json: entry(source).chart,
         chart: original.preparedChart!,
         chartPlayOptions: original.chartPlay?.program,
-        play: { mode: 'auto', autoScratch: false, judgeRuleset: 'lr2', mineModifier: 'NANASI_ADD' },
+        play: {
+          mode: 'auto',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'lr2',
+          mines: { modifier: 'NANASI_ADD' },
+        },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -227,7 +232,7 @@ test('BASE-SPEED bypasses the user tempo cap and replays use their recorded prog
           json: entry(source).chart,
           chart: original.preparedChart!,
           chartPlayOptions,
-          play: { mode: 'manual', autoScratch: false, tempo: 1.25 },
+          play: { mode: 'manual', autoScratch: { p1: false, p2: false }, tempo: 1.25 },
         }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
       ),
     );

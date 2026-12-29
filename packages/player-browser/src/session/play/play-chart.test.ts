@@ -4,7 +4,13 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay, preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
-import { createReplayRecorder, parseReplay, serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  createReplayRecorder,
+  parseReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  resolveReplayArrangedNotes,
+} from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 
@@ -48,7 +54,7 @@ test('recorded arrangements preserve the resolved full-mode placement and old sp
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'MIRROR' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'MIRROR' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   expect(replay.chart.notes).toMatchObject([{ channel: '18', timeUs: 1_000_000, endTimeUs: 3_000_000 }]);
   const target = prepare();
@@ -76,7 +82,7 @@ test('R-RANDOM keeps LN ends, both DP sides and recorded arrangements stable', (
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
   }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
@@ -96,7 +102,11 @@ test('a replay of a DP FLIP play brings the FREE ZONE columns back on the side i
   const prepare = () => preparePlaybackChart(resolveChart(json, { playVariant: '14' }));
   const chart = prepare();
   arrangeChartLanes(chart, { selection: {}, dpFlip: true, random: () => 0 });
-  const replay = createReplayRecorder({ json, chart, play: { mode: 'auto', autoScratch: false } }).finalize({
+  const replay = createReplayRecorder({
+    json,
+    chart,
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false } },
+  }).finalize({
     summary: { ...createEmptyScore(1), fast: 0, slow: 0 },
   });
   expect(replay.chart.notes.filter((note) => note.type === 'freezone')).toMatchObject([
@@ -117,7 +127,7 @@ test('RANDOM-EX records the effective LN placement for replay without re-rolling
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'RANDOM-EX' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'RANDOM-EX' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
@@ -370,7 +380,7 @@ test('a play whose #CONDITIONAL branch moved its notes plays back and retries on
     expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0, defaultBranch: 1 }]);
     // The branch moved the notes the replay is judged by, so it also keeps them as they were laid out.
     expect(replay.chart.notes.map((note) => note.timeUs)).not.toEqual(
-      replay.chart.arrangedNotes?.map((note) => note.timeUs),
+      resolveReplayArrangedNotes(replay.chart).map((note) => note.timeUs),
     );
     expect(layoutOf(prepare({ replay }))).toEqual(layout);
     expect(layoutOf(prepare({ fixedArrangement: replay }))).toEqual(layout);

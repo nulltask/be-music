@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import { REPLAY_NATIVE_RULESET_ID } from './parse-results.ts';
 import { parseChart } from '@be-music/chart-parser';
 import { CourseRun, parseLR2CourseFile } from '../course/index.ts';
 import type { RulesetId } from '../ruleset/index.ts';
@@ -10,9 +11,8 @@ import { simulateReplay } from './simulate.ts';
 /** Three notes, one a second (BPM 240 plays a measure a second). */
 const chart = parseChart('#BPM 240\n#00111:01\n#00212:01\n#00313:01', 'bms');
 const everyNote = ['11', '12', '13'].flatMap((channel, index) => [
-  { seq: index * 2, action: 'down' as const, channels: [channel], source: 0, timeUs: (index + 1) * 1_000_000 },
+  { action: 'down' as const, channels: [channel], source: 0, timeUs: (index + 1) * 1_000_000 },
   {
-    seq: index * 2 + 1,
     action: 'up' as const,
     channels: [channel],
     source: 0,
@@ -28,9 +28,9 @@ function givenUpAt(replay: BeMusicReplay, atUs: number, ruleset: RulesetId): BeM
   const log: BeMusicReplay = {
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs <= atUs),
-    play: { ...replay.play, aborted: true, abortedAtUs: atUs },
+    play: { ...replay.play, end: { reason: 'quit', timeUs: atUs } },
   };
-  return { ...log, results: { native: simulateReplay(log, { ruleset }) } };
+  return { ...log, results: { native: { ...simulateReplay(log, { ruleset }), ruleset: REPLAY_NATIVE_RULESET_ID } } };
 }
 
 const definition = parseLR2CourseFile(

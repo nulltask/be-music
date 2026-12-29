@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, it } from 'vite-plus/test';
 import type { BeMusicResultData } from './result-data.ts';
 import {
@@ -104,8 +105,15 @@ describe('resolveResultPlayTag', () => {
     play: Partial<NonNullable<BeMusicResultData['replay']>['play']> = {},
   ): NonNullable<BeMusicResultData['replay']> =>
     ({
-      chart: { notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 0 }] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      chart: { notes: [{ channel: '11', type: 'normal', timeUs: 0 }] },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        end: { reason: 'complete' },
+        ...play,
+      },
     }) as unknown as NonNullable<BeMusicResultData['replay']>;
 
   it('tags a full AUTO play, by its flag or by the mode of the replay it recorded', () => {
@@ -114,7 +122,7 @@ describe('resolveResultPlayTag', () => {
   });
 
   it('tags a play whose replay used an assisted option', () => {
-    expect(resolveResultPlayTag({ replay: replay({ autoScratch: true }) })).toBe('ASSIST');
+    expect(resolveResultPlayTag({ replay: replay({ autoScratch: { p1: true, p2: true } }) })).toBe('ASSIST');
     expect(resolveResultPlayTag({ replay: replay({ judgeWindowOverrideMs: 50 }) })).toBe('ASSIST');
   });
 

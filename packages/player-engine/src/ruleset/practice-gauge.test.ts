@@ -55,10 +55,10 @@ test('each ruleset starts PRACTICE on its default recovery gauge', () => {
 test('JUDGERANK takes effect under LR2 and beatoraja, TOTAL except under AC rules', () => {
   const chart: RulesetChartFacts = {
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     lnMode: 1,
-    total: 200,
-    judgeRank: { percent: 75, sourceRank: 2 },
+    total: { value: 200, unit: 'absolute' },
+    judgeRank: { rank: { value: 2, unit: 'index' } },
     notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
   };
   for (const [ruleset, readsJudgeRank, readsTotal] of [

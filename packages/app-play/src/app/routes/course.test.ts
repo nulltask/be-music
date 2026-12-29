@@ -8,7 +8,12 @@ import {
   parseBeatorajaCourseData,
   type RandomMixConditions,
 } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  createReplayRules,
+  type StagedCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+} from '@be-music/player-engine/replay';
 import type { PlayResult } from '@be-music/player-scene-model';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -93,7 +98,15 @@ function hashAll(h: ReturnType<typeof harness>): void {
 /** A stage's replay: played by hand, its gauge left at `final` (0 fails the run). */
 function stageLog(final = 80, play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
   return {
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', course: { kind: 'grade' }, ...play },
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      course: { kind: 'grade' },
+      ...play,
+    },
     results: {
       native: {
         ruleset: 'be-music/native',
@@ -541,7 +554,7 @@ describe('CourseRoute: the stages and the course result', () => {
 
     const courseLog = h.deps.replayAutoSave.saveCourse.mock.calls[0]![0];
     expect(courseLog).toMatchObject({ course: { name: 'Dan', kind: 'grade' }, recorder: { name: 'be-music-web' } });
-    expect(courseLog.stages.map((stage) => stage.played)).toEqual([true, true]);
+    expect(courseLog.stages?.map((stage) => stage.played)).toEqual([true, true]);
     expect(h.deps.records.recordCourseResult.mock.calls[0]![0]?.key).toMatch(/^lr2:course:grade:/);
     // `Dan` names no dan rank, so the run certifies none.
     expect(h.deps.records.recordDanRank).toHaveBeenCalledWith(undefined);
@@ -569,7 +582,7 @@ describe('CourseRoute: the stages and the course result', () => {
     const h = harness();
     await startFirstStage(h);
     const active = h.courses.active!;
-    h.courses.giveUp(active, stageLog(40, { aborted: true }));
+    h.courses.giveUp(active, stageLog(40, { end: { reason: 'quit', timeUs: 1_000_000 } }));
     await h.route.showCourseResult(h.goOn());
     const [, data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', cleared: false, lamp: 'FAILED' });
@@ -747,7 +760,7 @@ describe('CourseRoute kept draws', () => {
  * A course replay of the GRADE course `grade(ids)`, its stages played with `stages` (the rest never reached), with the
  * course result it recorded: the last stage's gauge, cleared when every stage was reached.
  */
-function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): BeMusicCourseReplay {
+function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): StagedCourseReplay {
   const last = stages.at(-1)!.results!.native!;
   const cleared = stages.length === ids.length && last.gauge.cleared;
   const native = {
@@ -762,7 +775,7 @@ function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): 
   } as ReplayCourseResult;
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: { name: 'Dan', kind: 'grade', constraints: ['grade'], trophies: [] },
     stages: ids.map((_, index) =>
       stages[index] !== undefined
@@ -836,7 +849,7 @@ describe('CourseRoute: a course replay', () => {
 
   test('a stage the recorded run gave up and ended on ends the playback there, as given up', async () => {
     const h = harness();
-    const log = gradeReplay([stageLog(70), stageLog(50, { aborted: true })]);
+    const log = gradeReplay([stageLog(70), stageLog(50, { end: { reason: 'quit', timeUs: 1_000_000 } })]);
     await h.route.startCourseReplay(h.router.begin(), grade(['a', 'b', 'c']), log);
     await h.decided().start(h.goOn());
     recordCourseStage(h.courses.active!, PLAYED_BACK);
@@ -905,7 +918,10 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 2 }));
     await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     await h.decided().start(h.goOn());
-    h.courses.giveUp(h.courses.active!, stageLog(40, { aborted: true, course: { kind: 'expert' } }));
+    h.courses.giveUp(
+      h.courses.active!,
+      stageLog(40, { end: { reason: 'quit', timeUs: 1_000_000 }, course: { kind: 'expert' } }),
+    );
     await h.route.showCourseResult(h.goOn());
     await h.route.offerRandomMixSave();
     const [request] = h.deps.promptRandomMixSave.mock.calls[0]!;

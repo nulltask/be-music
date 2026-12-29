@@ -123,10 +123,4 @@ describe('resolveRulesetResultMissCount', () => {
     expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10 })).toBe(5);
     expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10, playedNoteCount: 25 })).toBe(11);
   });
-
-  test('an older result without the played notes left none unjudged when it is a full combo by its own verdict', () => {
-    const shorter = { ...result({ type: 'NORMAL', cleared: true }, { bad: 0, poor: 0, emptyPoor: 0 }), noteCount: 30 };
-    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: true })).toBe(0);
-    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: false })).toBeGreaterThan(0);
-  });
 });

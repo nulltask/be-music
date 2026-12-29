@@ -1,8 +1,16 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type CoursePlays,
+  type StagedCourseReplay,
+  type ReplayCourseStageEntry,
+  type NonstopCourseReplay,
+  type ReplayRules,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   activeCourseInfo,
@@ -71,14 +79,26 @@ function courseLog(
   play: {
     mode?: 'auto' | 'manual';
     tempo?: number;
-    judgeRuleset?: RulesetId;
+    rules?: ReplayRules;
   },
-  second?: { judgeRuleset?: RulesetId },
-): Pick<BeMusicCourseReplay, 'stages' | 'nonstop'> {
-  const stage = (stagePlay: object) => ({ played: true, replay: { play: { mode: 'manual', ...stagePlay } } });
+  second?: { rules?: ReplayRules },
+): CoursePlays {
+  const stage = (stagePlay: object) => ({
+    played: true,
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        ...stagePlay,
+      },
+    },
+  });
   return {
     stages: second === undefined ? [stage(play)] : [stage(play), stage(second)],
-  } as unknown as Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>;
+  } as unknown as CoursePlays;
 }
 
 describe('planCourseStart', () => {
@@ -165,17 +185,17 @@ describe('resolveCourseBestRecordUpdate', () => {
         judgments: { perfect: 10, great: 2, good: 1, bad: 1, poor: 1, emptyPoor: 1 },
         // LR2's money score of the run: 200000 / 15 notes for each PERFECT and so on.
         score: 150_000,
-        // Cleared without a lane arrangement or a lane cover.
-        lr2ClearOptions: 0x10100,
+        // Cleared on the GROOVE gauge, without a lane arrangement or a lane cover.
+        lr2ClearOptions: 0x10101,
       },
     });
-    expect(resolveCourseBestRecordUpdate(courseLog({ judgeRuleset: 'beatoraja' }), RESULT, 'course:k')?.key).toBe(
-      'beatoraja:course:k',
-    );
+    expect(
+      resolveCourseBestRecordUpdate(courseLog({ rules: createReplayRules('beatoraja') }), RESULT, 'course:k')?.key,
+    ).toBe('beatoraja:course:k');
   });
 
   test('keeps nothing for a run whose stages were judged under different rulesets', () => {
-    const mixed = courseLog({ judgeRuleset: 'lr2' }, { judgeRuleset: 'dx' });
+    const mixed = courseLog({ rules: createReplayRules('lr2') }, { rules: createReplayRules('dx') });
     expect(resolveCourseBestRecordUpdate(mixed, RESULT, 'course:k')).toBeUndefined();
   });
 
@@ -194,7 +214,9 @@ describe('resolveCourseDanRankUpdate', () => {
   // The stages' empty charts are 5-key charts.
   test('a cleared GRADE course named after a dan certifies it in its stages’ key mode, under its ruleset', () => {
     expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}), RESULT)).toEqual({ key: 'lr2:5', rank: 'dan-7' });
-    expect(resolveCourseDanRankUpdate(graded('発狂初段'), courseLog({ judgeRuleset: 'beatoraja' }), RESULT)).toEqual({
+    expect(
+      resolveCourseDanRankUpdate(graded('発狂初段'), courseLog({ rules: createReplayRules('beatoraja') }), RESULT),
+    ).toEqual({
       key: 'beatoraja:5',
       rank: 'insane-1',
     });
@@ -220,7 +242,9 @@ describe('resolveCourseDanRankUpdate', () => {
       ),
     ).toBeUndefined();
     expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({ mode: 'auto' }), RESULT)).toBeUndefined();
-    expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { judgeRuleset: 'dx' }), RESULT)).toBeUndefined();
+    expect(
+      resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { rules: createReplayRules('dx') }), RESULT),
+    ).toBeUndefined();
   });
 
   test('certifies nothing when the key mode is unknown', () => {
@@ -243,7 +267,15 @@ describe('gameplay exits', () => {
   });
 
   test('F5 plays a single chart again as it was played: AUTO stays AUTO and a replay stays a replay', () => {
-    const replay = { play: { mode: 'auto' } };
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'auto',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    };
     expect(playAgainOverrides({ autoPlay: true })).toEqual({ autoPlay: true });
     expect(playAgainOverrides({ autoPlay: true, replay })).toEqual({ autoPlay: true, replay });
     expect(playAgainOverrides({ autoPlay: false, replay })).toEqual({ autoPlay: false, replay });
@@ -292,6 +324,13 @@ describe('a running course', () => {
   };
   const stageLog = (): BeMusicReplay =>
     ({
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
       results: {
         native: {
           ruleset: 'be-music/native',
@@ -336,11 +375,17 @@ describe('a running course', () => {
   });
 });
 
-/** A course stage replay played on chart `sha256`, its gauge left at `final`, given up when `aborted`. */
-function stageReplay(sha256: string, final = 80, aborted = false): BeMusicReplay {
+/** A course stage replay played on chart `sha256`, its gauge left at `final`, given up when `givenUp`. */
+function stageReplay(sha256: string, final = 80, givenUp = false): BeMusicReplay {
   return {
     chart: { sha256, title: sha256.toUpperCase() },
-    play: { mode: 'manual', judgeRuleset: 'lr2', ...(aborted ? { aborted: true } : {}) },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: givenUp ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
+    },
     results: {
       native: {
         ...RESULT,
@@ -352,40 +397,35 @@ function stageReplay(sha256: string, final = 80, aborted = false): BeMusicReplay
   } as unknown as BeMusicReplay;
 }
 
-function replayLog(stages: BeMusicCourseReplay['stages'], kind: 'grade' | 'nonstop' = 'grade'): BeMusicCourseReplay {
+function replayLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: {
       name: 'Dan',
-      kind,
+      kind: 'grade',
       constraints: ['grade_mirror'],
       trophies: [{ name: 'gold', missRate: 5, scoreRate: 80 }],
     },
     stages,
-    ...(kind === 'nonstop'
-      ? {
-          nonstop: {
-            connections: ['fade'],
-            placement: 'lr2',
-            replay: stageReplay('stitched'),
-            stages: [],
-            noteStages: [],
-          },
-        }
-      : {}),
-  } as BeMusicCourseReplay;
+  };
 }
 
 describe('course replays as course runs', () => {
   test('courseFromReplay rebuilds the course from the log and the charts found', () => {
-    const log = replayLog(
-      [
-        { played: true, replay: stageReplay('aa') },
-        { played: false, md5: 'bb', facts: {} as never },
-      ],
-      'nonstop',
-    );
+    const { stages: _stages, ...file } = replayLog([]);
+    const log: NonstopCourseReplay = {
+      ...file,
+      course: { ...file.course, kind: 'nonstop' },
+      nonstop: {
+        connections: ['fade'],
+        placement: 'lr2',
+        stitch: 0,
+        replay: { ...stageReplay('stitched'), inputs: [], chart: { notes: [] } } as unknown as BeMusicReplay,
+        stages: [{ sha256: 'aa' }, { md5: 'bb' }].map((chart) => ({ chart, offsetUs: 0, windowStartUs: 0, rate: 1 })),
+        noteStages: [],
+      },
+    };
     const rebuilt = courseFromReplay(log, [chartEntry('a'), chartEntry('b')]);
     expect(rebuilt.definition).toMatchObject({
       name: 'Dan',
@@ -426,6 +466,30 @@ describe('course replays as course runs', () => {
     expect(active.run.buildReplay().stages.map((stage) => stage.played)).toEqual([true, true, false]);
   });
 
+  test('a course replay without its cached results plays back to where the run stopped, not to its first stage', () => {
+    const bare = (sha256: string): BeMusicReplay =>
+      ({
+        ...stageReplay(sha256),
+        chart: { sha256, sourceFormat: 'bms', laneMode: '7 KEY SP', lnMode: 1, judgeRank: {}, notes: [] },
+        inputs: [],
+        play: { ...stageReplay(sha256).play, inputSources: [] },
+        results: undefined,
+      }) as unknown as BeMusicReplay;
+    const log = replayLog([
+      { played: true, replay: bare('aa') },
+      { played: true, replay: bare('bb') },
+      { played: false, md5: 'cc', facts: {} as never },
+    ]);
+    const active = startCourseRun(courseFromReplay(log, [chartEntry('a'), chartEntry('b'), chartEntry('c')]), log);
+    const played = { gaugeHistory: [], scoreHistory: [] } as never;
+    for (const goesOn of [true, false]) {
+      expect(courseGoesOnAfter(active, played)).toBe(goesOn);
+      recordCourseStage(active, played);
+      expect(active.run.finished).toBe(!goesOn);
+    }
+    expect(active.run.stagesPlayed).toBe(2);
+  });
+
   test('a stage the recorded run gave up ends the playback there when the run ended there, as given up', () => {
     const log = replayLog([
       { played: true, replay: stageReplay('aa', 80, true) },
@@ -457,7 +521,7 @@ describe('course replays as course runs', () => {
     const givenUp = stageReplay('aa', 80, true);
     const beatoraja = {
       ...givenUp,
-      play: { ...givenUp.play, judgeRuleset: 'beatoraja' },
+      play: { ...givenUp.play, rules: createReplayRules('beatoraja') },
       results: { native: { ...givenUp.results!.native!, ruleset: 'beatoraja' } },
     } as BeMusicReplay;
     const log = replayLog([

@@ -34,7 +34,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     expect(play.outcome).toBe('completed');
     expect(play.summary?.perfect).toBe(2);
     expect(play.replay?.play.bmsonTotalMode).toBe('spec');
-    expect(play.replay?.chart.total).toBe(0);
+    expect(play.replay?.chart.total).toEqual({ value: 0, unit: 'percent' });
     const replay = play.replay!;
     const initial = resolveRulesetConfig(replay, judgeRuleset).gauge.initial;
     expect(play.summary?.gauge?.current).toBe(initial);

@@ -4,12 +4,13 @@ import {
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveResultGaugeGraphs, type GaugeGraphResult } from './gauge-graphs.ts';
 
-const tap = (timeUs: number): ReplayNote => ({ id: 0, channel: '11', type: 'normal', timeUs });
-const press = (timeUs: number): Array<Omit<ReplayInputEvent, 'seq'>> => [
+const tap = (timeUs: number): ReplayNote => ({ channel: '11', type: 'normal', timeUs });
+const press = (timeUs: number): Array<ReplayInputEvent> => [
   { timeUs, action: 'down', channels: ['11'], source: 0 },
   { timeUs: timeUs + 50_000, action: 'up', channels: ['11'], source: 0 },
 ];
@@ -24,21 +25,19 @@ function replay(play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.length,
-      notes: notes.map((note, id) => ({ ...note, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'beatoraja',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       ...play,
     },
   };

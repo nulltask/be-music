@@ -1,3 +1,4 @@
+import { createReplayRules } from '../../replay/rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { ReplayRulesetResult } from '../../replay/format.ts';
 import { rejudgeReplayRulesets } from '../../replay/rejudge.ts';
@@ -63,8 +64,8 @@ describe.each(CASES.map((entry, index) => [entry.name, index] as const))('%s', (
     const gauge: GaugePick = `${source}:HARD`;
     const live = await play(index, judge, gauge);
     const replay = live.replay!;
-    expect(replay.play.gauge).toBe(gauge);
-    expect(replay.play.judgeRuleset ?? 'lr2').toBe(judge);
+    expect(replay.play.gauge.p1).toBe(gauge);
+    expect(replay.play.rules.ruleset).toBe(judge);
     // The gauge is the source's, named as such in the result.
     expect(live.summary!.gauge).toMatchObject({ type: 'HARD', source });
     const native = replay.results!.native!;
@@ -88,7 +89,7 @@ describe.each(CASES.map((entry, index) => [entry.name, index] as const))('%s', (
     const carried = outcomes[source]!;
     if (carried.status === 'simulated') {
       const reference = rejudgeReplayRulesets(
-        { ...replay, play: { ...replay.play, gauge: 'HARD', judgeRuleset: source } },
+        { ...replay, play: { ...replay.play, gauge: { p1: 'HARD' }, rules: createReplayRules(source) } },
         [source],
       )[source]!;
       expect(reference.status).toBe('simulated');

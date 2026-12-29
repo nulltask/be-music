@@ -1,3 +1,4 @@
+import { resolveJudgeRankPercent } from '@be-music/player-engine/ruleset';
 import { eq } from 'drizzle-orm';
 import {
   matchChartDocumentOutcome,
@@ -5,7 +6,7 @@ import {
   type BeMusicPlayFingerprintDocument,
 } from '@be-music/chart-model';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { verifyReplayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { verifyReplayChart, type BeMusicReplay, countReplayNotes } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
 import { chart } from '../db/schema.ts';
 import { checkFingerprintDocument } from '../submission/documents.ts';
@@ -173,11 +174,11 @@ export function playedChartStatements(
             difficulty: replay.chart.difficulty ?? null,
             sourceFormat: replay.chart.sourceFormat,
             laneMode: replay.chart.laneMode,
-            total: replay.chart.total ?? null,
+            total: replay.chart.total?.value ?? null,
             lnMode: replay.chart.lnMode,
             hasLongNotes: playedLongNotes,
             judgeRank: chartJudgeRank(replay.chart.judgeRank),
-            noteCount: replay.chart.noteCount,
+            noteCount: countReplayNotes(replay.chart),
             playFingerprints: played.verification === 'L4' ? [playFingerprint] : [],
             documentKey: chartDocumentKey(chartFingerprint),
             createdAt: new Date(now),
@@ -208,12 +209,13 @@ export function playedChartStatements(
   return [...chartValues, ...learnedValues, ...fileValues];
 }
 
-/** The chart's own judge rank, without the in-play changes (`timeline`). */
-function chartJudgeRank(judgeRank: { percent: number; sourceRank?: number; sourceExRank?: number }) {
+/** The chart's own judge rank as the database keeps it, without the in-play changes (`timeline`). */
+function chartJudgeRank({ rank, defExRank }: BeMusicReplay['chart']['judgeRank']) {
+  const exRank = defExRank ?? (rank?.unit === 'percent' ? rank.value : undefined);
   return {
-    percent: judgeRank.percent,
-    ...(judgeRank.sourceRank !== undefined ? { sourceRank: judgeRank.sourceRank } : {}),
-    ...(judgeRank.sourceExRank !== undefined ? { sourceExRank: judgeRank.sourceExRank } : {}),
+    percent: resolveJudgeRankPercent({ rank, defExRank }),
+    ...(rank?.unit === 'index' ? { sourceRank: rank.value } : {}),
+    ...(exRank !== undefined ? { sourceExRank: exRank } : {}),
   };
 }
 

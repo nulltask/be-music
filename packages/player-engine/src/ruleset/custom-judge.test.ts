@@ -53,9 +53,9 @@ test('PlayerConfig ranges and the source assist test', () => {
 
 const CHART: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7',
+  laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 100, sourceRank: 3 },
+  judgeRank: { rank: { value: 3, unit: 'index' } },
   notes: { normal: 10, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
@@ -71,7 +71,7 @@ test('beatoraja applies key rates to notes and both LN ends, scratch rates to sc
 });
 
 test('only the PMS key release margin takes the LN margin rate', () => {
-  const pms: RulesetChartFacts = { ...CHART, laneMode: '9' };
+  const pms: RulesetChartFacts = { ...CHART, laneMode: '9 KEY (PMS-STD)' };
   expect(
     resolveRuleset(pms, 'beatoraja', { customJudge: { ...DEFAULT_BEATORAJA_CUSTOM_JUDGE, longNoteMargin: 50 } })
       .longNoteReleaseMarginUs,

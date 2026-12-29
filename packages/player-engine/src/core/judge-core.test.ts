@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
@@ -153,7 +154,7 @@ function replay(json: BeMusicJSON, inputs: ReplayInputEvent[], ticks: readonly n
 }
 
 function inputs(...events: Array<[timeUs: number, action: 'down' | 'up', channel: string]>): ReplayInputEvent[] {
-  return events.map(([timeUs, action, channel], seq) => ({ seq, timeUs, action, channels: [channel], source: 0 }));
+  return events.map(([timeUs, action, channel]) => ({ timeUs, action, channels: [channel], source: 0 }));
 }
 
 describe('judge core', () => {
@@ -483,8 +484,7 @@ describe('judge core', () => {
     }
 
     function toReplayInputs(events: readonly KeyEvent[]): ReplayInputEvent[] {
-      return events.map(([ms, action, token], seq) => ({
-        seq,
+      return events.map(([ms, action, token]) => ({
         timeUs: Math.round(ms * 1000),
         action,
         channels: ['12'],
@@ -506,28 +506,27 @@ describe('judge core', () => {
     }
 
     function simulatedMineHits(ruleset: RulesetId, events: readonly KeyEvent[]): number {
-      const tap: ReplayNote = { id: 0, channel: '12', type: 'normal', timeUs: 3_000_000 };
-      const mine: ReplayNote = { id: 1, channel: '12', type: 'mine', timeUs: 2_500_000, damage: 10 };
+      const tap: ReplayNote = { channel: '12', type: 'normal', timeUs: 3_000_000 };
+      const mine: ReplayNote = { channel: '12', type: 'mine', timeUs: 2_500_000, damage: 10 };
       const replay = (notes: ReplayNote[]): BeMusicReplay => ({
         format: BE_MUSIC_REPLAY_FORMAT,
         version: BE_MUSIC_REPLAY_VERSION,
         clock: { unit: 'us', origin: 'chart-zero' },
         chart: {
           sourceFormat: 'bms',
-          laneMode: '7keys',
+          laneMode: '7 KEY SP',
           lnMode: 1,
-          judgeRank: { percent: 75, sourceRank: 2 },
-          noteCount: 1,
+          judgeRank: { rank: { value: 2, unit: 'index' } },
           notes,
         },
         inputs: toReplayInputs(events),
         play: {
           inputSources: [],
           mode: 'manual',
-          autoScratch: false,
-          longNoteSemantics: 0,
-          beatorajaRules: '0.9.0',
-          gauge: 'GROOVE',
+          autoScratch: { p1: false, p2: false },
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          gauge: { p1: 'GROOVE' },
         },
       });
       const withMine = simulateReplay(replay([tap, mine]), { ruleset });
@@ -821,7 +820,7 @@ describe('practice start', () => {
     const conditional = (when: string): ConditionalPlay => ({
       blocks: [{ seconds: 3, branches: [{ when }, { default: true }], defaultBranch: 1 }],
       startSeconds: [3],
-      lamp: 0,
+      lamp: 'NO_PLAY',
       auto: false,
       selections: [undefined],
     });

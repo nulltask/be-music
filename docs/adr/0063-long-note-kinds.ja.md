@@ -2,7 +2,7 @@
 
 # 判定ルールセットはロングノートの種別を変えない
 
-ステータス: [ADR 0072](./0072-versions-start-at-zero.ja.md) が一部を置き換えました。リプレイには `play.longNoteSemantics: 0` を記録します。このフィールドのないリプレイは受け付けないので、古いリプレイ用の変換と、Scoreboard の `legacy-long-notes` はなくなりました。
+ステータス: [ADR 0076](./0076-replay-one-place.ja.md) が一部を置き換えました。このフィールドは、今は `play.rules.longNotes` です。[ADR 0072](./0072-versions-start-at-zero.ja.md) も一部を置き換えました。リプレイには `play.longNoteSemantics: 0` を記録します。このフィールドのないリプレイは受け付けないので、古いリプレイ用の変換と、Scoreboard の `legacy-long-notes` はなくなりました。
 
 ## 背景
 

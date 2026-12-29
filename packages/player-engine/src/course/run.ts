@@ -4,10 +4,12 @@ import {
   aggregateCourseResult,
   createCourseReplay,
   type ReplayCourseResult,
-  type BeMusicCourseReplay,
+  type StagedCourseReplay,
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
 import { resolveCourseCarry } from '../replay/course-carry.ts';
+import type { CourseReplayStagePlayback } from '../replay/course-playback.ts';
+import { isReplayGivenUp, resolveReplayQuitUs } from '../replay/end.ts';
 import {
   resolveReplayNotesEndUs,
   type BeMusicReplay,
@@ -15,6 +17,7 @@ import {
   type ReplayRecorderInfo,
   type ReplayRulesetResult,
 } from '../replay/format.ts';
+import { resolveReplayNativeResult } from '../replay/native-result.ts';
 import { chartToPlaySeconds, resolvePlayedTempo } from '../replay/view.ts';
 import { computeStageChartFingerprint, resolveReplayCourseInfo } from './course-replay.ts';
 import { isCourseStageFailed, isRulesetId, resolveRuleset } from '../ruleset/index.ts';
@@ -189,7 +192,7 @@ export class CourseRun<
     if (native !== undefined) {
       this.played.push({
         ...(!this.practiceMode && replay !== undefined ? { replay } : {}),
-        outcome: { ...native, ruleset: replay?.play?.judgeRuleset ?? native.ruleset },
+        outcome: { ...native, ruleset: replay?.play.rules.ruleset ?? native.ruleset },
         ...(extras?.playSeconds !== undefined ? { playSeconds: extras.playSeconds } : {}),
         ...(extras !== undefined ? { extras } : {}),
       });
@@ -206,15 +209,12 @@ export class CourseRun<
     if (this.ended) return false;
     const native = replay?.results?.native ?? outcome;
     if (native === undefined) return false;
-    const failed = isCourseStageFailed(
-      replay === undefined ? native.ruleset : (replay.play?.judgeRuleset ?? 'lr2'),
-      native.gauge,
-    );
+    const failed = isCourseStageFailed(replay === undefined ? native.ruleset : replay.play.rules.ruleset, native.gauge);
     return !failed && (this.endless || this.played.length + 1 < this.stages.length);
   }
 
   /**
-   * Records the stage the player gave up with ESC (its replay is marked `play.aborted`) as a stage that did not clear,
+   * Records the stage the player gave up with ESC (`isReplayGivenUp` of its replay) as a stage that did not clear,
    * and returns whether the run goes on ({@link goesOnAfterGivingUp}): LR2's course gauges go on to the next stage while
    * the gauge holds, the other sources end the run there as a failed one. Its play time runs up to where it was left
    * ({@link resolveGivenUpPlaySeconds}). A stage without a replay or a live outcome just ends the run.
@@ -230,7 +230,7 @@ export class CourseRun<
         ...(!this.practiceMode && replay !== undefined ? { replay } : {}),
         outcome: {
           ...native,
-          ruleset: replay?.play?.judgeRuleset ?? native.ruleset,
+          ruleset: replay?.play.rules.ruleset ?? native.ruleset,
           gauge: { ...native.gauge, cleared: false },
         },
         ...(playSeconds !== undefined ? { playSeconds } : {}),
@@ -253,10 +253,29 @@ export class CourseRun<
     if (this.ended || this.endless) return false;
     const native = replay?.results?.native ?? outcome;
     if (native === undefined || this.played.length + 1 >= this.stages.length) return false;
-    return courseGoesOnAfterGivingUp(
-      replay === undefined ? native.ruleset : (replay.play?.judgeRuleset ?? 'lr2'),
-      native,
-    );
+    return courseGoesOnAfterGivingUp(replay === undefined ? native.ruleset : replay.play.rules.ruleset, native);
+  }
+
+  /**
+   * Records a stage played back from a course replay (`planCourseReplayPlayback`). The run goes on where the recorded
+   * one did, whatever the gauge's rule would answer here.
+   */
+  playBackStage({ replay, goesOn }: CourseReplayStagePlayback, extras?: H): void {
+    if (this.ended) return;
+    const native = resolveReplayNativeResult(replay);
+    const givenUp = isReplayGivenUp(replay.play);
+    const playSeconds = givenUp ? resolveGivenUpPlaySeconds(replay) : extras?.playSeconds;
+    this.played.push({
+      replay,
+      outcome: {
+        ...native,
+        ruleset: replay.play.rules.ruleset,
+        ...(givenUp ? { gauge: { ...native.gauge, cleared: false } } : {}),
+      },
+      ...(playSeconds !== undefined ? { playSeconds } : {}),
+      ...(extras !== undefined ? { extras } : {}),
+    });
+    this.ended = !goesOn;
   }
 
   private markPractice(extras: H | undefined, replay: BeMusicReplay | undefined): void {
@@ -270,7 +289,7 @@ export class CourseRun<
     if (!this.practiceMode || this.played.length === 0) return undefined;
     const last = this.played.at(-1)!;
     // A live outcome is labelled `be-music/native`; the stage replay names the ruleset it was judged under.
-    const id = last.replay?.play.judgeRuleset ?? last.outcome.ruleset.split('/')[0];
+    const id = last.replay?.play.rules.ruleset ?? last.outcome.ruleset.split('/')[0];
     const ruleset = isRulesetId(id) ? id : 'lr2';
     const outcomes = this.played.map((stage) => stage.outcome);
     const counts = this.stages.map(
@@ -308,7 +327,7 @@ export class CourseRun<
    * (`resolveChartRulesetFacts`), its file hashes from the course definition and its chart fingerprint (which keys the
    * course on the Scoreboard), all read from the chart as the course plays it.
    */
-  buildReplay(options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {}): BeMusicCourseReplay {
+  buildReplay(options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {}): StagedCourseReplay {
     if (this.practiceMode) throw new Error('A practice course cannot produce a replay');
     const stages = this.stages.map((stage, index): ReplayCourseStageEntry => {
       const replay = this.played[index]?.replay;
@@ -334,15 +353,15 @@ export class CourseRun<
 
 /**
  * The play time of a stage given up with ESC, in seconds of play ({@link chartToPlaySeconds}): up to where the engine
- * stopped it (`play.abortedAtUs`), or, for a stage left after its chart had settled (every note judged, the play
+ * stopped it (`play.end`), or, for a stage left after its chart had settled (every note judged, the play
  * complete), up to its last note. `undefined` when the log says neither.
  */
 export function resolveGivenUpPlaySeconds(replay: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
-  const leftAtUs = replay.play?.abortedAtUs ?? settledEndUs(replay);
+  const leftAtUs = (replay.play && resolveReplayQuitUs(replay.play.end)) ?? settledEndUs(replay);
   return leftAtUs === undefined ? undefined : chartToPlaySeconds(leftAtUs / 1e6, resolvePlayedTempo(replay));
 }
 
-/** The chart time of a complete play's last note; `undefined` for an aborted play, whose log ends elsewhere. */
-function settledEndUs({ play, chart }: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
-  return play?.aborted === true || chart === undefined ? undefined : resolveReplayNotesEndUs(chart);
+/** The chart time of a complete play's last note. */
+function settledEndUs({ chart }: Partial<Pick<BeMusicReplay, 'chart'>>): number | undefined {
+  return chart === undefined ? undefined : resolveReplayNotesEndUs(chart);
 }

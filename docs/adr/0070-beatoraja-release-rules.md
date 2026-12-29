@@ -2,7 +2,7 @@
 
 # 0070: Play by the newest beatoraja's rules, and record which release's they were
 
-Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): a replay without `play.beatorajaRules` is refused instead of being judged by the rules of 0.8.9. No code asks `hasBeatorajaRulesSince` now; it returns when a second release has to be told apart.
+Status: superseded in part by [ADR 0076](./0076-replay-one-place.md): the release is `play.rules.versions.beatoraja`, beside the version of every other source's rules. Also superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): a replay without `play.beatorajaRules` is refused instead of being judged by the rules of 0.8.9. No code asks `hasBeatorajaRulesSince` now; it returns when a second release has to be told apart.
 
 ## Context
 

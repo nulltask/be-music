@@ -1,3 +1,4 @@
+import { diffArrangedNotes } from './arranged-notes.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { ReplayChart, ReplayNote } from './format.ts';
 import { blockAheadUs, compareLaneNotes, isAwaited, isInView, placeReplayNotes } from './simulate-lane.ts';
@@ -5,11 +6,14 @@ import { blockAheadUs, compareLaneNotes, isAwaited, isInView, placeReplayNotes }
 const BLOCK_US = 2_000_000;
 
 function note(channel: string, timeUs: number, rest: Partial<ReplayNote> = {}): ReplayNote {
-  return { id: 0, channel, type: 'normal', timeUs, ...rest };
+  return { channel, type: 'normal', timeUs, ...rest };
 }
 
-function placesOf(chart: Partial<ReplayChart>) {
-  return placeReplayNotes({ notes: [], ...chart } as ReplayChart).map(
+/** The places of `chart`, whose play laid out `arranged` where a branch changed the notes. */
+function placesOf(chart: Partial<ReplayChart>, arranged?: ReplayNote[]) {
+  const { notes = [] } = chart;
+  const arrangedNotes = arranged && diffArrangedNotes(notes, arranged);
+  return placeReplayNotes({ notes, ...chart, arrangedNotes } as ReplayChart).map(
     ({ note: { channel, timeUs }, taken, entry }) => ({
       at: `${channel}@${timeUs / 1000}`,
       taken,
@@ -50,14 +54,14 @@ describe('placeReplayNotes', () => {
       { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
     ];
     const moved = { block: 1, branch: 0, clock: true } as const;
+    const arranged = [
+      note('11', 1_000_000),
+      note('11', 3_400_000),
+      note('12', 3_400_000, { conditional: { block: 1, branch: 0 } }),
+      note('13', 3_400_000, { conditional: { block: 0, branch: 1 } }),
+    ];
     const chart = {
       conditionalBlocks,
-      arrangedNotes: [
-        note('11', 1_000_000),
-        note('11', 3_400_000),
-        note('12', 3_400_000, { conditional: { block: 1, branch: 0 } }),
-        note('13', 3_400_000, { conditional: { block: 0, branch: 1 } }),
-      ],
       notes: [
         note('11', 1_000_000),
         note('11', 3_200_000, { conditional: moved, movedAtUs: 3_000_000 }),
@@ -68,7 +72,7 @@ describe('placeReplayNotes', () => {
     };
     const first = { fromUs: -Infinity, untilUs: 3_000_000 };
     const after = { fromUs: 3_000_000, awaitedFromUs: 3_000_000 };
-    expect(placesOf(chart)).toEqual([
+    expect(placesOf(chart, arranged)).toEqual([
       { at: '11@1000', taken: true },
       { at: '11@3200', taken: true, entry: after },
       { at: '12@3200', taken: true, entry: { ...after, blockUs: 3_000_000 } },
@@ -86,13 +90,13 @@ test.each([
 ])('has the first place of a note a branch moved from where %s stays', (_, conditional) => {
   const conditionalBlocks = [{ timeUs: BLOCK_US, defaultBranch: 1, branch: 0 }];
   const taken = { conditional: { block: 0, branch: 0 } };
+  const arranged = [note('11', 2_100_000, conditional && { conditional }), note('11', 2_100_000, taken)];
   const chart = {
     conditionalBlocks,
-    arrangedNotes: [note('11', 2_100_000, conditional && { conditional }), note('11', 2_100_000, taken)],
     notes: [note('11', 2_050_000, { ...taken, movedAtUs: BLOCK_US }), note('11', 2_100_000)],
   };
   const entry = { fromUs: BLOCK_US, blockUs: BLOCK_US };
-  expect(placesOf(chart)).toEqual([
+  expect(placesOf(chart, arranged)).toEqual([
     { at: '11@2050', taken: true, entry: { ...entry, awaitedFromUs: BLOCK_US } },
     { at: '11@2100', taken: true },
     { at: '11@2100', taken: false, entry: { ...entry, untilUs: BLOCK_US } },
@@ -101,18 +105,18 @@ test.each([
 
 test('has the note of the branch taken that one hit before the block replaced', () => {
   const taken = { conditional: { block: 0, branch: 0 } };
+  const arranged = [note('11', 2_100_000, { conditional: { block: 0, branch: 1 } }), note('11', 2_100_000, taken)];
   const chart = {
     conditionalBlocks: [{ timeUs: BLOCK_US, defaultBranch: 1, branch: 0 }],
-    arrangedNotes: [note('11', 2_100_000, { conditional: { block: 0, branch: 1 } }), note('11', 2_100_000, taken)],
     notes: [note('11', 2_100_000)],
   };
   const entry = { fromUs: BLOCK_US, blockUs: BLOCK_US };
-  expect(placesOf(chart)).toEqual([
+  expect(placesOf(chart, arranged)).toEqual([
     { at: '11@2100', taken: true },
     { at: '11@2100', taken: false, entry: { ...entry, untilUs: BLOCK_US } },
   ]);
   // The judge never gets to a block past an LR2 negative-BPM reversal.
-  expect(placesOf({ ...chart, reversalTimeUs: 1_500_000 })).toEqual([{ at: '11@2100', taken: true }]);
+  expect(placesOf({ ...chart, reversalTimeUs: 1_500_000 }, arranged)).toEqual([{ at: '11@2100', taken: true }]);
 });
 
 test('orders the notes of a lane by time, a long note before a tap at one instant', () => {

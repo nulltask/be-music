@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { createPlayState, reducePlayState, type PlayEvent, type PlayState } from '../play-state/state.ts';
 import { makeChart } from '../test-support/library.ts';
@@ -27,7 +28,13 @@ describe('playResultFromPlayState', () => {
     const state = played(frame(7, 82, true));
     const replay = {
       chart: { notes: [] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', randomLane: { p1: 'H-RANDOM' } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        randomLane: { p1: 'H-RANDOM' },
+      },
     } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
     const facts = {
       chart: chartEntry,
@@ -194,7 +201,9 @@ describe('playResultFromPlayState', () => {
 
 describe('isAutoPlayResult', () => {
   const replayOf = (mode: 'manual' | 'auto') =>
-    ({ play: { mode } }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
+    ({
+      play: { autoScratch: { p1: false, p2: false }, gauge: { p1: 'GROOVE' }, rules: createReplayRules('lr2'), mode },
+    }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
 
   test('reads the AUTO flag the play carried, or the mode of the replay it recorded', () => {
     expect(isAutoPlayResult({ autoPlay: true })).toBe(true);

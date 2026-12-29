@@ -1,5 +1,5 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import {
   DEFAULT_PLAY_OPTIONS,
   type CourseView,
@@ -608,7 +608,14 @@ describe('resolveLR2ResultState values', () => {
   it('lights the options the play cleared with beside the ones the record had', () => {
     const replay = {
       chart: { notes: [] },
-      play: { mode: 'manual', gauge: 'HARD', randomLane: { p1: 'MIRROR' } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'HARD' },
+        randomLane: { p1: 'MIRROR' },
+        end: { reason: 'complete' },
+      },
     } as unknown as BeMusicReplay;
     const { ops } = resolveLR2ResultState({
       result: { ...makeResult({ cleared: true, total: 100, exScore: 150 }), lamp: 'HARD', replay },

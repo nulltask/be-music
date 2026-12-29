@@ -4,7 +4,7 @@ import { withoutChartPath } from './chart-path.ts';
 const replay = (native?: Record<string, unknown>) => ({
   format: 'be-music-replay',
   chart: { title: 'the "chartPath" song', notes: [{ timeUs: 0 }] },
-  play: { mode: 'manual', ...(native !== undefined ? { native } : {}) },
+  play: { mode: 'manual', gauge: 'GROOVE', ...(native !== undefined ? { native } : {}) },
   results: { native: { exScore: 2 } },
 });
 

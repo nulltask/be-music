@@ -43,9 +43,9 @@ export function resolveReplayGaugeHistories(
   replay: BeMusicReplay,
   options: ReplayGaugeHistoriesOptions = {},
 ): ReplayGaugeHistory[] {
-  const ruleset = options.ruleset ?? replay.play.judgeRuleset ?? 'lr2';
+  const ruleset = options.ruleset ?? replay.play.rules.ruleset;
   const untilUs = options.untilUs ?? Number.POSITIVE_INFINITY;
   // The line-up is the gauge's own source's: a qualified pick steps through that source's gauges (#1171).
-  const source = resolveGaugePickSource(replay.play.gauge, ruleset);
+  const source = resolveGaugePickSource(replay.play.gauge.p1, ruleset);
   return simulateReplayGaugeSamples(replay, ruleset, resolveGaugeShiftLadder(source, options.courseKind), untilUs);
 }

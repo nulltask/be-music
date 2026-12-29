@@ -316,6 +316,20 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
   });
 
+  test('a bmson replay with a #RANK is a mismatch: the rulesets would judge by it', async () => {
+    const source = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240 },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }],
+      }),
+    );
+    const { replay, playDocument } = await record(source, 'chart.bmson');
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.chart.judgeRank.rank = { value: 3, unit: 'index' };
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
     const source = parseBmson(
       JSON.stringify({
@@ -324,14 +338,11 @@ describe('verifyReplayChart', () => {
       }),
     );
     const { replay, playDocument } = await record(source, 'chart.bmson');
-    expect(replay.chart).toMatchObject({ total: 300, totalUnit: 'absolute' });
+    expect(replay.chart).toMatchObject({ total: { value: 300, unit: 'absolute' } });
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
-    replay.chart.total = 400;
+    replay.chart.total = { value: 400, unit: 'absolute' };
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
-    replay.chart.total = 300;
-    delete replay.chart.totalUnit;
-    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
-    replay.chart.totalUnit = 'percent';
+    replay.chart.total = { value: 300, unit: 'percent' };
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
   });
 
@@ -345,28 +356,102 @@ describe('verifyReplayChart', () => {
       const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
       const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
       expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
-      const changed = replay.play.longNoteModifierChangeCount ?? 0;
-      expect(changed > 0).toBe(longNoteModifier !== 'LEGACY');
+      const changed = replay.chart.notes.filter((note) => note.generatedLongNote === true || note.tailRemoved === true);
+      expect(changed.length > 0).toBe(longNoteModifier !== 'LEGACY');
 
       const moved = structuredClone(replay);
       moved.chart.notes[0]!.timeUs += 5_000;
       expect(verifyReplayChart(moved, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
-      // The count decides whether the play ranks as assisted, so a replay cannot understate it.
-      if (changed > 0) {
+      // The marks on the notes decide whether the play ranks as assisted, so a replay cannot leave one out.
+      if (changed.length > 0) {
         const understated = structuredClone(replay);
-        understated.play.longNoteModifierChangeCount = 0;
+        for (const note of understated.chart.notes) {
+          delete note.generatedLongNote;
+          delete note.tailRemoved;
+        }
         expect(verifyReplayChart(understated, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
       }
     },
   );
+
+  // BPM GUIDE and a constant scroll assist only a play whose BPM changes, so a replay cannot tell another range.
+  test('the BPM range is the one the chart runs through', async () => {
+    const source = bms(['#BPM01 133.333', '#00108:0001', '#00211:01']);
+    const { replay, playDocument } = await record(source, undefined);
+    expect(replay.chart.bpmRange).toEqual({ min: 133.333, max: 150 });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    for (const bpmRange of [{ min: 150, max: 150 }, { min: 133.333, max: 151 }, undefined]) {
+      const edited = { ...replay, chart: { ...replay.chart, bpmRange } };
+      expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason: 'bpm-range' });
+    }
+  });
+
+  test.each<[string, string[], boolean]>([
+    ['a BPM change', ['#BPM01 133.333', '#00108:0001'], true],
+    ['a STOP', ['#STOP01 96', '#00109:0001'], true],
+    ['a SCROLL change', ['#SCROLL01 2', '#001SC:0001'], true],
+    ['a BPM and a SCROLL at the start only', ['#BPM01 133.333', '#SCROLL01 2', '#00008:01', '#000SC:01'], false],
+    ['the BPM it had already', ['#BPM01 150', '#00108:0001'], false],
+    ['nothing', [], false],
+  ])('scroll REMOVE says whether it took anything out of a chart with %s', async (_name, lines, changed) => {
+    const source = bms([...lines, '#00211:01']);
+    const options = { scrollModifier: 'REMOVE' as const };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    expect(replay.play.scroll).toEqual({ modifier: 'REMOVE', changed });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    // Hiding a change takes the assist off the play; naming one the chart lacks only adds it.
+    replay.play.scroll = { modifier: 'REMOVE', changed: !changed };
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject(
+      changed ? { status: 'mismatch', reason: 'scroll' } : { status: 'verified' },
+    );
+  });
+
+  // The document writes both values as one fraction and drops the change, which the player's build counted.
+  test.each([
+    ['BPM', ['#BPM01 150.001', '#00108:0001']],
+    ['SCROLL', ['#SCROLL01 1.000001', '#001SC:0001']],
+  ])('scroll REMOVE may count a change of %s that the document snaps away', async (_name, lines) => {
+    const source = bms([...lines, '#00211:01']);
+    const options = { scrollModifier: 'REMOVE' as const };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    expect(replay.play.scroll).toEqual({ modifier: 'REMOVE', changed: true });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
+  test('scroll REMOVE cannot hide a change before the first branch the play took, nor is one behind it known', async () => {
+    const source = bms(['#BPM01 133.333', '#00108:0001', '#00211:01']);
+    const options = { scrollModifier: 'REMOVE' as const };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    replay.play.scroll = { modifier: 'REMOVE', changed: false };
+    const branchAt = (timeUs: number) => ({
+      ...replay,
+      chart: { ...replay.chart, conditionalBlocks: [{ timeUs, branch: 1, defaultBranch: 0 }] },
+    });
+    // The BPM changes in the middle of measure 1, at 2.4 s.
+    expect(verifyReplayChart(branchAt(3_000_000), playDocument)).toMatchObject({
+      status: 'mismatch',
+      reason: 'scroll',
+    });
+    expect(verifyReplayChart(branchAt(1_000_000), playDocument)).toEqual({
+      status: 'unchecked',
+      reason: 'conditional',
+    });
+  });
 
   test('LEGACY removes the tails of charge notes only', async () => {
     const source = bms(['#LNOBJ ZZ', '#LNMODE 2', '#00111:0100ZZ00', '#00212:0101']);
     const options = { longNoteModifier: 'LEGACY' as const };
     const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
     const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
-    expect(replay.play.longNoteModifierChangeCount).toBe(1);
+    expect(replay.chart.notes.filter((note) => note.tailRemoved === true)).toHaveLength(1);
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    // A tap of the chart is not a long note the modifier shortened.
+    const tap = replay.chart.notes.find((note) => note.tailRemoved !== true)!;
+    tap.tailRemoved = true;
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
   test('a generated long note must be flagged, in the modifier\u2019s mode and clear of the next note', async () => {
@@ -440,10 +525,10 @@ describe('verifyReplayChart', () => {
     const removed = { mineModifier: 'REMOVE' as const };
     const removedChart = preparePlaybackChart(resolveChart(source), removed, 0, () => 0);
     const removing = await record(source, undefined, { ...removed, preparedChart: removedChart });
-    expect(removing.replay.play.mineModifierChangeCount).toBe(2);
+    expect(removing.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 2 });
     expect(verifyReplayChart(removing.replay, removing.playDocument)).toEqual({ status: 'verified' });
     // Reporting no removal would keep the play off the assisted board.
-    removing.replay.play.mineModifierChangeCount = 0;
+    removing.replay.play.mines = { modifier: 'REMOVE', removed: 0 };
     expect(verifyReplayChart(removing.replay, removing.playDocument)).toMatchObject({
       status: 'mismatch',
       reason: 'mines',
@@ -487,10 +572,10 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(covered.replay, covered.playDocument)).toMatchObject(mismatch);
     // Mine REMOVE counts the mines the play had.
     const removing = await play(false, 'REMOVE');
-    expect(removing.replay.play.mineModifierChangeCount).toBe(2);
+    expect(removing.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 2 });
     expect(verifyReplayChart(removing.replay, removing.playDocument)).toEqual({ status: 'verified' });
-    for (const count of [1, 3]) {
-      removing.replay.play.mineModifierChangeCount = count;
+    for (const removed of [1, 3]) {
+      removing.replay.play.mines = { modifier: 'REMOVE', removed };
       expect(verifyReplayChart(removing.replay, removing.playDocument)).toMatchObject(mismatch);
     }
   });
@@ -541,7 +626,7 @@ describe('verifyReplayChart', () => {
 
     test('an added note is a mismatch', async () => {
       const { replay, playDocument } = await recorded();
-      replay.chart.notes.push({ id: 999, channel: '15', type: 'normal', timeUs: 1_000_000 });
+      replay.chart.notes.push({ channel: '15', type: 'normal', timeUs: 1_000_000 });
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
     });
 
@@ -585,17 +670,13 @@ describe('verifyReplayChart', () => {
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
     });
 
-    test('a wider judge rank is a mismatch, in its source value or its percent', async () => {
+    test('a wider judge rank is a mismatch, as a #RANK or a #DEFEXRANK', async () => {
       const first = await recorded();
-      first.replay.chart.judgeRank.sourceRank = 3;
-      first.replay.chart.judgeRank.percent = 100;
+      first.replay.chart.judgeRank.rank = { value: 3, unit: 'index' };
       expect(verifyReplayChart(first.replay, first.playDocument)).toMatchObject({ reason: 'judge-rank' });
       const second = await recorded();
-      second.replay.chart.judgeRank.percent = 100;
+      second.replay.chart.judgeRank.defExRank = 200;
       expect(verifyReplayChart(second.replay, second.playDocument)).toMatchObject({ reason: 'judge-rank' });
-      const third = await recorded();
-      third.replay.chart.judgeRank.sourceExRank = 200;
-      expect(verifyReplayChart(third.replay, third.playDocument)).toMatchObject({ reason: 'judge-rank' });
     });
 
     test('an edited #EXRANK change is a mismatch', async () => {
@@ -609,7 +690,7 @@ describe('verifyReplayChart', () => {
 
     test('another TOTAL is a mismatch', async () => {
       const { replay, playDocument } = await recorded();
-      replay.chart.total = 900;
+      replay.chart.total = { value: 900, unit: 'absolute' };
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
       delete replay.chart.total;
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
@@ -637,7 +718,8 @@ describe('verifyReplayChart', () => {
   test('a play with an option that builds another chart and a NONSTOP play are left unchecked', async () => {
     const { replay, playDocument } = await record(bms(['#00111:0101']), undefined);
     replay.chart.notes = [];
-    expect(verifyReplayChart({ ...replay, play: { ...replay.play, extraNoteChangeCount: 3 } }, playDocument)).toEqual({
+    const extraNotes = { depth: 1, scratch: false, changed: true };
+    expect(verifyReplayChart({ ...replay, play: { ...replay.play, extraNotes } }, playDocument)).toEqual({
       status: 'unchecked',
       reason: 'assisted',
     });
@@ -654,7 +736,7 @@ describe('verifyReplayChart with the Long Note Override', () => {
     'a forced play under %s matches its chart',
     async (ruleset) => {
       const { replay, playDocument } = await record(source, undefined, { longNoteOverride: 'FORCE_LN' }, ruleset);
-      expect(replay.play).toMatchObject({ longNoteOverride: 'FORCE_LN', longNoteOverrideChangeCount: 2 });
+      expect(replay.play).toMatchObject({ longNoteOverride: 'FORCE_LN' });
       expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
     },
   );
@@ -667,7 +749,6 @@ describe('verifyReplayChart with the Long Note Override', () => {
       return verifyReplayChart(copy, playDocument).status;
     };
     expect(edited((copy) => delete copy.play.longNoteOverride)).toBe('mismatch');
-    expect(edited((copy) => delete copy.play.longNoteOverrideChangeCount)).toBe('mismatch');
     expect(edited((copy) => (copy.play.longNoteOverride = 'FORCE_HCN'))).toBe('mismatch');
     // Dropping the recorded source kinds leaves LNs the chart does not have.
     expect(edited((copy) => copy.chart.notes.forEach((note) => delete note.sourceLNMode))).toBe('mismatch');

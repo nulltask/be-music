@@ -43,7 +43,7 @@ test('a course, beatoraja PRACTICE and a replay keep their own gauge', () => {
   expect(
     gaugeOf(['774:GAMELEVEL_HYPER'], {
       gauge: 'EASY',
-      replay: { play: { gauge: 'GROOVE' } } as PlaySessionOptions['replay'],
+      replay: { play: { gauge: { p1: 'GROOVE' } } } as PlaySessionOptions['replay'],
     }),
   ).toBe('GROOVE');
 });

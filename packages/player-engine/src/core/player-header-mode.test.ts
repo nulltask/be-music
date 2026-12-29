@@ -56,19 +56,27 @@ test('header COUPLE judges separate sides and records a reproducible effective m
   expect(played.summary?.total).toBe(1);
   expect(played.summary?.secondPlayer?.total).toBe(2);
   const replay = parseReplay(serializeReplay(played.replay!));
-  expect(replay.play.battleMode).toBe('COUPLE');
+  expect(replay.play.battle?.mode).toBe('COUPLE');
   const restored = await observePlay({
     driver: 'auto',
     chart: json,
-    options: { battleMode: replay.play.battleMode, judgeRuleset: 'lr2' },
+    options: { battleMode: replay.play.battle?.mode, judgeRuleset: 'lr2' },
   });
   expect(restored.summary).toEqual(played.summary);
   const old = await observePlay({ driver: 'auto', chart: json, options: { battleMode: 'OFF', judgeRuleset: 'lr2' } });
   expect(old.summary?.secondPlayer).toBeUndefined();
   expect(old.summary?.total).toBe(3);
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, battleMode: 'AUTO' } }))).toThrow(
-    /battleMode/,
-  );
+  expect(() =>
+    parseReplay(
+      JSON.stringify({
+        ...replay,
+        play: {
+          ...replay.play,
+          battle: { mode: 'AUTO', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        },
+      }),
+    ),
+  ).toThrow(/^play\.battle\.mode: /);
 });
 
 test('COUPLE replay simulation scores each player independently using its own gauge', async () => {
@@ -97,7 +105,7 @@ test('COUPLE replay simulation scores each player independently using its own ga
   expect(simulateReplay(replay, { ruleset: 'lr2' })).toEqual(simulateReplay(replay, { ruleset: 'lr2', player: 1 }));
   expect(JSON.stringify(replay)).toBe(before);
   expect(() =>
-    simulateReplay({ ...replay, play: { ...replay.play, battleMode: 'OFF' } }, { ruleset: 'lr2', player: 2 }),
+    simulateReplay({ ...replay, play: { ...replay.play, battle: undefined } }, { ruleset: 'lr2', player: 2 }),
   ).toThrow(/Player 2/);
 });
 

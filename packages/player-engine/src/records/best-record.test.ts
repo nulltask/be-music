@@ -1,3 +1,6 @@
+import { createReplayRules } from '../replay/rules.ts';
+import type { ReplayCourseStageEntry } from '../replay/course.ts';
+import type { ReplayNonstopRun } from '../replay/nonstop.ts';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   abortedRecordPlayFromResult,
@@ -406,11 +409,16 @@ describe('playKeepsRecord / courseStageKeepsRecord', () => {
   });
 });
 
+/** What the record rules read of a play by hand without options. */
+const PLAYED = {
+  mode: 'manual',
+  rules: createReplayRules('lr2'),
+  autoScratch: { p1: false, p2: false },
+} as const;
+
 describe('isCourseRunAtAnotherTempo', () => {
   const played = (tempo?: number) =>
-    ({ played: true, replay: { play: tempo === undefined ? {} : { tempo } } }) as unknown as Parameters<
-      typeof isCourseRunAtAnotherTempo
-    >[0]['stages'][number];
+    ({ played: true, replay: { play: tempo === undefined ? {} : { tempo } } }) as unknown as ReplayCourseStageEntry;
   const unreached = { played: false, facts: {} } as unknown as ReturnType<typeof played>;
 
   it('flags a run with any stage played at another tempo', () => {
@@ -431,10 +439,9 @@ describe('isCourseRunAtAnotherTempo', () => {
 });
 
 describe('isCourseRunAutoPlayed / courseRunKeepsRecord', () => {
-  type Log = Parameters<typeof courseRunKeepsRecord>[0];
   const played = (play: { mode?: 'manual' | 'auto'; tempo?: number } = {}) =>
-    ({ played: true, replay: { play: { mode: 'manual', ...play } } }) as unknown as Log['stages'][number];
-  const unreached = { played: false, facts: {} } as unknown as Log['stages'][number];
+    ({ played: true, replay: { play: { ...PLAYED, ...play } } }) as unknown as ReplayCourseStageEntry;
+  const unreached = { played: false, facts: {} } as unknown as ReplayCourseStageEntry;
 
   it('flags a run with any stage played by itself', () => {
     expect(isCourseRunAutoPlayed({ stages: [played(), played({ mode: 'auto' }), unreached] })).toBe(true);
@@ -442,8 +449,10 @@ describe('isCourseRunAutoPlayed / courseRunKeepsRecord', () => {
   });
 
   it('flags a NONSTOP run whose stitched play played itself', () => {
-    const nonstop = { replay: { play: { mode: 'auto' } } } as unknown as NonNullable<Log['nonstop']>;
-    expect(isCourseRunAutoPlayed({ stages: [unreached], nonstop })).toBe(true);
+    const nonstop = {
+      replay: { play: { ...PLAYED, mode: 'auto' } },
+    } as unknown as ReplayNonstopRun;
+    expect(isCourseRunAutoPlayed({ nonstop })).toBe(true);
   });
 
   it('keeps a record only for a run played by hand at the charts’ own tempo', () => {
@@ -481,24 +490,25 @@ it('no-recovery plays leave ordinary bests alone', () => {
   const play = { autoPlay: false, replay: false, tempo: 1, course: false, recoveryDisabled: true };
   expect(playKeepsRecord(play)).toBe(false);
   expect(courseStageKeepsRecord(play)).toBe(false);
-  type Log = Parameters<typeof courseRunKeepsRecord>[0];
-  const replay = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { sourceFormat: 'bmson', total: 0 } };
-  const stages = [{ played: true, replay }] as unknown as Log['stages'];
+  const replay = {
+    play: { ...PLAYED, bmsonTotalMode: 'spec' },
+    chart: { total: { value: 0, unit: 'percent' } },
+  };
+  const stages = [{ played: true, replay }] as unknown as ReplayCourseStageEntry[];
   expect(courseRunKeepsRecord({ stages })).toBe(false);
-  expect(courseRunKeepsRecord({ stages: [], nonstop: { replay } as unknown as NonNullable<Log['nonstop']> })).toBe(
-    false,
-  );
-  replay.chart.total = 100;
+  expect(courseRunKeepsRecord({ nonstop: { replay } as unknown as ReplayNonstopRun })).toBe(false);
+  replay.chart.total.value = 100;
   expect(courseRunKeepsRecord({ stages })).toBe(true);
 });
 
-it('NONSTOP records use the stitched TOTAL, without inheriting a source-stage policy', () => {
-  type Log = Parameters<typeof courseRunKeepsRecord>[0];
-  const source = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { sourceFormat: 'bmson', total: 0 } };
-  const stitched = { play: { mode: 'manual', bmsonTotalMode: 'spec' }, chart: { sourceFormat: 'bmson', total: 100 } };
-  const log = { stages: [{ played: true, replay: source }], nonstop: { replay: stitched } } as unknown as Log;
+it('NONSTOP records use the stitched TOTAL', () => {
+  const stitched = {
+    play: { ...PLAYED, bmsonTotalMode: 'spec' },
+    chart: { total: { value: 100, unit: 'percent' } },
+  };
+  const log = { nonstop: { replay: stitched } as unknown as ReplayNonstopRun };
   expect(courseRunKeepsRecord(log)).toBe(true);
-  stitched.chart.total = 0;
+  stitched.chart.total.value = 0;
   expect(courseRunKeepsRecord(log)).toBe(false);
 });
 
@@ -537,24 +547,28 @@ describe('mergeBestRecord under a record policy', () => {
 });
 
 describe('resolveCourseRunAssistClass / courseRunKeepsRecord with assists', () => {
-  type Log = Parameters<typeof courseRunKeepsRecord>[0];
   const played = (play: object = {}) =>
     ({
       played: true,
-      replay: { chart: { notes: [] }, play: { mode: 'manual', ...play } },
-    }) as unknown as Log['stages'][number];
+      replay: { chart: { notes: [] }, play: { ...PLAYED, ...play } },
+    }) as unknown as ReplayCourseStageEntry;
 
   it('takes the highest class of the played stages, or of a NONSTOP run’s stitched play', () => {
     expect(resolveCourseRunAssistClass({ stages: [played(), played()] })).toBe('none');
     expect(resolveCourseRunAssistClass({ stages: [played(), played({ randomLane: { p1: 'H-RANDOM' } })] })).toBe(
       'light',
     );
-    const nonstop = { replay: { chart: { notes: [] }, play: { mode: 'manual', judgeWindowOverrideMs: 1 } } };
-    expect(resolveCourseRunAssistClass({ stages: [played()], nonstop } as unknown as Log)).toBe('assist');
+    const nonstop = {
+      replay: {
+        chart: { notes: [] },
+        play: { ...PLAYED, judgeWindowOverrideMs: 1 },
+      },
+    };
+    expect(resolveCourseRunAssistClass({ nonstop: nonstop as unknown as ReplayNonstopRun })).toBe('assist');
   });
 
   it('keeps no course record for a run with an assisted stage, as LR2 and beatoraja keep none', () => {
     expect(courseRunKeepsRecord({ stages: [played(), played()] })).toBe(true);
-    expect(courseRunKeepsRecord({ stages: [played(), played({ autoScratch1P: true })] })).toBe(false);
+    expect(courseRunKeepsRecord({ stages: [played(), played({ autoScratch: { p1: true, p2: false } })] })).toBe(false);
   });
 });

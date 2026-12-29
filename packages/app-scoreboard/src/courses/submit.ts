@@ -11,6 +11,8 @@ import {
   type BeMusicReplay,
   type CourseReplayUnrankedReason,
   type ReplayCourseResult,
+  listCoursePlays,
+  resolveCourseStageChartFingerprints,
 } from '@be-music/player-engine/replay';
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
 import type { Database } from '../db/client.ts';
@@ -120,16 +122,16 @@ export async function submitCourseScore(
   const { courseFingerprint, assistFlags, assistClass, unranked } = eligibility;
   // A run with an assisted stage is stored unranked (`assist`, #602); `assisted` keeps which board it would be on.
   const assisted = assistClass !== 'none';
-  const playedLogs = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-  const nonstop =
-    courseLog.nonstop !== undefined && eligibility.nonstop !== undefined ? eligibility.nonstop : undefined;
-  if (input.stages.length !== (nonstop !== undefined ? 0 : playedLogs.length)) {
+  const { nonstop } = eligibility;
+  /** The replays of a run played stage by stage; a NONSTOP run is one play of no stage's chart. */
+  const playedLogs = courseLog.nonstop !== undefined ? [] : listCoursePlays(courseLog);
+  if (input.stages.length !== playedLogs.length) {
     return { status: 'rejected', httpStatus: 400, reason: 'invalid-submission' };
   }
 
   const submissionId = await sha256Hex(
-    nonstop !== undefined
-      ? identifyNonstopRun(courseFingerprint, courseLog.nonstop!.replay, nonstop.playFingerprint)
+    courseLog.nonstop !== undefined && nonstop !== undefined
+      ? identifyNonstopRun(courseFingerprint, courseLog.nonstop.replay, nonstop.playFingerprint)
       : identifyCourseRun(courseFingerprint, playedLogs, eligibility.stages),
   );
   const existing = await findStoredRun(db, submissionId, input);
@@ -141,7 +143,7 @@ export async function submitCourseScore(
   const { playedCharts, stageVerifications } = stageChecks;
 
   // A NONSTOP run's stitched play runs no stage's gameplay options.
-  if (nonstop !== undefined && !checkChartPlayOptions(courseLog.nonstop!.replay, undefined).ok) {
+  if (courseLog.nonstop !== undefined && !checkChartPlayOptions(courseLog.nonstop.replay, undefined).ok) {
     return { status: 'rejected', httpStatus: 422, reason: 'chart-play-options-mismatch' };
   }
   const playedRuleset = resolveCoursePlayedRuleset(courseLog);
@@ -150,11 +152,8 @@ export async function submitCourseScore(
   }
   const stageCharts = input.stageCharts ?? [];
   const charts =
-    nonstop !== undefined
-      ? checkNonstopStageCharts(courseLog, stageCharts, {
-          playFingerprint: nonstop.playFingerprint,
-          ruleset: playedRuleset,
-        })
+    courseLog.nonstop !== undefined
+      ? checkNonstopStageCharts(courseLog, stageCharts, nonstop!.playFingerprint)
       : checkUnreachedStageCharts(courseLog, stageCharts);
   if (!charts.ok) return { status: 'rejected', httpStatus: 422, reason: charts.reason, ...stageOf(charts.stage) };
   const { simulated, notSimulated } = simulateCourseRun(courseLog);
@@ -185,8 +184,8 @@ export async function submitCourseScore(
   const statements = await courseRunStatements(db, {
     input,
     courseLog,
-    nonstop: nonstop !== undefined,
     playedLogs,
+    stagesPlayed: playedRun.stagesPlayed,
     playedCharts,
     stageVerifications,
     now,
@@ -377,8 +376,9 @@ async function courseRunStatements(
   run: {
     input: CourseSubmissionInput;
     courseLog: BeMusicCourseReplay;
-    nonstop: boolean;
+    /** The replays of a run played stage by stage. */
     playedLogs: readonly BeMusicReplay[];
+    stagesPlayed: number;
     playedCharts: readonly PlayedChart[];
     stageVerifications: readonly PlayVerification[];
     now: number;
@@ -394,19 +394,15 @@ async function courseRunStatements(
     ranked: readonly CourseFigures[];
   },
 ): Promise<BatchItem<'sqlite'>[]> {
-  const { input, courseLog, nonstop, playedLogs, playedCharts, stageVerifications, now } = run;
+  const { input, courseLog, playedLogs, stagesPlayed, playedCharts, stageVerifications, now } = run;
   const { courseFingerprint, courseScoreId, submissionId, playedRuleset, assisted, assistFlags } = run;
   const { replayKey, unranked, figures, ranked } = run;
-  // A NONSTOP run's gauge is its stitched play's.
-  const lastPlayed = courseLog.nonstop?.replay ?? playedLogs.at(-1)!;
+  const lastPlayed = listCoursePlays(courseLog).at(-1)!;
   const statements: BatchItem<'sqlite'>[] = [
-    // A NONSTOP run registers no stage charts: its cut-out stages carry the stitched play's judge rank and TOTAL, not
-    // their charts' own.
-    ...(nonstop
-      ? []
-      : playedLogs.flatMap((replay, index) =>
-          playedChartStatements(db, input.userId, replay, playedCharts[index]!, now),
-        )),
+    // A NONSTOP run registers no stage charts: it has no replay of them, only of the stitched chart.
+    ...playedLogs.flatMap((replay, index) =>
+      playedChartStatements(db, input.userId, replay, playedCharts[index]!, now),
+    ),
     db
       .insert(course)
       .values({
@@ -414,9 +410,8 @@ async function courseRunStatements(
         name: courseLog.course.name,
         kind: courseLog.course.kind,
         constraints: [...new Set(normalizeCourseConstraints(courseLog.course.constraints))].sort(),
-        stageChartFingerprints: courseLog.stages.map((entry) =>
-          entry.played ? entry.replay.chart.chartFingerprint! : entry.chartFingerprint!,
-        ),
+        // `checkCourseReplayEligibility` refused a run that does not name every stage's chart.
+        stageChartFingerprints: resolveCourseStageChartFingerprints(courseLog) as string[],
         createdAt: new Date(now),
         updatedAt: new Date(now),
       })
@@ -425,21 +420,16 @@ async function courseRunStatements(
     db.insert(courseScore).values({
       id: courseScoreId,
       submissionId,
-      ...(await replayObservation(
-        courseScore,
-        input.userId,
-        courseFingerprint,
-        nonstop ? [courseLog.nonstop!.replay] : playedLogs,
-      )),
+      ...(await replayObservation(courseScore, input.userId, courseFingerprint, listCoursePlays(courseLog))),
       userId: input.userId,
       courseFingerprint,
       playedRuleset,
-      gauge: lastPlayed.play.gauge,
+      gauge: lastPlayed.play.gauge.p1,
       assisted,
       assistFlags,
       // A NONSTOP run's charts were all rebuilt here from the stage charts, which hash to their chart fingerprints.
       verification: lowestVerification(stageVerifications),
-      stagesPlayed: playedLogs.length,
+      stagesPlayed,
       recordedBy: courseLog.recorder !== undefined ? { ...courseLog.recorder } : null,
       submittedBy: input.submittedBy ?? null,
       serverEngine: REPLAY_ENGINE_VERSION,

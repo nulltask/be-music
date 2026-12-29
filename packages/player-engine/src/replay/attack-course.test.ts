@@ -1,3 +1,4 @@
+import { listCoursePlays } from './course-plays.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
@@ -14,7 +15,6 @@ import { parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from '
 const chart = parseChart('#BPM 240\n#00111:01\n#00212:01\n#00313:01', 'bms');
 const inputs = (gauge: string) =>
   ['11', '12', '13'].map((channel, index) => ({
-    seq: index,
     action: 'down' as const,
     channels: [channel],
     source: 0,
@@ -31,8 +31,8 @@ for (const dropped of [false, true]) {
     const played = await runRecordedPlay(
       chart,
       [
-        { seq: 0, action: 'down', channels: ['11'], source: 0, timeUs: 1080000 },
-        { seq: 1, action: 'up', channels: ['11'], source: 0, timeUs: dropped ? 1400000 : 2020000 },
+        { action: 'down', channels: ['11'], source: 0, timeUs: 1080000 },
+        { action: 'up', channels: ['11'], source: 0, timeUs: dropped ? 1400000 : 2020000 },
       ],
       'lr2',
       { gauge: 'G-ATTACK', course: course.nextStage()!.course },
@@ -79,7 +79,7 @@ for (const gauge of ['P-ATTACK', 'G-ATTACK'] as const)
           gauge: settings.gauge,
           course: stage.course,
         });
-        expect(played.replay.play.gauge).toBe(effective);
+        expect(played.replay.play.gauge.p1).toBe(effective);
         expect(run.recordStage(played.replay)).toBe(index === 0 ? 'next' : 'finished');
       }
       const replay = parseCourseReplay(serializeCourseReplay(run.buildReplay()));
@@ -94,7 +94,8 @@ for (const gauge of ['P-ATTACK', 'G-ATTACK'] as const)
       expect(simulated.judge).toEqual(native.judge);
       expect(simulated.gauge).toEqual(native.gauge);
       expect(simulated.lamp).toBe(native.lamp);
-      if (replay.stages[1]!.played) replay.stages[1]!.replay.play.course!.carryIn!.gauge = 5;
+      const [, second] = listCoursePlays(replay);
+      second!.play.course!.carryIn!.gauge = 5;
       expect(simulateCourseReplay(replay, { ruleset: 'lr2' }).gauge).toEqual(native.gauge);
     });
   }
@@ -114,8 +115,8 @@ test('G.ATTACK NONSTOP records and re-simulates one continuous gauge across both
   const input = resolveChart(prepared.course.chart).notes.flatMap((note, index) => {
     const timeUs = Math.round(note.seconds * 1000000) + (index % 3 === 0 ? 30000 : 80000);
     return [
-      { seq: index * 2, action: 'down' as const, channels: [note.channel], source: 0, timeUs },
-      { seq: index * 2 + 1, action: 'up' as const, channels: [note.channel], source: 0, timeUs: timeUs + 20000 },
+      { action: 'down' as const, channels: [note.channel], source: 0, timeUs },
+      { action: 'up' as const, channels: [note.channel], source: 0, timeUs: timeUs + 20000 },
     ];
   });
   const run = await runRecordedPlay(prepared.course.chart, input, 'lr2', {

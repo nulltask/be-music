@@ -18,7 +18,7 @@ test('waits past the chart end and replays the observed reversal and exit', asyn
   const replay = parseReplay(serializeReplay(live.replay!));
   expect(replay.chart.reversalTimeUs).toBe(1_000_000);
   expect(replay.chart.reversalActivationUs).toBeGreaterThan(1_000_000);
-  expect(replay.play.exitedReversal).toBe(true);
+  expect(replay.play.end.reason).toBe('quit-after-reversal');
   expect(live.summary?.gauge?.current).toBe(0);
   for (const ruleset of ['lr2', 'beatoraja'] as const) {
     expect(simulateReplay(replay, { ruleset }).gauge.final).toBe(0);
@@ -30,8 +30,7 @@ test('waits past the chart end and replays the observed reversal and exit', asyn
       ...options,
       replayInputs: replay.inputs,
       replayReversalActivationUs: replay.chart.reversalActivationUs,
-      replayAbortedAtUs: replay.play.abortedAtUs,
-      replayExitedReversal: replay.play.exitedReversal,
+      replayEnd: replay.play.end,
       replayInputSources: replay.play.inputSources,
     },
     audio: false,
@@ -49,8 +48,7 @@ test('finishes on a late reversal, bypasses the host hold and replays the record
     options: { holdAfterChart: { signal: new AbortController().signal } },
   });
   const replay = parseReplay(serializeReplay(live.replay!));
-  expect(replay.play.completedAtReversal).toBe(true);
-  expect(replay.play.aborted).toBeUndefined();
+  expect(replay.play.end).toEqual({ reason: 'complete-at-reversal' });
   expect(live.endedAtMs).toBeGreaterThanOrEqual(5000);
   expect(live.endedAtMs).toBeLessThan(5100);
   let finalSeconds = 0;
@@ -64,7 +62,7 @@ test('finishes on a late reversal, bypasses the host hold and replays the record
     options: {
       replayInputs: replay.inputs,
       replayInputSources: replay.play.inputSources,
-      replayCompletedAtReversal: replay.play.completedAtReversal,
+      replayEnd: replay.play.end,
       replayReversalActivationUs: replay.chart.reversalActivationUs,
       holdAfterChart: { signal: new AbortController().signal },
     },
@@ -82,8 +80,7 @@ test.each([false, true])('handles the last internal event with a same-tick STOP:
     audio: false,
     script: [command(6000, { kind: 'interrupt', reason: 'escape' })],
   });
-  expect(play.replay!.play.completedAtReversal === true).toBe(!stop);
-  expect(play.replay!.play.aborted === true).toBe(stop);
+  expect(play.replay!.play.end.reason).toBe(stop ? 'quit-after-reversal' : 'complete-at-reversal');
 });
 
 test('autoplay includes a decoded BGM tail in the deadline tested at reversal', async () => {
@@ -96,7 +93,7 @@ test('autoplay includes a decoded BGM tail in the deadline tested at reversal', 
     script: [command(9000, { kind: 'interrupt', reason: 'escape' })],
   });
   expect(play.endedAtMs).toBeGreaterThanOrEqual(9000);
-  expect(play.replay?.play.completedAtReversal).toBeUndefined();
+  expect(play.replay?.play.end.reason).toBe('quit-after-reversal');
 });
 
 test('the clock equaling the song deadline on activation leaves the stage open', async () => {
@@ -109,8 +106,7 @@ test('the clock equaling the song deadline on activation leaves the stage open',
     script: [command(7000, { kind: 'interrupt', reason: 'escape' })],
   });
   expect(play.replay!.chart.reversalActivationUs).toBe(3_000_000);
-  expect(play.replay!.play.exitedReversal).toBe(true);
-  expect(play.replay!.play.completedAtReversal).toBeUndefined();
+  expect(play.replay!.play.end.reason).toBe('quit-after-reversal');
 });
 
 test.each([
@@ -187,15 +183,14 @@ test.each([
       replayInputs: replay.inputs,
       replayInputSources: replay.play.inputSources,
       replayReversalActivationUs: replay.chart.reversalActivationUs,
-      replayAbortedAtUs: replay.play.abortedAtUs,
-      replayExitedReversal: replay.play.exitedReversal,
+      replayEnd: replay.play.end,
     },
     audio: false,
   });
   expect(playback.summary).toEqual(live.summary);
   if (reverse) {
     expect(replay.chart.reversalActivationUs).toBeGreaterThan(3000000);
-    expect(replay.play.exitedReversal).toBe(true);
+    expect(replay.play.end.reason).toBe('quit-after-reversal');
   } else expect(replay.chart.reversalActivationUs).toBeUndefined();
   for (const ruleset of ['lr2', 'beatoraja'] as const)
     expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(reverse ? 1 : 2);

@@ -19,17 +19,17 @@ function chart(extra: BeMusicEvent | BeMusicEvent[], options: string[]): BeMusic
   return json;
 }
 
-function input(seq: number, timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
-  return { seq, timeUs, action, channels: [channel], source: 0 };
+function input(timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
+  return { timeUs, action, channels: [channel], source: 0 };
 }
 
 /** Both taps, and a press on lane 12 10 ms ahead of 3 s that lets go before it. */
 const PRESSED_AHEAD = [
-  input(0, 1_000_000, 'down', '11'),
-  input(1, 1_100_000, 'up', '11'),
-  input(2, 2_990_000, 'down', '12'),
-  input(3, 2_995_000, 'up', '12'),
-  input(4, 6_000_000, 'down', '11'),
+  input(1_000_000, 'down', '11'),
+  input(1_100_000, 'up', '11'),
+  input(2_990_000, 'down', '12'),
+  input(2_995_000, 'up', '12'),
+  input(6_000_000, 'down', '11'),
 ];
 
 async function play(
@@ -104,11 +104,11 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     'a mine further ahead than GREAT takes the press under %s',
     async (ruleset) => {
       const early = [
-        input(0, 1_000_000, 'down', '11'),
-        input(1, 1_100_000, 'up', '11'),
-        input(2, 2_600_000, 'down', '12'),
-        input(3, 2_700_000, 'up', '12'),
-        input(4, 6_000_000, 'down', '11'),
+        input(1_000_000, 'down', '11'),
+        input(1_100_000, 'up', '11'),
+        input(2_600_000, 'down', '12'),
+        input(2_700_000, 'up', '12'),
+        input(6_000_000, 'down', '11'),
       ];
       const events = [MINE, { ...AFTER, channel: '12' }];
       const plain = await play(events, [], ruleset, early);

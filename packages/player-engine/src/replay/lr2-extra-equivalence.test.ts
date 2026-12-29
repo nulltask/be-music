@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseBMSBytes } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
@@ -15,16 +16,14 @@ test('LR2 EXTRA records its source parameters, effective notes and deterministic
   const chart = json();
   const options = { lr2ExtraMode: true, lr2ExtraLevel: 0 } as const;
   const preparedChart = preparePlaybackChart(resolveChart(chart), { ...options, speed: 16 });
-  const input = preparedChart.notes.flatMap((note, index) => [
+  const input = preparedChart.notes.flatMap((note) => [
     {
-      seq: index * 2,
       timeUs: Math.round(note.seconds * 1e6),
       action: 'down' as const,
       channels: [note.channel],
       source: 0,
     },
     {
-      seq: index * 2 + 1,
       timeUs: Math.round(note.seconds * 1e6) + 20000,
       action: 'up' as const,
       channels: [note.channel],
@@ -33,13 +32,8 @@ test('LR2 EXTRA records its source parameters, effective notes and deterministic
   ]);
   const played = await runRecordedPlay(chart, input, 'lr2', { ...options, preparedChart });
   const replay = parseReplay(serializeReplay(played.replay));
-  expect(replay.play).toMatchObject({
-    ...options,
-    lr2ExtraEffectiveLevel: 0,
-    lr2ExtraConvertedObjectCount: 1,
-    lr2ExtraTempo: 16,
-  });
-  expect(replay.chart.noteCount).toBe(3);
+  expect(replay.play.lr2Extra).toEqual({ level: 0, tempo: 16 });
+  expect(countReplayNotes(replay.chart)).toBe(3);
   expect(played.summary.perfect).toBe(3);
   expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toMatchObject({
     pgreat: 3,
@@ -66,7 +60,7 @@ test('LR2 EXTRA plays under every judge ruleset, and the engine rejects mismatch
   const chart = json();
   const preparedChart = preparePlaybackChart(resolveChart(chart), { lr2ExtraMode: true, lr2ExtraLevel: 1 });
   const played = await runRecordedPlay(chart, [], 'beatoraja', { preparedChart });
-  expect(played.replay.play).toMatchObject({ judgeRuleset: 'beatoraja', lr2ExtraMode: true, lr2ExtraLevel: 1 });
+  expect(played.replay.play).toMatchObject({ rules: { ruleset: 'beatoraja' }, lr2Extra: { level: 1 } });
   await expect(runRecordedPlay(chart, [], 'lr2', { preparedChart, lr2ExtraMode: false })).rejects.toThrow(
     /shared prepared chart/,
   );

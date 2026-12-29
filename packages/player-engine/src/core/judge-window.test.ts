@@ -9,6 +9,7 @@ import {
   resolveLR2GambolWindowsMs,
   resolveLR2NonstopRankWindowsMs,
   resolveJudgeWindowsMs,
+  readChartJudgeRank,
 } from './judge-window.ts';
 
 describe('judge-window', () => {
@@ -166,30 +167,34 @@ describe('judge-window', () => {
       [4, 75], // VERY EASY — LR2 treats #RANK 4 as NORMAL
     ];
     for (const [rank, percent] of expectations) {
-      const json = createEmptyJSON('bms');
-      json.metadata.rank = { value: rank, unit: 'index' };
-      expect(resolveJudgeRankPercent(json), `rank ${rank}`).toBe(percent);
+      expect(resolveJudgeRankPercent({ rank: { value: rank, unit: 'index' } }), `rank ${rank}`).toBe(percent);
     }
   });
 
   test('resolveJudgeRankPercent: #DEFEXRANK wins over #RANK, and NORMAL is the default', () => {
-    const json = createEmptyJSON('bms');
-    json.metadata.rank = { value: 0, unit: 'index' };
-    json.bms.defExRank = 120; // 120 × 75 / 100
-    expect(resolveJudgeRankPercent(json)).toBeCloseTo(90, 9);
-
-    expect(resolveJudgeRankPercent(createEmptyJSON('bms'))).toBe(75);
+    // 120 × 75 / 100
+    expect(resolveJudgeRankPercent({ rank: { value: 0, unit: 'index' }, defExRank: 120 })).toBeCloseTo(90, 9);
+    // One that is not positive leaves the `#RANK`.
+    expect(resolveJudgeRankPercent({ rank: { value: 0, unit: 'index' }, defExRank: 0 })).toBe(25);
+    expect(resolveJudgeRankPercent({})).toBe(75);
   });
 
   test('resolveJudgeRankPercent: bmson reads judge_rank, then the spec default', () => {
-    const json = createEmptyJSON('bmson');
-    json.metadata.rank = { value: 140, unit: 'percent' };
-    expect(resolveJudgeRankPercent(json)).toBeCloseTo(105, 9); // 140 × 75 / 100
+    expect(resolveJudgeRankPercent({ rank: { value: 140, unit: 'percent' } })).toBeCloseTo(105, 9); // 140 × 75 / 100
+    expect(resolveJudgeRankPercent({ rank: { value: 0, unit: 'percent' } })).toBe(75); // invalid: judge_rank 100
+  });
 
-    json.metadata.rank = { value: 0, unit: 'percent' }; // invalid
-    expect(resolveJudgeRankPercent(json)).toBe(75);
-
-    expect(resolveJudgeRankPercent(createEmptyJSON('bmson'))).toBe(75); // judge_rank 100 default
+  test('readChartJudgeRank keeps what the chart wrote, and nothing for what it did not', () => {
+    const bms = createEmptyJSON('bms');
+    expect(readChartJudgeRank(bms)).toEqual({});
+    bms.metadata.rank = { value: 0, unit: 'index' };
+    bms.bms.defExRank = 120;
+    expect(readChartJudgeRank(bms)).toEqual({ rank: { value: 0, unit: 'index' }, defExRank: 120 });
+    const bmson = createEmptyJSON('bmson');
+    bmson.metadata.rank = { value: 140, unit: 'percent' };
+    expect(readChartJudgeRank(bmson)).toEqual({ rank: { value: 140, unit: 'percent' } });
+    bmson.metadata.rank = { value: 0, unit: 'index' };
+    expect(readChartJudgeRank(bmson)).toEqual({});
   });
 
   test('resolveBMSJudgeWindowsMsForExRankValue shares the RANK 2 = 100 unit with #DEFEXRANK', () => {

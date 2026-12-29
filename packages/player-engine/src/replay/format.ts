@@ -7,16 +7,12 @@ import {
   parseConditionalTag,
   type ReplayConditionalBlock,
 } from './conditional-blocks.ts';
-import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
+import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
+import { isClearLamp, type ClearLamp } from '../ruleset/clear-lamp.ts';
+import type { ReplayEnd } from './end.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
-import type { EffectiveBattleMode } from '../core/battle-mode.ts';
-import { isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
-import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
-import type { ScrollTimelinePoint } from '@be-music/chart-model';
-import { type ScrollModifier } from '../core/scroll-modifier.ts';
-import type { LongNoteModifier } from '../core/long-note-modifier.ts';
-import { type LongNoteOverride } from '../core/long-note-override.ts';
-import type { MineModifier } from '../core/mine-modifier.ts';
+import type { CourseLaneOption } from '../course/stage-rules.ts';
+import { isLongNoteMode } from '@be-music/chart-model';
 import { type ReplayOptionState, type ReplayOptionChange } from './options.ts';
 import type { LongNoteMode, RandomDraw } from '@be-music/chart-model';
 import { isScratchSpin, type ScratchSpin } from '../core/scratch-spin.ts';
@@ -26,26 +22,57 @@ import { type RulesetId } from '../ruleset/definitions.ts';
 import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import { type ReplayTempoChange, type ReplayViewChange, type ReplayViewState } from './view.ts';
 import {
+  expectChannel,
   expectFields,
   expectFiniteNumber,
+  expectLaneMode,
   expectNonNegativeInteger,
   expectRecord,
-  expectString,
   onlyKnownFields,
   optionalFiniteNumber,
   optionalString,
+  parseBoolean,
+  parseCreatedAt,
   parseJudgeRank,
   parseRecorder,
-  parseResults,
+  parseTotal,
   ReplayParseError,
   type FieldNames,
   type RawFields,
 } from './parse.ts';
 import { type ReplayAnalogScratch, type ReplayInputSource } from './input-sources.ts';
 
-import { parseReplayPlay, type ReplayLR2Mania } from './parse-play.ts';
+import type {
+  ReplayBattle,
+  ReplayExtraNotes,
+  ReplayLongNoteModifier,
+  ReplayLongNoteOverride,
+  ReplayLR2Extra,
+  ReplayLR2Mania,
+  ReplayMineModifier,
+  ReplayScrollModifier,
+  ReplaySevenToNine,
+  ReplaySides,
+} from './modifiers.ts';
+import { parseReplayPlay } from './parse-play.ts';
+import { parseResults } from './parse-results.ts';
+import type { ReplayRules } from './rules.ts';
 
-export type { ReplayLR2Mania } from './parse-play.ts';
+export type {
+  ReplayBattle,
+  ReplayExtraNotes,
+  ReplayLongNoteModifier,
+  ReplayLongNoteOverride,
+  ReplayLR2Extra,
+  ReplayLR2Mania,
+  ReplayMineModifier,
+  ReplayScrollModifier,
+  ReplayScrollPoint,
+  ReplaySevenToNine,
+  ReplaySides,
+} from './modifiers.ts';
+export { createReplayRules, LONG_NOTE_SEMANTICS, type ReplayRules } from './rules.ts';
+export { isReplayGivenUp, type ReplayEnd } from './end.ts';
 export { ReplayParseError } from './parse.ts';
 export {
   isReplayDefaultNote,
@@ -65,22 +92,15 @@ export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sourc
  * they are re-derived by ruleset simulators (`simulate.ts`), so a later fix to a ruleset re-scores every past play
  * without re-recording anything. `results` is a regenerable cache, never the source of truth.
  *
- * Times are integer microseconds relative to chart zero (the same t=0 the engine's note `seconds` axis uses).
- * Events that share a timestamp are ordered by `seq` — sort key is always `(timeUs, seq)`.
+ * Times are integer microseconds relative to chart zero (the same t=0 the engine's note `seconds` axis uses). `inputs`
+ * are in the order the engine took them: read them by time, and those of one time in the order of the list.
  */
 export const BE_MUSIC_REPLAY_FORMAT = 'be-music-replay';
 /**
- * The replay format's revision. `0` while the format is still being defined: it may change incompatibly without the
- * number moving. `1` is taken by logs from before that: see docs/versioning.md for the first stable revision.
+ * The replay format's version, a semantic version. `0.0.0` while the format is still being defined: it may change
+ * incompatibly without the version moving. See docs/versioning.md for the first stable one.
  */
-export const BE_MUSIC_REPLAY_VERSION = 0;
-
-/**
- * The revision of the long-note semantics a replay is recorded with (`play.longNoteSemantics`): a note is judged by the
- * mode its chart (or the Long Note Override) gives it under every ruleset. `0` while the format is unstable, as
- * {@link BE_MUSIC_REPLAY_VERSION}.
- */
-export const LONG_NOTE_SEMANTICS = 0;
+export const BE_MUSIC_REPLAY_VERSION = '0.0.0';
 
 /** Recommended file suffix for serialized replays (JSON payload). */
 export const REPLAY_FILE_SUFFIX = '.bmplay.json';
@@ -89,14 +109,18 @@ export const REPLAY_FILE_SUFFIX = '.bmplay.json';
 export type ReplayNoteType = 'normal' | 'long' | 'mine' | 'invisible' | 'freezone' | 'potion';
 
 export interface ReplayNote {
-  /** Stable note id — index into the chart's note array at record time. */
-  id: number;
   /** Normalized playable channel AFTER every lane transform (`11`..`19` / `21`..`29`), i.e. the lane the player saw. */
   channel: string;
   /** Original lane when rearranged; omitted when it is the same as channel. */
   sourceChannel?: string;
   /** A generated long-note head; source identity and endpoint reconstruct the modifier without rerolling. */
   generatedLongNote?: true;
+  /**
+   * A long note whose tail the long-note modifier took ({@link ReplayPlay.longNotes}): a `normal` note, a `freezone`
+   * note where it stood on a FREE ZONE column, or a generated long note where LR2's ADD LONGNOTES then gave it another
+   * tail.
+   */
+  tailRemoved?: true;
   type: ReplayNoteType;
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
@@ -163,8 +187,6 @@ export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'cond
 export type ReplayInputAction = 'down' | 'up';
 
 export interface ReplayInputEvent {
-  /** Monotonic sequence number — tie-breaker for events that share `timeUs`. */
-  seq: number;
   timeUs: number;
   action: ReplayInputAction;
   /**
@@ -211,8 +233,6 @@ export interface ReplayInputEvent {
  * rest, and simulators don't read it.
  */
 export interface ReplayControlInputEvent {
-  /** Monotonic sequence number, shared with nothing else — the order of control inputs at one `timeUs`. */
-  seq: number;
   timeUs: number;
   action: ReplayInputAction;
   /** The logical button. */
@@ -223,18 +243,12 @@ export interface ReplayControlInputEvent {
 
 export interface ReplayJudgeRank {
   /**
-   * Initial judgerank on the internal LR2 percent axis (VERY HARD = 25 / HARD = 50 / NORMAL = 75 / EASY = 100),
-   * resolved through `resolveJudgeRankPercent` at record time. LR2 judges a BMS chart with a positive
-   * {@link sourceExRank} (`#DEFEXRANK`) by that value instead, scaling the `#RANK 2` windows (#1190).
+   * The rank the chart opens with, as it wrote it: `#RANK` (`index`) or bmson `info.judge_rank` (`percent`, 100 =
+   * NORMAL). Absent when the chart names none: each ruleset applies its own default.
    */
-  percent: number;
-  /**
-   * Raw `#RANK` when the chart specified one. A bmson replay recorded before ADR 0074 has its `judge_rank` here too,
-   * which only `plugout` reads, as it did in that play.
-   */
-  sourceRank?: number;
-  /** Raw `#DEFEXRANK` (BMS) / `info.judge_rank` (bmson) when specified (`100 = NORMAL` unit). */
-  sourceExRank?: number;
+  rank?: BeMusicRank;
+  /** `#DEFEXRANK` of a BMS chart (100 = NORMAL), which can stand beside a `#RANK`. Each ruleset picks which it reads. */
+  defExRank?: number;
   /** Dynamic `#EXRANKxx` changes (channel `A0`), in chart order. Values share the `100 = NORMAL` unit. */
   timeline?: Array<{ timeUs: number; exRankValue: number }>;
   /**
@@ -292,23 +306,16 @@ export interface ReplayChart {
    * tell its scores apart: KaleidBeat sends none of them to its ranking. Omitted for every other chart.
    */
   bmd?: true;
-  /** Explicit TOTAL units for v0.21 bmson and mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
-  totalUnit?: 'absolute' | 'percent';
-  /** Engine lane display mode (`'7keys'` / `'14keys'` / ... — `resolveLaneDisplayMode` output). */
+  /** Engine lane display mode (`'7 KEY SP'`, `'14 KEY DP'`, ... — `resolveLaneDisplayMode` output). */
   laneMode: string;
   /**
-   * Raw `#TOTAL` / bmson `info.total` as the chart wrote it — not the effective TOTAL, which each ruleset resolves on
-   * replay (bmson `total` is a percentage of the ruleset's default). Omitted when the chart did not specify one.
+   * `#TOTAL` / bmson `info.total` as the chart wrote it, not the effective TOTAL, which each ruleset resolves on replay
+   * (`percent` is a percentage of the ruleset's default). Absent when the chart names none.
    */
-  total?: number;
+  total?: BeMusicTotal;
   /** Chart-level long-note mode (1: LN / 2: CN / 3: HCN / 4: HLN) after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
   judgeRank: ReplayJudgeRank;
-  /**
-   * Number of scorable note objects (mines / invisibles / freezones excluded): a long note counts once whatever its mode.
-   * The judgments they yield, EX-SCORE's denominator, are `resolveRulesetConfig`'s `noteCount`.
-   */
-  noteCount: number;
   /**
    * LR2 negative-BPM reversal in chart µs (#134). Judging and realtime audio froze here during the recorded run,
    * so re-simulations must apply the same cutoff. Absent when the chart has no negative `#BPMxx`.
@@ -319,23 +326,25 @@ export interface ReplayChart {
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
   /**
-   * The `LAMP` the `#CONDITIONAL` conditions read: the clear lamp of the player's best when the play started, as its
-   * index in `CLEAR_LAMPS`. Recorded with {@link conditionalBlocks}.
+   * The `LAMP` the `#CONDITIONAL` conditions read: the clear lamp of the player's best when the play started. Recorded
+   * with {@link conditionalBlocks}.
    */
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   notes: ReplayNote[];
   /**
-   * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
-   * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
-   * ({@link resolveReplayArrangedNotes}). Re-judging reads from them where a press before a block saw a note, but judges
-   * none of them.
+   * What the `#CONDITIONAL` branches the play took changed in {@link notes}, when they moved, replaced or left out any:
+   * the notes as the play laid them out are {@link notes} without those at the indexes `removed` and with `added`
+   * (`resolveReplayArrangedNotes`). A playback finds the lane of each note of a freshly prepared chart there. Re-judging
+   * reads from them where a press before a block saw a note, but judges none of `added`.
    */
-  arrangedNotes?: ReplayNote[];
+  arrangedNotes?: ReplayArrangedNotes;
 }
 
-/** The notes of a recorded chart as its play laid them out: those a freshly prepared chart is matched with. */
-export function resolveReplayArrangedNotes(chart: Pick<ReplayChart, 'notes' | 'arrangedNotes'>): ReplayNote[] {
-  return chart.arrangedNotes ?? chart.notes;
+/** See {@link ReplayChart.arrangedNotes}. */
+export interface ReplayArrangedNotes {
+  /** Indexes in `notes`, ascending. */
+  removed: number[];
+  added: ReplayNote[];
 }
 
 export interface ReplayPlay {
@@ -354,89 +363,53 @@ export interface ReplayPlay {
   /** Every later selected-option change, on the same chart clock as inputs and view changes. */
   optionChanges?: ReplayOptionChange[];
   mode: 'manual' | 'auto';
-  /**
-   * How the long notes were judged ({@link LONG_NOTE_SEMANTICS}): each by its recorded mode under every ruleset (ADR
-   * 0063). A replay judged any other way is not read.
-   */
-  longNoteSemantics: typeof LONG_NOTE_SEMANTICS;
-  /** The beatoraja release whose rules the play ran on. A replay of another release's rules is not read. */
-  beatorajaRules: BeatorajaRules;
-  autoScratch: boolean;
+  /** The ruleset the play was judged by, and the version of every rule it ran on. */
+  rules: ReplayRules;
+  /** The sides AUTO SCRATCH played the scratches of. A chart without a 2P side has nothing for `p2` to play. */
+  autoScratch: ReplaySides<boolean>;
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
   /** LR2's mania option GAMBOL, LEVEL 1 or 2: the play's fixed judge windows under LR2 rules. Absent while it was off. */
   lr2Gambol?: 1 | 2;
   /** beatoraja CUSTOM JUDGE rates in percent; absent while the option was off. */
   customJudge?: BeatorajaCustomJudge;
-  longNoteModifier?: LongNoteModifier;
-  longNoteRate?: number;
-  sevenToNinePattern?: import('../core/seven-to-nine.ts').SevenToNinePattern;
-  sevenToNineType?: import('../core/seven-to-nine.ts').SevenToNineType;
-  sevenToNineThresholdBPM?: number;
-  sevenToNineApplied?: boolean;
-  battleMode?: EffectiveBattleMode;
-  battleSourceVariant?: ChartPlayVariant;
-  battleTempo?: number;
-  battleAssist1P?: boolean;
-  battleAssist2P?: boolean;
-  battleChangedObjectCount?: number;
-  battleDroppedObjectCount?: number;
-  /** LR2 D-BATTLE: scratch objects stayed playable (LR2's hidden `randSC` command, buttons 12 + 13 at decide). */
-  dBattleScratch?: boolean;
-  lr2ExtraMode?: boolean;
-  lr2ExtraLevel?: LR2ExtraLevel;
-  /** LR2's mania chart generators as the play applied them; absent when none was on. */
+  /** The options below changed the chart that was played. Each is absent while it was off. */
+  longNotes?: ReplayLongNoteModifier;
+  longNoteOverride?: ReplayLongNoteOverride;
+  mines?: ReplayMineModifier;
+  scroll?: ReplayScrollModifier;
+  battle?: ReplayBattle;
+  sevenToNine?: ReplaySevenToNine;
+  extraNotes?: ReplayExtraNotes;
+  lr2Extra?: ReplayLR2Extra;
   lr2Mania?: ReplayLR2Mania;
-  lr2ExtraEffectiveLevel?: LR2ExtraLevel;
-  lr2ExtraConvertedObjectCount?: number;
-  lr2ExtraTempo?: number;
-  extraNoteDepth?: number;
-  extraNoteScratch?: boolean;
-  /** Actual source conversions, including overwritten additions; independent of record policy. */
-  extraNoteChangeCount?: number;
-  longNoteModifierChangeCount?: number;
-  /** The Long Note Override the play was set to; absent at `'AUTO'`, which keeps the chart's kinds. */
-  longNoteOverride?: LongNoteOverride;
-  /** How many notes the override changed; each keeps its own mode in {@link ReplayNote.sourceLNMode}. */
-  longNoteOverrideChangeCount?: number;
-  mineModifier?: MineModifier;
-  scrollModifier?: ScrollModifier;
-  scrollSection?: number;
-  scrollRate?: number;
-  scrollModifierTimeline?: ScrollTimelinePoint[];
-  /** Effective chart change, not an assist-policy decision (source ADD does not set an assist flag). */
-  scrollModifierChanged?: boolean;
-  mineModifierChangeCount?: number;
-  autoScratch1P?: boolean;
-  autoScratch2P?: boolean;
   /**
    * ANY KEY (That-Which-Must-Not-Be-Named PC, #751): each press took the nearest unjudged note in reach on any lane.
    * `inputs` keep the keys' own lanes, and replays and simulators route them again. Absent = off.
    */
-  anyKey?: boolean;
+  anyKey?: true;
   /**
    * Gauge the player selected for the session (declared by the host; LR2-family gauge id). A bare value is the played
    * ruleset's own gauge, read under a re-judging ruleset as that ruleset's own. A qualified one (`lr2:HARD`) keeps its
    * source's gauge, auto-shift ladder and course gauges under every ruleset (ADR 0019, #1171).
+   *
+   * `p2` is the 2P player's gauge of a two-player play (`battle.mode: 'TWO-PLAYER'`); `results.secondPlayer` is its
+   * result. A play by one player has one gauge, `p1`.
    */
-  gauge: GaugePick;
-  /** The 2P player's gauge of a two-player play (`battleMode: 'TWO-PLAYER'`); `results.secondPlayer` is its result. */
-  gauge2P?: GaugePick;
+  gauge: { p1: GaugePick; p2?: GaugePick };
   /**
-   * Lane-arrangement option per side, when the host applied one (`'OFF'` / `'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` /
-   * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
+   * Lane-arrangement option per side, when the host applied one (`'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` / ...). A
+   * side is `'OFF'` only beside one that is not. A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
    */
-  randomLane?: { p1?: string; p2?: string };
+  randomLane?: { p1?: CourseLaneOption; p2?: CourseLaneOption };
   /**
    * The nanasigroove CRAZY gameplay options the player chose that the play ran with (#1243): those of
    * `chart.chartPlayOptions` the chart's own `#OPTION` does not set (`playerChartPlayOptionsOf`). Absent when the player
    * added none. A player's NOTES COPY / DBLCOPY keeps no record (`classifyReplayAssists`).
    */
   playerChartPlayOptions?: PlayerChartPlayOptions;
-  dpFlip?: boolean;
+  dpFlip?: true;
   /** Debug BAD-window override (`PlayerOptions.judgeWindowMs`) — simulations of such plays are non-standard. */
   judgeWindowOverrideMs?: number;
-  /** Judgment-window ruleset the live engine ran (`PlayerOptions.judgeRuleset`). Absent = `'lr2'` (the default). */
-  judgeRuleset?: RulesetId;
   /**
    * The play's `#RANDOM` / `#SETRANDOM` / `#SWITCH` / `#SETSWITCH` outcomes (`RandomDraws` from `@be-music/chart-model`): one
    * entry per such line of the chart, in file order. With the chart file, `resolveBMSControlFlowWithDraws(json,
@@ -444,23 +417,14 @@ export interface ReplayPlay {
    * replay passes them back as `PlayerOptions.randomDraws`. Absent for charts without control flow.
    */
   randomDraws?: RandomDraw[];
-  /** True when the play ended early (ESC). The input stream stops at the abort point. */
-  aborted?: boolean;
-  /**
-   * Chart time (µs) the judge had settled through when the play was aborted: everything due before it was judged,
-   * nothing from it on. Re-simulations stop there instead of missing the rest of the chart.
-   */
-  abortedAtUs?: number;
-  /** ESC ended a frozen LR2 stage and applied its outstanding-note gauge rule. */
-  exitedReversal?: boolean;
-  /** The reversing event itself completed the stage at chart.reversalActivationUs. */
-  completedAtReversal?: boolean;
+  /** How the play ended, and when, if the player gave it up. */
+  end: ReplayEnd;
   /**
    * True when the play ended the moment its survival gauge emptied (`PlayerOptions.endOnFailure`): nothing after the
    * judgment that emptied it counts.
    */
-  endOnFailure?: boolean;
-  gaugeAutoShift?: GaugeAutoShift;
+  endOnFailure?: true;
+  gaugeAutoShift?: Exclude<GaugeAutoShift, 'NONE'>;
   bottomShiftableGauge?: GaugeShiftBottom;
   /** Set when the play was one stage of a course: what the stage's rules and starting state were. */
   course?: ReplayCourseStage;
@@ -487,8 +451,6 @@ export interface ReplayPlay {
   viewChanges?: ReplayViewChange[];
   /** The control buttons (START / SELECT) pressed and let go during the play, in chart-time order. */
   controlInputs?: ReplayControlInputEvent[];
-  /** Lossless bag for host-specific settings that don't affect simulation (hi-speed, skin, ...). */
-  native?: Record<string, string | number | boolean | null>;
 }
 
 /** The course context a stage was played in. A stage log replays on its own with it. */
@@ -575,15 +537,14 @@ export interface ReplayRulesetResult {
   noteCount: number;
   /**
    * Whether the play is a full combo, where the counts against `noteCount` cannot tell: a mode whose empty POOR breaks
-   * combo (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
-   * and in older results: the counts decide.
+   * combo (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise:
+   * the counts decide.
    */
   fullCombo?: boolean;
   /**
    * How many judgments the play had to make, on a chart with `#CONDITIONAL` blocks: `noteCount`, which counts the
    * `#DEFAULT` branches, with the notes of the branches taken in their place (a block never evaluated counts as its
-   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise, and in older
-   * results.
+   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise.
    */
   playedNoteCount?: number;
   maxCombo: number;
@@ -592,7 +553,7 @@ export interface ReplayRulesetResult {
   /**
    * How many notes were judged, where the counts of `judge` do not add up to it: under a rule that charges a note one miss
    * at most (beatoraja's 9 KEY), a BAD leaves its note to be judged again and a note whose miss was charged goes by
-   * without a POOR. BP counts the unjudged notes by it. Absent otherwise, and in older results.
+   * without a POOR. BP counts the unjudged notes by it. Absent otherwise.
    */
   judgedNotes?: number;
   /** 200000-max money score where the ruleset defines one. */
@@ -621,6 +582,12 @@ export interface ReplayRecorderInfo {
   platform?: string;
 }
 
+/** The engine's own results of a play: the 1P player's, and the 2P player's of a two-player play. */
+export interface ReplayResults {
+  native?: ReplayRulesetResult;
+  secondPlayer?: ReplayRulesetResult;
+}
+
 export interface BeMusicReplay {
   format: typeof BE_MUSIC_REPLAY_FORMAT;
   version: typeof BE_MUSIC_REPLAY_VERSION;
@@ -632,8 +599,8 @@ export interface BeMusicReplay {
   chart: ReplayChart;
   inputs: ReplayInputEvent[];
   play: ReplayPlay;
-  /** Regenerable result cache keyed by ruleset id. Never authoritative — delete freely. */
-  results?: Record<string, ReplayRulesetResult>;
+  /** What the engine itself judged. A regenerable cache, never authoritative — delete freely. */
+  results?: ReplayResults;
 }
 
 export function serializeReplay(replay: BeMusicReplay): string {
@@ -664,7 +631,7 @@ export function resolveReplayFilename(replay: BeMusicReplay, when?: Date): strin
 /**
  * Parses (and defensively validates) a serialized replay. Accepts either the JSON text or an already-parsed
  * value. Throws {@link ReplayParseError} with a field-path message on structural problems, and on a field it does not
- * know: a newer build may have judged by it (ADR 0075). Only the names in `play.native`, `play.options` and
+ * know: a newer build may have judged by it (ADR 0075). Only the names in `play.options` and
  * `play.optionChanges[].values` are free.
  */
 export function parseReplay(source: unknown): BeMusicReplay {
@@ -696,26 +663,26 @@ export function parseReplay(source: unknown): BeMusicReplay {
   for (const [key, value] of Object.entries(play.playerChartPlayOptions ?? {}))
     if (chart.chartPlayOptions?.options[key as keyof PlayerChartPlayOptions] !== value)
       throw new ReplayParseError(`play.playerChartPlayOptions.${key}: not in chart.chartPlayOptions`);
+  if (
+    chart.reversalTimeUs === undefined &&
+    (play.end.reason === 'complete-at-reversal' || play.end.reason === 'quit-after-reversal')
+  )
+    throw new ReplayParseError(`play.end.reason: '${play.end.reason}' on a chart without a reversal`);
   const sourceIds = new Set(play.inputSources.map((source) => source.id));
   inputs.forEach((input, index) => {
     if (!sourceIds.has(input.source)) {
       throw new ReplayParseError(`inputs[${index}].source: no input source ${input.source} in play.inputSources`);
     }
   });
-  if (
-    play.bmsonTotalMode === 'spec' &&
-    chart.total !== undefined &&
-    chart.total < 0 &&
-    (chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent'
-  )
+  if (play.bmsonTotalMode === 'spec' && chart.total?.unit === 'percent' && chart.total.value < 0)
     throw new ReplayParseError('chart.total: bmson spec mode requires a normalized non-negative percentage.');
-  const results = root.results === undefined ? undefined : parseResults(expectRecord(root.results, 'results'));
+  const results = root.results === undefined ? undefined : parseResults(root.results);
   const recorder = root.recorder === undefined ? undefined : parseRecorder(root.recorder);
 
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
-    createdAt: optionalString(root.createdAt, 'createdAt'),
+    createdAt: parseCreatedAt(root.createdAt),
     ...(recorder !== undefined ? { recorder } : {}),
     clock: { unit: 'us', origin: 'chart-zero' },
     chart,
@@ -754,12 +721,10 @@ const CHART_FIELDS: FieldNames<ReplayChart> = {
   playFingerprint: true,
   sourceFormat: true,
   bmd: true,
-  totalUnit: true,
   laneMode: true,
   total: true,
   lnMode: true,
   judgeRank: true,
-  noteCount: true,
   reversalTimeUs: true,
   reversalActivationUs: true,
   conditionalBlocks: true,
@@ -771,8 +736,6 @@ const BPM_RANGE_FIELDS: FieldNames<NonNullable<ReplayChart['bpmRange']>> = { min
 
 function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   const sourceFormat = chart.sourceFormat;
-  if (chart.totalUnit !== undefined && chart.totalUnit !== 'absolute' && chart.totalUnit !== 'percent')
-    throw new ReplayParseError('chart.totalUnit: expected absolute or percent');
   if (sourceFormat !== 'bms' && sourceFormat !== 'bmson' && sourceFormat !== 'lrx') {
     throw new ReplayParseError(`chart.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
@@ -815,12 +778,10 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     chartFingerprint: optionalString(chart.chartFingerprint, 'chart.chartFingerprint'),
     playFingerprint: optionalString(chart.playFingerprint, 'chart.playFingerprint'),
     sourceFormat,
-    laneMode: expectString(chart.laneMode, 'chart.laneMode'),
-    total: optionalFiniteNumber(chart.total, 'chart.total'),
-    ...(chart.totalUnit !== undefined ? { totalUnit: chart.totalUnit as 'absolute' | 'percent' } : {}),
+    laneMode: expectLaneMode(chart.laneMode, 'chart.laneMode'),
+    ...(chart.total !== undefined ? { total: parseTotal(chart.total, 'chart.total') } : {}),
     lnMode,
     judgeRank,
-    noteCount: expectFiniteNumber(chart.noteCount, 'chart.noteCount'),
     reversalActivationUs: optionalFiniteNumber(chart.reversalActivationUs, 'chart.reversalActivationUs'),
     reversalTimeUs: optionalFiniteNumber(chart.reversalTimeUs, 'chart.reversalTimeUs'),
     notes,
@@ -836,37 +797,54 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     'md5',
     'chartFingerprint',
     'playFingerprint',
-    'total',
     'reversalActivationUs',
     'reversalTimeUs',
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
   }
-  if (chart.arrangedNotes !== undefined) {
-    if (!Array.isArray(chart.arrangedNotes)) throw new ReplayParseError('chart.arrangedNotes: expected an array');
-    parsed.arrangedNotes = chart.arrangedNotes.map((note, index) => parseNote(note, `chart.arrangedNotes[${index}]`));
-  }
+  if (chart.arrangedNotes !== undefined) parsed.arrangedNotes = parseArrangedNotes(chart.arrangedNotes, notes.length);
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
-  assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
-  if (chart.conditionalLamp !== undefined)
-    parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
-  if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
-    throw new ReplayParseError('chart.bmd: expected a boolean');
-  if (chart.bmd === true) parsed.bmd = true;
+  assertConditionalTags(parsed.arrangedNotes?.added ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes.added');
+  if (chart.conditionalLamp !== undefined) {
+    if (!isClearLamp(chart.conditionalLamp))
+      throw new ReplayParseError(`chart.conditionalLamp: unknown lamp ${JSON.stringify(chart.conditionalLamp)}`);
+    parsed.conditionalLamp = chart.conditionalLamp;
+  }
+  if (chart.bmd !== undefined && parseBoolean(chart.bmd, 'chart.bmd')) parsed.bmd = true;
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
   return parsed;
 }
 
+const ARRANGED_NOTES_FIELDS: FieldNames<ReplayArrangedNotes> = { removed: true, added: true };
+
+function parseArrangedNotes(value: unknown, noteCount: number): ReplayArrangedNotes {
+  const path = 'chart.arrangedNotes';
+  const { removed, added } = expectFields<ReplayArrangedNotes>(value, path, ARRANGED_NOTES_FIELDS);
+  if (!Array.isArray(removed) || !Array.isArray(added))
+    throw new ReplayParseError(`${path}: expected the lists removed and added`);
+  let last = -1;
+  return {
+    removed: removed.map((entry, index) => {
+      const noteIndex = expectNonNegativeInteger(entry, `${path}.removed[${index}]`);
+      if (noteIndex <= last || noteIndex >= noteCount)
+        throw new ReplayParseError(`${path}.removed[${index}]: expected ascending indexes in chart.notes`);
+      last = noteIndex;
+      return noteIndex;
+    }),
+    added: added.map((note, index) => parseNote(note, `${path}.added[${index}]`)),
+  };
+}
+
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
 const NOTE_FIELDS: FieldNames<ReplayNote> = {
-  id: true,
   channel: true,
   sourceChannel: true,
   generatedLongNote: true,
+  tailRemoved: true,
   type: true,
   timeUs: true,
   endTimeUs: true,
@@ -890,17 +868,20 @@ function parseNote(value: unknown, path: string): ReplayNote {
     throw new ReplayParseError(`${path}.type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
   }
   const note: ReplayNote = {
-    id: expectFiniteNumber(record.id, `${path}.id`),
-    channel: expectString(record.channel, `${path}.channel`),
+    channel: expectChannel(record.channel, `${path}.channel`),
     type: type as ReplayNoteType,
     timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
   };
   if (record.sourceChannel !== undefined) {
-    if (typeof record.sourceChannel !== 'string' || !/^[12][0-9A-Z]$/.test(record.sourceChannel))
-      throw new ReplayParseError(`${path}.sourceChannel: expected a normalized playable lane`);
-    note.sourceChannel = record.sourceChannel;
+    note.sourceChannel = expectChannel(record.sourceChannel, `${path}.sourceChannel`);
   }
   const endTimeUs = optionalFiniteNumber(record.endTimeUs, `${path}.endTimeUs`);
+  if (
+    type === 'long'
+      ? endTimeUs === undefined || endTimeUs < note.timeUs
+      : endTimeUs !== undefined && type !== 'freezone'
+  )
+    throw new ReplayParseError(`${path}.endTimeUs: expected a tail on a long note, and on no other but a FREE ZONE`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
   if (record.playedEndTimeUs !== undefined) {
     const playedEndTimeUs = record.playedEndTimeUs as number;
@@ -942,6 +923,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
       throw new ReplayParseError(`${path}.generatedLongNote: expected a timed long note with a resolved mode`);
     note.generatedLongNote = true;
   }
+  if (record.tailRemoved !== undefined) {
+    if (record.tailRemoved !== true || (type !== 'normal' && type !== 'freezone' && note.generatedLongNote !== true))
+      throw new ReplayParseError(`${path}.tailRemoved: expected true on a note that can lose its tail`);
+    note.tailRemoved = true;
+  }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))
       throw new ReplayParseError(`${path}.uncounted: expected true on a judged note`);
@@ -977,7 +963,6 @@ function parseNote(value: unknown, path: string): ReplayNote {
 }
 
 const INPUT_FIELDS: FieldNames<ReplayInputEvent> = {
-  seq: true,
   timeUs: true,
   action: true,
   channels: true,
@@ -1001,14 +986,13 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
       throw new ReplayParseError(`inputs[${index}].action: expected 'down' | 'up'`);
     }
     const channelsRaw = record.channels;
-    if (!Array.isArray(channelsRaw) || channelsRaw.some((channel) => typeof channel !== 'string')) {
-      throw new ReplayParseError(`inputs[${index}].channels: expected string[]`);
+    if (!Array.isArray(channelsRaw) || channelsRaw.length === 0) {
+      throw new ReplayParseError(`inputs[${index}].channels: expected at least one lane`);
     }
     const event: ReplayInputEvent = {
-      seq: expectFiniteNumber(record.seq, `inputs[${index}].seq`),
       timeUs: expectFiniteNumber(record.timeUs, `inputs[${index}].timeUs`),
       action,
-      channels: channelsRaw as string[],
+      channels: channelsRaw.map((channel, lane) => expectChannel(channel, `inputs[${index}].channels[${lane}]`)),
       source: expectNonNegativeInteger(record.source, `inputs[${index}].source`),
     };
     if (record.code !== undefined) {

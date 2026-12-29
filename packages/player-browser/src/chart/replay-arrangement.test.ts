@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayNote } from '@be-music/player-engine/replay';
+import {
+  parseReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  type ReplayNote,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import { applyReplayArrangement } from './replay-arrangement.ts';
 
 function note(channel: string, seconds: number, endSeconds?: number) {
@@ -7,21 +13,20 @@ function note(channel: string, seconds: number, endSeconds?: number) {
 }
 
 function replayNote(overrides: Partial<ReplayNote> & Pick<ReplayNote, 'channel' | 'timeUs'>): ReplayNote {
-  return { id: 0, type: 'normal', ...overrides };
+  return { type: 'normal', ...overrides };
 }
 
 describe('replay-arrangement', () => {
   test('a long note SCATTER moved returns to its recorded lane', () => {
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 75, sourceRank: 2 },
-        noteCount: 1,
+        judgeRank: { rank: { value: 2, unit: 'index' } },
         notes: [
           replayNote({
             channel: '15',
@@ -37,10 +42,10 @@ describe('replay-arrangement', () => {
       play: {
         inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
-        beatorajaRules: '0.9.0',
-        gauge: 'GROOVE',
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
         randomLane: { p1: 'SCATTER' },
       },
     };

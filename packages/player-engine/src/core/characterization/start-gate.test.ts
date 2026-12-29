@@ -37,7 +37,7 @@ describe('chart start gate', () => {
       script: [command(500, { kind: 'interrupt', reason: 'escape' })],
     });
     expect(play.outcome).toBe('completed');
-    expect(play.replay?.play).toMatchObject({ aborted: true, abortedAtUs: 0 });
+    expect(play.replay?.play).toMatchObject({ end: { reason: 'quit', timeUs: 0 } });
     expect(play.audio.some((entry) => entry.endsWith(' start'))).toBe(false);
     expect(play.audio).toContain('500.000 dispose');
   });

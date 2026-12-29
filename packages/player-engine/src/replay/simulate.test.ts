@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -20,47 +21,46 @@ import {
 } from './simulate.ts';
 
 function note(timeUs: number, overrides: Partial<ReplayNote> = {}): ReplayNote {
-  return { id: 0, channel: '11', type: 'normal', timeUs, ...overrides };
+  return { channel: '11', type: 'normal', timeUs, ...overrides };
 }
 
-function down(timeUs: number, channels: string[] = ['11']): Omit<ReplayInputEvent, 'seq'> {
+function down(timeUs: number, channels: string[] = ['11']): ReplayInputEvent {
   return { timeUs, action: 'down', channels, source: 0 };
 }
 
-function up(timeUs: number, channels: string[] = ['11']): Omit<ReplayInputEvent, 'seq'> {
+function up(timeUs: number, channels: string[] = ['11']): ReplayInputEvent {
   return { timeUs, action: 'up', channels, source: 0 };
 }
 
 interface MakeReplayOverrides {
   notes?: ReplayNote[];
-  inputs?: Array<Omit<ReplayInputEvent, 'seq'>>;
+  inputs?: Array<ReplayInputEvent>;
   chart?: Partial<BeMusicReplay['chart']>;
   play?: Partial<BeMusicReplay['play']>;
 }
 
 function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
-  const notes = (overrides.notes ?? []).map((entry, index) => ({ ...entry, id: index }));
+  const notes = overrides.notes ?? [];
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       // LR2 #RANK 2 (NORMAL): internal percent 75; beatoraja reads sourceRank 2 → judgerank 75 %.
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.filter((entry) => entry.type === 'normal' || entry.type === 'long').length,
+      judgeRank: { rank: { value: 2, unit: 'index' } },
       notes,
       ...overrides.chart,
     },
-    inputs: (overrides.inputs ?? []).map((input, seq) => ({ ...input, seq })),
+    inputs: overrides.inputs ?? [],
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       ...overrides.play,
       inputSources: overrides.play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },
@@ -79,7 +79,7 @@ describe('simulateReplay mines', () => {
   /** How much the mine took off the final gauge: the run with it against the same run without it. */
   function mineDamage(
     ruleset: RulesetId,
-    inputs: Array<Omit<ReplayInputEvent, 'seq'>>,
+    inputs: Array<ReplayInputEvent>,
     chart: Partial<BeMusicReplay['chart']> = {},
   ): number {
     const all = [down(500_000), up(510_000), ...inputs];
@@ -168,12 +168,12 @@ describe('simulateReplay', () => {
     expect(results.beatoraja!.score).toBeUndefined(); // money score is LR2-only
   });
 
-  test('a log whose cached results carry another revision still parses and re-simulates under the current one', () => {
+  test('a re-simulated result is no result a replay caches: that is only what the engine itself had', () => {
     const replay = makeReplay({ notes: [note(1_000_000)], inputs: [down(1_000_000)] });
-    const stale = { ...simulateReplay(replay, { ruleset: 'lr2' }), ruleset: 'lr2/1' };
-    const parsed = parseReplay(serializeReplay({ ...replay, results: { lr2: stale } }));
-    expect(parsed.results!.lr2!.ruleset).toBe('lr2/1');
-    expect(simulateReplay(parsed, { ruleset: 'lr2' }).ruleset).toBe('lr2/0');
+    const native = simulateReplay(replay, { ruleset: 'lr2' });
+    expect(() => parseReplay(serializeReplay({ ...replay, results: { native } }))).toThrow(
+      "results.native.ruleset: expected 'be-music/native'",
+    );
   });
 
   test('LR2 RANK 2 windows: PGREAT ±18ms / GREAT ±40ms / GOOD ±100ms / BAD ±200ms, inclusive', () => {
@@ -356,7 +356,7 @@ describe('simulateReplay', () => {
       makeReplay({
         notes: [note(1_000_000), note(3_000_000)],
         inputs: [down(850_000), down(2_850_000)], // two +150ms BADs at ×10 damage (tiny note count)
-        play: { gauge: 'HARD' },
+        play: { gauge: { p1: 'HARD' } },
       }),
       { ruleset: 'lr2' },
     );
@@ -379,9 +379,15 @@ describe('simulateReplay', () => {
   });
 
   test('auto play scores every note PGREAT and clears', () => {
-    const result = simulateReplay(makeReplay({ notes: [note(1_000_000), note(2_000_000)], play: { mode: 'auto' } }), {
-      ruleset: 'lr2',
-    });
+    const result = simulateReplay(
+      makeReplay({
+        notes: [note(1_000_000), note(2_000_000)],
+        play: { mode: 'auto', rules: createReplayRules('lr2') },
+      }),
+      {
+        ruleset: 'lr2',
+      },
+    );
     expect(result.judge).toEqual({ pgreat: 2, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 });
     expect(result.maxCombo).toBe(2);
     expect(result.gauge.final).toBe(100);
@@ -391,7 +397,9 @@ describe('simulateReplay', () => {
   test('autoScratch auto-plays the scratch channel without inputs', () => {
     const notes = [note(1_000_000, { channel: '16' })];
 
-    const auto = simulateReplay(makeReplay({ notes, play: { autoScratch: true } }), { ruleset: 'lr2' });
+    const auto = simulateReplay(makeReplay({ notes, play: { autoScratch: { p1: true, p2: true } } }), {
+      ruleset: 'lr2',
+    });
     expect(auto.judge.pgreat).toBe(1);
     expect(auto.judge.poor).toBe(0);
 
@@ -431,7 +439,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
   '%s re-simulates strict zero-total from the typed play setting',
   (ruleset) => {
     const replay = makeReplay({
-      chart: { sourceFormat: 'bmson', total: 0 },
+      chart: { sourceFormat: 'bmson', total: { value: 0, unit: 'percent' } },
       notes: [note(500_000)],
       inputs: [down(500_000)],
     });

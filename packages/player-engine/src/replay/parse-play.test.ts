@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { EveryField } from '@be-music/shared-utils/core';
 import type { ReplayPlay } from './format.ts';
@@ -8,12 +9,11 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   inputSources: [{ id: 0, device: 'keyboard', kind: 'key', label: 'z' }],
   analogScratch: { algorithm: 'v2' },
   bmsonTotalMode: 'spec',
-  options: { hiSpeed: 2 },
-  optionChanges: [],
+  options: { displayAreaInfo: 'ON' },
+  optionChanges: [{ timeUs: 4, values: { hiSpeedFix: 'MAX' } }],
   mode: 'manual',
-  longNoteSemantics: 0,
-  beatorajaRules: '0.9.0',
-  autoScratch: true,
+  rules: createReplayRules('beatoraja'),
+  autoScratch: { p1: true, p2: false },
   judgeAlgorithm: 'duration',
   lr2Gambol: 2,
   customJudge: {
@@ -25,64 +25,37 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
     scratchGood: 50,
     longNoteMargin: 0,
   },
-  longNoteModifier: 'ADD_CN',
-  longNoteRate: 0.5,
-  sevenToNinePattern: 3,
-  sevenToNineType: 1,
-  sevenToNineThresholdBPM: 160,
-  sevenToNineApplied: true,
-  battleMode: 'dx:BATTLE',
-  battleSourceVariant: '7',
-  battleTempo: 1.5,
-  battleAssist1P: true,
-  battleAssist2P: false,
-  battleChangedObjectCount: 4,
-  battleDroppedObjectCount: 5,
-  dBattleScratch: true,
-  lr2ExtraMode: true,
-  lr2ExtraLevel: 2,
+  longNotes: { modifier: 'ADD_CN', rate: 0.5 },
+  sevenToNine: { pattern: 3, type: 1, thresholdBPM: 160, applied: true },
+  battle: { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1.5, assist: { p1: true, p2: false } },
+  lr2Extra: { level: 2, tempo: 1.25 },
   lr2Mania: {
     addNotes: 10,
     loudness: 20,
     addLongNotes: 30,
     addMines: 40,
     seed: '12345',
-    changes: { addNotes: 1, loudness: 2, addLongNotes: 3, addMines: 4 },
   },
-  lr2ExtraEffectiveLevel: 1,
-  lr2ExtraConvertedObjectCount: 6,
-  lr2ExtraTempo: 1.25,
-  extraNoteDepth: 7,
-  extraNoteScratch: true,
-  extraNoteChangeCount: 8,
-  longNoteModifierChangeCount: 9,
+  extraNotes: { depth: 7, scratch: true, changed: true },
   longNoteOverride: 'FORCE_HCN',
-  longNoteOverrideChangeCount: 10,
-  mineModifier: 'ADD_NEAR',
-  scrollModifier: 'ADD',
-  scrollSection: 4,
-  scrollRate: 0.25,
-  scrollModifierTimeline: [
-    { beat: 0, speed: 1 },
-    { beat: 4, speed: 2 },
-  ],
-  scrollModifierChanged: true,
-  mineModifierChangeCount: 11,
-  autoScratch1P: true,
-  autoScratch2P: false,
+  mines: { modifier: 'ADD_NEAR' },
+  scroll: {
+    modifier: 'ADD',
+    section: 4,
+    rate: 0.25,
+    timeline: [
+      { timeUs: 0, speed: 1 },
+      { timeUs: 2_000_000, speed: 2 },
+    ],
+  },
   anyKey: true,
-  gauge: 'lr2:HARD',
-  gauge2P: 'EASY',
+  gauge: { p1: 'lr2:HARD', p2: 'EASY' },
   randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
   playerChartPlayOptions: { judge: 'GOOD2BAD', hellJudge: true, notes: 'COPY' },
   dpFlip: true,
   judgeWindowOverrideMs: 120,
-  judgeRuleset: 'beatoraja',
   randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
-  aborted: true,
-  abortedAtUs: 1_000_000,
-  exitedReversal: true,
-  completedAtReversal: true,
+  end: { reason: 'quit', timeUs: 1_000_000 },
   endOnFailure: true,
   gaugeAutoShift: 'BEST_CLEAR',
   bottomShiftableGauge: 'EASY',
@@ -92,8 +65,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   tempoChanges: [{ timeUs: 1, tempo: 0.5 }],
   view: { hiSpeed: 3 },
   viewChanges: [{ timeUs: 2, hiSpeed: 4 }],
-  controlInputs: [{ seq: 0, timeUs: 3, action: 'down', button: '1P-start' }],
-  native: { skin: 'default', nothing: null },
+  controlInputs: [{ timeUs: 3, action: 'down', button: '1P-start' }],
 };
 
 const read = (play: unknown): ReplayPlay =>
@@ -104,10 +76,17 @@ describe('the play section of a replay file', () => {
     expect(read(EVERY_FIELD)).toEqual(EVERY_FIELD);
   });
 
+  test('keeps the scratch choice of a D-BATTLE play, which has one player and one gauge', () => {
+    const battle = { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false }, scratch: true };
+    const play = { ...EVERY_FIELD, battle, gauge: { p1: 'HARD' } };
+    expect(read(play)).toEqual(play);
+    expect(() => read({ ...play, battle: { ...battle, mode: 'BATTLE' } })).toThrow('play.battle.scratch');
+  });
+
   test.each(
     Object.entries(EVERY_FIELD).flatMap(([field, value]) => {
-      // The names in `options` and `native` are the host's (`unknown-fields.test.ts` has the entries of `optionChanges`).
-      if (typeof value !== 'object' || ['options', 'optionChanges', 'native'].includes(field)) return [];
+      // The names in `options` are the host's (`unknown-fields.test.ts` has the entries of `optionChanges`).
+      if (typeof value !== 'object' || ['options', 'optionChanges'].includes(field)) return [];
       return [[field, value] as const];
     }),
   )('refuses a field it does not know in %s', (field, value) => {
@@ -115,41 +94,43 @@ describe('the play section of a replay file', () => {
     expect(() => read({ ...EVERY_FIELD, [field]: changed })).toThrow(/^play\.\w+(\[0\])?\.futureField: /);
   });
 
+  test('reads an option that was off as one the play did not have', () => {
+    const { inputSources, mode, rules, autoScratch, end } = EVERY_FIELD;
+    const plain = { inputSources, mode, rules, autoScratch, gauge: { p1: 'GROOVE' }, end };
+    const off = {
+      randomLane: { p1: 'OFF', p2: 'OFF' },
+      dpFlip: false,
+      anyKey: false,
+      endOnFailure: false,
+      gaugeAutoShift: 'NONE',
+      tempo: 1,
+      optionChanges: [],
+    };
+    expect(read({ ...plain, ...off })).toEqual(plain);
+    expect(read({ ...plain, randomLane: { p1: 'RANDOM', p2: 'OFF' } }).randomLane).toEqual({ p1: 'RANDOM', p2: 'OFF' });
+  });
+
   test('has only the fields the file has', () => {
-    const { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge } = EVERY_FIELD;
-    const required = { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge };
-    expect(Object.keys(read(required))).toEqual([
-      'inputSources',
-      'mode',
-      'autoScratch',
-      'gauge',
-      'longNoteSemantics',
-      'beatorajaRules',
-    ]);
+    const { inputSources, mode, rules, autoScratch, end } = EVERY_FIELD;
+    const required = { inputSources, mode, rules, autoScratch, gauge: { p1: 'GROOVE' }, end };
+    expect(Object.keys(read(required)).sort()).toEqual(Object.keys(required).sort());
+    for (const field of Object.keys(required))
+      expect(() => read({ ...required, [field]: undefined }), field).toThrow(`play.${field}`);
   });
 
   test.each([
-    ['longNoteSemantics', 1, 'play.longNoteSemantics: unsupported revision 1'],
-    ['longNoteSemantics', undefined, 'play.longNoteSemantics: unsupported revision undefined'],
-    ['beatorajaRules', '0.8.9', 'play.beatorajaRules: unsupported release'],
-    ['beatorajaRules', undefined, 'play.beatorajaRules: unsupported release'],
-    ['battleMode', 'AUTO', 'play.battleMode: expected OFF | COUPLE | SP-TO-DP'],
+    ['mode', 'practice', "play.mode: expected 'manual' | 'auto'"],
+    ['rules', { ruleset: 'lr2' }, 'play.rules.longNotes: unsupported revision'],
+    ['autoScratch', true, 'play.autoScratch: expected an object'],
+    ['gauge', 'GROOVE', 'play.gauge: expected an object'],
+    ['gauge', { p1: 'SOFT' }, 'play.gauge.p1: expected one of'],
+    ['gauge', { p1: 'GROOVE', p2: 'SOFT' }, 'play.gauge.p2: expected one of'],
+    ['battle', undefined, 'play.gauge.p2: only a two-player play has one'],
     ['gaugeAutoShift', 'toString', 'play.gaugeAutoShift: expected NONE | CONTINUE'],
-    ['sevenToNineType', 3, 'play.sevenToNineType: expected 0 | 1 | 2'],
     ['lr2Gambol', '1', 'play.lr2Gambol: expected 1 | 2'],
-    ['scrollSection', 1025, 'play.scrollSection: expected 1..1024'],
-    ['longNoteRate', 1.5, 'play.longNoteRate: expected 0..1'],
     ['anyKey', 1, 'play.anyKey: expected a boolean'],
     ['tempo', 0, 'play.tempo: expected a positive number'],
-    ['battleSourceVariant', 'generic-99', 'play.battleSourceVariant: unknown play variant'],
-    ['scrollModifierTimeline', [{ beat: 2, speed: 1 }], 'play.scrollModifierTimeline: expected initial beat zero'],
   ])('rejects %s: %s', (field, value, message) => {
     expect(() => read({ ...EVERY_FIELD, [field]: value })).toThrow(message);
-  });
-
-  test('needs the scroll timeline that an added scroll was played with', () => {
-    const { scrollModifierTimeline: _, ...play } = EVERY_FIELD;
-    expect(() => read(play)).toThrow('ADD requires section, rate and an effective timeline');
-    expect(() => read({ ...play, scrollModifier: 'SOFTLANDING-1' })).toThrow('SOFTLANDING requires');
   });
 });

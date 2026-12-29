@@ -1,3 +1,4 @@
+import type { ClearLamp } from '../ruleset/clear-lamp.ts';
 import type {
   ChartOptionProgram,
   ChartOptionDiagnostic,
@@ -31,6 +32,7 @@ import type { GaugePick, GaugeAutoShift } from '../ruleset/gauge-type.ts';
 import type { RulesetId, RulesetWindowTables } from '../ruleset/index.ts';
 import { type ReplayRecordingOptions } from '../replay/recorder.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
+import type { ReplayEnd } from '../replay/end.ts';
 import type { ReplayTempoChange } from '../replay/view.ts';
 import { type PreparedPlaybackChartData } from './bootstrap.ts';
 import type { GuideSound } from './guide-sound.ts';
@@ -106,7 +108,7 @@ export interface PlayerPlaySettings {
   scrollSection?: number;
   scrollRate?: number;
   /** Effective source ADD curve; supplying it restores the original draws. */
-  scrollModifierTimeline?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
+  scrollModifierTimeline?: readonly import('./scroll-modifier.ts').RecordedScrollPoint[];
   auto?: boolean;
   autoScratch?: boolean;
   /** beatoraja's note-selection algorithm; other source rulesets retain their own fixed selection. */
@@ -175,7 +177,7 @@ export interface PlayerPlaySettings {
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
    * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
    * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
-   * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.judgeRuleset`) so
+   * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.rules.ruleset`) so
    * replays and re-simulations judge under the same ruleset.
    */
   judgeRuleset?: RulesetId;
@@ -194,10 +196,10 @@ export interface PlayerPlaySettings {
    */
   conditionalChart?: BeMusicJSON;
   /**
-   * The `LAMP` a `#CONDITIONAL` condition reads: the clear lamp of the player's best on this chart when play started,
-   * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
+   * The clear lamp of the player's best on this chart when play started, whose place in `CLEAR_LAMPS` a `#CONDITIONAL`
+   * condition reads as `LAMP`. NO PLAY when absent.
    */
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   /**
    * The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. In a
    * two-player play they are the 1P player's, and the 2P player's too without {@link conditionalSelections2P}.
@@ -495,14 +497,11 @@ export interface PlayerPlayRecording {
    */
   replayTempoChanges?: readonly ReplayTempoChange[];
   /**
-   * Where the replayed play was aborted (`play.abortedAtUs` of a log with `play.aborted`), in chart microseconds: the
-   * replay judges up to it and stops there, as an ESC, as the replay simulators stop there, instead of missing the
-   * rest of the chart. Read only in a replay ({@link replayInputs} set).
+   * How the replayed play ended (`play.end` of its log): the replay of a play given up judges up to where it was and
+   * stops there, as an ESC, as the replay simulators do, instead of missing the rest of the chart. Read only in a
+   * replay ({@link replayInputs} set).
    */
-  replayAbortedAtUs?: number;
-  /** A recorded ESC applied the LR2 end-of-stage gauge rule after the event pump froze. */
-  replayExitedReversal?: boolean;
-  replayCompletedAtReversal?: boolean;
+  replayEnd?: ReplayEnd;
   replayReversalActivationUs?: number;
 }
 

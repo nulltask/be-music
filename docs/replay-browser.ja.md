@@ -16,7 +16,7 @@
 
 ## リプレイ再生
 
-`*.bmplay.json` をドロップするとリプレイを再生します。譜面フォルダーも一緒にドロップできます。プレイヤーは譜面ファイルのハッシュ（`chart.sha256`）、記録したパス（`play.native.chartPath`）の順に照合します。古いリプレイではタイトルとアーティスト名でも探します。見つからなければ選曲画面に戻り、必要な譜面をダイアログに表示します。
+`*.bmplay.json` をドロップするとリプレイを再生します。譜面フォルダーも一緒にドロップできます。プレイヤーは譜面ファイルのハッシュ（`chart.sha256`）で照合します。一致しなければ、タイトルと譜面フィンガープリントが同じ譜面を探します。それもなければ、記録後に編集した譜面のために、タイトルとアーティスト名が同じ譜面を探します。見つからなければ選曲画面に戻り、必要な譜面をダイアログに表示します。
 
 リプレイは共有エンジン内で記録済み入力列を決定論的に再駆動します（`PlayerOptions.replayInputs`）。各イベントは
 記録された譜面相対マイクロ秒の時刻ちょうどで発火し、ライブのレーン入力は無視され（ESC / ポーズ / ハイスピは
@@ -26,10 +26,10 @@
 
 リプレイは、記録した `play.randomDraws` を使って譜面の `#RANDOM` / `#SWITCH` の分岐を再現します。ブラウザーのプレイセッション（`session/play/play-chart.ts`）は `resolvePlayChart(chart, { randomDraws })` を呼びます。分岐の解決をエンジンに任せるホストは、`PlayerOptions.randomDraws` と `replayInputs` を渡します。
 
-乱数の抽選結果が別の譜面のものなら、再生を中止し、ステータス行にエラーを表示します。抽選結果を記録していないリプレイでも、引き直した分岐が記録時と食い違えば同じ扱いになります。再生時のプレイ画面は、現在選択中のスキンファミリーが描画します。
+乱数の抽選結果が別の譜面のものなら、再生を中止し、ステータス行にエラーを表示します。組み立て直した譜面のノーツが記録と違うときも同じです。再生時のプレイ画面は、現在選択中のスキンファミリーが描画します。
 
-ESC で中断したログのリプレイは、再シミュレーションと同じく中断した所で止まります。ホストは `play.abortedAtUs` を
-`PlayerOptions.replayAbortedAtUs` として渡し、エンジンはその譜面時刻まで判定してから、ESC としてリプレイを
+ESC で投げたプレイのリプレイは、再シミュレーションと同じく、プレイが止まった所で止まります。ホストは `play.end` を
+`PlayerOptions.replayEnd` として渡し、エンジンはその譜面時刻まで判定してから、ESC としてリプレイを
 終えます。結果はライブのプレイと同じです。AUTO で遊んだログのリプレイも（空の）入力を `replayInputs` として渡すので、
 これもリプレイです。`replayTempoChanges` に従い、どちらのリプレイも再生したテンポを記録しません。
 
@@ -142,6 +142,7 @@ flowchart LR
 | `hiSpeed`      | シーンが描画に使ったスクロール倍率。そのシーン自身のスケールで、HS-FIX を掛けた値で表します。                                                                                                                                              |
 | `hiSpeedScale` | `hiSpeed` のスケール。`be-music`（組み込みと LR2 のシーン。1 拍あたり `PIXELS_PER_BEAT × hiSpeed` デザインピクセル）か `beatoraja`（1 のときレーンが 4 拍）。省略時は見る人のスケール。                                                    |
 | `hsFix`        | シーンがスクロールに使った HS-FIX モード（`OFF`、`MAXBPM` など）。どのシーンも記録します。                                                                                                                                                 |
+| `bpmGuide`     | Guide: BPM がオンだったか。                                                                                                                                                                                                                |
 | `visibleMs`    | ノートが SUDDEN+ の下に見えている時間（整数 ms。白数字で、× 0.6 が緑数字）。譜面のメイン BPM（後述）で、`#SCROLL` / `#SPEED` を除いた値です。                                                                                              |
 | `covers`       | レーンのあるプレイサイドごとに、レーンの高さに対する割合（0〜1）。`sudden` は上から、`hidden` は判定ラインのすぐ上、`lift` は判定ラインを持ち上げる量。LR2 スキンと、Plain・Native・Synesthesia 以外の組み込みスキンは LIFT を描きません。 |
 
@@ -151,13 +152,11 @@ LIFT を描くシーンの HIDDEN カバーはリフトより上のレーンに�
 
 **メイン BPM。** `visibleMs` は譜面のメイン BPM、つまり判定するノートが最も多く置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`）で求めます。これは beatoraja の値です。[`LaneRenderer.init`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L130-L152) はタイムラインの BPM ごとに [`TimeLine.getTotalNotes()`](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/TimeLine.java#L139-L156)（通常ノート、ロングノートの始点、CN / HCN の終点。地雷と不可視ノートは数えない）を足し合わせ、最も多い BPM を HS-FIX `MAINBPM` の基準にします。メイン BPM での白数字と緑数字も同じ値を読みます（[`IntegerPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L541-L560)、541〜560 行）。LR2 には従うべきメイン BPM の定義がない（スキンの数値は最高・最低・現在の BPM だけ）ため、beatoraja に従います。どの種類のプレイ画面も、HS-FIX `AVERAGE` がハイスピードを合わせるのと同じメイン BPM を使うので、ログの `visibleMs` を求める BPM は遊んだ種類によって変わりません。同数のときは先に現れる BPM を選びます（beatoraja はハッシュマップの順序）。ノートのない譜面は開始 BPM を使います。
 
-**古いログ。** この規則より前は、組み込みと LR2 の画面は最も長く続いた BPM を使い、beatoraja の画面は地雷とロングノートの終点もすべて数えていました。これらが食い違う譜面（BPM のギミックや、ノートの少ない別の BPM が長く続く譜面）では、古いログの `visibleMs` は今のプレイが記録する値と異なります。そのため別のハイスピードの尺度で再生すると、わずかに違うハイスピードで流れることがあります。記録したときと同じ尺度での再生は記録した `hiSpeed` で描くので影響を受けず、判定にも影響はありません。
-
 シーンは表示設定を決まった精度で記録します（`roundReplayView`）。`hiSpeed` は 1/1000 刻み、`visibleMs` は整数 ms、カバーの各値は小数 4 桁です。浮動小数点の誤差（0.1 のカバーが `0.09999999999999999` になるなど）はログに残らず、変更にも数えません。
 
-**選択したプレイオプション。** `play.options` に、参照元のオプション選択一式を記録します。AUTO 開始やコースによる RANDOM 無効化など、開始時の制約も反映します。途中の変更は、譜面時刻のマイクロ秒を使う `{ timeUs, values }` を `play.optionChanges` に記録し、同時刻の変更も順序を維持します。プリミティブ値と未知の参照元固有名を、型変換せずに往復できます。`resolveReplayOptionsAt` は巻き戻しシークを含め、その時点の値を復元します。ブラウザーでは記録した選択を再生に使い、プレイ中のハイスピード変更も実効値の `viewChanges` と併せて残します。動的な表示変更は値が変わったフレームごとに保持します。このスナップショットは任意の名前を実行する指示ではありません。再生の実効値は型付きの譜面・エンジン設定と表示・テンポの時系列が担います。スコアの採用・更新・ランキングの方針は、独立した Scoreboard 側の関心事です。判定タイミングの自動調整の `judgeTimingAutoAdjust` は方式（`"OFF"`、`"BEATORAJA"`、`"LR2-ON"`、`"LR2-SILENT"`）です。方式ができる前のリプレイは真偽値を持ち、読み手はそれを `"BEATORAJA"`（`true`）か `"OFF"` として読みます（`resolveJudgeTimingAutoAdjust`）。自動調整の各更新は `play.optionChanges` に `judgeTimingMs` として入ります（[プレイオプション](play-options.ja.md#判定タイミングと自動調整)を参照）。
+**選択したプレイオプション。** `play.options` には、プレイヤーが選んだオプションのうち、リプレイのほかのフィールドにないものを記録します。開始時の制約も反映します。自分のフィールドを持つオプションは、ここにあれば拒否します。たとえばゲージは `play.gauge`、ハイスピードと HS-FIX と Guide: BPM は `play.view` にあります（[プレイオプション](./replay.ja.md#プレイオプション)）。途中の変更は、譜面時刻のマイクロ秒を使う `{ timeUs, values }` を `play.optionChanges` に記録し、同時刻の変更も順序を維持します。プリミティブ値と未知の参照元固有名を、型変換せずに往復できます。`resolveReplayOptionsAt` は巻き戻しシークを含め、その時点の値を復元します。ブラウザーでは記録した選択を再生に使い（`@be-music/player-scene-model` の `readRecordedPlayOptions` が両方の場所から集めます）、プレイ中のハイスピード変更は `viewChanges` に記録します。動的な表示変更は値が変わったフレームごとに保持します。どの結果もこのスナップショットを使わず、任意の名前を実行する指示でもありません。再生の実効値は型付きの譜面・エンジン設定と表示・テンポの時系列が担います。スコアの採用・更新・ランキングの方針は、独立した Scoreboard 側の関心事です。判定タイミングの自動調整の `judgeTimingAutoAdjust` は方式（`"OFF"`、`"BEATORAJA"`、`"LR2-ON"`、`"LR2-SILENT"`）で、自動調整の各段階は `play.optionChanges` に `judgeTimingMs` として記録します（[プレイオプション](play-options.ja.md#判定タイミングと自動調整)を参照）。
 
-**操作ボタン。** `play.controlInputs` には、レーンではない操作ボタン（START と SELECT）の押下と解放を、`inputs` と同じ譜面時刻で `{ seq, timeUs, action: 'down' | 'up', button, code }` として記録します。`button` はホストが名付けた論理ボタン（`'1P-start'`、`'2P-select'`）、`code` は物理キー（`KeyboardEvent.code`）です。診断用で、ボタンが何をしたかはその結果の側（`viewChanges` やプレイの終わり）に記録され、シミュレータは読みません。リプレイの再生では記録しません。
+**操作ボタン。** `play.controlInputs` には、レーンではない操作ボタン（START と SELECT）の押下と解放を、`inputs` と同じ譜面時刻で `{ timeUs, action: 'down' | 'up', button, code }` として記録します。`button` はホストが名付けた論理ボタン（`'1P-start'`、`'2P-select'`）、`code` は物理キー（`KeyboardEvent.code`）です。診断用で、ボタンが何をしたかはその結果の側（`viewChanges` やプレイの終わり）に記録され、シミュレータは読みません。リプレイの再生では記録しません。
 
 **記録。** すべてのプレイ画面（組み込み、LR2、beatoraja）は開始時の表示設定を `recordReplay.view` として渡し、毎フレーム表示設定を読み取ります。`createReplayViewCoalescer` がそれを変更にまとめます。変わったフィールドだけを持ち（`diffReplayView`。カバーが変わったサイドはそのカバー全体）、描画フレームごとに変わった値を記録します（`minIntervalMs: 0`）。素早く変更した値も再現できます。シーンは変更を `{ kind: 'view', change }` の入力コマンドとして送り、エンジンはそのコマンドを取り出した譜面時刻を付けます。どのシーンでも、プレイ中にハイスピードと SUDDEN+ が変わります（矢印キー、ホストの `setHiSpeed`）。組み込みと LR2 のシーンでは、レーンが配置されると最初の変更が `visibleMs` を運びます。beatoraja スキンと、LIFT を描く組み込みスキンでは、リフトと HIDDEN カバーも変わります（PageUp / PageDown、ホイール、Home / End、譜面のレーンが使わないときの H / J / K、スキンのカバーボタン 330〜332）。開始時のカバーはプレイオプションのとおりです。
 
