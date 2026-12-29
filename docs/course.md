@@ -350,7 +350,7 @@ The course's constraints decide how each stage plays. These rules are in `@be-mu
 - `resolveCourseStageSettings` reads `PlayerOptions.course` (kind, gauge set, judge constraint) from the course;
 - `resolveCourseLaneOptions` limits the lane options as beatoraja's `MusicSelector` does: `grade` turns both sides and DP FLIP off, `grade_mirror` keeps a 1P MIRROR and then plays 2P on MIRROR with FLIP on (any other pick turns them all off), and `grade_random` keeps the random family on each side;
 - `isCourseHiSpeedLocked` reads `no_speed`;
-- `applyCourseLongNoteConstraint` gives a stage chart that leaves its long-note mode undefined the course's `ln` / `cn` / `hcn`;
+- `applyCourseLongNoteConstraint` gives a stage chart that leaves its long-note mode undefined the course's `ln` / `cn` / `hcn`. What is still undefined takes the player's [LN MODE](./play-options-modifiers.md#ln-mode), in a NONSTOP course too;
 - `resolveCourseLongNoteOverride` holds the [Long Note Override](./play-options-modifiers.md#long-note-override) at AUTO in a course with one of those three constraints, so the course's kinds stand;
 - an LR2 GRADE course also plays with LR2's resets (`resolveLR2GradeCoursePlaySettings`, see [LR2 `.lr2crs`](#lr2-lr2crs)).
 
@@ -455,7 +455,7 @@ The course result sums the stages (see [Replay — Course replays](./replay.md#c
 
 The lamp and BP are the course rule and BP of the vocabulary every play is lamped with (`resolveCourseClearLamp`, `resolveMissCount` in `@be-music/player-engine/ruleset`). A host keeps a run's best record under the judge ruleset it was played on (`resolveCoursePlayedRuleset`; a run whose stages differ keeps none), by the rules of `@be-music/player-engine/records`: `courseRunRecordPlay` reads what the run contributes, `courseRunKeepsRecord` refuses auto-played runs, runs at another tempo, runs with an assisted stage ([ADR 0031](./adr/0031-assist-record-policy.md)) and runs whose bmson TOTAL 0 stopped recovery ([ADR 0030](./adr/0030-bmson-zero-total.md)), and `mergeCourseStageRecord` folds an EXPERT / GRADE stage into its chart's record as LR2 does (the best EX score, max combo and BP, and a FULL COMBO or better lamp, but no clear lamp or play count).
 
-The stitch also promotes BMS-only courses containing CN/HCN to internal bmson so each long note retains its stage mode. This covers both explicit LNMODE and HDX LONGMODE. See [ADR 0027](./adr/0027-hdx-long-note-modes.md).
+The stitch also promotes BMS-only courses containing CN/HCN to internal bmson so each long note retains its stage mode. This covers both explicit LNMODE and HDX LONGMODE. See [ADR 0027](./adr/0027-hdx-long-note-modes.md). The long notes of a stage whose chart and course name no mode stay without one in the stitched chart, whichever format it has, so the player's LN MODE changes them and leaves the others alone, as when each stage is played by itself. See [ADR 0063](./adr/0063-long-note-kinds.md#nonstop-courses).
 
 ## The player's dan rank
 
