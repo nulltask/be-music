@@ -2,7 +2,7 @@
 
 # 0033: Chart-authored RANDOM and judgment CRAZY options replace the player's, and are not assists
 
-Status: superseded in part by [ADR 0071](./0071-versions-start-at-zero.md): the recorded gameplay program is version 0, and the readings of versions 1 and 2 described below are gone.
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the recorded gameplay program is version 0, and the readings of versions 1 and 2 described below are gone.
 
 ## Context
 

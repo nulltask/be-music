@@ -2,7 +2,7 @@
 
 # 0035: Chart-authored NOTES options convert the chart in the engine, and the fingerprint carries the gameplay options
 
-Status: superseded in part by [ADR 0071](./0071-versions-start-at-zero.md): the recorded program is version 0, and the readings of versions 1 and 2 described below are gone.
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the recorded program is version 0, and the readings of versions 1 and 2 described below are gone.
 
 ## Context
 

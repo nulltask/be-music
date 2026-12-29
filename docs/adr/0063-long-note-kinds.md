@@ -2,7 +2,7 @@
 
 # A judge ruleset never changes a long note's kind
 
-Status: superseded in part by [ADR 0071](./0071-versions-start-at-zero.md): a replay records `play.longNoteSemantics: 0`. One without the field is refused, so the conversion for older replays and the Scoreboard's `legacy-long-notes` outcome are gone.
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): a replay records `play.longNoteSemantics: 0`. One without the field is refused, so the conversion for older replays and the Scoreboard's `legacy-long-notes` outcome are gone.
 
 ## Context
 
