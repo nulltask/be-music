@@ -330,6 +330,28 @@ describe('judge core', () => {
     expect(effects.some((effect) => effect.kind === 'record-empty-poor')).toBe(true);
   });
 
+  test.each(['lr2', 'beatoraja'] as const)('%s: an LN pressed after its tail settles with the press', (ruleset) => {
+    // Its tail lies 30 ms behind its head, and the press comes 60 ms after the head.
+    const short = chart(
+      [
+        { measure: 1, channel: '11', position: [0, 100], value: '01' },
+        { measure: 1, channel: '11', position: [3, 100], value: 'AA' },
+        { measure: 1, channel: '12', position: [1, 2], value: '01' },
+      ],
+      (json) => {
+        json.bms.lnObjs = ['AA'];
+      },
+    );
+    const state = createCore(short, ruleset);
+    stepJudgeCore(state, press(1.06, '11'));
+    expect(state.activeLongNotes.size).toBe(0);
+    expect(state.combo).toBe(1);
+    // One whose tail is still to come is held.
+    const held = createCore(short, ruleset);
+    stepJudgeCore(held, press(1.03, '11'));
+    expect(held.activeLongNotes.size).toBe(1);
+  });
+
   test('an LN released early is a BAD at the release instant under LR2', () => {
     const state = createCore(LONG_AND_MINE, 'lr2');
     stepJudgeCore(state, { kind: 'hold', channels: new Set(['11']) });
