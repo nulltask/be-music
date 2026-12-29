@@ -10,7 +10,10 @@ import { ENTRY_CHART } from '../tables/matching.ts';
 /** Players who must agree on a chart file before anyone but themselves is told which chart it is. */
 export const CONFIRMING_PLAYERS = 2;
 
-/** How long the Registry's answer about a file it does not know stands before it is asked again. */
+/**
+ * How long the Registry's answer about a file stands before it is asked again, when it did not know the file or a player
+ * says the file is another chart.
+ */
 export const RECHECK_FILE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The files a player claims: all of them, or those of one chart. */
@@ -128,7 +131,9 @@ export async function reassignChartFiles(
  * Asks the Registry which charts the claimed files are: it has read the files its Releases deliver and those identified
  * for Courses and tables, so its answer overrides the players'. Asks about up to {@link MAX_BINDING_HASHES} files, of
  * all or of those in `scope`, the ones never asked about first. A file it does not know is asked about again after
- * {@link RECHECK_FILE_MS}. Returns how many files it confirmed.
+ * {@link RECHECK_FILE_MS}, and so is one it confirmed while a claim names another chart: the fingerprint of the chart may
+ * have changed since. Until the Registry itself gives another chart, a file it confirmed stays as it is. Returns how many
+ * files it confirmed or moved to another chart.
  */
 export async function confirmByRegistry(
   db: Database,
@@ -144,6 +149,7 @@ export async function confirmByRegistry(
         userId === undefined ? undefined : eq(chartFileClaim.userId, userId),
         chartFingerprint === undefined ? undefined : eq(chartFileClaim.chartFingerprint, chartFingerprint),
         sql`(${chartFileClaim.registryCheckedAt} is null or ${chartFileClaim.registryCheckedAt} < ${now - RECHECK_FILE_MS})`,
+        // A claim that agrees with what the Registry confirmed leaves nothing to ask.
         notExists(
           db
             .select({ hash: confirmedChartFile.hash })
@@ -153,6 +159,7 @@ export async function confirmByRegistry(
                 eq(confirmedChartFile.kind, chartFileClaim.kind),
                 eq(confirmedChartFile.hash, chartFileClaim.hash),
                 eq(confirmedChartFile.confirmedBy, 'registry'),
+                eq(confirmedChartFile.chartFingerprint, chartFileClaim.chartFingerprint),
               ),
             ),
         ),
@@ -189,6 +196,7 @@ export async function confirmByRegistry(
           // The chart's own files are the same as before when the players had it right.
           confirmedAt: sql`iif(${confirmedChartFile.chartFingerprint} = excluded.chart_fingerprint, ${confirmedChartFile.confirmedAt}, excluded.confirmed_at)`,
         },
+        setWhere: sql`${confirmedChartFile.confirmedBy} <> 'registry' or ${confirmedChartFile.chartFingerprint} <> excluded.chart_fingerprint`,
       }),
     db
       .update(chartFileClaim)

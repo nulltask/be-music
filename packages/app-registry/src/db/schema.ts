@@ -446,6 +446,11 @@ export const chartIdentities = sqliteTable(
     artist: text('artist'),
     identifiedByAccountSub: text('identified_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
+    /**
+     * Whether what a fingerprint covers has changed for this chart since: no lookup finds it until its file is
+     * identified again. A migration sets it, as the Registry has no file to compute the new fingerprint from.
+     */
+    outdated: integer('outdated', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('chart_identities_md5_idx').on(table.md5)],
 );
