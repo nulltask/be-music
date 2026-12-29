@@ -112,7 +112,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 
 - 別の譜面を作るオプションを使ったプレイ。EXTRA NOTE、7 to 9、BATTLE とその派生、SP TO DP、LR2 の ADD NOTES・LOUDNESS・ADD LONGNOTES・EXTRA MODE、プレイヤーが選んだ NOTES COPY です。どれも通常のランキングとは別枠か、ランキング対象外です。それ以外のアシスト（AUTO SCRATCH、判定幅の変更）は照合します。
 - 譜面の NOTES オプションを適用したプレイ（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。
-- 負の BPM や STOP を含む譜面。文書からは進行が決まりません。判定ランクと TOTAL は照合します。
+- 負の BPM や STOP を含む譜面。文書からは進行が決まりません。判定ランクと TOTAL は照合します。NONSTOP のプレイでは、結合した譜面が手元にあるので、ノーツも照合します。
 - `#CONDITIONAL` の分岐の中で逆走したプレイのうち、文書が `conditionalReversals` を省いているものと、プレイが到達しなかった入れ子のブロックで逆走が決まるもの。ノーツ、地雷、判定ランク、TOTAL は照合します。
 - `#CONDITIONAL` のブロックで `#DEFAULT` 以外の分岐を採ったプレイ。文書は `#DEFAULT` の分岐だけを持つので、ほかの分岐が譜面に出したノーツは確かめられません。残りは照合します。譜面と違う位置で終えたノーツ（`playedEndTimeUs`）は、その終点以前のブロックでこうした分岐を採ったときだけ認めます。
 

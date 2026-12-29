@@ -279,7 +279,7 @@ function stitchNonstopCourseAs(
   }));
   const stageOpacity = resolved.map((source, index) => placeNonstopBGAOpacity(source, placements[index]!));
 
-  // BMS has one global LNMODE, so a BMS stage that needs CN/HCN takes per-note bmson types.
+  // A course with a CN or an HCN is stitched as bmson, whose notes each have a type: BMS has one LNMODE for all of them.
   const asBmson =
     !lrxOutput &&
     (resolved[0]?.playVariant.startsWith('generic-') ||
