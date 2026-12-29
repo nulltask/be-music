@@ -12,7 +12,7 @@ function makeReplay(): BeMusicReplay {
       title: 'Sample Song',
       artist: 'someone',
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       total: 300,
       lnMode: 1,
       judgeRank: { percent: 75, sourceRank: 2 },
@@ -25,6 +25,7 @@ function makeReplay(): BeMusicReplay {
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
     },
@@ -110,7 +111,7 @@ describe('replay-cli', () => {
       },
     ]);
     expect(report).toContain('=== file.bmplay.json');
-    expect(report).toContain('Sample Song / someone [7keys] notes=10 mode=manual gauge=GROOVE');
+    expect(report).toContain('Sample Song / someone [7 KEY SP] notes=10 mode=manual gauge=GROOVE');
     expect(report).toContain('@ 2026-08-17T10:00:00.000Z');
     const lines = report.split('\n');
     const lr2Line = lines.find((line) => line.startsWith('lr2/0'));
@@ -139,7 +140,7 @@ describe('replay-cli', () => {
   test('buildReplayReport: marks aborted plays and auto scratch in the header', () => {
     const replay = makeReplay();
     replay.play.autoScratch = true;
-    replay.play.aborted = true;
+    replay.play.end = { reason: 'quit', timeUs: 1_000_000 };
     const report = buildReplayReport('x', replay, []);
     expect(report).toContain('mode=manual+autoscratch');
     expect(report).toContain('(aborted)');

@@ -514,7 +514,7 @@ describe('judge core', () => {
         clock: { unit: 'us', origin: 'chart-zero' },
         chart: {
           sourceFormat: 'bms',
-          laneMode: '7keys',
+          laneMode: '7 KEY SP',
           lnMode: 1,
           judgeRank: { percent: 75, sourceRank: 2 },
           noteCount: 1,
@@ -526,6 +526,7 @@ describe('judge core', () => {
           mode: 'manual',
           autoScratch: false,
           longNoteSemantics: 0,
+          end: { reason: 'complete' },
           beatorajaRules: '0.9.0',
           gauge: 'GROOVE',
         },

@@ -95,7 +95,9 @@ const ENTRY_14: BeatorajaPlayEntry = { entryPath: 'skin/play14.luaskin', header:
 const kitOf = (family: Family): PlaySceneKit => ({ family }) as unknown as PlaySceneKit;
 
 /** A replay of an AUTO play. */
-const REPLAY = { play: { mode: 'auto', autoScratch: false, gauge: 'GROOVE', tempo: 1.2 } } as unknown as BeMusicReplay;
+const REPLAY = {
+  play: { mode: 'auto', end: { reason: 'complete' }, autoScratch: false, gauge: 'GROOVE', tempo: 1.2 },
+} as unknown as BeMusicReplay;
 
 /** A promise settled from outside: a play's load. */
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (error: unknown) => void } {
@@ -497,7 +499,7 @@ function resultOf(chart: LibraryChart): PlayResult {
     playSeconds: 30,
     gaugeHistory: [],
     scoreHistory: [],
-    replay: { play: { mode: 'manual' } } as unknown as BeMusicReplay,
+    replay: { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay,
   } as unknown as PlayResult;
 }
 
@@ -773,7 +775,7 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.exit();
     h.router.begin();
     h.deps.courses.endRun();
-    record({ play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay);
+    record({ play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay);
     await settle();
     expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'course-stage');
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
@@ -864,7 +866,7 @@ describe('PlayRoute: where a play leads', () => {
       cleared: false,
     } as PlayResult;
     play.progress.mockReturnValue(progress);
-    const replay = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    const replay = { play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     const key = h.deps.records.activePlayRecordKey;
     expect(key).toBeDefined();
@@ -897,7 +899,9 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const play = await started(h, chartEntry('a'));
     play.progress.mockReturnValue(resultOf(chartEntry('a')));
-    const replay = { play: { mode: 'manual', aborted: true, tempo: 0.8 } } as unknown as BeMusicReplay;
+    const replay = {
+      play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 }, tempo: 0.8 },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     // A live tempo change drops the record key (`followLiveTempo`).
     h.deps.records.activePlayRecordKey = undefined;
@@ -940,7 +944,7 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const active = h.deps.courses.beginRun(course());
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)! });
-    const replay = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    const replay = { play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     // The course route plays the next stage or shows the course result, as the run says.
@@ -957,7 +961,7 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const nonstop = nonstopPlay();
     const play = await started(h, nonstop.prepared.chart, { nonstop });
-    const replay = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const replay = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     await vi.waitFor(() => expect(h.deps.nonstopRoute.showNonstopCourseResult).toHaveBeenCalledOnce());
@@ -1021,7 +1025,7 @@ describe('PlayRoute: a course replay', () => {
 
   test('Escape stops a course replay where it is: back to the select screen, with no course result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const recorded = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.exit();
@@ -1041,7 +1045,9 @@ describe('PlayRoute: a course replay', () => {
 
   test('the stage the recorded run gave up goes straight on to the course result, as the run did', async () => {
     const h = await harness();
-    const givenUp = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    const givenUp = {
+      play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([givenUp]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: givenUp });
     play.options.on.finish({ ...resultOf(chartEntry('a')), replay: undefined, fromReplay: true }, undefined);
@@ -1053,7 +1059,7 @@ describe('PlayRoute: a course replay', () => {
   test('the stage the recorded run gave up under the LR2 gauge shows its result as FAILED, as the run did', async () => {
     const h = await harness();
     const givenUp = {
-      play: { mode: 'manual', judgeRuleset: 'lr2', aborted: true },
+      play: { mode: 'manual', judgeRuleset: 'lr2', end: { reason: 'quit', timeUs: 1_000_000 } },
       results: {
         native: {
           ruleset: 'lr2',
@@ -1075,7 +1081,7 @@ describe('PlayRoute: a course replay', () => {
 
   test('a stage the recorded run went on after shows its result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const recorded = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.finish({ ...resultOf(chartEntry('a')), replay: undefined, fromReplay: true }, undefined);
@@ -1269,7 +1275,9 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   play.resolved.chart.sourceFormat = 'bmson';
   play.resolved.chart.metadata.total = { value: 0, unit: 'percent' };
   play.progress.mockReturnValue(resultOf(chartEntry('zero')));
-  const replay = { play: { mode: 'manual', aborted: true, bmsonTotalMode: 'spec' } } as unknown as BeMusicReplay;
+  const replay = {
+    play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 }, bmsonTotalMode: 'spec' },
+  } as unknown as BeMusicReplay;
   play.waitForReplay.mockResolvedValue(replay);
   play.options.on.exit();
   await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('zero'), 18));

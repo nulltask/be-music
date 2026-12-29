@@ -129,7 +129,13 @@ function input(changes: Partial<PlaySceneOptionsInput> = {}): PlaySceneOptionsIn
 /** A replay of an AUTO play at 1.2× (`null`: one with no tempo recorded), on the HARD gauge with auto scratch. */
 function rereplay(tempo: number | null = 1.2): BeMusicReplay {
   return {
-    play: { mode: 'auto', autoScratch: true, gauge: 'HARD', ...(tempo !== null ? { tempo } : {}) },
+    play: {
+      mode: 'auto',
+      end: { reason: 'complete' },
+      autoScratch: true,
+      gauge: 'HARD',
+      ...(tempo !== null ? { tempo } : {}),
+    },
   } as unknown as BeMusicReplay;
 }
 

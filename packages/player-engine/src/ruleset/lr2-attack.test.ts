@@ -7,7 +7,7 @@ import type { RulesetChartFacts } from './facts.ts';
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 1,
   judgeRank: { percent: 75 },
   notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -61,7 +61,7 @@ test('PGREAT recovers 0.1 and clamps at 100; GOOD and every worse judgment are f
 test('P.ATTACK uses the same table on all course kinds and preserves carried gauge', () => {
   for (const kind of ['grade', 'expert', 'nonstop'] as const) {
     expect(resolveCourseGaugeId('lr2', kind, 'P-ATTACK')).toBe('P-ATTACK');
-    const spec = resolveCourseGauge('lr2', 'P-ATTACK', { kind, initialGauge: 31 }, '7keys', 5);
+    const spec = resolveCourseGauge('lr2', 'P-ATTACK', { kind, initialGauge: 31 }, '7 KEY SP', 5);
     expect(spec.values).toEqual(createLR2PerfectAttackGauge().values);
     const gauge = new RulesetGauge(spec);
     gauge.applyJudge(1);
@@ -77,7 +77,7 @@ test('P.ATTACK is rejected by other source rulesets instead of becoming a custom
     expect(() => resolveRuleset(facts, ruleset, { selectedGauge: 'P-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveRuleset(facts, ruleset, { gauge: 'P-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveCourseGaugeId(ruleset, 'expert', 'P-ATTACK')).toThrow(/only for LR2/);
-    expect(() => resolveCourseGauge(ruleset, 'P-ATTACK', { kind: 'expert' }, '7keys', 1)).toThrow(/only for LR2/);
+    expect(() => resolveCourseGauge(ruleset, 'P-ATTACK', { kind: 'expert' }, '7 KEY SP', 1)).toThrow(/only for LR2/);
   }
 });
 
@@ -130,7 +130,7 @@ test('G.ATTACK caps GOOD recovery and latches failure below the exact two-percen
 test('G.ATTACK expert/nonstop gauges use stage damage and carry HP, while grade selection becomes GRADE', () => {
   for (const kind of ['expert', 'nonstop'] as const) {
     expect(resolveCourseGaugeId('lr2', kind, 'G-ATTACK')).toBe('G-ATTACK');
-    const spec = resolveCourseGauge('lr2', 'G-ATTACK', { kind, initialGauge: 31 }, '7keys', 2);
+    const spec = resolveCourseGauge('lr2', 'G-ATTACK', { kind, initialGauge: 31 }, '7 KEY SP', 2);
     expect(spec.values).toEqual(createLR2GoodAttackGauge(2).values);
     const gauge = new RulesetGauge(spec);
     gauge.applyJudge(0);
@@ -145,6 +145,6 @@ test('G.ATTACK cannot become a custom gauge under another reference ruleset', ()
     expect(() => resolveRuleset(facts, ruleset, { selectedGauge: 'G-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveRuleset(facts, ruleset, { gauge: 'G-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveCourseGaugeId(ruleset, 'expert', 'G-ATTACK')).toThrow(/only for LR2/);
-    expect(() => resolveCourseGauge(ruleset, 'G-ATTACK', { kind: 'expert' }, '7keys', 1)).toThrow(/only for LR2/);
+    expect(() => resolveCourseGauge(ruleset, 'G-ATTACK', { kind: 'expert' }, '7 KEY SP', 1)).toThrow(/only for LR2/);
   }
 });

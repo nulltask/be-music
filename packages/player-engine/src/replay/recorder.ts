@@ -13,12 +13,14 @@ import {
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import type { ScratchSpin } from '../core/scratch-spin.ts';
 import { createInputSourceTable, type InputSource } from '../core/input-source.ts';
+import type { ReplayEnd } from './end.ts';
 import {
   diffReplayOptions,
   parseReplayOptionState,
   type ReplayOptionState,
   type ReplayOptionChange,
 } from './options.ts';
+import { REPLAY_NATIVE_RULESET_ID } from './parse-results.ts';
 import type { ReplayTempoChange, ReplayViewChange, ReplayViewState } from './view.ts';
 import {
   computeChartFingerprint,
@@ -54,8 +56,7 @@ import {
   type ReplayRulesetResult,
 } from './format.ts';
 
-/** Ruleset id used for the engine's own summary cached into `results` at record time. */
-export const REPLAY_NATIVE_RULESET_ID = 'be-music/native';
+export { REPLAY_NATIVE_RULESET_ID };
 
 /** `@be-music/player-engine` version stamped into `recorder.engine` of every log this engine records. */
 export const REPLAY_ENGINE_VERSION: string = packageJSON.version;
@@ -77,10 +78,7 @@ type RecordedPlayField =
   | 'longNoteSemantics'
   | 'beatorajaRules'
   | 'gauge2P'
-  | 'aborted'
-  | 'abortedAtUs'
-  | 'exitedReversal'
-  | 'completedAtReversal'
+  | 'end'
   | 'openingMeasureUs'
   | 'tempoChanges'
   | 'optionChanges'
@@ -179,14 +177,16 @@ export interface ReplayRecorderOptions {
   now?: () => Date;
 }
 
+/** {@link ReplayEnd}, as the engine has it: a play given up has the chart second the judge had settled through. */
+export type RecordedPlayEnd =
+  | Exclude<ReplayEnd, { timeUs: number }>
+  | { reason: Extract<ReplayEnd, { timeUs: number }>['reason']; seconds: number };
+
 export interface ReplayRecorderFinalizeInput {
   summary: PlayerSummary;
   maxCombo?: number;
-  aborted?: boolean;
-  /** Chart seconds the judge had settled through when the play was aborted. */
-  abortedAtSeconds?: number;
-  completedAtReversal?: boolean;
-  exitedReversal?: boolean;
+  /** How the play ended (`ReplayPlay.end`), in chart seconds. Absent: the chart was over. */
+  end?: RecordedPlayEnd;
   reversalActivationSeconds?: number;
   /** The 2P player of a two-player play: its summary, max combo and gauge (recorded as `results.secondPlayer`). */
   secondPlayer?: { summary: PlayerSummary; maxCombo: number; gauge: GaugePick };
@@ -334,16 +334,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       currentTempo = tempo;
       tempoChanges.push({ timeUs: secondsToMicroseconds(timeSeconds), tempo });
     },
-    finalize: ({
-      summary,
-      maxCombo,
-      aborted,
-      abortedAtSeconds,
-      completedAtReversal,
-      exitedReversal,
-      reversalActivationSeconds,
-      secondPlayer,
-    }): BeMusicReplay => {
+    finalize: ({ summary, maxCombo, end, reversalActivationSeconds, secondPlayer }): BeMusicReplay => {
       if (discarded) throw new Error('Cannot finalize a discarded practice replay');
       recordSelectedTimeline(chart, options, reversalActivationSeconds);
       if (branchHeads) recordSelectedNotes(chart, options, branchHeads);
@@ -352,10 +343,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         {
           summary,
           maxCombo,
-          aborted,
-          abortedAtSeconds,
-          completedAtReversal,
-          exitedReversal,
+          end,
           secondPlayer,
         },
         {
@@ -420,16 +408,9 @@ interface RecordedPlayChanges {
  */
 function buildReplayPlay(
   { play: settings, conditional }: ReplayRecorderOptions,
-  {
-    aborted,
-    abortedAtSeconds,
-    completedAtReversal,
-    exitedReversal,
-    secondPlayer,
-  }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
+  { end = { reason: 'complete' }, secondPlayer }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
   recorded: RecordedPlayChanges,
 ): ReplayPlay {
-  const isAborted = aborted === true;
   const { openingMeasureSeconds = 0, playerChartPlayOptions = {}, lr2Mania } = settings;
   return withoutUndefined<ReplayPlay>({
     inputSources: recorded.inputSources,
@@ -445,10 +426,7 @@ function buildReplayPlay(
     judgeWindowOverrideMs: settings.judgeWindowOverrideMs,
     judgeRuleset: settings.judgeRuleset,
     randomDraws: copyUnlessEmpty(settings.randomDraws),
-    completedAtReversal: completedAtReversal ? true : undefined,
-    aborted: isAborted ? true : undefined,
-    exitedReversal: isAborted && exitedReversal ? true : undefined,
-    abortedAtUs: isAborted && abortedAtSeconds !== undefined ? secondsToMicroseconds(abortedAtSeconds) : undefined,
+    end: 'seconds' in end ? { reason: end.reason, timeUs: secondsToMicroseconds(end.seconds) } : { ...end },
     bmsonTotalMode: settings.bmsonTotalMode,
     bottomShiftableGauge: settings.bottomShiftableGauge,
     gaugeAutoShift: settings.gaugeAutoShift,

@@ -1,4 +1,5 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveReplayQuitUs } from './end.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from '../index.ts';
@@ -761,8 +762,8 @@ describe('engine / simulator equivalence', () => {
     );
     const simulated = simulateReplay(replay, { ruleset });
 
-    expect(replay.play.aborted).toBe(true);
-    expect(replay.play.abortedAtUs).toBeGreaterThan(1_040_000);
+    expect(replay.play.end.reason).toBe('quit');
+    expect(resolveReplayQuitUs(replay.play.end)).toBeGreaterThan(1_040_000);
     expect(summary.poor).toBeLessThan(11);
     expect(simulated.judge.poor).toBe(summary.poor);
     expect(simulated.judge.pgreat).toBe(summary.perfect);

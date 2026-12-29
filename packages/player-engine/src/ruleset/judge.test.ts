@@ -13,7 +13,7 @@ import {
 function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
   return {
     sourceFormat: 'bms',
-    laneMode: '7K',
+    laneMode: '7 KEY SP',
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 2 },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 100 },
@@ -152,7 +152,7 @@ describe('beatoraja scaled BAD limits', () => {
   test('keeps ordinary-rank scaling and PMS fixed BAD limits', () => {
     expect(resolveRuleset(facts(), 'beatoraja').windows.note.judges[3]).toEqual([-210000, 165000]);
     const pms = resolveRuleset(
-      facts({ laneMode: '9K', judgeRank: { percent: 75, sourceRank: 4 } }),
+      facts({ laneMode: '9 KEY (PMS-STD)', judgeRank: { percent: 75, sourceRank: 4 } }),
       'beatoraja',
     ).windows;
     expect(pms.note.judges[0]).toEqual([-20000, 20000]);

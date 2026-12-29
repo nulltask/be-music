@@ -7,7 +7,7 @@ import type { BeMusicReplay } from './format.ts';
 
 const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 1,
   judgeRank: { percent: 75 },
   notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -22,7 +22,7 @@ function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): 
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         lnMode: 1,
         judgeRank: { percent: 75 },
         noteCount: 0,
@@ -35,6 +35,7 @@ function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): 
         mode: 'manual',
         autoScratch: false,
         longNoteSemantics: 0,
+        end: { reason: 'complete' },
         beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
         course: { kind: 'grade' },
@@ -102,10 +103,14 @@ describe('checkCourseReplayEligibility', () => {
   });
 
   test('accepts a course with a stage given up, on its last played stage or before it', () => {
-    const givenUp = courseLog([stage('bmfp0:a'), stage('bmfp0:b', { aborted: true }), unreached('bmfp0:c')]);
+    const givenUp = courseLog([
+      stage('bmfp0:a'),
+      stage('bmfp0:b', { end: { reason: 'quit', timeUs: 1_000_000 } }),
+      unreached('bmfp0:c'),
+    ]);
     expect(checkCourseReplayEligibility(givenUp)).toMatchObject({ eligible: true });
     // LR2's course gauges go on past a stage given up.
-    const wentOn = courseLog([stage('bmfp0:a', { aborted: true }), stage('bmfp0:b')]);
+    const wentOn = courseLog([stage('bmfp0:a', { end: { reason: 'quit', timeUs: 1_000_000 } }), stage('bmfp0:b')]);
     expect(checkCourseReplayEligibility(wentOn)).toMatchObject({ eligible: true });
     expect(checkCourseReplayEligibility(wentOn)).not.toHaveProperty('unranked');
   });
@@ -148,7 +153,9 @@ describe('checkCourseReplayEligibility', () => {
     });
     // A NONSTOP play given up with ESC is a failed run.
     expect(
-      checkCourseReplayEligibility(nonstopLog([stage('bmfp0:a'), stage('bmfp0:b')], { aborted: true })),
+      checkCourseReplayEligibility(
+        nonstopLog([stage('bmfp0:a'), stage('bmfp0:b')], { end: { reason: 'quit', timeUs: 1_000_000 } }),
+      ),
     ).toMatchObject({
       eligible: true,
     });

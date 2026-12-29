@@ -5,7 +5,12 @@
 //
 // The shape is a contract: bump `version` when the meaning of a field changes.
 
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  isReplayGivenUp,
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+} from '@be-music/player-engine/replay';
 import type { LibraryEntry, PlayResult } from '@be-music/player-scene-model';
 
 /** The contract's revision: `0` while the shape is unstable. */
@@ -302,7 +307,7 @@ export function resultFromCourseLog(
     return [
       {
         ...(replay.chart.title !== undefined ? { title: replay.chart.title } : {}),
-        aborted: replay.play.aborted === true,
+        aborted: isReplayGivenUp(replay.play),
         judged: {
           pgreat: native?.judge.pgreat ?? 0,
           great: native?.judge.great ?? 0,

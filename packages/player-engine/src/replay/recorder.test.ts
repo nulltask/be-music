@@ -53,7 +53,7 @@ function makeChartData(): ReplayRecorderChartData {
     invisibleNotes: [playable('15', 0.5, { invisible: true })],
     activeFreeZoneChannels: new Set(['17']),
     scorableNotes: scorable,
-    laneDisplayMode: '7keys',
+    laneDisplayMode: '7 KEY SP',
   };
 }
 
@@ -180,7 +180,7 @@ describe('replay recorder', () => {
     const replay = recorder.finalize({ summary: makeSummary() });
 
     expect(replay.chart.sourceFormat).toBe('bms');
-    expect(replay.chart.laneMode).toBe('7keys');
+    expect(replay.chart.laneMode).toBe('7 KEY SP');
     expect(replay.chart.title).toBe('My Song');
     expect(replay.chart.artist).toBe('composer');
     expect(replay.chart.subtitle).toBeUndefined();
@@ -341,7 +341,7 @@ describe('replay recorder', () => {
         type: 'GROOVE',
       },
     });
-    const replay = recorder.finalize({ summary, maxCombo: 5, aborted: true, abortedAtSeconds: 1.2345674 });
+    const replay = recorder.finalize({ summary, maxCombo: 5, end: { reason: 'quit', seconds: 1.2345674 } });
 
     expect(replay.play).toEqual({
       inputSources: [],
@@ -352,8 +352,7 @@ describe('replay recorder', () => {
       gauge: 'HARD',
       randomLane: { p1: 'MIRROR' },
       dpFlip: true,
-      aborted: true,
-      abortedAtUs: 1_234_567,
+      end: { reason: 'quit', timeUs: 1_234_567 },
       native: { hiSpeed: 2 },
     });
     expect(replay.results).toEqual({
@@ -396,12 +395,12 @@ describe('replay recorder', () => {
     expect(replay.play).toEqual({
       inputSources: [],
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       mode: 'manual',
       autoScratch: false,
       gauge: 'GROOVE',
     });
-    expect(replay.play.aborted).toBeUndefined();
     expect(replay.results?.native).toMatchObject({
       maxCombo: 0,
       gauge: { type: 'GROOVE', final: 0, cleared: false },

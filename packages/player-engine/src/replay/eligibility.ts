@@ -42,7 +42,7 @@ export type ReplayEligibility =
  * scores, and a course stage started from the state the previous stage left and ran on a course gauge: both are
  * submitted and stored, marked `unranked`. Assists do not reject a play either: they are classified by their sources
  * (`classifyReplayAssists`, #602) and returned as flags and a class, so a `light` or `assist` play is ranked apart and a
- * `no-save` play is stored unranked. A play given up with ESC (`play.aborted`) is ranked as a failed play, its BP
+ * `no-save` play is stored unranked. A play given up with ESC (`play.end`) is ranked as a failed play, its BP
  * counting the notes it never reached, as LR2 and beatoraja save one.
  */
 export function checkReplayEligibility(replay: BeMusicReplay): ReplayEligibility {

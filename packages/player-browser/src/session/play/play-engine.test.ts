@@ -535,7 +535,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
 
   test('the result of a replay played back says so, so its skins can mark it', () => {
     expect(getResultData(createPlay({ total: 4 }).ctx)!.fromReplay).toBeUndefined();
-    const replay = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const replay = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
     expect(getResultData(createPlay({ total: 4, replay }).ctx)!.fromReplay).toBe(true);
   });
 

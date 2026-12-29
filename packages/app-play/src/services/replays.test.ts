@@ -41,7 +41,7 @@ function replay(title = 'Fixture A'): BeMusicReplay {
     chart: {
       title,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       noteCount: 0,
@@ -53,6 +53,7 @@ function replay(title = 'Fixture A'): BeMusicReplay {
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       judgeRuleset: 'lr2',

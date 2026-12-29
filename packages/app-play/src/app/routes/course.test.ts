@@ -93,7 +93,14 @@ function hashAll(h: ReturnType<typeof harness>): void {
 /** A stage's replay: played by hand, its gauge left at `final` (0 fails the run). */
 function stageLog(final = 80, play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
   return {
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', course: { kind: 'grade' }, ...play },
+    play: {
+      mode: 'manual',
+      end: { reason: 'complete' },
+      autoScratch: false,
+      gauge: 'GROOVE',
+      course: { kind: 'grade' },
+      ...play,
+    },
     results: {
       native: {
         ruleset: 'be-music/native',
@@ -569,7 +576,7 @@ describe('CourseRoute: the stages and the course result', () => {
     const h = harness();
     await startFirstStage(h);
     const active = h.courses.active!;
-    h.courses.giveUp(active, stageLog(40, { aborted: true }));
+    h.courses.giveUp(active, stageLog(40, { end: { reason: 'quit', timeUs: 1_000_000 } }));
     await h.route.showCourseResult(h.goOn());
     const [, data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', cleared: false, lamp: 'FAILED' });
@@ -836,7 +843,7 @@ describe('CourseRoute: a course replay', () => {
 
   test('a stage the recorded run gave up and ended on ends the playback there, as given up', async () => {
     const h = harness();
-    const log = gradeReplay([stageLog(70), stageLog(50, { aborted: true })]);
+    const log = gradeReplay([stageLog(70), stageLog(50, { end: { reason: 'quit', timeUs: 1_000_000 } })]);
     await h.route.startCourseReplay(h.router.begin(), grade(['a', 'b', 'c']), log);
     await h.decided().start(h.goOn());
     recordCourseStage(h.courses.active!, PLAYED_BACK);
@@ -905,7 +912,10 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 2 }));
     await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     await h.decided().start(h.goOn());
-    h.courses.giveUp(h.courses.active!, stageLog(40, { aborted: true, course: { kind: 'expert' } }));
+    h.courses.giveUp(
+      h.courses.active!,
+      stageLog(40, { end: { reason: 'quit', timeUs: 1_000_000 }, course: { kind: 'expert' } }),
+    );
     await h.route.showCourseResult(h.goOn());
     await h.route.offerRandomMixSave();
     const [request] = h.deps.promptRandomMixSave.mock.calls[0]!;

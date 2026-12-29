@@ -85,7 +85,9 @@ const RESULT = {
 } as ReplayCourseResult;
 
 /** The stitched play's replay, played by hand. */
-const REPLAY = { play: { mode: 'manual', judgeRuleset: 'lr2', gauge: 'GROOVE' } } as unknown as BeMusicReplay;
+const REPLAY = {
+  play: { mode: 'manual', end: { reason: 'complete' }, judgeRuleset: 'lr2', gauge: 'GROOVE' },
+} as unknown as BeMusicReplay;
 
 /** The NONSTOP run's course log (`buildNonstopCourseReplay`), with its result. */
 function nonstopLog(): BeMusicCourseReplay {
@@ -352,7 +354,7 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
       connections: ['cut'],
       placement: 'intended',
       stitch: 1,
-      replay: { play: { mode: 'auto' } } as unknown as BeMusicReplay,
+      replay: { play: { mode: 'auto', end: { reason: 'complete' } } } as unknown as BeMusicReplay,
       stages: [
         { offsetUs: 0, windowStartUs: 0, rate: 1 },
         { offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },

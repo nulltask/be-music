@@ -53,6 +53,7 @@ import {
   type SimZone,
 } from './simulate-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
+import { resolveReplayQuitUs } from './end.ts';
 import { resolveReplayJudgedAtUs } from './judged-time.ts';
 import { JUDGMENT_KINDS, type ReplayJudgmentObserver } from './judgment-event.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
@@ -373,13 +374,13 @@ class ReplaySimulation {
       }
     }
     // ESC stops at the recorded instant.
-    const abortedAtUs = this.replay.play.aborted === true ? this.replay.play.abortedAtUs : undefined;
+    const quitUs = resolveReplayQuitUs(this.replay.play.end);
     // One that stopped past the reversal ends as a finished play does: a release still in its margin is settled.
     const finished =
-      abortedAtUs === undefined ||
-      (this.replay.play.exitedReversal === true && reversalUs !== undefined && abortedAtUs >= reversalUs);
-    this.advanceThrough(finished ? Number.POSITIVE_INFINITY : abortedAtUs);
-    if (abortedAtUs !== undefined) this.waits.abandon(abortedAtUs);
+      quitUs === undefined ||
+      (this.replay.play.end.reason === 'quit-after-reversal' && reversalUs !== undefined && quitUs >= reversalUs);
+    this.advanceThrough(finished ? Number.POSITIVE_INFINITY : quitUs);
+    if (quitUs !== undefined) this.waits.abandon(quitUs);
     if (reversalUs !== undefined && finished && !this.closed() && this.hasOutstandingNotes()) {
       // LR2 zeroes HP when a play ends with notes unjudged (OpenLR2 `LR2f.cpp:12980-12982`): a reversed run that
       // leaves notes past the reversal behind — open holds included — is always FAILED.
@@ -1484,5 +1485,3 @@ function gaugePercent(gauge: RulesetGauge): number {
   const max = gauge.spec.max;
   return max === 100 ? gauge.value : max > 0 ? (gauge.value / max) * 100 : 0;
 }
-
-/** Play-mode layout per leading key count, for lane-mode strings that are not a layout label (`'7keys'`, `'14K'`). */

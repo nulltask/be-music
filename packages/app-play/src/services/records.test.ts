@@ -276,7 +276,7 @@ describe('RecordsService records a result is compared with', () => {
   const replayOf = (play: object): BeMusicReplay =>
     ({
       chart: { notes: [] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      play: { mode: 'manual', end: { reason: 'complete' }, autoScratch: false, gauge: 'GROOVE', ...play },
     }) as unknown as BeMusicReplay;
 
   test("answers the chart's record under the play's own judge ruleset, writing and hashing nothing", async () => {
@@ -419,7 +419,7 @@ describe('RecordsService record latches', () => {
     const assisted = (play: object): BeMusicReplay =>
       ({
         chart: { notes: [] },
-        play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+        play: { mode: 'manual', end: { reason: 'complete' }, autoScratch: false, gauge: 'GROOVE', ...play },
       }) as unknown as BeMusicReplay;
     // beatoraja: H-RANDOM is LIGHT_ASSIST, so a HARD clear is LIGHT ASSIST EASY and the score fields stay.
     service.chartBestRecords.set('beatoraja:path:a.bms', previous);
@@ -504,7 +504,7 @@ describe('RecordsService player totals', () => {
     cleared: true,
     playSeconds: 90.5,
     judgeRuleset: 'lr2',
-    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+    replay: { play: { mode: 'manual', end: { reason: 'complete' }, gauge: 'GROOVE' } } as unknown as BeMusicReplay,
     ...over,
   });
 
@@ -540,10 +540,13 @@ describe('RecordsService player totals', () => {
   test.each([
     ['a practice play', { practice: true }],
     ['a replay', { fromReplay: true }],
-    ['an AUTO play', { replay: { play: { mode: 'auto' } } }],
+    ['an AUTO play', { replay: { play: { mode: 'auto', end: { reason: 'complete' } } } }],
     [
       'a play that saves nothing',
-      { judgeRuleset: 'dx', replay: { play: { mode: 'manual', battleMode: 'BATTLE', judgeRuleset: 'dx' } } },
+      {
+        judgeRuleset: 'dx',
+        replay: { play: { mode: 'manual', end: { reason: 'complete' }, battleMode: 'BATTLE', judgeRuleset: 'dx' } },
+      },
     ],
   ])('leaves %s out', (_what, over) => {
     stubStorage();
@@ -555,7 +558,9 @@ describe('RecordsService player totals', () => {
   test('counts a play at another tempo, as LR2 does', () => {
     stubStorage();
     const service = records(library({}));
-    service.countPlay(played({ replay: { play: { mode: 'manual', gauge: 'GROOVE', tempo: 0.8 } } }));
+    service.countPlay(
+      played({ replay: { play: { mode: 'manual', end: { reason: 'complete' }, gauge: 'GROOVE', tempo: 0.8 } } }),
+    );
     expect(service.playerTotals.plays).toBe(1);
   });
 });
@@ -592,7 +597,7 @@ describe('RecordsService in several tabs', () => {
     cleared,
     playSeconds: 60,
     judgeRuleset: 'lr2',
-    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+    replay: { play: { mode: 'manual', end: { reason: 'complete' }, gauge: 'GROOVE' } } as unknown as BeMusicReplay,
   });
 
   test("keeps the records of every tab, and merges the plays of one chart into the other tab's record", () => {

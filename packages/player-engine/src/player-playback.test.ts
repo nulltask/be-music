@@ -1089,7 +1089,7 @@ describe('player', () => {
     expect(replay!.play).toMatchObject({ mode: 'manual', autoScratch: false, gauge: 'GROOVE' });
     expect(replay!.play.randomLane).toEqual({ p1: 'MIRROR' });
     expect(replay!.play.randomDraws).toBeUndefined();
-    expect(replay!.play.aborted).toBeUndefined();
+    expect(replay!.play.end).toEqual({ reason: 'complete' });
     // The single scheduled press resolves against lane channel 11 with a chart-relative µs timestamp near the note.
     expect(replay!.inputs).toHaveLength(1);
     expect(replay!.inputs[0]).toMatchObject({ seq: 0, action: 'down', channels: ['11'] });

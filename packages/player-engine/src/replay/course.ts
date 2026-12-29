@@ -1,3 +1,4 @@
+import type { CourseConstraint } from '../course/definition.ts';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
@@ -32,19 +33,24 @@ import {
 import {
   expectFields,
   expectFiniteNumber,
+  expectLaneMode,
   expectRecord,
   expectString,
+  oneOf,
   onlyKnownFields,
   optionalString,
+  parseBoolean,
+  parseCreatedAt,
   parseJudgeRank,
   parseRandomDraws,
   parseRecorder,
-  parseResults,
   parseRulesetNoteCounts,
   ReplayParseError,
   type FieldNames,
 } from './parse.ts';
+import { parseNativeResult } from './parse-results.ts';
 import { resolveCourseCarry } from './course-carry.ts';
+import { isReplayGivenUp } from './end.ts';
 import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 import { countResultJudgedNotes } from './result-lamp.ts';
 import { countReplayGaugeNotes, courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
@@ -72,8 +78,8 @@ export interface BeMusicCourseReplay {
   stages: ReplayCourseStageEntry[];
   /** A NONSTOP run: the stitched play that was judged. The course result comes from it. */
   nonstop?: ReplayNonstopRun;
-  /** Regenerable cache: the course result per ruleset id, plus `native` (the engine's own). */
-  results?: Record<string, ReplayCourseResult>;
+  /** The course result the engine itself had. A regenerable cache, as a replay's `results`. */
+  results?: { native?: ReplayCourseResult };
 }
 
 /** What the course was: enough to identify it and to compute its trophy. */
@@ -81,7 +87,7 @@ export interface ReplayCourseInfo {
   name: string;
   kind: RulesetCourseKind;
   /** The course's constraints, by their table-header names (`grade_mirror`, `gauge_lr2`, ...). */
-  constraints: string[];
+  constraints: CourseConstraint[];
   trophies: Array<{ name: string; missRate: number; scoreRate: number }>;
   /**
    * `false` for a course whose runs must not be ranked: beatoraja's `release: false`, which also marks a drawn random
@@ -313,11 +319,11 @@ export function aggregateCourseResult(
 }
 
 /**
- * A stage the player gave up (ESC, `play.aborted`) did not clear, whatever its gauge stood at, and the course it is in
+ * A stage the player gave up (`isReplayGivenUp`) did not clear, whatever its gauge stood at, and the course it is in
  * is a failed run, as LR2 records it.
  */
 function givenUpResult(stageLog: BeMusicReplay, result: ReplayRulesetResult): ReplayRulesetResult {
-  return stageLog.play.aborted === true && result.gauge.cleared
+  return isReplayGivenUp(stageLog.play) && result.gauge.cleared
     ? { ...result, gauge: { ...result.gauge, cleared: false } }
     : result;
 }
@@ -378,7 +384,7 @@ export function simulateCourseReplay(
     }
     const stageLog: BeMusicReplay = { ...entry.replay, play: { ...entry.replay.play, course } };
     previous = givenUpResult(stageLog, simulateReplay(stageLog, options));
-    previousGivenUp = stageLog.play.aborted === true;
+    previousGivenUp = isReplayGivenUp(stageLog.play);
     stageResults.push(previous);
   }
   const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : [])).at(0);
@@ -413,7 +419,7 @@ function nonstopCourseResult(
     final: run.gauge.final,
     cleared:
       run.gauge.cleared &&
-      courseLog.nonstop?.replay.play.aborted !== true &&
+      !(courseLog.nonstop !== undefined && isReplayGivenUp(courseLog.nonstop.replay.play)) &&
       (run.ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
   };
   const result: ReplayCourseResult = {
@@ -556,6 +562,22 @@ export function resolveCourseReplayFilename(courseLog: BeMusicCourseReplay, when
   return `${stem}-${timestamp}${COURSE_REPLAY_FILE_SUFFIX}`;
 }
 
+const parseConstraint = oneOf<CourseConstraint>({
+  grade: true,
+  grade_mirror: true,
+  grade_random: true,
+  no_speed: true,
+  no_good: true,
+  no_great: true,
+  gauge_lr2: true,
+  gauge_5k: true,
+  gauge_7k: true,
+  gauge_9k: true,
+  gauge_24k: true,
+  ln: true,
+  cn: true,
+  hcn: true,
+});
 const COURSE_KINDS: ReadonlySet<string> = new Set(['grade', 'expert', 'nonstop']);
 /** The lamps a course run can earn ({@link CourseClearLamp}). */
 const COURSE_LAMPS: ReadonlySet<string> = new Set(
@@ -652,7 +674,7 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
   }
   const parsed: RulesetChartFacts = {
     sourceFormat: facts.sourceFormat,
-    laneMode: expectString(facts.laneMode, `${path}.laneMode`),
+    laneMode: expectLaneMode(facts.laneMode, `${path}.laneMode`),
     lnMode,
     judgeRank: parseJudgeRank(facts.judgeRank, `${path}.judgeRank`),
     notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
@@ -694,16 +716,14 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
   if (typeof course.kind !== 'string' || !COURSE_KINDS.has(course.kind)) {
     throw new ReplayParseError(`course.kind: expected 'grade' | 'expert' | 'nonstop'`);
   }
-  if (!Array.isArray(course.constraints) || !course.constraints.every((name) => typeof name === 'string')) {
-    throw new ReplayParseError('course.constraints: expected an array of strings');
-  }
+  if (!Array.isArray(course.constraints)) throw new ReplayParseError('course.constraints: expected an array');
   if (!Array.isArray(course.trophies)) {
     throw new ReplayParseError('course.trophies: expected an array');
   }
   const info: ReplayCourseInfo = {
     name: expectString(course.name, 'course.name'),
     kind: course.kind as RulesetCourseKind,
-    constraints: [...(course.constraints as string[])],
+    constraints: course.constraints.map((name, index) => parseConstraint(name, `course.constraints[${index}]`)),
     trophies: course.trophies.map((raw, index) => {
       const trophy = expectFields<ReplayCourseTrophy>(raw, `course.trophies[${index}]`, TROPHY_FIELDS);
       return {
@@ -713,10 +733,7 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
       };
     }),
   };
-  if (course.release !== undefined) {
-    if (typeof course.release !== 'boolean') throw new ReplayParseError('course.release: expected a boolean');
-    if (!course.release) info.release = false;
-  }
+  if (course.release !== undefined && !parseBoolean(course.release, 'course.release')) info.release = false;
   if (!Array.isArray(root.stages) || root.stages.length === 0) {
     throw new ReplayParseError('stages: expected a non-empty array');
   }
@@ -751,12 +768,12 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
     course: info,
     stages,
   };
-  const createdAt = optionalString(root.createdAt, 'createdAt');
+  const createdAt = parseCreatedAt(root.createdAt);
   if (createdAt !== undefined) parsed.createdAt = createdAt;
   if (root.nonstop !== undefined) parsed.nonstop = parseNonstopRun(expectRecord(root.nonstop, 'nonstop'));
   if (root.recorder !== undefined) parsed.recorder = parseRecorder(root.recorder);
   if (root.results !== undefined) {
-    parsed.results = parseCourseResults(expectRecord(root.results, 'results'));
+    parsed.results = parseCourseResults(root.results);
   }
   return parsed;
 }
@@ -819,52 +836,36 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   };
 }
 
-function parseCourseResults(results: Record<string, unknown>): Record<string, ReplayCourseResult> {
-  const parsed: Record<string, ReplayCourseResult> = {};
-  for (const [key, raw] of Object.entries(results)) {
-    const path = `results.${key}`;
-    const record = expectFields<ReplayCourseResult>(raw, path, COURSE_RESULT_FIELDS);
-    expectFields<ReplayCourseResult['gauge']>(record.gauge, `${path}.gauge`, COURSE_GAUGE_FIELDS);
-    // The per-ruleset fields share the stage result shape; the stage list is parsed like a results map.
-    const {
-      missCount: _missCount,
-      stagesPlayed: _played,
-      lamp: _lamp,
-      trophy: _trophy,
-      stages: _stages,
-      ...shared
-    } = record;
-    const [base] = Object.values(parseResults({ [key]: shared }));
-    const lamp = expectString(record.lamp, `${path}.lamp`);
-    if (!COURSE_LAMPS.has(lamp)) throw new ReplayParseError(`${path}.lamp: unknown lamp ${JSON.stringify(lamp)}`);
-    if (!Array.isArray(record.stages)) throw new ReplayParseError(`${path}.stages: expected an array`);
-    const stageMap = Object.fromEntries(record.stages.map((stage, index) => [String(index), stage]));
-    const result: ReplayCourseResult = {
-      ruleset: base!.ruleset,
-      judge: base!.judge,
-      fast: base!.fast,
-      slow: base!.slow,
-      exScore: base!.exScore,
-      noteCount: base!.noteCount,
-      missCount: expectFiniteNumber(record.missCount, `${path}.missCount`),
-      maxCombo: base!.maxCombo,
-      ...(base!.minePoor !== undefined ? { minePoor: base!.minePoor } : {}),
-      ...(base!.judgedNotes !== undefined ? { judgedNotes: base!.judgedNotes } : {}),
-      djLevel: expectString(record.djLevel, `${path}.djLevel`),
-      gauge: {
-        type: base!.gauge.type,
-        ...(base!.gauge.source !== undefined ? { source: base!.gauge.source } : {}),
-        final: base!.gauge.final,
-        cleared: base!.gauge.cleared,
-      },
-      stagesPlayed: expectFiniteNumber(record.stagesPlayed, `${path}.stagesPlayed`),
-      lamp: lamp as CourseClearLamp,
-      stages: Object.values(parseResults(stageMap, `${path}.stages`)),
-      ...(base!.fullCombo !== undefined ? { fullCombo: base!.fullCombo } : {}),
-    };
-    const trophy = optionalString(record.trophy, `${path}.trophy`);
-    if (trophy !== undefined) result.trophy = trophy;
-    parsed[key] = result;
-  }
-  return parsed;
+const COURSE_RESULTS_FIELDS: FieldNames<NonNullable<BeMusicCourseReplay['results']>> = { native: true };
+
+function parseCourseResults(raw: unknown): NonNullable<BeMusicCourseReplay['results']> {
+  const { native } = expectFields<NonNullable<BeMusicCourseReplay['results']>>(raw, 'results', COURSE_RESULTS_FIELDS);
+  return native === undefined ? {} : { native: parseCourseResult(native, 'results.native') };
+}
+
+function parseCourseResult(raw: unknown, path: string): ReplayCourseResult {
+  const record = expectFields<ReplayCourseResult>(raw, path, COURSE_RESULT_FIELDS);
+  expectFields<ReplayCourseResult['gauge']>(record.gauge, `${path}.gauge`, COURSE_GAUGE_FIELDS);
+  // The fields a course result shares with a stage's have its shape.
+  const { missCount, stagesPlayed, lamp: rawLamp, trophy: rawTrophy, stages, ...shared } = record;
+  const { gauge, ...base } = parseNativeResult(shared, path);
+  const lamp = expectString(rawLamp, `${path}.lamp`);
+  if (!COURSE_LAMPS.has(lamp)) throw new ReplayParseError(`${path}.lamp: unknown lamp ${JSON.stringify(lamp)}`);
+  if (!Array.isArray(stages)) throw new ReplayParseError(`${path}.stages: expected an array`);
+  const trophy = optionalString(rawTrophy, `${path}.trophy`);
+  return {
+    ...base,
+    missCount: expectFiniteNumber(missCount, `${path}.missCount`),
+    djLevel: expectString(record.djLevel, `${path}.djLevel`),
+    gauge: {
+      type: gauge.type,
+      ...(gauge.source !== undefined ? { source: gauge.source } : {}),
+      final: gauge.final,
+      cleared: gauge.cleared,
+    },
+    stagesPlayed: expectFiniteNumber(stagesPlayed, `${path}.stagesPlayed`),
+    lamp: lamp as CourseClearLamp,
+    stages: stages.map((stage, index) => parseNativeResult(stage, `${path}.stages[${index}]`)),
+    ...(trophy !== undefined ? { trophy } : {}),
+  };
 }

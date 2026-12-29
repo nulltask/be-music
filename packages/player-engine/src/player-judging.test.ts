@@ -89,7 +89,7 @@ describe('player', () => {
     });
 
     expect(replay).toBeDefined();
-    expect(replay!.play.aborted).toBe(true);
+    expect(replay!.play.end.reason).toBe('quit');
     expect(replay!.inputs).toHaveLength(0);
   });
 

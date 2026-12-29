@@ -46,7 +46,7 @@ function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       // LR2 #RANK 2 (NORMAL): internal percent 75; beatoraja reads sourceRank 2 → judgerank 75 %.
       judgeRank: { percent: 75, sourceRank: 2 },
@@ -59,6 +59,7 @@ function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...overrides.play,
@@ -168,12 +169,12 @@ describe('simulateReplay', () => {
     expect(results.beatoraja!.score).toBeUndefined(); // money score is LR2-only
   });
 
-  test('a log whose cached results carry another revision still parses and re-simulates under the current one', () => {
+  test('a re-simulated result is no result a replay caches: that is only what the engine itself had', () => {
     const replay = makeReplay({ notes: [note(1_000_000)], inputs: [down(1_000_000)] });
-    const stale = { ...simulateReplay(replay, { ruleset: 'lr2' }), ruleset: 'lr2/1' };
-    const parsed = parseReplay(serializeReplay({ ...replay, results: { lr2: stale } }));
-    expect(parsed.results!.lr2!.ruleset).toBe('lr2/1');
-    expect(simulateReplay(parsed, { ruleset: 'lr2' }).ruleset).toBe('lr2/0');
+    const native = simulateReplay(replay, { ruleset: 'lr2' });
+    expect(() => parseReplay(serializeReplay({ ...replay, results: { native } }))).toThrow(
+      "results.native.ruleset: expected 'be-music/native'",
+    );
   });
 
   test('LR2 RANK 2 windows: PGREAT ±18ms / GREAT ±40ms / GOOD ±100ms / BAD ±200ms, inclusive', () => {

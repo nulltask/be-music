@@ -88,6 +88,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {
@@ -320,6 +321,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": "(same as manual)"
@@ -469,6 +471,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {

@@ -776,7 +776,11 @@ describe('createPlayScene with a beatoraja kit', () => {
   ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
     const { scene, play } = createBeatoraja({
       playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
-      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+      replay: {
+        chart: { notes: [] },
+        play: { mode: 'manual', end: { reason: 'complete' }, ...recorded },
+        inputs: [],
+      } as unknown as BeMusicReplay,
     });
     expect(play.options.gauge2P).toBe(shown);
     scene.dispose();

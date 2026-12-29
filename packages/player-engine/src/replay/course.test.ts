@@ -259,8 +259,7 @@ describe('course replays', () => {
       { kind: 'grade', carryIn: carryFrom(first) },
     );
     // Given up halfway through the last stage: the notes after 1.5 s were never judged.
-    second.play.aborted = true;
-    second.play.abortedAtUs = 1_500_000;
+    second.play.end = { reason: 'quit', timeUs: 1_500_000 };
     second.inputs = second.inputs.filter((input) => input.timeUs < 1_500_000);
     const log = createCourseReplay({
       course: COURSE,
@@ -418,7 +417,7 @@ describe('course replays', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7-key-sp',
+            laneMode: '7 KEY SP',
             lnMode: 1,
             judgeRank: { percent: 75 },
             notes: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -437,7 +436,7 @@ describe('course replays', () => {
     // `beatorajaRules` names the release a play ran on, and this stage was not played.
     const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
       sourceFormat: 'bmson',
-      laneMode: '7-key-sp',
+      laneMode: '7 KEY SP',
       total: 300,
       totalUnit: 'absolute',
       lnMode: 1,
@@ -457,7 +456,7 @@ describe('course replays', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7-key-sp',
+            laneMode: '7 KEY SP',
             lnMode: 1,
             judgeRank: { percent: 75 },
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },

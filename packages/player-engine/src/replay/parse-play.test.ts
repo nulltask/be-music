@@ -79,10 +79,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   judgeWindowOverrideMs: 120,
   judgeRuleset: 'beatoraja',
   randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
-  aborted: true,
-  abortedAtUs: 1_000_000,
-  exitedReversal: true,
-  completedAtReversal: true,
+  end: { reason: 'quit', timeUs: 1_000_000 },
   endOnFailure: true,
   gaugeAutoShift: 'BEST_CLEAR',
   bottomShiftableGauge: 'EASY',
@@ -116,13 +113,14 @@ describe('the play section of a replay file', () => {
   });
 
   test('has only the fields the file has', () => {
-    const { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge } = EVERY_FIELD;
-    const required = { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge };
+    const { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge, end } = EVERY_FIELD;
+    const required = { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge, end };
     expect(Object.keys(read(required))).toEqual([
       'inputSources',
       'mode',
       'autoScratch',
       'gauge',
+      'end',
       'longNoteSemantics',
       'beatorajaRules',
     ]);

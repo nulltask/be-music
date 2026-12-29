@@ -922,9 +922,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.rejudgeReplayRulesets(largeReplay(fixtures), ['lr2', 'beatoraja', 'dx']);
     },
   });
-  const benchCourseInfo = {
+  const benchCourseInfo: replayAPI.ReplayCourseInfo = {
     name: 'Dan',
-    kind: 'grade' as const,
+    kind: 'grade',
     constraints: ['grade_mirror', 'gauge_lr2'],
     trophies: [{ name: 'gold', missRate: 5, scoreRate: 80 }],
   };
@@ -968,7 +968,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     revision: 2,
     run: (fixtures) => {
       courseAPI.resolveGivenUpPlaySeconds(largeReplay(fixtures));
-      courseAPI.resolveGivenUpPlaySeconds({ play: { ...BENCH_REPLAY.play, aborted: true, abortedAtUs: 4_000_000 } });
+      courseAPI.resolveGivenUpPlaySeconds({
+        play: { ...BENCH_REPLAY.play, end: { reason: 'quit', timeUs: 4_000_000 } },
+      });
     },
   });
   define('player-engine.replay.aggregateCourseResult', {
@@ -1126,7 +1128,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       recordsAPI.resolveCourseRunAssistClass(benchCourseLog);
     },
   });
-  const benchAssistedReplay = {
+  const benchAssistedReplay: BeMusicReplay = {
     ...BENCH_REPLAY,
     play: { ...BENCH_REPLAY.play, randomLane: { p1: 'H-RANDOM' }, autoScratch1P: true },
   };
@@ -1155,7 +1157,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   const benchPlannedPlay = {
     judgeRuleset: 'beatoraja' as const,
-    randomLane: { p1: 'H-RANDOM' },
+    randomLane: { p1: 'H-RANDOM' as const },
     autoScratch1P: true,
     options: { bpmGuide: true },
   };
@@ -1649,7 +1651,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
         played: false,
         facts: {
           sourceFormat: 'bms',
-          laneMode: '7keys',
+          laneMode: '7 KEY SP',
           lnMode: 1,
           judgeRank: { percent: 75 },
           notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -2551,7 +2553,7 @@ const BENCH_REPLAY: BeMusicReplay = {
   chart: {
     title: 'bench',
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     total: 300,
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 2 },
@@ -2580,6 +2582,7 @@ const BENCH_REPLAY: BeMusicReplay = {
     mode: 'manual',
     autoScratch: false,
     longNoteSemantics: 0,
+    end: { reason: 'complete' },
     beatorajaRules: '0.9.0',
     gauge: 'GROOVE',
   },

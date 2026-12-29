@@ -75,6 +75,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"
       },
@@ -270,6 +271,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"
       },
@@ -380,6 +382,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"
       },

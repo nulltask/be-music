@@ -96,7 +96,7 @@ test('the live summary follows the effective gauge and restores the original par
   const config = resolveRuleset(
     {
       sourceFormat: 'bms',
-      laneMode: '7K',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -132,7 +132,7 @@ function bankConfig(bottom: 'ASSIST-EASY' | 'EASY' | 'GROOVE' = 'ASSIST-EASY') {
   return resolveRuleset(
     {
       sourceFormat: 'bms',
-      laneMode: '7K',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       total: 300,
@@ -191,7 +191,7 @@ test('dead class gauges do not revive while the remaining family continues acros
   const config = resolveRuleset(
     {
       sourceFormat: 'bms',
-      laneMode: '7K',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -220,7 +220,7 @@ function underConfig(selectedGauge: string, course?: NonNullable<Parameters<type
   return resolveRuleset(
     {
       sourceFormat: 'bms',
-      laneMode: '7K',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       total: 300,
@@ -275,7 +275,7 @@ test('SELECT TO UNDER uses source course class upper bounds and ignores the ordi
 test('LR2 HAZARD needs HP 80 at the end of a single chart; the corrected HAZARD clears by surviving (#1082)', () => {
   const chart = {
     sourceFormat: 'bms' as const,
-    laneMode: '7K',
+    laneMode: '7 KEY SP',
     lnMode: 1 as const,
     judgeRank: { percent: 75 },
     notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -337,7 +337,7 @@ describe('gauge precision (#1090)', () => {
   test('beatoraja gauges are float32 and LR2 gauges double, with LR2 dividing the gain in float32', () => {
     const facts: RulesetChartFacts = {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75, sourceRank: 2 },
       notes: { ...createEmptyRulesetNoteCounts(), normal: 300 },

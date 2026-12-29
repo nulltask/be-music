@@ -1,5 +1,6 @@
 import { shiftChartOptionProgram } from './chart-options.ts';
 import type { ReplayConditionalBlock } from './conditional-blocks.ts';
+import type { ReplayEnd } from './end.ts';
 import { applyFieldRules, applyFieldRulesToAll, type FieldRules } from './field-rules.ts';
 import type {
   BeMusicReplay,
@@ -27,7 +28,7 @@ export interface NonstopStageCut {
   /** The stage's place in the course. */
   course: ReplayCourseStage;
   /** When the play was given up, if it was before the stage ended. */
-  abortedAtUs?: number;
+  quitUs?: number;
 }
 
 interface CutContext extends NonstopStageCut {
@@ -187,6 +188,14 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
     ),
 };
 
+/** The end of the whole play for the stage it was given up in; the stages before it were played to their end. */
+function cutEnd(end: ReplayEnd, cut: CutContext): ReplayEnd {
+  if (!('timeUs' in end)) return { ...end };
+  return cut.quitUs === undefined
+    ? { reason: 'complete' }
+    : { reason: end.reason, timeUs: toStageClock(cut.quitUs, cut) };
+}
+
 const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   inputSources: 'keep',
   analogScratch: 'keep',
@@ -263,10 +272,7 @@ const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   judgeRuleset: 'keep',
   // The stitched chart has no control flow left. The stage's chart was resolved before, with these draws.
   randomDraws: (_draws, { stage }) => stage.randomDraws?.map((draw) => ({ ...draw })),
-  aborted: (_aborted, { abortedAtUs }) => (abortedAtUs !== undefined ? true : undefined),
-  abortedAtUs: (_abortedAtUs, cut) => toStageClock(cut.abortedAtUs, cut),
-  exitedReversal: (exited, { abortedAtUs }) => (abortedAtUs !== undefined ? exited : undefined),
-  completedAtReversal: 'keep',
+  end: cutEnd,
   endOnFailure: 'keep',
   gaugeAutoShift: 'keep',
   bottomShiftableGauge: 'keep',

@@ -174,6 +174,6 @@ describe('holding a manual play open after its chart', () => {
     expect(summary.total).toBe(1);
     expect(summary.poor).toBe(1);
     // A complete play, not one given up.
-    expect(replay?.play.aborted).toBeUndefined();
+    expect(replay?.play.end).toEqual({ reason: 'complete' });
   });
 });

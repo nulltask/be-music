@@ -681,7 +681,6 @@ function resolveReplayEngineOptions(
     // records no new replay (replaying a replay would only duplicate the file). The judging setup is the recorded
     // one too (`resolveEngineSetupOptions`), with the debug judge-window override restored here.
     replayInputs: replay.inputs,
-    replayCompletedAtReversal: replay.play.completedAtReversal,
     replayReversalActivationUs: replay.chart.reversalActivationUs,
     replayInputSources: replay.play.inputSources,
     // The tempo changes of the play, followed as the replay reaches them (`resolveReplayTempo`).
@@ -689,12 +688,7 @@ function resolveReplayEngineOptions(
       ? { replayTempoChanges: ctx.replayTempo.changes }
       : {}),
     // A play given up with ESC replays up to where it was given up, as its re-simulations do.
-    ...(replay.play.aborted === true && replay.play.abortedAtUs !== undefined
-      ? {
-          replayAbortedAtUs: replay.play.abortedAtUs,
-          replayExitedReversal: replay.play.exitedReversal,
-        }
-      : {}),
+    replayEnd: replay.play.end,
     ...(replay.play.judgeWindowOverrideMs !== undefined ? { judgeWindowMs: replay.play.judgeWindowOverrideMs } : {}),
   };
 }

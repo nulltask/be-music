@@ -8,6 +8,7 @@ import {
   resetConditionalPlay,
 } from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
+import { resolveReplayQuitUs } from '../replay/end.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
 import type { SessionPlaybackChart } from './chart-in-play.ts';
@@ -90,18 +91,27 @@ export function resetPlayNotes(chart: SessionPlaybackChart): void {
  */
 const SEEK_JUDGE_FROM_EPSILON_SECONDS = 1e-4;
 
+/** The chart second a replay stops at, because the play it replays was given up there. */
+export function resolveReplayStopSeconds({
+  replay,
+  options: { replayEnd },
+}: Pick<PlaySession, 'replay' | 'options'>): number | undefined {
+  const quitUs = replay && replayEnd !== undefined ? resolveReplayQuitUs(replayEnd) : undefined;
+  return quitUs === undefined ? undefined : quitUs / 1_000_000;
+}
+
 /**
- * The seek target between the play's start and the chart's end, or an aborted replay's recorded end; a non-finite value
- * goes to the start.
+ * The seek target between the play's start and the chart's end, or where the play of a replay was given up; a non-finite
+ * value goes to the start.
  */
 export function clampSeekSeconds(session: PlaySession, seconds: number): number {
   const { chartStartSeconds } = session;
   if (!Number.isFinite(seconds)) return chartStartSeconds;
-  const replayEnd = session.replay ? session.options.replayAbortedAtUs : undefined;
+  const replayStop = resolveReplayStopSeconds(session);
   const endSeconds =
-    replayEnd !== undefined && Number.isFinite(replayEnd)
-      ? Math.min(session.totalSeconds, Math.max(chartStartSeconds, replayEnd / 1_000_000))
-      : session.totalSeconds;
+    replayStop === undefined
+      ? session.totalSeconds
+      : Math.min(session.totalSeconds, Math.max(chartStartSeconds, replayStop));
   return Math.max(chartStartSeconds, Math.min(seconds, endSeconds));
 }
 

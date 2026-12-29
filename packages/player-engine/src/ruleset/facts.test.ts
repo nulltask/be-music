@@ -22,7 +22,7 @@ import {
 function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
   return {
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 2 },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 100 },
@@ -258,7 +258,7 @@ describe('ruleset chart-facts adapters agree', () => {
       { channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never },
       { channel: '12', seconds: 2, endSeconds: 3, beat: 0, judged: false, event: {} as never },
     ] as never;
-    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7keys' });
+    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7 KEY SP' });
 
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
@@ -266,7 +266,7 @@ describe('ruleset chart-facts adapters agree', () => {
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         total: 300,
         lnMode: 2,
         judgeRank: { percent: 75, sourceRank: 2 },
@@ -282,6 +282,7 @@ describe('ruleset chart-facts adapters agree', () => {
         mode: 'manual',
         autoScratch: false,
         longNoteSemantics: 0,
+        end: { reason: 'complete' },
         gauge: 'GROOVE',
         beatorajaRules: '0.9.0',
       },
@@ -300,14 +301,14 @@ describe('ruleset chart-facts adapters agree', () => {
     const json = createEmptyJSON('bmson');
     json.metadata.total = { value: 150, unit: 'percent' };
     const scorableNotes = [{ channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never }] as never;
-    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7keys' });
+    const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7 KEY SP' });
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
       version: 0,
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         total: 150,
         lnMode: 1,
         judgeRank: { percent: fromChart.judgeRank.percent },
@@ -320,6 +321,7 @@ describe('ruleset chart-facts adapters agree', () => {
         mode: 'manual',
         autoScratch: false,
         longNoteSemantics: 0,
+        end: { reason: 'complete' },
         gauge: 'GROOVE',
         beatorajaRules: '0.9.0',
       },
@@ -410,8 +412,8 @@ test('uses each source ASSIST EASY border and damage without changing input assi
   expect(beatoraja.values.slice(3)).toEqual([-1.5, -3, -0.5]);
   expect(ac).toMatchObject({ id: 'ASSISTED-EASY', initial: 22, border: 60, survival: false });
   expect(ac.values.slice(3)).toEqual([-1.6, -4.8, -1.6]);
-  expect(resolveRuleset(facts({ laneMode: '5keys' }), 'beatoraja', { selectedGauge: 'ASSIST-EASY' }).gauge.border).toBe(
-    50,
-  );
+  expect(
+    resolveRuleset(facts({ laneMode: '5 KEY SP' }), 'beatoraja', { selectedGauge: 'ASSIST-EASY' }).gauge.border,
+  ).toBe(50);
   expect(() => resolveRuleset(facts(), 'lr2', { selectedGauge: 'ASSIST-EASY' })).toThrow(/no ASSIST-EASY/);
 });

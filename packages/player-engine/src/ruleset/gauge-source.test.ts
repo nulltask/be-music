@@ -5,7 +5,7 @@ import { gaugePickType, isGaugePick, qualifyGaugePick, resolveGaugePickSource, s
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7K',
+  laneMode: '7 KEY SP',
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
   total: 300,

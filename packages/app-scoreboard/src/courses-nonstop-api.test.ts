@@ -113,8 +113,7 @@ async function nonstopRun(
   });
   const replay = recorded!;
   if (untilUs !== undefined) {
-    replay.play.aborted = true;
-    replay.play.abortedAtUs = untilUs;
+    replay.play.end = { reason: 'quit', timeUs: untilUs };
   }
   return buildNonstopCourseReplay({ ...COURSE, constraints, release: true }, stitched, replay);
 }

@@ -37,7 +37,7 @@ function makeReplay(): BeMusicReplay {
       chartFingerprint: `bmfp0:${'a'.repeat(64)}`,
       playFingerprint: `bmfp0:${'b'.repeat(64)}`,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       total: 300,
       lnMode: 2,
       judgeRank: {
@@ -86,8 +86,7 @@ function makeReplay(): BeMusicReplay {
         { command: 'SETRANDOM', range: 1, value: 4 },
         { command: 'SWITCH', range: 2, value: 1 },
       ],
-      aborted: true,
-      abortedAtUs: 1_234_567,
+      end: { reason: 'quit', timeUs: 1_234_567 },
       endOnFailure: true,
       course: { kind: 'grade', gaugeSet: 'lr2', judge: 'no-good', carryIn: { gauge: 62.4, combo: 31, maxCombo: 120 } },
       native: { hiSpeed: 2.5, skin: 'default', assist: false, memo: null },
@@ -183,7 +182,7 @@ describe('replay format', () => {
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         lnMode: 1,
         judgeRank: { percent: 75 },
         noteCount: 0,
@@ -195,6 +194,7 @@ describe('replay format', () => {
         mode: 'auto',
         autoScratch: false,
         longNoteSemantics: 0,
+        end: { reason: 'complete' },
         beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
       },
@@ -475,7 +475,7 @@ describe('replay format', () => {
           value.inputs[0].channels = [11];
         }),
       ),
-    ).toThrow('inputs[0].channels: expected string[]');
+    ).toThrow('inputs[0].channels[0]: expected a normalized playable lane');
     expect(() =>
       parseReplay(
         corrupt((value) => {
@@ -1183,7 +1183,7 @@ test('the tail a #CONDITIONAL branch moved round-trips beside the default one, a
   for (const bad of [
     { ...note, playedEndTimeUs: 1.5 },
     { ...note, playedEndTimeUs: '4' },
-    { ...note, endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
+    { ...note, type: 'normal', endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
     { ...note, playedEndTimeUs: 999_999 },
   ])
     expect(() => parseReplay(withNote(bad))).toThrow(/playedEndTimeUs/);
@@ -1378,12 +1378,12 @@ test('keeps DX Mode wherever a replay names the ruleset', () => {
     gauge: 'dx:EX-HARD',
     gauge2P: 'dx:HARD',
     battleMode: 'dx:BATTLE',
-    randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
+    randomLane: { p1: 'SYNCHRONIZE-RANDOM', p2: 'SYNCHRONIZE-RANDOM' },
     options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
     optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
   });
   const { native } = replay.results!;
-  replay.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
+  replay.results = { native: { ...native!, gauge: { ...native!.gauge, source: 'dx' } } };
   expect(parseReplay(serializeReplay(replay))).toEqual(replay);
 });
 
@@ -1391,13 +1391,13 @@ describe('play.openingMeasureUs', () => {
   test('round-trips with the negative times recorded before the chart', () => {
     const replay = makeReplay();
     replay.play.openingMeasureUs = 2_000_000;
-    replay.play.abortedAtUs = -250_000;
+    replay.play.end = { reason: 'quit', timeUs: -250_000 };
     replay.inputs = [{ seq: 0, timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
     replay.play.optionChanges = [{ timeUs: -1_000_000, values: { hiSpeed: 2 } }];
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play).toMatchObject({
       openingMeasureUs: 2_000_000,
-      abortedAtUs: -250_000,
+      end: { reason: 'quit', timeUs: -250_000 },
       optionChanges: replay.play.optionChanges,
     });
     expect(parsed.inputs).toEqual(replay.inputs);

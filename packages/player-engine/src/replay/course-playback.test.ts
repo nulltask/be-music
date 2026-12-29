@@ -12,12 +12,15 @@ import type { RulesetChartFacts } from '../ruleset/facts.ts';
 /** A played stage: only what the course replay helpers read of its replay. */
 function played(
   chart: Partial<BeMusicReplay['chart']>,
-  options: { final?: number; ruleset?: 'lr2' | 'beatoraja'; aborted?: boolean; results?: boolean } = {},
+  options: { final?: number; ruleset?: 'lr2' | 'beatoraja'; givenUp?: boolean; results?: boolean } = {},
 ): ReplayCourseStageEntry {
   const ruleset = options.ruleset ?? 'lr2';
   const replay = {
     chart,
-    play: { judgeRuleset: ruleset, ...(options.aborted === true ? { aborted: true } : {}) },
+    play: {
+      judgeRuleset: ruleset,
+      end: options.givenUp === true ? { reason: 'quit', timeUs: 1_000_000 } : { reason: 'complete' },
+    },
     ...(options.results === false
       ? {}
       : {
@@ -101,13 +104,13 @@ describe('planCourseReplayPlayback', () => {
 
   test('stops at a stage given up that the run did not go on after', () => {
     const plan = planCourseReplayPlayback(
-      courseLog([played({}), played({}, { aborted: true }), unplayed({ md5: 'x' })]),
+      courseLog([played({}), played({}, { givenUp: true }), unplayed({ md5: 'x' })]),
     );
     expect(plan.map((stage) => stage.end)).toEqual(['next', 'given-up']);
   });
 
   test("plays on past a stage given up that the run went on after, as LR2's course gauges go on", () => {
-    const plan = planCourseReplayPlayback(courseLog([played({}), played({}, { aborted: true }), played({})]));
+    const plan = planCourseReplayPlayback(courseLog([played({}), played({}, { givenUp: true }), played({})]));
     expect(plan.map((stage) => stage.end)).toEqual(['next', 'next', 'cleared']);
   });
 

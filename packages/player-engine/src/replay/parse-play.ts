@@ -5,6 +5,7 @@ import {
   type ScrollTimelinePoint,
 } from '@be-music/chart-model';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
+import type { CourseLaneOption } from '../course/stage-rules.ts';
 import type { LongNoteModifier } from '../core/long-note-modifier.ts';
 import { isLongNoteOverride, LONG_NOTE_OVERRIDES } from '../core/long-note-override.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
@@ -27,6 +28,7 @@ import {
 } from '../ruleset/gauge-type.ts';
 import { LONG_NOTE_SEMANTICS } from './format.ts';
 import type { ReplayControlInputEvent, ReplayCourseCarry, ReplayCourseStage, ReplayPlay } from './format.ts';
+import type { ReplayEnd } from './end.ts';
 import { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
 import { parseReplayOptionChanges, parseReplayOptionState } from './options.ts';
 import {
@@ -34,19 +36,19 @@ import {
   expectFiniteNumber,
   expectNonNegativeInteger,
   expectRecord,
+  oneOf,
+  oneOfIntegers,
   onlyKnownFields,
-  optionalString,
+  parseBoolean,
   parseGaugeNotes,
   parseGaugeValues,
   parseRandomDraws,
   ReplayParseError,
   type FieldNames,
+  type FieldParser,
   type RawFields,
 } from './parse.ts';
 import { parseReplayTempoChanges, parseReplayViewChanges, parseReplayViewState } from './view.ts';
-
-/** Reads the value a replay file has for a field of `play`; `undefined` leaves the field out. */
-type FieldParser<Value> = (raw: unknown, path: string) => Value;
 
 type OptionalPlayField = {
   [Field in keyof ReplayPlay]-?: Record<never, never> extends Pick<ReplayPlay, Field> ? Field : never;
@@ -62,31 +64,8 @@ const COURSE_STAGE_FIELDS: FieldNames<ReplayCourseStage> = {
   gaugeNotes: true,
 };
 
-const parseFlag = (raw: unknown): boolean => raw === true;
-const parseTrueOnly = (raw: unknown): true | undefined => (raw === true ? true : undefined);
-
-function parseBoolean(raw: unknown, path: string): boolean {
-  if (typeof raw !== 'boolean') throw new ReplayParseError(`${path}: expected a boolean`);
-  return raw;
-}
-
-/** One of the names of a union, every one of which has to be given: a new one that a replay cannot read does not compile. */
-function oneOf<Name extends string>(names: Readonly<Record<Name, true>>): FieldParser<Name> {
-  return (raw, path) => {
-    if (typeof raw !== 'string' || !Object.hasOwn(names, raw))
-      throw new ReplayParseError(`${path}: expected ${Object.keys(names).join(' | ')}`);
-    return raw as Name;
-  };
-}
-
-/** An integer up to `last` whose every value has to be given, as {@link oneOf} takes the names of a union. */
-function oneOfIntegers<Value extends number>(values: Readonly<Record<Value, true>>): FieldParser<Value> {
-  return (raw, path) => {
-    if (typeof raw !== 'number' || !Object.hasOwn(values, String(raw)))
-      throw new ReplayParseError(`${path}: expected ${Object.keys(values).join(' | ')}`);
-    return raw as Value;
-  };
-}
+/** A switch that a play records only while it was on, or always: `false` and absent say the same. */
+const parseSwitch: FieldParser<true | undefined> = (raw, path) => (parseBoolean(raw, path) ? true : undefined);
 
 function numberFrom(first: number, last: number, parse: FieldParser<number> = expectFiniteNumber): FieldParser<number> {
   return (raw, path) => {
@@ -125,7 +104,7 @@ const unlessEmpty =
 const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser<ReplayPlay[Field]> } = {
   analogScratch: parseReplayAnalogScratch,
   randomLane: parseRandomLane,
-  dpFlip: parseFlag,
+  dpFlip: parseBoolean,
   gauge2P: parseGaugePick,
   judgeWindowOverrideMs: expectFiniteNumber,
   judgeRuleset: (raw, path) => {
@@ -134,11 +113,7 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
     return raw;
   },
   randomDraws: parseRandomDraws,
-  aborted: parseFlag,
-  completedAtReversal: parseTrueOnly,
-  exitedReversal: parseTrueOnly,
-  abortedAtUs: expectFiniteNumber,
-  endOnFailure: parseFlag,
+  endOnFailure: parseSwitch,
   bmsonTotalMode: oneOf<BmsonTotalMode>({ beatoraja: true, spec: true }),
   bottomShiftableGauge: oneOf<GaugeShiftBottom>({ 'ASSIST-EASY': true, EASY: true, GROOVE: true }),
   gaugeAutoShift: oneOf<GaugeAutoShift>({
@@ -253,6 +228,7 @@ const PLAY_FIELDS: { readonly [Field in keyof ReplayPlay]-?: unknown } = {
   mode: true,
   autoScratch: true,
   gauge: true,
+  end: true,
   longNoteSemantics: true,
   beatorajaRules: true,
 };
@@ -279,8 +255,9 @@ export function parseReplayPlay(record: Record<string, unknown>): ReplayPlay {
   const parsed: ReplayPlay = {
     inputSources: parseReplayInputSources(play.inputSources),
     mode,
-    autoScratch: play.autoScratch === true,
+    autoScratch: parseBoolean(play.autoScratch, 'play.autoScratch'),
     gauge,
+    end: parseReplayEnd(play.end),
     longNoteSemantics: LONG_NOTE_SEMANTICS,
     beatorajaRules: BEATORAJA_RULES,
   };
@@ -313,9 +290,60 @@ const RANDOM_LANE_FIELDS: FieldNames<ReplayRandomLane> = { p1: true, p2: true };
 
 function parseRandomLane(raw: unknown, path: string): ReplayRandomLane {
   const randomLane = expectFields<ReplayRandomLane>(raw, path, RANDOM_LANE_FIELDS);
-  const p1 = optionalString(randomLane.p1, `${path}.p1`);
-  const p2 = optionalString(randomLane.p2, `${path}.p2`);
-  return { ...(p1 !== undefined ? { p1 } : {}), ...(p2 !== undefined ? { p2 } : {}) };
+  const parsed: ReplayRandomLane = {};
+  for (const side of ['p1', 'p2'] as const) {
+    if (randomLane[side] !== undefined) parsed[side] = parseLaneOption(randomLane[side], `${path}.${side}`);
+  }
+  return parsed;
+}
+
+const parseLaneOption = oneOf<CourseLaneOption>({
+  OFF: true,
+  MIRROR: true,
+  RANDOM: true,
+  'R-RANDOM': true,
+  'S-RANDOM': true,
+  'lr2:S-RANDOM': true,
+  'beatoraja:S-RANDOM': true,
+  SPIRAL: true,
+  'H-RANDOM': true,
+  'ALL-SCR': true,
+  'RANDOM-EX': true,
+  'S-RANDOM-EX': true,
+  'RANDOM+': true,
+  RANDOM_PLAYABLE: true,
+  S_RANDOM_PLAYABLE: true,
+  CONVERGE: true,
+  'lr2:CONVERGE': true,
+  'beatoraja:CONVERGE': true,
+  SCATTER: true,
+  'SCATTER-CORRECTED': true,
+  'S-RANDOM-CORRECTED': true,
+  'CONVERGE-CORRECTED': true,
+  'SYNCHRONIZE-RANDOM': true,
+  'SYMMETRY-RANDOM': true,
+});
+
+type ReplayQuitEnd = Extract<ReplayEnd, { timeUs: number }>;
+const QUIT_FIELDS: FieldNames<ReplayQuitEnd> = { reason: true, timeUs: true };
+const COMPLETE_FIELDS: FieldNames<Exclude<ReplayEnd, ReplayQuitEnd>> = { reason: true };
+const parseEndReason = oneOf<ReplayEnd['reason']>({
+  complete: true,
+  'complete-at-reversal': true,
+  quit: true,
+  'quit-after-reversal': true,
+});
+
+/** How the play ended: with the time it was given up, which no other end has. */
+function parseReplayEnd(raw: unknown): ReplayEnd {
+  const record = expectRecord(raw, 'play.end');
+  const reason = parseEndReason(record.reason, 'play.end.reason');
+  if (reason === 'complete' || reason === 'complete-at-reversal') {
+    onlyKnownFields(record, 'play.end', COMPLETE_FIELDS);
+    return { reason };
+  }
+  const end = onlyKnownFields<ReplayQuitEnd>(record, 'play.end', QUIT_FIELDS);
+  return { reason, timeUs: expectFiniteNumber(end.timeUs, 'play.end.timeUs') };
 }
 
 function parseCustomJudge(raw: unknown, path: string): BeatorajaCustomJudge {

@@ -19,6 +19,7 @@ import {
   type CourseReplayStageChart,
   type CourseReplayStagePlayback,
   type ReplayCourseResult,
+  isReplayGivenUp,
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
@@ -216,11 +217,11 @@ export function recordCourseStage(active: ActiveCourse, result: PlayResult): voi
   const recorded = active.replay?.stages[active.run.stagesPlayed];
   if (recorded === undefined) {
     // A stage given up with ESC whose result shows comes here too: it is recorded as given up.
-    if (result.replay?.play.aborted === true) active.run.giveUp(result.replay, result);
+    if (result.replay !== undefined && isReplayGivenUp(result.replay.play)) active.run.giveUp(result.replay, result);
     else active.run.recordStage(result.replay, result);
     return;
   }
-  if (recorded.replay.play.aborted === true) active.run.giveUp(recorded.replay, result);
+  if (isReplayGivenUp(recorded.replay.play)) active.run.giveUp(recorded.replay, result);
   else active.run.recordStage(recorded.replay, result);
 }
 
@@ -247,7 +248,7 @@ export function givenUpStageShowsResult(replay: BeMusicReplay | undefined, resul
  */
 export function courseReplayStageGivenUp(active: ActiveCourse | undefined, result?: PlayResult): boolean {
   const recorded = active?.replay?.stages[active.run.stagesPlayed]?.replay;
-  return recorded?.play.aborted === true && !givenUpStageShowsResult(recorded, result);
+  return recorded !== undefined && isReplayGivenUp(recorded.play) && !givenUpStageShowsResult(recorded, result);
 }
 
 /**

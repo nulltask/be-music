@@ -1,4 +1,5 @@
 import { createEmptyJSON } from '../../../chart-source/src/index.ts';
+import { resolveReplayQuitUs } from './end.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { autoPlay, manualPlay } from '../test-support/virtual-player.ts';
 import type { PlayerInputCommand } from '../core/input-signal-bus.ts';
@@ -228,9 +229,9 @@ describe('play tempo', () => {
         given = recorded;
       },
     }).catch(() => undefined);
-    expect(given?.play.aborted).toBe(true);
+    const quitUs = resolveReplayQuitUs(given!.play.end);
     // About 0.8 s into the chart, so a course counts the stage's time up to there.
-    expect(given?.play.abortedAtUs).toBeGreaterThan(500_000);
-    expect(given?.play.abortedAtUs).toBeLessThan(1_500_000);
+    expect(quitUs).toBeGreaterThan(500_000);
+    expect(quitUs).toBeLessThan(1_500_000);
   }, 20_000);
 });
