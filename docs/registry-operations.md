@@ -129,7 +129,7 @@ The response always has `dryRun: true`. Both `blobs` and `archives` give object 
 
 `startedAt` and `cutoff` are Unix timestamps in milliseconds. The cutoff uses the object's upload time. The report cannot tell when the last reference disappeared. Never use the estimate to authorize deletion.
 
-For `409 invalid-state`, retry after jobs and ZIP backfills finish during a quiet period. For `409 artifact-missing`, investigate missing references and storage objects. The report stops with `503` above 100,000 marked hashes. Failed requests return no partial counts.
+For `409 invalid-state`, first check whether a manifest or a ZIP index of another version is stored: the report cannot read it and stops until it is written again. Otherwise retry after the running jobs finish, during a quiet period. For `409 artifact-missing`, investigate missing references and storage objects. The report stops with `503` above 100,000 marked hashes. Failed requests return no partial counts.
 
 ### 5.2 Migrating existing data
 
@@ -159,7 +159,7 @@ await migrateStorage('files');
 
 `objects` counts verified objects. `bytesSaved` measures the reduction in R2 body bytes after subtracting new indexes. During a dry run this is a projection. The migration preserves ZIPs also used as ordinary files and keeps backing bundles whole.
 
-1. Record the §5.1 totals. Let jobs and ZIP backfills finish and pause intake (§4). Avoid publishing, concurrent migrations and direct R2 writes throughout the window.
+1. Record the §5.1 totals. Let the running jobs finish and pause intake (§4). Avoid publishing, concurrent migrations and direct R2 writes throughout the window.
 2. Applying deletes each old ZIP after storing and checking its index. It replaces each standalone copy with a range reference only if the verified ETag still matches. To apply, run `await migrateStorage('archives', true)` followed by `await migrateStorage('files', true)`.
 3. On error, investigate and resume with the last successful page's `after` as the third argument. Partial writes persist. Restarting from the beginning skips completed objects.
 4. Repeat both dry runs, compare the §5.1 totals and check SHA-256 and range downloads for representative ZIPs before resuming intake.

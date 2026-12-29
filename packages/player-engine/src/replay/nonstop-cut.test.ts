@@ -49,6 +49,8 @@ function stitchedReplay(
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       course: { kind: 'nonstop' },
       ...play,
@@ -77,7 +79,7 @@ describe('a stage cut out of a NONSTOP play', () => {
   });
 
   test('keeps the chart options the play was judged by', () => {
-    const chartPlayOptions = { version: 3 as const, options: { judge: 'GOOD2BAD' as const, hellJudge: true as const } };
+    const chartPlayOptions = { version: 0 as const, options: { judge: 'GOOD2BAD' as const, hellJudge: true as const } };
     const playerChartPlayOptions = { judge: 'GOOD2BAD' as const };
     for (const log of cut(stitchedReplay({ chartPlayOptions }, { playerChartPlayOptions }))) {
       expect(log.chart.chartPlayOptions).toEqual(chartPlayOptions);

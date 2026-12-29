@@ -65,7 +65,16 @@ describe('createCacheStorageRemoteStore', () => {
       match: async (url: string) => responses.get(url)?.clone(),
       put: async (url: string, response: Response) => void responses.set(url, response),
     };
-    return { storage: { open: async () => cache } as unknown as CacheStorage, responses };
+    const names = new Set(['be-music-remote-v9', 'be-music-app-v9']);
+    const storage = {
+      open: async (name: string) => {
+        names.add(name);
+        return cache;
+      },
+      keys: async () => [...names],
+      delete: async (name: string) => names.delete(name),
+    };
+    return { storage: storage as unknown as CacheStorage, responses, names };
   }
 
   test('keeps the bytes, the fetch time and the version under a key of its own origin', async () => {
@@ -82,6 +91,12 @@ describe('createCacheStorageRemoteStore', () => {
       version: 'ü 1',
     });
     expect(await store.get('missing')).toBeUndefined();
+  });
+
+  test('deletes the cache of another version, and no other cache', async () => {
+    const { storage, names } = fakeCacheStorage();
+    await createCacheStorageRemoteStore(storage)!.get('missing');
+    expect([...names]).toEqual(['be-music-app-v9', 'be-music-remote-v0']);
   });
 
   test('is absent without Cache Storage', () => {

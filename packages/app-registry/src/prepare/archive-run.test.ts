@@ -128,9 +128,24 @@ describe('buildOriginalArchive', () => {
     expect(unzipSync(await zipOf(bucket, archive.sha256))['empty.txt']).toEqual(new Uint8Array());
     expect(stats.gets.has(sources[0]!.sha256)).toBe(false);
     const key = archiveIndexKey(archive.sha256);
-    for (const invalid of ['{', JSON.stringify({ version: 1, entries: [{ size: -1 }] })]) {
+    for (const invalid of ['{', JSON.stringify({ version: 0, entries: [{ size: -1 }] })]) {
       stored.set(key, encoder.encode(invalid));
       expect(await readArchiveIndex(bucket, archive.sha256)).toBeNull();
+    }
+  });
+
+  test('does not read an index of another version, and writes it anew when the ZIP is described again', async () => {
+    const { blobs, sources } = await distributionOf(files);
+    const { bucket, stored } = fakeBucket(blobs);
+    const archive = await buildOriginalArchive(bucket, (hash) => hash, sources);
+    const key = archiveIndexKey(archive.sha256);
+    const index = await readArchiveIndex(bucket, archive.sha256);
+    expect(index).toMatchObject({ version: 0 });
+    for (const version of [1, undefined]) {
+      stored.set(key, encoder.encode(JSON.stringify({ ...index, version })));
+      expect(await readArchiveIndex(bucket, archive.sha256)).toBeNull();
+      expect(await buildOriginalArchive(bucket, (hash) => hash, sources)).toEqual(archive);
+      expect(await readArchiveIndex(bucket, archive.sha256)).toEqual(index);
     }
   });
 

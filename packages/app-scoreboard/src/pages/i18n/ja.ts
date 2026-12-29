@@ -238,9 +238,6 @@ export const ja: Messages = {
     hiddenLead:
       'あなただけが見られます。表示に戻すまで、コースのランキング・自己ベスト・すべてのリストから外れています。',
     unrankedTitle: 'このプレイはランキング対象外です',
-    legacyLongNotesTitle: '順位の付かないルールがあります',
-    legacyLongNotes: (rulesets) =>
-      `ルールが譜面のロングノートの種類を変えていた頃のプレイです。${rulesets.join('・')} ルールでは現在のプレイと判定数が違うため、保存されていますが、そのルールのランキングと自己ベストには反映しません。`,
     unrankedReasons: {
       'bmson-total':
         'bmson の TOTAL 0 で回復しない設定を使用したプレイです。保存されていますが、ランキング・自己ベストには反映しません。',
@@ -527,9 +524,6 @@ export const ja: Messages = {
     hiddenLead:
       'あなただけが見られます。表示に戻すまで、ランキング・自己ベスト・集計・すべてのリストから外れています。',
     unrankedTitle: 'このプレイはランキング対象外です',
-    legacyLongNotesTitle: '順位の付かないルールがあります',
-    legacyLongNotes: (rulesets) =>
-      `ルールが譜面のロングノートの種類を変えていた頃のプレイです。${rulesets.join('・')} ルールでは現在のプレイと判定数が違うため、保存されていますが、そのルールのランキングと自己ベストには反映しません。`,
     unrankedReasons: {
       'bmson-total':
         'bmson の TOTAL 0 で回復しない設定を使用したプレイです。保存されていますが、ランキング・自己ベストには反映しません。',

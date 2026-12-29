@@ -1,5 +1,5 @@
 {
-  "format": "be-music-json/0.1.0",
+  "format": "be-music-json/0.0.0",
   "sourceFormat": "bms",
   "metadata": {
     "bpm": 120,

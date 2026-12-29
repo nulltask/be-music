@@ -79,7 +79,7 @@ class FakeTabs extends FakeRow implements LayoutTabs {
 }
 
 const SMALL_LAYOUT = {
-  version: 1,
+  version: 0,
   tabs: 'options',
   pages: [
     {
@@ -138,7 +138,7 @@ describe('parseOptionsLayout', () => {
   });
 
   test.each([
-    ['a version other than 1', { ...SMALL_LAYOUT, version: 2 }, 'version'],
+    ['a version other than 0', { ...SMALL_LAYOUT, version: 1 }, 'version'],
     ['a hidden dialog', { ...SMALL_LAYOUT, hidden: true }, 'hidden'],
     ['no pages', { ...SMALL_LAYOUT, pages: [] }, 'pages'],
     ['an unknown key', { ...SMALL_LAYOUT, colour: 'red' }, ''],

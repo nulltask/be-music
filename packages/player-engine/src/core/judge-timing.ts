@@ -1,7 +1,6 @@
 /**
  * The automatic judge-timing adjustment a player picks: none, beatoraja's calibration, or LR2's `autojudge` ON (1) or
- * SILENT (2). Replays recorded before the modes existed store a boolean (`true` for beatoraja's), which
- * {@link resolveJudgeTimingAutoAdjust} reads.
+ * SILENT (2).
  */
 export type JudgeTimingAutoAdjust = 'OFF' | 'BEATORAJA' | 'LR2-ON' | 'LR2-SILENT';
 
@@ -13,9 +12,8 @@ export const JUDGE_TIMING_AUTO_ADJUST_MODES: readonly JudgeTimingAutoAdjust[] = 
   'LR2-SILENT',
 ];
 
-/** The mode a stored or recorded value names: a mode as is, `true` beatoraja's and anything else OFF. */
+/** The mode a stored or recorded value names, or OFF for a value that names none. */
 export function resolveJudgeTimingAutoAdjust(value: unknown): JudgeTimingAutoAdjust {
-  if (value === true) return 'BEATORAJA';
   return (JUDGE_TIMING_AUTO_ADJUST_MODES as readonly unknown[]).includes(value)
     ? (value as JudgeTimingAutoAdjust)
     : 'OFF';

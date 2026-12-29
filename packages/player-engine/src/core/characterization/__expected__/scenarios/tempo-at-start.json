@@ -97,7 +97,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "endOnFailure": true,
         "tempo": 1.5
@@ -356,7 +356,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "endOnFailure": true
       },
@@ -525,7 +525,7 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "GROOVE",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "endOnFailure": true,
         "tempo": 1.5

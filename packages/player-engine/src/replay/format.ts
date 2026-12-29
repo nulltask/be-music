@@ -16,7 +16,6 @@ import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import { type ScrollModifier } from '../core/scroll-modifier.ts';
 import type { LongNoteModifier } from '../core/long-note-modifier.ts';
 import { type LongNoteOverride } from '../core/long-note-override.ts';
-import { LONG_NOTE_SEMANTICS } from './legacy-long-notes.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
 import { type ReplayOptionState, type ReplayOptionChange } from './options.ts';
 import type { LongNoteMode, RandomDraw } from '@be-music/chart-model';
@@ -67,9 +66,16 @@ export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sourc
 export const BE_MUSIC_REPLAY_FORMAT = 'be-music-replay';
 /**
  * The replay format's revision. `0` while the format is still being defined: it may change incompatibly without the
- * number moving. The first stable revision will be `1`.
+ * number moving. `1` is taken by logs from before that: see docs/versioning.md for the first stable revision.
  */
 export const BE_MUSIC_REPLAY_VERSION = 0;
+
+/**
+ * The revision of the long-note semantics a replay is recorded with (`play.longNoteSemantics`): a note is judged by the
+ * mode its chart (or the Long Note Override) gives it under every ruleset. `0` while the format is unstable, as
+ * {@link BE_MUSIC_REPLAY_VERSION}.
+ */
+export const LONG_NOTE_SEMANTICS = 0;
 
 /** Recommended file suffix for serialized replays (JSON payload). */
 export const REPLAY_FILE_SUFFIX = '.bmplay.json';
@@ -82,7 +88,7 @@ export interface ReplayNote {
   id: number;
   /** Normalized playable channel AFTER every lane transform (`11`..`19` / `21`..`29`), i.e. the lane the player saw. */
   channel: string;
-  /** Original lane when rearranged; omitted when it is the same as channel or in older replays. */
+  /** Original lane when rearranged; omitted when it is the same as channel. */
   sourceChannel?: string;
   /** A generated long-note head; source identity and endpoint reconstruct the modifier without rerolling. */
   generatedLongNote?: true;
@@ -226,7 +232,7 @@ export interface ReplayJudgeRank {
   /**
    * A stitched LR2 NONSTOP play's later stages taking over the judge rank with their `#RANK`, in time order: from
    * `timeUs` on, the windows a chart opening with `rank` gets (`'chart'`) or LR2's NONSTOP rank table
-   * (`'lr2-nonstop'`). Absent in logs recorded before it existed, which played with the first stage's rank throughout.
+   * (`'lr2-nonstop'`).
    */
   stageRanks?: Array<{
     timeUs: number;
@@ -300,7 +306,7 @@ export interface ReplayChart {
    * so re-simulations must apply the same cutoff. Absent when the chart has no negative `#BPMxx`.
    */
   reversalTimeUs?: number;
-  /** Observed play tick at which the negative BPM fired. Older recordings mirror at reversalTimeUs. */
+  /** Observed play tick at which the negative BPM fired: inputs past it are judged at the mirrored time. */
   reversalActivationUs?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
@@ -341,17 +347,13 @@ export interface ReplayPlay {
   optionChanges?: ReplayOptionChange[];
   mode: 'manual' | 'auto';
   /**
-   * How the long notes were judged: `1` when each was judged by its recorded mode under every ruleset (ADR 0063). Absent
-   * from an older replay, whose ruleset converted them; it is still judged as it was played (`withJudgedLongNotes`).
+   * How the long notes were judged ({@link LONG_NOTE_SEMANTICS}): each by its recorded mode under every ruleset (ADR
+   * 0063). A replay judged any other way is not read.
    */
-  longNoteSemantics?: typeof LONG_NOTE_SEMANTICS;
-  /**
-   * The beatoraja release whose rules the play ran on (`BEATORAJA_RULES`), by which it is judged again. Absent from an
-   * older replay, played by those of 0.8.9.
-   */
-  beatorajaRules?: BeatorajaRules;
+  longNoteSemantics: typeof LONG_NOTE_SEMANTICS;
+  /** The beatoraja release whose rules the play ran on. A replay of another release's rules is not read. */
+  beatorajaRules: BeatorajaRules;
   autoScratch: boolean;
-  /** Effective manual assist per side; older replays fall back to autoScratch for both. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
   /** LR2's mania option GAMBOL, LEVEL 1 or 2: the play's fixed judge windows under LR2 rules. Absent while it was off. */
   lr2Gambol?: 1 | 2;
@@ -413,8 +415,7 @@ export interface ReplayPlay {
   gauge2P?: GaugePick;
   /**
    * Lane-arrangement option per side, when the host applied one (`'OFF'` / `'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` /
-   * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019). Older replays may hold
-   * `'lr2:RANDOM'` and the like, which read as `'RANDOM'` (`canonicalOptionValue`).
+   * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
    */
   randomLane?: { p1?: string; p2?: string };
   /**
@@ -439,7 +440,7 @@ export interface ReplayPlay {
   aborted?: boolean;
   /**
    * Chart time (µs) the judge had settled through when the play was aborted: everything due before it was judged,
-   * nothing from it on. Re-simulations stop there instead of missing the rest of the chart. Absent on older logs.
+   * nothing from it on. Re-simulations stop there instead of missing the rest of the chart.
    */
   abortedAtUs?: number;
   /** ESC ended a frozen LR2 stage and applied its outstanding-note gauge rule. */
@@ -448,7 +449,7 @@ export interface ReplayPlay {
   completedAtReversal?: boolean;
   /**
    * True when the play ended the moment its survival gauge emptied (`PlayerOptions.endOnFailure`): nothing after the
-   * judgment that emptied it counts. Absent on older logs, which kept judging to the end.
+   * judgment that emptied it counts.
    */
   endOnFailure?: boolean;
   gaugeAutoShift?: GaugeAutoShift;
@@ -498,7 +499,7 @@ export interface ReplayCourseStage {
   rate?: number;
   /**
    * A stage cut out of a NONSTOP play: the note counts of the whole play, whose one gauge the stage was judged on. The
-   * gauge values that depend on a chart's notes come from them. Absent in logs from before they were recorded.
+   * gauge values that depend on a chart's notes come from them.
    */
   gaugeNotes?: ReplayGaugeNotes;
 }
@@ -617,7 +618,7 @@ export interface BeMusicReplay {
   version: typeof BE_MUSIC_REPLAY_VERSION;
   /** ISO 8601 timestamp of the recording, when the recorder had a clock available. */
   createdAt?: string;
-  /** Software that recorded the play. Absent in logs written before the field existed. */
+  /** Software that recorded the play, when the host names itself. */
   recorder?: ReplayRecorderInfo;
   clock: { unit: 'us'; origin: 'chart-zero' };
   chart: ReplayChart;

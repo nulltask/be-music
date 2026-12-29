@@ -16,7 +16,6 @@ import {
   submitCourseToScoreboard,
   submitToScoreboard,
   type CourseScoreboardSubmission,
-  type ScoreboardRulesetResult,
   type ScoreboardSubmission,
 } from './scoreboard.ts';
 
@@ -49,6 +48,8 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
     play: {
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       judgeRuleset: 'beatoraja',
       randomDraws,
@@ -338,23 +339,6 @@ describe('describeScoreboardResult', () => {
     ).toBe(
       'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · judged only up to the failure under beatoraja · not simulated under dx',
     );
-  });
-  test('names the rulesets that keep an old replay out of their ranking (ADR 0063)', () => {
-    const legacy = {
-      ...result,
-      ruleset: 'dx' as const,
-      rank: 0,
-      players: 0,
-      outcome: 'legacy-long-notes' as const,
-    };
-    const describeUnder = (results: ScoreboardRulesetResult[], played: 'lr2' | 'dx') =>
-      describeScoreboardResult({ status: 'accepted', scoreId: 's', results }, played);
-    expect(describeUnder([result, legacy], 'lr2')).toBe(
-      'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · not ranked under dx: long notes judged by older rules',
-    );
-    // Played under the ruleset that does not rank it: the line gives a place it has, not the missing one.
-    expect(describeUnder([result, legacy], 'dx')).toContain('Scoreboard lr2: #4 / 20');
-    expect(describeUnder([legacy], 'dx')).toBe('Scoreboard: stored, not ranked (long notes judged by older rules)');
   });
 });
 

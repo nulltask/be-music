@@ -9,7 +9,7 @@
  * a year, so change it whenever {@link generatedAvatarSVG} or {@link generatedTeamAvatarSVG} comes to draw another
  * picture for the same seed.
  */
-export const GENERATED_AVATAR_VERSION = 'g3';
+export const GENERATED_AVATAR_VERSION = 'g0';
 
 /** Three colours that stand out from one another. The ground is what a Team's crest lies on. */
 type AvatarPalette = readonly [ground: string, first: string, second: string];

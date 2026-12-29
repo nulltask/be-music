@@ -60,17 +60,15 @@ export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publishe
 
 /**
  * The route a subscribed catalog's entry is listed by ({@link routeOf}), keeping it to the charts the entry names: by
- * their paths, from the entry's charts or, for a catalog without them, the release's paths of its chart IDs. A catalog
- * with charts lists rows of its own (`registryChartRowId`), which the route's scope names.
+ * their paths, from the entry's charts. A catalog with charts lists rows of its own (`registryChartRowId`), which the
+ * route's scope names.
  */
 export function catalogEntryRoute(
   source: RouteSource,
   releaseKey: string,
-  entry: Pick<CatalogEntry, 'publisher' | 'charts' | 'chartIds' | 'position'>,
-  legacyPaths: ReadonlyMap<string, string> | undefined,
+  entry: Pick<CatalogEntry, 'publisher' | 'charts' | 'position'>,
 ): RegistryRoute {
-  const paths =
-    entry.charts?.map(({ sourcePath }) => sourcePath) ?? entry.chartIds?.flatMap((id) => legacyPaths?.get(id) ?? []);
+  const paths = entry.charts?.map(({ sourcePath }) => sourcePath);
   return {
     ...routeOf(source, entry),
     ...(entry.charts === undefined ? {} : { scope: releaseKey }),

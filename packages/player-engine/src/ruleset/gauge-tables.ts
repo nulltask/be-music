@@ -1,7 +1,6 @@
 // The gauges each ruleset plays: the default TOTAL, LR2's, beatoraja's and dx's gauge tables, and the values they
 // derive from TOTAL and the note count. `definitions.ts` picks one of them for a play.
 
-import { hasBeatorajaRulesSince, type BeatorajaRules } from './beatoraja-rules.ts';
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import type { GaugeJudgeIndex } from './gauge.ts';
 import { createLR2GoodAttackGauge, createLR2PerfectAttackGauge } from './lr2-attack.ts';
@@ -151,8 +150,8 @@ const BEATORAJA_DAMAGE_MULTIPLIERS: readonly number[] = [1, 1.11, 1.25, 1.5, 1.6
   Math.fround,
 );
 
-/** What scales a gauge's gains or losses; `legacy-damage` is MODIFY_DAMAGE up to beatoraja 0.8.9. */
-type BeatorajaGaugeModifier = 'total' | 'limit' | 'damage' | 'legacy-damage';
+/** What scales a gauge's gains or losses. */
+type BeatorajaGaugeModifier = 'total' | 'limit' | 'damage';
 
 /** MODIFY_DAMAGE's factor from the note count, in Java `float` (`GaugeModifier.lr2NoteDamageMultiplier`, 0.9.0) [V]. */
 function beatorajaNoteDamage(notes: number): number {
@@ -165,20 +164,6 @@ function beatorajaNoteDamage(notes: number): number {
   if (notes >= 30) return f32(5 + f32((60 - notes) / 15));
   if (notes >= 20) return f32(8 + f32((30 - notes) * f32(0.2)));
   return 10;
-}
-
-/** The same factor up to 0.8.9. Its loop runs on past the note count, so only a chart of a few notes loses more. */
-function legacyBeatorajaNoteDamage(notes: number): number {
-  const f32 = Math.fround;
-  let factor = 1;
-  let note = 1000;
-  let step = f32(0.002);
-  while (note > notes || note > 1) {
-    factor = f32(factor + f32(step * (note - Math.max(notes, Math.trunc(note / 2)))));
-    note = Math.trunc(note / 2);
-    step = f32(step * 2);
-  }
-  return factor;
 }
 
 /**
@@ -198,12 +183,11 @@ function beatorajaGaugeValues(
   if (modifier === 'limit') {
     const pg = f32(Math.max(Math.min(FLOAT_0_15, (2 * total - 320) / notes), 0));
     scale = f32(pg / FLOAT_0_15);
-  } else if (modifier === 'damage' || modifier === 'legacy-damage') {
+  } else if (modifier === 'damage') {
     const totals = BEATORAJA_DAMAGE_TOTALS;
     let index = 0;
     while (index < totals.length - 1 && total < totals[index]!) index++;
-    const noteDamage = modifier === 'damage' ? beatorajaNoteDamage(notes) : legacyBeatorajaNoteDamage(notes);
-    scale = Math.max(BEATORAJA_DAMAGE_MULTIPLIERS[index]!, noteDamage);
+    scale = Math.max(BEATORAJA_DAMAGE_MULTIPLIERS[index]!, beatorajaNoteDamage(notes));
   }
   return mapGaugeValues(base, (baseValue) => {
     const value = f32(baseValue);
@@ -359,11 +343,6 @@ const BEATORAJA_SINGLE_GAUGES: Record<BeatorajaGaugeCategory, readonly Beatoraja
     [undefined, 0, 100, 100, 0, [0.2, 0.1, 0, -100, -100, -100]],
   ],
 };
-/**
- * EX-HARD on 5 and 10 keys up to beatoraja 0.8.9, whose losses grew with a low TOTAL or only a few notes. 0.9.0 leaves
- * them as they are, as on the other modes.
- */
-const LEGACY_FIVEKEYS_EX_HARD: BeatorajaGaugeProperty = ['legacy-damage', 0, 100, 100, 0, [0, 0, 0, -10, -20, -10]];
 const BEATORAJA_SINGLE_GAUGE_IDS = ['ASSIST-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD', 'HAZARD'];
 
 export function resolveBeatorajaGaugeCategory(laneMode: string): BeatorajaGaugeCategory {
@@ -377,12 +356,10 @@ export function resolveBeatorajaGaugeCategory(laneMode: string): BeatorajaGaugeC
         : 'SEVENKEYS';
 }
 
-/** How a beatoraja gauge is read other than by the chart's lane mode and the present tables. */
+/** How a beatoraja gauge is read other than by the chart's lane mode. */
 export interface BeatorajaGaugeOptions {
   /** PRACTICE's `GAUGE CATEGORY`, in place of the lane mode's. */
   category?: BeatorajaGaugeCategory;
-  /** The release whose tables are read; the current one's when absent. */
-  rules?: BeatorajaRules;
 }
 
 export function resolveBeatorajaGauge(
@@ -390,13 +367,10 @@ export function resolveBeatorajaGauge(
   total: number,
   noteCount: number,
   laneMode: string,
-  { category = resolveBeatorajaGaugeCategory(laneMode), rules }: BeatorajaGaugeOptions = {},
+  { category = resolveBeatorajaGaugeCategory(laneMode) }: BeatorajaGaugeOptions = {},
 ): GaugeSpec {
   const index = BEATORAJA_SINGLE_GAUGE_IDS.indexOf(gaugeId);
-  const row =
-    category === 'FIVEKEYS' && gaugeId === 'EX-HARD' && !hasBeatorajaRulesSince(rules, '0.9.0')
-      ? LEGACY_FIVEKEYS_EX_HARD
-      : BEATORAJA_SINGLE_GAUGES[category][index >= 0 ? index : 2]!;
+  const row = BEATORAJA_SINGLE_GAUGES[category][index >= 0 ? index : 2]!;
   const [modifier, min, max, initial, border, base, guts = []] = row;
   const values = beatorajaGaugeValues(modifier, base, total, noteCount);
   const f32Guts = guts.map((step) => ({ ...step, multiplier: Math.fround(step.multiplier) }));

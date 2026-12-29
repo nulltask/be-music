@@ -62,7 +62,7 @@ test('the generated icons draw the pictures their version stands for', () => {
     account: generatedAvatarSVG('user-1'),
     team: generatedTeamAvatarSVG('team-1'),
   }).toEqual({
-    version: 'g3',
+    version: 'g0',
     account:
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#ff8a3d"/>' +
       '<g transform="translate(32 32) rotate(90)">' +

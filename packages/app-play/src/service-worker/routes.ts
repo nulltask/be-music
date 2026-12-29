@@ -52,9 +52,9 @@ export const CACHE_PREFIX = 'be-music-play-';
 /**
  * The UI fonts' cache. The files are content-hashed and seldom change, and there are a few hundred of them, so they have
  * a cache that outlives deploys instead of a place in each deploy's shell; activation drops the files a new build no
- * longer names ({@link staleFontURLs}). `v3` drops the caches of the Google Fonts the player loaded before it bundled its own.
+ * longer names ({@link staleFontURLs}).
  */
-export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v3`;
+export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v0`;
 /** The cache key of the app shell's HTML. */
 export const SHELL_URL = '/';
 /**
@@ -62,7 +62,7 @@ export const SHELL_URL = '/';
  * carries what it was built from, so the cache outlives deploys and holds the one font fetched last
  * ({@link staleSoundFontURLs}).
  */
-export const SOUND_FONT_CACHE_NAME = `${CACHE_PREFIX}soundfont-v1`;
+export const SOUND_FONT_CACHE_NAME = `${CACHE_PREFIX}soundfont-v0`;
 /** How long a page load waits for the network before it serves the cached shell. */
 export const NAVIGATION_TIMEOUT_MS = 5000;
 

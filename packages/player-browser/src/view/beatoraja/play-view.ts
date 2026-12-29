@@ -102,9 +102,6 @@ import { beatorajaVolumeIntent } from './volumes.ts';
 
 const log = logger('beatoraja-gameplay');
 
-/** @deprecated The legacy fixed lead-in. Play timing now uses the skin's `playstart` (zero when omitted). */
-export const BEATORAJA_PLAY_LEAD_IN_MS = 1500;
-
 /** How far the skin's cover buttons move a cover: 5 % of the lane per click (Shift reverses). */
 const COVER_BUTTON_STEP = 0.05;
 

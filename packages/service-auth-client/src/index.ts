@@ -50,9 +50,8 @@ export interface LoginSession {
   expiresAt: number;
 }
 const SESSION_COOKIE = '__Host-be-music.session';
-/** The cookie of the sign-in that sent the bare `__Host-be-music.oidc`; each sign-in now has its own (`transactionCookie`). */
-const LEGACY_TRANSACTION_COOKIE = '__Host-be-music.oidc';
-const TRANSACTION_PREFIX = `${LEGACY_TRANSACTION_COOKIE}.`;
+/** The start of every sign-in cookie's name; each sign-in has its own (`transactionCookie`). */
+const TRANSACTION_PREFIX = '__Host-be-music.oidc.';
 /** Sign-ins a browser may have in flight at once; more than this and the stale ones are dropped. */
 const MAX_TRANSACTIONS = 4;
 /**
@@ -140,12 +139,12 @@ function cookie(name: string, value: string, maxAge: number): string {
 function transactionCookie(state: string): string | undefined {
   return /^[\w-]{1,128}$/.test(state) ? TRANSACTION_PREFIX + state : undefined;
 }
-/** The names of the sign-in cookies a request carries, the bare one of earlier versions included. */
+/** The names of the sign-in cookies a request carries. */
 function transactionCookies(request: Request): string[] {
   return (request.headers.get('cookie') ?? '')
     .split(';')
     .map((part) => part.trim().split('=', 1)[0]!)
-    .filter((name) => name === LEGACY_TRANSACTION_COOKIE || name.startsWith(TRANSACTION_PREFIX));
+    .filter((name) => name.startsWith(TRANSACTION_PREFIX));
 }
 async function seal(env: OIDCEnv, payload: Record<string, unknown>, seconds: number): Promise<string> {
   return new EncryptJWT(payload)
@@ -327,9 +326,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
   if (url.pathname === '/api/auth/sign-out' && request.method === 'POST') {
     if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) return reply({ error: 'invalid-origin' }, 403);
     headers.append('set-cookie', cookie(SESSION_COOKIE, '', 0));
-    headers.append('set-cookie', cookie(LEGACY_TRANSACTION_COOKIE, '', 0));
-    for (const name of transactionCookies(request))
-      if (name !== LEGACY_TRANSACTION_COOKIE) headers.append('set-cookie', cookie(name, '', 0));
+    for (const name of transactionCookies(request)) headers.append('set-cookie', cookie(name, '', 0));
     // Respect an explicit app sign-out until the user starts sign-in again.
     headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, 'signed-out', 86400));
     // Sign out of every host: Accounts ends its session on the next request, and the services stop counting theirs.
@@ -396,16 +393,10 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     const shared = sharedSignIn(request, env);
     const name = transactionCookie(url.searchParams.get('state') ?? '');
     if (name !== undefined) headers.append('set-cookie', cookie(name, '', 0));
-    // A sign-in started before transactions had their own cookies still finishes; its state is checked below.
-    const legacy = cookieValue(request, LEGACY_TRANSACTION_COOKIE);
-    if (legacy !== undefined) headers.append('set-cookie', cookie(LEGACY_TRANSACTION_COOKIE, '', 0));
     /** Where a silent sign-in goes back to; undefined for one the user started. */
     let silentReturn: string | undefined;
     try {
-      const transaction = await unseal(
-        env,
-        (name === undefined ? undefined : cookieValue(request, name)) ?? legacy ?? '',
-      );
+      const transaction = await unseal(env, (name === undefined ? undefined : cookieValue(request, name)) ?? '');
       if (
         typeof transaction.state !== 'string' ||
         typeof transaction.nonce !== 'string' ||

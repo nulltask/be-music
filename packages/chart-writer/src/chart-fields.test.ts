@@ -76,7 +76,7 @@ const bgaEvent = { y: 960, id: 1, idSet: [1, 2], condition: 'miss', interval: 10
  * then show where it is lost: when a chart is copied, read from Be-Music JSON, compared or exported.
  */
 const EVERY_FIELD: EveryField<BeMusicJSON> = {
-  format: 'be-music-json/0.1.0',
+  format: 'be-music-json/0.0.0',
   sourceFormat: 'json',
   diagnostics: [
     { code: 'missing-reference', message: 'm', subject: '#WAV01', position: { kind: 'field', path: 'info.title' } },

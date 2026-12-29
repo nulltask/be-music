@@ -20,7 +20,7 @@ function mount(pages: unknown[]) {
   dialog.append(content);
   document.body.append(dialog);
   const gui = OptionFolder.dialog(dialog, content, 'Options');
-  const layout = new OptionLayout(parseOptionsLayout({ version: 1, tabs: 'options', pages }), gui, vi.fn());
+  const layout = new OptionLayout(parseOptionsLayout({ version: 0, tabs: 'options', pages }), gui, vi.fn());
   return { dialog, gui, layout, tabs: layout.tabs('options'), place: layout.place.bind(layout) };
 }
 

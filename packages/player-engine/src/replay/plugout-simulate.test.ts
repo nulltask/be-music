@@ -51,6 +51,8 @@ function simulate(notes: ReplayNote[], inputs: Array<Omit<ReplayInputEvent, 'seq
     play: {
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },

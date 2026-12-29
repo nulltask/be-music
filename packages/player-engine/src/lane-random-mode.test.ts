@@ -90,14 +90,13 @@ describe('applyRandomMode', () => {
     }
   });
 
-  test('RANDOM is one option: every ruleset and every older source-qualified value draws the same arrangement', () => {
+  test('RANDOM is one option: every ruleset draws the same arrangement', () => {
     const expected = beatorajaShuffle(KEYS_7, seededRandom(3));
-    for (const value of ['RANDOM', 'lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM'] as const)
-      for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
-        const notes = notesOn(KEYS_7);
-        applyRandomMode(notes, KEYS_1P, value as 'RANDOM', seededRandom(3), { ruleset });
-        expect(channelsOf(notes)).toEqual(expected);
-      }
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
+      const notes = notesOn(KEYS_7);
+      applyRandomMode(notes, KEYS_1P, 'RANDOM', seededRandom(3), { ruleset });
+      expect(channelsOf(notes)).toEqual(expected);
+    }
   });
 
   test('AC S-RANDOM is LR2 S-RANDOM', () => {
@@ -107,14 +106,9 @@ describe('applyRandomMode', () => {
     ];
     const lr2 = chord();
     applyRandomMode(lr2, KEYS_1P, 'lr2:S-RANDOM', seededRandom(5), { ruleset: 'beatoraja' });
-    for (const [value, ruleset] of [
-      ['S-RANDOM', 'dx'],
-      ['dx:S-RANDOM', 'beatoraja'],
-    ] as const) {
-      const notes = chord();
-      applyRandomMode(notes, KEYS_1P, value as 'S-RANDOM', seededRandom(5), { ruleset });
-      expect(channelsOf(notes)).toEqual(channelsOf(lr2));
-    }
+    const dx = chord();
+    applyRandomMode(dx, KEYS_1P, 'S-RANDOM', seededRandom(5), { ruleset: 'dx' });
+    expect(channelsOf(dx)).toEqual(channelsOf(lr2));
   });
 
   test('a fixed key moves the original key 1 to the chosen key after RANDOM, under every ruleset', () => {

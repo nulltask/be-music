@@ -270,7 +270,7 @@ function courseReplay(
 ): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 1,
+    version: 0,
     course: { name: 'Dan', kind, constraints: ['grade'], trophies: [] },
     stages: stages.map((stage): ReplayCourseStageEntry =>
       'sha256' in stage

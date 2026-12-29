@@ -121,7 +121,7 @@ describe('analyzeDraftFiles', () => {
           bpmMax: 150,
           notes: expect.any(Number),
           durationSeconds: expect.any(Number),
-          noteCountAlgorithm: 'be-music-unconditional-v1',
+          noteCountAlgorithm: 'be-music-unconditional-v0',
         },
         features: ['bga'],
         requiredCapabilities: ['bms', 'event-bga'],

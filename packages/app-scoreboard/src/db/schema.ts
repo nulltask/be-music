@@ -305,7 +305,7 @@ export const score = sqliteTable(
     /**
      * The chart file the play came from, as its client reported it (`chart.sha256` / `chart.md5` of the replay).
      * One chart fingerprint can cover several files (re-saves, re-encodes); rankings can be narrowed to one of them.
-     * Null when the log carried no hash; filled for older plays from their logs (src/scores/backfill.ts).
+     * Null when the replay carried no hash.
      */
     fileSha256: text('file_sha256'),
     fileMd5: text('file_md5'),
@@ -313,7 +313,7 @@ export const score = sqliteTable(
     durationMs: integer('duration_ms'),
     /**
      * The lane arrangement the play used (`RANDOM`, `MIRROR / RANDOM` for the two sides of a double play, ` FLIP`
-     * appended for a swapped double play), `OFF` for none. Null until filled in from the replay.
+     * appended for a swapped double play), `OFF` for none.
      */
     laneOption: text('lane_option'),
     /**
@@ -366,7 +366,7 @@ export const score = sqliteTable(
     // top page walks this index newest-first and stops at its page instead of sorting every play.
     index('score_created_idx').on(table.createdAt, table.id),
     index('score_user_created_idx').on(table.userId, table.createdAt),
-    // Plays the hourly backfill has yet to fill in (src/scores/backfill.ts); empty once it has caught up.
+    // Both are empty: a submission records the length and the lane option. No query uses them; a later migration drops them.
     index('score_pending_backfill_idx')
       .on(table.durationMs)
       .where(sql`${table.durationMs} is null`),
@@ -415,9 +415,8 @@ export const scoreResult = sqliteTable(
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its
-     * figures go only up to that point, and it moves no personal best (ADR 0019). `legacy-long-notes` when an
-     * old replay's long notes are judged by the conversion its ruleset made then (ADR 0063). Null for a play judged in
-     * full by today's rules. A ruleset the play cannot be judged under ("not simulated") has no row.
+     * figures go only up to that point, and it moves no personal best (ADR 0019). Null for a play judged in
+     * full. A ruleset the play cannot be judged under ("not simulated") has no row.
      */
     outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },

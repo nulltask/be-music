@@ -1,8 +1,6 @@
 import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
-import { resolveReplayBeatorajaRules } from '../replay/beatoraja-rules.ts';
 import type { BeMusicReplay } from '../replay/format.ts';
 import type { ReplayOptionChange, ReplayOptionState } from '../replay/options.ts';
-import { hasBeatorajaRulesSince } from '../ruleset/beatoraja-rules.ts';
 import { isCustomJudgeAssist } from '../ruleset/custom-judge.ts';
 import { compareClearLamps, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -179,7 +177,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
 
   // A lane arrangement the chart forced (#844) is nanasigroove's, which has no assist class, and every play of the chart
   // gets it: it is not the player's assist, whatever lane value the host recorded for it. A chart RANDOM+ is recorded as
-  // nanasigroove's own `RANDOM+` since #1244, which no rule here classifies; older replays recorded it as RANDOM-EX.
+  // nanasigroove's own `RANDOM+` since #1244, which no rule here classifies.
   // The 2P lane option arranges nothing on a chart without a 2P side, and beatoraja builds its 2P modifier only for a
   // two-player mode (`BMSPlayer` L292), so it counts there only. LR2 caps the lamp for a 2P SCATTER or CONVERGE on any
   // chart (`random > 3`, OpenLR2 `LR2f.cpp` L9334), so LR2's own 2P values always count (#1080).
@@ -207,12 +205,8 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
       );
       break;
     case 'BATTLE-AS':
-      // `KeyModeConvert.assist`: ASSIST since beatoraja 0.9.0, LIGHT_ASSIST before (`BMSPlayer` L252).
-      add({
-        option: 'BATTLE-AS',
-        source: 'beatoraja',
-        assistClass: hasBeatorajaRulesSince(resolveReplayBeatorajaRules(play), '0.9.0') ? 'assist' : 'light',
-      });
+      // `KeyModeConvert.assist`: ASSIST since beatoraja 0.9.0 (`BMSPlayer` L252).
+      add({ option: 'BATTLE-AS', source: 'beatoraja', assistClass: 'assist' });
       break;
     case 'D-BATTLE':
       add({ option: 'D-BATTLE', source: 'lr2', assistClass: 'light', lr2Slot: 'd-battle' });
@@ -243,8 +237,8 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
 
   const longNotes = play.longNoteModifier;
   // LEGACY NOTE assists only a chart it converted: a chart without charge notes keeps its standard lamp (RemyWiki's
-  // IIDX Glossary; the official page names no lamp). A replay recorded before the count was stored reads as converted.
-  if (longNotes === 'LEGACY' && (play.longNoteModifierChangeCount ?? 1) > 0)
+  // IIDX Glossary; the official page names no lamp).
+  if (longNotes === 'LEGACY' && (play.longNoteModifierChangeCount ?? 0) > 0)
     add({ option: 'long-note:LEGACY', source: 'dx', assistClass: 'light' });
   else if (longNotes === 'REMOVE' && (play.longNoteModifierChangeCount ?? 0) > 0)
     add({ option: 'long-note:REMOVE', source: 'beatoraja', assistClass: 'assist' });

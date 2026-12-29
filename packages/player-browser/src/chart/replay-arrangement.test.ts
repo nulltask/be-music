@@ -11,7 +11,7 @@ function replayNote(overrides: Partial<ReplayNote> & Pick<ReplayNote, 'channel' 
 }
 
 describe('replay-arrangement', () => {
-  test('legacy SCATTER metadata retains its recorded LN placement without selecting a new option', () => {
+  test('a long note SCATTER moved returns to its recorded lane', () => {
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
       version: 0,
@@ -22,13 +22,24 @@ describe('replay-arrangement', () => {
         lnMode: 1,
         judgeRank: { percent: 75, sourceRank: 2 },
         noteCount: 1,
-        notes: [replayNote({ channel: '15', timeUs: 1_000_000, endTimeUs: 2_000_000, type: 'long', lnMode: 1 })],
+        notes: [
+          replayNote({
+            channel: '15',
+            sourceChannel: '11',
+            timeUs: 1_000_000,
+            endTimeUs: 2_000_000,
+            type: 'long',
+            lnMode: 1,
+          }),
+        ],
       },
       inputs: [],
       play: {
         inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
         mode: 'manual',
         autoScratch: false,
+        longNoteSemantics: 0,
+        beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
         randomLane: { p1: 'SCATTER' },
       },
@@ -54,7 +65,10 @@ describe('replay-arrangement', () => {
       activeFreeZoneChannels: new Set<string>(),
     };
     const result = applyReplayArrangement(
-      [replayNote({ channel: '15', timeUs: 1_000_000 }), replayNote({ channel: '13', timeUs: 2_000_000 })],
+      [
+        replayNote({ channel: '15', sourceChannel: '11', timeUs: 1_000_000 }),
+        replayNote({ channel: '13', timeUs: 2_000_000 }),
+      ],
       target,
     );
     expect(result).toEqual({ ok: true });
@@ -87,11 +101,18 @@ describe('replay-arrangement', () => {
     };
     const result = applyReplayArrangement(
       [
-        replayNote({ channel: '15', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1 }),
-        replayNote({ channel: '11', timeUs: 1_000_000 }),
+        replayNote({
+          channel: '15',
+          sourceChannel: '11',
+          type: 'long',
+          timeUs: 1_000_000,
+          endTimeUs: 2_000_000,
+          lnMode: 1,
+        }),
+        replayNote({ channel: '11', sourceChannel: '12', timeUs: 1_000_000 }),
         replayNote({ channel: '17', type: 'freezone', timeUs: 3_000_000, endTimeUs: 4_000_000 }),
-        replayNote({ channel: '12', type: 'mine', timeUs: 1_000_000, damage: 4 }),
-        replayNote({ channel: '13', type: 'invisible', timeUs: 1_000_000 }),
+        replayNote({ channel: '12', sourceChannel: '13', type: 'mine', timeUs: 1_000_000, damage: 4 }),
+        replayNote({ channel: '13', sourceChannel: '14', type: 'invisible', timeUs: 1_000_000 }),
       ],
       target,
     );
@@ -116,9 +137,9 @@ describe('replay-arrangement', () => {
     };
     const result = applyReplayArrangement(
       [
-        replayNote({ channel: '19', timeUs: 1_000_000 }),
-        replayNote({ channel: '18', type: 'potion', timeUs: 2_000_000, recovery: 10 }),
-        replayNote({ channel: '12', type: 'mine', timeUs: 2_000_000, damage: 4 }),
+        replayNote({ channel: '19', sourceChannel: '11', timeUs: 1_000_000 }),
+        replayNote({ channel: '18', sourceChannel: '13', type: 'potion', timeUs: 2_000_000, recovery: 10 }),
+        replayNote({ channel: '12', sourceChannel: '13', type: 'mine', timeUs: 2_000_000, damage: 4 }),
       ],
       target,
     );
@@ -158,7 +179,7 @@ describe('replay-arrangement', () => {
     }
   });
 
-  test('chords at the same time consume recorded channels without duplication', () => {
+  test('each note of a chord takes the lane recorded for its own', () => {
     const target = {
       notes: [note('11', 1), note('12', 1), note('13', 1)],
       landmineNotes: [],
@@ -168,13 +189,13 @@ describe('replay-arrangement', () => {
     const result = applyReplayArrangement(
       [
         replayNote({ channel: '13', timeUs: 1_000_000 }),
-        replayNote({ channel: '14', timeUs: 1_000_000 }),
-        replayNote({ channel: '15', timeUs: 1_000_000 }),
+        replayNote({ channel: '14', sourceChannel: '12', timeUs: 1_000_000 }),
+        replayNote({ channel: '15', sourceChannel: '11', timeUs: 1_000_000 }),
       ],
       target,
     );
     expect(result).toEqual({ ok: true });
-    expect(target.notes.map((entry) => entry.channel).sort()).toEqual(['13', '14', '15']);
+    expect(target.notes.map((entry) => entry.channel)).toEqual(['15', '14', '13']);
   });
 });
 

@@ -10,9 +10,8 @@
 
 import { chartChannelHash, chartNoteSeed, chartVisualHash01 } from './chart-option-hash.ts';
 import {
-  CHART_CRAZY_V3_FIELD_VALUES,
-  CHART_CRAZY_V3_FIELDS,
-  CHART_CRAZY_WAVE_V3_OPTIONS,
+  CHART_CRAZY_FIELD_VALUES,
+  CHART_CRAZY_FIELDS,
   resolveChartCrazyClones,
   resolveChartCrazyField,
   resolveChartCrazyRotation,
@@ -67,7 +66,7 @@ export type ChartChangeHSOption = (typeof CHART_CHANGE_HS_OPTIONS)[number];
 /** CRAZY size subfamily: at most one is active; a later one replaces an earlier one. */
 export const CHART_CRAZY_SIZE_OPTIONS = ['SMALL', 'BIG', 'FADEIN', 'FADEOUT', 'RD-SIZE'] as const;
 export type ChartCrazySizeOption = (typeof CHART_CRAZY_SIZE_OPTIONS)[number];
-/** CRAZY wave subfamily: the X waves of version 2 and the Y / XY / 3D waves of version 3. */
+/** CRAZY wave subfamily: the X, Y, XY and 3D waves. */
 export const CHART_CRAZY_WAVE_OPTIONS = [
   'XWAVE',
   'XWAVE2',
@@ -88,9 +87,6 @@ export interface ChartVisualOptionFields extends ChartCrazyOptionFields {
   crazyWave?: ChartCrazyWaveOption;
 }
 export type ChartVisualOptionField = keyof ChartVisualOptionFields;
-
-/** Values of the version-2 fields that only version 3 may hold. */
-const VERSION_3_VALUES: ReadonlySet<string> = new Set(['M-SUDDEN', ...CHART_CRAZY_WAVE_V3_OPTIONS]);
 
 /**
  * How one modern `774:` declaration of these families changes the effective state: the fields it sets, the fields it
@@ -118,20 +114,16 @@ export function parseChartVisualOption(declaration: string): ChartVisualOptionPa
     if (value === 'OFF') return { set: {}, clear: ['changeHS'] };
     return includes(CHART_CHANGE_HS_OPTIONS, value) ? { set: { changeHS: value }, clear: [] } : undefined;
   }
-  if (value === 'OFF') return { set: {}, clear: ['crazySize', 'crazyWave', ...CHART_CRAZY_V3_FIELDS] };
+  if (value === 'OFF') return { set: {}, clear: ['crazySize', 'crazyWave', ...CHART_CRAZY_FIELDS] };
   if (includes(CHART_CRAZY_SIZE_OPTIONS, value)) return { set: { crazySize: value }, clear: [] };
   if (includes(CHART_CRAZY_WAVE_OPTIONS, value)) return { set: { crazyWave: value }, clear: [] };
   const field = resolveChartCrazyField(value);
   return field === undefined ? undefined : { set: { [field]: value }, clear: [] };
 }
 
-/**
- * Validates one recorded visual field value (replay parsing) against the program profile `version` it was recorded
- * with (default: the newest), so a version-2 recording can never carry a version-3 value.
- */
-export function isChartVisualOptionValue(field: ChartVisualOptionField, value: unknown, version: 2 | 3 = 3): boolean {
+/** Validates one recorded visual field value (replay parsing). */
+export function isChartVisualOptionValue(field: ChartVisualOptionField, value: unknown): boolean {
   if (typeof value !== 'string') return false;
-  if (version === 2 && (VERSION_3_VALUES.has(value) || !VERSION_2_FIELDS.includes(field))) return false;
   switch (field) {
     case 'hidden':
       return includes(CHART_HIDDEN_OPTIONS, value);
@@ -142,19 +134,17 @@ export function isChartVisualOptionValue(field: ChartVisualOptionField, value: u
     case 'crazyWave':
       return includes(CHART_CRAZY_WAVE_OPTIONS, value);
     default:
-      return CHART_CRAZY_V3_FIELD_VALUES[field as ChartCrazyOptionField].includes(value);
+      return CHART_CRAZY_FIELD_VALUES[field as ChartCrazyOptionField].includes(value);
   }
 }
-const VERSION_2_FIELDS: readonly ChartVisualOptionField[] = ['hidden', 'changeHS', 'crazySize', 'crazyWave'];
-/** Every visual field of the newest profile. */
+/** Every visual field a program may hold. */
 export const CHART_VISUAL_OPTION_FIELDS: readonly ChartVisualOptionField[] = [
-  ...VERSION_2_FIELDS,
-  ...CHART_CRAZY_V3_FIELDS,
+  'hidden',
+  'changeHS',
+  'crazySize',
+  'crazyWave',
+  ...CHART_CRAZY_FIELDS,
 ];
-/** The visual fields a program of profile `version` may hold. */
-export function chartVisualOptionFieldsOf(version: 1 | 2 | 3): readonly ChartVisualOptionField[] {
-  return version === 1 ? [] : version === 2 ? VERSION_2_FIELDS : CHART_VISUAL_OPTION_FIELDS;
-}
 
 /**
  * True when `state` changes how each note draws (HIDDEN other than M-SUDDEN, CHANGE-HS, CRAZY size, wave, STAR, SPIN,

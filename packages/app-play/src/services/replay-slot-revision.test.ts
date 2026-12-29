@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { planReplaySlotRevision, REPLAY_SLOT_STORAGE_REVISION } from './replay-slot-revision.ts';
-import { replaySlotKey, type ReplaySlotRecord } from './replay-slots.ts';
+import { replaySlotKey, type ReplayHistoryRecord } from './replay-slots.ts';
 
-function record(slot: number, overrides: Partial<ReplaySlotRecord> = {}): ReplaySlotRecord {
+function record(slot: number, overrides: Partial<ReplayHistoryRecord> = {}): ReplayHistoryRecord {
   const target = { kind: 'chart', id: 'bmfp0:abc' } as const;
   return {
     version: 0,
     key: replaySlotKey(target, slot),
     target,
-    slot,
+    slots: [slot],
     savedAt: '2026-10-26T00:00:00.000Z',
     size: 100,
     title: 'Chart',
@@ -23,16 +23,19 @@ const good = record(0);
 const other = record(1);
 
 describe('replay slot storage revision', () => {
-  test('migrates legacy slots to history without moving their data keys', () => {
-    expect(REPLAY_SLOT_STORAGE_REVISION).toBe(1);
-    const { slot, ...metadata } = good;
+  test('is 0 while the shape is unstable, and keeps what reads from a database of another revision', () => {
+    expect(REPLAY_SLOT_STORAGE_REVISION).toBe(0);
+    const { slots: _slots, ...metadata } = other;
     expect(
       planReplaySlotRevision({
-        storedRevision: 0,
-        records: [{ key: good.key, value: good }],
-        dataKeys: [good.key],
+        storedRevision: 1,
+        records: [
+          { key: good.key, value: good },
+          { key: other.key, value: { ...metadata, slot: 1 } },
+        ],
+        dataKeys: [good.key, other.key],
       }),
-    ).toEqual({ revision: 1, remove: [], put: [{ ...metadata, slots: [slot] }] });
+    ).toEqual({ remove: [other.key], put: [], revision: 0 });
   });
 
   test('at revision 0, clears what no longer reads as a slot record, with its replay, and stores the revision', () => {
@@ -66,17 +69,15 @@ describe('replay slot storage revision', () => {
       1: (value: unknown) => ({ ...(value as object), version: 0 }),
       2: (value: unknown) => ({ ...(value as object), title: `${(value as { title: string }).title} (2)` }),
     };
-    const { slot, ...metadata } = good;
-    const old = { ...metadata, slots: [slot] };
     expect(
       planReplaySlotRevision({
         storedRevision: 0,
         currentRevision: 2,
-        records: [{ key: good.key, value: old }],
+        records: [{ key: good.key, value: good }],
         dataKeys: [good.key],
         migrations,
       }),
-    ).toEqual({ remove: [], put: [{ ...old, title: 'Chart (2)' }], revision: 2 });
+    ).toEqual({ remove: [], put: [{ ...good, title: 'Chart (2)' }], revision: 2 });
     // From revision 1, only the step to 2 runs.
     expect(
       planReplaySlotRevision({
@@ -86,7 +87,7 @@ describe('replay slot storage revision', () => {
         dataKeys: [good.key],
         migrations,
       }).put,
-    ).toEqual([{ ...old, title: 'Chart (2)' }]);
+    ).toEqual([{ ...good, title: 'Chart (2)' }]);
   });
 
   test('a migration that drops a record removes it with its replay', () => {
@@ -102,7 +103,7 @@ describe('replay slot storage revision', () => {
   });
 
   test('without a step for a revision, or from a newer revision, clears what does not read', () => {
-    const unread = { ...good, version: 9 as ReplaySlotRecord['version'] };
+    const unread = { ...good, version: 9 as ReplayHistoryRecord['version'] };
     expect(
       planReplaySlotRevision({
         storedRevision: 0,

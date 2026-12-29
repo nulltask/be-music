@@ -11,7 +11,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   options: { hiSpeed: 2 },
   optionChanges: [],
   mode: 'manual',
-  longNoteSemantics: 1,
+  longNoteSemantics: 0,
   beatorajaRules: '0.9.0',
   autoScratch: true,
   judgeAlgorithm: 'duration',
@@ -105,16 +105,23 @@ describe('the play section of a replay file', () => {
   });
 
   test('has only the fields the file has', () => {
-    const { inputSources, mode, autoScratch, gauge } = EVERY_FIELD;
-    expect(Object.keys(read({ inputSources, mode, autoScratch, gauge }))).toEqual([
+    const { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge } = EVERY_FIELD;
+    const required = { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge };
+    expect(Object.keys(read(required))).toEqual([
       'inputSources',
       'mode',
       'autoScratch',
       'gauge',
+      'longNoteSemantics',
+      'beatorajaRules',
     ]);
   });
 
   test.each([
+    ['longNoteSemantics', 1, 'play.longNoteSemantics: unsupported revision 1'],
+    ['longNoteSemantics', undefined, 'play.longNoteSemantics: unsupported revision undefined'],
+    ['beatorajaRules', '0.8.9', 'play.beatorajaRules: unsupported release'],
+    ['beatorajaRules', undefined, 'play.beatorajaRules: unsupported release'],
     ['battleMode', 'AUTO', 'play.battleMode: expected OFF | COUPLE | SP-TO-DP'],
     ['gaugeAutoShift', 'toString', 'play.gaugeAutoShift: expected NONE | CONTINUE'],
     ['sevenToNineType', 3, 'play.sevenToNineType: expected 0 | 1 | 2'],

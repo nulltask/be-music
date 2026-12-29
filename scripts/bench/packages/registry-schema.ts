@@ -9,7 +9,7 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
     const text = JSON.stringify(manifest);
     const random = new Uint8Array(api.UUID_V7_RANDOM_BYTES).fill(0x5a);
     const catalog = JSON.stringify({
-      schemaVersion: '1.0.0',
+      schemaVersion: api.CATALOG_SCHEMA_VERSION,
       issuer: 'https://registry.be-music.app',
       target: { type: 'artist', id: manifest.publisher.id, name: manifest.publisher.name },
       revision: 1,
@@ -19,7 +19,7 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
           trackId: manifest.trackId,
           distributionId: manifest.distributionId,
           releaseId: manifest.releaseId,
-          manifestURL: `https://registry.be-music.app/v1/releases/${manifest.releaseId}/manifest`,
+          manifestURL: `https://registry.be-music.app/v0/releases/${manifest.releaseId}/manifest`,
           manifestDigest: api.computeManifestDigest(manifest),
           title: manifest.track.title,
           artist: manifest.track.artist,
@@ -42,12 +42,15 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.checkManifestReferences(manifest);
       },
     });
+    // Revision 2: the catalog was of a major version the parser refuses, so revision 1 timed the refusal.
     define('registry-schema.parseBMSLibraryCatalog', {
+      revision: 2,
       run: () => {
         api.parseBMSLibraryCatalog(catalog);
       },
     });
     define('registry-schema.validateBMSLibraryCatalog', {
+      revision: 2,
       run: () => {
         api.validateBMSLibraryCatalog(JSON.parse(catalog) as unknown);
       },
@@ -118,7 +121,7 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.resolveProfileFiles(
           manifest,
           manifest.profiles[1]!,
-          'https://registry.be-music.app/v1/releases/r/manifest',
+          'https://registry.be-music.app/v0/releases/r/manifest',
         );
       },
     });

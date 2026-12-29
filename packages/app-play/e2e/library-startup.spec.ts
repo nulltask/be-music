@@ -250,9 +250,9 @@ test('shows the cached library first and suspends refreshes during gameplay', as
   await expect
     .poll(() =>
       page.evaluate(async () => {
-        const cache = await caches.open('be-music-remote-v1');
+        const cache = await caches.open('be-music-remote-v0');
         return (await cache.keys()).filter((request) =>
-          new URL(request.url).searchParams.get('key')?.startsWith('bemuse-library-v1:'),
+          new URL(request.url).searchParams.get('key')?.startsWith('bemuse-library-v0:'),
         ).length;
       }),
     )

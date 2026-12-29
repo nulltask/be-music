@@ -2,6 +2,7 @@ import type { PageContent } from './template.ts';
 import { isLongNoteMode } from '@be-music/chart-model';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { HelpTip } from './components/help-tip.ts';
+import { PUBLIC_API_PATH } from '../api/public.ts';
 import { openDatabase } from '../db/client.ts';
 import { isOn } from '../http/query.ts';
 import { countPlayers, loadRanking } from '../ranking.ts';
@@ -193,7 +194,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
 ${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Scoreboard" width="100%" height="480" loading="lazy"></iframe>'}</textarea>
                   <a
                     class="underline"
-                    href=${'/api/v1/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset}
+                    href=${PUBLIC_API_PATH + '/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset}
                     >JSON</a
                   >
                 </details>`

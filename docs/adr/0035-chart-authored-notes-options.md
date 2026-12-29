@@ -2,6 +2,8 @@
 
 # 0035: Chart-authored NOTES options convert the chart in the engine, and the fingerprint carries the gameplay options
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the recorded program is version 0, and the readings of versions 1 and 2 described below are gone.
+
 ## Context
 
 [ADR 0033](./0033-chart-authored-gameplay-options.md) left `774:NOTES_*` diagnosed: DOUBLE and COPY change the lanes every host draws, and COPY turns a single-play chart into a double-play one (#932). [hitkey's catalog](https://hitkey.nekokan.dyndns.info/option.htm) is the only description. DOUBLE "doubles notes on non-special lines" (special lines are the turntable and the foot pedal). COPY reverses the single-play chart, special lines excluded, and copies it to the 2P side (DBM): 5 KEY `[11..15, 16]` becomes 10 KEY with 2P `[15..11, 16]`, and 9 KEY becomes 18 KEY. On 10, 14 or 18 KEY, or OCT/FP, "nothing happens". DBLCOPY is DOUBLE plus COPY. `NOTES_OFF` cancels them, and `CRAZY_OFF` does not. They are initial-only, with legacy aliases `CRA-HYPER` / `CRA-CPDOUBLE`. The catalog gives no placement rule for DOUBLE, no course rule and no record rule.

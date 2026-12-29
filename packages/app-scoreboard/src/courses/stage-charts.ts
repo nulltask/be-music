@@ -1,7 +1,6 @@
 import { computeChartFingerprint, computePlayFingerprint } from '@be-music/chart-model';
 import {
   normalizeCourseConstraints,
-  NONSTOP_STITCH_VERSIONS,
   prepareNonstopCourse,
   resolveNonstopRun,
   type PrepareNonstopCourseResult,
@@ -40,8 +39,6 @@ export type StageChartRejection =
   | 'stage-chart-fingerprint-mismatch'
   /** An unreached stage's facts are not the stage chart's (its note count would be wrong). */
   | 'course-stage-facts-mismatch'
-  /** The NONSTOP run was stitched by rules (`nonstop.stitch`) this server cannot rebuild. */
-  | 'nonstop-stitch-unsupported'
   /** The stage charts, stitched again, are not the chart the NONSTOP play was recorded on. */
   | 'nonstop-chart-mismatch'
   /** The NONSTOP run's stage map (placements, note stages, stages reached) is not what the stitched chart gives. */
@@ -149,8 +146,7 @@ const sameStage = (left: ReplayNonstopStage, right: ReplayNonstopStage): boolean
  * Rebuilds a NONSTOP run's stitched chart from its stage charts with the pipeline the host stitched it with
  * (`prepareNonstopCourse` in `@be-music/player-engine/course`, which is deterministic): each stage chart (checked against its
  * chart fingerprint) resolved with the `#RANDOM` draws its stage recorded, the course's long-note constraint applied,
- * and the stages stitched with the recorded connections, placement and stitching rules (rules this server does not know
- * are refused). The stitched play (`nonstop.replay`) must have been recorded on that chart — its play fingerprint must
+ * and the stages stitched with the recorded connections and placement. The stitched play (`nonstop.replay`) must have been recorded on that chart — its play fingerprint must
  * be the rebuilt chart's — and the run's stage map must be the one the rebuilt chart gives (`resolveNonstopRun`): the
  * stage placements, which stage each note belongs to, and how many stages the play reached (the cut-out stages the log
  * lists).
@@ -161,9 +157,6 @@ export function checkNonstopStageCharts(
   options: { playFingerprint: string; ruleset: RulesetId },
 ): StageChartCheck {
   const run = courseLog.nonstop!;
-  // A log from before the version was recorded was stitched by the first rules.
-  const stitch = run.stitch ?? 1;
-  if (!NONSTOP_STITCH_VERSIONS.includes(stitch)) return { ok: false, reason: 'nonstop-stitch-unsupported' };
   const loaded = loadStageCharts(
     courseLog,
     inputs,
@@ -181,7 +174,6 @@ export function checkNonstopStageCharts(
         constraints: normalizeCourseConstraints(courseLog.course.constraints),
         connections: run.connections,
         placement: run.placement,
-        stitch,
       },
     );
   } catch {

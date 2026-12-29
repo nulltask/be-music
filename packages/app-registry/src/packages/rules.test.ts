@@ -41,7 +41,7 @@ describe('packageSearchText', () => {
 describe('parseSubscriptionTarget', () => {
   test('accepts the subscribable kinds with an ID', () => {
     expect(parseSubscriptionTarget('package', ID)).toEqual({ kind: 'package', id: ID });
-    expect(parseSubscriptionTarget('compilation', ID)).toEqual({ kind: 'package', id: ID });
+    expect(parseSubscriptionTarget('compilation', ID)).toBeUndefined();
     expect(parseSubscriptionTarget('bemuse', ID)).toBeUndefined();
     expect(parseSubscriptionTarget('artist', 'ann')).toBeUndefined();
   });

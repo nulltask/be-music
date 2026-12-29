@@ -124,7 +124,7 @@ test('HDX BGA placement changes with stage ownership, including a stage without 
   );
   if (!result.ok) throw new Error(result.reason);
   const program = result.map.chartOptions!;
-  expect(program.version).toBe(4);
+  expect(program.version).toBe(0);
   expect(
     result.map.stages.map(({ windowStart }) => resolveChartOptionsAt(program, Math.round(windowStart * 1e6)).bgaMode),
   ).toEqual([2, undefined, 0]);

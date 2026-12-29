@@ -8,7 +8,7 @@ function createSnapshot(
   overrides: Partial<ExportsBenchmarkSnapshot> = {},
 ): ExportsBenchmarkSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 0,
     createdAt: '2026-03-09T00:00:00.000Z',
     gitSha: 'abc123',
     nodeVersion: 'v22.0.0',

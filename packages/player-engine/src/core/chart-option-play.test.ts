@@ -47,7 +47,7 @@ test('authored display changes reach engine frames exactly and preserve judging,
   expect(checkReplayEligibility(result.replay!)).toEqual(checkReplayEligibility(baseline.replay!));
   const saved = parseReplay(serializeReplay(result.replay!));
   expect(saved.chart.chartOptions).toEqual({
-    version: 3,
+    version: 0,
     initial: { hiSpeed: 0.77 },
     cues: [
       { timeUs: 2000000, state: { hiSpeed: 100 } },
@@ -95,7 +95,7 @@ test('recorded effective programs override later source changes and can restore 
     options: {
       replayInputs: [],
       chartOptionProgram: {
-        version: 1,
+        version: 0,
         initial: { hiSpeed: 0.25 },
         cues: [{ timeUs: 2000000, state: {} }],
       },
@@ -131,7 +131,7 @@ test('compulsory chart speed blocks user high-speed commands without changing th
 });
 
 test('a play owns its effective override program independently of later host edits', async () => {
-  const program = { version: 1 as const, initial: { hiSpeed: 0.25 }, cues: [] };
+  const program = { version: 0 as const, initial: { hiSpeed: 0.25 }, cues: [] };
   const values: (number | undefined)[] = [];
   await observePlay({
     driver: 'auto',

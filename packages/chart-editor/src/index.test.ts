@@ -24,7 +24,7 @@ describe('editor', () => {
   test('editor: createBlankJSON returns an empty JSON-based chart', () => {
     const json = createBlankJSON();
     expect(json.sourceFormat).toBe('json');
-    expect(json.format).toBe('be-music-json/0.1.0');
+    expect(json.format).toBe('be-music-json/0.0.0');
     expect(json.metadata.bpm).toBe(130);
   });
 

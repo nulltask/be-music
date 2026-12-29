@@ -4,13 +4,11 @@ import {
   captureOptionSettings,
   readStoredOptionSettings,
   type OptionSettings,
-  optionSettingsFromLegacy,
   overlayOptionSettings,
   parseOptionSettingsDocument,
   writeOptionSettings,
 } from './option-settings.ts';
 import { defaultCompressorTunings } from './compressor-tuning.ts';
-import { BEMUSE_SERVER_URLS_STORAGE_KEY, DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
 import { createPlayerGUIState, VOLUME_STORAGE_KEY } from './services/settings.ts';
 import type { PlayerGUIState } from './types.ts';
 
@@ -50,14 +48,6 @@ describe('parseOptionSettingsDocument', () => {
         ?.settings.bemuseServerURLs;
     expect(parse(['bad-url'])).toBeUndefined();
     expect(parse([])).toEqual([]);
-  });
-
-  test('uses the default Bemuse servers when migrating an invalid saved list', () => {
-    const storage = memory();
-    storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, '{');
-    expect(optionSettingsFromLegacy(storage, 10).settings.bemuseServerURLs).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
-    storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, '[]');
-    expect(optionSettingsFromLegacy(storage, 10).settings.bemuseServerURLs).toEqual([]);
   });
 
   test('keeps a known setting and drops an unknown one', () => {
@@ -118,24 +108,17 @@ describe('parseOptionSettingsDocument', () => {
     expect(compensationOf(true)).toBeUndefined();
   });
 
-  test('keeps STOP labels for a player who had BPM GUIDE on before Guide: STOP had its own switch', () => {
-    const parse = (settings: Record<string, unknown>) =>
-      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings.guideStop;
-    expect(parse({ bpmGuide: true })).toBe(true);
-    expect(parse({ bpmGuide: false })).toBe(false);
-    expect(parse({ bpmGuide: true, guideStop: false })).toBe(false);
-    expect(parse({})).toBeUndefined();
-  });
-
-  test('reads the Scoreboard settings a browser saved under their Leaderboard names', () => {
-    const parse = (settings: Record<string, unknown>) =>
-      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings;
-    expect(parse({ submitToLeaderboard: true, leaderboardSubmitRule: 'always', ghost: 'LEADERBOARD_TOP' })).toEqual({
-      submitToScoreboard: true,
-      scoreboardSubmitRule: 'always',
-      ghost: 'SCOREBOARD_TOP',
+  test('does not read the names and values an earlier build saved', () => {
+    const settings = {
+      bpmGuide: true,
+      submitToLeaderboard: true,
+      leaderboardSubmitRule: 'always',
+      ghost: 'LEADERBOARD_TOP',
+      judgeTimingAutoAdjust: true,
+    };
+    expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings).toEqual({
+      bpmGuide: true,
     });
-    expect(parse({ submitToScoreboard: false, submitToLeaderboard: true })).toEqual({ submitToScoreboard: false });
   });
 
   test('drops the removed Judged notes setting a browser saved before', () => {
@@ -150,19 +133,6 @@ describe('parseOptionSettingsDocument', () => {
       parseOptionSettingsDocument(JSON.stringify({ version: 1, updatedAt: 1, settings: { gauge: 'HARD' } })),
     ).toBeUndefined();
     expect(parseOptionSettingsDocument(JSON.stringify({ version: 2, updatedAt: 1, settings: {} }))).toBeUndefined();
-  });
-});
-
-describe('optionSettingsFromLegacy', () => {
-  test('reads the volumes key this app used to write on its own', () => {
-    const storage = memory();
-    storage.setItem(
-      VOLUME_STORAGE_KEY,
-      JSON.stringify({ masterVolume: 40, keyVolume: 100, bgmVolume: 100, muted: true }),
-    );
-    const document = optionSettingsFromLegacy(storage, 5);
-    expect(document.settings).toMatchObject({ masterVolume: 40, muted: true });
-    expect(document.updatedAt).toBe(5);
   });
 });
 
@@ -215,7 +185,7 @@ describe('overlayOptionSettings', () => {
 });
 
 describe('captureOptionSettings', () => {
-  test('round-trips every setting through the document and boot-time legacy keys', () => {
+  test('round-trips every setting through the document and the keys read at boot', () => {
     const storage = memory();
     const create = () =>
       createPlayerGUIState({
@@ -434,19 +404,6 @@ describe('captureOptionSettings', () => {
     for (const key of Object.keys(expected) as (keyof OptionSettings)[]) {
       if (key in restored) expect(restored[key as keyof PlayerGUIState], key).toEqual(expected[key]);
     }
-    const legacy = optionSettingsFromLegacy(storage, 43).settings;
-    for (const key of [
-      'workerCount',
-      'compressorTuning',
-      'skinSettings',
-      'courseTableURLs',
-      'removedDefaultCourseTableURLs',
-      'bemuseServerURLs',
-      'externalSources',
-      'favorites',
-    ] as const) {
-      expect(legacy[key], key).toEqual(expected[key]);
-    }
   });
 
   test('normalizes a reset to metadata only and rejects negative revisions', () => {
@@ -487,32 +444,18 @@ test('persists per-side LR2 CONVERGE targets and scratch inclusion', () => {
   );
 });
 
-test('migrates bare S-RANDOM, CONVERGE and BATTLE to the stored ruleset source (ADR 0019)', () => {
+test('keeps a lane option and a battle mode under the names in use (ADR 0019)', () => {
   const read = (settings: Record<string, unknown>) =>
     parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings;
-  expect(
-    read({ judgeRuleset: 'beatoraja', random1P: 'RANDOM', random2P: 'S-RANDOM', battleMode: 'BATTLE' }),
-  ).toMatchObject({ random1P: 'RANDOM', random2P: 'beatoraja:S-RANDOM', battleMode: 'beatoraja:BATTLE' });
-  // AC's S-RANDOM is LR2's.
-  expect(read({ judgeRuleset: 'dx', random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toMatchObject({
-    random1P: 'lr2:S-RANDOM',
-    battleMode: 'dx:BATTLE',
-  });
-  // Without a stored ruleset the document was saved under LR2 rules, the default.
-  expect(read({ random1P: 'CONVERGE', random2P: 'RANDOM' })).toMatchObject({
-    random1P: 'lr2:CONVERGE',
-    random2P: 'RANDOM',
-  });
-  // Values since merged read as the option they were merged into.
-  expect(read({ random1P: 'beatoraja:RANDOM', random2P: 'dx:S-RANDOM' })).toMatchObject({
-    random1P: 'RANDOM',
-    random2P: 'lr2:S-RANDOM',
-  });
-  // A qualified value is kept, and a source that does not define the name is dropped.
-  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', random2P: 'dx:CONVERGE' })).toEqual({
+  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', battleMode: 'dx:BATTLE' })).toEqual({
     judgeRuleset: 'lr2',
     random1P: 'beatoraja:S-RANDOM',
+    battleMode: 'dx:BATTLE',
   });
+  // A bare name is the judge ruleset's own, whichever ruleset judges.
+  expect(read({ random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toEqual({ random1P: 'S-RANDOM', battleMode: 'BATTLE' });
+  // A source that does not define the name, and one shared under a single name, are left out.
+  expect(read({ random1P: 'dx:CONVERGE', random2P: 'beatoraja:RANDOM' })).toEqual({});
 });
 
 test('persists large seed values as decimal strings', () => {
@@ -558,16 +501,14 @@ test('ADD LN and its generation probability persist independently of the origina
   );
 });
 
-test('persists the automatic judge-timing mode, migrating the earlier beatoraja switch, without coercing invalid values', () => {
+test('persists the automatic judge-timing mode without coercing invalid values', () => {
   const read = (value: unknown) =>
     parseOptionSettingsDocument(
       JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeTimingAutoAdjust: value } }),
     )?.settings;
   for (const mode of ['OFF', 'BEATORAJA', 'LR2-ON', 'LR2-SILENT'])
     expect(read(mode)).toMatchObject({ judgeTimingAutoAdjust: mode });
-  // A document saved before the modes holds beatoraja's on / off switch.
-  expect(read(true)).toMatchObject({ judgeTimingAutoAdjust: 'BEATORAJA' });
-  expect(read(false)).toMatchObject({ judgeTimingAutoAdjust: 'OFF' });
+  expect(read(true)).not.toHaveProperty('judgeTimingAutoAdjust');
   expect(read('true')).not.toHaveProperty('judgeTimingAutoAdjust');
   expect(read('SILENT')).not.toHaveProperty('judgeTimingAutoAdjust');
 });

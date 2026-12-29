@@ -14,12 +14,12 @@ import { computeStageChartFingerprint, resolveReplayCourseInfo } from '../course
 import type { CourseConstraint, CourseDefinition, NonstopConnection } from '../definition.ts';
 import { applyCourseLongNoteConstraint } from '../long-note.ts';
 import {
-  NONSTOP_STITCH_VERSION,
   stitchNonstopCourse,
   type NonstopStitchMap,
   type StitchNonstopOptions,
   type StitchNonstopResult,
 } from './compose.ts';
+import { NONSTOP_STITCH_VERSION } from './stitch-version.ts';
 
 /*
  * The one NONSTOP pipeline: a host stitches a course to play it with these steps, and the Scoreboard rebuilds a run's
@@ -48,8 +48,6 @@ export interface PrepareNonstopCourseOptions {
   connections: readonly NonstopConnection[];
   /** `'intended'` (default) or `'lr2'` (`planNonstopCourse`). */
   placement?: 'intended' | 'lr2';
-  /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default; a rebuild passes the run's). */
-  stitch?: number;
   /** The stitched chart's title, e.g. the course name. */
   title?: string;
   /** Draws a stage's outcomes when it has no `randomDraws`, in `[0, 1)`. Defaults to `Math.random`. */
@@ -68,8 +66,6 @@ export interface PreparedNonstopCourse {
   map: NonstopStitchMap;
   connections: NonstopConnection[];
   placement: 'intended' | 'lr2';
-  /** The stitching rules the chart was built by. */
-  stitch: number;
   /** The stages as given. */
   stages: NonstopCourseStage[];
   /** Each stage chart as played: control flow resolved, the course's long-note constraint applied. */
@@ -91,7 +87,7 @@ export type PrepareNonstopCourseResult =
 /**
  * Stitches a NONSTOP course into one chart: resolves each stage chart's control flow (with its recorded draws, else
  * drawn with `options.random`), applies the course's long-note constraint to it, and stitches the stages with the
- * course's connections, placement and stitching rules ({@link stitchNonstopCourse}). Deterministic given the draws.
+ * course's connections and placement ({@link stitchNonstopCourse}). Deterministic given the draws.
  */
 export function prepareNonstopCourse(
   stages: readonly NonstopCourseStage[],
@@ -113,14 +109,12 @@ export function prepareNonstopCourse(
   }
   const connections = [...options.connections];
   const placement = options.placement ?? 'intended';
-  const stitch = options.stitch ?? NONSTOP_STITCH_VERSION;
   const assetPath = options.assetPath?.(stageCharts);
   const stitched = stitchNonstopCourse(
     stageCharts.map((chart, index) => ({ chart, pms: isPMSChartPath(stages[index]!.chartPath) })),
     {
       connections,
       placement,
-      stitch,
       ...(options.title !== undefined ? { title: options.title } : {}),
       ...(assetPath !== undefined ? { assetPath } : {}),
     },
@@ -133,7 +127,6 @@ export function prepareNonstopCourse(
       map: stitched.map,
       connections,
       placement,
-      stitch,
       stages: [...stages],
       stageCharts,
       stageDraws,
@@ -150,10 +143,10 @@ export function resolveNonstopRun(course: PreparedNonstopCourse, replay: BeMusic
   return {
     connections: [...course.connections],
     placement: course.placement,
-    stitch: course.stitch,
+    stitch: NONSTOP_STITCH_VERSION,
     replay,
     stages: resolveNonstopReplayStages(course.map, course.stageDraws),
-    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes, { stitch: course.stitch }),
+    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes),
   };
 }
 

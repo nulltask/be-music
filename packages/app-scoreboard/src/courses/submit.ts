@@ -11,7 +11,6 @@ import {
   type BeMusicReplay,
   type CourseReplayUnrankedReason,
   type ReplayCourseResult,
-  hasLegacyCourseLongNoteStructure,
 } from '@be-music/player-engine/replay';
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
 import type { Database } from '../db/client.ts';
@@ -38,7 +37,7 @@ import {
 } from '../scores/played-chart.ts';
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
 import { identifyPlay, notSimulatedOf, type SubmissionDeps, outcomeOf } from '../scores/submit.ts';
-import { resultOutcome, type NotSimulatedOutcome } from '../scores/simulate-play.ts';
+import type { NotSimulatedOutcome } from '../scores/simulate-play.ts';
 import { storeOnce } from '../scores/store-once.ts';
 import { mergeBestScores } from '../scoring/best.ts';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
@@ -336,7 +335,7 @@ function simulateCourseRun(courseLog: BeMusicCourseReplay): {
     else
       simulated.set(ruleset, {
         result: outcome.result,
-        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyCourseLongNoteStructure(courseLog, ruleset)),
+        outcome: outcome.status === 'truncated' ? 'truncated' : undefined,
       });
   }
   return { simulated, notSimulated };

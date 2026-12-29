@@ -172,7 +172,7 @@ export async function runExportsBenchmark(options: CLIOptions): Promise<ExportsB
   }
 
   const snapshot: ExportsBenchmarkSnapshot = {
-    schemaVersion: 1,
+    schemaVersion: 0,
     createdAt: new Date().toISOString(),
     gitSha: resolveSnapshotGitSha(),
     nodeVersion: process.version,

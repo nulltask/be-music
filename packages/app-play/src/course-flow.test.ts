@@ -355,7 +355,7 @@ function stageReplay(sha256: string, final = 80, aborted = false): BeMusicReplay
 function replayLog(stages: BeMusicCourseReplay['stages'], kind: 'grade' | 'nonstop' = 'grade'): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 1,
+    version: 0,
     course: {
       name: 'Dan',
       kind,

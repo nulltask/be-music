@@ -47,7 +47,7 @@ describe('recent plays', () => {
     const older = await addPlay(me, chart, { ex: 20, at: 2 });
     await addPlay(me, chart, { ex: 30, at: 3, outcome: 'truncated' });
     await addPlay(me, chart, { ex: 40, at: 4, unranked: 'tempo' });
-    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'legacy-long-notes' });
+    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'from-another-version' });
 
     expect((await recentOf(me, 2)).map(({ scoreId }) => scoreId)).toEqual([older, oldest]);
   });
