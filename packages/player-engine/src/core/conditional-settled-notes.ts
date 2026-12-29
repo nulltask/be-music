@@ -181,13 +181,11 @@ export function createNoteSettler(
       if (followed?.has(note) !== true || note.conditionalHidden || conditional.judgedTails?.has(note)) continue;
       // One that ended where it starts was judged as a tap, and stays one.
       if (keepsJudgedHead(conditional, note) && note.endSeconds! <= note.seconds) continue;
+      // One that ended before the block stays as it was played, also when the branch has an object it could end at.
+      if (!isFromBlockOn({ seconds: note.endSeconds! }, seconds)) continue;
       const endBeat = settled.get(keyOf(note.event)!)?.endBeat;
       // Without an end in the branches taken, a long note begun before the block goes no further than it.
-      if (
-        endBeat === undefined &&
-        (isFromBlockOn(note, seconds) || !isFromBlockOn({ seconds: note.endSeconds! }, seconds))
-      )
-        continue;
+      if (endBeat === undefined && isFromBlockOn(note, seconds)) continue;
       const measure = Math.floor(block.measure);
       const place =
         endBeat === undefined

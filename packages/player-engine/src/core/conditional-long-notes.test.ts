@@ -96,6 +96,34 @@ describe('a long note held into a tempo change', () => {
   });
 });
 
+describe('a long note that ended before the block', () => {
+  // From 1 s to 2.5 s. The branch taken at 4 s has an object at 2 s, where the long note would end without the block.
+  const lines = [
+    '#LNTYPE 1',
+    '#00151:01',
+    '#00251:0001',
+    '#CONDITIONAL 4',
+    '#WHEN COMBO>=0',
+    '#00251:0100',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00512:01',
+  ];
+
+  test.each([
+    ['held to its end', tap(1000, '11', 1500), { perfect: 1 }],
+    ['left alone', [], { perfect: 0 }],
+  ] as const)('keeps the end it was played to, %s', async (_name, script, expected) => {
+    for (const ruleset of RULESETS) {
+      const { summary, replay } = await play(lines, [...script], ruleset);
+      expect(summary).toMatchObject(expected);
+      const long = replay.chart.notes.find((note) => note.type === 'long')!;
+      expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 2_500_000 });
+      expect(long.playedEndTimeUs).toBeUndefined();
+    }
+  });
+});
+
 describe('a long note let go just before a tempo change', () => {
   // From 2 s to 2.125 s, let go at 1.992 s. The branch moves the tail to 2.25 s.
   const lines = [

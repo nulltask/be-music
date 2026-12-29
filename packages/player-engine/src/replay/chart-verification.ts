@@ -20,12 +20,16 @@ import {
   type DocumentTime,
   type DocumentZoneObject,
 } from './chart-verification-zones.ts';
+import { isTwoPlayerReplay } from './modifiers.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
-  /** A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...). */
+  /**
+   * A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...), also one
+   * that put two players on a chart for one.
+   */
   | 'assisted'
   /** A NONSTOP run's stitched play, given without the chart rebuilt from its stage charts ({@link StitchedChart}). */
   | 'nonstop'
@@ -205,6 +209,10 @@ const CHART_BUILDING_ASSISTS: ReadonlySet<string> = new Set([
 ]);
 
 function buildsAnotherChart(replay: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
+  const { play } = replay;
+  // No assist, but it plays a chart for one player on the lanes of two.
+  if (isTwoPlayerReplay(play) && (play.battle?.sourceVariant === '5' || play.battle?.sourceVariant === '7'))
+    return true;
   return classifyReplayAssists(replay).some((finding) => CHART_BUILDING_ASSISTS.has(finding.option));
 }
 
@@ -1132,8 +1140,12 @@ function checkMines(
   }
   if (chart.notes.filter((note) => note.type === 'potion').length !== potions)
     return mismatch('mines', 'a potion the document does not have');
-  // The notes cannot show a mine that is gone, and the number of them decides the assist class.
-  if (play.mines?.modifier === 'REMOVE' && removed !== play.mines.removed)
-    return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${play.mines.removed}`);
+  // The notes cannot show a mine that is gone, and the number of them decides the assist class. The number also holds the
+  // mines the document does not list: those an option added and those of `#CONDITIONAL` branches.
+  if (play.mines?.modifier === 'REMOVE') {
+    const isExact = !adds && chart.conditionalBlocks === undefined;
+    if (isExact ? removed !== play.mines.removed : removed > play.mines.removed)
+      return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${play.mines.removed}`);
+  }
   return undefined;
 }

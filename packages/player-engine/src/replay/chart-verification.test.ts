@@ -697,6 +697,18 @@ describe('verifyReplayChart', () => {
     });
   });
 
+  test("mine REMOVE also counts the mines an option added, and never fewer than the chart's", async () => {
+    const source = bms(['#00111:0101', '#002D2:0A000B00', '#00311:01']);
+    const options = { mineModifier: 'REMOVE' as const, lr2Mania: { addMines: 100, seed: '5' } };
+    const { replay, playDocument } = await record(source, undefined, options);
+    const mines = replay.play.mines as Extract<typeof replay.play.mines, { modifier: 'REMOVE' }>;
+    expect(mines.removed).toBeGreaterThan(2);
+    expect(replay.chart.notes.filter((note) => note.type === 'mine')).toEqual([]);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.play.mines = { modifier: 'REMOVE', removed: 1 };
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
   test('a replay holds the mines of its chart, without those a note takes the place of', async () => {
     // One mine on a tap, three inside a long note and at its end, two at one place, and one that stands alone.
     const source = bms([
@@ -876,6 +888,26 @@ describe('verifyReplayChart', () => {
       expect(verifyReplayChart(replay, null)).toMatchObject({ status: 'mismatch', reason: 'document' });
     });
   });
+
+  test.each(['TWO-PLAYER', 'COUPLE'] as const)(
+    'a %s play of a chart for one player is left unchecked, one of a chart for two sides is compared',
+    async (battleMode) => {
+      const play = async (lines: readonly string[]) => {
+        const source = bms(lines);
+        const preparedChart = preparePlaybackChart(resolveChart(source), { battleMode }, 0, () => 0);
+        return await record(source, undefined, { battleMode, preparedChart });
+      };
+      const single = await play(['#00111:0101', '#00118:01']);
+      expect(single.replay.play.battle).toMatchObject({ mode: battleMode, sourceVariant: '7' });
+      expect(verifyReplayChart(single.replay, single.playDocument)).toEqual({
+        status: 'unchecked',
+        reason: 'assisted',
+      });
+      const double = await play(['#00111:0101', '#00118:01', '#00121:01', '#00128:01']);
+      expect(double.replay.play.battle).toMatchObject({ mode: battleMode, sourceVariant: '14' });
+      expect(verifyReplayChart(double.replay, double.playDocument)).toEqual({ status: 'verified' });
+    },
+  );
 
   test('a play with an option that builds another chart and a NONSTOP play are left unchecked', async () => {
     const { replay, playDocument } = await record(bms(['#00111:0101']), undefined);
@@ -1152,7 +1184,7 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     '#ENDCONDITIONAL',
   ];
 
-  async function recordMissing(lines: string[]) {
+  async function recordMissing(lines: string[], options: Parameters<typeof runRecordedPlay>[3] = {}) {
     const source = bms(lines);
     const { chart, randomDraws, conditionalChart } = resolvePlayChart(source, {
       random: () => 0,
@@ -1162,12 +1194,25 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
       randomDraws,
       conditionalChart,
       recordReplay: { sourceChart: source },
+      ...options,
     });
     return {
       replay: parseReplay(serializeReplay(replay)),
       document: JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined }))),
     };
   }
+
+  test('mine REMOVE counts the mines of every branch, of which the document lists the #DEFAULT ones', async () => {
+    const lines = [
+      '#001D2:0A',
+      ...CONDITIONAL.map((line) => line.replace('>=4', '>=5').replace('#00312:01', '#003D4:0A0B')),
+    ];
+    const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 3 });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    replay.play.mines = { modifier: 'REMOVE', removed: 0 };
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
 
   test('a play that kept to the #DEFAULT branches matches the play document', async () => {
     const { replay, document } = await recordMissing(CONDITIONAL.map((line) => line.replace('>=4', '>=5')));
