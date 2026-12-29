@@ -573,7 +573,12 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
 }
 
 /** An outbox event, written only if the Release exists (the guard of the batch it runs in). */
-function outboxStatement(c: RegistryData, releaseId: string, eventType: string, payload: Record<string, unknown>) {
+export function outboxStatement(
+  c: RegistryData,
+  releaseId: string,
+  eventType: string,
+  payload: Record<string, unknown>,
+) {
   const now = c.get('deps').now();
   return c.env.DB.prepare(
     `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)

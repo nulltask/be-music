@@ -50,7 +50,7 @@ flowchart TD
 
 **Rulesets.** A replay is the record of a play, and a result is computed from it. A corrected stable ruleset therefore raises its version and judges the stored replays again. Results of two versions are never ranked together. The Scoreboard has no job that judges its stored replays again; it needs one before the first stable ruleset.
 
-**Fingerprints.** The Registry stores chart files and can compute new fingerprints for them. The Scoreboard stores fingerprint documents, not chart files, so it cannot do so alone. During a change, players send the old and the new fingerprint of a chart together, the Registry supplies the pairs of its own charts, and the Scoreboard moves scores to the new one. A chart nobody sends stays under its old fingerprint and keeps its scores there.
+**Fingerprints.** The Registry stores chart files and can compute new fingerprints for them ([Registry operations §5.3](./registry-operations.md#53-computing-fingerprints-again)). The Scoreboard stores fingerprint documents, not chart files, so it cannot do so alone. During a change, players send the old and the new fingerprint of a chart together, the Registry supplies the pairs of its own charts, and the Scoreboard moves scores to the new one. A chart nobody sends stays under its old fingerprint and keeps its scores there.
 
 ## 4. Browser storage
 
