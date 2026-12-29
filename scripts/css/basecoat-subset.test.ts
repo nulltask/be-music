@@ -1,6 +1,8 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
-import { basecoatSubset } from './basecoat-subset.ts';
+import { basecoatSubset, type BasecoatComponent } from './basecoat-subset.ts';
 
 // Basecoat resolves from a package that depends on it.
 const packageDir = resolve(import.meta.dirname, '../../packages/service-web-theme');
@@ -25,5 +27,16 @@ describe('basecoatSubset', () => {
     expect(css).toContain('.input');
     expect(css).not.toContain('.btn');
     expect(css).not.toContain('.sidebar');
+  });
+
+  test('knows every Basecoat component but Calendar, in its import order', () => {
+    const require = createRequire(join(packageDir, 'package.json'));
+    const all = readFileSync(require.resolve('basecoat-css/components'), 'utf8');
+    const names = [...all.matchAll(/components\/([\w-]+)\.css/g)].map((match) => match[1]);
+    const known = names.filter((name) => name !== 'calendar');
+    expect(names).toContain('calendar');
+    const css = basecoatSubset(packageDir, [...known].reverse() as BasecoatComponent[]);
+    expect([...css.matchAll(/components\/([\w-]+)\.css/g)].map((match) => match[1])).toEqual(known);
+    expect(css).not.toContain('shared/calendar.css');
   });
 });
