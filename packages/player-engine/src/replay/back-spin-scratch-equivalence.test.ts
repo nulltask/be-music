@@ -17,7 +17,7 @@ import { simulateReplay } from './simulate.ts';
 function longNoteChart(lnMode: 1 | 2 | 3, channel: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   json.bms.lnMode = lnMode;
   json.events = [

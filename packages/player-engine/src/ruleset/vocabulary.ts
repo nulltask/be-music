@@ -6,7 +6,7 @@
  */
 export * from './clear-lamp.ts';
 export * from './gauge-type.ts';
-export * from './bmson-total.ts';
+export { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 export * from './option-source.ts';
 export {
   clampCustomJudgeRate,

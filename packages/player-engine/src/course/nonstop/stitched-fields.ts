@@ -59,7 +59,9 @@ export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
   banner: 'first image',
   playLevel: 'first',
   difficulty: 'first',
-  // Later stages' ranks are `stageRanks` on the map.
+  // Only the select screen plays it, and there the entry is the course.
+  preview: 'left out',
+  // With its unit. The later stages' ranks are `stageRanks` on the map, and so is the first stage's in bmson output.
   rank: 'first',
   // The last stage's that declares one.
   total: 'stitched',
@@ -86,8 +88,7 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   conditionalBlocks: 'left out',
   conditionalReversals: 'left out',
   optionHeadersInControlFlow: 'left out',
-  // Only the select screen plays or shows these, and there the entry is the course.
-  preview: 'left out',
+  // Only the select screen shows it, and there the entry is the course.
   displayBPM: 'left out',
   // Every long note is written out as a pair of its own, or with its own mode in bmson output.
   lnType: 'left out',
@@ -113,12 +114,10 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   baseBPM: 'left out',
   stp: 'stitched',
   // `chartOptions` on the map.
-  option: 'per stage',
   options: 'per stage',
   changeOption: 'per stage',
   // `chartText` on the map.
   songText: 'per stage',
-  wavCmd: 'stitched',
   wavCmds: 'stitched',
   exWAV: 'stitched',
   exWAVOverridden: 'stitched',
@@ -181,26 +180,11 @@ export const STITCHED_BMSON_FIELDS: StitchedFields<BmsonExtensions> = {
 
 export const STITCHED_BMSON_INFO_FIELDS: StitchedFields<BmsonInfoExtensions> = {
   extraFields: 'left out',
-  // Read from `metadata`.
-  title: 'left out',
-  subtitle: 'left out',
-  artist: 'left out',
-  genre: 'left out',
+  // As the artist and the subtitle: each stage's song is `songInfo` on the map.
   subartists: 'left out',
   chartName: 'left out',
-  level: 'left out',
-  initBPM: 'left out',
-  backImage: 'left out',
-  eyecatchImage: 'left out',
-  titleImage: 'left out',
-  bannerImage: 'left out',
-  previewMusic: 'left out',
   resolution: 'stitched',
   modeHint: 'stitched',
-  judgeRank: 'stitched',
-  totalUnit: 'stitched',
-  // `metadata.total` holds the value.
-  total: 'left out',
   // Each long note carries its own mode.
   lnType: 'left out',
 };

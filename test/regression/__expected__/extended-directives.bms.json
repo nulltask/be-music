@@ -10,7 +10,10 @@
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
       "playLevel": 1,
-      "total": 200,
+      "total": {
+        "value": 200,
+        "unit": "absolute"
+      },
       "difficulty": 1
     },
     "resources": {
@@ -76,7 +79,6 @@
       "lnType": 1,
       "volWAV": 90,
       "defExRank": 100,
-      "wavCmd": "01 01 64",
       "exWAVOverridden": [
         "01",
         "02",

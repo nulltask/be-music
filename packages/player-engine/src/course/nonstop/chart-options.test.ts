@@ -89,7 +89,6 @@ test('unsupported-only and option-free courses do not invent effective display o
   if (!result.ok) throw new Error(result.reason);
   expect(result.map.chartOptions).toBeUndefined();
   expect(result.map.chartOptionDiagnostics).toMatchObject([{ code: 'unsupported-option', stage: 0 }]);
-  delete source.bms.option;
   delete source.bms.options;
   const plain = stitchNonstopCourse([{ chart: source }], { connections: [] });
   if (!plain.ok) throw new Error(plain.reason);

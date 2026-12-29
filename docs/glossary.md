@@ -128,7 +128,6 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **round-trip**: Recreate source structure as much as possible through `parse -> IR -> stringify`.
 - **preservation**: Auxiliary source-level data retained for round-trip output, separate from normalized `events` and `measures`.
 - **sourceLines**: BMS preservation data that keeps header, object, and control-flow lines in declaration order.
-- **objectLines**: BMS preservation data that keeps object lines outside control-flow blocks.
 - **event**: Normalized score event with `measure`, `channel`, `position`, and `value`.
 - **position**: IR event position. `[numerator, denominator]` represents a relative position inside the measure.
 - **chart semantics (`@be-music/chart-model`)**: Score semantics above IR, including beat resolution, event order, long-note resolution, sample triggers, BGA timelines, and reference BPM.

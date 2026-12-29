@@ -37,7 +37,6 @@ export function normalizeLRXEventExtensions(value: unknown): LRXEventExtensions 
 const CHART_NUMBERS = [
   'laneType',
   'category',
-  'level',
   'bmsLevel',
   'minBPM',
   'maxBPM',

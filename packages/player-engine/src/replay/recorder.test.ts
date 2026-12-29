@@ -32,8 +32,8 @@ function makeJSON(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.title = 'My Song';
   json.metadata.artist = 'composer';
-  json.metadata.total = 300;
-  json.metadata.rank = 2;
+  json.metadata.total = { value: 300, unit: 'absolute' };
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.metadata.playLevel = 12;
   json.metadata.difficulty = 3;
   json.bms.lnMode = 2;
@@ -194,7 +194,7 @@ describe('replay recorder', () => {
 
   test('captures #DEFEXRANK and dynamic #EXRANK changes into judgeRank', () => {
     const json = makeJSON();
-    json.metadata.rank = 1;
+    json.metadata.rank = { value: 1, unit: 'index' };
     json.bms.defExRank = 120;
     const recorder = createReplayRecorder(
       makeRecorderOptions({

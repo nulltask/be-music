@@ -152,12 +152,14 @@ describe('json', () => {
       position: [0, 1],
       value: '01',
     });
-    source.preservation.bms.objectLines.push({
+    source.metadata.total = { value: 300, unit: 'absolute' };
+    const line = () => ({
+      kind: 'object' as const,
       measure: 0,
       channel: '11',
-      events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }],
+      events: [{ measure: 0, channel: '11', position: [0, 1] as [number, number], value: '01' }],
     });
-    source.preservation.bms.sourceLines.push({ kind: 'header', command: 'TITLE', value: 'original' });
+    source.preservation.bms.sourceLines.push({ kind: 'header', command: 'TITLE', value: 'original' }, line());
     source.preservation.bmson.soundChannels.push({
       name: 'sample.wav',
       notes: [{ x: 1, y: 0, l: 120, c: true }],
@@ -167,14 +169,16 @@ describe('json', () => {
     const cloned = cloneJSON(source);
     cloned.metadata.title = 'changed';
     cloned.events[0]!.value = '02';
-    cloned.preservation.bms.objectLines[0]!.events[0]!.value = '03';
+    cloned.metadata.total!.value = 200;
+    cloned.preservation.bms.sourceLines[1] = { ...line(), channel: '12' };
     cloned.preservation.bms.sourceLines[0] = { kind: 'header', command: 'TITLE', value: 'changed' };
     cloned.preservation.bmson.soundChannels[0]!.notes[0]!.y = 240;
     cloned.bms.speed['01'] = 2;
 
     expect(source.metadata.title).toBe('original');
     expect(source.events[0]!.value).toBe('01');
-    expect(source.preservation.bms.objectLines[0]!.events[0]!.value).toBe('01');
+    expect(source.metadata.total).toEqual({ value: 300, unit: 'absolute' });
+    expect(source.preservation.bms.sourceLines[1]).toEqual(line());
     expect(source.preservation.bms.sourceLines[0]).toEqual({ kind: 'header', command: 'TITLE', value: 'original' });
     expect(source.preservation.bmson.soundChannels[0]!.notes[0]!.y).toBe(0);
     expect(source.bms.speed['01']).toBe(1.5);

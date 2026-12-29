@@ -49,13 +49,12 @@ describe('parseLRX', () => {
       backBMP: 'b.png',
       banner: 'n.png',
       // rank and TOTAL come from the .lrs only.
-      rank: 1,
-      total: 150,
+      rank: { value: 1, unit: 'index' },
+      total: { value: 150, unit: 'absolute' },
     });
     expect(chart.metadata.extras.SUBARTIST).toBe('seq');
     expect(chart.lrx).toMatchObject({
       laneType: 1,
-      level: 7,
       bmsLevel: 9,
       category: 1,
       phase: 3,

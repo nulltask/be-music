@@ -9,7 +9,7 @@ export function listedPreservation(chart: BeMusicJSON): BeMusicJSON['preservatio
     (entry) => entry.kind === 'directive' || (entry.kind === 'header' && /^WAV[0-9A-Z]{2}$/i.test(entry.command)),
   );
   return {
-    bms: { sourceLines, objectLines: [] },
+    bms: { sourceLines },
     bmson: { lines: [], bpmEvents: [], stopEvents: [], soundChannels: [] },
   };
 }

@@ -242,7 +242,7 @@ describe('stitchNonstopCourse', () => {
   });
 
   test("maps each stage's BPM readout and judge rank", () => {
-    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: 1 } };
+    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: { value: 1, unit: 'index' as const } } };
     const intended = stitchNonstopCourse([{ chart: stageA }, { chart: rankedB }], { connections: ['fade'] });
     if (!intended.ok) throw new Error('stitch failed');
     const [a, b] = intended.map.stages.map((stage) => stage.placement);
@@ -444,7 +444,7 @@ test('mixed NONSTOP keeps native stage judge windows and TOTAL units through rep
       if (stages[1]!.sourceFormat === 'bms') expect(actual.effectiveTotal).toBe(250);
     }
     const roundTrip = parseChart(JSON.stringify(result.chart), 'json');
-    expect(roundTrip.bmson.info.totalUnit).toBe(result.chart.bmson.info.totalUnit);
+    expect(roundTrip.metadata.total).toEqual(result.chart.metadata.total);
     expect(resolveChart(roundTrip).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds)).toEqual(
       resolveChart(result.chart).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds),
     );
@@ -535,9 +535,10 @@ test('NONSTOP retains the last declared TOTAL', () => {
     if (!result.ok) throw new Error(result.reason);
     return result;
   };
-  expect(build(second).chart.metadata.total).toBe(80);
-  expect(build(bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toBe(300);
-  expect(build(bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toBe(0);
+  const total = (value: number) => ({ value, unit: 'absolute' });
+  expect(build(second).chart.metadata.total).toEqual(total(80));
+  expect(build(bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toEqual(total(300));
+  expect(build(bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toEqual(total(0));
 });
 
 test('G.ATTACK NONSTOP damage uses all remaining joined notes and the last declared TOTAL, as HARD does', () => {

@@ -1,7 +1,13 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '../index.ts';
-import { applyBMSHeader, pushHeaderLine, resolveHeaderDefinitionKey } from './bms-headers.ts';
+import {
+  applyBMSHeader,
+  listObjectLinesOutsideControlFlow,
+  pushHeaderLine,
+  removeBMSHeader,
+  resolveHeaderDefinitionKey,
+} from './bms-headers.ts';
 
 describe('resolveHeaderDefinitionKey', () => {
   test('keys a plain header by its command and an indexed header by its normalized object key', () => {
@@ -36,6 +42,20 @@ test('applyBMSHeader sets a header in the field the parser keeps it in', () => {
   expect(json.metadata.extras).toEqual({ MAKER: 'someone' });
 });
 
+test('removeBMSHeader takes #RANK and #TOTAL away with their units', () => {
+  const json = parseBMS(['#RANK 3', '#TOTAL 300', '#PREVIEW a.ogg', '#TITLE Song'].join('\n'));
+  for (const header of ['RANK', 'TOTAL', 'PREVIEW']) removeBMSHeader(json, header);
+  expect(json.metadata).toEqual(parseBMS('#TITLE Song').metadata);
+});
+
+test('listObjectLinesOutsideControlFlow lists the object lines no branch holds, in file order', () => {
+  const lines = ['#00111:01', '#RANDOM 2', '#00112:01', '#IF 1', '#00113:01', '#ENDIF', '#ENDRANDOM', '#00114:01'];
+  const { sourceLines } = parseBMS(['#TITLE Song', ...lines].join('\n')).preservation.bms;
+  expect(sourceLines.filter(({ kind }) => kind === 'object')).toHaveLength(4);
+  const channels = listObjectLinesOutsideControlFlow(sourceLines).map(({ channel }) => channel);
+  expect(channels).toEqual(['11', '14']);
+});
+
 describe('a header with an empty value', () => {
   test('clears the earlier title, artist or image, as in LR2', () => {
     const headers = ['TITLE', 'SUBTITLE', 'ARTIST', 'GENRE', 'COMMENT', 'STAGEFILE', 'BACKBMP', 'BANNER'];
@@ -47,7 +67,7 @@ describe('a header with an empty value', () => {
   test('leaves any other definition as it was', () => {
     const lines = ['#PREVIEW a.ogg', '#WAV01 a.wav', '#BPM 150', '#PLAYLEVEL 7', '#MAKER someone'];
     const json = parseBMS([...lines, ...lines.map((line) => line.split(' ')[0]!)].join('\n'));
-    expect(json.bms.preview).toBe('a.ogg');
+    expect(json.metadata.preview).toBe('a.ogg');
     expect(json.resources.wav).toEqual({ '01': 'a.wav' });
     expect(json.metadata).toMatchObject({ bpm: 150, playLevel: 7, extras: { MAKER: 'someone' } });
   });

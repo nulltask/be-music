@@ -14,7 +14,7 @@ import { createScoreTracker } from './scoring.ts';
 function chart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   json.events = [
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
@@ -164,7 +164,7 @@ describe('createKeyStateInference: back-spin scratch', () => {
   function createScratchCore(): JudgeCoreState {
     const source = createEmptyJSON('bms');
     source.metadata.bpm = 240;
-    source.metadata.rank = 2;
+    source.metadata.rank = { value: 2, unit: 'index' };
     source.bms.lnObjs = ['AA'];
     source.bms.lnMode = 2;
     source.events = [

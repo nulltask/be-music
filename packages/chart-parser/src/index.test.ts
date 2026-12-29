@@ -6,6 +6,7 @@ import { BMS_JSON_FORMAT, type BeMusicEvent } from '../../chart-source/src/index
 import {
   decodeBMSText,
   decodeUTF8Text,
+  listObjectLinesOutsideControlFlow,
   parseBmson,
   parseChart,
   parseChartFile,
@@ -246,7 +247,7 @@ describe('parser', () => {
     const parsed = parseChart(['#TITLE Rank 4', '#RANK 4', '#00111:01', ''].join('\n'));
 
     expect(parsed.sourceFormat).toBe('bms');
-    expect(parsed.metadata.rank).toBe(4);
+    expect(parsed.metadata.rank).toEqual({ value: 4, unit: 'index' });
   });
 
   test('BMS: parses #STAGEFILE into metadata.stageFile', () => {
@@ -332,15 +333,15 @@ describe('parser', () => {
   test('BMS: parses extension headers into dedicated fields', async () => {
     const json = await parseChartFile(unifiedBMSChartPath);
 
-    expect(json.bms.preview).toBe('sample.wav');
+    expect(json.metadata.preview).toBe('sample.wav');
     expect(json.bms.player).toBe(3);
     expect(json.bms.pathWAV).toBe('./');
     expect(json.bms.baseBPM).toBe(128);
     expect(json.bms.stp).toEqual(['008.192']);
-    expect(json.bms.option).toBe('RANDOM');
+    expect(json.bms.options).toEqual(['RANDOM']);
     expect(json.bms.changeOption['01']).toBe('MIRROR');
     expect(json.bms.changeOption['02']).toBe('RANDOM');
-    expect(json.bms.wavCmd).toBe('legacy');
+    expect(json.bms.wavCmds).toEqual(['legacy']);
     expect(json.bms.lnType).toBe(1);
     expect(json.bms.lnMode).toBe(1);
     expect(json.bms.lnObjs).toEqual(['AA', 'AB']);
@@ -505,7 +506,9 @@ describe('parser', () => {
       [[0, 4], '0a'],
       [[3, 4], 'BZ'],
     ]);
-    expect(eventSlots(parsed.preservation.bms.objectLines[0]!.events)).toEqual(eventSlots(parsed.events));
+    expect(eventSlots(listObjectLinesOutsideControlFlow(parsed.preservation.bms.sourceLines)[0]!.events)).toEqual(
+      eventSlots(parsed.events),
+    );
     const captured = parsed.bms.controlFlow.find((entry) => entry.kind === 'object');
     expect(eventSlots(captured!.events)).toEqual([[[1, 2], '0a']]);
   });
@@ -540,7 +543,7 @@ describe('parser', () => {
       'object',
     ]);
     expect(
-      parsed.preservation.bms.objectLines.map(
+      listObjectLinesOutsideControlFlow(parsed.preservation.bms.sourceLines).map(
         (line) => `${line.measure}:${line.channel}:${line.events.length}:${line.measureLength ?? '-'}`,
       ),
     ).toEqual([
@@ -694,14 +697,12 @@ describe('parser', () => {
     expect(json.bmson.info.subartists).toEqual(['Alice', 'Bob']);
     expect(json.bmson.info.chartName).toBe('HYPER');
     expect(json.bmson.info.modeHint).toBe('beat-7k');
-    expect(json.bmson.info.judgeRank).toBe(125);
-    expect(json.bmson.info.total).toBe(340);
-    expect(json.bmson.info.backImage).toBe('back.png');
-    expect(json.bmson.info.eyecatchImage).toBe('eye.png');
-    expect(json.bmson.info.bannerImage).toBe('banner.png');
-    expect(json.bmson.info.previewMusic).toBe('preview.ogg');
-    expect(json.metadata.rank).toBe(125);
-    expect(json.metadata.total).toBe(340);
+    expect(json.metadata.backBMP).toBe('back.png');
+    expect(json.metadata.stageFile).toBe('eye.png');
+    expect(json.metadata.banner).toBe('banner.png');
+    expect(json.metadata.preview).toBe('preview.ogg');
+    expect(json.metadata.rank).toEqual({ value: 125, unit: 'percent' });
+    expect(json.metadata.total).toEqual({ value: 340, unit: 'percent' });
 
     expect(json.bmson.bga.header).toEqual([
       { id: 1, name: 'base.png' },
@@ -1145,7 +1146,7 @@ describe('parser', () => {
     expect(sortedChannels).toEqual(['11', '12', '13', '01']);
   });
 
-  test('bmson: missing info.total defaults to 100 per the 1.0.0 spec', () => {
+  test('bmson: a missing info.total stays absent and plays at 100% per the 1.0.0 spec', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -1154,7 +1155,8 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.metadata.total).toBe(100);
+    expect(json.metadata.total).toBeUndefined();
+    expect(resolveChart(json).total).toEqual({ value: 100, unit: 'percent' });
   });
 
   test('bmson: negative info.total is normalized to its absolute value per the 1.0.0 spec', () => {
@@ -1166,10 +1168,9 @@ describe('parser', () => {
       }),
     );
 
-    // Spec: "If negative, take the absolute value." Both the bmson IR field and the unified `metadata.total` slot
-    // surface the positive value so the gauge formula (`+TOTAL/N`) stays on the positive branch.
-    expect(json.bmson.info.total).toBe(260);
-    expect(json.metadata.total).toBe(260);
+    // Spec: "If negative, take the absolute value." `metadata.total` has the positive value, so the
+    // gauge formula (`+TOTAL/N`) stays on the positive branch.
+    expect(json.metadata.total).toEqual({ value: 260, unit: 'percent' });
   });
 
   test('bmson: info.total = 0 is preserved (lifebar does not increase)', () => {
@@ -1183,8 +1184,7 @@ describe('parser', () => {
 
     // Spec: "If 0, the lifebar doesn't increase." The abs normalization must not collapse 0 into the missing-default
     // (100) — the gauge formula sees baseGain = 0/N = 0 and emits no PG/GR rise.
-    expect(json.bmson.info.total).toBe(0);
-    expect(json.metadata.total).toBe(0);
+    expect(json.metadata.total).toEqual({ value: 0, unit: 'percent' });
   });
 
   test('bmson: explicit info.total wins over the spec default', () => {
@@ -1196,7 +1196,7 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.metadata.total).toBe(250);
+    expect(json.metadata.total).toEqual({ value: 250, unit: 'percent' });
   });
 
   test('bmson: stop_events.duration is converted from pulses-at-resolution to BMS 1/192-measure units', () => {
@@ -1229,7 +1229,6 @@ describe('parser', () => {
         sound_channels: [{ name: 's.wav', notes: [{ x: 1, y: 0 }] }],
       }),
     );
-    expect(negative.bmson.info.judgeRank).toBeUndefined();
     expect(negative.metadata.rank).toBeUndefined();
 
     const zero = parseBmson(
@@ -1239,7 +1238,6 @@ describe('parser', () => {
         sound_channels: [{ name: 's.wav', notes: [{ x: 1, y: 0 }] }],
       }),
     );
-    expect(zero.bmson.info.judgeRank).toBeUndefined();
     expect(zero.metadata.rank).toBeUndefined();
   });
 
@@ -1251,8 +1249,7 @@ describe('parser', () => {
         sound_channels: [{ name: 's.wav', notes: [{ x: 1, y: 0 }] }],
       }),
     );
-    expect(json.bmson.info.judgeRank).toBe(75);
-    expect(json.metadata.rank).toBe(75);
+    expect(json.metadata.rank).toEqual({ value: 75, unit: 'percent' });
   });
 
   test('bmson: negative info.level is treated as invalid and dropped per the 1.0.0 spec', () => {
@@ -1267,7 +1264,6 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.info.level).toBeUndefined();
     expect(json.metadata.playLevel).toBeUndefined();
   });
 
@@ -1280,7 +1276,6 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.info.level).toBe(7);
     expect(json.metadata.playLevel).toBe(7);
   });
 
@@ -1293,7 +1288,6 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.info.level).toBe(0);
     expect(json.metadata.playLevel).toBe(0);
   });
 
@@ -1535,12 +1529,11 @@ describe('parser', () => {
       JSON.stringify({
         format: BMS_JSON_FORMAT,
         sourceFormat: 'json',
-        metadata: { bpm: 120, extras: {} },
+        metadata: { bpm: 120, preview: 'preview.ogg', extras: {} },
         resources: { wav: {}, bmp: {}, bpm: {}, stop: {}, text: {} },
         measures: [],
         events: [],
         bms: {
-          preview: 'preview.ogg',
           lnType: '2',
           lnMode: '1',
           lnObj: 'yy',
@@ -1551,11 +1544,11 @@ describe('parser', () => {
           pathWAV: 'sounds/',
           baseBPM: '145.5',
           stp: ['001.240', 120, '002.120'],
-          option: 'HS',
+          options: ['HS'],
           changeOption: {
             1: 'MIRROR',
           },
-          wavCmd: 'legacy',
+          wavCmds: ['legacy'],
           exRank: {
             1: 120,
             ab: '70,55,40,25',
@@ -1587,15 +1580,6 @@ describe('parser', () => {
           materials: 'materials.def',
           divideProp: 'lane=2',
           charset: 'Shift_JIS',
-          sourceLines: [
-            { kind: 'header', command: 'title', value: 'Roundtrip' },
-            {
-              kind: 'object',
-              measure: 1,
-              channel: '1a',
-              events: [{ measure: 1, channel: '1a', position: [0, 2], value: '01' }],
-            },
-          ],
           controlFlow: [
             { kind: 'directive', command: 'random', value: 2 },
             {
@@ -1606,18 +1590,30 @@ describe('parser', () => {
             },
           ],
         },
-        bmson: {
-          version: '1.0.1',
-          lines: [960, { y: 0 }, -100, { y: 1680 }],
-          info: { resolution: 480 },
-          bpm_events: [{ y: 240.4, bpm: 150 }],
-          stop_events: [{ y: 960.2, duration: 48 }],
-          sound_channels: [
-            {
-              name: 'sample.wav',
-              notes: [{ x: 1.9, y: 0.2, l: 240.8, c: true }],
-            },
-          ],
+        bmson: { version: '1.0.1', info: { resolution: 480 } },
+        preservation: {
+          bms: {
+            sourceLines: [
+              { kind: 'header', command: 'title', value: 'Roundtrip' },
+              {
+                kind: 'object',
+                measure: 1,
+                channel: '1a',
+                events: [{ measure: 1, channel: '1a', position: [0, 2], value: '01' }],
+              },
+            ],
+          },
+          bmson: {
+            lines: [960, { y: 0 }, -100, { y: 1680 }],
+            bpmEvents: [{ y: 240.4, bpm: 150 }],
+            stopEvents: [{ y: 960.2, duration: 48 }],
+            soundChannels: [
+              {
+                name: 'sample.wav',
+                notes: [{ x: 1.9, y: 0.2, l: 240.8, c: true }],
+              },
+            ],
+          },
         },
       }),
       'json',
@@ -1626,7 +1622,7 @@ describe('parser', () => {
     expect(parsed.bmson.version).toBe('1.0.1');
     expect(parsed.bmson.info.resolution).toBe(480);
     expect(parsed.preservation.bmson.lines).toEqual([0, 960, 1680]);
-    expect(parsed.bms.preview).toBe('preview.ogg');
+    expect(parsed.metadata.preview).toBe('preview.ogg');
     expect(parsed.bms.lnType).toBe(2);
     expect(parsed.bms.lnMode).toBe(1);
     expect(parsed.bms.lnObjs).toEqual(['ZZ']);
@@ -1637,9 +1633,9 @@ describe('parser', () => {
     expect(parsed.bms.pathWAV).toBe('sounds/');
     expect(parsed.bms.baseBPM).toBe(145.5);
     expect(parsed.bms.stp).toEqual(['001.240', '002.120']);
-    expect(parsed.bms.option).toBe('HS');
+    expect(parsed.bms.options).toEqual(['HS']);
     expect(parsed.bms.changeOption['01']).toBe('MIRROR');
-    expect(parsed.bms.wavCmd).toBe('legacy');
+    expect(parsed.bms.wavCmds).toEqual(['legacy']);
     expect(parsed.bms.exRank['01']).toBe('120');
     expect(parsed.bms.exRank.AB).toBe('70,55,40,25');
     expect(parsed.bms.argb['0A']).toBe('FF000000');
@@ -1704,7 +1700,12 @@ describe('parser', () => {
       JSON.stringify({
         format: BMS_JSON_FORMAT,
         sourceFormat: 'json',
-        metadata: { bpm: 120, extras: {} },
+        metadata: {
+          bpm: 120,
+          rank: { value: 110, unit: 'percent' },
+          total: { value: -320, unit: 'percent' },
+          extras: {},
+        },
         resources: { wav: {}, bmp: {}, bpm: {}, stop: {}, text: {} },
         measures: [],
         events: [{ measure: 0, channel: '11', position: [0, 1], value: '01', bmson: { l: 240.8, c: true } }],
@@ -1718,21 +1719,15 @@ describe('parser', () => {
           lines: [0, 960],
           info: {
             resolution: 240.5,
-            chart_name: 'NORMAL',
-            mode_hint: 'beat-5k',
-            judge_rank: 110,
-            total: 320,
-            back_image: 'back.png',
-            eyecatch_image: 'eye.png',
-            banner_image: 'banner.png',
-            preview_music: 'preview.ogg',
+            chartName: 'NORMAL',
+            modeHint: 'beat-5k',
             subartists: ['Sub'],
           },
           bga: {
-            bga_header: [{ id: 1.8, name: 'base.png' }],
-            bga_events: [{ y: 0.4, id: 1.1 }],
-            layer_events: [{ y: 240.9, id: 2.2 }],
-            poor_events: [{ y: 480.2, id: 3.3 }],
+            header: [{ id: 1.8, name: 'base.png' }],
+            events: [{ y: 0.4, id: 1.1 }],
+            layerEvents: [{ y: 240.9, id: 2.2 }],
+            poorEvents: [{ y: 480.2, id: 3.3 }],
           },
         },
       }),
@@ -1743,12 +1738,9 @@ describe('parser', () => {
     expect(parsed.bmson.info.resolution).toBe(240);
     expect(parsed.bmson.info.chartName).toBe('NORMAL');
     expect(parsed.bmson.info.modeHint).toBe('beat-5k');
-    expect(parsed.bmson.info.judgeRank).toBe(110);
-    expect(parsed.bmson.info.total).toBe(320);
-    expect(parsed.bmson.info.backImage).toBe('back.png');
-    expect(parsed.bmson.info.eyecatchImage).toBe('eye.png');
-    expect(parsed.bmson.info.bannerImage).toBe('banner.png');
-    expect(parsed.bmson.info.previewMusic).toBe('preview.ogg');
+    expect(parsed.metadata.rank).toEqual({ value: 110, unit: 'percent' });
+    // A percent TOTAL follows the bmson rule for a negative one.
+    expect(parsed.metadata.total).toEqual({ value: 320, unit: 'percent' });
     expect(parsed.bmson.info.subartists).toEqual(['Sub']);
     expect(parsed.bmson.bga.header).toEqual([{ id: 1, name: 'base.png' }]);
     expect(parsed.bmson.bga.events).toEqual([{ y: 0, id: 1 }]);

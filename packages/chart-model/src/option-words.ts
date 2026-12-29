@@ -53,7 +53,7 @@ export interface OptionWordFlags {
 export function resolveOptionWordFlags(json: BeMusicJSON): OptionWordFlags {
   const declared = new Set<OptionWord>();
   if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
-    for (const declaration of json.bms.options ?? (json.bms.option ? [json.bms.option] : [])) {
+    for (const declaration of json.bms.options ?? []) {
       for (const word of parseOptionWordDeclaration(declaration)?.words ?? []) declared.add(word);
     }
   }

@@ -7,7 +7,7 @@ import {
   type BeMusicJSON,
   type BeMusicMeasure,
   type BeMusicPosition,
-  type BMSObjectLineEntry,
+  type BMSControlFlowObjectEntry,
 } from '@be-music/chart-source';
 import {
   normalizeASCIIBase36Code,
@@ -44,13 +44,14 @@ export function buildBMSObjectLineEntry(
   channel: string,
   data: string,
   base: 36 | 62 = 36,
-): BMSObjectLineEntry | undefined {
+): BMSControlFlowObjectEntry | undefined {
   if (channel === '02') {
     const measureLength = Number.parseFloat(data);
     if (!Number.isFinite(measureLength) || measureLength <= 0) {
       return undefined;
     }
     return {
+      kind: 'object',
       measure,
       channel,
       events: [],
@@ -74,6 +75,7 @@ export function buildBMSObjectLineEntry(
     return undefined;
   }
   return {
+    kind: 'object',
     measure,
     channel,
     events,

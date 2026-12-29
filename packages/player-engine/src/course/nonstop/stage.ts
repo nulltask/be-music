@@ -1,4 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
+import { listObjectLinesOutsideControlFlow } from '@be-music/chart-parser/core';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopStageTiming } from './plan.ts';
 
@@ -57,7 +58,7 @@ function eventPosition(event: BeMusicEvent): number {
  * The NONSTOP placement inputs of one stage chart ({@link NonstopStageTiming}): BMS only, with its control flow
  * already resolved. `pms` is a `.pms` chart, which LR2 reads with the PMS channel table.
  *
- * `lr2FirstNote` follows LR2's file order when the chart keeps its object lines (`preservation.bms.objectLines`) for
+ * `lr2FirstNote` follows LR2's file order when the chart keeps its object lines (`preservation.bms.sourceLines`) for
  * every event; otherwise it reads the events in chart order, which is the same unless a line repeats an earlier measure.
  */
 export function createNonstopStageTiming(json: BeMusicJSON, options: { pms?: boolean } = {}): NonstopStageTiming {
@@ -84,7 +85,7 @@ export function createNonstopStageTiming(json: BeMusicJSON, options: { pms?: boo
   }
   if (!Number.isFinite(firstNote)) firstNote = 0;
 
-  const objectLines = json.preservation.bms.objectLines;
+  const objectLines = listObjectLinesOutsideControlFlow(json.preservation.bms.sourceLines);
   const lineEvents = objectLines.reduce((count, line) => count + line.events.length, 0);
   const fileOrder =
     objectLines.length > 0 && lineEvents === json.events.length

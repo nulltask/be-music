@@ -36,7 +36,6 @@ import {
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 import { areBmsonChartsEquivalent } from './equivalence.ts';
 import { convertBmsBGAToBmson } from './bga-export.ts';
-import { chartTotalForOutput } from './chart-total.ts';
 import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 import { reportLosses } from './losses.ts';
 import type { BmsonStringifyOptions } from './options.ts';
@@ -541,20 +540,21 @@ function createPreservedBmsonDocumentForOutput(json: BeMusicJSON, resolution: nu
 }
 
 function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number): Record<string, unknown> {
+  const { metadata } = json;
   const info = json.bmson.info;
   const output: Record<string, unknown> = { ...collectBmsonExtraFields(info.extraFields, 'info') };
 
-  if (typeof info.title === 'string') {
-    output.title = info.title;
+  if (typeof metadata.title === 'string') {
+    output.title = metadata.title;
   }
-  if (typeof info.subtitle === 'string') {
-    output.subtitle = info.subtitle;
+  if (typeof metadata.subtitle === 'string') {
+    output.subtitle = metadata.subtitle;
   }
-  if (typeof info.artist === 'string') {
-    output.artist = info.artist;
+  if (typeof metadata.artist === 'string') {
+    output.artist = metadata.artist;
   }
-  if (typeof info.genre === 'string') {
-    output.genre = info.genre;
+  if (typeof metadata.genre === 'string') {
+    output.genre = metadata.genre;
   }
   if (Array.isArray(info.subartists)) {
     output.subartists = info.subartists.filter((item) => typeof item === 'string');
@@ -562,39 +562,23 @@ function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number
   if (typeof info.chartName === 'string') {
     output.chart_name = info.chartName;
   }
-  if (typeof info.level === 'number') {
-    output.level = info.level;
+  if (typeof metadata.playLevel === 'number') {
+    output.level = metadata.playLevel;
   }
-  if (typeof info.initBPM === 'number') {
-    output.init_bpm = info.initBPM;
-  }
+  output.init_bpm = metadata.bpm;
   if (typeof info.modeHint === 'string') {
     output.mode_hint = info.modeHint;
   }
-  if (typeof info.judgeRank === 'number') {
-    output.judge_rank = info.judgeRank;
+  if (metadata.rank !== undefined) {
+    output.judge_rank = metadata.rank.value;
   }
   if (typeof info.lnType === 'number' && BMSON_LONG_NOTE_TYPES.has(info.lnType)) {
     output.ln_type = info.lnType;
   }
-  if (typeof info.total === 'number') {
-    output.total = info.total;
+  if (metadata.total !== undefined) {
+    output.total = metadata.total.value;
   }
-  if (typeof info.backImage === 'string') {
-    output.back_image = info.backImage;
-  }
-  if (typeof info.eyecatchImage === 'string') {
-    output.eyecatch_image = info.eyecatchImage;
-  }
-  if (typeof info.titleImage === 'string') {
-    output.title_image = info.titleImage;
-  }
-  if (typeof info.bannerImage === 'string') {
-    output.banner_image = info.bannerImage;
-  }
-  if (typeof info.previewMusic === 'string') {
-    output.preview_music = info.previewMusic;
-  }
+  Object.assign(output, bmsonFilesForOutput(json));
   if (typeof info.resolution === 'number') {
     output.resolution = info.resolution;
   } else {
@@ -687,17 +671,17 @@ function createBmsonInfoForOutput(
   modeHint: string,
   report?: ChartExportDiagnosticHandler,
 ): Record<string, unknown> {
+  const { metadata } = json;
   const info = json.bmson.info;
-  const metadataPlayLevel = resolveBmsonCompatiblePlayLevel(json.metadata.playLevel);
   const output: Record<string, unknown> = {
     ...collectBmsonExtraFields(info.extraFields, 'info'),
-    title: info.title ?? json.metadata.title ?? '',
-    subtitle: info.subtitle ?? json.metadata.subtitle ?? '',
-    artist: info.artist ?? json.metadata.artist ?? '',
-    genre: info.genre ?? json.metadata.genre ?? '',
-    level: typeof info.level === 'number' ? info.level : (metadataPlayLevel ?? 0),
+    title: metadata.title ?? '',
+    subtitle: metadata.subtitle ?? '',
+    artist: metadata.artist ?? '',
+    genre: metadata.genre ?? '',
+    level: resolveBmsonCompatiblePlayLevel(metadata.playLevel) ?? 0,
     // A chart cannot start at a negative BPM, which runs the time of a BMS chart backwards; a reader refuses it.
-    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : Math.abs(json.metadata.bpm),
+    init_bpm: Math.abs(metadata.bpm),
     mode_hint: modeHint,
     resolution,
   };
@@ -721,7 +705,7 @@ function createBmsonInfoForOutput(
   if (judgeRank !== undefined) {
     output.judge_rank = judgeRank;
   }
-  const total = chartTotalForOutput(json);
+  const { total } = metadata;
   if (total?.unit === 'percent') {
     output.total = total.value;
   } else if (total !== undefined && total.value > 0) {
@@ -731,18 +715,22 @@ function createBmsonInfoForOutput(
     });
   }
 
-  // Another format's chart has these in `metadata` and `#PREVIEW` only; an empty header there names no file.
-  const files = {
-    back_image: info.backImage ?? (json.metadata.backBMP || undefined),
-    eyecatch_image: info.eyecatchImage ?? (json.metadata.stageFile || undefined),
-    title_image: info.titleImage ?? (json.metadata.titleImage || undefined),
-    banner_image: info.bannerImage ?? (json.metadata.banner || undefined),
-    preview_music: info.previewMusic ?? (json.bms.preview || undefined),
-  };
-  for (const [field, name] of Object.entries(files)) {
-    if (typeof name === 'string') output[field] = name;
-  }
+  return Object.assign(output, bmsonFilesForOutput(json));
+}
 
+/** The files `info` names. An empty BMS header names none, where a bmson field that says so is kept. */
+function bmsonFilesForOutput({ sourceFormat, metadata }: BeMusicJSON): Record<string, string> {
+  const files = {
+    back_image: metadata.backBMP,
+    eyecatch_image: metadata.stageFile,
+    title_image: metadata.titleImage,
+    banner_image: metadata.banner,
+    preview_music: metadata.preview,
+  };
+  const output: Record<string, string> = {};
+  for (const [field, name] of Object.entries(files)) {
+    if (name || (name === '' && sourceFormat === 'bmson')) output[field] = name;
+  }
   return output;
 }
 
@@ -760,30 +748,20 @@ function createBmsonInfoForOutput(
 const BMS_RANK_TO_BMSON_JUDGE_RANK = [33, 67, 100, 133, 167] as const;
 
 /**
- * bmson `info.judge_rank` shares `#DEFEXRANK`'s unit (100 = NORMAL), while BMS `#RANK` — `metadata.rank` on any
- * non-bmson chart — is a 0..4 rank index, so writing it verbatim turned `#RANK 2` into a 2 % window. Resolution order:
- * `bmson.info.judge_rank` as authored; for a bmson source, `metadata.rank` (the parser mirrors `judge_rank` there);
- * otherwise a positive `#DEFEXRANK` verbatim, then an integer `#RANK 0..4` through
- * {@link BMS_RANK_TO_BMSON_JUDGE_RANK}. beatoraja judges any other `#RANK` (out of range or fractional) as NORMAL, so
- * the field is left out and the bmson default (100 = NORMAL) applies.
+ * bmson `info.judge_rank` shares `#DEFEXRANK`'s unit (100 = NORMAL), while BMS `#RANK` is a 0..4 rank index, so writing it
+ * verbatim turned `#RANK 2` into a 2 % window. As in play, a positive `#DEFEXRANK` comes first; a rank in percent is
+ * written as it is, and an integer `#RANK 0..4` through {@link BMS_RANK_TO_BMSON_JUDGE_RANK}. beatoraja judges any other
+ * `#RANK` (out of range or fractional) as NORMAL, so the field is left out and the bmson default (100 = NORMAL) applies.
  */
 function resolveBmsonJudgeRankForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.judgeRank;
-  if (typeof authored === 'number' && Number.isFinite(authored)) {
-    return authored;
-  }
-  const rank = json.metadata.rank;
-  if (json.sourceFormat === 'bmson') {
-    return typeof rank === 'number' && Number.isFinite(rank) ? rank : undefined;
-  }
   const defExRank = json.bms.defExRank;
-  if (typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0) {
+  if (json.sourceFormat !== 'bmson' && defExRank !== undefined && Number.isFinite(defExRank) && defExRank > 0) {
     return defExRank;
   }
-  if (typeof rank === 'number' && Number.isInteger(rank) && rank >= 0 && rank < BMS_RANK_TO_BMSON_JUDGE_RANK.length) {
-    return BMS_RANK_TO_BMSON_JUDGE_RANK[rank];
-  }
-  return undefined;
+  const { rank } = json.metadata;
+  if (rank?.unit === 'percent') return rank.value;
+  // Any other index is no entry of the table.
+  return rank === undefined ? undefined : BMS_RANK_TO_BMSON_JUDGE_RANK[rank.value];
 }
 
 /** Reports the notes that bmson cannot hold where a long note of their lane reaches them. */

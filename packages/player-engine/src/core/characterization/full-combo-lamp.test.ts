@@ -7,7 +7,7 @@ import { observePlay, tap } from './harness.ts';
 
 test('a low-TOTAL LR2 chart earns FULL COMBO even though its physical gauge never reaches the clear border', async () => {
   const chart = basicChart();
-  chart.metadata.total = 1;
+  chart.metadata.total = { value: 1, unit: 'absolute' };
   const play = await observePlay({
     driver: 'manual',
     chart,

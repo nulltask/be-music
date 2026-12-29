@@ -1,23 +1,28 @@
 import { readConditionalReversalPaths } from '@be-music/chart-model';
 import {
   type BMSControlFlowEntry,
-  type BMSObjectLineEntry,
+  type BMSControlFlowObjectEntry,
   type BMSSourceLineEntry,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicMetadata,
+  type BeMusicRank,
   type BeMusicSourceFormat,
+  type BeMusicTotal,
   createEmptyJSON,
   normalizeChannel,
   normalizeObjectKey,
 } from '@be-music/chart-source';
-import { buildBMSObjectLineEntry, lineOrderOf, sortAndNormalizeEvents } from './event-utils.ts';
+import { lineOrderOf, sortAndNormalizeEvents } from './event-utils.ts';
 import {
   normalizeBmsonBPMEvents,
   normalizeBmsonExtensions,
+  normalizeBmsonJudgeRank,
   normalizeBmsonLines,
   normalizeBmsonScrollEvents,
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
+  normalizeBmsonTotal,
 } from './bmson.ts';
 import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
@@ -33,19 +38,51 @@ function readSourceFormat(value: unknown): BeMusicSourceFormat {
   );
 }
 
+/**
+ * A value of `metadata` and the unit it is in. A bare number is an error: the same number means another judge width or
+ * gauge in each format.
+ */
+function readUnitValue<Unit extends string>(
+  field: string,
+  input: unknown,
+  units: readonly Unit[],
+): { value: number; unit: Unit } | undefined {
+  if (input === undefined || input === null) return undefined;
+  const { value, unit } = Object(input) as { value?: unknown; unit?: unknown };
+  if (typeof value !== 'number' || !Number.isFinite(value) || !units.includes(unit as Unit)) {
+    const names = units.map((name) => `"${name}"`).join(' | ');
+    throw new Error(`Invalid Be-Music JSON: metadata.${field} must be { "value": number, "unit": ${names} }.`);
+  }
+  return { value, unit: unit as Unit };
+}
+
+/** A bmson `judge_rank` in Be-Music JSON follows the rules of the bmson document, as `total` does. */
+function readRank(input: unknown): BeMusicRank | undefined {
+  const rank = readUnitValue('rank', input, ['index', 'percent']);
+  return rank?.unit === 'percent' && normalizeBmsonJudgeRank(rank.value) === undefined ? undefined : rank;
+}
+
+function readTotal(input: unknown): BeMusicTotal | undefined {
+  const total = readUnitValue('total', input, ['absolute', 'percent']);
+  return total?.unit === 'percent' ? { ...total, value: normalizeBmsonTotal(total.value)! } : total;
+}
+
+function readMetadata(input: Partial<BeMusicMetadata> | undefined, empty: BeMusicMetadata): BeMusicMetadata {
+  const { rank: rawRank, total: rawTotal, ...fields } = input ?? {};
+  const metadata: BeMusicMetadata = { ...empty, ...fields, extras: { ...empty.extras, ...fields.extras } };
+  const rank = readRank(rawRank);
+  if (rank !== undefined) metadata.rank = rank;
+  const total = readTotal(rawTotal);
+  if (total !== undefined) metadata.total = total;
+  return metadata;
+}
+
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   const json = createEmptyJSON(readSourceFormat(raw.sourceFormat));
   const structured = raw as Record<string, unknown>;
   const rawBMS = structured.bms;
   const rawBmson = structured.bmson;
-  json.metadata = {
-    ...json.metadata,
-    ...raw.metadata,
-    extras: {
-      ...json.metadata.extras,
-      ...(raw.metadata as { extras?: Record<string, string> } | undefined)?.extras,
-    },
-  };
+  json.metadata = readMetadata(raw.metadata, json.metadata);
   json.resources = {
     ...json.resources,
     ...raw.resources,
@@ -93,7 +130,7 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   if (conditional) json.bmson.conditional = conditional;
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
-  json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson, reparseBase);
+  json.preservation = normalizePreservation(structured.preservation, reparseBase);
   return json;
 }
 
@@ -138,26 +175,22 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
 
   Object.assign(normalized, normalizeExtensionHeaders(raw, idBase));
 
-  if (typeof raw.preview === 'string' && raw.preview.length > 0) {
-    normalized.preview = raw.preview;
-  }
-
   const lnType = normalizeNumericBMSExtensionValue(raw.lnType);
   if (typeof lnType === 'number' && lnType > 0) {
     normalized.lnType = Math.floor(lnType);
   }
 
-  const lnMode = normalizeNumericBMSExtensionValue(raw.lnMode ?? raw.lnmode ?? raw.ln_mode);
+  const lnMode = normalizeNumericBMSExtensionValue(raw.lnMode);
   if (typeof lnMode === 'number' && lnMode > 0) {
     normalized.lnMode = Math.floor(lnMode);
   }
 
-  const lnObjs = normalizeBMSExtensionStringList(raw.lnObjs ?? raw.ln_objs);
+  const lnObjs = normalizeBMSExtensionStringList(raw.lnObjs);
   if (lnObjs.length > 0) {
     normalized.lnObjs = lnObjs.map((value) => normalizeObjectKey(value, idBase));
   }
 
-  const volWAV = normalizeNumericBMSExtensionValue(raw.volWAV ?? raw.volwav ?? raw.vol_wav);
+  const volWAV = normalizeNumericBMSExtensionValue(raw.volWAV);
   if (typeof volWAV === 'number' && volWAV >= 0) {
     normalized.volWAV = volWAV;
   }
@@ -178,28 +211,21 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (raw.keyMode === 4 || raw.keyMode === 6 || raw.keyMode === 8) normalized.keyMode = raw.keyMode;
   if (raw.channel26Role === 'scratch' || raw.channel26Role === 'pedal') normalized.channel26Role = raw.channel26Role;
 
-  const pathWAV = raw.pathWAV ?? raw.path_wav;
-  if (typeof pathWAV === 'string' && pathWAV.length > 0) {
-    normalized.pathWAV = pathWAV;
+  if (typeof raw.pathWAV === 'string' && raw.pathWAV.length > 0) {
+    normalized.pathWAV = raw.pathWAV;
   }
 
-  const baseBPM = normalizeNumericBMSExtensionValue(raw.baseBPM ?? raw.base_bpm);
+  const baseBPM = normalizeNumericBMSExtensionValue(raw.baseBPM);
   if (typeof baseBPM === 'number' && baseBPM > 0) {
     normalized.baseBPM = baseBPM;
   }
 
   normalized.stp = normalizeBMSExtensionStringList(raw.stp);
 
-  if (typeof raw.option === 'string' && raw.option.length > 0) {
-    normalized.option = raw.option;
-  }
-
   if (raw.options !== undefined) {
     if (!Array.isArray(raw.options) || raw.options.some((value) => typeof value !== 'string' || value.length === 0))
       throw new TypeError('bms.options must be an array of nonempty declaration strings');
     normalized.options = [...raw.options] as string[];
-    if (normalized.options.length > 0) normalized.option = normalized.options.at(-1);
-    else delete normalized.option;
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
   if (raw.conditionalReversals !== undefined) {
@@ -210,37 +236,27 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
   if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
-  const wavCmd = raw.wavCmd ?? raw.wavcmd ?? raw.wav_cmd;
-  if (typeof wavCmd === 'string' && wavCmd.length > 0) {
-    normalized.wavCmd = wavCmd;
-  }
-  normalized.wavCmds = normalizeBMSExtensionStringList(raw.wavCmds ?? raw.wav_cmds);
+  normalized.wavCmds = normalizeBMSExtensionStringList(raw.wavCmds);
 
-  normalized.changeOption = normalizeIndexedBMSExtensionMap(
-    raw.changeOption ?? raw.change_option ?? raw.changeoption,
-    idBase,
-    allowLongKeys,
-  );
-  normalized.songText = normalizeIndexedBMSExtensionMap(raw.songText ?? raw.song_text, idBase, allowLongKeys);
-  normalized.exWAV = normalizeIndexedBMSExtensionMap(raw.exWAV ?? raw.ex_wav ?? raw.exwav, idBase, allowLongKeys);
+  normalized.changeOption = normalizeIndexedBMSExtensionMap(raw.changeOption, idBase, allowLongKeys);
+  normalized.songText = normalizeIndexedBMSExtensionMap(raw.songText, idBase, allowLongKeys);
+  normalized.exWAV = normalizeIndexedBMSExtensionMap(raw.exWAV, idBase, allowLongKeys);
   const exWAVOverridden = normalizeBMSExtensionStringList(raw.exWAVOverridden)
     .map((key) => normalizeObjectKey(key, idBase))
     .filter((key) => key in normalized.exWAV);
   if (exWAVOverridden.length > 0) normalized.exWAVOverridden = [...new Set(exWAVOverridden)];
-  normalized.exBMP = normalizeIndexedBMSExtensionMap(raw.exBMP ?? raw.ex_bmp ?? raw.exbmp, idBase, allowLongKeys);
+  normalized.exBMP = normalizeIndexedBMSExtensionMap(raw.exBMP, idBase, allowLongKeys);
   normalized.bga = normalizeIndexedBMSExtensionMap(raw.bga, idBase, allowLongKeys);
   normalized.scroll = normalizeIndexedBMSExtensionNumericMap(raw.scroll, idBase, allowLongKeys);
   normalized.speed = normalizeIndexedBMSExtensionNumericMap(raw.speed, idBase, allowLongKeys);
-  normalized.swBGA = normalizeIndexedBMSExtensionMap(raw.swBGA ?? raw.sw_bga ?? raw.swbga, idBase, allowLongKeys);
+  normalized.swBGA = normalizeIndexedBMSExtensionMap(raw.swBGA, idBase, allowLongKeys);
 
-  const poorBGA = raw.poorBGA ?? raw.poor_bga;
-  if (typeof poorBGA === 'string' && poorBGA.length > 0) {
-    normalized.poorBGA = poorBGA;
+  if (typeof raw.poorBGA === 'string' && raw.poorBGA.length > 0) {
+    normalized.poorBGA = raw.poorBGA;
   }
 
-  const videoFile = raw.videoFile ?? raw.video_file;
-  if (typeof videoFile === 'string' && videoFile.length > 0) {
-    normalized.videoFile = videoFile;
+  if (typeof raw.videoFile === 'string' && raw.videoFile.length > 0) {
+    normalized.videoFile = raw.videoFile;
   }
   const videoFPS = normalizeNumericBMSExtensionValue(raw.videoFPS);
   if (typeof videoFPS === 'number' && videoFPS > 0) {
@@ -262,18 +278,16 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.charFile = raw.charFile;
   }
 
-  const midiFile = raw.midiFile ?? raw.midi_file;
-  if (typeof midiFile === 'string' && midiFile.length > 0) {
-    normalized.midiFile = midiFile;
+  if (typeof raw.midiFile === 'string' && raw.midiFile.length > 0) {
+    normalized.midiFile = raw.midiFile;
   }
 
   if (typeof raw.materials === 'string' && raw.materials.length > 0) {
     normalized.materials = raw.materials;
   }
 
-  const divideProp = raw.divideProp ?? raw.divide_prop;
-  if (typeof divideProp === 'string' && divideProp.length > 0) {
-    normalized.divideProp = divideProp;
+  if (typeof raw.divideProp === 'string' && raw.divideProp.length > 0) {
+    normalized.divideProp = raw.divideProp;
   }
 
   if (typeof raw.charset === 'string' && raw.charset.length > 0) {
@@ -294,32 +308,16 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   return normalized;
 }
 
-function normalizePreservation(
-  input: unknown,
-  bmsInput: unknown,
-  bmsonInput: unknown,
-  base: 36 | 62,
-): BeMusicJSON['preservation'] {
+function normalizePreservation(input: unknown, base: 36 | 62): BeMusicJSON['preservation'] {
   const normalized = createEmptyJSON().preservation;
 
   const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : undefined;
-  const rawBMS =
-    raw?.bms && typeof raw.bms === 'object'
-      ? (raw.bms as Record<string, unknown>)
-      : bmsInput && typeof bmsInput === 'object'
-        ? (bmsInput as Record<string, unknown>)
-        : undefined;
-  const rawBmson =
-    raw?.bmson && typeof raw.bmson === 'object'
-      ? (raw.bmson as Record<string, unknown>)
-      : bmsonInput && typeof bmsonInput === 'object'
-        ? (bmsonInput as Record<string, unknown>)
-        : undefined;
+  const rawBMS = raw?.bms && typeof raw.bms === 'object' ? (raw.bms as Record<string, unknown>) : undefined;
+  const rawBmson = raw?.bmson && typeof raw.bmson === 'object' ? (raw.bmson as Record<string, unknown>) : undefined;
 
-  const rawSourceLines = rawBMS?.sourceLines ?? rawBMS?.source_lines;
-  if (Array.isArray(rawSourceLines)) {
+  if (Array.isArray(rawBMS?.sourceLines)) {
     const entries: BMSSourceLineEntry[] = [];
-    for (const item of rawSourceLines) {
+    for (const item of rawBMS.sourceLines) {
       const entry = normalizeBMSControlFlowEntry(item, base);
       if (entry) {
         entries.push(entry);
@@ -328,29 +326,14 @@ function normalizePreservation(
     normalized.bms.sourceLines = entries;
   }
 
-  const rawObjectLines = rawBMS?.objectLines ?? rawBMS?.object_lines;
-  if (Array.isArray(rawObjectLines)) {
-    const entries: BMSObjectLineEntry[] = [];
-    for (const item of rawObjectLines) {
-      const entry = normalizeBMSObjectLineEntry(item, base);
-      if (entry) {
-        entries.push(entry);
-      }
-    }
-    normalized.bms.objectLines = entries;
-  }
-
   normalized.bmson.lines = normalizeBmsonLines(rawBmson?.lines);
-  normalized.bmson.bpmEvents = normalizeBmsonBPMEvents(rawBmson?.bpmEvents ?? rawBmson?.bpm_events, true);
-  normalized.bmson.stopEvents = normalizeBmsonStopEvents(rawBmson?.stopEvents ?? rawBmson?.stop_events, true);
-  const scrollEvents = normalizeBmsonScrollEvents(rawBmson?.scrollEvents ?? rawBmson?.scroll_events, true);
+  normalized.bmson.bpmEvents = normalizeBmsonBPMEvents(rawBmson?.bpmEvents, true);
+  normalized.bmson.stopEvents = normalizeBmsonStopEvents(rawBmson?.stopEvents, true);
+  const scrollEvents = normalizeBmsonScrollEvents(rawBmson?.scrollEvents, true);
   if (scrollEvents.length > 0) {
     normalized.bmson.scrollEvents = scrollEvents;
   }
-  normalized.bmson.soundChannels = normalizeBmsonSoundChannels(
-    rawBmson?.soundChannels ?? rawBmson?.sound_channels,
-    true,
-  );
+  normalized.bmson.soundChannels = normalizeBmsonSoundChannels(rawBmson?.soundChannels, true);
 
   return normalized;
 }
@@ -466,24 +449,15 @@ function normalizeBMSControlFlowEntry(input: unknown, base: 36 | 62): BMSControl
     };
   }
   if (kind === 'object') {
-    const objectLine = normalizeBMSObjectLineEntry(raw, base);
-    if (!objectLine) {
-      return undefined;
-    }
-    return {
-      kind: 'object',
-      ...objectLine,
-      ...(objectLine.measureLength !== undefined ? lineOrderOf(raw.bmsLineOrder) : {}),
-    };
+    return normalizeBMSObjectLineEntry(raw, base);
   }
   return undefined;
 }
 
-function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLineEntry | undefined {
-  if (!input || typeof input !== 'object') {
-    return undefined;
-  }
-  const raw = input as Record<string, unknown>;
+function normalizeBMSObjectLineEntry(
+  raw: Record<string, unknown>,
+  base: 36 | 62,
+): BMSControlFlowObjectEntry | undefined {
   if (typeof raw.measure !== 'number' || !Number.isFinite(raw.measure) || typeof raw.channel !== 'string') {
     return undefined;
   }
@@ -504,14 +478,14 @@ function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLi
       : undefined;
 
   if (normalizedEvents.length === 0 && measureLength === undefined) {
-    const fallbackData = typeof raw.data === 'string' ? raw.data.trim() : '';
-    return buildBMSObjectLineEntry(measure, channel, fallbackData, base);
+    return undefined;
   }
 
   return {
+    kind: 'object',
     measure,
     channel,
     events: normalizedEvents,
-    measureLength,
+    ...(measureLength !== undefined ? { measureLength, ...lineOrderOf(raw.bmsLineOrder) } : {}),
   };
 }

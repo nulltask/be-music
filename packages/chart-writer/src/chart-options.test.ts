@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 import { parseBMS, parseChart, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
+import { createEmptyJSON } from '@be-music/chart-source';
 import { stringifyBMS } from './index.ts';
 
 const payloads = [
@@ -36,8 +37,8 @@ test('editing an earlier declaration invalidates preserved source even if the le
   expect(parseBMS(stringifyBMS(chart)).bms.options).toEqual(chart.bms.options);
 });
 
-test('legacy single-option charts still export a native declaration', () => {
-  const chart = parseBMS('#OPTION 774:RANDOM_MIRROR');
-  delete chart.bms.options;
+test('a chart made without a source exports its declarations', () => {
+  const chart = createEmptyJSON('bms');
+  chart.bms.options = ['774:RANDOM_MIRROR'];
   expect(parseBMS(stringifyBMS(chart, { maxResolution: 192 })).bms.options).toEqual(['774:RANDOM_MIRROR']);
 });

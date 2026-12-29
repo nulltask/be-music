@@ -29,7 +29,7 @@ function key(
 function chart(events: BeMusicJSON['events'], lnObj?: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   if (lnObj !== undefined) json.bms.lnObjs = [lnObj];
   json.events = events;
   return json;

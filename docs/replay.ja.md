@@ -399,7 +399,7 @@ flowchart TD
 
 NONSTOP のリプレイは、FREE ZONE を 1 つの採点単位として再構築します。
 
-bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja は、BMS でも bmson でも、NONSTOP のリプレイをステージ別のランクで判定します。NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。v0.21 の譜面のプレイには `absolute` が付き、ほかの通常のリプレイでは `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
+bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja は、BMS でも bmson でも、NONSTOP のリプレイをステージ別のランクで判定します。NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。`sourceFormat` の単位（bmson は `percent`、ほかは `absolute`）と違うときだけ記録するので、v0.21 の譜面のプレイには `absolute` が付きます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
 
 ### コースのリプレイを再生する
 
@@ -469,7 +469,7 @@ DX Mode/0         1102   77.61%   AA   ...
 
 - **地雷。** `lr2` では、早い側の GREAT 境界の手前で押したときと、押したまま通過したときに爆発し、1 個につき POOR/BP を 1 回数えます。地雷のない `dx` は、LR2 の方針を自身の GREAT 窓で取り入れます。`beatoraja` では、通過するときにキーが押されている場合だけ爆発します。プレイでは、ノートと同じ位置の地雷とロングノートの中の地雷を外し、同じ位置に重なった地雷は 1 つだけ残します（[player 仕様 — 地雷](./player-spec.ja.md#地雷)）。
 - **負の BPM。** 反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED です。`beatoraja` では、ロングノートの離鍵マージンが反転のあとも進み、マージンの途中でプレイが終わればそこで確定します。
-- **判定ランク。** `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` が `#RANK 2` の判定幅を伸縮します。これらの譜面の判定に `chart.judgeRank.percent` は使いません。
+- **判定ランク。** `chart.judgeRank.sourceRank` は `#RANK`、`sourceExRank` は `#DEFEXRANK` か bmson の `judge_rank` です。[ADR 0074](./adr/0074-be-music-json-layout.ja.md) より前に記録した bmson 譜面のリプレイは、`judge_rank` を両方に持ちます。`plugout` は、プレイしたときと同じく、これを `#RANK` として読みます。`lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` が `#RANK 2` の判定幅を伸縮します。これらの譜面の判定に `chart.judgeRank.percent` は使いません。
 - **DEATH。** `lr2` の DEATH ゲージは回復せず、空 POOR では減りません。
 - **地雷の近くの押下**（`lr2`、`dx`、`plugout`）。レーンのオブジェクトを 1 つずつ扱います。レーンの次のオブジェクトが地雷の間、押下は地雷だけに向かい、未判定のノートの後ろにある地雷はそのノートを待ちます（[地雷](./player-spec.ja.md#地雷)）。
 - **空 POOR**（`lr2`、`plugout`）。レーンの次の未判定ノートだけにつきます。`lr2` では、そのノートが 1 秒未満の先になければなりません。
