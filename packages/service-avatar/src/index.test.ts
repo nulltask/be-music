@@ -4,6 +4,7 @@ import {
   detectAvatarType,
   GENERATED_AVATAR_VERSION,
   generatedAvatarSVG,
+  generatedTeamAvatarSVG,
   prepareAvatarUpload,
 } from './index.ts';
 
@@ -23,53 +24,112 @@ describe('detectAvatarType', () => {
   });
 });
 
-describe('generatedAvatarSVG', () => {
-  test('draws the same picture for the same account and different ones for others', () => {
-    const first = generatedAvatarSVG('user-1');
-    expect(first).toBe(generatedAvatarSVG('user-1'));
-    expect(first).not.toBe(generatedAvatarSVG('user-2'));
+describe.each([
+  ['generatedAvatarSVG', generatedAvatarSVG],
+  ['generatedTeamAvatarSVG', generatedTeamAvatarSVG],
+])('%s', (_name, draw) => {
+  test('draws the same picture for the same ID and different ones for others', () => {
+    const first = draw('user-1');
+    expect(first).toBe(draw('user-1'));
+    expect(first).not.toBe(draw('user-2'));
     expect(first).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   });
 
-  // Caches keep a versioned address for a year: when this picture changes, change GENERATED_AVATAR_VERSION with it.
-  test('draws the picture its version stands for', () => {
-    expect({ version: GENERATED_AVATAR_VERSION, picture: generatedAvatarSVG('user-1') }).toEqual({
-      version: 'g0',
-      picture:
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#402010"/>' +
-        '<path d="M0.99 43.29A33 33 0 0 1 11.68 6.00L17.84 13.88A23 23 0 0 0 10.39 39.87Z" fill="#ff8a3d"/>' +
-        '<path d="M63.01 20.71A33 33 0 0 1 50.45 59.36L44.86 51.07A23 23 0 0 0 53.61 24.13Z" fill="#ffe3c2"/>' +
-        '<path d="M25.16 12.14A21 21 0 1 1 11.72 37.44L19.44 35.36A13 13 0 1 0 27.77 19.71Z" fill="#ffe3c2"/>' +
-        '<circle cx="32" cy="32" r="9" fill="#ffe3c2"/>' +
-        '<circle cx="32" cy="32" r="2.5" fill="#402010"/>' +
-        '</svg>',
-    });
+  test('gives different IDs different pictures', () => {
+    const pictures = new Set(Array.from({ length: 5000 }, (_, i) => draw(`account-${i}`)));
+    expect(pictures.size).toBe(5000);
   });
 
-  test('draws two broken rings, a label and a spindle for every account', () => {
+  test('draws at least two parts over the field, in three colours at most', () => {
     for (let i = 0; i < 500; i++) {
-      const svg = generatedAvatarSVG(`account-${i}`);
-      const ringSegments = (radius: number) => svg.split(`A${radius} ${radius} 0 `).length - 1;
-      for (const [outer, inner] of [
-        [33, 23],
-        [21, 13],
-      ] as const) {
-        expect(ringSegments(outer)).toBeGreaterThanOrEqual(1);
-        expect(ringSegments(outer)).toBeLessThanOrEqual(3);
-        expect(ringSegments(inner)).toBe(ringSegments(outer));
-      }
-      expect(svg.match(/<circle /g)).toHaveLength(2);
+      const svg = draw(`account-${i}`);
+      expect(svg.match(/<path /g)!.length).toBeGreaterThanOrEqual(2);
+      const colours = new Set(svg.match(/#[0-9a-f]{6}/g));
+      expect(colours.size).toBe(3);
       expect(svg).not.toMatch(/NaN|undefined/);
     }
   });
 
-  test('gives different accounts different pictures', () => {
-    const pictures = new Set(Array.from({ length: 5000 }, (_, i) => generatedAvatarSVG(`account-${i}`)));
-    expect(pictures.size).toBe(5000);
-  });
-
   test('needs no style, script or outside resource, which the services refuse to load', () => {
-    expect(generatedAvatarSVG('user-1')).not.toMatch(/style|script|href|url\(/);
+    for (let i = 0; i < 500; i++) expect(draw(`account-${i}`)).not.toMatch(/style|script|href|url\(/);
+  });
+});
+
+// Caches keep a versioned address for a year: when a picture changes, change GENERATED_AVATAR_VERSION with it.
+test('the generated icons draw the pictures their version stands for', () => {
+  expect({
+    version: GENERATED_AVATAR_VERSION,
+    account: generatedAvatarSVG('user-1'),
+    team: generatedTeamAvatarSVG('team-1'),
+  }).toEqual({
+    version: 'g0',
+    account:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#ff8a3d"/>' +
+      '<g transform="translate(32 32) rotate(90)">' +
+      '<path d="M-64 -16.91L64 -16.91L64 -3.72L-64 -3.72Z" fill="#402010"/>' +
+      '<path d="M-64 3.72L64 3.72L64 16.91L-64 16.91Z" fill="#ffe3c2"/></g></svg>',
+    team:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#9b6bff"/>' +
+      '<g transform="translate(32 32) rotate(180) scale(0.75)">' +
+      '<path d="M0 -64L64 -64L64 0L0 0Z" fill="#5ef0d0"/><path d="M-64 0L0 0L0 64L-64 64Z" fill="#5ef0d0"/>' +
+      '<path d="M-12.3 -12.3L12.3 -12.3L12.3 12.3L-12.3 12.3Z" fill="#2a1a4a"/>' +
+      '<path d="M-4.49 -4.49L4.49 -4.49L4.49 4.49L-4.49 4.49Z" fill="#9b6bff"/></g>' +
+      '<path d="M0 0H64V64H0ZM32 4L56 18V46L32 60L8 46V18Z" fill="#2a1a4a" fill-rule="evenodd"/></svg>',
+  });
+});
+
+describe('generatedTeamAvatarSVG', () => {
+  type Point = [x: number, y: number];
+  const inside = ([x, y]: Point, polygon: readonly Point[]): boolean => {
+    let result = false;
+    polygon.forEach(([ax, ay], i) => {
+      const [bx, by] = polygon[(i + 1) % polygon.length]!;
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) result = !result;
+    });
+    return result;
+  };
+
+  /** The points of a path of absolute M, L, H and V commands. */
+  const pointsOf = (d: string): Point[] => {
+    const points: Point[] = [];
+    for (const [, command, first, second] of d.matchAll(/([MLHV])(-?[\d.]+)(?: (-?[\d.]+))?/g)) {
+      const [x, y] = points.at(-1) ?? [0, 0];
+      if (command === 'H') points.push([Number(first), y]);
+      else if (command === 'V') points.push([x, Number(first)]);
+      else points.push([Number(first), Number(second)]);
+    }
+    return points;
+  };
+
+  test('lays the flag on a crest, whose outline no ground-coloured part breaks', () => {
+    let checked = 0;
+    for (let i = 0; i < 1000; i++) {
+      const svg = generatedTeamAvatarSVG(`team-${i}`);
+      const [, crestPath, ground] = /<path d="M0 0H64V64H0Z([^"]+)" fill="(#\w+)" fill-rule="evenodd"\/><\/svg>$/.exec(
+        svg,
+      )!;
+      const crest = pointsOf(crestPath!);
+      const [, turn, scale, flag] = /rotate\((\d+)\) scale\(([\d.]+)\)">(.*)<\/g>/.exec(svg)!;
+      const angle = (Number(turn) * Math.PI) / 180;
+      const place = ([x, y]: Point): Point => [
+        32 + Number(scale) * (x * Math.cos(angle) - y * Math.sin(angle)),
+        32 + Number(scale) * (x * Math.sin(angle) + y * Math.cos(angle)),
+      ];
+      for (const [, d, fill] of flag!.matchAll(/<path d="([^"]+)" fill="(#\w+)"/g)) {
+        if (fill !== ground) continue;
+        const part = pointsOf(d!).map(place);
+        expect(
+          part.every((point) => inside(point, crest)),
+          svg,
+        ).toBe(true);
+        expect(
+          crest.some((point) => inside(point, part)),
+          svg,
+        ).toBe(false);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });
 

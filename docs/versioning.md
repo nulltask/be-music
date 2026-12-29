@@ -92,7 +92,7 @@ A skin is built by its author, so a new API version cannot reach it by itself. T
 | Registry API                                    | `/v0`            | `/v1`            | No route                                                               | Run both versions                                                             |
 | Scoreboard API                                  | `/api/v0`        | `/api/v1`        | No route                                                               | Run both versions                                                             |
 | Scoreboard public charts                        | `/api/public/v0` | `/api/public/v1` | No route                                                               | Run both versions                                                             |
-| Generated avatar (`?v=g0`)                      | `g0`             | `g3`             | The current image is served                                            | Regenerate; the version is only in the URL, to leave old caches behind        |
+| Generated avatar (`?v=g0`)                      | `g0`             | `g4`             | The current image is served                                            | Regenerate; the version is only in the URL, to leave old caches behind        |
 
 **A published release never changes.** Its manifest is immutable and named by its digest, so no migration rewrites it. A reader of a new major version has to read the old one too, or the release has to be published again. The manifest's first stable version can be `1.0.0` because only drafts carried that label before; they have to be prepared again or deleted first.
 
