@@ -486,8 +486,8 @@ importers:
         specifier: ^3.3.3
         version: 3.3.3
       lucide-static:
-        specifier: 1.61.0
-        version: 1.61.0
+        specifier: 1.96.0
+        version: 1.96.0
       valibot:
         specifier: ^1.6.0
         version: 1.6.0(typescript@7.1.2)
@@ -577,8 +577,8 @@ importers:
         specifier: ^3.3.3
         version: 3.3.3
       lucide-static:
-        specifier: 1.61.0
-        version: 1.61.0
+        specifier: 1.96.0
+        version: 1.96.0
       sql.js:
         specifier: 1.17.0
         version: 1.17.0
@@ -3905,8 +3905,8 @@ packages:
   lit@3.3.3:
     resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
 
-  lucide-static@1.61.0:
-    resolution: {integrity: sha512-yLAiQB3MWUJEstsEDAwenSA3m7vr1tdLvgnC16Q/XMxRRma0DWwMs8M2bWlvgShrIs1m2mWMJ+0AiahqQO4GrA==}
+  lucide-static@1.96.0:
+    resolution: {integrity: sha512-xjj8LLed8VFbH0iG45D7SCUkA/kZbGWP0vCwsufIeZE2TaGMJ4b8yKMY6dguauvTaNpliK1ofjAfiIuHY0USzQ==}
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -6558,7 +6558,7 @@ snapshots:
       lit-element: 4.2.2
       lit-html: 3.3.3
 
-  lucide-static@1.61.0: {}
+  lucide-static@1.96.0: {}
 
   lz-string@1.5.0: {}
 
