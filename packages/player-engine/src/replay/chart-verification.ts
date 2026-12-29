@@ -57,8 +57,7 @@ export type ReplayChartVerification =
 
 /**
  * The chart a NONSTOP play was stitched into, rebuilt from its stage charts (`prepareNonstopCourse`). Its play document
- * leaves out the ranks its later stages are judged by, and says neither which format the chart was stitched as nor
- * whether its rank is a `#DEFEXRANK` or a bmson `judge_rank`.
+ * leaves out the ranks its later stages are judged by, and holds the one it opens with in the fingerprint's precision.
  */
 export interface StitchedChart {
   chart: Pick<BeMusicJSON, 'bms' | 'metadata' | 'sourceFormat'>;
@@ -220,7 +219,7 @@ interface PlayDocument {
   laneMode: string;
   footPedalChannel?: '17' | '26';
   bpm: number;
-  judge: { kind: 'rank' | 'exRank'; value: number };
+  judge: { kind: 'rank' | 'exRank' | 'bmson'; value: number };
   total: { kind: 'bms' | 'bmson'; value: number } | undefined;
   /** Measure lengths other than 1, by measure, in measure order. */
   lengths: Array<{ measure: number; length: number }>;
@@ -254,9 +253,11 @@ function readPlayDocument(input: unknown): PlayDocument {
       document.footPedalChannel === '17' || document.footPedalChannel === '26' ? document.footPedalChannel : undefined,
     bpm: rational(document.bpm, 'bpm'),
     judge:
-      judge.exRank !== undefined
-        ? { kind: 'exRank', value: rational(judge.exRank, 'judge.exRank') }
-        : { kind: 'rank', value: rational(judge.rank, 'judge.rank') },
+      judge.bmson !== undefined
+        ? { kind: 'bmson', value: rational(judge.bmson, 'judge.bmson') }
+        : judge.exRank !== undefined
+          ? { kind: 'exRank', value: rational(judge.exRank, 'judge.exRank') }
+          : { kind: 'rank', value: rational(judge.rank, 'judge.rank') },
     total:
       total === undefined
         ? undefined
@@ -505,11 +506,15 @@ function checkJudgeRank(
 ): ReplayChartVerification | undefined {
   const { rank, timeline } = chart.judgeRank;
   const isBmson = chart.sourceFormat === 'bmson';
+  // The rulesets choose the windows by the format.
+  if (isBmson !== (document.judge.kind === 'bmson'))
+    return mismatch('source-format', `replay ${chart.sourceFormat}, document ${document.judge.kind}`);
   // A bmson chart has no `#RANK`, and the rulesets would judge by one.
   if (isBmson && rank?.unit === 'index') return mismatch('judge-rank', '#RANK on a bmson chart');
-  const exRank = resolveExRankValue(chart.judgeRank) ?? (isBmson ? 100 : undefined);
-  const recorded: PlayDocument['judge'] =
-    exRank !== undefined
+  const exRank = resolveExRankValue(chart.judgeRank);
+  const recorded: PlayDocument['judge'] = isBmson
+    ? { kind: 'bmson', value: exRank ?? 100 }
+    : exRank !== undefined
       ? { kind: 'exRank', value: exRank }
       : { kind: 'rank', value: normalizeRank(rank?.unit === 'index' ? rank.value : 2) };
   if (recorded.kind !== document.judge.kind || !sameValue(recorded.value, document.judge.value))
@@ -568,15 +573,14 @@ function checkNoStageRanks({ judgeRank }: ReplayChart): ReplayChartVerification 
 }
 
 /**
- * The facts of a stitched NONSTOP chart its document leaves out ({@link StitchedChart}): its format, the rank it opens
- * with, and the rank each later stage is judged by. Both sides come from the same stitch, so they are equal to the bit.
+ * The facts of a stitched NONSTOP chart its document leaves out ({@link StitchedChart}): the rank it opens with, which the
+ * document rounds, and the rank each later stage is judged by. Both sides come from the same stitch, so they are equal
+ * to the bit.
  */
 function checkStitchedChart(
-  { sourceFormat, judgeRank, conditionalBlocks }: ReplayChart,
+  { judgeRank, conditionalBlocks }: ReplayChart,
   { chart, stageRanks }: StitchedChart,
 ): ReplayChartVerification | undefined {
-  if (sourceFormat !== chart.sourceFormat)
-    return mismatch('source-format', `replay ${sourceFormat}, stitched as ${chart.sourceFormat}`);
   // Each stage is stitched with its branches settled.
   if (conditionalBlocks !== undefined) return mismatch('notes', 'a #CONDITIONAL block in a stitched chart');
   const opening = readChartJudgeRank(chart);
