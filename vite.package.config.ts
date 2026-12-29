@@ -37,11 +37,11 @@ export function createPackageConfig(options: CreatePackageConfigOptions): PackUs
 
   return {
     entry,
-    // `tsconfig.json` is the package's type-check project (tests, sibling sources through the `source` export
-    // condition); declarations are emitted from the narrower build project, which resolves siblings to their `dist`.
-    tsconfig: resolve(options.packageDir, 'tsconfig.build.json'),
+    tsconfig: resolve(options.packageDir, 'tsconfig.json'),
     clean: true,
-    dts: true,
+    // `isolatedDeclarations` makes the bundler emit each file's declarations from its own annotations. It is set here
+    // because in `tsconfig.json` it would also demand annotations on exports that no entry point reaches.
+    dts: { compilerOptions: { isolatedDeclarations: true } },
     fixedExtension: false,
     format: 'esm',
     outDir: 'dist',
