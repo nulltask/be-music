@@ -148,10 +148,9 @@ describe('EXTRA from a recorded play', () => {
     source: ReturnType<typeof chart>,
     notes: ReturnType<typeof toTimedPlayableNote>[],
     recorded: RecordedExtraNotes,
-    mines: ReturnType<typeof toTimedLandmineNote>[] = [],
   ) => {
     const rebuilt = [...notes];
-    addExtraNotes(source, rebuilt, mines, { depth: 1, scratch: true, recorded });
+    addExtraNotes(source, rebuilt, [], { depth: 1, scratch: true, recorded });
     return rebuilt.filter((note) => !notes.includes(note)).map(({ channel, seconds }) => `${channel}@${seconds}`);
   };
 
@@ -196,29 +195,6 @@ describe('EXTRA from a recorded play', () => {
     expect(live).toContainEqual({ channel: '11', beat: 6 });
     expect(live).not.toContainEqual({ channel: '11', beat: 4 });
     expect(make({ notes: live.map(({ channel }) => ({ channel, timeUs: 2_000_000 })) })).toEqual(live);
-  });
-
-  test('takes a cell with a mine as open where the play has a note there', () => {
-    // In the play the mine was less than a microsecond off the row; the replay's time puts it on the row.
-    const source = chart('#00101:01');
-    const mine = toTimedLandmineNote(chart('#001D1:01').mines[0]!);
-    const scratchTaken = { ...toTimedPlayableNote(chart('#00111:01').notes[0]!), channel: '16' };
-    const [first, second] = ['11', '12'].map((channel) => ({ channel, timeUs: 2_000_000 }));
-    expect(rebuild(source, [scratchTaken], { notes: [first!] }, [mine])).toEqual(['11@2']);
-    expect(rebuild(source, [scratchTaken], { notes: [second!] }, [mine])).toEqual(['12@2']);
-    // A note there that is a copy of the one on 12 does not tell that the cell was open.
-    const resolveCopies = (_timeUs: number, placed: readonly string[]) => new Set(placed.includes('12') ? ['11'] : []);
-    expect(rebuild(source, [scratchTaken], { notes: [first!, second!], resolveCopies }, [mine])).toEqual(['12@2']);
-  });
-
-  test('expects no recorded note on a lane the replay does not record', () => {
-    // The mine beside 11 makes the search try both ways, and the sound goes to the open scratch in each.
-    const source = chart('#00101:01');
-    const mine = toTimedLandmineNote(chart('#001D1:01').mines[0]!);
-    const resolveCopies = () => new Set(['11']);
-    const notes = [{ channel: '11', timeUs: 2_000_000 }];
-    const recorded = { unrecordedLanes, notes, resolveCopies };
-    expect(rebuild(source, [], recorded, [mine])).toEqual(['16@2']);
   });
 
   test('tells the notes of a later copy from its own', () => {

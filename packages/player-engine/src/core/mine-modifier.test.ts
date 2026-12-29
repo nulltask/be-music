@@ -220,6 +220,16 @@ test('restored generated mines retain original lanes after a recorded arrangemen
   ).toThrow(/mine lane/);
 });
 
+test('a recorded ADDMINE mine less than a microsecond off a source row stays off it', () => {
+  // Measure 2 starts 0.2 µs after beat 8, where the mine is. A cell of the row is open for the modifiers after this one.
+  const resolved = resolveChart(parseChart('#BPM 120\n#00102:1.0000001\n#00201:01', 'bms'), { playVariant: '7' });
+  expect(resolved.sampleTriggers[0]!.beat).toBeCloseTo(8.0000004, 9);
+  const { mines } = prepareMineModifier(resolved, 'NANASI_ADD', {
+    placements: [{ channel: '11', timeUs: 4_000_000, damage: 1 }],
+  });
+  expect(mines.map(({ beat, seconds }) => [beat, seconds])).toEqual([[8, 4]]);
+});
+
 test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
   const note = resolved.notes[0]!;

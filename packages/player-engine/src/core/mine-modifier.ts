@@ -69,10 +69,10 @@ export function prepareMineModifier(
         options.lr2AddMines !== true || silent !== true || (mode !== 'NANASI_ADD' && damage === BEATORAJA_MINE_DAMAGE),
     );
     const rows = new Map(timelines.map((row) => [toMicroseconds(resolved.timing.beatToSeconds(row.beat)), row]));
-    // nanasigroove's ADDMINE places mines between source rows: those are located from their time.
+    // nanasigroove's ADDMINE places mines on a grid of its own, on, between and right beside the source rows.
     const beatAt = mode === 'NANASI_ADD' ? createBeatAtSecondsResolverFromTimingResolver(resolved.timing) : undefined;
     const added = placements.map((placement) => {
-      const row = rows.get(placement.timeUs) ?? (beatAt && locateNanasiMine(resolved, beatAt, placement.timeUs));
+      const row = beatAt ? locateNanasiMine(resolved, beatAt, placement.timeUs, rows) : rows.get(placement.timeUs);
       if (!row) throw new RangeError('Recorded mine is not on a source timeline.');
       if (
         !/^[12][0-9A-Z]$/.test(placement.channel) ||
@@ -189,15 +189,20 @@ function takeAuthoredMines(
   return placements.filter((placement) => !authored.has(placement));
 }
 
-/** The row of a nanasigroove mine: its position on ADDMINE's grid, or its time where none is there. */
+/**
+ * The row of a nanasigroove mine: its position on ADDMINE's grid, else the source row of its time, else that time. A
+ * source row less than a microsecond away is another cell, which the mine leaves open.
+ */
 function locateNanasiMine(
   resolved: ResolvedChart,
   beatAt: (seconds: number) => number,
   timeUs: number,
+  rows: ReadonlyMap<number, ModifierTimeline>,
 ): ModifierTimeline {
   const beat = beatAt(timeUs / 1e6);
   const onGrid = Math.round(beat * NANASI_UNITS_PER_BEAT) / NANASI_UNITS_PER_BEAT;
-  return locateRow(resolved, toMicroseconds(resolved.timing.beatToSeconds(onGrid)) === timeUs ? onGrid : beat);
+  if (toMicroseconds(resolved.timing.beatToSeconds(onGrid)) === timeUs) return locateRow(resolved, onGrid);
+  return rows.get(timeUs) ?? locateRow(resolved, beat);
 }
 
 /** A modifier row at `beat`, with its measure and position, for a mine placed between source rows. */
