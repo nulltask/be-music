@@ -191,8 +191,9 @@ export interface PreparedEvent {
   /** How much of its sound the object plays from there. Absent for all of the rest. */
   sampleDurationSeconds?: number;
   /**
-   * On the first object of a long note in a NONSTOP chart stitched as BMS: the mode the note's stage names (as
-   * `metadata.lnMode`), when another stage names none. It wins over the mode of the chart.
+   * On the first object of a long note in a NONSTOP chart stitched as BMS: the mode the stage's chart or the course gives
+   * the note (as `metadata.lnMode`), where the long notes of the course differ in it. One without a mode takes the
+   * player's LN MODE. It wins over the mode of the chart.
    */
   lnMode?: number;
 }
