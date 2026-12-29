@@ -17,8 +17,7 @@ function chartWithMine(mineUs: number): BeMusicJSON {
   return json;
 }
 
-const key = (seq: number, action: 'down' | 'up', timeUs: number): ReplayInputEvent => ({
-  seq,
+const key = (action: 'down' | 'up', timeUs: number): ReplayInputEvent => ({
   timeUs,
   action,
   channels: ['11'],
@@ -33,19 +32,19 @@ describe('a key that moves at the very microsecond a mine crosses the line', () 
     {
       name: 'let go at it does not set it off',
       ruleset: 'beatoraja',
-      inputs: (mineUs) => [key(0, 'down', mineUs - 300_000), key(1, 'up', mineUs)],
+      inputs: (mineUs) => [key('down', mineUs - 300_000), key('up', mineUs)],
       goesOff: false,
     },
     {
       name: 'pressed at it sets it off',
       ruleset: 'beatoraja',
-      inputs: (mineUs) => [key(0, 'down', mineUs), key(1, 'up', mineUs + 50_000)],
+      inputs: (mineUs) => [key('down', mineUs), key('up', mineUs + 50_000)],
       goesOff: true,
     },
     {
       name: 'let go at it does not set it off (LR2)',
       ruleset: 'lr2',
-      inputs: (mineUs) => [key(0, 'down', mineUs - 300_000), key(1, 'up', mineUs)],
+      inputs: (mineUs) => [key('down', mineUs - 300_000), key('up', mineUs)],
       goesOff: false,
     },
   ])('$name', async ({ ruleset, inputs, goesOff }) => {

@@ -23,7 +23,7 @@ import {
   drawRandomOutcomes,
   resolveChartPlayVariant,
 } from '@be-music/chart-model';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { createReplayRules, type BeMusicReplay } from '@be-music/player-engine/replay';
 import { prepareScoreboardSubmission } from '../../../packages/app-play/src/scoreboard.ts';
 import { zipSync } from 'fflate';
 
@@ -88,8 +88,7 @@ async function setup(): Promise<unknown> {
   );
   const draws = [...drawRandomOutcomes(chart, () => 0.5)];
   const played = resolveBMSControlFlowWithDraws(chart, draws);
-  const notes = resolveChart(played).notes.map((note, id) => ({
-    id,
+  const notes = resolveChart(played).notes.map((note) => ({
     channel: note.channel,
     type: note.kind === 'ln' ? ('long' as const) : ('normal' as const),
     timeUs: Math.round(note.seconds * 1e6),
@@ -97,9 +96,8 @@ async function setup(): Promise<unknown> {
   }));
   const inputs = notes
     .flatMap((note) => [
-      { seq: 0, timeUs: note.timeUs, action: 'down' as const, channels: [note.channel], source: 0 },
+      { timeUs: note.timeUs, action: 'down' as const, channels: [note.channel], source: 0 },
       {
-        seq: 0,
         timeUs: note.endTimeUs ?? note.timeUs + 1000,
         action: 'up' as const,
         channels: [note.channel],
@@ -107,17 +105,15 @@ async function setup(): Promise<unknown> {
       },
     ])
     .sort((a, b) => a.timeUs - b.timeUs);
-  inputs.forEach((input, i) => (input.seq = i));
   replay = {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: notes.length,
+      judgeRank: {},
       notes,
       chartFingerprint: computeChartFingerprint(chart, { chartPath }),
       playFingerprint: computePlayFingerprint(played, { chartPath }),
@@ -126,11 +122,10 @@ async function setup(): Promise<unknown> {
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       randomDraws: draws,
     },
   };

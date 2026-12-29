@@ -102,7 +102,7 @@ test("the engine-prepared chart takes the chart ADDMINE, nanasigroove's, in plac
     options: { mineModifier: 'REMOVE' },
   }).finally(() => random.mockRestore());
   expect(result.outcome).toBe('completed');
-  expect(result.replay?.play.mineModifier).toBe('NANASI_ADD');
+  expect(result.replay?.play.mines?.modifier).toBe('NANASI_ADD');
   expect(result.replay?.chart.chartPlayOptions).toEqual({ version: 0, options: { addMine: true } });
   const mines = result.replay!.chart.notes.filter((note) => note.type === 'mine');
   expect(mines.length).toBeGreaterThanOrEqual(5);

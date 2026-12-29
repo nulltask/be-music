@@ -2,7 +2,6 @@ import { resolveClearLamp, resolveMissCount, type ClearLamp, type PlayClearLampF
 import type { RulesetId } from '../ruleset/definitions.ts';
 import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
 import type { ReplayRulesetResult } from './format.ts';
-import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 
 /**
  * The clear lamp of one play's result under `ruleset` (a simulated result, or the engine's own), by the one clear-lamp
@@ -34,12 +33,9 @@ export function resolveRulesetResultLamp(
  * the play took (`playedNoteCount`).
  */
 export function resolveRulesetResultMissCount(
-  result: Pick<
-    ReplayRulesetResult,
-    'judge' | 'noteCount' | 'minePoor' | 'judgedNotes' | 'fullCombo' | 'playedNoteCount'
-  >,
+  result: Pick<ReplayRulesetResult, 'judge' | 'noteCount' | 'minePoor' | 'judgedNotes' | 'playedNoteCount'>,
 ): number {
-  return resolveMissCount(result.judge, resolveResultPlayedNoteCount(result) - countResultJudgedNotes(result));
+  return resolveMissCount(result.judge, (result.playedNoteCount ?? result.noteCount) - countResultJudgedNotes(result));
 }
 
 /** The notes a result has judged (`countJudgedNotes`), from the counts as a replay names them. */

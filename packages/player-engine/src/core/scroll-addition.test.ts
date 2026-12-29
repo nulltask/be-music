@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { addScrollChanges, clampScrollRate, clampScrollSection } from './scroll-modifier.ts';
+import { addScrollChanges, clampScrollRate, clampScrollSection, recordScrollTimeline } from './scroll-modifier.ts';
 
 const source = () =>
   resolveChart(parseChart('#BPM 120\n#SCROLL01 2\n#SCROLL02 -3\n#000SC:01\n#001SC:02\n#00102:0.5\n#00711:01', 'bms'));
@@ -96,20 +96,35 @@ test('recorded effective timeline restores without drawing and rejects mismatche
   const random = vi.fn(() => {
     throw new Error('reroll');
   });
-  const result = addScrollChanges(chart, { random, timeline: first.timeline });
+  const recorded = recordScrollTimeline(first.timeline, chart.timing);
+  const result = addScrollChanges(chart, { random, timeline: recorded });
   expect(result.timeline).toEqual(first.timeline);
   expect(result.timeline).not.toBe(first.timeline);
   expect(random).not.toHaveBeenCalled();
   for (const timeline of [
     [],
-    [{ beat: 0, speed: 2 }],
-    first.timeline.map((point, index) => ({ ...point, beat: index ? point.beat + 1 : 0 })),
-    first.timeline.map((point, index) => ({ ...point, speed: index ? 99 : 2 })),
+    [{ timeUs: 0, speed: 2 }],
+    recorded.map((point, index) => ({ ...point, timeUs: index ? point.timeUs + 1000 : 0 })),
+    recorded.map((point, index) => ({ ...point, speed: index ? 99 : 2 })),
   ]) {
     expect(() => addScrollChanges(chart, { timeline, random })).toThrow(/scroll ADD/);
   }
   expect(() => addScrollChanges(chart, { random: () => NaN })).toThrow(/randomness/);
   expect(chart.source).toEqual(original);
+});
+
+test('a scroll timeline is recorded in whole microseconds of the chart, and stands at its beats again', () => {
+  // At BPM 130 a measure is 1.846153… s, so no measure line falls on a microsecond.
+  const chart = resolveChart(parseChart('#BPM 130\n#00211:01\n#00511:01', 'bms'));
+  const { timeline } = addScrollChanges(chart, { section: 1, random: () => 0.5 });
+  const recorded = recordScrollTimeline(timeline, chart.timing);
+  expect(recorded.length).toBeGreaterThan(3);
+  for (const [index, { timeUs, speed }] of recorded.entries()) {
+    expect(Number.isInteger(timeUs)).toBe(true);
+    expect(Math.abs(timeUs - chart.timing.beatToSeconds(timeline[index]!.beat) * 1e6)).toBeLessThanOrEqual(0.5);
+    expect(speed).toBe(timeline[index]!.speed);
+  }
+  expect(addScrollChanges(chart, { section: 1, timeline: recorded }).timeline).toEqual(timeline);
 });
 
 test('config bounds and non-finite fallbacks follow PlayerConfig', () => {

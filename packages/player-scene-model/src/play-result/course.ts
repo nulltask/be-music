@@ -2,7 +2,7 @@ import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engine/ruleset';
-import type { BeMusicCourseReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import { listCoursePlays, type BeMusicCourseReplay, type ReplayCourseResult } from '@be-music/player-engine/replay';
 import { resolveCourseView } from '../course-view/course-view.ts';
 import type { LibraryCourse } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
@@ -172,10 +172,10 @@ export function playResultFromCourseRun(
   const played = options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []);
   const earlyLate = runEarlyLateOf(played);
   const { judgeTimings, playedNotes } = runTimingsOf(played);
-  const lastStage = [...(courseLog?.stages ?? [])].reverse().find((entry) => entry.played);
+  const lastPlay = courseLog === undefined ? undefined : listCoursePlays(courseLog).at(-1);
   const judgeRuleset =
-    lastStage?.played === true
-      ? (lastStage.replay.play.judgeRuleset ?? 'lr2')
+    lastPlay !== undefined
+      ? lastPlay.play.rules.ruleset
       : result.ruleset.startsWith('beatoraja')
         ? 'beatoraja'
         : result.ruleset.startsWith('dx')
@@ -186,8 +186,8 @@ export function playResultFromCourseRun(
   return {
     ...(options.practice === true ? { practice: true } : {}),
     ...(options.fromReplay === true ? { fromReplay: true } : {}),
-    // A course runs every stage AUTO or none: the last stage played tells.
-    ...(lastStage?.played === true && lastStage.replay.play.mode === 'auto' ? { autoPlay: true } : {}),
+    // A course runs every stage AUTO or none: the last one played tells.
+    ...(lastPlay?.play.mode === 'auto' ? { autoPlay: true } : {}),
     score: {
       total: result.noteCount,
       perfect: result.judge.pgreat,

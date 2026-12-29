@@ -9,11 +9,11 @@ import {
 import {
   resolveChartRulesetFacts,
   resolveCourseStageChartFingerprints,
-  splitNonstopReplay,
   type BeMusicCourseReplay,
-  type ReplayNonstopStage,
-  type RulesetId,
   type RulesetChartFacts,
+  type StagedCourseReplay,
+  type NonstopCourseReplay,
+  type ReplayNonstopStagePlacement,
 } from '@be-music/player-engine/replay';
 
 type ChartJSON = Parameters<typeof computeChartFingerprint>[0];
@@ -116,7 +116,7 @@ function noteCountFacts(facts: RulesetChartFacts) {
  * by understating the notes it never reached.
  */
 export function checkUnreachedStageCharts(
-  courseLog: BeMusicCourseReplay,
+  courseLog: StagedCourseReplay,
   inputs: readonly StageChartInput[],
 ): StageChartCheck {
   const unreached = courseLog.stages.flatMap((entry, index) => (entry.played ? [] : [index]));
@@ -139,7 +139,7 @@ export function checkUnreachedStageCharts(
   return { ok: true };
 }
 
-const sameStage = (left: ReplayNonstopStage, right: ReplayNonstopStage): boolean =>
+const sameStage = (left: ReplayNonstopStagePlacement, right: ReplayNonstopStagePlacement): boolean =>
   left.offsetUs === right.offsetUs &&
   left.windowStartUs === right.windowStartUs &&
   left.windowEndUs === right.windowEndUs &&
@@ -151,19 +151,18 @@ const sameStage = (left: ReplayNonstopStage, right: ReplayNonstopStage): boolean
  * chart fingerprint) resolved with the `#RANDOM` draws its stage recorded, the course's long-note constraint applied,
  * and the stages stitched with the recorded connections and placement. The stitched play (`nonstop.replay`) must have been recorded on that chart — its play fingerprint must
  * be the rebuilt chart's — and the run's stage map must be the one the rebuilt chart gives (`resolveNonstopRun`): the
- * stage placements, which stage each note belongs to, and how many stages the play reached (the cut-out stages the log
- * lists).
+ * stage placements, and which stage each note belongs to.
  */
 export function checkNonstopStageCharts(
-  courseLog: BeMusicCourseReplay,
+  courseLog: NonstopCourseReplay,
   inputs: readonly StageChartInput[],
-  options: { playFingerprint: string; ruleset: RulesetId },
+  playFingerprint: string,
 ): StageChartCheck {
-  const run = courseLog.nonstop!;
+  const run = courseLog.nonstop;
   const loaded = loadStageCharts(
     courseLog,
     inputs,
-    courseLog.stages.map((_entry, index) => index),
+    run.stages.map((_stage, index) => index),
   );
   if (!loaded.ok) return loaded;
   let prepared: PrepareNonstopCourseResult;
@@ -188,16 +187,12 @@ export function checkNonstopStageCharts(
   const pms = course.stages.some((stage) => stage.chartPath === '.pms');
   const fingerprints = [computePlayFingerprint(course.chart, { chartPath: undefined })];
   if (pms) fingerprints.push(computePlayFingerprint(course.chart, { chartPath: '.pms' }));
-  if (!fingerprints.includes(options.playFingerprint)) return { ok: false, reason: 'nonstop-chart-mismatch' };
+  if (!fingerprints.includes(playFingerprint)) return { ok: false, reason: 'nonstop-chart-mismatch' };
 
   const rebuilt = resolveNonstopRun(course, run.replay);
   const misplaced = rebuilt.stages.findIndex((stage, index) => !sameStage(stage, run.stages[index]!));
   if (misplaced >= 0) return { ok: false, reason: 'nonstop-stage-mismatch', stage: misplaced };
   if (rebuilt.noteStages.some((stage, index) => stage !== run.noteStages[index])) {
-    return { ok: false, reason: 'nonstop-stage-mismatch' };
-  }
-  const reached = splitNonstopReplay(run, [], { ruleset: options.ruleset }).length;
-  if (reached !== courseLog.stages.filter((entry) => entry.played).length) {
     return { ok: false, reason: 'nonstop-stage-mismatch' };
   }
   return { ok: true };

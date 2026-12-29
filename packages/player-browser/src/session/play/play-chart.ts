@@ -371,7 +371,6 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     selection: lanes,
     diagnostics: chartPlayEffect.diagnostics,
   };
-  if (arrangement !== undefined) validateRecordedScrollModifier(arrangement);
   // The engine's own preparation builds the playable / landmine / invisible note arrays, so the view holds the exact
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
@@ -391,7 +390,6 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     0,
     Math.random,
   );
-  if (arrangement !== undefined) validateRecordedLR2Mania(arrangement, prepared);
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
   ctx.notes = prepared.notes;
@@ -496,7 +494,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
 function validatePlayRequest(options: PlayChartContext['options']): void {
   const fixed = options.fixedArrangement;
   if (fixed !== undefined && options.replay === undefined) {
-    if ((options.judgeRuleset ?? 'lr2') !== (fixed.play.judgeRuleset ?? 'lr2'))
+    if ((options.judgeRuleset ?? 'lr2') !== fixed.play.rules.ruleset)
       throw new RangeError('The previous arrangement was played under other judgment rules.');
     const recorded = fixed.chart;
     if (
@@ -573,42 +571,15 @@ function resolveChartPlayEffect(
   );
 }
 
-/** A recorded SOFTLANDING or scroll ADD replays only from the effective timeline it recorded. */
-function validateRecordedScrollModifier(arrangement: RecordedArrangement): void {
-  const { play } = arrangement;
-  if (
-    (play.scrollModifier === 'SOFTLANDING-1' || play.scrollModifier === 'SOFTLANDING-2') &&
-    play.scrollModifierTimeline === undefined
-  )
-    throw new RangeError('A recorded SOFTLANDING requires its effective timeline.');
-  if (
-    play.scrollModifier === 'ADD' &&
-    (play.scrollModifierTimeline === undefined || play.scrollSection === undefined || play.scrollRate === undefined)
-  )
-    throw new RangeError('A recorded scroll ADD requires its effective timeline.');
-}
-
-/** The recorded rates and seed must rebuild what the play recorded: a different count means another chart. */
-function validateRecordedLR2Mania(arrangement: RecordedArrangement, prepared: PreparedPlaybackChartData): void {
-  const recorded = arrangement.play.lr2Mania;
-  if (
-    recorded !== undefined &&
-    (['addNotes', 'loudness', 'addLongNotes', 'addMines'] as const).some(
-      (field) => prepared.lr2Mania?.changes[field] !== recorded.changes[field],
-    )
-  )
-    throw new RangeError('The recorded LR2 mania chart could not be rebuilt from its seed.');
-}
-
 /** The 7 TO 9 conversion the play runs: a replay's recorded one, else the player's. */
 function resolveSevenToNine(
   options: PlayChartContext['options'],
   arrangement: RecordedArrangement | undefined,
 ): Parameters<typeof applySevenToNine>[1] {
   return {
-    sevenToNinePattern: arrangement ? (arrangement.play.sevenToNinePattern ?? 0) : options.sevenToNinePattern,
-    sevenToNineType: arrangement ? (arrangement.play.sevenToNineType ?? 0) : options.sevenToNineType,
-    hRandomThresholdBPM: arrangement ? arrangement.play.sevenToNineThresholdBPM : options.hRandomThresholdBPM,
+    sevenToNinePattern: arrangement ? (arrangement.play.sevenToNine?.pattern ?? 0) : options.sevenToNinePattern,
+    sevenToNineType: arrangement ? (arrangement.play.sevenToNine?.type ?? 0) : options.sevenToNineType,
+    hRandomThresholdBPM: arrangement ? arrangement.play.sevenToNine?.thresholdBPM : options.hRandomThresholdBPM,
     laneKeys: options.laneKeys,
   };
 }
@@ -643,29 +614,28 @@ function resolvePlaybackPreparation(
   // A recorded copy's 2P side (a duplicated BATTLE, a chart NOTES COPY) is rebuilt from the 1P side's placements.
   const modifierNotes =
     arrangement !== undefined &&
-    (isDuplicatedBattle(play!.battleMode ?? 'OFF') || chartNotes === 'COPY' || chartNotes === 'DBLCOPY')
+    (isDuplicatedBattle(play!.battle?.mode ?? 'OFF') || chartNotes === 'COPY' || chartNotes === 'DBLCOPY')
       ? recordedNotes!.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
       : recordedNotes;
   const common = {
     laneModeExtension: extractChartExtension(ctx.chart?.chartPath),
     laneKeys: options.laneKeys,
     playSide: options.playSide,
-    longNoteModifier: play?.longNoteModifier ?? options.longNoteModifier,
-    longNoteRate: play?.longNoteRate ?? options.longNoteRate,
     longNoteOverride: resolvePlayedLongNoteOverride(options),
-    judgeRuleset: play?.judgeRuleset ?? options.judgeRuleset,
+    judgeRuleset: play?.rules.ruleset ?? options.judgeRuleset,
     course: options.course,
     openingMeasureSeconds: -ctx.chartStartSeconds,
-    mineModifier: play?.mineModifier ?? lanes.mineModifier,
-    scrollModifier: play?.scrollModifier ?? options.scrollModifier,
-    scrollSection: play?.scrollSection ?? options.scrollSection,
-    scrollRate: play?.scrollRate ?? options.scrollRate,
-    scrollModifierTimeline: play?.scrollModifierTimeline,
     chartNotes,
   };
   if (play === undefined)
     return {
       ...common,
+      longNoteModifier: options.longNoteModifier,
+      longNoteRate: options.longNoteRate,
+      mineModifier: lanes.mineModifier,
+      scrollModifier: options.scrollModifier,
+      scrollSection: options.scrollSection,
+      scrollRate: options.scrollRate,
       battleMode: options.battleMode,
       dBattleScratch: options.dBattleScratch || lanes.lr2RandomScratch1P || lanes.lr2RandomScratch2P,
       // A PRACTICE play loops its range (`play-engine.ts`), which a seamless loop's drawn notes need to know.
@@ -681,22 +651,31 @@ function resolvePlaybackPreparation(
       // LR2 copies 1P's arranged lanes to 2P, mines included, when both players pick the same lane option (#1086).
       twoPlayerMines: (lanes.random1P ?? 'OFF') === (lanes.random2P ?? 'OFF'),
     };
+  const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
+  // The sides a battle took as assisted when it built the chart, else those AUTO SCRATCH plays.
+  const assist = battle?.assist ?? play.autoScratch;
   return {
     ...common,
-    battleMode: play.battleMode ?? 'OFF',
-    dBattleScratch: play.dBattleScratch ?? false,
+    longNoteModifier: longNotes?.modifier ?? 'OFF',
+    mineModifier: mines?.modifier ?? 'OFF',
+    scrollModifier: scroll?.modifier ?? 'OFF',
+    ...(scroll?.modifier === 'ADD' ? { scrollSection: scroll.section, scrollRate: scroll.rate } : {}),
+    ...(scroll !== undefined && scroll.modifier !== 'REMOVE' ? { scrollModifierTimeline: scroll.timeline } : {}),
+    battleMode: battle?.mode ?? 'OFF',
+    dBattleScratch: battle?.scratch ?? false,
     practice: undefined,
-    autoScratch1P: play.battleAssist1P ?? play.autoScratch1P ?? play.autoScratch,
-    autoScratch2P: play.battleAssist2P ?? play.autoScratch2P ?? play.autoScratch,
-    lr2ExtraMode: play.lr2ExtraMode ?? false,
-    lr2ExtraLevel: play.lr2ExtraLevel ?? 0,
+    autoScratch1P: assist.p1,
+    autoScratch2P: assist.p2,
+    lr2ExtraMode: lr2Extra !== undefined,
+    lr2ExtraLevel: lr2Extra?.level ?? 0,
     // A recorded play rebuilds its generated chart from the recorded rates and seed.
     lr2Mania: play.lr2Mania,
-    speed: play.battleTempo ?? play.lr2ExtraTempo ?? play.tempo ?? 1,
-    extraNoteDepth: play.extraNoteDepth ?? 0,
-    extraNoteScratch: play.extraNoteScratch ?? false,
-    ...(play.longNoteModifier?.startsWith('ADD_')
+    speed: battle?.tempo ?? lr2Extra?.tempo ?? play.tempo ?? 1,
+    extraNoteDepth: extraNotes?.depth ?? 0,
+    extraNoteScratch: extraNotes?.scratch ?? false,
+    ...(longNotes !== undefined && 'rate' in longNotes
       ? {
+          longNoteRate: longNotes.rate,
           longNoteModifierPlacements: modifierNotes!
             .filter((note) => note.generatedLongNote)
             .map((note) => ({
@@ -708,7 +687,7 @@ function resolvePlaybackPreparation(
             })),
         }
       : {}),
-    ...(play.mineModifier?.startsWith('ADD_') || play.mineModifier === 'NANASI_ADD'
+    ...(mines !== undefined && mines.modifier !== 'REMOVE'
       ? {
           mineModifierPlacements: modifierNotes!
             .filter((note) => note.type === 'mine')
@@ -737,8 +716,7 @@ function resolveReplaySourceVariant(
   chartEntry: LibraryChart,
   resolved: BeMusicJSON,
 ): ChartPlayVariant {
-  if (arrangement.play.battleSourceVariant !== undefined) return arrangement.play.battleSourceVariant;
-  return resolveLibraryChartPlayVariant(chartEntry, resolved);
+  return arrangement.play.battle?.sourceVariant ?? resolveLibraryChartPlayVariant(chartEntry, resolved);
 }
 
 /** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */
@@ -1018,7 +996,7 @@ function resolveStartingCovers(ctx: PlayChartContext): LaneCoverState[] {
 function resolveCourseStartGaugeInput(ctx: PlayChartContext): Parameters<typeof createPlaceholderGaugeState>[1] {
   const stage = ctx.options.replay !== undefined ? ctx.options.replay.play.course : ctx.options.course;
   if (stage === undefined) return undefined;
-  const ruleset = ctx.options.replay?.play.judgeRuleset ?? ctx.options.judgeRuleset ?? 'lr2';
+  const ruleset = ctx.options.replay?.play.rules.ruleset ?? ctx.options.judgeRuleset ?? 'lr2';
   return { stage, ruleset };
 }
 
@@ -1027,7 +1005,10 @@ function resolveCourseStartGaugeInput(ctx: PlayChartContext): Parameters<typeof 
  * either side's toggle (the engine has one flag for both scratch lanes).
  */
 function resolveAutoScratchEnabled(ctx: PlayChartContext): boolean {
-  if (ctx.options.replay !== undefined) return ctx.options.replay.play.autoScratch === true;
+  if (ctx.options.replay !== undefined) {
+    const { p1, p2 } = ctx.options.replay.play.autoScratch;
+    return p1 || p2;
+  }
   return ctx.options.autoScratch1P === true || ctx.options.autoScratch2P === true;
 }
 

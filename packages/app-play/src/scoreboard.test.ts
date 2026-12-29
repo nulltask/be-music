@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
-import { serializeReplay, type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  serializeReplay,
+  type StagedCourseReplay,
+  type BeMusicReplay,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import {
   courseStageChartFingerprint,
   describeCourseScoreboardResult,
@@ -32,14 +37,13 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
   const played = resolveBMSControlFlowWithDraws(SOURCE, randomDraws);
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       chartFingerprint: computeChartFingerprint(SOURCE, { chartPath: CHART_PATH }),
       playFingerprint: computePlayFingerprint(played, { chartPath: CHART_PATH }),
@@ -47,11 +51,10 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
     inputs: [],
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'beatoraja',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       randomDraws,
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
@@ -66,7 +69,10 @@ describe('prepareScoreboardSubmission', () => {
   });
 
   test('sends a play given up with ESC, which the server ranks as a failed play', () => {
-    expect(prepareScoreboardSubmission(recordedReplay({ aborted: true }), SOURCE, CHART_PATH).ok).toBe(true);
+    expect(
+      prepareScoreboardSubmission(recordedReplay({ end: { reason: 'quit', timeUs: 1_000_000 } }), SOURCE, CHART_PATH)
+        .ok,
+    ).toBe(true);
   });
 
   test('skips auto plays and logs without fingerprints, and sends a play the Scoreboard will not rank', () => {
@@ -358,11 +364,11 @@ describe('course submissions', () => {
     { chart: OTHER, chartPath: 'song/other.bms' },
   ];
 
-  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): BeMusicCourseReplay {
+  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): StagedCourseReplay {
     const unreachedFingerprint = courseStageChartFingerprint(stageCharts[1]!);
     return {
       format: 'be-music-course-replay',
-      version: 0,
+      version: '0.0.0',
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: recordedReplay({ course: { kind: 'grade' }, ...play }) },
@@ -370,9 +376,9 @@ describe('course submissions', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7keys',
+            laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
           ...(withUnreachedFingerprint && unreachedFingerprint !== undefined

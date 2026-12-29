@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import type { BeMusicReplay } from '../../replay/format.ts';
 import { simulateReplay } from '../../replay/simulate.ts';
 import { longNoteChart } from './charts.ts';
 import { observePlay } from './harness.ts';
@@ -20,10 +21,10 @@ test.each([2, 3] as const)(
     expect(play.summary?.gauge?.current).toBeCloseTo(play.simulated!.beatoraja!.gauge.final, 9);
     for (const seconds of checkpoints) {
       const replay = play.replay!;
-      const partial = {
+      const partial: BeMusicReplay = {
         ...replay,
         inputs: replay.inputs.filter((input) => input.timeUs < seconds * 1e6),
-        play: { ...replay.play, aborted: true, abortedAtUs: seconds * 1e6 },
+        play: { ...replay.play, end: { reason: 'quit', timeUs: seconds * 1e6 } },
       };
       expect(play.captured?.[String(seconds)]?.gauge, `checkpoint ${seconds}`).toBeCloseTo(
         simulateReplay(partial, { ruleset: 'beatoraja' }).gauge.final,

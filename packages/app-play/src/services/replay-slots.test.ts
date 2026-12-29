@@ -1,4 +1,4 @@
-import { type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { RecordPlay } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint } from '@be-music/chart-model';
@@ -31,28 +31,26 @@ const OTHER: ReplaySlotTarget = { kind: 'chart', id: 'bmfp0:bbbb' };
 function replay(title = 'Fixture A', chartFingerprint = 'bmfp0:aaaa'): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: '2026-10-26T03:00:00.000Z',
     chart: {
       title,
       chartFingerprint,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
-    inputs: [{ seq: 0, timeUs: 1000, action: 'down', channels: ['11'], source: 0 }],
+    inputs: [{ timeUs: 1000, action: 'down', channels: ['11'], source: 0 }],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
     },
   };
 }
@@ -60,7 +58,7 @@ function replay(title = 'Fixture A', chartFingerprint = 'bmfp0:aaaa'): BeMusicRe
 function courseLog(): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: '2026-10-26T03:00:00.000Z',
     course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
     stages: [{ played: true, replay: replay() }],

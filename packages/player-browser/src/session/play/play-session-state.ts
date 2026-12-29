@@ -312,7 +312,7 @@ export class PlaySessionState extends PlayPresentation {
   /**
    * The interrupt the view sent the shared engine (ESC / F5 / teardown), once sent. The engine only reads its abort
    * signal at launch, so a play left mid-chart must be interrupted through its input bus: that ends the engine's loop
-   * and, for ESC, records the replay as given up (`play.aborted`), which {@link waitForReplay} hands the host.
+   * and, for ESC, records the replay as given up (`play.end`), which {@link waitForReplay} hands the host.
    */
   sharedEngineInterrupt: 'escape' | 'restart' | undefined;
   /** True once the shared engine settled the chart (every note judged) and holds the play open for the outro. */

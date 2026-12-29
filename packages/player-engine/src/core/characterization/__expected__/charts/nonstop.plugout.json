@@ -31,20 +31,19 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {"percent":100,"sourceRank":3,"stageRanks":[{"timeUs":2000000,"rank":0,"table":"chart"}]},
-        "noteCount": 5,
+        "judgeRank": {"rank":{"value":3,"unit":"index"},"stageRanks":[{"timeUs":2000000,"rank":0,"table":"chart"}]},
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":1000000},
-          {"id":1,"channel":"12","type":"normal","timeUs":1500000},
-          {"id":2,"channel":"11","type":"normal","timeUs":2000000},
-          {"id":3,"channel":"14","type":"normal","timeUs":2000000},
-          {"id":4,"channel":"14","type":"normal","timeUs":2800000}
+          {"channel":"11","type":"normal","timeUs":1000000},
+          {"channel":"12","type":"normal","timeUs":1500000},
+          {"channel":"11","type":"normal","timeUs":2000000},
+          {"channel":"14","type":"normal","timeUs":2000000},
+          {"channel":"14","type":"normal","timeUs":2800000}
         ],
         "headerBPM": 150,
         "bpmRange": {"min":150,"max":150},
@@ -53,16 +52,16 @@
         "title": "nonstop"
       },
       "inputs": [
-        {"seq":0,"timeUs":1030000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":1080000,"action":"up","channels":["11"],"source":0},
-        {"seq":2,"timeUs":1470000,"action":"down","channels":["12"],"source":1},
-        {"seq":3,"timeUs":1520000,"action":"up","channels":["12"],"source":1},
-        {"seq":4,"timeUs":2000000,"action":"down","channels":["11"],"source":0},
-        {"seq":5,"timeUs":2030000,"action":"down","channels":["14"],"source":2},
-        {"seq":6,"timeUs":2050000,"action":"up","channels":["11"],"source":0},
-        {"seq":7,"timeUs":2080000,"action":"up","channels":["14"],"source":2},
-        {"seq":8,"timeUs":2770000,"action":"down","channels":["14"],"source":2},
-        {"seq":9,"timeUs":2820000,"action":"up","channels":["14"],"source":2}
+        {"timeUs":1030000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":1080000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":1470000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":1520000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":2000000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":2030000,"action":"down","channels":["14"],"source":2},
+        {"timeUs":2050000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":2080000,"action":"up","channels":["14"],"source":2},
+        {"timeUs":2770000,"action":"down","channels":["14"],"source":2},
+        {"timeUs":2820000,"action":"up","channels":["14"],"source":2}
       ],
       "play": {
         "inputSources": [
@@ -71,11 +70,10 @@
           {"id":2,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },
@@ -271,7 +269,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -282,11 +280,10 @@
           {"id":2,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },
@@ -397,18 +394,17 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout",
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
       },

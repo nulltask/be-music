@@ -5,12 +5,13 @@ import {
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { buildGhostTimeline, findGhostStepAt, isSinglePlayReplay } from './ghost-timeline.ts';
 
 function makeGhostReplay(
   notes: ReplayNote[],
-  inputs: Array<Omit<ReplayInputEvent, 'seq'>>,
+  inputs: Array<ReplayInputEvent>,
   play: Partial<BeMusicReplay['play']> = {},
 ): BeMusicReplay {
   return {
@@ -19,34 +20,33 @@ function makeGhostReplay(
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
-      notes: notes.map((note, id) => ({ ...note, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },
   };
 }
 
-const tap = (timeUs: number, channel = '11'): ReplayNote => ({ id: 0, channel, type: 'normal', timeUs });
-const press = (timeUs: number, channel = '11'): Array<Omit<ReplayInputEvent, 'seq'>> => [
+const tap = (timeUs: number, channel = '11'): ReplayNote => ({ channel, type: 'normal', timeUs });
+const press = (timeUs: number, channel = '11'): Array<ReplayInputEvent> => [
   { timeUs, action: 'down', channels: [channel], source: 0 },
   { timeUs: timeUs + 50_000, action: 'up', channels: [channel], source: 0 },
 ];
 
 describe('buildGhostTimeline', () => {
   const replay = makeGhostReplay(
-    [tap(1_000_000), tap(2_000_000, '12'), { id: 0, channel: '13', type: 'mine', timeUs: 2_500_000, damage: 10 }],
+    [tap(1_000_000), tap(2_000_000, '12'), { channel: '13', type: 'mine', timeUs: 2_500_000, damage: 10 }],
     press(1_000_000),
   );
 
@@ -79,16 +79,16 @@ describe('buildGhostTimeline', () => {
   });
 
   test('re-simulates under the replay’s own ruleset unless told another', () => {
-    expect(buildGhostTimeline(makeGhostReplay([tap(1_000_000)], [], { judgeRuleset: 'beatoraja' })).ruleset).toBe(
-      'beatoraja',
-    );
+    expect(
+      buildGhostTimeline(makeGhostReplay([tap(1_000_000)], [], { rules: createReplayRules('beatoraja') })).ruleset,
+    ).toBe('beatoraja');
     expect(buildGhostTimeline(replay, 'beatoraja').ruleset).toBe('beatoraja');
   });
 
   test('a long note goes with its last judgment', () => {
     const timeline = buildGhostTimeline(
       makeGhostReplay(
-        [{ id: 0, channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1 }],
+        [{ channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1 }],
         [
           { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
           { timeUs: 2_000_000, action: 'up', channels: ['11'], source: 0 },
@@ -99,7 +99,7 @@ describe('buildGhostTimeline', () => {
   });
 
   test('a long note whose tail a branch moved ends where it was played', () => {
-    const long: ReplayNote = { id: 0, channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 3_000_000, lnMode: 1 };
+    const long: ReplayNote = { channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 3_000_000, lnMode: 1 };
     const timeline = buildGhostTimeline(
       makeGhostReplay(
         [{ ...long, playedEndTimeUs: 2_000_000 }],
@@ -141,7 +141,6 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
       ],
       press(1_000_000),
     );
-    replay.chart.noteCount = 2;
     replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
     const timeline = buildGhostTimeline(replay);
     expect(timeline.notes.map((note) => note.channel)).toEqual(['11', '11']);
@@ -154,7 +153,7 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
       { ...tap(3_000_000, `${channel}2`), conditional: { block: 0, branch: 1 } },
     ];
     const replay = makeGhostReplay([...branches('1'), ...branches('2')], []);
-    replay.play.battleMode = 'TWO-PLAYER';
+    replay.play.battle = { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } };
     replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
     expect(buildGhostTimeline(replay).notes.map((note) => note.channel)).toEqual(['11', '22']);
   });

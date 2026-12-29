@@ -29,7 +29,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      replayInputs: [{ seq: 0, timeUs: 1_150_000, action: 'down' as const, channels: ['11', '12'], source: 0 }],
+      replayInputs: [{ timeUs: 1_150_000, action: 'down' as const, channels: ['11', '12'], source: 0 }],
     };
 
     const lr2 = await manualPlay(json, { ...base });
@@ -63,10 +63,10 @@ describe('player', () => {
     });
 
     expect(replay!.chart.sha256).toBe('abcdef0123456789');
-    expect(replay!.play.judgeRuleset).toBe('dx');
+    expect(replay!.play.rules.ruleset).toBe('dx');
     const parsed = parseReplay(serializeReplay(replay!));
     expect(parsed.chart.sha256).toBe('abcdef0123456789');
-    expect(parsed.play.judgeRuleset).toBe('dx');
+    expect(parsed.play.rules.ruleset).toBe('dx');
   });
 
   test('player: ESC-interrupted play records an aborted replay', async () => {
@@ -89,7 +89,7 @@ describe('player', () => {
     });
 
     expect(replay).toBeDefined();
-    expect(replay!.play.aborted).toBe(true);
+    expect(replay!.play.end.reason).toBe('quit');
     expect(replay!.inputs).toHaveLength(0);
   });
 

@@ -12,7 +12,7 @@ import {
 } from '../ruleset/index.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
-import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import { createInitialPlayerSummary } from './bootstrap.ts';
 import type { ChartInPlay, SessionPlaybackChart } from './chart-in-play.ts';
 import { isConditionalAlternative } from './conditional-branches.ts';
@@ -83,7 +83,7 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
   // The notes AUTO SCRATCH plays, for a ruleset that leaves them out of the count (plugout).
   const autoScratchChannels = autoScratch
     ? resolveAutoScratchChannels(
-        options,
+        resolveAutoScratchSides(options),
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       )
     : undefined;

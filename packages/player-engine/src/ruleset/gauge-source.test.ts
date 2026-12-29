@@ -5,10 +5,10 @@ import { gaugePickType, isGaugePick, qualifyGaugePick, resolveGaugePickSource, s
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7K',
+  laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75, sourceRank: 2 },
-  total: 300,
+  judgeRank: { rank: { value: 2, unit: 'index' } },
+  total: { value: 300, unit: 'absolute' },
   notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 

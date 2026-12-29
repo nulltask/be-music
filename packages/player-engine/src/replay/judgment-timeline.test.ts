@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -9,43 +10,38 @@ import {
 import { resolveReplayJudgmentTimeline } from './judgment-timeline.ts';
 import { simulateReplay } from './simulate.ts';
 
-function makeReplay(
-  notes: ReplayNote[],
-  inputs: Array<Omit<ReplayInputEvent, 'seq'>>,
-  lnMode: 1 | 2 = 1,
-): BeMusicReplay {
+function makeReplay(notes: ReplayNote[], inputs: Array<ReplayInputEvent>, lnMode: 1 | 2 = 1): BeMusicReplay {
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.length,
-      notes: notes.map((note, id) => ({ ...note, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
     },
   };
 }
 
-const tap = (timeUs: number, channel = '11'): ReplayNote => ({ id: 0, channel, type: 'normal', timeUs });
-const down = (timeUs: number, channel = '11'): Omit<ReplayInputEvent, 'seq'> => ({
+const tap = (timeUs: number, channel = '11'): ReplayNote => ({ channel, type: 'normal', timeUs });
+const down = (timeUs: number, channel = '11'): ReplayInputEvent => ({
   timeUs,
   action: 'down',
   channels: [channel],
   source: 0,
 });
-const up = (timeUs: number, channel = '11'): Omit<ReplayInputEvent, 'seq'> => ({
+const up = (timeUs: number, channel = '11'): ReplayInputEvent => ({
   timeUs,
   action: 'up',
   channels: [channel],
@@ -76,7 +72,7 @@ describe('resolveReplayJudgmentTimeline', () => {
 
   test('a charge note scores its head without settling the note, and its tail settles it', () => {
     const replay = makeReplay(
-      [{ id: 0, channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 }],
+      [{ channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 }],
       [down(1_000_000), up(2_000_000)],
       2,
     );

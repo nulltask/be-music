@@ -14,6 +14,8 @@ import {
   parseReplay,
   type BeMusicCourseReplay,
   type BeMusicReplay,
+  type StagedCourseReplay,
+  type NonstopCourseReplay,
 } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, LibraryEntry } from '@be-music/player-scene-model';
 import { courseFromReplay, describeCourseReplayStage, matchCourseReplayCharts } from '../../course-flow.ts';
@@ -49,13 +51,13 @@ export interface ReplayRouteDeps {
   readonly startCourseReplay: (
     navigation: PlayerNavigation,
     course: LibraryCourse,
-    courseLog: BeMusicCourseReplay,
+    courseLog: StagedCourseReplay,
   ) => Promise<void>;
   /** Plays a NONSTOP course replay back (`NonstopRoute.startNonstopCourse`). */
   readonly startNonstopCourse: (
     navigation: PlayerNavigation,
     course: LibraryCourse,
-    options: { decide?: boolean; replay?: BeMusicCourseReplay },
+    options: { decide?: boolean; replay?: NonstopCourseReplay },
   ) => Promise<void>;
   /**
    * Tells the player which charts a replay needs that are not loaded (a replay's chart, a course replay's stage charts),
@@ -180,14 +182,16 @@ export class ReplayRoute {
     const navigation = this.router.begin();
     void (async () => {
       let payload;
+      let reason: string | undefined;
       try {
         payload = await this.replaySlots.store.read(target, slot);
       } catch (error) {
         gamereplay.warn('replay slot read failed', error);
+        reason = (error as Error).message;
       }
       if (!navigation.current) return;
       if (payload === undefined) {
-        this.setStatus(playerText().replay.slotUnreadable(slot + 1));
+        this.setStatus(playerText().replay.slotUnreadable(slot + 1, reason));
         await this.showSelect(navigation);
         return;
       }
@@ -264,7 +268,7 @@ export class ReplayRoute {
     );
     this.setPlayStatus(`Replaying course: ${course.definition.name}`);
     try {
-      if (course.definition.kind === 'nonstop') {
+      if (courseLog.nonstop !== undefined) {
         await this.startNonstopCourse(navigation, course, { decide: true, replay: courseLog });
         return;
       }

@@ -13,7 +13,12 @@ import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
 import { confirmedChartFile, course, courseScore, score } from './db/schema.ts';
 import type { Env } from './env.ts';
-import { simulateReplay, type ReplayRulesetResult } from '@be-music/player-engine/replay';
+import {
+  simulateReplay,
+  type ReplayRulesetResult,
+  createReplayRules,
+  type BeMusicReplay,
+} from '@be-music/player-engine/replay';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 
 const noChartsets = async () => undefined;
@@ -40,6 +45,13 @@ beforeAll(async () => {
 afterAll(async () => {
   await dispose();
 });
+
+/** Moves the keys of each stage a little later: a run with the inputs of another test's run is that run. */
+function pressLater(ms: number) {
+  return ({ inputs }: BeMusicReplay): void => {
+    for (const input of inputs) input.timeUs += ms * 1000;
+  };
+}
 
 describe('POST /api/v0/course-scores', () => {
   const charts = [stageChart('12'), stageChart('13'), stageChart('14')];
@@ -147,7 +159,10 @@ describe('POST /api/v0/course-scores', () => {
   test('checks a run under the plugout ruleset it was played with, and ranks it under the ranked rulesets only', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const played = [stageChart('21')];
-    const log = courseRun(played, [10], { play: { judgeRuleset: 'plugout' }, course: { name: 'Plugout Dan' } });
+    const log = courseRun(played, [10], {
+      play: { rules: createReplayRules('plugout') },
+      course: { name: 'Plugout Dan' },
+    });
     const response = await submitCourse(cookie, courseBody(log, played));
     expect(response.status).toBe(201);
     const body = (await response.json()) as CourseOutcome;
@@ -213,12 +228,12 @@ describe('POST /api/v0/course-scores', () => {
 
   test('refuses stages played outside the course constraints and auto play', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    const random = courseRun(charts, [10, 10, 10], { play: { randomLane: { p1: 'RANDOM' } } });
+    const random = courseRun(charts, [10, 10, 10], { play: { randomLane: { p1: 'RANDOM' } }, tamper: pressLater(1) });
     const randomResponse = await submitCourse(cookie, courseBody(random, charts));
     expect(randomResponse.status).toBe(422);
     expect(await randomResponse.json()).toEqual({ error: 'course-constraint-mismatch', detail: 'stage 1' });
 
-    const auto = courseRun(charts, [10, 10, 10], { play: { mode: 'auto' } });
+    const auto = courseRun(charts, [10, 10, 10], { play: { mode: 'auto' }, tamper: pressLater(1) });
     expect(await (await submitCourse(cookie, courseBody(auto, charts))).json()).toEqual({
       error: 'auto-play',
       detail: 'stage 1',
@@ -229,11 +244,10 @@ describe('POST /api/v0/course-scores', () => {
   function runPastStageGivenUp(judgeRuleset: 'lr2' | 'beatoraja') {
     let left: ReplayRulesetResult | undefined;
     return courseRun(charts, [5, 10, 10], {
-      play: { judgeRuleset },
+      play: { rules: createReplayRules(judgeRuleset) },
       tamper: (stage, index) => {
         if (index === 0) {
-          stage.play.aborted = true;
-          stage.play.abortedAtUs = stage.chart.notes[4]!.timeUs + 100_000;
+          stage.play.end = { reason: 'quit', timeUs: stage.chart.notes[4]!.timeUs + 100_000 };
         }
         if (left !== undefined) {
           const { combo, maxCombo } = left.course!;
@@ -270,7 +284,7 @@ describe('POST /api/v0/course-scores', () => {
     const cookie = await signInAnonymously(fetchApp);
     const givenUp = courseRun(charts, [10, 10], {
       tamper: (stage, index) => {
-        if (index === 1) stage.play.aborted = true;
+        if (index === 1) stage.play.end = { reason: 'quit', timeUs: 1_000_000 };
       },
     });
     const response = await submitCourse(cookie, courseBody(givenUp, charts));
@@ -323,8 +337,7 @@ describe('POST /api/v0/course-scores', () => {
 
   test('checks an unreached stage against its chart, so a failed run cannot understate its notes', async () => {
     const cookie = await signInAnonymously(fetchApp);
-    // Assisted, so it is not the failed run another test submitted.
-    const failed = () => courseRun(charts, [10, 0], { gauge: 'DEATH', play: { autoScratch: true } });
+    const failed = () => courseRun(charts, [10, 0], { gauge: 'DEATH', tamper: pressLater(2) });
 
     const withoutChart = await submitCourse(cookie, courseBody(failed(), charts, true, []));
     expect(withoutChart.status).toBe(422);

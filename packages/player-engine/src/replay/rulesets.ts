@@ -16,7 +16,14 @@ import {
   type RulesetNoteCounts,
 } from '../ruleset/index.ts';
 import { countBaseNotes, createEmptyRulesetNoteCounts, type RulesetNoteTally } from '../ruleset/facts.ts';
-import { isReplayDefaultNote, type BeMusicReplay, type ReplayCourseStage, type ReplayGaugeNotes } from './format.ts';
+import {
+  isReplayDefaultNote,
+  type BeMusicReplay,
+  type ReplayChart,
+  type ReplayCourseStage,
+  type ReplayGaugeNotes,
+  type ReplayNote,
+} from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
 
 export * from '../ruleset/index.ts';
@@ -45,9 +52,25 @@ function createChartFacts(replay: BeMusicReplay, notes: RulesetNoteCounts): Rule
     judgeRank: chart.judgeRank,
     notes,
   };
-  if (chart.totalUnit !== undefined) facts.totalUnit = chart.totalUnit;
   if (chart.total !== undefined) facts.total = chart.total;
   return facts;
+}
+
+/**
+ * How many notes a recorded chart has to judge, a long note once whatever its mode and a judged FREE ZONE as one. A chart
+ * with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches. The judgments they yield, EX-SCORE's denominator,
+ * are `resolveRulesetConfig`'s `noteCount`.
+ */
+export function countReplayNotes({
+  conditionalBlocks,
+  notes,
+}: Pick<ReplayChart, 'conditionalBlocks' | 'notes'>): number {
+  return notes.filter((note) => isCountedNote(note) && isReplayDefaultNote(note, conditionalBlocks)).length;
+}
+
+/** Whether a note is one of those a play judges: a judged FREE ZONE is one, and its inner notes are not. */
+function isCountedNote({ type, zone, zoneInner }: ReplayNote): boolean {
+  return zoneInner !== true && (type === 'normal' || type === 'long' || zone === true);
 }
 
 /** Shared empty set for plays without AUTO SCRATCH. */
@@ -67,23 +90,22 @@ export function countReplayGaugeNotes(replay: BeMusicReplay): ReplayGaugeNotes {
   const auto =
     replay.play.mode === 'auto'
       ? NO_CHANNELS
-      : resolveAutoScratchChannels(replay.play, resolveScratchChannels(chart.laneMode));
+      : resolveAutoScratchChannels(replay.play.autoScratch, resolveScratchChannels(chart.laneMode));
   const all = createEmptyRulesetNoteCounts();
   const autoScratch = createEmptyRulesetNoteCounts();
   const uncounted = createEmptyRulesetNoteCounts();
   for (const note of chart.notes) {
-    // A judged FREE ZONE is one note of its scratch lane, and its inner notes are not counted.
-    if (note.zoneInner === true) continue;
+    if (!isCountedNote(note)) continue;
     // The play counted its `#CONDITIONAL` chart with the `#DEFAULT` branches, whichever it went on to take.
     if (!isReplayDefaultNote(note, chart.conditionalBlocks)) continue;
     const lane = note.zone === true ? (judgedZoneLane(note.channel) ?? note.channel) : note.channel;
     let tally: RulesetNoteTally | undefined;
     if (auto.size > 0 && auto.has(lane)) tally = autoScratch;
     else if (note.uncounted === true) tally = uncounted;
-    if (note.type === 'normal' || note.zone === true) {
+    if (note.type !== 'long') {
       all.normal += 1;
       if (tally !== undefined) tally.normal += 1;
-    } else if (note.type === 'long') {
+    } else {
       const mode = note.lnMode ?? chart.lnMode;
       all.long[mode] += 1;
       if (tally !== undefined) tally.long[mode] += 1;
@@ -110,7 +132,7 @@ export function resolveRulesetConfig(
 ): RulesetConfig {
   const { course } = replay.play;
   const playOptions: ResolveRulesetOptions = {
-    selectedGauge: replay.play.gauge,
+    selectedGauge: replay.play.gauge.p1,
     // Gauge auto-shift is carried (ADR 0019): it shifts along the target ruleset's own ladder.
     ...(replay.play.bottomShiftableGauge !== undefined
       ? { bottomShiftableGauge: replay.play.bottomShiftableGauge }

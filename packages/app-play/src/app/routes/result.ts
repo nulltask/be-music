@@ -19,6 +19,8 @@ import {
   type BeMusicCourseReplay,
   type BeMusicReplay,
   type ReplayCourseResult,
+  isReplayGivenUp,
+  listCoursePlays,
 } from '@be-music/player-engine/replay';
 import {
   courseStageRecordPlayFromResult,
@@ -258,7 +260,7 @@ export class ResultRoute {
     const fingerprint = computeCourseReplayFingerprint(courseLog);
     const target = fingerprint !== undefined ? { kind: 'course' as const, id: fingerprint } : undefined;
     const save =
-      !fromReplay && courseLog.stages.some((stage) => stage.played && stage.replay.play.mode !== 'auto')
+      !fromReplay && listCoursePlays(courseLog).some(({ play }) => play.mode !== 'auto')
         ? {
             payload: { kind: 'course' as const, replay: courseLog },
             score: { ...(kept?.play ?? native), noteCount: native.noteCount },
@@ -325,8 +327,9 @@ export class ResultRoute {
       // A stage given up keeps no stage record here, as when it shows no result.
       const keptStage =
         !data.practice &&
-        data.replay?.play.aborted !== true &&
-        (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
+        (data.replay === undefined ||
+          (!isReplayGivenUp(data.replay.play) &&
+            !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode)))
           ? this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay)
           : undefined;
       // beatoraja compares a stage with its chart's own record. A chart with a NOTES COPY keeps the record of the
@@ -561,8 +564,9 @@ export class ResultRoute {
       // A stage given up keeps no stage record here, as when it shows no result.
       if (
         !data.practice &&
-        data.replay?.play.aborted !== true &&
-        (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
+        (data.replay === undefined ||
+          (!isReplayGivenUp(data.replay.play) &&
+            !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode)))
       )
         this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay);
     }

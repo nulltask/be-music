@@ -214,7 +214,12 @@ function resultModeGauges({
 }: Pick<PlayResult, 'replay' | 'judgeRuleset'>): readonly GaugeBorder[] | undefined {
   if (replay === undefined) return undefined;
   const ruleset = isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
-  return changedModeGauges(replay.play, resolveGaugePickSource(replay.play.gauge, ruleset), replay.chart.laneMode);
+  const { sevenToNine, battle, gauge } = replay.play;
+  return changedModeGauges(
+    { sevenToNineApplied: sevenToNine?.applied, battleMode: battle?.mode },
+    resolveGaugePickSource(gauge.p1, ruleset),
+    replay.chart.laneMode,
+  );
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
@@ -485,7 +490,7 @@ function savesScore({ practice, replay }: PlayResult): boolean {
 
 /** The BATTLE mode a result was played in: two players', the one its replay recorded, else the option's. */
 function battleModeOf({ secondPlayer, replay, playOptions }: PlayResult): PlayOptions['battleMode'] | undefined {
-  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode);
+  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battle?.mode ?? playOptions?.battleMode);
 }
 
 /**

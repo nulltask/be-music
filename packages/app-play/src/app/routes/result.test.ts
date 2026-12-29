@@ -16,7 +16,12 @@ import {
 } from '@be-music/player-browser/host';
 import type { BeatorajaThemeBGM, BeatorajaThemeBundle } from '@be-music/player-browser/skin';
 import type { CourseDefinition } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import {
   courseStageRecordPlayFromResult,
   EMPTY_PLAYER_TOTALS,
@@ -99,7 +104,14 @@ function resultOf(chart: LibraryChart, cleared = true): PlayResult {
     gaugeHistory: [],
     scoreHistory: [],
     replay: {
-      play: { inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }], mode: 'manual' },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
     } as unknown as BeMusicReplay,
   } as unknown as PlayResult;
 }
@@ -424,7 +436,7 @@ describe('ResultRoute.showResult: a course', () => {
       ...base,
       cleared: false,
       lamp: 'FAILED' as const,
-      replay: { ...base.replay!, play: { ...base.replay!.play, aborted: true } },
+      replay: { ...base.replay!, play: { ...base.replay!.play, end: { reason: 'quit' as const, timeUs: 1_000_000 } } },
       stageOutcome: {
         ruleset: 'lr2',
         judge: { pgreat: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
@@ -662,7 +674,16 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
   });
 
   test('a play that kept no record is compared with the stored one, by the options of the replay it played', async () => {
-    const replay = { play: { mode: 'manual', battleMode: 'D-BATTLE' } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+      },
+    } as unknown as BeMusicReplay;
     const h = await harness({
       family: 'beatoraja',
       lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false, replay } },
@@ -747,24 +768,23 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
     const data = resultOf(chartEntry('a'));
     data.replay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        total: 0,
-        laneMode: '7keys',
+        total: { value: 0, unit: 'percent' },
+        laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 100 },
-        noteCount: 0,
+        judgeRank: {},
         notes: [],
       },
       play: {
         inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
-        beatorajaRules: '0.9.0',
-        gauge: 'GROOVE',
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
         bmsonTotalMode: 'spec',
       },
       inputs: [],
@@ -780,8 +800,15 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
 describe('withSameArrangement', () => {
   const replay = (play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay =>
     ({
-      chart: { notes: [], noteCount: 0 },
-      play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      chart: { notes: [] },
+      play: {
+        inputSources: [],
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        ...play,
+      },
     }) as unknown as BeMusicReplay;
   const overrides = { autoPlay: false };
 
@@ -795,7 +822,9 @@ describe('withSameArrangement', () => {
 
   test('an assisted play, a replay, an AUTO play and a retry that asked for none keep a new arrangement', () => {
     // beatoraja plays an assisted play again on a new arrangement.
-    expect(withSameArrangement(overrides, { replay: replay({ autoScratch1P: true }) })).toBe(overrides);
+    expect(withSameArrangement(overrides, { replay: replay({ autoScratch: { p1: true, p2: false } }) })).toBe(
+      overrides,
+    );
     expect(withSameArrangement(overrides, { replay: replay(), fromReplay: true })).toBe(overrides);
     expect(withSameArrangement(overrides, { replay: replay(), autoPlay: true })).toBe(overrides);
     expect(withSameArrangement(overrides, {})).toBe(overrides);

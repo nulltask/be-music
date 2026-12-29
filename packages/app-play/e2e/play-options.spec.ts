@@ -18,9 +18,8 @@ test('START BPM is selectable in Options dialog, remembered and recorded in a pl
   await player.waitForResult(0);
   const replay = await player.lastReplay();
   expect(replay?.play.view?.hsFix).toBe('STARTBPM');
-  expect(replay?.play.options?.hsFix).toBe('STARTBPM');
   expect(replay?.play.options?.displayAreaInfo).toBe('OFF');
-  expect(replay?.play.optionChanges?.some((change) => change.values.hiSpeed === 2.1)).toBe(true);
+  expect(replay?.play.viewChanges?.some((change) => change.hiSpeed === 2.1)).toBe(true);
   await player.page.reload();
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
   expect(await player.readOption(['View'], 'HS-FIX')).toBe('STARTBPM');
@@ -110,8 +109,7 @@ test('DP AUTO SCRATCH keeps the other side manual and records the side mask', as
   const result = await player.waitForResult(0);
   expect(result.results[0]?.judged).toMatchObject({ pgreat: 1, poor: 1 });
   const replay = await player.lastReplay();
-  expect(replay?.play).toMatchObject({ autoScratch: true, autoScratch1P: true, autoScratch2P: false });
-  expect(replay?.play.options).toMatchObject({ autoScratch1P: true, autoScratch2P: false });
+  expect(replay?.play).toMatchObject({ autoScratch: { p1: true, p2: false } });
 });
 
 for (const modifier of ['LEGACY NOTE (AC 34)', 'LN REMOVE (beatoraja)'] as const) {
@@ -124,7 +122,7 @@ for (const modifier of ['LEGACY NOTE (AC 34)', 'LN REMOVE (beatoraja)'] as const
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.longNoteModifier).toBe(modifier.startsWith('LEGACY') ? 'LEGACY' : 'REMOVE');
+    expect(replay?.play.longNotes?.modifier).toBe(modifier.startsWith('LEGACY') ? 'LEGACY' : 'REMOVE');
     expect(replay?.chart.notes).toEqual([expect.objectContaining({ type: 'normal' })]);
     expect(replay?.chart.notes[0]?.endTimeUs).toBeUndefined();
     await player.leaveResult();
@@ -149,7 +147,7 @@ test('AUTO SCRATCH with LEGACY NOTE (the AC 34 combination) records both operati
   const result = await player.waitForResult(0);
   expect(result.results[0]?.judged).toMatchObject({ pgreat: 1, poor: 0 });
   const replay = await player.lastReplay();
-  expect(replay?.play).toMatchObject({ longNoteModifier: 'LEGACY', autoScratch1P: true, autoScratch2P: true });
+  expect(replay?.play).toMatchObject({ longNotes: { modifier: 'LEGACY' }, autoScratch: { p1: true, p2: true } });
   expect(replay?.chart.notes[0]?.type).toBe('normal');
 });
 
@@ -164,7 +162,7 @@ for (const ruleset of ['beatoraja', 'DX Mode'] as const) {
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.gauge).toBe('EX-HARD');
+    expect(replay?.play.gauge.p1).toBe('EX-HARD');
     expect(replay?.results?.native?.gauge.type).toBe('EX-HARD');
     await player.leaveResult();
     await player.setOption(['Play options'], 'Judgment windows', 'LR2');
@@ -186,9 +184,9 @@ for (const [ruleset, label, effectiveGauge] of [
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ gauge: 'ASSIST-EASY', autoScratch: false });
+    expect(replay?.play).toMatchObject({ gauge: { p1: 'ASSIST-EASY' }, autoScratch: { p1: false, p2: false } });
     expect(replay?.results?.native?.gauge.type).toBe(effectiveGauge);
-    expect(replay?.play.options?.longNoteModifier).toBe('OFF');
+    expect(replay?.play.longNotes).toBeUndefined();
   });
 }
 
@@ -203,7 +201,6 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.play.randomLane?.p1).toBe('R-RANDOM');
-    expect(replay?.play.options?.random1P).toBe('R-RANDOM');
     await player.leaveResult();
     // R-RANDOM is offered under every ruleset (#774), so LR2 rules keep the choice.
     await player.setOption(['Play options'], 'Judgment windows', 'LR2');
@@ -224,7 +221,11 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     const state = await player.waitForResult(0);
     expect(state.results[0]?.judged).toMatchObject({ great: 0, good: 0, bad: 0, poor: 0 });
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ judgeRuleset: 'lr2', randomLane: { p1: 'SPIRAL' }, scrollModifier: 'REMOVE' });
+    expect(replay?.play).toMatchObject({
+      rules: { ruleset: 'lr2' },
+      randomLane: { p1: 'SPIRAL' },
+      scroll: { modifier: 'REMOVE' },
+    });
     await player.leaveResult();
     // Switching rules keeps both choices.
     await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
@@ -282,8 +283,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
       await player.key('Enter');
       await player.waitForResult(0);
       const replay = await player.lastReplay();
-      expect(replay?.play).toMatchObject({ mineModifier: 'REMOVE', mineModifierChangeCount: containsMine ? 1 : 0 });
-      expect(replay?.play.options?.mineModifier).toBe('REMOVE');
+      expect(replay?.play).toMatchObject({ mines: { modifier: 'REMOVE', removed: containsMine ? 1 : 0 } });
       expect(replay?.chart.notes.some((note) => note.type === 'mine')).toBe(false);
     });
   }
@@ -301,10 +301,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
       await player.key('Enter');
       await player.waitForResult(0);
       const replay = await player.lastReplay();
-      expect(replay?.play.mineModifier).toBe(modifier === 'ADD ALL' ? 'ADD_BLANK' : modifier.replace(' ', '_'));
-      expect(replay?.play.mineModifierChangeCount).toBeGreaterThan(0);
+      expect(replay?.play.mines?.modifier).toBe(modifier === 'ADD ALL' ? 'ADD_BLANK' : modifier.replace(' ', '_'));
       const mines = replay?.chart.notes.filter((note) => note.type === 'mine');
-      expect(mines?.length).toBe(replay?.play.mineModifierChangeCount);
+      expect(mines?.length).toBeGreaterThan(0);
       expect(mines?.every((note) => note.silent && note.damage === 10)).toBe(true);
       await player.leaveResult();
       await player.pressOption(['Play options'], 'Reuse previous arrangement');
@@ -336,7 +335,6 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.play.gaugeAutoShift).toBe('CONTINUE');
-    expect(replay?.play.options?.gaugeAutoShift).toBe('CONTINUE');
     expect(replay?.play.endOnFailure).not.toBe(true);
     expect(replay?.results?.native?.judge.poor).toBe(2);
     expect(replay?.results?.native?.gauge).toMatchObject({
@@ -444,7 +442,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
       await player.key('Enter');
       await player.waitForResult(0);
       const replay = await player.lastReplay();
-      expect(replay?.play).toMatchObject({ longNoteModifier, longNoteRate: 1, longNoteModifierChangeCount: 1 });
+      expect(replay?.play).toMatchObject({ longNotes: { modifier: longNoteModifier, rate: 1 } });
       expect(replay?.chart.notes.filter((note) => note.generatedLongNote)).toEqual([
         expect.objectContaining({
           type: 'long',
@@ -476,9 +474,8 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.gauge).toBe('DEATH');
+    expect(replay?.play.gauge.p1).toBe('DEATH');
     expect(replay?.play.gaugeAutoShift).toBe('SURVIVAL_TO_GROOVE');
-    expect(replay?.play.options?.gaugeAutoShift).toBe('SURVIVAL_TO_GROOVE');
     expect(replay?.results?.native?.judge.poor).toBe(2);
     expect(replay?.results?.native?.gauge).toMatchObject({ type: 'NORMAL', cleared: false });
     expect(replay?.results?.native?.gauge.failedMidPlay).not.toBe(true);
@@ -545,8 +542,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.play.view?.hsFix).toBe('CONSTANT');
-    expect(replay?.play.options?.hsFix).toBe('CONSTANT');
-    expect(replay?.play.optionChanges?.some((change) => change.values.hiSpeed === 2.1)).toBe(true);
+    expect(replay?.play.viewChanges?.some((change) => change.hiSpeed === 2.1)).toBe(true);
     await player.leaveResult();
     await player.setOption(['View'], 'HS-FIX', 'OFF');
     await player.dropText('lr2-constant.bmplay.json', JSON.stringify(replay));
@@ -571,7 +567,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
       await player.key('Enter');
       await player.waitForResult(0);
       const replay = await player.lastReplay();
-      expect(replay?.play.options?.random1P).toBe(mode);
+      expect(replay?.play.randomLane?.p1).toBe(mode);
       const channels = replay!.chart.notes.filter((note) => note.type !== 'mine').map((note) => note.channel);
       expect(channels).toHaveLength(3);
       if (mode === 'SCATTER-CORRECTED')
@@ -601,9 +597,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.scrollModifier).toBe('REMOVE');
-    expect(replay?.play.scrollModifierChanged).toBe(true);
-    expect(replay?.play.options?.scrollModifier).toBe('REMOVE');
+    expect(replay?.play.scroll).toEqual({ modifier: 'REMOVE', changed: true });
     expect(replay?.chart.notes.map((note) => note.timeUs)).toEqual([1000000, 2500000]);
     await player.leaveResult();
     await player.setOption(['Play options'], 'Scroll', 'OFF');
@@ -633,10 +627,10 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Pause');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ scrollModifier: 'ADD', scrollSection: 1, scrollRate: 1 });
-    expect(replay?.play.options).toMatchObject({ scrollModifier: 'ADD', scrollSection: 1, scrollRate: 1 });
-    expect(replay?.play.scrollModifierTimeline).toHaveLength(5);
-    expect(replay?.play.scrollModifierTimeline?.every((point) => point.speed >= 0 && point.speed <= 2)).toBe(true);
+    expect(replay?.play.scroll).toMatchObject({ modifier: 'ADD', section: 1, rate: 1 });
+    const timeline = replay?.play.scroll?.modifier === 'ADD' ? replay.play.scroll.timeline : [];
+    expect(timeline).toHaveLength(5);
+    expect(timeline.every((point) => point.speed >= 0 && point.speed <= 2)).toBe(true);
     expect(replay?.chart.notes.map((note) => note.timeUs)).toEqual([1000000, 2500000]);
     await player.leaveResult();
     await player.setOption(['Play options'], 'Scroll rate', 0);
@@ -667,7 +661,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Pause');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.gauge).toBe('P-ATTACK');
+    expect(replay?.play.gauge.p1).toBe('P-ATTACK');
     expect(replay?.results?.native?.gauge).toMatchObject({
       type: 'P-ATTACK',
       final: 100,
@@ -706,7 +700,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Pause');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.gauge).toBe('G-ATTACK');
+    expect(replay?.play.gauge.p1).toBe('G-ATTACK');
     expect(replay?.results?.native?.gauge).toMatchObject({ type: 'G-ATTACK', final: 0, failedMidPlay: true });
     await player.leaveResult();
     await player.setOption(['Play options'], 'Gauge', 'GROOVE');
@@ -740,7 +734,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const)
       await player.cursorTo((bar) => bar.title === title, 'attack course');
       await player.startCourse();
       await player.waitForResult(0);
-      expect((await player.lastReplay())?.play.gauge).toBe(gauge === 'G.ATTACK' ? 'GROOVE' : 'P-ATTACK');
+      expect((await player.lastReplay())?.play.gauge.p1).toBe(gauge === 'G.ATTACK' ? 'GROOVE' : 'P-ATTACK');
       await player.leaveResult();
       const state = await player.waitForResult(1);
       expect(state.results[1]).toMatchObject({
@@ -771,9 +765,8 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ extraNoteDepth: 2, extraNoteScratch: true, extraNoteChangeCount: 3 });
+    expect(replay?.play).toMatchObject({ extraNotes: { depth: 2, scratch: true, changed: true } });
     expect(replay?.chart.notes.filter((note) => note.type !== 'mine' && note.type !== 'invisible')).toHaveLength(3);
-    expect(replay?.play.options).toMatchObject({ extraNoteDepth: 2, extraNoteScratch: true });
     await player.page.reload();
     await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
     expect(await player.readOption(['Play options'], 'EXTRA depth (beatoraja)')).toBe(2);
@@ -796,14 +789,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Enter');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({
-      lr2ExtraMode: true,
-      lr2ExtraLevel: 1,
-      lr2ExtraEffectiveLevel: 1,
-      lr2ExtraConvertedObjectCount: 1,
-      lr2ExtraTempo: 1,
-    });
-    expect(replay?.play.options).toMatchObject({ lr2ExtraMode: true, lr2ExtraLevel: 1 });
+    expect(replay?.play.lr2Extra).toEqual({ level: 1, tempo: 1 });
     expect(replay?.chart.notes).toHaveLength(3);
     expect(replay?.chart.notes.every((note) => note.type === 'normal')).toBe(true);
     await player.leaveResult();
@@ -843,11 +829,8 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const)
       await player.waitForResult(0);
       const replay = await player.lastReplay();
       expect(replay?.play).toMatchObject({
-        battleMode: 'SP-TO-DP',
-        battleSourceVariant: String(sourceKeys),
-        battleTempo: 1,
+        battle: { mode: 'SP-TO-DP', sourceVariant: String(sourceKeys), tempo: 1 },
       });
-      expect(replay?.play.options?.battleMode).toBe('SP-TO-DP');
       expect(replay?.chart.laneMode).toBe(sourceKeys === 5 ? '5 KEY DP' : '14 KEY DP');
       expect(replay?.chart.notes).toHaveLength(sourceKeys === 5 ? 3 : 4);
       expect(replay?.chart.notes.some((note) => note.channel.startsWith('2'))).toBe(true);
@@ -884,7 +867,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('Pause');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ sevenToNinePattern: 3, sevenToNineType: 2, sevenToNineApplied: true });
+    expect(replay?.play).toMatchObject({ sevenToNine: { pattern: 3, type: 2, applied: true } });
     expect(replay?.chart.laneMode).toContain('9 KEY');
     expect(replay?.chart.notes).toHaveLength(3);
     expect(replay?.chart.notes.some((note) => note.type === 'long')).toBe(true);
@@ -923,7 +906,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.waitForResult(0);
     await player.page.locator('#stage').screenshot({ path: info.outputPath(`battle-result-${skin}.png`) });
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ battleMode: 'TWO-PLAYER', gauge2P: 'HARD' });
+    expect(replay?.play).toMatchObject({ battle: { mode: 'TWO-PLAYER' }, gauge: { p2: 'HARD' } });
     expect(replay?.results?.secondPlayer).toMatchObject({ judge: { pgreat: 6 }, gauge: { type: 'HARD' } });
     expect(replay?.results?.native).toMatchObject({ judge: { pgreat: 6 } });
     await player.leaveResult();
@@ -948,7 +931,7 @@ test('That-Which-Must-Not-Be-Named 2P PLAY with M-RAN mirrors one player of a sh
   await player.key('Enter');
   await player.waitForResult(0);
   const replay = await player.lastReplay();
-  expect(replay?.play.battleMode).toBe('TWO-PLAYER');
+  expect(replay?.play.battle?.mode).toBe('TWO-PLAYER');
   const lanes = (side: string): string[] =>
     (replay?.chart.notes ?? [])
       .filter((note) => note.channel.startsWith(side))

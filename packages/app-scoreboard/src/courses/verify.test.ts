@@ -6,6 +6,9 @@ import {
   simulateReplay,
   type BeMusicReplay,
   type ReplayCourseStage,
+  type ReplayCourseInfo,
+  createNonstopCourseReplay,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { makeChart, makeReplay } from '../test-support/support.ts';
 import { checkCourseRun } from './verify.ts';
@@ -13,7 +16,7 @@ import { checkCourseRun } from './verify.ts';
 const CHART = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0101']);
 
 function stage(course: ReplayCourseStage, play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
-  return makeReplay(CHART, { noteCount: 10, hits: 10, play: { gauge: 'GROOVE', course, ...play } });
+  return makeReplay(CHART, { noteCount: 10, hits: 10, play: { gauge: { p1: 'GROOVE' }, course, ...play } });
 }
 
 function carryAfter(log: BeMusicReplay): ReplayCourseStage['carryIn'] {
@@ -21,7 +24,7 @@ function carryAfter(log: BeMusicReplay): ReplayCourseStage['carryIn'] {
   return { gauge: result.gauge.final, combo: result.course!.combo, maxCombo: result.course!.maxCombo };
 }
 
-function run(constraints: string[], stages: BeMusicReplay[]) {
+function run(constraints: ReplayCourseInfo['constraints'], stages: BeMusicReplay[]) {
   const log = createCourseReplay({
     course: { name: 'Dan', kind: 'grade', constraints, trophies: [] },
     stages: stages.map((replay) => ({ played: true as const, replay })),
@@ -33,7 +36,7 @@ describe('resolveCoursePlayedRuleset', () => {
   test('is the ruleset every stage shares, or undefined when they differ', () => {
     const first = stage({ kind: 'grade' });
     expect(resolveCoursePlayedRuleset(run([], [first, first]).log)).toBe('lr2');
-    const other = stage({ kind: 'grade' }, { judgeRuleset: 'beatoraja' });
+    const other = stage({ kind: 'grade' }, { rules: createReplayRules('beatoraja') });
     expect(resolveCoursePlayedRuleset(run([], [first, other]).log)).toBeUndefined();
   });
 });
@@ -42,7 +45,7 @@ describe('checkCourseRun', () => {
   test('accepts stages that carry in what the previous stage left', () => {
     const first = stage({ kind: 'grade', gaugeSet: 'lr2', judge: 'no-good' });
     const second = stage({ kind: 'grade', gaugeSet: 'lr2', judge: 'no-good', carryIn: carryAfter(first) });
-    const { log, simulated } = run(['gauge_lr2', 'NO_GOOD'], [first, second]);
+    const { log, simulated } = run(['gauge_lr2', 'no_good'], [first, second]);
     expect(checkCourseRun(log, simulated)).toEqual({ ok: true });
   });
 
@@ -53,7 +56,7 @@ describe('checkCourseRun', () => {
       reason: 'course-constraint-mismatch',
       stage: 0,
     });
-    const mirror = run(['grade_mirror'], [stage({ kind: 'grade' }, { randomLane: { p1: 'mirror' } })]);
+    const mirror = run(['grade_mirror'], [stage({ kind: 'grade' }, { randomLane: { p1: 'MIRROR' } })]);
     expect(checkCourseRun(mirror.log, mirror.simulated)).toEqual({ ok: true });
     const random = run(['grade'], [stage({ kind: 'grade' }, { randomLane: { p1: 'MIRROR' } })]);
     expect(checkCourseRun(random.log, random.simulated)).toMatchObject({ reason: 'course-constraint-mismatch' });
@@ -82,20 +85,18 @@ describe('checkCourseRun', () => {
 });
 
 describe('a NONSTOP run', () => {
-  /** A NONSTOP run whose stitched play is `stitched`; its two cut-out stages carry no settings of their own. */
-  function nonstopRun(constraints: string[], stitched: BeMusicReplay) {
-    const cut = stage({ kind: 'nonstop' });
-    const log = createCourseReplay({
+  /** A NONSTOP run whose stitched play is `stitched`. */
+  function nonstopRun(constraints: ReplayCourseInfo['constraints'], stitched: BeMusicReplay) {
+    const log = createNonstopCourseReplay({
       course: { name: 'Nonstop', kind: 'nonstop', constraints, trophies: [] },
-      stages: [cut, cut].map((replay) => ({ played: true as const, replay })),
       nonstop: {
         connections: ['cut'],
         placement: 'intended',
         stitch: 0,
         replay: stitched,
         stages: [
-          { offsetUs: 0, windowStartUs: 0, windowEndUs: 3_000_000, rate: 1 },
-          { offsetUs: 2_000_000, windowStartUs: 3_000_000, rate: 1 },
+          { chart: {}, offsetUs: 0, windowStartUs: 0, windowEndUs: 3_000_000, rate: 1 },
+          { chart: {}, offsetUs: 2_000_000, windowStartUs: 3_000_000, rate: 1 },
         ],
         noteStages: stitched.chart.notes.map((note) => (note.timeUs < 3_000_000 ? 0 : 1)),
       },
@@ -104,7 +105,7 @@ describe('a NONSTOP run', () => {
   }
 
   test('is judged under the ruleset of its stitched play', () => {
-    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { judgeRuleset: 'dx' }));
+    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { rules: createReplayRules('dx') }));
     expect(resolveCoursePlayedRuleset(log)).toBe('dx');
   });
 
@@ -112,7 +113,7 @@ describe('a NONSTOP run', () => {
     const settings: ReplayCourseStage = { kind: 'nonstop', gaugeSet: 'lr2' };
     const cleared = nonstopRun(['gauge_lr2', 'grade'], stage(settings));
     expect(checkCourseRun(cleared.log, cleared.simulated)).toEqual({ ok: true });
-    const givenUp = nonstopRun(['gauge_lr2'], stage(settings, { aborted: true, abortedAtUs: 2_000_000 }));
+    const givenUp = nonstopRun(['gauge_lr2'], stage(settings, { end: { reason: 'quit', timeUs: 2_000_000 } }));
     expect(checkCourseRun(givenUp.log, givenUp.simulated)).toEqual({ ok: true });
     const mirrored = nonstopRun(['gauge_lr2', 'grade'], stage(settings, { randomLane: { p1: 'MIRROR' } }));
     expect(checkCourseRun(mirrored.log, mirrored.simulated)).toEqual({

@@ -239,10 +239,11 @@
         "laneMode": "7 KEY SP",
         "lnMode": 2,
         "judgeRank": {
-          "percent": 75,
-          "sourceExRank": 100
+          "rank": {
+            "value": 100,
+            "unit": "percent"
+          }
         },
-        "noteCount": 6,
         "headerBPM": 150,
         "bpmRange": {
           "min": 150,
@@ -255,7 +256,10 @@
         "artist": "Be-Music Dev Team",
         "genre": "TEST",
         "playLevel": "4",
-        "total": 260
+        "total": {
+          "value": 260,
+          "unit": "percent"
+        }
       },
       "notes": [
         "0 11 normal",

@@ -75,7 +75,7 @@ function resultKeyMode({ chart, replay, playOptions, secondPlayer }: PlayResult)
   }
   return planBMZKeyMode(
     resolveLibraryChartPlayVariant(chart),
-    secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode),
+    secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battle?.mode ?? playOptions?.battleMode),
     playOptions?.sevenToNinePattern,
   );
 }

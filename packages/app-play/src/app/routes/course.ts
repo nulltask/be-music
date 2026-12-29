@@ -31,11 +31,13 @@ import {
 } from '../../random-mix-save.ts';
 import { playerText } from '../../player-copy.ts';
 import { isCourseRunAutoPlayed, type BestRecord } from '@be-music/player-engine/records';
-import type {
-  BeMusicCourseReplay,
-  BeMusicReplay,
-  ReplayCourseResult,
-  ReplayRecorderInfo,
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type ReplayRecorderInfo,
+  type StagedCourseReplay,
+  resolveCourseReplayNativeResult,
 } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -525,7 +527,7 @@ export class CourseRoute {
   public async startCourseReplay(
     navigation: PlayerNavigation,
     course: LibraryCourse,
-    courseLog: BeMusicCourseReplay,
+    courseLog: StagedCourseReplay,
   ): Promise<void> {
     if (!navigation.current) return;
     this.courses.start(undefined);
@@ -615,9 +617,7 @@ export class CourseRoute {
       : replay
         ? active.replay!.log
         : run.buildReplay({ createdAt: new Date().toISOString(), recorder: this.replayRecorder });
-    const result = run.practice
-      ? run.buildPracticeResult()
-      : (courseLog?.results?.native ?? (replay ? run.buildReplay().results?.native : undefined));
+    const result = run.practice ? run.buildPracticeResult() : courseLog && resolveCourseReplayNativeResult(courseLog);
     if (result === undefined) {
       await this.showSelect(navigation);
       return;

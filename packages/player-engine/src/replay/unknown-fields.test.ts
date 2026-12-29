@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import type { EveryField } from '@be-music/shared-utils/core';
 import { describe, expect, test } from 'vite-plus/test';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
@@ -5,8 +6,9 @@ import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import {
   BE_MUSIC_COURSE_REPLAY_FORMAT,
   parseCourseReplay,
-  type BeMusicCourseReplay,
   type ReplayCourseResult,
+  type StagedCourseReplay,
+  type NonstopCourseReplay,
 } from './course.ts';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -25,7 +27,6 @@ import { ReplayParseError } from './parse.ts';
 // one of their types does not compile until it has a value here, and the walk below then reaches the objects inside it.
 
 const NOTE: EveryField<ReplayNote> = {
-  id: 0,
   channel: '11',
   sourceChannel: '12',
   generatedLongNote: true,
@@ -39,16 +40,16 @@ const NOTE: EveryField<ReplayNote> = {
   uncounted: true,
   conditional: { block: 0, branch: 1, clock: true },
   movedAtUs: 500_000,
-  // Another type's: a potion's, a mine's and those of a FREE ZONE.
+  // Another type's: a potion's, a mine's, that of a note a modifier shortened and those of a FREE ZONE.
   recovery: undefined,
   silent: undefined,
+  tailRemoved: undefined,
   zone: undefined,
   zoneInner: undefined,
 };
 const JUDGE_RANK: EveryField<ReplayChart['judgeRank']> = {
-  percent: 75,
-  sourceRank: 2,
-  sourceExRank: 100,
+  rank: { value: 2, unit: 'index' },
+  defExRank: 100,
   timeline: [{ timeUs: 4_000_000, exRankValue: 48 }],
   stageRanks: [{ timeUs: 0, rank: 2, table: 'chart' }],
 };
@@ -69,21 +70,18 @@ const CHART: EveryField<ReplayChart> = {
   playFingerprint: `bmfp0:${'d'.repeat(64)}`,
   sourceFormat: 'bms',
   bmd: true,
-  totalUnit: 'absolute',
-  laneMode: '7 KEY',
-  total: 300,
+  laneMode: '7 KEY SP',
+  total: { value: 300, unit: 'absolute' },
   lnMode: 2,
   judgeRank: JUDGE_RANK,
-  noteCount: 1,
   reversalTimeUs: 3_000_000,
   reversalActivationUs: 2_900_000,
   conditionalBlocks: [{ timeUs: 500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 1, timeUs: 600_000 } }],
-  conditionalLamp: 5,
+  conditionalLamp: 'HARD',
   notes: [NOTE],
-  arrangedNotes: [NOTE],
+  arrangedNotes: { removed: [0], added: [NOTE] },
 };
 const INPUT: EveryField<ReplayInputEvent> = {
-  seq: 0,
   timeUs: 990_000,
   action: 'down',
   channels: ['11'],
@@ -102,10 +100,10 @@ const PLAY: ReplayPlay = {
   ],
   analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
   mode: 'manual',
-  autoScratch: false,
-  gauge: 'GROOVE',
-  longNoteSemantics: 0,
-  beatorajaRules: '0.9.0',
+  autoScratch: { p1: false, p2: false },
+  gauge: { p1: 'GROOVE' },
+  rules: createReplayRules('lr2'),
+  end: { reason: 'complete' },
   randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
   randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
   customJudge: {
@@ -117,10 +115,7 @@ const PLAY: ReplayPlay = {
     scratchGood: 50,
     longNoteMargin: 0,
   },
-  scrollModifier: 'ADD',
-  scrollSection: 4,
-  scrollRate: 0.25,
-  scrollModifierTimeline: [{ beat: 0, speed: 1 }],
+  scroll: { modifier: 'ADD', section: 4, rate: 0.25, timeline: [{ timeUs: 0, speed: 1 }] },
   playerChartPlayOptions: { judge: 'GOOD2BAD' },
   lr2Mania: {
     addNotes: 10,
@@ -128,7 +123,6 @@ const PLAY: ReplayPlay = {
     addLongNotes: 30,
     addMines: 40,
     seed: '12345',
-    changes: { addNotes: 1, loudness: 2, addLongNotes: 3, addMines: 4 },
   },
   course: {
     kind: 'nonstop',
@@ -141,13 +135,12 @@ const PLAY: ReplayPlay = {
   tempoChanges: [{ timeUs: 1, tempo: 0.5 }],
   view: { hiSpeed: 2, covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0.1 }] },
   viewChanges: [{ timeUs: 2, hiSpeed: 4, covers: [{ side: '1P', sudden: 0.3, hidden: 0, lift: 0.1 }] }],
-  controlInputs: [{ seq: 0, timeUs: 3, action: 'down', button: '1P-start', code: 'KeyQ' }],
-  options: { hiSpeed: 2 },
-  optionChanges: [{ timeUs: 4, values: { hiSpeed: 3 } }],
-  native: { skin: 'default' },
+  controlInputs: [{ timeUs: 3, action: 'down', button: '1P-start', code: 'KeyQ' }],
+  options: { displayAreaInfo: 'ON' },
+  optionChanges: [{ timeUs: 4, values: { displayAreaInfo: 'OFF' } }],
 };
 const RESULT: EveryField<ReplayRulesetResult> = {
-  ruleset: 'lr2/0',
+  ruleset: 'be-music/native',
   judge: { pgreat: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
   fast: 0,
   slow: 0,
@@ -177,15 +170,14 @@ const REPLAY: EveryField<BeMusicReplay> = {
 
 const FACTS: EveryField<RulesetChartFacts> = {
   sourceFormat: 'bms',
-  laneMode: '7 KEY',
-  total: 300,
-  totalUnit: 'absolute',
+  laneMode: '7 KEY SP',
+  total: { value: 300, unit: 'absolute' },
   lnMode: 1,
   judgeRank: JUDGE_RANK,
   notes: NOTE_COUNTS,
 };
 const COURSE_RESULT: EveryField<ReplayCourseResult> = {
-  ruleset: 'lr2/0',
+  ruleset: 'be-music/native',
   judge: RESULT.judge,
   fast: 0,
   slow: 0,
@@ -203,22 +195,30 @@ const COURSE_RESULT: EveryField<ReplayCourseResult> = {
   trophy: 'silver',
   stages: [RESULT],
 };
-const COURSE: EveryField<BeMusicCourseReplay> = {
+const COURSE_FILE = {
   format: BE_MUSIC_COURSE_REPLAY_FORMAT,
   version: BE_MUSIC_REPLAY_VERSION,
   createdAt: '2026-08-17T01:02:03.456Z',
   recorder: { name: 'be-music-web' },
   course: {
     name: 'Course',
-    kind: 'nonstop',
+    kind: 'grade',
     constraints: ['no_good'],
     trophies: [{ name: 'silver', missRate: 10, scoreRate: 50 }],
     release: false,
   },
+  results: { native: COURSE_RESULT },
+} satisfies Partial<StagedCourseReplay>;
+const COURSE: EveryField<Omit<StagedCourseReplay, 'nonstop'>> = {
+  ...COURSE_FILE,
   stages: [
     { played: true, replay: REPLAY },
     { played: false, sha256: 'e'.repeat(64), md5: 'f'.repeat(32), chartFingerprint: 'bmfp0:0', facts: FACTS },
   ],
+};
+const NONSTOP_COURSE: EveryField<Omit<NonstopCourseReplay, 'stages'>> = {
+  ...COURSE_FILE,
+  course: { ...COURSE_FILE.course, kind: 'nonstop' },
   nonstop: {
     connections: ['cut'],
     placement: 'intended',
@@ -226,17 +226,28 @@ const COURSE: EveryField<BeMusicCourseReplay> = {
     replay: REPLAY,
     stages: [
       {
+        chart: {
+          title: 'Title',
+          subtitle: '[ANOTHER]',
+          artist: 'Artist',
+          genre: 'Genre',
+          playLevel: '12',
+          difficulty: 4,
+          sha256: 'a'.repeat(64),
+          md5: 'b'.repeat(32),
+          chartFingerprint: 'bmfp0:1',
+          bmd: true,
+        },
         offsetUs: 0,
         windowStartUs: 0,
         windowEndUs: 3_000_000,
         rate: 1,
         randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
       },
-      { offsetUs: 3_000_000, windowStartUs: 3_000_000, windowEndUs: 6_000_000, rate: 1 },
+      { chart: {}, offsetUs: 3_000_000, windowStartUs: 3_000_000, windowEndUs: 6_000_000, rate: 1 },
     ],
     noteStages: [0],
   },
-  results: { native: COURSE_RESULT },
 };
 
 type JSONObject = Record<string, unknown>;
@@ -262,13 +273,14 @@ function withUnknownField(value: unknown, path: string): JSONObject {
 /** The chart's option programs say which part has the field, not its name. */
 const REFUSED = /futureField: |^chart\.chart(Play)?Options: unknown (program|effective state|cue) field$/;
 
-/** Objects whose names the format leaves open: what a host, the player's options or the results are called. */
-const OPEN_NAMES = ['play.native', 'play.options', 'play.optionChanges[0].values', 'results'];
+/** Objects whose names the format leaves open: what the player's options are called. */
+const OPEN_NAMES = ['play.options', 'play.optionChanges[0].values'];
 
 describe('a field the reader does not know', () => {
   test('the replays of these tests are readable as they are', () => {
     expect(copy(parseReplay(copy(REPLAY)))).toEqual(copy(REPLAY));
     expect(copy(parseCourseReplay(copy(COURSE)))).toEqual(copy(COURSE));
+    expect(copy(parseCourseReplay(copy(NONSTOP_COURSE)))).toEqual(copy(NONSTOP_COURSE));
   });
 
   test.each(objectPaths(copy(REPLAY)).filter((path) => !OPEN_NAMES.includes(path)))(
@@ -279,12 +291,14 @@ describe('a field the reader does not know', () => {
   );
 
   test.each(
-    objectPaths(copy(COURSE))
-      // The replays inside are read as a replay of their own is; one path each shows that they are.
-      .filter((path) => !/\breplay\../.test(path))
-      .filter((path) => path !== 'results'),
-  )('refuses the course replay it is in: %j', (path) => {
-    expect(() => parseCourseReplay(withUnknownField(COURSE, path))).toThrow(REFUSED);
+    [COURSE, NONSTOP_COURSE].flatMap((course) =>
+      objectPaths(copy(course))
+        // The replays inside are read as a replay of their own is; one path each shows that they are.
+        .filter((path) => !/\breplay\../.test(path))
+        .map((path) => [course.course.kind, path, course] as const),
+    ),
+  )('refuses the course replay it is in: %s, %j', (_kind, path, course) => {
+    expect(() => parseCourseReplay(withUnknownField(course, path))).toThrow(REFUSED);
   });
 
   test.each([
@@ -305,20 +319,34 @@ describe('a field the reader does not know', () => {
   test.each([
     ['stages[0].replay.play', 'stages[0].replay: play.futureField: unknown field'],
     ['stages[1].facts.judgeRank', 'stages[1].facts.judgeRank.futureField: unknown field'],
-    ['nonstop.stages[0]', 'nonstop.stages[0].futureField: unknown field'],
     ['results.native', 'results.native.futureField: unknown field'],
-    ['results.native.stages[0]', 'results.native.stages.0.futureField: unknown field'],
+    ['results.native.stages[0]', 'results.native.stages[0].futureField: unknown field'],
   ])('is named with its path in a course replay: %j', (path, message) => {
     expect(() => parseCourseReplay(withUnknownField(COURSE, path))).toThrow(new ReplayParseError(message));
   });
 
+  test.each([
+    ['nonstop.stages[0]', 'nonstop.stages[0].futureField: unknown field'],
+    ['nonstop.stages[0].chart', 'nonstop.stages[0].chart.futureField: unknown field'],
+    ['nonstop.replay.play', 'nonstop.replay: play.futureField: unknown field'],
+  ])('is named with its path in a NONSTOP course replay: %j', (path, message) => {
+    expect(() => parseCourseReplay(withUnknownField(NONSTOP_COURSE, path))).toThrow(new ReplayParseError(message));
+  });
+
+  test('a course is played stage by stage or as a NONSTOP run, never both', () => {
+    const { stages } = copy(COURSE);
+    const { nonstop } = copy(NONSTOP_COURSE);
+    expect(() => parseCourseReplay({ ...copy(NONSTOP_COURSE), stages })).toThrow('stages: unknown field');
+    const neither = "course.kind: expected 'nonstop' on a NONSTOP run, and only there";
+    expect(() => parseCourseReplay({ ...copy(COURSE), stages: undefined, nonstop })).toThrow(neither);
+    expect(() => parseCourseReplay({ ...copy(NONSTOP_COURSE), stages, nonstop: undefined })).toThrow(neither);
+  });
+
   test('a name the format leaves open is kept', () => {
-    for (const path of ['play.native', 'play.options', 'play.optionChanges[0].values']) {
+    for (const path of OPEN_NAMES) {
       const replay = withUnknownField(REPLAY, path);
       expect(copy(parseReplay(replay))).toEqual(replay);
     }
-    const results = { native: RESULT, 'future/0': RESULT };
-    expect(copy(parseReplay({ ...REPLAY, results })).results).toEqual(copy(results));
   });
 
   test('a field left undefined in memory is no field: a file would not have it', () => {
@@ -335,11 +363,11 @@ describe('a field the reader does not know', () => {
 
   test('a replay of other rules is refused by their revision, whatever else it holds', () => {
     const replay = withUnknownField(REPLAY, 'play');
-    (replay.play as JSONObject).longNoteSemantics = 1;
-    expect(() => parseReplay(replay)).toThrow('play.longNoteSemantics: unsupported revision 1');
-    const future = { ...withUnknownField(REPLAY, ''), version: 1 };
-    expect(() => parseReplay(future)).toThrow('version: unsupported version 1');
-    const course = withUnknownField(COURSE, 'nonstop');
+    ((replay.play as JSONObject).rules as JSONObject).longNotes = 1;
+    expect(() => parseReplay(replay)).toThrow('play.rules.longNotes: unsupported revision 1');
+    const future = { ...withUnknownField(REPLAY, ''), version: '1.0.0' };
+    expect(() => parseReplay(future)).toThrow('version: unsupported version "1.0.0"');
+    const course = withUnknownField(NONSTOP_COURSE, 'nonstop');
     (course.nonstop as JSONObject).stitch = NONSTOP_STITCH_VERSION + 1;
     expect(() => parseCourseReplay(course)).toThrow('nonstop.stitch: unsupported version');
   });

@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
@@ -22,9 +23,19 @@ function run(constraint?: string[]): CourseRun<Stage, { playSeconds?: number; gr
   return new CourseRun(definition(constraint), ['a', 'b', 'c'].map(stage));
 }
 
+/** The end of a stage given up. */
+const QUIT = { reason: 'quit', timeUs: 1_000_000 } as const;
+
 function stageLog(native: Partial<ReplayRulesetResult>, play?: Partial<BeMusicReplay['play']>): BeMusicReplay {
   return {
-    ...(play !== undefined ? { play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play } } : {}),
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      end: { reason: 'complete' },
+      ...play,
+    },
     results: {
       native: {
         ruleset: 'be-music/native',
@@ -102,7 +113,10 @@ describe('CourseRun', () => {
     course.recordStage(stageLog({}));
     expect(
       course.giveUp(
-        stageLog({ gauge: { type: 'CLASS', final: 70, cleared: true } }, { aborted: true, judgeRuleset: 'beatoraja' }),
+        stageLog(
+          { gauge: { type: 'CLASS', final: 70, cleared: true } },
+          { end: QUIT, rules: createReplayRules('beatoraja') },
+        ),
       ),
     ).toBe('finished');
     expect(course.finished).toBe(true);
@@ -116,9 +130,7 @@ describe('CourseRun', () => {
   test("goes on past a stage given up on LR2's course gauge while the gauge holds, as LR2 does", () => {
     const course = run([]);
     course.recordStage(stageLog({}));
-    expect(course.giveUp(stageLog({ gauge: { type: 'GRADE', final: 70, cleared: true } }, { aborted: true }))).toBe(
-      'next',
-    );
+    expect(course.giveUp(stageLog({ gauge: { type: 'GRADE', final: 70, cleared: true } }, { end: QUIT }))).toBe('next');
     expect(course.finished).toBe(false);
     // The next stage starts from the gauge the stage was given up at.
     expect(course.nextStage()?.course.carryIn?.gauge).toBe(70);
@@ -128,7 +140,7 @@ describe('CourseRun', () => {
       qualified.giveUp(
         stageLog(
           { gauge: { type: 'GRADE', source: 'lr2', final: 70, cleared: true } },
-          { aborted: true, judgeRuleset: 'beatoraja' },
+          { end: QUIT, rules: createReplayRules('beatoraja') },
         ),
       ),
     ).toBe('next');
@@ -136,39 +148,36 @@ describe('CourseRun', () => {
 
   test('fails the course of a live run that went on past a stage given up, as LR2 records it', () => {
     // A live stage's result is labelled `be-music/native`; its replay names the judge ruleset.
-    for (const judgeRuleset of ['lr2', undefined] as const) {
-      const course = run([]);
-      const play = judgeRuleset !== undefined ? { judgeRuleset } : {};
-      course.recordStage(stageLog({}, play));
-      expect(course.giveUp(stageLog({}, { ...play, aborted: true }))).toBe('next');
-      course.recordStage(stageLog({}, play));
-      const native = course.buildReplay().results!.native!;
-      expect(native.ruleset).toBe('be-music/native');
-      expect(native.lamp).toBe('FAILED');
-      expect(native.gauge.cleared).toBe(false);
-    }
+    const course = run([]);
+    course.recordStage(stageLog({}));
+    expect(course.giveUp(stageLog({}, { end: QUIT }))).toBe('next');
+    course.recordStage(stageLog({}));
+    const native = course.buildReplay().results!.native!;
+    expect(native.ruleset).toBe('be-music/native');
+    expect(native.lamp).toBe('FAILED');
+    expect(native.gauge.cleared).toBe(false);
   });
 
   test("ends on a stage given up on LR2's course gauge below 2 %, with no GOOD or better, or as the last stage", () => {
     const low = run([]);
-    expect(low.giveUp(stageLog({ gauge: { type: 'GRADE', final: 1.5, cleared: true } }, { aborted: true }))).toBe(
+    expect(low.giveUp(stageLog({ gauge: { type: 'GRADE', final: 1.5, cleared: true } }, { end: QUIT }))).toBe(
       'finished',
     );
     const nothingHit = run([]);
     const missed = { pgreat: 0, great: 0, good: 0, bad: 3, poor: 4, emptyPoor: 0 };
-    expect(nothingHit.giveUp(stageLog({ judge: missed }, { aborted: true }))).toBe('finished');
+    expect(nothingHit.giveUp(stageLog({ judge: missed }, { end: QUIT }))).toBe('finished');
     const last = run([]);
     last.recordStage(stageLog({}));
     last.recordStage(stageLog({}));
-    expect(last.giveUp(stageLog({}, { aborted: true }))).toBe('finished');
+    expect(last.giveUp(stageLog({}, { end: QUIT }))).toBe('finished');
     expect(last.finished).toBe(true);
   });
 
   test('an endless run ends on a stage given up whatever its gauge, since ESC is how it stops', () => {
     const definition = { ...run().definition, stages: run().definition.stages.slice(0, 1) };
     const endless = new CourseRun(definition, [run().stages[0]!], { endless: true });
-    expect(endless.goesOnAfterGivingUp(stageLog({}, { aborted: true }))).toBe(false);
-    expect(endless.giveUp(stageLog({}, { aborted: true }))).toBe('finished');
+    expect(endless.goesOnAfterGivingUp(stageLog({}, { end: QUIT }))).toBe(false);
+    expect(endless.giveUp(stageLog({}, { end: QUIT }))).toBe('finished');
   });
 
   test('ends on a failed stage and after the last stage', () => {
@@ -201,6 +210,27 @@ describe('CourseRun', () => {
     expect(course.goesOnAfter(stageLog({}))).toBe(false);
   });
 
+  test('plays a course replay back as its run went, whatever the gauge rule would answer', () => {
+    const course = run([]);
+    // A gauge at 0 ends a live run.
+    const emptied = stageLog({ gauge: { type: 'GRADE', final: 0, cleared: false } });
+    expect(run([]).recordStage(emptied)).toBe('finished');
+    course.playBackStage({ index: 0, replay: emptied, goesOn: true }, { playSeconds: 60 });
+    expect(course.finished).toBe(false);
+    expect(course.nextStage()).toMatchObject({ index: 1, course: { carryIn: { gauge: 0, combo: 10 } } });
+    // A stage left with ESC is played up to there, and did not clear.
+    course.playBackStage({ index: 1, replay: stageLog({}, { end: QUIT }), goesOn: false }, { playSeconds: 60 });
+    expect(course.finished).toBe(true);
+    expect(course.nextStage()).toBeUndefined();
+    expect(course.playSeconds).toBe(61);
+    // Nothing more is recorded once the run is over.
+    course.playBackStage({ index: 2, replay: stageLog({}), goesOn: false });
+    expect(course.stagesPlayed).toBe(2);
+    const { stages, results } = course.buildReplay();
+    expect(stages.map((entry) => entry.played)).toEqual([true, true, false]);
+    expect(results?.native?.gauge.cleared).toBe(false);
+  });
+
   test('keeps what the host keeps of each played stage', () => {
     const course = run([]);
     const extras = { graph: [100, 80] };
@@ -212,7 +242,7 @@ describe('CourseRun', () => {
   test('adds up the play time of the stages played, a given-up stage up to where it was left', () => {
     const course = run([]);
     course.recordStage(stageLog({}), { playSeconds: 92.5 });
-    course.giveUp(stageLog({}, { aborted: true, abortedAtUs: 30_250_000 }));
+    course.giveUp(stageLog({}, { end: { reason: 'quit', timeUs: 30_250_000 } }));
     expect(course.playSeconds).toBeCloseTo(122.75);
     expect(run([]).playSeconds).toBe(0);
   });
@@ -277,12 +307,18 @@ describe('CourseRun', () => {
 describe('resolveGivenUpPlaySeconds', () => {
   test('counts a stage left after its chart settled up to its last note', () => {
     const settled = {
-      play: { mode: 'manual' as const, autoScratch: false, gauge: 'GROOVE' as const },
+      play: {
+        mode: 'manual' as const,
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' as const },
+        end: { reason: 'complete' },
+      },
       chart: {
         notes: [
-          { id: 0, channel: '11', type: 'normal' as const, timeUs: 1_000_000 },
-          { id: 1, channel: '12', type: 'long' as const, timeUs: 2_000_000, endTimeUs: 9_500_000 },
-          { id: 2, channel: '13', type: 'normal' as const, timeUs: 8_000_000 },
+          { channel: '11', type: 'normal' as const, timeUs: 1_000_000 },
+          { channel: '12', type: 'long' as const, timeUs: 2_000_000, endTimeUs: 9_500_000 },
+          { channel: '13', type: 'normal' as const, timeUs: 8_000_000 },
         ],
       },
     } as unknown as BeMusicReplay;
@@ -291,13 +327,15 @@ describe('resolveGivenUpPlaySeconds', () => {
     const moved = structuredClone(settled);
     moved.chart.notes[1]!.playedEndTimeUs = 8_500_000;
     expect(resolveGivenUpPlaySeconds(moved)).toBe(8.5);
-    // An abort without its time says nothing.
-    expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true } })).toBeUndefined();
-    expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true, abortedAtUs: 3_000_000 } })).toBe(3);
+    // A complete play whose chart is not there says nothing.
+    expect(resolveGivenUpPlaySeconds({ play: settled.play })).toBeUndefined();
+    expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, end: { reason: 'quit', timeUs: 3_000_000 } } })).toBe(
+      3,
+    );
   });
 
   test('counts the time played, not the chart time, of a stage played at another tempo', () => {
-    const replay = { play: { tempo: 0.5, aborted: true, abortedAtUs: 3_000_000 } } as unknown as BeMusicReplay;
+    const replay = { play: { tempo: 0.5, end: { reason: 'quit', timeUs: 3_000_000 } } } as unknown as BeMusicReplay;
     expect(resolveGivenUpPlaySeconds(replay)).toBe(6);
     // Up to 2 s at 0.5, then a second at 1.
     replay.play.tempoChanges = [{ timeUs: 2_000_000, tempo: 1 }];
@@ -390,16 +428,22 @@ test('LR2 course stages stop below two, advance at two, and retain attack-gauge 
   for (const type of ['P-ATTACK', 'G-ATTACK']) {
     const stopped = new CourseRun({ ...definition([]), kind: 'expert' }, ['a', 'b', 'c'].map(stage));
     expect(
-      stopped.recordStage(stageLog({ gauge: { type, final: 1.99, cleared: true } }, { judgeRuleset: 'lr2' })),
+      stopped.recordStage(
+        stageLog({ gauge: { type, final: 1.99, cleared: true } }, { rules: createReplayRules('lr2') }),
+      ),
     ).toBe('finished');
     const continuing = new CourseRun({ ...definition([]), kind: 'expert' }, ['a', 'b', 'c'].map(stage));
     expect(
-      continuing.recordStage(stageLog({ gauge: { type, final: 2, cleared: true } }, { judgeRuleset: 'lr2' })),
+      continuing.recordStage(
+        stageLog({ gauge: { type, final: 2, cleared: true } }, { rules: createReplayRules('lr2') }),
+      ),
     ).toBe('next');
     expect(continuing.nextStage()!.course.carryIn?.gauge).toBe(2);
   }
   expect(
-    run([]).recordStage(stageLog({ gauge: { type: 'CLASS', final: 1, cleared: true } }, { judgeRuleset: 'beatoraja' })),
+    run([]).recordStage(
+      stageLog({ gauge: { type: 'CLASS', final: 1, cleared: true } }, { rules: createReplayRules('beatoraja') }),
+    ),
   ).toBe('next');
 });
 

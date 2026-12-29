@@ -141,7 +141,7 @@ describe('a reversed play ends at the reversal when no note is left ahead', () =
       options: { judgeRuleset: 'lr2', battleMode, ...(conditionalChart ? { conditionalChart } : {}) },
       script: [command(12_000, { kind: 'interrupt', reason: 'escape' })],
     });
-    return replay!.play.completedAtReversal === true;
+    return replay!.play.end.reason === 'complete-at-reversal';
   };
   const FAR = '#00911:01';
   const block = (condition: string, when: readonly string[], fallback: readonly string[]) => [

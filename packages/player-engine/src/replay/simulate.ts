@@ -1,3 +1,5 @@
+import { isTwoPlayerReplay, resolveReplayGaugePick } from './modifiers.ts';
+import { keepReplayNotes } from './arranged-notes.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from '../core/any-key.ts';
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import {
@@ -52,7 +54,8 @@ import {
   resolveSimZoneJudge,
   type SimZone,
 } from './simulate-zone.ts';
-import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
+import type { AutoScratchSides } from '../core/auto-scratch.ts';
+import { resolveReplayQuitUs } from './end.ts';
 import { resolveReplayJudgedAtUs } from './judged-time.ts';
 import { JUDGMENT_KINDS, type ReplayJudgmentObserver } from './judgment-event.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
@@ -167,26 +170,15 @@ function simulateReplayWithRuleset(
 }
 
 function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMusicReplay {
-  const twoPlayer = replay.play.battleMode === 'TWO-PLAYER' || replay.play.battleMode === 'COUPLE';
+  const twoPlayer = isTwoPlayerReplay(replay.play);
   if (player === 2 && !twoPlayer) throw new RangeError('Player 2 requires a recorded two-player play.');
   if (twoPlayer) {
     player ??= 1;
     const own = (channel: string): boolean => channel.startsWith(String(player));
-    const notes = replay.chart.notes.filter((note) => own(note.channel));
     return {
       ...replay,
-      chart: {
-        ...replay.chart,
-        notes,
-        // A judged FREE ZONE counts as one note, and its inner notes as none.
-        // A `#CONDITIONAL` chart is counted with its `#DEFAULT` branches.
-        noteCount: notes.filter(
-          (note) =>
-            ((note.type === 'normal' && note.zoneInner !== true) || note.type === 'long' || note.zone === true) &&
-            isReplayDefaultNote(note, replay.chart.conditionalBlocks),
-        ).length,
-      },
-      play: { ...replay.play, ...(player === 2 ? { gauge: replay.play.gauge2P ?? replay.play.gauge } : {}) },
+      chart: keepReplayNotes(replay.chart, (note) => own(note.channel)),
+      play: { ...replay.play, gauge: { p1: resolveReplayGaugePick(replay.play, player) } },
       inputs: replay.inputs
         .map((input) => ({ ...input, channels: input.channels.filter(own) }))
         .filter((input) => input.channels.length > 0),
@@ -359,7 +351,7 @@ class ReplaySimulation {
 
   run(): ReplayRulesetResult {
     const reversalUs = this.replay.chart.reversalTimeUs;
-    const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+    const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs);
     for (const input of inputs) {
       this.advanceThrough(input.timeUs);
       // Past an LR2 reversal R `advanceTime` stays clamped to R, so nothing past it is ever swept into a miss.
@@ -373,13 +365,13 @@ class ReplaySimulation {
       }
     }
     // ESC stops at the recorded instant.
-    const abortedAtUs = this.replay.play.aborted === true ? this.replay.play.abortedAtUs : undefined;
+    const quitUs = resolveReplayQuitUs(this.replay.play.end);
     // One that stopped past the reversal ends as a finished play does: a release still in its margin is settled.
     const finished =
-      abortedAtUs === undefined ||
-      (this.replay.play.exitedReversal === true && reversalUs !== undefined && abortedAtUs >= reversalUs);
-    this.advanceThrough(finished ? Number.POSITIVE_INFINITY : abortedAtUs);
-    if (abortedAtUs !== undefined) this.waits.abandon(abortedAtUs);
+      quitUs === undefined ||
+      (this.replay.play.end.reason === 'quit-after-reversal' && reversalUs !== undefined && quitUs >= reversalUs);
+    this.advanceThrough(finished ? Number.POSITIVE_INFINITY : quitUs);
+    if (quitUs !== undefined) this.waits.abandon(quitUs);
     if (reversalUs !== undefined && finished && !this.closed() && this.hasOutstandingNotes()) {
       // LR2 zeroes HP when a play ends with notes unjudged (OpenLR2 `LR2f.cpp:12980-12982`): a reversed run that
       // leaves notes past the reversal behind — open holds included — is always FAILED.
@@ -494,7 +486,7 @@ class ReplaySimulation {
 
   private buildLanes(): void {
     const autoPlay = this.replay.play.mode === 'auto';
-    const autoScratch = resolveAutoScratchSides(this.replay.play);
+    const autoScratch = this.replay.play.autoScratch;
     const { chart } = this.replay;
     const places = placeReplayNotes(chart);
     this.hasZones = chart.notes.some((note) => note.zone === true);
@@ -527,11 +519,7 @@ class ReplaySimulation {
   }
 
   /** Builds the judged FREE ZONEs of the notes the play played: a `#CONDITIONAL` block's follow the branch it took. */
-  private buildZones(
-    places: readonly PlacedNote[],
-    autoPlay: boolean,
-    autoScratch: ReturnType<typeof resolveAutoScratchSides>,
-  ): void {
+  private buildZones(places: readonly PlacedNote[], autoPlay: boolean, autoScratch: Readonly<AutoScratchSides>): void {
     const played = new Map(places.filter(({ taken }) => taken).map(({ note, entry }) => [note, entry]));
     buildSimZones<SimNote, SimLane>(
       [...played.keys()],
@@ -556,11 +544,7 @@ class ReplaySimulation {
     );
   }
 
-  private laneFor(
-    channel: string,
-    autoPlay: boolean,
-    autoScratch: ReturnType<typeof resolveAutoScratchSides>,
-  ): SimLane {
+  private laneFor(channel: string, autoPlay: boolean, autoScratch: Readonly<AutoScratchSides>): SimLane {
     let lane = this.lanes.get(channel);
     if (!lane) {
       const scratch = this.scratchChannels.has(channel);
@@ -572,8 +556,7 @@ class ReplaySimulation {
         sweepCursor: 0,
         mineCursor: 0,
         downTokens: new Set(),
-        auto:
-          autoPlay || (scratch && (channel.startsWith('2') ? autoScratch.autoScratch2P : autoScratch.autoScratch1P)),
+        auto: autoPlay || (scratch && (channel.startsWith('2') ? autoScratch.p2 : autoScratch.p1)),
         autoCursor: 0,
       };
       this.lanes.set(channel, lane);
@@ -1323,7 +1306,7 @@ class ReplaySimulation {
 
   /** Whether the replay is re-judged by the ruleset it was played under. */
   private isNativeRuleset(): boolean {
-    return (this.replay.play.judgeRuleset ?? 'lr2') === this.config.rulesetId;
+    return this.replay.play.rules.ruleset === this.config.rulesetId;
   }
 
   /**
@@ -1484,5 +1467,3 @@ function gaugePercent(gauge: RulesetGauge): number {
   const max = gauge.spec.max;
   return max === 100 ? gauge.value : max > 0 ? (gauge.value / max) * 100 : 0;
 }
-
-/** Play-mode layout per leading key count, for lane-mode strings that are not a layout label (`'7keys'`, `'14K'`). */

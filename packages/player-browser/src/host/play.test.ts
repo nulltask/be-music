@@ -10,7 +10,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
@@ -771,18 +771,43 @@ describe('createPlayScene with a beatoraja kit', () => {
   });
 
   it.each([
-    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
-    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+    ['its own', { gauge: { p1: 'GROOVE', p2: 'HARD' } }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: { p1: 'GROOVE' } }, 'GROOVE'],
   ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
     const { scene, play } = createBeatoraja({
       playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
-      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+      replay: {
+        chart: { notes: [] },
+        play: {
+          autoScratch: { p1: false, p2: false },
+          mode: 'manual',
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          ...recorded,
+        },
+        inputs: [],
+      } as unknown as BeMusicReplay,
     });
     expect(play.options.gauge2P).toBe(shown);
     scene.dispose();
     const live = createBeatoraja({ playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' } });
     expect(live.play.options.gauge2P).toBe('EASY');
     live.scene.dispose();
+  });
+
+  it.each([
+    [
+      'the play option, which the beatoraja view draws by',
+      { playOptions: { ...DEFAULT_PLAY_OPTIONS, bpmGuide: true } },
+    ],
+    ['the setting', { settings: { initialHiSpeed: 2, bpmGuide: true } }],
+  ])('records BPM GUIDE as on when %s turns it on', (_name, options) => {
+    const { scene, play } = createBeatoraja(options);
+    expect(startReplayView(play).bpmGuide).toBe(true);
+    scene.dispose();
+    const without = createBeatoraja();
+    expect(startReplayView(without.play).bpmGuide).toBe(false);
+    without.scene.dispose();
   });
 
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {

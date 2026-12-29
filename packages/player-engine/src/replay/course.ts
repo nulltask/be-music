@@ -1,3 +1,4 @@
+import type { CourseConstraint } from '../course/definition.ts';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
@@ -24,7 +25,6 @@ import {
   parseReplay,
   type BeMusicReplay,
   type ReplayCourseStage,
-  type ReplayGaugeNotes,
   type ReplayJudgmentCounts,
   type ReplayRecorderInfo,
   type ReplayRulesetResult,
@@ -32,48 +32,75 @@ import {
 import {
   expectFields,
   expectFiniteNumber,
+  expectLaneMode,
   expectRecord,
   expectString,
+  oneOf,
   onlyKnownFields,
   optionalString,
+  parseBoolean,
+  parseCreatedAt,
   parseJudgeRank,
   parseRandomDraws,
   parseRecorder,
-  parseResults,
   parseRulesetNoteCounts,
   ReplayParseError,
   type FieldNames,
+  parseTotal,
 } from './parse.ts';
+import { parseNativeResult } from './parse-results.ts';
 import { resolveCourseCarry } from './course-carry.ts';
-import { resolveResultPlayedNoteCount } from './played-note-count.ts';
+import { listCoursePlays, type CoursePlays } from './course-plays.ts';
+import { isReplayGivenUp } from './end.ts';
 import { countResultJudgedNotes } from './result-lamp.ts';
-import { countReplayGaugeNotes, courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
+import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
-import type { ReplayNonstopRun } from './nonstop.ts';
+import {
+  countNonstopStagesReached,
+  splitNonstopReplay,
+  type NonstopStageChartFacts,
+  type ReplayNonstopRun,
+  type ReplayNonstopStage,
+} from './nonstop.ts';
 import { LR2_NONSTOP_CONNECTIONS } from '../course/lr2crs.ts';
 
-/**
- * A course replay: one file for a whole course run, holding each stage's own replay in order. Every stage log is
- * complete on its own (its `play.course` carries the course kind, constraints and the state carried in), so a stage
- * can be extracted and replayed or re-simulated as a single-chart log. Stages the run never reached (after a failed
- * stage) are listed with their chart facts only, so the course result can still count their notes.
+/*
+ * A course replay: one file for a whole course run. It holds what was played once: a course played stage by stage each
+ * stage's replay, a NONSTOP run the one play of its stitched chart (ADR 0076).
  */
 export const BE_MUSIC_COURSE_REPLAY_FORMAT = 'be-music-course-replay';
 export const COURSE_REPLAY_FILE_SUFFIX = '.bmcourse.json';
 
-export interface BeMusicCourseReplay {
+export type BeMusicCourseReplay = StagedCourseReplay | NonstopCourseReplay;
+
+/**
+ * A course played stage by stage. Every stage's replay is complete on its own (its `play.course` carries the course kind,
+ * constraints and the state carried in), so a stage can be extracted and replayed or re-simulated as a single-chart
+ * replay. Stages the run never reached (after a failed stage) are listed with their chart facts only, so the course
+ * result can still count their notes.
+ */
+export interface StagedCourseReplay extends CourseReplayFile {
+  /** One entry per course stage, in order. */
+  stages: ReplayCourseStageEntry[];
+  nonstop?: never;
+}
+
+/** A NONSTOP run: the stitched play that was judged and the stages it was stitched from. The course result comes from it. */
+export interface NonstopCourseReplay extends CourseReplayFile {
+  nonstop: ReplayNonstopRun;
+  stages?: never;
+}
+
+/** What every course replay has, however its course was played. */
+interface CourseReplayFile {
   format: typeof BE_MUSIC_COURSE_REPLAY_FORMAT;
   /** Shares the replay revision: course logs change together with the stage logs they hold. */
-  version: number;
+  version: typeof BE_MUSIC_REPLAY_VERSION;
   createdAt?: string;
   recorder?: ReplayRecorderInfo;
   course: ReplayCourseInfo;
-  /** One entry per course stage, in order. For a NONSTOP run, the reached stages cut out of {@link nonstop}. */
-  stages: ReplayCourseStageEntry[];
-  /** A NONSTOP run: the stitched play that was judged. The course result comes from it. */
-  nonstop?: ReplayNonstopRun;
-  /** Regenerable cache: the course result per ruleset id, plus `native` (the engine's own). */
-  results?: Record<string, ReplayCourseResult>;
+  /** The course result the engine itself had. A regenerable cache, as a replay's `results`. */
+  results?: { native?: ReplayCourseResult };
 }
 
 /** What the course was: enough to identify it and to compute its trophy. */
@@ -81,7 +108,7 @@ export interface ReplayCourseInfo {
   name: string;
   kind: RulesetCourseKind;
   /** The course's constraints, by their table-header names (`grade_mirror`, `gauge_lr2`, ...). */
-  constraints: string[];
+  constraints: CourseConstraint[];
   trophies: Array<{ name: string; missRate: number; scoreRate: number }>;
   /**
    * `false` for a course whose runs must not be ranked: beatoraja's `release: false`, which also marks a drawn random
@@ -132,8 +159,10 @@ export interface ReplayCourseResult {
   fullCombo?: boolean;
 
   djLevel: string;
-  /** The gauge the course ended on. */
-  /** The last stage's gauge; `source` as in a play's result, when it is another source's than the ruleset's own. */
+  /**
+   * The gauge the course ended on: the last stage's. `source` is as in a play's result, when it is another source's than
+   * the ruleset's own.
+   */
   gauge: { type: string; source?: RulesetId; final: number; cleared: boolean };
   /** The number of stages the run reached. */
   stagesPlayed: number;
@@ -256,7 +285,7 @@ export function aggregateCourseResult(
   // may be more or fewer than its note count.
   const fullCount = stageNoteCounts.reduce((sum, count, index) => {
     const stage = stageResults[index];
-    return sum + (stage === undefined ? count : resolveResultPlayedNoteCount({ ...stage, noteCount: count }));
+    return sum + (stage?.playedNoteCount ?? count);
   }, 0);
   const last = stageResults.at(-1);
   const reachedAll = stageResults.length === stageNoteCounts.length;
@@ -313,11 +342,11 @@ export function aggregateCourseResult(
 }
 
 /**
- * A stage the player gave up (ESC, `play.aborted`) did not clear, whatever its gauge stood at, and the course it is in
+ * A stage the player gave up (`isReplayGivenUp`) did not clear, whatever its gauge stood at, and the course it is in
  * is a failed run, as LR2 records it.
  */
 function givenUpResult(stageLog: BeMusicReplay, result: ReplayRulesetResult): ReplayRulesetResult {
-  return stageLog.play.aborted === true && result.gauge.cleared
+  return isReplayGivenUp(stageLog.play) && result.gauge.cleared
     ? { ...result, gauge: { ...result.gauge, cleared: false } }
     : result;
 }
@@ -355,10 +384,7 @@ export function simulateCourseReplay(
   options: Omit<SimulateReplayOptions, 'course'>,
 ): ReplayCourseResult {
   if (courseLog.nonstop !== undefined) {
-    const gaugeNotes = countReplayGaugeNotes(courseLog.nonstop.replay);
-    const stageResults = courseLog.stages.flatMap((entry) =>
-      entry.played ? [simulateReplay(withGaugeNotes(entry.replay, gaugeNotes), options)] : [],
-    );
+    const stageResults = splitNonstopReplay(courseLog.nonstop, options).map((stage) => simulateReplay(stage, options));
     return nonstopCourseResult(courseLog, simulateReplay(courseLog.nonstop.replay, options), stageResults);
   }
   const stageResults: ReplayRulesetResult[] = [];
@@ -369,7 +395,7 @@ export function simulateCourseReplay(
     if (!entry.played || (previous !== undefined && stageEndsRun(previous, previousGivenUp))) break;
     // Only the stage's course carry-in changes, and `simulateReplay` never writes to the log it reads: copy the path
     // down to `play.course` and share the rest (the inputs and chart are most of a log).
-    pick = entry.replay.play.gauge;
+    pick = entry.replay.play.gauge.p1;
     const course = { ...(entry.replay.play.course ?? { kind: courseLog.course.kind }) };
     if (previous === undefined) {
       delete course.carryIn;
@@ -378,10 +404,10 @@ export function simulateCourseReplay(
     }
     const stageLog: BeMusicReplay = { ...entry.replay, play: { ...entry.replay.play, course } };
     previous = givenUpResult(stageLog, simulateReplay(stageLog, options));
-    previousGivenUp = stageLog.play.aborted === true;
+    previousGivenUp = isReplayGivenUp(stageLog.play);
     stageResults.push(previous);
   }
-  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : [])).at(0);
+  const run = listCoursePlays(courseLog).at(0);
   const stageNoteCounts = courseLog.stages.map((entry, index) =>
     index < stageResults.length ? stageResults[index]!.noteCount : stageNoteCount(entry, options.ruleset, run),
   );
@@ -399,13 +425,13 @@ export function simulateCourseReplay(
  * it never judged, and the cut-out stages' results listed alongside.
  */
 function nonstopCourseResult(
-  courseLog: BeMusicCourseReplay,
+  courseLog: NonstopCourseReplay,
   run: ReplayRulesetResult,
   stageResults: readonly ReplayRulesetResult[],
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
   const judged = countResultJudgedNotes(run);
-  const fullCount = resolveResultPlayedNoteCount(run);
+  const fullCount = run.playedNoteCount ?? run.noteCount;
   // A NONSTOP play given up with ESC is a failed run.
   const gauge: ReplayCourseResult['gauge'] = {
     type: run.gauge.type,
@@ -413,7 +439,7 @@ function nonstopCourseResult(
     final: run.gauge.final,
     cleared:
       run.gauge.cleared &&
-      courseLog.nonstop?.replay.play.aborted !== true &&
+      !isReplayGivenUp(courseLog.nonstop.replay.play) &&
       (run.ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
   };
   const result: ReplayCourseResult = {
@@ -431,7 +457,7 @@ function nonstopCourseResult(
 
     djLevel: resolveDXRankLabel(run.exScore, noteCount),
     gauge,
-    stagesPlayed: courseLog.stages.filter((entry) => entry.played).length,
+    stagesPlayed: countNonstopStagesReached(courseLog.nonstop),
     lamp: resolveCourseLamp(
       run.ruleset.split('/')[0]!,
       {
@@ -441,7 +467,7 @@ function nonstopCourseResult(
         gauge,
         ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),
       },
-      courseLog.nonstop!.replay.play.gauge,
+      courseLog.nonstop.replay.play.gauge.p1,
     ),
     stages: [...stageResults],
   };
@@ -451,26 +477,26 @@ function nonstopCourseResult(
   return result;
 }
 
-/** A course stage's own replay, ready to replay or re-simulate as a single-chart log. `undefined` for an unreached stage. */
-export function extractCourseStage(courseLog: BeMusicCourseReplay, index: number): BeMusicReplay | undefined {
-  const entry = courseLog.stages[index];
-  if (entry?.played !== true) return undefined;
-  const stage =
-    courseLog.nonstop === undefined
-      ? entry.replay
-      : withGaugeNotes(entry.replay, countReplayGaugeNotes(courseLog.nonstop.replay));
-  return structuredClone(stage);
+/**
+ * The replay of each stage the run played, in order: the recorded ones, or a NONSTOP run's cut out of its stitched play
+ * ({@link splitNonstopReplay}) with the state each began in under `options`, the run's own ruleset by default.
+ */
+export function listCourseStageReplays(
+  courseLog: CoursePlays,
+  options?: Omit<SimulateReplayOptions, 'course'>,
+): BeMusicReplay[] {
+  if (courseLog.nonstop !== undefined) {
+    const { nonstop } = courseLog;
+    return splitNonstopReplay(nonstop, options ?? { ruleset: nonstop.replay.play.rules.ruleset });
+  }
+  return listCoursePlays(courseLog);
 }
 
-/**
- * A cut-out NONSTOP stage with the note counts of the play it was cut out of, which its gauge ran on: a log from before
- * a stage recorded them (`play.course.gaugeNotes`) gets them from the stitched play.
- */
-function withGaugeNotes(stage: BeMusicReplay, gaugeNotes: ReplayGaugeNotes): BeMusicReplay {
-  return {
-    ...stage,
-    play: { ...stage.play, course: { ...(stage.play.course ?? { kind: 'nonstop' as const }), gaugeNotes } },
-  };
+/** A course stage's own replay, ready to replay or re-simulate as a single-chart log. `undefined` for an unreached stage. */
+export function extractCourseStage(courseLog: BeMusicCourseReplay, index: number): BeMusicReplay | undefined {
+  if (courseLog.nonstop !== undefined) return structuredClone(listCourseStageReplays(courseLog)[index]);
+  const stage = courseLog.stages[index];
+  return stage?.played === true ? structuredClone(stage.replay) : undefined;
 }
 
 /**
@@ -483,43 +509,22 @@ export function createCourseReplay(options: {
   stages: readonly ReplayCourseStageEntry[];
   recorder?: ReplayRecorderInfo;
   createdAt?: string;
-  /** A NONSTOP run's stitched play; `stages` then hold its cut-out stages (`splitNonstopReplay`). */
-  nonstop?: ReplayNonstopRun;
-}): BeMusicCourseReplay {
-  const log: BeMusicCourseReplay = {
-    format: BE_MUSIC_COURSE_REPLAY_FORMAT,
-    version: BE_MUSIC_REPLAY_VERSION,
-    course: structuredClone(options.course),
+}): StagedCourseReplay {
+  const log: StagedCourseReplay = {
+    ...createCourseReplayFile(options),
     stages: options.stages.map((entry) => structuredClone(entry)),
   };
-  if (options.createdAt !== undefined) log.createdAt = options.createdAt;
-  if (options.recorder !== undefined) log.recorder = { ...options.recorder };
-  if (options.nonstop !== undefined) {
-    log.nonstop = structuredClone(options.nonstop);
-    const native = options.nonstop.replay.results?.native;
-    if (native !== undefined) {
-      const stageNative = options.stages.flatMap((entry) =>
-        entry.played && entry.replay.results?.native !== undefined ? [entry.replay.results.native] : [],
-      );
-      const result = nonstopCourseResult(log, native, stageNative);
-      // The engine judged the run under its judge ruleset: lamp it by that ruleset's lamps, as a re-simulation does.
-      const judgeRuleset = options.nonstop.replay.play.judgeRuleset ?? 'lr2';
-      const lamp = resolveCourseLamp(judgeRuleset, result, options.nonstop.replay.play.gauge);
-      log.results = { native: { ...result, lamp } };
-    }
-    return log;
-  }
   const played = options.stages.filter((entry) => entry.played);
   const native = played.map((entry) => {
     const result = entry.replay.results?.native;
     return result !== undefined ? givenUpResult(entry.replay, result) : undefined;
   });
   if (played.length > 0 && native.every((result) => result !== undefined)) {
-    const ruleset = played[0]!.replay.play.judgeRuleset ?? 'lr2';
+    const { ruleset } = played[0]!.replay.play.rules;
     const noteCounts = options.stages.map((entry, index) =>
       index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset, played[0]!.replay),
     );
-    const pick = played.at(-1)!.replay.play.gauge;
+    const pick = played.at(-1)!.replay.play.gauge.p1;
     // A live stage's result is labelled `be-music/native`: sum it under the judge ruleset so its course rules apply (an
     // LR2 course given up is FAILED), and keep the label.
     const result = {
@@ -530,6 +535,43 @@ export function createCourseReplay(options: {
     log.results = { native: { ...result, lamp: resolveCourseLamp(ruleset, result, pick) } };
   }
   return log;
+}
+
+/**
+ * Assembles the course replay of a NONSTOP run from its stitched play and stages (`resolveNonstopRun`). The native course
+ * result is the stitched play's, lamped under the judge ruleset it was played on.
+ */
+export function createNonstopCourseReplay(options: {
+  course: ReplayCourseInfo;
+  nonstop: ReplayNonstopRun;
+  recorder?: ReplayRecorderInfo;
+  createdAt?: string;
+}): NonstopCourseReplay {
+  const log: NonstopCourseReplay = {
+    ...createCourseReplayFile(options),
+    nonstop: structuredClone(options.nonstop),
+  };
+  const { play, results } = options.nonstop.replay;
+  if (results?.native !== undefined) {
+    const result = nonstopCourseResult(log, results.native, []);
+    // The engine judged the run under its judge ruleset: lamp it by that ruleset's lamps, as a re-simulation does.
+    log.results = { native: { ...result, lamp: resolveCourseLamp(play.rules.ruleset, result, play.gauge.p1) } };
+  }
+  return log;
+}
+
+function createCourseReplayFile(options: {
+  course: ReplayCourseInfo;
+  recorder?: ReplayRecorderInfo;
+  createdAt?: string;
+}): CourseReplayFile {
+  return {
+    format: BE_MUSIC_COURSE_REPLAY_FORMAT,
+    version: BE_MUSIC_REPLAY_VERSION,
+    course: structuredClone(options.course),
+    ...(options.createdAt !== undefined ? { createdAt: options.createdAt } : {}),
+    ...(options.recorder !== undefined ? { recorder: { ...options.recorder } } : {}),
+  };
 }
 
 export function serializeCourseReplay(courseLog: BeMusicCourseReplay): string {
@@ -556,22 +598,40 @@ export function resolveCourseReplayFilename(courseLog: BeMusicCourseReplay, when
   return `${stem}-${timestamp}${COURSE_REPLAY_FILE_SUFFIX}`;
 }
 
+const parseConstraint = oneOf<CourseConstraint>({
+  grade: true,
+  grade_mirror: true,
+  grade_random: true,
+  no_speed: true,
+  no_good: true,
+  no_great: true,
+  gauge_lr2: true,
+  gauge_5k: true,
+  gauge_7k: true,
+  gauge_9k: true,
+  gauge_24k: true,
+  ln: true,
+  cn: true,
+  hcn: true,
+});
 const COURSE_KINDS: ReadonlySet<string> = new Set(['grade', 'expert', 'nonstop']);
 /** The lamps a course run can earn ({@link CourseClearLamp}). */
 const COURSE_LAMPS: ReadonlySet<string> = new Set(
   CLEAR_LAMPS.filter((lamp) => lamp !== 'NO_PLAY' && lamp !== 'ASSIST_EASY' && lamp !== 'LIGHT_ASSIST_EASY'),
 );
 
-const COURSE_REPLAY_FIELDS: FieldNames<BeMusicCourseReplay> = {
+const COURSE_FILE_FIELDS: FieldNames<CourseReplayFile> = {
   format: true,
   version: true,
   createdAt: true,
   recorder: true,
   course: true,
-  stages: true,
-  nonstop: true,
   results: true,
 };
+type StagedCourseFile = Omit<StagedCourseReplay, 'nonstop'>;
+type NonstopCourseFile = Omit<NonstopCourseReplay, 'stages'>;
+const STAGED_COURSE_FIELDS: FieldNames<StagedCourseFile> = { ...COURSE_FILE_FIELDS, stages: true };
+const NONSTOP_COURSE_FIELDS: FieldNames<NonstopCourseFile> = { ...COURSE_FILE_FIELDS, nonstop: true };
 const COURSE_INFO_FIELDS: FieldNames<ReplayCourseInfo> = {
   name: true,
   kind: true,
@@ -595,7 +655,6 @@ const FACTS_FIELDS: FieldNames<RulesetChartFacts> = {
   sourceFormat: true,
   laneMode: true,
   total: true,
-  totalUnit: true,
   lnMode: true,
   judgeRank: true,
   notes: true,
@@ -608,13 +667,36 @@ const NONSTOP_FIELDS: FieldNames<ReplayNonstopRun> = {
   stages: true,
   noteStages: true,
 };
-const NONSTOP_STAGE_FIELDS: FieldNames<ReplayNonstopRun['stages'][number]> = {
+const NONSTOP_STAGE_FIELDS: FieldNames<ReplayNonstopStage> = {
+  chart: true,
   offsetUs: true,
   windowStartUs: true,
   windowEndUs: true,
   rate: true,
   randomDraws: true,
 };
+const NONSTOP_STAGE_CHART_FIELDS: FieldNames<NonstopStageChartFacts> = {
+  title: true,
+  subtitle: true,
+  artist: true,
+  genre: true,
+  playLevel: true,
+  difficulty: true,
+  sha256: true,
+  md5: true,
+  chartFingerprint: true,
+  bmd: true,
+};
+const NONSTOP_STAGE_CHART_STRINGS = [
+  'title',
+  'subtitle',
+  'artist',
+  'genre',
+  'playLevel',
+  'sha256',
+  'md5',
+  'chartFingerprint',
+] as const satisfies ReadonlyArray<keyof NonstopStageChartFacts>;
 const COURSE_RESULT_FIELDS: FieldNames<ReplayCourseResult> = {
   ruleset: true,
   judge: true,
@@ -652,18 +734,12 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
   }
   const parsed: RulesetChartFacts = {
     sourceFormat: facts.sourceFormat,
-    laneMode: expectString(facts.laneMode, `${path}.laneMode`),
+    laneMode: expectLaneMode(facts.laneMode, `${path}.laneMode`),
     lnMode,
     judgeRank: parseJudgeRank(facts.judgeRank, `${path}.judgeRank`),
     notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
-  if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
-  if (facts.totalUnit !== undefined) {
-    if (facts.totalUnit !== 'absolute' && facts.totalUnit !== 'percent') {
-      throw new ReplayParseError(`${path}.totalUnit: expected absolute or percent`);
-    }
-    parsed.totalUnit = facts.totalUnit;
-  }
+  if (facts.total !== undefined) parsed.total = parseTotal(facts.total, `${path}.total`);
   return parsed;
 }
 
@@ -689,21 +765,24 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
   if (root.version !== BE_MUSIC_REPLAY_VERSION) {
     throw new ReplayParseError(`version: unsupported version ${JSON.stringify(root.version)}`);
   }
-  onlyKnownFields<BeMusicCourseReplay>(root, '', COURSE_REPLAY_FIELDS);
+  // The NONSTOP run decides: a file that also lists `stages` says twice what was played, and is refused for that field.
+  if (root.nonstop !== undefined) onlyKnownFields<NonstopCourseFile>(root, '', NONSTOP_COURSE_FIELDS);
+  else onlyKnownFields<StagedCourseFile>(root, '', STAGED_COURSE_FIELDS);
   const course = expectFields<ReplayCourseInfo>(root.course, 'course', COURSE_INFO_FIELDS);
   if (typeof course.kind !== 'string' || !COURSE_KINDS.has(course.kind)) {
     throw new ReplayParseError(`course.kind: expected 'grade' | 'expert' | 'nonstop'`);
   }
-  if (!Array.isArray(course.constraints) || !course.constraints.every((name) => typeof name === 'string')) {
-    throw new ReplayParseError('course.constraints: expected an array of strings');
+  if ((course.kind === 'nonstop') !== (root.nonstop !== undefined)) {
+    throw new ReplayParseError(`course.kind: expected 'nonstop' on a NONSTOP run, and only there`);
   }
+  if (!Array.isArray(course.constraints)) throw new ReplayParseError('course.constraints: expected an array');
   if (!Array.isArray(course.trophies)) {
     throw new ReplayParseError('course.trophies: expected an array');
   }
   const info: ReplayCourseInfo = {
     name: expectString(course.name, 'course.name'),
     kind: course.kind as RulesetCourseKind,
-    constraints: [...(course.constraints as string[])],
+    constraints: course.constraints.map((name, index) => parseConstraint(name, `course.constraints[${index}]`)),
     trophies: course.trophies.map((raw, index) => {
       const trophy = expectFields<ReplayCourseTrophy>(raw, `course.trophies[${index}]`, TROPHY_FIELDS);
       return {
@@ -713,14 +792,23 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
       };
     }),
   };
-  if (course.release !== undefined) {
-    if (typeof course.release !== 'boolean') throw new ReplayParseError('course.release: expected a boolean');
-    if (!course.release) info.release = false;
-  }
-  if (!Array.isArray(root.stages) || root.stages.length === 0) {
-    throw new ReplayParseError('stages: expected a non-empty array');
-  }
-  const stages = root.stages.map((raw, index): ReplayCourseStageEntry => {
+  if (course.release !== undefined && !parseBoolean(course.release, 'course.release')) info.release = false;
+  const file: CourseReplayFile = {
+    format: BE_MUSIC_COURSE_REPLAY_FORMAT,
+    version: BE_MUSIC_REPLAY_VERSION,
+    course: info,
+  };
+  const createdAt = parseCreatedAt(root.createdAt);
+  if (createdAt !== undefined) file.createdAt = createdAt;
+  if (root.recorder !== undefined) file.recorder = parseRecorder(root.recorder);
+  if (root.results !== undefined) file.results = parseCourseResults(root.results);
+  if (root.nonstop !== undefined) return { ...file, nonstop: parseNonstopRun(expectRecord(root.nonstop, 'nonstop')) };
+  return { ...file, stages: parseStages(root.stages) };
+}
+
+function parseStages(value: unknown): ReplayCourseStageEntry[] {
+  if (!Array.isArray(value) || value.length === 0) throw new ReplayParseError('stages: expected a non-empty array');
+  return value.map((raw, index): ReplayCourseStageEntry => {
     const path = `stages[${index}]`;
     const entry = expectRecord(raw, path);
     if (entry.played === true) {
@@ -745,20 +833,6 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
     if (chartFingerprint !== undefined) unreached.chartFingerprint = chartFingerprint;
     return unreached;
   });
-  const parsed: BeMusicCourseReplay = {
-    format: BE_MUSIC_COURSE_REPLAY_FORMAT,
-    version: BE_MUSIC_REPLAY_VERSION,
-    course: info,
-    stages,
-  };
-  const createdAt = optionalString(root.createdAt, 'createdAt');
-  if (createdAt !== undefined) parsed.createdAt = createdAt;
-  if (root.nonstop !== undefined) parsed.nonstop = parseNonstopRun(expectRecord(root.nonstop, 'nonstop'));
-  if (root.recorder !== undefined) parsed.recorder = parseRecorder(root.recorder);
-  if (root.results !== undefined) {
-    parsed.results = parseCourseResults(expectRecord(root.results, 'results'));
-  }
-  return parsed;
 }
 
 const NONSTOP_CONNECTIONS: ReadonlySet<string> = new Set(LR2_NONSTOP_CONNECTIONS);
@@ -787,8 +861,9 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   }
   const stages = run.stages.map((raw, index) => {
     const path = `nonstop.stages[${index}]`;
-    const stage = expectFields<ReplayNonstopRun['stages'][number]>(raw, path, NONSTOP_STAGE_FIELDS);
-    const parsed: ReplayNonstopRun['stages'][number] = {
+    const stage = expectFields<ReplayNonstopStage>(raw, path, NONSTOP_STAGE_FIELDS);
+    const parsed: ReplayNonstopStage = {
+      chart: parseNonstopStageChart(stage.chart, `${path}.chart`),
       offsetUs: expectFiniteNumber(stage.offsetUs, `${path}.offsetUs`),
       windowStartUs: expectFiniteNumber(stage.windowStartUs, `${path}.windowStartUs`),
       rate: expectFiniteNumber(stage.rate, `${path}.rate`),
@@ -819,52 +894,50 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   };
 }
 
-function parseCourseResults(results: Record<string, unknown>): Record<string, ReplayCourseResult> {
-  const parsed: Record<string, ReplayCourseResult> = {};
-  for (const [key, raw] of Object.entries(results)) {
-    const path = `results.${key}`;
-    const record = expectFields<ReplayCourseResult>(raw, path, COURSE_RESULT_FIELDS);
-    expectFields<ReplayCourseResult['gauge']>(record.gauge, `${path}.gauge`, COURSE_GAUGE_FIELDS);
-    // The per-ruleset fields share the stage result shape; the stage list is parsed like a results map.
-    const {
-      missCount: _missCount,
-      stagesPlayed: _played,
-      lamp: _lamp,
-      trophy: _trophy,
-      stages: _stages,
-      ...shared
-    } = record;
-    const [base] = Object.values(parseResults({ [key]: shared }));
-    const lamp = expectString(record.lamp, `${path}.lamp`);
-    if (!COURSE_LAMPS.has(lamp)) throw new ReplayParseError(`${path}.lamp: unknown lamp ${JSON.stringify(lamp)}`);
-    if (!Array.isArray(record.stages)) throw new ReplayParseError(`${path}.stages: expected an array`);
-    const stageMap = Object.fromEntries(record.stages.map((stage, index) => [String(index), stage]));
-    const result: ReplayCourseResult = {
-      ruleset: base!.ruleset,
-      judge: base!.judge,
-      fast: base!.fast,
-      slow: base!.slow,
-      exScore: base!.exScore,
-      noteCount: base!.noteCount,
-      missCount: expectFiniteNumber(record.missCount, `${path}.missCount`),
-      maxCombo: base!.maxCombo,
-      ...(base!.minePoor !== undefined ? { minePoor: base!.minePoor } : {}),
-      ...(base!.judgedNotes !== undefined ? { judgedNotes: base!.judgedNotes } : {}),
-      djLevel: expectString(record.djLevel, `${path}.djLevel`),
-      gauge: {
-        type: base!.gauge.type,
-        ...(base!.gauge.source !== undefined ? { source: base!.gauge.source } : {}),
-        final: base!.gauge.final,
-        cleared: base!.gauge.cleared,
-      },
-      stagesPlayed: expectFiniteNumber(record.stagesPlayed, `${path}.stagesPlayed`),
-      lamp: lamp as CourseClearLamp,
-      stages: Object.values(parseResults(stageMap, `${path}.stages`)),
-      ...(base!.fullCombo !== undefined ? { fullCombo: base!.fullCombo } : {}),
-    };
-    const trophy = optionalString(record.trophy, `${path}.trophy`);
-    if (trophy !== undefined) result.trophy = trophy;
-    parsed[key] = result;
+function parseNonstopStageChart(value: unknown, path: string): NonstopStageChartFacts {
+  const chart = expectFields<NonstopStageChartFacts>(value, path, NONSTOP_STAGE_CHART_FIELDS);
+  const parsed: NonstopStageChartFacts = {};
+  for (const name of NONSTOP_STAGE_CHART_STRINGS) {
+    const text = optionalString(chart[name], `${path}.${name}`);
+    if (text !== undefined) parsed[name] = text;
   }
+  if (chart.difficulty !== undefined) {
+    parsed.difficulty = expectFiniteNumber(chart.difficulty, `${path}.difficulty`);
+  }
+  if (chart.bmd !== undefined && parseBoolean(chart.bmd, `${path}.bmd`)) parsed.bmd = true;
   return parsed;
+}
+
+const COURSE_RESULTS_FIELDS: FieldNames<NonNullable<BeMusicCourseReplay['results']>> = { native: true };
+
+function parseCourseResults(raw: unknown): NonNullable<BeMusicCourseReplay['results']> {
+  const { native } = expectFields<NonNullable<BeMusicCourseReplay['results']>>(raw, 'results', COURSE_RESULTS_FIELDS);
+  return native === undefined ? {} : { native: parseCourseResult(native, 'results.native') };
+}
+
+function parseCourseResult(raw: unknown, path: string): ReplayCourseResult {
+  const record = expectFields<ReplayCourseResult>(raw, path, COURSE_RESULT_FIELDS);
+  expectFields<ReplayCourseResult['gauge']>(record.gauge, `${path}.gauge`, COURSE_GAUGE_FIELDS);
+  // The fields a course result shares with a stage's have its shape.
+  const { missCount, stagesPlayed, lamp: rawLamp, trophy: rawTrophy, stages, ...shared } = record;
+  const { gauge, ...base } = parseNativeResult(shared, path);
+  const lamp = expectString(rawLamp, `${path}.lamp`);
+  if (!COURSE_LAMPS.has(lamp)) throw new ReplayParseError(`${path}.lamp: unknown lamp ${JSON.stringify(lamp)}`);
+  if (!Array.isArray(stages)) throw new ReplayParseError(`${path}.stages: expected an array`);
+  const trophy = optionalString(rawTrophy, `${path}.trophy`);
+  return {
+    ...base,
+    missCount: expectFiniteNumber(missCount, `${path}.missCount`),
+    djLevel: expectString(record.djLevel, `${path}.djLevel`),
+    gauge: {
+      type: gauge.type,
+      ...(gauge.source !== undefined ? { source: gauge.source } : {}),
+      final: gauge.final,
+      cleared: gauge.cleared,
+    },
+    stagesPlayed: expectFiniteNumber(stagesPlayed, `${path}.stagesPlayed`),
+    lamp: lamp as CourseClearLamp,
+    stages: stages.map((stage, index) => parseNativeResult(stage, `${path}.stages[${index}]`)),
+    ...(trophy !== undefined ? { trophy } : {}),
+  };
 }

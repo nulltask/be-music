@@ -1,7 +1,8 @@
+import { createReplayRules } from './rules.ts';
 import { sha256Hex } from '@be-music/chart-model';
 import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
-import { createCourseReplay, parseCourseReplay, serializeCourseReplay } from './course.ts';
+import { createCourseReplay, parseCourseReplay, serializeCourseReplay, type ReplayCourseInfo } from './course.ts';
 import {
   computeCourseFingerprint,
   createCourseFingerprintDocument,
@@ -13,23 +14,22 @@ import type { BeMusicReplay } from './format.ts';
 
 const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75 },
+  judgeRank: {},
   notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       ...(chartFingerprint !== undefined ? { chartFingerprint, playFingerprint: chartFingerprint } : {}),
     },
@@ -37,10 +37,10 @@ function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
       course: { kind: 'grade' },
     },
   };
@@ -150,7 +150,7 @@ describe('golden course fingerprints (bmcourse0)', () => {
 });
 
 describe('computeCourseReplayFingerprint', () => {
-  const course = { name: 'Dan', kind: 'grade' as const, constraints: ['gauge_lr2'], trophies: [] };
+  const course: ReplayCourseInfo = { name: 'Dan', kind: 'grade', constraints: ['gauge_lr2'], trophies: [] };
 
   test('reads played stages and unreached stages alike, so a failed run is keyed too', () => {
     const log = createCourseReplay({
@@ -169,7 +169,7 @@ describe('computeCourseReplayFingerprint', () => {
       }),
     );
     // The unreached stage's fingerprint survives a round trip.
-    expect(parseCourseReplay(serializeCourseReplay(log)).stages[1]).toMatchObject({ chartFingerprint: 'bmfp0:b' });
+    expect(parseCourseReplay(serializeCourseReplay(log)).stages?.[1]).toMatchObject({ chartFingerprint: 'bmfp0:b' });
     // The name and trophies do not take part.
     expect(computeCourseReplayFingerprint({ ...log, course: { ...course, name: 'Other' } })).toBe(
       computeCourseReplayFingerprint(log),

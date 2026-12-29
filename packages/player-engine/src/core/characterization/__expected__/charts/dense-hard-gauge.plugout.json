@@ -30,47 +30,46 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {"percent":75,"sourceRank":2},
-        "noteCount": 32,
+        "judgeRank": {"rank":{"value":2,"unit":"index"}},
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":500000},
-          {"id":1,"channel":"12","type":"normal","timeUs":625000},
-          {"id":2,"channel":"13","type":"normal","timeUs":750000},
-          {"id":3,"channel":"14","type":"normal","timeUs":875000},
-          {"id":4,"channel":"11","type":"normal","timeUs":1000000},
-          {"id":5,"channel":"12","type":"normal","timeUs":1125000},
-          {"id":6,"channel":"13","type":"normal","timeUs":1250000},
-          {"id":7,"channel":"14","type":"normal","timeUs":1375000},
-          {"id":8,"channel":"11","type":"normal","timeUs":1500000},
-          {"id":9,"channel":"12","type":"normal","timeUs":1625000},
-          {"id":10,"channel":"13","type":"normal","timeUs":1750000},
-          {"id":11,"channel":"14","type":"normal","timeUs":1875000},
-          {"id":12,"channel":"11","type":"normal","timeUs":2000000},
-          {"id":13,"channel":"12","type":"normal","timeUs":2125000},
-          {"id":14,"channel":"13","type":"normal","timeUs":2250000},
-          {"id":15,"channel":"14","type":"normal","timeUs":2375000},
-          {"id":16,"channel":"11","type":"normal","timeUs":2500000},
-          {"id":17,"channel":"12","type":"normal","timeUs":2625000},
-          {"id":18,"channel":"13","type":"normal","timeUs":2750000},
-          {"id":19,"channel":"14","type":"normal","timeUs":2875000},
-          {"id":20,"channel":"11","type":"normal","timeUs":3000000},
-          {"id":21,"channel":"12","type":"normal","timeUs":3125000},
-          {"id":22,"channel":"13","type":"normal","timeUs":3250000},
-          {"id":23,"channel":"14","type":"normal","timeUs":3375000},
-          {"id":24,"channel":"11","type":"normal","timeUs":3500000},
-          {"id":25,"channel":"12","type":"normal","timeUs":3625000},
-          {"id":26,"channel":"13","type":"normal","timeUs":3750000},
-          {"id":27,"channel":"14","type":"normal","timeUs":3875000},
-          {"id":28,"channel":"11","type":"normal","timeUs":4000000},
-          {"id":29,"channel":"12","type":"normal","timeUs":4125000},
-          {"id":30,"channel":"13","type":"normal","timeUs":4250000},
-          {"id":31,"channel":"14","type":"normal","timeUs":4375000}
+          {"channel":"11","type":"normal","timeUs":500000},
+          {"channel":"12","type":"normal","timeUs":625000},
+          {"channel":"13","type":"normal","timeUs":750000},
+          {"channel":"14","type":"normal","timeUs":875000},
+          {"channel":"11","type":"normal","timeUs":1000000},
+          {"channel":"12","type":"normal","timeUs":1125000},
+          {"channel":"13","type":"normal","timeUs":1250000},
+          {"channel":"14","type":"normal","timeUs":1375000},
+          {"channel":"11","type":"normal","timeUs":1500000},
+          {"channel":"12","type":"normal","timeUs":1625000},
+          {"channel":"13","type":"normal","timeUs":1750000},
+          {"channel":"14","type":"normal","timeUs":1875000},
+          {"channel":"11","type":"normal","timeUs":2000000},
+          {"channel":"12","type":"normal","timeUs":2125000},
+          {"channel":"13","type":"normal","timeUs":2250000},
+          {"channel":"14","type":"normal","timeUs":2375000},
+          {"channel":"11","type":"normal","timeUs":2500000},
+          {"channel":"12","type":"normal","timeUs":2625000},
+          {"channel":"13","type":"normal","timeUs":2750000},
+          {"channel":"14","type":"normal","timeUs":2875000},
+          {"channel":"11","type":"normal","timeUs":3000000},
+          {"channel":"12","type":"normal","timeUs":3125000},
+          {"channel":"13","type":"normal","timeUs":3250000},
+          {"channel":"14","type":"normal","timeUs":3375000},
+          {"channel":"11","type":"normal","timeUs":3500000},
+          {"channel":"12","type":"normal","timeUs":3625000},
+          {"channel":"13","type":"normal","timeUs":3750000},
+          {"channel":"14","type":"normal","timeUs":3875000},
+          {"channel":"11","type":"normal","timeUs":4000000},
+          {"channel":"12","type":"normal","timeUs":4125000},
+          {"channel":"13","type":"normal","timeUs":4250000},
+          {"channel":"14","type":"normal","timeUs":4375000}
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":120},
@@ -78,17 +77,17 @@
         "playFingerprint": "bmfp0:abab99b55de70df879641468c540a6d5ec5a9bd767e3d821c7bfa411ca9c1027",
         "title": "dense",
         "artist": "Be-Music Dev Team",
-        "total": 100
+        "total": {"value":100,"unit":"absolute"}
       },
       "inputs": [
-        {"seq":0,"timeUs":500000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":550000,"action":"up","channels":["11"],"source":0},
-        {"seq":2,"timeUs":625000,"action":"down","channels":["12"],"source":1},
-        {"seq":3,"timeUs":675000,"action":"up","channels":["12"],"source":1},
-        {"seq":4,"timeUs":750000,"action":"down","channels":["13"],"source":2},
-        {"seq":5,"timeUs":800000,"action":"up","channels":["13"],"source":2},
-        {"seq":6,"timeUs":875000,"action":"down","channels":["14"],"source":3},
-        {"seq":7,"timeUs":925000,"action":"up","channels":["14"],"source":3}
+        {"timeUs":500000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":550000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":625000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":675000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":750000,"action":"down","channels":["13"],"source":2},
+        {"timeUs":800000,"action":"up","channels":["13"],"source":2},
+        {"timeUs":875000,"action":"down","channels":["14"],"source":3},
+        {"timeUs":925000,"action":"up","channels":["14"],"source":3}
       ],
       "play": {
         "inputSources": [
@@ -98,11 +97,10 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {
@@ -364,7 +362,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -376,11 +374,10 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
+        "end": {"reason":"complete"}
       },
       "results": "(same as manual)"
     },
@@ -562,18 +559,17 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {

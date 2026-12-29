@@ -1,7 +1,12 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseLR2CourseFile } from '@be-music/player-engine/course';
 import type { SelectScene } from '@be-music/player-browser/host';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { liveTestHookState, type LiveTestHookDeps } from './services/test-hook.ts';
@@ -47,13 +52,16 @@ function stageLog(options: {
   poor: number;
   final: number;
   start?: number;
-  aborted?: boolean;
+  givenUp?: boolean;
 }): BeMusicReplay {
   return {
     chart: { title: options.title },
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'auto',
-      ...(options.aborted === true ? { aborted: true } : {}),
+      rules: createReplayRules('lr2'),
+      end: options.givenUp === true ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
       course: {
         kind: 'grade',
         ...(options.start !== undefined ? { carryIn: { gauge: options.start, combo: 0, maxCombo: 0 } } : {}),
@@ -261,7 +269,7 @@ describe('results', () => {
       course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: stageLog({ title: 'A', pgreat: 12, poor: 0, final: 100 }) },
-        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, aborted: true }) },
+        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, givenUp: true }) },
         { played: false, facts: {} },
       ],
     } as unknown as BeMusicCourseReplay;

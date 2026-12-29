@@ -763,11 +763,12 @@
         "laneMode": "14 KEY DP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 90,
-          "sourceRank": 2,
-          "sourceExRank": 120
+          "rank": {
+            "value": 2,
+            "unit": "index"
+          },
+          "defExRank": 120
         },
-        "noteCount": 85,
         "headerBPM": 128,
         "bpmRange": {
           "min": 96,
@@ -780,7 +781,10 @@
         "genre": "TEST",
         "playLevel": "5",
         "difficulty": 3,
-        "total": 320
+        "total": {
+          "value": 320,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",
@@ -1631,11 +1635,12 @@
         "laneMode": "14 KEY DP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 90,
-          "sourceRank": 2,
-          "sourceExRank": 120
+          "rank": {
+            "value": 2,
+            "unit": "index"
+          },
+          "defExRank": 120
         },
-        "noteCount": 85,
         "headerBPM": 128,
         "bpmRange": {
           "min": 96,
@@ -1648,7 +1653,10 @@
         "genre": "TEST",
         "playLevel": "5",
         "difficulty": 3,
-        "total": 320
+        "total": {
+          "value": 320,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",

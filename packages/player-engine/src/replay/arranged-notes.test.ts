@@ -1,0 +1,46 @@
+import { describe, expect, test } from 'vite-plus/test';
+import { diffArrangedNotes, keepReplayNotes, resolveReplayArrangedNotes } from './arranged-notes.ts';
+import type { ReplayChart, ReplayNote } from './format.ts';
+
+function note(channel: string, timeUs: number, rest: Partial<ReplayNote> = {}): ReplayNote {
+  return { channel, type: 'normal', timeUs, ...rest };
+}
+
+describe('arranged notes', () => {
+  test('are the notes themselves where no branch changed any', () => {
+    const notes = [note('11', 1_000_000)];
+    expect(resolveReplayArrangedNotes({ notes })).toBe(notes);
+    expect(diffArrangedNotes(notes, [{ timeUs: 1_000_000, type: 'normal', channel: '11' }])).toEqual({
+      removed: [],
+      added: [],
+    });
+  });
+
+  test('come back from what a branch changed: moved, replaced, left out and brought in', () => {
+    const notes = [
+      note('11', 1_000_000),
+      note('12', 2_000_000, { movedAtUs: 1_500_000 }),
+      note('13', 3_000_000),
+      note('14', 4_000_000, { conditional: { block: 0, branch: 1 } }),
+    ];
+    const arranged = [note('11', 1_000_000), note('12', 2_500_000), note('13', 3_000_000, { type: 'mine' })];
+    const change = diffArrangedNotes(notes, arranged);
+    expect(change).toEqual({ removed: [1, 2, 3], added: [arranged[1], arranged[2]] });
+    expect(resolveReplayArrangedNotes({ notes, arrangedNotes: change })).toEqual(arranged);
+  });
+
+  test('count each of several equal notes', () => {
+    const same = note('11', 1_000_000);
+    expect(diffArrangedNotes([same, { ...same }], [same])).toEqual({ removed: [1], added: [] });
+    expect(diffArrangedNotes([same], [same, { ...same }])).toEqual({ removed: [], added: [same] });
+  });
+
+  test('stay with the notes of one side of a two-player chart', () => {
+    const arranged = [note('11', 1_000_000), note('12', 2_500_000), note('21', 2_600_000)];
+    const notes = [note('11', 1_000_000), note('21', 2_000_000), note('12', 2_100_000)];
+    const chart = { notes, arrangedNotes: diffArrangedNotes(notes, arranged) } as ReplayChart;
+    const own = keepReplayNotes(chart, ({ channel }) => channel.startsWith('1'));
+    expect(own.notes).toEqual([notes[0], notes[2]]);
+    expect(resolveReplayArrangedNotes(own)).toEqual([arranged[0], arranged[1]]);
+  });
+});

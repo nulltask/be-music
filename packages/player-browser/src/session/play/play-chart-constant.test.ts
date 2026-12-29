@@ -77,7 +77,13 @@ test('CONSTANT setup restores from a recorded replay instead of falling back to 
   const recorder = createReplayRecorder({
     json: source,
     chart: first.preparedChart!,
-    play: { mode: 'auto', autoScratch: false, gauge: 'GROOVE', judgeRuleset: 'lr2', options: { hsFix: 'CONSTANT' } },
+    play: {
+      mode: 'auto',
+      autoScratch: { p1: false, p2: false },
+      gauge: 'GROOVE',
+      judgeRuleset: 'lr2',
+      view: { hsFix: 'CONSTANT' },
+    },
   });
   const replay = parseReplay(
     serializeReplay(

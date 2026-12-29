@@ -12,6 +12,7 @@ import {
   type BeMusicReplay,
   type ReplayJudgmentKind,
   type RulesetId,
+  countReplayNotes,
 } from '@be-music/player-engine/replay';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 
@@ -106,7 +107,7 @@ const noteKey = (channel: string, timeUs: number): string => `${channel}@${timeU
  * scores as the recorded play did).
  */
 export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): GhostTimeline {
-  const rulesetId = ruleset ?? replay.play.judgeRuleset ?? 'lr2';
+  const rulesetId = ruleset ?? replay.play.rules.ruleset;
   const { events, result } = resolveReplayJudgmentTimeline(replay, { ruleset: rulesetId });
   // The first judgment that settles each note is when the note goes.
   const settledAtUs = new Map<string, number>();
@@ -157,7 +158,7 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
     });
   }
   const inputs: GhostInputStep[] = [];
-  const sorted = [...replay.inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+  const sorted = [...replay.inputs].sort((left, right) => left.timeUs - right.timeUs);
   for (const input of sorted) {
     for (const channel of input.channels)
       inputs.push({ seconds: input.timeUs / 1_000_000, channel, pressed: input.action === 'down' });
@@ -167,7 +168,7 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
     mines,
     judgments,
     inputs,
-    noteCount: replay.chart.noteCount,
+    noteCount: countReplayNotes(replay.chart),
     gaugeType: result.gauge.type,
     ruleset: rulesetId,
   };

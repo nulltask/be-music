@@ -113,10 +113,7 @@
         "sourceFormat": "bms",
         "laneMode": "14 KEY DP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 16,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,

@@ -124,6 +124,14 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/replay/judged-time.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',
+  'packages/player-engine/src/replay/arranged-notes.ts',
+  'packages/player-engine/src/replay/course-carry.ts',
+  'packages/player-engine/src/replay/course-plays.ts',
+  'packages/player-engine/src/replay/end.ts',
+  'packages/player-engine/src/replay/modifiers.ts',
+  'packages/player-engine/src/replay/native-result.ts',
+  'packages/player-engine/src/replay/nonstop.ts',
+  'packages/player-engine/src/replay/rules.ts',
   'packages/player-scene-model/src/**/*.ts',
 ];
 const nodeBuiltinMessage = 'Runtime-neutral code must not import Node built-ins; use a runtime adapter.';

@@ -9,6 +9,7 @@ import {
   type BeMusicReplay,
   type ReplayCourseStageEntry,
   type RulesetChartFacts,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -50,7 +51,13 @@ function replay(
       ...(chart.title !== undefined ? { title: chart.title } : {}),
       ...(chart.artist !== undefined ? { artist: chart.artist } : {}),
     },
-    play: { mode, ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}) },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      rules: createReplayRules('lr2'),
+      mode,
+      ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}),
+    },
   } as unknown as BeMusicReplay;
 }
 
@@ -265,7 +272,7 @@ describe('ReplayRoute', () => {
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 0)).toBe(false);
     vi.mocked(h.deps.replaySlots.store.read).mockRejectedValueOnce(new Error('broken'));
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 1)).toBe(true);
-    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read'));
+    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read: broken'));
     expect(h.deps.playChart).not.toHaveBeenCalled();
   });
 });
@@ -277,19 +284,44 @@ function courseReplay(
   kind: 'grade' | 'nonstop',
   stages: Array<{ sha256: string; title?: string } | { md5: string }>,
 ): BeMusicCourseReplay {
-  return {
+  const file = {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     course: { name: 'Dan', kind, constraints: ['grade'], trophies: [] },
+  } as const;
+  if (kind === 'nonstop') {
+    const placement = { offsetUs: 0, windowStartUs: 0, rate: 1 };
+    return {
+      ...file,
+      nonstop: {
+        connections: ['cut'],
+        placement: 'intended',
+        stitch: 0,
+        replay: {
+          ...replay({}),
+          chart: { notes: [] },
+          inputs: [],
+          play: {
+            mode: 'manual',
+            rules: createReplayRules('lr2'),
+            autoScratch: { p1: false, p2: false },
+            gauge: { p1: 'GROOVE' },
+            end: { reason: 'complete' },
+          },
+        } as never,
+        stages: stages.map((chart) => ({ chart, ...placement })),
+        noteStages: [],
+      },
+    } as unknown as BeMusicCourseReplay;
+  }
+  return {
+    ...file,
     stages: stages.map((stage): ReplayCourseStageEntry =>
       'sha256' in stage
         ? { played: true, replay: replay({ sha256: stage.sha256, ...(stage.title ? { title: stage.title } : {}) }) }
         : { played: false, md5: stage.md5, facts: {} as RulesetChartFacts },
     ),
-    ...(kind === 'nonstop'
-      ? { nonstop: { connections: ['cut'], placement: 'intended', replay: replay({}), stages: [], noteStages: [] } }
-      : {}),
-  } as BeMusicCourseReplay;
+  } as unknown as BeMusicCourseReplay;
 }
 
 describe('ReplayRoute course replays', () => {

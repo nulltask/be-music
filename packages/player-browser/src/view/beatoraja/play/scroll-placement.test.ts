@@ -159,19 +159,24 @@ describe('resolveBeatorajaPlayScroll', () => {
     expect(drawn.beatToSeconds(8)).toBeCloseTo(3, 9);
     expect(drawn.steadyBPM).toBeUndefined();
 
+    const prepared = play.preparedChart!;
+    const timeline = prepared.scrollModifierTimeline!.map(({ beat, speed }) => ({
+      timeUs: Math.round(play.timingResolver!.beatToSeconds(beat) * 1e6),
+      speed,
+    }));
     const replay = parseReplay(
       serializeReplay(
         createReplayRecorder({
           json: chart,
-          chart: play.preparedChart!,
+          chart: prepared,
           play: {
             mode: 'manual',
-            autoScratch: false,
+            autoScratch: { p1: false, p2: false },
             judgeRuleset: 'beatoraja',
-            scrollModifier,
-            ...options,
-            scrollModifierTimeline: play.preparedChart!.scrollModifierTimeline,
-            scrollModifierChanged: true,
+            scroll:
+              scrollModifier === 'ADD'
+                ? { modifier: scrollModifier, section: 2, rate: 0.5, timeline }
+                : { modifier: scrollModifier, timeline },
           },
         }).finalize({ summary: { ...createEmptyScore(play.notes.length), fast: 0, slow: 0 } }),
       ),

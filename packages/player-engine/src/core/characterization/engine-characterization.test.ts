@@ -166,7 +166,7 @@ describe('engine characterization: charts × drivers × rulesets', () => {
 
 const VIEW: ReplayViewState = {
   hiSpeed: 2,
-  hsFix: 'MAIN',
+  hsFix: 'MAXBPM',
   visibleMs: 800,
   covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0 }],
 };
@@ -233,14 +233,14 @@ describe('engine characterization: play scenarios', () => {
       command(1800, { kind: 'interrupt', reason: 'escape' }),
     ];
     const manual = await observePlay({ driver: 'manual', chart, script });
-    // A replay of the aborted log plays its inputs and stops where the play was aborted.
+    // A replay of the log of a play given up plays its inputs and stops where the play did.
     const replayOfTheAbortedLog = await observePlay({
       driver: 'manual',
       chart,
       options: {
         replayInputs: manual.replay!.inputs,
         replayInputSources: manual.replay!.play.inputSources,
-        replayAbortedAtUs: manual.replay!.play.abortedAtUs,
+        replayEnd: manual.replay!.play.end,
       },
     });
     const auto = await observePlay({

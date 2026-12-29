@@ -1,3 +1,5 @@
+import { countReplayNotes } from './rulesets.ts';
+import { createReplayRules } from './rules.ts';
 import { computeChartFingerprint, computePlayFingerprint, resolveChart, type RandomDraws } from '@be-music/chart-model';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
@@ -53,7 +55,7 @@ function makeChartData(): ReplayRecorderChartData {
     invisibleNotes: [playable('15', 0.5, { invisible: true })],
     activeFreeZoneChannels: new Set(['17']),
     scorableNotes: scorable,
-    laneDisplayMode: '7keys',
+    laneDisplayMode: '7 KEY SP',
   };
 }
 
@@ -78,7 +80,7 @@ function makeRecorderOptions(overrides: Partial<ReplayRecorderOptions> = {}): Re
   return {
     json: makeJSON(),
     chart: makeChartData(),
-    play: { mode: 'manual', autoScratch: false },
+    play: { mode: 'manual', autoScratch: { p1: false, p2: false } },
     now: () => new Date('2026-08-17T00:00:00.000Z'),
     ...overrides,
   };
@@ -95,15 +97,15 @@ describe('replay recorder', () => {
     expect(replay.clock).toEqual({ unit: 'us', origin: 'chart-zero' });
 
     expect(replay.chart.notes).toEqual([
-      { id: 0, channel: '13', type: 'normal', timeUs: 250_000 },
-      { id: 1, channel: '11', type: 'normal', timeUs: 500_000 },
-      { id: 2, channel: '15', type: 'invisible', timeUs: 500_000 },
-      { id: 3, channel: '14', type: 'mine', timeUs: 750_000, damage: 10 },
+      { channel: '13', type: 'normal', timeUs: 250_000 },
+      { channel: '11', type: 'normal', timeUs: 500_000 },
+      { channel: '15', type: 'invisible', timeUs: 500_000 },
+      { channel: '14', type: 'mine', timeUs: 750_000, damage: 10 },
       // The chart-level #LNMODE 2 fills in when the note has no own long-note mode.
-      { id: 4, channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
+      { channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
       // Free-zone notes keep their tail but never carry an lnMode.
-      { id: 5, channel: '17', type: 'freezone', timeUs: 1_500_000, endTimeUs: 2_500_000 },
-      { id: 6, channel: '18', type: 'long', timeUs: 3_000_000, endTimeUs: 4_000_000, lnMode: 3 },
+      { channel: '17', type: 'freezone', timeUs: 1_500_000, endTimeUs: 2_500_000 },
+      { channel: '18', type: 'long', timeUs: 3_000_000, endTimeUs: 4_000_000, lnMode: 3 },
     ]);
 
     const mineNote = replay.chart.notes.find((note) => note.type === 'mine');
@@ -180,16 +182,16 @@ describe('replay recorder', () => {
     const replay = recorder.finalize({ summary: makeSummary() });
 
     expect(replay.chart.sourceFormat).toBe('bms');
-    expect(replay.chart.laneMode).toBe('7keys');
+    expect(replay.chart.laneMode).toBe('7 KEY SP');
     expect(replay.chart.title).toBe('My Song');
     expect(replay.chart.artist).toBe('composer');
     expect(replay.chart.subtitle).toBeUndefined();
     expect(replay.chart.playLevel).toBe('12');
     expect(replay.chart.difficulty).toBe(3);
-    expect(replay.chart.total).toBe(300);
+    expect(replay.chart.total).toEqual({ value: 300, unit: 'absolute' });
     expect(replay.chart.lnMode).toBe(2);
-    expect(replay.chart.noteCount).toBe(4); // scorableNotes.length — mines / invisibles / freezones excluded
-    expect(replay.chart.judgeRank).toEqual({ percent: 75, sourceRank: 2 });
+    expect(countReplayNotes(replay.chart)).toBe(4); // scorableNotes.length — mines / invisibles / freezones excluded
+    expect(replay.chart.judgeRank).toEqual({ rank: { value: 2, unit: 'index' } });
   });
 
   test('captures #DEFEXRANK and dynamic #EXRANK changes into judgeRank', () => {
@@ -205,18 +207,17 @@ describe('replay recorder', () => {
     const replay = recorder.finalize({ summary: makeSummary() });
 
     expect(replay.chart.judgeRank).toEqual({
-      percent: 90, // #DEFEXRANK 120 × 75 / 100 — wins over #RANK 1
-      sourceRank: 1,
-      sourceExRank: 120,
+      rank: { value: 1, unit: 'index' },
+      defExRank: 120,
       timeline: [{ timeUs: 12_500_000, exRankValue: 48 }],
     });
   });
 
-  test('records inputs with microsecond timestamps, sequential seq, copied channels and an input-source table', () => {
+  test('records inputs with microsecond timestamps, copied channels and an input-source table', () => {
     const recorder = createReplayRecorder(makeRecorderOptions());
     const key = (label: string) => ({ kind: 'key', device: 'keyboard', label }) as const;
 
-    // Inputs that resolve to no playable channel are not recorded (and consume no seq, nor a source id).
+    // Inputs that resolve to no playable channel are not recorded (and consume no source id).
     recorder.recordInput('down', 0.5, key('q'), new Set());
 
     const sourceChannels = ['11'];
@@ -236,13 +237,13 @@ describe('replay recorder', () => {
 
     const replay = recorder.finalize({ summary: makeSummary() });
     expect(replay.inputs).toEqual([
-      { seq: 0, timeUs: 1_234_567, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 1_300_000, action: 'up', channels: ['11', '12'], source: 1 },
-      { seq: 2, timeUs: 1_400_000, action: 'down', channels: ['13'], source: 2 },
-      { seq: 3, timeUs: 1_520_000, action: 'up', channels: ['13'], source: 2, inferred: true },
-      { seq: 4, timeUs: 1_600_000, action: 'down', channels: ['16'], source: 3, code: 'ShiftLeft', spin: 'cw' },
-      { seq: 5, timeUs: 1_700_000, action: 'up', channels: ['16'], source: 3 },
-      { seq: 6, timeUs: 1_800_000, action: 'down', channels: ['16'], source: 4 },
+      { timeUs: 1_234_567, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 1_300_000, action: 'up', channels: ['11', '12'], source: 1 },
+      { timeUs: 1_400_000, action: 'down', channels: ['13'], source: 2 },
+      { timeUs: 1_520_000, action: 'up', channels: ['13'], source: 2, inferred: true },
+      { timeUs: 1_600_000, action: 'down', channels: ['16'], source: 3, code: 'ShiftLeft', spin: 'cw' },
+      { timeUs: 1_700_000, action: 'up', channels: ['16'], source: 3 },
+      { timeUs: 1_800_000, action: 'down', channels: ['16'], source: 4 },
     ]);
     expect(replay.play.inputSources).toEqual([
       { id: 0, kind: 'key', device: 'keyboard', label: 'z' },
@@ -290,7 +291,11 @@ describe('replay recorder', () => {
   test('records the host-declared analog scratch algorithm', () => {
     const recorder = createReplayRecorder(
       makeRecorderOptions({
-        play: { mode: 'manual', autoScratch: false, analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2 } },
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2 },
+        },
       }),
     );
     const replay = recorder.finalize({ summary: makeSummary() });
@@ -305,8 +310,8 @@ describe('replay recorder', () => {
     recorder.recordControlInput('down', 2, '', 'KeyW');
     const replay = recorder.finalize({ summary: makeSummary() });
     expect(replay.play.controlInputs).toEqual([
-      { seq: 0, timeUs: 1_250_000, action: 'down', button: '1P-start', code: 'KeyQ' },
-      { seq: 1, timeUs: 1_500_000, action: 'up', button: '1P-start' },
+      { timeUs: 1_250_000, action: 'down', button: '1P-start', code: 'KeyQ' },
+      { timeUs: 1_500_000, action: 'up', button: '1P-start' },
     ]);
     expect(createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() }).play.controlInputs).toBe(
       undefined,
@@ -319,11 +324,10 @@ describe('replay recorder', () => {
         moneyScore: true,
         play: {
           mode: 'manual',
-          autoScratch: true,
+          autoScratch: { p1: true, p2: true },
           gauge: 'HARD',
           randomLane: { p1: 'MIRROR' },
           dpFlip: true,
-          native: { hiSpeed: 2 },
         },
       }),
     );
@@ -341,20 +345,17 @@ describe('replay recorder', () => {
         type: 'GROOVE',
       },
     });
-    const replay = recorder.finalize({ summary, maxCombo: 5, aborted: true, abortedAtSeconds: 1.2345674 });
+    const replay = recorder.finalize({ summary, maxCombo: 5, end: { reason: 'quit', seconds: 1.2345674 } });
 
     expect(replay.play).toEqual({
       inputSources: [],
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
+      rules: createReplayRules('lr2'),
       mode: 'manual',
-      autoScratch: true,
-      gauge: 'HARD',
+      autoScratch: { p1: true, p2: true },
+      gauge: { p1: 'HARD' },
       randomLane: { p1: 'MIRROR' },
       dpFlip: true,
-      aborted: true,
-      abortedAtUs: 1_234_567,
-      native: { hiSpeed: 2 },
+      end: { reason: 'quit', timeUs: 1_234_567 },
     });
     expect(replay.results).toEqual({
       native: {
@@ -375,18 +376,29 @@ describe('replay recorder', () => {
   test('finalize records a course stage, the end-on-failure flag and the course combo the stage left', () => {
     const course = { kind: 'grade', carryIn: { gauge: 55, combo: 3, maxCombo: 40 } } as const;
     const recorder = createReplayRecorder(
-      makeRecorderOptions({ play: { mode: 'manual', autoScratch: false, endOnFailure: true, course } }),
+      makeRecorderOptions({
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, endOnFailure: true, course },
+      }),
     );
     const replay = recorder.finalize({ summary: makeSummary({ course: { combo: 8, maxCombo: 40 } }) });
 
     expect(replay.play).toMatchObject({ endOnFailure: true, course });
     expect(replay.play.course).not.toBe(course);
     expect(replay.results?.native?.course).toEqual({ combo: 8, maxCombo: 40 });
-    // Without the flag nothing is written: older logs read as "kept judging".
-    const plain = createReplayRecorder(
-      makeRecorderOptions({ play: { mode: 'manual', autoScratch: false, endOnFailure: false } }),
-    );
+    // Without the flag nothing is written: a run without it kept judging.
+    const plain = createReplayRecorder(makeRecorderOptions());
     expect(plain.finalize({ summary: makeSummary() }).play.endOnFailure).toBeUndefined();
+  });
+
+  test('leaves out the options that were off, and keeps a side that is OFF beside one that is not', () => {
+    const play = { mode: 'manual', autoScratch: { p1: false, p2: false } } as const;
+    const recordedPlay = (settings: Partial<ReplayRecorderOptions['play']>) =>
+      createReplayRecorder(makeRecorderOptions({ play: { ...play, ...settings } })).finalize({ summary: makeSummary() })
+        .play;
+    const off = { dpFlip: false, gaugeAutoShift: 'NONE', randomLane: { p1: 'OFF', p2: 'OFF' } } as const;
+    expect(recordedPlay(off)).toEqual(recordedPlay({}));
+    const on = { dpFlip: true, gaugeAutoShift: 'CONTINUE', randomLane: { p1: 'OFF', p2: 'MIRROR' } } as const;
+    expect(recordedPlay(on)).toMatchObject(on);
   });
 
   test('finalize defaults: GROOVE gauge, maxCombo 0, declared gauge when the summary has none', () => {
@@ -395,13 +407,12 @@ describe('replay recorder', () => {
 
     expect(replay.play).toEqual({
       inputSources: [],
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
     });
-    expect(replay.play.aborted).toBeUndefined();
     expect(replay.results?.native).toMatchObject({
       maxCombo: 0,
       gauge: { type: 'GROOVE', final: 0, cleared: false },
@@ -463,7 +474,11 @@ describe('replay recorder', () => {
         makeRecorderOptions({
           json: played,
           ...(sourceChart !== undefined ? { sourceChart } : {}),
-          play: { mode: 'manual', autoScratch: false, ...(randomDraws !== undefined ? { randomDraws } : {}) },
+          play: {
+            mode: 'manual',
+            autoScratch: { p1: false, p2: false },
+            ...(randomDraws !== undefined ? { randomDraws } : {}),
+          },
         }),
       ).finalize({ summary: makeSummary() });
 
@@ -507,7 +522,7 @@ describe('replay recorder', () => {
       makeRecorderOptions({
         json: engineChart,
         sourceChart: engineChart,
-        play: { mode: 'manual', autoScratch: false, randomDraws },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, randomDraws },
       }),
     ).finalize({ summary: makeSummary() });
 
@@ -574,7 +589,7 @@ describe('view and tempo changes', () => {
       makeRecorderOptions({
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           tempo: 0.9,
           view: { hiSpeed: 2, covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0 }] },
         },
@@ -625,22 +640,24 @@ test('discard stops all recording and rejects finalization', () => {
   expect(() => recorder.finalize({ summary: makeSummary() })).toThrow('discarded practice replay');
 });
 
-test('snapshots all selected options and records changes on the chart clock independently of ranking', () => {
+test('snapshots the options no field of the replay holds, and records their changes on the chart clock', () => {
   const options = makeRecorderOptions();
-  options.play.options = { hsFix: 'STARTBPM', hiSpeed: 2, autoScratch1P: true, displayAreaInfo: 'ON' };
+  options.play.options = { hsFix: 'STARTBPM', autoScratch1P: true, displayAreaInfo: 'ON', noteDurationMs: 500 };
   const recorder = createReplayRecorder(options);
-  options.play.options.hiSpeed = 9;
-  recorder.recordOptionChange(1, { hiSpeed: 3 });
-  recorder.recordOptionChange(1, { hiSpeed: 3 });
-  recorder.recordOptionChange(1, { displayAreaInfo: 'OFF' });
-  recorder.recordOptionChange(2, { hiSpeed: 4 });
-  expect(() => recorder.recordOptionChange(0, { hiSpeed: 5 })).toThrow(/chart times/);
+  options.play.options.noteDurationMs = 900;
+  recorder.recordOptionChange(1, { noteDurationMs: 600 });
+  recorder.recordOptionChange(1, { noteDurationMs: 600 });
+  recorder.recordOptionChange(1, { displayAreaInfo: 'OFF', hiSpeed: 3 });
+  recorder.recordOptionChange(2, { noteDurationMs: 700 });
+  // The hi-speed is in the view and its changes, so a change of nothing else is none.
+  recorder.recordOptionChange(3, { hiSpeed: 4 });
+  expect(() => recorder.recordOptionChange(0, { noteDurationMs: 800 })).toThrow(/chart times/);
   const replay = recorder.finalize({ summary: makeSummary() });
-  expect(replay.play.options).toEqual({ hsFix: 'STARTBPM', hiSpeed: 2, autoScratch1P: true, displayAreaInfo: 'ON' });
+  expect(replay.play.options).toEqual({ displayAreaInfo: 'ON', noteDurationMs: 500 });
   expect(replay.play.optionChanges).toEqual([
-    { timeUs: 1_000_000, values: { hiSpeed: 3 } },
+    { timeUs: 1_000_000, values: { noteDurationMs: 600 } },
     { timeUs: 1_000_000, values: { displayAreaInfo: 'OFF' } },
-    { timeUs: 2_000_000, values: { hiSpeed: 4 } },
+    { timeUs: 2_000_000, values: { noteDurationMs: 700 } },
   ]);
   expect(parseReplay(JSON.parse(JSON.stringify(replay))).play.optionChanges).toEqual(replay.play.optionChanges);
 });

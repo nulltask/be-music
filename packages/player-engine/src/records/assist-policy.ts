@@ -1,6 +1,6 @@
 import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
-import type { BeMusicReplay } from '../replay/format.ts';
-import type { ReplayOptionChange, ReplayOptionState } from '../replay/options.ts';
+import type { BeMusicReplay, ReplayPlay } from '../replay/format.ts';
+import type { ReplayViewState } from '../replay/view.ts';
 import { isCustomJudgeAssist } from '../ruleset/custom-judge.ts';
 import { compareClearLamps, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -37,7 +37,7 @@ export type AssistSource = RulesetId | 'be-music';
 export interface AssistFinding {
   /**
    * What the option is: `auto-scratch`, `any-key`, `judge-window-override`, `custom-judge`, `bpm-guide`, `hs-fix-constant`,
-   * `practice`, `extra-notes`, `lr2-extra-mode`, `seven-to-nine`, `mine-remove`, `scroll-remove`, `long-note:<modifier>`,
+   * `practice` (of a play about to start: it records no replay), `extra-notes`, `lr2-extra-mode`, `seven-to-nine`, `mine-remove`, `scroll-remove`, `long-note:<modifier>`,
    * `nanasi-notes:<COPY|DBLCOPY>` or a lane or battle option's value (`H-RANDOM`, `SCATTER`, `BATTLE`, `D-BATTLE`, …).
    */
   option: string;
@@ -70,22 +70,9 @@ const BEATORAJA_LIGHT_LANE_OPTIONS: ReadonlySet<string> = new Set([
  */
 const LR2_LIGHT_LANE_OPTIONS: ReadonlySet<string> = new Set(['SCATTER', 'SCATTER-CORRECTED', 'CONVERGE-CORRECTED']);
 
-/** Whether a selected option took `value` at any point of the play: at the start or in a later change. */
-function optionEverTook(
-  options: Readonly<ReplayOptionState> | undefined,
-  changes: readonly ReplayOptionChange[] | undefined,
-  key: string,
-  value: string | boolean,
-): boolean {
-  if (options?.[key] === value) return true;
-  return (changes ?? []).some((change) => change.values[key] === value);
-}
-
-/** Whether the play kept its scroll with HS-FIX CONSTANT at any point (the view, or the selected option). */
-function usedHSFixConstant(play: BeMusicReplay['play']): boolean {
-  if (play.view?.hsFix === 'CONSTANT') return true;
-  if ((play.viewChanges ?? []).some((change) => change.hsFix === 'CONSTANT')) return true;
-  return optionEverTook(play.options, play.optionChanges, 'hsFix', 'CONSTANT');
+/** Whether what the player saw was ever `matches`: at the start of the play or after a later change. */
+function viewEverWas({ view, viewChanges = [] }: ReplayPlay, matches: (view: ReplayViewState) => boolean): boolean {
+  return (view !== undefined && matches(view)) || viewChanges.some(matches);
 }
 
 /** The play variant behind each lane mode a replay records. */
@@ -106,6 +93,11 @@ function generatedChargeNote(replay: AssistReplay): boolean {
   return replay.chart.notes.some(
     (note) => note.generatedLongNote === true && note.lnMode !== undefined && (note.sourceLNMode ?? note.lnMode) !== 1,
   );
+}
+
+/** Whether the long-note modifier took the tail of a long note. */
+function lostTail(replay: AssistReplay): boolean {
+  return replay.chart.notes.some((note) => note.tailRemoved === true);
 }
 
 /** Which source a bare value or a ruleset-relative switch belongs to under `ruleset` (ADR 0019). */
@@ -132,12 +124,12 @@ function laneFinding(value: string | undefined, playedRuleset: RulesetId): Assis
  * (OpenLR2 `LR2f.cpp` L9196-L9364, L27075-L27095), beatoraja 0.8.9 (`BMSPlayer` L201-L364 and the pattern modifiers),
  * and That-Which-Must-Not-Be-Named AC 34 (its option page: assist options, and BATTLE saves no score). A bare value that two sources
  * define (BATTLE, CONVERGE, AUTO SCRATCH) is the played ruleset's own, as ADR 0019 reads it. Only recorded facts are read,
- * so the server's re-simulation classifies a play the same way: beatoraja's chart-dependent cases use the recorded counts
- * (mines removed, notes converted, scroll changed) and the chart's BPM range.
+ * so the server's re-simulation classifies a play the same way: beatoraja's chart-dependent cases use what the notes show
+ * of them, or the recorded fact where they cannot (mines removed, scroll changed, the chart's BPM range).
  */
 export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   const { play } = replay;
-  const playedRuleset: RulesetId = play.judgeRuleset ?? 'lr2';
+  const playedRuleset = play.rules.ruleset;
   const findings: AssistFinding[] = [];
   const add = (finding: AssistFinding | undefined): void => {
     if (finding !== undefined && !findings.some((known) => known.option === finding.option)) findings.push(finding);
@@ -145,9 +137,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
 
   // AUTO SCRATCH: LR2 caps the lamp at EASY (`p1_assist` / `p2_assist`), That-Which-Must-Not-Be-Named lists it as an assist option;
   // beatoraja has no standalone switch, so LR2's rule stands in.
-  const autoScratch1P = play.autoScratch1P ?? play.autoScratch;
-  const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart);
-  if (autoScratch1P || autoScratch2P)
+  if (play.autoScratch.p1 || (play.autoScratch.p2 && hasSecondPlayerSide(replay.chart)))
     add({ option: 'auto-scratch', source: playedRuleset === 'dx' ? 'dx' : 'lr2', assistClass: 'light' });
 
   // ANY KEY is the PC edition's assist, and the PC edition saves no play data from it (NO PLAY).
@@ -158,14 +148,13 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     add({ option: 'custom-judge', source: 'beatoraja', assistClass: 'assist' });
   // beatoraja assists BPM GUIDE only on a chart whose BPM changes.
   if (
-    optionEverTook(play.options, play.optionChanges, 'bpmGuide', true) &&
+    viewEverWas(play, (view) => view.bpmGuide === true) &&
     replay.chart.bpmRange !== undefined &&
     replay.chart.bpmRange.min < replay.chart.bpmRange.max
   )
     add({ option: 'bpm-guide', source: 'beatoraja', assistClass: 'light' });
-  if (usedHSFixConstant(play)) add({ option: 'hs-fix-constant', source: 'lr2', assistClass: 'light' });
-  // PRACTICE is beatoraja's mode, offered under every ruleset (#933); it saves nothing whatever the ruleset.
-  if (play.options?.practice === true) add({ option: 'practice', source: 'beatoraja', assistClass: 'no-save' });
+  if (viewEverWas(play, (view) => view.hsFix === 'CONSTANT'))
+    add({ option: 'hs-fix-constant', source: 'lr2', assistClass: 'light' });
 
   // A player's nanasigroove NOTES COPY / DBLCOPY plays a single-play chart as a double-play one. A chart's record is of
   // its own key mode, so the play keeps none: Be-Music's rule (#1243), since nanasigroove records every option's play.
@@ -193,7 +182,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
       add(secondSide);
   }
 
-  const battle = play.battleMode === undefined ? undefined : splitOptionSource(play.battleMode);
+  const battle = play.battle === undefined ? undefined : splitOptionSource(play.battle.mode);
   switch (battle?.name) {
     case 'BATTLE':
       // beatoraja's BATTLE is LIGHT_ASSIST (`BMSPlayer` L252); That-Which-Must-Not-Be-Named's saves no score data. A
@@ -226,36 +215,31 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     if (mania.addLongNotes > 0) add({ option: 'lr2-add-longnotes', source: 'lr2', assistClass: 'light' });
     if (mania.addMines > 0) add({ option: 'lr2-add-mines', source: 'lr2', assistClass: 'light' });
   }
-  if (play.lr2ExtraMode === true)
+  if (play.lr2Extra !== undefined)
     add({ option: 'lr2-extra-mode', source: 'lr2', assistClass: 'light', lr2Slot: 'extra' });
-  if ((play.extraNoteChangeCount ?? 0) > 0) add({ option: 'extra-notes', source: 'beatoraja', assistClass: 'assist' });
-  if (play.sevenToNineApplied === true) add({ option: 'seven-to-nine', source: 'beatoraja', assistClass: 'light' });
-  if (play.mineModifier === 'REMOVE' && (play.mineModifierChangeCount ?? 0) > 0)
+  if (play.extraNotes?.changed === true) add({ option: 'extra-notes', source: 'beatoraja', assistClass: 'assist' });
+  if (play.sevenToNine?.applied === true) add({ option: 'seven-to-nine', source: 'beatoraja', assistClass: 'light' });
+  if (play.mines?.modifier === 'REMOVE' && play.mines.removed > 0)
     add({ option: 'mine-remove', source: 'beatoraja', assistClass: 'light' });
-  if (play.scrollModifier === 'REMOVE' && play.scrollModifierChanged === true)
+  if (play.scroll?.modifier === 'REMOVE' && play.scroll.changed)
     add({ option: 'scroll-remove', source: 'beatoraja', assistClass: 'light' });
 
-  const longNotes = play.longNoteModifier;
+  const longNotes = play.longNotes?.modifier;
   // LEGACY NOTE assists only a chart it converted: a chart without charge notes keeps its standard lamp (RemyWiki's
   // IIDX Glossary; the official page names no lamp).
-  if (longNotes === 'LEGACY' && (play.longNoteModifierChangeCount ?? 0) > 0)
+  if (longNotes === 'LEGACY' && lostTail(replay))
     add({ option: 'long-note:LEGACY', source: 'dx', assistClass: 'light' });
-  else if (longNotes === 'REMOVE' && (play.longNoteModifierChangeCount ?? 0) > 0)
+  else if (longNotes === 'REMOVE' && lostTail(replay))
     add({ option: 'long-note:REMOVE', source: 'beatoraja', assistClass: 'assist' });
   else if (
     (longNotes === 'ADD_CN' || longNotes === 'ADD_HCN' || longNotes === 'ADD_ALL') &&
-    (play.longNoteModifierChangeCount ?? 0) > 0 &&
     generatedChargeNote(replay)
   )
     add({ option: `long-note:${longNotes}`, source: 'beatoraja', assistClass: 'assist' });
   // A play whose notes the Long Note Override changed yields other judgments than the chart's, so its figures compare
   // with no play of the chart: it keeps no record. Be-Music's rule, as no reference has the option; a chart whose long
   // notes are of the forced kind already keeps its record.
-  if (
-    play.longNoteOverride !== undefined &&
-    play.longNoteOverride !== 'AUTO' &&
-    (play.longNoteOverrideChangeCount ?? 0) > 0
-  )
+  if (play.longNoteOverride !== undefined && replay.chart.notes.some((note) => note.sourceLNMode !== undefined))
     add({ option: `long-note-override:${play.longNoteOverride}`, source: 'be-music', assistClass: 'no-save' });
   return findings;
 }
@@ -362,7 +346,7 @@ export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset:
 
 /** {@link resolveRecordPolicy} of a recorded play, under `ruleset` (the ruleset it was played under by default). */
 export function resolveReplayRecordPolicy(replay: AssistReplay, ruleset?: RulesetId): RecordPolicy {
-  return resolveRecordPolicy(classifyReplayAssists(replay), ruleset ?? replay.play.judgeRuleset ?? 'lr2');
+  return resolveRecordPolicy(classifyReplayAssists(replay), ruleset ?? replay.play.rules.ruleset);
 }
 
 /** The lamp a play keeps under `policy`: unchanged without a lamp rule and for NO PLAY and FAILED. */

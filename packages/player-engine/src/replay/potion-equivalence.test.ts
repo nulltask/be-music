@@ -18,17 +18,17 @@ function chart(extra: BeMusicEvent[]): BeMusicJSON {
   return json;
 }
 
-function input(seq: number, timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
-  return { seq, timeUs, action, channels: [channel], source: 0 };
+function input(timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
+  return { timeUs, action, channels: [channel], source: 0 };
 }
 
-const TAPS = [input(0, 1_000_000, 'down', '11'), input(1, 1_100_000, 'up', '11'), input(4, 6_000_000, 'down', '11')];
+const TAPS = [input(1_000_000, 'down', '11'), input(1_100_000, 'up', '11'), input(6_000_000, 'down', '11')];
 /** As {@link TAPS}, holding lane 12 from 2.5 s to 3.5 s: through whatever sits on it at 3 s. */
-const HELD_THROUGH = [...TAPS, input(2, 2_500_000, 'down', '12'), input(3, 3_500_000, 'up', '12')].sort(
+const HELD_THROUGH = [...TAPS, input(2_500_000, 'down', '12'), input(3_500_000, 'up', '12')].sort(
   (left, right) => left.timeUs - right.timeUs,
 );
 /** As {@link TAPS}, pressing lane 12 just ahead of 3 s and letting go before it. */
-const PRESSED_AHEAD = [...TAPS, input(2, 2_990_000, 'down', '12'), input(3, 2_995_000, 'up', '12')].sort(
+const PRESSED_AHEAD = [...TAPS, input(2_990_000, 'down', '12'), input(2_995_000, 'up', '12')].sort(
   (left, right) => left.timeUs - right.timeUs,
 );
 
@@ -71,7 +71,7 @@ describe.each(['beatoraja', 'lr2'] as const)('KaleidBeat potion notes under %s r
     const removed = await play(extra, HELD_THROUGH, ruleset, { mineModifier: 'REMOVE' });
     expect(removed.replay.chart.notes.filter((note) => note.type === 'mine')).toEqual([]);
     expect(removed.replay.chart.notes.filter((note) => note.type === 'potion')).toHaveLength(1);
-    expect(removed.replay.play.mineModifierChangeCount).toBe(1);
+    expect(removed.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
   });
 
   test('dummy notes change neither the judgments, the gauge nor the replay', async () => {

@@ -15,7 +15,7 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     await player.page.screenshot({ path: info.outputPath('authored-hcn.png') });
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play.judgeRuleset).toBe('beatoraja');
+    expect(replay?.play.rules.ruleset).toBe('beatoraja');
     expect(replay?.chart.lnMode).toBe(3);
     expect(replay?.chart.notes.filter((note) => note.endTimeUs !== undefined).map((note) => note.lnMode)).toEqual([3]);
   });

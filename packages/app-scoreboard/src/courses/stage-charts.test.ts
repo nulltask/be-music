@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
-import { createCourseReplay, resolveChartRulesetFacts, type BeMusicCourseReplay } from '@be-music/player-engine/replay';
+import { createCourseReplay, resolveChartRulesetFacts, type StagedCourseReplay } from '@be-music/player-engine/replay';
 import { TEST_COURSE } from '../test-support/courses.ts';
 import { checkUnreachedStageCharts, type StageChartInput } from './stage-charts.ts';
 
@@ -9,7 +9,7 @@ import { checkUnreachedStageCharts, type StageChartInput } from './stage-charts.
 const CHART = parseBMS(['#BPM 150', '#WAV01 a.wav', '#00111:0101', '#00217:0101'].join('\n'));
 
 /** A course run that never reached its one stage, whose chart the client loaded from `chartPath`. */
-function unreachedRun(chartPath: string): BeMusicCourseReplay {
+function unreachedRun(chartPath: string): StagedCourseReplay {
   return createCourseReplay({
     course: TEST_COURSE,
     stages: [
