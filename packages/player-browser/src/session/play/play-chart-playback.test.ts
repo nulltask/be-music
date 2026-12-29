@@ -579,10 +579,15 @@ describe.each(['lr2', 'beatoraja'] as const)('re-judging reaches the live score 
   test.each<[name: string, options: PlaySessionOptions]>([
     ['a long note that ends', { lr2Mania: { addLongNotes: 100 }, longNoteOverride: 'FORCE_CN' }],
     ['a mine that lies', { lr2Mania: { addMines: 100 } }],
+    // Scroll REMOVE counts beats by time, so the place of an object in its measure does not tell its beat.
+    ['a long note that ends, with Scroll REMOVE,', { lr2Mania: { addLongNotes: 100 }, scrollModifier: 'REMOVE' }],
+    ['a mine that lies, with Scroll REMOVE,', { lr2Mania: { addMines: 100 }, scrollModifier: 'REMOVE' }],
   ])('with %s during a STOP of a chart with `#CONDITIONAL` blocks', async (_name, options) => {
     for (const condition of ['COMBO>=999', 'COMBO>=0'])
       for (const seed of [1, 2, 3]) {
         const { chart } = await expectSamePlay(stops(condition), { judgeRuleset, ...options }, seed);
+        // The clock of Scroll REMOVE has no STOPs, so there the tempo of a branch still takes a tail back to its head.
+        if (options.scrollModifier === 'REMOVE' && condition === 'COMBO>=0') continue;
         // Neither the start of the play nor the branch's tempo takes a tail back to the beat of the STOP, its own head.
         const tails = chart.notes.filter(({ type }) => type === 'long');
         expect(tails.filter(({ timeUs, endTimeUs = 0 }) => endTimeUs - timeUs < 100_000)).toEqual([]);
