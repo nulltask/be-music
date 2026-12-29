@@ -325,7 +325,7 @@ flowchart TD
 
 ## 7. データモデル（D1）
 
-D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts) です。譜面・別名・楽曲グループ、スコアとルールセット別結果、各自己ベスト、コースと結果、ライバルとブロック、難易度表とその掲載譜面、イベントとその譜面・参加者、ローカルのユーザー・公開プロフィール・OIDC 対応を保持します。Accounts の認証データと公開プロフィールの所有は[サービス仕様](./services.ja.md)に従います。
+D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts) です。譜面・譜面ファイル・楽曲グループ、スコアとルールセット別結果、各自己ベスト、コースと結果、ライバルとブロック、難易度表とその掲載譜面、イベントとその譜面・参加者、ローカルのユーザー・公開プロフィール・OIDC 対応を保持します。Accounts の認証データと公開プロフィールの所有は[サービス仕様](./services.ja.md)に従います。
 
 単曲は `score`、コースは `course_score` に照合用のハッシュ（`input_signature`）を保存します。流用の候補を調べるには、各テーブルで `matching_score_id IS NOT NULL` の行を抽出します。参照先が削除されると、この列は NULL に戻ります。導入前のスコアは照合対象外です。
 

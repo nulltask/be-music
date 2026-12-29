@@ -262,26 +262,6 @@ export const confirmedChartFile = sqliteTable(
   ],
 );
 
-/**
- * The first chart each file was reported as, which the Scoreboard went by before {@link confirmedChartFile}. Nothing
- * reads or writes it now. The previous Worker still does while a migration runs (docs/scoreboard.md section 2.1), so a
- * later migration drops it.
- */
-export const chartAlias = sqliteTable(
-  'chart_alias',
-  {
-    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
-    hash: text('hash').notNull(),
-    chartFingerprint: text('chart_fingerprint')
-      .notNull()
-      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
-  },
-  (table) => [
-    primaryKey({ columns: [table.kind, table.hash] }),
-    index('chart_alias_chart_idx').on(table.chartFingerprint),
-  ],
-);
-
 /** The chart a player's client says a chart file is: one claim a player for each file, the latest. */
 export const chartFileClaim = sqliteTable(
   'chart_file_claim',
