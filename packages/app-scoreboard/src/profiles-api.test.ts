@@ -89,7 +89,7 @@ describe('profiles', () => {
   test('an uploaded icon replaces the generated one until it is removed', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const me = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as Account;
-    expect(me.avatarUrl).toMatch(/\?v=g2$/);
+    expect(me.avatarUrl).toMatch(/\?v=g3$/);
     const generated = await fetchApp(me.avatarUrl);
     expect(generated.headers.get('content-type')).toBe('image/svg+xml');
 
@@ -124,7 +124,7 @@ describe('profiles', () => {
     const removed = (await (
       await fetchApp('/api/v0/me/avatar', { method: 'DELETE', headers: { cookie } })
     ).json()) as Account;
-    expect(removed.avatarUrl).toMatch(/\?v=g2$/);
+    expect(removed.avatarUrl).toMatch(/\?v=g3$/);
     expect((await fetchApp(removed.avatarUrl)).headers.get('content-type')).toBe('image/svg+xml');
   });
 });
