@@ -360,7 +360,7 @@ async function renderPreviewSampleFile(
     throwIfAborted(signal);
     let fellBack = false;
     let loadedPreviewPath: string | undefined;
-    const sampleJSON = createEmptyJSON('json');
+    const sampleJSON = createEmptyJSON();
     sampleJSON.metadata.bpm = chart.metadata.bpm;
     sampleJSON.resources.wav['01'] = candidate;
     sampleJSON.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];

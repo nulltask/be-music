@@ -20,7 +20,11 @@ export { LRX_TICKS_PER_BEAT, type LRXBGACue, type LRXEventExtensions, type LRXEx
 /** The `format` of Be-Music JSON: its version is `0.0.0` until the format is stable (docs/versioning.md). */
 export const BMS_JSON_FORMAT = 'be-music-json/0.0.0' as const;
 
-export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx' | 'json';
+/**
+ * The format whose rules a chart plays by, which is the format of the file it was read from. A chart written as Be-Music
+ * JSON has BMS channels and plays by the BMS rules, so it is `bms` too.
+ */
+export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx';
 
 export type BeMusicPlayLevel = number | string;
 

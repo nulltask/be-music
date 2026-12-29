@@ -77,7 +77,7 @@ const bgaEvent = { y: 960, id: 1, idSet: [1, 2], condition: 'miss', interval: 10
  */
 const EVERY_FIELD: EveryField<BeMusicJSON> = {
   format: 'be-music-json/0.0.0',
-  sourceFormat: 'json',
+  sourceFormat: 'bms',
   diagnostics: [
     { code: 'missing-reference', message: 'm', subject: '#WAV01', position: { kind: 'field', path: 'info.title' } },
   ],
