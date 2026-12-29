@@ -447,8 +447,8 @@ const EMPTY_POOR_REACH_US = 1_000_000;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
- * matter: the first note ahead on each of its lanes. The replay's notes are those of the branches taken, so re-judging
- * it could not tell what was on the lanes at the press.
+ * matter: the first note ahead on each of its lanes, and the first one not judged yet. The replay's notes are those of
+ * the branches taken, so re-judging it could not tell what was on the lanes at the press.
  */
 function readUndecidedPress(
   state: JudgeCoreState,
@@ -461,12 +461,19 @@ function readUndecidedPress(
   if (next === undefined || judgeDeltaUs(next, nowSec) > EMPTY_POOR_REACH_US) return undefined;
   const judgeSec = toJudgeClock(config, nowSec);
   const noteSeconds = new Map<string, number>();
+  const unjudgedSeconds = new Map<string, number>();
   for (const channel of channels) {
-    const notes = state.emptyPoorNotesByChannel.get(channel);
-    const ahead = notes?.[lowerBoundByJudgeUs(notes, judgeSec)]?.seconds;
-    if (ahead !== undefined) noteSeconds.set(channel, ahead);
+    const notes = state.emptyPoorNotesByChannel.get(channel) ?? [];
+    let index = lowerBoundByJudgeUs(notes, judgeSec);
+    const ahead = notes[index];
+    if (ahead === undefined) continue;
+    noteSeconds.set(channel, ahead.seconds);
+    while (notes[index]?.judged === true) index += 1;
+    const unjudged = notes[index];
+    if (unjudged === undefined || unjudged === ahead) continue;
+    if (judgeDeltaUs(unjudged.seconds, judgeSec) <= EMPTY_POOR_REACH_US) unjudgedSeconds.set(channel, unjudged.seconds);
   }
-  return { noteSeconds };
+  return { noteSeconds, unjudgedSeconds };
 }
 
 /** The note a press on `channels` at chart second `nowSec` would resolve against, if any. Reads the state only. */

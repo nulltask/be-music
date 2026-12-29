@@ -233,8 +233,14 @@ describe('a stage cut out of a NONSTOP play', () => {
       arrangedNotes: { removed: [0], added: [{ timeUs: 2_500_000 }] },
     });
     expect(inputs).toMatchObject([{ timeUs: 2_000_000, undecided: { waited: true, noteTimeUs: 2_500_000 } }]);
-    replay.inputs[1]!.undecided = { noteTimesUs: { 16: 6_500_000, 17: 7_000_000 } };
-    expect(cut(replay)[1].inputs[0]!.undecided).toEqual({ noteTimesUs: { 16: 2_500_000, 17: 3_000_000 } });
+    replay.inputs[1]!.undecided = {
+      noteTimesUs: { 16: 6_500_000, 17: 7_000_000 },
+      unjudgedTimesUs: { 16: 6_600_000 },
+    };
+    expect(cut(replay)[1].inputs[0]!.undecided).toEqual({
+      noteTimesUs: { 16: 2_500_000, 17: 3_000_000 },
+      unjudgedTimesUs: { 16: 2_600_000 },
+    });
   });
 
   test('leaves out the beat of an added mine, which counts from the start of the course', () => {

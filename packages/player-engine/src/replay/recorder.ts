@@ -247,11 +247,16 @@ export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'cont
 /** A press on one lane records the note ahead there by its time alone. */
 function toUndecidedPress(
   channels: readonly string[],
-  { noteSeconds }: UndecidedPressFacts,
+  { noteSeconds, unjudgedSeconds }: UndecidedPressFacts,
 ): NonNullable<ReplayInputEvent['undecided']> {
   if (noteSeconds.size === 0) return {};
-  const times = [...noteSeconds].map(([channel, seconds]) => [channel, secondsToMicroseconds(seconds)] as const);
-  return channels.length === 1 ? { noteTimeUs: times[0]![1] } : { noteTimesUs: Object.fromEntries(times) };
+  const toLaneTimes = (seconds: ReadonlyMap<string, number>): Record<string, number> =>
+    Object.fromEntries([...seconds].map(([channel, atSeconds]) => [channel, secondsToMicroseconds(atSeconds)]));
+  const noteTimesUs = toLaneTimes(noteSeconds);
+  return {
+    ...(channels.length === 1 ? { noteTimeUs: noteTimesUs[channels[0]!]! } : { noteTimesUs }),
+    ...(unjudgedSeconds.size > 0 ? { unjudgedTimesUs: toLaneTimes(unjudgedSeconds) } : {}),
+  };
 }
 
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {

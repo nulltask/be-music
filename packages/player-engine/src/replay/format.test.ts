@@ -1170,6 +1170,7 @@ test('what a press near a block had ahead survives serialization, and bad values
     { noteTimeUs: 1_500 },
     { waited: true, noteTimeUs: 1_500 },
     { noteTimesUs: { 16: 1_500, 17: 2_500 } },
+    { noteTimeUs: 1_500, unjudgedTimesUs: { 11: 2_500 } },
   ]) {
     const parsed = parseReplay(serializeReplay(parseReplay(down(undecided))));
     expect(parsed.inputs[0]!.undecided).toEqual(undecided);
@@ -1179,6 +1180,7 @@ test('what a press near a block had ahead survives serialization, and bad values
   expect(() => parseReplay(down({ noteTimeUs: 'soon' }))).toThrow(/undecided\.noteTimeUs/);
   expect(() => parseReplay(down({ noteTimesUs: { 16: 'soon' } }))).toThrow(/undecided\.noteTimesUs\.16/);
   expect(() => parseReplay(down({ noteTimesUs: { bgm: 1_500 } }))).toThrow(/undecided\.noteTimesUs/);
+  expect(() => parseReplay(down({ unjudgedTimesUs: { 11: 'soon' } }))).toThrow(/undecided\.unjudgedTimesUs\.11/);
   const moved = (movedAtUs: unknown) => ({
     ...replay,
     chart: { ...replay.chart, notes: [{ channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },

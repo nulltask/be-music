@@ -538,6 +538,28 @@ test('a press on several lanes near a block charges an empty POOR on none withou
   }
 });
 
+test.each([
+  ['lr2', []],
+  // Under beatoraja a 9 KEY chart alone, which the lanes 22 and 25 make it, leaves a judged note out.
+  ['beatoraja', ['#00122:01', '#00125:01']],
+] as const)('a press ahead of a note already hit draws its empty POOR from the next: %s', async (ruleset, nine) => {
+  // The block at 3 s doubles the tempo and moves the last note to 3250 ms, and the one at 3031 ms takes it away: the replay
+  // has it at 3500 ms alone. Both presses are ahead of the note at 3016 ms, which the first one hits.
+  const moving = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00308:01', '#DEFAULT', '#ENDCONDITIONAL'];
+  const taking = ['#CONDITIONAL 3.0625', '#WHEN COMBO>=0', '#DEFAULT', '#00314:0001', '#ENDCONDITIONAL'];
+  const lines = ['#RANK 3', '#BPM01 480', ...nine, `#00314:0001${'00'.repeat(30)}`, ...moving, ...taking, '#00511:01'];
+  const { counts, replay } = await play(lines, [...tap(3010, '14', 2), ...tap(3013, '14', 2)], ruleset);
+
+  expect(counts).toMatchObject({ pgreat: 1, emptyPoor: 1 });
+  expect(replay.inputs.map(({ undecided }) => undecided).filter(Boolean)).toEqual([
+    { noteTimeUs: 3_015_625 },
+    { noteTimeUs: 3_015_625, unjudgedTimesUs: { 14: 3_250_000 } },
+  ]);
+  expect(replay.chart.notes.filter(({ channel }) => channel === '14').map(({ timeUs }) => timeUs)).not.toContain(
+    3_250_000,
+  );
+});
+
 describe('a 9 KEY press before a block under beatoraja, which leaves a note on the lane after its BAD', () => {
   // The lanes 22 and 25 make the chart a 9 KEY one. The block is at 3 s.
   const nine = ['#RANK 3', '#BPM01 480', '#00122:01', '#00125:01', '#00511:01'];

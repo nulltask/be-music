@@ -283,6 +283,23 @@ export function noteAheadUs(
   return noteTimesUs === undefined ? noteTimeUs : noteTimesUs[channel];
 }
 
+/** What a press recorded of the notes ahead on one of its lanes, in chart µs. */
+interface RecordedAhead {
+  /** The first note, judged or not; `Infinity` for none. */
+  readonly firstUs: number;
+  /** The first one that was not judged yet, where another press had judged the first. */
+  readonly unjudgedUs: number | undefined;
+}
+
+/** What `input` recorded of the notes ahead on `channel`; `undefined` where it does not tell of the lane. */
+function readRecordedAhead(
+  { channels, undecided }: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
+  channel: string,
+): RecordedAhead | undefined {
+  if (undecided === undefined || !channels.includes(channel)) return undefined;
+  return { firstUs: noteAheadUs(undecided, channel) ?? Infinity, unjudgedUs: undecided.unjudgedTimesUs?.[channel] };
+}
+
 /** What a press charges its empty POOR on: a lane, and the note there where a note draws one miss at most. */
 export interface EmptyPoorTarget {
   readonly lane: SimLane;
@@ -298,22 +315,14 @@ export function findEmptyPoorTarget(
   config: RulesetConfig,
   lanes: readonly SimLane[],
   press: PressReach,
-  { channels, undecided }: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
+  input: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
 ): EmptyPoorTarget | undefined {
   const { timeUs, windows, viewUs } = press;
-  const recordedAheadUs = (channel: string): number | undefined =>
-    undecided !== undefined && channels.includes(channel) ? noteAheadUs(undecided, channel) : undefined;
-  if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press, recordedAheadUs);
+  const { channels, undecided } = input;
+  if (config.oneMissPerNote === true)
+    return findUnchargedNote(lanes, press, (channel) => readRecordedAhead(input, channel));
   if (config.emptyPoorOnNextNoteOnly === true) {
-    const lane = lanes.find((candidate) =>
-      hasNextNote(
-        candidate,
-        press,
-        undecided !== undefined && channels.includes(candidate.channel)
-          ? (noteAheadUs(undecided, candidate.channel) ?? Infinity)
-          : undefined,
-      ),
-    );
+    const lane = lanes.find((candidate) => hasNextNote(candidate, press, readRecordedAhead(input, candidate.channel)));
     return lane && { lane };
   }
   const lane = lanes.find((candidate) => {
@@ -336,25 +345,32 @@ export function findEmptyPoorTarget(
 
 /**
  * {@link findEmptyPoorTarget} where only the lane's next unjudged note counts (`RulesetConfig.emptyPoorOnNextNoteOnly`):
- * whether `lane` had one in the miss window of the press. `aheadUs` is the chart µs of the note ahead that the press
- * recorded, judged or not, `Infinity` for none and `undefined` for a lane it does not tell of. A note of the replay
- * before it came into play later, and one there can be missing from the replay.
+ * whether `lane` had one in the miss window of the press. A note of the replay before the first one the press recorded
+ * ahead came into play later, and those it recorded can be missing from the replay.
  */
-function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, aheadUs: number | undefined): boolean {
+function hasNextNote(
+  lane: SimLane,
+  { timeUs, windows, viewUs }: PressReach,
+  ahead: RecordedAhead | undefined,
+): boolean {
   const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
   if (ms === undefined) return false;
-  let recorded = aheadUs !== undefined && aheadUs - timeUs >= ms[0] && aheadUs - timeUs <= ms[1];
+  const missingUs = new Set(
+    [ahead?.firstUs, ahead?.unjudgedUs].filter(
+      (noteUs) => noteUs !== undefined && noteUs - timeUs >= ms[0] && noteUs - timeUs <= ms[1],
+    ),
+  );
   for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
     for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
       const note = notes[index]!;
       if (note.timeUs - timeUs > ms[1]) break;
       if (note.zone !== undefined || !isInView(note, viewUs)) continue;
-      if (aheadUs !== undefined && note.timeUs >= timeUs && note.timeUs < aheadUs) continue;
+      if (ahead !== undefined && note.timeUs >= timeUs && note.timeUs < ahead.firstUs) continue;
       if (!note.judged && !note.holding) return true;
-      if (note.timeUs === aheadUs) recorded = false;
+      missingUs.delete(note.timeUs);
     }
   }
-  return recorded;
+  return missingUs.size > 0;
 }
 
 /**
@@ -365,15 +381,17 @@ function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, ahe
 function findUnchargedNote(
   lanes: readonly SimLane[],
   { timeUs, windows, viewUs }: PressReach,
-  aheadUsOf: (channel: string) => number | undefined,
+  aheadOf: (channel: string) => RecordedAhead | undefined,
 ): EmptyPoorTarget | undefined {
   let nearest: { lane: SimLane; note: SimNote; dmUs: number } | undefined;
   for (const lane of lanes) {
     const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
     if (ms === undefined) continue;
-    const aheadUs = aheadUsOf(lane.channel);
-    const passing = aheadUs === undefined ? undefined : findPassingNote(lane, aheadUs, viewUs);
-    for (const notes of [lane.notes, lane.untaken?.notes ?? [], passing === undefined ? [] : [passing]]) {
+    const { firstUs = Infinity, unjudgedUs = Infinity } = aheadOf(lane.channel) ?? {};
+    const passing = [firstUs, unjudgedUs].flatMap((noteUs) =>
+      noteUs === Infinity ? [] : (findPassingNote(lane, noteUs, viewUs) ?? []),
+    );
+    for (const notes of [lane.notes, lane.untaken?.notes ?? [], passing]) {
       for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
         const note = notes[index]!;
         const dmUs = note.timeUs - timeUs;

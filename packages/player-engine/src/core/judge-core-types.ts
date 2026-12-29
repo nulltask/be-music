@@ -327,6 +327,8 @@ export type JudgeSoundSource = 'auto-scratch' | 'manual-note' | 'lane-fallback' 
 export interface UndecidedPressFacts {
   /** The chart second of the first note ahead on each of its lanes; a lane with none has no entry. */
   readonly noteSeconds: ReadonlyMap<string, number>;
+  /** That of the first one ahead not judged yet, on the lanes where another press has judged the first. */
+  readonly unjudgedSeconds: ReadonlyMap<string, number>;
 }
 
 /** What a step produced, in order. Drivers map these onto audio, the UI buses, the replay and the no-TUI trace. */
