@@ -153,7 +153,7 @@ describe('replay format', () => {
     expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('fullCombo');
   });
 
-  test('preserves playedNoteCount, leaves an older result without it, and rejects anything but a count', () => {
+  test('preserves playedNoteCount, leaves a result without it, and rejects anything but a count', () => {
     const replay = makeReplay();
     replay.results!.native!.playedNoteCount = 7;
     expect(parseReplay(serializeReplay(replay)).results!.native!.playedNoteCount).toBe(7);
@@ -241,7 +241,7 @@ describe('replay format', () => {
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play.tempo).toBe(0.75);
     expect(parsed).toEqual(replay);
-    // Logs without the field (every log before it existed) played at tempo 1.
+    // A play at the chart's own tempo writes no `tempo`.
     expect(parseReplay(serializeReplay(makeReplay())).play).not.toHaveProperty('tempo');
     const unit = makeReplay() as unknown as { play: Record<string, unknown> };
     unit.play.tempo = 1;
@@ -843,7 +843,7 @@ test('auto-shift gauge values take any ruleset’s ladder, and a course carry on
   }
 });
 
-test('bmson zero-total policy round-trips, preserves legacy absence and rejects invalid modes', () => {
+test('bmson zero-total policy round-trips, stays absent when it was not chosen and rejects invalid modes', () => {
   for (const bmsonTotalMode of ['beatoraja', 'spec'] as const) {
     const replay = makeReplay();
     replay.play.bmsonTotalMode = bmsonTotalMode;
@@ -988,7 +988,7 @@ test('replay chart: a two-player play keeps the branches of each player', () => 
   expect(played({ ...block, branch: 1, secondPlayer: { branch: 0 } })).toEqual([false, true, true, false]);
   // The 2P player never reached the block: their side keeps the default, whatever the 1P player took.
   expect(played({ ...block, branch: 0, secondPlayer: {} })).toEqual([true, false, false, true]);
-  // Without the 2P player's own branch, one branch stands for every lane (an older replay, or a double-play one).
+  // Without the 2P player's own branch, one branch stands for every lane, as in a double play.
   expect(played({ ...block, branch: 0 })).toEqual([true, false, true, false]);
   expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '16')).toBe(0);
   expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '26')).toBe(1);

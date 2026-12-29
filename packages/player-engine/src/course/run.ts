@@ -8,7 +8,8 @@ import {
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
 import { resolveCourseCarry } from '../replay/course-carry.ts';
-import { resolveReplayQuitUs } from '../replay/end.ts';
+import type { CourseReplayStagePlayback } from '../replay/course-playback.ts';
+import { isReplayGivenUp, resolveReplayQuitUs } from '../replay/end.ts';
 import {
   resolveReplayNotesEndUs,
   type BeMusicReplay,
@@ -16,6 +17,7 @@ import {
   type ReplayRecorderInfo,
   type ReplayRulesetResult,
 } from '../replay/format.ts';
+import { resolveReplayNativeResult } from '../replay/native-result.ts';
 import { chartToPlaySeconds, resolvePlayedTempo } from '../replay/view.ts';
 import { computeStageChartFingerprint, resolveReplayCourseInfo } from './course-replay.ts';
 import { isCourseStageFailed, isRulesetId, resolveRuleset } from '../ruleset/index.ts';
@@ -252,6 +254,28 @@ export class CourseRun<
     const native = replay?.results?.native ?? outcome;
     if (native === undefined || this.played.length + 1 >= this.stages.length) return false;
     return courseGoesOnAfterGivingUp(replay === undefined ? native.ruleset : replay.play.rules.ruleset, native);
+  }
+
+  /**
+   * Records a stage played back from a course replay (`planCourseReplayPlayback`). The run goes on where the recorded
+   * one did, whatever the gauge's rule would answer here.
+   */
+  playBackStage({ replay, goesOn }: CourseReplayStagePlayback, extras?: H): void {
+    if (this.ended) return;
+    const native = resolveReplayNativeResult(replay);
+    const givenUp = isReplayGivenUp(replay.play);
+    const playSeconds = givenUp ? resolveGivenUpPlaySeconds(replay) : extras?.playSeconds;
+    this.played.push({
+      replay,
+      outcome: {
+        ...native,
+        ruleset: replay.play.rules.ruleset,
+        ...(givenUp ? { gauge: { ...native.gauge, cleared: false } } : {}),
+      },
+      ...(playSeconds !== undefined ? { playSeconds } : {}),
+      ...(extras !== undefined ? { extras } : {}),
+    });
+    this.ended = !goesOn;
   }
 
   private markPractice(extras: H | undefined, replay: BeMusicReplay | undefined): void {

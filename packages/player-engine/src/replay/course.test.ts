@@ -74,6 +74,7 @@ describe('course results', () => {
           ruleset,
           judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: missed, emptyPoor: 0 },
           fullCombo,
+          playedNoteCount: hits + missed,
           maxCombo: hits,
           course: { combo: missed > 0 ? 0 : 10 + hits, maxCombo: 10 + hits },
         });
@@ -122,7 +123,7 @@ describe('course results', () => {
       const unfinished = course(stage(9, 12));
       expect(unfinished.missCount).toBe(3);
       expect(unfinished.lamp).toBe(ruleset === 'lr2/0' ? 'FAILED' : 'NORMAL');
-      // An older result, which does not say how many notes it played, is still measured against its note count.
+      // A stage without `#CONDITIONAL` blocks has its note count to judge.
       expect(course(stage(6)).missCount).toBe(4);
     },
   );

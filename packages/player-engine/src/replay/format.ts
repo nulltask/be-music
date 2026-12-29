@@ -533,15 +533,14 @@ export interface ReplayRulesetResult {
   noteCount: number;
   /**
    * Whether the play is a full combo, where the counts against `noteCount` cannot tell: a mode whose empty POOR breaks
-   * combo (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
-   * and in older results: the counts decide.
+   * combo (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise:
+   * the counts decide.
    */
   fullCombo?: boolean;
   /**
    * How many judgments the play had to make, on a chart with `#CONDITIONAL` blocks: `noteCount`, which counts the
    * `#DEFAULT` branches, with the notes of the branches taken in their place (a block never evaluated counts as its
-   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise, and in older
-   * results.
+   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise.
    */
   playedNoteCount?: number;
   maxCombo: number;
@@ -550,7 +549,7 @@ export interface ReplayRulesetResult {
   /**
    * How many notes were judged, where the counts of `judge` do not add up to it: under a rule that charges a note one miss
    * at most (beatoraja's 9 KEY), a BAD leaves its note to be judged again and a note whose miss was charged goes by
-   * without a POOR. BP counts the unjudged notes by it. Absent otherwise, and in older results.
+   * without a POOR. BP counts the unjudged notes by it. Absent otherwise.
    */
   judgedNotes?: number;
   /** 200000-max money score where the ruleset defines one. */

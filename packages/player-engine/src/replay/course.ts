@@ -52,7 +52,6 @@ import { parseNativeResult } from './parse-results.ts';
 import { resolveCourseCarry } from './course-carry.ts';
 import { listCoursePlays, type CoursePlays } from './course-plays.ts';
 import { isReplayGivenUp } from './end.ts';
-import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 import { countResultJudgedNotes } from './result-lamp.ts';
 import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
@@ -284,7 +283,7 @@ export function aggregateCourseResult(
   // may be more or fewer than its note count.
   const fullCount = stageNoteCounts.reduce((sum, count, index) => {
     const stage = stageResults[index];
-    return sum + (stage === undefined ? count : resolveResultPlayedNoteCount({ ...stage, noteCount: count }));
+    return sum + (stage?.playedNoteCount ?? count);
   }, 0);
   const last = stageResults.at(-1);
   const reachedAll = stageResults.length === stageNoteCounts.length;
@@ -430,7 +429,7 @@ function nonstopCourseResult(
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
   const judged = countResultJudgedNotes(run);
-  const fullCount = resolveResultPlayedNoteCount(run);
+  const fullCount = run.playedNoteCount ?? run.noteCount;
   // A NONSTOP play given up with ESC is a failed run.
   const gauge: ReplayCourseResult['gauge'] = {
     type: run.gauge.type,

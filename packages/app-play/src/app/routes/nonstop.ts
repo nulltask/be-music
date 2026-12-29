@@ -8,7 +8,12 @@ import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
-import type { BeMusicReplay, ReplayRecorderInfo, NonstopCourseReplay } from '@be-music/player-engine/replay';
+import {
+  type BeMusicReplay,
+  type ReplayRecorderInfo,
+  type NonstopCourseReplay,
+  resolveCourseReplayNativeResult,
+} from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
   type CourseView,
@@ -364,11 +369,7 @@ export class NonstopRoute {
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
     const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
-    const native = courseLog.results?.native;
-    if (native === undefined) {
-      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
-      return;
-    }
+    const native = resolveCourseReplayNativeResult(courseLog);
     const result: PlayResult = {
       ...buildCourseResultData(nonstop.course, native, courseLog, fallback),
       fromReplay: true,

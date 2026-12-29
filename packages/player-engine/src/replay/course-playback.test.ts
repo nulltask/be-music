@@ -14,13 +14,12 @@ import type { RulesetChartFacts } from '../ruleset/facts.ts';
 /** A played stage: only what the course replay helpers read of its replay. */
 function played(
   chart: Partial<BeMusicReplay['chart']>,
-  options: { final?: number; ruleset?: 'lr2' | 'beatoraja'; givenUp?: boolean; results?: boolean } = {},
+  options: { final?: number; givenUp?: boolean; results?: boolean } = {},
 ): ReplayCourseStageEntry {
-  const ruleset = options.ruleset ?? 'lr2';
   const replay = {
     chart,
     play: {
-      rules: createReplayRules(ruleset),
+      rules: createReplayRules('lr2'),
       end: options.givenUp === true ? { reason: 'quit', timeUs: 1_000_000 } : { reason: 'complete' },
     },
     ...(options.results === false
@@ -28,7 +27,7 @@ function played(
       : {
           results: {
             native: {
-              ruleset,
+              ruleset: 'be-music/native',
               gauge: { type: 'GRADE', final: options.final ?? 80, cleared: (options.final ?? 80) > 0 },
             },
           },
@@ -99,42 +98,39 @@ describe('matchesCourseReplayStageChart', () => {
 });
 
 describe('planCourseReplayPlayback', () => {
-  test('plays every stage of a cleared run in order, the last one ending it', () => {
-    const plan = planCourseReplayPlayback(courseLog([played({}), played({}), played({})]));
-    expect(plan.map((stage) => [stage.index, stage.end])).toEqual([
-      [0, 'next'],
-      [1, 'next'],
-      [2, 'cleared'],
+  const goesOn = (stages: ReplayCourseStageEntry[]) =>
+    planCourseReplayPlayback(courseLog(stages)).map((stage) => [stage.index, stage.goesOn]);
+
+  test('plays every stage of the run in order and ends after the last one played', () => {
+    expect(goesOn([played({}), played({}), played({})])).toEqual([
+      [0, true],
+      [1, true],
+      [2, false],
+    ]);
+    expect(goesOn([played({}), played({}), unplayed({ md5: 'x' })])).toEqual([
+      [0, true],
+      [1, false],
+    ]);
+    expect(goesOn([unplayed({ md5: 'x' })])).toEqual([]);
+  });
+
+  test("goes on past a stage given up where the run did, as LR2's course gauges go on", () => {
+    expect(goesOn([played({}), played({}, { givenUp: true }), played({})])).toEqual([
+      [0, true],
+      [1, true],
+      [2, false],
+    ]);
+    expect(goesOn([played({}), played({}, { givenUp: true }), unplayed({ md5: 'x' })])).toEqual([
+      [0, true],
+      [1, false],
     ]);
   });
 
-  test('stops at the first failed stage, by the ruleset the stage was judged under', () => {
-    // LR2 fails a course stage below 2 %; beatoraja only at 0.
-    const lr2 = planCourseReplayPlayback(
-      courseLog([played({}), played({}, { final: 1 }), played({}), unplayed({ md5: 'x' })]),
-    );
-    expect(lr2.map((stage) => stage.end)).toEqual(['next', 'failed']);
-    const beatoraja = planCourseReplayPlayback(
-      courseLog([played({}, { ruleset: 'beatoraja', final: 1 }), played({}, { ruleset: 'beatoraja', final: 0 })]),
-    );
-    expect(beatoraja.map((stage) => stage.end)).toEqual(['next', 'failed']);
-  });
-
-  test('stops at a stage given up that the run did not go on after', () => {
-    const plan = planCourseReplayPlayback(
-      courseLog([played({}), played({}, { givenUp: true }), unplayed({ md5: 'x' })]),
-    );
-    expect(plan.map((stage) => stage.end)).toEqual(['next', 'given-up']);
-  });
-
-  test("plays on past a stage given up that the run went on after, as LR2's course gauges go on", () => {
-    const plan = planCourseReplayPlayback(courseLog([played({}), played({}, { givenUp: true }), played({})]));
-    expect(plan.map((stage) => stage.end)).toEqual(['next', 'next', 'cleared']);
-  });
-
-  test('a run that stopped before its last stage ends failed, even without a recorded result', () => {
-    const plan = planCourseReplayPlayback(courseLog([played({}, { results: false }), unplayed({ md5: 'x' })]));
-    expect(plan.map((stage) => stage.end)).toEqual(['failed']);
-    expect(planCourseReplayPlayback(courseLog([unplayed({ md5: 'x' })]))).toEqual([]);
+  test('does not ask the results, a cache a file may do without or get wrong', () => {
+    for (const cached of [{ results: false }, { final: 0 }] as const)
+      expect(goesOn([played({}, cached), played({})])).toEqual([
+        [0, true],
+        [1, false],
+      ]);
   });
 });
