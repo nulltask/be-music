@@ -126,7 +126,8 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **pure IR**: Design policy that `@be-music/chart-source` stores normalized structure and preservation data without owning score semantics.
 - **sourceFormat**: IR attribute that names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. It is the format of the file the chart was read from; a chart written as Be-Music JSON is `bms`.
 - **round-trip**: Recreate source structure as much as possible through `parse -> IR -> stringify`.
-- **preservation**: Auxiliary source-level data retained for round-trip output, separate from normalized `events` and `measures`.
+- **preservation**: The text-level data of the source, kept only for writing a chart back to its format. Play, judgment and fingerprints never read it.
+- **editor section**: What editing tools keep with a chart in Be-Music JSON (`editor`), by the name of the tool. It says nothing of the chart, and no other format has it.
 - **sourceLines**: BMS preservation data that keeps header, object, and control-flow lines in declaration order.
 - **event**: Normalized score event with `measure`, `channel`, `position`, and `value`.
 - **position**: IR event position. `[numerator, denominator]` represents a relative position inside the measure.

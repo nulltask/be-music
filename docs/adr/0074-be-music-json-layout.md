@@ -24,12 +24,17 @@ Be-Music JSON keeps its shape, shared sections beside one section per format, un
 
 A value the source left out stays absent, and the code that needs one applies the format's default. A bmson chart without `total` has no `metadata.total`, and `resolveChartTotal` reads 100% for it.
 
+Play needs a few facts of the source text, and those have places of their own. `bmson.barLines` is the number of bar lines, which stand at the starts of the measures. `bms.wavLines` and `bmsLineOrder` have the orders of lines that LR2 reads.
+
+What editing tools keep with a chart, such as markers and comments, is in `editor`, by the name of the tool. It is not part of the chart. Be-Music JSON reads and writes it as it is, and play, judgment, fingerprints and the other formats never see it. Each tool decides the content of its entry, so new kinds of editing data need no change of the format. Events get no ID for it: a BMS or bmson file could not keep one, so an entry about a note gives its measure, channel, position and value.
+
 ```mermaid
 flowchart LR
   subgraph file["In the file"]
     shared["metadata, resources,<br/>measures, events"]
     formats["bms, bmson, lrx"]
     preservation["preservation"]
+    editor["editor"]
   end
   subgraph memory["In memory only"]
     prepared["prepared, diagnostics"]
@@ -40,6 +45,7 @@ flowchart LR
   shared --> writers["chart-writer"]
   formats --> writers
   preservation --> writers
+  editor --> tools["editing tools"]
 ```
 
 The change lands in three steps: remove the copies, move values to the section they belong to, then separate the prepared values.
@@ -55,6 +61,7 @@ The change lands in three steps: remove the copies, move values to the section t
 
 - A Be-Music JSON file written before this change is not converted. Values that moved are not read from their old places, and a key has one spelling: the reader no longer takes the keys of a bmson document (`chart_name`, `bpm_events`) or lowercase variants.
 - The Scoreboard receives course stage charts in this shape, so it and the players are deployed together.
-- Fingerprints do not change. Neither do the results of a play, with one exception: `plugout` took a bmson `judge_rank` for a `#RANK` of that number, so a chart with `judge_rank: 100` was judged as EASY. It now reads the percentage, as NORMAL. A replay keeps the facts it was recorded with, so an earlier one still gives its own result.
+- The fingerprint of a chart file does not change. Neither do the results of a play, with one exception: `plugout` took a bmson `judge_rank` for a `#RANK` of that number, so a chart with `judge_rank: 100` was judged as EASY. It now reads the percentage, as NORMAL. A replay keeps the facts it was recorded with, so an earlier one still gives its own result.
+- The browser's song list drops `preservation` to save memory, and play there now matches the terminal. It used to lose the bar lines of a bmson chart, so one with measures other than 4/4 could get another fingerprint in the list than in its replays. It also lost the order of the object lines, so the LR2 placement of a NONSTOP course took the first note in time for LR2's first note, which is another object in about a tenth of the BMS charts checked.
 - A bmson chart without `total` or `judge_rank` is written without them; an edited one used to gain `total: 100`.
 - `rank` and `total` are objects, which skins that read `chart.metadata` directly have to follow.
