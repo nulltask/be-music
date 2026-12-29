@@ -874,6 +874,38 @@ describe('engine / simulator equivalence', () => {
     expect(nineSimulated.gauge.final).toBe((22 / 120) * 100);
   });
 
+  // Lane options can put a Hell Charge note inside another on a lane. The gauge ticks of both then run side by side, as
+  // they do on two lanes. The order shows in a gauge whose damage depends on its value.
+  test.each(RULESETS)('%s: HCNs inside one another on a lane tick at their own instants', async (ruleset) => {
+    const play = async (bpm: number, innerLane: string, inputs: ReplayInputEvent[]) => {
+      const lines = [`#BPM ${bpm}`, '#LNMODE 3', '#00151:01000000', '#00551:00000001', '#00252:01', '#00552:01'];
+      // Notes missed on the way cost more than a tick, so the order of the two shows.
+      lines.push('#00213:0101', '#00313:0101', '#00413:0101', '#00616:01');
+      const source = parseBMS(lines.join('\n'));
+      const preparedChart = preparePlaybackChart(resolveChart(source), {}, 0, () => 0);
+      for (const note of preparedChart.notes) if (note.channel === '12') note.channel = innerLane;
+      const { replay } = await runRecordedPlay(source, inputs, ruleset, {
+        preparedChart,
+        gauge: 'lr2:EASY',
+        course: { kind: 'expert' },
+      });
+      const simulated = simulateReplay(replay, { ruleset });
+      expect(replay.results?.native?.gauge?.final).toBe(simulated.gauge.final);
+      return simulated.gauge.final;
+    };
+    const finals: number[] = [];
+    for (const bpm of [30, 36, 42, 48, 54, 60, 70, 80, 90, 100, 120, 140]) {
+      const apart = await play(bpm, '12', []);
+      finals.push(apart);
+      expect(await play(bpm, '11', []), `at BPM ${bpm}`).toBe(apart);
+      // Keys on a lane without notes only split the time the replay is judged in.
+      const splitUs = Math.round(585e6 / bpm);
+      expect(await play(bpm, '11', [down(splitUs, '15'), up(splitUs + 9000, '15')]), `at BPM ${bpm}`).toBe(apart);
+    }
+    // A course's EASY takes less damage below 30 %.
+    expect(finals.some((final) => final > 0 && final < 30)).toBe(true);
+  });
+
   // beatoraja ticks the Hell Charge note crossing the judge line. Pressing the lane's next HCN early, before the one
   // ahead of it is missed, must not let that late miss take over the lane's ticks.
   test('beatoraja: an HCN pressed early keeps its ticks when the one ahead is missed', async () => {

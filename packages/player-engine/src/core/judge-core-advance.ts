@@ -528,26 +528,32 @@ function isLaneDown(state: JudgeCoreState, channel: string): boolean {
   return (state.laneHolds.get(channel)?.activeTokens.size ?? 0) > 0;
 }
 
-/** Runs every passing Hell Charge note's ticks up to `nowUs` (channel order), and ends those whose tail has passed. */
+/**
+ * Runs every passing Hell Charge note's ticks up to `nowUs` (channel order, then tail order), and ends those whose tail
+ * has passed. A lane option can put one inside another on a lane: each ticks at its own instants.
+ */
 function advanceHCNPassing(state: JudgeCoreState, nowUs: number, emit: JudgeCoreEffectSink): void {
   if (state.hcnPassing.size === 0) {
     return;
   }
   const passings = [...state.hcnPassing.entries()].sort(([left], [right]) => compareJudgeChannels(left, right));
   for (const [channel, first] of passings) {
+    let head: HCNPassingState | undefined = first;
+    let previous: HCNPassingState | undefined;
     for (let passing: HCNPassingState | undefined = first; passing !== undefined; passing = passing.next) {
       passing.counter.advance(Math.min(nowUs, passing.endUs), (gain, tickUs) =>
         applyHCNGaugeTick(state, tickUs / 1e6, gain, emit),
       );
       if (nowUs <= passing.endUs) {
-        state.hcnPassing.set(channel, passing);
-        break;
+        previous = passing;
+        continue;
       }
       emit({ kind: 'ui', command: { kind: 'hell-charge', channel, beat: passing.note.beat, state: 'passed' } });
-      if (passing.next === undefined) {
-        state.hcnPassing.delete(channel);
-      }
+      if (previous === undefined) head = passing.next;
+      else previous.next = passing.next;
     }
+    if (head === undefined) state.hcnPassing.delete(channel);
+    else state.hcnPassing.set(channel, head);
   }
 }
 
@@ -900,9 +906,11 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
       next = atUs;
     }
   };
-  for (const passing of state.hcnPassing.values()) {
-    const nextUs = Math.min(passing.counter.nextTickUs(), passing.endUs);
-    if (nextUs < reversalUs) consider(nextUs);
+  for (const first of state.hcnPassing.values()) {
+    for (let passing: HCNPassingState | undefined = first; passing !== undefined; passing = passing.next) {
+      const nextUs = Math.min(passing.counter.nextTickUs(), passing.endUs);
+      if (nextUs < reversalUs) consider(nextUs);
+    }
   }
   // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
   const nextBlockSeconds = nextConditionalSeconds(config.conditional, state.conditionalCursor);

@@ -641,8 +641,7 @@ class ReplaySimulation {
         passing.counter.advance(Math.min(untilUs, passing.endUs), (gain, atUs) =>
           events.push({ timeUs: atUs, kind: 'hcn-tick', lane, gain }),
         );
-        lane.passing = passing.endUs >= untilUs ? passing : passing.next;
-        if (passing.endUs >= untilUs) break;
+        if (passing.endUs < untilUs) lane.passing = passing.next;
       }
     }
 

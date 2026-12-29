@@ -212,7 +212,8 @@ export interface HCNPassingLink<T> {
  * Adds a Hell Charge passing that ticks from `startUs` to a lane's chain (ordered by tail) and returns the chain's new
  * head. beatoraja ticks the HCN that is crossing the judge line (`JudgeManager` L235-L242, L307), so a note judged
  * early queues behind the one still passing, and a head judged only after its tail passed (missed late) never ticks:
- * then the chain comes back unchanged.
+ * then the chain comes back unchanged. Notes that a lane option put inside one another, which beatoraja never has, tick
+ * side by side.
  */
 export function addHCNPassing<T extends HCNPassingLink<T>>(
   head: T | undefined,
