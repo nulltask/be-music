@@ -43,6 +43,9 @@ interface LibAVStream {
 interface LibAVPacket {
   /** In the stream's time base. */
   duration?: number;
+  pts?: number;
+  /** The upper 32 bits of `pts`. */
+  ptshi?: number;
 }
 
 interface LibAVInstance {
@@ -75,6 +78,8 @@ interface LibAVInstance {
     packets: LibAVPacket[],
     config?: boolean | { fin?: boolean; ignoreErrors?: boolean; copyoutFrame?: 'video' | 'video_packed' },
   ): Promise<LibAVVideoFrame[]>;
+  AVCodecContext_framerate_num(ctx: number): Promise<number>;
+  AVCodecContext_framerate_den(ctx: number): Promise<number>;
   ff_free_decoder(ctx: number, pkt: number, frame: number): Promise<void>;
   terminate(): void;
 }
@@ -97,6 +102,14 @@ export interface DecodedVideoFrame {
 export interface DecodedVideoStreamInfo {
   codecName: string;
   durationSeconds?: number;
+}
+
+export interface DecodedVideo {
+  codecName: string;
+  frameCount: number;
+  durationSeconds?: number;
+  /** The frame rate the video has of its own, where the file tells. */
+  framesPerSecond?: number;
 }
 
 export interface DecodedSourceVideoFrame {
@@ -127,7 +140,7 @@ interface VideoDecodeWorkerFrameMessage {
 
 interface VideoDecodeWorkerDoneMessage {
   kind: 'done';
-  result?: { codecName: string; frameCount: number; durationSeconds?: number };
+  result?: DecodedVideo;
 }
 
 interface VideoDecodeWorkerErrorMessage {
@@ -150,7 +163,7 @@ export async function decodeVideoFramesStream(
     onReady?: (info: DecodedVideoStreamInfo) => void;
     stopAfterFirstFrame?: boolean;
   } = {},
-): Promise<{ codecName: string; frameCount: number; durationSeconds?: number } | undefined> {
+): Promise<DecodedVideo | undefined> {
   return await decodeVideoFramesStreamDirect(videoPath, onFrame, signal, options);
 }
 
@@ -162,7 +175,7 @@ export async function decodeVideoFramesStreamDirect(
     onReady?: (info: DecodedVideoStreamInfo) => void;
     stopAfterFirstFrame?: boolean;
   } = {},
-): Promise<{ codecName: string; frameCount: number; durationSeconds?: number } | undefined> {
+): Promise<DecodedVideo | undefined> {
   let libav: LibAVInstance | undefined;
   try {
     throwIfAborted(signal);
@@ -192,7 +205,7 @@ export async function decodeVideoFramesStreamDirect(
       videoStream.codecpar,
     );
     try {
-      const frameCount = await decodeVideoFramesWithCallback(
+      const decoded = await decodeVideoFramesWithCallback(
         libavInstance,
         formatContext,
         videoStream,
@@ -203,15 +216,11 @@ export async function decodeVideoFramesStreamDirect(
         signal,
         Boolean(options.stopAfterFirstFrame),
       );
-      if (frameCount === undefined || frameCount <= 0) {
+      if (decoded === undefined || decoded.frameCount <= 0) {
         return undefined;
       }
 
-      return {
-        codecName,
-        frameCount,
-        durationSeconds,
-      };
+      return { codecName, ...decoded, durationSeconds };
     } finally {
       await libavInstance.ff_free_decoder(decoderContext, packetRef, frameRef);
     }
@@ -235,7 +244,7 @@ export async function decodeVideoFramesToSourceFramesInWorker(
     stopAfterFirstFrame?: boolean;
     preserveVideoBorders?: boolean;
   } = {},
-): Promise<{ codecName: string; frameCount: number; durationSeconds?: number } | undefined> {
+): Promise<DecodedVideo | undefined> {
   throwIfAborted(signal);
   const workerInitData = {
     videoPath,
@@ -318,11 +327,12 @@ async function decodeVideoFramesWithCallback(
   onFrame: (frame: DecodedVideoFrame) => void,
   signal?: AbortSignal,
   stopAfterFirstFrame = false,
-): Promise<number | undefined> {
+): Promise<{ frameCount: number; framesPerSecond?: number } | undefined> {
   const timeScale = resolveTimeScale(stream);
   // A bare MPEG video stream (`.m1v`, `.m2v`) and some AVI files time none or few of their frames: those follow each
   // other by the length the packets give a frame.
   let fallbackStep: number | undefined;
+  let framesPerSecond: number | undefined;
   let firstPts: number | undefined;
   let firstPtsSeconds = 0;
   let nextFallbackSeconds = 0;
@@ -381,8 +391,10 @@ async function decodeVideoFramesWithCallback(
         ignoreErrors: true,
       });
       consume(decoded);
+      framesPerSecond ??=
+        (await resolveDecoderFrameRate(libav, decoderContext)) ?? resolvePacketFrameRate(packets, timeScale);
       if (stopAfterFirstFrame && frameCount > 0) {
-        return frameCount;
+        return { frameCount, framesPerSecond };
       }
     }
 
@@ -393,7 +405,7 @@ async function decodeVideoFramesWithCallback(
         ignoreErrors: true,
       });
       consume(flushed);
-      return frameCount;
+      return { frameCount, framesPerSecond };
     }
 
     if (readResult === 0 || readResult === -libav.EAGAIN) {
@@ -427,7 +439,26 @@ function resolvePacketSeconds(packets: readonly LibAVPacket[], timeScale: number
   return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
-function resolveFramePts(frame: LibAVVideoFrame | undefined): number | undefined {
+/** The rate the decoder knows, which for an MPEG video is that of its sequence header. */
+async function resolveDecoderFrameRate(libav: LibAVInstance, decoderContext: number): Promise<number | undefined> {
+  const numerator = await libav.AVCodecContext_framerate_num(decoderContext);
+  const denominator = await libav.AVCodecContext_framerate_den(decoderContext);
+  return numerator > 0 && denominator > 0 ? numerator / denominator : undefined;
+}
+
+/**
+ * The rate these packets follow each other at: a WMV or WebM file states none, and rounds the time of each frame to a
+ * millisecond, so it is averaged over their timestamps.
+ */
+function resolvePacketFrameRate(packets: readonly LibAVPacket[], timeScale: number): number | undefined {
+  const times = packets.flatMap((packet) => resolveFramePts(packet) ?? []);
+  const seconds = times.length > 1 ? (Math.max(...times) - Math.min(...times)) * timeScale : 0;
+  if (seconds > 0) return (times.length - 1) / seconds;
+  const packetSeconds = resolvePacketSeconds(packets, timeScale);
+  return packetSeconds === undefined ? undefined : 1 / packetSeconds;
+}
+
+function resolveFramePts(frame: Pick<LibAVVideoFrame, 'pts' | 'ptshi'> | undefined): number | undefined {
   if (!frame || typeof frame.pts !== 'number' || !Number.isFinite(frame.pts) || frame.ptshi === NO_TIMESTAMP_HIGH) {
     return undefined;
   }
