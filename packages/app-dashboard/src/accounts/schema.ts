@@ -238,7 +238,8 @@ export const profile = sqliteTable('profile', {
 });
 
 /**
- * Handles an account used before. They stay reserved for that account, and their URLs redirect to its current handle.
+ * Handles an account used before, and when it left them. Their URLs redirect to its current handle. The last one stays
+ * reserved for the account; the others are for 180 days, after which another account may take them (`profiles.ts`).
  */
 export const handleHistory = sqliteTable(
   'handle_history',
