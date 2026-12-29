@@ -245,6 +245,8 @@ const EDITS: Array<[string, string, (replay: BeMusicReplay, run: NonstopCourseRe
     },
   ],
   ['a note moved onto a press', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 60_000)],
+  ['a note moved a little', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 20)],
+  ['a note left out of the note count', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.zoneInner = true)],
   ['a wider judge rank', 'replay-chart-mismatch', ({ chart }) => (chart.judgeRank.rank = { value: 4, unit: 'index' })],
   [
     'a wider judge rank of a later stage',
