@@ -2,7 +2,7 @@
 
 # Services and environments
 
-> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry Worker (`packages/app-registry`) is deployed to the preview only; Editor remains planned.
+> Status: Dashboard, Accounts, Player, Scoreboard, Registry and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry opened in production on 2026-12-29 with its intake paused ([Registry operations](./registry-operations.md) §4); Editor remains planned.
 
 ## 1. Services
 
@@ -260,7 +260,7 @@ configuration:
 | Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                    |
 | Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build)     |
 | Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                         |
-| Registry   | `registry` / `registry-preview` (`packages/app-registry`), preview only                    |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`)                                  |
 | Donate     | `donate` / `donate-preview`, OIDC login and public financial data                          |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
