@@ -1,4 +1,5 @@
 import { computeChartFingerprint, computePlayFingerprint } from '@be-music/chart-model';
+import { isPreparedChart } from '@be-music/chart-source';
 import {
   normalizeCourseConstraints,
   prepareNonstopCourse,
@@ -63,7 +64,9 @@ function isChartJSON(value: unknown): value is ChartJSON {
     chart.metadata !== null &&
     typeof chart.resources === 'object' &&
     chart.resources !== null &&
-    Array.isArray(chart.events)
+    Array.isArray(chart.events) &&
+    // The server prepares the chart itself: what a client worked out for one is not in its file.
+    !isPreparedChart(chart)
   );
 }
 
