@@ -228,6 +228,18 @@ export {
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
 export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
+export {
+  chartVideoFileKey,
+  needsVideoFrameRate,
+  reduceVideoColors,
+  resolveChartVideoFile,
+  resolveVideoColorDepth,
+  resolveVideoFilePlayback,
+  resolveVideoFilePosition,
+  type ChartVideoFile,
+  type VideoColorDepth,
+  type VideoFilePlayback,
+} from './video-file.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
 export {
   detectBGAOverflow,
