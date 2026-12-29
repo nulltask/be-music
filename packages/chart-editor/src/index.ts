@@ -60,23 +60,21 @@ export async function exportChart(
  * changes nothing. `rank` and `total` of a bmson chart are its `judge_rank` and `total`, in their units.
  */
 export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
-  const normalized = setHeader(json, key, value);
-  if (normalized.sourceFormat !== 'bmson') return normalized;
+  const normalized = normalizeJSON(json);
   const { metadata } = normalized;
-  switch (key.toLowerCase()) {
-    case 'rank':
-      if (metadata.rank !== undefined) metadata.rank = { value: metadata.rank.value, unit: 'percent' };
-      break;
-    case 'total':
-      // The `total` of a v0.21 chart stays absolute.
-      if (metadata.total !== undefined)
-        metadata.total = { value: metadata.total.value, unit: json.metadata.total?.unit ?? 'percent' };
-  }
+  const { rank, total } = metadata;
+  setHeader(normalized, key, value);
+  if (normalized.sourceFormat !== 'bmson') return normalized;
+  // The parser reads the value as that of a BMS header. One it ignored has left the chart's own in place.
+  if (metadata.rank !== undefined && metadata.rank !== rank)
+    metadata.rank = { value: metadata.rank.value, unit: 'percent' };
+  // The `total` of a v0.21 chart is absolute, and stays so until it is taken out.
+  if (metadata.total !== undefined && metadata.total !== total)
+    metadata.total = { value: metadata.total.value, unit: total?.unit ?? 'percent' };
   return normalized;
 }
 
-function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
-  const normalized = normalizeJSON(json);
+function setHeader(normalized: BeMusicJSON, key: string, value: string): void {
   const header = key.toUpperCase();
   if (value.trim().length === 0) {
     removeBMSHeader(normalized, key);
@@ -87,7 +85,6 @@ function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
     // A bmson chart's `init_bpm` has to be positive.
     applyBMSHeader(normalized, key, value);
   }
-  return normalized;
 }
 
 /** Whether a chart can start at `bpm`: a negative one runs its time backwards, and the parser takes 0 as no BPM. */

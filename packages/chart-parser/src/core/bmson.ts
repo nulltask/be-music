@@ -13,7 +13,7 @@ import type {
   BmsonSoundNoteEntry,
   BmsonStopEventEntry,
 } from '@be-music/chart-source';
-import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
+import { countBmsonBarLines, resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 
 export interface BmsonInfo {
@@ -620,6 +620,8 @@ export function normalizeBmsonExtensions(input: unknown): BeMusicJSON['bmson'] {
   normalized.bga = normalizeBmsonBGAFromIR(raw.bga);
   if (Number.isSafeInteger(raw.barLines) && (raw.barLines as number) >= 0) {
     normalized.barLines = raw.barLines as number;
+    // Throws for a count no chart has.
+    countBmsonBarLines({ bmson: normalized });
   }
 
   return normalized;

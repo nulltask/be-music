@@ -15,7 +15,7 @@ This page lists every version Be-Music puts on its own data and APIs, what a rea
 
 ## 2. Choosing a strategy
 
-From the first stable version on, a change that a current reader would misread needs a new version. An added optional field does not where older readers ignore it. The readers of replays refuse a field they do not know ([ADR 0075](./adr/0075-replay-unknown-fields.md)), so a replay needs a new version for every added field. The strategy follows from three questions.
+From the first stable version on, a change that a current reader would misread needs a new version. An added optional field that older readers can ignore does not, with two exceptions. Be-Music JSON and the Registry manifest, whose versions are [semantic versions](https://semver.org/), raise the minor version for it. The readers of replays refuse a field they do not know ([ADR 0075](./adr/0075-replay-unknown-fields.md)), so a replay needs a new version for every added field. The strategy follows from three questions.
 
 ```mermaid
 flowchart TD
@@ -35,18 +35,18 @@ flowchart TD
 
 ## 3. Plays and charts
 
-| Data                                                         | Version now | First stable | Another version today                                       | When a stable version changes                                                    |
-| ------------------------------------------------------------ | ----------- | ------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Replay and course replay (`version`)                         | `0`         | `2`          | Not played, judged or accepted                              | Convert while parsing; the stored file stays as recorded                         |
-| Long-note semantics (`play.longNoteSemantics`)               | `0`         | `2`          | The replay is refused                                       | Keep the old rules                                                               |
-| Judge rulesets (`lr2/0`, `beatoraja/0`, `dx/0`, `plugout/0`) | `/0`        | `/2`         | The stored result is ignored and the replay is judged again | Judge again (see below)                                                          |
-| beatoraja release (`play.beatorajaRules`)                    | `0.9.0`     | —            | The replay is refused                                       | Keep the old rules, as [ADR 0070](./adr/0070-beatoraja-release-rules.md) decides |
-| NONSTOP stitching (`nonstop.stitch`)                         | `0`         | `10`         | The course replay is refused                                | Keep the old rules, since they fix when each input falls                         |
-| Chart option program                                         | `0`         | `5`          | The replay is refused                                       | Convert if the meaning stays, otherwise keep the old rules                       |
-| Play option program                                          | `0`         | `4`          | The replay is refused                                       | Convert if the meaning stays, otherwise keep the old rules                       |
-| Chart fingerprint and play fingerprint                       | `bmfp0`     | `bmfp2`      | Another key, so nothing is found under it                   | Compute again from the chart (see below)                                         |
-| Course fingerprint                                           | `bmcourse0` | `bmcourse1`  | Another key, so nothing is found under it                   | Compute again from the stages' fingerprints                                      |
-| Be-Music JSON (`format`)                                     | `0.0.0`     | `1.0.0`      | The file is refused as a chart                              | Convert while parsing                                                            |
+| Data                                                         | Version now | First stable | Another version today                                       | When a stable version changes                                                                                              |
+| ------------------------------------------------------------ | ----------- | ------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Replay and course replay (`version`)                         | `0`         | `2`          | Not played, judged or accepted                              | Convert while parsing; the stored file stays as recorded                                                                   |
+| Long-note semantics (`play.longNoteSemantics`)               | `0`         | `2`          | The replay is refused                                       | Keep the old rules                                                                                                         |
+| Judge rulesets (`lr2/0`, `beatoraja/0`, `dx/0`, `plugout/0`) | `/0`        | `/2`         | The stored result is ignored and the replay is judged again | Judge again (see below)                                                                                                    |
+| beatoraja release (`play.beatorajaRules`)                    | `0.9.0`     | —            | The replay is refused                                       | Keep the old rules, as [ADR 0070](./adr/0070-beatoraja-release-rules.md) decides                                           |
+| NONSTOP stitching (`nonstop.stitch`)                         | `0`         | `10`         | The course replay is refused                                | Keep the old rules, since they fix when each input falls                                                                   |
+| Chart option program                                         | `0`         | `5`          | The replay is refused                                       | Convert if the meaning stays, otherwise keep the old rules                                                                 |
+| Play option program                                          | `0`         | `4`          | The replay is refused                                       | Convert if the meaning stays, otherwise keep the old rules                                                                 |
+| Chart fingerprint and play fingerprint                       | `bmfp0`     | `bmfp2`      | Another key, so nothing is found under it                   | Compute again from the chart (see below)                                                                                   |
+| Course fingerprint                                           | `bmcourse0` | `bmcourse1`  | Another key, so nothing is found under it                   | Compute again from the stages' fingerprints                                                                                |
+| Be-Music JSON (`format`)                                     | `0.0.0`     | `1.0.0`      | The file is refused as a chart                              | A minor version adds optional fields. A major version is converted while parsing ([Versioning](./json-spec.md#versioning)) |
 
 **Rulesets.** A replay is the record of a play, and a result is computed from it. A corrected stable ruleset therefore raises its version and judges the stored replays again. Results of two versions are never ranked together. The Scoreboard has no job that judges its stored replays again; it needs one before the first stable ruleset.
 

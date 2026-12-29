@@ -26,7 +26,7 @@ A prepared chart is refused when it is saved or read, rather than stripped of th
 
 A value the source left out stays absent, and the code that needs one applies the format's default. A bmson chart without `total` has no `metadata.total`, and `resolveChartTotal` reads 100% for it.
 
-Play needs a few facts of the source text, and those have places of their own. `bmson.barLines` is the number of bar lines, which stand at the starts of the measures. `bms.wavLines` and `bmsLineOrder` have the orders of lines that LR2 reads.
+Play needs a few facts of the source text, and those have places of their own. `bmson.barLines` is the number of bar lines, which stand at the starts of the measures. `bms.wavLines`, and `lr2LineOrder` on two objects, have the orders of lines that LR2 reads. `bmsLineOrder` tells which of several objects at one position plays; the two orders are apart, because an object that has one only for LR2 must not win its position by it.
 
 What editing tools keep with a chart, such as markers and comments, is in `editor`, by the name of the tool. It is not part of the chart. Be-Music JSON reads and writes it as it is, and play, judgment, fingerprints and the other formats never see it. Each tool decides the content of its entry, so new kinds of editing data need no change of the format. Events get no ID for it: a BMS or bmson file could not keep one, so an entry about a note gives its measure, channel, position and value.
 

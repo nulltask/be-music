@@ -1066,6 +1066,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.createBeatAtSecondsResolverFromTimingResolver(chartAPI.createTimingResolver(fixtures.largeBmsJSON))(150);
     },
   });
+  define('chart-model.countBmsonBarLines', {
+    run: (fixtures) => {
+      chartAPI.countBmsonBarLines(fixtures.largeBmsJSON);
+    },
+  });
   define('chart-model.createBmsonLinePulses', {
     run: (fixtures) => {
       const { bmson, measures } = fixtures.largeBmsJSON;
