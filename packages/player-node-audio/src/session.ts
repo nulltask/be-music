@@ -25,7 +25,7 @@ import {
   throwIfAborted,
   type SampleSliceEnvelope,
 } from '@be-music/shared-utils/core';
-import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
+import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveIdBase } from '@be-music/chart-source';
 import {
   measurePeak,
   renderChartMIDIFile,
@@ -160,7 +160,7 @@ export async function createNodeAudioSession({
   const midiFile = await renderMIDIFileSample(json, options, runtimeSampleRate, chartWAVGain, writeOutput);
   // Cache the chart's object-ID radix so the per-event runtime lookup below uses the same case-sensitivity as the keys
   // in `samplesByKey` (which were extracted from `json.resources.wav` and therefore mirror the chart's authored case).
-  const runtimeSampleIdBase = resolveBMSBase(json);
+  const runtimeSampleIdBase = resolveIdBase(json);
   throwIfAborted(options.signal);
   onLoadProgress?.({
     ratio: 0.82,
@@ -555,7 +555,7 @@ export async function loadNodeAudioSampleDurations(
 ): Promise<Map<string, number>> {
   const { baseDir, signal } = options;
   const triggers = resolved.sampleTriggers;
-  const base = resolveBMSBase(resolved.source);
+  const base = resolveIdBase(resolved.source);
   throwIfAborted(signal);
   const uniqueTriggers = new Map<string, TimedSampleTrigger>();
   for (const trigger of triggers) {
@@ -910,7 +910,7 @@ async function buildRuntimeSampleMap(
     });
   }
 
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const wavResources = resolveBmsWAVResources(json);
   const volumeMultipliers = collectBmsWAVVolumeMultipliers(json);
   const playbackModifiers = collectBmsWAVPlaybackModifiers(json);

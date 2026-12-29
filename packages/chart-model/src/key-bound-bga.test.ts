@@ -68,7 +68,7 @@ test('held-duration frames loop until their caller releases the key', () => {
 
 test('builds A5 selections with STOP timing, base-62 ids and stable equal-time ordering without changing the chart', () => {
   const chart = createEmptyJSON('bms');
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.metadata.bpm = 120;
   chart.resources.stop['01'] = 192;
   chart.bms.swBGA['0a'] = '100:400:16:0:255,255,255,255 000102';

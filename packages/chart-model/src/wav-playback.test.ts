@@ -17,7 +17,7 @@ test('MacBeat pitch uses 60 as unity and composes with native-rate EXWAV frequen
 });
 test('last command wins independently, zero duration restores natural end, radix preserves distinct slots', () => {
   const json = createEmptyJSON('bms');
-  json.bms.base = 62;
+  json.idBase = 62;
   json.bms.wavCmds = ['00 0a 72', '00 0A 60', '02 0a 2000', '02 0a 0', '00 0a 48'];
   const modifiers = collectBmsWAVPlaybackModifiers(json);
   expect(modifiers.get('0a')).toEqual({ semitones: -12, durationSeconds: undefined });

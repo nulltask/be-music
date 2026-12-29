@@ -23,12 +23,14 @@
       "bmp": {},
       "bpm": {},
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bms": {
       "lnObjs": [],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -37,8 +39,6 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 1,
       "lnType": 1

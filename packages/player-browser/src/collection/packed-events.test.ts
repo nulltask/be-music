@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { parseBMS } from '@be-music/chart-parser';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { PackedEventStrings, packEvents, unpackEvents } from './packed-events.ts';
 
@@ -126,6 +127,26 @@ describe('packEvents / unpackEvents', () => {
     const unpacked = unpackEvents(packed, strings);
     expect(unpacked).toEqual(events);
     expect(unpacked[0]!.lrx).toBe(events[0]!.lrx);
+  });
+
+  test("keeps the line order that tells LR2's first note", () => {
+    const strings = new PackedEventStrings();
+    const { events } = parseBMS('#00311:01\n#00201:01');
+    expect(events.map(({ lr2LineOrder }) => lr2LineOrder)).toEqual([1, 0]);
+    const packed = packEvents(events, strings)!;
+    expect(packed.lr2LineOrders?.size).toBe(2);
+    expect(unpackEvents(packed, strings)).toEqual(events);
+    expect(packEvents(EVENTS, strings)).not.toHaveProperty('lr2LineOrders');
+  });
+
+  test('keeps the line order of the events that have one', () => {
+    const strings = new PackedEventStrings();
+    const { events } = parseBMS('#00111:0001\n#00111:01\n#00211:01\n#00211:0002');
+    expect(events.map(({ bmsLineOrder }) => bmsLineOrder)).toEqual([1, 0, 2, 3]);
+    const packed = packEvents([...events, EVENTS[0]!], strings)!;
+    expect(packed.lineOrders?.size).toBe(4);
+    expect(unpackEvents(packed, strings)).toEqual([...events, EVENTS[0]!]);
+    expect(packEvents(EVENTS, strings)).not.toHaveProperty('lineOrders');
   });
 
   test('refuses events with fields it does not model', () => {

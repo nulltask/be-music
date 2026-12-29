@@ -1,4 +1,4 @@
-import { LRX_TICKS_PER_BEAT, resolveBMSBase, type BeMusicJSON, type LRXBGACue } from '@be-music/chart-source';
+import { LRX_TICKS_PER_BEAT, resolveIdBase, type BeMusicJSON, type LRXBGACue } from '@be-music/chart-source';
 
 /**
  * An LRX chart's BGA as plugout4 -ARCADE EDITION- draws it (`plugout4.exe` 0x4439be, 0x4442c0): six slots (the base,
@@ -73,7 +73,7 @@ export function resolveLRXBGAProgram(
     }
     slot.push(node);
   }
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   return { slots, keyOf: (image) => encodeImageKey(image, base) };
 }
 

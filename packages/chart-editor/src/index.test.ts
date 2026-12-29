@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveChart } from '../../chart-model/src/index.ts';
-import { createEmptyJSON, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
+import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
+import { parseBMS, parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
+import { stringifyBMS } from '../../chart-writer/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   addNote,
@@ -114,6 +115,23 @@ describe('editor', () => {
       }
     }
 
+    test('does not save a chart prepared for play, in the chart or in one of its objects', async () => {
+      const chart = createBlankJSON();
+      const event: BeMusicEvent = { measure: 1, channel: '11', position: [0, 1], value: '01' };
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+      try {
+        const jsonPath = resolve(tempDir, 'chart.json');
+        for (const prepared of [
+          { ...chart, prepared: { wavGain: { '01': 0.5 } } },
+          { ...chart, events: [event, { ...event, prepared: { conditional: { block: 0, branch: 1 } } }] },
+        ])
+          await expect(saveJSONFile(jsonPath, prepared)).rejects.toThrow('prepared for play');
+        await expect(readFile(jsonPath)).rejects.toThrow('ENOENT');
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    });
+
     test('adds and takes out an #OPTION of a chart that has one inside #RANDOM', async () => {
       const branches = ['#RANDOM 2', '#IF 1', '#OPTION 774:B', '#ENDIF', '#ENDRANDOM'];
       const source = ['#BPM 120', '#OPTION 774:A', ...branches, '#00111:01'].join('\n');
@@ -175,6 +193,36 @@ describe('editor', () => {
     test('ignores a value the parser would ignore', () => {
       const json = setMetadata(createEmptyJSON('bms'), 'rank', '2');
       expect(setMetadata(json, 'rank', 'easy')).toEqual(json);
+    });
+
+    test('leaves the unit of a rank and a TOTAL it did not set', () => {
+      const json = createEmptyJSON('bmson');
+      json.metadata.rank = { value: 1, unit: 'index' };
+      json.metadata.total = { value: 300, unit: 'absolute' };
+      for (const key of ['rank', 'total']) expect(setMetadata(json, key, 'easy').metadata).toEqual(json.metadata);
+      expect(setMetadata(json, 'rank', '75').metadata.rank).toEqual({ value: 75, unit: 'percent' });
+      expect(setMetadata(json, 'total', '260').metadata.total).toEqual({ value: 260, unit: 'absolute' });
+      expect(setMetadata(setMetadata(json, 'total', ''), 'total', '260').metadata.total).toEqual({
+        value: 260,
+        unit: 'percent',
+      });
+    });
+
+    test.each([
+      { edit: ['WAV01', ''], above: ['#WAV01 a.wav'], below: '#WAV03 last.wav', plays: 'last.wav' },
+      {
+        edit: ['WAV02', 'new.wav'],
+        above: ['#WAV01 a.wav', '#WAV03 first.wav'],
+        below: '#WAV04 d.wav',
+        plays: 'branch.wav',
+      },
+    ])('writes the sound a chart plays after an edit moved the #WAV line of a branch: $edit', (example) => {
+      const { edit: change, above, below, plays } = example;
+      const branch = ['#RANDOM 1', '#IF 1', '#WAV03 branch.wav', '#ENDIF', '#ENDRANDOM'];
+      const json = parseBMS([...above, ...branch, below, '#00111:0103'].join('\n'));
+      const resolved = resolveBMSControlFlow(setMetadata(json, change[0]!, change[1]!), { random: () => 0 });
+      expect(resolved.resources.wav['03']).toBe(plays);
+      expect(parseBMS(stringifyBMS(resolved)).resources.wav['03']).toBe(plays);
     });
 
     test('keeps a negative initial BPM that no command touched', async () => {
@@ -323,6 +371,33 @@ describe('editor', () => {
       expect(saved.events.map((event) => event.value)).toEqual(['01', '02']);
       expect(saved.metadata.bpm).toBe(130);
       expect(json.events.map((event) => event.value)).toEqual(['02', '01']);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('editor: every edit keeps what the tools have in the chart, and an export writes none of it', async () => {
+    const editor = { sketch: { markers: [{ measure: 1, label: 'Intro' }] } };
+    const place = { measure: 1, channel: '11', positionNumerator: 0, positionDenominator: 1 };
+    let chart: BeMusicJSON = { ...createBlankJSON(), editor };
+    chart = addNote(setMetadata(chart, 'title', 'Marked'), { ...place, value: '01' });
+    expect(chart.editor).toEqual(editor);
+    expect(deleteNote(chart, place).editor).toEqual(editor);
+
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-section-'));
+    try {
+      const [json, bms, bmson] = ['chart.json', 'out.bms', 'out.bmson'].map((name) => resolve(tempDir, name)) as [
+        string,
+        string,
+        string,
+      ];
+      await saveJSONFile(json, chart);
+      expect((await loadJSONFile(json)).editor).toEqual(editor);
+      for (const path of [bms, bmson]) {
+        await exportChart(path, chart);
+        expect(await readFile(path, 'utf8')).not.toContain('Intro');
+        expect(await importChart(path)).not.toHaveProperty('editor');
+      }
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }

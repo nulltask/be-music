@@ -13,12 +13,12 @@ describe('note rules', () => {
   test('resolveChartLongNoteMode reads #LNMODE and bmson ln_type, defaulting to LN', () => {
     const bms = createEmptyJSON('bms');
     expect(resolveChartLongNoteMode(bms)).toBe(1);
-    bms.bms.lnMode = 3;
+    bms.metadata.lnMode = 3;
     expect(resolveChartLongNoteMode(bms)).toBe(3);
     const bmson = createEmptyJSON('bmson');
-    bmson.bmson.info.lnType = 2;
+    bmson.metadata.lnMode = 2;
     expect(resolveChartLongNoteMode(bmson)).toBe(2);
-    bmson.bmson.info.lnType = 7;
+    bmson.metadata.lnMode = 7;
     expect(resolveChartLongNoteMode(bmson)).toBe(1);
   });
 

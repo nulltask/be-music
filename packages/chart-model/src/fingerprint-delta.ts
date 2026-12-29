@@ -350,15 +350,19 @@ function replayEntries(
   const json: BeMusicJSON = {
     ...top,
     metadata: { ...top.metadata },
-    resources: { ...top.resources, bpm: { ...top.resources.bpm }, stop: { ...top.resources.stop } },
+    resources: {
+      ...top.resources,
+      bpm: { ...top.resources.bpm },
+      stop: { ...top.resources.stop },
+      scroll: { ...top.resources.scroll },
+      speed: { ...top.resources.speed },
+      exRank: { ...top.resources.exRank },
+    },
     measures: top.measures.map((measure) => ({ ...measure })),
     bms: {
       ...top.bms,
       lnObjs: [...(top.bms.lnObjs ?? [])],
       ...(top.bms.options !== undefined ? { options: [...top.bms.options] } : {}),
-      exRank: { ...top.bms.exRank },
-      scroll: { ...top.bms.scroll },
-      speed: { ...top.bms.speed },
       stp: [...top.bms.stp],
     },
   };
@@ -446,7 +450,7 @@ function applyFingerprintHeader(
     const key = normalizeObjectKey(keyRaw, base);
     if (directive === 'EXRANK') {
       if (value.length > 0) {
-        json.bms.exRank[key] = value;
+        json.resources.exRank[key] = value;
         touched.add('tl:exrank');
       }
       return;
@@ -467,11 +471,11 @@ function applyFingerprintHeader(
         return;
       }
       case 'SCROLL':
-        json.bms.scroll[key] = numeric;
+        json.resources.scroll[key] = numeric;
         touched.add('tl:scroll');
         return;
       default:
-        json.bms.speed[key] = numeric;
+        json.resources.speed[key] = numeric;
         touched.add('tl:speed');
         return;
     }
@@ -531,7 +535,7 @@ function applyFingerprintHeader(
     }
     case 'LNMODE':
       if (Number.isFinite(numeric) && numeric > 0) {
-        json.bms.lnMode = Math.floor(numeric);
+        json.metadata.lnMode = Math.floor(numeric);
         touched.add(ALL_LANES);
       }
       return;

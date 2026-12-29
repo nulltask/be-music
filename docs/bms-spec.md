@@ -178,7 +178,7 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Keep extension header `#MATERIALS` in `bms` extension area
 - [x] Keep extension header `#DIVIDEPROP` in `bms` extension area
 - [x] Keep extension header `#CHARSET` in `bms` extension area
-- [x] Keep extension header `#BASE 62` (beatoraja-compatible base-62 ID extension) in `bms.base`; with `#BASE 62`, indexed-header keys (`#WAVxx`, `#BMPxx`, …) and channel-stream tokens are treated as case-sensitive (lowercase `a-z` is a separate ID space)
+- [x] Keep extension header `#BASE 62` (beatoraja-compatible base-62 ID extension) as `idBase: 62`; with `#BASE 62`, indexed-header keys (`#WAVxx`, `#BMPxx`, …) and channel-stream tokens are treated as case-sensitive (lowercase `a-z` is a separate ID space)
 - [x] Adopt EOF side for single value header, indexed header, and duplicate definition of `#mmm02`
 - [x] `#STP` / `#LNOBJ` / Control constructs keep duplicate lines in declaration order
 - [x] `#PREVIEW` is used preferentially in song selection screen preview playback
@@ -253,11 +253,11 @@ Unsupported values are ignored.
 
 Runtime and round-trip behavior:
 
-- `chart-parser` stores the active base in `bms.base`; `#BASE 36` is equivalent to the default and does not need to be emitted.
-- `chart-writer` emits `#BASE 62` when `bms.base` is `62`.
+- `chart-parser` stores base 62 as `idBase: 62`; `#BASE 36` is equivalent to the default and does not need to be emitted.
+- `chart-writer` emits `#BASE 62` when `idBase` is `62`.
 - `#WAVxx`, `#BMPxx`, `#BPMxx`, `#STOPxx`, `#TEXTxx`, `#LNOBJ`, BGA-related indexed maps, and object-stream values are normalized with the active base.
 - Control-flow contents (`#RANDOM` / `#IF` / `#SWITCH` blocks) use the same base as normal lines, so lowercase IDs inside branches survive parsing and branch resolution.
-- `player-engine`, `chart-audio-renderer`, `chart-model`, and `player-browser` resolve sample, BGA, BPM/STOP, LN, mine, and timing references through `resolveBMSBase()` so base-62 lowercase IDs remain distinct at runtime.
+- `player-engine`, `chart-audio-renderer`, `chart-model`, and `player-browser` resolve sample, BGA, BPM/STOP, LN, mine, and timing references through `resolveIdBase()` so base-62 lowercase IDs remain distinct at runtime.
 
 Example:
 
@@ -312,7 +312,7 @@ Display values remove one matching outer pair of double quotes, retaining inner 
 
 ## Chart-authored option declarations
 
-Repeated `#OPTION` lines combine whole vendor-specific declarations. The parser retains them in `bms.options`; `bms.option` remains a legacy last-value alias. Never split these payloads on whitespace: charatbeatHDX declarations can contain numeric arguments. For charts with control flow, the complete ordered OPTION program is interleaved with the branch directives; resolving the chosen outcome rebuilds the active declaration list without appending unconditional lines twice. Canonical BMS and Be-Music JSON preserve the order and payloads, as well as unknown option IDs.
+Repeated `#OPTION` lines combine whole vendor-specific declarations. The parser retains them in `bms.options`. Never split these payloads on whitespace: charatbeatHDX declarations can contain numeric arguments. For charts with control flow, the complete ordered OPTION program is interleaved with the branch directives; resolving the chosen outcome rebuilds the active declaration list without appending unconditional lines twice. Canonical BMS and Be-Music JSON preserve the order and payloads, as well as unknown option IDs.
 
 `buildChartOptionTimeline` collects initial declarations and timed channel `A6` references after RANDOM/SWITCH resolution. It follows BPM/STOP timing, preserves base-62 IDs and normalized-IR order at equal times, and retains undefined references for later diagnostics. Object `00` is a rest. The timeline collects whole declarations. `compileChartOptions` compiles supported effective operations and diagnostics; `resolveChartOptionsAt` performs stateless lookup at chart microseconds. HI-SPEED now executes across engine, browser and terminal at its authored 0.25–100 range, preserving hundredths and initial legacy numeric HSP aliases. [ADR 0026](./adr/0026-chart-authored-display-options.md) defines compulsory precedence, equal-time IR order, replay profiles, clear/seek/reversal and unchanged rank eligibility. NONSTOP retains stage-owned effective programs in `NonstopStitchMap.chartOptions`, including FIT time, trimmed starts and empty-stage clears. Browser hosts connect them automatically. Program profile version 2 also executes HIDDEN, CHANGE-HS and the CRAZY size / wave subfamilies with documented Be-Music formulas ([ADR 0032](./adr/0032-chart-authored-visual-families.md)); version 3 adds HIDDEN_M-SUDDEN, the remaining visual CRAZY options and the initial-only legacy `HID-*` / `CRA-*` aliases ([ADR 0036](./adr/0036-chart-authored-skin-level-options.md)). `compileChartPlayOptions` compiles initial RANDOM and judgment CRAZY declarations into the play's gameplay options, which replace the player's lane and mine options and narrow the judge windows ([ADR 0033](./adr/0033-chart-authored-gameplay-options.md)); their timed use is diagnosed `initial-only-option`. The same program carries initial NOTES DOUBLE / COPY / DBLCOPY, which the engine's chart preparation runs as note conversions, COPY making a 5 / 7 KEY chart 10 / 14 KEY outside a course ([ADR 0035](./adr/0035-chart-authored-notes-options.md)). `compileChartGaugeOptions` reads initial GAMELEVEL and EXTRA, which select the play's gauge on each ruleset ([ADR 0034](./adr/0034-chart-authored-gauge-options.md)); their timed use is diagnosed the same way. Other families are diagnosed without effect; see the [support boundary](./research/chart-authored-options.md#support-boundary-decision).
 

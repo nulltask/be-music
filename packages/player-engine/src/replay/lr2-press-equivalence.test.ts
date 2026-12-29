@@ -31,7 +31,7 @@ function chartOf(objects: readonly LaneObject[], lnMode?: 1 | 2 | 3): BeMusicJSO
   json.metadata.bpm = 240;
   json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['ZZ'];
-  if (lnMode !== undefined) json.bms.lnMode = lnMode;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   const place = (channel: string, ms: number, value: string): void => {
     json.events.push({
       measure: Math.floor(ms / 1000),

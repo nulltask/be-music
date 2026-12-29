@@ -294,7 +294,7 @@ describe('player', () => {
         '\n',
       ),
     );
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(json.resources.wav['0a']).toBe('lower.wav');
     expect(json.resources.wav['0A']).toBe('upper.wav');
 

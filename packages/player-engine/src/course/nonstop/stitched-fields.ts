@@ -5,6 +5,7 @@ import type {
   BmsonInfoExtensions,
   BMSExtensions,
   BMSResources,
+  PreparedChart,
 } from '@be-music/chart-source';
 
 /**
@@ -33,6 +34,7 @@ export const STITCHED_CHART_FIELDS: StitchedFields<BeMusicJSON> = {
   sourceFormat: 'stitched',
   // They are about the stages' files, which the host has read already.
   diagnostics: 'left out',
+  idBase: 'stitched',
   metadata: 'stitched',
   resources: 'stitched',
   measures: 'stitched',
@@ -42,6 +44,9 @@ export const STITCHED_CHART_FIELDS: StitchedFields<BeMusicJSON> = {
   lrx: 'stitched',
   // No file has the stitched chart's text.
   preservation: 'left out',
+  // Nor is it edited.
+  editor: 'left out',
+  prepared: 'stitched',
 };
 
 export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
@@ -65,19 +70,21 @@ export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
   rank: 'first',
   // The last stage's that declares one.
   total: 'stitched',
+  // Every long note is written out as a pair of its own, or with its own mode in bmson output.
+  lnMode: 'left out',
   bpm: 'stitched',
   extras: 'left out',
 };
 
 export const STITCHED_RESOURCE_FIELDS: StitchedFields<BMSResources> = {
   wav: 'stitched',
-  wavGain: 'stitched',
-  wavSourceFormat: 'stitched',
-  wavSynthesis: 'stitched',
   bmp: 'stitched',
-  bmpSourceFormat: 'stitched',
   bpm: 'stitched',
   stop: 'stitched',
+  scroll: 'stitched',
+  speed: 'stitched',
+  // `stageRanks` on the map.
+  exRank: 'per stage',
   // `chartText` on the map.
   text: 'per stage',
 };
@@ -85,27 +92,21 @@ export const STITCHED_RESOURCE_FIELDS: StitchedFields<BMSResources> = {
 export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   // Each stage is stitched with its branches settled, a `#CONDITIONAL` block with the branch it starts with.
   controlFlow: 'left out',
-  conditionalBlocks: 'left out',
-  conditionalReversals: 'left out',
   optionHeadersInControlFlow: 'left out',
   // Only the select screen shows it, and there the entry is the course.
   displayBPM: 'left out',
   // Every long note is written out as a pair of its own, or with its own mode in bmson output.
   lnType: 'left out',
-  lnMode: 'left out',
   lnObjs: 'left out',
   cnObjs: 'left out',
   hcnObjs: 'left out',
   hlnObjs: 'left out',
-  // Part of each slot's `wavGain`.
+  // Part of each slot's gain (`prepared.wavGain`).
   volWAV: 'stitched',
   defExRank: 'stitched',
-  // `stageRanks` on the map.
-  exRank: 'per stage',
   argb: 'stitched',
   // The channels of all stages together decide the layout.
   player: 'left out',
-  channel26Role: 'stitched',
   // `generic-Nkeys` in bmson output.
   keyMode: 'stitched',
   // Part of the paths the host gives.
@@ -123,12 +124,9 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   exWAVOverridden: 'stitched',
   exBMP: 'stitched',
   bga: 'stitched',
-  scroll: 'stitched',
-  speed: 'stitched',
   // `poorBGAMode` and `keyBoundBGA` on the map.
   poorBGA: 'per stage',
   swBGA: 'per stage',
-  base: 'stitched',
   // What makes a `.bmd` stage one is in the objects by now: its synthesizer sounds (`wavSynthesis`) and mine damage.
   bmd: 'stitched',
   soundFont: 'stitched',
@@ -159,8 +157,21 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   materials: 'left out',
   divideProp: 'left out',
   charset: 'left out',
+  // LR2 EXTRA, which groups sounds by them, is no option of a course.
+  wavLines: 'left out',
   wavNameBytePrefixes: 'left out',
   targetHash: 'left out',
+};
+
+export const STITCHED_PREPARED_FIELDS: StitchedFields<PreparedChart> = {
+  wavGain: 'stitched',
+  wavSourceFormat: 'stitched',
+  wavSynthesis: 'stitched',
+  bmpSourceFormat: 'stitched',
+  channel26Role: 'stitched',
+  // As `controlFlow`.
+  conditionalBlocks: 'left out',
+  conditionalReversals: 'left out',
 };
 
 export const STITCHED_BMSON_FIELDS: StitchedFields<BmsonExtensions> = {
@@ -173,7 +184,7 @@ export const STITCHED_BMSON_FIELDS: StitchedFields<BmsonExtensions> = {
   // `bmsonBGA` on the map, and the BGA objects.
   bga: 'per stage',
   // The course has bar lines wherever a stage has measures.
-  barlinesSuppressed: 'left out',
+  barLines: 'left out',
   // As `controlFlow`.
   conditional: 'left out',
 };
@@ -185,8 +196,6 @@ export const STITCHED_BMSON_INFO_FIELDS: StitchedFields<BmsonInfoExtensions> = {
   chartName: 'left out',
   resolution: 'stitched',
   modeHint: 'stitched',
-  // Each long note carries its own mode.
-  lnType: 'left out',
 };
 
 /** The fields a table takes from the first stage, listed once: a table has some dozen others. */

@@ -87,7 +87,7 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
   // As the variant, the pedal is the one the song list shows: a `#DEFAULT` branch can bring it in.
   const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath);
   const conditional =
-    chart.bms.conditionalBlocks?.length ||
+    chart.prepared?.conditionalBlocks?.length ||
     chart.bmson?.conditional?.blocks.length ||
     chart.bms.controlFlow?.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
   const changed =

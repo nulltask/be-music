@@ -266,8 +266,8 @@ describe('player', () => {
     expect(resolveDisplayedJudgeRankValue(resolved)).toBe(2);
     expect(resolveDisplayedJudgeRankLabel(resolved)).toBe('RANDOM');
 
-    json.bms.exRank['AA'] = '0';
-    json.bms.exRank['CC'] = '-5';
+    json.resources.exRank['AA'] = '0';
+    json.resources.exRank['CC'] = '-5';
     json.bms.defExRank = 120;
     expect(resolveDisplayedJudgeRankLabel(resolveChart(json))).toBe('120');
 

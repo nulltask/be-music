@@ -76,7 +76,7 @@ export function resolveAnyKeyPressRoute(
   const decidedUs = toJudgeUs(
     bestAwaited === undefined || waits
       ? nextBlock.seconds
-      : conditional!.blocks[bestAwaited.note.event.conditional!.block]!.seconds,
+      : conditional!.blocks[bestAwaited.note.event.prepared!.conditional!.block]!.seconds,
   );
   if (undecided && (best === undefined || resolveMissDeadlineUs(config, best.note) >= decidedUs)) {
     // The nearest note no earlier press sounded for is the one to sound now.

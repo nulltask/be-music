@@ -18,7 +18,7 @@ function chart(
   json.metadata.bpm = 240;
   if (options.total !== undefined) json.metadata.total = { value: options.total, unit: 'absolute' };
   if (options.lnObj !== undefined) json.bms.lnObjs = [options.lnObj];
-  if (options.lnMode !== undefined) json.bms.lnMode = options.lnMode;
+  if (options.lnMode !== undefined) json.metadata.lnMode = options.lnMode;
   json.events = events;
   return resolveChart(json);
 }

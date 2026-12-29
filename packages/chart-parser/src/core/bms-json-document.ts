@@ -1,4 +1,3 @@
-import { readConditionalReversalPaths } from '@be-music/chart-model';
 import {
   type BMSControlFlowEntry,
   type BMSControlFlowObjectEntry,
@@ -9,7 +8,10 @@ import {
   type BeMusicRank,
   type BeMusicSourceFormat,
   type BeMusicTotal,
+  type BmsWAVLine,
+  cloneEditorFields,
   createEmptyJSON,
+  isPreparedChart,
   normalizeChannel,
   normalizeObjectKey,
 } from '@be-music/chart-source';
@@ -18,13 +20,13 @@ import {
   normalizeBmsonBPMEvents,
   normalizeBmsonExtensions,
   normalizeBmsonJudgeRank,
-  normalizeBmsonLines,
   normalizeBmsonScrollEvents,
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
   normalizeBmsonTotal,
+  normalizePositiveInteger,
 } from './bmson.ts';
-import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
+import { normalizeBmsonConditionalBranches } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
 import { normalizeExtensionHeaders } from './extension-headers.ts';
 import { normalizeLRXExtensions } from './lrx-extensions.ts';
@@ -67,25 +69,48 @@ function readTotal(input: unknown): BeMusicTotal | undefined {
   return total?.unit === 'percent' ? { ...total, value: normalizeBmsonTotal(total.value)! } : total;
 }
 
+const TEXT_METADATA = [
+  'title',
+  'subtitle',
+  'artist',
+  'genre',
+  'comment',
+  'stageFile',
+  'titleImage',
+  'backBMP',
+  'banner',
+  'preview',
+] as const satisfies ReadonlyArray<keyof BeMusicMetadata>;
+
 function readMetadata(input: Partial<BeMusicMetadata> | undefined, empty: BeMusicMetadata): BeMusicMetadata {
-  const { rank: rawRank, total: rawTotal, ...fields } = input ?? {};
+  const { rank: rawRank, total: rawTotal, lnMode: rawLNMode, ...fields } = input ?? {};
   const metadata: BeMusicMetadata = { ...empty, ...fields, extras: { ...empty.extras, ...fields.extras } };
+  for (const field of TEXT_METADATA) if (typeof metadata[field] !== 'string') delete metadata[field];
   const rank = readRank(rawRank);
   if (rank !== undefined) metadata.rank = rank;
   const total = readTotal(rawTotal);
   if (total !== undefined) metadata.total = total;
+  const lnMode = normalizePositiveInteger(rawLNMode);
+  if (lnMode !== undefined && lnMode > 0) metadata.lnMode = lnMode;
   return metadata;
 }
 
+/** Reads a Be-Music JSON document. One written from a chart prepared for play throws (`isPreparedChart`). */
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   const json = createEmptyJSON(readSourceFormat(raw.sourceFormat));
   const structured = raw as Record<string, unknown>;
   const rawBMS = structured.bms;
   const rawBmson = structured.bmson;
   json.metadata = readMetadata(raw.metadata, json.metadata);
+  const idBase: 36 | 62 = raw.idBase === 62 ? 62 : 36;
+  if (idBase === 62) json.idBase = 62;
+  const allowLongKeys = json.sourceFormat === 'bmson';
   json.resources = {
     ...json.resources,
     ...raw.resources,
+    scroll: normalizeIndexedBMSExtensionNumericMap(raw.resources?.scroll, idBase, allowLongKeys),
+    speed: normalizeIndexedBMSExtensionNumericMap(raw.resources?.speed, idBase, allowLongKeys),
+    exRank: normalizeIndexedBMSExtensionMap(raw.resources?.exRank, idBase, allowLongKeys),
   };
   json.measures = (raw.measures ?? [])
     .map((measure) => ({
@@ -96,49 +121,36 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     .filter((measure) => measure.length > 0)
     .sort((left, right) => left.index - right.index);
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  // When re-parsing a previously-emitted BMS-JSON, honor the chart's recorded base so case-sensitive base-62 IDs don't
-  // get folded back to uppercase. The full `bms` extension is normalized a few lines below; we only need the `base`
-  // hint here.
-  const rawBMSBase = (rawBMS as { base?: unknown } | undefined)?.base;
-  const reparseBase: 36 | 62 = rawBMSBase === 62 ? 62 : 36;
-  const rawGains: unknown = raw.resources?.wavGain;
-  if (rawGains !== undefined) {
-    if (rawGains === null || typeof rawGains !== 'object' || Array.isArray(rawGains))
-      throw new TypeError('resources.wavGain must be a slot-to-gain map');
-    const gains: Record<string, number> = {};
-    for (const [key, gain] of Object.entries(rawGains)) {
-      if (typeof gain !== 'number' || !Number.isFinite(gain) || gain < 0)
-        throw new TypeError(`resources.wavGain.${key} must be finite and nonnegative`);
-      gains[normalizeObjectKey(key, reparseBase, json.sourceFormat === 'bmson')] = gain;
-    }
-    json.resources.wavGain = gains;
-  }
+  if (isPreparedChart({ prepared: raw.prepared, events: rawEvents }))
+    throw new TypeError(
+      'Be-Music JSON cannot hold a chart prepared for play ("prepared"): write the chart it was made from.',
+    );
   json.events = sortAndNormalizeEvents(
     rawEvents as Array<BeMusicEvent | Record<string, unknown>>,
-    reparseBase,
-    json.sourceFormat === 'bmson',
+    idBase,
+    allowLongKeys,
   );
   if (json.events.length !== rawEvents.length) {
     throw new Error('Invalid bms-json event: position [numerator, denominator] is required.');
   }
-  json.bms = normalizeBMSExtensions(rawBMS, json.sourceFormat === 'bmson');
+  json.bms = normalizeBMSExtensions(rawBMS, idBase, allowLongKeys);
   json.bmson = normalizeBmsonExtensions(rawBmson);
   const conditional = normalizeBmsonConditionalBranches(
     (rawBmson as { conditional?: unknown } | undefined)?.conditional,
-    reparseBase,
+    idBase,
   );
   if (conditional) json.bmson.conditional = conditional;
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
-  json.preservation = normalizePreservation(structured.preservation, reparseBase);
+  json.preservation = normalizePreservation(structured.preservation, idBase);
+  if (structured.editor !== undefined) json.editor = cloneEditorFields(structured.editor);
   return json;
 }
 
-function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusicJSON['bms'] {
+function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: boolean): BeMusicJSON['bms'] {
   const normalized: BeMusicJSON['bms'] = {
     controlFlow: [],
     lnObjs: [],
-    exRank: {},
     argb: {},
     stp: [],
     wavCmds: [],
@@ -147,8 +159,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     exWAV: {},
     exBMP: {},
     bga: {},
-    scroll: {},
-    speed: {},
     swBGA: {},
   };
   if (!input || typeof input !== 'object') {
@@ -156,12 +166,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   }
 
   const raw = input as Record<string, unknown>;
-  // Honor `#BASE 62` on re-parsed JSON so the indexed maps below (`exRank`, `argb`, `wav`/`bmp`/…) preserve lowercase
-  // keys instead of folding them through the default base-36 path.
-  if (raw.base === 62) {
-    normalized.base = 62;
-  }
-  const idBase: 36 | 62 = normalized.base === 62 ? 62 : 36;
   if (Array.isArray(raw.controlFlow)) {
     const entries: BMSControlFlowEntry[] = [];
     for (const item of raw.controlFlow) {
@@ -180,11 +184,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.lnType = Math.floor(lnType);
   }
 
-  const lnMode = normalizeNumericBMSExtensionValue(raw.lnMode);
-  if (typeof lnMode === 'number' && lnMode > 0) {
-    normalized.lnMode = Math.floor(lnMode);
-  }
-
   const lnObjs = normalizeBMSExtensionStringList(raw.lnObjs);
   if (lnObjs.length > 0) {
     normalized.lnObjs = lnObjs.map((value) => normalizeObjectKey(value, idBase));
@@ -200,7 +199,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.defExRank = defExRank;
   }
 
-  normalized.exRank = normalizeIndexedBMSExtensionMap(raw.exRank, idBase, allowLongKeys);
   normalized.argb = normalizeIndexedBMSExtensionMap(raw.argb, idBase, allowLongKeys);
 
   const player = normalizeNumericBMSExtensionValue(raw.player);
@@ -209,7 +207,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   }
 
   if (raw.keyMode === 4 || raw.keyMode === 6 || raw.keyMode === 8) normalized.keyMode = raw.keyMode;
-  if (raw.channel26Role === 'scratch' || raw.channel26Role === 'pedal') normalized.channel26Role = raw.channel26Role;
 
   if (typeof raw.pathWAV === 'string' && raw.pathWAV.length > 0) {
     normalized.pathWAV = raw.pathWAV;
@@ -228,15 +225,9 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.options = [...raw.options] as string[];
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
-  if (raw.conditionalReversals !== undefined) {
-    const paths = readConditionalReversalPaths(raw.conditionalReversals);
-    if (!paths) throw new TypeError('invalid bms.conditionalReversals');
-    normalized.conditionalReversals = paths;
-  }
-  const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
-  if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
   normalized.wavCmds = normalizeBMSExtensionStringList(raw.wavCmds);
+  if (Array.isArray(raw.wavLines)) normalized.wavLines = normalizeWAVLines(raw.wavLines, idBase);
 
   normalized.changeOption = normalizeIndexedBMSExtensionMap(raw.changeOption, idBase, allowLongKeys);
   normalized.songText = normalizeIndexedBMSExtensionMap(raw.songText, idBase, allowLongKeys);
@@ -247,8 +238,6 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (exWAVOverridden.length > 0) normalized.exWAVOverridden = [...new Set(exWAVOverridden)];
   normalized.exBMP = normalizeIndexedBMSExtensionMap(raw.exBMP, idBase, allowLongKeys);
   normalized.bga = normalizeIndexedBMSExtensionMap(raw.bga, idBase, allowLongKeys);
-  normalized.scroll = normalizeIndexedBMSExtensionNumericMap(raw.scroll, idBase, allowLongKeys);
-  normalized.speed = normalizeIndexedBMSExtensionNumericMap(raw.speed, idBase, allowLongKeys);
   normalized.swBGA = normalizeIndexedBMSExtensionMap(raw.swBGA, idBase, allowLongKeys);
 
   if (typeof raw.poorBGA === 'string' && raw.poorBGA.length > 0) {
@@ -308,6 +297,14 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   return normalized;
 }
 
+function normalizeWAVLines(input: readonly unknown[], idBase: 36 | 62): BmsWAVLine[] {
+  return input.flatMap((item) => {
+    const { id, path } = (item ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || id.length === 0) return [];
+    return [{ id: normalizeObjectKey(id, idBase), ...(typeof path === 'string' && path.length > 0 ? { path } : {}) }];
+  });
+}
+
 function normalizePreservation(input: unknown, base: 36 | 62): BeMusicJSON['preservation'] {
   const normalized = createEmptyJSON().preservation;
 
@@ -326,7 +323,6 @@ function normalizePreservation(input: unknown, base: 36 | 62): BeMusicJSON['pres
     normalized.bms.sourceLines = entries;
   }
 
-  normalized.bmson.lines = normalizeBmsonLines(rawBmson?.lines);
   normalized.bmson.bpmEvents = normalizeBmsonBPMEvents(rawBmson?.bpmEvents, true);
   normalized.bmson.stopEvents = normalizeBmsonStopEvents(rawBmson?.stopEvents, true);
   const scrollEvents = normalizeBmsonScrollEvents(rawBmson?.scrollEvents, true);
@@ -446,6 +442,9 @@ function normalizeBMSControlFlowEntry(input: unknown, base: 36 | 62): BMSControl
       value: typeof raw.value === 'string' ? raw.value : '',
       ...(commandRaw ? { commandRaw } : {}),
       ...(raw.overriddenByLaterHeader === true ? { overriddenByLaterHeader: true as const } : {}),
+      ...(Number.isSafeInteger(raw.wavLinesAbove) && (raw.wavLinesAbove as number) >= 0
+        ? { wavLinesAbove: raw.wavLinesAbove as number }
+        : {}),
     };
   }
   if (kind === 'object') {

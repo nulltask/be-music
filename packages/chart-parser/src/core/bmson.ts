@@ -13,7 +13,7 @@ import type {
   BmsonSoundNoteEntry,
   BmsonStopEventEntry,
 } from '@be-music/chart-source';
-import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
+import { countBmsonBarLines, resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 
 export interface BmsonInfo {
@@ -497,13 +497,6 @@ export function normalizeBmsonInfoForIR(info: BmsonInfo, resolution: number): Be
     normalized.subartists = subartists;
   }
 
-  // beatoraja bmson extension — `info.ln_type` picks the chart-wide long-note type (1: LN, 2: CN, 3: HCN; KaleidBeat
-  // adds 4: HLN). Per-note `t` entries override it downstream.
-  const lnType = normalizeBmsonLongNoteType(info.ln_type);
-  if (lnType !== undefined) {
-    normalized.lnType = lnType;
-  }
-
   if (resolution > 0) {
     normalized.resolution = resolution;
   }
@@ -549,6 +542,9 @@ export function applyBmsonInfoMetadata(
   if (rank !== undefined) metadata.rank = { value: rank, unit: 'percent' };
   const total = normalizeBmsonTotal(info.total);
   if (total !== undefined) metadata.total = { value: total, unit: totalUnit };
+  // beatoraja's `info.ln_type` (1: LN, 2: CN, 3: HCN; KaleidBeat adds 4: HLN).
+  const lnMode = normalizeBmsonLongNoteType(info.ln_type);
+  if (lnMode !== undefined) metadata.lnMode = lnMode;
 }
 
 /**
@@ -622,8 +618,10 @@ export function normalizeBmsonExtensions(input: unknown): BeMusicJSON['bmson'] {
   if (lineExtraFields) normalized.lineExtraFields = lineExtraFields;
   normalized.info = normalizeBmsonInfoFromIR(raw.info);
   normalized.bga = normalizeBmsonBGAFromIR(raw.bga);
-  if (raw.barlinesSuppressed === true) {
-    normalized.barlinesSuppressed = true;
+  if (Number.isSafeInteger(raw.barLines) && (raw.barLines as number) >= 0) {
+    normalized.barLines = raw.barLines as number;
+    // Throws for a count no chart has.
+    countBmsonBarLines({ bmson: normalized });
   }
 
   return normalized;
@@ -834,7 +832,7 @@ function copyIfString<T extends object>(target: T, key: keyof T & string, value:
   }
 }
 
-function normalizePositiveInteger(value: unknown): number | undefined {
+export function normalizePositiveInteger(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined;
   }
@@ -859,11 +857,6 @@ function normalizeBmsonInfoFromIR(input: unknown): BeMusicJSON['bmson']['info'] 
   const subartists = normalizeBmsonSubartists(raw.subartists);
   if (subartists !== undefined) {
     info.subartists = subartists;
-  }
-
-  const lnType = normalizeBmsonLongNoteType(raw.lnType);
-  if (lnType !== undefined) {
-    info.lnType = lnType;
   }
 
   const resolution = normalizePositiveInteger(raw.resolution);

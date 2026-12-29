@@ -1,4 +1,4 @@
-import { normalizeChannel, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeChannel, normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { hasControlFlow } from './control-flow.ts';
 import { createTimingResolver, type TimingResolver } from './timing.ts';
 
@@ -26,7 +26,7 @@ export function buildChartOptionTimeline(
 ): ChartOptionTimeline {
   if (hasControlFlow(json)) throw new RangeError('Resolve BMS control flow before building a chart option timeline.');
   const initial = [...(json.bms.options ?? [])];
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   const cues: ChartOptionCue[] = [];
   for (const event of json.events) {
     if (normalizeChannel(event.channel) !== 'A6') continue;

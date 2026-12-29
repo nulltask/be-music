@@ -61,7 +61,7 @@ describe('CourseRun', () => {
     expect(first.course).toEqual({ kind: 'grade', gaugeSet: 'lr2' });
     expect(first.stage.id).toBe('a');
     // The HCN constraint applies to a chart that leaves its long-note mode undefined.
-    expect(first.stage.chart.sourceFormat === 'bms' && first.stage.chart.bms.lnMode).toBe(3);
+    expect(first.stage.chart.sourceFormat === 'bms' && first.stage.chart.metadata.lnMode).toBe(3);
 
     expect(
       course.recordStage(
@@ -80,7 +80,9 @@ describe('CourseRun', () => {
     expect(course.stages[0]).toBe(plain);
     const constrained = run().stages;
     expect(constrained.map((entry) => entry.id)).toEqual(['a', 'b', 'c']);
-    expect(constrained.every((entry) => entry.chart.sourceFormat === 'bms' && entry.chart.bms.lnMode === 3)).toBe(true);
+    expect(constrained.every((entry) => entry.chart.sourceFormat === 'bms' && entry.chart.metadata.lnMode === 3)).toBe(
+      true,
+    );
   });
 
   test('an endless run goes on after every stage that did not fail, as the host appends stages', () => {

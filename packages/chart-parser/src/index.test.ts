@@ -51,7 +51,7 @@ describe('parser', () => {
     for (const { path, expectedMode, expectedTitle } of fixtures) {
       const json = await parseChartFile(resolve(rootDir, path));
       expect(json.metadata.title).toBe(expectedTitle);
-      expect(json.bms.lnMode).toBe(expectedMode);
+      expect(json.metadata.lnMode).toBe(expectedMode);
       expect(json.bms.lnObjs).toContain('ZZ');
       // Each fixture has measure 1 channel 11 with a head (value '01') AND a tail (LNOBJ
       // marker 'ZZ') — verifies the LN spans correctly survive parsing.
@@ -190,8 +190,8 @@ describe('parser', () => {
     ['#BMPZY:_BGA.wmv', { resources: { bmp: { ZY: '_BGA.wmv' } } }],
     ['#BPM01:150.5', { resources: { bpm: { '01': 150.5 } } }],
     ['#STOP01=48', { resources: { stop: { '01': 48 } } }],
-    ['#SCROLL01:0.5', { bms: { scroll: { '01': 0.5 } } }],
-    ['#SPEED01:2', { bms: { speed: { '01': 2 } } }],
+    ['#SCROLL01:0.5', { resources: { scroll: { '01': 0.5 } } }],
+    ['#SPEED01:2', { resources: { speed: { '01': 2 } } }],
     ['#TITLE:abc', { metadata: { title: 'abc' } }],
     ['#SUBTITLE<SP ANOTHER>', { metadata: { subtitle: 'SP ANOTHER>' } }],
     ['#playlevel:5', { metadata: { playLevel: 5 } }],
@@ -343,18 +343,18 @@ describe('parser', () => {
     expect(json.bms.changeOption['02']).toBe('RANDOM');
     expect(json.bms.wavCmds).toEqual(['legacy']);
     expect(json.bms.lnType).toBe(1);
-    expect(json.bms.lnMode).toBe(1);
+    expect(json.metadata.lnMode).toBe(1);
     expect(json.bms.lnObjs).toEqual(['AA', 'AB']);
     expect(json.bms.volWAV).toBe(90);
     expect(json.bms.defExRank).toBe(120);
-    expect(json.bms.exRank['01']).toBe('120,90,60,30');
+    expect(json.resources.exRank['01']).toBe('120,90,60,30');
     expect(json.bms.argb['01']).toBe('FF000000');
     expect(json.bms.exWAV['01']).toBe('ex_sample.wav');
     expect(json.bms.exBMP['01']).toBe('ex_image.bmp');
     expect(json.bms.bga['01']).toBe('01');
-    expect(json.bms.scroll['01']).toBe(0.5);
-    expect(json.bms.scroll['02']).toBe(1);
-    expect(json.bms.scroll['03']).toBe(1.5);
+    expect(json.resources.scroll['01']).toBe(0.5);
+    expect(json.resources.scroll['02']).toBe(1);
+    expect(json.resources.scroll['03']).toBe(1.5);
     expect(json.bms.poorBGA).toBe('03');
     expect(json.bms.swBGA['01']).toBe('02');
     expect(json.bms.videoFile).toBe('demo.mp4');
@@ -400,9 +400,9 @@ describe('parser', () => {
     // dedicated `SP` (note-spacing) bar.
     const parsed = await parseChartFile(resolve(rootDir, 'test/fixtures/scroll-speed-gimmick.bms'));
 
-    expect(parsed.bms.speed['01']).toBe(1);
-    expect(parsed.bms.speed['02']).toBe(0.5);
-    expect(parsed.bms.speed['03']).toBe(2);
+    expect(parsed.resources.speed['01']).toBe(1);
+    expect(parsed.resources.speed['02']).toBe(0.5);
+    expect(parsed.resources.speed['03']).toBe(2);
     expect(parsed.events.filter((event) => event.measure === 7 && event.channel === 'SP')).toEqual([
       { measure: 7, channel: 'SP', position: [0, 3], value: '01' },
       { measure: 7, channel: 'SP', position: [1, 3], value: '02' },
@@ -438,7 +438,7 @@ describe('parser', () => {
     expect(parsed.metadata.title).toBe('Final Title');
     expect(parsed.metadata.bpm).toBe(150);
     expect(parsed.resources.wav['01']).toBe('second.wav');
-    expect(parsed.bms.scroll['01']).toBe(-1);
+    expect(parsed.resources.scroll['01']).toBe(-1);
     expect(parsed.measures).toContainEqual({ index: 1, length: 0.75 });
   });
 
@@ -652,7 +652,7 @@ describe('parser', () => {
     expect(json.sourceFormat).toBe('bmson');
     expect(json.bmson.version).toBe('1.0.0');
     expect(json.bmson.info.resolution).toBe(240);
-    expect(json.preservation.bmson.lines).toEqual([0, 960, 1680, 2640]);
+    expect(json.bmson.barLines).toBe(4);
     expect(json.preservation.bmson.soundChannels.map((channel) => channel.name)).toEqual(['sample.wav']);
     expect(json.preservation.bmson.bpmEvents.map((event) => event.bpm)).toEqual([180]);
     expect(json.preservation.bmson.stopEvents.map((event) => event.duration)).toEqual([96]);
@@ -1354,7 +1354,7 @@ describe('parser', () => {
     ).toThrow(/init_bpm/i);
   });
 
-  test('bmson: missing lines does NOT set the barline-suppress flag (default 4/4 barlines apply)', () => {
+  test('bmson: a chart without lines has no number of bar lines', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -1363,10 +1363,10 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBeUndefined();
+    expect(json.bmson.barLines).toBeUndefined();
   });
 
-  test('bmson: lines: [] sets the barline-suppress flag per the 100 % minimoo-G effect', () => {
+  test('bmson: lines: [] is 0 bar lines', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -1376,20 +1376,20 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBe(true);
+    expect(json.bmson.barLines).toBe(0);
   });
 
-  test('bmson: non-empty lines does NOT set the barline-suppress flag', () => {
+  test('bmson: lines are counted, one at 0 included', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
         info: { init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
-        lines: [{ y: 0 }, { y: 960 }],
+        lines: [{ y: 960 }],
         sound_channels: [{ name: 's.wav', notes: [{ x: 1, y: 0 }] }],
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBeUndefined();
+    expect(json.bmson.barLines).toBe(2);
   });
 
   test('bmson: stop_events.duration scales with non-default resolution', () => {
@@ -1427,7 +1427,7 @@ describe('parser', () => {
     };
     const json = parseBmson(JSON.stringify(document));
 
-    expect(json.bmson.info.lnType).toBe(2);
+    expect(json.metadata.lnMode).toBe(2);
     const byChannel = new Map(json.events.map((event) => [event.channel, event]));
     expect(byChannel.get('11')?.bmson?.t).toBe(3);
     expect(byChannel.get('12')?.bmson?.t).toBeUndefined();
@@ -1436,7 +1436,7 @@ describe('parser', () => {
 
     // JSON round-trip keeps the per-note type and the chart-level type.
     const reparsed = parseChart(JSON.stringify(json), 'json');
-    expect(reparsed.bmson.info.lnType).toBe(2);
+    expect(reparsed.metadata.lnMode).toBe(2);
     expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(3);
   });
 
@@ -1448,10 +1448,10 @@ describe('parser', () => {
         sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 0, l: 240, t: 4 }] }],
       }),
     );
-    expect(json.bmson.info.lnType).toBe(4);
+    expect(json.metadata.lnMode).toBe(4);
     expect(json.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
     const reparsed = parseChart(JSON.stringify(json), 'json');
-    expect(reparsed.bmson.info.lnType).toBe(4);
+    expect(reparsed.metadata.lnMode).toBe(4);
     expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
   });
 
@@ -1529,13 +1529,28 @@ describe('parser', () => {
       JSON.stringify({
         format: BMS_JSON_FORMAT,
         sourceFormat: 'json',
-        metadata: { bpm: 120, preview: 'preview.ogg', extras: {} },
-        resources: { wav: {}, bmp: {}, bpm: {}, stop: {}, text: {} },
+        metadata: { bpm: 120, preview: 'preview.ogg', lnMode: 1, extras: {} },
+        resources: {
+          wav: {},
+          bmp: {},
+          bpm: {},
+          stop: {},
+          scroll: {
+            1: '0.5',
+          },
+          speed: {
+            1: '1.5',
+          },
+          exRank: {
+            1: 120,
+            ab: '70,55,40,25',
+          },
+          text: {},
+        },
         measures: [],
         events: [],
         bms: {
           lnType: '2',
-          lnMode: '1',
           lnObj: 'yy',
           lnObjs: ['zz'],
           volWAV: '90',
@@ -1549,10 +1564,6 @@ describe('parser', () => {
             1: 'MIRROR',
           },
           wavCmds: ['legacy'],
-          exRank: {
-            1: 120,
-            ab: '70,55,40,25',
-          },
           argb: {
             a: 'FF000000',
           },
@@ -1564,12 +1575,6 @@ describe('parser', () => {
           },
           bga: {
             3: '01',
-          },
-          scroll: {
-            1: '0.5',
-          },
-          speed: {
-            1: '1.5',
           },
           poorBGA: '02',
           swBGA: {
@@ -1590,7 +1595,7 @@ describe('parser', () => {
             },
           ],
         },
-        bmson: { version: '1.0.1', info: { resolution: 480 } },
+        bmson: { version: '1.0.1', info: { resolution: 480 }, barLines: 3 },
         preservation: {
           bms: {
             sourceLines: [
@@ -1604,7 +1609,6 @@ describe('parser', () => {
             ],
           },
           bmson: {
-            lines: [960, { y: 0 }, -100, { y: 1680 }],
             bpmEvents: [{ y: 240.4, bpm: 150 }],
             stopEvents: [{ y: 960.2, duration: 48 }],
             soundChannels: [
@@ -1621,10 +1625,10 @@ describe('parser', () => {
 
     expect(parsed.bmson.version).toBe('1.0.1');
     expect(parsed.bmson.info.resolution).toBe(480);
-    expect(parsed.preservation.bmson.lines).toEqual([0, 960, 1680]);
+    expect(parsed.bmson.barLines).toBe(3);
     expect(parsed.metadata.preview).toBe('preview.ogg');
     expect(parsed.bms.lnType).toBe(2);
-    expect(parsed.bms.lnMode).toBe(1);
+    expect(parsed.metadata.lnMode).toBe(1);
     expect(parsed.bms.lnObjs).toEqual(['ZZ']);
     expect(parsed.bms.lnObjs).not.toContain('YY');
     expect(parsed.bms.volWAV).toBe(90);
@@ -1636,14 +1640,14 @@ describe('parser', () => {
     expect(parsed.bms.options).toEqual(['HS']);
     expect(parsed.bms.changeOption['01']).toBe('MIRROR');
     expect(parsed.bms.wavCmds).toEqual(['legacy']);
-    expect(parsed.bms.exRank['01']).toBe('120');
-    expect(parsed.bms.exRank.AB).toBe('70,55,40,25');
+    expect(parsed.resources.exRank['01']).toBe('120');
+    expect(parsed.resources.exRank.AB).toBe('70,55,40,25');
     expect(parsed.bms.argb['0A']).toBe('FF000000');
     expect(parsed.bms.exWAV['01']).toBe('extended.wav');
     expect(parsed.bms.exBMP['02']).toBe('extended.bmp');
     expect(parsed.bms.bga['03']).toBe('01');
-    expect(parsed.bms.scroll['01']).toBe(0.5);
-    expect(parsed.bms.speed['01']).toBe(1.5);
+    expect(parsed.resources.scroll['01']).toBe(0.5);
+    expect(parsed.resources.speed['01']).toBe(1.5);
     expect(parsed.bms.poorBGA).toBe('02');
     expect(parsed.bms.swBGA['04']).toBe('03');
     expect(parsed.bms.videoFile).toBe('movie.mp4');
@@ -1711,12 +1715,10 @@ describe('parser', () => {
         events: [{ measure: 0, channel: '11', position: [0, 1], value: '01', bmson: { l: 240.8, c: true } }],
         bms: {
           controlFlow: [],
-          exRank: {},
           argb: {},
         },
         bmson: {
           version: '1.0.0',
-          lines: [0, 960],
           info: {
             resolution: 240.5,
             chartName: 'NORMAL',
@@ -1752,7 +1754,7 @@ describe('parser', () => {
     const parsed = parseChart(['#WAV0a lower.wav', '#WAV0A upper.wav', '#00111:0a', ''].join('\n'));
 
     // Default base is 36 — the field should not be set on the JSON.
-    expect(parsed.bms.base).toBeUndefined();
+    expect(parsed.idBase).toBeUndefined();
     // Both registrations target the uppercased key; last-write wins.
     expect(parsed.resources.wav['0A']).toBe('upper.wav');
     expect(parsed.resources.wav['0a']).toBeUndefined();
@@ -1769,7 +1771,7 @@ describe('parser', () => {
     const parsed = await parseChartFile(resolve(rootDir, 'test/fixtures/base62-ids.bms'));
 
     // Base-62 mode is recorded on the JSON.
-    expect(parsed.bms.base).toBe(62);
+    expect(parsed.idBase).toBe(62);
     // Lowercase / uppercase / mixed-case IDs all live in distinct slots.
     expect(parsed.resources.wav['0a']).toBe('sample.wav');
     expect(parsed.resources.wav['0A']).toBe('branch.wav');
@@ -1788,7 +1790,7 @@ describe('parser', () => {
     const parsed = parseChart(['#BASE 36', '#WAV0a lower.wav', ''].join('\n'));
 
     // Explicit base-36 still elides the field (default).
-    expect(parsed.bms.base).toBeUndefined();
+    expect(parsed.idBase).toBeUndefined();
     expect(parsed.resources.wav['0A']).toBe('lower.wav');
   });
 
@@ -1797,23 +1799,23 @@ describe('parser', () => {
 
     // beatoraja's BMSDecoder reads `#BASE` in a separate pass over the whole file before decoding, so its position does
     // not matter.
-    expect(parsed.bms.base).toBe(62);
+    expect(parsed.idBase).toBe(62);
     expect(parsed.resources.wav['0a']).toBe('lower.wav');
     expect(parsed.events.map((event) => event.value)).toEqual(['0a']);
   });
 
   test('BMS: the last `#BASE` in the file wins, as in beatoraja', () => {
-    expect(parseChart(['#BASE 62', '#00111:0a', '#BASE 36', ''].join('\n')).bms.base).toBeUndefined();
-    expect(parseChart(['#BASE 36', '#00111:0a', '#BASE 62', ''].join('\n')).bms.base).toBe(62);
+    expect(parseChart(['#BASE 62', '#00111:0a', '#BASE 36', ''].join('\n')).idBase).toBeUndefined();
+    expect(parseChart(['#BASE 36', '#00111:0a', '#BASE 62', ''].join('\n')).idBase).toBe(62);
     // A `#BASE` line inside a control-flow block counts too: beatoraja's pre-pass does not evaluate `#IF`.
-    expect(parseChart(['#RANDOM 2', '#IF 2', '#BASE 62', '#ENDIF', '#00111:0a', ''].join('\n')).bms.base).toBe(62);
+    expect(parseChart(['#RANDOM 2', '#IF 2', '#BASE 62', '#ENDIF', '#00111:0a', ''].join('\n')).idBase).toBe(62);
   });
 
   test('BMS: `#BASE 62` preserves case for indexed-headers inside #RANDOM / #IF blocks', () => {
     const parsed = parseChart(
       ['#BASE 62', '#RANDOM 1', '#IF 1', '#WAV0a lower.wav', '#WAV0A upper.wav', '#ENDIF', '#ENDRANDOM', ''].join('\n'),
     );
-    expect(parsed.bms.base).toBe(62);
+    expect(parsed.idBase).toBe(62);
 
     // The control-flow capture stack stores both `command` (uppercased canonical form) and `commandRaw` (case-preserved
     // original) so the lowercase `0a` ID survives the replay.

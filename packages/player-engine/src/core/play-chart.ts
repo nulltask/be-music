@@ -37,7 +37,7 @@ export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartO
   const randomDraws = options.randomDraws ?? drawRandomOutcomes(input, options.random ?? Math.random);
   if (options.conditionalBranches === true && holdsConditionalBlocks(input)) {
     const conditionalChart = resolveBMSControlFlowWithDraws(input, randomDraws, { conditionalBranches: true });
-    const blocks = conditionalChart.bms.conditionalBlocks;
+    const blocks = conditionalChart.prepared?.conditionalBlocks;
     if (blocks !== undefined && blocks.length > 0) {
       conditionalChart.events = settleConditionalTiming(conditionalChart.events, blocks);
       if (native) applyKaleidBeatLayout(conditionalChart, options.chartPath);
@@ -52,7 +52,9 @@ export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartO
 /** Whether resolving `chart` can keep a `#CONDITIONAL` block: one it is written with, or kept when it was resolved before. */
 function holdsConditionalBlocks(chart: BeMusicJSON): boolean {
   return (
-    chart.bms.conditionalBlocks !== undefined || chart.bmson.conditional !== undefined || hasConditionalBlock(chart)
+    chart.prepared?.conditionalBlocks !== undefined ||
+    chart.bmson.conditional !== undefined ||
+    hasConditionalBlock(chart)
   );
 }
 

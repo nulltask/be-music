@@ -35,6 +35,9 @@
       "stop": {
         "01": 19.2
       },
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
@@ -82,7 +85,8 @@
           }
         ]
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 3
     },
     "controlFlow": [],
     "events": [

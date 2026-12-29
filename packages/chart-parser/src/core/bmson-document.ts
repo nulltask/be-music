@@ -1,4 +1,4 @@
-import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
+import { countBmsonBarLines, resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
 import {
   countBmsonExtensionValues,
@@ -62,24 +62,19 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
 
   const resolution = resolveBmsonResolution(document);
   json.bmson.info = normalizeBmsonInfoForIR(info, resolution);
-  // Per spec, the difference between "lines missing" and "lines: []" matters: missing → assume 4/4 and generate a
-  // barline every 4 quarter notes (the renderer's default derive-from-events path); explicit empty → no barlines at all
-  // (the "100 % minimoo-G effect"). Detect the explicit- empty case here so the IR carries the suppress flag, since
-  // both shapes collapse to `[]` after `normalizeBmsonLines`.
-  const linesAuthoredEmpty = Array.isArray(document.lines) && document.lines.length === 0;
-  if (linesAuthoredEmpty) {
-    json.bmson.barlinesSuppressed = true;
-  }
   const lines = normalizeBmsonLines(document.lines);
+  // The spec tells a chart without `lines`, which has a bar line every 4 beats, from one with `lines: []`, which has none.
+  if (lines.length > 0 || (Array.isArray(document.lines) && document.lines.length === 0)) {
+    json.bmson.barLines = lines.length;
+    // Throws for a count no chart has.
+    countBmsonBarLines(json);
+  }
   for (const line of document.lines ?? []) {
     if (!line || typeof line !== 'object' || !Number.isFinite(line.y) || line.y < 0) continue;
     const fields = readBmsonExtraFields(line, 'line').extraFields;
     if (fields) (json.bmson.lineExtraFields ??= {})[String(Math.round(line.y))] = fields;
   }
   const positionResolver = createBmsonPositionResolver(resolution, lines);
-  if (lines.length > 0) {
-    json.preservation.bmson.lines = lines;
-  }
   json.bmson.bga = normalizeBmsonBGAForIR(document.bga);
 
   const measureLengths = createMeasureLengthsFromBmsonLines(lines, resolution);
@@ -157,7 +152,7 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     ...extensionValueCounts,
   ]);
   if (keyBase === 62) {
-    json.bms.base = 62;
+    json.idBase = 62;
   }
   // The document's sound channels take WAV slots 1..n; the slots after them go out in order through `nextWAVIndex`.
   const context: BmsonChannelContext = {
@@ -287,7 +282,7 @@ function registerBmsonTimingValues(
   const scrollKeys = createBmsonValueKeyTable(values.scrollRates, keyBase);
   Object.assign(json.resources.bpm, bpmKeys.table);
   Object.assign(json.resources.stop, stopKeys.table);
-  Object.assign(json.bms.scroll, scrollKeys.table);
+  Object.assign(json.resources.scroll, scrollKeys.table);
   let nextBPM = 0;
   let nextStop = 0;
   let nextScroll = 0;
