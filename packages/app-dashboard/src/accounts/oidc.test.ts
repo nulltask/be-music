@@ -375,7 +375,7 @@ describe('Accounts-owned profiles and avatars', () => {
     expect(publicData).toEqual({
       handle: 'profile_owner',
       displayName: 'Profile Owner',
-      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g2`,
+      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g3`,
     });
     const otherSignIn = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
