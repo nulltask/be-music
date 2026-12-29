@@ -33,34 +33,34 @@ React and Vue are peer dependencies of their respective wrappers. The skin SDK h
 
 ## Components
 
-| Element                      | Properties                                                                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `be-music-score-summary`     | `data: BeMusicScoreData`, optional `compact`                                                                                          |
-| `be-music-judgment-table`    | `data: BeMusicJudgmentData`                                                                                                           |
-| `be-music-gauge-panel`       | `data: BeMusicGaugeData`, optional `compact`                                                                                          |
-| `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                                                             |
-| `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                                                           |
-| `be-music-chart-list`        | `entries`, `selectedIndex`, `disabled`, `bestRecord`, `scoreboard`                                                                    |
-| `be-music-chart-details`     | `entry`, `launching`, `readmeAvailable`, `bestRecord`, `scoreboard`                                                                   |
-| `be-music-readme-dialog`     | `text` (open while set), `tabs`, `selectedTab`, `heading`, `subheading`, `hint`                                                       |
-| `be-music-play-options`      | `options`, `choices`, `disabled`                                                                                                      |
-| `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                                                        |
-| `be-music-gameplay-hud`      | `frame: BeMusicDOMGameplayFrame`                                                                                                      |
-| `be-music-result-screen`     | `frame: BeMusicDOMResultFrame`                                                                                                        |
-| `be-music-decide-screen`     | `frame: BeMusicDOMDecideFrame`                                                                                                        |
-| `be-music-bga`               | `data: BeMusicBGAData`, `rect: BeMusicRect`                                                                                           |
-| `be-music-lanes`             | `data: BeMusicLanesData`, `rect: BeMusicRect`                                                                                         |
-| `be-music-notes`             | `data: BeMusicNotesData`, `rect: BeMusicRect`                                                                                         |
-| `be-music-lane-covers`       | `data: BeMusicLaneCoversData`, `rect: BeMusicRect`                                                                                    |
-| `be-music-judge-line`        | `data: BeMusicJudgeLineData`, `rect: BeMusicRect`                                                                                     |
-| `be-music-bombs`             | `data: BeMusicBombsData`, `rect: BeMusicRect`                                                                                         |
-| `be-music-judgment-display`  | `data: BeMusicJudgmentDisplayData`, `rect: BeMusicRect`                                                                               |
-| `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                                                         |
-| `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                                                           |
-| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`, `volume`, `muted`, `fullscreen`, `controls-hidden`, `stageTapPauses`, `autoPlay`, `playbackOptions` |
-| `be-music-preview-select`    | `charts: readonly LibraryChart[]`, `heading`, optional `courses`, `images`, `autoPlay`                                                |
-| `be-music-preview-start`     | `mode: 'play' \| 'replay'`, `disabled`, `caption`, `autoPlay`                                                                         |
-| `be-music-chart-score`       | `layout: ChartScoreLayout`, `selection`, `previewing`, `column-beats`, `beat-height`, `tempo`, `disabled`                             |
+| Element                      | Properties                                                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `be-music-score-summary`     | `data: BeMusicScoreData`, optional `compact`                                                                                                      |
+| `be-music-judgment-table`    | `data: BeMusicJudgmentData`                                                                                                                       |
+| `be-music-gauge-panel`       | `data: BeMusicGaugeData`, optional `compact`                                                                                                      |
+| `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                                                                         |
+| `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                                                                       |
+| `be-music-chart-list`        | `entries`, `selectedIndex`, `disabled`, `bestRecord`, `scoreboard`                                                                                |
+| `be-music-chart-details`     | `entry`, `launching`, `readmeAvailable`, `bestRecord`, `scoreboard`                                                                               |
+| `be-music-readme-dialog`     | `text` (open while set), `tabs`, `selectedTab`, `heading`, `subheading`, `hint`                                                                   |
+| `be-music-play-options`      | `options`, `choices`, `disabled`                                                                                                                  |
+| `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                                                                    |
+| `be-music-gameplay-hud`      | `frame: BeMusicDOMGameplayFrame`                                                                                                                  |
+| `be-music-result-screen`     | `frame: BeMusicDOMResultFrame`                                                                                                                    |
+| `be-music-decide-screen`     | `frame: BeMusicDOMDecideFrame`                                                                                                                    |
+| `be-music-bga`               | `data: BeMusicBGAData`, `rect: BeMusicRect`                                                                                                       |
+| `be-music-lanes`             | `data: BeMusicLanesData`, `rect: BeMusicRect`                                                                                                     |
+| `be-music-notes`             | `data: BeMusicNotesData`, `rect: BeMusicRect`                                                                                                     |
+| `be-music-lane-covers`       | `data: BeMusicLaneCoversData`, `rect: BeMusicRect`                                                                                                |
+| `be-music-judge-line`        | `data: BeMusicJudgeLineData`, `rect: BeMusicRect`                                                                                                 |
+| `be-music-bombs`             | `data: BeMusicBombsData`, `rect: BeMusicRect`                                                                                                     |
+| `be-music-judgment-display`  | `data: BeMusicJudgmentDisplayData`, `rect: BeMusicRect`                                                                                           |
+| `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                                                                     |
+| `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                                                                       |
+| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`, `volume`, `muted`, `fullscreen`, `controls-hidden`, `stageTapPauses`, `autoPlay`, `playbackOptions`, `playlist` |
+| `be-music-preview-select`    | `charts: readonly LibraryChart[]`, `heading`, optional `courses`, `images`, `autoPlay`                                                            |
+| `be-music-preview-start`     | `mode: 'play' \| 'replay'`, `disabled`, `caption`, `autoPlay`                                                                                     |
+| `be-music-chart-score`       | `layout: ChartScoreLayout`, `selection`, `previewing`, `column-beats`, `beat-height`, `tempo`, `disabled`                                         |
 
 Each class is exported as `BeMusic…Element`. Wrappers export the same names without `Element`, for example `BeMusicGameplayHUD` and `BeMusicJudgmentTable`. Leaf components take only their own presentation data and can be arranged independently. Screen components compose those leaves and accept the existing DOM skin frames.
 
@@ -78,7 +78,7 @@ Notes, long-note caps, and mines use `resolveNoteHeight` from `@be-music/player-
 
 ## Preview
 
-`be-music-playback-controls` is a video player's control bar: play / pause (`pause-request`), a seek bar that requests `seek-request` with `{ seconds }` while it is dragged and again when let go, the time, mute and volume (`volume-change` with `{ volume, muted }`) and full screen (`fullscreen-request`). With `autoPlay` or `options` in its `data`, a gear opens an options menu: AUTO (`auto-play-change`), and the key sounds, the BGM, the invisible notes and the hi-speed (`playback-option-change` with `{ key, value }`). `be-music-preview-hud` lays the chart's facts, score, combo, gauge and judgments under the BGA rect and the controls along the bottom of the stage, and forwards their requests. `be-music-preview-select` lists a track's charts, showing each chart's picture from `images` (a `#STAGEFILE`, or a `#BANNER` when the host supplies one), and requests one with `activate-request`; `be-music-preview-start` is the large play or replay button (`play-request`). `formatPlaybackTime`, `resolveSeekTarget` and `resolveGameplayPanels` are the pure helpers behind them. The embed page composes them ([browser player](../../docs/player-browser-integration.md#embedded-preview)).
+`be-music-playback-controls` is a video player's control bar: play / pause (`pause-request`), a seek bar that requests `seek-request` with `{ seconds }` while it is dragged and again when let go, the time, mute and volume (`volume-change` with `{ volume, muted }`) and full screen (`fullscreen-request`). With `autoPlay` or `options` in its `data`, a gear opens an options menu: AUTO (`auto-play-change`), and the key sounds, the BGM, the invisible notes and the hi-speed (`playback-option-change` with `{ key, value }`). With `playlist` in its `data` (`heading`, `charts` or `courses`, and the index of the one playing as `current`), a button left of the gear opens the list over the play: a row requests its chart or course (`activate-request` with `{ index }`), and Back to list requests leaving the play (`quit-request`). Both menus are translucent and blur the play behind them; restyle them through the `options-menu` and `playlist-menu` parts. `be-music-preview-hud` lays the chart's facts, score, combo, gauge and judgments under the BGA rect and the controls along the bottom of the stage, and forwards their requests. `be-music-preview-select` lists a track's charts, showing each chart's picture from `images` (a `#STAGEFILE`, or a `#BANNER` when the host supplies one), its names, difficulty and level, and its keys, BPM, notes and length, which the playlist's rows show too, and requests one with `activate-request`; `be-music-preview-start` is the large play or replay button (`play-request`). `formatPlaybackTime`, `resolveSeekTarget` and `resolveGameplayPanels` are the pure helpers behind them. The embed page composes them ([browser player](../../docs/player-browser-integration.md#embedded-preview)).
 
 ## Chart score
 
