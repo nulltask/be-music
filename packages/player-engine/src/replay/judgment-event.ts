@@ -5,7 +5,9 @@ export type ReplayJudgmentKind = 'pgreat' | 'great' | 'good' | 'bad' | 'poor' | 
 export interface ReplayJudgmentEvent {
   /**
    * Chart µs the judgment happened at: the press or release that made it, the `#CONDITIONAL` block that input waited for,
-   * or the deadline that settled it.
+   * or the deadline that settled it. Never before the judgments that came first: a note found overdue only after an input
+   * settles at that input's time. The clock runs on past an LR2 negative-BPM reversal, where an input is judged at the
+   * mirrored time.
    */
   readonly atUs: number;
   readonly judgment: ReplayJudgmentKind;

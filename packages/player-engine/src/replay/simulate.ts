@@ -301,6 +301,8 @@ class ReplaySimulation {
   private readonly observer: ReplayJudgmentObserver | undefined;
   /** Where the next judgment happens, for the {@link observer}: its time, and the lane and note it judges. */
   private judgeAtUs = 0;
+  /** The chart µs the input last taken was made at. The clock runs on past an LR2 reversal, unlike the judged time. */
+  private clockUs = Number.NEGATIVE_INFINITY;
   /** Hears where the survival gauge first emptied mid-play ({@link SimulateReplayOptions.onFailure}). */
   private readonly onFailure: ((atUs: number) => void) | undefined;
   private failed = false;
@@ -348,6 +350,7 @@ class ReplaySimulation {
     const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs);
     for (const input of inputs) {
       this.advanceThrough(input.timeUs);
+      this.clockUs = input.timeUs;
       // Past an LR2 reversal R `advanceTime` stays clamped to R, so nothing past it is ever swept into a miss.
       const timeUs = resolveReplayJudgedAtUs(this.replay.chart, input.timeUs);
       if (input.action === 'down') {
@@ -815,7 +818,7 @@ class ReplaySimulation {
   // ---- input handling ----------------------------------------------------------------------------------------
 
   private handleDown(input: ReplayInputEvent, timeUs: number, view: SimView, minesLive: boolean): void {
-    this.judgeAtUs = timeUs;
+    this.stampAt(timeUs);
     const press: SimPress = {
       viewUs: view.viewUs,
       decidedUs: view.decidedUs,
@@ -848,7 +851,7 @@ class ReplaySimulation {
   ): void {
     const resume = (viewUs: number): void => {
       this.settleHoldsBefore(timeUs);
-      this.judgeAtUs = viewUs;
+      this.stampAt(viewUs);
       judge(this.viewAt(viewUs));
     };
     this.waits.add({ lanes, judge: resume, ...(keys !== undefined ? { keys } : {}) }, this.closed());
@@ -1051,7 +1054,7 @@ class ReplaySimulation {
   }
 
   private handleUp(release: SimRelease): void {
-    this.judgeAtUs = release.timeUs;
+    this.stampAt(release.timeUs);
     if (this.anyKeyRoutes) this.releaseAnyKey(this.anyKeyRoutes, release);
     else this.releaseLanes(release, this.resolveInputLanes(release.input));
   }
@@ -1366,9 +1369,14 @@ class ReplaySimulation {
     return !this.waits.judgesWaitingInput && this.endOnFailure && this.gauge.failedMidPlay;
   }
 
-  /** Where the next judgment happens, for the {@link observer}: not before the inputs that waited were judged. */
+  /** When the next judgment happens: at `atUs`, but not before an input judged already, whether it waited or not. */
+  private stampAt(atUs: number): void {
+    this.judgeAtUs = Math.max(atUs, this.waits.judgedAtUs, this.clockUs);
+  }
+
+  /** What the next judgment judges and when it happens, for the {@link observer}. */
   private judgingAt(atUs: number, lane: SimLane | undefined, note: SimNote | undefined): void {
-    this.judgeAtUs = Math.max(atUs, this.waits.judgedAtUs);
+    this.stampAt(atUs);
     this.judgeLane = lane;
     this.judgeNote = note;
   }
