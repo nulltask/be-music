@@ -372,6 +372,29 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(cut, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
   });
 
+  test('#EXRANK changes that a very fast tempo puts in one microsecond verify by the last of them', async () => {
+    const source = bms([
+      '#EXRANK01 50',
+      '#EXRANK02 120',
+      '#BPM05 1e12',
+      '#00111:01',
+      '#00208:0500',
+      '#002A0:02010000',
+      '#00411:01',
+    ]);
+    const { replay, playDocument } = await record(source, undefined);
+    const timeline = replay.chart.judgeRank.timeline!;
+    expect(timeline.map(({ exRankValue }) => exRankValue)).toEqual([120, 50]);
+    expect(timeline[1]!.timeUs).toBe(timeline[0]!.timeUs);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+
+    timeline.pop();
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({
+      reason: 'judge-rank',
+      detail: expect.stringMatching(/^no #EXRANK change to 50 at/),
+    });
+  });
+
   test.each([
     ['a tap', '#00117:01000100'],
     ['a long note', '#00157:01010000'],

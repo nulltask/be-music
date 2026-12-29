@@ -563,51 +563,42 @@ function checkExRankChanges(
   timing: DocumentTiming,
   branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
-  // The document keeps the change applied at a position and drops a change to the value in force.
-  const expectedChanges = document.exRanks.map((change) => ({
-    at: change,
-    timeUs: timing.timeUs(change),
-    value: change.value,
+  interface RankChange {
+    readonly timeUs: number;
+    readonly toleranceUs: number;
+    readonly value: number;
+    readonly recorded: boolean;
+  }
+  const recorded = (chart.judgeRank.timeline ?? []).map(({ timeUs, exRankValue }): RankChange => ({
+    timeUs,
+    toleranceUs: 0,
+    value: exRankValue,
+    recorded: true,
   }));
-  expectedChanges.sort((left, right) => left.timeUs - right.timeUs);
-  // A change within the tolerance of the block can fall on either side of it.
-  const isBeforeBranch = (timeUs: number | undefined, toleranceUs: number): boolean =>
-    timeUs !== undefined && timeUs < branchTimeUs - toleranceUs;
-  let inForce: number | undefined;
-  let next = 0;
-  for (const { timeUs, exRankValue } of lastChangeOfEachTime(chart.judgeRank.timeline ?? [])) {
-    const expected = expectedChanges[next];
-    const toleranceUs = expected === undefined ? 0 : timing.toleranceUs(expected.at, expected.timeUs);
-    if (!isBeforeBranch(timeUs, toleranceUs) && !isBeforeBranch(expected?.timeUs, toleranceUs)) return undefined;
-    if (
-      expected !== undefined &&
-      Math.abs(timeUs - expected.timeUs) <= toleranceUs &&
-      sameValue(exRankValue, expected.value)
-    ) {
-      inForce = expected.value;
-      next += 1;
-      continue;
-    }
-    // The document compares values it has snapped, so it also drops a change to a value a little off the one in force.
-    if (inForce === undefined || !sameValue(exRankValue, inForce))
-      return mismatch('judge-rank', `#EXRANK change to ${exRankValue} at ${timeUs} us`);
+  const expected = document.exRanks.map((change): RankChange => {
+    const timeUs = timing.timeUs(change);
+    return { timeUs, toleranceUs: timing.toleranceUs(change, timeUs), value: change.value, recorded: false };
+  });
+  const changes = [...recorded, ...expected].sort((left, right) => left.timeUs - right.timeUs);
+  let recordedRank: number | undefined;
+  let expectedRank: number | undefined;
+  for (const [index, change] of changes.entries()) {
+    // A change within the tolerance of the block can fall on either side of it.
+    if (change.timeUs >= branchTimeUs - change.toleranceUs) return undefined;
+    if (change.recorded) recordedRank = change.value;
+    else expectedRank = change.value;
+    // The rank in force is compared once every change of the instant is in: a very fast tempo puts several there. The
+    // document also drops a change to the value in force, or to one a little off it, which its rounding makes the same.
+    const next = changes[index + 1];
+    if (next !== undefined && next.timeUs - change.timeUs <= Math.max(change.toleranceUs, next.toleranceUs)) continue;
+    if (recordedRank === expectedRank) continue;
+    if (recordedRank !== undefined && expectedRank !== undefined && sameValue(recordedRank, expectedRank)) continue;
+    const at = `${Math.round(change.timeUs)} us`;
+    return change.recorded
+      ? mismatch('judge-rank', `#EXRANK change to ${change.value} at ${at}`)
+      : mismatch('judge-rank', `no #EXRANK change to ${change.value} at ${at}`);
   }
-  const missing = expectedChanges[next];
-  if (missing !== undefined && isBeforeBranch(missing.timeUs, timing.toleranceUs(missing.at, missing.timeUs)))
-    return mismatch('judge-rank', `no #EXRANK change to ${missing.value} at ${Math.round(missing.timeUs)} us`);
   return undefined;
-}
-
-/** `#EXRANK` changes in time order, with the last one of each time. */
-function lastChangeOfEachTime(
-  timeline: ReadonlyArray<{ timeUs: number; exRankValue: number }>,
-): Array<{ timeUs: number; exRankValue: number }> {
-  const result: Array<{ timeUs: number; exRankValue: number }> = [];
-  for (const change of [...timeline].sort((left, right) => left.timeUs - right.timeUs)) {
-    if (result.at(-1)?.timeUs === change.timeUs) result.pop();
-    result.push(change);
-  }
-  return result;
 }
 
 /** Only a stitched NONSTOP play changes rank by stage. */
