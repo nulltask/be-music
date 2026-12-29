@@ -131,7 +131,7 @@ describe('an edit the format of the chart has no field for', () => {
   test('is reported when a bmson chart is written as bmson again', () => {
     const chart = cloneJSON(bmson({ speed_events: [{ y: 0, rate: 2 }] }));
     expect(lost(stringifyBmson, chart)).toEqual([]);
-    chart.bms.speed['01'] = 3;
+    chart.resources.speed['01'] = 3;
     chart.events.push({ measure: 1, channel: '99', position: [0, 1], value: '01' });
     expect(lost(stringifyBmson, chart)).toEqual([
       'speed: 1 SPEED change(s) (channel SP)',
@@ -139,24 +139,25 @@ describe('an edit the format of the chart has no field for', () => {
     ]);
   });
 
-  test('is reported when the output takes the value from another field', () => {
-    const chart = cloneJSON(bmson({}));
+  test('has no copy of the title or the TOTAL to write instead of the edited one', () => {
+    const chart = cloneJSON(bmson({}, { total: 130 }));
     chart.metadata.title = 'New title';
-    expect(lost(stringifyBmson, chart)).toEqual(['metadata: #TITLE']);
+    chart.metadata.total = { value: 150, unit: 'percent' };
+    expect(lost(stringifyBmson, chart)).toEqual([]);
+    expect(JSON.parse(stringifyBmson(chart)).info).toMatchObject({ title: 'New title', total: 150 });
   });
 });
 
 describe('the TOTAL of a stitched bmson course, which is absolute', () => {
   const course = (): BeMusicJSON => {
     const chart = cloneJSON(bmson({}, { total: 130 }));
-    Object.assign(chart.bmson.info, { total: 420, totalUnit: 'absolute' });
-    chart.metadata.total = 420;
+    chart.metadata.total = { value: 420, unit: 'absolute' };
     return chart;
   };
 
   test('is the #TOTAL of the BMS output', () => {
     expect(lost(stringifyBMS, course())).toEqual([]);
-    expect(parseChart(stringifyBMS(course()), 'chart.bms').metadata.total).toBe(420);
+    expect(parseChart(stringifyBMS(course()), 'chart.bms').metadata.total).toEqual({ value: 420, unit: 'absolute' });
   });
 
   test('is reported, not written as a percentage, in the bmson output', () => {

@@ -202,7 +202,7 @@ describe('player', () => {
 
   test('player: uses baseline judge windows for bms RANK=2', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     const windows = resolveJudgeWindowsMs(json);
     expect(windows.pgreat).toBeCloseTo(18, 6);
     expect(windows.great).toBeCloseTo(40, 6);
@@ -212,7 +212,7 @@ describe('player', () => {
 
   test('player: narrows judge windows for bms RANK=0 (LR2 VERY HARD)', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 0;
+    json.metadata.rank = { value: 0, unit: 'index' };
     const windows = resolveJudgeWindowsMs(json);
     expect(windows.pgreat).toBeCloseTo(8, 6);
     expect(windows.great).toBeCloseTo(24, 6);
@@ -222,7 +222,7 @@ describe('player', () => {
 
   test('player: bms RANK=4 maps onto NORMAL windows (LR2 behavior)', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 4;
+    json.metadata.rank = { value: 4, unit: 'index' };
     const windows = resolveJudgeWindowsMs(json);
     expect(windows.pgreat).toBeCloseTo(18, 6);
     expect(windows.great).toBeCloseTo(40, 6);
@@ -232,7 +232,7 @@ describe('player', () => {
 
   test('player: scales the #RANK 2 judge windows by bms DEFEXRANK', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 0;
+    json.metadata.rank = { value: 0, unit: 'index' };
     json.bms.defExRank = 120; // 120 % of #RANK 2
     const windows = resolveJudgeWindowsMs(json);
     expect(windows.pgreat).toBeCloseTo(21.6, 6);
@@ -243,7 +243,7 @@ describe('player', () => {
 
   test('player: resolves displayed judge rank from bms DEFEXRANK and defaults', () => {
     const defExRankChart = createEmptyJSON('bms');
-    defExRankChart.metadata.rank = 1;
+    defExRankChart.metadata.rank = { value: 1, unit: 'index' };
     defExRankChart.bms.defExRank = 199.97;
     expect(resolveDisplayedJudgeRankValue(defExRankChart)).toBe(199.97);
 
@@ -251,7 +251,7 @@ describe('player', () => {
     expect(resolveDisplayedJudgeRankValue(defaultChart)).toBe(2);
 
     const truncatedRankChart = createEmptyJSON('bms');
-    truncatedRankChart.metadata.rank = 3.9;
+    truncatedRankChart.metadata.rank = { value: 3.9, unit: 'index' };
     expect(resolveDisplayedJudgeRankValue(truncatedRankChart)).toBe(3);
   });
 
@@ -266,8 +266,8 @@ describe('player', () => {
     expect(resolveDisplayedJudgeRankValue(resolved)).toBe(2);
     expect(resolveDisplayedJudgeRankLabel(resolved)).toBe('RANDOM');
 
-    json.bms.exRank['AA'] = '0';
-    json.bms.exRank['CC'] = '-5';
+    json.resources.exRank['AA'] = '0';
+    json.resources.exRank['CC'] = '-5';
     json.bms.defExRank = 120;
     expect(resolveDisplayedJudgeRankLabel(resolveChart(json))).toBe('120');
 
@@ -279,7 +279,7 @@ describe('player', () => {
     const json = createEmptyJSON('bmson');
     expect(resolveDisplayedJudgeRankValue(json)).toBe(100);
 
-    json.bmson.info.judgeRank = 199.97;
+    json.metadata.rank = { value: 199.97, unit: 'percent' };
     expect(resolveDisplayedJudgeRankValue(json)).toBe(199.97);
   });
 
@@ -310,7 +310,7 @@ describe('player', () => {
 
   test('player: uses NORMAL windows for bmson judge_rank=100', () => {
     const json = createEmptyJSON('bmson');
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     const windows = resolveJudgeWindowsMs(json);
     expect(windows.pgreat).toBeCloseTo(18, 6);
     expect(windows.great).toBeCloseTo(40, 6);
@@ -320,7 +320,7 @@ describe('player', () => {
 
   test('player: debug judge window override affects BAD only', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 4;
+    json.metadata.rank = { value: 4, unit: 'index' };
     const windows = resolveJudgeWindowsMs(json, 180);
     expect(windows.pgreat).toBeCloseTo(18, 6);
     expect(windows.great).toBeCloseTo(40, 6);

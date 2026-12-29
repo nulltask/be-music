@@ -28,7 +28,7 @@ test('offline rendering loads an EXWAV-only sample and applies percentage volume
 });
 
 function createSingleTriggerChart(samplePath: string) {
-  const json = createEmptyJSON('json');
+  const json = createEmptyJSON('bms');
   json.metadata.bpm = 120;
   json.resources.wav['01'] = samplePath;
   json.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];
@@ -634,7 +634,7 @@ describe('chart-audio-renderer', () => {
       { measure: 0, channel: '11', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SC', position: [0, 1], value: '01' },
     ];
-    json.bms.scroll['01'] = 0.5;
+    json.resources.scroll['01'] = 0.5;
 
     const triggers = collectSampleTriggers(json);
     expect(triggers).toHaveLength(1);
@@ -646,7 +646,7 @@ describe('chart-audio-renderer', () => {
     json.metadata.bpm = 120;
     json.resources.wav['01'] = 'sample.wav';
     json.resources.wav['AA'] = 'judge.wav';
-    json.bms.exRank['AA'] = '48';
+    json.resources.exRank['AA'] = '48';
     json.events = [
       { measure: 0, channel: '11', position: [0, 1], value: '01' },
       { measure: 0, channel: 'A0', position: [0, 1], value: 'AA' },

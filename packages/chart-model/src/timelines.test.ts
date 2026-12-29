@@ -109,8 +109,8 @@ describe('timeline', () => {
     json.metadata.bpm = baseBPM;
     json.resources.bpm['01'] = baseBPM * 100001;
     json.resources.stop['01'] = 30000;
-    json.bms.scroll['01'] = 0;
-    json.bms.scroll['02'] = -1;
+    json.resources.scroll['01'] = 0;
+    json.resources.scroll['02'] = -1;
     json.events = [
       { measure: 0, channel: '08', position: [0, 1], value: '01' },
       { measure: 0, channel: '09', position: [0, 1], value: '01' },
@@ -137,8 +137,8 @@ describe('timeline', () => {
 
   test('SPEED: extracts visual speed keyframes from SP channel references', () => {
     const json = createEmptyJSON('bms');
-    json.bms.speed['01'] = 1;
-    json.bms.speed['02'] = 0.5;
+    json.resources.speed['01'] = 1;
+    json.resources.speed['02'] = 0.5;
     json.events = [
       { measure: 1, channel: 'SP', position: [1, 2], value: '02' },
       { measure: 1, channel: 'SP', position: [0, 2], value: '01' },
@@ -201,7 +201,7 @@ describe('timeline', () => {
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {
     const json = createEmptyJSON('bmson');
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
-    json.preservation.bmson.lines = [0, 960, 1920, 2880];
+    json.bmson.barLines = 4;
     const beatResolver = { measureToBeat: (measure: number) => measure * 4 } as never;
     expect(createMeasureBoundariesBeats(json, beatResolver)).toEqual([0, 4, 8, 12]);
   });
@@ -255,11 +255,11 @@ describe('timeline', () => {
 
   test('createScrollTimeline and createSpeedTimeline ignore missing and invalid values', () => {
     const json = createEmptyJSON('bms');
-    json.bms.scroll['01'] = 1.5;
-    json.bms.scroll['02'] = Number.NaN;
-    json.bms.speed['01'] = 1;
-    json.bms.speed['02'] = -1;
-    json.bms.speed['03'] = Number.POSITIVE_INFINITY;
+    json.resources.scroll['01'] = 1.5;
+    json.resources.scroll['02'] = Number.NaN;
+    json.resources.speed['01'] = 1;
+    json.resources.speed['02'] = -1;
+    json.resources.speed['03'] = Number.POSITIVE_INFINITY;
     json.events = [
       { measure: -1, channel: 'SC', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SC', position: [0, 1], value: '02' },

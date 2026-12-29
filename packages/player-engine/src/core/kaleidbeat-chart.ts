@@ -52,7 +52,8 @@ export function applyKaleidBeatLayout(chart: BeMusicJSON, path?: string) {
   if (chart.sourceFormat !== 'bms') return;
   // The 1.0.4 FHD skin shows a second scratch unless #PLAYER 3 enables the pedal.
   const channels = new Set(chart.events.map((e) => e.channel));
-  if (chart.bms.player !== 3 && (channels.has('26') || channels.has('66'))) chart.bms.channel26Role = 'scratch';
+  if (chart.bms.player !== 3 && (channels.has('26') || channels.has('66')))
+    chart.prepared = { ...chart.prepared, channel26Role: 'scratch' };
   if (
     !/\.pms$/i.test(path ?? '') &&
     ['11', '12', '13', '14', '15', '16', '17', '18', '19'].every((c) => channels.has(c)) &&
@@ -62,15 +63,15 @@ export function applyKaleidBeatLayout(chart: BeMusicJSON, path?: string) {
     // The native 7-key layout does not treat a full row as POPN-9.
     chart.events = chart.events.filter((e) => e.channel !== '17');
   }
-  if (!chart.bms.conditionalBlocks) return;
+  if (!chart.prepared?.conditionalBlocks) return;
   const base = new Set<string>(),
     branches = new Set<string>();
   for (const event of chart.events) {
     if (event.bmsLineOrder !== undefined && /^[12][1-9]$/.test(event.channel))
-      (event.conditional ? branches : base).add(position(event));
+      (event.prepared?.conditional ? branches : base).add(position(event));
   }
   for (const event of chart.events) {
-    if (event.bmsLineOrder !== undefined && (event.conditional ? base : branches).has(position(event)))
+    if (event.bmsLineOrder !== undefined && (event.prepared?.conditional ? base : branches).has(position(event)))
       delete event.bmsLineOrder;
   }
 }

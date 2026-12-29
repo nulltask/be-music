@@ -1,4 +1,4 @@
-import { normalizeChannel, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeChannel, normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { BGATimingResolver } from './bga.ts';
 import type { BmsARGB } from './bmp-directives.ts';
 
@@ -66,7 +66,7 @@ export function buildKeyBoundBGATimeline(
   chart: BeMusicJSON,
   resolver: Pick<BGATimingResolver, 'eventToSeconds'>,
 ): KeyBoundBGACue[] {
-  const base = resolveBMSBase(chart);
+  const base = resolveIdBase(chart);
   const definitions = new Map<string, BMSKeyBoundBGA>();
   for (const [id, raw] of Object.entries(chart.bms.swBGA)) {
     const parsed = parseBMSKeyBoundBGA(raw, base);

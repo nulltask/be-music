@@ -376,7 +376,7 @@ function leftOutNotesOptions(
   const autoScratch: TimedPlayableNote[] = [];
   const uncounted: TimedPlayableNote[] = [];
   for (const note of notes) {
-    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
+    if (isConditionalAlternative(note.event, json.prepared?.conditionalBlocks)) continue;
     if (autoScratchChannels?.has(note.channel) === true) autoScratch.push(note);
     else if (note.event.lrx?.chain === true) uncounted.push(note);
   }

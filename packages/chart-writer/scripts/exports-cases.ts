@@ -4,12 +4,12 @@ import { parseBMS } from '@be-music/chart-parser';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 const intrinsicGainChart = createEmptyJSON();
 intrinsicGainChart.resources.wav = { '01': 'a.wav' };
-intrinsicGainChart.resources.wavGain = { '01': 0.8 };
+intrinsicGainChart.prepared = { wavGain: { '01': 0.8 } };
 intrinsicGainChart.bms.wavCmds = ['01 01 50'];
 
 const resolutionChart = createEmptyJSON('bmson');
 resolutionChart.metadata.bpm = 120;
-resolutionChart.bmson.info = { initBPM: 120, resolution: 240, modeHint: 'beat-7k' };
+resolutionChart.bmson.info = { resolution: 240, modeHint: 'beat-7k' };
 resolutionChart.resources.wav['01'] = 'a.wav';
 resolutionChart.events = [{ measure: 0, position: [1, 4], channel: '11', value: '01', bmson: { l: 240 } }];
 resolutionChart.bmson.bga.header = [{ id: 1, name: 'a.png' }];

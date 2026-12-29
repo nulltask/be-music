@@ -27,7 +27,6 @@ test('HIDDEN, CHANGE-HS and CRAZY reach engine frames and leave judging, audio, 
   });
   const plain = parseBMS(source);
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.bms.changeOption = {};
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   plain.events.push({ measure: 2, channel: '99', position: [1, 2], value: '01' });

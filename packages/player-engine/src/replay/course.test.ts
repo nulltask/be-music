@@ -198,7 +198,7 @@ describe('course results', () => {
 function stageChart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = Array.from({ length: 8 }, (_, index) => ({
     measure: 1 + Math.floor(index / 4),
     channel: '11',

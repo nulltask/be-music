@@ -24,7 +24,7 @@ describe('bmson scroll_events (beatoraja extension)', () => {
       ],
     });
 
-    expect(Object.values(json.bms.scroll).sort((left, right) => left - right)).toEqual([0.5, 1, 2]);
+    expect(Object.values(json.resources.scroll).sort((left, right) => left - right)).toEqual([0.5, 1, 2]);
     expect(json.events.filter((event) => event.channel === 'SC')).toHaveLength(4);
     expect(createScrollTimeline(json, createBeatResolver(json))).toEqual([
       { beat: 1, speed: 0.5 },
@@ -69,21 +69,21 @@ describe('bmson scroll_events (beatoraja extension)', () => {
 
     const reparsed = parseChart(JSON.stringify(json));
     expect(reparsed.preservation.bmson.scrollEvents).toEqual([{ y: 240, rate: 0.25 }]);
-    expect(reparsed.bms.scroll).toEqual(json.bms.scroll);
+    expect(reparsed.resources.scroll).toEqual(json.resources.scroll);
   });
 
   test('a chart without scroll_events has no SC events or preserved scroll list', () => {
     const json = parse({});
     expect(json.preservation.bmson.scrollEvents).toBeUndefined();
-    expect(json.bms.scroll).toEqual({});
+    expect(json.resources.scroll).toEqual({});
   });
 
   test('more than 1,295 scroll_events with a few rates keep every rate', () => {
     const rates = [0.5, 1, 2, 4];
     const scrollEvents = Array.from({ length: 3_000 }, (_, index) => ({ y: index * 60, rate: rates[index % 4]! }));
     const json = parse({ scroll_events: scrollEvents });
-    expect(Object.keys(json.bms.scroll)).toHaveLength(4);
-    expect(json.bms.base).toBeUndefined();
+    expect(Object.keys(json.resources.scroll)).toHaveLength(4);
+    expect(json.idBase).toBeUndefined();
     expect(createScrollTimeline(json, createBeatResolver(json)).map((point) => point.speed)).toEqual(
       scrollEvents.map((event) => event.rate),
     );

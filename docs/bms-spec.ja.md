@@ -178,7 +178,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] 拡張ヘッダ `#MATERIALS` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#DIVIDEPROP` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#CHARSET` を `bms` 拡張領域へ保持
-- [x] 拡張ヘッダ `#BASE 62` (beatoraja 互換 base-62 拡張) を `bms.base` に保持し、 `#WAVxx` などの索引付きヘッダおよびチャンネルストリームトークンの大文字小文字を区別する
+- [x] 拡張ヘッダ `#BASE 62` (beatoraja 互換 base-62 拡張) を `idBase: 62` として保持し、 `#WAVxx` などの索引付きヘッダおよびチャンネルストリームトークンの大文字小文字を区別する
 - [x] 単一値ヘッダ・索引付きヘッダ・`#mmm02` の重複定義は EOF 側を採用
 - [x] `#STP` / `#LNOBJ` / 制御構文は重複行を宣言順で保持
 - [x] `#PREVIEW` を選曲画面プレビュー再生で優先的に使用
@@ -250,11 +250,11 @@ scan は beatoraja と同じくファイル全体を対象にするため、`#BA
 
 runtime と round-trip の扱い:
 
-- `chart-parser` は有効な base を `bms.base` に保持します。`#BASE 36` は既定値と同じなので、出力時に明示する必要はありません。
-- `chart-writer` は `bms.base` が `62` の場合に `#BASE 62` を出力します。
+- `chart-parser` は base 62 を `idBase: 62` として保持します。`#BASE 36` は既定値と同じなので、出力時に明示する必要はありません。
+- `chart-writer` は `idBase` が `62` の場合に `#BASE 62` を出力します。
 - `#WAVxx`, `#BMPxx`, `#BPMxx`, `#STOPxx`, `#TEXTxx`, `#LNOBJ`, BGA 系 indexed map、object stream value は有効な base で正規化します。
 - 制御構文 (`#RANDOM` / `#IF` / `#SWITCH` block) の内側も通常行と同じ base を使うため、branch 内の小文字 ID も parse と branch resolution を通して保持します。
-- `player-engine`, `chart-audio-renderer`, `chart-model`, `player-browser` は sample、BGA、BPM/STOP、LN、地雷、timing 参照を `resolveBMSBase()` 経由で解決し、base-62 の小文字 ID を runtime でも区別します。
+- `player-engine`, `chart-audio-renderer`, `chart-model`, `player-browser` は sample、BGA、BPM/STOP、LN、地雷、timing 参照を `resolveIdBase()` 経由で解決し、base-62 の小文字 ID を runtime でも区別します。
 
 例:
 

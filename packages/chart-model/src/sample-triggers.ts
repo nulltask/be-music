@@ -1,7 +1,7 @@
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -58,7 +58,7 @@ const EMPTY_EVENT_SET = new Set<BeMusicEvent>();
  * (whose value is damage) or by `#WAVCMD` / `#EXWAV` tweaks, are left out, so a player need not decode them.
  */
 export function resolveReferencedBmsWAVResources(json: BeMusicJSON): Record<string, string> {
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   const longKeys = json.sourceFormat === 'bmson';
   const referenced = new Set<string>();
   for (const event of json.events) {
@@ -93,7 +93,7 @@ export function collectSampleTriggersWithContext(
       timing: resolver,
       beatResolver: context.beatResolver,
       sortedEvents: context.sortedEvents,
-      idBase: resolveBMSBase(json),
+      idBase: resolveIdBase(json),
       resolvePlayVariant: () => resolveChartPlayVariant(json),
       inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
     }),
@@ -133,7 +133,7 @@ export function collectSampleTriggersOfNotes(
   const bmsonPlaybackMap =
     json.sourceFormat === 'bmson' ? createBmsonSamplePlaybackMap(json, resolver, events, beatResolver) : undefined;
 
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const wavResources = resolveBmsWAVResources(json);
   // Keep every up entry in the slicing pass, but only an attached LN-end sample is audible on a playable lane. The notes
   // the player leaves out with their sound are not audible either: a bmson note of another length than the one at its
@@ -246,7 +246,7 @@ export function createBmsonSamplePlaybackMap(
     string,
     Array<{ event: BeMusicEvent; beat: number; seconds: number; sampleKey: string }>
   >();
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   for (const event of sampleEvents) {
     const sampleKey = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
     let entries = perSampleKey.get(sampleKey);
@@ -295,10 +295,10 @@ export function createBmsonSamplePlaybackMap(
       const sliceId = `${firstEntry.sampleKey}:${sliceIndex}`;
       sliceIndex += 1;
       const playback = {
-        offsetSeconds: firstEntry.event.bmson?.sampleOffsetSeconds ?? offsetSeconds,
+        offsetSeconds: firstEntry.event.prepared?.sampleOffsetSeconds ?? offsetSeconds,
         durationSeconds:
-          firstEntry.event.bmson?.sampleOffsetSeconds !== undefined
-            ? firstEntry.event.bmson.sampleDurationSeconds
+          firstEntry.event.prepared?.sampleOffsetSeconds !== undefined
+            ? firstEntry.event.prepared.sampleDurationSeconds
             : durationSeconds,
         sliceId,
       };

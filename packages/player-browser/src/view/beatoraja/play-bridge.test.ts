@@ -1936,7 +1936,7 @@ describe('BeatorajaPlayBridge — judgegraph types 1 and 2 (per-second judge sta
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 120;
     chart.metadata.title = 'judge-state';
-    chart.metadata.rank = 2;
+    chart.metadata.rank = { value: 2, unit: 'index' };
     chart.events = events.map((e) => ({
       measure: e.measure ?? 0,
       channel: e.channel,
@@ -2266,7 +2266,7 @@ describe('BeatorajaPlayBridge — timing visualizer windows', () => {
 describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   it('reports the effective TOTAL the gauge runs on once a frame arrives', () => {
     // beatoraja's ref 368 reads the TOTAL after `BMSPlayerRule.validate`: a bmson `total: 100` shows the resolved one.
-    const harness = createHarness({ chart: metadataChart({ total: 100 }) });
+    const harness = createHarness({ chart: metadataChart({ total: { value: 100, unit: 'absolute' } }) });
     harness.frame({
       summary: { gauge: { current: 20, max: 100, clearThreshold: 80, effectiveTotal: 260.5 } },
     });
@@ -2274,7 +2274,7 @@ describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   });
 
   it('falls back to the chart header before the first frame', () => {
-    const { bridge } = createHarness({ chart: metadataChart({ total: 320 }) });
+    const { bridge } = createHarness({ chart: metadataChart({ total: { value: 320, unit: 'absolute' } }) });
     expect(bridge.resolveNumberValue(368)).toBe(320);
   });
 });

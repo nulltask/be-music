@@ -8,8 +8,8 @@ import { simulateReplay } from './simulate.ts';
 function chart(endHeader: 'lnObjs' | 'cnObjs' | 'hcnObjs' | 'hlnObjs'): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 4;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 4, unit: 'absolute' };
   if (endHeader === 'lnObjs') json.bms.lnObjs = ['ZZ'];
   else json.bms[endHeader] = ['ZZ'];
   json.events = [

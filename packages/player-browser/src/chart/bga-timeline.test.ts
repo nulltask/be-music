@@ -114,7 +114,7 @@ describe('collectBGATextureLoadKeys', () => {
 
   it('normalizes base-62 #BGA slots before matching timeline keys', () => {
     const chart = createEmptyJSON('bms');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.bms.bga = {
       a: 'Zz 0 0 64 64 0 0',
     };

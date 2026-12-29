@@ -10,7 +10,7 @@ import { simulateReplay } from './simulate.ts';
 function chart(events: BeMusicJSON['events']): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = events;
   return json;
 }

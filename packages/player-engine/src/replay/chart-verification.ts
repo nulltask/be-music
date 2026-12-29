@@ -493,10 +493,11 @@ function checkJudgeRank(
   // The percent every LR2-axis window is scaled from, resolved as the recorder resolves it.
   const expectedPercent = resolveJudgeRankPercent({
     sourceFormat: chart.sourceFormat,
-    metadata: { rank: sourceRank },
+    metadata: bmson
+      ? { rank: sourceExRank === undefined ? undefined : { value: sourceExRank, unit: 'percent' } }
+      : { rank: sourceRank === undefined ? undefined : { value: sourceRank, unit: 'index' } },
     bms: { defExRank: sourceExRank },
-    bmson: { info: { judgeRank: sourceExRank } },
-  } as unknown as BeMusicJSON);
+  } as BeMusicJSON);
   if (!sameValue(percent, expectedPercent))
     return mismatch('judge-rank', `percent ${percent}, expected ${expectedPercent}`);
 
