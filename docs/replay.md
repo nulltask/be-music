@@ -450,7 +450,9 @@ A replay is written as `format: "be-music-replay"`, `version: 0`. Version `0` is
 | `chart.chartOptions.version`, `chart.chartPlayOptions.version` | `0`          | The option programs of the chart ([Effective chart display options](#effective-chart-display-options))             |
 | `results.*.ruleset`                                            | `lr2/0` etc. | The revision of the ruleset that computed the result                                                               |
 
-A replay that lacks one of these fields where its play needs it, or holds another value in any but the last, is refused. This includes every replay recorded before all versions became `0` ([ADR 0072](./adr/0072-versions-start-at-zero.md)). The player says that the file cannot be read, and the Scoreboard refuses it as a submission. Neither deletes it. Unknown extra fields are ignored, so an addition that older readers can do without needs no new version.
+A replay that lacks one of these fields where its play needs it, or holds another value in any but the last, is refused. This includes every replay recorded before all versions became `0` ([ADR 0072](./adr/0072-versions-start-at-zero.md)). The player says that the file cannot be read, and the Scoreboard refuses it as a submission. Neither deletes it.
+
+A replay or a course replay that holds a field its reader does not know is refused in the same way, since the build that wrote the field may have judged by it ([ADR 0075](./adr/0075-replay-unknown-fields.md)). The error names the field by its path: `play.customJudgment: unknown field`. The names in `play.native`, `play.options`, `play.optionChanges[].values` and `results` are open, and an unknown one there is kept. A new field therefore needs a reader that knows it before a player writes it.
 
 Only the current revision of each ruleset is implemented. A result cached under another id still parses, but replaying and re-simulating never read it: they apply the current rules. While a ruleset is at `/0` its rules may change between releases, so a result cached by one release can differ from what a later one computes. The cache is never authoritative.
 
