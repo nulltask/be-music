@@ -561,4 +561,31 @@ describe.each(['lr2', 'beatoraja'] as const)('re-judging reaches the live score 
     }
     expect(longSecond).toBeGreaterThan(0);
   });
+
+  // The tempo of the `#WHEN` branch goes on behind the second block, so the play times its notes again at each choice.
+  const stops = (condition: string): LibraryChart =>
+    chartEntry(
+      'stops.bmd',
+      [
+        HEADER,
+        '#BPM01 120\n#STOP01 96',
+        '#00109:00010001\n#00111:01010101\n#00112:01010101\n#00209:00010001\n#00212:01010101',
+        `#CONDITIONAL 2\n#WHEN ${condition}\n#00208:01\n#DEFAULT\n#00211:01010101\n#ENDCONDITIONAL`,
+        '#CONDITIONAL 3\n#DEFAULT\n#ENDCONDITIONAL',
+        '#00309:0001\n#00311:01010101',
+      ].join('\n'),
+    );
+
+  test.each<[name: string, options: PlaySessionOptions]>([
+    ['a long note that ends', { lr2Mania: { addLongNotes: 100 }, longNoteOverride: 'FORCE_CN' }],
+    ['a mine that lies', { lr2Mania: { addMines: 100 } }],
+  ])('with %s during a STOP of a chart with `#CONDITIONAL` blocks', async (_name, options) => {
+    for (const condition of ['COMBO>=999', 'COMBO>=0'])
+      for (const seed of [1, 2, 3]) {
+        const { chart } = await expectSamePlay(stops(condition), { judgeRuleset, ...options }, seed);
+        // Neither the start of the play nor the branch's tempo takes a tail back to the beat of the STOP, its own head.
+        const tails = chart.notes.filter(({ type }) => type === 'long');
+        expect(tails.filter(({ timeUs, endTimeUs = 0 }) => endTimeUs - timeUs < 100_000)).toEqual([]);
+      }
+  });
 });
