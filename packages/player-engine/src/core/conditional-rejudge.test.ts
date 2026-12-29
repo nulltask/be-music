@@ -28,6 +28,31 @@ function play(
   return playConditional({ lines, script, judgeRuleset, ...(options !== undefined ? { options } : {}) });
 }
 
+test('a note of a `#WHEN` branch in front of its block charges no empty POOR', async () => {
+  // The first block halves the tempo at 2 s and moves the note of the second one, which stands a half measure before it.
+  const lines = [
+    '#00114:00000001',
+    '#BPM05 120',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=0',
+    '#00208:05',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    '#00214:0001',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00511:01',
+  ];
+  // The second press is still ahead of the note that the first one hit, so LR2 looks at the one behind it.
+  const script = [...tap(1740, '14', 5), ...tap(1748, '14', 5)];
+  const { counts, replay } = await play(lines, script, 'lr2');
+
+  expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0 }, { timeUs: 4_000_000, branch: 0 }]);
+  expect(counts).toMatchObject({ pgreat: 1, poor: 1, emptyPoor: 0 });
+});
+
 describe('a play that ends on failure before a block', () => {
   // Sixteen notes nobody hits empty the gauge between 2 s and 3 s, where the block is.
   const lines = [

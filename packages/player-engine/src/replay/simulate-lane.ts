@@ -8,7 +8,12 @@ import {
   type GaugeJudgeIndex,
   type HCNTickCounter,
 } from '../ruleset/index.ts';
-import { isReplayNotePlayed, resolveReplayNoteEntry, type ReplayNoteEntry } from './conditional-blocks.ts';
+import {
+  isReplayDefaultNote,
+  isReplayNotePlayed,
+  resolveReplayNoteEntry,
+  type ReplayNoteEntry,
+} from './conditional-blocks.ts';
 import type { ReplayChart, ReplayNote } from './format.ts';
 import type { RulesetConfig } from './rulesets.ts';
 import type { SimZone, SimZoneLane } from './simulate-zone.ts';
@@ -124,7 +129,10 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     return false;
   });
   for (const note of gone) {
-    const entry = readEntry(note) ?? { fromUs: -Infinity };
+    const read = readEntry(note);
+    // Before its block, a note of a `#WHEN` branch is never in play.
+    if (read === undefined && !isReplayDefaultNote(note, blocks)) continue;
+    const entry = read ?? { fromUs: -Infinity };
     const moved = isReplayNotePlayed(note, blocks) && !hitEarly.has(`${note.channel}/${note.timeUs}`);
     const untilUs = moved ? movedUs : Math.min(movedUs, entry.blockUs ?? movedUs);
     if (untilUs !== Infinity) placed.push({ note, taken: false, entry: { ...entry, untilUs } });
