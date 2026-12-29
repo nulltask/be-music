@@ -31,6 +31,5 @@ patchedDependencies:
   hono-openapi@1.5.0: patches/hono-openapi@1.5.0.patch
 peerDependencyRules:
   allowedVersions:
-    # Neither declares Hono 5 yet; hono-openapi runs on it with patches/hono-openapi@1.5.0.patch (rhinobase/hono-openapi#335).
-    '@scalar/hono-api-reference>hono': '5'
+    # hono-openapi does not declare Hono 5 yet; it runs on it with patches/hono-openapi@1.5.0.patch (rhinobase/hono-openapi#335).
     hono-openapi>hono: '5'
