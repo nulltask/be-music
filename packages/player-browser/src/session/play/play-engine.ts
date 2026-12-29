@@ -634,7 +634,6 @@ export function resolveReplayRecording(
       : {}),
     ...(options.dpFlip !== undefined ? { dpFlip: options.dpFlip } : {}),
     view,
-    ...(chartEntry?.chartPath !== undefined ? { native: { chartPath: chartEntry.chartPath } } : {}),
   };
 }
 
