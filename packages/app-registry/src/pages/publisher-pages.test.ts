@@ -1,3 +1,4 @@
+import { generatedTeamAvatarSVG } from '@be-music/service-avatar';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -117,7 +118,7 @@ describe('profile and Team pages', () => {
     const generated = await registry.request('/teams/pub-avatar/avatar');
     expect(generated.status).toBe(200);
     expect(generated.headers.get('content-type')).toContain('image/svg+xml');
-    expect(await generated.text()).toContain('<svg');
+    expect(await generated.text()).toBe(generatedTeamAvatarSVG(id));
     expect((await registry.request('/teams/nobody-here/avatar')).status).toBe(404);
     const page = await text(manage, 'pub-eve');
     expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g0"/);
