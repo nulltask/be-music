@@ -53,7 +53,7 @@ const event: EveryField<BeMusicEvent> = {
     damage: 0,
     recover: 1,
   },
-  prepared: { conditional: { block: 0, branch: 0 }, sampleOffsetSeconds: 0.5, sampleDurationSeconds: 0.25 },
+  prepared: { conditional: { block: 0, branch: 0 }, sampleOffsetSeconds: 0.5, sampleDurationSeconds: 0.25, lnMode: 1 },
 };
 
 /** Two blocks, the second in a branch of the first, since a branch has a `when` or is the default. */
