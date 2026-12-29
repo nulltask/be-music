@@ -22,6 +22,8 @@ Be-Music JSON keeps its shape, shared sections beside one section per format, un
 2. **`preservation` is only for writing a chart back.** Without it a chart plays, judges and hashes the same.
 3. **A file has what the chart says, and nothing Be-Music computed.** Prepared values are in `prepared`, on the chart and on an event, and are not saved.
 
+A prepared chart is refused when it is saved or read, rather than stripped of those values. Without them it would be another chart: a chart resolved with every `#CONDITIONAL` branch would play the objects of all branches at once. The chart it was made from is what a file holds.
+
 A value the source left out stays absent, and the code that needs one applies the format's default. A bmson chart without `total` has no `metadata.total`, and `resolveChartTotal` reads 100% for it.
 
 Play needs a few facts of the source text, and those have places of their own. `bmson.barLines` is the number of bar lines, which stand at the starts of the measures. `bms.wavLines` and `bmsLineOrder` have the orders of lines that LR2 reads.
