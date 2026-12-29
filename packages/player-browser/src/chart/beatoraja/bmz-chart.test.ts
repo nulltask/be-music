@@ -29,6 +29,12 @@ describe('resolveBMZLongNoteProfile', () => {
     expect(profiles).toEqual([1, 2, 4, 8]);
   });
 
+  it('takes the mode a stitched chart keeps for a note as one the chart names', () => {
+    const { source } = chartOf(...long, '#00152:0101');
+    source.events.find(({ channel }) => channel === '51')!.prepared = { lnMode: 1 };
+    expect(resolveBMZLongNoteProfile(resolveChart(source))).toBe(1 | 2);
+  });
+
   it('is 0 without a long note', () => {
     expect(resolveBMZLongNoteProfile(chartOf('#00111:01'))).toBe(0);
   });

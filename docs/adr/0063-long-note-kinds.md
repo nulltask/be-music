@@ -49,6 +49,14 @@ flowchart TD
 - **LN MODE** fills in the kind of a chart that names none under every ruleset, not only beatoraja's.
 - **TOTAL and the note count** follow the judgments the effective chart yields.
 
+### NONSTOP courses
+
+A NONSTOP course is played as one stitched chart, but the order above holds for each of its stages: the chart, then the course's `ln` / `cn` / `hcn` constraint, then LN MODE. The stitched chart therefore says which of its long notes have a kind and leaves the others without one, and LN MODE fills in only those.
+
+It did not at first. A course stitched as BMS named no kind at all, so LN MODE turned the LNs that `#LNMODE 1` or the `ln` constraint asked for into charge notes. Each charge note counts twice, so the course had a higher EX-SCORE total than its charts allow. A course stitched as bmson named LN for every note its stages left open, and LN MODE did nothing.
+
+The kinds are part of the stitched chart, not of the replay format, and the play fingerprint does not tell an LN the chart names from one it does not. A replay keeps recording the kind each note was played in. The Scoreboard holds those to the chart it rebuilds, so it refuses a NONSTOP replay recorded while LN MODE changed notes that have a kind. Results already stored stay. Such a replay still opens in the player, which stitches the course again: where its stages differ in the kind they have, or the course is stitched as bmson, its notes play in the corrected kinds, and the result can differ from the recorded one. There is no conversion while versions are 0 ([ADR 0072](./0072-versions-start-at-zero.md)).
+
 ### Replays
 
 A replay records `play.longNoteSemantics: 1`, the kind each note was played in, the kind it had before an override, and the override itself. A replay without `longNoteSemantics` is from before this decision. It is read through the conversion its ruleset made then, which lives at the replay boundary (`replay/legacy-long-notes.ts`) and nowhere else, so it keeps its result. There is no option to play that way.
