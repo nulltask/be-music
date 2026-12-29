@@ -182,6 +182,29 @@ test('a note of a chart with `#CONDITIONAL` tempo changes is made a long note in
   expect(prepare(placementsOf(live))).toEqual(live);
 });
 
+test('a note stays a tap where a STOP that takes time back puts the next row no later than it', () => {
+  // At BPM 240 the undefined STOP on the note takes back 5.2 ms, and the row after it is 3.9 ms on.
+  const objects = (channel: string, index: number) =>
+    `#001${channel}:${'00'.repeat(index)}01${'00'.repeat(255 - index)}`;
+  const text = ['#BPM 240', '#00109:05', objects('11', 0), objects('12', 1), '#00211:01'].join('\n');
+  const resolved = resolveChart(parseChart(text, 'bms'), { playVariant: '7' });
+  const prepare = (longNoteModifierPlacements?: LongNotePlacement[]) =>
+    preparePlaybackChart(
+      resolved,
+      { longNoteModifier: 'ADD_LN', longNoteRate: 1, longNoteModifierPlacements },
+      0,
+      () => 0,
+    ).notes;
+  const live = prepare();
+  expect(live.map(({ channel, beat, endBeat }) => [channel, beat, endBeat])).toEqual([
+    ['11', 4, undefined],
+    ['12', 4 + 1 / 64, 8],
+    ['11', 8, undefined],
+  ]);
+  expect(live[1]!.seconds).toBeLessThan(live[0]!.seconds);
+  expect(prepare(placementsOf(live))).toEqual(live);
+});
+
 test('the last note of a cell is made a long note, and each of those that only several blocks decide', () => {
   const tap = (value: string, branch?: number): TimedPlayableNote => ({
     event: {

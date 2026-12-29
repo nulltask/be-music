@@ -128,13 +128,18 @@ export function addLongNotes(
     lr2?.rate === 100 && options.placements !== undefined
       ? dropLR2LastHolds(resolved, notes, additions, options.placements, lr2.keyLanes)
       : additions;
+  let changes = 0;
   for (const { note, beat, seconds, lnMode } of made) {
+    // A STOP that takes time back can put the next timeline no later than the head. A long note without a length plays
+    // as a tap, so the note stays one.
+    if (seconds <= note.seconds) continue;
+    changes += 1;
     note.endBeat = beat;
     note.endSeconds = seconds;
     note.longNoteMode = lnMode;
     note.generatedLongNote = true;
   }
-  return made.length;
+  return changes;
 }
 
 /** A tap that a long note can be made of, and where it would end. */
