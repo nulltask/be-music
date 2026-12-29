@@ -466,6 +466,30 @@ describe('course replays as course runs', () => {
     expect(active.run.buildReplay().stages.map((stage) => stage.played)).toEqual([true, true, false]);
   });
 
+  test('a course replay without its cached results plays back to where the run stopped, not to its first stage', () => {
+    const bare = (sha256: string): BeMusicReplay =>
+      ({
+        ...stageReplay(sha256),
+        chart: { sha256, sourceFormat: 'bms', laneMode: '7 KEY SP', lnMode: 1, judgeRank: {}, notes: [] },
+        inputs: [],
+        play: { ...stageReplay(sha256).play, inputSources: [] },
+        results: undefined,
+      }) as unknown as BeMusicReplay;
+    const log = replayLog([
+      { played: true, replay: bare('aa') },
+      { played: true, replay: bare('bb') },
+      { played: false, md5: 'cc', facts: {} as never },
+    ]);
+    const active = startCourseRun(courseFromReplay(log, [chartEntry('a'), chartEntry('b'), chartEntry('c')]), log);
+    const played = { gaugeHistory: [], scoreHistory: [] } as never;
+    for (const goesOn of [true, false]) {
+      expect(courseGoesOnAfter(active, played)).toBe(goesOn);
+      recordCourseStage(active, played);
+      expect(active.run.finished).toBe(!goesOn);
+    }
+    expect(active.run.stagesPlayed).toBe(2);
+  });
+
   test('a stage the recorded run gave up ends the playback there when the run ended there, as given up', () => {
     const log = replayLog([
       { played: true, replay: stageReplay('aa', 80, true) },

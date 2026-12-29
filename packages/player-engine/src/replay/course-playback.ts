@@ -1,7 +1,5 @@
-import { isCourseStageFailed } from '../ruleset/course.ts';
 import type { StagedCourseReplay } from './course.ts';
 import type { CoursePlays } from './course-plays.ts';
-import { isReplayGivenUp } from './end.ts';
 import type { BeMusicReplay } from './format.ts';
 import { countNonstopStagesReached } from './nonstop.ts';
 
@@ -71,42 +69,23 @@ export function matchesCourseReplayStageChart(stage: CourseReplayStageChart, cha
   return false;
 }
 
-/** How a replayed stage ends the run, or that it goes on. */
-export type CourseReplayStageEnd = 'next' | 'cleared' | 'failed' | 'given-up';
-
-/** One stage a course replay plays back: its own replay, which carries the state carried in, and how it ends. */
+/** One stage a course replay plays back: its own replay, which carries the state carried in. */
 export interface CourseReplayStagePlayback {
   index: number;
   replay: BeMusicReplay;
-  end: CourseReplayStageEnd;
+  /** Whether the recorded run went on to another stage after it. */
+  goesOn: boolean;
 }
 
 /**
- * The stage replays a course replay plays back, in order, up to where the recorded run stopped: the first stage given
- * up (`isReplayGivenUp`) that the run did not go on after (LR2's course gauges go on past one,
- * `courseGoesOnAfterGivingUp`), or failed (its recorded gauge, `isCourseStageFailed`), else the last stage played. The
- * last entry says how the run ended; every other one is `next`. A stage without a recorded result (`results` is a
- * regenerable cache) goes on unless it is the last stage played.
+ * The stage replays a course replay plays back, in order, up to where the recorded run stopped. The stages it played
+ * say that alone: neither a stage's result, which is a cache (`results`), nor a gauge's rule is asked again.
  */
 export function planCourseReplayPlayback(courseLog: Pick<StagedCourseReplay, 'stages'>): CourseReplayStagePlayback[] {
   const plan: CourseReplayStagePlayback[] = [];
   for (const [index, entry] of courseLog.stages.entries()) {
     if (!entry.played) break;
-    const { replay } = entry;
-    const native = replay.results?.native;
-    // A stage given up that the recorded run went on after plays back as one that goes on: the log says it did.
-    const wentOn = courseLog.stages[index + 1]?.played === true;
-    const end: CourseReplayStageEnd = isReplayGivenUp(replay.play)
-      ? wentOn
-        ? 'next'
-        : 'given-up'
-      : native !== undefined && isCourseStageFailed(replay.play.rules.ruleset, native.gauge)
-        ? 'failed'
-        : 'next';
-    plan.push({ index, replay, end });
-    if (end !== 'next') return plan;
+    plan.push({ index, replay: entry.replay, goesOn: courseLog.stages[index + 1]?.played === true });
   }
-  const last = plan.at(-1);
-  if (last !== undefined) last.end = last.index + 1 < courseLog.stages.length ? 'failed' : 'cleared';
   return plan;
 }

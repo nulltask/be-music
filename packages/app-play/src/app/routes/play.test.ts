@@ -1107,13 +1107,17 @@ describe('PlayRoute: a course replay', () => {
 
   test('the stage the recorded run gave up goes straight on to the course result, as the run did', async () => {
     const h = await harness();
+    // Left before a note was hit, which shows no result under LR2's gauge either. The file holds no results.
     const givenUp = {
+      chart: { sourceFormat: 'bms', laneMode: '7 KEY SP', lnMode: 1, judgeRank: {}, notes: [] },
+      inputs: [],
       play: {
         autoScratch: { p1: false, p2: false },
         gauge: { p1: 'GROOVE' },
         mode: 'manual',
         rules: createReplayRules('lr2'),
         end: { reason: 'quit', timeUs: 1_000_000 },
+        inputSources: [],
       },
     } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([givenUp]));

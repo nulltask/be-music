@@ -1054,6 +1054,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.matchesCourseReplayStageChart(benchCourseReplayStage, { sha256: 'a'.repeat(64), md5: 'b'.repeat(32) });
     },
   });
+  define('player-engine.replay.resolveCourseReplayNativeResult', {
+    run: () => {
+      replayAPI.resolveCourseReplayNativeResult({ ...benchCourseLog, results: undefined });
+    },
+  });
   define('player-engine.replay.planCourseReplayPlayback', {
     run: () => {
       replayAPI.planCourseReplayPlayback(benchCourseLog);
@@ -1871,6 +1876,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.resolveReplayArrangedNotes', {
     run: () => {
       replayAPI.resolveReplayArrangedNotes({ notes: [] });
+    },
+  });
+  define('player-engine.replay.resolveReplayNativeResult', {
+    run: () => {
+      replayAPI.resolveReplayNativeResult({ ...BENCH_REPLAY, results: undefined });
     },
   });
   define('player-engine.replay.countReplayNotes', {

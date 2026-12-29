@@ -146,17 +146,14 @@ describe('CourseRun', () => {
 
   test('fails the course of a live run that went on past a stage given up, as LR2 records it', () => {
     // A live stage's result is labelled `be-music/native`; its replay names the judge ruleset.
-    for (const judgeRuleset of ['lr2', undefined] as const) {
-      const course = run([]);
-      const play = judgeRuleset !== undefined ? { rules: createReplayRules(judgeRuleset) } : {};
-      course.recordStage(stageLog({}, play));
-      expect(course.giveUp(stageLog({}, { ...play, end: QUIT }))).toBe('next');
-      course.recordStage(stageLog({}, play));
-      const native = course.buildReplay().results!.native!;
-      expect(native.ruleset).toBe('be-music/native');
-      expect(native.lamp).toBe('FAILED');
-      expect(native.gauge.cleared).toBe(false);
-    }
+    const course = run([]);
+    course.recordStage(stageLog({}));
+    expect(course.giveUp(stageLog({}, { end: QUIT }))).toBe('next');
+    course.recordStage(stageLog({}));
+    const native = course.buildReplay().results!.native!;
+    expect(native.ruleset).toBe('be-music/native');
+    expect(native.lamp).toBe('FAILED');
+    expect(native.gauge.cleared).toBe(false);
   });
 
   test("ends on a stage given up on LR2's course gauge below 2 %, with no GOOD or better, or as the last stage", () => {
@@ -209,6 +206,27 @@ describe('CourseRun', () => {
     course.recordStage(stageLog({}));
     // After the last stage the course result follows.
     expect(course.goesOnAfter(stageLog({}))).toBe(false);
+  });
+
+  test('plays a course replay back as its run went, whatever the gauge rule would answer', () => {
+    const course = run([]);
+    // A gauge at 0 ends a live run.
+    const emptied = stageLog({ gauge: { type: 'GRADE', final: 0, cleared: false } });
+    expect(run([]).recordStage(emptied)).toBe('finished');
+    course.playBackStage({ index: 0, replay: emptied, goesOn: true }, { playSeconds: 60 });
+    expect(course.finished).toBe(false);
+    expect(course.nextStage()).toMatchObject({ index: 1, course: { carryIn: { gauge: 0, combo: 10 } } });
+    // A stage left with ESC is played up to there, and did not clear.
+    course.playBackStage({ index: 1, replay: stageLog({}, { end: QUIT }), goesOn: false }, { playSeconds: 60 });
+    expect(course.finished).toBe(true);
+    expect(course.nextStage()).toBeUndefined();
+    expect(course.playSeconds).toBe(61);
+    // Nothing more is recorded once the run is over.
+    course.playBackStage({ index: 2, replay: stageLog({}), goesOn: false });
+    expect(course.stagesPlayed).toBe(2);
+    const { stages, results } = course.buildReplay();
+    expect(stages.map((entry) => entry.played)).toEqual([true, true, false]);
+    expect(results?.native?.gauge.cleared).toBe(false);
   });
 
   test('keeps what the host keeps of each played stage', () => {

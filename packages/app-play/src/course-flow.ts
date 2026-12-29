@@ -23,6 +23,7 @@ import {
   listCoursePlays,
   type CoursePlays,
   type StagedCourseReplay,
+  resolveReplayNativeResult,
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
@@ -214,7 +215,7 @@ export function nextCourseStagePlay(active: ActiveCourse): CourseStagePlay | und
 
 /**
  * Records a finished stage on the run. A course replay's stage records its recorded replay (the replay played back
- * records none), and a stage the recorded run gave up is recorded as given up, so the run goes on or ends as it did.
+ * records none), and the run goes on or ends as the recorded one did.
  */
 export function recordCourseStage(active: ActiveCourse, result: PlayResult): void {
   const recorded = active.replay?.stages[active.run.stagesPlayed];
@@ -224,15 +225,14 @@ export function recordCourseStage(active: ActiveCourse, result: PlayResult): voi
     else active.run.recordStage(result.replay, result);
     return;
   }
-  if (isReplayGivenUp(recorded.replay.play)) active.run.giveUp(recorded.replay, result);
-  else active.run.recordStage(recorded.replay, result);
+  active.run.playBackStage(recorded, result);
 }
 
 /** Whether the run goes on after this stage ({@link recordCourseStage} leaving it unfinished). */
 export function courseGoesOnAfter(active: ActiveCourse, result: PlayResult): boolean {
   const recorded = active.replay?.stages[active.run.stagesPlayed];
   if (recorded === undefined) return active.run.goesOnAfter(result.replay, result.stageOutcome);
-  return recorded.end === 'next' && active.run.goesOnAfter(recorded.replay, result.stageOutcome);
+  return recorded.goesOn;
 }
 
 /**
@@ -240,9 +240,9 @@ export function courseGoesOnAfter(active: ActiveCourse, result: PlayResult): boo
  * gauge's rule (`givenUpCourseStageShowsResult`), read from the stage's replay or, without one, its live outcome.
  */
 export function givenUpStageShowsResult(replay: BeMusicReplay | undefined, result: PlayResult | undefined): boolean {
-  const native = replay?.results?.native ?? result?.stageOutcome;
-  if (native === undefined) return false;
-  return givenUpCourseStageShowsResult(replay?.play.rules.ruleset ?? native.ruleset, native);
+  const outcome = replay !== undefined ? resolveReplayNativeResult(replay) : result?.stageOutcome;
+  if (outcome === undefined) return false;
+  return givenUpCourseStageShowsResult(replay?.play.rules.ruleset ?? outcome.ruleset, outcome);
 }
 
 /**
