@@ -117,8 +117,8 @@ export interface ReplayNote {
   generatedLongNote?: true;
   /**
    * A long note whose tail the long-note modifier took ({@link ReplayPlay.longNotes}): a `normal` note, a `freezone`
-   * note where it stood on a FREE ZONE column, or a generated long note where LR2's ADD LONGNOTES then gave it another
-   * tail.
+   * note where it stood on a FREE ZONE column, or a `long` note where LR2's ADD LONGNOTES then gave it another tail (the
+   * copy NOTES DOUBLE makes of that one is not marked {@link generatedLongNote}).
    */
   tailRemoved?: true;
   type: ReplayNoteType;
@@ -924,7 +924,7 @@ function parseNote(value: unknown, path: string): ReplayNote {
     note.generatedLongNote = true;
   }
   if (record.tailRemoved !== undefined) {
-    if (record.tailRemoved !== true || (type !== 'normal' && type !== 'freezone' && note.generatedLongNote !== true))
+    if (record.tailRemoved !== true || (type !== 'normal' && type !== 'freezone' && type !== 'long'))
       throw new ReplayParseError(`${path}.tailRemoved: expected true on a note that can lose its tail`);
     note.tailRemoved = true;
   }
