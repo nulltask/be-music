@@ -158,16 +158,21 @@ export function createNoteSettler(
     for (const [played, charts] of lists) {
       const settled = groupByObject(charts.flat());
       const objects = new Map<string, Candidate[]>();
+      const occupied = new Set<string>();
       for (const candidate of played) {
         const { event, channel } = candidate.note;
-        const key = chartPosition(event) < from ? undefined : objectKeyOf(candidate.note);
+        if (chartPosition(event) < from) continue;
+        const key = objectKeyOf(candidate.note);
+        // One judged ahead of the block keeps its place, also when a play option made another object of it.
+        const keepsPlace = key !== undefined || conditional.earlyHeads?.get(candidate.note) === 'keep';
+        if (keepsPlace && isJudgedCandidate(candidate)) occupied.add(placeOf(candidate));
         if (key === undefined) continue;
         const object = `${channel[0]}/${key}`;
         const versions = objects.get(object);
         if (versions === undefined) objects.set(object, [candidate]);
         else versions.push(candidate);
       }
-      settleObjects(conditional, index, objects, settled);
+      settleObjects(conditional, index, objects, settled, occupied);
     }
     settleTails(notes, index, chart, clock);
     settleSounds(chart, from);
@@ -289,12 +294,25 @@ function createNoteBlockReaders(
   };
 }
 
-/** Shows the version of each object the chart has, and hides the others and the objects it does not have. */
+/** Whether the note is judged already. One judged ahead of a block keeps its place. */
+function isJudgedCandidate({ note, judges }: Candidate): boolean {
+  return judges && isJudgedInPlay(note);
+}
+
+function placeOf({ note: { channel, event } }: Candidate): string {
+  return `${channel}/${chartPosition(event)}`;
+}
+
+/**
+ * Shows the version of each object the chart has, and hides the others and the objects it does not have. No note comes
+ * into play at a place in `occupied`.
+ */
 function settleObjects(
   conditional: ConditionalPlay,
   index: number,
   objects: ReadonlyMap<string, readonly Candidate[]>,
   settled: ReadonlyMap<string, readonly ResolvedNote[]>,
+  occupied: ReadonlySet<string>,
 ): void {
   const settle = ({ note, judges }: Candidate, shown: boolean): void => {
     if ((note.conditionalHidden !== true) === shown) return;
@@ -303,16 +321,12 @@ function settleObjects(
     if (judges) note.judged = !shown;
     (conditional.settledAt ??= new Map()).set(note, index);
   };
-  // A note judged ahead of the block keeps its place.
-  const isJudged = ({ note, judges }: Candidate): boolean => judges && isJudgedInPlay(note);
-  const placeOf = ({ note: { channel, event } }: Candidate): string => `${channel}/${chartPosition(event)}`;
-  const occupied = new Set([...objects.values()].flat().filter(isJudged).map(placeOf));
   for (const [object, versions] of objects) {
     const charted = settled.get(object.slice(object.indexOf('/') + 1));
-    const kept = versions.some(isJudged);
+    const kept = versions.some(isJudgedCandidate);
     const picked = charted === undefined || kept ? undefined : pickVersions(versions, charted);
     for (const version of versions) {
-      if (kept && isJudged(version)) continue;
+      if (kept && isJudgedCandidate(version)) continue;
       settle(version, picked?.has(versionOf(version)) === true && !occupied.has(placeOf(version)));
     }
   }
