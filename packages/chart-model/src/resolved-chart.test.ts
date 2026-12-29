@@ -8,6 +8,7 @@ import {
   isHeldLongNote,
   isInvisibleNoteChannel,
   resolveChart,
+  resolveChartTotal,
 } from './index.ts';
 
 function event(measure: number, channel: string, value: string, position: [number, number] = [0, 1]): BeMusicEvent {
@@ -176,13 +177,14 @@ describe('resolveChart', () => {
       ['11', 2, 2],
       ['12', 1, 3],
     ]);
-    expect(resolved.total).toEqual({ unit: 'percent' });
+    // The bmson default.
+    expect(resolved.total).toEqual({ value: 100, unit: 'percent' });
   });
 
   test('collects the judge-rank inputs and TOTAL as authored', () => {
     const json = bmsChart([event(1, 'A0', '01')]);
-    json.metadata.rank = 3;
-    json.metadata.total = 300;
+    json.metadata.rank = { value: 3, unit: 'index' };
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.bms.defExRank = 120;
     json.bms.exRank['01'] = '50';
     const resolved = resolveChart(json);
@@ -192,6 +194,28 @@ describe('resolveChart', () => {
       changes: [{ seconds: 2, exRankValue: 50, event: json.events[0] }],
     });
     expect(resolved.total).toEqual({ value: 300, unit: 'absolute' });
+  });
+
+  test('reads a rank and a TOTAL by their units, in a chart of either format', () => {
+    for (const sourceFormat of ['bms', 'bmson'] as const) {
+      const json = createEmptyJSON(sourceFormat);
+      json.metadata.rank = { value: 80, unit: 'percent' };
+      json.metadata.total = { value: 150, unit: 'percent' };
+      expect(resolveChart(json).judgeRank).toEqual({ exRank: 80, changes: [] });
+      expect(resolveChart(json).total).toEqual({ value: 150, unit: 'percent' });
+      json.metadata.rank = { value: 1, unit: 'index' };
+      json.metadata.total = { value: 260, unit: 'absolute' };
+      expect(resolveChart(json).judgeRank).toEqual({ rank: 1, changes: [] });
+      expect(resolveChart(json).total).toEqual({ value: 260, unit: 'absolute' });
+    }
+  });
+
+  test('a chart without a TOTAL has the default of its format', () => {
+    expect(resolveChartTotal(createEmptyJSON('bms'))).toEqual({ unit: 'absolute' });
+    expect(resolveChartTotal(createEmptyJSON('bmson'))).toEqual({ value: 100, unit: 'percent' });
+    const invalid = createEmptyJSON('bmson');
+    invalid.metadata.total = { value: Number.NaN, unit: 'percent' };
+    expect(resolveChartTotal(invalid)).toEqual({ value: 100, unit: 'percent' });
   });
 
   test('lists bar lines unless the chart suppresses them', () => {

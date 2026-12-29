@@ -291,7 +291,7 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
     if (key === undefined) missingAudio.add(sample);
     else assetRefs.add(key);
   }
-  const preview = chart.bms.preview || chart.bmson?.info?.previewMusic;
+  const { preview } = chart.metadata;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
   if (previewPath !== undefined) assetRefs.add(previewPath);
   const videoFile = resolveChartVideoFile(chart)?.path;

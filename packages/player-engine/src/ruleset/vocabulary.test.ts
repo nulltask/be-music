@@ -22,13 +22,13 @@ describe('judge ruleset ids', () => {
 describe('judge windows on the ruleset entry', () => {
   it("resolves LR2's windows from the chart's #RANK", () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 0;
+    json.metadata.rank = { value: 0, unit: 'index' };
     expect(resolveJudgeWindowsMs(json)).toEqual({ pgreat: 8, great: 24, good: 40, bad: 200 });
   });
 
   it('keeps every window inside a narrowed BAD window', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 3;
+    json.metadata.rank = { value: 3, unit: 'index' };
     expect(resolveJudgeWindowsMs(json, 50)).toEqual({ pgreat: 21, great: 50, good: 50, bad: 50 });
   });
 });

@@ -96,9 +96,7 @@ export function applyBemuseSongExtras(
   extras: BemuseSongExtras,
   songFiles: ReadonlySet<string>,
 ): void {
-  if (extras.previewPath !== undefined && !chart.bms.preview && !chart.bmson.info?.previewMusic) {
-    chart.bms.preview = extras.previewPath;
-  }
+  if (extras.previewPath !== undefined && !chart.metadata.preview) chart.metadata.preview = extras.previewPath;
   if (extras.stageFilePath !== undefined && !chart.metadata.stageFile) chart.metadata.stageFile = extras.stageFilePath;
   if (extras.backImagePath !== undefined && !chart.metadata.backBMP) chart.metadata.backBMP = extras.backImagePath;
   if (extras.video !== undefined && !chartHasServedBGA(chart, songFiles)) {

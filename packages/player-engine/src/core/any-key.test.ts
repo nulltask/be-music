@@ -75,7 +75,7 @@ describe('AnyKeyRoutes', () => {
 function chart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   json.events = [
     { measure: 1, channel: '13', position: [0, 1], value: '01' },

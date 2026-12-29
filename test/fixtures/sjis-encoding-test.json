@@ -92,23 +92,6 @@
             }
           ]
         }
-      ],
-      "objectLines": [
-        {
-          "measure": 0,
-          "channel": "11",
-          "events": [
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                0,
-                1
-              ],
-              "value": "01"
-            }
-          ]
-        }
       ]
     },
     "bmson": {

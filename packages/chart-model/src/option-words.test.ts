@@ -9,7 +9,6 @@ import { resolveChart } from './resolved-chart.ts';
 function chart(...options: string[]) {
   const json = createEmptyJSON('bms');
   json.bms.options = options;
-  json.bms.option = options.at(-1);
   return json;
 }
 

@@ -492,7 +492,7 @@ function applyFingerprintHeader(
       return;
     case 'RANK':
       if (Number.isFinite(numeric)) {
-        json.metadata.rank = numeric;
+        json.metadata.rank = { value: numeric, unit: 'index' };
         touched.add(HEADER_BUCKET);
       }
       return;
@@ -504,7 +504,7 @@ function applyFingerprintHeader(
       return;
     case 'TOTAL':
       if (Number.isFinite(numeric)) {
-        json.metadata.total = numeric;
+        json.metadata.total = { value: numeric, unit: 'absolute' };
         touched.add(HEADER_BUCKET);
       }
       return;
@@ -523,9 +523,7 @@ function applyFingerprintHeader(
     case 'OPTION': {
       const longNoteMode = parseHDXLongNoteMode(value) !== undefined;
       if (longNoteMode || isChartPlayOptionDeclaration(value)) {
-        const declarations = (json.bms.options ??= json.bms.option ? [json.bms.option] : []);
-        declarations.push(value);
-        json.bms.option = value;
+        (json.bms.options ??= []).push(value);
         // An HDX LONGMODE changes the long notes; a gameplay option, the header's `playOptions`.
         touched.add(longNoteMode ? ALL_LANES : HEADER_BUCKET);
       }

@@ -25,7 +25,7 @@ export function buildChartOptionTimeline(
   timing: Pick<TimingResolver, 'eventToSeconds'> = createTimingResolver(json),
 ): ChartOptionTimeline {
   if (hasControlFlow(json)) throw new RangeError('Resolve BMS control flow before building a chart option timeline.');
-  const initial = json.bms.options !== undefined ? [...json.bms.options] : json.bms.option ? [json.bms.option] : [];
+  const initial = [...(json.bms.options ?? [])];
   const base = resolveBMSBase(json);
   const cues: ChartOptionCue[] = [];
   for (const event of json.events) {

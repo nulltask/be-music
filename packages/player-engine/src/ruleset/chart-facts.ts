@@ -3,6 +3,7 @@ import { type BeMusicJSON } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { defaultTotalUnit } from './bmson-total.ts';
 import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';
 
 /**
@@ -96,15 +97,14 @@ export function rulesetChartFactsFromChart(
   }
 
   const facts: RulesetChartFacts = {
-    sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
+    sourceFormat: json.sourceFormat,
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
     notes,
   };
-  if (json.bmson.info.totalUnit !== undefined) facts.totalUnit = json.bmson.info.totalUnit;
-  if (resolved.total.value !== undefined) {
-    facts.total = resolved.total.value;
-  }
+  const { value: total, unit: totalUnit } = resolved.total;
+  if (totalUnit !== defaultTotalUnit(json.sourceFormat)) facts.totalUnit = totalUnit;
+  if (total !== undefined) facts.total = total;
   return facts;
 }

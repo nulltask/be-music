@@ -10,11 +10,18 @@
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
       "playLevel": 5,
-      "rank": 2,
-      "total": 320,
+      "rank": {
+        "value": 2,
+        "unit": "index"
+      },
+      "total": {
+        "value": 320,
+        "unit": "absolute"
+      },
       "difficulty": 3,
       "comment": "Each 4-measure block targets a different command combination set.",
-      "stageFile": "command-matrix-stage.png"
+      "stageFile": "command-matrix-stage.png",
+      "preview": "sample.wav"
     },
     "resources": {
       "wav": {
@@ -114,15 +121,12 @@
       "swBGA": {
         "01": "02"
       },
-      "preview": "sample.wav",
       "player": 3,
       "pathWAV": "./",
       "baseBPM": 128,
       "options": [
         "RANDOM"
       ],
-      "option": "RANDOM",
-      "wavCmd": "legacy",
       "lnType": 1,
       "lnMode": 1,
       "volWAV": 90,

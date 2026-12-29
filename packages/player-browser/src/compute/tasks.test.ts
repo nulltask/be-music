@@ -30,7 +30,6 @@ test('parse/count/pack survives a structured-clone boundary and restores lazy ev
       { kind: 'header', command: 'WAV01', value: 'kick.wav' },
       { kind: 'header', command: 'WAV02', value: 'あ.wav' },
     ],
-    objectLines: [],
   });
 });
 test('a difficulty patch names its target beside the deferred fields', () => {

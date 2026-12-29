@@ -321,7 +321,7 @@ describe('objects without a line order that share a lane and time', () => {
     ...extra,
   });
   const document = (...events: BeMusicEvent[]): BeMusicJSON => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
     json.resources.wav = { '01': 'a.wav', '02': 'b.wav', '03': 'c.wav' };
     json.events = events;
@@ -457,11 +457,11 @@ test('BMS numbers are written with every digit and without an exponent', () => {
 
 describe('artwork and preview', () => {
   const headers = ['#BANNER b.png', '#BACKBMP k.png', '#STAGEFILE e.png', '#PREVIEW p.ogg'];
-  const artwork = ({ metadata, bms: { preview } }: BeMusicJSON) => [
+  const artwork = ({ metadata }: BeMusicJSON) => [
     metadata.banner,
     metadata.backBMP,
     metadata.stageFile,
-    preview,
+    metadata.preview,
   ];
   const files = ['b.png', 'k.png', 'e.png', 'p.ogg'];
 

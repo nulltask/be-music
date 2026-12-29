@@ -34,7 +34,7 @@ import { createScoreTracker } from './scoring.ts';
 function chart(events: BeMusicJSON['events'], setup: (json: BeMusicJSON) => void = () => {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = events;
   setup(json);
   return json;
@@ -935,7 +935,7 @@ describe('bmson layered input audio', () => {
     json.sourceFormat = 'bmson';
     json.bmson.info.resolution = 240;
     json.bmson.info.modeHint = 'beat-7k';
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     return json;
   }
 
@@ -1025,7 +1025,7 @@ describe('bmson LN end keysounds', () => {
     ]);
     json.sourceFormat = 'bmson';
     json.bmson.info.resolution = 240;
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     return json;
   }
   function release(seconds: number): Parameters<typeof stepJudgeCore>[1] {

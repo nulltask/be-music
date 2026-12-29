@@ -138,7 +138,7 @@ export function courseStageRecordKey(
  */
 export function chartCopiesItself(chartEntry: LibraryChart): boolean {
   const { bms } = chartEntry.chart;
-  const program = compileChartPlayOptions({ initial: bms.options ?? (bms.option ? [bms.option] : []) });
+  const program = compileChartPlayOptions({ initial: bms.options ?? [] });
   return (
     program.options.notes !== undefined && chartProgramCopiesChart(program, resolveLibraryChartPlayVariant(chartEntry))
   );

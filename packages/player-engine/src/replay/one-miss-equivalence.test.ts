@@ -15,7 +15,7 @@ function chart(notes: readonly { channel: string; ms: number; endMs?: number }[]
   const json = createEmptyJSON('bms');
   // One measure per second.
   json.metadata.bpm = 240;
-  json.metadata.rank = 3;
+  json.metadata.rank = { value: 3, unit: 'index' };
   json.bms.lnObjs = ['ZZ'];
   if (lnMode !== undefined) json.bms.lnMode = lnMode;
   const place = (channel: string, ms: number, value: string): void => {

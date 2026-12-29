@@ -32,7 +32,7 @@ export function makeChartWith(
     value: '01',
   }));
   if (options.difficulty !== undefined) chart.metadata.difficulty = options.difficulty;
-  if (options.rank !== undefined) chart.metadata.rank = options.rank;
+  if (options.rank !== undefined) chart.metadata.rank = { value: options.rank, unit: 'index' };
   if (options.modeHint !== undefined) chart.bmson.info.modeHint = options.modeHint;
   return makeChart({ chart, ...overrides });
 }

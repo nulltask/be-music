@@ -1,4 +1,4 @@
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicJSON, BeMusicRank } from '@be-music/chart-source';
 import { isSPToDPBattleMode } from '@be-music/player-engine/lanes';
 import {
   resolveLibraryChartDifficultyValue,
@@ -89,13 +89,15 @@ export function resolveLR2DifficultyOp(difficulty: number | undefined): number {
 
 /**
  * LR2's judge-rank op (180 VERY HARD … 183 EASY) for a `#RANK`: a rank below 1 is VERY HARD and one above 2 EASY
- * (OpenLR2 `GetOptionFlag_dst` 180-183), so a `#RANK 4` reads EASY. A chart without one reads NORMAL.
+ * (OpenLR2 `GetOptionFlag_dst` 180-183), so a `#RANK 4` reads EASY. A chart without one reads NORMAL. LR2 reads no bmson:
+ * a `judge_rank` (100 = NORMAL) is the nearest of the four, whose windows are a third of NORMAL's apart.
  */
-export function resolveLR2JudgeRankOp(rank: number | undefined): number {
-  if (rank === undefined || !Number.isFinite(rank)) return LR2_OP.JUDGE_NORMAL;
-  if (rank < 1) return LR2_OP.JUDGE_VERY_HARD;
-  if (rank < 2) return LR2_OP.JUDGE_HARD;
-  return rank < 3 ? LR2_OP.JUDGE_NORMAL : LR2_OP.JUDGE_EASY;
+export function resolveLR2JudgeRankOp(rank: BeMusicRank | undefined): number {
+  if (rank === undefined || !Number.isFinite(rank.value)) return LR2_OP.JUDGE_NORMAL;
+  const index = rank.unit === 'percent' ? Math.round((rank.value * 3) / 100) - 1 : rank.value;
+  if (index < 1) return LR2_OP.JUDGE_VERY_HARD;
+  if (index < 2) return LR2_OP.JUDGE_HARD;
+  return index < 3 ? LR2_OP.JUDGE_NORMAL : LR2_OP.JUDGE_EASY;
 }
 
 /**

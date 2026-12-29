@@ -1,3 +1,4 @@
+import { resolveChartTotal } from '@be-music/chart-model';
 import type { CourseView, LibraryChart, PlayOptions, PlaySide, ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP, LR2_TEXT } from '../ids/index.ts';
 import {
@@ -107,7 +108,9 @@ export function resolveLR2SongSceneNumber(
 ): number | undefined {
   switch (num) {
     case LR2_NUM.GAUGE_TOTAL:
-      return Math.trunc(input.gaugeTotal ?? chart?.chart.metadata.total ?? 0);
+      return Math.trunc(
+        input.gaugeTotal ?? (chart === undefined ? undefined : resolveChartTotal(chart.chart).value) ?? 0,
+      );
     case LR2_NUM.LANE_LAYOUT_1P:
       return input.laneLayouts?.['1P'] ?? 0;
     case LR2_NUM.LANE_LAYOUT_2P:

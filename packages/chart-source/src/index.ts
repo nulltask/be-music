@@ -20,9 +20,31 @@ export { LRX_TICKS_PER_BEAT, type LRXBGACue, type LRXEventExtensions, type LRXEx
 /** The `format` of Be-Music JSON: its version is `0.0.0` until the format is stable (docs/versioning.md). */
 export const BMS_JSON_FORMAT = 'be-music-json/0.0.0' as const;
 
-export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx' | 'json';
+/**
+ * The format whose rules a chart plays by, which is the format of the file it was read from. A chart written as Be-Music
+ * JSON has BMS channels and plays by the BMS rules, so it is `bms` too.
+ */
+export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx';
 
 export type BeMusicPlayLevel = number | string;
+
+/**
+ * A chart's judge rank. `index` is `#RANK` (LRX `rank` too): 0 is VERY HARD, 2 NORMAL, 4 VERY EASY. `percent` is a width
+ * where 100 is NORMAL: bmson `info.judge_rank`.
+ */
+export interface BeMusicRank {
+  value: number;
+  unit: 'index' | 'percent';
+}
+
+/**
+ * A chart's gauge TOTAL. `absolute` is `#TOTAL` (LRX `total` and a v0.21 bmson `total` too); `percent` is a percentage of
+ * the ruleset's own default: bmson `info.total`.
+ */
+export interface BeMusicTotal {
+  value: number;
+  unit: 'absolute' | 'percent';
+}
 
 export interface BeMusicMetadata {
   title?: string;
@@ -30,17 +52,21 @@ export interface BeMusicMetadata {
   artist?: string;
   genre?: string;
   comment?: string;
-  /** `#STAGEFILE`: full-size loading screen image. */
+  /** `#STAGEFILE` / bmson `info.eyecatch_image`: full-size loading screen image. */
   stageFile?: string;
   /** bmson `info.title_image`: title artwork shown before play, distinct from the loading image. */
   titleImage?: string;
-  /** `#BACKBMP`: select-screen banner / preview image (typically 256×256). */
+  /** `#BACKBMP` / bmson `info.back_image`: select-screen banner / preview image (typically 256×256). */
   backBMP?: string;
-  /** `#BANNER`: small banner image (typically 300×80). */
+  /** `#BANNER` / bmson `info.banner_image`: small banner image (typically 300×80). */
   banner?: string;
+  /** `#PREVIEW` / bmson `info.preview_music`: the audio file the select screen plays, a path relative to the chart. */
+  preview?: string;
   playLevel?: BeMusicPlayLevel;
-  rank?: number;
-  total?: number;
+  /** Absent when the chart sets none, and then the format's default applies. */
+  rank?: BeMusicRank;
+  /** Absent when the chart sets none, and then the format's default applies. */
+  total?: BeMusicTotal;
   difficulty?: number;
   bpm: number;
   extras: Record<string, string>;
@@ -190,11 +216,8 @@ export interface BMSConditionalBlock {
   branches: Array<{ when?: string; default?: true }>;
 }
 
+/** The bmson `info` fields that no other format has. The others are in `metadata`. */
 export interface BmsonInfoExtensions extends BmsonExtraFields {
-  title?: string;
-  subtitle?: string;
-  artist?: string;
-  genre?: string;
   /**
    * Contributor list per the bmson 1.0.0 spec — entries are authored as `"key:value"` strings (e.g. `"illust:foo"`,
    * `"obj:bar"`). Stored verbatim; consumers that want the structured `{ role, name }` form can run each entry through
@@ -202,27 +225,13 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
    */
   subartists?: string[];
   chartName?: string;
-  level?: number;
-  initBPM?: number;
   resolution?: number;
   modeHint?: string;
-  judgeRank?: number;
-  /**
-   * The unit of `total`: `percent` when absent. A v0.21 chart has an absolute TOTAL, and a stitched mixed-format course
-   * can retain the last BMS stage's.
-   */
-  totalUnit?: 'absolute' | 'percent';
-  total?: number;
   /**
    * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN, and
    * KaleidBeat's `4` = HLN. A per-note `t` overrides this; unspecified charts follow the player's default LN mode.
    */
   lnType?: number;
-  backImage?: string;
-  eyecatchImage?: string;
-  titleImage?: string;
-  bannerImage?: string;
-  previewMusic?: string;
 }
 
 export interface BmsonBGAHeaderEntry extends BmsonExtraFields {
@@ -416,13 +425,6 @@ export interface BMSControlFlowObjectEntry {
 
 export type BMSControlFlowEntry = BMSControlFlowDirectiveEntry | BMSControlFlowHeaderEntry | BMSControlFlowObjectEntry;
 
-export interface BMSObjectLineEntry {
-  measure: number;
-  channel: string;
-  events: BeMusicEvent[];
-  measureLength?: number;
-}
-
 export type BMSSourceLineEntry = BMSControlFlowEntry;
 
 export interface BMSExtensions {
@@ -430,7 +432,6 @@ export interface BMSExtensions {
   /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
   conditionalBlocks?: BMSConditionalBlock[];
   conditionalReversals?: ConditionalReversalPath[];
-  preview?: string;
   lnType?: number;
   lnMode?: number;
   lnObjs?: string[];
@@ -447,8 +448,6 @@ export interface BMSExtensions {
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];
-  /** Legacy last unconditional #OPTION declaration (last active declaration after resolving branches). */
-  option?: string;
   /** Whole #OPTION declaration payloads in source order, without splitting vendor arguments. */
   options?: string[];
   /** The control-flow program includes every #OPTION, including unconditional declarations, in source order. */
@@ -459,12 +458,9 @@ export interface BMSExtensions {
    * text timeline reads it only for indices `resources.text` leaves undefined.
    */
   songText: Record<string, string>;
-  wavCmd?: string;
   /**
-   * Every `#WAVCMD pp xx vv` line as the raw post-directive text (one entry per source line, in declaration order). The
-   * legacy `wavCmd` field above retains the FIRST value only for backward compatibility — `wavCmds` is the
-   * spec-faithful representation, since real-world charts emit one line per `(parameter, slot)` pair. Consumers should
-   * iterate `wavCmds` and parse via `@be-music/chart-model`'s `parseBmsWAVCmd` helper.
+   * Every `#WAVCMD pp xx vv` line as the raw post-directive text, in declaration order: charts write one line per
+   * `(parameter, slot)` pair. `@be-music/chart-model`'s `parseBmsWAVCmd` reads an entry.
    */
   wavCmds: string[];
   exWAV: Record<string, string>;
@@ -552,8 +548,8 @@ export interface BMSExtensions {
 }
 
 export interface BMSPreservation {
+  /** The lines of the file in order, those inside control flow included. */
   sourceLines: BMSSourceLineEntry[];
-  objectLines: BMSObjectLineEntry[];
 }
 
 export interface BmsonPreservation {
@@ -666,7 +662,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
     preservation: {
       bms: {
         sourceLines: [],
-        objectLines: [],
       },
       bmson: {
         lines: [],
@@ -701,7 +696,7 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       cloneFields(bmson, { channelExtraFields: cloneExtraFieldTable, lineExtraFields: cloneExtraFieldTable }),
     preservation: (preservation) =>
       cloneFields(preservation, {
-        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines, objectLines: cloneBMSLines }),
+        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines }),
       }),
   });
 }
@@ -967,6 +962,6 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
   return cloned;
 }
 
-function cloneBMSLines<Line extends BMSControlFlowEntry | BMSObjectLineEntry>(lines: readonly Line[]): Line[] {
+function cloneBMSLines(lines: readonly BMSControlFlowEntry[]): BMSControlFlowEntry[] {
   return lines.map((line) => ('events' in line ? { ...line, events: line.events.map(cloneEvent) } : { ...line }));
 }

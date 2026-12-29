@@ -32,7 +32,7 @@ describe('abbreviation naming at format boundaries', () => {
     for (const line of source.split('\n')) expect(output).toContain(line);
   });
 
-  test('bmson contract keys stay unchanged while the IR uses initBPM', () => {
+  test('bmson contract keys stay unchanged while the IR uses its own names', () => {
     const chart = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -42,7 +42,7 @@ describe('abbreviation naming at format boundaries', () => {
         bga: { bga_header: [{ id: 1, name: 'image.png' }], bga_events: [{ y: 0, id: 1 }] },
       }),
     );
-    expect(chart.bmson.info.initBPM).toBe(150);
+    expect(chart.metadata.bpm).toBe(150);
     expect(chart.metadata.backBMP).toBe('back.png');
     const output = JSON.parse(stringifyBmson(chart));
     expect(output.info.init_bpm).toBe(150);

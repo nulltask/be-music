@@ -30,6 +30,7 @@ test('mixed NONSTOP resolves the selected TOTAL units rather than its bmson cont
     const facts = resolveChartRulesetFacts(stitched.chart, {});
     const config = resolveRuleset(facts, 'beatoraja', { bmsonTotalMode: 'spec' });
     expect(config.gauge.recoveryDisabled === true).toBe(disabled);
-    expect(facts.totalUnit).toBe(stages[1]!.sourceFormat === 'bmson' ? 'percent' : 'absolute');
+    // The facts name the unit only where it is not the one of the stitched bmson chart, a percentage.
+    expect(facts.totalUnit ?? 'percent').toBe(stages[1]!.sourceFormat === 'bmson' ? 'percent' : 'absolute');
   }
 });

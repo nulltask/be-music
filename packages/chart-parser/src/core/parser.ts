@@ -62,8 +62,9 @@ export interface ParseBMSOptions {
    */
   bmd?: boolean;
   /**
-   * Whether `preservation.bms` keeps the object data lines outside control flow, which only writing the chart back as
-   * it was written reads. `false` leaves them out, so a listing or a play makes each event once instead of twice.
+   * Whether `preservation.bms.sourceLines` keeps the object data lines outside control flow, which only writing the
+   * chart back as it was written reads. `false` leaves them out, so a listing or a play makes each event once instead
+   * of twice.
    * Defaults to `true`.
    */
   preserveObjectLines?: boolean;
@@ -139,9 +140,8 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       }
       const { measure, channel } = parsedLine;
       const data = bmd ? stripBMDObjectData(parsedLine.data) : parsedLine.data;
-      const objectLine = buildBMSObjectLineEntry(measure, channel, data, base);
-      if (!objectLine) return;
-      const entry: BMSControlFlowObjectEntry = { kind: 'object', ...objectLine };
+      const entry = buildBMSObjectLineEntry(measure, channel, data, base);
+      if (!entry) return;
       const captured = controlFlowCaptureStack.length > 0;
       const listed = captured || preserveObjectLines;
       if (listed) json.preservation.bms.sourceLines.push(entry);
@@ -169,9 +169,8 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       if (captured) {
         json.bms.controlFlow.push(entry);
       } else {
-        if (listed) json.preservation.bms.objectLines.push(objectLine);
-        if (objectLine.measureLength !== undefined) {
-          upsertMeasureLength(json, { index: measure, length: objectLine.measureLength }, measureByIndex);
+        if (entry.measureLength !== undefined) {
+          upsertMeasureLength(json, { index: measure, length: entry.measureLength }, measureByIndex);
         }
         for (const event of entry.events) {
           if (!listed) {

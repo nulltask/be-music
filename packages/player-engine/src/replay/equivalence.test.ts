@@ -34,7 +34,7 @@ function up(seq: number, timeUs: number, ...channels: string[]): ReplayInputEven
 function longNoteChart(lnMode?: 1 | 2 | 3): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   if (lnMode !== undefined) {
     json.bms.lnMode = lnMode;
@@ -51,7 +51,7 @@ function longNoteChart(lnMode?: 1 | 2 | 3): BeMusicJSON {
 function chart(events: BeMusicJSON['events'], rank = 2): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = rank;
+  json.metadata.rank = { value: rank, unit: 'index' };
   json.events = events;
   return json;
 }
@@ -848,7 +848,7 @@ describe('engine / simulator equivalence', () => {
     json.bms.lnObjs = ['AA'];
     json.bms.lnMode = 3;
     // A low #TOTAL keeps each judgment's gauge step small, so the ticks show.
-    json.metadata.total = 20;
+    json.metadata.total = { value: 20, unit: 'absolute' };
     // The first HCN (1.0-1.083 s) is never pressed. The press lands after its tail but before its miss deadline, and
     // judges the second (1.167-2.0 s) early, so the first one's miss comes after the second started ticking.
     const inputs = [down(0, 1_120_000, '11'), up(1, 2_000_000, '11')];
@@ -1272,7 +1272,7 @@ for (const judgeAlgorithm of ['combo', 'duration', 'lowest'] as const) {
   test(`beatoraja ${judgeAlgorithm} selection is applied live and restored by replay simulation`, async () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '11', position: [4, 25], value: '01' },
@@ -1407,7 +1407,7 @@ test('generated HCNs gain hold ticks in addition to the same CN head/tail judgme
     { measure: 1, channel: '01', position: [1, 2], value: '02' },
     { measure: 2, channel: '12', position: [0, 1], value: '01' },
   ]);
-  json.metadata.total = 20;
+  json.metadata.total = { value: 20, unit: 'absolute' };
   const results = [];
   for (const longNoteModifier of ['ADD_CN', 'ADD_HCN'] as const) {
     const preparedChart = preparePlaybackChart(resolveChart(json), { longNoteModifier }, 0, () => 0);
@@ -1431,7 +1431,7 @@ test('mixed generated types contribute their individual head/tail counts and rep
     { measure: 1, channel: '01', position: [1, 2], value: '02' },
     { measure: 2, channel: '14', position: [0, 1], value: '01' },
   ]);
-  json.metadata.total = 20;
+  json.metadata.total = { value: 20, unit: 'absolute' };
   const draws = [0, 0, 0, 1 / 3, 0, 2 / 3];
   const preparedChart = preparePlaybackChart(resolveChart(json), { longNoteModifier: 'ADD_ALL' }, 0, () =>
     draws.shift()!,

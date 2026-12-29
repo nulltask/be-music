@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveChart } from '../../chart-model/src/index.ts';
 import { createEmptyJSON, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
@@ -21,15 +22,15 @@ import {
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const unifiedBMSChartPath = resolve(rootDir, 'test/fixtures/four-measure-command-combo-test.bms');
 describe('editor', () => {
-  test('editor: createBlankJSON returns an empty JSON-based chart', () => {
+  test('editor: createBlankJSON returns an empty chart that plays by the BMS rules', () => {
     const json = createBlankJSON();
-    expect(json.sourceFormat).toBe('json');
+    expect(json.sourceFormat).toBe('bms');
     expect(json.format).toBe('be-music-json/0.0.0');
     expect(json.metadata.bpm).toBe(130);
   });
 
   test('editor: setMetadata handles known keys, extras, and BPM validation', () => {
-    let json = createEmptyJSON('json');
+    let json = createEmptyJSON('bms');
     json = setMetadata(json, 'title', 'Song');
     json = setMetadata(json, 'subtitle', 'Sub');
     json = setMetadata(json, 'artist', 'Composer');
@@ -48,8 +49,8 @@ describe('editor', () => {
     expect(json.metadata.comment).toBe('Test comment');
     expect(json.metadata.stageFile).toBe('stage.png');
     expect(json.metadata.playLevel).toBe(12.5);
-    expect(json.metadata.rank).toBe(3);
-    expect(json.metadata.total).toBe(250);
+    expect(json.metadata.rank).toEqual({ value: 3, unit: 'index' });
+    expect(json.metadata.total).toEqual({ value: 250, unit: 'absolute' });
     expect(json.metadata.difficulty).toBe(4);
     expect(json.metadata.bpm).toBe(150);
     expect(json.bms.wavCmds).toEqual(['legacy']);
@@ -172,7 +173,7 @@ describe('editor', () => {
     });
 
     test('ignores a value the parser would ignore', () => {
-      const json = setMetadata(createEmptyJSON('json'), 'rank', '2');
+      const json = setMetadata(createEmptyJSON('bms'), 'rank', '2');
       expect(setMetadata(json, 'rank', 'easy')).toEqual(json);
     });
 
@@ -201,7 +202,7 @@ describe('editor', () => {
   });
 
   test('editor: addNote/listNotes/deleteNote support normalization and fractional position comparison', () => {
-    let json = createEmptyJSON('json');
+    let json = createEmptyJSON('bms');
     json = addNote(json, {
       measure: 2,
       channel: '1a',
@@ -273,7 +274,7 @@ describe('editor', () => {
 
   test('editor: normalizes incomplete JSON to defaults during operations', () => {
     const broken = {
-      ...createEmptyJSON('json'),
+      ...createEmptyJSON('bms'),
       metadata: undefined,
       resources: undefined,
       measures: [
@@ -301,14 +302,14 @@ describe('editor', () => {
     ['measures and events', { measures: undefined, events: undefined }],
     ['extras and a BPM to start at', { metadata: { bpm: 0 } }],
   ])('editor: an edit of a chart without %s gives it what a new chart has', (_missing, fields) => {
-    const incomplete = { ...createEmptyJSON('json'), ...fields } as unknown as BeMusicJSON;
-    expect(setMetadata(incomplete, 'genre', 'TEST')).toEqual(setMetadata(createEmptyJSON('json'), 'genre', 'TEST'));
+    const incomplete = { ...createEmptyJSON('bms'), ...fields } as unknown as BeMusicJSON;
+    expect(setMetadata(incomplete, 'genre', 'TEST')).toEqual(setMetadata(createEmptyJSON('bms'), 'genre', 'TEST'));
   });
 
   test('editor: saveJSONFile puts the notes of a chart built by hand in order and gives it a BPM', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
     try {
-      const json = createEmptyJSON('json');
+      const json = createEmptyJSON('bms');
       json.metadata.bpm = 0;
       json.events.push(
         { measure: 1, channel: '11', position: [0, 1], value: '02' },
@@ -328,7 +329,7 @@ describe('editor', () => {
   });
 
   test('editor: listNotes lists the notes of one measure', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.events.push(
       { measure: 0, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '11', position: [0, 1], value: '02' },
@@ -338,7 +339,7 @@ describe('editor', () => {
   });
 
   test('editor: listNotes lists copies in play order and leaves the chart as it is', () => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.events.push(
       { measure: 1, channel: '11', position: [1, 2], value: '03' },
       { measure: 1, channel: '11', position: [0, 1], value: '02', bmson: { l: 240 } },
@@ -360,7 +361,7 @@ describe('editor', () => {
   test('editor: saveJSONFile/loadJSONFile round-trip chart files', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
     try {
-      let json = createEmptyJSON('json');
+      let json = createEmptyJSON('bms');
       json = addNote(json, {
         measure: 0,
         channel: '11',
@@ -373,7 +374,7 @@ describe('editor', () => {
       await saveJSONFile(path, json);
       const loaded = await loadJSONFile(path);
 
-      expect(loaded.sourceFormat).toBe('json');
+      expect(loaded.sourceFormat).toBe('bms');
       expect(loaded.events).toHaveLength(1);
       const text = await readFile(path, 'utf8');
       expect(text.endsWith('\n')).toBe(true);
@@ -382,10 +383,33 @@ describe('editor', () => {
     }
   });
 
+  test('editor: a long note added to a blank chart stays one in the saved JSON and in both exports', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-long-note-'));
+    try {
+      let json = setMetadata(createBlankJSON(), 'wav01', 'a.wav');
+      for (const measure of [1, 2])
+        json = addNote(json, { measure, channel: '53', positionNumerator: 0, positionDenominator: 1, value: '01' });
+
+      const jsonPath = resolve(tempDir, 'chart.json');
+      await saveJSONFile(jsonPath, json);
+      const paths = [jsonPath, resolve(tempDir, 'out.bms'), resolve(tempDir, 'out.bmson')];
+      for (const path of paths.slice(1)) await exportChart(path, await loadJSONFile(jsonPath));
+
+      for (const path of paths) {
+        const { notes } = resolveChart(await importChart(path));
+        expect(notes.map(({ kind, channel, beat, endBeat }) => ({ kind, channel, beat, endBeat }))).toEqual([
+          { kind: 'ln', channel: '13', beat: 4, endBeat: 8 },
+        ]);
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
   test('editor: exportChart outputs .bms and .bmson', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-export-'));
     try {
-      let json = createEmptyJSON('json');
+      let json = createEmptyJSON('bms');
       json.metadata.title = 'Export Test';
       json.resources.wav['01'] = 'sample.wav';
       json.events.push({ measure: 0, channel: '11', position: [0, 1], value: '01' });
@@ -408,7 +432,7 @@ describe('editor', () => {
   test('editor: an export names what the written file loses, from the API and on the command line', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-export-losses-'));
     try {
-      const json = createEmptyJSON('json');
+      const json = createEmptyJSON('bms');
       json.metadata.comment = 'Only BMS has this';
       const [jsonPath, bmsPath, bmsonPath] = ['in.json', 'out.bms', 'out.bmson'].map((name) => resolve(tempDir, name));
       const reported: string[] = [];

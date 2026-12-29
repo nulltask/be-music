@@ -45,9 +45,9 @@ export function buildFuzzChart(mode: FuzzMode, random: () => number): FuzzChart 
   const mines = random() < 0.4;
   const bpmChange = random() < 0.3;
   const exRank = random() < 0.2;
-  json.metadata.rank = pick([0, 1, 2, 3]);
+  json.metadata.rank = { value: pick([0, 1, 2, 3]), unit: 'index' };
   const total = random() < 0.5 ? pick([100, 160, 300]) : undefined;
-  if (total !== undefined) json.metadata.total = total;
+  if (total !== undefined) json.metadata.total = { value: total, unit: 'absolute' };
   json.metadata.bpm = pick([120, 140, 150.5, 177, 200]);
   json.bms.lnObjs = ['ZZ'];
   json.bms.lnMode = lnMode;

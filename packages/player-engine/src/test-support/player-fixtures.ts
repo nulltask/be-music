@@ -127,7 +127,7 @@ export function createScratchLNOBJLongNoteChart() {
 export function createDynamicExRankChart() {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 480;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.exRank['AA'] = '48';
   json.bms.exRank['CC'] = '100';
   json.events = [

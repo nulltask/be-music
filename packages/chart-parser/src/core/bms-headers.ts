@@ -4,6 +4,8 @@ import {
   resolveBMSBase,
   type BeMusicJSON,
   type BMSControlFlowEntry,
+  type BMSControlFlowObjectEntry,
+  type BMSSourceLineEntry,
 } from '@be-music/chart-source';
 import { updateControlFlowCaptureStack, type ControlFlowCaptureFrameType } from './control-flow.ts';
 import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
@@ -84,6 +86,15 @@ export function applyBMSHeader(json: BeMusicJSON, header: string, value: string)
   }
 }
 
+/**
+ * The object lines of `lines` outside every branch, in file order: `preservation.bms.sourceLines` lists the lines of the
+ * branches too, which `resolveControlFlow` and the play take from `bms.controlFlow`.
+ */
+export function listObjectLinesOutsideControlFlow(lines: readonly BMSSourceLineEntry[]): BMSControlFlowObjectEntry[] {
+  const outside = outsideBranches(lines);
+  return lines.filter((line, index): line is BMSControlFlowObjectEntry => line.kind === 'object' && outside[index]!);
+}
+
 /** Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. */
 function outsideBranches(controlFlow: readonly BMSControlFlowEntry[]): boolean[] {
   const stack: ControlFlowCaptureFrameType[] = [];
@@ -134,12 +145,14 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
 function restoreFields<Fields extends object>(target: Fields, withLine: Fields, without: Fields): void {
   for (const key of Object.keys(withLine) as Array<keyof Fields>) {
     const set = withLine[key];
-    if (typeof set === 'object' && set !== null && !Array.isArray(set)) {
+    const empty = without[key];
+    // A table is there without the line too, which a value of several fields (`rank`, `total`) is not.
+    if (typeof empty === 'object' && empty !== null && !Array.isArray(empty)) {
       const table = target[key] as Record<string, unknown>;
-      for (const slot of Object.keys(set)) delete table[slot];
-    } else if (JSON.stringify(set) !== JSON.stringify(without[key])) {
-      if (without[key] === undefined) delete target[key];
-      else target[key] = without[key];
+      for (const slot of Object.keys(set as object)) delete table[slot];
+    } else if (JSON.stringify(set) !== JSON.stringify(empty)) {
+      if (empty === undefined) delete target[key];
+      else target[key] = empty;
     }
   }
 }
@@ -208,7 +221,7 @@ export function pushHeaderLine(
       return;
     case 'PREVIEW':
       if (value.length > 0) {
-        json.bms.preview = value;
+        json.metadata.preview = value;
       }
       return;
     case 'PLAYLEVEL':
@@ -221,12 +234,12 @@ export function pushHeaderLine(
       return;
     case 'RANK':
       if (Number.isFinite(numericValue)) {
-        json.metadata.rank = numericValue;
+        json.metadata.rank = { value: numericValue, unit: 'index' };
       }
       return;
     case 'TOTAL':
       if (Number.isFinite(numericValue)) {
-        json.metadata.total = numericValue;
+        json.metadata.total = { value: numericValue, unit: 'absolute' };
       }
       return;
     case 'DIFFICULTY':
@@ -297,21 +310,14 @@ export function pushHeaderLine(
       return;
     case 'OPTION':
       if (value.length > 0) {
-        const declarations = (json.bms.options ??= json.bms.option ? [json.bms.option] : []);
-        declarations.push(value);
-        json.bms.option = value;
+        (json.bms.options ??= []).push(value);
       }
       return;
     case 'WAVCMD':
       if (value.length > 0) {
         // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / duration). Real charts
-        // emit ONE line per `(parameter, slot)` pair, so we collect every line into `wavCmds`. The legacy single-string
-        // `wavCmd` field is preserved for the first occurrence so older consumers that only read the head value keep
-        // compiling.
+        // emit ONE line per `(parameter, slot)` pair, so we collect every line.
         json.bms.wavCmds.push(value);
-        if (typeof json.bms.wavCmd !== 'string') {
-          json.bms.wavCmd = value;
-        }
       }
       return;
     case 'POORBGA':
