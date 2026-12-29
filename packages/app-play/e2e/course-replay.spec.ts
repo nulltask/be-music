@@ -119,8 +119,7 @@ test('a dropped GRADE course replay plays the run back to where it failed, with 
   await dialog.getByRole('button', { name: 'OK' }).click();
   await expect(dialog.locator(':scope > form')).toBeHidden();
 
-  // So does a single replay whose chart is not loaded (its stage replay, cut loose from the loaded chart).
-  delete stage.replay.play.native;
+  // So does a single replay whose chart is not loaded.
   await player.dropText('missing.bmplay.json', JSON.stringify(stage.replay));
   await expect(dialog.locator(':scope > form')).toBeVisible();
   await expect(dialog.locator('li')).toHaveText([`Not Loaded${artist !== undefined ? ` / ${artist}` : ''}`]);

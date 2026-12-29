@@ -23,7 +23,7 @@ import {
   drawRandomOutcomes,
   resolveChartPlayVariant,
 } from '@be-music/chart-model';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { createReplayRules, type BeMusicReplay } from '@be-music/player-engine/replay';
 import { prepareScoreboardSubmission } from '../../../packages/app-play/src/scoreboard.ts';
 import { zipSync } from 'fflate';
 
@@ -122,12 +122,10 @@ async function setup(): Promise<unknown> {
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      gauge: { p1: 'GROOVE' },
       randomDraws: draws,
     },
   };

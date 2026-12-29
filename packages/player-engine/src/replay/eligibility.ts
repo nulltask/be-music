@@ -1,3 +1,4 @@
+import { isTwoPlayerReplay } from './modifiers.ts';
 import { isBmsonRecoveryDisabled } from '../ruleset/bmson-total.ts';
 import { classifyReplayAssists, resolveAssistClass, type AssistClass } from '../records/assist-policy.ts';
 import { playedAtAnotherTempo } from './view.ts';
@@ -49,8 +50,7 @@ export function checkReplayEligibility(replay: BeMusicReplay): ReplayEligibility
   if (replay.play.mode !== 'manual') {
     return { eligible: false, reason: 'auto-play' };
   }
-  if (replay.play.battleMode === 'TWO-PLAYER' || replay.play.battleMode === 'COUPLE')
-    return { eligible: false, reason: 'two-player' };
+  if (isTwoPlayerReplay(replay.play)) return { eligible: false, reason: 'two-player' };
   const { chartFingerprint, playFingerprint } = replay.chart;
   if (chartFingerprint === undefined || playFingerprint === undefined) {
     return { eligible: false, reason: 'missing-fingerprint' };

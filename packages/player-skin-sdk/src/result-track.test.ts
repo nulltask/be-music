@@ -105,7 +105,7 @@ describe('resolveResultPlayTag', () => {
   ): NonNullable<BeMusicResultData['replay']> =>
     ({
       chart: { notes: [{ channel: '11', type: 'normal', timeUs: 0 }] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      play: { mode: 'manual', autoScratch: { p1: false, p2: false }, gauge: { p1: 'GROOVE' }, ...play },
     }) as unknown as NonNullable<BeMusicResultData['replay']>;
 
   it('tags a full AUTO play, by its flag or by the mode of the replay it recorded', () => {
@@ -114,7 +114,7 @@ describe('resolveResultPlayTag', () => {
   });
 
   it('tags a play whose replay used an assisted option', () => {
-    expect(resolveResultPlayTag({ replay: replay({ autoScratch: true }) })).toBe('ASSIST');
+    expect(resolveResultPlayTag({ replay: replay({ autoScratch: { p1: true, p2: true } }) })).toBe('ASSIST');
     expect(resolveResultPlayTag({ replay: replay({ judgeWindowOverrideMs: 50 }) })).toBe('ASSIST');
   });
 

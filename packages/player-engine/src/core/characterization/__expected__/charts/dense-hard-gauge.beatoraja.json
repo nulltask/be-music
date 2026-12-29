@@ -97,11 +97,13 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "beatoraja",
+        "rules": {
+          "ruleset": "beatoraja",
+          "versions": {"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},
+          "longNotes": 0
+        },
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
         "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"
@@ -321,11 +323,13 @@
           {"id":3,"kind":"key","device":"keyboard","label":"d"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "beatoraja",
+        "rules": {
+          "ruleset": "beatoraja",
+          "versions": {"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},
+          "longNotes": 0
+        },
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
         "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"
@@ -462,11 +466,13 @@
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "HARD",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "beatoraja",
+        "rules": {
+          "ruleset": "beatoraja",
+          "versions": {"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},
+          "longNotes": 0
+        },
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"HARD"},
         "end": {"reason":"complete"},
         "endOnFailure": true,
         "judgeAlgorithm": "combo"

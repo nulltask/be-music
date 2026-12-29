@@ -1,7 +1,12 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseLR2CourseFile } from '@be-music/player-engine/course';
 import type { SelectScene } from '@be-music/player-browser/host';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { liveTestHookState, type LiveTestHookDeps } from './services/test-hook.ts';
@@ -52,7 +57,10 @@ function stageLog(options: {
   return {
     chart: { title: options.title },
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'auto',
+      rules: createReplayRules('lr2'),
       end: options.givenUp === true ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
       course: {
         kind: 'grade',

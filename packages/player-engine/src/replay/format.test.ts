@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { resolveReplayArrangedNotes } from './arranged-notes.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
@@ -68,14 +69,13 @@ function makeReplay(): BeMusicReplay {
       ],
       analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
       mode: 'manual',
-      autoScratch: true,
-      longNoteSemantics: 0,
-      beatorajaRules: '0.9.0',
+      autoScratch: { p1: true, p2: true },
+      rules: createReplayRules('lr2'),
       controlInputs: [
         { timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
         { timeUs: 350_000, action: 'up', button: '1P-start' },
       ],
-      gauge: 'HARD',
+      gauge: { p1: 'HARD' },
       randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
       dpFlip: true,
       judgeWindowOverrideMs: 500,
@@ -87,7 +87,6 @@ function makeReplay(): BeMusicReplay {
       end: { reason: 'quit', timeUs: 1_234_567 },
       endOnFailure: true,
       course: { kind: 'grade', gaugeSet: 'lr2', judge: 'no-good', carryIn: { gauge: 62.4, combo: 31, maxCombo: 120 } },
-      native: { hiSpeed: 2.5, skin: 'default', assist: false, memo: null },
     },
     results: {
       native: {
@@ -189,11 +188,10 @@ describe('replay format', () => {
       play: {
         inputSources: [],
         mode: 'auto',
-        autoScratch: false,
-        longNoteSemantics: 0,
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
         end: { reason: 'complete' },
-        beatorajaRules: '0.9.0',
-        gauge: 'GROOVE',
+        gauge: { p1: 'GROOVE' },
       },
     };
     const parsed = parseReplay(serializeReplay(minimal));
@@ -527,7 +525,7 @@ describe('replay format', () => {
     expect(() =>
       parseReplay(
         corrupt((value) => {
-          value.play.gauge = 'SUPER';
+          value.play.gauge = { p1: 'SUPER' };
         }),
       ),
     ).toThrow(/play\.gauge/);
@@ -632,17 +630,14 @@ test('replay round-trip preserves mixed NONSTOP rank units and absolute TOTAL', 
 
 test('preserves independent AUTO SCRATCH sides and rejects non-boolean switches', () => {
   const replay = makeReplay();
-  replay.play.autoScratch1P = false;
-  replay.play.autoScratch2P = true;
+  replay.play.autoScratch = { p1: false, p2: true };
   expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    autoScratch: true,
-    autoScratch1P: false,
-    autoScratch2P: true,
+    autoScratch: { p1: false, p2: true },
   });
-  for (const key of ['autoScratch1P', 'autoScratch2P']) {
+  for (const side of ['p1', 'p2']) {
     const invalid = JSON.parse(serializeReplay(replay));
-    invalid.play[key] = 1;
-    expect(() => parseReplay(invalid)).toThrow(ReplayParseError);
+    invalid.play.autoScratch[side] = 1;
+    expect(() => parseReplay(invalid)).toThrow(`play.autoScratch.${side}: expected a boolean`);
   }
 });
 
@@ -673,30 +668,22 @@ test("round-trips the player's nanasigroove options, which must be part of the c
   expect(() => parseReplay(invalid((options) => (options.judge = 'GOOD2BAD')))).toThrow(ReplayParseError);
 });
 
-test('round-trips source long-note modifiers and rejects unknown variants', () => {
-  for (const longNoteModifier of ['OFF', 'LEGACY', 'REMOVE'] as const) {
-    const replay = makeReplay();
-    replay.play.longNoteModifier = longNoteModifier;
-    expect(parseReplay(serializeReplay(replay)).play.longNoteModifier).toBe(longNoteModifier);
-  }
-  const invalid = JSON.parse(serializeReplay(makeReplay()));
-  invalid.play.longNoteModifier = 'CUSTOM';
-  expect(() => parseReplay(invalid)).toThrow(ReplayParseError);
-});
-
 test('records EX-HARD independently of DEATH', () => {
   for (const gauge of ['EX-HARD', 'DEATH'] as const) {
     const replay = makeReplay();
-    replay.play.gauge = gauge;
-    expect(parseReplay(serializeReplay(replay)).play.gauge).toBe(gauge);
+    replay.play.gauge = { p1: gauge };
+    expect(parseReplay(serializeReplay(replay)).play.gauge.p1).toBe(gauge);
   }
 });
 
 test('round-trips the ASSIST EASY gauge without an AUTO SCRATCH flag', () => {
   const replay = makeReplay();
-  replay.play.gauge = 'ASSIST-EASY';
-  replay.play.autoScratch = false;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({ gauge: 'ASSIST-EASY', autoScratch: false });
+  replay.play.gauge = { p1: 'ASSIST-EASY' };
+  replay.play.autoScratch = { p1: false, p2: false };
+  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
+    gauge: { p1: 'ASSIST-EASY' },
+    autoScratch: { p1: false, p2: false },
+  });
 });
 
 test('round-trips confirmed beatoraja algorithms and rejects the internal Score variant', () => {
@@ -735,31 +722,14 @@ test('round-trips resolved BPM extrema and rejects invalid ranges', () => {
   }
 });
 
-test('mine modifiers and actual change counts round-trip with strict validation', () => {
-  const replay = makeReplay();
-  replay.play.mineModifier = 'REMOVE';
-  replay.play.mineModifierChangeCount = 0;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    mineModifier: 'REMOVE',
-    mineModifierChangeCount: 0,
-  });
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, mineModifier: 'HIDE' } }))).toThrow(
-    ReplayParseError,
-  );
-  for (const mineModifierChangeCount of [-1, 0.5, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, mineModifierChangeCount } }))).toThrow(
-      ReplayParseError,
-    );
-});
-
 test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
   '%s and silent mine flags round-trip with type validation',
   (mode) => {
     const replay = makeReplay();
-    replay.play.mineModifier = mode;
+    replay.play.mines = { modifier: mode };
     replay.chart.notes.push({ channel: '16', type: 'mine', timeUs: 0, damage: 10, silent: true });
     const parsed = parseReplay(serializeReplay(replay));
-    expect(parsed.play.mineModifier).toBe(mode);
+    expect(parsed.play.mines?.modifier).toBe(mode);
     expect(parsed.chart.notes.at(-1)?.silent).toBe(true);
     replay.chart.notes.at(-1)!.type = 'normal';
     expect(() => parseReplay(serializeReplay(replay))).toThrow(ReplayParseError);
@@ -795,11 +765,9 @@ test.each([
   ['ADD_CN', 2],
   ['ADD_HCN', 3],
   ['ADD_ALL', 1],
-] as const)('%s endpoints and effective modifier rate/count survive serialization', (longNoteModifier, lnMode) => {
+] as const)('the endpoints of a long note %s made survive serialization', (modifier, lnMode) => {
   const replay = makeReplay();
-  replay.play.longNoteModifier = longNoteModifier;
-  replay.play.longNoteRate = 0.375;
-  replay.play.longNoteModifierChangeCount = 1;
+  replay.play.longNotes = { modifier, rate: 0.375 };
   replay.chart.notes = [
     {
       channel: '15',
@@ -813,15 +781,7 @@ test.each([
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
-  expect(parsed.play).toMatchObject({
-    longNoteModifier,
-    longNoteRate: 0.375,
-    longNoteModifierChangeCount: 1,
-  });
-  for (const longNoteRate of [-0.1, 1.1, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, longNoteRate } }))).toThrow(
-      ReplayParseError,
-    );
+  expect(parsed.play.longNotes).toEqual({ modifier, rate: 0.375 });
   for (const bad of [{ type: 'normal' }, { endTimeUs: 1_000_000 }, { lnMode: undefined }, { generatedLongNote: false }])
     expect(() =>
       parseReplay(
@@ -858,7 +818,7 @@ test('BEST CLEAR round-trips independent class gauges and the configured lower b
 
 test('auto-shift gauge values take any ruleset’s ladder, and a course carry one course ladder whole (#933)', () => {
   const replay = makeReplay();
-  replay.play.judgeRuleset = 'lr2';
+  replay.play.rules = createReplayRules('lr2');
   replay.play.gaugeAutoShift = 'BEST_CLEAR';
   replay.play.course = {
     kind: 'expert',
@@ -881,216 +841,6 @@ test('auto-shift gauge values take any ruleset’s ladder, and a course carry on
     };
     expect(() => parseReplay(JSON.stringify(altered))).toThrow(ReplayParseError);
   }
-});
-
-test('scroll modifier selection and actual-change fact round trip independently', () => {
-  for (const changed of [false, true]) {
-    const replay = makeReplay();
-    replay.play.scrollModifier = 'REMOVE';
-    replay.play.scrollModifierChanged = changed;
-    expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-      scrollModifier: 'REMOVE',
-      scrollModifierChanged: changed,
-    });
-  }
-  const replay = makeReplay();
-  expect(() => parseReplay({ ...replay, play: { ...replay.play, scrollModifier: 'HIDE' } })).toThrow(/scrollModifier/);
-  expect(() => parseReplay({ ...replay, play: { ...replay.play, scrollModifierChanged: 1 } })).toThrow(
-    /scrollModifierChanged/,
-  );
-});
-
-test("LR2's mania chart generators round-trip and reject malformed records", () => {
-  const lr2Mania = {
-    addNotes: 30,
-    loudness: 0,
-    addLongNotes: 100,
-    addMines: 10,
-    seed: '16777215',
-    changes: { addNotes: 4, loudness: 0, addLongNotes: 9, addMines: 1 },
-  };
-  const replay = makeReplay();
-  replay.play.lr2Mania = lr2Mania;
-  expect(parseReplay(serializeReplay(replay)).play.lr2Mania).toEqual(lr2Mania);
-  const broken = (change: (mania: Record<string, unknown>) => void) => {
-    const raw = JSON.parse(serializeReplay(replay));
-    change(raw.play.lr2Mania);
-    return () => parseReplay(raw);
-  };
-  expect(broken((mania) => (mania.addNotes = 110))).toThrow(/0\.\.100/);
-  expect(broken((mania) => (mania.seed = -1))).toThrow(/seed/);
-  expect(broken((mania) => delete mania.changes)).toThrow(ReplayParseError);
-  expect(broken((mania) => Object.assign(mania, { addNotes: 0, loudness: 0, addLongNotes: 0, addMines: 0 }))).toThrow(
-    /at least one/,
-  );
-});
-
-test('SOFTLANDING round-trips its level and drawn factors, and needs its timeline', () => {
-  for (const scrollModifier of ['SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
-    const replay = makeReplay();
-    const scrollModifierTimeline = [
-      { beat: 0, speed: 1.5 },
-      { beat: 4, speed: 0.5 },
-    ];
-    Object.assign(replay.play, { scrollModifier, scrollModifierChanged: true, scrollModifierTimeline });
-    expect(parseReplay(serializeReplay(replay)).play).toMatchObject({ scrollModifier, scrollModifierTimeline });
-    const missing = JSON.parse(serializeReplay(replay));
-    delete missing.play.scrollModifierTimeline;
-    expect(() => parseReplay(missing)).toThrow(/SOFTLANDING requires/);
-    const late = JSON.parse(serializeReplay(replay));
-    late.play.scrollModifierTimeline[0].beat = 1;
-    expect(() => parseReplay(late)).toThrow(/initial beat zero/);
-  }
-});
-
-test('scroll ADD preserves its parameters and effective curve, rejecting incomplete or malformed replay data', () => {
-  const replay = makeReplay();
-  Object.assign(replay.play, {
-    scrollModifier: 'ADD',
-    scrollSection: 4,
-    scrollRate: 0.5,
-    scrollModifierTimeline: [
-      { beat: 0, speed: 1 },
-      { beat: 12, speed: 0.75 },
-    ],
-  });
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    scrollModifier: 'ADD',
-    scrollSection: 4,
-    scrollRate: 0.5,
-    scrollModifierTimeline: replay.play.scrollModifierTimeline,
-  });
-  for (const changes of [
-    { scrollSection: 0 },
-    { scrollSection: 1025 },
-    { scrollSection: 1.5 },
-    { scrollRate: -0.1 },
-    { scrollRate: 1.1 },
-    { scrollModifierTimeline: undefined },
-    { scrollModifierTimeline: [] },
-    { scrollModifierTimeline: [{ beat: 1, speed: 1 }] },
-    { scrollModifierTimeline: [{ beat: -1, speed: 1 }] },
-    { scrollModifierTimeline: [{ beat: 0, speed: 'fast' }] },
-    {
-      scrollModifierTimeline: [
-        { beat: 0, speed: 1 },
-        { beat: 12, speed: 1 },
-        { beat: 4, speed: 1 },
-      ],
-    },
-  ])
-    expect(() => parseReplay({ ...replay, play: { ...replay.play, ...changes } })).toThrow();
-});
-
-test('LR2 EXTRA records source and effective levels separately from conversion count and source tempo', () => {
-  const replay = makeReplay();
-  Object.assign(replay.play, {
-    lr2ExtraMode: true,
-    lr2ExtraLevel: 0,
-    lr2ExtraEffectiveLevel: 2,
-    lr2ExtraConvertedObjectCount: 12,
-    lr2ExtraTempo: 0.75,
-  });
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    lr2ExtraMode: true,
-    lr2ExtraLevel: 0,
-    lr2ExtraEffectiveLevel: 2,
-    lr2ExtraConvertedObjectCount: 12,
-    lr2ExtraTempo: 0.75,
-  });
-  for (const field of ['lr2ExtraLevel', 'lr2ExtraEffectiveLevel'])
-    for (const value of [-1, 1.5, 3, '1'])
-      expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [field]: value } }))).toThrow(
-        ReplayParseError,
-      );
-  for (const lr2ExtraTempo of [0, -1, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraTempo } }))).toThrow(
-      ReplayParseError,
-    );
-  for (const lr2ExtraConvertedObjectCount of [-1, 1.5, '1'])
-    expect(() =>
-      parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraConvertedObjectCount } })),
-    ).toThrow(ReplayParseError);
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraMode: 1 } }))).toThrow(
-    ReplayParseError,
-  );
-});
-
-test('EXTRA records depth, scratch and actual conversions with strict validation', () => {
-  const replay = makeReplay();
-  replay.play.extraNoteDepth = 2;
-  replay.play.extraNoteScratch = true;
-  replay.play.extraNoteChangeCount = 8;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    extraNoteDepth: 2,
-    extraNoteScratch: true,
-    extraNoteChangeCount: 8,
-  });
-  for (const extraNoteDepth of [-1, 1.5, 101, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteDepth } }))).toThrow(
-      ReplayParseError,
-    );
-  for (const extraNoteChangeCount of [-1, 1.5, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteChangeCount } }))).toThrow(
-      ReplayParseError,
-    );
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteScratch: 1 } }))).toThrow(
-    ReplayParseError,
-  );
-});
-
-test('battle reconstruction fields retain source variant, tempo and layout assists with strict parsing', () => {
-  const replay = makeReplay();
-  const descriptor = {
-    battleMode: 'SP-TO-DP',
-    battleSourceVariant: '7',
-    battleTempo: 0.75,
-    battleAssist1P: false,
-    battleAssist2P: true,
-    battleChangedObjectCount: 4,
-    battleDroppedObjectCount: 1,
-  };
-  Object.assign(replay.play, descriptor);
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject(descriptor);
-  for (const [field, value] of [
-    ['battleMode', 'DUPLICATE'],
-    ['battleSourceVariant', '8'],
-    ['battleSourceVariant', 7],
-    ['battleTempo', 0],
-    ['battleTempo', -1],
-    ['battleAssist1P', 1],
-    ['battleAssist2P', 'true'],
-    ['battleChangedObjectCount', -1],
-    ['battleDroppedObjectCount', 1.5],
-  ])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [String(field)]: value } }))).toThrow(
-      ReplayParseError,
-    );
-});
-
-test('7-to-9 descriptors round-trip and reject invalid source settings', () => {
-  const replay = makeReplay();
-  const descriptor = {
-    sevenToNinePattern: 6,
-    sevenToNineType: 2,
-    sevenToNineThresholdBPM: 120,
-    sevenToNineApplied: true,
-  };
-  Object.assign(replay.play, descriptor);
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject(descriptor);
-  for (const [field, value] of [
-    ['sevenToNinePattern', 7],
-    ['sevenToNinePattern', -1],
-    ['sevenToNinePattern', 1.5],
-    ['sevenToNinePattern', '1'],
-    ['sevenToNineType', 3],
-    ['sevenToNineType', -1],
-    ['sevenToNineThresholdBPM', '120'],
-    ['sevenToNineApplied', 1],
-  ])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [String(field)]: value } }))).toThrow(
-      ReplayParseError,
-    );
 });
 
 test('bmson zero-total policy round-trips, preserves legacy absence and rejects invalid modes', () => {
@@ -1355,29 +1105,16 @@ test('what a press near a block had ahead survives serialization, and bad values
   expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
 });
 
-test('the rule markers and the Long Note Override survive serialization, and other values are refused', () => {
+test('the rules and the Long Note Override survive serialization, and other values are refused', () => {
   const replay = makeReplay();
   replay.play.longNoteOverride = 'FORCE_CN';
-  replay.play.longNoteOverrideChangeCount = 1;
   replay.chart.notes = [
     { channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
   ];
   const parsed = parseReplay(serializeReplay(replay));
-  expect(parsed.play).toMatchObject({
-    longNoteSemantics: 0,
-    beatorajaRules: '0.9.0',
-    longNoteOverride: 'FORCE_CN',
-    longNoteOverrideChangeCount: 1,
-  });
+  expect(parsed.play).toMatchObject({ rules: createReplayRules('lr2'), longNoteOverride: 'FORCE_CN' });
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
-  for (const bad of [
-    { longNoteSemantics: undefined },
-    { longNoteSemantics: 1 },
-    { beatorajaRules: undefined },
-    { beatorajaRules: '0.8.9' },
-    { longNoteOverride: 'FORCE_HLN' },
-    { longNoteOverrideChangeCount: -1 },
-  ])
+  for (const bad of [{ rules: undefined }, { longNoteOverride: 'FORCE_HLN' }, { longNoteOverride: 'AUTO' }])
     expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, ...bad } }))).toThrow(
       ReplayParseError,
     );
@@ -1386,13 +1123,10 @@ test('the rule markers and the Long Note Override survive serialization, and oth
 test('keeps DX Mode wherever a replay names the ruleset', () => {
   const replay = makeReplay();
   Object.assign(replay.play, {
-    judgeRuleset: 'dx',
-    gauge: 'dx:EX-HARD',
-    gauge2P: 'dx:HARD',
-    battleMode: 'dx:BATTLE',
+    rules: createReplayRules('dx'),
+    gauge: { p1: 'dx:EX-HARD', p2: 'dx:HARD' },
+    battle: { mode: 'dx:BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
     randomLane: { p1: 'SYNCHRONIZE-RANDOM', p2: 'SYNCHRONIZE-RANDOM' },
-    options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
-    optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
   });
   const { native } = replay.results!;
   replay.results = { native: { ...native!, gauge: { ...native!.gauge, source: 'dx' } } };
@@ -1405,7 +1139,7 @@ describe('play.openingMeasureUs', () => {
     replay.play.openingMeasureUs = 2_000_000;
     replay.play.end = { reason: 'quit', timeUs: -250_000 };
     replay.inputs = [{ timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
-    replay.play.optionChanges = [{ timeUs: -1_000_000, values: { hiSpeed: 2 } }];
+    replay.play.optionChanges = [{ timeUs: -1_000_000, values: { lift1P: 2 } }];
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play).toMatchObject({
       openingMeasureUs: 2_000_000,

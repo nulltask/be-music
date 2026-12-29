@@ -190,7 +190,7 @@ export class CourseRun<
     if (native !== undefined) {
       this.played.push({
         ...(!this.practiceMode && replay !== undefined ? { replay } : {}),
-        outcome: { ...native, ruleset: replay?.play?.judgeRuleset ?? native.ruleset },
+        outcome: { ...native, ruleset: replay?.play.rules.ruleset ?? native.ruleset },
         ...(extras?.playSeconds !== undefined ? { playSeconds: extras.playSeconds } : {}),
         ...(extras !== undefined ? { extras } : {}),
       });
@@ -207,10 +207,7 @@ export class CourseRun<
     if (this.ended) return false;
     const native = replay?.results?.native ?? outcome;
     if (native === undefined) return false;
-    const failed = isCourseStageFailed(
-      replay === undefined ? native.ruleset : (replay.play?.judgeRuleset ?? 'lr2'),
-      native.gauge,
-    );
+    const failed = isCourseStageFailed(replay === undefined ? native.ruleset : replay.play.rules.ruleset, native.gauge);
     return !failed && (this.endless || this.played.length + 1 < this.stages.length);
   }
 
@@ -231,7 +228,7 @@ export class CourseRun<
         ...(!this.practiceMode && replay !== undefined ? { replay } : {}),
         outcome: {
           ...native,
-          ruleset: replay?.play?.judgeRuleset ?? native.ruleset,
+          ruleset: replay?.play.rules.ruleset ?? native.ruleset,
           gauge: { ...native.gauge, cleared: false },
         },
         ...(playSeconds !== undefined ? { playSeconds } : {}),
@@ -254,10 +251,7 @@ export class CourseRun<
     if (this.ended || this.endless) return false;
     const native = replay?.results?.native ?? outcome;
     if (native === undefined || this.played.length + 1 >= this.stages.length) return false;
-    return courseGoesOnAfterGivingUp(
-      replay === undefined ? native.ruleset : (replay.play?.judgeRuleset ?? 'lr2'),
-      native,
-    );
+    return courseGoesOnAfterGivingUp(replay === undefined ? native.ruleset : replay.play.rules.ruleset, native);
   }
 
   private markPractice(extras: H | undefined, replay: BeMusicReplay | undefined): void {
@@ -271,7 +265,7 @@ export class CourseRun<
     if (!this.practiceMode || this.played.length === 0) return undefined;
     const last = this.played.at(-1)!;
     // A live outcome is labelled `be-music/native`; the stage replay names the ruleset it was judged under.
-    const id = last.replay?.play.judgeRuleset ?? last.outcome.ruleset.split('/')[0];
+    const id = last.replay?.play.rules.ruleset ?? last.outcome.ruleset.split('/')[0];
     const ruleset = isRulesetId(id) ? id : 'lr2';
     const outcomes = this.played.map((stage) => stage.outcome);
     const counts = this.stages.map(

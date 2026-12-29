@@ -66,7 +66,12 @@ export {
   type SRandomOptions,
 } from './lane-random.ts';
 
-export { resolveAutoScratchSides, resolveAutoScratchChannels, type AutoScratchOptions } from './core/auto-scratch.ts';
+export {
+  resolveAutoScratchSides,
+  resolveAutoScratchChannels,
+  type AutoScratchOptions,
+  type AutoScratchSides,
+} from './core/auto-scratch.ts';
 
 export { randomizeLR2ConvergeNotes } from './lane-converge.ts';
 

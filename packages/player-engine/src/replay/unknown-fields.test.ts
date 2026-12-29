@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import type { EveryField } from '@be-music/shared-utils/core';
 import { describe, expect, test } from 'vite-plus/test';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
@@ -39,9 +40,10 @@ const NOTE: EveryField<ReplayNote> = {
   uncounted: true,
   conditional: { block: 0, branch: 1, clock: true },
   movedAtUs: 500_000,
-  // Another type's: a potion's, a mine's and those of a FREE ZONE.
+  // Another type's: a potion's, a mine's, that of a note a modifier shortened and those of a FREE ZONE.
   recovery: undefined,
   silent: undefined,
+  tailRemoved: undefined,
   zone: undefined,
   zoneInner: undefined,
 };
@@ -98,11 +100,10 @@ const PLAY: ReplayPlay = {
   ],
   analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
   mode: 'manual',
-  autoScratch: false,
-  gauge: 'GROOVE',
-  longNoteSemantics: 0,
+  autoScratch: { p1: false, p2: false },
+  gauge: { p1: 'GROOVE' },
+  rules: createReplayRules('lr2'),
   end: { reason: 'complete' },
-  beatorajaRules: '0.9.0',
   randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
   randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
   customJudge: {
@@ -114,10 +115,7 @@ const PLAY: ReplayPlay = {
     scratchGood: 50,
     longNoteMargin: 0,
   },
-  scrollModifier: 'ADD',
-  scrollSection: 4,
-  scrollRate: 0.25,
-  scrollModifierTimeline: [{ beat: 0, speed: 1 }],
+  scroll: { modifier: 'ADD', section: 4, rate: 0.25, timeline: [{ timeUs: 0, speed: 1 }] },
   playerChartPlayOptions: { judge: 'GOOD2BAD' },
   lr2Mania: {
     addNotes: 10,
@@ -125,7 +123,6 @@ const PLAY: ReplayPlay = {
     addLongNotes: 30,
     addMines: 40,
     seed: '12345',
-    changes: { addNotes: 1, loudness: 2, addLongNotes: 3, addMines: 4 },
   },
   course: {
     kind: 'nonstop',
@@ -139,9 +136,8 @@ const PLAY: ReplayPlay = {
   view: { hiSpeed: 2, covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0.1 }] },
   viewChanges: [{ timeUs: 2, hiSpeed: 4, covers: [{ side: '1P', sudden: 0.3, hidden: 0, lift: 0.1 }] }],
   controlInputs: [{ timeUs: 3, action: 'down', button: '1P-start', code: 'KeyQ' }],
-  options: { hiSpeed: 2 },
-  optionChanges: [{ timeUs: 4, values: { hiSpeed: 3 } }],
-  native: { skin: 'default' },
+  options: { displayAreaInfo: 'ON' },
+  optionChanges: [{ timeUs: 4, values: { displayAreaInfo: 'OFF' } }],
 };
 const RESULT: EveryField<ReplayRulesetResult> = {
   ruleset: 'be-music/native',
@@ -277,8 +273,8 @@ function withUnknownField(value: unknown, path: string): JSONObject {
 /** The chart's option programs say which part has the field, not its name. */
 const REFUSED = /futureField: |^chart\.chart(Play)?Options: unknown (program|effective state|cue) field$/;
 
-/** Objects whose names the format leaves open: what a host or the player's options are called. */
-const OPEN_NAMES = ['play.native', 'play.options', 'play.optionChanges[0].values'];
+/** Objects whose names the format leaves open: what the player's options are called. */
+const OPEN_NAMES = ['play.options', 'play.optionChanges[0].values'];
 
 describe('a field the reader does not know', () => {
   test('the replays of these tests are readable as they are', () => {
@@ -367,10 +363,10 @@ describe('a field the reader does not know', () => {
 
   test('a replay of other rules is refused by their revision, whatever else it holds', () => {
     const replay = withUnknownField(REPLAY, 'play');
-    (replay.play as JSONObject).longNoteSemantics = 1;
-    expect(() => parseReplay(replay)).toThrow('play.longNoteSemantics: unsupported revision 1');
-    const future = { ...withUnknownField(REPLAY, ''), version: 1 };
-    expect(() => parseReplay(future)).toThrow('version: unsupported version 1');
+    ((replay.play as JSONObject).rules as JSONObject).longNotes = 1;
+    expect(() => parseReplay(replay)).toThrow('play.rules.longNotes: unsupported revision 1');
+    const future = { ...withUnknownField(REPLAY, ''), version: '1.0.0' };
+    expect(() => parseReplay(future)).toThrow('version: unsupported version "1.0.0"');
     const course = withUnknownField(NONSTOP_COURSE, 'nonstop');
     (course.nonstop as JSONObject).stitch = NONSTOP_STITCH_VERSION + 1;
     expect(() => parseCourseReplay(course)).toThrow('nonstop.stitch: unsupported version');

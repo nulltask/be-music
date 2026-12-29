@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { makeChartWith } from '../../player-scene-model/src/test-support/library.ts';
 import { setPlayerLang } from './player-copy.ts';
@@ -46,11 +46,10 @@ function setup() {
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
     },
     inputs: [],
   };

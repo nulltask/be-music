@@ -154,9 +154,9 @@ export class FamilyKits {
     const picked = { battleMode: this.guiState.battleMode };
     const battle = {
       battleMode: overrides.replay
-        ? (overrides.replay.play.battleMode ?? 'OFF')
+        ? (overrides.replay.play.battle?.mode ?? 'OFF')
         : (definition === undefined ? picked : resolveLR2GradeCoursePlaySettings(definition, picked)).battleMode,
-      judgeRuleset: overrides.replay?.play.judgeRuleset ?? this.guiState.judgeRuleset,
+      judgeRuleset: overrides.replay?.play.rules.ruleset ?? this.guiState.judgeRuleset,
       course: overrides.courseStage !== undefined || overrides.nonstop !== undefined,
     };
     // Without a decide screen's draws, the lanes are the listed chart's: a `#CONDITIONAL` default can add some.

@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { sha256Hex } from '@be-music/chart-model';
 import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
@@ -36,11 +37,10 @@ function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       course: { kind: 'grade' },
     },
   };

@@ -12,6 +12,7 @@ import {
 } from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import {
+  readRecordedPlayOptions,
   resolvePlayOptions,
   resolveCourseView,
   type PlayOptionOf,
@@ -205,9 +206,10 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     courseDefinition === undefined
       ? input.playOptions
       : resolveLR2GradeCoursePlaySettings(courseDefinition, input.playOptions);
-  const playOptions = replay?.play.options
-    ? resolvePlayOptions({ ...scenePlayOptions, ...replay.play.options })
-    : scenePlayOptions;
+  const playOptions =
+    replay !== undefined
+      ? resolvePlayOptions({ ...scenePlayOptions, ...readRecordedPlayOptions(replay.play) })
+      : scenePlayOptions;
   const autoPlay = input.autoPlay ?? guiState.autoPlay;
   // A course limits the lane options (both sides and DP FLIP) to what its constraint allows (`grade` none,
   // `grade_mirror` MIRROR, ...), a NONSTOP course's stitched play included, and an LR2 GRADE course also turns off
@@ -272,7 +274,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     randomFixedLane2P: playOptions.randomFixedLane2P,
     lr2RandomScratch1P: lanes.lr2RandomScratch1P,
     lr2RandomScratch2P: lanes.lr2RandomScratch2P,
-    judgeAlgorithm: replay?.play.judgeAlgorithm ?? playOptions.judgeAlgorithm,
+    judgeAlgorithm: playOptions.judgeAlgorithm,
     longNoteModifier: playOptions.longNoteModifier,
     longNoteOverride:
       courseDefinition === undefined
@@ -306,8 +308,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // Replay playback restores the RECORDED play setup: the log's auto-scratch / gauge / judge ruleset govern
     // judging and the gauge readout, and the lane transforms stay off because the view re-applies the recorded
     // arrangement directly (see `PlaySceneOptions.replay`).
-    autoScratch1P: replay !== undefined ? (replay.play.autoScratch1P ?? replay.play.autoScratch) : lanes.autoScratch1P,
-    autoScratch2P: replay !== undefined ? (replay.play.autoScratch2P ?? replay.play.autoScratch) : lanes.autoScratch2P,
+    autoScratch1P: replay !== undefined ? replay.play.autoScratch.p1 : lanes.autoScratch1P,
+    autoScratch2P: replay !== undefined ? replay.play.autoScratch.p2 : lanes.autoScratch2P,
     // ANY KEY is the PC edition's assist, offered with the `dx` judge rules only (#751).
     anyKey: replay !== undefined ? replay.play.anyKey === true : guiState.anyKey && guiState.judgeRuleset === 'dx',
     // The player's own keys; a replay plays its recorded lanes, which no key reaches.
@@ -319,7 +321,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     dpFlip: replay !== undefined ? false : lanes.dpFlip,
     random1P: replay !== undefined ? ('OFF' as const) : lanes.random1P,
     random2P: replay !== undefined ? ('OFF' as const) : lanes.random2P,
-    gauge: replay !== undefined ? replay.play.gauge : lanes.gauge,
+    gauge: replay !== undefined ? replay.play.gauge.p1 : lanes.gauge,
     hiSpeedLocked: courseStage?.hiSpeedLocked,
     nonstop: nonstop?.prepared.stitched.map,
     // A replay plays at the tempo its log recorded (the scene reads it from `replay`); the pitch setting applies to

@@ -63,10 +63,10 @@ describe('player', () => {
     });
 
     expect(replay!.chart.sha256).toBe('abcdef0123456789');
-    expect(replay!.play.judgeRuleset).toBe('dx');
+    expect(replay!.play.rules.ruleset).toBe('dx');
     const parsed = parseReplay(serializeReplay(replay!));
     expect(parsed.chart.sha256).toBe('abcdef0123456789');
-    expect(parsed.play.judgeRuleset).toBe('dx');
+    expect(parsed.play.rules.ruleset).toBe('dx');
   });
 
   test('player: ESC-interrupted play records an aborted replay', async () => {

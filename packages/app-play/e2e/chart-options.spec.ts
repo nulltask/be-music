@@ -51,7 +51,6 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
       ],
     });
     expect(replay?.play.viewChanges?.some((change) => change.hiSpeed === 100) ?? false).toBe(false);
-    expect(replay?.play.optionChanges?.some((change) => change.values.hiSpeed === 100) ?? false).toBe(false);
     if (family === 'native') {
       await player.leaveResult();
       await player.dropText('options.bmplay.json', JSON.stringify(replay));

@@ -9,6 +9,7 @@ export * from './eligibility.ts';
 export { resolveReplayArrangedNotes } from './arranged-notes.ts';
 export * from './format.ts';
 export * from './judgment-timeline.ts';
+export { resolveReplayGaugePick } from './modifiers.ts';
 export * from './gauge-histories.ts';
 export * from './nonstop.ts';
 export * from './note-statistics.ts';

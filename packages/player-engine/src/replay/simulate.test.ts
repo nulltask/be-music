@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -56,11 +57,10 @@ function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
     inputs: overrides.inputs ?? [],
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       ...overrides.play,
       inputSources: overrides.play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },
@@ -356,7 +356,7 @@ describe('simulateReplay', () => {
       makeReplay({
         notes: [note(1_000_000), note(3_000_000)],
         inputs: [down(850_000), down(2_850_000)], // two +150ms BADs at ×10 damage (tiny note count)
-        play: { gauge: 'HARD' },
+        play: { gauge: { p1: 'HARD' } },
       }),
       { ruleset: 'lr2' },
     );
@@ -379,9 +379,15 @@ describe('simulateReplay', () => {
   });
 
   test('auto play scores every note PGREAT and clears', () => {
-    const result = simulateReplay(makeReplay({ notes: [note(1_000_000), note(2_000_000)], play: { mode: 'auto' } }), {
-      ruleset: 'lr2',
-    });
+    const result = simulateReplay(
+      makeReplay({
+        notes: [note(1_000_000), note(2_000_000)],
+        play: { mode: 'auto', rules: createReplayRules('lr2') },
+      }),
+      {
+        ruleset: 'lr2',
+      },
+    );
     expect(result.judge).toEqual({ pgreat: 2, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 });
     expect(result.maxCombo).toBe(2);
     expect(result.gauge.final).toBe(100);
@@ -391,7 +397,9 @@ describe('simulateReplay', () => {
   test('autoScratch auto-plays the scratch channel without inputs', () => {
     const notes = [note(1_000_000, { channel: '16' })];
 
-    const auto = simulateReplay(makeReplay({ notes, play: { autoScratch: true } }), { ruleset: 'lr2' });
+    const auto = simulateReplay(makeReplay({ notes, play: { autoScratch: { p1: true, p2: true } } }), {
+      ruleset: 'lr2',
+    });
     expect(auto.judge.pgreat).toBe(1);
     expect(auto.judge.poor).toBe(0);
 

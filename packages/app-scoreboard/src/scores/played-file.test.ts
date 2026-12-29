@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { fileHashAliases, laneOptionOf, playedFileOf } from './played-file.ts';
 
 function log(chart: Partial<BeMusicReplay['chart']>, inputs: Array<{ timeUs: number }> = []) {
@@ -10,7 +10,12 @@ function log(chart: Partial<BeMusicReplay['chart']>, inputs: Array<{ timeUs: num
       channels: ['11'],
       ...input,
     })) as BeMusicReplay['inputs'],
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE' } as BeMusicReplay['play'],
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+    } as BeMusicReplay['play'],
   };
 }
 

@@ -8,7 +8,12 @@ import {
   parseBeatorajaCourseData,
   type RandomMixConditions,
 } from '@be-music/player-engine/course';
-import type { StagedCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  createReplayRules,
+  type StagedCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+} from '@be-music/player-engine/replay';
 import type { PlayResult } from '@be-music/player-scene-model';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -95,9 +100,10 @@ function stageLog(final = 80, play: Partial<BeMusicReplay['play']> = {}): BeMusi
   return {
     play: {
       mode: 'manual',
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      autoScratch: false,
-      gauge: 'GROOVE',
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       course: { kind: 'grade' },
       ...play,
     },

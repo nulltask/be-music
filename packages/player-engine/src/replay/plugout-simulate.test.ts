@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -48,11 +49,10 @@ function simulate(notes: ReplayNote[], inputs: Array<ReplayInputEvent>) {
     inputs: inputs,
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },
   };

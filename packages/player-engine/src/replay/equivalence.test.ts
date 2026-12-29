@@ -370,7 +370,7 @@ describe('engine / simulator equivalence', () => {
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, extra);
       const simulated = simulateReplay(replay, { ruleset });
 
-      expect(replay.play.gauge, JSON.stringify(extra)).toBe('HARD');
+      expect(replay.play.gauge.p1, JSON.stringify(extra)).toBe('HARD');
       expect(summary.gauge?.type, JSON.stringify(extra)).toBe(simulated.gauge.type);
       expect(summary.gauge?.current, JSON.stringify(extra)).toBeCloseTo(simulated.gauge.final, 2);
     }
@@ -1191,8 +1191,8 @@ for (const assistedSide of ['1P', '2P'] as const) {
     const assisted = ruleset === 'plugout' ? 0 : 1;
     const { summary, replay } = await runRecordedPlay(json, [], ruleset, settings);
     expect([summary.perfect, summary.poor, summary.total]).toEqual([assisted, 1, 1 + assisted]);
-    expect(replay.play.autoScratch1P).toBe(settings.autoScratch1P);
-    expect(replay.play.autoScratch2P).toBe(settings.autoScratch2P);
+    expect(replay.play.autoScratch.p1).toBe(settings.autoScratch1P);
+    expect(replay.play.autoScratch.p2).toBe(settings.autoScratch2P);
     const simulated = simulateReplay(replay, { ruleset });
     expect([simulated.judge.pgreat, simulated.judge.poor, simulated.noteCount]).toEqual([assisted, 1, 1 + assisted]);
     const manualChannel = assistedSide === '1P' ? '26' : '16';
@@ -1230,9 +1230,9 @@ test('DP scratch HCNs on the unassisted side remain manual', async () => {
 for (const longNoteModifier of ['LEGACY', 'REMOVE'] as const) {
   test(`${longNoteModifier} records effective head-only notes for deterministic simulation`, async () => {
     const run = await runRecordedPlay(longNoteChart(2), [down(1_000_000, '11')], 'beatoraja', { longNoteModifier });
-    expect(run.replay.play.longNoteModifier).toBe(longNoteModifier);
-    // The conversion count separates a converted chart from one the modifier left alone (#1139).
-    expect(run.replay.play.longNoteModifierChangeCount).toBeGreaterThan(0);
+    expect(run.replay.play.longNotes?.modifier).toBe(longNoteModifier);
+    // The mark on the notes separates a converted chart from one the modifier left alone (#1139).
+    expect(run.replay.chart.notes.some((note) => note.tailRemoved === true)).toBe(true);
     expect(run.replay.chart.notes.every((note) => note.type === 'normal' && note.endTimeUs === undefined)).toBe(true);
     expect(simulateReplay(run.replay, { ruleset: 'beatoraja' }).judge).toEqual(run.replay.results!.native!.judge);
   });
@@ -1246,7 +1246,7 @@ test('A-SCR & LEGACY NOTE retains both operations in the recorded effective setu
     autoScratch1P: true,
     autoScratch2P: true,
   });
-  expect(run.replay.play).toMatchObject({ longNoteModifier: 'LEGACY', autoScratch1P: true, autoScratch2P: true });
+  expect(run.replay.play).toMatchObject({ longNotes: { modifier: 'LEGACY' }, autoScratch: { p1: true, p2: true } });
   expect(run.replay.chart.notes).toEqual([expect.objectContaining({ type: 'normal', channel: '16' })]);
   expect(run.replay.results!.native!.judge).toMatchObject({ pgreat: 1, poor: 0 });
   expect(simulateReplay(run.replay, { ruleset: 'dx' }).judge).toEqual(run.replay.results!.native!.judge);
@@ -1280,7 +1280,7 @@ for (const containsMine of [false, true]) {
       { measure: 2, channel: '12', position: [0, 1], value: '01' },
     ]);
     const run = await runRecordedPlay(json, [down(500_000, '11')], 'beatoraja', { mineModifier: 'REMOVE' });
-    expect(run.replay.play).toMatchObject({ mineModifier: 'REMOVE', mineModifierChangeCount: containsMine ? 1 : 0 });
+    expect(run.replay.play).toMatchObject({ mines: { modifier: 'REMOVE', removed: containsMine ? 1 : 0 } });
     expect(run.replay.chart.notes.some((note) => note.type === 'mine')).toBe(false);
     expect(run.summary.minePoor ?? 0).toBe(0);
     expect(simulateReplay(run.replay, { ruleset: 'beatoraja' }).judge).toEqual(run.replay.results!.native!.judge);
@@ -1300,7 +1300,7 @@ test('mine REMOVE also clears a host-prepared shared mine array before judging',
   });
   expect(preparedChart.landmineNotes).toBe(mines);
   expect(mines).toEqual([]);
-  expect(run.replay.play.mineModifierChangeCount).toBe(1);
+  expect(run.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
   expect(run.summary.minePoor ?? 0).toBe(0);
 });
 
@@ -1314,10 +1314,10 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
       preparedChart,
     });
     const replay = parseReplay(serializeReplay(run.replay));
-    expect(replay.play.mineModifierChangeCount).toBeGreaterThan(0);
-    expect(
-      replay.chart.notes.filter((note) => note.type === 'mine').every((note) => note.silent && note.damage === 10),
-    ).toBe(true);
+    expect(replay.play.mines).toEqual({ modifier: mineModifier });
+    const mines = replay.chart.notes.filter((note) => note.type === 'mine');
+    expect(mines.length).toBeGreaterThan(0);
+    expect(mines.every((note) => note.silent && note.damage === 10)).toBe(true);
     // beatoraja mines are gauge-only: the silent mines' damage shows against the same play without them.
     const withoutMines = await runRecordedPlay(json, [down(500_000, '11'), up(2_500_000, '11')], 'beatoraja');
     expect(run.summary.gauge!.current).toBeLessThan(withoutMines.summary.gauge!.current);
@@ -1369,9 +1369,7 @@ test.each([
   );
   const replay = parseReplay(serializeReplay(run.replay));
   expect(replay.play).toMatchObject({
-    longNoteModifier,
-    longNoteRate: 0.375,
-    longNoteModifierChangeCount: 1,
+    longNotes: { modifier: longNoteModifier, rate: 0.375 },
   });
   expect(replay.chart.notes.find((note) => note.generatedLongNote)).toMatchObject({
     channel: '11',
@@ -1457,7 +1455,7 @@ test('SURVIVAL TO GROOVE restores parallel NORMAL with matching live and replay 
   });
   const normal = await runRecordedPlay(json, inputs, 'beatoraja', { gauge: 'GROOVE' });
   const replay = parseReplay(serializeReplay(shifted.replay));
-  expect(replay.play.gauge).toBe('DEATH'); // Preserve the pick; the result contains the effective gauge.
+  expect(replay.play.gauge.p1).toBe('DEATH'); // Preserve the pick; the result contains the effective gauge.
   expect(replay.play.gaugeAutoShift).toBe('SURVIVAL_TO_GROOVE');
   expect(shifted.summary.gauge).toEqual(normal.summary.gauge);
   expect(shifted.summary.gauge?.type).toBe('NORMAL');
@@ -1510,12 +1508,13 @@ test("LR2's SOFTLANDING records its drawn scroll and leaves the judgments as the
   const plain = await runRecordedPlay(json, inputs, 'lr2');
   for (const scrollModifier of ['SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
     const run = await runRecordedPlay(json, inputs, 'lr2', { scrollModifier });
-    expect(run.replay.play.scrollModifier).toBe(scrollModifier);
-    const timeline = run.replay.play.scrollModifierTimeline!;
-    expect(timeline[0]?.beat).toBe(0);
+    const { scroll } = run.replay.play;
+    if (scroll?.modifier !== scrollModifier) throw new Error(`recorded ${scroll?.modifier}`);
+    const { timeline } = scroll;
+    expect(timeline[0]?.timeUs).toBe(0);
     expect(timeline.every((point) => point.speed >= 0.5 && point.speed <= 2)).toBe(true);
-    // LEVEL 2 also draws at the note in the middle of measure 2.
-    expect(timeline.some((point) => point.beat === 10)).toBe(scrollModifier === 'SOFTLANDING-2');
+    // LEVEL 2 also draws at the note in the middle of measure 2, at 2.5 s.
+    expect(timeline.some((point) => point.timeUs === 2_500_000)).toBe(scrollModifier === 'SOFTLANDING-2');
     // Only the scroll moves: the same inputs judge the same.
     expect(run.replay.results!.native!.judge).toEqual(plain.replay.results!.native!.judge);
     expect(simulateReplay(run.replay, { ruleset: 'lr2' }).judge).toEqual(run.replay.results!.native!.judge);
@@ -1524,7 +1523,7 @@ test("LR2's SOFTLANDING records its drawn scroll and leaves the judgments as the
   }
 });
 
-test("LR2's mania chart generators record their rates, seed and counts, and the replay re-simulates the generated chart", async () => {
+test("LR2's mania chart generators record their rates and seed, and the replay re-simulates the generated chart", async () => {
   const json = chart([
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
     { measure: 2, channel: '11', position: [0, 1], value: '01' },
@@ -1534,11 +1533,10 @@ test("LR2's mania chart generators record their rates, seed and counts, and the 
   const lr2Mania = { addNotes: 100, loudness: 100, addLongNotes: 50, addMines: 100, seed: '777' };
   const run = await runRecordedPlay(json, inputs, 'lr2', { lr2Mania });
   const recorded = run.replay.play.lr2Mania!;
-  expect(recorded).toMatchObject(lr2Mania);
+  expect(recorded).toEqual(lr2Mania);
   // LOUDNESS at 100 fills every chord across the 5 KEY side.
-  expect(recorded.changes.loudness).toBeGreaterThan(0);
   expect(run.replay.chart.notes.filter((note) => note.type !== 'mine').length).toBe(18);
-  expect(run.replay.chart.notes.filter((note) => note.type === 'mine').length).toBe(recorded.changes.addMines);
+  expect(run.replay.chart.notes.filter((note) => note.type === 'mine').length).toBeGreaterThan(0);
   const saved = parseReplay(serializeReplay(run.replay));
   expect(saved.play.lr2Mania).toEqual(recorded);
   expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toEqual(run.replay.results!.native!.judge);

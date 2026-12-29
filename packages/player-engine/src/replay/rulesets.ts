@@ -90,7 +90,7 @@ export function countReplayGaugeNotes(replay: BeMusicReplay): ReplayGaugeNotes {
   const auto =
     replay.play.mode === 'auto'
       ? NO_CHANNELS
-      : resolveAutoScratchChannels(replay.play, resolveScratchChannels(chart.laneMode));
+      : resolveAutoScratchChannels(replay.play.autoScratch, resolveScratchChannels(chart.laneMode));
   const all = createEmptyRulesetNoteCounts();
   const autoScratch = createEmptyRulesetNoteCounts();
   const uncounted = createEmptyRulesetNoteCounts();
@@ -132,7 +132,7 @@ export function resolveRulesetConfig(
 ): RulesetConfig {
   const { course } = replay.play;
   const playOptions: ResolveRulesetOptions = {
-    selectedGauge: replay.play.gauge,
+    selectedGauge: replay.play.gauge.p1,
     // Gauge auto-shift is carried (ADR 0019): it shifts along the target ruleset's own ladder.
     ...(replay.play.bottomShiftableGauge !== undefined
       ? { bottomShiftableGauge: replay.play.bottomShiftableGauge }

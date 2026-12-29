@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
@@ -14,7 +14,13 @@ const REGISTRY = 'https://registry.be-music.app';
 const ID = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
 const replay = {
   chart: { title: 'Song', sha256: 'aa' },
-  play: { mode: 'manual', end: { reason: 'complete' } },
+  play: {
+    autoScratch: { p1: false, p2: false },
+    gauge: { p1: 'GROOVE' },
+    mode: 'manual',
+    rules: createReplayRules('lr2'),
+    end: { reason: 'complete' },
+  },
 } as unknown as BeMusicReplay;
 const chart = { id: 'a', title: 'Song' } as LibraryChart;
 

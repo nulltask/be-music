@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
-import { serializeReplay, type StagedCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  serializeReplay,
+  type StagedCourseReplay,
+  type BeMusicReplay,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import {
   courseStageChartFingerprint,
   describeCourseScoreboardResult,
@@ -46,12 +51,10 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
     inputs: [],
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'beatoraja',
+      gauge: { p1: 'GROOVE' },
       randomDraws,
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],

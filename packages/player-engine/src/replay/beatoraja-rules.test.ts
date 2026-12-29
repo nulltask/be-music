@@ -26,7 +26,7 @@ describe('an LN let go early', () => {
       script: [{ atMs: 1000, down: ['11'] }, ...script],
     });
     const recorded = parseReplay(serializeReplay(replay!));
-    expect(recorded.play.beatorajaRules).toBe('0.9.0');
+    expect(recorded.play.rules.versions.beatoraja).toBe('0.9.0');
     // The play and its replay agree.
     const simulated = simulateReplay(recorded, { ruleset: 'beatoraja' });
     const native = recorded.results!.native!;
@@ -84,7 +84,7 @@ describe('an LN let go early', () => {
         ],
       });
       const recorded = parseReplay(serializeReplay(replay!));
-      expect(recorded.play.beatorajaRules).toBe('0.9.0');
+      expect(recorded.play.rules.versions.beatoraja).toBe('0.9.0');
       const taps = recorded.chart.notes.filter((note) => note.type !== 'long');
       expect(taps).toHaveLength(1);
       const overlapping: BeMusicReplay = {

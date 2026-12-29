@@ -1,5 +1,5 @@
 import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_NUM, LR2_OP } from '../ids/index.ts';
@@ -60,7 +60,7 @@ describe('lr2RecordAfter under a record policy', () => {
   const policyOf = (option: object) =>
     resolveReplayRecordPolicy({
       chart: { notes: [] },
-      play: { mode: 'manual', gauge: 'GROOVE', ...option },
+      play: { mode: 'manual', rules: createReplayRules('lr2'), gauge: { p1: 'GROOVE' }, ...option },
     } as unknown as BeMusicReplay);
 
   it('moves no score for an assisted play, only its lamp, counts and options', () => {

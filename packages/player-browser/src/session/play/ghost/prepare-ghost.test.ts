@@ -4,6 +4,7 @@ import {
   BE_MUSIC_REPLAY_VERSION,
   type BeMusicReplay,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import type { GhostSource } from './ghost.ts';
@@ -32,11 +33,10 @@ function replay(channel = '11'): BeMusicReplay {
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
     },
   };
 }

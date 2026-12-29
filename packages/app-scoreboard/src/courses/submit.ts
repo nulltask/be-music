@@ -424,7 +424,7 @@ async function courseRunStatements(
       userId: input.userId,
       courseFingerprint,
       playedRuleset,
-      gauge: lastPlayed.play.gauge,
+      gauge: lastPlayed.play.gauge.p1,
       assisted,
       assistFlags,
       // A NONSTOP run's charts were all rebuilt here from the stage charts, which hash to their chart fingerprints.

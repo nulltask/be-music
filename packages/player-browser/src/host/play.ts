@@ -6,7 +6,7 @@
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { BGACameraFeed } from '../media/bga-camera.ts';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
-import type { BeMusicReplay, ReplayCourseStage } from '@be-music/player-engine/replay';
+import { resolveReplayGaugePick, type BeMusicReplay, type ReplayCourseStage } from '@be-music/player-engine/replay';
 import { gaugePickType, type RulesetId, type ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   DEFAULT_PLAY_OPTIONS,
@@ -827,8 +827,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       battleMode: playOptions.battleMode,
       dBattleScratch: playOptions.dBattleScratch,
       // A replay runs the 2P gauge it recorded, so a skin labels that one.
-      gauge2P:
-        options.replay !== undefined ? (options.replay.play.gauge2P ?? options.replay.play.gauge) : playOptions.gauge2P,
+      gauge2P: options.replay !== undefined ? resolveReplayGaugePick(options.replay.play, 2) : playOptions.gauge2P,
       mRan1P: playOptions.mRan1P,
       mRan2P: playOptions.mRan2P,
       longNoteMode: playOptions.longNoteMode,

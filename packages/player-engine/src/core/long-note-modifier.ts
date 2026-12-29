@@ -22,6 +22,7 @@ export function removeLongNoteTails(
     note.endBeat = undefined;
     note.longNoteMode = undefined;
     note.visibleUntilBeat = undefined;
+    note.tailRemoved = true;
     changed += 1;
   }
   return changed;

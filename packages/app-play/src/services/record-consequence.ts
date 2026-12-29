@@ -56,7 +56,7 @@ export type RecordConsequenceState = Pick<
 >;
 
 /**
- * The play the settings would start, in the fields a replay records it in: each option as the play takes it
+ * The play the settings would start: each option as the play takes it
  * (`resolvePlaySceneOptions`, `createPlayScene`, `resolveReplayRecording`). A course's lane limits are not applied: the
  * line describes a single play of the chart.
  */
@@ -66,8 +66,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
   const ownHiSpeed = state.floatingHiSpeed || state.classicHiSpeed || state.normalHiSpeedLevel > 0;
   return {
     judgeRuleset: ruleset,
-    autoScratch1P: state.autoScratch1P,
-    autoScratch2P: state.autoScratch2P,
+    autoScratch: { p1: state.autoScratch1P, p2: state.autoScratch2P },
     // ANY KEY is offered with the `dx` judge rules only, and CUSTOM JUDGE with beatoraja's.
     anyKey: state.anyKey && ruleset === 'dx',
     ...(state.customJudge && ruleset === 'beatoraja'
@@ -83,7 +82,8 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
           },
         }
       : {}),
-    options: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix, practice: state.practice },
+    view: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix },
+    practice: state.practice,
     randomLane: { p1: state.random1P, p2: state.random2P },
     battleMode: plannedBattleMode(state.battleMode),
     lr2Mania: {
@@ -91,7 +91,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
       loudness: state.lr2Loudness,
       addLongNotes: state.lr2AddLongNotes,
       addMines: state.lr2AddMines,
-    } as NonNullable<PlannedPlay['lr2Mania']>,
+    },
     lr2ExtraMode: state.lr2ExtraMode,
     // Only NOTES bears on the record: a COPY play keeps none on a chart it copies (#1243).
     ...(state.crazyNotes !== 'OFF' ? { playerChartPlayOptions: { notes: state.crazyNotes } } : {}),

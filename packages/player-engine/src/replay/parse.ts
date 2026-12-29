@@ -155,6 +155,25 @@ export function expectFiniteNumber(value: unknown, path: string): number {
   return value;
 }
 
+export function expectPositiveNumber(raw: unknown, path: string): number {
+  const value = expectFiniteNumber(raw, path);
+  if (!(value > 0)) throw new ReplayParseError(`${path}: expected a positive number`);
+  return value;
+}
+
+/** Reads a number from `first` to `last`, both included. */
+export function numberFrom(
+  first: number,
+  last: number,
+  parse: FieldParser<number> = expectFiniteNumber,
+): FieldParser<number> {
+  return (raw, path) => {
+    const value = parse(raw, path);
+    if (value < first || value > last) throw new ReplayParseError(`${path}: expected ${first}..${last}`);
+    return value;
+  };
+}
+
 export function optionalFiniteNumber(value: unknown, path: string): number | undefined {
   if (value === undefined) return undefined;
   return expectFiniteNumber(value, path);

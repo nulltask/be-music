@@ -9,6 +9,7 @@ import {
   type BeMusicReplay,
   type ReplayCourseStageEntry,
   type RulesetChartFacts,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -50,7 +51,13 @@ function replay(
       ...(chart.title !== undefined ? { title: chart.title } : {}),
       ...(chart.artist !== undefined ? { artist: chart.artist } : {}),
     },
-    play: { mode, ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}) },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      rules: createReplayRules('lr2'),
+      mode,
+      ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}),
+    },
   } as unknown as BeMusicReplay;
 }
 
@@ -290,7 +297,18 @@ function courseReplay(
         connections: ['cut'],
         placement: 'intended',
         stitch: 0,
-        replay: { ...replay({}), chart: { notes: [] }, inputs: [], play: { end: { reason: 'complete' } } } as never,
+        replay: {
+          ...replay({}),
+          chart: { notes: [] },
+          inputs: [],
+          play: {
+            mode: 'manual',
+            rules: createReplayRules('lr2'),
+            autoScratch: { p1: false, p2: false },
+            gauge: { p1: 'GROOVE' },
+            end: { reason: 'complete' },
+          },
+        } as never,
         stages: stages.map((chart) => ({ chart, ...placement })),
         noteStages: [],
       },

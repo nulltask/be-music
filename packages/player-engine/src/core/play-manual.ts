@@ -1,5 +1,5 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
-import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
@@ -58,7 +58,7 @@ export function createPlayJudgeCore(
       ),
       autoScratch: session.autoScratch,
       autoScratchChannels: resolveAutoScratchChannels(
-        session.options,
+        resolveAutoScratchSides(session.options),
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       ),
       ...(session.anyKey ? { anyKey: true } : {}),

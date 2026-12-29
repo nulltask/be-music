@@ -8,7 +8,12 @@ import {
   parseBeatorajaCourseData,
   type PreparedNonstopCourse,
 } from '@be-music/player-engine/course';
-import type { BeMusicReplay, ReplayCourseResult, NonstopCourseReplay } from '@be-music/player-engine/replay';
+import {
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type NonstopCourseReplay,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
@@ -86,7 +91,13 @@ const RESULT = {
 
 /** The stitched play's replay, played by hand. */
 const REPLAY = {
-  play: { mode: 'manual', end: { reason: 'complete' }, judgeRuleset: 'lr2', gauge: 'GROOVE' },
+  play: {
+    autoScratch: { p1: false, p2: false },
+    mode: 'manual',
+    end: { reason: 'complete' },
+    rules: createReplayRules('lr2'),
+    gauge: { p1: 'GROOVE' },
+  },
 } as unknown as BeMusicReplay;
 
 /** The NONSTOP run's course log (`buildNonstopCourseReplay`), with its result. */
@@ -353,7 +364,15 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
       connections: ['cut'],
       placement: 'intended',
       stitch: 1,
-      replay: { play: { mode: 'auto', end: { reason: 'complete' } } } as unknown as BeMusicReplay,
+      replay: {
+        play: {
+          autoScratch: { p1: false, p2: false },
+          gauge: { p1: 'GROOVE' },
+          mode: 'auto',
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+        },
+      } as unknown as BeMusicReplay,
       stages: [
         { offsetUs: 0, windowStartUs: 0, rate: 1 },
         { offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },

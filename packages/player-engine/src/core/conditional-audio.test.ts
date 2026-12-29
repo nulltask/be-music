@@ -557,7 +557,8 @@ test.each(['REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const)(
     for (const delta of beats) expect(delta).toBeCloseTo(0, 6);
     const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
     const replay = parseReplay(serializeReplay(played.replay!));
-    expect(replay.play.scrollModifierChanged).toBe(true);
+    expect(replay.play.scroll?.modifier).toBe(scrollModifier);
+    if (scrollModifier === 'REMOVE') expect(replay.play.scroll).toEqual({ modifier: 'REMOVE', changed: true });
     for (const ruleset of ['lr2', 'beatoraja'] as const)
       expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
   },
@@ -581,7 +582,7 @@ test('REMOVE records no assist when a selected branch drops the only tempo chang
     { conditionalBranches: true },
   );
   const result = await observePlay({ driver: 'auto', chart, options: { conditionalChart, scrollModifier: 'REMOVE' } });
-  expect(result.replay?.play.scrollModifierChanged).toBe(false);
+  expect(result.replay?.play.scroll).toEqual({ modifier: 'REMOVE', changed: false });
   expect(result.replay?.chart.notes).toContainEqual(expect.objectContaining({ timeUs: 2000000, endTimeUs: 3000000 }));
 });
 

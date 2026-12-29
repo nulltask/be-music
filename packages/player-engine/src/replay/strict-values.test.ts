@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseCourseReplay, type BeMusicCourseReplay } from './course.ts';
 import { isReplayGivenUp, resolveReplayQuitUs, type ReplayEnd } from './end.ts';
@@ -34,10 +35,9 @@ const REPLAY: BeMusicReplay = {
   play: {
     inputSources: [{ id: 0, device: 'keyboard', kind: 'key', label: 'z' }],
     mode: 'manual',
-    longNoteSemantics: 0,
-    beatorajaRules: '0.9.0',
-    autoScratch: false,
-    gauge: 'GROOVE',
+    rules: createReplayRules('lr2'),
+    autoScratch: { p1: false, p2: false },
+    gauge: { p1: 'GROOVE' },
     dpFlip: true,
     endOnFailure: true,
     randomLane: { p1: 'lr2:S-RANDOM' },
@@ -85,8 +85,10 @@ describe('a value the reader does not know', () => {
     [['chart', 'bmd'], 'yes', 'chart.bmd: expected a boolean'],
     [['inputs', 0, 'channels'], ['zz'], 'inputs[0].channels[0]: expected a normalized playable lane'],
     [['inputs', 0, 'channels'], [], 'inputs[0].channels: expected at least one lane'],
-    [['play', 'autoScratch'], 'yes', 'play.autoScratch: expected a boolean'],
-    [['play', 'autoScratch'], undefined, 'play.autoScratch: expected a boolean'],
+    [['play', 'autoScratch'], true, 'play.autoScratch: expected an object'],
+    [['play', 'autoScratch'], undefined, 'play.autoScratch: expected an object'],
+    [['play', 'autoScratch', 'p1'], 'yes', 'play.autoScratch.p1: expected a boolean'],
+    [['play', 'autoScratch', 'p2'], undefined, 'play.autoScratch.p2: expected a boolean'],
     [['play', 'dpFlip'], 1, 'play.dpFlip: expected a boolean'],
     [['play', 'endOnFailure'], 'yes', 'play.endOnFailure: expected a boolean'],
     [['play', 'randomLane', 'p1'], 'random', 'play.randomLane.p1: expected OFF | MIRROR | RANDOM'],

@@ -10,7 +10,8 @@ import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
 import { CHART_OPTION_PROGRAM_VERSION, CHART_PLAY_OPTION_PROGRAM_VERSION } from '@be-music/chart-model';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
-import { withoutUndefined } from '@be-music/shared-utils/core';
+import type { ReplayPlay } from '@be-music/player-engine/replay';
+import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
 import { resolvePlayerMineModifier } from './play-options.ts';
 import { samplePlaybackRate } from './play-media.ts';
@@ -56,8 +57,8 @@ export function buildEngineAudio(
 
 /**
  * The engine's play settings a browser play decides elsewhere: AUTO or manual is the driver's `mode`; the prepared
- * chart already has the lane mode, the implied long notes, LR2's mania notes and a recorded scroll timeline; and the
- * scene seeks by command.
+ * chart already has the lane mode, the implied long notes, LR2's mania notes and a recorded scroll timeline; the scene
+ * seeks by command; and AUTO SCRATCH is set for each side.
  */
 type DecidedElsewhere =
   | 'auto'
@@ -66,7 +67,8 @@ type DecidedElsewhere =
   | 'playVariant'
   | 'lr2Mania'
   | 'scrollModifierTimeline'
-  | 'startAtSeconds';
+  | 'startAtSeconds'
+  | 'autoScratch';
 
 /**
  * The play settings a browser play hands the engine. A setting added to `PlayerPlaySettings` does not compile until
@@ -109,20 +111,18 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
     // The play tempo: the engine's clock runs `tempo` times as fast and judges in chart time. A change during the
     // play comes back through `onTempoChange`, at the chart second the engine took it.
     speed: ctx.tempo,
-    judgeRuleset: replay !== undefined ? (replay.judgeRuleset ?? 'lr2') : options.judgeRuleset,
+    judgeRuleset: replay !== undefined ? replay.rules.ruleset : options.judgeRuleset,
     // A replay ends on failure only when its play did.
     endOnFailure: replay !== undefined ? replay.endOnFailure === true : undefined,
     // Only the selected side's scratch lanes are assisted by the engine.
-    autoScratch:
-      replay !== undefined ? replay.autoScratch : options.autoScratch1P === true || options.autoScratch2P === true,
-    autoScratch1P: replay !== undefined ? replay.autoScratch1P : options.autoScratch1P === true,
-    autoScratch2P: replay !== undefined ? replay.autoScratch2P : options.autoScratch2P === true,
+    autoScratch1P: replay !== undefined ? replay.autoScratch.p1 : options.autoScratch1P === true,
+    autoScratch2P: replay !== undefined ? replay.autoScratch.p2 : options.autoScratch2P === true,
     anyKey: replay !== undefined ? replay.anyKey === true : options.anyKey === true,
     // The gauge is part of the judging setup, not just a skin colour: the engine resolves it against the active
     // ruleset's gauge line-up and runs its curve, so HARD really drains and DEATH really ends the run.
     // `resolveSelectedGauge` prefers the replay's recorded pick, so a played-back log runs its original gauge.
     gauge: ctx.resolveSelectedGauge(),
-    gauge2P: replay !== undefined ? replay.gauge2P : options.gauge2P,
+    gauge2P: replay !== undefined ? replay.gauge.p2 : options.gauge2P,
     bottomShiftableGauge: replay?.bottomShiftableGauge ?? options.bottomShiftableGauge,
     gaugeAutoShift: replay !== undefined ? replay.gaugeAutoShift : options.gaugeAutoShift,
     judgeAlgorithm: replay?.judgeAlgorithm ?? options.judgeAlgorithm,
@@ -147,26 +147,68 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
         ? undefined
         : { ...options.practiceRange, loop: true },
     openingMeasureSeconds: -ctx.chartStartSeconds,
-    battleMode: recorded !== undefined ? (recorded.battleMode ?? 'OFF') : options.battleMode,
-    dBattleScratch:
-      recorded !== undefined
-        ? (recorded.dBattleScratch ?? false)
-        : (ctx.preparedChart?.dBattleScratch ?? options.dBattleScratch),
-    lr2ExtraMode: recorded !== undefined ? (recorded.lr2ExtraMode ?? false) : options.lr2ExtraMode,
-    lr2ExtraLevel: recorded !== undefined ? (recorded.lr2ExtraLevel ?? 0) : options.lr2ExtraLevel,
-    extraNoteDepth: recorded !== undefined ? (recorded.extraNoteDepth ?? 0) : options.extraNoteDepth,
-    extraNoteScratch: recorded !== undefined ? (recorded.extraNoteScratch ?? false) : options.extraNoteScratch,
+    ...resolveEngineModifiers(ctx, recorded),
+    longNoteOverride: resolvePlayedLongNoteOverride(options),
     sevenToNinePattern: ctx.preparedChart?.sevenToNinePattern,
     sevenToNineType: ctx.preparedChart?.sevenToNineType,
     hRandomThresholdBPM: ctx.preparedChart?.sevenToNineThresholdBPM,
-    longNoteRate: recorded?.longNoteRate ?? options.longNoteRate,
-    longNoteModifier: recorded?.longNoteModifier ?? options.longNoteModifier,
-    longNoteOverride: resolvePlayedLongNoteOverride(options),
-    scrollSection: recorded?.scrollSection ?? options.scrollSection,
-    scrollRate: recorded?.scrollRate ?? options.scrollRate,
-    scrollModifier: recorded?.scrollModifier ?? options.scrollModifier,
-    mineModifier: recorded?.mineModifier ?? ctx.chartPlay?.selection.mineModifier ?? resolvePlayerMineModifier(options),
   });
+}
+
+/** The engine's settings of the options that change the chart. */
+type EngineModifiers = Pick<
+  EnginePlaySettings,
+  | 'battleMode'
+  | 'dBattleScratch'
+  | 'lr2ExtraMode'
+  | 'lr2ExtraLevel'
+  | 'extraNoteDepth'
+  | 'extraNoteScratch'
+  | 'longNoteModifier'
+  | 'longNoteRate'
+  | 'scrollModifier'
+  | 'scrollSection'
+  | 'scrollRate'
+  | 'mineModifier'
+>;
+
+/** The options that change the chart: a recorded play's, off where it recorded none, else the player's. */
+function resolveEngineModifiers(
+  { options, preparedChart, chartPlay }: PlayEngineContext,
+  recorded: ReplayPlay | undefined,
+): EveryField<EngineModifiers> {
+  if (recorded !== undefined) {
+    const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = recorded;
+    const addition = scroll?.modifier === 'ADD' ? scroll : undefined;
+    return {
+      battleMode: battle?.mode ?? 'OFF',
+      dBattleScratch: battle?.scratch ?? false,
+      lr2ExtraMode: lr2Extra !== undefined,
+      lr2ExtraLevel: lr2Extra?.level ?? 0,
+      extraNoteDepth: extraNotes?.depth ?? 0,
+      extraNoteScratch: extraNotes?.scratch ?? false,
+      longNoteModifier: longNotes?.modifier ?? 'OFF',
+      longNoteRate: longNotes !== undefined && 'rate' in longNotes ? longNotes.rate : undefined,
+      scrollModifier: scroll?.modifier ?? 'OFF',
+      scrollSection: addition?.section,
+      scrollRate: addition?.rate,
+      mineModifier: mines?.modifier ?? 'OFF',
+    };
+  }
+  return {
+    battleMode: options.battleMode,
+    dBattleScratch: preparedChart?.dBattleScratch ?? options.dBattleScratch,
+    lr2ExtraMode: options.lr2ExtraMode,
+    lr2ExtraLevel: options.lr2ExtraLevel,
+    extraNoteDepth: options.extraNoteDepth,
+    extraNoteScratch: options.extraNoteScratch,
+    longNoteModifier: options.longNoteModifier,
+    longNoteRate: options.longNoteRate,
+    scrollModifier: options.scrollModifier,
+    scrollSection: options.scrollSection,
+    scrollRate: options.scrollRate,
+    mineModifier: chartPlay?.selection.mineModifier ?? resolvePlayerMineModifier(options),
+  };
 }
 
 /** The prepared chart the renderer reads, its option programs, and a stitched NONSTOP chart's stage data. */

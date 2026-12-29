@@ -5,7 +5,13 @@
  * prepared yet, so the plan is classified twice: once as if no chart-dependent case arises and once as if every one
  * does. A finding only in the second is conditional.
  */
-import type { BeMusicReplay } from '../replay/format.ts';
+import type { EffectiveBattleMode } from '../core/battle-mode.ts';
+import type { LongNoteModifier } from '../core/long-note-modifier.ts';
+import type { LongNoteOverride } from '../core/long-note-override.ts';
+import type { LR2ManiaChartRates } from '../core/lr2-mania-chart.ts';
+import type { MineModifier } from '../core/mine-modifier.ts';
+import type { ScrollModifier } from '../core/scroll-modifier.ts';
+import type { ReplayPlay } from '../replay/format.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import {
   classifyReplayAssists,
@@ -16,34 +22,24 @@ import {
 } from './assist-policy.ts';
 
 /**
- * The options a play is about to start with, in the fields a replay records them in (`BeMusicReplay.play`). The
- * counts a prepared chart gives (`mineModifierChangeCount`, `longNoteModifierChangeCount`,
- * `longNoteOverrideChangeCount`, `scrollModifierChanged`,
- * `extraNoteChangeCount`, `sevenToNineApplied`) are not read: the plan says whether the option is on instead.
- * `playerChartPlayOptions` holds the player's picks; a NOTES COPY counts only on a chart it copies.
+ * The options a play is about to start with. The ones a replay records as they are picked have its fields
+ * (`BeMusicReplay.play`). Of the ones that change the chart, the plan holds only which is on: what they change is not
+ * known yet. `playerChartPlayOptions` holds the player's picks; a NOTES COPY counts only on a chart it copies.
  */
 export interface PlannedPlay extends Partial<
-  Pick<
-    BeMusicReplay['play'],
-    | 'judgeRuleset'
-    | 'autoScratch'
-    | 'autoScratch1P'
-    | 'autoScratch2P'
-    | 'anyKey'
-    | 'customJudge'
-    | 'options'
-    | 'view'
-    | 'randomLane'
-    | 'playerChartPlayOptions'
-    | 'battleMode'
-    | 'lr2Mania'
-    | 'lr2ExtraMode'
-    | 'mineModifier'
-    | 'scrollModifier'
-    | 'longNoteModifier'
-    | 'longNoteOverride'
-  >
+  Pick<ReplayPlay, 'anyKey' | 'customJudge' | 'view' | 'randomLane' | 'playerChartPlayOptions'>
 > {
+  readonly judgeRuleset?: RulesetId;
+  readonly autoScratch?: Readonly<Partial<ReplayPlay['autoScratch']>>;
+  /** beatoraja's PRACTICE, which records no replay. */
+  readonly practice?: boolean;
+  readonly battleMode?: EffectiveBattleMode;
+  readonly lr2Mania?: LR2ManiaChartRates;
+  readonly lr2ExtraMode?: boolean;
+  readonly mineModifier?: MineModifier;
+  readonly scrollModifier?: ScrollModifier;
+  readonly longNoteModifier?: LongNoteModifier;
+  readonly longNoteOverride?: LongNoteOverride;
   /** An option that adds notes to the chart is on (beatoraja's extra note depth). */
   readonly extraNotes?: boolean;
   /** A 7-to-9 pattern is on. */
@@ -62,9 +58,16 @@ export interface PlannedRecordPolicy {
   readonly conditionalPolicy: RecordPolicy;
 }
 
-/** A chart on which every chart-dependent finding holds: a 2P side, a generated charge note and a changing BPM. */
+/**
+ * A chart on which every chart-dependent finding holds: a 2P side, notes each long-note option changed and a changing
+ * BPM.
+ */
 const EVERY_CASE_CHART = {
-  notes: [{ channel: '21', generatedLongNote: true, lnMode: 2 }],
+  notes: [
+    { channel: '21', generatedLongNote: true, lnMode: 2 },
+    { channel: '21', tailRemoved: true },
+    { channel: '21', lnMode: 2, sourceLNMode: 1 },
+  ],
   bpmRange: { min: 1, max: 2 },
 } as unknown as AssistReplay['chart'];
 
@@ -82,31 +85,40 @@ function plannedPlayerOptions(
   return notes === 'DBLCOPY' ? { ...others, notes: 'DOUBLE' } : others;
 }
 
+/** The plan as the replay of a play that changed its chart, or not: only what the classifier reads. */
 function planAsReplay(plan: PlannedPlay, everyCase: boolean): AssistReplay {
-  const { extraNotes, sevenToNine, playerChartPlayOptions, ...recorded } = plan;
-  const count = everyCase ? 1 : 0;
-  return {
-    play: {
-      ...recorded,
-      ...(playerChartPlayOptions !== undefined
-        ? { playerChartPlayOptions: plannedPlayerOptions(playerChartPlayOptions, everyCase) }
-        : {}),
-      mineModifierChangeCount: count,
-      longNoteModifierChangeCount: count,
-      longNoteOverrideChangeCount: count,
-      scrollModifierChanged: everyCase,
-      extraNoteChangeCount: extraNotes === true ? count : 0,
-      sevenToNineApplied: sevenToNine === true && everyCase,
-    } as BeMusicReplay['play'],
-    chart: everyCase ? EVERY_CASE_CHART : NO_CASE_CHART,
+  const { mineModifier = 'OFF', scrollModifier = 'OFF', longNoteModifier = 'OFF', longNoteOverride = 'AUTO' } = plan;
+  const { battleMode = 'OFF', lr2Mania } = plan;
+  const play = {
+    rules: { ruleset: plan.judgeRuleset ?? 'lr2' },
+    autoScratch: { p1: plan.autoScratch?.p1 === true, p2: plan.autoScratch?.p2 === true },
+    anyKey: plan.anyKey,
+    customJudge: plan.customJudge,
+    view: plan.view,
+    randomLane: plan.randomLane,
+    playerChartPlayOptions: plan.playerChartPlayOptions && plannedPlayerOptions(plan.playerChartPlayOptions, everyCase),
+    battle: battleMode === 'OFF' ? undefined : { mode: battleMode },
+    lr2Mania: lr2Mania && { addNotes: 0, loudness: 0, addLongNotes: 0, addMines: 0, ...lr2Mania },
+    lr2Extra: plan.lr2ExtraMode === true ? {} : undefined,
+    mines: mineModifier === 'OFF' ? undefined : { modifier: mineModifier, removed: everyCase ? 1 : 0 },
+    scroll: scrollModifier === 'OFF' ? undefined : { modifier: scrollModifier, changed: everyCase },
+    longNotes: longNoteModifier === 'OFF' ? undefined : { modifier: longNoteModifier },
+    longNoteOverride: longNoteOverride === 'AUTO' ? undefined : longNoteOverride,
+    extraNotes: { changed: plan.extraNotes === true && everyCase },
+    sevenToNine: { applied: plan.sevenToNine === true && everyCase },
   };
+  return { play: play as unknown as ReplayPlay, chart: everyCase ? EVERY_CASE_CHART : NO_CASE_CHART };
 }
+
+/** PRACTICE is beatoraja's mode, offered under every ruleset (#933); it saves nothing whatever the ruleset. */
+const PRACTICE_FINDING: AssistFinding = { option: 'practice', source: 'beatoraja', assistClass: 'no-save' };
 
 /** The assist findings of a planned play: the certain ones, and the ones that depend on the chart. */
 export function classifyPlannedAssists(
   plan: PlannedPlay,
 ): Pick<PlannedRecordPolicy, 'findings' | 'conditionalFindings'> {
   const findings = classifyReplayAssists(planAsReplay(plan, false));
+  if (plan.practice === true) findings.push(PRACTICE_FINDING);
   const every = classifyReplayAssists(planAsReplay(plan, true));
   return {
     findings,

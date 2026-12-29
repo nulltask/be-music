@@ -42,6 +42,8 @@ export type ReplayChartMismatchReason =
   | 'judge-rank'
   | 'total'
   | 'reversal'
+  | 'bpm-range'
+  | 'scroll'
   | 'notes'
   | 'mines';
 
@@ -73,8 +75,9 @@ class DocumentError extends Error {}
  * the document's.
  *
  * Lane arrangements only move notes between lanes, so notes are compared on their source lanes. A long-note or mine
- * modifier may convert exactly what it is defined to convert, and the count the replay reports for it (which decides
- * the play's assist class) must be the number of conversions found. An option that builds another chart
+ * modifier may convert exactly what it is defined to convert, and each fact that decides the play's assist class must be
+ * the one the document gives: which notes the long-note options changed, how many mines were removed, whether scroll
+ * REMOVE changed anything and the range of BPMs. An option that builds another chart
  * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays.
  *
  * Times are compared with a tolerance that covers the fingerprint's snapping of decimal values, far below any judge
@@ -131,6 +134,9 @@ export function verifyReplayChart(
     checkJudgeRank(chart, document, timing, branchTimeUs) ??
     checkTotal(chart, document) ??
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
+    checkBPMRange(replay, document, timing) ??
+    // The document cannot tell what a branch other than the default has for scroll REMOVE to take out.
+    (branchTimeUs === undefined ? checkScrollRemoval(replay, document, timing) : undefined) ??
     checkNotes(defaultReplay, document, timing) ??
     checkMines(defaultReplay, document, timing) ??
     checkPlayedEnds(chart) ??
@@ -208,6 +214,7 @@ interface PlayDocument {
   /** `#STP` stops in milliseconds. */
   stps: DocumentValue[];
   exRanks: DocumentValue[];
+  scroll: DocumentValue[];
 }
 
 function readPlayDocument(input: unknown): PlayDocument {
@@ -263,6 +270,7 @@ function readPlayDocument(input: unknown): PlayDocument {
     stops: ofType('stop'),
     stps: ofType('stp'),
     exRanks: ofType('exrank'),
+    scroll: ofType('scroll'),
   };
 }
 
@@ -550,6 +558,54 @@ function checkTotal({ total }: ReplayChart, document: PlayDocument): ReplayChart
   return equal ? undefined : mismatch('total', `replay ${total?.value}, document ${document.total?.value ?? 'none'}`);
 }
 
+/** Whether a position is the start of the chart, where a change gives the value the chart opens with. */
+function isChartStart(at: DocumentPosition, timing: DocumentTiming): boolean {
+  return timing.beatOf(at) < 1e-9;
+}
+
+/** The value the chart opens with, and the changes to another one: `initial` holds when none stands at the start. */
+function splitOpeningValue(
+  changes: readonly DocumentValue[],
+  initial: number,
+  timing: DocumentTiming,
+): { opening: number; later: number[] } {
+  const opening = changes.filter((change) => isChartStart(change, timing)).at(-1)?.value ?? initial;
+  return { opening, later: changes.filter((change) => !isChartStart(change, timing)).map(({ value }) => value) };
+}
+
+/** The BPMs the play ran through, which decide whether BPM GUIDE and a constant scroll assisted it. */
+function checkBPMRange(
+  { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
+  document: PlayDocument,
+  timing: DocumentTiming,
+): ReplayChartVerification | undefined {
+  const { opening, later } = splitOpeningValue(document.tempo, document.bpm, timing);
+  // Scroll REMOVE plays the chart at the BPM it opens with.
+  const played = play.scroll?.modifier === 'REMOVE' ? [opening] : [opening, ...later];
+  const [min, max] = [Math.min(...played), Math.max(...played)];
+  const { bpmRange } = chart;
+  if (bpmRange !== undefined && sameValue(bpmRange.min, min) && sameValue(bpmRange.max, max)) return undefined;
+  const recorded = bpmRange === undefined ? 'none' : `${bpmRange.min}-${bpmRange.max}`;
+  return mismatch('bpm-range', `replay ${recorded}, document ${min}-${max}`);
+}
+
+/** Whether scroll REMOVE had a change of BPM, a STOP or a change of SCROLL to take out (`removeScrollChanges`). */
+function checkScrollRemoval(
+  { play }: Pick<BeMusicReplay, 'play'>,
+  document: PlayDocument,
+  timing: DocumentTiming,
+): ReplayChartVerification | undefined {
+  if (play.scroll?.modifier !== 'REMOVE') return undefined;
+  const bpm = splitOpeningValue(document.tempo, document.bpm, timing);
+  const scroll = splitOpeningValue(document.scroll, 1, timing);
+  const changed =
+    bpm.later.some((value) => value !== bpm.opening) ||
+    scroll.later.some((value) => value !== scroll.opening) ||
+    [...document.stops, ...document.stps].some(({ value }) => value !== 0);
+  if (changed === play.scroll.changed) return undefined;
+  return mismatch('scroll', `scroll REMOVE ${changed ? 'changed' : 'left'} the chart, the replay says otherwise`);
+}
+
 /**
  * Checks the recorded reversal against the paths of the document that take the branches the play took. A block the play
  * never reached was still on its default. Where no path has that default (a block inside a branch another choice opened),
@@ -742,7 +798,7 @@ function checkNotes(
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
-  const modifier = play.longNoteModifier ?? 'OFF';
+  const modifier = play.longNotes?.modifier ?? 'OFF';
   const generates = modifier in GENERATED_LONG_NOTE_MODES;
   // A judged FREE ZONE is not a note of a lane: its objects are compared on their own.
   const zones = chart.notes.filter((note) => note.zone === true);
@@ -765,10 +821,7 @@ function checkNotes(
     ),
     (note) => note.lane,
   );
-  // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
-  let changed = 0;
-  // What the Long Note Override changed: each changed note keeps the mode it had, which is what the document is held to.
-  let overridden = 0;
+  // A note the Long Note Override changed keeps the mode it had, which is what the document is held to.
   const override = play.longNoteOverride ?? 'AUTO';
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const charted = (expected.get(lane) ?? [])
@@ -791,10 +844,9 @@ function checkNotes(
         const played = note.lnMode ?? chart.lnMode;
         if (played !== resolveOverriddenLongNoteMode(override, mode) || note.sourceLNMode === played)
           return mismatch('notes', `lane ${lane} note ${index}: long-note override`);
-        if (note.sourceLNMode !== undefined) overridden += 1;
       }
       if (source.end === undefined) {
-        if (note.type === 'normal' && note.generatedLongNote !== true) continue;
+        if (note.type === 'normal' && note.generatedLongNote !== true && note.tailRemoved !== true) continue;
         // A generated long note: only under a modifier that generates them, flagged as one, in the modifier's mode and
         // ending before the lane's next note.
         const generatedMode = GENERATED_LONG_NOTE_MODES[modifier];
@@ -809,7 +861,6 @@ function checkNotes(
           (generatedMode !== undefined && mode !== generatedMode)
         )
           return mismatch('notes', `lane ${lane} note ${index}: type`);
-        changed += 1;
         continue;
       }
       // A tail the modifier removes: every long note under REMOVE, charge notes under LEGACY. A chart that leaves its
@@ -817,10 +868,7 @@ function checkNotes(
       const removable =
         modifier === 'REMOVE' ||
         (modifier === 'LEGACY' && (source.lnMode === 2 || (source.lnMode === 1 && mode === 2)));
-      if (removable && note.type === 'normal') {
-        changed += 1;
-        continue;
-      }
+      if (removable && note.type === 'normal' && note.tailRemoved === true) continue;
       const endTimeUs = timing.timeUs(source.end);
       if (
         note.type !== 'long' ||
@@ -834,15 +882,6 @@ function checkNotes(
         return mismatch('notes', `lane ${lane} note ${index}: long note`);
     }
   }
-  // The count decides the assist class (`classifyReplayAssists`), so it must be what the notes show.
-  const reported = play.longNoteModifierChangeCount ?? 0;
-  if (modifier !== 'OFF' && changed !== reported)
-    return mismatch('notes', `long-note modifier changed ${changed} notes, replay reports ${reported}`);
-  if (modifier === 'OFF' && changed !== 0) return mismatch('notes', 'long notes changed without a modifier');
-  // This count decides the play's record policy, as the modifier's does.
-  const reportedOverride = play.longNoteOverrideChangeCount ?? 0;
-  if (overridden !== reportedOverride)
-    return mismatch('notes', `Long Note Override changed ${overridden} notes, replay reports ${reportedOverride}`);
   return undefined;
 }
 
@@ -852,11 +891,10 @@ function checkMines(
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
-  const modifier = play.mineModifier ?? 'OFF';
-  const removes = modifier === 'REMOVE';
+  const removes = play.mines?.modifier === 'REMOVE';
   // A mine modifier that adds, the chart's ADDMINE and LR2's ADD MINES place mines of their own among the chart's.
   const adds =
-    (modifier !== 'OFF' && !removes) ||
+    (play.mines !== undefined && !removes) ||
     chart.chartPlayOptions?.options.addMine !== undefined ||
     (play.lr2Mania?.addMines ?? 0) > 0;
   const recorded = byLane(
@@ -887,9 +925,8 @@ function checkMines(
     if (!adds && next !== mines.length)
       return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
   }
-  // As for long notes: the count decides the assist class.
-  const reported = play.mineModifierChangeCount ?? 0;
-  if (removes && removed !== reported)
-    return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${reported}`);
+  // The notes cannot show a mine that is gone, and the number of them decides the assist class.
+  if (play.mines?.modifier === 'REMOVE' && removed !== play.mines.removed)
+    return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${play.mines.removed}`);
   return undefined;
 }

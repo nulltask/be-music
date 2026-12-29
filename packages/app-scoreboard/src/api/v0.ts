@@ -18,7 +18,6 @@ import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/de
 import { confirmByRegistry } from '../scores/chart-files.ts';
 import { submitScore } from '../scores/submit.ts';
 import { replayResponse } from './replay-response.ts';
-import { withoutChartPath } from '../scores/chart-path.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
 import { mountChartRoutes } from './v0-charts.ts';
@@ -341,7 +340,7 @@ function mountScoreSubmissionRoute(
         {
           userId,
           replay,
-          replayText: withoutChartPath(serializeReplay(replay)),
+          replayText: serializeReplay(replay),
           playDocument: parsedBody.output.playDocument,
           chartDocument: parsedBody.output.chartDocument,
           submittedBy: c.req.header('be-music-client'),

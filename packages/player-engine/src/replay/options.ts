@@ -1,6 +1,10 @@
 import { expectFields, expectRecord, ReplayParseError, type FieldNames } from './parse.ts';
 
-/** Lossless selected option values; effective chart/engine state remains in the replay's typed fields. */
+/**
+ * The options the player had picked that no field of the replay holds: what another player needs to look at the play as it
+ * was, or to arrange a chart the same way. No result depends on them. An option a field does hold is not among them
+ * ({@link RECORDED_OPTIONS}).
+ */
 export type ReplayOptionState = Record<string, string | number | boolean | null>;
 /** An option change on the chart clock, including changes made while paused at the same chart time. */
 export interface ReplayOptionChange {
@@ -8,11 +12,70 @@ export interface ReplayOptionChange {
   values: ReplayOptionState;
 }
 
-/** Reads an option snapshot without coercing or dropping unknown source-specific option names. */
+/**
+ * Where a replay holds each option that has a field of its own. A play is judged and classified by the field, so an option
+ * state that named one too could say something else of the same play.
+ */
+const RECORDED_OPTIONS: Readonly<Record<string, string>> = {
+  ...within('play', [
+    'bmsonTotalMode',
+    'gaugeAutoShift',
+    'bottomShiftableGauge',
+    'judgeAlgorithm',
+    'lr2Gambol',
+    'dpFlip',
+    'longNoteOverride',
+  ]),
+  autoPlay: 'play.mode',
+  ...within('play.gauge', ['gauge1P', 'gauge2P']),
+  ...within('play.autoScratch', ['autoScratch1P', 'autoScratch2P']),
+  ...within('play.randomLane', ['random1P', 'random2P']),
+  ...within('play.customJudge', [
+    'customJudge',
+    'customJudgeKeyPerfectGreat',
+    'customJudgeKeyGreat',
+    'customJudgeKeyGood',
+    'customJudgeScratchPerfectGreat',
+    'customJudgeScratchGreat',
+    'customJudgeScratchGood',
+    'customJudgeLongNoteMargin',
+  ]),
+  ...within('play.playerChartPlayOptions', ['crazyJudge', 'crazyHellJudge', 'crazyNotes']),
+  ...within('play.longNotes', ['longNoteModifier', 'longNoteRate']),
+  ...within('play.mines', ['mineModifier', 'crazyAddMine']),
+  ...within('play.scroll', ['scrollModifier', 'scrollSection', 'scrollRate']),
+  ...within('play.battle', ['battleMode', 'dBattleScratch']),
+  ...within('play.sevenToNine', ['sevenToNinePattern', 'sevenToNineType']),
+  ...within('play.extraNotes', ['extraNoteDepth', 'extraNoteScratch']),
+  ...within('play.lr2Extra', ['lr2ExtraMode', 'lr2ExtraLevel']),
+  ...within('play.lr2Mania', ['lr2AddNotes', 'lr2Loudness', 'lr2AddLongNotes', 'lr2AddMines']),
+  ...within('play.view', ['hiSpeed', 'hsFix', 'bpmGuide']),
+};
+
+function within(place: string, options: readonly string[]): Record<string, string> {
+  return Object.fromEntries(options.map((option) => [option, place]));
+}
+
+/** PRACTICE records no replay, so a replay names none of its options. */
+function isPracticeOption(option: string): boolean {
+  return option.startsWith('practice');
+}
+
+/** The options of `picked` a replay records as they are: those no other field of it holds. */
+export function selectReplayOptions(picked: Readonly<ReplayOptionState>): ReplayOptionState {
+  return Object.fromEntries(
+    Object.entries(picked).filter(([option]) => !Object.hasOwn(RECORDED_OPTIONS, option) && !isPracticeOption(option)),
+  );
+}
+
+/** Reads an option snapshot. The names are open: a host records its own options in it. */
 export function parseReplayOptionState(raw: unknown, path = 'play.options'): ReplayOptionState {
   const object = expectRecord(raw, path);
   const entries = Object.entries(object);
   for (const [key, value] of entries) {
+    if (Object.hasOwn(RECORDED_OPTIONS, key))
+      throw new ReplayParseError(`${path}.${key}: recorded in ${RECORDED_OPTIONS[key]}`);
+    if (isPracticeOption(key)) throw new ReplayParseError(`${path}.${key}: a replay is not of a practice play`);
     if (
       value === null ||
       typeof value === 'string' ||

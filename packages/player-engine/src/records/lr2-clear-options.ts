@@ -28,10 +28,7 @@ const AUTO_SCRATCH_BIT = 1 << 24;
 
 /** What a replay records of the options {@link resolveLR2ClearOptions} reads. */
 export type LR2ClearOptionsReplay = {
-  readonly play: Pick<
-    BeMusicReplay['play'],
-    'gauge' | 'randomLane' | 'autoScratch' | 'autoScratch1P' | 'autoScratch2P' | 'view' | 'viewChanges'
-  >;
+  readonly play: Pick<BeMusicReplay['play'], 'gauge' | 'randomLane' | 'autoScratch' | 'view' | 'viewChanges'>;
 };
 
 /**
@@ -43,9 +40,8 @@ export type LR2ClearOptionsReplay = {
  */
 export function resolveLR2ClearOptions(replay: LR2ClearOptionsReplay, lamp: ClearLamp): number {
   const { play } = replay;
-  if ((play.autoScratch1P ?? play.autoScratch) || (play.autoScratch2P ?? play.autoScratch))
-    return compareClearLamps(lamp, 'FAILED') > 0 ? AUTO_SCRATCH_BIT : 0;
-  const gauge = LR2_GAUGE_BITS[gaugePickType(play.gauge)];
+  if (play.autoScratch.p1 || play.autoScratch.p2) return compareClearLamps(lamp, 'FAILED') > 0 ? AUTO_SCRATCH_BIT : 0;
+  const gauge = LR2_GAUGE_BITS[gaugePickType(play.gauge.p1)];
   const overEasy = compareClearLamps(lamp, 'EASY');
   if (overEasy < 0) return 0;
   if (overEasy === 0) return gauge === 3 ? EASY_BIT : 0;

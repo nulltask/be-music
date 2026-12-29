@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { checkReplayEligibility } from './eligibility.ts';
 import type { BeMusicReplay } from './format.ts';
@@ -18,7 +19,13 @@ function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<BeMusi
       ...chart,
     },
     inputs: [],
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      ...play,
+    },
   } as BeMusicReplay;
 }
 
@@ -68,7 +75,7 @@ describe('checkReplayEligibility', () => {
   });
 
   test('flags assists instead of rejecting them', () => {
-    const result = checkReplayEligibility(replay({ autoScratch: true, judgeWindowOverrideMs: 500 }));
+    const result = checkReplayEligibility(replay({ autoScratch: { p1: true, p2: true }, judgeWindowOverrideMs: 500 }));
     expect(result).toMatchObject({
       eligible: true,
       assistFlags: ['auto-scratch', 'judge-window-override'],
@@ -78,30 +85,35 @@ describe('checkReplayEligibility', () => {
   });
 
   test('classifies an option by its source: a light one ranks apart, a no-save one is stored unranked', () => {
+    const BATTLE = { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } as const;
     expect(checkReplayEligibility(replay({ randomLane: { p1: 'H-RANDOM' } }))).toMatchObject({
       eligible: true,
       assistFlags: ['H-RANDOM'],
       assistClass: 'light',
     });
     // That-Which-Must-Not-Be-Named's BATTLE saves no score data; beatoraja's is a light assist.
-    expect(checkReplayEligibility(replay({ battleMode: 'BATTLE', judgeRuleset: 'dx' }))).toMatchObject({
+    expect(checkReplayEligibility(replay({ battle: BATTLE, rules: createReplayRules('dx') }))).toMatchObject({
       eligible: true,
       assistClass: 'no-save',
       unranked: 'no-save',
     });
-    expect(checkReplayEligibility(replay({ battleMode: 'BATTLE', judgeRuleset: 'beatoraja' }))).toMatchObject({
+    expect(checkReplayEligibility(replay({ battle: BATTLE, rules: createReplayRules('beatoraja') }))).toMatchObject({
       assistClass: 'light',
     });
-    expect(checkReplayEligibility(replay({ battleMode: 'BATTLE', judgeRuleset: 'beatoraja' }))).not.toHaveProperty(
-      'unranked',
-    );
+    expect(
+      checkReplayEligibility(replay({ battle: BATTLE, rules: createReplayRules('beatoraja') })),
+    ).not.toHaveProperty('unranked');
   });
 });
 
 test.each(['COUPLE', 'TWO-PLAYER'] as const)(
   '%s retains its replay without entering single-player rankings',
   (battleMode) => {
-    expect(checkReplayEligibility(replay({ battleMode }))).toEqual({ eligible: false, reason: 'two-player' });
+    expect(
+      checkReplayEligibility(
+        replay({ battle: { mode: battleMode, sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } }),
+      ),
+    ).toEqual({ eligible: false, reason: 'two-player' });
   },
 );
 

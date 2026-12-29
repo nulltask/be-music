@@ -100,7 +100,7 @@ export function planCourseReplayPlayback(courseLog: Pick<StagedCourseReplay, 'st
       ? wentOn
         ? 'next'
         : 'given-up'
-      : native !== undefined && isCourseStageFailed(replay.play.judgeRuleset ?? 'lr2', native.gauge)
+      : native !== undefined && isCourseStageFailed(replay.play.rules.ruleset, native.gauge)
         ? 'failed'
         : 'next';
     plan.push({ index, replay, end });

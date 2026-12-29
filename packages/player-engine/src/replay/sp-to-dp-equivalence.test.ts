@@ -34,11 +34,7 @@ for (const playVariant of ['5', '7'] as const) {
     const played = await runRecordedPlay(json, inputs, 'lr2', { preparedChart, battleMode: 'SP-TO-DP' });
     const replay = parseReplay(serializeReplay(played.replay));
     expect(replay.play).toMatchObject({
-      battleMode: 'SP-TO-DP',
-      battleSourceVariant: playVariant,
-      battleTempo: 16,
-      battleAssist1P: false,
-      battleAssist2P: false,
+      battle: { mode: 'SP-TO-DP', sourceVariant: playVariant, tempo: 16, assist: { p1: false, p2: false } },
     });
     // The 10-key mode is labelled `5 KEY DP`, the 14-key one `14 KEY DP`.
     expect(replay.chart.laneMode).toBe(playVariant === '5' ? '5 KEY DP' : '14 KEY DP');
@@ -75,9 +71,8 @@ test('AUTO keeps the source scratch configuration for layout reproduction indepe
   const replay = parseReplay(serializeReplay(recorded!));
   expect(replay.play).toMatchObject({
     mode: 'auto',
-    battleMode: 'SP-TO-DP',
-    battleAssist2P: true,
-    autoScratch2P: false,
+    battle: { mode: 'SP-TO-DP' },
+    autoScratch: { p1: false, p2: false },
   });
 });
 
@@ -85,7 +80,7 @@ test('SP TO DP plays under every judge ruleset, and mismatched prepared layouts 
   const json = chart();
   const preparedChart = preparePlaybackChart(resolveChart(json, { playVariant: '7' }), { battleMode: 'SP-TO-DP' });
   const played = await runRecordedPlay(json, [], 'beatoraja', { preparedChart });
-  expect(played.replay.play).toMatchObject({ judgeRuleset: 'beatoraja', battleMode: 'SP-TO-DP' });
+  expect(played.replay.play).toMatchObject({ rules: { ruleset: 'beatoraja' }, battle: { mode: 'SP-TO-DP' } });
   await expect(runRecordedPlay(json, [], 'lr2', { preparedChart, battleMode: 'OFF' })).rejects.toThrow(
     /shared prepared chart/,
   );

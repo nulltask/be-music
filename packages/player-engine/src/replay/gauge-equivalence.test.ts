@@ -28,7 +28,11 @@ test('BEST CLEAR records the original choice and resolves the highest surviving 
     bottomShiftableGauge: 'EASY',
   });
   const replay = parseReplay(serializeReplay(run.replay));
-  expect(replay.play).toMatchObject({ gauge: 'GROOVE', gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge: 'EASY' });
+  expect(replay.play).toMatchObject({
+    gauge: { p1: 'GROOVE' },
+    gaugeAutoShift: 'BEST_CLEAR',
+    bottomShiftableGauge: 'EASY',
+  });
   expect(run.summary.gauge).toMatchObject({ type: 'EX-HARD', cleared: true, failedMidPlay: false });
   expect(run.summary.gauge?.values?.HAZARD).toBe(0);
   expect(Object.keys(run.summary.gauge!.values!)).toHaveLength(6);
@@ -75,7 +79,7 @@ test('SELECT TO UNDER replay retains the original upper bound independently of t
   });
   const replay = parseReplay(serializeReplay(run.replay));
   expect(replay.play).toMatchObject({
-    gauge: 'GROOVE',
+    gauge: { p1: 'GROOVE' },
     gaugeAutoShift: 'SELECT_TO_UNDER',
     bottomShiftableGauge: 'EASY',
   });

@@ -11,7 +11,7 @@ export async function insightsFixture() {
   const cookie = await signInAnonymously(request);
   const chart = makeChart(['#00111:0101010101010101', '#00211:01010000']);
   const fingerprint = chart.chartFingerprint;
-  const replay = makeReplay(chart, { noteCount: 10, hits: 4, play: { gauge: 'DEATH', endOnFailure: true } });
+  const replay = makeReplay(chart, { noteCount: 10, hits: 4, play: { gauge: { p1: 'DEATH' }, endOnFailure: true } });
   const response = await request('/api/v0/scores', {
     method: 'POST',
     headers: { cookie, origin: ORIGIN, 'content-encoding': 'gzip', 'content-type': 'application/json' },

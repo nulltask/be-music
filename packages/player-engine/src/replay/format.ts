@@ -9,18 +9,10 @@ import {
 } from './conditional-blocks.ts';
 import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
 import { isClearLamp, type ClearLamp } from '../ruleset/clear-lamp.ts';
-import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
 import type { ReplayEnd } from './end.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
-import type { EffectiveBattleMode } from '../core/battle-mode.ts';
 import type { CourseLaneOption } from '../course/stage-rules.ts';
-import { isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
-import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
-import type { ScrollTimelinePoint } from '@be-music/chart-model';
-import { type ScrollModifier } from '../core/scroll-modifier.ts';
-import type { LongNoteModifier } from '../core/long-note-modifier.ts';
-import { type LongNoteOverride } from '../core/long-note-override.ts';
-import type { MineModifier } from '../core/mine-modifier.ts';
+import { isLongNoteMode } from '@be-music/chart-model';
 import { type ReplayOptionState, type ReplayOptionChange } from './options.ts';
 import type { LongNoteMode, RandomDraw } from '@be-music/chart-model';
 import { isScratchSpin, type ScratchSpin } from '../core/scratch-spin.ts';
@@ -50,10 +42,36 @@ import {
 } from './parse.ts';
 import { type ReplayAnalogScratch, type ReplayInputSource } from './input-sources.ts';
 
-import { parseReplayPlay, type ReplayLR2Mania } from './parse-play.ts';
+import type {
+  ReplayBattle,
+  ReplayExtraNotes,
+  ReplayLongNoteModifier,
+  ReplayLongNoteOverride,
+  ReplayLR2Extra,
+  ReplayLR2Mania,
+  ReplayMineModifier,
+  ReplayScrollModifier,
+  ReplaySevenToNine,
+  ReplaySides,
+} from './modifiers.ts';
+import { parseReplayPlay } from './parse-play.ts';
 import { parseResults } from './parse-results.ts';
+import type { ReplayRules } from './rules.ts';
 
-export type { ReplayLR2Mania } from './parse-play.ts';
+export type {
+  ReplayBattle,
+  ReplayExtraNotes,
+  ReplayLongNoteModifier,
+  ReplayLongNoteOverride,
+  ReplayLR2Extra,
+  ReplayLR2Mania,
+  ReplayMineModifier,
+  ReplayScrollModifier,
+  ReplayScrollPoint,
+  ReplaySevenToNine,
+  ReplaySides,
+} from './modifiers.ts';
+export { createReplayRules, LONG_NOTE_SEMANTICS, type ReplayRules } from './rules.ts';
 export { isReplayGivenUp, type ReplayEnd } from './end.ts';
 export { ReplayParseError } from './parse.ts';
 export {
@@ -84,13 +102,6 @@ export const BE_MUSIC_REPLAY_FORMAT = 'be-music-replay';
  */
 export const BE_MUSIC_REPLAY_VERSION = '0.0.0';
 
-/**
- * The revision of the long-note semantics a replay is recorded with (`play.longNoteSemantics`): a note is judged by the
- * mode its chart (or the Long Note Override) gives it under every ruleset. `0` while the format is unstable, as
- * {@link BE_MUSIC_REPLAY_VERSION}.
- */
-export const LONG_NOTE_SEMANTICS = 0;
-
 /** Recommended file suffix for serialized replays (JSON payload). */
 export const REPLAY_FILE_SUFFIX = '.bmplay.json';
 
@@ -104,6 +115,8 @@ export interface ReplayNote {
   sourceChannel?: string;
   /** A generated long-note head; source identity and endpoint reconstruct the modifier without rerolling. */
   generatedLongNote?: true;
+  /** On a `normal` note: a long note whose tail the long-note modifier took ({@link ReplayPlay.longNotes}). */
+  tailRemoved?: true;
   type: ReplayNoteType;
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
@@ -346,60 +359,25 @@ export interface ReplayPlay {
   /** Every later selected-option change, on the same chart clock as inputs and view changes. */
   optionChanges?: ReplayOptionChange[];
   mode: 'manual' | 'auto';
-  /**
-   * How the long notes were judged ({@link LONG_NOTE_SEMANTICS}): each by its recorded mode under every ruleset (ADR
-   * 0063). A replay judged any other way is not read.
-   */
-  longNoteSemantics: typeof LONG_NOTE_SEMANTICS;
-  /** The beatoraja release whose rules the play ran on. A replay of another release's rules is not read. */
-  beatorajaRules: BeatorajaRules;
-  autoScratch: boolean;
+  /** The ruleset the play was judged by, and the version of every rule it ran on. */
+  rules: ReplayRules;
+  /** The sides AUTO SCRATCH played the scratches of. A chart without a 2P side has nothing for `p2` to play. */
+  autoScratch: ReplaySides<boolean>;
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
   /** LR2's mania option GAMBOL, LEVEL 1 or 2: the play's fixed judge windows under LR2 rules. Absent while it was off. */
   lr2Gambol?: 1 | 2;
   /** beatoraja CUSTOM JUDGE rates in percent; absent while the option was off. */
   customJudge?: BeatorajaCustomJudge;
-  longNoteModifier?: LongNoteModifier;
-  longNoteRate?: number;
-  sevenToNinePattern?: import('../core/seven-to-nine.ts').SevenToNinePattern;
-  sevenToNineType?: import('../core/seven-to-nine.ts').SevenToNineType;
-  sevenToNineThresholdBPM?: number;
-  sevenToNineApplied?: boolean;
-  battleMode?: EffectiveBattleMode;
-  battleSourceVariant?: ChartPlayVariant;
-  battleTempo?: number;
-  battleAssist1P?: boolean;
-  battleAssist2P?: boolean;
-  battleChangedObjectCount?: number;
-  battleDroppedObjectCount?: number;
-  /** LR2 D-BATTLE: scratch objects stayed playable (LR2's hidden `randSC` command, buttons 12 + 13 at decide). */
-  dBattleScratch?: boolean;
-  lr2ExtraMode?: boolean;
-  lr2ExtraLevel?: LR2ExtraLevel;
-  /** LR2's mania chart generators as the play applied them; absent when none was on. */
+  /** The options below changed the chart that was played. Each is absent while it was off. */
+  longNotes?: ReplayLongNoteModifier;
+  longNoteOverride?: ReplayLongNoteOverride;
+  mines?: ReplayMineModifier;
+  scroll?: ReplayScrollModifier;
+  battle?: ReplayBattle;
+  sevenToNine?: ReplaySevenToNine;
+  extraNotes?: ReplayExtraNotes;
+  lr2Extra?: ReplayLR2Extra;
   lr2Mania?: ReplayLR2Mania;
-  lr2ExtraEffectiveLevel?: LR2ExtraLevel;
-  lr2ExtraConvertedObjectCount?: number;
-  lr2ExtraTempo?: number;
-  extraNoteDepth?: number;
-  extraNoteScratch?: boolean;
-  /** Actual source conversions, including overwritten additions; independent of record policy. */
-  extraNoteChangeCount?: number;
-  longNoteModifierChangeCount?: number;
-  /** The Long Note Override the play was set to; absent at `'AUTO'`, which keeps the chart's kinds. */
-  longNoteOverride?: LongNoteOverride;
-  /** How many notes the override changed; each keeps its own mode in {@link ReplayNote.sourceLNMode}. */
-  longNoteOverrideChangeCount?: number;
-  mineModifier?: MineModifier;
-  scrollModifier?: ScrollModifier;
-  scrollSection?: number;
-  scrollRate?: number;
-  scrollModifierTimeline?: ScrollTimelinePoint[];
-  /** Effective chart change, not an assist-policy decision (source ADD does not set an assist flag). */
-  scrollModifierChanged?: boolean;
-  mineModifierChangeCount?: number;
-  autoScratch1P?: boolean;
-  autoScratch2P?: boolean;
   /**
    * ANY KEY (That-Which-Must-Not-Be-Named PC, #751): each press took the nearest unjudged note in reach on any lane.
    * `inputs` keep the keys' own lanes, and replays and simulators route them again. Absent = off.
@@ -409,10 +387,11 @@ export interface ReplayPlay {
    * Gauge the player selected for the session (declared by the host; LR2-family gauge id). A bare value is the played
    * ruleset's own gauge, read under a re-judging ruleset as that ruleset's own. A qualified one (`lr2:HARD`) keeps its
    * source's gauge, auto-shift ladder and course gauges under every ruleset (ADR 0019, #1171).
+   *
+   * `p2` is the 2P player's gauge of a two-player play (`battle.mode: 'TWO-PLAYER'`); `results.secondPlayer` is its
+   * result. A play by one player has one gauge, `p1`.
    */
-  gauge: GaugePick;
-  /** The 2P player's gauge of a two-player play (`battleMode: 'TWO-PLAYER'`); `results.secondPlayer` is its result. */
-  gauge2P?: GaugePick;
+  gauge: { p1: GaugePick; p2?: GaugePick };
   /**
    * Lane-arrangement option per side, when the host applied one (`'OFF'` / `'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` /
    * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
@@ -427,8 +406,6 @@ export interface ReplayPlay {
   dpFlip?: boolean;
   /** Debug BAD-window override (`PlayerOptions.judgeWindowMs`) — simulations of such plays are non-standard. */
   judgeWindowOverrideMs?: number;
-  /** Judgment-window ruleset the live engine ran (`PlayerOptions.judgeRuleset`). Absent = `'lr2'` (the default). */
-  judgeRuleset?: RulesetId;
   /**
    * The play's `#RANDOM` / `#SETRANDOM` / `#SWITCH` / `#SETSWITCH` outcomes (`RandomDraws` from `@be-music/chart-model`): one
    * entry per such line of the chart, in file order. With the chart file, `resolveBMSControlFlowWithDraws(json,
@@ -470,8 +447,6 @@ export interface ReplayPlay {
   viewChanges?: ReplayViewChange[];
   /** The control buttons (START / SELECT) pressed and let go during the play, in chart-time order. */
   controlInputs?: ReplayControlInputEvent[];
-  /** Lossless bag for host-specific settings that don't affect simulation (hi-speed, skin, ...). */
-  native?: Record<string, string | number | boolean | null>;
 }
 
 /** The course context a stage was played in. A stage log replays on its own with it. */
@@ -653,7 +628,7 @@ export function resolveReplayFilename(replay: BeMusicReplay, when?: Date): strin
 /**
  * Parses (and defensively validates) a serialized replay. Accepts either the JSON text or an already-parsed
  * value. Throws {@link ReplayParseError} with a field-path message on structural problems, and on a field it does not
- * know: a newer build may have judged by it (ADR 0075). Only the names in `play.native`, `play.options` and
+ * know: a newer build may have judged by it (ADR 0075). Only the names in `play.options` and
  * `play.optionChanges[].values` are free.
  */
 export function parseReplay(source: unknown): BeMusicReplay {
@@ -866,6 +841,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   channel: true,
   sourceChannel: true,
   generatedLongNote: true,
+  tailRemoved: true,
   type: true,
   timeUs: true,
   endTimeUs: true,
@@ -943,6 +919,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
     )
       throw new ReplayParseError(`${path}.generatedLongNote: expected a timed long note with a resolved mode`);
     note.generatedLongNote = true;
+  }
+  if (record.tailRemoved !== undefined) {
+    if (record.tailRemoved !== true || type !== 'normal')
+      throw new ReplayParseError(`${path}.tailRemoved: expected true on a normal note`);
+    note.tailRemoved = true;
   }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))

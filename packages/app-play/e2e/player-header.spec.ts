@@ -20,7 +20,7 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     await player.key('Pause');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
-    expect(replay?.play).toMatchObject({ battleMode: 'COUPLE', gauge2P: 'HARD' });
+    expect(replay?.play).toMatchObject({ battle: { mode: 'COUPLE' }, gauge: { p2: 'HARD' } });
     expect(replay?.results?.native).toMatchObject({ judge: { pgreat: 2 } });
     expect(replay?.results?.secondPlayer).toMatchObject({ judge: { pgreat: 4 }, gauge: { type: 'HARD' } });
     expect(replay?.chart.notes).toHaveLength(6);

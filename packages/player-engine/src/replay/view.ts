@@ -1,5 +1,13 @@
 import type { BeMusicReplay } from './format.ts';
-import { expectFields, expectFiniteNumber, ReplayParseError, type FieldNames, type RawFields } from './parse.ts';
+import {
+  expectFields,
+  expectFiniteNumber,
+  oneOf,
+  parseBoolean,
+  ReplayParseError,
+  type FieldNames,
+  type RawFields,
+} from './parse.ts';
 
 /**
  * What the player saw and how fast the play ran, apart from what was judged: the hi-speed, the lane covers (SUDDEN+,
@@ -19,6 +27,9 @@ export interface ReplayLaneCover {
   lift: number;
 }
 
+/** What the scene kept the scroll speed of: nothing, the chart's fastest, slowest, average or first BPM, or every BPM. */
+export type ReplayHSFix = 'OFF' | 'MAXBPM' | 'MINBPM' | 'AVERAGE' | 'CONSTANT' | 'STARTBPM';
+
 /** The view settings in force, or the ones that changed: every field is optional in a change. */
 export interface ReplayViewState {
   /** The scroll speed multiplier the scene drew with (its own hi-speed scale, {@link hiSpeedScale}). */
@@ -28,8 +39,10 @@ export interface ReplayViewState {
    * scenes, `beatoraja`): the same hi-speed scrolls at another speed on another scale. Absent = the viewer's own.
    */
   hiSpeedScale?: string;
-  /** The hi-speed fix the scene kept the scroll with: `OFF`, `MAXBPM`, `MINBPM`, `AVERAGE`, `CONSTANT` or `STARTBPM`. */
-  hsFix?: string;
+  /** The hi-speed fix the scene kept the scroll with. */
+  hsFix?: ReplayHSFix;
+  /** Whether the lanes showed where the BPM changes (beatoraja's BPM GUIDE). */
+  bpmGuide?: boolean;
   /**
    * How long a note stays visible below SUDDEN+, in ms (the white number; × 0.6 is the green number), at the chart's main
    * BPM and without `#SCROLL` / `#SPEED`, so the speed compares across scenes and hi-speed scales.
@@ -253,6 +266,10 @@ export function diffReplayView(previous: ReplayViewState, next: ReplayViewState)
     change.hsFix = next.hsFix;
     changed = true;
   }
+  if (next.bpmGuide !== undefined && next.bpmGuide !== previous.bpmGuide) {
+    change.bpmGuide = next.bpmGuide;
+    changed = true;
+  }
   if (next.visibleMs !== undefined && next.visibleMs !== previous.visibleMs) {
     change.visibleMs = next.visibleMs;
     changed = true;
@@ -355,11 +372,21 @@ function parseFraction(value: unknown, path: string): number {
   return fraction;
 }
 
+const parseHSFix = oneOf<ReplayHSFix>({
+  OFF: true,
+  MAXBPM: true,
+  MINBPM: true,
+  AVERAGE: true,
+  CONSTANT: true,
+  STARTBPM: true,
+});
+
 const LANE_COVER_FIELDS: FieldNames<ReplayLaneCover> = { side: true, sudden: true, hidden: true, lift: true };
 const VIEW_FIELDS: FieldNames<ReplayViewState> = {
   hiSpeed: true,
   hiSpeedScale: true,
   hsFix: true,
+  bpmGuide: true,
   visibleMs: true,
   covers: true,
 };
@@ -383,9 +410,9 @@ function parseViewFields(raw: RawFields<ReplayViewState>, path: string): ReplayV
     view.hiSpeedScale = raw.hiSpeedScale;
   }
   if (raw.hsFix !== undefined) {
-    if (typeof raw.hsFix !== 'string') throw new ReplayParseError(`${path}.hsFix: expected a string`);
-    view.hsFix = raw.hsFix;
+    view.hsFix = parseHSFix(raw.hsFix, `${path}.hsFix`);
   }
+  if (raw.bpmGuide !== undefined) view.bpmGuide = parseBoolean(raw.bpmGuide, `${path}.bpmGuide`);
   if (raw.visibleMs !== undefined) {
     const visibleMs = expectFiniteNumber(raw.visibleMs, `${path}.visibleMs`);
     if (visibleMs < 0) throw new ReplayParseError(`${path}.visibleMs: expected a non-negative number`);

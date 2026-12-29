@@ -18,7 +18,7 @@ test('P.ATTACK records its identity and source deltas, with matching live/replay
     { gauge: 'P-ATTACK' },
   );
   const replay = parseReplay(serializeReplay(run.replay));
-  expect(replay.play.gauge).toBe('P-ATTACK');
+  expect(replay.play.gauge.p1).toBe('P-ATTACK');
   expect(run.summary.great).toBe(1);
   expect(run.summary.perfect).toBe(2);
   expect(run.summary.gauge!.current).toBeCloseTo(99.2);
@@ -62,7 +62,7 @@ test('G.ATTACK records fixed GREAT damage and GOOD recovery with matching live/r
     { gauge: 'G-ATTACK' },
   );
   const replay = parseReplay(serializeReplay(run.replay));
-  expect(replay.play.gauge).toBe('G-ATTACK');
+  expect(replay.play.gauge.p1).toBe('G-ATTACK');
   expect(run.summary).toMatchObject({ great: 1, good: 2, perfect: 0 });
   expect(run.summary.gauge!.current).toBeCloseTo(99.2);
   const simulated = simulateReplay(replay, { ruleset: 'lr2' });
