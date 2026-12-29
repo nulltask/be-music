@@ -790,6 +790,23 @@ test.each([
     ).toThrow(ReplayParseError);
 });
 
+test("a long note that lost its tail and got LR2's keeps the mark, its NOTES DOUBLE copy too", () => {
+  const replay = makeReplay();
+  const long = { type: 'long' as const, endTimeUs: 1_500_000, lnMode: 1 as const, tailRemoved: true as const };
+  // The copy is not marked as generated.
+  replay.chart.notes = [
+    { timeUs: 1_000_000, channel: '11', ...long, generatedLongNote: true },
+    { timeUs: 1_000_000, channel: '12', ...long },
+  ];
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ tailRemoved: false }, { type: 'mine', endTimeUs: undefined, lnMode: undefined }])
+    expect(() =>
+      parseReplay(
+        JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[1], ...bad }] } }),
+      ),
+    ).toThrow(ReplayParseError);
+});
+
 test('BEST CLEAR round-trips independent class gauges and the configured lower bound', () => {
   const replay = makeReplay();
   replay.play.gaugeAutoShift = 'BEST_CLEAR';
