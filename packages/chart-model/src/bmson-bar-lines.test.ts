@@ -1,8 +1,14 @@
 import { parseBmson, parseChart } from '@be-music/chart-parser';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { computeChartFingerprint } from './fingerprint.ts';
+import { computeChartFingerprint, computePlayFingerprint, createPlayFingerprintDocument } from './fingerprint.ts';
 import { resolveChart } from './resolved-chart.ts';
-import { countBmsonBarLines, createBmsonLinePulses, MAX_BMSON_BAR_LINES } from './bmson-bar-lines.ts';
+import {
+  countBmsonBarLines,
+  createBmsonLinePulses,
+  createPulseWalker,
+  MAX_BMSON_BAR_LINES,
+} from './bmson-bar-lines.ts';
 
 const chart = (lines?: number[], resolution = 240) =>
   parseBmson(
@@ -60,4 +66,53 @@ describe('createBmsonLinePulses', () => {
     json.measures = [{ index: 0, length: 0.5 }];
     expect(createBmsonLinePulses(json, 240)).toEqual([0, 480, 1440]);
   });
+});
+
+const at = (measure: number, numerator: number, denominator: number) => ({
+  measure,
+  position: [numerator, denominator] as [number, number],
+});
+
+describe('createPulseWalker', () => {
+  test('counts 4/4 measures of a chart without measure lengths', () => {
+    const walk = createPulseWalker([], 960);
+    expect(walk(at(2, 1, 4), 240)).toEqual({ measure: 2, numerator: 4800, denominator: 9600 });
+    expect(walk(at(2, 1, 4), 720)).toEqual({ measure: 3, numerator: 0, denominator: 9600 });
+    expect(walk(at(0, 0, 1), 960 * 3 + 1)).toEqual({ measure: 3, numerator: 10, denominator: 9600 });
+  });
+
+  test('follows the lengths of the measures it passes', () => {
+    const measures = [
+      { index: 0, length: 0.5 },
+      { index: 1, length: 1.25 },
+    ];
+    const walk = createPulseWalker(measures, 960);
+    expect(walk(at(0, 1, 2), 240)).toEqual({ measure: 1, numerator: 0, denominator: 12_000 });
+    expect(walk(at(0, 0, 1), 480 + 1200 + 96)).toEqual({ measure: 2, numerator: 960, denominator: 9600 });
+  });
+
+  test('takes an end just short of a measure for its start', () => {
+    const walk = createPulseWalker([{ index: 0, length: 0.75 }], 9600);
+    expect(walk(at(0, 0, 1), 7200 - 1e-4)).toEqual({ measure: 1, numerator: 0, denominator: 9600 });
+  });
+
+  test('keeps the pulses of a resolution the grid does not hold', () => {
+    expect(createPulseWalker([], 4 * 77)(at(0, 1, 308), 7)).toEqual({ measure: 0, numerator: 8, denominator: 308 });
+  });
+});
+
+test('the end of a long note follows the measure lengths of a bmson chart without lines', () => {
+  const json: BeMusicJSON = createEmptyJSON('bmson');
+  json.metadata.bpm = 150;
+  json.bmson.info.resolution = 240;
+  json.measures = [{ index: 1, length: 0.5 }];
+  json.events = [{ ...at(1, 1, 2), channel: '11', value: '01', bmson: { l: 480, c: false } }];
+  const document = createPlayFingerprintDocument(json, { chartPath: undefined });
+  expect(document.notes).toMatchObject([{ m: '1', p: '1/2', end: { m: '2', p: '1/4' } }]);
+  // The same note written with another fraction is the same chart.
+  const event = json.events[0]!;
+  const rewritten = { ...json, events: [{ ...event, position: [2, 4] as [number, number] }] };
+  expect(computePlayFingerprint(rewritten, { chartPath: undefined })).toBe(
+    computePlayFingerprint(json, { chartPath: undefined }),
+  );
 });
