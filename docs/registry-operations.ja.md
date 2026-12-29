@@ -34,13 +34,13 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
+- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
 
 ### 2.2 本番デプロイの前に
 
 - 同じコミットのプレビューデプロイがスモークチェックを通っている。
-- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。試験では、デプロイしても実行中の Workflow は止まりませんでした。ジョブも開始時のコードのまま最後まで動くはずなので、デプロイ後も数分は古いコードが動くことがあります（仕様 §5.4）。Container のイメージやインスタンスの設定を変えたデプロイでは Container が入れ替わり、変換が途中で止まることがあります。止まったジョブは再実行され（§6.1）、prepare は残りのファイルだけを変換します。
+- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。試験では、デプロイしても実行中の Workflow は止まりませんでした。ジョブも開始時のコードのまま最後まで動くはずなので、デプロイ後も数分は古いコードが動くことがあります（仕様 §5.4）。本番では、どのデプロイでも Container が入れ替わる可能性があり、変換が途中で止まることがあります。プレビューで入れ替わるのは、ツールチェーンを変えたときだけです（§2.4）。止まったジョブは再実行され（§6.1）、prepare は残りのファイルだけを変換します。
 
 ### 2.3 スモークチェック
 
@@ -58,11 +58,37 @@ flowchart LR
 
 受け付けを停止している間（§4）は、管理ページには停止中であることとその理由が表示され、フィクスチャはアップロードできません。
 
+### 2.4 Container を Durable Object スケジューリングポリシーへ移す
+
+`registry-converter` と `registry-video-converter` は、Cloudflare の既定の[スケジューリングポリシー](https://developers.cloudflare.com/containers/configuration/scheduling-policy/)で作りました。Cloudflare はこのポリシーを非推奨にしましたが、終了日は示していません。application のポリシーは後から変えられないので、新しい application を 2 つ作って置き換えます。Durable Object のクラスも別に用意します。
+
+| 既定のポリシー                                        | Durable Object ポリシー                                   |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| `registry-converter`, `ConverterContainer`            | `registry-converter-object`, `ConverterObject`            |
+| `registry-video-converter`, `VideoConverterContainer` | `registry-video-converter-object`, `VideoConverterObject` |
+
+プレビューの application は、名前の末尾に `-preview` が付きます。古い設定に `schedulingPolicy` を追加しないでください。新しい Worker が公開された後で、デプロイが失敗します。
+
+1. **新旧を並べる**（現在）。どの環境にも 4 つの application があります。`cloudflare.config.ts` の `objectScheduling` で、プレビューと `cf dev` は新しいクラスを、本番は古いクラスを使うように選びます。本番では、新しい application は Container を起動しません。
+2. **プレビューで確かめる。** WAV の音声、BMP の画像、MPEG の動画があり `#PREVIEW` のないドラフトと、SoundFont を使うドラフトを準備します。どちらも READY になり、再生できることを確かめます。そのあともう一度デプロイし、別のドラフトを準備します。
+3. **本番を切り替える。** 受け付けを停止しているあいだ（§4）に行うのが安全です。`objectScheduling` を `true` にしてデプロイします。すでに動いているジョブは、Workflow が開始時のバージョンのまま動くので（仕様 §5.4）、古い Container で最後まで変換します。
+4. **古いものを削除する。** 数日のあいだ使われていないことを確かめてから、古いクラスをコードから、その application を `containers` から削除し、`exports` の項目を [`deleted` の tombstone](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) に置き換えます。クラスは何も保存していないので、失われるデータはありません。デプロイしても application はアカウントに残るので、ID を指定して削除します _（未検証）_。
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications list
+   ```
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications delete <application-id>
+   ```
+
+**切り替えを戻すとき**は、プレビューでも本番でも、`objectScheduling` を元の値にしてデプロイします。戻せるのは手順 4 の前までです。終わった変換は、どちらの Container で行っても、レシピと元ファイルをキーに R2 に残ります。再実行したジョブは残りだけを変換します。新しいクラスは `exports` に残してください。tombstone なしでクラスを消したデプロイは拒否されます。
+
 ## 3. ロールバック
 
 戻すのは Worker で、データは戻しません。
 
-1. バージョンを一覧し、最後に正常だったものへ戻します _（未検証）_。
+1. バージョンを一覧し、最後に正常だったものへ戻します _（未検証）_。Durable Object のクラスを作成または削除したデプロイ（§2.4 の手順 1 と 4 など）より前のバージョンには、Cloudflare の制限で[戻せません](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)。その場合は、クラスを残したまま、問題の変更をリポジトリで取り消してデプロイします。
 
    ```bash
    pnpm --filter @be-music/app-registry exec cf workers versions list --worker registry
@@ -94,21 +120,21 @@ flowchart LR
 
 ## 5. 制限
 
-| 制限                                 | 値                                                              | 場所                                                                    |
-| ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| アップロードセッション               | Account ごとに毎分 300                                          | `cloudflare.config.ts` の `UPLOAD_LIMITER`                              |
-| 公開（すべての種類）                 | Account ごとに毎分 10                                           | `PUBLISH_LIMITER`                                                       |
-| 報告                                 | Account またはアドレスごとに毎分 5                              | `REPORT_LIMITER`                                                        |
-| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                            | `SEARCH_LIMITER`                                                        |
-| 新しいドラフト                       | Account ごとに毎分 30                                           | `DRAFT_LIMITER`                                                         |
-| 新しいドラフト                       | Account ごとに 1 日 100                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                 |
-| ジョブの再試行                       | Account ごとに毎分 10                                           | `RETRY_LIMITER`                                                         |
-| 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER` |
-| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                  |
-| 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                           |
-| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除   | `discardStaleStaging`（毎時）                                           |
-| 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                   |
-| 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `cloudflare.config.ts` の `maxInstances`                                |
+| 制限                                 | 値                                                              | 場所                                                                             |
+| ------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| アップロードセッション               | Account ごとに毎分 300                                          | `cloudflare.config.ts` の `UPLOAD_LIMITER`                                       |
+| 公開（すべての種類）                 | Account ごとに毎分 10                                           | `PUBLISH_LIMITER`                                                                |
+| 報告                                 | Account またはアドレスごとに毎分 5                              | `REPORT_LIMITER`                                                                 |
+| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                            | `SEARCH_LIMITER`                                                                 |
+| 新しいドラフト                       | Account ごとに毎分 30                                           | `DRAFT_LIMITER`                                                                  |
+| 新しいドラフト                       | Account ごとに 1 日 100                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                          |
+| ジョブの再試行                       | Account ごとに毎分 10                                           | `RETRY_LIMITER`                                                                  |
+| 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER`          |
+| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                           |
+| 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                                    |
+| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除   | `discardStaleStaging`（毎時）                                                    |
+| 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                            |
+| 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `src/convert/converter.ts` の `CONVERTER_INSTANCES`、`VIDEO_CONVERTER_INSTANCES` |
 
 Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。上限は、直近 24 時間に Account が始めたドラフトの数で数えます。削除したドラフトも含みます。レート制限や Container 数の変更にはデプロイが必要です。
 

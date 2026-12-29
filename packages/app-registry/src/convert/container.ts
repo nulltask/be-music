@@ -4,7 +4,7 @@ import { runConversionBatch, type ContainerExec, type ConversionOutcome, type Co
 import { CONVERSION_RECIPES, DETACHED_RECIPE_IDS, MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
 /** How long a container may sit idle before it stops. */
-const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
+export const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Attempts at the first command while a container that was just started comes up. */
 const STARTUP_ATTEMPTS = 20;
@@ -43,10 +43,7 @@ export class ConverterContainer extends DurableObject<Env> {
     if (total > MAX_CONVERSION_INPUT_BYTES) throw new Error('The input is too large to convert.');
     const container = this.ctx.container;
     if (container === undefined) throw new Error('No container is attached to the converter.');
-    if (!container.running) {
-      container.start({ enableInternet: false });
-      await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-    }
+    await this.ensureRunning(container);
     const exec: ContainerExec = async (command, options = {}) =>
       new Uint8Array(
         await this.run(command, {
@@ -56,6 +53,18 @@ export class ConverterContainer extends DurableObject<Env> {
         }),
       );
     return runConversionBatch(exec, `/tmp/convert-${crypto.randomUUID()}`, sources);
+  }
+
+  /** Starts the container when it is not running. */
+  protected async ensureRunning(container: Container): Promise<void> {
+    if (container.running) return;
+    container.start({ enableInternet: false });
+    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+  }
+
+  /** The error to end on when a command failed because the container did not start; undefined to try it again. */
+  protected startFailure(_error: unknown): Error | undefined {
+    return undefined;
   }
 
   /** Runs a command to its end and returns its standard output; a non-zero exit is an error with its stderr. */
@@ -86,7 +95,10 @@ export class ConverterContainer extends DurableObject<Env> {
         } catch {
           // It has ended already.
         }
-        if (!options.retryWhileStarting || attempt >= STARTUP_ATTEMPTS) throw error;
+        if (!options.retryWhileStarting) throw error;
+        const failure = this.startFailure(error);
+        if (failure !== undefined) throw failure;
+        if (attempt >= STARTUP_ATTEMPTS) throw error;
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     }
