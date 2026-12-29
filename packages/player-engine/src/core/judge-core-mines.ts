@@ -202,8 +202,9 @@ export function processLandminePassage(state: JudgeCoreState, nowSec: number, em
     // Crossing (2) precedes retirement (3) when they coincide.
     if (mineUs < nowUs) {
       const phase = state.landminePhases.get(landmine) ?? 0;
-      // One still behind a note at the reversal stays there, whatever then becomes of the note.
-      if (phase === 1 && isPastReversal(config, nowSec)) continue;
+      // One still behind a note at the reversal stays there, whatever then becomes of the note. The end of the play steps
+      // through earlier instants again.
+      if (phase === 1 && isPastReversal(config, Math.max(nowSec, state.advancedThroughSeconds))) continue;
       // Each instant has a step of its own, so the note a mine waited behind was missed in this one.
       const crossingUs = phase === 1 ? nowUs - 1 : mineUs;
       if (phase < 2) {

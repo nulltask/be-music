@@ -99,3 +99,21 @@ test('a note whose window ends at a negative-BPM reversal is not missed', async 
   expect(summary.poor).toBe(0);
   expect(summary.gauge!.current).toBe(0);
 });
+
+test('a mine left behind a note at a negative-BPM reversal does not go off when a later press judges the note', async () => {
+  // A note at 4 s, a mine 20 ms behind it, and the reversal 50 ms behind the note.
+  const cell = (index: number, value: string) => `${'00'.repeat(index)}${value}${'00'.repeat(199 - index)}`;
+  const lines = ['#BPM 60', '#BPM01 -60', `#00111:${cell(0, '01')}`, `#001D1:${cell(1, '0A')}`];
+  const { summary, replay } = await playTwice(
+    [...lines, `#00108:${'00'.repeat(5)}01${'00'.repeat(394)}`],
+    // The key is held from before the note. The second press is judged as one 30 ms after the note.
+    [down(3_000_000, '11'), down(4_070_000, '11')],
+    'lr2',
+  );
+  expect(replay.chart.notes.map(({ type, timeUs }) => [type, timeUs])).toEqual([
+    ['normal', 4_000_000],
+    ['mine', 4_020_000],
+  ]);
+  expect(replay.chart.reversalTimeUs).toBe(4_050_000);
+  expect(summary).toMatchObject({ great: 1, poor: 0 });
+});
