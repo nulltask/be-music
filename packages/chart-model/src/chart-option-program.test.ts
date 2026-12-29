@@ -71,7 +71,7 @@ test.each(['774:RND-MIRROR', '774:GTP-HARD'])('diagnoses %s without changing the
     initial: ['774:HI-SPEED_x1.50', declaration],
     cues: [{ seconds: 1, key: '01', declaration }],
   });
-  expect(result.program).toEqual({ version: 3, initial: { hiSpeed: 1.5 }, cues: [] });
+  expect(result.program).toEqual({ version: 0, initial: { hiSpeed: 1.5 }, cues: [] });
   expect(result.diagnostics).toEqual([
     { code: 'unsupported-option', declaration },
     { code: 'unsupported-option', declaration, key: '01', seconds: 1 },
@@ -84,11 +84,11 @@ test('initial RANDOM and gameplay CRAZY belong to the play options; timed uses a
       initial: [declaration],
       cues: [{ seconds: 1, key: '01', declaration }],
     });
-    expect(result.program).toEqual({ version: 3, initial: {}, cues: [] });
+    expect(result.program).toEqual({ version: 0, initial: {}, cues: [] });
     expect(result.diagnostics).toEqual([{ code: 'initial-only-option', declaration, key: '01', seconds: 1 }]);
   }
 });
-test('version 2 executes HIDDEN, CHANGE-HS and CRAZY size / wave declarations alongside HI-SPEED', () => {
+test('executes HIDDEN, CHANGE-HS and CRAZY size / wave declarations alongside HI-SPEED', () => {
   const { program, diagnostics } = compileChartOptions({
     initial: ['774:HIDDEN_SUDDEN', '774:CHANGE-HS_ACCEL', '774:CRAZY_SMALL', '774:CRAZY_XWAVE', '774:HI-SPEED_x2.00'],
     cues: [
@@ -100,7 +100,7 @@ test('version 2 executes HIDDEN, CHANGE-HS and CRAZY size / wave declarations al
     ],
   });
   expect(diagnostics).toEqual([]);
-  expect(program.version).toBe(3);
+  expect(program.version).toBe(0);
   expect(program.initial).toEqual({
     hidden: 'SUDDEN',
     changeHS: 'ACCEL',
@@ -124,7 +124,7 @@ test('a later declaration of an exclusive family replaces the earlier one; other
 test('initial GAMELEVEL and EXTRA choose the gauge; timed uses are diagnosed initial-only', () => {
   for (const declaration of ['774:GAMELEVEL_HYPER', '774:EXTRA_HARD', '774:EXTRA_OFF']) {
     const result = compileChartOptions({ initial: [declaration], cues: [{ seconds: 1, key: '01', declaration }] });
-    expect(result.program).toEqual({ version: 3, initial: {}, cues: [] });
+    expect(result.program).toEqual({ version: 0, initial: {}, cues: [] });
     expect(result.diagnostics).toEqual([{ code: 'initial-only-option', declaration, key: '01', seconds: 1 }]);
   }
 });
@@ -138,7 +138,7 @@ test('CRAZY_OFF clears the visual CRAZY subfamilies as a display operation, init
   expect(resolveChartOptionsAt(result.program, 1_000_000)).toEqual({});
 });
 
-test('version 3 executes M-SUDDEN and the skin-level CRAZY options; CRAZY_OFF clears every visual CRAZY field', () => {
+test('executes M-SUDDEN and the skin-level CRAZY options; CRAZY_OFF clears every visual CRAZY field', () => {
   const { program, diagnostics } = compileChartOptions({
     initial: ['774:HIDDEN_M-SUDDEN', '774:CRAZY_REVERSE', '774:CRAZY_STAR', '774:CRAZY_3DWAVE'],
     cues: [
@@ -147,7 +147,7 @@ test('version 3 executes M-SUDDEN and the skin-level CRAZY options; CRAZY_OFF cl
     ],
   });
   expect(diagnostics).toEqual([]);
-  expect(program.version).toBe(3);
+  expect(program.version).toBe(0);
   expect(program.initial).toEqual({
     hidden: 'M-SUDDEN',
     crazyReverse: 'REVERSE',
@@ -178,7 +178,7 @@ test('HDX BGAMODE accepts 0, 1 and 2 in initial declarations and ignores A6', ()
       initial: ['charatbeatHDX:BGAMODE 2', declaration, 'charatbeatHDX:BGAMODE 3'],
       cues: [{ seconds: 1, key: '01', declaration }],
     });
-    expect(result.program).toEqual({ version: 4, initial: { bgaMode: mode }, cues: [] });
+    expect(result.program).toEqual({ version: 0, initial: { bgaMode: mode }, cues: [] });
     expect(result.diagnostics.map(({ code }) => code)).toEqual(['invalid-parameter', 'initial-only-option']);
   }
 });

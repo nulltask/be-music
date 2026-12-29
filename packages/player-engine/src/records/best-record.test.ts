@@ -392,11 +392,11 @@ describe('playKeepsRecord / courseStageKeepsRecord', () => {
   });
 
   it('knows which chart programs copy the chart outside a course (#932)', () => {
-    expect(chartProgramCopiesChart({ version: 1, options: { notes: 'COPY' } }, '7')).toBe(true);
-    expect(chartProgramCopiesChart({ version: 1, options: { notes: 'DBLCOPY' } }, '5')).toBe(true);
-    expect(chartProgramCopiesChart({ version: 1, options: { notes: 'DOUBLE' } }, '7')).toBe(false);
-    expect(chartProgramCopiesChart({ version: 1, options: { notes: 'COPY' } }, '14')).toBe(false);
-    expect(chartProgramCopiesChart({ version: 1, options: {} }, '7')).toBe(false);
+    expect(chartProgramCopiesChart({ version: 0, options: { notes: 'COPY' } }, '7')).toBe(true);
+    expect(chartProgramCopiesChart({ version: 0, options: { notes: 'DBLCOPY' } }, '5')).toBe(true);
+    expect(chartProgramCopiesChart({ version: 0, options: { notes: 'DOUBLE' } }, '7')).toBe(false);
+    expect(chartProgramCopiesChart({ version: 0, options: { notes: 'COPY' } }, '14')).toBe(false);
+    expect(chartProgramCopiesChart({ version: 0, options: {} }, '7')).toBe(false);
   });
 
   it('leaves the chart record alone for a stage that left out its chart NOTES COPY (#932)', () => {

@@ -31,16 +31,16 @@ describe('videoWorkPaths', () => {
   test('names one directory by recipe and source, so a later call finds the same conversion', () => {
     const paths = videoWorkPaths(WEB_VP9_RECIPE, sha, 'mpg');
     expect(paths).toEqual({
-      directory: `/tmp/video-web-vp9-1-${sha}`,
-      input: `/tmp/video-web-vp9-1-${sha}/in.mpg`,
-      output: `/tmp/video-web-vp9-1-${sha}/out.webm`,
-      started: `/tmp/video-web-vp9-1-${sha}/started`,
-      exit: `/tmp/video-web-vp9-1-${sha}/exit`,
-      log: `/tmp/video-web-vp9-1-${sha}/log`,
-      progress: `/tmp/video-web-vp9-1-${sha}/progress`,
-      duration: `/tmp/video-web-vp9-1-${sha}/duration`,
-      keep: `/tmp/video-web-vp9-1-${sha}/keep.txt`,
-      work: `/tmp/video-web-vp9-1-${sha}/work`,
+      directory: `/tmp/video-web-vp9-0-${sha}`,
+      input: `/tmp/video-web-vp9-0-${sha}/in.mpg`,
+      output: `/tmp/video-web-vp9-0-${sha}/out.webm`,
+      started: `/tmp/video-web-vp9-0-${sha}/started`,
+      exit: `/tmp/video-web-vp9-0-${sha}/exit`,
+      log: `/tmp/video-web-vp9-0-${sha}/log`,
+      progress: `/tmp/video-web-vp9-0-${sha}/progress`,
+      duration: `/tmp/video-web-vp9-0-${sha}/duration`,
+      keep: `/tmp/video-web-vp9-0-${sha}/keep.txt`,
+      work: `/tmp/video-web-vp9-0-${sha}/work`,
     });
     expect(videoWorkPaths(WEB_VP9_RECIPE, sha, 'wmv')).toMatchObject({ directory: paths.directory });
   });

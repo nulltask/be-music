@@ -35,7 +35,11 @@ import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
  * runs wherever the files are read (the Worker today, the Container later).
  */
 
-export const SCAN_REPORT_VERSION = 1;
+/**
+ * The shape of a scan report (docs/versioning.md). A stored report of another version is not read: its draft is scanned
+ * again when its files are next committed.
+ */
+export const SCAN_REPORT_VERSION = 0;
 
 /** A chart file larger than this is not parsed. */
 export const MAX_CHART_BYTES = 8 * 1024 * 1024;
@@ -125,18 +129,15 @@ export interface ChartStats {
   bpmMax: number;
   notes: number;
   durationSeconds: number;
-  /**
-   * The algorithm that counted `notes`, as a manifest names it. Absent in a report made before the scan recorded it:
-   * {@link UNRECORDED_NOTE_COUNT_ALGORITHM}.
-   */
-  noteCountAlgorithm?: string;
+  /** The algorithm that counted `notes`, as a manifest names it. */
+  noteCountAlgorithm: string;
 }
 
-/** What {@link chartStatsOf} counts (docs/registry-spec.md section 3.6). Rename it when a chart's count changes. */
-const NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v1';
-
-/** The algorithm of a report that names none, which left every `#CONDITIONAL` block out. */
-export const UNRECORDED_NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v0';
+/**
+ * What {@link chartStatsOf} counts (docs/registry-spec.md section 3.6). Version 0 is unstable: once it is stable, rename
+ * it whenever a chart's count changes.
+ */
+const NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v0';
 
 /**
  * A chart's tempo range, scored notes and length, as a song list sees it before any `#RANDOM` draw: from its

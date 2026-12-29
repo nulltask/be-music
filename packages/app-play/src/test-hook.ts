@@ -8,8 +8,8 @@
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import type { LibraryEntry, PlayResult } from '@be-music/player-scene-model';
 
-/** The contract's revision. */
-export const TEST_HOOK_VERSION = 1;
+/** The contract's revision: `0` while the shape is unstable. */
+export const TEST_HOOK_VERSION = 0;
 
 /** The skin family drawing a scene: the built-in Be-Music Skins, an LR2 theme or a beatoraja skin. */
 export type TestHookFamily = 'built-in' | 'lr2' | 'beatoraja';
@@ -144,7 +144,7 @@ export interface TestHookState {
   loading: boolean;
   /** Drops (and file picks) finished so far. */
   loads: number;
-  /** Charts listed (`songs`, contract v1's name) and the course folders, those inside a folder of folders included. */
+  /** Charts listed (`songs`, contract v0's name) and the course folders, those inside a folder of folders included. */
   library: { charts: number; courseFolders: string[] };
   cursor?: TestHookCursor;
   play?: TestHookPlay;
@@ -245,7 +245,7 @@ export function describeBar(entry: LibraryEntry, record?: { lamp?: string; troph
     ...(record?.trophy !== undefined ? { trophy: record.trophy } : {}),
   };
   if (entry.kind === 'folder') return { kind: 'folder', title: entry.folder.label };
-  // Contract v1 names a chart bar `'song'`.
+  // Contract v0 names a chart bar `'song'`.
   if (entry.kind === 'chart') return { kind: 'chart', title: entry.chart.title, ...kept };
   const { course } = entry;
   return {

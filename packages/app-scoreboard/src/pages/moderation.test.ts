@@ -54,7 +54,7 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
       expect((await request(url)).status).toBe(404);
     const own = await request('/api/v0' + path + '/replay', { headers: { cookie } });
     expect(own.headers.get('cache-control')).toBe('private, no-store');
-    const ranking = () => request('/api/v1/charts/' + fingerprint).then((r) => r.json());
+    const ranking = () => request('/api/public/v0/charts/' + fingerprint).then((r) => r.json());
     expect(await ranking()).toMatchObject({ entries: [], statistics: null });
     const show = () =>
       request('/api/v0' + path, {

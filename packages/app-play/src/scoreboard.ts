@@ -97,9 +97,9 @@ export interface ScoreboardRulesetResult {
   improved: { exScore: boolean; lamp: boolean; missCount: boolean };
   /**
    * Set on figures the Scoreboard keeps unranked. `truncated`: judged only up to where the play stopped on failure (ADR
-   * 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart's long notes (ADR 0063).
+   * 0019).
    */
-  outcome?: 'truncated' | 'legacy-long-notes';
+  outcome?: 'truncated';
 }
 
 /** A ruleset the Scoreboard cannot judge the play under (`NotSimulatedOutcome` in `@be-music/app-scoreboard`). */
@@ -469,11 +469,9 @@ function describeRankedResult(
   const again = result.status === 'duplicate' ? copy.already : '';
   if (result.unranked !== undefined) return copy.stored(describeUnranked(result.unranked), again);
   const mine =
-    result.results.find((entry) => entry.ruleset === playedRuleset && entry.outcome !== 'legacy-long-notes') ??
+    result.results.find((entry) => entry.ruleset === playedRuleset) ??
     result.results.find((entry) => entry.outcome === undefined);
-  const legacy = result.results.filter((entry) => entry.outcome === 'legacy-long-notes').map((entry) => entry.ruleset);
-  if (mine === undefined)
-    return legacy.length > 0 ? copy.stored(describeUnranked('legacy-long-notes'), again) : copy.submitted;
+  if (mine === undefined) return copy.submitted;
   const improved = [
     mine.improved.exScore ? 'EX' : undefined,
     mine.improved.lamp ? copy.lamp : undefined,
@@ -485,7 +483,6 @@ function describeRankedResult(
   const notSimulated = (result.notSimulated ?? []).map((entry) => entry.ruleset);
   const others =
     (truncated.length > 0 ? copy.truncated(truncated.join(', ')) : '') +
-    (legacy.length > 0 ? copy.legacyLongNotes(legacy.join(', ')) : '') +
     (notSimulated.length > 0 ? copy.notSimulated(notSimulated.join(', ')) : '');
   const line = course ? copy.courseRanked : copy.ranked;
   return line(mine.ruleset, mine.rank, mine.players, mine.exScore, best + others, again);

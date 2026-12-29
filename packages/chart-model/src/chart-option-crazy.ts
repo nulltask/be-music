@@ -1,5 +1,5 @@
 /**
- * The chart-authored CRAZY options of program profile version 3 (#931): the per-note STAR, SPIN, CLONE and Y / XY / 3D
+ * The chart-authored CRAZY options beyond the size and X-wave ones (#931): the per-note STAR, SPIN, CLONE and Y / XY / 3D
  * wave effects, and the playfield-level LINEMOVE, HIDJUDGE, DARK and REVERSE (with HIDDEN's interactive M-SUDDEN
  * cover). nanasigroove names them and describes each in a sentence, but gives no period, amplitude, colour or layout,
  * so every number here is Be-Music's own documented formula (docs/adr/0036-chart-authored-skin-level-options.md), not
@@ -32,10 +32,8 @@ export type ChartCrazyDarkOption = (typeof CHART_CRAZY_DARK_OPTIONS)[number];
 /** CRAZY orientation subfamily. */
 export const CHART_CRAZY_REVERSE_OPTIONS = ['REVERSE'] as const;
 export type ChartCrazyReverseOption = (typeof CHART_CRAZY_REVERSE_OPTIONS)[number];
-/** The wave values version 3 adds to the CRAZY wave subfamily (version 2 holds `XWAVE` / `XWAVE2`). */
-export const CHART_CRAZY_WAVE_V3_OPTIONS = ['YWAVE', 'YWAVE2', 'XYWAVE', 'XYWAVE2', '3DWAVE', '3DWAVE2'] as const;
 
-/** The version-3 CRAZY fields of a chart option state, each its own exclusive subfamily. */
+/** The CRAZY fields of a chart option state besides the size and wave ones, each its own exclusive subfamily. */
 export interface ChartCrazyOptionFields {
   crazyColor?: ChartCrazyColorOption;
   crazySpin?: ChartCrazySpinOption;
@@ -47,8 +45,8 @@ export interface ChartCrazyOptionFields {
 }
 export type ChartCrazyOptionField = keyof ChartCrazyOptionFields;
 
-/** Each version-3 CRAZY field and its values. */
-export const CHART_CRAZY_V3_FIELD_VALUES: Readonly<Record<ChartCrazyOptionField, readonly string[]>> = {
+/** Each of those CRAZY fields and its values. */
+export const CHART_CRAZY_FIELD_VALUES: Readonly<Record<ChartCrazyOptionField, readonly string[]>> = {
   crazyColor: CHART_CRAZY_COLOR_OPTIONS,
   crazySpin: CHART_CRAZY_SPIN_OPTIONS,
   crazyClone: CHART_CRAZY_CLONE_OPTIONS,
@@ -57,11 +55,11 @@ export const CHART_CRAZY_V3_FIELD_VALUES: Readonly<Record<ChartCrazyOptionField,
   crazyDark: CHART_CRAZY_DARK_OPTIONS,
   crazyReverse: CHART_CRAZY_REVERSE_OPTIONS,
 };
-export const CHART_CRAZY_V3_FIELDS = Object.keys(CHART_CRAZY_V3_FIELD_VALUES) as readonly ChartCrazyOptionField[];
+export const CHART_CRAZY_FIELDS = Object.keys(CHART_CRAZY_FIELD_VALUES) as readonly ChartCrazyOptionField[];
 
-/** The version-3 CRAZY field a `774:CRAZY_<value>` sets, or `undefined` for a value outside them. */
+/** The CRAZY field of {@link CHART_CRAZY_FIELDS} a `774:CRAZY_<value>` sets, or `undefined` for a value outside them. */
 export function resolveChartCrazyField(value: string): ChartCrazyOptionField | undefined {
-  return CHART_CRAZY_V3_FIELDS.find((field) => CHART_CRAZY_V3_FIELD_VALUES[field].includes(value));
+  return CHART_CRAZY_FIELDS.find((field) => CHART_CRAZY_FIELD_VALUES[field].includes(value));
 }
 
 function clamp01(value: number): number {

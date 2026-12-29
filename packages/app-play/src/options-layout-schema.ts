@@ -66,7 +66,7 @@ export type OptionLayoutItem = OptionLayoutOption | OptionLayoutGroup | OptionLa
 
 /** The whole dialog: its top tabs, with the JSON's format version. */
 export interface OptionsLayout extends OptionLayoutTabs {
-  readonly version: 1;
+  readonly version: 0;
 }
 
 /** A layout the schema refuses, with where in the JSON (`pages[0].items[2].kind`). */
@@ -201,9 +201,9 @@ export function parseOptionsLayout(json: unknown): OptionsLayout {
     }
   };
   const root = object(json, '', ['version', 'tabs', 'hidden', 'pages']);
-  if (root.version !== 1) fail('version', 'expected 1');
+  if (root.version !== 0) fail('version', 'expected 0');
   if (root.hidden !== undefined) fail('hidden', 'the dialog itself cannot be hidden');
-  return { version: 1, tabs: id(root.tabs, 'tabs'), hidden: false, pages: pages(root.pages, 'pages') };
+  return { version: 0, tabs: id(root.tabs, 'tabs'), hidden: false, pages: pages(root.pages, 'pages') };
 }
 
 /** Each item of `items`, and every item inside them, depth first. */

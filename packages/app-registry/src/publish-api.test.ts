@@ -236,6 +236,21 @@ describe('publish', () => {
     }
   });
 
+  test('answers 404 for a ZIP whose index is of another version, and serves it again once the index is written', async () => {
+    const { release } = await published('pub-zip-version', { rights: { ...WEB_ONLY, originalDownload: true } });
+    const { distributions } = await json(await registry.request(pathOf(release.manifestURL)));
+    const { sha256, url } = distributions.originalArchive;
+    const key = archiveIndexKey(sha256);
+    const index = await (await env.ARTIFACTS!.get(key))!.json<Record<string, unknown>>();
+    expect(index.version).toBe(0);
+    await env.ARTIFACTS!.put(key, JSON.stringify({ ...index, version: 1 }));
+    expect((await registry.request(url)).status).toBe(404);
+    // The release itself stays readable: only the ZIP needs the index.
+    expect((await registry.request(pathOf(release.manifestURL))).status).toBe(200);
+    await env.ARTIFACTS!.put(key, JSON.stringify(index));
+    expect((await registry.request(url)).status).toBe(200);
+  });
+
   test('publishes a draft whose ZIP was stored whole, and refuses one whose ZIP has neither index nor blob', async () => {
     const rights = { ...WEB_ONLY, originalDownload: true };
     const files = { 'song/a.bms': TEST_CHART, 'song/kick.wav': wavText(202, 'legacy') };

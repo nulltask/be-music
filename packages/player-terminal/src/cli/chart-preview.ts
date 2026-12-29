@@ -544,7 +544,7 @@ function computeFallbackContinueKey(payload: FallbackSignaturePayload): string {
   };
 
   const lines: string[] = [];
-  lines.push('fallback-preview-signature-v4');
+  lines.push('fallback-preview-signature-v0');
   lines.push(`source:${payload.sourceFormat}`);
   lines.push(`baseBPM:${encodeSignatureNumber(payload.baseBPM)}`);
   for (const [beat, bpm, seconds] of payload.tempoPoints) {

@@ -59,7 +59,7 @@ describe('checkCourseRun', () => {
     expect(checkCourseRun(random.log, random.simulated)).toMatchObject({ reason: 'course-constraint-mismatch' });
     // A chart-forced arrangement (#844) wins over the lane lock.
     const forced = stage({ kind: 'grade' }, { randomLane: { p1: 'MIRROR', p2: 'MIRROR' } });
-    forced.chart.chartPlayOptions = { version: 1, options: { random: 'MIRROR' } };
+    forced.chart.chartPlayOptions = { version: 0, options: { random: 'MIRROR' } };
     const chartMirror = run(['grade'], [forced]);
     expect(checkCourseRun(chartMirror.log, chartMirror.simulated)).toEqual({ ok: true });
   });
@@ -91,6 +91,7 @@ describe('a NONSTOP run', () => {
       nonstop: {
         connections: ['cut'],
         placement: 'intended',
+        stitch: 0,
         replay: stitched,
         stages: [
           { offsetUs: 0, windowStartUs: 0, windowEndUs: 3_000_000, rate: 1 },

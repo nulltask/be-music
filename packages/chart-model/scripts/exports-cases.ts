@@ -201,7 +201,7 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   });
   define('chart-model.withPlayerChartPlayOptions', {
     run: () => {
-      chartAPI.withPlayerChartPlayOptions({ version: 1, options: { random: 'RANDOM' } }, { hellJudge: true });
+      chartAPI.withPlayerChartPlayOptions({ version: 0, options: { random: 'RANDOM' } }, { hellJudge: true });
     },
   });
   define('chart-model.playerChartPlayOptionsOf', {
@@ -209,14 +209,9 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.playerChartPlayOptionsOf({ judge: 'GREAT2BAD' }, { judge: 'GREAT2BAD', notes: 'COPY' });
     },
   });
-  define('chart-model.isLegacyChartPlayOptionProgram', {
-    run: () => {
-      chartAPI.isLegacyChartPlayOptionProgram({ version: 1, options: { judge: 'GOOD2BAD' } });
-    },
-  });
   define('chart-model.hasChartPlayOptions', {
     run: () => {
-      chartAPI.hasChartPlayOptions({ version: 1, options: { random: 'RANDOM' } });
+      chartAPI.hasChartPlayOptions({ version: 0, options: { random: 'RANDOM' } });
     },
   });
   const visualInput = { progress: 0.5, channel: '11', beat: 12.5, seconds: 3.25, combo: 120 };
@@ -268,11 +263,6 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   });
   const crazyNote = { channel: '11', beat: 12.5, seconds: 3.25 };
   const playfieldState = { hidden: 'M-SUDDEN', crazyLine: 'LINEMOVE2', crazyDark: 'DARK2' } as const;
-  define('chart-model.chartVisualOptionFieldsOf', {
-    run: () => {
-      chartAPI.chartVisualOptionFieldsOf(2);
-    },
-  });
   define('chart-model.resolveChartCrazyYProgress', {
     run: () => {
       chartAPI.resolveChartCrazyYProgress('YWAVE2', 0.5);

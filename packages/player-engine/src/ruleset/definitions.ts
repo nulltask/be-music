@@ -1,7 +1,6 @@
 import { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 import { applyChartGaugeModifiers, applyChartJudgeModifiers, type ChartJudgeModifiers } from './chart-judge.ts';
 import { applyCustomJudgeTables, type BeatorajaCustomJudge } from './custom-judge.ts';
-import { hasBeatorajaRulesSince } from './beatoraja-rules.ts';
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import {
   mapGaugeValues,
@@ -506,7 +505,7 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string 
 
 /** beatoraja's gauge `id` of a chart, by the tables the play is judged with. */
 function resolveChartBeatorajaGauge(id: string, total: number, noteCount: number, chart: RulesetChartFacts): GaugeSpec {
-  return resolveBeatorajaGauge(id, total, noteCount, chart.laneMode, { rules: chart.beatorajaRules });
+  return resolveBeatorajaGauge(id, total, noteCount, chart.laneMode);
 }
 
 /**
@@ -1105,7 +1104,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
       ),
       scratch: 0,
     },
-    ...(hasBeatorajaRulesSince(chart.beatorajaRules, '0.9.0') ? { lnReleaseWaitsForTail: true as const } : {}),
+    lnReleaseWaitsForTail: true,
     headBadSkipsTail: false,
     scratchHoldsBySource: true,
     comboBreaksOnEmptyPoor,

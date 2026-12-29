@@ -2,7 +2,6 @@ import * as v from 'valibot';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import {
   catalogEntryOf,
-  fillLegacyChartSummaries,
   LISTED_COLUMNS,
   LISTED_RELEASE,
   type CatalogContext,
@@ -93,7 +92,6 @@ export async function newestReleases(
       .bind(...params)
       .all<ListedRow & { published_at: number }>();
     const listed = rows.results.slice(0, limit);
-    await fillLegacyChartSummaries(ctx, listed);
     const last = listed.at(-1);
     const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
     return {

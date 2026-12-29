@@ -100,7 +100,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
         "endOnFailure": true
@@ -337,7 +337,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
         "endOnFailure": true
@@ -491,7 +491,7 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "HARD",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "dx",
         "endOnFailure": true

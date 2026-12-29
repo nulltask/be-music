@@ -52,6 +52,8 @@ function replay(title = 'Fixture A'): BeMusicReplay {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       judgeRuleset: 'lr2',
     },

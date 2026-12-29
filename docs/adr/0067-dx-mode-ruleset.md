@@ -2,6 +2,8 @@
 
 # 0067: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the Scoreboard no longer fills in older plays from their replays.
+
 ## Context
 
 The judge ruleset that follows That-Which-Must-Not-Be-Named had an id and a label made of punctuation only. Neither could be read aloud, searched for or told from a placeholder, and in the Options dialog the label looked like a missing translation. The code used the id in the names of lane layouts and DJ LEVEL ninths too.

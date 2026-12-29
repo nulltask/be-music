@@ -34,6 +34,8 @@ function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): 
       play: {
         mode: 'manual',
         autoScratch: false,
+        longNoteSemantics: 0,
+        beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
         course: { kind: 'grade' },
         ...play,
@@ -183,6 +185,7 @@ function nonstopLog(stages: ReplayCourseStageEntry[], play: Partial<BeMusicRepla
   log.nonstop = {
     connections: [],
     placement: 'intended',
+    stitch: 0,
     replay: stitched.replay,
     stages: stages.map((_entry, index) => ({ offsetUs: index * 1_000_000, windowStartUs: index * 1_000_000, rate: 1 })),
     noteStages: [],

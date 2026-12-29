@@ -1,4 +1,9 @@
-import { loadExportsBenchmarkSnapshot, parsePositiveCLINumber, resolveCLIValue, runCLIMain } from './cli-utils.ts';
+import {
+  loadExportsBenchmarkSnapshotOrUndefined,
+  parsePositiveCLINumber,
+  resolveCLIValue,
+  runCLIMain,
+} from './cli-utils.ts';
 import { compareSnapshots } from './compare-results.ts';
 import type { ExportsBenchmarkSnapshot } from './exports.types.ts';
 
@@ -48,21 +53,27 @@ export function confirmBenchmarkRegressions(initial: Comparison, repeat: Compari
     .sort((left, right) => left.confirmation.deltaPercent - right.confirmation.deltaPercent);
 }
 
-async function loadComparison(basePath: string | undefined, headPath: string | undefined): Promise<Comparison> {
+/** The two snapshots, or `undefined` when either is missing or of another schema version: nothing is compared then. */
+export async function loadComparison(
+  basePath: string | undefined,
+  headPath: string | undefined,
+): Promise<Comparison | undefined> {
   const [base, head] = await Promise.all([
-    loadExportsBenchmarkSnapshot(resolveCLIValue(basePath, 'base snapshot')),
-    loadExportsBenchmarkSnapshot(resolveCLIValue(headPath, 'head snapshot')),
+    loadExportsBenchmarkSnapshotOrUndefined(resolveCLIValue(basePath, 'base snapshot')),
+    loadExportsBenchmarkSnapshotOrUndefined(resolveCLIValue(headPath, 'head snapshot')),
   ]);
-  return { base, head };
+  return base === undefined || head === undefined ? undefined : { base, head };
 }
 
 runCLIMain(import.meta.url, async () => {
   const [rawThreshold, basePath, headPath, repeatBase, repeatHead] = process.argv.slice(2);
   const threshold = parsePositiveCLINumber(rawThreshold, 'threshold');
   const initial = await loadComparison(basePath, headPath);
-  const rows =
-    repeatBase === undefined && repeatHead === undefined
-      ? findBenchmarkRegressions(initial, threshold)
-      : confirmBenchmarkRegressions(initial, await loadComparison(repeatBase, repeatHead), threshold);
+  const confirming = repeatBase !== undefined || repeatHead !== undefined;
+  const repeat = confirming ? await loadComparison(repeatBase, repeatHead) : undefined;
+  let rows: unknown[] = [];
+  if (initial !== undefined && !confirming) rows = findBenchmarkRegressions(initial, threshold);
+  else if (initial !== undefined && repeat !== undefined)
+    rows = confirmBenchmarkRegressions(initial, repeat, threshold);
   process.stdout.write(JSON.stringify(rows) + '\n');
 });

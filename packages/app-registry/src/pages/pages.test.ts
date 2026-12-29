@@ -58,8 +58,18 @@ describe('the chart list labels', () => {
     ]).toEqual(['7KEY', '14KEY', '9KEY', '6KEY', 'keyboard']);
     const stats = { notes: 1, durationSeconds: 1 };
     expect(bpmLabel({ bpm: 150 })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 150, bpmMax: 150 } })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 75, bpmMax: 300.456 } })).toBe('75–300.46');
+    expect(
+      bpmLabel({
+        bpm: 150,
+        stats: { ...stats, bpmMin: 150, bpmMax: 150, noteCountAlgorithm: 'be-music-unconditional-v0' },
+      }),
+    ).toBe('150');
+    expect(
+      bpmLabel({
+        bpm: 150,
+        stats: { ...stats, bpmMin: 75, bpmMax: 300.456, noteCountAlgorithm: 'be-music-unconditional-v0' },
+      }),
+    ).toBe('75–300.46');
     expect([lengthLabel(0), lengthLabel(59.6), lengthLabel(125)]).toEqual(['0:00', '1:00', '2:05']);
   });
 });

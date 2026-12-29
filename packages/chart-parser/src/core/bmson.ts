@@ -882,7 +882,7 @@ function normalizeBmsonInfoFromIR(input: unknown): BeMusicJSON['bmson']['info'] 
   // Match `normalizeBmsonInfoForIR`'s spec-compliant unsigned- integer + positive + abs handling for the re-parse path
   // so JSON round-trips don't reintroduce a negative / float level / judge_rank / total.
   copyIfNonNegativeInteger(info, 'level', raw.level);
-  copyIfFiniteNumber(info, 'initBPM', raw.initBPM ?? raw.initBpm ?? raw.init_bpm);
+  copyIfFiniteNumber(info, 'initBPM', raw.initBPM ?? raw.init_bpm);
   copyIfPositiveFiniteNumber(info, 'judgeRank', raw.judgeRank ?? raw.judge_rank);
   copyIfFiniteNumberAbs(info, 'total', raw.total);
   const lnType = normalizeBmsonLongNoteType(raw.lnType ?? raw.ln_type);

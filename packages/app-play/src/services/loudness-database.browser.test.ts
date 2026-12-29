@@ -14,9 +14,9 @@ beforeEach(resetDatabase);
 afterEach(resetDatabase);
 
 const RECORD: LoudnessCacheRecord = {
-  schemaVersion: 1,
-  analyzerVersion: 'bs1770-js-v1',
-  mixVersion: 'web-audio-mix-v3',
+  schemaVersion: 0,
+  analyzerVersion: 'bs1770-js-v0',
+  mixVersion: 'web-audio-mix-v0',
   chartHash: 'chart',
   audioAssetsHash: 'samples',
   sampleRate: 48_000,

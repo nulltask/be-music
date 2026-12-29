@@ -56,7 +56,7 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     const plain = await play(MINE, [], 'beatoraja');
     const strict = await play(MINE, ['STRICTMINE'], 'beatoraja');
     expect(plain.replay.chart.chartPlayOptions).toBeUndefined();
-    expect(strict.replay.chart.chartPlayOptions).toEqual({ version: 1, options: { strictMine: true } });
+    expect(strict.replay.chart.chartPlayOptions).toEqual({ version: 0, options: { strictMine: true } });
     expect(strict.gauge).toBeLessThan(plain.gauge);
   });
 

@@ -43,7 +43,15 @@ function makeReplay(
       notes: NOTES,
     },
     inputs: inputs.map((input, seq) => ({ ...input, seq })),
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play, inputSources: play.inputSources ?? [] },
+    play: {
+      mode: 'manual',
+      autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
+      gauge: 'GROOVE',
+      ...play,
+      inputSources: play.inputSources ?? [],
+    },
   };
 }
 
