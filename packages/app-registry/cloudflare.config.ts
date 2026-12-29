@@ -52,7 +52,7 @@ export default defineConfig(({ mode }) => {
   // The two above are on Cloudflare's deprecated default scheduling policy, and an application keeps the policy it was
   // created with. These replace them under the Durable Object policy, with Durable Object classes of their own, which
   // give the image, the instance size and the labels as they start a Container (src/convert/scheduled-container.ts).
-  // Both sets stay until production has moved (docs/registry-operations.md section 2.4).
+  // The old set stays to go back to until it is removed (docs/registry-operations.md section 2.4).
   const converterObject = defineContainer({
     name: `registry-converter-object${suffix}`,
     schedulingPolicy: 'durable-object',
@@ -63,8 +63,8 @@ export default defineConfig(({ mode }) => {
     schedulingPolicy: 'durable-object',
     images: { converter: { dockerfile: './container/Dockerfile' } },
   });
-  // Which set converts: the new one in the preview and in `cf dev`, the old one in production.
-  const objectScheduling = preview || dev;
+  // Which set converts: the new one. `false` goes back to the old one everywhere, `preview || dev` in production only.
+  const objectScheduling: boolean = true;
   return {
     accountId: cloudflareAccountId(),
     containers: [converter, videoConverter, converterObject, videoConverterObject],
