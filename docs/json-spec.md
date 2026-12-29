@@ -25,6 +25,24 @@ Its version, the `0.0.0` in `format`, says that the shape may still change witho
 - Surface information that is not explicitly maintained by the IR, such as blank lines, comments, white space, line breaks, character codes, etc., is not subject to this principle.
 - As a result of editing the IR, if the retained structural information and the normalized `events` / `measures` / extension information no longer match, the chart-writer will prioritize consistency and regenerate it.
 
+## Versioning
+
+The version in `format` is a [semantic version](https://semver.org/). Semantic versioning promises no compatibility below `1.0.0`, so the version stays `0.0.0` until the format is declared stable, and the parser refuses every other one.
+
+From `1.0.0` on, a change raises the version by what it means to a parser that does not know the change:
+
+| Part  | Raise it when                                                                                                                                                         | What an older parser does with the document |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| MAJOR | An older parser would fail or play another chart: a key is renamed or removed, a value changes its meaning, or there is a new control-flow directive or kind of event | Refuses it, naming both versions            |
+| MINOR | An older parser can leave the addition out and still play the same chart: there is a new optional field                                                               | Reads it without the addition, and warns    |
+| PATCH | Documents stay as they are: this specification is corrected                                                                                                           | Reads it                                    |
+
+An addition is not always a MINOR change. The parser drops a control-flow directive it does not know, so a chart that uses a new one would play other notes.
+
+A tool must not save over a document of a newer MINOR version, because it would remove the fields that version added.
+
+Today the parser compares the whole `format` string. The pull request that declares `1.0.0` has to add the comparison by part, the warning and the refusal to save over a newer document, since a released parser cannot learn them later. A new parser converts documents of an older MAJOR version while parsing ([Versioning and migration](./versioning.md#3-plays-and-charts)).
+
 ## Intrinsic sample gain
 
 `resources.wavGain` is an optional map from WAV slot ids to finite, nonnegative linear gain. Missing slots use 1. The map belongs to Be-Music JSON and is not a BMS or bmson field. It preserves composition gain without rounding authored WAVCMD parameters. NONSTOP stores each stage's effective VOLWAV multiplied by any existing intrinsic slot gain; its target chart has no global VOLWAV. Cloning and JSON parsing copy the map independently and retain base-62 slot case.
