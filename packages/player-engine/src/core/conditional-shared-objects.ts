@@ -1,5 +1,6 @@
 import {
   createLaneRoleReader,
+  findConditionalDefaultBranch,
   isFreeZoneChannel,
   pairLaneObjects,
   type LaneSpot,
@@ -221,6 +222,114 @@ export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, num
 }
 
 /**
+ * Reads which blocks of `all` can put a lane object of it in play or take it out, in the order the play takes them: its
+ * own, those that change its place on the lane, and those that these are nested in. A block changes nothing before it.
+ */
+export function createDecidingBlockReader(all: BeMusicJSON): (event: BeMusicEvent) => readonly number[] {
+  const blocks = all.prepared?.conditionalBlocks ?? [];
+  const lanes = collectBlockSpans(all);
+  return (event) => {
+    const at = chartPosition(event);
+    const deciding = new Set<number>();
+    const add = (block: number | undefined): void => {
+      for (let index = block; index !== undefined; index = blocks[index]?.parent?.block)
+        if (blocks[index] !== undefined && blocks[index]!.measure <= at) deciding.add(index);
+    };
+    add(event.prepared?.conditional?.block);
+    for (const { block, from, to } of lanes.get(laneName(event.channel)) ?? []) if (from <= at && at <= to) add(block);
+    return [...deciding].sort((left, right) => left - right);
+  };
+}
+
+/** Where on a lane the branches of `block` can put objects in play or take them out, in measures. */
+interface BlockSpan {
+  readonly block: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+type BranchTag = NonNullable<NonNullable<BeMusicEvent['prepared']>['conditional']>;
+
+/**
+ * The branch `block` takes when no condition holds: its `#DEFAULT`, or without one the empty branch past its last, as an
+ * `#IF` that does not hold plays nothing.
+ */
+export function defaultBranchOf(block: BMSConditionalBlock): number {
+  return findConditionalDefaultBranch(block) ?? block.branches.length;
+}
+
+/**
+ * The branch that brings the lane object `event` of `all` into play: its own, or for one of a `#DEFAULT` branch before
+ * its block the one that block is nested in. `'always'` or `'never'` where the play has no say.
+ */
+export function findDecidingBranch(all: BeMusicJSON, event: BeMusicEvent): BranchTag | 'always' | 'never' {
+  const at = chartPosition(event);
+  for (let own = event.prepared?.conditional; own !== undefined;) {
+    const block = all.prepared?.conditionalBlocks?.[own.block];
+    if (block === undefined || block.measure <= at) return own;
+    if (own.branch !== defaultBranchOf(block)) return 'never';
+    own = block.parent;
+  }
+  return 'always';
+}
+
+/**
+ * Where each block of `all` can change something, by lane: at its own objects and, on a lane with long notes, up to the
+ * end object behind its last one. One that can change how the long notes behind it pair up goes on to the end of the
+ * chart: its branches differ by an odd number of long-note objects, or the pairs do not follow from their number.
+ */
+function collectBlockSpans(all: BeMusicJSON): ReadonlyMap<string, readonly BlockSpan[]> {
+  const readRole = createLaneRoleReader(all);
+  interface Lane {
+    readonly places: Array<BranchTag & Pick<LaneSpot, 'at' | 'role'>>;
+    /** The objects of long notes before the block of their branch, at the block. */
+    readonly early: Lane['places'];
+    /** The objects of long notes, and where those are that no block decides. */
+    readonly ends: Array<Pick<LaneSpot, 'at' | 'role'>>;
+    readonly fixedEnds: number[];
+  }
+  const lanes = new Map<string, Lane>();
+  for (const event of all.events) {
+    if (!isLaneObject(event)) continue;
+    const name = laneName(event.channel);
+    const lane = lanes.get(name) ?? { places: [], early: [], ends: [], fixedEnds: [] };
+    lanes.set(name, lane);
+    const at = chartPosition(event);
+    const branch = findDecidingBranch(all, event);
+    const tag = event.prepared?.conditional;
+    // The value of a mine or an invisible object is none of an end object.
+    const role = /^[1256]/u.test(event.channel) ? readRole(event) : 'note';
+    if (role !== 'note') lane.ends.push({ at, role });
+    if (typeof branch !== 'string') lane.places.push({ block: branch.block, branch: branch.branch, at, role });
+    if (role === 'note') continue;
+    if (tag === undefined) lane.fixedEnds.push(at);
+    // One before its block pairs up the objects behind the block all the same.
+    else if (tag !== branch)
+      lane.early.push({ ...tag, at: all.prepared!.conditionalBlocks![tag.block]!.measure, role });
+  }
+  const spans = new Map<string, readonly BlockSpan[]>();
+  for (const [name, { places, early, ends, fixedEnds }] of lanes) {
+    const lane: BlockSpan[] = places.map(({ block, at }) => ({ block, from: at, to: at }));
+    spans.set(name, lane);
+    if (ends.length === 0) continue;
+    // `#LNTYPE 2` joins the objects that follow each other; without one a chart can read so.
+    const isCounted = all.bms.lnType === 1 && ends.every(({ role }) => role === 'in-turn');
+    const last = new Map<number, number>();
+    const odd = new Set<string>();
+    for (const { block, branch, at, role } of [...places, ...early]) {
+      last.set(block, Math.max(at, last.get(block) ?? 0));
+      const key = `${block}/${branch}`;
+      if (role === 'in-turn' && !odd.delete(key)) odd.add(key);
+      if (role !== 'note' && !isCounted) last.set(block, Infinity);
+    }
+    for (const key of odd) last.set(Number(key.split('/')[0]), Infinity);
+    for (const [block, at] of last)
+      lane.push({ block, from: -Infinity, to: Math.min(...fixedEnds.filter((end) => end > at)) });
+  }
+  return spans;
+}
+
+/**
  * The objects of the lanes that more than one block of `all` has objects on: only there can the branches of two blocks
  * do something to each other's objects. Every lane when a FREE ZONE channel is one of them, which other lanes can decide
  * the meaning of.
@@ -314,9 +423,10 @@ function indexObjects(
   return lanes;
 }
 
-function taggedKey(event: BeMusicEvent): string {
+/** The version of a lane object `event` is: {@link laneObjectKey}, or `key` in its place, with the branch that has it. */
+export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): string {
   const { prepared: { conditional: tag } = {} } = event;
-  return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${laneObjectKey(event)}`;
+  return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${key}`;
 }
 
 function isLongNote(item: LaneObject): boolean {

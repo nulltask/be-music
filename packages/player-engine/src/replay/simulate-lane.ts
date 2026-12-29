@@ -107,11 +107,19 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   // `notes` has a `#DEFAULT` note hit before its block as one of no branch, and leaves out the note that the branch taken
   // has at that place. A press before the block could still wait for the one left out.
   const hitEarly = new Set<string>();
+  // One that `notes` has at the same place under another tag is tagged there with the block that decided it.
+  const retagged = new Set(
+    (chart.arrangedNotes?.removed ?? []).flatMap((index) => {
+      const note = notes[index];
+      const isOnClock = note?.conditional?.clock === true || note?.movedAtUs !== undefined;
+      return note?.conditional === undefined || isOnClock ? [] : [placeOf(note)];
+    }),
+  );
   const gone = arrangedNotes.filter((note) => {
     if (standing.has(keyOf(note))) return false;
     const { channel, conditional: tag, timeUs } = note;
     const isDefault = tag !== undefined && tag.branch === blocks[tag.block]?.defaultBranch;
-    if (!isDefault || !standing.has(placeOf(note))) return true;
+    if (!isDefault || !standing.has(placeOf(note))) return !retagged.has(placeOf(note));
     hitEarly.add(`${channel}/${timeUs}`);
     return false;
   });
@@ -156,7 +164,7 @@ export function isAwaited(entry: { readonly entry?: SimEntry }, view: SimView): 
 /** Whether a block ahead may take the note or mine of `entry` off its lane, or bring it in. */
 export function isUndecided(
   item: { readonly entry?: SimEntry },
-  view: SimView & { readonly waits?: boolean },
+  view: SimView & { readonly waits?: boolean | undefined },
 ): boolean {
   if (blockAheadUs(item, view) !== undefined) return true;
   return view.waits === true && item.entry?.untilUs !== undefined && isInView(item, view.viewUs);
@@ -354,7 +362,7 @@ export function minesAhead(
 export function findWaitingNoteAtOrBefore(
   lane: SimLane,
   timeUs: number,
-  view: SimView & { readonly waits?: boolean },
+  view: SimView & { readonly waits?: boolean | undefined },
 ): 'in-play' | 'undecided' | undefined {
   let found: 'undecided' | undefined;
   for (const [notes, from] of [[lane.notes, lane.sweepCursor] as const, [lane.untaken?.notes ?? [], 0] as const]) {

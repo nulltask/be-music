@@ -40,12 +40,14 @@ import {
   toJudgeClock,
   toJudgeUs,
   isJudgingClosed,
+  waitForBlock,
 } from './judge-core-score.ts';
 import {
   type ActiveLongNoteState,
   type HCNPassingState,
   type JudgeCoreEffectSink,
   type JudgeCoreState,
+  type WaitingLaneInput,
 } from './judge-core-types.ts';
 
 /**
@@ -419,7 +421,7 @@ export function finalizeActiveLongNote(
     // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
-  if (hold !== undefined && atSeconds < hold.endSeconds) keepJudgedTail(state.config.conditional, hold.note);
+  if (hold !== undefined) keepJudgedTail(state.config.conditional, hold.note);
   state.activeLongNotes.delete(channel);
   state.longNoteSettleMs.delete(channel);
   state.longHoldReleaseSeconds.delete(channel);
@@ -741,7 +743,8 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
 
 /**
  * Resolves the held long notes that fell due before `nowSec`, each at its own instant, as the replay simulator does. A
- * head pressed after its tail passed leaves one behind.
+ * head pressed after its tail passed leaves one behind, and so do the presses that waited for a `#CONDITIONAL` block:
+ * all of them are judged at the block.
  */
 export function settleOverdueLongNotes(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   if (state.activeLongNotes.size === 0) return;
@@ -751,6 +754,20 @@ export function settleOverdueLongNotes(state: JudgeCoreState, nowSec: number, em
     settleHeldLongNotes(state, stepSec, stepSec * state.config.judgeMsPerChartSecond, emit);
     dueUs = nextLongNoteUs(state, dueUs + 1);
   }
+}
+
+/**
+ * Leaves `input`, made at chart second `atSec`, waiting for the next `#CONDITIONAL` block (`waitForBlock`). The long
+ * notes the inputs before it hold settle first if they fell due before `atSec`, as on a chart without the block.
+ */
+export function waitToJudge(state: JudgeCoreState, atSec: number, input: WaitingLaneInput): void {
+  waitForBlock(state, {
+    ...input,
+    judge: (emit) => {
+      settleOverdueLongNotes(state, atSec, emit);
+      input.judge(emit);
+    },
+  });
 }
 
 /**

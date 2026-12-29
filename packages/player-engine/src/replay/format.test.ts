@@ -1071,14 +1071,14 @@ test('replay chart: when a branch put a note where it is recorded', () => {
     fromUs: 2_000_000,
     blockUs: 4_000_000,
   });
-  expect(entry({ conditional: { block: 0, branch: 0 } })).toEqual({ fromUs: 2_000_000, blockUs: 2_000_000 });
+  const taken = { conditional: { block: 0, branch: 0 }, timeUs: 5_000_000 };
+  expect(entry(taken)).toEqual({ fromUs: 2_000_000, blockUs: 2_000_000 });
+  // One before its block is never in play.
+  expect(entry({ ...taken, timeUs: 1_999_999 })).toBeUndefined();
   // The 2P player reached the block of their own at another time.
-  expect(entry({ channel: '21', conditional: { block: 0, branch: 0 } })).toEqual({
-    fromUs: 3_000_000,
-    blockUs: 3_000_000,
-  });
+  expect(entry({ ...taken, channel: '21' })).toEqual({ fromUs: 3_000_000, blockUs: 3_000_000 });
   // A later block moved the note its branch had brought in, or one that belongs to no branch.
-  expect(entry({ conditional: { block: 0, branch: 0 }, movedAtUs: 4_000_000 })).toEqual({
+  expect(entry({ ...taken, movedAtUs: 4_000_000 })).toEqual({
     fromUs: 4_000_000,
     blockUs: 2_000_000,
   });

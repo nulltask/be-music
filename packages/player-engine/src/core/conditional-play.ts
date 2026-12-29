@@ -41,6 +41,13 @@ export interface ConditionalPlay {
    * Set when the tags do not tell them (`conditional-settled-notes.ts`).
    */
   settleNotes?: (notes: ConditionalPlayNotes, block?: number) => void;
+  /**
+   * The blocks that can put a note in play or take it out, in the order the play takes them, where {@link settleNotes}
+   * decides it; `undefined` for a note whose tag tells.
+   */
+  readDecidingBlocks?: (note: Pick<TimedPlayableNote | TimedLandmineNote, 'event'>) => readonly number[] | undefined;
+  /** The block that left a note out for good, whatever the later ones take: it did not take the branch of its object. */
+  findLeavingBlock?: (note: Pick<TimedPlayableNote | TimedLandmineNote, 'event'>) => number | undefined;
   /** The last block at whose choice {@link settleNotes} put a note in play or out of it, by note. */
   settledAt?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** Whether a background sound of a lane object is in play, by its event, where {@link settleNotes} decided it. */
@@ -90,7 +97,7 @@ export interface ConditionalPlay {
   movedAtSeconds?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** PRACTICE: the chart seconds the play and its loop start at, on the clock of the branches taken. */
   practiceStart?: { readonly play: number; readonly loop: number };
-  /** The long notes let go before their tail. A branch's tempo leaves the tail at the second it was judged against. */
+  /** The long notes that have settled, let go or held to their tail: no later block moves the tail they were judged at. */
   judgedTails?: Set<TimedPlayableNote>;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
@@ -252,7 +259,7 @@ export function keepsJudgedHead(conditional: ConditionalPlay, note: TimedPlayabl
   return conditional.earlyHeads?.has(note) === true || conditional.shared?.second.earlyHeads?.has(note) === true;
 }
 
-/** Leaves the tail of `note`, just let go, at the second it was judged against ({@link ConditionalPlay.judgedTails}). */
+/** Leaves the tail of the settled `note` at the second it was judged against ({@link ConditionalPlay.judgedTails}). */
 export function keepJudgedTail(conditional: ConditionalPlay | undefined, note: TimedPlayableNote): void {
   if (conditional !== undefined) (conditional.judgedTails ??= new Set()).add(note);
 }
@@ -321,26 +328,34 @@ export function nextConditionalSeconds(conditional: ConditionalPlay | undefined,
 }
 
 /**
- * Whether a block still ahead of a judge at `cursor` decides if `note` is in play: its own, or, for a `#DEFAULT` note,
- * one that its block is nested in and that takes the note away with it.
+ * The block still ahead of a judge at `cursor` that decides whether `note` is in play: its own, also for a `#DEFAULT`
+ * note that an outer block takes away with it, or the next of those that can change its place on the lane
+ * ({@link ConditionalPlay.readDecidingBlocks}). `undefined` when none does.
  */
-export function awaitsConditionalBlock(
-  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'> | undefined,
+export function awaitedConditionalBlock(
+  conditional: Pick<ConditionalPlay, 'blocks' | 'selections' | 'readDecidingBlocks'> | undefined,
   cursor: number,
   note: Pick<TimedPlayableNote | TimedLandmineNote, 'event' | 'seconds'>,
-): boolean {
+): number | undefined {
+  if (conditional === undefined || cursor >= conditional.blocks.length) return undefined;
+  const deciding = conditional.readDecidingBlocks?.(note);
+  if (deciding !== undefined) return deciding.find((block) => isConditionalBlockAhead(conditional, cursor, block));
   const tag = note.event.prepared?.conditional;
-  if (conditional === undefined || tag === undefined || !isConditionalBlockAhead(conditional, cursor, tag.block))
-    return false;
+  if (tag === undefined || !isConditionalBlockAhead(conditional, cursor, tag.block)) return undefined;
   const own = conditional.blocks[tag.block];
-  if (own === undefined) return false;
-  if (isFromBlockOn(note, own.seconds)) return true;
-  if (tag.branch !== own.defaultBranch) return false;
+  if (own === undefined) return undefined;
+  if (isFromBlockOn(note, own.seconds)) return tag.block;
+  if (tag.branch !== own.defaultBranch) return undefined;
   for (let parent = own.parent; parent; parent = conditional.blocks[parent.block]?.parent) {
     if (!isConditionalBlockAhead(conditional, cursor, parent.block)) continue;
-    if (isFromBlockOn(note, conditional.blocks[parent.block]!.seconds)) return true;
+    if (isFromBlockOn(note, conditional.blocks[parent.block]!.seconds)) return tag.block;
   }
-  return false;
+  return undefined;
+}
+
+/** Whether a block still ahead of a judge at `cursor` decides if `note` is in play ({@link awaitedConditionalBlock}). */
+export function awaitsConditionalBlock(...input: Parameters<typeof awaitedConditionalBlock>): boolean {
+  return awaitedConditionalBlock(...input) !== undefined;
 }
 
 /**

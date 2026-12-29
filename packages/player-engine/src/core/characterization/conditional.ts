@@ -64,6 +64,12 @@ export async function playConditional(request: ConditionalPlayRequest) {
   return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
 }
 
+/** A line with one object on `channel`, `atMs` into the measure (a second long). */
+export function at(measure: number, channel: string, atMs: number, value = '01'): string {
+  const cells = Array.from({ length: 1000 / 5 }, (_, index) => (index === atMs / 5 ? value : '00'));
+  return `#${String(measure).padStart(3, '0')}${channel}:${cells.join('')}`;
+}
+
 /**
  * `lines` as a chart without `#CONDITIONAL` blocks: with branch `picks[n]` of its block `n`, counted in the order they are
  * written, and none of the others. What a play that takes those branches has to match.

@@ -3,7 +3,13 @@ import { resolveChart, type ResolveChartOptions } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { branchChartOptions } from './conditional-branches.ts';
-import { LANE_OBJECT_LISTS, collectBlockLanes, collectSharedObjects } from './conditional-shared-objects.ts';
+import {
+  LANE_OBJECT_LISTS,
+  collectBlockLanes,
+  collectSharedObjects,
+  createDecidingBlockReader,
+  findDecidingBranch,
+} from './conditional-shared-objects.ts';
 import { resolvePlayChart } from './play-chart.ts';
 
 function play(lines: readonly string[]) {
@@ -69,6 +75,73 @@ describe('collectBlockLanes', () => {
     expect(lanesOf(taps, undefined, (all) => (all.bms.keyMode = 6))).toBeUndefined();
     expect(lanesOf(taps, undefined, (all) => (all.sourceFormat = 'bmson'))).toBeUndefined();
     expect(lanesOf(taps, {})).toBeUndefined();
+  });
+});
+
+describe('findDecidingBranch', () => {
+  /** What decides each object on lane 11 of `lines`, by its measure. */
+  const deciding = (lines: readonly string[]) => {
+    const { all } = play(lines);
+    return Object.fromEntries(
+      all.events
+        .filter(({ channel }) => channel === '11')
+        .map((event) => [event.measure, findDecidingBranch(all, event)]),
+    );
+  };
+
+  test('is the branch of an object from its block on', () => {
+    const lines = ['#00111:01', ...block(2, ['#00211:01'], ['#00311:01'])];
+    expect(deciding(lines)).toEqual({ 1: 'always', 2: { block: 0, branch: 0 }, 3: { block: 0, branch: 1 } });
+  });
+
+  test('plays an object before its block with the default only', () => {
+    expect(deciding(block(3, ['#00111:01'], ['#00211:01']))).toEqual({ 1: 'never', 2: 'always' });
+    // The default of a nested block is there from the block around it on.
+    const nested = block(2, block(4, ['#00211:01'], ['#00311:01']));
+    expect(deciding(nested)).toEqual({ 2: 'never', 3: { block: 0, branch: 0 } });
+  });
+});
+
+describe('createDecidingBlockReader', () => {
+  /** The blocks that decide each object of `lines` on the lane of `channel`, as `channel@measure`. */
+  const deciding = (lines: readonly string[]) => {
+    const { all } = play(['#LNTYPE 1', ...lines]);
+    const read = createDecidingBlockReader(all);
+    return Object.fromEntries(
+      all.events
+        .filter(({ channel }) => /^[15D]/u.test(channel))
+        .map((event) => [`${event.channel}@${event.measure}`, read(event)]),
+    );
+  };
+
+  test('is every block with an object at the place', () => {
+    const lines = ['#00211:01', ...block(1, ['#00211:02', '#00311:01']), ...block(2, [], ['#002D1:01'])];
+    expect(deciding(lines)).toEqual({ '11@2': [0, 1], 'D1@2': [0, 1], '11@3': [0] });
+  });
+
+  test('is a block around it too, but none that comes after it', () => {
+    const nested = block(1, block(2, ['#00211:01']));
+    expect(deciding([...nested, ...block(3, [], ['#00211:02'])])).toEqual({ '11@2': [0, 1] });
+  });
+
+  test('is a block that pairs up the long notes of the lane another way', () => {
+    // An odd number of objects changes every pair behind them, an even number only up to the next object.
+    const pairs = ['#00351:01', '#00451:01', '#00551:01', '#00651:01'];
+    expect(deciding([...pairs, ...block(2, ['#00251:01'])])).toEqual({
+      '51@2': [0],
+      '51@3': [0],
+      '51@4': [0],
+      '51@5': [0],
+      '51@6': [0],
+    });
+    expect(deciding([...pairs, ...block(2, ['#00251:0101']), '#00352:01'])).toEqual({
+      '51@2': [0],
+      '51@3': [0],
+      '51@4': [],
+      '51@5': [],
+      '51@6': [],
+      '52@3': [],
+    });
   });
 });
 

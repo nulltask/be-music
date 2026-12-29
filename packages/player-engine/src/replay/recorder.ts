@@ -909,16 +909,27 @@ function recordSettledNotes(
     }
     const settledAt = player.settledAt?.get(note);
     const inPlay = note.conditionalHidden !== true;
-    if (settledAt === undefined || isReplayNotePlayed(entry, blocks) === inPlay) continue;
+    const leaving = inPlay || isDefault ? undefined : player.findLeavingBlock?.(note);
+    if (leaving !== undefined) {
+      // Its tag can name a later block, which would seem to have a say yet.
+      if (entry.conditional!.block === leaving && !isReplayNotePlayed(entry, blocks)) continue;
+      entry.conditional = { block: leaving, branch: unpickedBranch(player.blocks[leaving]!) };
+      changed = true;
+      continue;
+    }
+    if (settledAt === undefined) continue;
+    if (isReplayNotePlayed(entry, blocks) === inPlay) {
+      // The tag says that its own block decided it, but an earlier one can have brought it in, or taken a default one.
+      const { block: own, clock } = entry.conditional ?? {};
+      if (inPlay === isDefault || own === settledAt || clock === true) continue;
+    }
     changed = true;
     if (isDefault) {
       if (inPlay) delete entry.conditional;
       else entry.conditional = { block: settledAt, branch: blocks[settledAt]!.defaultBranch };
       continue;
     }
-    const { block: own } = entry.conditional!;
-    const taken = player.selections[own];
-    const block = inPlay && (taken === undefined || taken === blocks[own]!.defaultBranch) ? settledAt : own;
+    const block = inPlay ? settledAt : entry.conditional!.block;
     entry.conditional = { block, branch: inPlay ? player.selections[block]! : unpickedBranch(player.blocks[block]!) };
   }
   return changed;

@@ -317,12 +317,34 @@ export function pressLandmines(
   nowSec: number,
   emit: JudgeCoreEffectSink,
 ): LandminePress {
+  const pressed = findPressedLandmines(state, channels, nowSec);
+  if (pressed === 'undecided') return UNDECIDED_LANDMINE_PRESS;
+  if (pressed === undefined) return NO_LANDMINE_PRESS;
+  const { taking, absorbed } = pressed;
+  const nowUs = toJudgeUs(nowSec);
+  // Read the window in force at the press (`#EXRANK` can change it).
+  const greatUs = windowTablesAt(state.config, nowSec).note.judges[1][1];
+  for (const landmine of taking) {
+    if (toJudgeUs(landmine.seconds) - nowUs < greatUs) detonateLandmine(state, landmine, nowSec, emit);
+  }
+  return absorbed.size === 0 ? NO_LANDMINE_PRESS : { absorbed };
+}
+
+/**
+ * The mines a press at `nowSec` is given to ({@link pressLandmines}) and the lanes it judges no note of, `undefined`
+ * without one, or whether a `#CONDITIONAL` block ahead decides it. Reads the state only.
+ */
+export function findPressedLandmines(
+  state: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+): { readonly taking: readonly TimedLandmineNote[]; readonly absorbed: ReadonlySet<string> } | 'undecided' | undefined {
   const { config } = state;
   const { landmineNotes, reversalSeconds } = config;
   const nowUs = toJudgeUs(nowSec);
-  if (!mayPressLandmines(config.ruleset)) return NO_LANDMINE_PRESS;
+  if (!mayPressLandmines(config.ruleset)) return undefined;
   // The press leg is dead past the reversal (#134); a press at the reversal itself still counts.
-  if (reversalSeconds !== undefined && nowUs > toJudgeUs(reversalSeconds)) return NO_LANDMINE_PRESS;
+  if (reversalSeconds !== undefined && nowUs > toJudgeUs(reversalSeconds)) return undefined;
   let fronts: Map<string, TimedLandmineNote> | undefined;
   const taking: TimedLandmineNote[] = [];
   const start = undecidedScanStart(state, landmineNotes, state.landmineExpireCursor);
@@ -350,17 +372,11 @@ export function pressLandmines(
     const waiting = findWaitingNoteAtOrBefore(state, channel, front.seconds);
     if (waiting === 'in-play') continue;
     if (waiting === 'undecided' || awaitsConditionalBlock(config.conditional, state.conditionalCursor, front))
-      return UNDECIDED_LANDMINE_PRESS;
+      return 'undecided';
     taking.push(front);
     absorbed.add(channel);
   }
-  if (taking.length === 0) return NO_LANDMINE_PRESS;
-  // Read the window in force at the press (`#EXRANK` can change it).
-  const greatUs = windowTablesAt(config, nowSec).note.judges[1][1];
-  for (const landmine of taking) {
-    if (toJudgeUs(landmine.seconds) - nowUs < greatUs) detonateLandmine(state, landmine, nowSec, emit);
-  }
-  return absorbed.size === 0 ? NO_LANDMINE_PRESS : { absorbed };
+  return taking.length === 0 ? undefined : { taking, absorbed };
 }
 
 /** The first mine left on `channel` from chart second `fromSeconds` on that LR2's rule gives a press to. */
