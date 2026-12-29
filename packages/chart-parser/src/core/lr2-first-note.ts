@@ -49,8 +49,8 @@ export class LR2FirstNoteLines {
   stamp(): void {
     for (const { first, firstNote, below } of this.readings) {
       if (first === undefined || below === undefined || below.position >= firstNote) continue;
-      first.event.bmsLineOrder = first.order;
-      below.event.bmsLineOrder = below.order;
+      first.event.lr2LineOrder = first.order;
+      below.event.lr2LineOrder = below.order;
     }
   }
 }
