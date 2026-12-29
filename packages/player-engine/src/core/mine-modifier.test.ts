@@ -258,7 +258,7 @@ test("a replay leaves the mines of LR2's ADD MINES to its seed, and the chart's 
   });
   const authored = { channel: '11', timeUs: 0, damage: resolved.mines[0]!.damage };
   const added = { channel: '13', timeUs: 2_000_000, damage: 10, silent: true };
-  const byLR2 = { channel: '12', timeUs: 1_000_000, damage: 2, silent: true };
+  const byLR2 = { channel: '12', timeUs: 1_000_000, damage: 4, silent: true };
   const restore = (lr2AddMines: boolean) =>
     prepareMineModifier(resolved, 'ADD_RANDOM', { placements: [authored, byLR2, added], lr2AddMines });
   // LR2's is between the rows, where beatoraja puts none.

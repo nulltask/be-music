@@ -35,7 +35,7 @@ import type { EffectiveBattleMode } from './battle-mode.ts';
 import { convertLR2ExtraChart } from './lr2-extra-chart.ts';
 import type { LR2ExtraLevel } from './lr2-extra-lanes.ts';
 import { addExtraNotes, clampExtraNoteDepth, type RecordedObject } from './extra-note-modifier.ts';
-import { prepareMineModifier, type MineModifier } from './mine-modifier.ts';
+import { isLR2AddedMine, prepareMineModifier, type MineModifier, type MinePlacement } from './mine-modifier.ts';
 import {
   addScrollChanges,
   addSoftLanding,
@@ -323,7 +323,7 @@ export interface RecordedChartObjects {
   /** The notes without a tail. */
   notes: readonly RecordedObject[];
   longNotes: readonly RecordedLongNote[];
-  mines: readonly RecordedObject[];
+  mines: readonly (RecordedObject & Pick<MinePlacement, 'damage' | 'silent'>)[];
 }
 
 /** The play options {@link preparePlaybackChart} reads. */
@@ -703,7 +703,11 @@ function placePlaybackNotes(
         // REMOVE drops them after this: the replay has none.
         mineMode === 'REMOVE' || recordedObjects === undefined
           ? undefined
-          : new Set(recordedObjects.mines.map(({ channel, timeUs }) => `${channel}:${timeUs}`)),
+          : new Map(
+              recordedObjects.mines
+                .filter((mine) => isLR2AddedMine(mine, mineMode))
+                .map(({ channel, timeUs, damage }) => [`${channel}:${timeUs}`, damage]),
+            ),
       );
   }
   const extraResult = addExtraNotes(resolved, notes, landmineNotes, {

@@ -33,6 +33,17 @@ export interface MinePlacement {
 }
 
 /**
+ * Whether LR2's ADD MINES made this mine of a recorded play that ran with it and with the mine option `mode`. Its mines
+ * are silent, as beatoraja's are, but never deal the damage of those.
+ */
+export function isLR2AddedMine(
+  { silent, damage }: Pick<MinePlacement, 'silent' | 'damage'>,
+  mode: MineModifier,
+): boolean {
+  return silent === true && (mode === 'NANASI_ADD' || damage !== BEATORAJA_MINE_DAMAGE);
+}
+
+/**
  * beatoraja 0.8.9 MineNoteModifier. Generation visits every decoder timeline in
  * source lane order, including empty measure starts, and reserves LN tails.
  * Its ADD_RANDOM uses an independent unseeded draw per blank cell (> 0.9).
@@ -47,8 +58,8 @@ export function prepareMineModifier(
     random?: () => number;
     placements?: readonly MinePlacement[];
     /**
-     * With `placements`: whether LR2's ADD MINES ran after this modifier. Its mines are left out of the placements for its
-     * seed to rebuild: they are silent, as beatoraja's are, but never deal the damage of those.
+     * With `placements`: whether LR2's ADD MINES ran after this modifier. Its mines ({@link isLR2AddedMine}) are left out
+     * of the placements for its seed to rebuild.
      */
     lr2AddMines?: boolean;
     /** The lanes whose mines the play moves to the background: a replay holds none of them. */
@@ -65,8 +76,7 @@ export function prepareMineModifier(
     a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel);
   if (options.placements !== undefined) {
     const placements = takeAuthoredMines(resolved, original, options.placements, options.unrecordedLanes).filter(
-      ({ silent, damage }) =>
-        options.lr2AddMines !== true || silent !== true || (mode !== 'NANASI_ADD' && damage === BEATORAJA_MINE_DAMAGE),
+      (placement) => options.lr2AddMines !== true || !isLR2AddedMine(placement, mode),
     );
     const rows = new Map(timelines.map((row) => [toMicroseconds(resolved.timing.beatToSeconds(row.beat)), row]));
     // nanasigroove's ADDMINE places mines on a grid of its own, on, between and right beside the source rows.
