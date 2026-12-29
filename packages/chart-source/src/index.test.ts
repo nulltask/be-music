@@ -22,6 +22,19 @@ describe('json', () => {
     cloned.resources.wavGain!['01'] = 0;
     expect(source.resources.wavGain['01']).toBe(0.77);
   });
+  test('cloneJSON copies what editing tools keep, and refuses what a JSON file would lose', () => {
+    expect(cloneJSON(createEmptyJSON())).not.toHaveProperty('editor');
+    const source = createEmptyJSON();
+    source.editor = JSON.parse('{"sketch":{"markers":[{"measure":4}],"__proto__":{"label":"kept"}},"empty":{}}');
+    const cloned = cloneJSON(source);
+    expect(JSON.stringify(cloned.editor)).toBe(JSON.stringify(source.editor));
+    expect(cloned.editor!.sketch!.markers).not.toBe(source.editor!.sketch!.markers);
+    for (const zoom of [undefined, Number.NaN, () => 1]) {
+      source.editor = { sketch: { zoom } } as unknown as typeof source.editor;
+      expect(() => cloneJSON(source)).toThrow('Invalid Be-Music JSON: editor["sketch"] must be an object');
+    }
+  });
+
   test('cloneJSON keeps the order of the lines that set a measure length', () => {
     const source = createEmptyJSON('bms');
     source.measures = [

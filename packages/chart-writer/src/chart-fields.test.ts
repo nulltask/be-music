@@ -10,11 +10,13 @@ import { resolveChart, resolveChartPlayVariant } from '../../chart-model/src/ind
 import { areBMSChartsEquivalent, areBmsonChartsEquivalent } from './equivalence.ts';
 import { stringifyBMS, stringifyBmson, type ChartExportDiagnostic } from './index.ts';
 
-/** `Value` with every optional field present, at every depth but that of unknown bmson fields. */
+/** `Value` with every optional field present, at every depth but that of unknown bmson fields and of `editor`. */
 type EveryField<Value> = Value extends string | number | boolean
   ? Value
   : {
-      [Key in keyof Value]-?: Key extends `${string}xtraFields` ? NonNullable<Value[Key]> : EveryField<Value[Key]>;
+      [Key in keyof Value]-?: Key extends `${string}xtraFields` | 'editor'
+        ? NonNullable<Value[Key]>
+        : EveryField<Value[Key]>;
     };
 
 const event: EveryField<BeMusicEvent> = {
@@ -82,6 +84,7 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     { code: 'missing-reference', message: 'm', subject: '#WAV01', position: { kind: 'field', path: 'info.title' } },
   ],
   idBase: 62,
+  editor: { sketch: { markers: [{ measure: 4, label: 'Chorus' }] } },
   metadata: {
     title: 'Title',
     subtitle: 'Subtitle',
@@ -322,12 +325,14 @@ describe('every field of a chart', () => {
   ])('counts when a chart is compared with the $format text it was read from', ({ isEquivalent, otherText }) => {
     expect(isEquivalent(everyField(), everyField())).toBe(true);
     const unnoticed = leavesOf(EVERY_FIELD).filter((path) => isEquivalent(everyField(), changedAt(path)));
-    expect(grouped(unnoticed, ['diagnostics', otherText]).sort()).toEqual(
+    expect(grouped(unnoticed, ['diagnostics', 'editor', otherText]).sort()).toEqual(
       [
         // What the chart was read as, and the warnings about it.
         'format',
         'sourceFormat',
         'diagnostics',
+        // What a tool keeps for editing.
+        'editor',
         // The numbers of lines.
         'measures.0.bmsLineOrder',
         'events.0.bmsLineOrder',
@@ -391,7 +396,7 @@ describe('every field a chart can have', () => {
   const noteOf = ({ events }: BeMusicJSON): BeMusicEvent => events.find(({ channel }) => /^1[12]$/u.test(channel))!;
 
   /** The fields of the chart itself that are no section of their own. */
-  const CHART_FIELDS = ['idBase'];
+  const CHART_FIELDS = ['idBase', 'editor'];
 
   const PARTS: Record<string, (chart: BeMusicJSON) => object> = {
     chart: (chart) => chart,
@@ -438,6 +443,8 @@ describe('every field a chart can have', () => {
   const LRX_FIELDS = ['lrx', 'event.lrx'];
   /** What says nothing of the chart itself: worked out from another field, or taken from the file it was read from. */
   const BMS_INTERNAL = [
+    // What a tool keeps for editing.
+    'chart.editor',
     'bms.conditionalReversals',
     'bms.optionHeadersInControlFlow',
     'bms.exWAVOverridden',
@@ -502,6 +509,7 @@ describe('every field a chart can have', () => {
       format: 'BMS',
       parts: BMSON_FIELDS,
       silent: [
+        'chart.editor',
         'bmson.channelKinds',
         'bmson.version',
         // The lanes say it, or the report on the play mode where they do not.
@@ -512,7 +520,7 @@ describe('every field a chart can have', () => {
         'event.bmson.freeZoneSound',
       ],
     },
-    { source: 'bmson', format: 'bmson', parts: BMSON_FIELDS, silent: [] },
+    { source: 'bmson', format: 'bmson', parts: BMSON_FIELDS, silent: ['chart.editor'] },
     { source: 'LRX', format: 'BMS', parts: LRX_FIELDS, silent: LRX_SILENT },
     { source: 'LRX', format: 'bmson', parts: LRX_FIELDS, silent: LRX_SILENT },
   ])('of $source is written as $format or reported', ({ source, format, parts, silent }) => {

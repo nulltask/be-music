@@ -24,11 +24,13 @@ describe('compactCollectionChart', () => {
       bms: parsed.bms,
     });
     expect(parsed.preservation.bms.sourceLines.length).toBeGreaterThan(0);
+    parsed.editor = { sketch: { markers: [1] } };
 
     const chart = compactCollectionChart(parsed, new PackedEventStrings());
 
     expect(chart).toBe(parsed);
     expect(chart.preservation).toEqual(createEmptyJSON().preservation);
+    expect(chart).not.toHaveProperty('editor');
     expect({ metadata: chart.metadata, resources: chart.resources, events: chart.events, bms: chart.bms }).toEqual(
       snapshot,
     );

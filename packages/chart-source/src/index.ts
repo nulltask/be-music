@@ -1,5 +1,6 @@
-import { cloneJSONFields, type JSONFields } from './bmson-extra-fields.ts';
+import { cloneEditorFields, cloneJSONFields, type JSONFields } from './bmson-extra-fields.ts';
 export {
+  cloneEditorFields,
   cloneJSONFields,
   collectBmsonExtraFields,
   type JSONValue,
@@ -622,6 +623,12 @@ export interface BeMusicJSON {
   /** The LRX values with no BMS counterpart; only on a chart read from LRX. */
   lrx?: LRXExtensions;
   preservation: BeMusicPreservation;
+  /**
+   * What editing tools keep with the chart, such as markers and view settings, by the name of the tool. It says nothing
+   * of the chart: play, judgment and fingerprints never read it, and only Be-Music JSON has it. A tool leaves the entries
+   * of the others as they are.
+   */
+  editor?: Record<string, JSONFields>;
 }
 
 export const DEFAULT_BPM = 130;
@@ -718,6 +725,7 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       cloneFields(preservation, {
         bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines }),
       }),
+    editor: cloneEditorFields,
   });
 }
 

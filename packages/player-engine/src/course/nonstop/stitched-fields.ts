@@ -43,6 +43,8 @@ export const STITCHED_CHART_FIELDS: StitchedFields<BeMusicJSON> = {
   lrx: 'stitched',
   // No file has the stitched chart's text.
   preservation: 'left out',
+  // Nor is it edited.
+  editor: 'left out',
 };
 
 export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
