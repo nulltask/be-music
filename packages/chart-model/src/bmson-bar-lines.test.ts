@@ -96,6 +96,23 @@ describe('createPulseWalker', () => {
     expect(walk(at(0, 0, 1), 7200 - 1e-4)).toEqual({ measure: 1, numerator: 0, denominator: 9600 });
   });
 
+  test('reads the measures in any order, and the last length of a measure listed twice', () => {
+    const measures = [
+      { index: 5, length: 0.5 },
+      { index: 2, length: 3 },
+      { index: 2, length: 0.25 },
+    ];
+    const walk = createPulseWalker(measures, 960);
+    expect(walk(at(1, 0, 1), 960 + 240 + 960 + 960 + 120)).toEqual({ measure: 5, numerator: 1200, denominator: 4800 });
+    expect(walk(at(5, 1, 2), 240 + 960)).toEqual({ measure: 7, numerator: 0, denominator: 9600 });
+  });
+
+  test('finds an end a billion measures on without passing each', () => {
+    const walk = createPulseWalker([{ index: 1e9, length: 0.5 }], 960);
+    expect(walk(at(0, 0, 1), 960 * 1e9 + 240)).toEqual({ measure: 1e9, numerator: 2400, denominator: 4800 });
+    expect(walk(at(0, 0, 1), 960 * 1e9 + 480 + 960)).toEqual({ measure: 1e9 + 2, numerator: 0, denominator: 9600 });
+  });
+
   test('keeps the pulses of a resolution the grid does not hold', () => {
     expect(createPulseWalker([], 4 * 77)(at(0, 1, 308), 7)).toEqual({ measure: 0, numerator: 8, denominator: 308 });
   });

@@ -52,29 +52,45 @@ export function createPulseWalker(
   measures: BeMusicJSON['measures'],
   ticksPerMeasure: number,
 ): (event: Pick<BeMusicEvent, 'measure' | 'position'>, pulses: number) => PulsePosition {
-  const lengths = new Map<number, number>();
-  let defined = 0;
-  for (const { index, length } of measures) {
-    if (!(length > 0)) continue;
-    lengths.set(index, length);
-    defined = Math.max(defined, index + 1);
+  // Where each measure with a length of its own starts and ends, in pulses from the chart's start.
+  const listed: Array<{ index: number; start: number; end: number }> = [];
+  const lengths = new Map(measures.filter(({ length }) => length > 0).map(({ index, length }) => [index, length]));
+  for (const [index, length] of [...lengths].sort(([left], [right]) => left - right)) {
+    const last = listed.at(-1);
+    const start = last === undefined ? index * ticksPerMeasure : last.end + (index - last.index - 1) * ticksPerMeasure;
+    listed.push({ index, start, end: start + length * ticksPerMeasure });
   }
+  const startOf = (measure: number): { start: number; span: number } => {
+    const last = findLastSorted(listed, ({ index }) => index <= measure);
+    if (last?.index === measure) return { start: last.start, span: last.end - last.start };
+    const start =
+      last === undefined ? measure * ticksPerMeasure : last.end + (measure - last.index - 1) * ticksPerMeasure;
+    return { start, span: ticksPerMeasure };
+  };
   const grid = STITCHED_GRID_PER_MEASURE % ticksPerMeasure === 0 ? STITCHED_GRID_PER_MEASURE : ticksPerMeasure;
   return (event, pulses) => {
-    let measure = Math.max(0, Math.floor(event.measure));
-    let span = (lengths.get(measure) ?? 1) * ticksPerMeasure;
-    let offset = (event.position[0] / event.position[1]) * span + pulses;
-    while (measure < defined && offset >= span - PULSE_EPSILON) {
-      offset -= span;
-      measure += 1;
-      span = (lengths.get(measure) ?? 1) * ticksPerMeasure;
-    }
-    if (measure >= defined) {
-      const whole = Math.max(0, Math.floor((offset + PULSE_EPSILON) / ticksPerMeasure));
-      measure += whole;
-      offset -= whole * ticksPerMeasure;
-    }
+    const from = startOf(Math.max(0, Math.floor(event.measure)));
+    const pulse = from.start + (event.position[0] / event.position[1]) * from.span + pulses;
+    const last = findLastSorted(listed, ({ start }) => start <= pulse + PULSE_EPSILON);
+    const isInside = last !== undefined && pulse + PULSE_EPSILON < last.end;
+    const measure = isInside
+      ? last.index
+      : (last === undefined ? 0 : last.index + 1) +
+        Math.max(0, Math.floor((pulse + PULSE_EPSILON - (last?.end ?? 0)) / ticksPerMeasure));
+    const { start, span } = startOf(measure);
     const denominator = Math.max(1, Math.round((span / ticksPerMeasure) * grid));
-    return { measure, numerator: Math.max(0, Math.round((offset / span) * denominator)), denominator };
+    return { measure, numerator: Math.max(0, Math.round(((pulse - start) / span) * denominator)), denominator };
   };
+}
+
+/** The last item of `items` that `holds`, which is true up to some item and false after it. */
+function findLastSorted<T>(items: readonly T[], holds: (item: T) => boolean): T | undefined {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (holds(items[middle]!)) low = middle + 1;
+    else high = middle;
+  }
+  return items[low - 1];
 }
