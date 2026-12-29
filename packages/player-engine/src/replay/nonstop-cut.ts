@@ -113,10 +113,21 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
   code: 'keep',
   spin: 'keep',
   inferred: 'keep',
-  undecided: (undecided, cut) =>
-    undecided?.noteTimeUs === undefined
-      ? undecided
-      : { ...undecided, noteTimeUs: toStageClock(undecided.noteTimeUs, cut) },
+  undecided: (undecided, cut) => {
+    if (undecided === undefined) return undefined;
+    const { noteTimeUs, noteTimesUs } = undecided;
+    return {
+      ...undecided,
+      ...(noteTimeUs !== undefined ? { noteTimeUs: toStageClock(noteTimeUs, cut) } : {}),
+      ...(noteTimesUs !== undefined
+        ? {
+            noteTimesUs: Object.fromEntries(
+              Object.entries(noteTimesUs).map(([channel, timeUs]) => [channel, toStageClock(timeUs, cut)]),
+            ),
+          }
+        : {}),
+    };
+  },
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {

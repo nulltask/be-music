@@ -226,10 +226,11 @@ export interface ReplayInputEvent {
   /**
    * On a `down` within a second of chart time before the next `#CONDITIONAL` block: what the notes of the replay, which
    * are those of the branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose
-   * notes it could reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty
-   * POOR is measured against.
+   * notes it could reach. `noteTimeUs` is the first note that was ahead on its lane, judged or not, which an empty POOR
+   * is measured against. A press on several lanes has `noteTimesUs` instead, by the lane, without the lanes with no
+   * note ahead.
    */
-  undecided?: { waited?: true; noteTimeUs?: number };
+  undecided?: { waited?: true; noteTimeUs?: number; noteTimesUs?: Record<string, number> };
 }
 
 /**
@@ -984,7 +985,7 @@ const INPUT_FIELDS: FieldNames<ReplayInputEvent> = {
   undecided: true,
 };
 type UndecidedPress = NonNullable<ReplayInputEvent['undecided']>;
-const UNDECIDED_PRESS_FIELDS: FieldNames<UndecidedPress> = { waited: true, noteTimeUs: true };
+const UNDECIDED_PRESS_FIELDS: FieldNames<UndecidedPress> = { waited: true, noteTimeUs: true, noteTimesUs: true };
 
 function parseInputs(value: unknown): ReplayInputEvent[] {
   if (!Array.isArray(value)) {
@@ -1032,11 +1033,21 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
   });
 }
 
+function parseLaneTimes(value: unknown, path: string): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(expectRecord(value, path)).map(([channel, timeUs]) => [
+      expectChannel(channel, `${path}.${channel}`),
+      expectFiniteNumber(timeUs, `${path}.${channel}`),
+    ]),
+  );
+}
+
 function parseUndecidedPress(value: unknown, path: string): UndecidedPress {
-  const { waited, noteTimeUs } = expectFields<UndecidedPress>(value, path, UNDECIDED_PRESS_FIELDS);
+  const { waited, noteTimeUs, noteTimesUs } = expectFields<UndecidedPress>(value, path, UNDECIDED_PRESS_FIELDS);
   if (waited !== undefined && waited !== true) throw new ReplayParseError(`${path}.waited: expected true`);
   return {
     ...(waited === true ? { waited } : {}),
     ...(noteTimeUs !== undefined ? { noteTimeUs: expectFiniteNumber(noteTimeUs, `${path}.noteTimeUs`) } : {}),
+    ...(noteTimesUs !== undefined ? { noteTimesUs: parseLaneTimes(noteTimesUs, `${path}.noteTimesUs`) } : {}),
   };
 }

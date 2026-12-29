@@ -91,7 +91,7 @@ const INPUT: EveryField<ReplayInputEvent> = {
   spin: 'cw',
   // `true` on an 'up' only, which has neither `spin` nor `undecided`.
   inferred: undefined,
-  undecided: { waited: true, noteTimeUs: 1_000_000 },
+  undecided: { waited: true, noteTimeUs: 1_000_000, noteTimesUs: { 16: 1_000_000 } },
 };
 const NOTE_COUNTS = { normal: 7, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
 /** The sections of `play` that hold objects. `parse-play.test.ts` has every field of it. */

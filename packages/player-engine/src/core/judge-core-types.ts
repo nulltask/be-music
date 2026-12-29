@@ -323,6 +323,12 @@ export type JudgeTraceField = readonly [key: string, value: string | number | bo
 /** Where a keysound the core triggered came from. */
 export type JudgeSoundSource = 'auto-scratch' | 'manual-note' | 'lane-fallback' | 'mine-hit' | 'long-note-end';
 
+/** What a press shortly before a `#CONDITIONAL` block had on its lanes (`ReplayInputEvent.undecided`). */
+export interface UndecidedPressFacts {
+  /** The chart second of the first note ahead on each of its lanes; a lane with none has no entry. */
+  readonly noteSeconds: ReadonlyMap<string, number>;
+}
+
 /** What a step produced, in order. Drivers map these onto audio, the UI buses, the replay and the no-TUI trace. */
 export type JudgeCoreEffect =
   /**
@@ -341,8 +347,8 @@ export type JudgeCoreEffect =
       spin?: ScratchSpin;
       /** The physical input (`ReplayInputEvent.code`). */
       code?: string;
-      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`), in chart seconds. */
-      undecided?: { noteSeconds?: number };
+      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
+      undecided?: UndecidedPressFacts;
     }
   /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
   | { kind: 'record-wait' }

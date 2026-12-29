@@ -13,6 +13,7 @@ import {
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import type { ScratchSpin } from '../core/scratch-spin.ts';
 import { createInputSourceTable, type InputSource } from '../core/input-source.ts';
+import type { UndecidedPressFacts } from '../core/judge-core-types.ts';
 import type { ReplayEnd } from './end.ts';
 import {
   diffReplayOptions,
@@ -209,7 +210,7 @@ export interface ReplayRecorder {
    * Records a press or release from `source` (numbered into `play.inputSources`); `inferred` marks a release the engine
    * inferred from input without releases, `spin` the way a scratch press turned the turntable, `code` the physical
    * input (`ReplayInputEvent.code`). An input without a source is recorded under {@link UNKNOWN_INPUT_SOURCE}.
-   * `undecided` is what a press shortly before a `#CONDITIONAL` block had ahead on its lanes, in chart seconds
+   * `undecided` is what a press shortly before a `#CONDITIONAL` block had ahead on its lanes
    * (`ReplayInputEvent.undecided`).
    */
   recordInput(
@@ -220,7 +221,7 @@ export interface ReplayRecorder {
     inferred?: boolean,
     spin?: ScratchSpin,
     code?: string,
-    undecided?: { noteSeconds?: number },
+    undecided?: UndecidedPressFacts,
   ): void;
   /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
   recordWait(): void;
@@ -242,6 +243,16 @@ export interface ReplayRecorder {
  * controller button, so a scratch hold it starts plays the lenient single-source rule, as an unknown source does.
  */
 export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'controller', label: 'unknown' };
+
+/** A press on one lane records the note ahead there by its time alone. */
+function toUndecidedPress(
+  channels: readonly string[],
+  { noteSeconds }: UndecidedPressFacts,
+): NonNullable<ReplayInputEvent['undecided']> {
+  if (noteSeconds.size === 0) return {};
+  const times = [...noteSeconds].map(([channel, seconds]) => [channel, secondsToMicroseconds(seconds)] as const);
+  return channels.length === 1 ? { noteTimeUs: times[0]![1] } : { noteTimesUs: Object.fromEntries(times) };
+}
 
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {
   const branchHeads = options.conditional ? new Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>() : undefined;
@@ -294,10 +305,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (spin !== undefined && action === 'down') {
         event.spin = spin;
       }
-      if (undecided !== undefined && action === 'down') {
-        const { noteSeconds } = undecided;
-        event.undecided = noteSeconds === undefined ? {} : { noteTimeUs: secondsToMicroseconds(noteSeconds) };
-      }
+      if (undecided !== undefined && action === 'down') event.undecided = toUndecidedPress(channelList, undecided);
       inputs.push(event);
       if (action === 'down') lastPress = event;
     },

@@ -271,6 +271,17 @@ export function routeAnyKeyPress(
   return { ...route, undecided: mayWait && (inPlay === undefined || inPlay.note.missDeadlineUs >= decidedAtUs) };
 }
 
+/**
+ * The chart µs of the note a press shortly before a `#CONDITIONAL` block had ahead on `channel`, one of its lanes. A
+ * `noteTimeUs` is of the press's one lane; the replays that have one on a press of several do not say of which.
+ */
+export function noteAheadUs(
+  { noteTimeUs, noteTimesUs }: NonNullable<ReplayInputEvent['undecided']>,
+  channel: string,
+): number | undefined {
+  return noteTimesUs === undefined ? noteTimeUs : noteTimesUs[channel];
+}
+
 /** What a press charges its empty POOR on: a lane, and the note there where a note draws one miss at most. */
 export interface EmptyPoorTarget {
   readonly lane: SimLane;
@@ -290,13 +301,14 @@ export function findEmptyPoorTarget(
 ): EmptyPoorTarget | undefined {
   const { timeUs, windows, viewUs } = press;
   if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press);
-  const aheadUs = undecided?.noteTimeUs;
   if (config.emptyPoorOnNextNoteOnly === true) {
     const lane = lanes.find((candidate) =>
       hasNextNote(
         candidate,
         press,
-        undecided !== undefined && channels.includes(candidate.channel) ? (aheadUs ?? Infinity) : undefined,
+        undecided !== undefined && channels.includes(candidate.channel)
+          ? (noteAheadUs(undecided, candidate.channel) ?? Infinity)
+          : undefined,
       ),
     );
     return lane && { lane };
@@ -305,6 +317,7 @@ export function findEmptyPoorTarget(
     const { ms } = selectJudgeWindowSet(windows, { scratch: candidate.scratch });
     if (ms === undefined) return false;
     const recorded = channels.includes(candidate.channel);
+    const aheadUs = undecided && noteAheadUs(undecided, candidate.channel);
     if (recorded && aheadUs !== undefined && aheadUs - timeUs >= ms[0] && aheadUs - timeUs <= ms[1]) return true;
     return [candidate.notes, candidate.untaken?.notes ?? []].some((notes) => {
       for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {

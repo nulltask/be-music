@@ -495,3 +495,20 @@ describe('an empty POOR ahead of a block, at another tempo than the chart was wr
     }
   });
 });
+
+test('a press on several lanes near a block charges an empty POOR on none without a note ahead', async () => {
+  // The turntable is bound to the FREE ZONE beside it too. The scratch lane holds a long note, so the second press is
+  // left with the FREE ZONE, which has no note; the note ahead is on the scratch lane.
+  const lines = ['#00117:01', '#00256:010000010100000100000000', '#CONDITIONAL 3', '#ENDCONDITIONAL', '#00411:01'];
+  const script: ScriptStep[] = [
+    { atMs: 2000, down: ['16'] },
+    { atMs: 2150, down: ['17'] },
+    { atMs: 2250, up: ['16', '17'] },
+  ];
+  for (const ruleset of RULESETS) {
+    const { counts, replay } = await play(lines, script, ruleset);
+    const presses = replay.inputs.filter(({ action }) => action === 'down');
+    expect(presses[1]).toMatchObject({ channels: ['16', '17'], undecided: { noteTimesUs: { 16: 2_333_333 } } });
+    expect(counts.emptyPoor).toBe(0);
+  }
+});

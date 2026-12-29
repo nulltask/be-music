@@ -30,6 +30,7 @@ import {
   JUDGE_MISS_POOR,
   JUDGE_NONE,
   JUDGE_PGREAT,
+  noteAheadUs,
   routeAnyKeyPress,
   selectCandidate,
   waitsForBranch,
@@ -505,8 +506,8 @@ class ReplaySimulation {
     }
     // A lane can have had notes ahead of a press that all left with the branch taken.
     for (const { channels, undecided } of this.replay.inputs)
-      if (undecided?.noteTimeUs !== undefined)
-        for (const channel of channels) this.laneFor(channel, autoPlay, autoScratch);
+      for (const channel of undecided === undefined ? [] : channels)
+        if (noteAheadUs(undecided!, channel) !== undefined) this.laneFor(channel, autoPlay, autoScratch);
     for (const lane of this.laneList) {
       lane.notes.sort(compareTimeUs);
       lane.mines.sort(compareTimeUs);

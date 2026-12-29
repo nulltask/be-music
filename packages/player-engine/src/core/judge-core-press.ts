@@ -81,6 +81,7 @@ import {
   type JudgeCoreInput,
   type JudgeCoreState,
   type JudgedZoneState,
+  type UndecidedPressFacts,
 } from './judge-core-types.ts';
 
 /**
@@ -444,26 +445,26 @@ const EMPTY_POOR_REACH_SECONDS = 1;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
- * matter: the first note ahead on its lanes. The replay's notes are those of the branches taken, so re-judging it could
- * not tell what was on the lanes at the press.
+ * matter: the first note ahead on each of its lanes. The replay's notes are those of the branches taken, so re-judging
+ * it could not tell what was on the lanes at the press.
  */
 function readUndecidedPress(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
-): { noteSeconds?: number } | undefined {
+): UndecidedPressFacts | undefined {
   const { config } = state;
   const next = nextConditionalSeconds(config.conditional, state.conditionalCursor);
   // Notes are judged on the chart's time, whatever tempo it plays at.
   if (next === undefined || next - nowSec > EMPTY_POOR_REACH_SECONDS) return undefined;
   const judgeSec = toJudgeClock(config, nowSec);
-  let noteSeconds: number | undefined;
+  const noteSeconds = new Map<string, number>();
   for (const channel of channels) {
     const notes = state.emptyPoorNotesByChannel.get(channel);
     const ahead = notes?.[lowerBoundBySeconds(notes, judgeSec)]?.seconds;
-    if (ahead !== undefined && (noteSeconds === undefined || ahead < noteSeconds)) noteSeconds = ahead;
+    if (ahead !== undefined) noteSeconds.set(channel, ahead);
   }
-  return noteSeconds === undefined ? {} : { noteSeconds };
+  return { noteSeconds };
 }
 
 /** The note a press on `channels` at chart second `nowSec` would resolve against, if any. Reads the state only. */
