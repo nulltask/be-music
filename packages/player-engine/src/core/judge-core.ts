@@ -15,7 +15,13 @@ import {
   nextTimedJudgmentUs,
   settleOverdueLongNotes,
 } from './judge-core-advance.ts';
-import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
+import {
+  isJudgingClosed,
+  markInvisibleJudged,
+  markLandmineJudged,
+  markScorableJudged,
+  toJudgeUs,
+} from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
 import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes } from './any-key.ts';
@@ -146,12 +152,13 @@ function inputKeys(tokens: readonly string[], source: InputSource | undefined): 
 }
 
 /**
- * The instant a key event stamped `atSec` is judged and recorded at: its own, or right after the last timed judgment a
+ * The instant a key event stamped `atSec` is judged and recorded at: its own, on the whole microseconds a replay records
+ * (a key's timestamp is finer, and a window edge can lie between the two), or right after the last timed judgment a
  * live play already settled when that lies later. A key event can reach the engine after a tick that ran past its stamp.
  * What the tick settled stays settled, as in LR2 and beatoraja, so the event comes after it here and in the replay.
  */
 export function resolveInputSeconds(state: JudgeCoreState, atSec: number): number {
-  return Math.max(atSec, state.settledThroughSeconds);
+  return Math.max(toJudgeUs(atSec) / 1e6, state.settledThroughSeconds);
 }
 
 /**

@@ -223,6 +223,20 @@ describe('judge core', () => {
     expect(state.advancedThroughSeconds).toBe(1.001);
   });
 
+  test('a key event is judged at the whole microsecond its replay records', () => {
+    // LR2's PGREAT ends 18 ms before the tap at 1 s. A press 0.4 µs inside it is recorded, and so judged, at its edge;
+    // one 0.4 µs outside, too. One 0.6 µs outside is a microsecond past the edge.
+    const judgeAt = (seconds: number) => {
+      const state = createCore(NOTES);
+      const effects = stepJudgeCore(state, press(seconds, '11'));
+      const recorded = effects.find((effect) => effect.kind === 'record-input');
+      return [recorded?.kind === 'record-input' && recorded.seconds, state.summary.perfect];
+    };
+    expect(judgeAt(0.9820004)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819996)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819994)).toEqual([0.981999, 0]);
+  });
+
   test('a replay applies each input at its recorded instant, however its advances are spaced', () => {
     const state = createCore(NOTES);
     const run = createJudgeCoreReplay(inputs([1_250_000, 'down', '11'], [1_260_000, 'up', '11']));
