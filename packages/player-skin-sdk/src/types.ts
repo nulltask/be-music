@@ -807,6 +807,7 @@ export interface BeMusicMeasureLine {
  * The BGA layers showing this frame, for a skin that composites the BGA itself ({@link BeMusicGameplaySkin.drawsBGA}).
  * Following the BMS convention, the host hands {@link layer} with pure black (`#000000`) already turned transparent,
  * while {@link base} and {@link poor} are opaque: draw the base and both overlays with plain alpha blending, without keying them again.
+ * A chart with a {@link videoFile} has its black keyed out of those two as well, so that the video shows through.
  * A bmson layer (whose spec keeps black opaque) and a video layer come as authored. `#SWBGA` animation frames are
  * already picked. Channel opacity (0B–0E) is supplied in `opacity`; the legacy per-slot ARGB tint interpretation
  * remains separate from nanasi's channel-scoped ARGB commands.
@@ -824,6 +825,11 @@ export interface BeMusicBGAFrame {
   opacity?: { base: number; layer: number; layer2: number; poor: number };
   /** NONSTOP stages in back-to-front order, each with its own layers, opacity and crossfade weight. */
   stacks?: Array<Omit<BeMusicBGAFrame, 'stacks'> & { alpha: number }>;
+  /**
+   * The video the chart names with `#VIDEOFILE`: draw it first, under every other image, the miss image included. Absent
+   * for a chart without one, and from hosts that predate it. A `#MOVIE` comes as {@link base}.
+   */
+  videoFile?: BeMusicImage;
   /** The base layer (`#BMP` on channel 04), or a video frame. */
   base?: BeMusicImage;
   /** The layer drawn over the base (channel 07). */
