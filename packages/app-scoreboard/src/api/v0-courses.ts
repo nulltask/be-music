@@ -19,6 +19,7 @@ import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
 import { confirmByRegistry } from '../scores/chart-files.ts';
 import { replayResponse } from './replay-response.ts';
+import { withoutChartPath } from '../scores/chart-path.ts';
 import {
   courseRankingResponse,
   courseResponse,
@@ -146,7 +147,7 @@ function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => numb
         {
           userId,
           courseLog,
-          courseLogText: serializeCourseReplay(courseLog),
+          courseLogText: withoutChartPath(serializeCourseReplay(courseLog)),
           stages: parsedBody.output.stages,
           ...(parsedBody.output.stageCharts !== undefined ? { stageCharts: parsedBody.output.stageCharts } : {}),
           submittedBy: c.req.header('be-music-client'),

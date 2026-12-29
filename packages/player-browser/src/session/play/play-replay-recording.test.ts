@@ -12,7 +12,7 @@ import { resolveReplayRecording } from './play-engine.ts';
 const VIEW: ReplayViewState = { hiSpeed: 2, hiSpeedScale: 'beatoraja', hsFix: 'OFF', visibleMs: 1000 };
 
 describe('resolveReplayRecording', () => {
-  test('records the DP-flip intent and the chart path next to the host fields', () => {
+  test('records the DP-flip intent next to the host fields, and hands the path over for the fingerprints alone', () => {
     const chart = createEmptyJSON('bms');
     expect(
       resolveReplayRecording(
@@ -29,7 +29,6 @@ describe('resolveReplayRecording', () => {
       // The options snapshot the replay records: what the play options set.
       options: { dpFlip: true, gauge1P: 'HARD' },
       view: VIEW,
-      native: { chartPath: 'song/chart.bms' },
     });
   });
 
@@ -173,7 +172,7 @@ describe('replay #RANDOM draws on the web paths', () => {
       const replay = await recordReplay(resolved.chart, {
         laneModeExtension: '.pms',
         randomDraws: resolved.randomDraws,
-        recordReplay: { sourceChart: SOURCE, native: { chartPath: CHART_PATH } },
+        recordReplay: { sourceChart: SOURCE, chartPath: CHART_PATH },
       });
       expect(replay.play.randomDraws?.map((draw) => draw.value)).toEqual(drawn);
       expect(replay.chart.notes.map((note) => note.channel)).toEqual(lanes);
