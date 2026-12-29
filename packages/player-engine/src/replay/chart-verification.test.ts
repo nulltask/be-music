@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
 import { computeFingerprintOfDocument, createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { parseBMS, parseBmson, parseChartFile } from '@be-music/chart-parser';
+import { parseBMS, parseBmson, parseChartFile, parseLRX } from '@be-music/chart-parser';
+import { prepareNonstopCourse } from '../course/index.ts';
 import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
-import { verifyReplayChart } from './chart-verification.ts';
-import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';
+import { verifyReplayChart, type ReplayChartMismatchReason } from './chart-verification.ts';
+import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayChart } from './format.ts';
 import { simulateReplay } from './simulate.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../../test/fixtures');
@@ -223,10 +224,12 @@ describe('verifyReplayChart', () => {
       const unmarked = structuredClone(replay);
       delete unmarked.chart.notes.find((note) => note.zoneInner === true)!.zoneInner;
       expect(verifyReplayChart(unmarked, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
-      // Outside every zone of its lane the mark changes nothing.
+      // Outside every zone the mark would take the note out of the note count, which raises the DJ LEVEL and the lamp.
       const marked = structuredClone(replay);
       marked.chart.notes.find((note) => note.channel === '11')!.zoneInner = true;
-      expect(verifyReplayChart(marked, playDocument)).toEqual({ status: 'verified' });
+      const noteCount = (played: BeMusicReplay): number => simulateReplay(played, { ruleset: 'lr2' }).noteCount;
+      expect(noteCount(marked)).toBe(noteCount(replay) - 1);
+      expect(verifyReplayChart(marked, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
     });
 
     test.each([
@@ -328,6 +331,98 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
     replay.chart.judgeRank.rank = { value: 3, unit: 'index' };
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
+  test('#EXRANK values the document holds as one verify, and any other value is a mismatch', async () => {
+    const source = bms([
+      '#EXRANK01 80',
+      '#EXRANK02 80.00001',
+      '#EXRANK03 120',
+      '#00111:01010101',
+      '#001A0:01020201',
+      '#002A0:03020103',
+      '#00311:01',
+    ]);
+    const { replay, playDocument } = await record(source, undefined);
+    // The play records each change; the document drops those to a value it snaps to the one in force.
+    expect(replay.chart.judgeRank.timeline!.map(({ exRankValue }) => exRankValue)).toContain(80.00001);
+    expect((playDocument as { timeline: unknown[] }).timeline).toHaveLength(4);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    const { timeline } = replay.chart.judgeRank;
+    for (const index of timeline!.keys()) {
+      const edited = structuredClone(replay);
+      edited.chart.judgeRank.timeline![index]!.exRankValue = 200;
+      expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+    }
+    const added = structuredClone(replay);
+    added.chart.judgeRank.timeline!.push({ timeUs: 4_800_000, exRankValue: 200 });
+    expect(verifyReplayChart(added, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+    const cut = structuredClone(replay);
+    cut.chart.judgeRank.timeline!.pop();
+    expect(verifyReplayChart(cut, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
+  test.each([
+    ['a tap', '#00117:01000100'],
+    ['a long note', '#00157:01010000'],
+  ])('%s on a FREE ZONE column verifies unscored, and is a mismatch as a scored note', async (_name, line) => {
+    const { replay, playDocument } = await record(bms(['#LNTYPE 1', '#00111:01', line]), undefined);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    const note = replay.chart.notes.find(({ channel }) => channel === '17')!;
+    expect(note.type).toBe('freezone');
+    note.type = 'long';
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    note.type = 'normal';
+    delete note.endTimeUs;
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+  });
+
+  test('a chart with a negative STOP has its judge rank and TOTAL compared', async () => {
+    const source = bms(['#DEFEXRANK 60', '#TOTAL 200', '#STOP01 -48', '#00111:01000100', '#00209:01']);
+    const { replay, playDocument } = await record(source, undefined);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'timing' });
+    const edits: Array<[string, (chart: ReplayChart) => void]> = [
+      ['judge-rank', (chart) => (chart.judgeRank.defExRank = 200)],
+      ['judge-rank', (chart) => (chart.judgeRank.stageRanks = [{ timeUs: 0, rank: 4, table: 'chart' }])],
+      ['total', (chart) => (chart.total = { value: 900, unit: 'absolute' })],
+    ];
+    for (const [reason, edit] of edits) {
+      const edited = structuredClone(replay);
+      edit(edited.chart);
+      expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason });
+    }
+  });
+
+  test('notes the engine plays as one on a FREE ZONE column verify', async () => {
+    // `17` and `57` have an object at the same time, and `57` a start without an end.
+    const source = bms(['#LNTYPE 1', '#00111:01', '#00217:01010102', '#00257:00010101']);
+    const { replay, playDocument } = await record(source, undefined);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
+  test.each([
+    ['a mine turned into a potion', '#001D1:00000A00', 'mine', { type: 'potion', recovery: 100 }],
+    ['a mine turned into a potion that refills nothing', '#001D1:00000A00', 'mine', { type: 'potion', recovery: 0 }],
+    ['a potion that refills more', '#001F1:00000A00', 'potion', { recovery: 100 }],
+    ['a potion turned into a mine', '#001F1:00000A00', 'potion', { type: 'mine', recovery: undefined }],
+  ] as const)('%s is a mismatch', async (_name, line, type, edit) => {
+    const { replay, playDocument } = await record(bms(['#00111:01', line]), undefined);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    Object.assign(
+      replay.chart.notes.find((note) => note.type === type)!,
+      edit,
+    );
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('a potion added beside the mines of a mine modifier is a mismatch', async () => {
+    const source = bms(['#00111:01010101', '#00112:01010101']);
+    const options = { mineModifier: 'ADD_RANDOM' } as const;
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0.05);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.chart.notes.push({ channel: '13', type: 'potion', timeUs: 2_000_000, recovery: 100 });
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
   });
 
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
@@ -726,6 +821,97 @@ describe('verifyReplayChart', () => {
     expect(
       verifyReplayChart({ ...replay, play: { ...replay.play, course: { kind: 'nonstop' } } }, playDocument),
     ).toEqual({ status: 'unchecked', reason: 'nonstop' });
+  });
+});
+
+describe('verifyReplayChart of a NONSTOP play', () => {
+  const bmsStage = bms([
+    '#RANK 1',
+    '#TOTAL 260',
+    '#STOP01 96',
+    '#LNOBJ ZZ',
+    '#00102:0.75',
+    '#00111:01000100',
+    '#00112:0100ZZ00',
+    '#00109:00000100',
+    '#002D4:000A0000',
+    '#00316:0101',
+  ]);
+  const bmsonStage = parseBmson(
+    JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 128, resolution: 240, judge_rank: 60, mode_hint: 'beat-7k' },
+      lines: [0, 960, 1680, 2640, 3600].map((y) => ({ y })),
+      stop_events: [{ y: 1200, duration: 100 }],
+      sound_channels: [
+        {
+          name: 'a.wav',
+          notes: [
+            { x: 1, y: 960, l: 1000, t: 2 },
+            { x: 2, y: 1200, l: 480, t: 3 },
+            { x: 3, y: 2640 },
+            { x: 1, y: 2700, l: 77, t: 1 },
+          ],
+        },
+      ],
+    }),
+  );
+  const lrxStage = parseLRX({
+    lrs:
+      '<LRS><sound id="0" filename="a.wav" /><n c="301" s="0" p="128" /><n c="300" s="0" /><n c="300" s="1440" />' +
+      '<n c="1" s="480" e="2017" p="0" /><n c="2" s="960" p="0" /><n c="3" s="1500" e="1600" p="0" /></LRS>',
+  });
+
+  /** Records a play of `stages` stitched into one chart, with what the server rebuilds of that chart. */
+  async function recordNonstop(stages: readonly BeMusicJSON[], connection: 'cut' | 'fade-fit' = 'cut') {
+    const prepared = prepareNonstopCourse(
+      stages.map((chart) => ({ chart })),
+      { constraints: [], connections: stages.slice(1).map(() => connection), placement: 'intended', random: () => 0 },
+    );
+    if (!prepared.ok) throw new Error(prepared.reason);
+    const { chart, map } = prepared.course;
+    const recorded = await record(chart, undefined, { course: { kind: 'nonstop' }, stageRanks: map.stageRanks });
+    return { ...recorded, stitched: { chart, stageRanks: map.stageRanks } };
+  }
+
+  test.each([
+    ['BMS stages', [bmsStage, bmsStage, bmsStage]],
+    ['a BMS stage and a bmson one', [bmsStage, bmsonStage]],
+    ['a bmson stage and a BMS one', [bmsonStage, bmsStage]],
+    ['bmson stages', [bmsonStage, bmsonStage]],
+    ['LRX stages', [lrxStage, lrxStage]],
+  ])('%s verify with the rebuilt chart, and are left unchecked without it', async (_name, stages) => {
+    for (const connection of ['cut', 'fade-fit'] as const) {
+      const { replay, playDocument, stitched } = await recordNonstop(stages, connection);
+      expect(replay.chart.notes.some(({ type }) => type === 'long')).toBe(true);
+      expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'nonstop' });
+    }
+  });
+
+  const edits: Array<[string, ReplayChartMismatchReason, (chart: BeMusicReplay['chart']) => void]> = [
+    ['another source format', 'source-format', (chart) => (chart.sourceFormat = 'bms')],
+    ['a wider opening rank', 'judge-rank', (chart) => (chart.judgeRank.rank = { value: 120, unit: 'percent' })],
+    [
+      'a #DEFEXRANK for a judge_rank',
+      'judge-rank',
+      (chart) => (chart.judgeRank = { ...chart.judgeRank, defExRank: 60 }),
+    ],
+    ['no stage ranks', 'judge-rank', (chart) => delete chart.judgeRank.stageRanks],
+    ['a wider stage rank', 'judge-rank', (chart) => (chart.judgeRank.stageRanks!.at(-1)!.rank = 3)],
+    ['a stage rank of another table', 'judge-rank', (chart) => (chart.judgeRank.stageRanks!.at(-1)!.table = 'bmson')],
+    ['a later stage rank', 'judge-rank', (chart) => (chart.judgeRank.stageRanks!.at(-1)!.timeUs += 1)],
+    ['another TOTAL', 'total', (chart) => (chart.total = { value: 900, unit: 'absolute' })],
+    ['a note left out', 'notes', (chart) => chart.notes.pop()],
+    ['a moved note', 'notes', (chart) => (chart.notes[0]!.timeUs += 1000)],
+    ['a note moved by less than the document can tell', 'notes', (chart) => (chart.notes[0]!.timeUs += 20)],
+    ['a #CONDITIONAL block', 'notes', (chart) => (chart.conditionalBlocks = [])],
+  ];
+  test.each(edits)('%s is a mismatch', async (_name, reason, edit) => {
+    const { replay, playDocument, stitched } = await recordNonstop([bmsonStage, bmsStage]);
+    expect(replay.chart.judgeRank.stageRanks!.at(-1)).toMatchObject({ rank: 1, table: 'chart' });
+    edit(replay.chart);
+    expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason });
   });
 });
 
