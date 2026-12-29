@@ -174,7 +174,7 @@ export const STITCHED_BMSON_FIELDS: StitchedFields<BmsonExtensions> = {
   // `bmsonBGA` on the map, and the BGA objects.
   bga: 'per stage',
   // The course has bar lines wherever a stage has measures.
-  barlinesSuppressed: 'left out',
+  barLines: 'left out',
   // As `controlFlow`.
   conditional: 'left out',
 };

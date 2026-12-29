@@ -652,7 +652,7 @@ describe('parser', () => {
     expect(json.sourceFormat).toBe('bmson');
     expect(json.bmson.version).toBe('1.0.0');
     expect(json.bmson.info.resolution).toBe(240);
-    expect(json.preservation.bmson.lines).toEqual([0, 960, 1680, 2640]);
+    expect(json.bmson.barLines).toBe(4);
     expect(json.preservation.bmson.soundChannels.map((channel) => channel.name)).toEqual(['sample.wav']);
     expect(json.preservation.bmson.bpmEvents.map((event) => event.bpm)).toEqual([180]);
     expect(json.preservation.bmson.stopEvents.map((event) => event.duration)).toEqual([96]);
@@ -1354,7 +1354,7 @@ describe('parser', () => {
     ).toThrow(/init_bpm/i);
   });
 
-  test('bmson: missing lines does NOT set the barline-suppress flag (default 4/4 barlines apply)', () => {
+  test('bmson: a chart without lines has no number of bar lines', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -1363,10 +1363,10 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBeUndefined();
+    expect(json.bmson.barLines).toBeUndefined();
   });
 
-  test('bmson: lines: [] sets the barline-suppress flag per the 100 % minimoo-G effect', () => {
+  test('bmson: lines: [] is 0 bar lines', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
@@ -1376,20 +1376,20 @@ describe('parser', () => {
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBe(true);
+    expect(json.bmson.barLines).toBe(0);
   });
 
-  test('bmson: non-empty lines does NOT set the barline-suppress flag', () => {
+  test('bmson: lines are counted, one at 0 included', () => {
     const json = parseBmson(
       JSON.stringify({
         version: '1.0.0',
         info: { init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
-        lines: [{ y: 0 }, { y: 960 }],
+        lines: [{ y: 960 }],
         sound_channels: [{ name: 's.wav', notes: [{ x: 1, y: 0 }] }],
       }),
     );
 
-    expect(json.bmson.barlinesSuppressed).toBeUndefined();
+    expect(json.bmson.barLines).toBe(2);
   });
 
   test('bmson: stop_events.duration scales with non-default resolution', () => {
@@ -1595,7 +1595,7 @@ describe('parser', () => {
             },
           ],
         },
-        bmson: { version: '1.0.1', info: { resolution: 480 } },
+        bmson: { version: '1.0.1', info: { resolution: 480 }, barLines: 3 },
         preservation: {
           bms: {
             sourceLines: [
@@ -1609,7 +1609,6 @@ describe('parser', () => {
             ],
           },
           bmson: {
-            lines: [960, { y: 0 }, -100, { y: 1680 }],
             bpmEvents: [{ y: 240.4, bpm: 150 }],
             stopEvents: [{ y: 960.2, duration: 48 }],
             soundChannels: [
@@ -1626,7 +1625,7 @@ describe('parser', () => {
 
     expect(parsed.bmson.version).toBe('1.0.1');
     expect(parsed.bmson.info.resolution).toBe(480);
-    expect(parsed.preservation.bmson.lines).toEqual([0, 960, 1680]);
+    expect(parsed.bmson.barLines).toBe(3);
     expect(parsed.metadata.preview).toBe('preview.ogg');
     expect(parsed.bms.lnType).toBe(2);
     expect(parsed.metadata.lnMode).toBe(1);
@@ -1720,7 +1719,6 @@ describe('parser', () => {
         },
         bmson: {
           version: '1.0.0',
-          lines: [0, 960],
           info: {
             resolution: 240.5,
             chartName: 'NORMAL',

@@ -201,7 +201,7 @@ describe('timeline', () => {
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {
     const json = createEmptyJSON('bmson');
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
-    json.preservation.bmson.lines = [0, 960, 1920, 2880];
+    json.bmson.barLines = 4;
     const beatResolver = { measureToBeat: (measure: number) => measure * 4 } as never;
     expect(createMeasureBoundariesBeats(json, beatResolver)).toEqual([0, 4, 8, 12]);
   });

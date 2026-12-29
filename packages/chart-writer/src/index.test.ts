@@ -521,7 +521,7 @@ describe('chart-writer', () => {
       { measure: 0, channel: '09', position: [3, 4], value: 'AB' },
       { measure: 0, channel: 'AA', position: [0, 1], value: 'FF' },
     ];
-    json.preservation.bmson.lines = [960, 960];
+    json.bmson.barLines = 2;
     json.bmson.info.subartists = ['A', 'B', ''];
     json.bmson.version = '';
 

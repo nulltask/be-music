@@ -292,8 +292,8 @@ export function createStopBeatWindows(resolver: TimingResolver): StopBeatWindow[
  * `BMSONDecoder` draws them; without `lines` the spec's line every 4 beats applies over the chart's measures.
  */
 export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: BeatResolver): number[] {
-  const bmsonLines = json.sourceFormat === 'bmson' ? json.preservation.bmson.lines : [];
-  const lastMeasure = bmsonLines.length > 0 ? bmsonLines.length - 1 : resolveMaxMeasureIndex(json);
+  const authored = json.sourceFormat === 'bmson' ? (json.bmson.barLines ?? 0) : 0;
+  const lastMeasure = authored > 0 ? authored - 1 : resolveMaxMeasureIndex(json);
   const boundaries: number[] = [];
   let previous = Number.NaN;
 

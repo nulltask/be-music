@@ -18,7 +18,6 @@ import {
   normalizeBmsonBPMEvents,
   normalizeBmsonExtensions,
   normalizeBmsonJudgeRank,
-  normalizeBmsonLines,
   normalizeBmsonScrollEvents,
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
@@ -313,7 +312,6 @@ function normalizePreservation(input: unknown, base: 36 | 62): BeMusicJSON['pres
     normalized.bms.sourceLines = entries;
   }
 
-  normalized.bmson.lines = normalizeBmsonLines(rawBmson?.lines);
   normalized.bmson.bpmEvents = normalizeBmsonBPMEvents(rawBmson?.bpmEvents, true);
   normalized.bmson.stopEvents = normalizeBmsonStopEvents(rawBmson?.stopEvents, true);
   const scrollEvents = normalizeBmsonScrollEvents(rawBmson?.scrollEvents, true);

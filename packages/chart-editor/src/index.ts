@@ -171,12 +171,10 @@ function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
   cloned.preservation.bms = cloned.preservation.bms ?? { sourceLines: [] };
   cloned.preservation.bms.sourceLines = cloned.preservation.bms.sourceLines ?? [];
   cloned.preservation.bmson = cloned.preservation.bmson ?? {
-    lines: [],
     bpmEvents: [],
     stopEvents: [],
     soundChannels: [],
   };
-  cloned.preservation.bmson.lines = cloned.preservation.bmson.lines ?? [];
   cloned.preservation.bmson.bpmEvents = cloned.preservation.bmson.bpmEvents ?? [];
   cloned.preservation.bmson.stopEvents = cloned.preservation.bmson.stopEvents ?? [];
   cloned.preservation.bmson.soundChannels = cloned.preservation.bmson.soundChannels ?? [];
@@ -229,7 +227,6 @@ function hasCompletePreservation(json: BeMusicJSON): boolean {
     json.preservation.bms !== undefined &&
     json.preservation.bmson !== undefined &&
     Array.isArray(json.preservation.bms.sourceLines) &&
-    Array.isArray(json.preservation.bmson.lines) &&
     Array.isArray(json.preservation.bmson.bpmEvents) &&
     Array.isArray(json.preservation.bmson.stopEvents) &&
     Array.isArray(json.preservation.bmson.soundChannels)

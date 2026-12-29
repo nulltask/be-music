@@ -360,14 +360,11 @@ export interface BmsonExtensions extends BmsonExtraFields {
   info: BmsonInfoExtensions;
   bga: BmsonBGAExtensions;
   /**
-   * `true` when the bmson source authored an explicit `lines: []` (intentionally barline-less, the bmson 1.0.0 spec's
-   * "100 % minimoo-G effect"). Distinct from "lines missing" (`undefined` / not present), which the spec treats as
-   * "assume 4/4 and generate a barline every 4 quarter notes".
-   *
-   * Only ever `true` for bmson charts; BMS / json sources leave the field undefined and the renderer falls back to its
-   * derive-from-events default.
+   * How many bar lines the chart writes in `lines`. They are at the starts of the measures from 0 on, whose lengths are in
+   * {@link BeMusicJSON.measures}, so the number is all that is left to say. `0` is `lines: []`, a chart that shows no bar
+   * line. Absent when the chart has no `lines`: it then has one at the start of every measure.
    */
-  barlinesSuppressed?: boolean;
+  barLines?: number;
   /** KaleidBeat `conditional_blocks`, see {@link BmsonConditionalBranches}. */
   conditional?: BmsonConditionalBranches;
 }
@@ -550,7 +547,6 @@ export interface BMSPreservation {
 }
 
 export interface BmsonPreservation {
-  lines: number[];
   bpmEvents: BmsonBPMEventEntry[];
   stopEvents: BmsonStopEventEntry[];
   /** The beatoraja extension `scroll_events`, as authored; left out when the chart has none. */
@@ -667,7 +663,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
         sourceLines: [],
       },
       bmson: {
-        lines: [],
         bpmEvents: [],
         stopEvents: [],
         soundChannels: [],

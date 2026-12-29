@@ -147,7 +147,6 @@ function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms
 }
 
 const BMSON_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bmson']> = {
-  barlinesSuppressed: (a, b) => (a === true) === (b === true),
   info: (a, b) => areFieldsEqual(a, b),
   bga: (a, b) => areFieldsEqual(a, b),
 };

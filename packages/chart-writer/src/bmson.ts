@@ -2,6 +2,7 @@ import { resolveChart, resolveLandmineDamage, resolveLandmineDamageBase } from '
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
+  createBmsonLinePulses,
   createBeatResolver,
   isInvisibleNoteChannel,
   isLandmineChannel,
@@ -515,9 +516,8 @@ function createPreservedBmsonDocumentForOutput(json: BeMusicJSON, resolution: nu
   if (typeof json.bmson.version === 'string' && json.bmson.version.length > 0) {
     document.version = json.bmson.version;
   }
-  if (json.bmson.barlinesSuppressed === true) document.lines = [];
-  else if (json.preservation.bmson.lines.length > 0) {
-    document.lines = mapBmsonLineValues(json.preservation.bmson.lines, json.bmson.lineExtraFields);
+  if (json.bmson.barLines !== undefined) {
+    document.lines = mapBmsonLineValues(createBmsonLinePulses(json, resolution), json.bmson.lineExtraFields);
   }
   if (json.preservation.bmson.bpmEvents.length > 0) {
     document.bpm_events = json.preservation.bmson.bpmEvents.map(mapBmsonBPMEventForOutput);
@@ -903,34 +903,18 @@ function normalizeBmsonSubartistsForOutput(value: string[] | undefined): string[
 }
 
 function resolveBmsonLinesForOutput(json: BeMusicJSON, resolution: number): number[] {
-  if (json.bmson.barlinesSuppressed === true) return [];
-  const sourceResolution = resolveBmsonSourceResolution(json);
-  const { lines } = json.preservation.bmson;
-  if (lines.length > 0 && doBmsonLinesMatchMeasures(lines, sourceResolution, json.measures)) {
+  const { barLines } = json.bmson;
+  if (barLines === 0) return [];
+  // The last line gives its measure no length, so an edited chart may need more lines than it had.
+  if (barLines !== undefined && json.measures.every(({ index, length }) => index + 1 < barLines || length === 1)) {
+    const sourceResolution = resolveBmsonSourceResolution(json);
+    const lines = createBmsonLinePulses(json, sourceResolution);
     return normalizeBmsonLines(rescaleBmsonLines(lines, sourceResolution, resolution));
   }
   return createDefaultBmsonLines(json, resolution);
 }
 
-/** Whether preserved bar lines still give the chart's measure lengths, which an edit may have changed since. */
-function doBmsonLinesMatchMeasures(
-  lines: number[],
-  sourceResolution: number,
-  measures: BeMusicJSON['measures'],
-): boolean {
-  const sorted = normalizeBmsonLines(lines);
-  const ticksPerMeasure = Math.max(1, Math.floor(sourceResolution * 4));
-  const lengths = new Map(measures.map((measure) => [measure.index, measure.length]));
-  const last = Math.max(sorted.length - 2, ...lengths.keys());
-  for (let index = 0; index <= last; index += 1) {
-    // Past the last line every measure is a 4/4 one, which the parser leaves out of `measures`.
-    const ticks = index + 1 < sorted.length ? sorted[index + 1]! - sorted[index]! : ticksPerMeasure;
-    if (Math.abs(ticks / ticksPerMeasure - (lengths.get(index) ?? 1)) > 1e-9) return false;
-  }
-  return true;
-}
-
-/** Preserved barlines use the normalized source resolution (240 when absent), just like notes and BGA cues. */
+/** The bar lines are in pulses of the normalized source resolution (240 when absent), just like notes and BGA cues. */
 function rescaleBmsonLines(lines: number[], sourceResolution: number, resolution: number): number[] {
   if (sourceResolution === resolution) return lines;
   const scale = resolution / sourceResolution;
