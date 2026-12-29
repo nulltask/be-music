@@ -494,6 +494,23 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
   });
 
+  test('a bmson whose only object on a lane of 7 KEY is an end sound without a long note verifies as 5 KEY', async () => {
+    const notes = [
+      { x: 1, y: 960, l: 0, c: false },
+      { x: 7, y: 960, l: 0, c: false, up: true },
+    ];
+    const source = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240 },
+        sound_channels: [{ name: 'a.wav', notes }],
+      }),
+    );
+    const { replay, playDocument } = await record(source, 'chart.bmson');
+    expect(replay.chart.laneMode).toBe('5 KEY SP');
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
     const source = parseBmson(
       JSON.stringify({
