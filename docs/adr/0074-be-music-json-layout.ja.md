@@ -24,12 +24,17 @@ Be-Music JSON は、共通の区画と形式ごとの区画を並べる今の形
 
 元の譜面が省略した値は、省略したままにします。値が必要なコードが、その形式の既定値を補います。`total` のない bmson の譜面には `metadata.total` がなく、`resolveChartTotal` が 100% として読みます。
 
+再生には、元のテキストの情報もいくつか必要です。これらは `preservation` とは別の場所に置きます。`bmson.barLines` は小節線の本数です。小節線の位置は小節の始点と同じなので、本数だけを持ちます。`bms.wavLines` と `bmsLineOrder` は、LR2 が読む行の順番です。
+
+マーカーやコメントのように、編集ツールが譜面と一緒に残す内容は、`editor` にツールの名前ごとに置きます。これは譜面の内容ではありません。Be-Music JSON の読み書きではそのまま保持し、再生、判定、フィンガープリント、ほかの形式への書き出しでは使いません。項目の中身はツールごとに決めるので、編集用の情報の種類が増えても、形式を変更する必要はありません。このためにイベントへ ID を付けることはしません。BMS や bmson のファイルには ID を残せないからです。ノーツについての項目は、小節、チャンネル、位置、値でノーツを示します。
+
 ```mermaid
 flowchart LR
   subgraph file["ファイルにあるもの"]
     shared["metadata、resources、<br/>measures、events"]
     formats["bms、bmson、lrx"]
     preservation["preservation"]
+    editor["editor"]
   end
   subgraph memory["メモリ上だけのもの"]
     prepared["prepared、diagnostics"]
@@ -40,6 +45,7 @@ flowchart LR
   shared --> writers["chart-writer"]
   formats --> writers
   preservation --> writers
+  editor --> tools["編集ツール"]
 ```
 
 変更は 3 段階で入れます。写しをなくし、値を本来の区画に移し、最後に準備した値を分けます。
@@ -55,6 +61,7 @@ flowchart LR
 
 - この変更より前に書いた Be-Music JSON のファイルは変換しません。移した値を、元の場所から読むこともしません。キーの書き方も 1 つだけです。bmson の文書のキー（`chart_name`、`bpm_events`）や小文字だけの書き方は、読み取りの対象から外しました。
 - Scoreboard はコースのステージ譜面をこの形で受け取るので、プレイヤーと同時にデプロイします。
-- フィンガープリントは変わりません。プレイの結果も、1 つの例外を除いて変わりません。`plugout` は、bmson の `judge_rank` を同じ数の `#RANK` と取り違えていたため、`judge_rank: 100` の譜面を EASY で判定していました。変更後は百分率として読み、NORMAL で判定します。リプレイは記録したときの値を持つので、以前のリプレイの結果はそのままです。
+- 譜面ファイルのフィンガープリントは変わりません。プレイの結果も、1 つの例外を除いて変わりません。`plugout` は、bmson の `judge_rank` を同じ数の `#RANK` と取り違えていたため、`judge_rank: 100` の譜面を EASY で判定していました。変更後は百分率として読み、NORMAL で判定します。リプレイは記録したときの値を持つので、以前のリプレイの結果はそのままです。
+- ブラウザの曲一覧は、メモリを節約するために `preservation` を捨てています。変更後は、それでもターミナル版と同じ結果になります。以前は bmson の小節線も一緒に捨てていたので、4/4 以外の小節がある譜面では、曲一覧とリプレイでフィンガープリントが食い違うことがありました。オブジェクト行の順番も捨てていたので、NONSTOP の LR2 の配置では、時刻が最も早いノーツを LR2 の先頭ノーツとして扱っていました。調べた BMS 譜面の約 1 割で、LR2 の先頭ノーツは別のオブジェクトです。
 - `total` や `judge_rank` のない bmson の譜面は、ないまま書き出します。以前は、編集した譜面に `total: 100` が付いていました。
 - `rank` と `total` はオブジェクトになります。`chart.metadata` を直接読むスキンは、合わせて変更が必要です。
