@@ -50,7 +50,8 @@ export function identifyChartFile(name: string, bytes: Uint8Array): { identity: 
 
 /**
  * Identifies uploaded chart files and records each, so publishing a Course or table finds it. Refuses (422) when any
- * file is not a readable chart, naming each, and records nothing then.
+ * file is not a readable chart, naming each, and records nothing then. A file already recorded stays as it is, unless
+ * it is outdated.
  */
 export async function identifyChartFiles(
   c: AppContext,
@@ -76,12 +77,16 @@ export async function identifyChartFiles(
     throw new Problem(422, 'invalid-body', 'Some files are not charts the Registry reads.', issues);
   const now = c.get('deps').now();
   await c.env.DB.prepare(
-    `insert or ignore into chart_identities (sha256, md5, chart_fingerprint, format, title, artist,
+    `insert into chart_identities (sha256, md5, chart_fingerprint, format, title, artist,
        identified_by_account_sub, created_at)
      select json_extract(j.value, '$.sha256'), json_extract(j.value, '$.md5'),
        json_extract(j.value, '$.chartFingerprint'), json_extract(j.value, '$.format'), json_extract(j.value, '$.title'),
        json_extract(j.value, '$.artist'), ?2, ?3
-     from json_each(?1) j`,
+     from json_each(?1) j where true
+     on conflict (sha256) do update set chart_fingerprint = excluded.chart_fingerprint, format = excluded.format,
+       title = excluded.title, artist = excluded.artist, identified_by_account_sub = excluded.identified_by_account_sub,
+       created_at = excluded.created_at, outdated = 0
+     where chart_identities.outdated = 1`,
   )
     .bind(JSON.stringify(identities), actor.sub, now)
     .run();

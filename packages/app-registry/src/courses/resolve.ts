@@ -36,7 +36,10 @@ async function registryFingerprints(
   return found;
 }
 
-/** The chart fingerprints chart files identified for Courses and tables know each hash by (`chart_identities`). */
+/**
+ * The chart fingerprints chart files identified for Courses and tables know each hash by (`chart_identities`), without
+ * the outdated ones.
+ */
 async function identifiedFingerprints(
   env: Pick<Env, 'DB'>,
   hashes: readonly ChartHash[],
@@ -47,7 +50,7 @@ async function identifiedFingerprints(
     if (values.length === 0) continue;
     const rows = await env.DB.prepare(
       `select distinct ${kind} as hash, chart_fingerprint from chart_identities
-       where ${kind} in (select value from json_each(?))`,
+       where ${kind} in (select value from json_each(?)) and outdated = 0`,
     )
       .bind(JSON.stringify(values))
       .all<{ hash: string; chart_fingerprint: string }>();
@@ -59,7 +62,7 @@ async function identifiedFingerprints(
 }
 
 /** The hashes of one stage, the stronger first: a SHA-256 names one file, an MD5 may in rare cases name several. */
-function stageHashes(stage: CourseDraftStage): ChartHash[] {
+export function stageHashes(stage: CourseDraftStage): ChartHash[] {
   return [
     ...(stage.sha256 === undefined ? [] : [{ kind: 'sha256' as const, hash: stage.sha256 }]),
     ...(stage.md5 === undefined ? [] : [{ kind: 'md5' as const, hash: stage.md5 }]),
