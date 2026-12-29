@@ -840,7 +840,8 @@ function computeStops(context: ItemContext, events: BeMusicEvent[]): TimelineIte
   const beatResolver = createBeatResolver(json);
   for (const stop of collectStopChanges(json, events, beatResolver)) {
     let beats: Rational | undefined;
-    const pulses = bmson && json.sourceFormat === 'bmson' ? bmsonStopPulses(stop.duration, bmson.resolution) : undefined;
+    const pulses =
+      bmson && json.sourceFormat === 'bmson' ? bmsonStopPulses(stop.duration, bmson.resolution) : undefined;
     if (bmson && pulses !== undefined) {
       beats = divideRational(snapValue(createRational(BigInt(pulses))), createRational(BigInt(bmson.resolution)));
     } else {
