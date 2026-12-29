@@ -376,7 +376,7 @@ function hasNextNote(
 /**
  * {@link findEmptyPoorTarget} where a note draws one miss at most (`RulesetConfig.oneMissPerNote`): the note nearest to
  * the press of those in play then that were not judged and have drawn no miss, as the engine's judge core picks it
- * (`findUnchargedPoorPress`). `aheadUsOf` reads the chart µs of the note ahead that the press recorded for a lane.
+ * (`findUnchargedPoorPress`). `aheadOf` reads the notes ahead that the press recorded for a lane.
  */
 function findUnchargedNote(
   lanes: readonly SimLane[],
@@ -387,7 +387,8 @@ function findUnchargedNote(
   for (const lane of lanes) {
     const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
     if (ms === undefined) continue;
-    const { firstUs = Infinity, unjudgedUs = Infinity } = aheadOf(lane.channel) ?? {};
+    const ahead = aheadOf(lane.channel);
+    const { firstUs = Infinity, unjudgedUs = Infinity } = ahead ?? {};
     const passing = [firstUs, unjudgedUs].flatMap((noteUs) =>
       noteUs === Infinity ? [] : (findPassingNote(lane, noteUs, viewUs) ?? []),
     );
@@ -397,6 +398,8 @@ function findUnchargedNote(
         const dmUs = note.timeUs - timeUs;
         if (dmUs > ms[1]) break;
         if (note.judged || note.holding || note.missCharged === true || !isInView(note, viewUs)) continue;
+        // One before the first that the press recorded ahead came into play later.
+        if (ahead !== undefined && note.timeUs >= timeUs && note.timeUs < firstUs) continue;
         const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
         if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { lane, note, dmUs };
       }

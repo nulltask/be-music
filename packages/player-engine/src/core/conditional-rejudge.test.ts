@@ -600,6 +600,18 @@ describe('a 9 KEY press before a block under beatoraja, which leaves a note on t
     expect(replay.chart.notes.filter(({ channel }) => channel === '14')).toMatchObject([{ timeUs: 3_500_000 }]);
   });
 
+  test('draws no empty POOR from a note that only the next block brings back', async () => {
+    // The block at 2 s ends a long note at 3 s, so the lane has no note of its own there. The one at 3 s adds an object
+    // before it, and the object at 3 s is a note again, 195 ms after the press.
+    const first = ['#CONDITIONAL 2', '#WHEN COMBO>=0', '#00254:0002', '#DEFAULT', '#ENDCONDITIONAL'];
+    const second = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00254:01010001', '#DEFAULT', '#ENDCONDITIONAL'];
+    const lines = [...nine, '#LNTYPE 1', '#00354:02', ...first, ...second];
+    const { counts, replay } = await play(lines, tap(2805, '14', 20), 'beatoraja');
+    expect(replay.inputs[0]!.undecided).toEqual({});
+    expect(replay.chart.notes.filter(({ timeUs }) => timeUs === 3_000_000)).toMatchObject([{ channel: '14' }]);
+    expect(counts).toMatchObject({ emptyPoor: 0 });
+  });
+
   test('an empty POOR does not keep the default note', async () => {
     const { counts } = await play([...nine, ...block([], ['#00314:01'])], tap(2805, '14', 20), 'beatoraja');
     expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
