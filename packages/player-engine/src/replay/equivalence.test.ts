@@ -1337,7 +1337,8 @@ test.each(['NONE', 'CONTINUE'] as const)(
       gaugeAutoShift,
     });
     const replay = parseReplay(serializeReplay(run.replay));
-    expect(replay.play.gaugeAutoShift).toBe(gaugeAutoShift);
+    // A gauge that does not shift is left out of the file.
+    expect(replay.play.gaugeAutoShift ?? 'NONE').toBe(gaugeAutoShift);
     expect(replay.play.endOnFailure === true).toBe(gaugeAutoShift === 'NONE');
     expect(run.summary.gauge).toMatchObject({ type: 'HAZARD', current: 0, cleared: false, failedMidPlay: true });
     expect(run.summary.poor).toBe(1);
@@ -1554,4 +1555,32 @@ test("LR2's mania chart generators record their rates and seed, and the replay r
     lr2Mania: { addLongNotes: 100, addMines: 100, seed: '5' },
   });
   expect(classifyReplayAssists(mild.replay).map((finding) => finding.assistClass)).toEqual(['light', 'light']);
+});
+
+test.each(['LEGACY', 'REMOVE'] as const)(
+  "a note whose tail %s took and LR2's ADD LONGNOTES gave another survives the file, as the play of both options",
+  async (longNoteModifier) => {
+    const settings = { longNoteModifier, lr2Mania: { addLongNotes: 100 } };
+    const { replay } = await runRecordedPlay(longNoteChart(2), [down(1_000_000, '11')], 'lr2', settings);
+    expect(replay.chart.notes).toContainEqual(
+      expect.objectContaining({ type: 'long', generatedLongNote: true, tailRemoved: true }),
+    );
+    const saved = parseReplay(serializeReplay(replay));
+    expect(saved).toEqual(replay);
+    expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toEqual(replay.results!.native!.judge);
+    const assists = classifyReplayAssists(saved).map((finding) => finding.option);
+    expect(assists).toEqual(classifyReplayAssists(replay).map((finding) => finding.option));
+    expect(assists).toContain('lr2-add-longnotes');
+    expect(assists.some((option) => option.includes(longNoteModifier))).toBe(true);
+  },
+);
+
+test('a play of a chart without a note on a lane survives the file', async () => {
+  const { replay } = await runRecordedPlay(
+    chart([{ measure: 1, channel: '01', position: [0, 1], value: '01' }]),
+    [],
+    'lr2',
+  );
+  expect(replay.chart).toMatchObject({ laneMode: 'UNKNOWN', notes: [] });
+  expect(parseReplay(serializeReplay(replay))).toEqual(replay);
 });

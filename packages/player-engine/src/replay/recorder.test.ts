@@ -386,10 +386,19 @@ describe('replay recorder', () => {
     expect(replay.play.course).not.toBe(course);
     expect(replay.results?.native?.course).toEqual({ combo: 8, maxCombo: 40 });
     // Without the flag nothing is written: a run without it kept judging.
-    const plain = createReplayRecorder(
-      makeRecorderOptions({ play: { mode: 'manual', autoScratch: { p1: false, p2: false }, endOnFailure: false } }),
-    );
+    const plain = createReplayRecorder(makeRecorderOptions());
     expect(plain.finalize({ summary: makeSummary() }).play.endOnFailure).toBeUndefined();
+  });
+
+  test('leaves out the options that were off, and keeps a side that is OFF beside one that is not', () => {
+    const play = { mode: 'manual', autoScratch: { p1: false, p2: false } } as const;
+    const recordedPlay = (settings: Partial<ReplayRecorderOptions['play']>) =>
+      createReplayRecorder(makeRecorderOptions({ play: { ...play, ...settings } })).finalize({ summary: makeSummary() })
+        .play;
+    const off = { dpFlip: false, gaugeAutoShift: 'NONE', randomLane: { p1: 'OFF', p2: 'OFF' } } as const;
+    expect(recordedPlay(off)).toEqual(recordedPlay({}));
+    const on = { dpFlip: true, gaugeAutoShift: 'CONTINUE', randomLane: { p1: 'OFF', p2: 'MIRROR' } } as const;
+    expect(recordedPlay(on)).toMatchObject(on);
   });
 
   test('finalize defaults: GROOVE gauge, maxCombo 0, declared gauge when the summary has none', () => {

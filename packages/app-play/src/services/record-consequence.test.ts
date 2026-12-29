@@ -16,7 +16,7 @@ const state = (changes: Partial<RecordConsequenceState> = {}): RecordConsequence
 
 describe('plannedPlayOf', () => {
   test('takes each option as a play takes it', () => {
-    expect(plannedPlayOf(state({ anyKey: true })).anyKey).toBe(false);
+    expect(plannedPlayOf(state({ anyKey: true })).anyKey).toBeUndefined();
     expect(plannedPlayOf(state({ anyKey: true, judgeRuleset: 'dx' })).anyKey).toBe(true);
     expect(plannedPlayOf(state({ customJudge: true })).customJudge).toBeUndefined();
     expect(plannedPlayOf(state({ customJudge: true, judgeRuleset: 'beatoraja' })).customJudge).toBeDefined();

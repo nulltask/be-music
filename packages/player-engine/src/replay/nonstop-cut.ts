@@ -190,12 +190,12 @@ function cutEnd(end: ReplayEnd, cut: CutContext): ReplayEnd {
     : { reason: end.reason, timeUs: toStageClock(cut.quitUs, cut) };
 }
 
-/** The scroll modifier with the speeds of the stage: the one it began at, and those drawn in its window. */
+/** The scroll modifier with the speeds of the stage: the one its window opened at, and those drawn in its window. */
 function cutScroll(scroll: ReplayPlay['scroll'], cut: CutContext): ReplayPlay['scroll'] {
   if (scroll === undefined || scroll.modifier === 'REMOVE') return scroll;
-  const { offsetUs } = cut.stage;
-  const first = scroll.timeline.filter(({ timeUs }) => timeUs <= offsetUs).at(-1);
-  const later = scroll.timeline.filter(({ timeUs }) => timeUs > offsetUs && isInWindow(timeUs, cut));
+  const startUs = Math.max(cut.stage.offsetUs, windowStartOf(cut));
+  const first = scroll.timeline.filter(({ timeUs }) => timeUs <= startUs).at(-1);
+  const later = scroll.timeline.filter(({ timeUs }) => timeUs > startUs && isInWindow(timeUs, cut));
   return { ...scroll, timeline: [{ timeUs: 0, speed: first?.speed ?? 1 }, ...allToStageClock(later, cut)] };
 }
 

@@ -207,7 +207,7 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `autoScratch`                            | `{ p1, p2 }`, required                                                                                                            |
 | `gauge`                                  | `{ p1, p2? }`, required. Only a two-player play has a `p2`                                                                        |
-| `randomLane`                             | `{ p1?, p2? }`                                                                                                                    |
+| `randomLane`                             | `{ p1?, p2? }`, absent when neither side arranges its lanes                                                                       |
 | `judgeAlgorithm`, `customJudge`          | beatoraja's judgment algorithm and CUSTOM JUDGE rates                                                                             |
 | `gaugeAutoShift`, `bottomShiftableGauge` | The gauge auto-shift and its lowest gauge                                                                                         |
 | `anyKey`                                 | ANY KEY. The `inputs` keep each key's own lane and are routed again on replay                                                     |
@@ -222,7 +222,7 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 
 `chart.notes` is the chart after every one of them, so a replay or a simulation never rolls them again. The notes also tell what an option changed:
 
-- a long note an ADD modifier made carries `generatedLongNote: true`, and a note whose tail LEGACY NOTE or REMOVE took carries `tailRemoved: true`;
+- a long note an ADD modifier made carries `generatedLongNote: true`, and a note whose tail LEGACY NOTE or REMOVE took carries `tailRemoved: true` (a note has both when LR2's ADD LONGNOTES gave it another tail);
 - a generated mine carries `silent: true` with its resolved `damage`;
 - a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`.
 
@@ -469,7 +469,7 @@ flowchart TD
 
 So `extractCourseStage` gives a single-chart log that replays on its own for either kind of course; at the seams its judgments can differ from the stitched play.
 
-`checkCourseReplayEligibility` checks a NONSTOP run on its stitched play: it must pass the single-play check (auto play is refused; an ESC abort is a failed run), carry `play.course.kind: 'nonstop'`, and its `nonstop.stages` must cover every stage of the course. Every stage must still name its chart. The result carries the stitched play's fingerprints as `nonstop`, and `stages` is empty: the stages were not played on their own, so a verifier rebuilds them from their charts (`prepareNonstopCourse` with the recorded draws, the course's constraints and the recorded connections, placement and stitching rules, then `resolveNonstopRun`; see [Courses and dan certification](./course.md#nonstop-courses) and [Scoreboard design](./scoreboard.md#61-course-rankings)).
+`checkCourseReplayEligibility` checks a NONSTOP run on its stitched play: it must pass the single-play check (auto play is refused; an ESC abort is a failed run), and carry `play.course.kind: 'nonstop'`. Every stage in `nonstop.stages` must name its chart. The result carries the stitched play's fingerprints as `nonstop`, and `stages` is empty: the stages were not played on their own, so a verifier rebuilds them from their charts (`prepareNonstopCourse` with the recorded draws, the course's constraints and the recorded connections, placement and stitching rules, then `resolveNonstopRun`; see [Courses and dan certification](./course.md#nonstop-courses) and [Scoreboard design](./scoreboard.md#61-course-rankings)).
 
 NONSTOP replays rebuild each FREE ZONE as one scoring unit.
 

@@ -115,7 +115,10 @@ export interface ReplayNote {
   sourceChannel?: string;
   /** A generated long-note head; source identity and endpoint reconstruct the modifier without rerolling. */
   generatedLongNote?: true;
-  /** On a `normal` note: a long note whose tail the long-note modifier took ({@link ReplayPlay.longNotes}). */
+  /**
+   * A long note whose tail the long-note modifier took ({@link ReplayPlay.longNotes}): a `normal` note, or a generated
+   * long note where LR2's ADD LONGNOTES then gave it another tail.
+   */
   tailRemoved?: true;
   type: ReplayNoteType;
   timeUs: number;
@@ -382,7 +385,7 @@ export interface ReplayPlay {
    * ANY KEY (That-Which-Must-Not-Be-Named PC, #751): each press took the nearest unjudged note in reach on any lane.
    * `inputs` keep the keys' own lanes, and replays and simulators route them again. Absent = off.
    */
-  anyKey?: boolean;
+  anyKey?: true;
   /**
    * Gauge the player selected for the session (declared by the host; LR2-family gauge id). A bare value is the played
    * ruleset's own gauge, read under a re-judging ruleset as that ruleset's own. A qualified one (`lr2:HARD`) keeps its
@@ -393,8 +396,8 @@ export interface ReplayPlay {
    */
   gauge: { p1: GaugePick; p2?: GaugePick };
   /**
-   * Lane-arrangement option per side, when the host applied one (`'OFF'` / `'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` /
-   * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
+   * Lane-arrangement option per side, when the host applied one (`'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` / ...). A
+   * side is `'OFF'` only beside one that is not. A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
    */
   randomLane?: { p1?: CourseLaneOption; p2?: CourseLaneOption };
   /**
@@ -403,7 +406,7 @@ export interface ReplayPlay {
    * added none. A player's NOTES COPY / DBLCOPY keeps no record (`classifyReplayAssists`).
    */
   playerChartPlayOptions?: PlayerChartPlayOptions;
-  dpFlip?: boolean;
+  dpFlip?: true;
   /** Debug BAD-window override (`PlayerOptions.judgeWindowMs`) — simulations of such plays are non-standard. */
   judgeWindowOverrideMs?: number;
   /**
@@ -419,8 +422,8 @@ export interface ReplayPlay {
    * True when the play ended the moment its survival gauge emptied (`PlayerOptions.endOnFailure`): nothing after the
    * judgment that emptied it counts.
    */
-  endOnFailure?: boolean;
-  gaugeAutoShift?: GaugeAutoShift;
+  endOnFailure?: true;
+  gaugeAutoShift?: Exclude<GaugeAutoShift, 'NONE'>;
   bottomShiftableGauge?: GaugeShiftBottom;
   /** Set when the play was one stage of a course: what the stage's rules and starting state were. */
   course?: ReplayCourseStage;
@@ -920,8 +923,8 @@ function parseNote(value: unknown, path: string): ReplayNote {
     note.generatedLongNote = true;
   }
   if (record.tailRemoved !== undefined) {
-    if (record.tailRemoved !== true || type !== 'normal')
-      throw new ReplayParseError(`${path}.tailRemoved: expected true on a normal note`);
+    if (record.tailRemoved !== true || (type !== 'normal' && note.generatedLongNote !== true))
+      throw new ReplayParseError(`${path}.tailRemoved: expected true on a normal note or a generated long note`);
     note.tailRemoved = true;
   }
   if (record.uncounted !== undefined) {

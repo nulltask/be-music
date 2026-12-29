@@ -168,7 +168,7 @@ describe('ruleset/beatoraja bmson judge_rank default', () => {
     expect([goodMs(), goodMs(100), goodMs(33), goodMs(133)]).toEqual([100, 100, 50, 120]);
   });
 
-  test('the replay adapter, which records `sourceExRank` only when the chart sets it, resolves the same default', () => {
+  test('the replay adapter, which records a rank only when the chart sets one, resolves the same default', () => {
     const recorded = resolveRuleset(facts({ sourceFormat: 'bmson', judgeRank: {} }), 'beatoraja');
     const explicit = resolveRuleset(
       facts({ sourceFormat: 'bmson', judgeRank: { rank: { value: 100, unit: 'percent' } } }),

@@ -209,7 +209,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `autoScratch`                            | `{ p1, p2 }`。必須                                                                                                 |
 | `gauge`                                  | `{ p1, p2? }`。必須。`p2` は 2 人プレイにだけあります                                                              |
-| `randomLane`                             | `{ p1?, p2? }`                                                                                                     |
+| `randomLane`                             | `{ p1?, p2? }`。どちらの側もレーンを並べ替えなければ記録しません                                                   |
 | `judgeAlgorithm`、`customJudge`          | beatoraja の判定アルゴリズムと CUSTOM JUDGE の倍率                                                                 |
 | `gaugeAutoShift`、`bottomShiftableGauge` | ゲージオートシフトと、その下限のゲージ                                                                             |
 | `anyKey`                                 | ANY KEY。`inputs` には各キー自身のレーンが残り、リプレイで割り当て直します                                         |
@@ -224,7 +224,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 `chart.notes` はこれらをすべて適用した後の譜面なので、リプレイやシミュレーションが抽選し直すことはありません。オプションが何を変えたかも、ノートから分かります。
 
-- ADD 系のオプションが作ったロングノートは `generatedLongNote: true`、LEGACY NOTE か REMOVE で終点を失ったノートは `tailRemoved: true` を持ちます。
+- ADD 系のオプションが作ったロングノートは `generatedLongNote: true`、LEGACY NOTE か REMOVE で終点を失ったノートは `tailRemoved: true` を持ちます（LR2 の ADD LONGNOTES が終点を付け直したノートは両方を持ちます）。
 - 生成した地雷は、`silent: true` と解決済みの `damage` を持ちます。
 - 移動したノートは `sourceChannel`、Long Note Override が変えたノートは `sourceLNMode` を持ちます。
 
@@ -477,7 +477,7 @@ flowchart TD
 
 このため `extractCourseStage` は、どちらのコースでも、単体で再生できる単曲のログを返します。ただし、つなぎ目では判定がつないだプレイと違うことがあります。
 
-`checkCourseReplayEligibility` は、NONSTOP のプレイをつないだプレイで確かめます。つないだプレイは単曲と同じ確認を通り（オートプレイは拒否し、ESC で投げたプレイは落ちたプレイとします）、`play.course.kind: 'nonstop'` を持ち、`nonstop.stages` がコースの全ステージを覆っている必要があります。各ステージは譜面を記録している必要があります。結果は、つないだプレイのフィンガープリントを `nonstop` に持ち、`stages` は空です。ステージは単体で遊んだものではないので、検証する側はステージの譜面から作り直します（記録した抽選結果、コースの制約、記録したつなぎ方・配置・結合規則で `prepareNonstopCourse` し、`resolveNonstopRun` を求めます。[コースと段位認定](./course.ja.md#nonstop-コース) と [スコアボードの設計](./scoreboard.ja.md#61-コースのランキング) を参照）。
+`checkCourseReplayEligibility` は、NONSTOP のプレイをつないだプレイで確かめます。つないだプレイは単曲と同じ確認を通り（オートプレイは拒否し、ESC で投げたプレイは落ちたプレイとします）、`play.course.kind: 'nonstop'` を持っている必要があります。`nonstop.stages` の各ステージは譜面を記録している必要があります。結果は、つないだプレイのフィンガープリントを `nonstop` に持ち、`stages` は空です。ステージは単体で遊んだものではないので、検証する側はステージの譜面から作り直します（記録した抽選結果、コースの制約、記録したつなぎ方・配置・結合規則で `prepareNonstopCourse` し、`resolveNonstopRun` を求めます。[コースと段位認定](./course.ja.md#nonstop-コース) と [スコアボードの設計](./scoreboard.ja.md#61-コースのランキング) を参照）。
 
 NONSTOP のリプレイは、FREE ZONE を 1 つの採点単位として再構築します。
 

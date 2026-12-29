@@ -177,7 +177,7 @@ export interface PlayerPlaySettings {
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
    * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
    * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
-   * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.judgeRuleset`) so
+   * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.rules.ruleset`) so
    * replays and re-simulations judge under the same ruleset.
    */
   judgeRuleset?: RulesetId;
