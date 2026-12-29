@@ -52,7 +52,7 @@
     "@fontsource/orbitron": "6.0.0",
     "@lit-labs/ssr": "^4.1.0",
     "@tailwindcss/vite": "^4.3.5",
-    "basecoat-css": "^1.0.2",
+    "basecoat-css": "^1.5.2",
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.3",
     "vite": "catalog:",

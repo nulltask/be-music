@@ -9,7 +9,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-/** Each Basecoat component, in Basecoat's own import order, with the headings of its sections in `styles/vega.css`. */
+/**
+ * Each Basecoat component, in Basecoat's own import order, with the headings of its sections in `styles/vega.css`.
+ * Calendar is left out: it also needs `styles/shared/calendar.css`, which the subset does not import.
+ */
 const COMPONENTS = {
   accordion: ['Accordion'],
   alert: ['Alert'],
@@ -24,20 +27,25 @@ const COMPONENTS = {
   command: ['Command'],
   combobox: ['Combobox'],
   dialog: ['Dialog'],
+  'context-menu': ['Dropdown Menu'],
   drawer: ['Drawer'],
   'dropdown-menu': ['Dropdown Menu'],
   empty: ['Empty'],
   field: ['Field'],
+  'hover-card': ['Hover Card'],
   checkbox: ['Checkbox'],
   input: ['Input'],
   item: ['Item'],
   kbd: ['Kbd'],
   label: ['Label'],
   'native-select': ['Native Select'],
+  menubar: ['Dropdown Menu', 'Menubar'],
+  'navigation-menu': ['Navigation Menu'],
   popover: ['Popover'],
   progress: ['Progress'],
   radio: ['Radio'],
   range: ['Slider'],
+  resizable: ['Resizable'],
   select: ['Select'],
   sidebar: ['Sidebar'],
   scrollbar: [],
@@ -49,6 +57,17 @@ const COMPONENTS = {
   'input-group': ['Input Group'],
   toast: ['Toast'],
   tooltip: ['Tooltip'],
+  attachment: ['Attachment'],
+  bubble: ['Bubble'],
+  carousel: ['Carousel'],
+  'code-block': ['Code Block'],
+  'input-otp': ['Input OTP'],
+  marker: ['Marker'],
+  message: ['Message'],
+  questionnaire: ['Questionnaire'],
+  sheet: ['Sheet'],
+  shimmer: [],
+  trace: ['Trace'],
 } as const satisfies Record<string, readonly string[]>;
 
 /** A Basecoat component, named as its `components/<name>.css` file. */
@@ -57,7 +76,11 @@ export type BasecoatComponent = keyof typeof COMPONENTS;
 /** The subset stylesheet of `components`, resolving `basecoat-css` from the package at `packageDir`. */
 export function basecoatSubset(packageDir: string, components: readonly BasecoatComponent[]): string {
   const require = createRequire(join(packageDir, 'package.json'));
-  const style = readFileSync(require.resolve('basecoat-css/styles/vega.css'), 'utf8');
+  // The style file opens with the calendar's shared styles, ahead of its one components layer.
+  const style = readFileSync(require.resolve('basecoat-css/styles/vega.css'), 'utf8').replace(
+    '@import "./shared/calendar.css";\n\n',
+    '',
+  );
   const body = /^\/\* [\w ]+ \*\/\n@layer components \{\n([\s\S]*)\}\s*$/.exec(style)?.[1];
   if (body === undefined) throw new Error('Basecoat styles/vega.css no longer has one components layer');
   const first = /^\/\* ([\w ]+) \*\//.exec(style)?.[1];

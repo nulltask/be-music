@@ -554,7 +554,7 @@ export function ResultCards(
       ${results.map((result) => {
         const shown = result.ruleset === props.displayRuleset;
         return html`<section
-          class=${`card gap-3 px-4 py-4 ${shown ? 'ring-primary ring-2' : ''}`}
+          class=${`card gap-3 px-4 py-4 [&>div]:px-0 ${shown ? 'ring-primary ring-2' : ''}`}
           aria-label=${name(result.ruleset) ?? nothing}
           data-state=${(shown ? 'selected' : undefined) ?? nothing}
         >
