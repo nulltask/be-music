@@ -111,3 +111,4 @@
 - [0072: すべてのバージョンを 0 にし、ほかのバージョンのデータは読み飛ばす](./0072-versions-start-at-zero.ja.md)
 - [0073: 譜面の `#VIDEOFILE` は画像の下に、`#MOVIE` はベース画像として再生する](./0073-chart-video-headers.ja.md)
 - [0074: Be-Music JSON では、譜面の 1 つの事実を 1 か所だけに置く](./0074-be-music-json-layout.ja.md)
+- [0075: 知らないフィールドがあるリプレイは読まない](./0075-replay-unknown-fields.ja.md)

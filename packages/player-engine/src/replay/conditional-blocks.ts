@@ -1,5 +1,11 @@
 import type { ReplayNote } from './format.ts';
-import { expectFiniteNumber, expectNonNegativeInteger, expectRecord, ReplayParseError } from './parse.ts';
+import {
+  expectFields,
+  expectFiniteNumber,
+  expectNonNegativeInteger,
+  ReplayParseError,
+  type FieldNames,
+} from './parse.ts';
 
 /** A KaleidBeat `#CONDITIONAL` block of a replay's chart. */
 export interface ReplayConditionalBlock {
@@ -111,19 +117,34 @@ export function resolveReplayNoteEntry(
   return { fromUs: Math.max(isDefault ? -Infinity : blockUs, movedAtUs ?? -Infinity), blockUs };
 }
 
+const BLOCK_FIELDS: FieldNames<ReplayConditionalBlock> = {
+  timeUs: true,
+  defaultBranch: true,
+  branch: true,
+  secondPlayer: true,
+};
+type SecondPlayerBlock = NonNullable<ReplayConditionalBlock['secondPlayer']>;
+const SECOND_PLAYER_BLOCK_FIELDS: FieldNames<SecondPlayerBlock> = { branch: true, timeUs: true };
+type ConditionalTag = NonNullable<ReplayNote['conditional']>;
+const CONDITIONAL_TAG_FIELDS: FieldNames<ConditionalTag> = { block: true, branch: true, clock: true };
+
 /** Reads `chart.conditionalBlocks`. Throws {@link ReplayParseError} on structural problems. */
 export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
   if (!Array.isArray(value)) throw new ReplayParseError('chart.conditionalBlocks: expected an array');
   return value.map((entry, index) => {
     const path = `chart.conditionalBlocks[${index}]`;
-    const record = expectRecord(entry, path);
+    const record = expectFields<ReplayConditionalBlock>(entry, path, BLOCK_FIELDS);
     const block: ReplayConditionalBlock = {
       timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
       defaultBranch: expectNonNegativeInteger(record.defaultBranch, `${path}.defaultBranch`),
     };
     if (record.branch !== undefined) block.branch = expectNonNegativeInteger(record.branch, `${path}.branch`);
     if (record.secondPlayer !== undefined) {
-      const { branch, timeUs } = expectRecord(record.secondPlayer, `${path}.secondPlayer`);
+      const { branch, timeUs } = expectFields<SecondPlayerBlock>(
+        record.secondPlayer,
+        `${path}.secondPlayer`,
+        SECOND_PLAYER_BLOCK_FIELDS,
+      );
       block.secondPlayer = {
         ...(branch !== undefined ? { branch: expectNonNegativeInteger(branch, `${path}.secondPlayer.branch`) } : {}),
         ...(timeUs !== undefined ? { timeUs: expectFiniteNumber(timeUs, `${path}.secondPlayer.timeUs`) } : {}),
@@ -148,8 +169,8 @@ export function assertConditionalTags(
 }
 
 /** Reads the `conditional` of a note. Throws {@link ReplayParseError} on structural problems. */
-export function parseConditionalTag(value: unknown, path: string): NonNullable<ReplayNote['conditional']> {
-  const { block, branch, clock } = expectRecord(value, path);
+export function parseConditionalTag(value: unknown, path: string): ConditionalTag {
+  const { block, branch, clock } = expectFields<ConditionalTag>(value, path, CONDITIONAL_TAG_FIELDS);
   if (clock !== undefined && clock !== true) throw new ReplayParseError(`${path}.clock: expected true`);
   return {
     block: expectNonNegativeInteger(block, `${path}.block`),

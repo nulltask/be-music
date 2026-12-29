@@ -104,6 +104,17 @@ describe('the play section of a replay file', () => {
     expect(read(EVERY_FIELD)).toEqual(EVERY_FIELD);
   });
 
+  test.each(
+    Object.entries(EVERY_FIELD).flatMap(([field, value]) => {
+      // The names in `options` and `native` are the host's (`unknown-fields.test.ts` has the entries of `optionChanges`).
+      if (typeof value !== 'object' || ['options', 'optionChanges', 'native'].includes(field)) return [];
+      return [[field, value] as const];
+    }),
+  )('refuses a field it does not know in %s', (field, value) => {
+    const changed = Array.isArray(value) ? [{ ...value[0], futureField: 1 }] : { ...value, futureField: 1 };
+    expect(() => read({ ...EVERY_FIELD, [field]: changed })).toThrow(/^play\.\w+(\[0\])?\.futureField: /);
+  });
+
   test('has only the fields the file has', () => {
     const { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge } = EVERY_FIELD;
     const required = { inputSources, mode, longNoteSemantics, beatorajaRules, autoScratch, gauge };
