@@ -363,7 +363,7 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
     after their last check and linked charts a month after theirs, since a link may be added or changed.
   - A chart BMS Search does not know, or has not linked, stays on its own. Calls identify the Scoreboard in their
     `User-Agent`.
-- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).
+- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. The chart's path on the player's disk (`play.native.chartPath`), which earlier players sent, is neither stored nor served. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).
 
 ## 8. API (`/api/v0`)
 
