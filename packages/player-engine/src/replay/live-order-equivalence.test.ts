@@ -19,8 +19,8 @@ function event(measure: number, channel: string, position: [number, number] = [0
 function chart(events: BeMusicEvent[], edit?: (json: BeMusicJSON) => void): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 400;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 400, unit: 'absolute' };
   json.events = events;
   edit?.(json);
   return json;
@@ -32,7 +32,7 @@ const longNotes =
   (lnMode: LNMode) =>
   (json: BeMusicJSON): void => {
     json.bms.lnType = 1;
-    json.bms.lnMode = lnMode;
+    json.metadata.lnMode = lnMode;
   };
 
 const hellCharge = longNotes(3);

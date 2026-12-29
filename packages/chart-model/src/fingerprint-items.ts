@@ -8,6 +8,7 @@
  * the drops that depend on the state in effect (a BPM change to the BPM already in effect, …) and the FREE ZONE rule
  * (which depends on the lane mode) are applied afterwards by {@link canonicalizeItems}.
  */
+import { createBmsonLinePulses } from './bmson-bar-lines.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
 import { resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
@@ -15,7 +16,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -47,7 +48,7 @@ import {
   hasFootPedalPath,
   readPedalLanes,
   resolveJudgeRankFacts,
-  resolveTotalFacts,
+  resolveChartTotal,
 } from './resolved-chart.ts';
 import {
   createMineCoverTest,
@@ -60,7 +61,7 @@ import {
   variantUsesFreeZone,
 } from './resolved-notes.ts';
 import { collectScrollChanges, collectSpeedChanges } from './timelines.ts';
-import { isLongNoteMode } from './note-rules.ts';
+import { resolveBmsonChartLongNoteMode } from './note-rules.ts';
 import {
   collectStopChanges,
   collectTempoChanges,
@@ -573,7 +574,7 @@ function createItemContext(json: BeMusicJSON): ItemContext {
     bmson = {
       resolution,
       ticksPerMeasure: Math.max(1, Math.floor(resolution * 4)),
-      lines: json.preservation.bmson.lines,
+      lines: createBmsonLinePulses(json, resolution),
     };
   } else if (json.sourceFormat === 'lrx') {
     // An LRX long note's length is in ticks over measures that start at the chart's measure ticks, as bmson pulses are.
@@ -583,7 +584,7 @@ function createItemContext(json: BeMusicJSON): ItemContext {
       lines: json.lrx?.barTicks ?? [],
     };
   }
-  return { json, base: resolveBMSBase(json), lnType: json.bms.lnType === 2 ? 2 : DEFAULT_LONG_NOTE_TYPE, bmson };
+  return { json, base: resolveIdBase(json), lnType: json.bms.lnType === 2 ? 2 : DEFAULT_LONG_NOTE_TYPE, bmson };
 }
 
 /** `json` reduced to `events`, sharing everything else (the resolvers only read it). */
@@ -606,7 +607,7 @@ function noteContext(json: BeMusicJSON, freeZone: boolean): ResolvedNoteContext 
     timing: NO_SECONDS,
     beatResolver: timingContext.beatResolver,
     sortedEvents: timingContext.sortedEvents,
-    idBase: resolveBMSBase(json),
+    idBase: resolveIdBase(json),
     // FREE ZONE depends on the lane mode, which a chart document only knows per outcome: the notes are read without
     // it and `canonicalizeItems` applies it (see `NoteItem.fz`).
     resolvePlayVariant: () => '9',
@@ -633,8 +634,7 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
     return lanes;
   }
   const json = withEvents(context, events);
-  const lnType = json.bmson.info.lnType;
-  const chartLongNoteType = isLongNoteMode(lnType) ? lnType : undefined;
+  const chartLongNoteMode = resolveBmsonChartLongNoteMode(json);
   if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
     // KaleidBeat's FREE ZONE objects (`SF`-`SI`, from bmson's `free_zone_channels` in a bmson chart): one item per object, on the lane named after its channel. The zones
     // they build and the notes inside them follow from these, the notes and the measure lengths.
@@ -673,7 +673,7 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
     const note: NoteItem = { t: time, lane: entry.channel };
     const sourceChannel = normalizeChannel(entry.event.channel);
     if (sourceChannel === '17' || sourceChannel === '27') {
-      note.fz = resolveBmsonLongNoteMode(entry.event, chartLongNoteType);
+      note.fz = resolveBmsonLongNoteMode(entry.event, chartLongNoteMode);
     }
     const end = resolveTailTime(context, entry);
     if (end !== undefined && entry.lnMode !== undefined && compareTime(end, time) > 0) {
@@ -831,26 +831,19 @@ function lastChangePerTime(
 
 /**
  * STOPs in beats (`collectStopChanges`: of several BMS `#STOPxx` at one position the last wins, bmson stops on one pulse
- * add up). A bmson stop's length is read exactly from its `duration` in pulses. A negative BMS `#STOPxx` is the
- * `-1/48` beat LR2 plays for it.
+ * add up). A bmson stop's length is the exact one of its `duration` in pulses ({@link bmsonStopPulses}). A negative BMS
+ * `#STOPxx` is the `-1/48` beat LR2 plays for it.
  */
 function computeStops(context: ItemContext, events: BeMusicEvent[]): TimelineItem[] {
   const { json, bmson } = context;
   const items: TimelineItem[] = [];
   const beatResolver = createBeatResolver(json);
-  // Resource keys deduplicate durations and use the chart's radix; they are not source-event indices.
-  const preservedDurationByUnits = new Map<number, number>();
-  if (bmson) {
-    for (const stop of json.preservation.bmson.stopEvents) {
-      preservedDurationByUnits.set((stop.duration * 48) / bmson.resolution, stop.duration);
-    }
-  }
   for (const stop of collectStopChanges(json, events, beatResolver)) {
     let beats: Rational | undefined;
-    const duration = preservedDurationByUnits.get(stop.duration);
-    if (bmson && duration !== undefined && duration > 0) {
-      const pulses = rationalFromNumber(duration);
-      beats = pulses && divideRational(snapValue(pulses), createRational(BigInt(bmson.resolution)));
+    const pulses =
+      bmson && json.sourceFormat === 'bmson' ? bmsonStopPulses(stop.duration, bmson.resolution) : undefined;
+    if (bmson && pulses !== undefined) {
+      beats = divideRational(snapValue(createRational(BigInt(pulses))), createRational(BigInt(bmson.resolution)));
     } else {
       const units = rationalFromNumber(stop.duration);
       beats = units && divideRational(snapValue(units), STOP_UNITS_PER_BEAT);
@@ -867,6 +860,15 @@ function computeStops(context: ItemContext, events: BeMusicEvent[]): TimelineIte
     }
   }
   return items;
+}
+
+/**
+ * The `duration` in pulses of a bmson stop, whose length the chart has in the 1/48 beats of a `#STOPxx`. bmson defines
+ * whole pulses, and dividing by the resolution loses none of them; `undefined` for a length that is not one.
+ */
+function bmsonStopPulses(units: number, resolution: number): number | undefined {
+  const pulses = Math.round((units * resolution) / 48);
+  return pulses > 0 && (pulses * 48) / resolution === units ? pulses : undefined;
 }
 
 /** `#STP xxx.yyy ms` (`parseStpStop`): at position yyy/1000 of measure xxx, in milliseconds; several at one time add up. */
@@ -949,10 +951,8 @@ function computeHeader(json: BeMusicJSON, bucketed: ReadonlyMap<string, readonly
     lrxLaneType: json.sourceFormat === 'lrx' && isLRXLaneType(json.lrx?.laneType) ? json.lrx.laneType : null,
     extensionLanes: collectLanes(bucketed, resolveExtensionLane),
     unjudgedLanes: collectLanes(bucketed, resolveModeDecidingUnjudgedLane),
-    barLines: json.bmson.barlinesSuppressed !== true,
-    playOptions: compileChartPlayOptions({
-      initial: json.bms.options ?? (json.bms.option ? [json.bms.option] : []),
-    }).options,
+    barLines: json.bmson.barLines !== 0,
+    playOptions: compileChartPlayOptions({ initial: json.bms.options ?? [] }).options,
   };
 }
 
@@ -1010,12 +1010,12 @@ export function normalizeRank(rank: Rational): Rational {
 }
 
 /**
- * TOTAL from `resolveTotalFacts`, on its own axis: a positive `#TOTAL` (absolute), or a positive bmson `total` other
+ * TOTAL from `resolveChartTotal`, on its own axis: a positive `#TOTAL` (absolute), or a positive bmson `total` other
  * than 100 (a percentage of the ruleset's default). Everything the rulesets read as their default TOTAL is `null`: a
  * BMS chart without a positive `#TOTAL`, and a bmson chart whose `total` is absent, 0 or below, or 100 (100 %).
  */
 function resolveTotal(json: BeMusicJSON): TotalItem {
-  const { value, unit } = resolveTotalFacts(json);
+  const { value, unit } = resolveChartTotal(json);
   const snapped = optionalSnapped(value);
   if (snapped === undefined || snapped.n <= 0n) {
     return null;
@@ -1267,7 +1267,7 @@ export function resolveLaneModeSource(chartPath: string | undefined, json: BeMus
  */
 function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
   const bms = json.sourceFormat === 'bms';
-  if (!bms && json.bms.channel26Role !== 'pedal') return [];
+  if (!bms && json.prepared?.channel26Role !== 'pedal') return [];
   const channels = collectAuthoredChannels(json.events);
   const always = readPedalLanes(channels);
   // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
@@ -1279,7 +1279,7 @@ function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusic
   const possible = possibleChannels.size === channels.size ? always : readPedalLanes(possibleChannels);
   const candidates: FootPedalChannel[] = [];
   if (bms && possible.zone && !always.secondScratch && hasFootPedalPath(chartPath)) candidates.push('17');
-  if (json.bms.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
+  if (json.prepared?.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
   return candidates;
 }
 
@@ -1295,7 +1295,7 @@ function resolveFingerprintFootPedal(
   return detectFootPedal(
     {
       sourceFormat: 'bms',
-      bms: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
+      prepared: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
       events: [...lanes].map((channel) => ({ channel })),
     },
     laneMode,

@@ -1267,7 +1267,7 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   h.deps.playOptions.update({ bmsonTotalMode: 'spec' });
   const play = await started(h, chartEntry('zero'));
   play.resolved.chart.sourceFormat = 'bmson';
-  play.resolved.chart.metadata.total = 0;
+  play.resolved.chart.metadata.total = { value: 0, unit: 'percent' };
   play.progress.mockReturnValue(resultOf(chartEntry('zero')));
   const replay = { play: { mode: 'manual', aborted: true, bmsonTotalMode: 'spec' } } as unknown as BeMusicReplay;
   play.waitForReplay.mockResolvedValue(replay);

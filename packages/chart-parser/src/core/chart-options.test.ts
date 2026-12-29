@@ -6,7 +6,6 @@ const declarations = ['774:HI-SPEED_x2.00', 'charatbeatHDX:BGAMODE 0', '774:CRAZ
 test('repeated OPTION declarations retain whole vendor payloads and their source order', () => {
   const chart = parseBMS(declarations.map((value) => `#OPTION ${value}`).join('\n'));
   expect(chart.bms.options).toEqual(declarations);
-  expect(chart.bms.option).toBe(declarations.at(-1));
   expect(chart.bms.controlFlow).toEqual([]);
   expect(chart.bms.optionHeadersInControlFlow).toBeUndefined();
   expect(parseChart(JSON.stringify(chart), 'json').bms.options).toEqual(declarations);
@@ -33,7 +32,6 @@ test('conditional and unconditional OPTION lines resolve together in original or
     '774:HI-SPEED_x3.00',
     '774:HI-SPEED_x2.00',
   ]);
-  expect(resolved.bms.option).toBe('774:HI-SPEED_x2.00');
   expect(resolved.bms.optionHeadersInControlFlow).toBeUndefined();
   expect(resolved.bms.controlFlow).toEqual([]);
   expect(resolveBMSControlFlowWithDraws(resolved, []).bms.options).toEqual(resolved.bms.options);
@@ -44,20 +42,10 @@ test('conditional and unconditional OPTION lines resolve together in original or
   );
 });
 
-test('legacy JSON option remains usable and explicit options arrays own their last-value alias', () => {
-  const legacy = parseBMS('#OPTION 774:RANDOM_MIRROR');
-  delete legacy.bms.options;
-  expect(parseChart(JSON.stringify(legacy), 'json').bms.option).toBe('774:RANDOM_MIRROR');
-  legacy.bms.options = ['774:HIDDEN_STEALTH', '774:HI-SPEED_x0.77'];
-  expect(parseChart(JSON.stringify(legacy), 'json').bms.option).toBe('774:HI-SPEED_x0.77');
-});
-
-test('an explicit empty option list clears the legacy alias', () => {
+test('an explicit empty option list declares no option', () => {
   const source = parseBMS('#OPTION 774:RANDOM_MIRROR');
   source.bms.options = [];
-  const chart = parseChart(JSON.stringify(source), 'json');
-  expect(chart.bms.options).toEqual([]);
-  expect(chart.bms.option).toBeUndefined();
+  expect(parseChart(JSON.stringify(source), 'json').bms.options).toEqual([]);
 });
 
 test.each([null, '774:RANDOM_MIRROR', [1], ['']])('invalid ordered option declarations are rejected: %j', (options) => {
@@ -66,7 +54,7 @@ test.each([null, '774:RANDOM_MIRROR', [1], ['']])('invalid ordered option declar
   expect(() => parseChart(JSON.stringify(chart), 'json')).toThrow(TypeError);
 });
 
-test('inactive OPTION branches do not leak declarations and legacy control-flow JSON keeps its unconditional base', () => {
+test('inactive OPTION branches do not leak declarations and JSON without the complete program keeps its base', () => {
   const chart = parseBMS(
     '#OPTION 774:HI-SPEED_x1.00\n#SETRANDOM 2\n#IF 1\n#OPTION 774:HIDDEN_STEALTH\n#ENDIF\n#ENDRANDOM\n#OPTION 774:HI-SPEED_x2.00',
   );
@@ -75,14 +63,13 @@ test('inactive OPTION branches do not leak declarations and legacy control-flow 
     '774:HI-SPEED_x1.00',
     '774:HI-SPEED_x2.00',
   ]);
-  const legacy = parseBMS(
+  const partial = parseBMS(
     '#OPTION 774:HI-SPEED_x1.00\n#SETRANDOM 1\n#IF 1\n#OPTION 774:HIDDEN_STEALTH\n#ENDIF\n#ENDRANDOM',
   );
-  delete legacy.bms.optionHeadersInControlFlow;
-  delete legacy.bms.options;
-  legacy.bms.controlFlow = legacy.bms.controlFlow.filter(
+  delete partial.bms.optionHeadersInControlFlow;
+  partial.bms.controlFlow = partial.bms.controlFlow.filter(
     (entry) => entry.kind !== 'header' || entry.value !== '774:HI-SPEED_x1.00',
   );
-  const resolved = resolveBMSControlFlowWithDraws(legacy, [{ command: 'SETRANDOM', range: 1, value: 1 }]);
+  const resolved = resolveBMSControlFlowWithDraws(partial, [{ command: 'SETRANDOM', range: 1, value: 1 }]);
   expect(resolved.bms.options).toEqual(['774:HI-SPEED_x1.00', '774:HIDDEN_STEALTH']);
 });

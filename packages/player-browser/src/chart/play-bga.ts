@@ -308,7 +308,7 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
     options.bmsonBGACues,
   );
   // The bmson spec draws layer blacks as black ("Unlike BMS Layer Channel #xxx07"); BMS keys them out.
-  // A BMS stage's image in a NONSTOP chart stitched as bmson keeps the BMS rule (`resources.bmpSourceFormat`).
+  // A BMS stage's image in a NONSTOP chart stitched as bmson keeps the BMS rule (`prepared.bmpSourceFormat`).
   const keyOutLayerBlack = (key: string): boolean => swBGAColorKey === undefined && keysOutBGALayerBlack(chart, key);
   // The key-bound BGA of an `#SWBGA` is a set of its own, loaded after the chart's.
   const videoFiles = swBGAColorKey === undefined ? (options.videoFiles ?? collectPlayVideoFiles(chart)) : [];

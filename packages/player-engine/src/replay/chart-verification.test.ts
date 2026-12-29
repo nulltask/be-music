@@ -398,7 +398,10 @@ describe('verifyReplayChart', () => {
   test('a chart that names no long-note mode may be played in another, a chart that names one may not', async () => {
     const open = bms(['#LNOBJ ZZ', '#00111:0100ZZ00', '#00212:0101']);
     // beatoraja's LN MODE (and a course's long-note constraint) set the mode on the chart that is played.
-    const asChargeNotes = (chart: BeMusicJSON) => ({ ...chart, bms: { ...chart.bms, lnMode: 2 as const } });
+    const asChargeNotes = (chart: BeMusicJSON) => ({
+      ...chart,
+      metadata: { ...chart.metadata, lnMode: 2 as const },
+    });
     const { replay, playDocument } = await record(open, undefined, {}, 'beatoraja', asChargeNotes);
     expect(replay.chart.lnMode).toBe(2);
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });

@@ -531,6 +531,9 @@ importers:
       '@be-music/chart-model':
         specifier: workspace:*
         version: link:../chart-model
+      '@be-music/chart-source':
+        specifier: workspace:*
+        version: link:../chart-source
       '@be-music/player-engine':
         specifier: workspace:*
         version: link:../player-engine

@@ -12,8 +12,8 @@ function event(measure: number, channel: string, value = '01'): BeMusicEvent {
 function chart(extra: BeMusicEvent[]): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 4;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 4, unit: 'absolute' };
   json.events = [event(1, '11'), ...extra, event(6, '11')];
   return json;
 }

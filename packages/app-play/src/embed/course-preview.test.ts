@@ -112,7 +112,7 @@ describe('PreviewCourseRun', () => {
     const run = new PreviewCourseRun(course!);
     const first = run.next()!;
     expect(first.index).toBe(0);
-    expect(first.stage.chart.bms.lnMode).toBe(3);
+    expect(first.stage.chart.metadata.lnMode).toBe(3);
     expect(first.hiSpeedLocked).toBe(true);
     const next = run.finish(outcome())!;
     expect(next.index).toBe(1);

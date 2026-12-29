@@ -9,8 +9,14 @@
       "title": "negative BPM test 3 (ch08 -> undefined #BPMZZ)",
       "artist": "Be-Music Dev Team",
       "playLevel": 1,
-      "rank": 2,
-      "total": 300
+      "rank": {
+        "value": 2,
+        "unit": "index"
+      },
+      "total": {
+        "value": 300,
+        "unit": "absolute"
+      }
     },
     "resources": {
       "wav": {
@@ -23,12 +29,14 @@
         "01": 130
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bms": {
       "lnObjs": [],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -37,8 +45,6 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 1
     },

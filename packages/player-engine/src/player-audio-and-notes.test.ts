@@ -197,7 +197,7 @@ describe('player', () => {
     // (exact chart microseconds) and, with no matching `up`, holds the lane's kitty press state through the end.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.bms.lnObjs = ['AA'];
     json.resources.bpm['02'] = -240;
     json.events = [
@@ -395,7 +395,7 @@ describe('player', () => {
     const json = createEmptyJSON('bmson');
     json.metadata.bpm = 120;
     json.bmson.info.resolution = 240;
-    json.bmson.info.lnType = 2;
+    json.metadata.lnMode = 2;
     json.events = [
       { measure: 0, channel: '11', position: [0, 1], value: '01', bmson: { l: 240, t: 3 } },
       { measure: 1, channel: '12', position: [0, 1], value: '02', bmson: { l: 240 } },

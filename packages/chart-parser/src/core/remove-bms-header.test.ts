@@ -34,7 +34,7 @@ describe('removeBMSHeader', () => {
 
   test('keeps the slots and the key mode that other headers set', () => {
     const json = createEmptyJSON('bms');
-    json.bms.base = 62;
+    json.idBase = 62;
     for (const [header, value] of [
       ['WAV0a', 'kick.wav'],
       ['WAV0A', 'snare.wav'],
@@ -44,7 +44,7 @@ describe('removeBMSHeader', () => {
     }
     for (const header of ['wav0a', '4K', 'BASE', 'BANNER']) removeBMSHeader(json, header);
     expect(json.resources.wav).toEqual({ '0A': 'snare.wav' });
-    expect(json.bms).toMatchObject({ base: 62, keyMode: 8 });
+    expect(json).toMatchObject({ idBase: 62, bms: { keyMode: 8 } });
   });
 
   test('lets an #EXWAVxx sound again once the #WAVxx that replaced it is gone', () => {

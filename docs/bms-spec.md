@@ -178,7 +178,7 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Keep extension header `#MATERIALS` in `bms` extension area
 - [x] Keep extension header `#DIVIDEPROP` in `bms` extension area
 - [x] Keep extension header `#CHARSET` in `bms` extension area
-- [x] Keep extension header `#BASE 62` (beatoraja-compatible base-62 ID extension) in `bms.base`; with `#BASE 62`, indexed-header keys (`#WAVxx`, `#BMPxx`, …) and channel-stream tokens are treated as case-sensitive (lowercase `a-z` is a separate ID space)
+- [x] Keep extension header `#BASE 62` (beatoraja-compatible base-62 ID extension) as `idBase: 62`; with `#BASE 62`, indexed-header keys (`#WAVxx`, `#BMPxx`, …) and channel-stream tokens are treated as case-sensitive (lowercase `a-z` is a separate ID space)
 - [x] Adopt EOF side for single value header, indexed header, and duplicate definition of `#mmm02`
 - [x] `#STP` / `#LNOBJ` / Control constructs keep duplicate lines in declaration order
 - [x] `#PREVIEW` is used preferentially in song selection screen preview playback
@@ -253,11 +253,11 @@ Unsupported values are ignored.
 
 Runtime and round-trip behavior:
 
-- `chart-parser` stores the active base in `bms.base`; `#BASE 36` is equivalent to the default and does not need to be emitted.
-- `chart-writer` emits `#BASE 62` when `bms.base` is `62`.
+- `chart-parser` stores base 62 as `idBase: 62`; `#BASE 36` is equivalent to the default and does not need to be emitted.
+- `chart-writer` emits `#BASE 62` when `idBase` is `62`.
 - `#WAVxx`, `#BMPxx`, `#BPMxx`, `#STOPxx`, `#TEXTxx`, `#LNOBJ`, BGA-related indexed maps, and object-stream values are normalized with the active base.
 - Control-flow contents (`#RANDOM` / `#IF` / `#SWITCH` blocks) use the same base as normal lines, so lowercase IDs inside branches survive parsing and branch resolution.
-- `player-engine`, `chart-audio-renderer`, `chart-model`, and `player-browser` resolve sample, BGA, BPM/STOP, LN, mine, and timing references through `resolveBMSBase()` so base-62 lowercase IDs remain distinct at runtime.
+- `player-engine`, `chart-audio-renderer`, `chart-model`, and `player-browser` resolve sample, BGA, BPM/STOP, LN, mine, and timing references through `resolveIdBase()` so base-62 lowercase IDs remain distinct at runtime.
 
 Example:
 

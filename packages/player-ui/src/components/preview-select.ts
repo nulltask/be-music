@@ -1,17 +1,16 @@
-import { css, html, type CSSResultGroup, type PropertyDeclarations, type TemplateResult } from 'lit';
+import { css, html, nothing, type CSSResultGroup, type PropertyDeclarations, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-skin-sdk';
 import { BeMusicElement } from '../base.ts';
+import { resolvePreviewRows } from '../preview-rows.ts';
 import { structureStyles } from '../styles/structure.ts';
 import { renderAutoPlayCheck } from './auto-play-check.ts';
-
-type PreviewRow = Pick<LibraryChart, 'id' | 'title' | 'subtitle' | 'artist' | 'genre' | 'playLevel'> & {
-  disabled: boolean;
-};
+import { renderPreviewStats } from './preview-stats.ts';
 
 /**
- * The charts or courses of a previewed track; picking one requests it (`activate-request`, by index). With `autoPlay`
- * set, the header has an AUTO checkbox, whose change requests `auto-play-change`.
+ * The charts or courses of a previewed track; picking one requests it (`activate-request`, by index). A row shows the
+ * title, the artist, the keys, the BPM, the notes and the length, with the difficulty, the level and the genre beside
+ * them. With `autoPlay` set, the header has an AUTO checkbox, whose change requests `auto-play-change`.
  */
 export class BeMusicPreviewSelectElement extends BeMusicElement {
   static override properties: PropertyDeclarations = {
@@ -72,7 +71,7 @@ export class BeMusicPreviewSelectElement extends BeMusicElement {
       }
       button {
         display: grid;
-        grid-template-columns: 96px minmax(0, 1fr) auto;
+        grid-template-columns: 96px minmax(0, 1fr);
         align-items: center;
         gap: 12px;
         width: 100%;
@@ -98,25 +97,45 @@ export class BeMusicPreviewSelectElement extends BeMusicElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* The level sits on the title's baseline, and the genre on the artist's. */
+      .text {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: baseline;
+        column-gap: 12px;
+      }
       .artist,
-      .facts {
+      .stats,
+      .genre {
         font-size: 0.85em;
+        line-height: 1.5;
+      }
+      .stats {
+        display: block;
+        font-variant-numeric: tabular-nums;
+      }
+      .stats span,
+      .level {
+        white-space: nowrap;
       }
       /* A long genre wraps instead of squeezing the title out. */
       .facts {
-        max-width: 16em;
+        display: grid;
+        max-width: 14em;
         text-align: right;
       }
       @container be-music (max-width: 32rem) {
         button {
           grid-template-columns: 64px minmax(0, 1fr);
-          row-gap: 4px;
         }
-        .thumb {
-          grid-row: span 2;
+        .text {
+          grid-template-columns: minmax(0, 1fr);
         }
         .facts {
-          grid-column: 2;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: baseline;
+          column-gap: 8px;
           max-width: none;
           text-align: left;
         }
@@ -132,18 +151,7 @@ export class BeMusicPreviewSelectElement extends BeMusicElement {
 
   protected override render(): TemplateResult {
     const courses = this.courses;
-    const rows: PreviewRow[] =
-      courses !== undefined
-        ? courses.map((course) => ({
-            id: course.id,
-            title: course.definition.name,
-            artist: course.stages.map((stage) => stage.title).join(' → '),
-            genre: `${course.definition.kind.toUpperCase()} · ${course.stages.length} stages${course.playable ? '' : ' · Missing charts'}`,
-            disabled: !course.playable,
-            subtitle: undefined,
-            playLevel: undefined,
-          }))
-        : (this.charts ?? []).map((chart) => ({ ...chart, disabled: false }));
+    const rows = resolvePreviewRows({ charts: this.charts, courses });
     return html`<div class="layout">
       <header part="header">
         <h2 part="heading">${this.heading ?? (courses !== undefined ? 'Choose a course' : 'Choose a chart')}</h2>
@@ -152,16 +160,17 @@ export class BeMusicPreviewSelectElement extends BeMusicElement {
       <ul part="list" aria-label=${courses !== undefined ? 'Courses' : 'Charts'}>
         ${repeat(
           rows,
-          (chart) => chart.id,
-          (chart, index) => {
-            const artwork = this.images?.get(chart.id);
+          (row) => row.id,
+          (row, index) => {
+            const artwork = this.images?.get(row.id);
+            const level = [row.difficulty, row.level].filter(Boolean).join(' · ');
             return html`<li>
               <button
                 class="btn"
                 data-variant="outline"
                 data-size="lg"
                 part="row"
-                ?disabled=${chart.disabled}
+                ?disabled=${row.disabled}
                 @click=${() => this.emit('activate-request', { index })}
               >
                 ${
@@ -169,15 +178,17 @@ export class BeMusicPreviewSelectElement extends BeMusicElement {
                     ? html`<img class="thumb" part="artwork" alt="" src=${artwork} />`
                     : html`<span class="thumb" part="artwork"></span>`
                 }
-                <span
-                  ><span class="title">${[chart.title, chart.subtitle].filter(Boolean).join(' ')}</span
-                  ><span class="artist">${chart.artist ?? ''}</span></span
-                >
-                <span class="facts"
-                  >${[chart.genre, chart.playLevel !== undefined ? `Lv. ${chart.playLevel}` : undefined]
-                    .filter(Boolean)
-                    .join(' · ')}</span
-                >
+                <span class="text">
+                  <span>
+                    <span class="title">${row.title}</span>
+                    <span class="artist">${row.artist}</span>
+                    ${renderPreviewStats(row.stats)}
+                  </span>
+                  <span class="facts">
+                    ${level === '' ? nothing : html`<span class="level">${level}</span>`}
+                    <span class="genre">${row.genre}</span>
+                  </span>
+                </span>
               </button>
             </li>`;
           },

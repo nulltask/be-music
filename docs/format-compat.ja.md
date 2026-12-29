@@ -86,7 +86,7 @@ flowchart LR
 
 - **BMS → bmson** 書かない。絶対値の `#TOTAL` には正確な百分率がないため、bmson の既定値 `100` に委ねる
 - **bmson → BMS** 書かない。プレイヤーの既定値に対する百分率には正確な絶対値の `#TOTAL` がないため、BMS の既定値に委ねる。これが bmson の既定値 `100` の意味でもある
-- Be-Music JSON で TOTAL が絶対値と記録されている bmson 譜面（`info.totalUnit`。v0.21 の譜面と、NONSTOP コースをつないだ譜面に付く）では、フォーマットではなく単位に従う。BMS には `#TOTAL` として書き、bmson には書かない
+- Be-Music JSON で TOTAL が絶対値と記録されている bmson 譜面（`metadata.total` の `unit`。v0.21 の譜面か、NONSTOP コースをつないだ譜面）では、フォーマットではなく単位に従う。BMS には `#TOTAL` として書き、bmson には書かない
 
 **STOP**
 
@@ -385,6 +385,6 @@ LRX は plugout4 -ARCADE EDITION-（2012 年）の譜面形式で、プレイヤ
 - **Be-Music** 判定、ゲージ、チェインノーツ、音、BGA は `plugout4.exe` で読んだ内容に従い、テストで確かめている。動いている plugout と同じプレイを並べて比べてはいない
 - **理由** plugout の入力と結果を記録したものがない
 
-`plugout` ruleset では、BMS と bmson の譜面に plugout にはなかった規則も当てはめます。ランクのない譜面は最も近い plugout のランクに、地雷は LR2 に従います（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。`lr2`、`beatoraja`、`dx` では、LRX 譜面はその ruleset で判定し、plugout のようには判定しません。
+`plugout` ruleset では、BMS と bmson の譜面に plugout にはなかった規則も当てはめます。`#DEFEXRANK`、bmson の `judge_rank`、ランクのない譜面は最も近い plugout のランクとして読み、地雷は LR2 に従います（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。`lr2`、`beatoraja`、`dx` では、LRX 譜面はその ruleset で判定し、plugout のようには判定しません。
 
 [bm-lrx]: ../packages/chart-parser/src/core/lrx.ts

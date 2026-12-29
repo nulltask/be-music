@@ -18,17 +18,17 @@ export function settleConditionalTiming(
   blocks: readonly BMSConditionalBlock[],
 ): BeMusicEvent[] {
   return events.flatMap((event) => {
-    if (event.conditional === undefined || !TIMING_CHANNELS.has(event.channel)) return [event];
+    if (event.prepared?.conditional === undefined || !TIMING_CHANNELS.has(event.channel)) return [event];
     const at = event.measure + event.position[0] / event.position[1] + POSITION_TOLERANCE;
-    let tag: BeMusicConditionalTag | undefined = event.conditional;
+    let tag: BeMusicConditionalTag | undefined = event.prepared?.conditional;
     while (tag !== undefined) {
       const block: BMSConditionalBlock | undefined = blocks[tag.block];
       if (block === undefined || at >= block.measure) break;
       if (tag.branch !== findConditionalDefaultBranch(block)) return [];
       tag = block.parent;
     }
-    if (tag === event.conditional) return [event];
-    const { conditional: _, ...settled } = event;
-    return [tag === undefined ? settled : { ...settled, conditional: { ...tag } }];
+    if (tag === event.prepared?.conditional) return [event];
+    const { prepared: _, ...settled } = event;
+    return [tag === undefined ? settled : { ...settled, prepared: { ...event.prepared, conditional: { ...tag } } }];
   });
 }

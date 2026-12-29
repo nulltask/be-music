@@ -339,15 +339,15 @@ describe('applyCourseLongNoteConstraint', () => {
     expect(
       applyCourseLongNoteConstraint(bms, ['hcn']).sourceFormat === 'bms' && applyCourseLongNoteConstraint(bms, ['hcn']),
     ).toMatchObject({
-      bms: { lnMode: 3 },
+      metadata: { lnMode: 3 },
     });
-    expect(bms.bms.lnMode).toBeUndefined();
+    expect(bms.metadata.lnMode).toBeUndefined();
     const declared = createEmptyJSON('bms');
-    declared.bms.lnMode = 1;
+    declared.metadata.lnMode = 1;
     expect(applyCourseLongNoteConstraint(declared, ['cn'])).toBe(declared);
     expect(applyCourseLongNoteConstraint(bms, ['grade'])).toBe(bms);
     const bmson = createEmptyJSON('bmson');
-    expect(applyCourseLongNoteConstraint(bmson, ['cn'])).toMatchObject({ bmson: { info: { lnType: 2 } } });
+    expect(applyCourseLongNoteConstraint(bmson, ['cn'])).toMatchObject({ metadata: { lnMode: 2 } });
   });
 });
 

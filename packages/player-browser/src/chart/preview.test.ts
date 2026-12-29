@@ -63,7 +63,7 @@ vi.mock(import('./midi-file.ts'), async (importOriginal) => ({ ...(await importO
 function makeBMSChart(preview: string | undefined): BeMusicJSON {
   const json = createEmptyJSON('bms');
   if (preview !== undefined) {
-    json.bms.preview = preview;
+    json.metadata.preview = preview;
   }
   return json;
 }
@@ -71,7 +71,7 @@ function makeBMSChart(preview: string | undefined): BeMusicJSON {
 function makeBmsonChart(previewMusic: string | undefined): BeMusicJSON {
   const json = createEmptyJSON('bmson');
   if (previewMusic !== undefined) {
-    json.bmson.info = { ...json.bmson.info, previewMusic };
+    json.metadata.preview = previewMusic;
   }
   return json;
 }
@@ -168,15 +168,6 @@ describe('resolveChartPreviewPath', () => {
   test('returns `info.preview_music` from a bmson chart', () => {
     const chart = makeBmsonChart('preview/intro.wav');
     expect(resolveChartPreviewPath(chart)).toBe('preview/intro.wav');
-  });
-
-  test('prefers BMS `#PREVIEW` over bmson `previewMusic` if both fields are populated', () => {
-    // Charts can theoretically be re-serialized from one format to another and end up with both populated; pin the
-    // priority so the behavior stays predictable.
-    const chart = createEmptyJSON('bms');
-    chart.bms.preview = 'bms.wav';
-    chart.bmson.info = { ...chart.bmson.info, previewMusic: 'bmson.wav' };
-    expect(resolveChartPreviewPath(chart)).toBe('bms.wav');
   });
 
   test('returns undefined when neither field is set', () => {

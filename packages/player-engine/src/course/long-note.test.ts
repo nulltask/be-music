@@ -8,7 +8,7 @@ const LN = '#BPM 120\n#LNOBJ ZZ\n#00111:01\n#00211:ZZ';
 test('an undefined long-note mode takes the player mode; a declared one keeps its own', () => {
   const undefinedMode = parseBMS(LN);
   expect(resolveChart(applyUndefinedLongNoteMode(undefinedMode, 3)).notes[0]!.lnMode).toBe(3);
-  expect(undefinedMode.bms.lnMode).toBeUndefined();
+  expect(undefinedMode.metadata.lnMode).toBeUndefined();
   const declared = parseBMS(`#LNMODE 1\n${LN}`);
   expect(applyUndefinedLongNoteMode(declared, 2)).toBe(declared);
 });
@@ -23,5 +23,5 @@ test('authored HDX LONGMODE outranks player and course defaults without rewritin
   expect(applyUndefinedLongNoteMode(source, 2)).toBe(source);
   expect(applyCourseLongNoteConstraint(source, ['ln'])).toBe(source);
   expect(resolveChart(source).notes[0]?.lnMode).toBe(3);
-  expect(source.bms.lnMode).toBeUndefined();
+  expect(source.metadata.lnMode).toBeUndefined();
 });

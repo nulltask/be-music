@@ -27,7 +27,6 @@ test('authored display changes reach engine frames exactly and preserve judging,
   });
   const plain = chart();
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.bms.changeOption = {};
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   // A silent text clear holds the baseline open through the same presentation horizon.
@@ -124,7 +123,6 @@ test('compulsory chart speed blocks user high-speed commands without changing th
   expect(forced.host.some((entry) => entry.includes('high-speed'))).toBe(false);
   const plain = chart();
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   const ordinary = await observePlay({ driver: 'auto', chart: plain, script: [command] });
   expect(ordinary.host.some((entry) => entry.includes('high-speed'))).toBe(true);

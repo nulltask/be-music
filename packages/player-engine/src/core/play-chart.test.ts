@@ -57,7 +57,7 @@ describe('resolvePlayChart', () => {
       'bms',
     );
     const first = resolvePlayChart(source, { conditionalBranches: true });
-    expect(first.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(first.conditionalChart?.prepared?.conditionalBlocks).toHaveLength(1);
     const again = resolvePlayChart(first.conditionalChart!, { conditionalBranches: true });
     expect(again.conditionalChart).toEqual(first.conditionalChart);
   });

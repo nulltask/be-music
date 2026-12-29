@@ -1,7 +1,9 @@
 import { readBmsonExtraFields, normalizeBmsonExtraFieldMap } from './bmson-extra-fields.ts';
 import type {
   BeMusicJSON,
+  BeMusicMetadata,
   BeMusicPosition,
+  BeMusicTotal,
   BmsonBPMEventEntry,
   BmsonKeyChannelEntry,
   BmsonMineChannelEntry,
@@ -484,46 +486,15 @@ function normalizeBmsonLongNoteType(value: unknown): 1 | 2 | 3 | 4 | undefined {
   return undefined;
 }
 
+/** Reads the bmson `info` fields that no other format has; `applyBmsonInfoMetadata` reads the others. */
 export function normalizeBmsonInfoForIR(info: BmsonInfo, resolution: number): BeMusicJSON['bmson']['info'] {
   const normalized: BeMusicJSON['bmson']['info'] = { ...readBmsonExtraFields(info, 'info') };
-  copyIfString(normalized, 'title', info.title);
-  copyIfString(normalized, 'subtitle', info.subtitle);
-  copyIfString(normalized, 'artist', info.artist);
-  copyIfString(normalized, 'genre', info.genre);
   copyIfString(normalized, 'chartName', info.chart_name);
   copyIfString(normalized, 'modeHint', info.mode_hint);
-  copyIfString(normalized, 'backImage', info.back_image);
-  copyIfString(normalized, 'eyecatchImage', info.eyecatch_image);
-  copyIfString(normalized, 'titleImage', info.title_image);
-  copyIfString(normalized, 'bannerImage', info.banner_image);
-  copyIfString(normalized, 'previewMusic', info.preview_music);
 
   const subartists = normalizeBmsonSubartists(info.subartists);
   if (subartists !== undefined) {
     normalized.subartists = subartists;
-  }
-
-  // bmson 1.0.0 spec — `level` is an `unsigned long` and "must be ≥ 0. Negative values may be regarded as invalid by a
-  // player." We treat the negative case as "invalid → drop the field" rather than silently coerce, so the missing-level
-  // fallback (`undefined` → no displayed level) is what the chart's level shows in the UI. Non-integer inputs are
-  // floored to honor the spec's `unsigned long` type.
-  copyIfNonNegativeInteger(normalized, 'level', info.level);
-  copyIfFiniteNumber(normalized, 'initBPM', info.init_bpm);
-  // bmson 1.0.0 spec — `judge_rank` describes "the width of judgment window" with the spec text only making sense for
-  // positive values ("smaller than 100" / "larger than 100" are framed relative to the player's default; 0 / negative
-  // would mean a zero-or-inverted window). Drop the field for non-positive inputs so the consumer falls back to the
-  // spec default of 100 rather than producing a nonsensical judge window.
-  copyIfPositiveFiniteNumber(normalized, 'judgeRank', info.judge_rank);
-  // bmson 1.0.0 spec — `total` "must be ≥ 0. If negative, take the absolute value." Normalizing at parse time keeps the
-  // gauge formula (`+TOTAL/N`) on the positive branch and means every downstream consumer (gauge, stringifier,
-  // round-trip re-parse) sees the canonical value. `total: 0` is kept as written; the spec says the lifebar then doesn't
-  // increase, but the player's rulesets follow beatoraja and treat `total <= 0` as 100 % of their default TOTAL.
-  copyIfFiniteNumberAbs(normalized, 'total', info.total);
-  // beatoraja bmson extension — `info.ln_type` picks the chart-wide long-note type (1: LN, 2: CN, 3: HCN; KaleidBeat
-  // adds 4: HLN). Per-note `t` entries override it downstream.
-  const lnType = normalizeBmsonLongNoteType(info.ln_type);
-  if (lnType !== undefined) {
-    normalized.lnType = lnType;
   }
 
   if (resolution > 0) {
@@ -531,6 +502,69 @@ export function normalizeBmsonInfoForIR(info: BmsonInfo, resolution: number): Be
   }
 
   return normalized;
+}
+
+/**
+ * Reads the bmson `info` fields that every format has into `metadata`. A field that is absent or invalid stays absent,
+ * except `init_bpm`, without which the document is rejected.
+ */
+export function applyBmsonInfoMetadata(
+  metadata: BeMusicMetadata,
+  info: BmsonInfo,
+  totalUnit: BeMusicTotal['unit'],
+): void {
+  // bmson 1.0.0 spec — "It is a fatal error if `info.init_bpm` is unspecified." A chart that omits / zeroes / negates
+  // `init_bpm` has no anchor for tempo-driven timing, so every downstream calculation (note seconds, BGA cues, gauge
+  // timing) would silently run at the `DEFAULT_BPM = 130` placeholder of an empty chart. Surface the violation as a parse
+  // error so the loader shows a clear "broken chart" diagnostic rather than playing the chart back at the wrong tempo.
+  if (typeof info.init_bpm !== 'number' || !Number.isFinite(info.init_bpm) || info.init_bpm <= 0) {
+    throw new Error('bmson: info.init_bpm is required (spec: "It is a fatal error if info.init_bpm is unspecified")');
+  }
+  metadata.bpm = info.init_bpm;
+
+  copyIfString(metadata, 'title', info.title);
+  copyIfString(metadata, 'subtitle', info.subtitle);
+  copyIfString(metadata, 'artist', info.artist);
+  copyIfString(metadata, 'genre', info.genre);
+  copyIfString(metadata, 'backBMP', info.back_image);
+  copyIfString(metadata, 'stageFile', info.eyecatch_image);
+  copyIfString(metadata, 'titleImage', info.title_image);
+  copyIfString(metadata, 'banner', info.banner_image);
+  copyIfString(metadata, 'preview', info.preview_music);
+
+  // bmson 1.0.0 spec — `level` is an `unsigned long` and "must be ≥ 0. Negative values may be regarded as invalid by a
+  // player." We treat the negative case as "invalid → drop the field" rather than silently coerce, so the missing-level
+  // fallback (`undefined` → no displayed level) is what the chart's level shows in the UI. Non-integer inputs are
+  // floored to honor the spec's `unsigned long` type.
+  const level = normalizePositiveInteger(info.level);
+  if (level !== undefined) metadata.playLevel = level;
+  const rank = normalizeBmsonJudgeRank(info.judge_rank);
+  if (rank !== undefined) metadata.rank = { value: rank, unit: 'percent' };
+  const total = normalizeBmsonTotal(info.total);
+  if (total !== undefined) metadata.total = { value: total, unit: totalUnit };
+  // beatoraja's `info.ln_type` (1: LN, 2: CN, 3: HCN; KaleidBeat adds 4: HLN).
+  const lnMode = normalizeBmsonLongNoteType(info.ln_type);
+  if (lnMode !== undefined) metadata.lnMode = lnMode;
+}
+
+/**
+ * bmson 1.0.0 spec — `judge_rank` describes "the width of judgment window" with the spec text only making sense for
+ * positive values ("smaller than 100" / "larger than 100" are framed relative to the player's default; 0 / negative
+ * would mean a zero-or-inverted window). A non-positive one is no value, so the consumer takes the spec default of 100
+ * rather than a nonsensical judge window.
+ */
+export function normalizeBmsonJudgeRank(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * bmson 1.0.0 spec — `total` "must be ≥ 0. If negative, take the absolute value." Normalizing at parse time keeps the
+ * gauge formula (`+TOTAL/N`) on the positive branch and means every downstream consumer (gauge, stringifier, round-trip
+ * re-parse) sees the canonical value. `total: 0` is kept as written; the spec says the lifebar then doesn't increase, but
+ * the player's rulesets follow beatoraja and treat `total <= 0` as 100 % of their default TOTAL.
+ */
+export function normalizeBmsonTotal(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.abs(value) : undefined;
 }
 
 export function normalizeBmsonBGAForIR(input: BmsonDocument['bga'] | undefined): BeMusicJSON['bmson']['bga'] {
@@ -584,8 +618,8 @@ export function normalizeBmsonExtensions(input: unknown): BeMusicJSON['bmson'] {
   if (lineExtraFields) normalized.lineExtraFields = lineExtraFields;
   normalized.info = normalizeBmsonInfoFromIR(raw.info);
   normalized.bga = normalizeBmsonBGAFromIR(raw.bga);
-  if (raw.barlinesSuppressed === true) {
-    normalized.barlinesSuppressed = true;
+  if (Number.isSafeInteger(raw.barLines) && (raw.barLines as number) >= 0) {
+    normalized.barLines = raw.barLines as number;
   }
 
   return normalized;
@@ -627,7 +661,7 @@ function normalizeBmsonBGAEventEntries(input: unknown, fromIR = false): BeMusicJ
     if (!item || typeof item !== 'object') continue;
     const raw = item as Record<string, unknown>;
     const id = normalizePositiveInteger(raw.id);
-    const rawIdSet = raw.idSet ?? raw.id_set;
+    const rawIdSet = fromIR ? raw.idSet : raw.id_set;
     const idSet = Array.isArray(rawIdSet)
       ? rawIdSet.map(normalizePositiveInteger).filter((value): value is number => value !== undefined)
       : undefined;
@@ -796,53 +830,7 @@ function copyIfString<T extends object>(target: T, key: keyof T & string, value:
   }
 }
 
-function copyIfFiniteNumber<T extends object>(target: T, key: keyof T & string, value: unknown): void {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    (target as Record<string, unknown>)[key] = value;
-  }
-}
-
-/**
- * Same as {@link copyIfFiniteNumber} but applies `Math.abs` so spec fields that say "if negative, take the absolute
- * value" (notably `info.total`) get normalized at parse time. Keeps `0` intact so consumers see the value as written.
- */
-function copyIfFiniteNumberAbs<T extends object>(target: T, key: keyof T & string, value: unknown): void {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    (target as Record<string, unknown>)[key] = Math.abs(value);
-  }
-}
-
-/**
- * Copies a finite numeric value as a non-negative integer, dropping the field entirely when the input is negative or
- * non-finite. Matches the bmson 1.0.0 spec's `unsigned long` fields (notably `info.level`) which require `≥ 0` and the
- * spec's MAY clause that lets implementations regard negatives as invalid. Non-integer inputs are floored.
- */
-function copyIfNonNegativeInteger<T extends object>(target: T, key: keyof T & string, value: unknown): void {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return;
-  }
-  const floored = Math.floor(value);
-  if (floored < 0) {
-    return;
-  }
-  (target as Record<string, unknown>)[key] = floored;
-}
-
-/**
- * Copies a finite numeric value only when it is strictly positive (`> 0`). Matches bmson 1.0.0 spec fields whose
- * semantics only make sense for positive values — notably `info.judge_rank`, where the spec text ("smaller than 100" /
- * "larger than 100") frames the value as a width relative to the player's default. A `0` or negative input would imply
- * a zero-width or inverted judgement window, both nonsensical; dropping the field lets the consumer fall back to the
- * spec default of 100.
- */
-function copyIfPositiveFiniteNumber<T extends object>(target: T, key: keyof T & string, value: unknown): void {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return;
-  }
-  (target as Record<string, unknown>)[key] = value;
-}
-
-function normalizePositiveInteger(value: unknown): number | undefined {
+export function normalizePositiveInteger(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined;
   }
@@ -861,33 +849,12 @@ function normalizeBmsonInfoFromIR(input: unknown): BeMusicJSON['bmson']['info'] 
 
   const raw = input as Record<string, unknown>;
   Object.assign(info, readBmsonExtraFields(raw, 'info', true));
-  if (raw.totalUnit === 'absolute' || raw.totalUnit === 'percent') info.totalUnit = raw.totalUnit;
-  copyIfString(info, 'title', raw.title);
-  copyIfString(info, 'subtitle', raw.subtitle);
-  copyIfString(info, 'artist', raw.artist);
-  copyIfString(info, 'genre', raw.genre);
-  copyIfString(info, 'chartName', raw.chartName ?? raw.chart_name);
-  copyIfString(info, 'modeHint', raw.modeHint ?? raw.mode_hint);
-  copyIfString(info, 'backImage', raw.backImage ?? raw.back_image);
-  copyIfString(info, 'eyecatchImage', raw.eyecatchImage ?? raw.eyecatch_image);
-  copyIfString(info, 'titleImage', raw.titleImage ?? raw.title_image);
-  copyIfString(info, 'bannerImage', raw.bannerImage ?? raw.banner_image);
-  copyIfString(info, 'previewMusic', raw.previewMusic ?? raw.preview_music);
+  copyIfString(info, 'chartName', raw.chartName);
+  copyIfString(info, 'modeHint', raw.modeHint);
 
   const subartists = normalizeBmsonSubartists(raw.subartists);
   if (subartists !== undefined) {
     info.subartists = subartists;
-  }
-
-  // Match `normalizeBmsonInfoForIR`'s spec-compliant unsigned- integer + positive + abs handling for the re-parse path
-  // so JSON round-trips don't reintroduce a negative / float level / judge_rank / total.
-  copyIfNonNegativeInteger(info, 'level', raw.level);
-  copyIfFiniteNumber(info, 'initBPM', raw.initBPM ?? raw.init_bpm);
-  copyIfPositiveFiniteNumber(info, 'judgeRank', raw.judgeRank ?? raw.judge_rank);
-  copyIfFiniteNumberAbs(info, 'total', raw.total);
-  const lnType = normalizeBmsonLongNoteType(raw.lnType ?? raw.ln_type);
-  if (lnType !== undefined) {
-    info.lnType = lnType;
   }
 
   const resolution = normalizePositiveInteger(raw.resolution);
@@ -910,13 +877,11 @@ function normalizeBmsonBGAFromIR(input: unknown): BeMusicJSON['bmson']['bga'] {
   const raw = input as Record<string, unknown>;
   return {
     ...readBmsonExtraFields(raw, 'bga', true),
-    ...((raw.sequences ?? raw.bga_sequence) !== undefined
-      ? { sequences: normalizeBmsonBGASequences(raw.sequences ?? raw.bga_sequence, true) }
-      : {}),
-    header: normalizeBmsonBGAHeaderEntries(raw.header ?? raw.bga_header, true),
-    events: normalizeBmsonBGAEventEntries(raw.events ?? raw.bga_events, true),
-    layerEvents: normalizeBmsonBGAEventEntries(raw.layerEvents ?? raw.layer_events, true),
-    poorEvents: normalizeBmsonBGAEventEntries(raw.poorEvents ?? raw.poor_events, true),
+    ...(raw.sequences !== undefined ? { sequences: normalizeBmsonBGASequences(raw.sequences, true) } : {}),
+    header: normalizeBmsonBGAHeaderEntries(raw.header, true),
+    events: normalizeBmsonBGAEventEntries(raw.events, true),
+    layerEvents: normalizeBmsonBGAEventEntries(raw.layerEvents, true),
+    poorEvents: normalizeBmsonBGAEventEntries(raw.poorEvents, true),
   };
 }
 

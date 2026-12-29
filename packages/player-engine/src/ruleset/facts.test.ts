@@ -146,14 +146,26 @@ describe('ruleset/facts', () => {
 describe('ruleset/beatoraja bmson judge_rank default', () => {
   test('a bmson chart without `judge_rank` judges like `judge_rank: 100` (the bmson default), not like #RANK 2', () => {
     const json = createEmptyJSON('bmson');
-    expect(json.bmson.info.judgeRank).toBeUndefined();
+    expect(json.metadata.rank).toBeUndefined();
     const chart = { scorableNotes: [], laneDisplayMode: '7 KEY SP' };
     const absent = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'beatoraja').windows;
-    json.bmson.info.judgeRank = 100;
+    json.metadata.rank = { value: 100, unit: 'percent' };
     const explicit = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'beatoraja').windows;
     expect(absent).toEqual(explicit);
     // beatoraja 7 KEY PGREAT at judgerank 100 is ±20 ms (it was ±15 ms, the NORMAL-rule rank-2 value of 75).
     expect(absent.note.judges[0]).toEqual([-20_000, 20_000]);
+  });
+
+  test('plugout judges a bmson chart by its judge_rank, not as the #RANK of that number', () => {
+    const json = createEmptyJSON('bmson');
+    const chart = { scorableNotes: [], laneDisplayMode: '7 KEY SP' };
+    const goodMs = (value?: number) => {
+      if (value !== undefined) json.metadata.rank = { value, unit: 'percent' };
+      const goodWindow = resolveRuleset(rulesetChartFactsFromChart(json, chart), 'plugout').windows.note.judges[2]!;
+      return goodWindow[1] / 1000;
+    };
+    // The GOOD windows of plugout's ranks 2, 2, 0 and 3.
+    expect([goodMs(), goodMs(100), goodMs(33), goodMs(133)]).toEqual([100, 100, 50, 120]);
   });
 
   test('the replay adapter, which records `sourceExRank` only when the chart sets it, resolves the same default', () => {
@@ -238,9 +250,9 @@ describe('ruleset chart-facts adapters agree', () => {
   test('the engine adapter and the replay adapter derive the same facts from one chart', () => {
     // A live play and a replay of that same play must resolve the SAME ruleset, so the two adapters have to agree.
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 2;
-    json.metadata.total = 300;
-    json.bms.lnMode = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
+    json.metadata.total = { value: 300, unit: 'absolute' };
+    json.metadata.lnMode = 2;
 
     const scorableNotes = [
       { channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never },
@@ -286,7 +298,7 @@ describe('ruleset chart-facts adapters agree', () => {
 
   test('a bmson play and its replay resolve the same effective TOTAL', () => {
     const json = createEmptyJSON('bmson');
-    json.metadata.total = 150;
+    json.metadata.total = { value: 150, unit: 'percent' };
     const scorableNotes = [{ channel: '11', seconds: 1, beat: 0, judged: false, event: {} as never }] as never;
     const fromChart = rulesetChartFactsFromChart(json, { scorableNotes, laneDisplayMode: '7keys' });
     const replay: BeMusicReplay = {
