@@ -58,11 +58,11 @@ function findLR2FirstNote(events: readonly BeMusicEvent[], pms: boolean): number
   for (const event of events) {
     if (readLR2ObjectKind(event.channel, pms) !== 'note') continue;
     firstNote = Math.min(firstNote ?? Number.POSITIVE_INFINITY, eventPosition(event));
-    firstNoteLine = Math.min(firstNoteLine, event.bmsLineOrder ?? Number.POSITIVE_INFINITY);
+    firstNoteLine = Math.min(firstNoteLine, event.lr2LineOrder ?? Number.POSITIVE_INFINITY);
   }
   if (firstNote === undefined) return undefined;
   for (const event of events) {
-    if ((event.bmsLineOrder ?? -1) <= firstNoteLine || readLR2ObjectKind(event.channel, pms) !== 'other') continue;
+    if ((event.lr2LineOrder ?? -1) <= firstNoteLine || readLR2ObjectKind(event.channel, pms) !== 'other') continue;
     firstNote = Math.min(firstNote, eventPosition(event));
   }
   return firstNote;

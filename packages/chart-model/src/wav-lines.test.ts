@@ -30,6 +30,12 @@ describe('bms.wavLines', () => {
     expect(declared(json)).toEqual(['01 renamed.wav', '00 new.wav']);
   });
 
+  test('ends the lines of an id with the name the chart plays', () => {
+    const json = chart('#WAV02 b.wav', '#WAV01 a.wav');
+    json.bms.wavLines = [{ id: '02' }, { id: '01' }, { id: '01', path: 'old.wav' }];
+    expect(declared(json)).toEqual(['02 b.wav', '01 a.wav', '01 a.wav']);
+  });
+
   test('has the lines of the branches a chart takes at their places in the file', () => {
     const json = chart(
       '#WAV01 a.wav',

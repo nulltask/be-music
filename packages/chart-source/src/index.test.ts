@@ -69,7 +69,7 @@ describe('json', () => {
   });
   test('cloneEvents copies every field of the events without sharing any', () => {
     const source: BeMusicEvent[] = [
-      { measure: 1, channel: '11', position: [1, 2], value: '01', bmsLineOrder: 3 },
+      { measure: 1, channel: '11', position: [1, 2], value: '01', bmsLineOrder: 3, lr2LineOrder: 3 },
       {
         measure: 0,
         channel: '12',
