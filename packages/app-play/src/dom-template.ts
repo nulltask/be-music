@@ -499,7 +499,7 @@ export const PLAYER_APP_TEMPLATE = html`
       scene is currently mounted (select / gameplay / result).
     -->
       <div class="loading-overlay" id="loading-overlay" aria-hidden="true">
-        <div class="card loading-card gap-3 px-6" role="status" aria-live="polite">
+        <div class="card loading-card gap-3 px-6 [&>div]:px-0" role="status" aria-live="polite">
           <div class="loading-label" id="loading-label"></div>
           <div class="progress loading-bar"><span class="loading-bar-fill" id="loading-bar-fill"></span></div>
           <div class="loading-counter" id="loading-counter"></div>
@@ -548,7 +548,7 @@ export const PLAYER_APP_TEMPLATE = html`
       landscape, so ask for a turn instead of shrinking it to a strip.
     -->
       <div class="rotate-hint" aria-live="polite">
-        <div class="card rotate-hint-card gap-2 px-6 text-center">
+        <div class="card rotate-hint-card gap-2 px-6 text-center [&>div]:px-0">
           <svg class="rotate-hint-icon" viewBox="0 0 48 48" aria-hidden="true">
             <rect x="15" y="6" width="18" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" />
             <path
