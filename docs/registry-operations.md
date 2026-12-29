@@ -8,7 +8,7 @@ Commands run from the repository root with `.env.cloudflare` filled in, unless a
 
 ## 1. Before the first deployment
 
-Do this once per environment, preview first.
+Do this once per environment, preview first. The official instance now runs both: production opened on 2026-12-29 at `registry.be-music.app`, with published files on `usercontent.be-music.app`. The steps remain for a new environment.
 
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
@@ -56,6 +56,8 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | Admin page as a moderator                              | the reports, and "Accepting new uploads and jobs." under "Intake"      |
 | A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
 
+While the intake is paused (§4), the admin page shows the pause and its reason instead, and the fixture cannot be uploaded.
+
 ## 3. Rolling back
 
 Roll back the Worker, not the data.
@@ -87,6 +89,8 @@ Pausing refuses new uploads, scans, preparations and job retries and starts no q
 - **API**: `PUT /v0/admin/intake` with `{"paused": true, "reason": "…"}`, as a moderator.
 
 Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect at once, with no deploy.
+
+Production opened with its intake paused. Resume it only once the terms and the privacy policy have been reviewed (spec §10.1).
 
 ## 5. Limits
 
