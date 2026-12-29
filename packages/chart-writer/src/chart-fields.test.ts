@@ -532,6 +532,8 @@ describe('every field a chart can have', () => {
         'bms.poorBGA',
         // Reported with the synthesizer sounds such a chart defines.
         'bms.bmd',
+        // The type of a long note, which the note here is not.
+        'event.prepared.lnMode',
       ],
     },
     {

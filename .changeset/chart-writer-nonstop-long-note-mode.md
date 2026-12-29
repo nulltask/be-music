@@ -2,4 +2,4 @@
 '@be-music/chart-writer': patch
 ---
 
-Name the modes that long notes keep from their stage among what a file cannot hold when a stitched NONSTOP chart is exported.
+Export the modes that the long notes of a stitched NONSTOP chart keep from their stages: to bmson as the type of each note, while an export to BMS reports them as something the file cannot hold.
