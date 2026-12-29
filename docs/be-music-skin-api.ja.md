@@ -198,7 +198,7 @@ flowchart LR
 - **イベント時刻:** `judgeAtMs`、`impulseAtMs`、`impulseKind`（直近の判定とキー入力。パンチやインパルスの演出用）
 - **入力:** `keyBeams`（レーンチャンネルごとのキービームの明るさ、0〜1）と `scratchInputs`（スクラッチのチャンネルごとの、ターンテーブルの `angle`、`direction`、`atMs`）
 - **快適性とサウンド:** `effects`、`audio`
-- **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
+- **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります。`rank` と `total` は `{ value, unit }` の形で、譜面に指定がなければありません）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
 - **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。`hidesJudgeCounts` はプレイヤーが判定数の表示をオフにしたとき `true` です。判定数、FAST / SLOW の数、タイミングメーターを描かないでください。
 - **レーンカバー:** `laneCovers`（サイドごとの `sudden`、`hidden`、`lift`。レーンの高さに対する割合）、`visibleMs`（現在の BPM・ハイスピード・`#SCROLL` × `#SPEED` でノーツが画面に見えている時間。beatoraja と同じく、逆向きのスクロール中や停止中は 0）、`greenNumber`（`visibleMs × 0.6`）
 - **曲の経過時間:** `songLengthMs` と `songElapsedMs`。オーディオのクロックで、曲の開始とともに 0 から進み、ポーズ中は止まります。残り時間は `songLengthMs - songElapsedMs` です。`chartMs` は譜面の最初の拍から測り、カウントイン中は負になる点が異なります。
