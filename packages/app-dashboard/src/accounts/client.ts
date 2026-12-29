@@ -249,7 +249,8 @@ document.querySelector<HTMLFormElement>('#profile-form')?.addEventListener('subm
   void saveProfile('/api/profile', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ handle: data.get('handle'), displayName: data.get('displayName') }),
+    // A guest's handle field is disabled, which leaves it out of the form's data.
+    body: JSON.stringify({ handle: data.get('handle') ?? undefined, displayName: data.get('displayName') }),
   })
     .catch((error: Error) => {
       profileStatus.message = error.message;
@@ -312,7 +313,7 @@ function checkHandle(selector: string, statusSelector: string) {
     handleStatus.textContent = messages.welcome.handleChecking;
     checking = setTimeout(() => {
       void fetch(`/api/profile/handle?${new URLSearchParams({ value })}`)
-        .then((response) => response.json() as Promise<{ ok: boolean; reason?: 'format' | 'reserved' | 'taken' }>)
+        .then((response) => response.json() as Promise<{ ok: boolean; reason?: keyof typeof messages.welcome.handle }>)
         .then((result) => {
           if (handle.value !== value) return;
           handleStatus.textContent = result.ok
@@ -335,10 +336,13 @@ if (welcome !== null) {
   const name = form?.querySelector<HTMLInputElement>('#welcome-display-name');
   const previewName = welcome.querySelector<HTMLOutputElement>('output[for="welcome-display-name"]');
   const previewHandle = welcome.querySelector<HTMLOutputElement>('output[for="welcome-handle"]');
-  if (previewName && previewHandle && name && handle) {
+  if (previewName && name) {
     name.addEventListener('input', () => {
       previewName.value = name.value.trim() || previewName.defaultValue;
     });
+  }
+  // A guest's welcome has no handle field.
+  if (previewHandle && handle) {
     handle.addEventListener('input', () => {
       previewHandle.value = handle.value ? `@${handle.value.toLowerCase()}` : previewHandle.defaultValue;
     });
@@ -384,12 +388,12 @@ if (welcome !== null) {
     void fetch('/api/profile', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ handle: data.get('handle'), ...(displayName ? { displayName } : {}) }),
+      body: JSON.stringify({ handle: data.get('handle') ?? undefined, ...(displayName ? { displayName } : {}) }),
     })
       .then(async (response) => {
         if (!response.ok) {
           const body = (await response.json()) as { error?: string };
-          if (body.error === 'handle-taken' || body.error === 'invalid-handle') revealHandle();
+          if (['handle-taken', 'invalid-handle', 'handle-change-too-soon'].includes(body.error ?? '')) revealHandle();
           throw new Error(describeClientError(body.error, messages.profileFailed, messages));
         }
         status.message = '';

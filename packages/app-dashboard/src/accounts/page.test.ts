@@ -254,6 +254,42 @@ describe('Accounts page', () => {
     expect(guest).not.toContain('data-action="remove-avatar"');
     expect(guest).not.toContain('/players/haru_77');
   });
+  test.each(['ja', 'en'] as const)('says when the handle can change in %s', (locale) => {
+    const page = (settings: Partial<Parameters<typeof renderAccountPage>[0]> = {}) =>
+      renderAccountPage({
+        ...input,
+        signedIn: true,
+        login: false,
+        locale,
+        profile: { handle: 'haru_77', displayName: 'Haru', avatarURL: '/haru.png' },
+        ...settings,
+      }).replace(/\s+/g, ' ');
+    const field = (html: string) => /<input class="input" id="profile-handle"[^>]*>/u.exec(html)![0];
+    const rule = locale === 'ja' ? 'そのあと 30 日間は変更できません' : 'can’t change it again for 30 days';
+    expect(page()).toContain(rule);
+    expect(field(page())).not.toContain('disabled');
+
+    const waiting = page({
+      profile: {
+        handle: 'haru_77',
+        displayName: 'Haru',
+        avatarURL: '/haru.png',
+        handleChange: { previousHandle: 'haru_76', nextChangeAt: new Date('2027-01-28T03:00:00Z') },
+      },
+    });
+    expect(waiting).not.toContain(rule);
+    expect(waiting).toContain('datetime="2027-01-28T03:00:00.000Z"');
+    expect(waiting).toContain('@haru_76');
+    // The player can still go back to the previous handle.
+    expect(field(waiting)).not.toContain('disabled');
+
+    const guest = page({ anonymous: true });
+    expect(field(guest)).toContain('disabled');
+    expect(guest).toContain(
+      locale === 'ja' ? 'ログイン方法を追加すると、ユーザー名を選べます' : 'Add a sign-in method to choose your handle',
+    );
+    expect(guest).not.toContain(rule);
+  });
   test('keeps continuation and account actions available in the shared shell', () => {
     const page = renderAccountPage({ ...input, signedIn: true, anonymous: true, name: 'Guest' });
     expect(page).toContain('href="#main"');
@@ -334,7 +370,7 @@ describe('Welcome page', () => {
       next: '/account',
       continuing: false,
       step: 'profile',
-      profile: { handle: 'player_abcd1234', displayName: 'Player', avatarURL: '/profiles/player_abcd1234/avatar' },
+      profile: { handle: 'happy_note_0427', displayName: 'Player', avatarURL: '/profiles/happy_note_0427/avatar' },
       apps: { dashboard: '/dashboard', play: 'https://play.example' },
       ...input,
     }).replace(/\s+/g, ' ');
@@ -343,7 +379,7 @@ describe('Welcome page', () => {
     const page = welcome();
     expect(page).toMatch(/data-welcome-step="profile"(?! hidden)/u);
     expect(page).toMatch(/name="displayName" value=""/u);
-    expect(page).toContain('value="player_abcd1234"');
+    expect(page).toContain('value="happy_note_0427"');
     expect(page).toContain('data-welcome-next="/account"');
   });
 
@@ -358,6 +394,14 @@ describe('Welcome page', () => {
     expect(settings).toContain('id="avatar-input"');
     expect(actions).toContain('type="submit"');
     expect(actions).toContain(locale === 'ja' ? 'あとで設定する' : 'Set up later');
+  });
+
+  test.each(['ja', 'en'] as const)('leaves the handle out of a guest’s welcome in %s', (locale) => {
+    const page = welcome({ locale, anonymous: true });
+    expect(page).not.toContain('id="welcome-handle"');
+    expect(page).toContain('id="avatar-input"');
+    expect(page).toContain(locale === 'ja' ? 'アバターを設定する' : 'Set your avatar');
+    expect(page).not.toContain(locale === 'ja' ? 'ユーザー名とアバターを設定する' : 'Set your handle and avatar');
   });
 
   test('pairs the welcome controls with the profile preview, including on the final step', () => {
