@@ -527,6 +527,21 @@ describe('engine / simulator equivalence', () => {
     }
   });
 
+  // HELLJUDGE narrows BAD more than GOOD. A wide `#DEFEXRANK` leaves LR2's GOOD (60 ms) past its BAD (50 ms).
+  test.each([-59_000, 59_000, 60_000])(
+    'lr2: a GOOD %i µs off, past the BAD window, agrees on both sides',
+    async (offUs) => {
+      const json = chart([{ measure: 1, channel: '11', position: [0, 1], value: '01' }]);
+      json.bms.defExRank = 180;
+      const { replay } = await runRecordedPlay(json, [down(1_000_000 + offUs, '11')], 'lr2', {
+        playerChartPlayOptions: { hellJudge: true },
+      });
+      const simulated = simulateReplay(replay, { ruleset: 'lr2' });
+      expect(simulated.judge).toMatchObject({ good: 1, bad: 0, poor: 0, emptyPoor: 0 });
+      expect(replay.results?.native?.judge).toEqual(simulated.judge);
+    },
+  );
+
   // A release settles its long note at the release, before a press on another lane at the same instant.
   test.each(RULESETS)('%s: a release settles before a press at the same instant', async (ruleset) => {
     for (const lnMode of [1, 2] as const) {

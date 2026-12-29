@@ -3,6 +3,7 @@ import {
   classifyRulesetJudge,
   ignoresLateLongNoteHeadBad,
   judgeWindowEarlyReachUs,
+  judgeWindowLateReachUs,
   preferJudgeCandidate,
   RULESET_JUDGE_NONE,
   selectJudgeWindowSet,
@@ -113,8 +114,9 @@ export function selectCandidate(
   const candidates: SelectionCandidate[] = [];
   for (const lane of lanes) {
     const set = selectJudgeWindowSet(windows, { scratch: lane.scratch });
-    const scanLate = Math.min(set.judges[JUDGE_BAD]![0], set.ms?.[0] ?? 0);
-    const scanEarly = Math.max(set.judges[JUDGE_BAD]![1], set.ms?.[1] ?? 0);
+    // Every window, not the BAD one alone: HELLJUDGE narrows BAD to less than GOOD.
+    const scanLate = Math.min(-judgeWindowLateReachUs(set), set.ms?.[0] ?? 0);
+    const scanEarly = Math.max(judgeWindowEarlyReachUs(set), set.ms?.[1] ?? 0);
     // The notes in play, and those a block ahead can still bring in.
     for (
       let notes: readonly SimNote[] | undefined = lane.notes;
@@ -239,9 +241,8 @@ export function routeAnyKeyPress(
   for (const lane of lanes) {
     if (lane.auto || lane.hold !== undefined) continue;
     const set = selectJudgeWindowSet(press.windows, { scratch: lane.scratch });
-    // The widest legs of the four windows: nothing guarantees the tables are monotonic.
-    const scanLate = Math.min(...set.judges.map((window) => window[0]));
-    const scanEarly = Math.max(...set.judges.map((window) => window[1]));
+    const scanLate = -judgeWindowLateReachUs(set);
+    const scanEarly = judgeWindowEarlyReachUs(set);
     for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
       for (let index = firstNoteInReach(notes, press.timeUs, scanLate); index < notes.length; index += 1) {
         const note = notes[index]!;
