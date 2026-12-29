@@ -152,7 +152,7 @@ flowchart LR
 - `invisibleNotes`: レーンを押すと鳴るだけで判定されない不可視ノート `{ kind, x, w, y }`。`y` は下端です。9 KEY では `mines` と同じく `button` も付きます。スキンが `gameplay.drawsInvisibleNotes`（後述）を設定したときだけ渡され、プレイヤーが不可視ノートを表示していないときは空です。
 - `bombs`: 生きているヒットエフェクト。`elapsedMs`、固定の `seed`、発生させた判定 `judge` を持ちます。
 - `measureLines`: 小節線 `{ side, x, w, y }`。横切るレーンランごとに 1 本です。スキンが `gameplay.drawsMeasureLines` を設定したときだけ中身が入ります。
-- `bga`: 合成する BGA のレイヤー（`{ base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`）。スキンが `gameplay.drawsBGA` を設定したとき以外は `undefined` です。
+- `bga`: 合成する BGA のレイヤー（`{ videoFile?, base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`）。スキンが `gameplay.drawsBGA` を設定したとき以外は `undefined` です。
 - `runtime`: HUD の値（下記）。
 - `beatPhase`、`nowMs`、`effects`、`audio`。
 - `settings` と `chartImage`: [スキン設定](#スキン設定)と[譜面の画像](#譜面の画像)を参照。
@@ -176,6 +176,8 @@ flowchart LR
 `drawsLaneCover` を設定しない場合、プレイヤーは不透明なカバーを描き、カバーの内側の端（ノートに面する側）と一緒に動く薄い斜線を入れます。スキンに合わせるには `gameplay.laneCover`（`BeMusicLaneCoverStyle`）を設定します。`color` がカバーの塗り、`stripeColor` と `stripeAlpha` が斜線、`edgeColor`（`edgeAlpha`、既定 1）が内側の端に沿った線です。設定しない場合は、黒地に薄い灰色の斜線です。
 
 どのフラグも既定は `false` で、解禁されるフレームのフィールドは設定するまで空（または `undefined`）のままです。既存のスキンの見た目は変わりません。`drawsBGA` では、`layer` と `layer2` の画像は 07 → 0A の順に描く BMS のレイヤーの慣習どおり純粋な黒が透明になった状態で渡され、`base` と `poor` は黒を残した状態です。通常のアルファブレンドで描き、`poorActive` の間は、`poorOverlays` が `true`（`#POORBGA 1`）なら通常のレイヤーの上に `poor` を描き、それ以外は他の代わりに `poor` を表示してください。`#POORBGA 2` ではミス画像を渡しません。bmson のレイヤー（仕様で黒は不透明のまま）と動画のレイヤーは作者が作ったとおりに渡されます。画像は `ImageBitmap`、動画の BGA なら再生中の `<video>` 要素です。`#BGA` の部分領域は切り出した画像として渡されます（切り出しが終わるまでの最初の 1〜2 フレームは渡されません）。ホストが A1〜A4 の RGB 乗算を画像に適用し、面ごとのアルファを `opacity` で渡します。キー入力連動 A5 SWBGA は、透過色を適用済みの画像として `stacks` の最後に入り、通常面と POOR の上に重なります。スタックの順番で描画してください。透過処理した動画は更新される canvas で渡され、動画全体は BGA 領域を埋め、部分領域は指定位置を保ちます。
+
+`videoFile` は、譜面の `#VIDEOFILE` が指す動画です。`poor` がほかの画像に置き換わるときも含めて、すべての画像より先に描いてください。`videoFile` があるときは、`base` と `poor` の静止画も黒が透明になった状態で渡されるので、下の動画が見えます。`opacity` に `videoFile` の値はありません。`#MOVIE` の動画は `base` として渡されます。
 
 `origins` は BGA 切り出し画像の面別の配置 `{ base?, layer?, layer2?, poor? }` で、各値は256×256キャンバス上のピクセル座標 `{ x, y }` です。指定された面は中央・上端に寄せず、この位置に配置してください。NONSTOP の各 `stack` にも含まれます。標準 Canvas UI は配置を反映します。
 

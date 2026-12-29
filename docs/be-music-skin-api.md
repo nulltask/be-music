@@ -152,7 +152,7 @@ flowchart LR
 - `invisibleNotes`: notes that sound when their lane is pressed but are never judged, as `{ kind, x, w, y }`, where `y` is the bottom edge, with `button` in 9 KEY as on `mines`. Present only when the skin sets `gameplay.drawsInvisibleNotes` (below), and empty unless the player shows invisible notes.
 - `bombs`: live hit effects with `elapsedMs`, a stable `seed`, and the `judge` that set them off.
 - `measureLines`: measure lines as `{ side, x, w, y }`, one per lane run they cross. Empty unless the skin sets `gameplay.drawsMeasureLines`.
-- `bga`: the BGA layers to composite (`{ base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`). `undefined` unless the skin sets `gameplay.drawsBGA`.
+- `bga`: the BGA layers to composite (`{ videoFile?, base?, layer?, layer2?, poor?, poorActive, poorOverlays?, opacity?, origins?, stacks? }`). `undefined` unless the skin sets `gameplay.drawsBGA`.
 - `runtime`: the HUD values (below).
 - `beatPhase`, `nowMs`, `effects`, and `audio`.
 - `settings` and `chartImage`: see [Skin settings](#skin-settings) and [Song images](#chart-images).
@@ -176,6 +176,8 @@ By default the player draws a few things over (or behind) your canvas, so a skin
 Without `drawsLaneCover`, the player paints opaque covers, with faint diagonal stripes that move with each cover's inner edge (the one facing the notes). Set `gameplay.laneCover` (`BeMusicLaneCoverStyle`) to match your skin: `color` fills the cover, `stripeColor` at `stripeAlpha` draws the stripes, and `edgeColor` (at `edgeAlpha`, default 1) draws a line along the inner edge. Without it the covers are black with faint grey stripes.
 
 Every flag defaults to `false`, and the frame field it unlocks stays empty (or `undefined`) until you set it, so existing skins keep their look. With `drawsBGA`, the `layer` and `layer2` images arrive with pure black already turned transparent (the BMS layer convention; draw 07 before 0A) while `base` and `poor` retain black pixels: draw them with plain alpha blending, and while `poorActive`, draw `poor` over the normal layers when `poorOverlays` is true (`#POORBGA 1`), otherwise replace them. Mode 2 supplies no POOR image. A bmson layer (its spec keeps black opaque) and a video layer arrive as authored. The images are `ImageBitmap`s or, for a video BGA, the playing `<video>` element; a `#BGA` sub-region arrives as its own cropped image (missing for the first frame or two while it is cut). The host applies A1–A4 RGB multipliers to the images and supplies plane alpha through `opacity`. Input-bound A5 SWBGA arrives as the last entry in `stacks`, above normal and POOR planes, with its transparent-color key already applied. Draw these stacks in order. Keyed video images are live canvases; whole movies fill the BGA rect while aliases keep their authored placement.
+
+`videoFile` is the video a chart names with `#VIDEOFILE`: draw it first, under every other image, a replacing `poor` included. The still images of `base` and `poor` then arrive with their black transparent too, so that it shows through them. `opacity` has no value for it. A `#MOVIE` arrives as `base`.
 
 `origins` optionally gives `{ base?, layer?, layer2?, poor? }` placement for cropped BGA images. Each value is an `{ x, y }` pixel offset on the 256×256 canvas; place that plane there instead of centering and top-aligning it. Each NONSTOP stack can carry its own origins. The standard Canvas UI applies them.
 
