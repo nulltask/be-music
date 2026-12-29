@@ -12,8 +12,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.setOption(['Play options'], 'Judge timing (ms)', 100);
     await player.cursorTo((bar) => bar.title === 'Auto timing', 'calibration chart');
     await player.key('Enter');
-    // The note is at 2 s: press 30 ms late, within GOOD.
-    await player.keyAtSeconds([2.03], 'KeyZ');
+    // The note is at 2 s. One hit moves the timing from 30 ms late, a whole millisecond of a 30th, up to the 100 ms of
+    // GOOD on 5 keys: press halfway between, since a runner's press lands some milliseconds off.
+    await player.keyAtSeconds([2.065], 'KeyZ');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.play.options).toMatchObject({ judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 100 });
