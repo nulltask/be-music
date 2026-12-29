@@ -63,17 +63,18 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     // plugout has no mines: LR2's policy, as AC imports it.
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
-    gaugeSource,
-    gauge: initialGauge,
-    ...parts.shiftGauges(
-      initialGauge,
+    ...(parts.borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...parts.shiftGauges(
+        initialGauge,
+        effectiveTotal,
+        (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount),
+        noteCount,
+      ),
       effectiveTotal,
-      (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount),
-      noteCount,
-    ),
+    }),
     noteCount,
-    effectiveTotal,
-    ...parts.borrowedGauges(noteCount),
     moneyScore: false,
     plugoutScore: true,
     heldChargeTail: { note: 'BAD', scratch: 'PGREAT', earlyRelease: 'BAD' },
