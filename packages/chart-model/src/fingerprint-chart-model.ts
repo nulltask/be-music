@@ -669,7 +669,13 @@ function buildFactor(
   const opaque = (): FactorModel => {
     const lines: BMSControlFlowEntry[] = [];
     for (const segment of segments) {
-      for (const entry of entries.slice(segment.start, segment.end)) lines.push(entry);
+      for (const entry of entries.slice(segment.start, segment.end)) {
+        // A count of lines outside the factor, for LR2's sound groups. It is no part of what the factor does.
+        if (entry.kind === 'header' && entry.wavLinesAbove !== undefined) {
+          const { wavLinesAbove: _wavLinesAbove, ...line } = entry;
+          lines.push(line);
+        } else lines.push(entry);
+      }
     }
     return { segments, opaque: sha256Hex(canonicalizeJSONValue(lines)) };
   };
