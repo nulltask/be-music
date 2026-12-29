@@ -214,6 +214,9 @@ test('several charts list first, play the one picked at once, and return to the 
     await expectInside(row, row.locator('[part~="artwork"]'));
     await expectInside(row, row.locator('.title'));
   }
+  await expect(list.getByRole('button', { name: /Fixture A/ })).toContainText(
+    /\d+ KEYS · BPM \d+.* · \d+ notes? · \d+:\d\d/,
+  );
   // The list keeps its padding even under the page's reset of every element's padding.
   expect((await list.getByRole('heading').boundingBox())!.x).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath('embed-select.png') });
@@ -224,11 +227,82 @@ test('several charts list first, play the one picked at once, and return to the 
   await expect(page.locator('be-music-preview-select').getByRole('button')).toHaveCount(2, { timeout: 60_000 });
 });
 
+test('the playlist of a play picks another chart, or leaves the play for the list', async ({ page }, info) => {
+  await openEmbed(page, ['songs/fixA', 'songs/fixD']);
+  const list = page.locator('be-music-preview-select');
+  await list.getByRole('button', { name: /Fixture D/ }).click({ timeout: 60_000 });
+  const hud = page.locator('be-music-preview-hud');
+  const seek = hud.getByRole('slider', { name: 'Seek' });
+  await expect(seek).toBeEnabled({ timeout: 30_000 });
+  const button = hud.getByRole('button', { name: 'Playlist', exact: true });
+  expect((await button.boundingBox())!.x).toBeLessThan(
+    (await hud.getByRole('button', { name: 'Options' }).boundingBox())!.x,
+  );
+  await button.click();
+  const playlist = hud.getByRole('region', { name: 'Playlist' });
+  const rows = playlist.getByRole('list', { name: 'Charts' }).getByRole('button');
+  await expect(rows).toHaveCount(2);
+  await expect(playlist.locator('[aria-current="true"]')).toContainText('Fixture D');
+  await page.screenshot({ path: info.outputPath('embed-playlist.png') });
+  // The play goes on under the open playlist, and Tab moves through it instead of pausing the play.
+  const before = Number(await seek.inputValue());
+  await page.keyboard.press('Tab');
+  await expect(playlist.getByRole('button', { name: 'Back to list' })).toBeFocused();
+  await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(before);
+  await expect(hud.locator('button.resume')).toHaveCount(0);
+  // Escape closes the playlist and leaves the play running.
+  await page.keyboard.press('Escape');
+  await expect(playlist).toHaveCount(0);
+  await expect(hud.getByRole('heading', { name: 'Fixture D' })).toBeVisible();
+
+  await button.click();
+  await rows.filter({ hasText: 'Fixture A' }).click();
+  await expect(hud.getByRole('heading', { name: 'Fixture A' })).toBeVisible();
+  await expect(playlist).toHaveCount(0);
+  await expect(seek).toBeEnabled({ timeout: 30_000 });
+  await button.click();
+  await expect(playlist.locator('[aria-current="true"]')).toContainText('Fixture A');
+  await playlist.getByRole('button', { name: 'Back to list' }).click();
+  await expect(list.getByRole('button')).toHaveCount(2, { timeout: 30_000 });
+  await expect(hud).toHaveCount(0);
+});
+
+test('a chart picked while another one loads plays, and the one left does not come back', async ({ page }) => {
+  await openEmbed(page, ['songs/fixA', 'songs/fixD']);
+  const list = page.locator('be-music-preview-select');
+  await expect(list.getByRole('button')).toHaveCount(2, { timeout: 60_000 });
+  // Hold the samples back, so the first pick is still loading when the second one takes over.
+  await page.evaluate(() => {
+    // eslint-disable-next-line typescript/unbound-method
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    const held = new Promise<void>((resolve) => Object.assign(window, { releaseSamples: resolve }));
+    BaseAudioContext.prototype.decodeAudioData = async function (...args) {
+      await held;
+      return decode.apply(this, args);
+    };
+  });
+  await list.getByRole('button', { name: /Fixture A/ }).click();
+  const hud = page.locator('be-music-preview-hud');
+  await expect(hud.getByRole('progressbar', { name: 'Loading' })).toBeVisible();
+  await hud.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await hud
+    .getByRole('region', { name: 'Playlist' })
+    .getByRole('button', { name: /Fixture D/ })
+    .click();
+  await expect(hud.getByRole('heading', { name: 'Fixture D' })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { releaseSamples: () => void }).releaseSamples());
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
+  await expect(hud).toHaveCount(1);
+  await expect(hud.getByRole('heading', { name: 'Fixture D' })).toBeVisible();
+});
+
 test('?chart= plays the chart it names on its own, and a name matching none lists the track', async ({ page }) => {
   await openEmbed(page, ['songs/fixA', 'songs/fixB'], 'fixB.bms');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60_000 });
   await expect(page.locator('be-music-preview-hud').getByRole('heading', { name: 'Fixture B' })).toBeVisible();
   await expect(page.locator('be-music-preview-select')).toHaveCount(0);
+  // Played on its own, it has no list to go back to.
+  await expect(page.locator('be-music-preview-hud').getByRole('button', { name: 'Playlist' })).toHaveCount(0);
 
   await openEmbed(page, ['songs/fixA', 'songs/fixB'], 'missing.bms');
   await expect(page.locator('be-music-preview-select').getByRole('button')).toHaveCount(2, { timeout: 60_000 });
@@ -401,9 +475,14 @@ test('a course file with several definitions lists courses and returns there aft
   await expect(list.getByRole('button')).toHaveCount(2, { timeout: 60_000 });
   await expect(list.getByRole('button', { name: /Preview course/ })).toContainText('GRADE · 2 stages');
   await list.getByRole('button', { name: /Preview course/ }).click();
-  await expect(page.locator('be-music-preview-hud').getByRole('heading', { name: 'Fixture B' })).toBeVisible({
-    timeout: 60_000,
-  });
+  const hud = page.locator('be-music-preview-hud');
+  // Another course from the playlist starts from its first stage.
+  await hud.getByRole('button', { name: 'Playlist', exact: true }).click({ timeout: 60_000 });
+  const playlist = hud.getByRole('region', { name: 'Playlist' });
+  await expect(playlist.locator('[aria-current="true"]')).toContainText('Preview course');
+  await playlist.getByRole('button', { name: /Other course/ }).click();
+  await expect(hud.getByText('Other course · Stage 1 / 2', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(hud.getByRole('heading', { name: 'Fixture B' })).toBeVisible({ timeout: 60_000 });
   await expect(list.getByRole('button')).toHaveCount(2, { timeout: 60_000 });
 });
 
