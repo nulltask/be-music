@@ -18,6 +18,7 @@ import type { ReplayControlInputEvent, ReplayCourseCarry, ReplayCourseStage, Rep
 import type { ReplayEnd } from './end.ts';
 import { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
 import {
+  isTwoPlayerReplay,
   parseBattle,
   parseExtraNotes,
   parseLongNoteModifier,
@@ -168,6 +169,8 @@ export function parseReplayPlay(record: Record<string, unknown>): ReplayPlay {
     const value = OPTIONAL_PLAY_FIELDS[field](play[field], `play.${field}`);
     if (value !== undefined) Object.assign(parsed, { [field]: value });
   }
+  if (parsed.gauge.p2 !== undefined && !isTwoPlayerReplay(parsed))
+    throw new ReplayParseError('play.gauge.p2: only a two-player play has one');
   return parsed;
 }
 

@@ -16,7 +16,7 @@
 
 ## Replay playback
 
-Drop a `*.bmplay.json` file to replay it. You can drop the chart folder at the same time because the browser loads the charts first. The player looks for a chart-file hash match (`chart.sha256`), then for a chart of the same title and artist, for a chart that was edited since. If no chart matches, Music Select opens a dialog naming the chart to load.
+Drop a `*.bmplay.json` file to replay it. You can drop the chart folder at the same time because the browser loads the charts first. The player looks for a chart-file hash match (`chart.sha256`), then for a chart of the same title and chart fingerprint, then for one of the same title and artist, for a chart that was edited since. If no chart matches, Music Select opens a dialog naming the chart to load.
 
 Replay re-drives the recorded input stream deterministically inside the shared engine
 (`PlayerOptions.replayInputs`): every event fires at its exact chart-relative microsecond timestamp, live lane

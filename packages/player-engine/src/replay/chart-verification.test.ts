@@ -400,8 +400,45 @@ describe('verifyReplayChart', () => {
     const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
     expect(replay.play.scroll).toEqual({ modifier: 'REMOVE', changed });
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    // Hiding a change takes the assist off the play; naming one the chart lacks only adds it.
     replay.play.scroll = { modifier: 'REMOVE', changed: !changed };
-    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'scroll' });
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject(
+      changed ? { status: 'mismatch', reason: 'scroll' } : { status: 'verified' },
+    );
+  });
+
+  // The document writes both values as one fraction and drops the change, which the player's build counted.
+  test.each([
+    ['BPM', ['#BPM01 150.001', '#00108:0001']],
+    ['SCROLL', ['#SCROLL01 1.000001', '#001SC:0001']],
+  ])('scroll REMOVE may count a change of %s that the document snaps away', async (_name, lines) => {
+    const source = bms([...lines, '#00211:01']);
+    const options = { scrollModifier: 'REMOVE' as const };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    expect(replay.play.scroll).toEqual({ modifier: 'REMOVE', changed: true });
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
+  test('scroll REMOVE cannot hide a change before the first branch the play took, nor is one behind it known', async () => {
+    const source = bms(['#BPM01 133.333', '#00108:0001', '#00211:01']);
+    const options = { scrollModifier: 'REMOVE' as const };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    replay.play.scroll = { modifier: 'REMOVE', changed: false };
+    const branchAt = (timeUs: number) => ({
+      ...replay,
+      chart: { ...replay.chart, conditionalBlocks: [{ timeUs, branch: 1, defaultBranch: 0 }] },
+    });
+    // The BPM changes in the middle of measure 1, at 2.4 s.
+    expect(verifyReplayChart(branchAt(3_000_000), playDocument)).toMatchObject({
+      status: 'mismatch',
+      reason: 'scroll',
+    });
+    expect(verifyReplayChart(branchAt(1_000_000), playDocument)).toEqual({
+      status: 'unchecked',
+      reason: 'conditional',
+    });
   });
 
   test('LEGACY removes the tails of charge notes only', async () => {

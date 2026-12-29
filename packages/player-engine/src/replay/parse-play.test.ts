@@ -27,7 +27,7 @@ const EVERY_FIELD: EveryField<ReplayPlay> = {
   },
   longNotes: { modifier: 'ADD_CN', rate: 0.5 },
   sevenToNine: { pattern: 3, type: 1, thresholdBPM: 160, applied: true },
-  battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1.5, assist: { p1: true, p2: false }, scratch: true },
+  battle: { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1.5, assist: { p1: true, p2: false } },
   lr2Extra: { level: 2, tempo: 1.25 },
   lr2Mania: {
     addNotes: 10,
@@ -76,6 +76,13 @@ describe('the play section of a replay file', () => {
     expect(read(EVERY_FIELD)).toEqual(EVERY_FIELD);
   });
 
+  test('keeps the scratch choice of a D-BATTLE play, which has one player and one gauge', () => {
+    const battle = { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false }, scratch: true };
+    const play = { ...EVERY_FIELD, battle, gauge: { p1: 'HARD' } };
+    expect(read(play)).toEqual(play);
+    expect(() => read({ ...play, battle: { ...battle, mode: 'BATTLE' } })).toThrow('play.battle.scratch');
+  });
+
   test.each(
     Object.entries(EVERY_FIELD).flatMap(([field, value]) => {
       // The names in `options` are the host's (`unknown-fields.test.ts` has the entries of `optionChanges`).
@@ -88,8 +95,8 @@ describe('the play section of a replay file', () => {
   });
 
   test('has only the fields the file has', () => {
-    const { inputSources, mode, rules, autoScratch, gauge, end } = EVERY_FIELD;
-    const required = { inputSources, mode, rules, autoScratch, gauge, end };
+    const { inputSources, mode, rules, autoScratch, end } = EVERY_FIELD;
+    const required = { inputSources, mode, rules, autoScratch, gauge: { p1: 'GROOVE' }, end };
     expect(Object.keys(read(required)).sort()).toEqual(Object.keys(required).sort());
     for (const field of Object.keys(required))
       expect(() => read({ ...required, [field]: undefined }), field).toThrow(`play.${field}`);
@@ -102,6 +109,7 @@ describe('the play section of a replay file', () => {
     ['gauge', 'GROOVE', 'play.gauge: expected an object'],
     ['gauge', { p1: 'SOFT' }, 'play.gauge.p1: expected one of'],
     ['gauge', { p1: 'GROOVE', p2: 'SOFT' }, 'play.gauge.p2: expected one of'],
+    ['battle', undefined, 'play.gauge.p2: only a two-player play has one'],
     ['gaugeAutoShift', 'toString', 'play.gaugeAutoShift: expected NONE | CONTINUE'],
     ['lr2Gambol', '1', 'play.lr2Gambol: expected 1 | 2'],
     ['anyKey', 1, 'play.anyKey: expected a boolean'],

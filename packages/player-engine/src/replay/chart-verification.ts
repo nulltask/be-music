@@ -135,8 +135,7 @@ export function verifyReplayChart(
     checkTotal(chart, document) ??
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkBPMRange(replay, document, timing) ??
-    // The document cannot tell what a branch other than the default has for scroll REMOVE to take out.
-    (branchTimeUs === undefined ? checkScrollRemoval(replay, document, timing) : undefined) ??
+    checkScrollRemoval(replay, document, timing, branchTimeUs) ??
     checkNotes(defaultReplay, document, timing) ??
     checkMines(defaultReplay, document, timing) ??
     checkPlayedEnds(chart) ??
@@ -589,21 +588,31 @@ function checkBPMRange(
   return mismatch('bpm-range', `replay ${recorded}, document ${min}-${max}`);
 }
 
-/** Whether scroll REMOVE had a change of BPM, a STOP or a change of SCROLL to take out (`removeScrollChanges`). */
+/**
+ * Refuses a replay that hides what scroll REMOVE took out (`removeScrollChanges`): a change of BPM, a STOP or a change of
+ * SCROLL. Only the changes before `branchTimeUs` count, where the play took a branch other than the default: the
+ * document does not have that branch. A replay that names a change the document lacks passes. The document leaves out a
+ * change to a value that snaps to the one before it, and naming a change only makes the play an assisted one.
+ */
 function checkScrollRemoval(
   { play }: Pick<BeMusicReplay, 'play'>,
   document: PlayDocument,
   timing: DocumentTiming,
+  branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
-  if (play.scroll?.modifier !== 'REMOVE') return undefined;
-  const bpm = splitOpeningValue(document.tempo, document.bpm, timing);
-  const scroll = splitOpeningValue(document.scroll, 1, timing);
+  if (play.scroll?.modifier !== 'REMOVE' || play.scroll.changed) return undefined;
+  const played = (changes: readonly DocumentValue[]): DocumentValue[] =>
+    changes.filter((change) => {
+      const timeUs = timing.timeUs(change);
+      return timeUs < branchTimeUs - timing.toleranceUs(change, timeUs);
+    });
+  const bpm = splitOpeningValue(played(document.tempo), document.bpm, timing);
+  const scroll = splitOpeningValue(played(document.scroll), 1, timing);
   const changed =
     bpm.later.some((value) => value !== bpm.opening) ||
     scroll.later.some((value) => value !== scroll.opening) ||
-    [...document.stops, ...document.stps].some(({ value }) => value !== 0);
-  if (changed === play.scroll.changed) return undefined;
-  return mismatch('scroll', `scroll REMOVE ${changed ? 'changed' : 'left'} the chart, the replay says otherwise`);
+    played([...document.stops, ...document.stps]).some(({ value }) => value !== 0);
+  return changed ? mismatch('scroll', 'scroll REMOVE changed the chart, the replay says otherwise') : undefined;
 }
 
 /**

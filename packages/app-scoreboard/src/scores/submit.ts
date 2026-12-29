@@ -326,9 +326,9 @@ function unrankedOutcome(
  * the play ended, and the input stream, whose times no two plays share. Its hash is the submission id, so a retry of the
  * same play is recognised, and the same play submitted from a second account (a downloaded replay) is refused. The
  * values are named one by one, so neither a change of the replay format nor an edit of a display option makes a play
- * another one.
+ * another one. A play without a press has no times of its own, so when it was recorded tells it from the others.
  */
-export function identifyPlay({ play, inputs }: BeMusicReplay, playFingerprint: string): string {
+export function identifyPlay({ createdAt, play, inputs }: BeMusicReplay, playFingerprint: string): string {
   return JSON.stringify([
     playFingerprint,
     play.rules.ruleset,
@@ -336,7 +336,7 @@ export function identifyPlay({ play, inputs }: BeMusicReplay, playFingerprint: s
     play.gauge.p2 ?? null,
     play.end.reason,
     'timeUs' in play.end ? play.end.timeUs : null,
-    inputs.map(({ timeUs, action, channels }) => [timeUs, action, channels]),
+    inputs.length > 0 ? inputs.map(({ timeUs, action, channels }) => [timeUs, action, channels]) : (createdAt ?? null),
   ]);
 }
 

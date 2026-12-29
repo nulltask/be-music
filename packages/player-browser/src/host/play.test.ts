@@ -795,6 +795,21 @@ describe('createPlayScene with a beatoraja kit', () => {
     live.scene.dispose();
   });
 
+  it.each([
+    [
+      'the play option, which the beatoraja view draws by',
+      { playOptions: { ...DEFAULT_PLAY_OPTIONS, bpmGuide: true } },
+    ],
+    ['the setting', { settings: { initialHiSpeed: 2, bpmGuide: true } }],
+  ])('records BPM GUIDE as on when %s turns it on', (_name, options) => {
+    const { scene, play } = createBeatoraja(options);
+    expect(startReplayView(play).bpmGuide).toBe(true);
+    scene.dispose();
+    const without = createBeatoraja();
+    expect(startReplayView(without.play).bpmGuide).toBe(false);
+    without.scene.dispose();
+  });
+
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {
     const { scene } = createBeatoraja();
     await scene.prepare();

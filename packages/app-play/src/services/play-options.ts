@@ -198,6 +198,11 @@ export class PlayOptionsService {
       ...readRecordedPlayOptions(play),
       // nanasigroove's ADDMINE played in place of the Mines choice, which stays the player's.
       ...(play.mines?.modifier === 'NANASI_ADD' ? { mineModifier: this.options.mineModifier } : {}),
+      // A replay names nanasigroove's judge and note options as they took effect on its chart (no COPY on a double-play
+      // chart). The pinned layout brings them along; the player's own choices stay for the other charts.
+      crazyJudge: this.options.crazyJudge,
+      crazyHellJudge: this.options.crazyHellJudge,
+      crazyNotes: this.options.crazyNotes,
     });
     const changes: Partial<PlayOptions> = {};
     for (const key of ARRANGEMENT_PLAY_OPTIONS) Object.assign(changes, { [key]: source[key] });

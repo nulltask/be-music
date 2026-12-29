@@ -335,7 +335,6 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.play.gaugeAutoShift).toBe('CONTINUE');
-    expect(replay?.play.options?.gaugeAutoShift).toBe('CONTINUE');
     expect(replay?.play.endOnFailure).not.toBe(true);
     expect(replay?.results?.native?.judge.poor).toBe(2);
     expect(replay?.results?.native?.gauge).toMatchObject({
@@ -477,7 +476,6 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     const replay = await player.lastReplay();
     expect(replay?.play.gauge.p1).toBe('DEATH');
     expect(replay?.play.gaugeAutoShift).toBe('SURVIVAL_TO_GROOVE');
-    expect(replay?.play.options?.gaugeAutoShift).toBe('SURVIVAL_TO_GROOVE');
     expect(replay?.results?.native?.judge.poor).toBe(2);
     expect(replay?.results?.native?.gauge).toMatchObject({ type: 'NORMAL', cleared: false });
     expect(replay?.results?.native?.gauge.failedMidPlay).not.toBe(true);
@@ -569,7 +567,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
       await player.key('Enter');
       await player.waitForResult(0);
       const replay = await player.lastReplay();
-      expect(replay?.play.options?.random1P).toBe(mode);
+      expect(replay?.play.randomLane?.p1).toBe(mode);
       const channels = replay!.chart.notes.filter((note) => note.type !== 'mine').map((note) => note.channel);
       expect(channels).toHaveLength(3);
       if (mode === 'SCATTER-CORRECTED')

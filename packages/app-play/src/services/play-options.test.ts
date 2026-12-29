@@ -560,6 +560,19 @@ describe('previous arrangement selection', () => {
       expect(service.arrangementFor('chart')).toBeUndefined();
     },
   );
+  test("keeps the player's nanasigroove judge and note options, which a chart can leave without effect", () => {
+    // NOTES COPY does nothing on a double-play chart, so the replay names none.
+    const service = new PlayOptionsService({ crazyNotes: 'COPY', crazyJudge: 'GOOD2BAD', crazyHellJudge: true });
+    const replay = previous();
+    service.rememberArrangement('chart', replay);
+    service.reusePreviousArrangement('beatoraja');
+    expect(service.current).toMatchObject({ crazyNotes: 'COPY', crazyJudge: 'GOOD2BAD', crazyHellJudge: true });
+    replay.play.playerChartPlayOptions = { notes: 'DOUBLE' };
+    service.rememberArrangement('chart', replay);
+    service.reusePreviousArrangement('beatoraja');
+    expect(service.current.crazyNotes).toBe('COPY');
+    expect(service.arrangementFor('chart')?.play.playerChartPlayOptions).toEqual({ notes: 'DOUBLE' });
+  });
   test("restores nanasigroove's ADDMINE as its own option, keeping the player's Mines choice beside it", () => {
     const service = new PlayOptionsService({ mineModifier: 'ADD_NEAR' });
     const replay = previous();

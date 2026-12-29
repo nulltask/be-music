@@ -17,6 +17,14 @@ describe('identifyPlay', () => {
     expect(identifyPlay(edited, chart.playFingerprint)).toBe(identifyPlay(play, chart.playFingerprint));
   });
 
+  test('tells plays without a press apart by when they were recorded', () => {
+    const play = { ...makeReplay(chart, { noteCount: 4, hits: 0 }), createdAt: '2030-01-01T00:00:00.000Z' };
+    expect(play.inputs).toEqual([]);
+    const id = identifyPlay(play, chart.playFingerprint);
+    expect(identifyPlay(structuredClone(play), chart.playFingerprint)).toBe(id);
+    expect(identifyPlay({ ...play, createdAt: '2030-01-01T00:00:00.001Z' }, chart.playFingerprint)).not.toBe(id);
+  });
+
   test('changes with the inputs, the scoring settings, or the chart that was played', () => {
     const play = makeReplay(chart, { noteCount: 4, hits: 3 });
     const id = identifyPlay(play, chart.playFingerprint);

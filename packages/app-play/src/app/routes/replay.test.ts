@@ -272,7 +272,7 @@ describe('ReplayRoute', () => {
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 0)).toBe(false);
     vi.mocked(h.deps.replaySlots.store.read).mockRejectedValueOnce(new Error('broken'));
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 1)).toBe(true);
-    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read'));
+    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read: broken'));
     expect(h.deps.playChart).not.toHaveBeenCalled();
   });
 });
