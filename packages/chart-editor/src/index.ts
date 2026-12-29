@@ -8,6 +8,7 @@ import {
   cloneJSON,
   createEmptyJSON,
   ensureMeasure,
+  isPreparedChart,
   normalizeChannel,
   normalizeObjectKey,
   resolveIdBase,
@@ -26,7 +27,10 @@ export async function loadJSONFile(filePath: string): Promise<BeMusicJSON> {
   return parseChart(content, 'json');
 }
 
+/** Writes a chart as Be-Music JSON. Throws for one prepared for play, which has to be saved as it was before. */
 export async function saveJSONFile(filePath: string, json: BeMusicJSON): Promise<void> {
+  if (isPreparedChart(json))
+    throw new TypeError('A chart prepared for play cannot be saved as Be-Music JSON: save the chart it was made from.');
   const normalized = canSerializeJSONAsIs(json) ? json : normalizeJSON(json);
   await writeFile(resolve(filePath), `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
 }
