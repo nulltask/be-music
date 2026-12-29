@@ -27,6 +27,13 @@ updates:
       ffmpeg:
         patterns:
           - '@ffmpeg/*'
+      # `cf` and `@cloudflare/vite-plugin` build on the same `miniflare` and `@cloudflare/*` packages, which the tests also
+      # run on. One pull request keeps them in step and takes one slot of the limit above.
+      cloudflare:
+        patterns:
+          - 'cf'
+          - 'miniflare'
+          - '@cloudflare/*'
     ignore:
       - dependency-name: '@types/node'
         update-types:
