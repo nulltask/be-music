@@ -1,4 +1,4 @@
-import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow, VideoFilePlayback } from '@be-music/chart-model';
 /**
  * What the shared playfield's passes (`view/shared/playfield/*`) read and write: the layers and pools they draw into,
  * the skin's answers ({@link PlayfieldSkin}), the view's own drawing around them ({@link PlayChrome}) and its caches,
@@ -203,6 +203,7 @@ export interface PlayfieldRuntime {
   /** An LRX chart's composited BGA (`media/lrx-bga-compositor.ts`), shown when no camera is. */
   readonly lrxBGA?: BGAFeed | undefined;
   readonly bgaTimeline: {
+    videoFile?: BGACue;
     base: BGACue[];
     layer: BGACue[];
     layer2?: BGACue[];
@@ -230,7 +231,7 @@ export interface PlayfieldRuntime {
   >;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }>;
+  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; file?: VideoFilePlayback }>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
   /** KaleidBeat's BGA overflow: a large still image spills out of the BGA rect, over the skin. */
   readonly bgaOverflow?: BGAOverflow;

@@ -452,12 +452,16 @@ export interface BeMusicLayoutContext extends LaneGeometryContext {
     | undefined;
 }
 
-/** Picks a base video that was loaded, even when a still image or an empty cue comes first. */
+/**
+ * Picks a base video that was loaded, even when a still image or an empty cue comes first, else the video the chart
+ * starts by itself.
+ */
 export function firstBGAVideoSize(
-  play: Pick<PlayfieldRuntime, 'bgaTimeline' | 'bgaVideos'>,
+  play: Pick<PlayfieldRuntime, 'bgaTimeline' | 'bgaVideos'> & Partial<Pick<PlayfieldRuntime, 'nonstopBGATimelines'>>,
 ): { width: number; height: number } | undefined {
   if (!play.bgaVideos?.size) return;
-  for (const { bmpKey } of play.bgaTimeline.base) {
+  const own = (play.nonstopBGATimelines ?? [play.bgaTimeline]).map((timeline) => timeline.videoFile?.bmpKey);
+  for (const bmpKey of [...play.bgaTimeline.base.map((cue) => cue.bmpKey), ...own]) {
     if (bmpKey === undefined) continue;
     const video = (play.bgaVideos.get(`\0base:${bmpKey}`) ?? play.bgaVideos.get(bmpKey))?.video;
     if (video && video.videoWidth > 0 && video.videoHeight > 0) {

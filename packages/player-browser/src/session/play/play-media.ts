@@ -26,7 +26,13 @@ import { loadBMDSynthSamples } from '../../chart/bmd-synthesis.ts';
 import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples, playSampleRemoteBytes, type PlaySampleWindow } from '../../chart/play-audio.ts';
 import type { PreparedPlaybackChartData } from '@be-music/player-engine';
-import { loadPlayBGA, playBGARemoteBytes, releaseVideo } from '../../chart/play-bga.ts';
+import {
+  collectPlayVideoFiles,
+  loadPlayBGA,
+  playBGARemoteBytes,
+  releaseVideo,
+  type PlayBGAVideo,
+} from '../../chart/play-bga.ts';
 import { LRX_POOR_SECONDS, LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -120,7 +126,7 @@ export interface PlayMediaContext {
   readonly poorBGAFallbackKey: string | undefined;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; dispose?: () => void }>;
+  readonly bgaVideos: Map<string, PlayBGAVideo>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
   /** Set by {@link prepareBGA}: KaleidBeat's BGA overflow, when the chart's BGA spills out of its frame. */
   bgaOverflow: BGAOverflow | undefined;
@@ -395,6 +401,7 @@ export function playRemoteBytes(ctx: PlayMediaContext): { samples: number; bga: 
           timeline: practiceBGATimeline(ctx),
           poorFallbackKey: ctx.poorBGAFallbackKey,
           bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
+          videoFiles: collectPlayVideoFiles(chart, ctx.options.nonstop?.stages),
         })
       : 0,
   };
@@ -420,6 +427,7 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     chart,
     keyBoundBGACues: keyBoundBGAToLoad(ctx),
     bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
+    videoFiles: collectPlayVideoFiles(chart, ctx.options.nonstop?.stages),
     source,
     chartPath: chartEntry.chartPath,
     timeline: practiceBGATimeline(ctx),
@@ -447,7 +455,11 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
     chart,
     chartPath: chartEntry.chartPath,
     files: source.files,
-    textures: [...ctx.bgaTextures.values(), ...ctx.bgaLayerTextures.values()],
+    // KaleidBeat judges by the images of the chart's `#BMPxx`, which its own video is not.
+    textures: [
+      ...[...ctx.bgaTextures].filter(([key]) => ctx.bgaVideos.get(key)?.file === undefined).map(([, image]) => image),
+      ...ctx.bgaLayerTextures.values(),
+    ],
   });
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
@@ -576,7 +588,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
 
 /** Stops the BGA videos and lets go of them as the play is disposed. */
 export function disposeBGAVideos(ctx: {
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; dispose?: () => void }>;
+  readonly bgaVideos: Map<string, PlayBGAVideo>;
   bgaActiveVideos: Record<string, { key: string; cueSeconds: number } | undefined>;
 }): void {
   // Pause every BGA video BEFORE we touch textures. The Pixi `VideoSource` wrapping each video registers a

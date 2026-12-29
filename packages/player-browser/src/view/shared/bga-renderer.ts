@@ -1,4 +1,4 @@
-import { resolveChartOptionsAt } from '@be-music/chart-model';
+import { resolveChartOptionsAt, resolveVideoFilePosition } from '@be-music/chart-model';
 import { keyBoundBGAResourceKey } from '../../chart/key-bound-bga.ts';
 import { canDrawBGAPixelsOnGPU, drawBGAPixelsOnGPU } from '../../media/bga-gpu-pixels.ts';
 import { isColorKeyVideoCanvas } from '../../media/color-key-video.ts';
@@ -18,6 +18,7 @@ import {
   buildSkinBGAFrame,
   pickActiveBGACue,
   isMissLayerShown,
+  placeChartVideo,
   resolveBGAImageRect,
   resolveOverflowBGAImageRect,
   resolveBGAStacks as resolveBGAStacksOf,
@@ -32,6 +33,9 @@ import type { BeMusicImage } from '../../skin/be-music/types.ts';
 import type { PlayfieldBGATarget, PlayfieldSkin } from '../types.ts';
 import type { PlayfieldRuntime } from './playfield/context.ts';
 
+/** A plane of the BGA; `videoFile` is the chart's `#VIDEOFILE`, under the rest. */
+type BGATrack = 'videoFile' | 'base' | 'layer' | 'layer2' | 'poor';
+
 /** The view's members the BGA passes use: a play view's members of these names. */
 export interface BGARendererContext {
   readonly play: PlayfieldRuntime;
@@ -45,7 +49,8 @@ export interface BGARendererContext {
 
 /**
  * Composites the chart's BGA into the skin's BGA rectangles (`PlayfieldSkin.bgaTargets`; the default-family BGA
- * rectangle unless a skin supplies its own). The tracks stack from back to front: base (channel 04 / bmson `bga.events`), layer
+ * rectangle unless a skin supplies its own). The tracks stack from back to front: the chart's `#VIDEOFILE`, base (channel
+ * 04 / bmson `bga.events`, or the chart's `#MOVIE`), layer
  * (channel 07 / bmson `layerEvents`), second overlay (channel 0A), and a POOR override (channel 06 / `poorEvents`) that briefly replaces the
  * base while the player is inside the POOR-judgement window (`DEFAULT_POOR_BGA_DISPLAY_SECONDS`).
  *
@@ -162,11 +167,8 @@ function syncBGAVideos(
   seconds: number,
   cueSeconds: number,
 ): void {
-  const requests = new Map<
-    string,
-    { track: 'base' | 'layer' | 'layer2' | 'poor'; cue: BGACue; playbackRate?: number }
-  >();
-  const add = (track: 'base' | 'layer' | 'layer2' | 'poor', cue: BGACue | undefined) => {
+  const requests = new Map<string, { track: BGATrack; cue: BGACue; playbackRate?: number }>();
+  const add = (track: BGATrack, cue: BGACue | undefined) => {
     if (cue?.bmpKey === undefined) return;
     // Stitched stages own disjoint BMP namespaces. The cue key keeps a stage's slot stable while its
     // crossfade weight passes the leading stage or earlier stacks disappear from the visible list.
@@ -181,6 +183,7 @@ function syncBGAVideos(
     });
   };
   for (const stack of stacks) {
+    add('videoFile', stack.videoFileCue);
     add('base', stack.baseCue);
     add('layer', stack.layerCue);
     add('layer2', stack.layer2Cue);
@@ -228,6 +231,7 @@ function handBGAToSkin(
     ...(stack.bgaMode !== undefined ? { bgaMode: stack.bgaMode } : {}),
     ...buildSkinBGAFrame(
       {
+        videoFile: stack.videoFileCue?.bmpKey,
         base: stack.baseCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.baseCue.bmpKey) : undefined,
         layer:
           stack.layerCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.layerCue.bmpKey, 'layer') : undefined,
@@ -301,7 +305,7 @@ function drawBGATarget(
   const drawLayer = (
     key: string | undefined,
     textures: ReadonlyMap<string, Texture>,
-    layerName: 'base' | 'layer' | 'layer2' | 'poor',
+    layerName: BGATrack,
     alpha = 1,
     overlay = false,
     tint = 0xffffff,
@@ -309,6 +313,17 @@ function drawBGATarget(
   ): void =>
     drawBGALayer(ctx, bga, imageCanvas, backdrop, key, textures, layerName, alpha, overlay, tint, placementMode);
   for (const stack of stacks) {
+    // The images over a `#VIDEOFILE` have their black keyed out, so they leave out the black canvas around them too.
+    const overVideo = stack.videoFileCue !== undefined;
+    drawLayer(
+      stack.videoFileCue?.bmpKey,
+      ctx.play.bgaTextures,
+      'videoFile',
+      stack.alpha,
+      false,
+      undefined,
+      stack.bgaMode,
+    );
     if (stack.poorKey && !stack.poorOverlays) {
       // POOR uses base-mode decoding (no chroma key) since it replaces the stack's base+layer composite during its
       // window. Conditional bmson frames supply their exact source-frame origin; ordinary POOR keeps its
@@ -318,7 +333,7 @@ function drawBGATarget(
         ctx.play.bgaTextures,
         'poor',
         stack.alpha * (stack.opacity?.poor ?? 1),
-        false,
+        overVideo,
         stack.tint?.poor,
         stack.bgaMode,
       );
@@ -329,7 +344,7 @@ function drawBGATarget(
       ctx.play.bgaTextures,
       'base',
       stack.alpha * (stack.opacity?.base ?? 1),
-      false,
+      overVideo,
       stack.tint?.base,
       stack.bgaMode,
     );
@@ -376,7 +391,7 @@ function drawBGALayer(
   backdrop: Sprite,
   key: string | undefined,
   textures: ReadonlyMap<string, Texture>,
-  layerName: 'base' | 'layer' | 'layer2' | 'poor',
+  layerName: BGATrack,
   alpha: number,
   overlay: boolean,
   tint: number,
@@ -525,7 +540,12 @@ function resolveBGAStacks(
     inPoorWindow,
     noPoor: ctx.bgaTargetsScratch[0]?.noPoor === true,
     bmsonBGA: ctx.play.engineFrame?.bmsonBGA,
-  });
+  }).map((stack) =>
+    placeChartVideo(stack, {
+      playbackOf: (key) => ctx.play.bgaVideos.get(key)?.file,
+      has: (key) => ctx.play.bgaVideos.has(key),
+    }),
+  );
 }
 
 /** Chart-second start of each play's miss window, fixed when the window opens. */
@@ -545,11 +565,7 @@ function resolvePoorFallbackStart(ctx: BGARendererContext, seconds: number): num
 }
 
 /** The texture key for the BGA slot `key` on `track`: its per-track video instance when one exists, else `key`. */
-function resolveBGAFrameKey(
-  ctx: BGARendererContext,
-  key: string,
-  track: 'base' | 'layer' | 'layer2' | 'poor' = 'base',
-): string {
+function resolveBGAFrameKey(ctx: BGARendererContext, key: string, track: BGATrack = 'base'): string {
   const videoKey = String.fromCharCode(0) + track + ':' + key;
   return ctx.play.bgaVideos?.has(videoKey) ? videoKey : key;
 }
@@ -623,30 +639,34 @@ export const BGA_VIDEO_DRIFT_SECONDS = 0.25;
 /**
  * Where a BGA video playing its cue should be set to keep in step with the chart: `expectedSeconds` (the chart time
  * since the cue, which the video runs at the play tempo) when it has drifted more than {@link BGA_VIDEO_DRIFT_SECONDS}
- * from it — a seek, a stall, a throttled tab — and the video has not played out; `undefined` while it is in step.
+ * from it — a seek, a stall, a throttled tab — and the video has not played out; `undefined` while it is in step. The end
+ * of a video that `loops` is next to its start.
  */
 export function resolveBGAVideoResync(
   currentSeconds: number,
   expectedSeconds: number,
   durationSeconds: number,
+  loops = false,
 ): number | undefined {
   if (!Number.isFinite(expectedSeconds) || expectedSeconds < 0) return undefined;
   if (Number.isFinite(durationSeconds) && expectedSeconds >= durationSeconds) return undefined;
-  return Math.abs(currentSeconds - expectedSeconds) > BGA_VIDEO_DRIFT_SECONDS ? expectedSeconds : undefined;
+  const drift = Math.abs(currentSeconds - expectedSeconds);
+  const gap = loops && Number.isFinite(durationSeconds) ? Math.min(drift, durationSeconds - drift) : drift;
+  return gap > BGA_VIDEO_DRIFT_SECONDS ? expectedSeconds : undefined;
 }
 
 /**
- * Drives playback of a video BGA on one of the four planes. When the cue's key matches a known video: -
+ * Drives playback of a video BGA on one of the planes. When the cue's key matches a known video: -
  * first time it fires, `play()` from the cue's start offset - re-firing the same cue is a no-op (video keeps playing)
  * - switching keys pauses the previous video, then plays the new
  *
  * Static (non-video) cues just clear the active-video record so the next video transition starts fresh. The seek
  * offset uses `seconds - cue.seconds` directly because BMS BGA semantics are "start playing this video from t=0 the
- * moment the cue fires".
+ * moment the cue fires"; the chart's own video has a start frame, a rate and a loop of its own (`PlayBGAVideo.file`).
  */
 function syncBGAVideo(
   ctx: BGARendererContext,
-  track: 'base' | 'layer' | 'layer2' | 'poor',
+  track: BGATrack,
   cue: BGACue | undefined,
   seconds: number,
   slot: string = track,
@@ -677,7 +697,10 @@ function syncBGAVideo(
     }
     return;
   }
-  handle.video.playbackRate = ctx.play.playbackTempo * playbackRate;
+  const { file } = handle;
+  const positionAt = (elapsed: number): number =>
+    file !== undefined ? resolveVideoFilePosition(file, elapsed, handle.video.duration) : elapsed * playbackRate;
+  handle.video.playbackRate = ctx.play.playbackTempo * (file?.rate ?? playbackRate);
   if (previous !== undefined && previous.key === key && previous.cueSeconds === (cue?.seconds ?? 0)) {
     // Same cue still active: the video plays forward on its own and the Pixi VideoSource pulls fresh frames each tick;
     // one that drifted from the chart is set back in step.
@@ -696,8 +719,9 @@ function syncBGAVideo(
     }
     const resync = resolveBGAVideoResync(
       video.currentTime,
-      (seconds - previous.cueSeconds) * playbackRate,
+      positionAt(seconds - previous.cueSeconds),
       video.duration,
+      video.loop,
     );
     if (resync === undefined) return;
     try {
@@ -715,7 +739,7 @@ function syncBGAVideo(
   }
   const cueSeconds = cue?.seconds ?? 0;
   ctx.play.bgaActiveVideos[slot] = { key: key!, cueSeconds };
-  const offset = Math.max(0, (seconds - cueSeconds) * playbackRate);
+  const offset = Math.max(0, positionAt(seconds - cueSeconds));
   try {
     handle.video.currentTime = Math.min(offset, Math.max(0, handle.video.duration - 0.05) || offset);
   } catch {

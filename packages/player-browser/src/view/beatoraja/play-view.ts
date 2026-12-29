@@ -4,7 +4,7 @@ import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import type { BGAFeed } from '../../media/bga-camera.ts';
-import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow, VideoFilePlayback } from '@be-music/chart-model';
 import { collectBPMGuideEvents, type BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
@@ -213,11 +213,12 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly bgaTextures: ReadonlyMap<string, Texture>;
   readonly bgaSubRegionOrigins?: ReadonlyMap<string, { x: number; y: number }>;
   readonly bgaLayerTextures: ReadonlyMap<string, Texture>;
-  readonly bgaVideos: ReadonlyMap<string, { video: HTMLVideoElement }>;
+  readonly bgaVideos: ReadonlyMap<string, { video: HTMLVideoElement; file?: VideoFilePlayback }>;
   readonly poorBGAMode?: 0 | 1 | 2;
   /** KaleidBeat's BGA overflow, set once the BGA has loaded. */
   readonly bgaOverflow?: BGAOverflow;
   readonly bgaTimeline: {
+    videoFile?: BGACue;
     base: BGACue[];
     layer: BGACue[];
     layer2?: BGACue[];
@@ -612,6 +613,9 @@ export class BeatorajaPlayView implements PlayView {
       subRegionOrigins: play.bgaSubRegionOrigins,
       layerTextures: play.bgaLayerTextures,
       videos: new Map([...play.bgaVideos].map(([key, { video }]) => [key, video] as const)),
+      videoFiles: new Map(
+        [...play.bgaVideos].flatMap(([key, { file }]) => (file === undefined ? [] : [[key, file] as const])),
+      ),
       cues: play.bgaTimeline,
       poorBGAMode: play.poorBGAMode,
       defaultStretch: resolveBGASizeStretch(play.options?.bgaSize),

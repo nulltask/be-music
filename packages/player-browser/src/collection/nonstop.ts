@@ -1,6 +1,6 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { normalizePath } from '@be-music/shared-utils/core';
-import { parseBMSExBMP, resolveBmsWAVResources } from '@be-music/chart-model';
+import { parseBMSExBMP, resolveBmsWAVResources, resolveChartVideoFile } from '@be-music/chart-model';
 import { yieldToTask } from '../compute/yield.ts';
 import { resolveChartAsset, resolveChartAudioAssetCandidates, resolveChartBGAAsset } from './collection.ts';
 import type { BrowserAssetEntry, BrowserAssetSource } from './types.ts';
@@ -137,6 +137,8 @@ export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
         if (filename !== undefined) lookups.push(['bmp', filename]);
       }
       for (const header of chart.bmson.bga.header) lookups.push(['bmp', header.name]);
+      const videoFile = resolveChartVideoFile(chart);
+      if (videoFile !== undefined) lookups.push(['bmp', videoFile.path]);
       for (const [kind, path] of lookups) {
         if (typeof path !== 'string' || path.length === 0) continue;
         resolve(index, kind, path);
