@@ -375,6 +375,33 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
+  test('a replay that names another format than its chart has is a mismatch', async () => {
+    const source = bms(['#DEFEXRANK 60', '#00111:01000100']);
+    const bmson = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240, judge_rank: 60, mode_hint: 'beat-7k' },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960 }] }],
+      }),
+    );
+    for (const [chart, other] of [
+      [source, 'bmson'],
+      [bmson, 'bms'],
+    ] as const) {
+      const { replay, playDocument } = await record(chart, undefined);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      // Pressed 10 ms late: PGREAT reaches 9 ms at `#DEFEXRANK 60` and 12 ms at `judge_rank` 60.
+      replay.play.inputSources = [{ id: 0, kind: 'button', device: 'controller', label: 'b1' }];
+      const timeUs = replay.chart.notes[0]!.timeUs + 10_000;
+      replay.inputs = [{ timeUs, action: 'down', channels: ['11'], source: 0 }];
+      const exScore = (): number => simulateReplay(replay, { ruleset: 'beatoraja' }).exScore;
+      expect(exScore()).toBe(chart === source ? 1 : 2);
+      replay.chart.sourceFormat = other;
+      expect(exScore()).toBe(chart === source ? 2 : 1);
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'source-format' });
+    }
+  });
+
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
     const source = parseBmson(
       JSON.stringify({

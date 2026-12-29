@@ -160,7 +160,7 @@ describe('golden fingerprints (bmfp0)', () => {
     [
       'bmson',
       () => computePlayFingerprint(parseBmson(BMSON), { chartPath: 'golden.bmson' }),
-      'bmfp0:1a9e0665720480c985121a4775eb3edfc26e6fe618ddbfdfe641f8a92393f07f',
+      'bmfp0:c11b63179b1a2b2046264a901fe2577b2cac2451a7e0c392bc2097c6e3f8f0b0',
     ],
     [
       'PMS',
@@ -199,7 +199,7 @@ describe('golden fingerprints (bmfp0)', () => {
     [
       'bmson keyboard-24k with wheel notes',
       () => computePlayFingerprint(parseBmson(KEYBOARD_24K), { chartPath: 'golden.bmson' }),
-      'bmfp0:18daccb87f573c15d6ae49c580918356dffcb384921d2e462d572ba8b48c86d3',
+      'bmfp0:e3b14f917b854372487e592c12ced618ecc430f81887e82fe3e13bed94300f96',
     ],
   ])('%s', (_label, compute, expected) => {
     expect(compute()).toBe(expected);

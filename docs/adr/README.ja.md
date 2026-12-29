@@ -113,3 +113,4 @@
 - [0074: Be-Music JSON では、譜面の 1 つの事実を 1 か所だけに置く](./0074-be-music-json-layout.ja.md)
 - [0075: 知らないフィールドがあるリプレイは読まない](./0075-replay-unknown-fields.ja.md)
 - [0076: リプレイでは、プレイの 1 つの事実を 1 か所だけに置く](./0076-replay-one-place.ja.md)
+- [0077: フィンガープリントで、bmson の判定ランクを区別する](./0077-bmson-judge-rank-in-fingerprints.ja.md)
