@@ -58,6 +58,7 @@ import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
+import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { isTwoPlayerChart } from './two-player.ts';
 
 /**
@@ -632,6 +633,7 @@ function followBranchTiming(
     resize,
     Object.values(practiceBeats ?? {}).filter((beat) => beat >= 0),
   );
+  const laidOut = readNotePlaces(playbackChart);
   let currentBeat = defaultBeat;
   let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
   settleSessionNotes(
@@ -664,8 +666,15 @@ function followBranchTiming(
     conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
     for (const play of [conditional, conditional2P])
       if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
-    const from = index === undefined ? -Infinity : beats[index]!;
-    moveNotesToClock(playbackChart, conditional, index, { active, from, resize, tails });
+    if (index === undefined) putNotesBack(laidOut);
+    else
+      moveNotesToClock(laidOut, conditional, index, {
+        active,
+        start: resolvedChart,
+        from: beats[index]!,
+        resize,
+        tails,
+      });
     moveJudgedZoneNotes(playbackChart.scorableNotes);
     if (resize) {
       // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
@@ -852,28 +861,13 @@ function settleSessionNotes(
   }
 }
 
-/**
- * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index` (with
- * the `#DEFAULT` ones before any block). With `resize`, where measure lengths change, `tails` places the long notes' ends
- * again.
- */
-function moveNotesToClock(
-  playbackChart: PreparedPlaybackChartData,
-  conditional: ConditionalPlay,
-  index: number | undefined,
-  {
-    active,
-    from,
-    resize,
-    tails,
-  }: {
-    active: ResolvedChart;
-    from: number;
-    resize: boolean;
-    tails: ReadonlyMap<object, TailPlace>;
-  },
-): void {
-  const { beatResolver: resolver, timing } = active;
+type ClockedNote = TimedPlayableNote | TimedLandmineNote;
+
+/** The beats and seconds a note was laid out at, before any branch moved it. */
+type NotePlace = Pick<TimedPlayableNote, 'beat' | 'seconds' | 'endBeat' | 'endSeconds' | 'visibleUntilBeat'>;
+
+function readNotePlaces(playbackChart: PreparedPlaybackChartData): Map<ClockedNote, NotePlace> {
+  const places = new Map<ClockedNote, NotePlace>();
   for (const notes of [
     playbackChart.notes,
     playbackChart.landmineNotes,
@@ -881,32 +875,112 @@ function moveNotesToClock(
     playbackChart.dummyNotes ?? [],
   ]) {
     for (const note of notes) {
-      // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
-      const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
-      const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
-      if (beat >= from && !headJudged) {
-        note.beat = beat;
-        const seconds = timing.beatToSeconds(beat);
-        if (index !== undefined && seconds !== note.seconds)
-          (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-        note.seconds = seconds;
-      }
-      // A long note can start before the block and end after it.
-      if ('endBeat' in note && note.endBeat !== undefined) {
-        const place = tails.get(note);
-        const endBeat = place ? resolver.measureToBeat(...place) : note.endBeat;
-        if (endBeat >= from) {
-          if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
-          note.endBeat = endBeat;
-          if (index === undefined || !keepsJudgedTail(conditional, note)) {
-            const endSeconds = timing.beatToSeconds(endBeat);
-            // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
-            note.endSeconds = headJudged ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS) : endSeconds;
-          }
-        }
-      }
+      const { beat, seconds } = note;
+      const { endBeat, endSeconds, visibleUntilBeat }: Partial<NotePlace> = 'endBeat' in note ? note : {};
+      places.set(note, { beat, seconds, endBeat, endSeconds, visibleUntilBeat });
     }
   }
+  return places;
+}
+
+/**
+ * Puts the notes back where they were laid out. Their beats alone do not tell: a generator that works in time, as LR2's
+ * ADD LONGNOTES and ADD MINES do, can end or place one during a STOP, which is a single beat, or before the chart.
+ */
+function putNotesBack(places: ReadonlyMap<ClockedNote, NotePlace>): void {
+  for (const [note, { beat, seconds, endBeat, endSeconds, visibleUntilBeat }] of places) {
+    note.beat = beat;
+    note.seconds = seconds;
+    if (!('endBeat' in note)) continue;
+    note.endBeat = endBeat;
+    note.endSeconds = endSeconds;
+    note.visibleUntilBeat = visibleUntilBeat;
+  }
+}
+
+/**
+ * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index`. With
+ * `resize`, where measure lengths change, `tails` places the long notes' ends again. `start` is the chart the notes were
+ * laid out on.
+ */
+function moveNotesToClock(
+  places: ReadonlyMap<ClockedNote, NotePlace>,
+  conditional: ConditionalPlay,
+  index: number,
+  {
+    active,
+    start,
+    from,
+    resize,
+    tails,
+  }: {
+    active: ResolvedChart;
+    start: ResolvedChart;
+    from: number;
+    resize: boolean;
+    tails: ReadonlyMap<object, TailPlace>;
+  },
+): void {
+  const { beatResolver: resolver, timing } = active;
+  const placeHead = (note: ClockedNote, laidOut: NotePlace): number => {
+    if (!resize) return note.beat;
+    const beat = resolver.eventToBeat(note.event);
+    // The event of a note placed by time has a rounded position.
+    return beat === start.beatResolver.eventToBeat(note.event) ? laidOut.beat : beat;
+  };
+  for (const [note, laidOut] of places) {
+    // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
+    const headJudged = keepsJudgedHead(conditional, note);
+    const beat = placeHead(note, laidOut);
+    if (beat >= from && !headJudged) {
+      note.beat = beat;
+      const seconds = secondsOnClock(timing, beat, start.timing, laidOut);
+      if (seconds !== note.seconds)
+        (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
+      note.seconds = seconds;
+    }
+    // A long note can start before the block and end after it.
+    if (!('endBeat' in note) || note.endBeat === undefined) continue;
+    const place = tails.get(note);
+    const endBeat = place ? resolver.measureToBeat(...place) : note.endBeat;
+    if (endBeat < from) continue;
+    if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
+    note.endBeat = endBeat;
+    if (keepsJudgedTail(conditional, note)) continue;
+    const endSeconds = secondsOnClock(timing, endBeat, start.timing, {
+      beat: laidOut.endBeat!,
+      seconds: laidOut.endSeconds!,
+    });
+    // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
+    note.endSeconds = headJudged ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS) : endSeconds;
+  }
+}
+
+/** How far from a STOP's beat an object placed by time can be read, its position rounded to a millionth of a measure. */
+const STOP_BEAT_TOLERANCE = 1e-5;
+/** The rounding between a second and the second of its beat. */
+const ON_BEAT_TOLERANCE_SECONDS = 1e-9;
+
+/**
+ * The second of `beat` on the clock of `timing`, for an object laid out at `laidOut` on the clock of `start`. One laid out
+ * during a STOP stays as far into the STOP of the new clock, or at its end when that is shorter.
+ */
+function secondsOnClock(
+  timing: ResolvedChart['timing'],
+  beat: number,
+  start: ResolvedChart['timing'],
+  laidOut: Pick<NotePlace, 'beat' | 'seconds'>,
+): number {
+  const seconds = timing.beatToSeconds(beat);
+  const laidOutBeatSeconds = start.beatToSeconds(laidOut.beat);
+  const intoStop = laidOut.seconds - laidOutBeatSeconds;
+  if (!(intoStop > ON_BEAT_TOLERANCE_SECONDS)) return seconds === laidOutBeatSeconds ? laidOut.seconds : seconds;
+  const stop = timing.stopPoints.find((point) => Math.abs(point.beat - beat) < STOP_BEAT_TOLERANCE);
+  if (stop === undefined) return seconds;
+  const stopStart = timing.beatToSeconds(stop.beat);
+  // Not the sum on a clock that did not move it: its last bit can differ.
+  if (stopStart === laidOutBeatSeconds && stop.seconds >= intoStop) return laidOut.seconds;
+  return stopStart + Math.max(0, Math.min(intoStop, stop.seconds));
 }
 
 function conditionalTailPositions(
