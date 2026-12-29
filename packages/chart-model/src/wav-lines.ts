@@ -12,15 +12,19 @@ const WAV_COMMAND = /^WAV([0-9A-Z]{2})$/;
 /**
  * The `#WAVxx` lines of a chart in file order (`bms.wavLines`), those a later line replaces included. Lines inside control
  * flow are not among them until it is resolved. An id the list does not have, as one added in an editor, comes after it.
+ *
+ * The last line of an id always has the name the chart plays (`resources.wav`), whatever `bms.wavLines` says: an edit can
+ * leave the lines of a branch at another place than they had in the file.
  */
 export function listWAVDeclarations({ bms, resources }: Pick<BeMusicJSON, 'bms' | 'resources'>): WAVDeclaration[] {
   const declarations: WAVDeclaration[] = [];
   const rest = new Set(Object.keys(resources.wav).sort());
-  for (const { id, path } of bms.wavLines ?? []) {
+  const lastLines = new Map((bms.wavLines ?? []).map(({ id }, index) => [id, index]));
+  for (const [index, { id, path }] of (bms.wavLines ?? []).entries()) {
     const current = resources.wav[id];
     // An id that was taken out of the chart.
     if (current === undefined) continue;
-    declarations.push({ id, path: path ?? current });
+    declarations.push({ id, path: path === undefined || lastLines.get(id) === index ? current : path });
     rest.delete(id);
   }
   for (const id of rest) declarations.push({ id, path: resources.wav[id]! });
