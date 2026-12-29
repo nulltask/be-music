@@ -57,6 +57,7 @@ test('keeps a BGA of the same still images, and repaints a video or a canvas eve
   expect(sameBGA(frame(video), frame(video))).toBe(false);
   expect(sameBGA(frame(canvas), frame(canvas))).toBe(false);
   expect(sameBGA(frame(still), frame(still, { poorActive: true }))).toBe(false);
+  expect(sameBGA(frame(still, { videoFile: video }), frame(still, { videoFile: video }))).toBe(false);
   expect(sameBGA(frame(still), frame(still, { opacity: { base: 0.5, layer: 1, layer2: 1, poor: 1 } }))).toBe(false);
   expect(sameBGA(frame(still), frame(still, { origins: { base: { x: 0, y: 0 } } }))).toBe(false);
   expect(
