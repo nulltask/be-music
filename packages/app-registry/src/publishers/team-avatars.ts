@@ -1,6 +1,6 @@
 import {
   GENERATED_AVATAR_VERSION,
-  generatedAvatarSVG,
+  generatedTeamAvatarSVG,
   prepareAvatarUpload,
   type AvatarUpload,
 } from '@be-music/service-avatar';
@@ -15,8 +15,8 @@ export { AVATAR_MAX_BYTES } from '@be-music/service-avatar';
 
 /**
  * A Team's avatar. Accounts serves an Artist's (ADR 0009), but a Team has no Account, so the Registry keeps the one its
- * members upload in `ARTIFACTS`, under `avatars/<team id>/`. Without one, it draws one from the Team's ID the way
- * Accounts draws an Account's, so the picture stays when the slug changes.
+ * members upload in `ARTIFACTS`, under `avatars/<team id>/`. Without one, it draws a crest from the Team's ID, so the
+ * picture stays when the slug changes.
  */
 
 /** Where a page shows the avatar of the Team with `slug`; `version` (from {@link teamAvatarVersion}) busts caches. */
@@ -107,7 +107,7 @@ export async function teamAvatarResponse(c: AppContext, slugOrId: string): Promi
   };
   const object = row.avatarKey === null ? null : await c.env.ARTIFACTS?.get(row.avatarKey);
   if (object == null) {
-    return new Response(generatedAvatarSVG(row.id), {
+    return new Response(generatedTeamAvatarSVG(row.id), {
       headers: { ...headers, 'content-type': 'image/svg+xml; charset=utf-8' },
     });
   }
