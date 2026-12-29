@@ -32,6 +32,7 @@ const PASSING_FAILURES = [
   /^The job stopped before it finished\.$/,
   /D1 DB is overloaded/,
   /no container instance that can be provided/i,
+  /^The Container did not start/,
   /^No such recipe: /,
 ];
 

@@ -143,3 +143,12 @@ test('hands the host’s AUTO mode to the video controls', async () => {
   await hud.updateComplete;
   expect(controls.data).toMatchObject({ autoPlay: false });
 });
+
+test('hands the host’s playlist to the video controls', async () => {
+  const { hud, root } = await mount();
+  const controls = root.querySelector('be-music-playback-controls')!;
+  expect(controls.data).not.toHaveProperty('playlist');
+  hud.playlist = { heading: 'Pack', charts: [], current: 0 };
+  await hud.updateComplete;
+  expect(controls.data!.playlist).toBe(hud.playlist);
+});
