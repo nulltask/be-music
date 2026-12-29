@@ -215,11 +215,10 @@ export function simulateReplayGaugeSamples(
       played === replay
         ? configs[index]!.gauge
         : resolveRulesetConfig(replay, ruleset, { gauge, gaugeAutoShift: 'NONE' }).gauge;
-    return {
-      gauge,
-      initial: spec.max > 0 ? (spec.initial / spec.max) * 100 : 0,
-      samples: tracks[index]!.samples,
-    };
+    const { state, samples } = tracks[index]!;
+    const initial = spec.max > 0 ? (spec.initial / spec.max) * 100 : 0;
+    const final = untilUs === Number.POSITIVE_INFINITY ? gaugePercent(state) : (samples.at(-1)?.gauge ?? initial);
+    return { gauge, initial, samples, final };
   });
 }
 
@@ -374,6 +373,7 @@ class ReplaySimulation {
       // LR2 zeroes HP when a play ends with notes unjudged (OpenLR2 `LR2f.cpp:12980-12982`): a reversed run that
       // leaves notes past the reversal behind — open holds included — is always FAILED.
       this.gauge.drainToZero();
+      for (const { state } of this.gaugeHistory?.tracks ?? []) state.drainToZero();
     }
 
     const result: ReplayRulesetResult = {
