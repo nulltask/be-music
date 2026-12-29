@@ -556,6 +556,7 @@ Re-judging reaches the result of the live play when the ruleset is the played on
 - **BATTLE AS** counts as ASSIST under every ruleset.
 - **Scratch lanes held by two keys** (`lr2`, `dx`, `plugout`). A scratch lane comes up when the last of its keys does, as LR2 reads the turntable's two directions as one button.
 - **Notes a long note covers.** A play leaves out a note that starts inside a long note of its lane or at its end ([player spec — Duplicate notes](./player-spec.md#duplicate-notes)).
+- **Two notes in one cell.** LR2's EXTRA MODE can put two notes on one lane at one time. A press goes to the one that `chart.notes` lists first, and a replay lists them in the order the play judged them in. A play with `#CONDITIONAL` blocks judges and lists a long note before a tap.
 - **Lane mode.** Mines and invisible notes count when the lane mode is chosen between 5, 7, 10 and 14 KEY ([BMS spec](./bms-spec.md)). `chart.laneMode` says which mode the play ran in, and re-judging uses that mode.
 - **Courses on BEST CLEAR and SELECT TO UNDER.** Every gauge of the auto-shift ladder is carried into the next stage with its own value, and so it is in the `carryIn` of a stage cut out of a NONSTOP play.
 - **Stages cut out of a NONSTOP play.** The values of the gauge follow from the note count of the whole play (`play.course.gaugeNotes`).

@@ -1,11 +1,29 @@
 import type { ReplayArrangedNotes, ReplayChart, ReplayNote } from './format.ts';
 
-/** The order a replay lists its notes in: by time, then lane, then type. */
+/** The order the replay of a play with `#CONDITIONAL` blocks lists its notes in: by time, then lane, then type. */
 export function compareReplayNotes(left: ReplayNote, right: ReplayNote): number {
+  return comparePlaces(left, right) || compareTypes(left.type, right.type);
+}
+
+/**
+ * The order the replay of any other play lists its notes in. A tap and a long note of one lane at one time compare equal,
+ * so a stable sort keeps them as the judge had them, which is how re-judging takes them. LR2's EXTRA MODE can put two
+ * notes there, and a generator that runs after it can make either of them a long note.
+ */
+export function comparePlayedNotes(left: ReplayNote, right: ReplayNote): number {
+  const typeOf = ({ type }: ReplayNote): ReplayNote['type'] => (type === 'normal' ? 'long' : type);
+  return comparePlaces(left, right) || compareTypes(typeOf(left), typeOf(right));
+}
+
+function comparePlaces(left: ReplayNote, right: ReplayNote): number {
   if (left.timeUs !== right.timeUs) return left.timeUs - right.timeUs;
   if (left.channel !== right.channel) return left.channel < right.channel ? -1 : 1;
-  if (left.type !== right.type) return left.type < right.type ? -1 : 1;
   return 0;
+}
+
+function compareTypes(left: ReplayNote['type'], right: ReplayNote['type']): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 /** What tells `arranged`, the notes as a play laid them out, from the `notes` its replay holds. */
