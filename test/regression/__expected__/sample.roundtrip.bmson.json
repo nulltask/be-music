@@ -20,6 +20,9 @@
         "01": 100
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],

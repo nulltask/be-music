@@ -15,7 +15,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -60,7 +60,7 @@ import {
   variantUsesFreeZone,
 } from './resolved-notes.ts';
 import { collectScrollChanges, collectSpeedChanges } from './timelines.ts';
-import { isLongNoteMode } from './note-rules.ts';
+import { resolveBmsonChartLongNoteMode } from './note-rules.ts';
 import {
   collectStopChanges,
   collectTempoChanges,
@@ -583,7 +583,7 @@ function createItemContext(json: BeMusicJSON): ItemContext {
       lines: json.lrx?.barTicks ?? [],
     };
   }
-  return { json, base: resolveBMSBase(json), lnType: json.bms.lnType === 2 ? 2 : DEFAULT_LONG_NOTE_TYPE, bmson };
+  return { json, base: resolveIdBase(json), lnType: json.bms.lnType === 2 ? 2 : DEFAULT_LONG_NOTE_TYPE, bmson };
 }
 
 /** `json` reduced to `events`, sharing everything else (the resolvers only read it). */
@@ -606,7 +606,7 @@ function noteContext(json: BeMusicJSON, freeZone: boolean): ResolvedNoteContext 
     timing: NO_SECONDS,
     beatResolver: timingContext.beatResolver,
     sortedEvents: timingContext.sortedEvents,
-    idBase: resolveBMSBase(json),
+    idBase: resolveIdBase(json),
     // FREE ZONE depends on the lane mode, which a chart document only knows per outcome: the notes are read without
     // it and `canonicalizeItems` applies it (see `NoteItem.fz`).
     resolvePlayVariant: () => '9',
@@ -633,8 +633,7 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
     return lanes;
   }
   const json = withEvents(context, events);
-  const lnType = json.bmson.info.lnType;
-  const chartLongNoteType = isLongNoteMode(lnType) ? lnType : undefined;
+  const chartLongNoteMode = resolveBmsonChartLongNoteMode(json);
   if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
     // KaleidBeat's FREE ZONE objects (`SF`-`SI`, from bmson's `free_zone_channels` in a bmson chart): one item per object, on the lane named after its channel. The zones
     // they build and the notes inside them follow from these, the notes and the measure lengths.
@@ -673,7 +672,7 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
     const note: NoteItem = { t: time, lane: entry.channel };
     const sourceChannel = normalizeChannel(entry.event.channel);
     if (sourceChannel === '17' || sourceChannel === '27') {
-      note.fz = resolveBmsonLongNoteMode(entry.event, chartLongNoteType);
+      note.fz = resolveBmsonLongNoteMode(entry.event, chartLongNoteMode);
     }
     const end = resolveTailTime(context, entry);
     if (end !== undefined && entry.lnMode !== undefined && compareTime(end, time) > 0) {

@@ -1068,10 +1068,7 @@ function resolvePlayerLongNoteChart(
   recordedMode: 1 | 2 | 3 | 4 | undefined,
 ): BeMusicJSON {
   if (recordedMode !== undefined && resolveChartLongNoteMode(chart) === recordedMode) return chart;
-  if (recordedMode !== undefined)
-    return chart.sourceFormat === 'bms'
-      ? { ...chart, bms: { ...chart.bms, lnMode: recordedMode } }
-      : { ...chart, bmson: { ...chart.bmson, info: { ...chart.bmson.info, lnType: recordedMode } } };
+  if (recordedMode !== undefined) return { ...chart, metadata: { ...chart.metadata, lnMode: recordedMode } };
   const mode = ctx.options.longNoteMode ?? 'LN';
   if (mode === 'LN') return chart;
   return applyUndefinedLongNoteMode(chart, LONG_NOTE_MODE_VALUES[mode]);

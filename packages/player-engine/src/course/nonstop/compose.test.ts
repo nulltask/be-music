@@ -184,7 +184,7 @@ describe('stitchNonstopCourse', () => {
       assetPath: (stage, kind, path) => `s${stage}/${kind}/${path}`,
     });
     if (!result.ok) throw new Error('stitch failed');
-    expect(result.chart.bms.base).toBe(62);
+    expect(result.chart.idBase).toBe(62);
     const [a, b] = result.map.stages;
     expect(a!.wavKeys.map((key) => result.chart.resources.wav[key])).toEqual(
       expect.arrayContaining(['s0/wav/a1.wav', 's0/wav/a2.wav', 's0/wav/bgm-a.wav']),

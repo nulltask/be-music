@@ -1,5 +1,5 @@
 import { collectBmsWAVCmdVolumeMultipliers } from '@be-music/chart-model';
-import { cloneJSON, createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { cloneJSON, createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 
 export function intrinsicWAVGains(json: BeMusicJSON): Array<[string, number]> {
   return Object.entries(json.resources.wavGain ?? {}).filter(([key, gain]) => {
@@ -14,7 +14,7 @@ export function applyIntrinsicWAVGainForBMS(json: BeMusicJSON): BeMusicJSON {
   if (!gains.length) return json;
   if (json.bms.controlFlow.length)
     throw new RangeError('Resolve BMS control flow before exporting intrinsic WAV gain.');
-  const volumes = collectBmsWAVCmdVolumeMultipliers(json.bms.wavCmds, resolveBMSBase(json));
+  const volumes = collectBmsWAVCmdVolumeMultipliers(json.bms.wavCmds, resolveIdBase(json));
   const output = cloneJSON(json);
   for (const [key, gain] of gains) {
     if (!/^[0-9A-Za-z]{2}$/u.test(key))

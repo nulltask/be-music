@@ -61,7 +61,7 @@ test.each([
     chart.metadata.bpm = 240;
     chart.metadata.rank = { value: 2, unit: 'index' };
     chart.bms.lnObjs = ['AA'];
-    chart.bms.lnMode = lnMode;
+    chart.metadata.lnMode = lnMode;
     chart.events = [
       { measure: 1, channel: '11', position: [0, 1000], value: '01' },
       { measure: 1, channel: '11', position: [100, 1000], value: '01' },

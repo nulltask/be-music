@@ -14,7 +14,8 @@
         "value": 300,
         "unit": "absolute"
       },
-      "difficulty": 3
+      "difficulty": 3,
+      "lnMode": 1
     },
     "resources": {
       "wav": {
@@ -26,6 +27,9 @@
       "bmp": {},
       "bpm": {},
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
@@ -33,7 +37,6 @@
       "lnObjs": [
         "ZZ"
       ],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -42,12 +45,9 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 1,
-      "lnType": 1,
-      "lnMode": 1
+      "lnType": 1
     },
     "controlFlow": [],
     "events": [

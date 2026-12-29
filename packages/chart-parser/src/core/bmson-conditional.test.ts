@@ -198,8 +198,8 @@ test('branches share timing resources without merging their events at equal puls
   expect(values('08', all.resources.bpm, 1)).toEqual([180]);
   expect(values('09', all.resources.stop, 0)).toEqual([24, 48]);
   expect(values('09', all.resources.stop, 1)).toEqual([12]);
-  expect(values('SC', all.bms.scroll, 0)).toEqual([2]);
-  expect(values('SC', all.bms.scroll, 1)).toEqual([3]);
+  expect(values('SC', all.resources.scroll, 0)).toEqual([2]);
+  expect(values('SC', all.resources.scroll, 1)).toEqual([3]);
 });
 
 // The long limit: coverage on CI takes several times as long over this many objects as a plain local run.

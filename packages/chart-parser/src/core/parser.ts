@@ -112,7 +112,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
   // `#BASE 62` opts into the beatoraja extension where lowercase `a-z` is a separate ID space.
   const base = bmd ? 62 : detectBMSBase(input);
   if (base === 62) {
-    json.bms.base = 62;
+    json.idBase = 62;
   }
 
   // The first object line of each measure and channel where the later line wins a position, with the events it made (its
@@ -390,7 +390,7 @@ export function resolveBMSControlFlowWithDraws(
       // Replay path: prefer the case-preserved `commandRaw` when available so a `#WAV0a` captured inside a `#RANDOM` /
       // `#IF` block on a `#BASE 62` chart still registers under the lowercase key. Falls back to the uppercased
       // `command` for the common base-36 case-insensitive path.
-      pushHeaderLine(json, command, commandRaw ?? command, value, json.bms.base === 62 ? 62 : 36);
+      pushHeaderLine(json, command, commandRaw ?? command, value, json.idBase === 62 ? 62 : 36);
     },
   });
 }

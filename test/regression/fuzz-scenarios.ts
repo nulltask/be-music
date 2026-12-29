@@ -50,7 +50,7 @@ export function buildFuzzChart(mode: FuzzMode, random: () => number): FuzzChart 
   if (total !== undefined) json.metadata.total = { value: total, unit: 'absolute' };
   json.metadata.bpm = pick([120, 140, 150.5, 177, 200]);
   json.bms.lnObjs = ['ZZ'];
-  json.bms.lnMode = lnMode;
+  json.metadata.lnMode = lnMode;
   json.resources.wav['01'] = 'a.wav';
   json.resources.bpm['01'] = 90;
 
@@ -101,7 +101,7 @@ export function buildFuzzChart(mode: FuzzMode, random: () => number): FuzzChart 
     events.push({ measure: 2, channel: '08', position: [0, 1], value: '01' });
   }
   if (exRank) {
-    json.bms.exRank['01'] = pick(['25', '48', '150']);
+    json.resources.exRank['01'] = pick(['25', '48', '150']);
     events.push({ measure: 2, channel: 'A0', position: [8, 16], value: '01' });
   }
   json.events = events;

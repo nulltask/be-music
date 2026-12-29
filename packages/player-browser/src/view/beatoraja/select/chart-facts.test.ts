@@ -11,8 +11,8 @@ describe('select LN mode facts', () => {
       for (const mode of [1, 2, 3]) {
         const chart = createEmptyJSON(format);
         chart.bms.displayBPM = '150';
-        if (format === 'bms') chart.bms.lnMode = mode;
-        else chart.bmson.info.lnType = mode;
+        if (format === 'bms') chart.metadata.lnMode = mode;
+        else chart.metadata.lnMode = mode;
         const entry: LibraryChart = {
           id: `${format}-${mode}`,
           sourceId: 'source',

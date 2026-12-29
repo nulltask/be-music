@@ -33,6 +33,7 @@ export const STITCHED_CHART_FIELDS: StitchedFields<BeMusicJSON> = {
   sourceFormat: 'stitched',
   // They are about the stages' files, which the host has read already.
   diagnostics: 'left out',
+  idBase: 'stitched',
   metadata: 'stitched',
   resources: 'stitched',
   measures: 'stitched',
@@ -65,6 +66,8 @@ export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
   rank: 'first',
   // The last stage's that declares one.
   total: 'stitched',
+  // Every long note is written out as a pair of its own, or with its own mode in bmson output.
+  lnMode: 'left out',
   bpm: 'stitched',
   extras: 'left out',
 };
@@ -78,6 +81,10 @@ export const STITCHED_RESOURCE_FIELDS: StitchedFields<BMSResources> = {
   bmpSourceFormat: 'stitched',
   bpm: 'stitched',
   stop: 'stitched',
+  scroll: 'stitched',
+  speed: 'stitched',
+  // `stageRanks` on the map.
+  exRank: 'per stage',
   // `chartText` on the map.
   text: 'per stage',
 };
@@ -92,7 +99,6 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   displayBPM: 'left out',
   // Every long note is written out as a pair of its own, or with its own mode in bmson output.
   lnType: 'left out',
-  lnMode: 'left out',
   lnObjs: 'left out',
   cnObjs: 'left out',
   hcnObjs: 'left out',
@@ -100,8 +106,6 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   // Part of each slot's `wavGain`.
   volWAV: 'stitched',
   defExRank: 'stitched',
-  // `stageRanks` on the map.
-  exRank: 'per stage',
   argb: 'stitched',
   // The channels of all stages together decide the layout.
   player: 'left out',
@@ -123,12 +127,9 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   exWAVOverridden: 'stitched',
   exBMP: 'stitched',
   bga: 'stitched',
-  scroll: 'stitched',
-  speed: 'stitched',
   // `poorBGAMode` and `keyBoundBGA` on the map.
   poorBGA: 'per stage',
   swBGA: 'per stage',
-  base: 'stitched',
   // What makes a `.bmd` stage one is in the objects by now: its synthesizer sounds (`wavSynthesis`) and mine damage.
   bmd: 'stitched',
   soundFont: 'stitched',
@@ -185,8 +186,6 @@ export const STITCHED_BMSON_INFO_FIELDS: StitchedFields<BmsonInfoExtensions> = {
   chartName: 'left out',
   resolution: 'stitched',
   modeHint: 'stitched',
-  // Each long note carries its own mode.
-  lnType: 'left out',
 };
 
 /** The fields a table takes from the first stage, listed once: a table has some dozen others. */

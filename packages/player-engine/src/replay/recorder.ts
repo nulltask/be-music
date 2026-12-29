@@ -28,7 +28,7 @@ import {
   type RandomDraws,
 } from '@be-music/chart-model';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { defaultTotalUnit } from '../ruleset/bmson-total.ts';
@@ -518,7 +518,7 @@ function buildReplayChart(
   branchHeads?: Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
 ): ReplayChart {
   const { json, chart } = options;
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];

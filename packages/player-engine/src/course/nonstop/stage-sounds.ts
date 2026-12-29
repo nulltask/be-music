@@ -8,7 +8,7 @@ import {
   volWAVToLinearGain,
   type ResolvedChart,
 } from '@be-music/chart-model';
-import { resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopKeyAllocator } from './ids.ts';
 
 /** The stitched key of a stage's WAV slot, for the object that plays it when there is one; `undefined` when keys ran out. */
@@ -37,7 +37,7 @@ export function createNonstopWAVAllocator(params: {
   const { resolved, target, stage, keys, stageKeys, assetPath, rate, keepsBMSPlayback } = params;
   const { source } = resolved;
   const wavResources = resolveBmsWAVResources(source);
-  const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveBMSBase(source)));
+  const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveIdBase(source)));
   const plan = planBMDSynthesis(resolved);
   // A `#WAVxx` of a `.bmd` chart that defines a sound names no file.
   const pathOf = (path: string): string =>

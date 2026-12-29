@@ -13,7 +13,7 @@ const BMD = [
 describe('.bmd charts', () => {
   test('reads object ids in base 62 without #BASE 62 and marks the chart', () => {
     const json = parseBMS(BMD, { bmd: true });
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(json.bms.bmd).toBe(true);
     expect(json.bms.soundFont).toBe('gm.sf2');
     expect(json.resources.wav).toEqual({ '0a': 'P0 N60 V100 G48', '0A': 'hand.ogg' });
@@ -38,7 +38,7 @@ describe('.bmd charts', () => {
     const json = parseBMS(BMD);
     expect(json.bms.bmd).toBeUndefined();
     expect(json.bms.soundFont).toBe('gm.sf2');
-    expect(json.bms.base).toBeUndefined();
+    expect(json.idBase).toBeUndefined();
     expect(json.resources.wav).toEqual({ '0A': 'hand.ogg ; a file' });
   });
 });

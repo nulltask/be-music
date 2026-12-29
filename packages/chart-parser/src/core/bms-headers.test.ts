@@ -25,7 +25,7 @@ describe('resolveHeaderDefinitionKey', () => {
 
 test('applyBMSHeader sets a header in the field the parser keeps it in', () => {
   const json = createEmptyJSON('bms');
-  json.bms.base = 62;
+  json.idBase = 62;
   for (const [header, value] of [
     ['volwav', '80'],
     ['LNTYPE', '2'],

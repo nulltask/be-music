@@ -9,7 +9,7 @@ import { BMSON_HEADER_FIELDS, BMSON_OBJECT_FIELDS } from '@be-music/chart-parser
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
   type BeMusicMetadata,
@@ -81,6 +81,7 @@ const metadata = (name: string, readAs?: KeptField['readAs']): KeptField => ({
   ...(readAs === undefined ? {} : { readAs }),
 });
 
+/** The fates of what every format has; the long-note mode is written in each format's own way. */
 const METADATA_FATES = {
   title: metadata('#TITLE'),
   subtitle: metadata('#SUBTITLE'),
@@ -105,7 +106,7 @@ const METADATA_FATES = {
   total: 'converted',
   bpm: { code: 'bpm', name: '#BPM' },
   extras: { code: 'metadata', name: '#', each: true },
-} as const satisfies FieldFates<BeMusicMetadata>;
+} as const satisfies FieldFates<Omit<BeMusicMetadata, 'lnMode'>>;
 
 /** What an LRX chart has and neither other format does. */
 const LRX_FATES: FieldFates<LRXExtensions> = {
@@ -168,7 +169,7 @@ const EVENT_FATES: EventFieldFates<Omit<BeMusicEvent, 'bmson' | 'lrx'>> = {
 const stitched = (name: string): KeptField => ({ code: 'sound-playback', name });
 
 const BMSON_OUTPUT_FATES: FormatFates = {
-  metadata: METADATA_FATES,
+  metadata: { ...METADATA_FATES, lnMode: { code: 'long-note-mode', name: 'info.ln_type' } },
   resources: {
     // The sounds an object plays. The others change nothing.
     wav: 'converted',
@@ -181,6 +182,10 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     // The changes and stops that use them.
     bpm: 'converted',
     stop: 'converted',
+    scroll: 'converted',
+    speed: 'converted',
+    // The `A0` objects.
+    exRank: 'converted',
     text: { code: 'text', name: '#TEXT', each: true },
   },
   bms: {
@@ -190,15 +195,12 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     conditionalReversals: 'internal',
     // The long notes, with the length of each.
     lnType: 'converted',
-    lnMode: 'converted',
     lnObjs: 'converted',
     cnObjs: 'converted',
     hcnObjs: 'converted',
     hlnObjs: 'converted',
     volWAV: { code: 'sound-playback', name: '#VOLWAV' },
     defExRank: 'converted',
-    // The `A0` objects.
-    exRank: 'converted',
     // With the BGA.
     argb: 'converted',
     exBMP: 'converted',
@@ -210,8 +212,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     player: 'converted',
     channel26Role: 'converted',
     keyMode: 'converted',
-    // How the ids of the file are written.
-    base: 'internal',
     bmd: { code: 'sound-file', name: 'the synthesizer sounds of a .bmd chart', value: synthesizerSounds },
     soundFont: { code: 'sound-playback', name: '#SOUNDFONT' },
     pathWAV: { code: 'sound-file', name: '#PATH_WAV' },
@@ -226,9 +226,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     exWAV: { code: 'sound-playback', name: '#EXWAV', each: true },
     // Which of the `#EXWAV` lines do nothing.
     exWAVOverridden: 'internal',
-    // The changes that use them.
-    scroll: 'converted',
-    speed: 'converted',
     videoFile: metadata('#VIDEOFILE'),
     videoFPS: metadata('#VIDEOf/s'),
     videoDelay: metadata('#VIDEODLY'),
@@ -281,7 +278,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     // The grid of the output.
     resolution: 'internal',
     modeHint: { code: 'play-mode', name: 'info.mode_hint' },
-    lnType: { code: 'long-note-mode', name: 'info.ln_type' },
   },
   lrx: LRX_FATES,
   event: EVENT_FATES,
@@ -304,7 +300,15 @@ const BMSON_OUTPUT_FATES: FormatFates = {
 };
 
 const BMS_OUTPUT_FATES: FormatFates = {
-  metadata: METADATA_FATES,
+  metadata: {
+    ...METADATA_FATES,
+    // That of a chart of another format, or what the types of all its long notes agree on.
+    lnMode: {
+      code: 'long-note-mode',
+      name: '#LNMODE',
+      value: ({ sourceFormat, metadata: { lnMode } }) => (sourceFormat === 'bms' ? lnMode : undefined),
+    },
+  },
   resources: {
     wav: { code: 'sound-file', name: '#WAV', each: true },
     // `#WAVCMD` lines, or refused.
@@ -316,6 +320,9 @@ const BMS_OUTPUT_FATES: FormatFates = {
     bpm: { code: 'bpm', name: '#BPM', each: true },
     // Rounded.
     stop: 'converted',
+    scroll: { code: 'speed', name: '#SCROLL', each: true },
+    speed: { code: 'speed', name: '#SPEED', each: true },
+    exRank: { code: 'exrank', name: '#EXRANK', each: true },
     text: { code: 'text', name: '#TEXT', each: true },
   },
   bms: {
@@ -324,14 +331,12 @@ const BMS_OUTPUT_FATES: FormatFates = {
     conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
     conditionalReversals: 'internal',
     lnType: { code: 'long-note-mode', name: '#LNTYPE' },
-    lnMode: { code: 'long-note-mode', name: '#LNMODE' },
     lnObjs: { code: 'long-note-mode', name: '#LNOBJ' },
     cnObjs: { code: 'long-note-mode', name: '#CNOBJ' },
     hcnObjs: { code: 'long-note-mode', name: '#HCNOBJ' },
     hlnObjs: { code: 'long-note-mode', name: '#HLNOBJ' },
     volWAV: { code: 'sound-playback', name: '#VOLWAV' },
     defExRank: { code: 'exrank', name: '#DEFEXRANK' },
-    exRank: { code: 'exrank', name: '#EXRANK', each: true },
     argb: { code: 'bga-extended', name: '#ARGB', each: true },
     exBMP: { code: 'bga-extended', name: '#EXBMP', each: true },
     bga: { code: 'bga-extended', name: '#BGA', each: true },
@@ -341,7 +346,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
     player: { code: 'play-mode', name: '#PLAYER' },
     channel26Role: 'converted',
     keyMode: { code: 'play-mode', name: '#4K / #6K / #8K' },
-    base: 'internal',
     // How the file has to be named.
     bmd: 'internal',
     soundFont: { code: 'sound-playback', name: '#SOUNDFONT' },
@@ -355,8 +359,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
     wavCmds: { code: 'sound-playback', name: '#WAVCMD', value: wavCommands, readAs: wavCommands },
     exWAV: { code: 'sound-playback', name: '#EXWAV', each: true },
     exWAVOverridden: 'internal',
-    scroll: { code: 'speed', name: '#SCROLL', each: true },
-    speed: { code: 'speed', name: '#SPEED', each: true },
     videoFile: metadata('#VIDEOFILE'),
     videoFPS: metadata('#VIDEOf/s'),
     videoDelay: metadata('#VIDEODLY'),
@@ -400,8 +402,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
     resolution: 'internal',
     // The lanes the notes are written to; another play mode is reported.
     modeHint: 'converted',
-    // `#LNMODE`, or what the types of all long notes agree on.
-    lnType: 'converted',
   },
   lrx: LRX_FATES,
   event: EVENT_FATES,
@@ -591,7 +591,7 @@ function countLostObjects({ source, output }: WrittenChart): Array<{ code: LossC
   const resolution = output.bmson.info.resolution ?? 240;
   const objectsOf = (chart: BeMusicJSON): Array<{ channel: string; identity: string }> => {
     const { eventToBeat } = createBeatResolver(chart);
-    const base = resolveBMSBase(chart);
+    const base = resolveIdBase(chart);
     return chart.events.flatMap((event) => {
       const channel = normalizeChannel(event.channel);
       if (lossOfChannel(channel) === undefined) return [];
@@ -629,8 +629,8 @@ function countLaneNotes({ events }: BeMusicJSON): number {
 function meaningOf(chart: BeMusicJSON, event: BeMusicEvent, channel: string, base: 36 | 62): unknown {
   const key = normalizeObjectKey(event.value, base, chart.sourceFormat === 'bmson');
   if (channel === '99') return chart.resources.text[key] ?? chart.bms.songText[key];
-  if (channel === 'A0') return Number(chart.bms.exRank[key]);
-  if (channel === 'SP') return chart.bms.speed[key];
+  if (channel === 'A0') return Number(chart.resources.exRank[key]);
+  if (channel === 'SP') return chart.resources.speed[key];
   return event.bmson?.recovery ?? key;
 }
 

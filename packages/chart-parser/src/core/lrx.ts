@@ -331,7 +331,7 @@ export function parseLRX(files: LRXSourceFiles<string>): BeMusicJSON {
     countDistinctValues(bpmValues),
     countDistinctValues(stopUnits),
   ]);
-  if (keyBase === 62) json.bms.base = 62;
+  if (keyBase === 62) json.idBase = 62;
   const keyOf = (id: number): string => encodeBmsonKey(id + 1, keyBase)!;
   for (const [id, filename] of sounds) json.resources.wav[keyOf(id)] = filename;
   for (const [id, filename] of images) json.resources.bmp[keyOf(id)] = filename;

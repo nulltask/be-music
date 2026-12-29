@@ -2,7 +2,7 @@ import { findFirstIndexAtOrAfter, findLastIndexAtOrBefore } from '@be-music/shar
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -89,14 +89,14 @@ export function createBPMTimeline(json: BeMusicJSON, resolver: TimingResolver): 
 }
 
 export function createScrollTimeline(json: BeMusicJSON, beatResolver: BeatResolver): ScrollTimelinePoint[] {
-  if (Object.keys(json.bms.scroll).length === 0) {
+  if (Object.keys(json.resources.scroll).length === 0) {
     return [];
   }
   return toBeatTimeline(collectScrollChanges(json, sortEvents(json.events)), beatResolver);
 }
 
 export function createSpeedTimeline(json: BeMusicJSON, beatResolver: BeatResolver): SpeedTimelinePoint[] {
-  if (Object.keys(json.bms.speed).length === 0) {
+  if (Object.keys(json.resources.speed).length === 0) {
     return [];
   }
   return toBeatTimeline(collectSpeedChanges(json, sortEvents(json.events)), beatResolver);
@@ -114,8 +114,8 @@ export interface KeyframeChange {
  */
 export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
-    json.bms.scroll,
-    resolveBMSBase(json),
+    json.resources.scroll,
+    resolveIdBase(json),
     sortedEvents,
     isScrollChannel,
     json.sourceFormat === 'bmson',
@@ -129,8 +129,8 @@ export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyAr
  */
 export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
-    json.bms.speed,
-    resolveBMSBase(json),
+    json.resources.speed,
+    resolveIdBase(json),
     sortedEvents,
     (channel) => normalizeChannel(channel) === 'SP',
     json.sourceFormat === 'bmson',

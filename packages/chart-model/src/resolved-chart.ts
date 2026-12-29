@@ -2,7 +2,7 @@ import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type ChartDiagnostic,
   type BeMusicJSON,
@@ -344,7 +344,7 @@ export function countScoredNotes(
     timing: NO_SECONDS,
     beatResolver: context.beatResolver,
     sortedEvents: context.sortedEvents,
-    idBase: resolveBMSBase(chart),
+    idBase: resolveIdBase(chart),
     resolvePlayVariant: () => playVariant,
     freeZone:
       (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
@@ -402,7 +402,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.sourceFormat = chart.sourceFormat;
     this.randomDraws = options.randomDraws ?? [];
     this.hasUnresolvedControlFlow = hasControlFlow(chart);
-    this.idBase = resolveBMSBase(chart);
+    this.idBase = resolveIdBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
@@ -661,7 +661,7 @@ export function collectExRankChanges(
     if (normalizeChannel(event.channel) !== 'A0') {
       continue;
     }
-    const raw = json.bms.exRank[normalizeObjectKey(event.value, idBase)];
+    const raw = json.resources.exRank[normalizeObjectKey(event.value, idBase)];
     const parsed = Number.parseFloat(raw ?? '');
     if (raw === undefined || !Number.isFinite(parsed) || parsed <= 0) {
       continue;

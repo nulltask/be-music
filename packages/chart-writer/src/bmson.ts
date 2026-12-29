@@ -23,7 +23,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BmsonBPMEventEntry,
   type BmsonBGAEvent,
   type BmsonBGASequence,
@@ -88,7 +88,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     xMap,
     // Honor `#BASE 62` so a chart whose `event.value` is a case-sensitive lowercase ID resolves to the right sample /
     // BPM / STOP slot when re-emitted as bmson.
-    idBase: resolveBMSBase(json),
+    idBase: resolveIdBase(json),
   });
   const { soundChannels, keyChannels, mineChannels } = objects;
   addFieldOnlyBmsonChannels(json, objects, conditionalWAVKeys);
@@ -435,7 +435,7 @@ function pushBmsonOutputTimingEvent(
   }
   if (channel === 'SC') {
     // beatoraja's `scroll_events` extension carries `#SCROLLxx` rates as they are.
-    const rate = json.bms.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
+    const rate = json.resources.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
     if (typeof rate === 'number' && Number.isFinite(rate)) {
       objects.scrollEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'scroll'), y, rate });
     }
@@ -572,8 +572,8 @@ function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number
   if (metadata.rank !== undefined) {
     output.judge_rank = metadata.rank.value;
   }
-  if (typeof info.lnType === 'number' && BMSON_LONG_NOTE_TYPES.has(info.lnType)) {
-    output.ln_type = info.lnType;
+  if (metadata.lnMode !== undefined && BMSON_LONG_NOTE_TYPES.has(metadata.lnMode)) {
+    output.ln_type = metadata.lnMode;
   }
   if (metadata.total !== undefined) {
     output.total = metadata.total.value;
@@ -1119,19 +1119,19 @@ function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent,
 }
 
 /**
- * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN. The long notes of an LRX chart are CN.
+ * bmson `info.ln_type`: the mode the chart names, else that of a BMS chart's HDX LONGMODE where it is not LN. The long
+ * notes of an LRX chart are CN.
  */
 function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.lnType;
-  if (typeof authored === 'number' && BMSON_LONG_NOTE_TYPES.has(authored)) {
-    return authored;
+  const { lnMode } = json.metadata;
+  if (lnMode !== undefined && BMSON_LONG_NOTE_TYPES.has(lnMode)) {
+    return lnMode;
   }
   if (json.sourceFormat === 'lrx' && json.events.some((event) => (event.lrx?.length ?? 0) > 0)) {
     return LRX_LONG_NOTE_TYPE;
   }
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
-  const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;
-  return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
+  return effective === 1 ? undefined : effective;
 }
 
 /**

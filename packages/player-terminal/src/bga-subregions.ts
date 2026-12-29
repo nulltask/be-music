@@ -1,6 +1,6 @@
 import { getANSIFrameAlpha, setANSIFrameAlpha } from './bga-alpha.ts';
 import { parseBmsBGA, resolveBMSExBMPColorKey, type BmsARGB, type BMSSubRegionBGA } from '@be-music/chart-model';
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { createSolidANSIFrame, type ANSIFrame, type FrameMode } from './bga-frame.ts';
 import { mapFrameSource, type FrameSource } from './bga-frame-source.ts';
 
@@ -20,7 +20,7 @@ export function resolveBGAResource(
 ): BGAResource | undefined {
   const regions: BMSSubRegionBGA[] = [];
   const seen = new Set<string>();
-  const base = resolveBMSBase(chart);
+  const base = resolveIdBase(chart);
   let current = key;
   while (!resources[current]) {
     if (seen.has(current)) return undefined;

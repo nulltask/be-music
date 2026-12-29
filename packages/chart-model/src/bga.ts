@@ -1,7 +1,7 @@
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -43,7 +43,7 @@ const BGA_LAYER_CHANNEL = '07';
 const BGA_LAYER2_CHANNEL = '0A';
 
 export function buildBGATimelines(chart: BeMusicJSON, resolver: BGATimingResolver): BGATimelines {
-  const idBase = resolveBMSBase(chart);
+  const idBase = resolveIdBase(chart);
   const sortedEvents = sortEvents(chart.events);
   const timelines: BGATimelines = {
     base: buildBmsBGATimeline(sortedEvents, resolver, BGA_BASE_CHANNEL, idBase, chart.sourceFormat === 'bmson'),

@@ -1,5 +1,5 @@
 import { resolveBmsWAVResources, type TimingResolver, type TimedSampleTrigger } from '@be-music/chart-model';
-import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
+import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveIdBase } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
 import type { WebAudioStageMixer } from '../../runtime/nonstop-audio.ts';
 import {
@@ -108,7 +108,7 @@ function resolveSamplePlaybackDurationSeconds(
 ): number | undefined {
   const sampleKey = normalizeObjectKey(
     event.value,
-    resolveBMSBase(context.chart),
+    resolveIdBase(context.chart),
     context.chart.sourceFormat === 'bmson',
   );
   const path = wavResources[sampleKey];

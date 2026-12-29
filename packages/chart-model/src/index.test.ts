@@ -842,7 +842,7 @@ describe('chart', () => {
 
   test('resolveLNOBJLongNotes treats `#BASE 62` LN-end IDs case-sensitively', () => {
     const json = createEmptyJSON('bms');
-    json.bms.base = 62;
+    json.idBase = 62;
     // Lowercase `aa` is a distinct ID from uppercase `AA` once the chart opts into base-62. The resolver must match
     // case-sensitively so events tagged `aa` only mark the LN end when the chart actually authored `#LNOBJ aa`.
     json.bms.lnObjs = ['aa'];

@@ -3,7 +3,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -183,7 +183,7 @@ const OBJECT_ID_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqr
 export function mergeStopsForBMS(json: BeMusicJSON): BeMusicJSON {
   if (json.sourceFormat === 'bms') return json;
   const { eventToBeat } = createBeatResolver(json);
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   const unitsOf = ({ value }: BeMusicEvent): number => {
     const units = json.resources.stop[normalizeObjectKey(value, base, json.sourceFormat === 'bmson')] ?? 0;
     return Number.isFinite(units) && units > 0 ? units : 0;

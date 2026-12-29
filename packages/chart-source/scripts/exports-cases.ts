@@ -66,9 +66,9 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       jsonAPI.parseBmsonSubartist('Anonymous');
     },
   });
-  define('chart-source.resolveBMSBase', {
+  define('chart-source.resolveIdBase', {
     run: (fixtures) => {
-      jsonAPI.resolveBMSBase(fixtures.sampleBmsJSON);
+      jsonAPI.resolveIdBase(fixtures.sampleBmsJSON);
     },
   });
   define('chart-source.intToBase36', {

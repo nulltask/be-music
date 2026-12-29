@@ -11,8 +11,8 @@ const source = parseChart(
   '#BPM 120\n#BPM01 240\n#STOP01 192\n#LNOBJ AA\n#00011:01\n#00108:01\n#00109:01\n#00112:01\n#00212:AA\n#00311:01',
   'bms',
 );
-source.bms.scroll['01'] = -2;
-source.bms.speed['01'] = 3;
+source.resources.scroll['01'] = -2;
+source.resources.speed['01'] = 3;
 source.events.push(
   { measure: 0, channel: 'SC', position: [0, 1], value: '01' },
   { measure: 0, channel: 'SP', position: [0, 1], value: '01' },
