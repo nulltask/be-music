@@ -15,8 +15,8 @@ import {
   type ConditionalPlay,
 } from './conditional-play.ts';
 import {
-  SHORTEST_LONG_NOTE_SECONDS,
   createNoteSettler,
+  endBehindHead,
   type NoteSettlerInput,
   type SettledCharts,
   type TailPlace,
@@ -947,12 +947,13 @@ function moveNotesToClock(
     if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
     note.endBeat = endBeat;
     if (keepsJudgedTail(conditional, note)) continue;
+    // One that ended where it starts was judged as a tap, and stays one.
+    if (headJudged && note.endSeconds! <= note.seconds) continue;
     const endSeconds = secondsOnClock(timing, endBeat, start.timing, {
       beat: laidOut.endBeat!,
       seconds: laidOut.endSeconds!,
     });
-    // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
-    note.endSeconds = headJudged ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS) : endSeconds;
+    note.endSeconds = endBehindHead(note, endSeconds, headJudged);
   }
 }
 

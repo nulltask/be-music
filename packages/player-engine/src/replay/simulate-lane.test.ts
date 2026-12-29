@@ -84,6 +84,19 @@ describe('placeReplayNotes', () => {
   });
 });
 
+test('has a note once when the block of its first tag is not the one that decided it', () => {
+  // Two blocks have it, and the play recorded it with the first, which left it out. The second did not take its branch.
+  const conditionalBlocks = [
+    { timeUs: 1_000_000, defaultBranch: 1, branch: 0 },
+    { timeUs: BLOCK_US, defaultBranch: 1, branch: 1 },
+  ];
+  const arranged = [note('11', 2_100_000, { conditional: { block: 1, branch: 0 } })];
+  const chart = { conditionalBlocks, notes: [note('11', 2_100_000, { conditional: { block: 0, branch: 2 } })] };
+  expect(placesOf(chart, arranged)).toEqual([
+    { at: '11@2100', taken: false, entry: { fromUs: 1_000_000, blockUs: 1_000_000, untilUs: 1_000_000 } },
+  ]);
+});
+
 test.each([
   ['a note outside every branch', undefined],
   ['a note of the default, hit before the block', { block: 0, branch: 1 }],
