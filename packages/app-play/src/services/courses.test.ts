@@ -38,7 +38,7 @@ function grade(): LibraryCourse {
 /** A stage's replay with a result: the gauge where the stage left it. */
 function stageLog(final = 80): BeMusicReplay {
   return {
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: { mode: 'manual', end: { reason: 'complete' }, autoScratch: false, gauge: 'GROOVE' },
     results: {
       native: {
         ruleset: 'be-music/native',

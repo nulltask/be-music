@@ -103,6 +103,7 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {
@@ -374,6 +375,7 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": "(same as manual)"
@@ -554,6 +556,7 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
+        "end": {"reason":"complete"},
         "endOnFailure": true
       },
       "results": {

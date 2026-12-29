@@ -67,8 +67,7 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
-        "aborted": true,
-        "abortedAtUs": 0,
+        "end": {"reason":"quit","timeUs":0},
         "endOnFailure": true
       },
       "results": {
@@ -212,8 +211,7 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
-        "aborted": true,
-        "abortedAtUs": 0,
+        "end": {"reason":"quit","timeUs":0},
         "endOnFailure": true
       },
       "results": "(same as manual)"

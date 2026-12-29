@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import { REPLAY_NATIVE_RULESET_ID } from './parse-results.ts';
 import { parseChart } from '@be-music/chart-parser';
 import { CourseRun, parseLR2CourseFile } from '../course/index.ts';
 import type { RulesetId } from '../ruleset/index.ts';
@@ -28,9 +29,9 @@ function givenUpAt(replay: BeMusicReplay, atUs: number, ruleset: RulesetId): BeM
   const log: BeMusicReplay = {
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs <= atUs),
-    play: { ...replay.play, aborted: true, abortedAtUs: atUs },
+    play: { ...replay.play, end: { reason: 'quit', timeUs: atUs } },
   };
-  return { ...log, results: { native: simulateReplay(log, { ruleset }) } };
+  return { ...log, results: { native: { ...simulateReplay(log, { ruleset }), ruleset: REPLAY_NATIVE_RULESET_ID } } };
 }
 
 const definition = parseLR2CourseFile(

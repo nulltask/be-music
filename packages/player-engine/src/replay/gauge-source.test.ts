@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { REPLAY_NATIVE_RULESET_ID } from './parse-results.ts';
 import { isCourseStageFailed } from '../ruleset/course.ts';
 import { BE_MUSIC_COURSE_REPLAY_FORMAT, type BeMusicCourseReplay } from './course.ts';
 import {
@@ -42,7 +43,7 @@ function makeReplay(
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75, sourceRank: 2 },
       total: 300,
@@ -54,6 +55,7 @@ function makeReplay(
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...play,
@@ -80,7 +82,9 @@ describe('parsing', () => {
 
   test('a result names the source of a gauge that is not the judging ruleset’s own', () => {
     const replay = makeReplay({ gauge: 'lr2:HARD', judgeRuleset: 'beatoraja' });
-    replay.results = { native: simulateReplay(replay, { ruleset: 'beatoraja' }) };
+    replay.results = {
+      native: { ...simulateReplay(replay, { ruleset: 'beatoraja' }), ruleset: REPLAY_NATIVE_RULESET_ID },
+    };
     expect(replay.results.native!.gauge).toMatchObject({ type: 'HARD', source: 'lr2' });
     expect(parseReplay(JSON.parse(JSON.stringify(replay))).results!.native!.gauge.source).toBe('lr2');
     const raw = JSON.parse(JSON.stringify(replay));

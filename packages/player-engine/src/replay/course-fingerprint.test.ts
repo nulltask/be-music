@@ -1,7 +1,7 @@
 import { sha256Hex } from '@be-music/chart-model';
 import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
-import { createCourseReplay, parseCourseReplay, serializeCourseReplay } from './course.ts';
+import { createCourseReplay, parseCourseReplay, serializeCourseReplay, type ReplayCourseInfo } from './course.ts';
 import {
   computeCourseFingerprint,
   createCourseFingerprintDocument,
@@ -13,7 +13,7 @@ import type { BeMusicReplay } from './format.ts';
 
 const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 1,
   judgeRank: { percent: 75 },
   notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
@@ -26,7 +26,7 @@ function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       noteCount: 0,
@@ -39,6 +39,7 @@ function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       course: { kind: 'grade' },
@@ -150,7 +151,7 @@ describe('golden course fingerprints (bmcourse0)', () => {
 });
 
 describe('computeCourseReplayFingerprint', () => {
-  const course = { name: 'Dan', kind: 'grade' as const, constraints: ['gauge_lr2'], trophies: [] };
+  const course: ReplayCourseInfo = { name: 'Dan', kind: 'grade', constraints: ['gauge_lr2'], trophies: [] };
 
   test('reads played stages and unreached stages alike, so a failed run is keyed too', () => {
     const log = createCourseReplay({

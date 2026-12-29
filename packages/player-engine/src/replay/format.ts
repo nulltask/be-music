@@ -8,8 +8,10 @@ import {
   type ReplayConditionalBlock,
 } from './conditional-blocks.ts';
 import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
+import type { ReplayEnd } from './end.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
+import type { CourseLaneOption } from '../course/stage-rules.ts';
 import { isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
 import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
@@ -26,17 +28,19 @@ import { type RulesetId } from '../ruleset/definitions.ts';
 import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import { type ReplayTempoChange, type ReplayViewChange, type ReplayViewState } from './view.ts';
 import {
+  expectChannel,
   expectFields,
   expectFiniteNumber,
+  expectLaneMode,
   expectNonNegativeInteger,
   expectRecord,
-  expectString,
   onlyKnownFields,
   optionalFiniteNumber,
   optionalString,
+  parseBoolean,
+  parseCreatedAt,
   parseJudgeRank,
   parseRecorder,
-  parseResults,
   ReplayParseError,
   type FieldNames,
   type RawFields,
@@ -44,8 +48,10 @@ import {
 import { type ReplayAnalogScratch, type ReplayInputSource } from './input-sources.ts';
 
 import { parseReplayPlay, type ReplayLR2Mania } from './parse-play.ts';
+import { parseResults } from './parse-results.ts';
 
 export type { ReplayLR2Mania } from './parse-play.ts';
+export { isReplayGivenUp, type ReplayEnd } from './end.ts';
 export { ReplayParseError } from './parse.ts';
 export {
   isReplayDefaultNote,
@@ -294,7 +300,7 @@ export interface ReplayChart {
   bmd?: true;
   /** Explicit TOTAL units for v0.21 bmson and mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
   totalUnit?: 'absolute' | 'percent';
-  /** Engine lane display mode (`'7keys'` / `'14keys'` / ... — `resolveLaneDisplayMode` output). */
+  /** Engine lane display mode (`'7 KEY SP'`, `'14 KEY DP'`, ... — `resolveLaneDisplayMode` output). */
   laneMode: string;
   /**
    * Raw `#TOTAL` / bmson `info.total` as the chart wrote it — not the effective TOTAL, which each ruleset resolves on
@@ -425,7 +431,7 @@ export interface ReplayPlay {
    * Lane-arrangement option per side, when the host applied one (`'OFF'` / `'MIRROR'` / `'RANDOM'` / `'lr2:S-RANDOM'` /
    * ...). A bare colliding name (`'S-RANDOM'`, `'CONVERGE'`) is the played ruleset's own (ADR 0019).
    */
-  randomLane?: { p1?: string; p2?: string };
+  randomLane?: { p1?: CourseLaneOption; p2?: CourseLaneOption };
   /**
    * The nanasigroove CRAZY gameplay options the player chose that the play ran with (#1243): those of
    * `chart.chartPlayOptions` the chart's own `#OPTION` does not set (`playerChartPlayOptionsOf`). Absent when the player
@@ -444,17 +450,8 @@ export interface ReplayPlay {
    * replay passes them back as `PlayerOptions.randomDraws`. Absent for charts without control flow.
    */
   randomDraws?: RandomDraw[];
-  /** True when the play ended early (ESC). The input stream stops at the abort point. */
-  aborted?: boolean;
-  /**
-   * Chart time (µs) the judge had settled through when the play was aborted: everything due before it was judged,
-   * nothing from it on. Re-simulations stop there instead of missing the rest of the chart.
-   */
-  abortedAtUs?: number;
-  /** ESC ended a frozen LR2 stage and applied its outstanding-note gauge rule. */
-  exitedReversal?: boolean;
-  /** The reversing event itself completed the stage at chart.reversalActivationUs. */
-  completedAtReversal?: boolean;
+  /** How the play ended, and when, if the player gave it up. */
+  end: ReplayEnd;
   /**
    * True when the play ended the moment its survival gauge emptied (`PlayerOptions.endOnFailure`): nothing after the
    * judgment that emptied it counts.
@@ -621,6 +618,12 @@ export interface ReplayRecorderInfo {
   platform?: string;
 }
 
+/** The engine's own results of a play: the 1P player's, and the 2P player's of a two-player play. */
+export interface ReplayResults {
+  native?: ReplayRulesetResult;
+  secondPlayer?: ReplayRulesetResult;
+}
+
 export interface BeMusicReplay {
   format: typeof BE_MUSIC_REPLAY_FORMAT;
   version: typeof BE_MUSIC_REPLAY_VERSION;
@@ -632,8 +635,8 @@ export interface BeMusicReplay {
   chart: ReplayChart;
   inputs: ReplayInputEvent[];
   play: ReplayPlay;
-  /** Regenerable result cache keyed by ruleset id. Never authoritative — delete freely. */
-  results?: Record<string, ReplayRulesetResult>;
+  /** What the engine itself judged. A regenerable cache, never authoritative — delete freely. */
+  results?: ReplayResults;
 }
 
 export function serializeReplay(replay: BeMusicReplay): string {
@@ -696,6 +699,11 @@ export function parseReplay(source: unknown): BeMusicReplay {
   for (const [key, value] of Object.entries(play.playerChartPlayOptions ?? {}))
     if (chart.chartPlayOptions?.options[key as keyof PlayerChartPlayOptions] !== value)
       throw new ReplayParseError(`play.playerChartPlayOptions.${key}: not in chart.chartPlayOptions`);
+  if (
+    chart.reversalTimeUs === undefined &&
+    (play.end.reason === 'complete-at-reversal' || play.end.reason === 'quit-after-reversal')
+  )
+    throw new ReplayParseError(`play.end.reason: '${play.end.reason}' on a chart without a reversal`);
   const sourceIds = new Set(play.inputSources.map((source) => source.id));
   inputs.forEach((input, index) => {
     if (!sourceIds.has(input.source)) {
@@ -709,13 +717,13 @@ export function parseReplay(source: unknown): BeMusicReplay {
     (chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent'
   )
     throw new ReplayParseError('chart.total: bmson spec mode requires a normalized non-negative percentage.');
-  const results = root.results === undefined ? undefined : parseResults(expectRecord(root.results, 'results'));
+  const results = root.results === undefined ? undefined : parseResults(root.results);
   const recorder = root.recorder === undefined ? undefined : parseRecorder(root.recorder);
 
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
-    createdAt: optionalString(root.createdAt, 'createdAt'),
+    createdAt: parseCreatedAt(root.createdAt),
     ...(recorder !== undefined ? { recorder } : {}),
     clock: { unit: 'us', origin: 'chart-zero' },
     chart,
@@ -815,7 +823,7 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     chartFingerprint: optionalString(chart.chartFingerprint, 'chart.chartFingerprint'),
     playFingerprint: optionalString(chart.playFingerprint, 'chart.playFingerprint'),
     sourceFormat,
-    laneMode: expectString(chart.laneMode, 'chart.laneMode'),
+    laneMode: expectLaneMode(chart.laneMode, 'chart.laneMode'),
     total: optionalFiniteNumber(chart.total, 'chart.total'),
     ...(chart.totalUnit !== undefined ? { totalUnit: chart.totalUnit as 'absolute' | 'percent' } : {}),
     lnMode,
@@ -851,9 +859,7 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
   if (chart.conditionalLamp !== undefined)
     parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
-  if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
-    throw new ReplayParseError('chart.bmd: expected a boolean');
-  if (chart.bmd === true) parsed.bmd = true;
+  if (chart.bmd !== undefined && parseBoolean(chart.bmd, 'chart.bmd')) parsed.bmd = true;
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
@@ -891,16 +897,20 @@ function parseNote(value: unknown, path: string): ReplayNote {
   }
   const note: ReplayNote = {
     id: expectFiniteNumber(record.id, `${path}.id`),
-    channel: expectString(record.channel, `${path}.channel`),
+    channel: expectChannel(record.channel, `${path}.channel`),
     type: type as ReplayNoteType,
     timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
   };
   if (record.sourceChannel !== undefined) {
-    if (typeof record.sourceChannel !== 'string' || !/^[12][0-9A-Z]$/.test(record.sourceChannel))
-      throw new ReplayParseError(`${path}.sourceChannel: expected a normalized playable lane`);
-    note.sourceChannel = record.sourceChannel;
+    note.sourceChannel = expectChannel(record.sourceChannel, `${path}.sourceChannel`);
   }
   const endTimeUs = optionalFiniteNumber(record.endTimeUs, `${path}.endTimeUs`);
+  if (
+    type === 'long'
+      ? endTimeUs === undefined || endTimeUs < note.timeUs
+      : endTimeUs !== undefined && type !== 'freezone'
+  )
+    throw new ReplayParseError(`${path}.endTimeUs: expected a tail on a long note, and on no other but a FREE ZONE`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
   if (record.playedEndTimeUs !== undefined) {
     const playedEndTimeUs = record.playedEndTimeUs as number;
@@ -1001,14 +1011,14 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
       throw new ReplayParseError(`inputs[${index}].action: expected 'down' | 'up'`);
     }
     const channelsRaw = record.channels;
-    if (!Array.isArray(channelsRaw) || channelsRaw.some((channel) => typeof channel !== 'string')) {
-      throw new ReplayParseError(`inputs[${index}].channels: expected string[]`);
+    if (!Array.isArray(channelsRaw) || channelsRaw.length === 0) {
+      throw new ReplayParseError(`inputs[${index}].channels: expected at least one lane`);
     }
     const event: ReplayInputEvent = {
       seq: expectFiniteNumber(record.seq, `inputs[${index}].seq`),
       timeUs: expectFiniteNumber(record.timeUs, `inputs[${index}].timeUs`),
       action,
-      channels: channelsRaw as string[],
+      channels: channelsRaw.map((channel, lane) => expectChannel(channel, `inputs[${index}].channels[${lane}]`)),
       source: expectNonNegativeInteger(record.source, `inputs[${index}].source`),
     };
     if (record.code !== undefined) {

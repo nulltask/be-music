@@ -159,6 +159,7 @@ export function makeReplay(
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'EASY',
       judgeRuleset: 'lr2',

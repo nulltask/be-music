@@ -232,8 +232,7 @@ describe('POST /api/v0/course-scores', () => {
       play: { judgeRuleset },
       tamper: (stage, index) => {
         if (index === 0) {
-          stage.play.aborted = true;
-          stage.play.abortedAtUs = stage.chart.notes[4]!.timeUs + 100_000;
+          stage.play.end = { reason: 'quit', timeUs: stage.chart.notes[4]!.timeUs + 100_000 };
         }
         if (left !== undefined) {
           const { combo, maxCombo } = left.course!;
@@ -270,7 +269,7 @@ describe('POST /api/v0/course-scores', () => {
     const cookie = await signInAnonymously(fetchApp);
     const givenUp = courseRun(charts, [10, 10], {
       tamper: (stage, index) => {
-        if (index === 1) stage.play.aborted = true;
+        if (index === 1) stage.play.end = { reason: 'quit', timeUs: 1_000_000 };
       },
     });
     const response = await submitCourse(cookie, courseBody(givenUp, charts));

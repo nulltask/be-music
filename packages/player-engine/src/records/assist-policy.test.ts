@@ -28,6 +28,7 @@ function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<Assist
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...play,
@@ -44,7 +45,7 @@ describe('classifyReplayAssists', () => {
     expect(classifyReplayAssists(replay())).toEqual([]);
     expect(classOf({ randomLane: { p1: 'RANDOM', p2: 'MIRROR' }, dpFlip: true })).toBe('none');
     // RANDOM and S-RANDOM set no assist in any source, qualified or not.
-    expect(classOf({ randomLane: { p1: 'beatoraja:RANDOM', p2: 'lr2:S-RANDOM' }, judgeRuleset: 'dx' })).toBe('none');
+    expect(classOf({ randomLane: { p1: 'beatoraja:S-RANDOM', p2: 'lr2:S-RANDOM' }, judgeRuleset: 'dx' })).toBe('none');
     // R-RANDOM (beatoraja ROTATE), SYNCHRONIZE / SYMMETRY RANDOM and M-RAN set no assist in their sources.
     expect(classOf({ randomLane: { p1: 'R-RANDOM' } })).toBe('none');
     expect(classOf({ randomLane: { p1: 'SYNCHRONIZE-RANDOM' } })).toBe('none');
@@ -62,7 +63,7 @@ describe('classifyReplayAssists', () => {
 
   test('a 2P lane option counts only on a chart with a 2P side, except LR2 own (#1080)', () => {
     // beatoraja builds its 2P modifier only for a two-player mode; an SP chart arranges nothing on 2P.
-    for (const p2 of ['SPIRAL', 'H-RANDOM', 'ALL-SCR', 'RANDOM-EX', 'beatoraja:CONVERGE'])
+    for (const p2 of ['SPIRAL', 'H-RANDOM', 'ALL-SCR', 'RANDOM-EX', 'beatoraja:CONVERGE'] as const)
       expect(classOf({ randomLane: { p1: 'OFF', p2 } })).toBe('none');
     expect(classOf({ randomLane: { p1: 'OFF', p2: 'SPIRAL' } }, { notes: [note('11'), note('21')] })).toBe('light');
     // LR2 caps the lamp for a 2P SCATTER or CONVERGE on any chart (OpenLR2 L9334).

@@ -100,7 +100,8 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "judgeRuleset": "plugout",
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {
@@ -361,7 +362,8 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "judgeRuleset": "plugout",
+        "end": {"reason":"complete"}
       },
       "results": "(same as manual)"
     },
@@ -534,7 +536,8 @@
         "gauge": "GROOVE",
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "judgeRuleset": "plugout",
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {

@@ -102,6 +102,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
         "judgeAlgorithm": "combo"
@@ -371,6 +372,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
         "judgeAlgorithm": "combo"
@@ -549,6 +551,7 @@
         "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
+        "end": {"reason":"complete"},
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
         "judgeAlgorithm": "combo"

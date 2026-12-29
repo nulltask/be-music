@@ -12,7 +12,10 @@ import {
 
 const REGISTRY = 'https://registry.be-music.app';
 const ID = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
-const replay = { chart: { title: 'Song', sha256: 'aa' }, play: { mode: 'manual' } } as unknown as BeMusicReplay;
+const replay = {
+  chart: { title: 'Song', sha256: 'aa' },
+  play: { mode: 'manual', end: { reason: 'complete' } },
+} as unknown as BeMusicReplay;
 const chart = { id: 'a', title: 'Song' } as LibraryChart;
 
 describe('replay link URLs', () => {

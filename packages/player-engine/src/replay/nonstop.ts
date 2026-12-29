@@ -4,6 +4,7 @@ import type { NonstopConnection } from '../course/definition.ts';
 import type { NonstopStitchMap } from '../course/nonstop/compose.ts';
 import type { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
 import { resolveCourseCarry } from './course-carry.ts';
+import { resolveReplayQuitUs } from './end.ts';
 import type { BeMusicReplay, ReplayChart, ReplayCourseCarry, ReplayNote } from './format.ts';
 import { resolveReplayJudgedAtUs } from './judged-time.ts';
 import { cutNonstopStage } from './nonstop-cut.ts';
@@ -152,7 +153,7 @@ export function splitNonstopReplay(
   options: Omit<SimulateReplayOptions, 'course'>,
 ): BeMusicReplay[] {
   const { replay, stages, noteStages } = run;
-  const endUs = replay.play.aborted === true ? (replay.play.abortedAtUs ?? Number.POSITIVE_INFINITY) : undefined;
+  const endUs = resolveReplayQuitUs(replay.play.end);
   let reachedUntil = endUs ?? replay.inputs.at(-1)?.timeUs ?? 0;
   if (endUs === undefined) {
     for (const note of replay.chart.notes) reachedUntil = Math.max(reachedUntil, note.timeUs);
@@ -175,9 +176,7 @@ export function splitNonstopReplay(
         notes: replay.chart.notes.filter((note) => noteStages[note.id] === index),
         inputs: replay.inputs.filter((_input, position) => inputStages[position] === index),
         course,
-        ...(endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY)
-          ? { abortedAtUs: endUs }
-          : {}),
+        ...(endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY) ? { quitUs: endUs } : {}),
       }),
     );
   });
@@ -266,7 +265,7 @@ function carryAt(
   const upTo: BeMusicReplay = {
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs < timeUs),
-    play: { ...replay.play, aborted: true, abortedAtUs: timeUs },
+    play: { ...replay.play, end: { reason: 'quit', timeUs } },
   };
   return resolveCourseCarry(simulateReplay(upTo, options));
 }

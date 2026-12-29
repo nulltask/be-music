@@ -606,7 +606,7 @@ function checkConditionalReversal(
   if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
   if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
     return mismatch('reversal', 'activation precedes the selected reversal');
-  if (chart.reversalActivationUs === undefined && (play.exitedReversal || play.completedAtReversal))
+  if (chart.reversalActivationUs === undefined && endsAtReversal(play))
     return mismatch('reversal', 'missing reversal activation');
   return undefined;
 }
@@ -617,12 +617,11 @@ function checkReversal(replay: Pick<BeMusicReplay, 'chart' | 'play'>): ReplayCha
 }
 
 function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
-  return (
-    chart.reversalTimeUs !== undefined ||
-    chart.reversalActivationUs !== undefined ||
-    play.exitedReversal === true ||
-    play.completedAtReversal === true
-  );
+  return chart.reversalTimeUs !== undefined || chart.reversalActivationUs !== undefined || endsAtReversal(play);
+}
+
+function endsAtReversal({ end }: Pick<BeMusicReplay['play'], 'end'>): boolean {
+  return end.reason === 'quit-after-reversal' || end.reason === 'complete-at-reversal';
 }
 
 /** Whether a player took a branch other than the default of any `#CONDITIONAL` block. */

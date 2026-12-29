@@ -36,7 +36,7 @@ function makeReplay(
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75, sourceRank: 2 },
       noteCount: NOTES.length,
@@ -47,6 +47,7 @@ function makeReplay(
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...play,
@@ -154,7 +155,10 @@ describe('rejudgeReplay', () => {
   test('a run that did not end on failure is never truncated', () => {
     const kept = { ...FAILED_EARLY, play: { ...FAILED_EARLY.play, endOnFailure: false } };
     expect(rejudgeReplay(kept, { ruleset: 'beatoraja' }).status).toBe('simulated');
-    const givenUp = { ...FAILED_EARLY, play: { ...FAILED_EARLY.play, aborted: true, abortedAtUs: 900_000 } };
+    const givenUp: BeMusicReplay = {
+      ...FAILED_EARLY,
+      play: { ...FAILED_EARLY.play, end: { reason: 'quit', timeUs: 900_000 } },
+    };
     expect(rejudgeReplay(givenUp, { ruleset: 'beatoraja' }).status).toBe('simulated');
   });
 
@@ -209,7 +213,7 @@ describe('rejudgeCourseReplay', () => {
   describe('a stage given up with ESC (LR2 goes on past one, the class gauges end the run)', () => {
     /** A course stage that judges its first note PGREAT and is then given up, and one that plays every note. */
     function givenUpStage(play: Partial<BeMusicReplay['play']>): BeMusicReplay {
-      return makeReplay({ course: { kind: 'expert' }, ...play, aborted: true, abortedAtUs: 1_200_000 }, [
+      return makeReplay({ course: { kind: 'expert' }, ...play, end: { reason: 'quit', timeUs: 1_200_000 } }, [
         { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
         { timeUs: 1_050_000, action: 'up', channels: ['11'], source: 0 },
       ]);

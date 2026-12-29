@@ -31,6 +31,7 @@ import type { GaugePick, GaugeAutoShift } from '../ruleset/gauge-type.ts';
 import type { RulesetId, RulesetWindowTables } from '../ruleset/index.ts';
 import { type ReplayRecordingOptions } from '../replay/recorder.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
+import type { ReplayEnd } from '../replay/end.ts';
 import type { ReplayTempoChange } from '../replay/view.ts';
 import { type PreparedPlaybackChartData } from './bootstrap.ts';
 import type { GuideSound } from './guide-sound.ts';
@@ -495,14 +496,11 @@ export interface PlayerPlayRecording {
    */
   replayTempoChanges?: readonly ReplayTempoChange[];
   /**
-   * Where the replayed play was aborted (`play.abortedAtUs` of a log with `play.aborted`), in chart microseconds: the
-   * replay judges up to it and stops there, as an ESC, as the replay simulators stop there, instead of missing the
-   * rest of the chart. Read only in a replay ({@link replayInputs} set).
+   * How the replayed play ended (`play.end` of its log): the replay of a play given up judges up to where it was and
+   * stops there, as an ESC, as the replay simulators do, instead of missing the rest of the chart. Read only in a
+   * replay ({@link replayInputs} set).
    */
-  replayAbortedAtUs?: number;
-  /** A recorded ESC applied the LR2 end-of-stage gauge rule after the event pump froze. */
-  replayExitedReversal?: boolean;
-  replayCompletedAtReversal?: boolean;
+  replayEnd?: ReplayEnd;
   replayReversalActivationUs?: number;
 }
 

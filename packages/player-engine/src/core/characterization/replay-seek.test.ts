@@ -63,8 +63,8 @@ describe('a replay that seeks', () => {
     }
   }
 
-  test('a replay aborted early clamps a seek to its recorded end', async () => {
-    const options: PlayerOptions = { replayInputs: [], replayAbortedAtUs: 1_200_000 };
+  test('the replay of a play given up clamps a seek to its recorded end', async () => {
+    const options: PlayerOptions = { replayInputs: [], replayEnd: { reason: 'quit', timeUs: 1_200_000 } };
     const fromStart = await observePlay({ driver: 'manual', chart: basicChart(), options, captureAt: [1.2] });
     const sought = await observePlay({
       driver: 'manual',

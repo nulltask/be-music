@@ -9,7 +9,7 @@ import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // of a course, or back to the select screen.
 
 import type { ResolvedPlayChart } from '@be-music/player-engine';
-import { resolvePlayChart } from '@be-music/player-engine/replay';
+import { resolvePlayChart, isReplayGivenUp } from '@be-music/player-engine/replay';
 import type { AudioService } from '@be-music/player-browser/audio';
 import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
@@ -735,9 +735,9 @@ export class PlayRoute {
     const { chartEntry, autoPlay, replay, courseStage, nonstop, practicing } = context;
     const navigation = this.router.begin({ continuesRun: true });
     // A course replay's stage that its run gave up shows FAILED, as the stage given up live did.
+    const recorded = courseStage && this.activeCourse?.replay?.stages[this.activeCourse.run.stagesPlayed]?.replay;
     const result: PlayResult =
-      courseStage !== undefined &&
-      this.activeCourse?.replay?.stages[this.activeCourse.run.stagesPlayed]?.replay.play.aborted === true
+      recorded !== undefined && isReplayGivenUp(recorded.play)
         ? { ...finished, cleared: false, lamp: 'FAILED' }
         : finished;
     if (practicing) {

@@ -51,7 +51,7 @@ describe('playedFileOf', () => {
 describe('laneOptionOf', () => {
   test('names the arrangement of one side, OFF when none was applied', () => {
     expect(laneOptionOf({})).toBe('OFF');
-    expect(laneOptionOf({ randomLane: { p1: 'random' } })).toBe('RANDOM');
+    expect(laneOptionOf({ randomLane: { p1: 'RANDOM' } })).toBe('RANDOM');
     expect(laneOptionOf(log({}).play)).toBe('OFF');
   });
 

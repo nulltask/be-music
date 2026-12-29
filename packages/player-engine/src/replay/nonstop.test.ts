@@ -110,7 +110,7 @@ describe('NONSTOP replays', () => {
       {
         ...replay,
         inputs: replay.inputs.filter((input) => input.timeUs < stages[1]!.windowStartUs),
-        play: { ...replay.play, aborted: true, abortedAtUs: stages[1]!.windowStartUs },
+        play: { ...replay.play, end: { reason: 'quit', timeUs: stages[1]!.windowStartUs } },
       },
       { ruleset: 'lr2' },
     );

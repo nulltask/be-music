@@ -8,6 +8,7 @@ import {
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
 import { resolveCourseCarry } from '../replay/course-carry.ts';
+import { resolveReplayQuitUs } from '../replay/end.ts';
 import {
   resolveReplayNotesEndUs,
   type BeMusicReplay,
@@ -214,7 +215,7 @@ export class CourseRun<
   }
 
   /**
-   * Records the stage the player gave up with ESC (its replay is marked `play.aborted`) as a stage that did not clear,
+   * Records the stage the player gave up with ESC (`isReplayGivenUp` of its replay) as a stage that did not clear,
    * and returns whether the run goes on ({@link goesOnAfterGivingUp}): LR2's course gauges go on to the next stage while
    * the gauge holds, the other sources end the run there as a failed one. Its play time runs up to where it was left
    * ({@link resolveGivenUpPlaySeconds}). A stage without a replay or a live outcome just ends the run.
@@ -334,15 +335,15 @@ export class CourseRun<
 
 /**
  * The play time of a stage given up with ESC, in seconds of play ({@link chartToPlaySeconds}): up to where the engine
- * stopped it (`play.abortedAtUs`), or, for a stage left after its chart had settled (every note judged, the play
+ * stopped it (`play.end`), or, for a stage left after its chart had settled (every note judged, the play
  * complete), up to its last note. `undefined` when the log says neither.
  */
 export function resolveGivenUpPlaySeconds(replay: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
-  const leftAtUs = replay.play?.abortedAtUs ?? settledEndUs(replay);
+  const leftAtUs = (replay.play && resolveReplayQuitUs(replay.play.end)) ?? settledEndUs(replay);
   return leftAtUs === undefined ? undefined : chartToPlaySeconds(leftAtUs / 1e6, resolvePlayedTempo(replay));
 }
 
-/** The chart time of a complete play's last note; `undefined` for an aborted play, whose log ends elsewhere. */
-function settledEndUs({ play, chart }: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
-  return play?.aborted === true || chart === undefined ? undefined : resolveReplayNotesEndUs(chart);
+/** The chart time of a complete play's last note. */
+function settledEndUs({ chart }: Partial<Pick<BeMusicReplay, 'chart'>>): number | undefined {
+  return chart === undefined ? undefined : resolveReplayNotesEndUs(chart);
 }

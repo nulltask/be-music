@@ -214,7 +214,7 @@ describe('plugout score and lamps', () => {
 describe("resolveRuleset('plugout')", () => {
   const chart: RulesetChartFacts = {
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 1 },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 0, 2: 5, 3: 0, 4: 0 } },

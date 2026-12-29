@@ -32,7 +32,9 @@ vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
 }));
 
 function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
-  return { play: { mode: 'manual', options: { judgeTimingAutoAdjust } } } as unknown as BeMusicReplay;
+  return {
+    play: { mode: 'manual', end: { reason: 'complete' }, options: { judgeTimingAutoAdjust } },
+  } as unknown as BeMusicReplay;
 }
 
 /** A media context whose audio graph comes from a fake audio service. */

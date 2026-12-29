@@ -76,14 +76,12 @@ describe('driver drift', () => {
     expect(manualWithChanges.summary).not.toEqual(manualWithoutChanges.summary);
   });
 
-  test('ESC — manual and auto play both record where their judge had settled as abortedAtUs', async () => {
+  test('ESC — manual and auto play both record where their judge had settled', async () => {
     const manual = await observePlay({ driver: 'manual', chart: basicChart(), script: [escape(1800)] });
     const auto = await observePlay({ driver: 'auto', chart: basicChart(), script: [escape(1800)] });
-    expect(manual.replay?.play.aborted).toBe(true);
-    expect(auto.replay?.play.aborted).toBe(true);
     // The last tick before the ESC was drained (ticks every 1000 / 60 ms).
-    expect(manual.replay?.play.abortedAtUs).toBe(1_783_333);
-    expect(auto.replay?.play.abortedAtUs).toBe(1_783_333);
+    expect(manual.replay?.play.end).toEqual({ reason: 'quit', timeUs: 1_783_333 });
+    expect(auto.replay?.play.end).toEqual({ reason: 'quit', timeUs: 1_783_333 });
   });
 
   test('ESC — manual and auto play both trace the end of the play as an escape', async () => {
@@ -105,7 +103,7 @@ describe('driver drift', () => {
       // The play stops at the ESC, before the chart's audio starts, and records an abort at the chart's start.
       expect(observation.audio).toEqual(['200.000 dispose']);
       expect(observation.endedAtMs).toBe(200);
-      expect(observation.replay?.play).toMatchObject({ aborted: true, abortedAtUs: 0 });
+      expect(observation.replay?.play).toMatchObject({ end: { reason: 'quit', timeUs: 0 } });
     }
   });
 
@@ -206,7 +204,7 @@ describe('driver drift', () => {
     expect(autoReplay.host.some((entry) => entry.includes(' tempo '))).toBe(true);
   });
 
-  test('a replay of an ESC-aborted log stops where the play was aborted, like the simulators', async () => {
+  test('the replay of a play left with ESC stops where the play did, like the simulators', async () => {
     const live = await observePlay({
       driver: 'manual',
       chart: basicChart(),
@@ -218,7 +216,7 @@ describe('driver drift', () => {
       options: {
         replayInputs: live.replay!.inputs,
         replayInputSources: live.replay!.play.inputSources,
-        replayAbortedAtUs: live.replay!.play.abortedAtUs,
+        replayEnd: live.replay!.play.end,
       },
     });
     expect(live.simulated?.lr2.judge.poor).toBe(0);
@@ -227,7 +225,7 @@ describe('driver drift', () => {
     expect(replay.outcome).toBe('completed');
     expect(replay.summary).toEqual(live.summary);
     expect(replay.replay?.inputs).toEqual(live.replay?.inputs);
-    expect(replay.replay?.play).toMatchObject({ aborted: true, abortedAtUs: live.replay!.play.abortedAtUs });
+    expect(replay.replay?.play.end).toEqual(live.replay!.play.end);
     expect(replay.endedAtMs).toBeLessThan(1100 + 1000 / 60);
   });
 

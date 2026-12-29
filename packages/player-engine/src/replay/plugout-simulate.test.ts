@@ -41,7 +41,7 @@ function simulate(notes: ReplayNote[], inputs: Array<Omit<ReplayInputEvent, 'seq
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 2,
       judgeRank: { percent: 75, sourceRank: 2 },
       noteCount: notes.length,
@@ -52,6 +52,7 @@ function simulate(notes: ReplayNote[], inputs: Array<Omit<ReplayInputEvent, 'seq
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],

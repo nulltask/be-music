@@ -6,7 +6,7 @@ import type { RulesetChartFacts } from './facts.ts';
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bmson',
-  laneMode: '7keys',
+  laneMode: '7 KEY SP',
   lnMode: 3,
   total: 0,
   judgeRank: { percent: 100 },

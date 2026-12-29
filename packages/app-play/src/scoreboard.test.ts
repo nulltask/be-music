@@ -36,7 +36,7 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       noteCount: 0,
@@ -49,6 +49,7 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       judgeRuleset: 'beatoraja',
@@ -66,7 +67,10 @@ describe('prepareScoreboardSubmission', () => {
   });
 
   test('sends a play given up with ESC, which the server ranks as a failed play', () => {
-    expect(prepareScoreboardSubmission(recordedReplay({ aborted: true }), SOURCE, CHART_PATH).ok).toBe(true);
+    expect(
+      prepareScoreboardSubmission(recordedReplay({ end: { reason: 'quit', timeUs: 1_000_000 } }), SOURCE, CHART_PATH)
+        .ok,
+    ).toBe(true);
   });
 
   test('skips auto plays and logs without fingerprints, and sends a play the Scoreboard will not rank', () => {
@@ -370,7 +374,7 @@ describe('course submissions', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7keys',
+            laneMode: '7 KEY SP',
             lnMode: 1,
             judgeRank: { percent: 75 },
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },

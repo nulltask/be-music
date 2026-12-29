@@ -75,7 +75,10 @@ function courseLog(
   },
   second?: { judgeRuleset?: RulesetId },
 ): Pick<BeMusicCourseReplay, 'stages' | 'nonstop'> {
-  const stage = (stagePlay: object) => ({ played: true, replay: { play: { mode: 'manual', ...stagePlay } } });
+  const stage = (stagePlay: object) => ({
+    played: true,
+    replay: { play: { mode: 'manual', end: { reason: 'complete' }, ...stagePlay } },
+  });
   return {
     stages: second === undefined ? [stage(play)] : [stage(play), stage(second)],
   } as unknown as Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>;
@@ -243,7 +246,7 @@ describe('gameplay exits', () => {
   });
 
   test('F5 plays a single chart again as it was played: AUTO stays AUTO and a replay stays a replay', () => {
-    const replay = { play: { mode: 'auto' } };
+    const replay = { play: { mode: 'auto', end: { reason: 'complete' } } };
     expect(playAgainOverrides({ autoPlay: true })).toEqual({ autoPlay: true });
     expect(playAgainOverrides({ autoPlay: true, replay })).toEqual({ autoPlay: true, replay });
     expect(playAgainOverrides({ autoPlay: false, replay })).toEqual({ autoPlay: false, replay });
@@ -336,11 +339,15 @@ describe('a running course', () => {
   });
 });
 
-/** A course stage replay played on chart `sha256`, its gauge left at `final`, given up when `aborted`. */
-function stageReplay(sha256: string, final = 80, aborted = false): BeMusicReplay {
+/** A course stage replay played on chart `sha256`, its gauge left at `final`, given up when `givenUp`. */
+function stageReplay(sha256: string, final = 80, givenUp = false): BeMusicReplay {
   return {
     chart: { sha256, title: sha256.toUpperCase() },
-    play: { mode: 'manual', judgeRuleset: 'lr2', ...(aborted ? { aborted: true } : {}) },
+    play: {
+      mode: 'manual',
+      judgeRuleset: 'lr2',
+      end: givenUp ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
+    },
     results: {
       native: {
         ...RESULT,

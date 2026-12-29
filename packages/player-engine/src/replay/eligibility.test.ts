@@ -9,7 +9,7 @@ function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<BeMusi
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       noteCount: 0,
@@ -35,7 +35,9 @@ describe('checkReplayEligibility', () => {
   });
 
   test('accepts a play given up with ESC, ranked as a failed play', () => {
-    expect(checkReplayEligibility(replay({ aborted: true, abortedAtUs: 1_000_000 }))).toMatchObject({ eligible: true });
+    expect(checkReplayEligibility(replay({ end: { reason: 'quit', timeUs: 1_000_000 } }))).toMatchObject({
+      eligible: true,
+    });
   });
 
   test('rejects auto plays', () => {

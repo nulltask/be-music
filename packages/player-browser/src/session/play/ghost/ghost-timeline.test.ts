@@ -19,7 +19,7 @@ function makeGhostReplay(
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75, sourceRank: 2 },
       noteCount: notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
@@ -30,6 +30,7 @@ function makeGhostReplay(
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...play,

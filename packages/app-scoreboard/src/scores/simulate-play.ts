@@ -4,6 +4,7 @@ import {
   type BeMusicReplay,
   type ReplayNotSimulatedReason,
   type ReplayRulesetResult,
+  isReplayGivenUp,
 } from '@be-music/player-engine/replay';
 import { RULESET_IDS, type ResultOutcome, type RulesetId } from '../rulesets.ts';
 
@@ -33,7 +34,7 @@ export function simulatePlay(replay: BeMusicReplay): {
   simulated: SimulatedPlay[];
   notSimulated: NotSimulatedOutcome[];
 } {
-  const givenUp = replay.play.aborted === true;
+  const givenUp = isReplayGivenUp(replay.play);
   const chartEndUs = resolveReplayNotesEndUs(replay.chart) ?? 0;
   const simulated: SimulatedPlay[] = [];
   const notSimulated: NotSimulatedOutcome[] = [];

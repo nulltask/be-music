@@ -97,8 +97,7 @@ async function play(course: PreparedNonstopCourse, untilUs?: number): Promise<Be
     },
   });
   if (untilUs !== undefined) {
-    recorded!.play.aborted = true;
-    recorded!.play.abortedAtUs = untilUs;
+    recorded!.play.end = { reason: 'quit', timeUs: untilUs };
   }
   return recorded!;
 }
@@ -335,7 +334,7 @@ describe('the gauge of a stage cut out of a NONSTOP play', () => {
       {
         ...run.replay,
         inputs: run.replay.inputs.filter((input) => input.timeUs < stageEndUs),
-        play: { ...run.replay.play, aborted: true, abortedAtUs: stageEndUs },
+        play: { ...run.replay.play, end: { reason: 'quit', timeUs: stageEndUs } },
       },
       { ruleset },
     );

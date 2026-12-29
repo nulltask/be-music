@@ -47,13 +47,13 @@ function stageLog(options: {
   poor: number;
   final: number;
   start?: number;
-  aborted?: boolean;
+  givenUp?: boolean;
 }): BeMusicReplay {
   return {
     chart: { title: options.title },
     play: {
       mode: 'auto',
-      ...(options.aborted === true ? { aborted: true } : {}),
+      end: options.givenUp === true ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
       course: {
         kind: 'grade',
         ...(options.start !== undefined ? { carryIn: { gauge: options.start, combo: 0, maxCombo: 0 } } : {}),
@@ -261,7 +261,7 @@ describe('results', () => {
       course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: stageLog({ title: 'A', pgreat: 12, poor: 0, final: 100 }) },
-        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, aborted: true }) },
+        { played: true, replay: stageLog({ title: 'B', pgreat: 3, poor: 1, final: 97, start: 100, givenUp: true }) },
         { played: false, facts: {} },
       ],
     } as unknown as BeMusicCourseReplay;

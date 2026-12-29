@@ -9,6 +9,7 @@ import { resolveGaugeTypes, splitGaugePick, type GaugePick, type GaugeType } fro
 import { courseGoesOnAfterGivingUp, isCourseStageFailed } from '../ruleset/course.ts';
 import type { RulesetId } from '../ruleset/index.ts';
 import { simulateCourseReplay, type BeMusicCourseReplay, type ReplayCourseResult } from './course.ts';
+import { isReplayGivenUp } from './end.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 
@@ -97,7 +98,7 @@ function stopReplayAt(replay: BeMusicReplay, stoppedAtUs: number): BeMusicReplay
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs <= stoppedAtUs),
     // Judgments due at the stop itself still count: it was the judgment that emptied the played gauge.
-    play: { ...replay.play, aborted: true, abortedAtUs: stoppedAtUs + 1 },
+    play: { ...replay.play, end: { reason: 'quit', timeUs: stoppedAtUs + 1 } },
   };
 }
 
@@ -106,7 +107,7 @@ function stopReplayAt(replay: BeMusicReplay, stoppedAtUs: number): BeMusicReplay
  * ruleset; `undefined` when it did not stop early for that.
  */
 function findFailureStop(replay: BeMusicReplay, options: Omit<SimulateReplayOptions, 'ruleset'>): number | undefined {
-  if (replay.play.endOnFailure !== true || replay.play.aborted === true) return undefined;
+  if (replay.play.endOnFailure !== true || isReplayGivenUp(replay.play)) return undefined;
   const ruleset = playedRuleset(replay);
   const gaugeKey = options.player === 2 && replay.play.gauge2P !== undefined ? 'gauge2P' : 'gauge';
   const gauge = replay.play[gaugeKey];
@@ -225,7 +226,7 @@ export function rejudgeCourseReplay(
     return { status: 'simulated', result };
   }
   if (stoppedAtUs === undefined) {
-    if (courseLog.nonstop === undefined && lastLog.play.aborted === true) {
+    if (courseLog.nonstop === undefined && isReplayGivenUp(lastLog.play)) {
       // The played run ended on a stage given up. Where this ruleset's course gauge goes on past it (LR2's), the stages
       // after it were never played, so the result stops short of the run this ruleset would have had.
       const givenUp = result.stages.at(-1);
@@ -236,7 +237,7 @@ export function rejudgeCourseReplay(
       return goesOn ? { status: 'truncated', result } : { status: 'simulated', result };
     }
     const unreached =
-      courseLog.nonstop === undefined && stageLogs.length < courseLog.stages.length && lastLog.play.aborted !== true;
+      courseLog.nonstop === undefined && stageLogs.length < courseLog.stages.length && !isReplayGivenUp(lastLog.play);
     if (!unreached || endedOnFailedStage(result)) return { status: 'simulated', result };
     // A stage passed here that failed the played run: the stages after it were never played.
     const played = simulateCourseReplay(courseLog, { ...options, ruleset: playedRuleset(lastLog) });

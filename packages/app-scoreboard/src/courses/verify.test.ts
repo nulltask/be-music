@@ -6,6 +6,7 @@ import {
   simulateReplay,
   type BeMusicReplay,
   type ReplayCourseStage,
+  type ReplayCourseInfo,
 } from '@be-music/player-engine/replay';
 import { makeChart, makeReplay } from '../test-support/support.ts';
 import { checkCourseRun } from './verify.ts';
@@ -21,7 +22,7 @@ function carryAfter(log: BeMusicReplay): ReplayCourseStage['carryIn'] {
   return { gauge: result.gauge.final, combo: result.course!.combo, maxCombo: result.course!.maxCombo };
 }
 
-function run(constraints: string[], stages: BeMusicReplay[]) {
+function run(constraints: ReplayCourseInfo['constraints'], stages: BeMusicReplay[]) {
   const log = createCourseReplay({
     course: { name: 'Dan', kind: 'grade', constraints, trophies: [] },
     stages: stages.map((replay) => ({ played: true as const, replay })),
@@ -42,7 +43,7 @@ describe('checkCourseRun', () => {
   test('accepts stages that carry in what the previous stage left', () => {
     const first = stage({ kind: 'grade', gaugeSet: 'lr2', judge: 'no-good' });
     const second = stage({ kind: 'grade', gaugeSet: 'lr2', judge: 'no-good', carryIn: carryAfter(first) });
-    const { log, simulated } = run(['gauge_lr2', 'NO_GOOD'], [first, second]);
+    const { log, simulated } = run(['gauge_lr2', 'no_good'], [first, second]);
     expect(checkCourseRun(log, simulated)).toEqual({ ok: true });
   });
 
@@ -53,7 +54,7 @@ describe('checkCourseRun', () => {
       reason: 'course-constraint-mismatch',
       stage: 0,
     });
-    const mirror = run(['grade_mirror'], [stage({ kind: 'grade' }, { randomLane: { p1: 'mirror' } })]);
+    const mirror = run(['grade_mirror'], [stage({ kind: 'grade' }, { randomLane: { p1: 'MIRROR' } })]);
     expect(checkCourseRun(mirror.log, mirror.simulated)).toEqual({ ok: true });
     const random = run(['grade'], [stage({ kind: 'grade' }, { randomLane: { p1: 'MIRROR' } })]);
     expect(checkCourseRun(random.log, random.simulated)).toMatchObject({ reason: 'course-constraint-mismatch' });
@@ -83,7 +84,7 @@ describe('checkCourseRun', () => {
 
 describe('a NONSTOP run', () => {
   /** A NONSTOP run whose stitched play is `stitched`; its two cut-out stages carry no settings of their own. */
-  function nonstopRun(constraints: string[], stitched: BeMusicReplay) {
+  function nonstopRun(constraints: ReplayCourseInfo['constraints'], stitched: BeMusicReplay) {
     const cut = stage({ kind: 'nonstop' });
     const log = createCourseReplay({
       course: { name: 'Nonstop', kind: 'nonstop', constraints, trophies: [] },
@@ -112,7 +113,7 @@ describe('a NONSTOP run', () => {
     const settings: ReplayCourseStage = { kind: 'nonstop', gaugeSet: 'lr2' };
     const cleared = nonstopRun(['gauge_lr2', 'grade'], stage(settings));
     expect(checkCourseRun(cleared.log, cleared.simulated)).toEqual({ ok: true });
-    const givenUp = nonstopRun(['gauge_lr2'], stage(settings, { aborted: true, abortedAtUs: 2_000_000 }));
+    const givenUp = nonstopRun(['gauge_lr2'], stage(settings, { end: { reason: 'quit', timeUs: 2_000_000 } }));
     expect(checkCourseRun(givenUp.log, givenUp.simulated)).toEqual({ ok: true });
     const mirrored = nonstopRun(['gauge_lr2', 'grade'], stage(settings, { randomLane: { p1: 'MIRROR' } }));
     expect(checkCourseRun(mirrored.log, mirrored.simulated)).toEqual({

@@ -31,7 +31,7 @@ function stitchedReplay(
       bpmRange: { min: 120, max: 200 },
       playFingerprint: 'bmfp0:stitched',
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
       judgeRank: { percent: 75 },
       noteCount: 2,
@@ -50,6 +50,7 @@ function stitchedReplay(
       mode: 'manual',
       autoScratch: false,
       longNoteSemantics: 0,
+      end: { reason: 'complete' },
       beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       course: { kind: 'nonstop' },
@@ -206,9 +207,10 @@ describe('a stage cut out of a NONSTOP play', () => {
   });
 
   test('is given up only where the play was', () => {
-    const givenUp = { aborted: true, abortedAtUs: 6_500_000, exitedReversal: true };
-    const [first, second] = cut(stitchedReplay({}, givenUp));
-    for (const key of Object.keys(givenUp)) expect(first.play).not.toHaveProperty(key);
-    expect(second.play).toMatchObject({ aborted: true, abortedAtUs: 2_500_000, exitedReversal: true });
+    const [first, second] = cut(
+      stitchedReplay({ reversalTimeUs: 5_000_000 }, { end: { reason: 'quit-after-reversal', timeUs: 6_500_000 } }),
+    );
+    expect(first.play.end).toEqual({ reason: 'complete' });
+    expect(second.play.end).toEqual({ reason: 'quit-after-reversal', timeUs: 2_500_000 });
   });
 });

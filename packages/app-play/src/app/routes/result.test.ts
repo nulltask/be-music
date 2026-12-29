@@ -99,7 +99,11 @@ function resultOf(chart: LibraryChart, cleared = true): PlayResult {
     gaugeHistory: [],
     scoreHistory: [],
     replay: {
-      play: { inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }], mode: 'manual' },
+      play: {
+        inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
+        mode: 'manual',
+        end: { reason: 'complete' },
+      },
     } as unknown as BeMusicReplay,
   } as unknown as PlayResult;
 }
@@ -424,7 +428,7 @@ describe('ResultRoute.showResult: a course', () => {
       ...base,
       cleared: false,
       lamp: 'FAILED' as const,
-      replay: { ...base.replay!, play: { ...base.replay!.play, aborted: true } },
+      replay: { ...base.replay!, play: { ...base.replay!.play, end: { reason: 'quit' as const, timeUs: 1_000_000 } } },
       stageOutcome: {
         ruleset: 'lr2',
         judge: { pgreat: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
@@ -662,7 +666,9 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
   });
 
   test('a play that kept no record is compared with the stored one, by the options of the replay it played', async () => {
-    const replay = { play: { mode: 'manual', battleMode: 'D-BATTLE' } } as unknown as BeMusicReplay;
+    const replay = {
+      play: { mode: 'manual', end: { reason: 'complete' }, battleMode: 'D-BATTLE' },
+    } as unknown as BeMusicReplay;
     const h = await harness({
       family: 'beatoraja',
       lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false, replay } },
@@ -752,7 +758,7 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
       chart: {
         sourceFormat: 'bmson',
         total: 0,
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         lnMode: 1,
         judgeRank: { percent: 100 },
         noteCount: 0,
@@ -763,6 +769,7 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
         mode: 'manual',
         autoScratch: false,
         longNoteSemantics: 0,
+        end: { reason: 'complete' },
         beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
         bmsonTotalMode: 'spec',

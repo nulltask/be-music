@@ -41,7 +41,7 @@ export function finishPlay(
     aborted &&
     reversal !== undefined &&
     Math.round(stoppedAt * 1e6) >= Math.round(reversal.seconds * 1e6) &&
-    (!session.replay || options.replayExitedReversal === true);
+    (!session.replay || options.replayEnd?.reason === 'quit-after-reversal');
   if (exitedReversal) judge.finish();
   else if (aborted) judge.abort?.();
   const reason = aborted ? 'escape' : endedOnFailure ? 'failed' : 'complete';
@@ -59,7 +59,6 @@ export function finishPlay(
       replayRecorder.finalize({
         summary,
         maxCombo: session.score.scoreTracker.maxCombo,
-        completedAtReversal: outcome.completedAtReversal,
         reversalActivationSeconds:
           session.replay && options.replayReversalActivationUs === undefined
             ? undefined
@@ -76,15 +75,11 @@ export function finishPlay(
               },
             }
           : {}),
-        ...(aborted
-          ? {
-              aborted: true,
-              // Where the judge had settled through, so a re-simulation stops there and a course counts the stage's
-              // time up to it.
-              abortedAtSeconds: stoppedAt,
-              exitedReversal,
-            }
-          : {}),
+        // A play given up ends where the judge had settled through, so a re-simulation stops there and a course counts
+        // the stage's time up to it.
+        end: aborted
+          ? { reason: exitedReversal ? 'quit-after-reversal' : 'quit', seconds: stoppedAt }
+          : { reason: outcome.completedAtReversal ? 'complete-at-reversal' : 'complete' },
       }),
     );
   }

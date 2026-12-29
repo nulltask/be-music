@@ -70,7 +70,7 @@ const CHART: EveryField<ReplayChart> = {
   sourceFormat: 'bms',
   bmd: true,
   totalUnit: 'absolute',
-  laneMode: '7 KEY',
+  laneMode: '7 KEY SP',
   total: 300,
   lnMode: 2,
   judgeRank: JUDGE_RANK,
@@ -105,6 +105,7 @@ const PLAY: ReplayPlay = {
   autoScratch: false,
   gauge: 'GROOVE',
   longNoteSemantics: 0,
+  end: { reason: 'complete' },
   beatorajaRules: '0.9.0',
   randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
   randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
@@ -147,7 +148,7 @@ const PLAY: ReplayPlay = {
   native: { skin: 'default' },
 };
 const RESULT: EveryField<ReplayRulesetResult> = {
-  ruleset: 'lr2/0',
+  ruleset: 'be-music/native',
   judge: { pgreat: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
   fast: 0,
   slow: 0,
@@ -177,7 +178,7 @@ const REPLAY: EveryField<BeMusicReplay> = {
 
 const FACTS: EveryField<RulesetChartFacts> = {
   sourceFormat: 'bms',
-  laneMode: '7 KEY',
+  laneMode: '7 KEY SP',
   total: 300,
   totalUnit: 'absolute',
   lnMode: 1,
@@ -185,7 +186,7 @@ const FACTS: EveryField<RulesetChartFacts> = {
   notes: NOTE_COUNTS,
 };
 const COURSE_RESULT: EveryField<ReplayCourseResult> = {
-  ruleset: 'lr2/0',
+  ruleset: 'be-music/native',
   judge: RESULT.judge,
   fast: 0,
   slow: 0,
@@ -262,8 +263,8 @@ function withUnknownField(value: unknown, path: string): JSONObject {
 /** The chart's option programs say which part has the field, not its name. */
 const REFUSED = /futureField: |^chart\.chart(Play)?Options: unknown (program|effective state|cue) field$/;
 
-/** Objects whose names the format leaves open: what a host, the player's options or the results are called. */
-const OPEN_NAMES = ['play.native', 'play.options', 'play.optionChanges[0].values', 'results'];
+/** Objects whose names the format leaves open: what a host or the player's options are called. */
+const OPEN_NAMES = ['play.native', 'play.options', 'play.optionChanges[0].values'];
 
 describe('a field the reader does not know', () => {
   test('the replays of these tests are readable as they are', () => {
@@ -307,18 +308,16 @@ describe('a field the reader does not know', () => {
     ['stages[1].facts.judgeRank', 'stages[1].facts.judgeRank.futureField: unknown field'],
     ['nonstop.stages[0]', 'nonstop.stages[0].futureField: unknown field'],
     ['results.native', 'results.native.futureField: unknown field'],
-    ['results.native.stages[0]', 'results.native.stages.0.futureField: unknown field'],
+    ['results.native.stages[0]', 'results.native.stages[0].futureField: unknown field'],
   ])('is named with its path in a course replay: %j', (path, message) => {
     expect(() => parseCourseReplay(withUnknownField(COURSE, path))).toThrow(new ReplayParseError(message));
   });
 
   test('a name the format leaves open is kept', () => {
-    for (const path of ['play.native', 'play.options', 'play.optionChanges[0].values']) {
+    for (const path of OPEN_NAMES) {
       const replay = withUnknownField(REPLAY, path);
       expect(copy(parseReplay(replay))).toEqual(replay);
     }
-    const results = { native: RESULT, 'future/0': RESULT };
-    expect(copy(parseReplay({ ...REPLAY, results })).results).toEqual(copy(results));
   });
 
   test('a field left undefined in memory is no field: a file would not have it', () => {

@@ -76,7 +76,7 @@ test('the source limits keep the end at least 1000 ms after the start', () => {
 
 const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7',
+  laneMode: '7 KEY SP',
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
   notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
