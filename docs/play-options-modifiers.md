@@ -329,7 +329,7 @@ Source: OpenLR2 [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555
 
 ## LN MODE
 
-Under any ruleset, choose **LN MODE (beatoraja)** in the Options dialog: **LONG NOTE** (default), **CHARGE NOTE** or **HELL CHARGE NOTE**. As beatoraja 0.8.9's `lnmode` does, it applies only to charts that leave their long-note mode undefined (no `#LNMODE`, or bmson `ln_type` absent or 0); a chart's own mode and a course's `ln` / `cn` / `hcn` constraint take precedence. It neither adds nor removes long notes. The choice means the same under every ruleset ([ADR 0063](./adr/0063-long-note-kinds.md)).
+Under any ruleset, choose **LN MODE (beatoraja)** in the Options dialog: **LONG NOTE** (default), **CHARGE NOTE** or **HELL CHARGE NOTE**. As beatoraja 0.8.9's `lnmode` does, it applies only to charts that leave their long-note mode undefined (no `#LNMODE`, or bmson `ln_type` absent or 0); a chart's own mode and a course's `ln` / `cn` / `hcn` constraint take precedence. In a NONSTOP course it applies stage by stage: the long notes of a stage that has a mode keep it, whatever the other stages do. It neither adds nor removes long notes. The choice means the same under every ruleset ([ADR 0063](./adr/0063-long-note-kinds.md)).
 
 Replays record the effective mode in `chart.lnMode`, and reopening a replay applies that mode rather than the current selection. beatoraja skins' LN MODE button (308) cycles the three choices. Their LNMODE image shows the player's choice on the select and decide screens, and on the play and result screens the played chart's own mode when it names one. This is a normal play setting, separate from the LN REMOVE and ADD modifiers; its record policy is in [Assist and record policy](./play-options.md#assist-and-record-policy).
 

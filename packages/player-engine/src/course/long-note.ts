@@ -1,6 +1,7 @@
-import { resolveChartLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
+import type { LongNoteMode } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { CourseConstraint } from './definition.ts';
+import { leavesLongNoteModeOpen } from './nonstop/long-note-modes.ts';
 
 /**
  * Applies a course's long-note constraint (`ln` / `cn` / `hcn`) to a stage chart that leaves its long-note mode
@@ -24,9 +25,10 @@ export function applyCourseLongNoteConstraint(
 
 /**
  * Gives a chart that leaves its long-note mode undefined the mode `mode` (beatoraja `ChartInformation.lnmode`: the
- * player's LN / CN / HCN choice, or a course constraint). A chart that names its own mode keeps it.
+ * player's LN / CN / HCN choice, or a course constraint). A chart that names its own mode keeps it, and so does a note
+ * that names one, which a stitched NONSTOP chart uses for the stages that do.
  */
 export function applyUndefinedLongNoteMode(json: BeMusicJSON, mode: LongNoteMode): BeMusicJSON {
-  if (json.metadata.lnMode !== undefined || resolveChartLongNoteMode(json) !== 1) return json;
+  if (!leavesLongNoteModeOpen(json)) return json;
   return { ...json, metadata: { ...json.metadata, lnMode: mode } };
 }

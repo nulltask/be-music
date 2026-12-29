@@ -1,3 +1,4 @@
+import type { LongNoteMode } from '@be-music/chart-model';
 import type { BeMusicEvent, LRXEventExtensions, PreparedEvent } from '@be-music/chart-source';
 
 /** One object of the stitched chart before it is laid on the grid. */
@@ -7,11 +8,13 @@ export interface StitchedObject {
   value: string;
   stage: number;
   bmson?: BeMusicEvent['bmson'];
-  /** Which part of its sound the object plays in its stage, for bmson output. */
+  /** Which part of its sound the object plays in its stage, for bmson output, and the mode of a long note in BMS output. */
   prepared?: PreparedEvent;
   /** An LRX stage's per-note values, carried into an LRX course (a long note's `length` is set on the grid). */
   lrx?: LRXEventExtensions;
   endSeconds?: number;
+  /** On the start of a long note, dummy or not: the mode its stage gives it, or `open` when the stage names none. */
+  longNoteMode?: LongNoteMode | 'open';
   /** The order of a mine's line in its stage: of several at one position, the first one counts. */
   bmsLineOrder?: number;
 }

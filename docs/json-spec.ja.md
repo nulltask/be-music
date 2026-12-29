@@ -422,6 +422,7 @@ interface BeMusicEvent {
     conditional?: { block: number; branch: number };
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
+    lnMode?: 1 | 2 | 3 | 4;
   };
 }
 ```
@@ -460,6 +461,10 @@ BMS 出力は、合成ゲインを正確に再現できる場合だけ、末尾�
 ### サンプルの切り出し
 
 結合後の bmson 譜面は、各オブジェクトが音声ファイルのどこから何秒鳴るかを、イベントの `prepared.sampleOffsetSeconds` と `prepared.sampleDurationSeconds` に持ちます。結合後の譜面での位置には左右されません。オフセットだけがあり長さがない場合は、サンプルの末尾まで再生します。
+
+### ロングノートのモード
+
+BMS として結合した NONSTOP の譜面では、ロングノートの始点のオブジェクトの `prepared.lnMode` が、ステージの譜面かコースがそのノートに指定したモードを表します。`metadata.lnMode` より優先します。これを持つのは、LN を指定したステージとモードを指定しないステージが混ざる場合のように、ロングノートごとに指定が違う譜面だけです。モードを指定しないステージのノートは `prepared.lnMode` を持たず、プレイヤーの LN MODE に従います。すべてのロングノートのモードが同じなら `metadata.lnMode` に、bmson として結合した譜面では `bmson.t` に入ります。ダミーのロングノートも同じ規則です。
 
 ### `#CONDITIONAL` の分岐
 

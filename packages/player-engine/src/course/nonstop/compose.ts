@@ -51,6 +51,7 @@ import { flattenNonstopBGAOpacity, hasBGAOpacity, placeNonstopBGAOpacity } from 
 import { placeNonstopBmsonBGA } from './bmson-bga.ts';
 import { placeNonstopKeyBoundBGA } from './key-bound-bga.ts';
 import { createNonstopBMPAllocator } from './bga-resources.ts';
+import { stitchedLongNoteMode, writeLongNoteModes } from './long-note-modes.ts';
 import { placeNonstopKeyframes } from './scroll-speed.ts';
 import {
   convertSeamNotes,
@@ -278,7 +279,7 @@ function stitchNonstopCourseAs(
   }));
   const stageOpacity = resolved.map((source, index) => placeNonstopBGAOpacity(source, placements[index]!));
 
-  // BMS has one global LNMODE, so a BMS stage that needs CN/HCN takes per-note bmson types.
+  // A course with a CN or an HCN is stitched as bmson, whose notes each have a type: BMS has one LNMODE for all of them.
   const asBmson =
     !lrxOutput &&
     (resolved[0]?.playVariant.startsWith('generic-') ||
@@ -308,6 +309,7 @@ function stitchNonstopCourseAs(
   const { chart, objects, stops, barLines, stopKeys } = state;
   convertSeamNotes(objects, stages.length);
   dropNotesInsideLongNotes(objects, stages.length);
+  writeLongNoteModes(chart, objects);
   layOnGrid(chart, objects, stops, barLines, stopKeys);
   if (chart.events.length === 0 && objects.length > 0) return { ok: false, reason: 'id-space' };
   if (lrxOutput) {
@@ -604,7 +606,7 @@ function placeStageExtensionNotes(state: StitchState, index: number): void {
     if (note.kind === 'ln' && note.endSeconds !== undefined) {
       dummyLongNotes.push({
         ...objectOf(note, 'JK', '01'),
-        ...(asBmson ? { bmson: { t: note.lnMode } } : {}),
+        longNoteMode: stitchedLongNoteMode(resolved[index]!.source, note),
         endSeconds: stitchedSeconds(index, note.endSeconds),
       });
     } else {
@@ -930,17 +932,14 @@ function addStageObjects(
     channel: string,
     value: string | undefined,
     event?: BeMusicEvent,
-    endSeconds?: number,
-    lnMode?: number,
+    longNote: Pick<StageObjectFields, 'endSeconds' | 'longNoteMode'> = {},
   ): void => {
-    const fields: StageObjectFields = { endSeconds };
+    const fields: StageObjectFields = { ...longNote };
     if (asBmson && event !== undefined) {
       const { sampleOffsetSeconds = 0, sampleDurationSeconds } = triggers?.get(event) ?? {};
-      fields.bmson = {
-        ...event.bmson,
-        c: event.bmson?.c === true,
-        ...(lnMode !== undefined ? { t: lnMode } : {}),
-      };
+      fields.bmson = { ...event.bmson, c: event.bmson?.c === true };
+      // The mode of the note, which sounds of several channels share ({@link writeLongNoteModes}).
+      delete fields.bmson.t;
       fields.prepared = {
         sampleOffsetSeconds,
         ...(sampleDurationSeconds !== undefined ? { sampleDurationSeconds } : {}),
@@ -961,14 +960,15 @@ function addStageObjects(
       continue;
     }
     const key = wav(note.sampleKey, note.event);
+    const longNoteMode = stitchedLongNoteMode(chart.source, note);
     if (asBmson) {
       for (const event of note.soundEvents ?? [note.event])
-        add(note.seconds, note.channel, wav(event.value, event), event, note.endSeconds, note.lnMode);
+        add(note.seconds, note.channel, wav(event.value, event), event, { endSeconds: note.endSeconds, longNoteMode });
       if (note.endSoundEvent && note.endSeconds !== undefined)
         add(note.endSeconds, note.channel, wav(note.endSoundEvent.value, note.endSoundEvent), note.endSoundEvent);
     } else if (note.kind === 'ln' && note.endSeconds !== undefined) {
       const lane = `${note.channel[0] === '2' ? '6' : '5'}${note.channel[1]}`;
-      add(note.seconds, lane, key);
+      add(note.seconds, lane, key, undefined, { longNoteMode });
       add(note.endSeconds, lane, key);
     } else {
       add(note.seconds, note.channel, key);

@@ -350,7 +350,7 @@ flowchart TD
 - `resolveCourseStageSettings` はコースから `PlayerOptions.course`（種類、ゲージの組、判定の制約）を読みます。
 - `resolveCourseLaneOptions` は beatoraja の `MusicSelector` と同じくレーンオプションを制限します。`grade` は両サイドと DP の FLIP をオフにし、`grade_mirror` は 1P の MIRROR を残してそのとき 2P も MIRROR、FLIP をオンにします（ほかの選択ではすべてオフ）。`grade_random` は各サイドのランダム系を残します。
 - `isCourseHiSpeedLocked` は `no_speed` を読みます。
-- `applyCourseLongNoteConstraint` は、ロングノートのモードを決めていないステージの譜面にコースの `ln` / `cn` / `hcn` を与えます。
+- `applyCourseLongNoteConstraint` は、ロングノートのモードを決めていないステージの譜面にコースの `ln` / `cn` / `hcn` を与えます。それでもモードが決まらない譜面には、NONSTOP コースでもプレイヤーの [LN MODE](./play-options-modifiers.ja.md#ln-mode) を適用します。
 - `resolveCourseLongNoteOverride` は、この 3 つの制約のどれかがあるコースで [Long Note Override](./play-options-modifiers.ja.md#long-note-override) を AUTO にし、コースの種別を保ちます。
 - LR2 の GRADE コースでは LR2 のリセットも加わります（`resolveLR2GradeCoursePlaySettings`。[LR2 の `.lr2crs`](#lr2-の-lr2crs) を参照）。
 
@@ -455,7 +455,7 @@ stateDiagram-v2
 
 ランプと BP は、どのプレイのランプも決める定義のうちコースの規則と BP です（`@be-music/player-engine/ruleset` の `resolveCourseClearLamp`、`resolveMissCount`）。ホストはプレイの自己ベストを、そのプレイを判定したルールセットで保ちます（`resolveCoursePlayedRuleset`。ステージごとに違うプレイは記録しません）。規則は `@be-music/player-engine/records` にあります。`courseRunRecordPlay` はプレイが記録に残すものを読み、`courseRunKeepsRecord` はオートプレイ、テンポを変えたプレイ、アシストを使ったステージのあるプレイ（[ADR 0031](./adr/0031-assist-record-policy.ja.md)）、bmson の TOTAL 0 で回復が止まったプレイ（[ADR 0030](./adr/0030-bmson-zero-total.ja.md)）を除き、`mergeCourseStageRecord` は LR2 と同じく EXPERT / GRADE のステージをその譜面の記録に反映します（最高の EX スコア・最大コンボ・最少の BP と、FULL COMBO 以上のランプ。クリアランプとプレイ回数は更新しません）。
 
-結合では、CN・HCN を含む BMS だけのコースも内部 bmson に変換し、各ロングノートのステージ固有モードを保持します。明示的 LNMODE と HDX LONGMODE の両方が対象です。[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md) を参照してください。
+結合では、CN・HCN を含む BMS だけのコースも内部 bmson に変換し、各ロングノートのステージ固有モードを保持します。明示的 LNMODE と HDX LONGMODE の両方が対象です。[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md) を参照してください。譜面もコースもモードを指定しないステージのロングノートは、結合後の譜面がどちらの形式でも、モードを持たないままにします。プレイヤーの LN MODE が変えるのはこのノートだけで、ほかのノートは変わりません。ステージを 1 曲ずつ遊ぶときと同じです。[ADR 0063](./adr/0063-long-note-kinds.ja.md#nonstop-コース) を参照してください。
 
 ## プレイヤーの段位
 

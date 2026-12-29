@@ -6,6 +6,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseChart, parseBMS } from '@be-music/chart-parser';
 import { manualPlay } from '@be-music/player-engine';
 import {
+  applyUndefinedLongNoteMode,
   buildNonstopCourseReplay,
   NONSTOP_STITCH_VERSION,
   normalizeCourseConstraints,
@@ -82,14 +83,18 @@ function presses(chart: Parameters<typeof resolveChart>[0], untilUs = Number.POS
 /**
  * A NONSTOP run of {@link SOURCES} as the web client records it, on the shared NONSTOP pipeline: each stage resolved
  * (`#RANDOM` drawn) with the course's long-note constraint applied, stitched, played as one chart, and cut into its
- * stages. `untilUs` gives up (ESC) there.
+ * stages. `untilUs` gives up (ESC) there. `played` is what the player makes of the stitched chart (LN MODE).
  */
 async function nonstopRun(
   untilUs?: number,
   sources: readonly BeMusicJSON[] = SOURCES,
   chartPath?: string,
+  {
+    longNote = [],
+    played = (chart) => chart,
+  }: { longNote?: string[]; played?: (chart: BeMusicJSON) => BeMusicJSON } = {},
 ): Promise<NonstopCourseReplay> {
-  const constraints = normalizeCourseConstraints(COURSE.constraints);
+  const constraints = normalizeCourseConstraints([...COURSE.constraints, ...longNote]);
   const prepared = prepareNonstopCourse(
     sources.map((chart) => ({ chart, ...(chartPath !== undefined ? { chartPath } : {}) })),
     { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0 },
@@ -97,7 +102,7 @@ async function nonstopRun(
   if (!prepared.ok) throw new Error(`stitch failed: ${prepared.reason}`);
   const stitched = prepared.course;
   let recorded: BeMusicReplay | undefined;
-  await manualPlay(stitched.chart, {
+  await manualPlay(played(stitched.chart), {
     writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
@@ -106,7 +111,7 @@ async function nonstopRun(
     replayInputs: presses(stitched.chart, untilUs),
     course: { kind: 'nonstop', gaugeSet: 'lr2' },
     stageRanks: stitched.map.stageRanks,
-    recordReplay: {},
+    recordReplay: { sourceChart: stitched.chart },
     onReplayRecorded: (replay) => {
       recorded = replay;
     },
@@ -287,6 +292,58 @@ describe('a NONSTOP run edited after the play', () => {
     const response = await submit(cookie, log, sources);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error });
+  });
+});
+
+describe('the long notes of a NONSTOP run', () => {
+  /** A stage of two long notes at `bpm`: no two courses here are the same play. */
+  const stage = (bpm: number, ...lines: string[]) =>
+    parseBMS(['#PLAYER 1', `#BPM ${bpm}`, '#WAV01 a.wav', '#LNTYPE 1', ...lines, '#00151:0000010001000101'].join('\n'));
+  const names = (bpm: number, mode: number) => [stage(bpm, `#LNMODE ${mode}`), stage(bpm, `#LNMODE ${mode}`)];
+  const open = (bpm: number) => [stage(bpm), stage(bpm)];
+
+  test.each<[string, BeMusicJSON[], string[], 1 | 2 | 3, number]>([
+    ['stages that name LN', names(200, 1), [], 2, 4],
+    ['a course that asks for LN', open(201), ['ln'], 2, 4],
+    ['stages that name none, under LN MODE LN', open(202), [], 1, 4],
+    ['stages that name none, under LN MODE CN', open(203), [], 2, 8],
+    ['stages that name none, under LN MODE HCN', open(204), [], 3, 8],
+    ['stages that name LN and none, under LN MODE CN', [stage(205, '#LNMODE 1'), stage(205)], [], 2, 6],
+    ['stages that name CN and none, under LN MODE HCN', [stage(206, '#LNMODE 2'), stage(206)], [], 3, 8],
+  ])('ranks %s', async (_name, sources, longNote, mode, noteCount) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources, undefined, {
+      longNote,
+      played: (chart) => applyUndefinedLongNoteMode(chart, mode),
+    });
+    const response = await submit(cookie, log, sources);
+    expect(response.status, await response.clone().text()).toBe(201);
+    const body = (await response.json()) as Outcome;
+    expect(body.results.find((result) => result.ruleset === 'lr2')).toMatchObject({
+      noteCount,
+      exScore: noteCount * 2,
+    });
+  });
+
+  // What the player recorded while LN MODE changed every long note of a course stitched as BMS.
+  test.each<[string, BeMusicJSON[], string[]]>([
+    ['stages that name LN', names(207, 1), []],
+    ['a course that asks for LN', open(208), ['ln']],
+    [
+      'stages that name LN, one with a negative BPM',
+      [stage(209, '#LNMODE 1', '#BPM01 -150', '#00408:01'), stage(209, '#LNMODE 1')],
+      [],
+    ],
+  ])('refuses CNs of %s', async (_name, sources, longNote) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources, undefined, {
+      longNote,
+      played: (chart) => ({ ...chart, metadata: { ...chart.metadata, lnMode: 2 } }),
+    });
+    expect(log.nonstop.replay.chart.notes.map((note) => note.lnMode)).toEqual([2, 2, 2, 2]);
+    const response = await submit(cookie, log, sources);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'replay-chart-mismatch' });
   });
 });
 

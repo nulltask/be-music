@@ -129,6 +129,24 @@ describe('KaleidBeat dummy notes', () => {
     ]);
   });
 
+  test('the mode a stitched chart keeps for a dummy long note wins over the chart mode', () => {
+    const json = chart([
+      { ...event(1, 'J1'), prepared: { lnMode: 1 } },
+      event(2, 'J1'),
+      event(1, 'J2'),
+      event(2, 'J2'),
+      // No mode a chart can name.
+      { ...event(1, 'J3'), prepared: { lnMode: 9 } },
+      event(2, 'J3'),
+    ]);
+    json.metadata.lnMode = 2;
+    expect(resolveChart(json).dummyNotes.map((note) => [note.channel, note.lnMode])).toEqual([
+      ['11', 1],
+      ['12', 2],
+      ['13', 2],
+    ]);
+  });
+
   test('dummy and potion objects use their lane for the key mode, and their x7 does not', () => {
     const plain = chart([event(0, '11')]);
     expect(resolveChart(plain).playVariant).toBe('5');
