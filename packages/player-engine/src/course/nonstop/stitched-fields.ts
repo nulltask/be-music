@@ -160,6 +160,8 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   materials: 'left out',
   divideProp: 'left out',
   charset: 'left out',
+  // LR2 EXTRA, which groups sounds by them, is no option of a course.
+  wavLines: 'left out',
   wavNameBytePrefixes: 'left out',
   targetHash: 'left out',
 };

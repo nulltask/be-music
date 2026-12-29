@@ -84,7 +84,8 @@ describe.each(PAIRS)('%s at one position', (_name, first, second) => {
 });
 
 test('only the lines of a measure and channel with several of them have an order', () => {
-  const { events, bms } = parse([
+  // The note comes last: an object below its line would tell LR2's first note.
+  const lines = [
     '#00208:01',
     '#00209:01',
     '#RANDOM 1',
@@ -93,7 +94,9 @@ test('only the lines of a measure and channel with several of them have an order
     '#ENDIF',
     '#ENDRANDOM',
     '#00308:01',
-  ]);
+    '#00411:01',
+  ];
+  const { events, bms } = parseBMS([...HEADER.slice(0, -1), ...lines].join('\n'));
   const orders = events.map(({ measure, channel, bmsLineOrder }) => [measure, channel, bmsLineOrder !== undefined]);
   expect(orders).toEqual([
     [2, '08', true],

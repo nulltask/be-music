@@ -1,3 +1,4 @@
+import { keepWAVDeclarations, listWAVDeclarations } from '@be-music/chart-model';
 import {
   createEmptyJSON,
   normalizeObjectKey,
@@ -139,6 +140,7 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   );
   if (overridden !== undefined && overridden.length > 0) json.bms.exWAVOverridden = overridden;
   else delete json.bms.exWAVOverridden;
+  if (json.bms.wavLines !== undefined) keepWAVDeclarations(json, listWAVDeclarations(json));
 }
 
 /** Gives `target` the values of `without` in the fields, and the slots of tables, where `withLine` differs from it. */

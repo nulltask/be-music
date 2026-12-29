@@ -7,8 +7,7 @@ import {
   parseN2SBytes,
   resolveUndrawnControlFlow,
 } from '@be-music/chart-parser/core';
-import { type BeMusicJSON } from '@be-music/chart-source';
-import { listedPreservation } from '../collection/chart-preservation.ts';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
@@ -64,8 +63,8 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
     chartPath: input.path,
     inferBmsLNTypeWhenMissing: false,
   });
-  // Not copied: the deferred fields leave as text, which holds nothing of the source.
-  chart.preservation = listedPreservation(chart);
+  // Only for writing the chart back, which the player never does.
+  chart.preservation = createEmptyJSON().preservation;
   const strings = new PackedEventStrings();
   const packed = packEvents(chart.events, strings);
   if (packed) chart.events = [];

@@ -9,6 +9,7 @@ import {
   type BeMusicRank,
   type BeMusicSourceFormat,
   type BeMusicTotal,
+  type BmsWAVLine,
   createEmptyJSON,
   normalizeChannel,
   normalizeObjectKey,
@@ -225,6 +226,7 @@ function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: 
   if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
   normalized.wavCmds = normalizeBMSExtensionStringList(raw.wavCmds);
+  if (Array.isArray(raw.wavLines)) normalized.wavLines = normalizeWAVLines(raw.wavLines, idBase);
 
   normalized.changeOption = normalizeIndexedBMSExtensionMap(raw.changeOption, idBase, allowLongKeys);
   normalized.songText = normalizeIndexedBMSExtensionMap(raw.songText, idBase, allowLongKeys);
@@ -292,6 +294,14 @@ function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: 
   }
 
   return normalized;
+}
+
+function normalizeWAVLines(input: readonly unknown[], idBase: 36 | 62): BmsWAVLine[] {
+  return input.flatMap((item) => {
+    const { id, path } = (item ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || id.length === 0) return [];
+    return [{ id: normalizeObjectKey(id, idBase), ...(typeof path === 'string' && path.length > 0 ? { path } : {}) }];
+  });
 }
 
 function normalizePreservation(input: unknown, base: 36 | 62): BeMusicJSON['preservation'] {
@@ -431,6 +441,9 @@ function normalizeBMSControlFlowEntry(input: unknown, base: 36 | 62): BMSControl
       value: typeof raw.value === 'string' ? raw.value : '',
       ...(commandRaw ? { commandRaw } : {}),
       ...(raw.overriddenByLaterHeader === true ? { overriddenByLaterHeader: true as const } : {}),
+      ...(Number.isSafeInteger(raw.wavLinesAbove) && (raw.wavLinesAbove as number) >= 0
+        ? { wavLinesAbove: raw.wavLinesAbove as number }
+        : {}),
     };
   }
   if (kind === 'object') {

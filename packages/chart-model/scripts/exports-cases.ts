@@ -19,6 +19,21 @@ const eventsInFileOrder = oncePerFixtures(({ largeBmsJSON }) => {
   return [...lines.values()].flat();
 });
 
+/** The large chart with its `#WAVxx` lines from the last id to the first. */
+const reversedWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
+  const wavLines = Object.keys(largeBmsJSON.resources.wav)
+    .sort()
+    .reverse()
+    .map((id) => ({ id }));
+  return { ...largeBmsJSON, bms: { ...largeBmsJSON.bms, wavLines } };
+});
+
+/** Two `#WAVxx` lines of a branch, one in the middle of those outside it. */
+const BENCH_BRANCH_WAV_LINES: Parameters<typeof chartAPI.mergeBranchWAVDeclarations>[1] = [
+  { kind: 'header', command: 'WAV01', value: 'branch.wav', wavLinesAbove: 20 },
+  { kind: 'header', command: 'WAV02', value: 'last.wav' },
+];
+
 /** The large chart with an `#EXWAV`, a `#WAVCMD` and a gain on every seventh of its 700 samples. */
 const largeWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
   const keys = Object.keys(largeBmsJSON.resources.wav).filter((_, index) => index % 7 === 0);
@@ -170,6 +185,27 @@ const BENCH_BMSON_BGA_SEQUENCE = chartAPI.buildBmsonBGAEventTimeline(BENCH_BMSON
   .sequences[0]!;
 
 export function registerChartExportsCases(define: DefineBenchmarkCase): void {
+  define('chart-model.readLR2ObjectKind', {
+    run: () => {
+      for (const channel of ['01', '11', '17', '59', 'D7', 'SC']) chartAPI.readLR2ObjectKind(channel, false);
+    },
+  });
+  define('chart-model.listWAVDeclarations', {
+    run: (fixtures) => {
+      chartAPI.listWAVDeclarations(reversedWAVChart(fixtures));
+    },
+  });
+  define('chart-model.keepWAVDeclarations', {
+    run: (fixtures) => {
+      const chart = reversedWAVChart(fixtures);
+      chartAPI.keepWAVDeclarations(chart, chartAPI.listWAVDeclarations(chart));
+    },
+  });
+  define('chart-model.mergeBranchWAVDeclarations', {
+    run: (fixtures) => {
+      chartAPI.mergeBranchWAVDeclarations(reversedWAVChart(fixtures), BENCH_BRANCH_WAV_LINES);
+    },
+  });
   define('chart-model.wavNameBytePrefixOfText', {
     run: () => {
       chartAPI.wavNameBytePrefixOfText('kick_01.wav');
@@ -1028,6 +1064,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     revision: 2,
     run: (fixtures) => {
       chartAPI.createBeatAtSecondsResolverFromTimingResolver(chartAPI.createTimingResolver(fixtures.largeBmsJSON))(150);
+    },
+  });
+  define('chart-model.createBmsonLinePulses', {
+    run: (fixtures) => {
+      const { bmson, measures } = fixtures.largeBmsJSON;
+      chartAPI.createBmsonLinePulses({ bmson: { ...bmson, barLines: 1000 }, measures }, 240);
     },
   });
   define('chart-model.createMeasureBoundariesBeats', {

@@ -1,9 +1,9 @@
 import { expect, test } from 'vite-plus/test';
 import { zipSync, strFromU8, strToU8 } from 'fflate';
+import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
 import { readdirSync, readFileSync } from 'node:fs';
 import { decodeUTF8Text, parseBMSBytes, parseBmson } from '@be-music/chart-parser';
-import { compactChartPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { restoreDeferredChartFields, restorePackedCollectionChart } from '../collection/compact-chart.ts';
 import { meterLoudnessPart } from '../runtime/loudness-meter.ts';
@@ -25,12 +25,7 @@ test('parse/count/pack survives a structured-clone boundary and restores lazy ev
   expect(result.chart.events).toEqual(parseBMS(TEXT).events);
   expect(result.chart.metadata.title).toBe('Worker');
   expect(result.chart.bms.wavNameBytePrefixes).toEqual({ 'あ.wav': 'e381' });
-  expect(result.chart.preservation.bms).toEqual({
-    sourceLines: [
-      { kind: 'header', command: 'WAV01', value: 'kick.wav' },
-      { kind: 'header', command: 'WAV02', value: 'あ.wav' },
-    ],
-  });
+  expect(result.chart.preservation).toEqual(createEmptyJSON().preservation);
 });
 test('a difficulty patch names its target beside the deferred fields', () => {
   const read = (text: string) => parseChartTask({ path: 'hard.bms', bytes: strToU8(text) });
@@ -177,7 +172,7 @@ const CHART_FIXTURES = readdirSync(FIXTURES).filter((name) => /\.(bms|bme|bml|pm
 test.each(CHART_FIXTURES)('a chart listed from the task result equals the chart parsed in place: %s', (name) => {
   const bytes = new Uint8Array(readFileSync(new URL(name, FIXTURES)));
   const expected = name.endsWith('.bmson') ? parseBmson(decodeUTF8Text(bytes)) : parseBMSBytes(bytes);
-  compactChartPreservation(expected);
+  expected.preservation = createEmptyJSON().preservation;
   // As the collection lists it: across a worker (or the parsed-chart cache), then its events and fields put back.
   const result = structuredClone(parseChartTask({ path: name, bytes }));
   restorePackedCollectionChart(result.chart, result.packed, result.strings);

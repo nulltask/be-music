@@ -2,6 +2,8 @@ import {
   conditionalReversalPaths,
   collectConditionalBranches,
   evaluateControlFlow,
+  keepWAVDeclarations,
+  mergeBranchWAVDeclarations,
   type ActiveControlFlowEntry,
   type RandomDraws,
 } from '@be-music/chart-model';
@@ -66,6 +68,8 @@ export function resolveControlFlow(
     delete json.bms.options;
     delete json.bms.optionHeadersInControlFlow;
   }
+  // Before the lines of the branches change the names.
+  const wavDeclarations = mergeBranchWAVDeclarations(json, activeEntries);
   const measureByIndex = new Map<number, BeMusicMeasure>();
   for (const measure of json.measures) {
     measureByIndex.set(measure.index, measure);
@@ -77,6 +81,7 @@ export function resolveControlFlow(
     if (branchLines.has(entry)) continue;
     applyActiveControlFlowEntry(json, entry, options.applyHeader, measureByIndex);
   }
+  if (wavDeclarations !== undefined && json.idBase !== 62) keepWAVDeclarations(json, wavDeclarations);
   if (conditional !== undefined && conditional.blocks.length > 0) {
     json.bms.conditionalBlocks = conditional.blocks;
     for (const line of conditional.lines) {

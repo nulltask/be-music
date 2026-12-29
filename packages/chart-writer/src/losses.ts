@@ -237,6 +237,8 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     divideProp: metadata('#DIVIDEPROP'),
     // The encoding of the file that was read, and its bytes.
     charset: 'internal',
+    // The order of the `#WAVxx` lines, which only LR2 reads.
+    wavLines: 'internal',
     wavNameBytePrefixes: 'internal',
     loadingFile: metadata('#LOADINGFILE'),
     readyFile: metadata('#READYFILE'),
@@ -369,6 +371,7 @@ const BMS_OUTPUT_FATES: FormatFates = {
     materials: metadata('#MATERIALS'),
     divideProp: metadata('#DIVIDEPROP'),
     charset: 'internal',
+    wavLines: 'converted',
     wavNameBytePrefixes: 'internal',
     loadingFile: metadata('#LOADINGFILE'),
     readyFile: metadata('#READYFILE'),
