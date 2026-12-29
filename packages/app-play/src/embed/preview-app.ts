@@ -739,7 +739,7 @@ class LoadingProgress {
 
   public constructor() {
     this.element = document.createElement('div');
-    this.element.className = 'card preview-loading gap-2 p-4';
+    this.element.className = 'card preview-loading gap-2 p-4 [&>div]:px-0';
     this.downloading(0, 0);
   }
 
