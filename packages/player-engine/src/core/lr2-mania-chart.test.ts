@@ -174,7 +174,13 @@ test('ADD MINES puts a mine half-way across a gap over 200 ms', () => {
   expect(added).toBe(1);
   expect(lane.mines).toHaveLength(1);
   expect(lane.mines[0]).toMatchObject({ channel: '11', seconds: 2.5, beat: 5, mine: true, silent: true });
-  expect(lane.mines[0]?.event).toEqual({ measure: 1, position: [250000, 1000000], channel: 'D1', value: '04' });
+  expect(lane.mines[0]?.event).toEqual({
+    measure: 1,
+    position: [250000, 1000000],
+    channel: 'D1',
+    value: '04',
+    bmson: { damage: 4 },
+  });
 });
 
 test('ADD MINES measures from a long note end when the next object is a long note', () => {
@@ -216,14 +222,25 @@ test('ADD MINES skips a failed draw and the scratch lane', () => {
 });
 
 test('ADD MINES settles a gap of 200 ms sharp by the mines of a recorded play', () => {
-  const add = (recorded?: ReadonlySet<string>) => {
+  const add = (recorded?: ReadonlyMap<string, number>) => {
     // 2 s and 2.2 s, whose difference is a bit over 0.2.
     const { resolved, notes, mines, sides } = load('#00111:01010000000000000000');
     return addLR2Mines(notes, mines, sides, 100, script(0), createLR2ManiaLocator(resolved), 0, recorded);
   };
   expect(add()).toBe(1);
-  expect(add(new Set(['11:2100000']))).toBe(1);
-  expect(add(new Set())).toBe(0);
+  expect(add(new Map([['11:2100000', 4]]))).toBe(1);
+  expect(add(new Map())).toBe(0);
+});
+
+test('ADD MINES gives each mine of a recorded play the damage it was recorded with', () => {
+  const damages = (recorded?: ReadonlyMap<string, number>) => {
+    // Mines at 2.5 s and 3.5 s.
+    const { resolved, notes, mines, sides } = load('#00111:01000100', '#00211:01');
+    addLR2Mines(notes, mines, sides, 100, script(0, 0), createLR2ManiaLocator(resolved), 0, recorded);
+    return mines.map((mine) => mine.event.bmson?.damage);
+  };
+  expect(damages()).toEqual([4, 4]);
+  expect(damages(new Map([['11:2500000', 0]]))).toEqual([0, 4]);
 });
 
 test('a recorded play tells the end of the chart its last notes were held to', () => {
