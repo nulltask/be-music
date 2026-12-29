@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import { doubleNanasiChartNotes, nanasiDoubleSupports } from './nanasi-notes-double.ts';
+import { createDoubledKeyNoteResolver, doubleNanasiChartNotes, nanasiDoubleSupports } from './nanasi-notes-double.ts';
 
 const note = (channel: string, seconds: number, endSeconds?: number, value = '01'): TimedPlayableNote => ({
   event: {
@@ -106,4 +106,63 @@ describe('doubleNanasiChartNotes', () => {
     expect(nanasiDoubleSupports('24')).toBe(false);
     expect(doubleNanasiChartNotes([note('11', 1)], [], '24')).toBe(0);
   });
+});
+
+describe('createDoubledKeyNoteResolver', () => {
+  test.each(['5', '7', '9', '14'] as const)(
+    'names the key notes DOUBLE copies at each instant of a %s KEY chart',
+    (variant) => {
+      const keys = { '5': 5, '7': 7, '9': 9, '14': 14 }[variant];
+      const channels = {
+        '5': ['11', '12', '13', '14', '15'],
+        '7': ['11', '12', '13', '14', '15', '18', '19'],
+        '9': ['11', '12', '13', '14', '15', '22', '23', '24', '25'],
+        '14': ['11', '12', '13', '14', '15', '18', '19', '21', '22', '23', '24', '25', '28', '29'],
+      }[variant];
+      expect(channels).toHaveLength(keys);
+      let state = 1;
+      const draw = (): number => (state = (state * 48_271) % 2_147_483_647) / 2_147_483_647;
+      let copied = 0;
+      for (let round = 0; round < 40; round++) {
+        // Key notes and long notes, none inside a long note of its lane, and hidden notes anywhere.
+        const chart: TimedPlayableNote[] = [];
+        const added: TimedPlayableNote[] = [];
+        const invisible: TimedPlayableNote[] = [];
+        for (const channel of channels) {
+          for (let second = 0; second < 12; second++) {
+            const kind = draw();
+            if (kind < 0.15) chart.push(note(channel, second));
+            else if (kind < 0.25) added.push(note(channel, second));
+            else if (kind < 0.35) {
+              const length = 1 + Math.floor(draw() * 3);
+              chart.push(note(channel, second, second + length));
+              second += length;
+            } else if (kind < 0.45) invisible.push(hidden(channel, second));
+          }
+        }
+        const doubled = [...chart, ...added];
+        doubleNanasiChartNotes(doubled, [...invisible], variant);
+        const longNotes = doubled
+          .filter((entry) => entry.endSeconds !== undefined)
+          .map(({ channel, seconds, endSeconds }) => ({
+            channel,
+            timeUs: seconds * 1e6,
+            endTimeUs: endSeconds! * 1e6,
+          }));
+        // The long notes of the chart are known, and which copies of them stayed is recorded.
+        const resolve = createDoubledKeyNoteResolver(chart, invisible, variant, longNotes);
+        for (let second = 0; second < 16; second++) {
+          const at = (entries: readonly TimedPlayableNote[]) =>
+            entries
+              .filter((entry) => entry.seconds === second && entry.endSeconds === undefined)
+              .map((entry) => entry.channel);
+          const own = new Set([...at(chart), ...at(added)]);
+          const copies = at(doubled).filter((channel) => !own.has(channel));
+          expect([...resolve(second * 1e6, at(added))].sort()).toEqual(copies.sort());
+          copied += copies.length;
+        }
+      }
+      expect(copied).toBeGreaterThan(100);
+    },
+  );
 });

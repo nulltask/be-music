@@ -36,7 +36,7 @@ function chartOf(objects: readonly LaneObject[], lnMode?: 1 | 2 | 3): BeMusicJSO
     json.events.push({
       measure: Math.floor(ms / 1000),
       channel,
-      position: [Math.round((ms % 1000) * 1000), 1_000_000],
+      position: [Math.round((ms % 1000) * 10_000), 10_000_000],
       value,
     });
   };
@@ -121,6 +121,17 @@ describe('a mine behind a note still to be judged under LR2', () => {
     { name: 'no press', presses: [], expected: { poor: 1 } },
   ] as const)('$name', async ({ presses, expected }) => {
     expect(await judgeLane({ objects, presses })).toEqual({ ...NONE, ...expected });
+  });
+});
+
+describe('a mine and a note less than a microsecond apart under LR2', () => {
+  // The note before them takes the press as a BAD, and the press goes on to the next object. A replay holds the two at
+  // one time: `play` checks that the live play takes them so too.
+  test.each([
+    { name: 'the mine first', objects: [note(2000), mine(2119.9999), note(2120)] },
+    { name: 'the note first', objects: [note(2000), note(2120), mine(2120.0001)] },
+  ])('$name', async ({ objects }) => {
+    for (const at of [2101, 2110, 2120, 2150]) await play({ objects, presses: [tapAt(at)] });
   });
 });
 

@@ -1,8 +1,8 @@
-import { expect, test } from 'vite-plus/test';
+import { describe, expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
 import { toTimedPlayableNote, toTimedLandmineNote } from '../playable-notes.ts';
-import { addExtraNotes, clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { addExtraNotes, clampExtraNoteDepth, type RecordedExtraNotes } from './extra-note-modifier.ts';
 import { collectRealtimeAudioTriggers } from './engine-audio.ts';
 
 const chart = (body: string, variant: '7' | '9' | '14' = '7') =>
@@ -131,4 +131,78 @@ test('bmson conversion retains slice offsets, lengths and sample identity', () =
     ]),
   );
   expect(result.chart.sampleTriggers.every((trigger) => trigger.channel === '11')).toBe(true);
+});
+
+test('EXTRA notes of one lane at one time stay in the order of their rows', () => {
+  // Measure 1 passes in less time than a number of this size can tell.
+  const { notes } = prepare(chart('#BPM01 1e18\n#BPM02 120\n#00108:01\n#00208:02\n#00101:0102010201020102'), 1);
+  const [first] = notes;
+  const together = notes.filter(({ channel, seconds }) => channel === first!.channel && seconds === first!.seconds);
+  expect(together.length).toBeGreaterThan(1);
+  expect(together.map(({ beat }) => beat)).toEqual(together.map(({ beat }) => beat).sort((a, b) => a - b));
+});
+
+describe('EXTRA from a recorded play', () => {
+  const unrecordedLanes = new Set(['16']);
+  const rebuild = (
+    source: ReturnType<typeof chart>,
+    notes: ReturnType<typeof toTimedPlayableNote>[],
+    recorded: RecordedExtraNotes,
+  ) => {
+    const rebuilt = [...notes];
+    addExtraNotes(source, rebuilt, [], { depth: 1, scratch: true, recorded });
+    return rebuilt.filter((note) => !notes.includes(note)).map(({ channel, seconds }) => `${channel}@${seconds}`);
+  };
+
+  test('finds by the recorded notes which cells of a lane it lacks the mines of were open', () => {
+    const source = chart('#00101:01\n#00201:01\n#00301:01');
+    // The play had a mine on the scratch in measure 2, and the sound went back to the first key from there on.
+    const live: ReturnType<typeof toTimedPlayableNote>[] = [];
+    const mine = { ...toTimedLandmineNote(chart('#002D6:01').mines[0]!), silent: true as const };
+    addExtraNotes(source, live, [mine], { depth: 1, scratch: true });
+    expect(live.map((note) => note.channel)).toEqual(['16', '11', '16']);
+    const notes = live
+      .filter((note) => note.channel !== '16')
+      .map(({ channel, seconds }) => ({ channel, timeUs: seconds * 1e6 }));
+    expect(rebuild(source, [], { unrecordedLanes, unsure: true, notes })).toEqual(['16@2', '11@4', '16@6']);
+    // Without the lane named, the cells are as they seem.
+    expect(rebuild(source, [], { notes })).toEqual(['16@2', '16@4', '16@6']);
+  });
+
+  test('takes the cell a long note ends on as open where the play has a note there', () => {
+    const source = chart('#00011:01\n#00101:02');
+    const held = { ...toTimedPlayableNote(source.notes[0]!), endBeat: 4, endSeconds: 2 };
+    const scratchTaken = { ...held, channel: '16' };
+    const [head, other] = [
+      { channel: '11', timeUs: 0 },
+      { channel: '12', timeUs: 2_000_000 },
+    ];
+    expect(rebuild(source, [held, scratchTaken], { notes: [head, other] })).toEqual(['12@2']);
+    expect(rebuild(source, [held, scratchTaken], { notes: [head, { ...other, channel: '11' }] })).toEqual(['11@2']);
+  });
+
+  test('keeps to the beats where a tempo puts several rows in one microsecond', () => {
+    // The long note on 11 ends on the first of two rows at 2 s. The second has a sound for every key.
+    const later = ['02', '03', '04', '05', '06', '07', '08'].map((value) => `#00101:00${value}`);
+    const source = chart(['#BPM01 1e12\n#BPM02 120\n#00011:01\n#00108:01\n#00208:02\n#00101:01', ...later].join('\n'));
+    const held = { ...toTimedPlayableNote(source.notes[0]!), endBeat: 4, endSeconds: 2 };
+    const make = (recorded?: RecordedExtraNotes) => {
+      const notes = [held];
+      addExtraNotes(source, notes, [], { depth: 100, recorded });
+      return notes.filter((note) => note !== held).map(({ channel, beat }) => ({ channel, beat }));
+    };
+    const live = make();
+    expect(live).toContainEqual({ channel: '11', beat: 6 });
+    expect(live).not.toContainEqual({ channel: '11', beat: 4 });
+    expect(make({ notes: live.map(({ channel }) => ({ channel, timeUs: 2_000_000 })) })).toEqual(live);
+  });
+
+  test('tells the notes of a later copy from its own', () => {
+    // The sound goes on in the lane that had it: on the scratch while that is open, else on a key. A copy of the note on
+    // 11 is on 13, which the play did not give the sound.
+    const source = chart('#00101:01\n#00201:01');
+    const notes = ['11', '13'].map((channel) => ({ channel, timeUs: 4_000_000 }));
+    const resolveCopies = (_timeUs: number, placed: readonly string[]) => new Set(placed.includes('11') ? ['13'] : []);
+    expect(rebuild(source, [], { unrecordedLanes, unsure: true, notes, resolveCopies })).toEqual(['16@2', '11@4']);
+  });
 });

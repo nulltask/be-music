@@ -224,7 +224,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 `chart.notes` はこれらをすべて適用した後の譜面なので、リプレイやシミュレーションが抽選し直すことはありません。オプションが何を変えたかも、ノートから分かります。
 
-- ADD 系のオプションが作ったロングノートは `generatedLongNote: true`、LEGACY NOTE か REMOVE で終点を失ったノートは `tailRemoved: true` を持ちます（LR2 の ADD LONGNOTES が終点を付け直したノートは両方を持ちます）。
+- ADD 系のオプションが作ったロングノートは `generatedLongNote: true`（テンポが極端に速い箇所では、始点と同じマイクロ秒で終わり、`endTimeUs` が `timeUs` と等しくなることがあります）、LEGACY NOTE か REMOVE で終点を失ったノートは `tailRemoved: true` を持ちます（LR2 の ADD LONGNOTES が終点を付け直したノートは両方を持ち、NOTES DOUBLE によるその複製は `tailRemoved` だけを持ちます）。
 - 生成した地雷は、`silent: true` と解決済みの `damage` を持ちます。
 - 移動したノートは `sourceChannel`、Long Note Override が変えたノートは `sourceLNMode` を持ちます。
 

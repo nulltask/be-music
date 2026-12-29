@@ -515,6 +515,27 @@ describe('verifyReplayChart', () => {
     },
   );
 
+  test('a generated long note may end in the microsecond it starts in', async () => {
+    // Measure 1 passes in a fraction of a microsecond, so the note on it is held to a row at the same recorded time.
+    const source = bms([
+      '#BPM01 1e12',
+      '#BPM02 150',
+      '#00108:01',
+      '#00208:02',
+      '#00111:01',
+      '#00112:0001',
+      '#00211:01',
+    ]);
+    const options = { longNoteModifier: 'ADD_LN' as const, longNoteRate: 1 };
+    const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+    const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+    const read = parseReplay(serializeReplay(replay));
+    expect(read.chart.notes.some((note) => note.generatedLongNote === true && note.endTimeUs === note.timeUs)).toBe(
+      true,
+    );
+    expect(verifyReplayChart(read, playDocument)).toEqual({ status: 'verified' });
+  });
+
   // BPM GUIDE and a constant scroll assist only a play whose BPM changes, so a replay cannot tell another range.
   test('the BPM range is the one the chart runs through', async () => {
     const source = bms(['#BPM01 133.333', '#00108:0001', '#00211:01']);
@@ -1045,6 +1066,16 @@ describe('verifyReplayChart of a NONSTOP play', () => {
           reason: 'notes',
         });
       }
+    });
+
+    test('a long note marked as one LEGACY took the tail of keeps its claimed mode checked', async () => {
+      const stages = [namesCN, reverses('#LNMODE 2')];
+      const { replay, playDocument, stitched } = await recordNonstop(stages, 'cut', {});
+      expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'unchecked', reason: 'timing' });
+      replay.play.longNotes = { modifier: 'LEGACY' };
+      claim(replay.chart, 1);
+      for (const note of replay.chart.notes) if (note.type === 'long') note.tailRemoved = true;
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'notes' });
     });
 
     /** Claims `mode` for the long notes `where` picks. */

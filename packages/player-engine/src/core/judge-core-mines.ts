@@ -367,11 +367,14 @@ export function pressLandmines(
 function findNextLandmine(state: JudgeCoreState, channel: string, fromSeconds: number): TimedLandmineNote | undefined {
   const { config } = state;
   const { landmineNotes, reversalSeconds = Number.POSITIVE_INFINITY } = config;
-  const cursor = Math.max(state.landmineExpireCursor, lowerBoundBySeconds(landmineNotes, fromSeconds));
+  const fromUs = toJudgeUs(fromSeconds);
+  // One microsecond wider than the search: the mine and the note it comes after are compared in whole microseconds.
+  const cursor = Math.max(state.landmineExpireCursor, lowerBoundBySeconds(landmineNotes, fromSeconds - 1e-6));
   for (let index = undecidedScanStart(state, landmineNotes, cursor); index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
     if (landmine.seconds >= reversalSeconds) return undefined;
-    if (landmine.channel !== channel || landmine.seconds < fromSeconds || !isPressable(config, landmine)) continue;
+    if (landmine.channel !== channel || toJudgeUs(landmine.seconds) < fromUs || !isPressable(config, landmine))
+      continue;
     if (!landmine.judged || awaitsConditionalBlock(config.conditional, state.conditionalCursor, landmine))
       return landmine;
   }
@@ -470,9 +473,10 @@ function findWaitingNoteAtOrBefore(
   const { conditional, scorableNotes } = state.config;
   let found: 'undecided' | undefined;
   const start = undecidedScanStart(state, scorableNotes, state.scorableMissCursor);
+  const untilUs = toJudgeUs(seconds);
   for (let index = start; index < scorableNotes.length; index += 1) {
     const note = scorableNotes[index]!;
-    if (note.seconds > seconds) break;
+    if (toJudgeUs(note.seconds) > untilUs) break;
     if (note.zone !== undefined || note.channel !== channel) continue;
     if (awaitsConditionalBlock(conditional, state.conditionalCursor, note)) found = 'undecided';
     else if (!note.judged) return 'in-play';
