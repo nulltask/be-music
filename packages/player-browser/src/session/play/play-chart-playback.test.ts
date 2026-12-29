@@ -678,6 +678,38 @@ test('long notes that end in the microsecond they start in', async () => {
   }
 });
 
+test('S-RANDOM keeps the sounds of the notes in one microsecond on their lanes', async () => {
+  // Measure 2 passes in a fraction of a microsecond, with a visible and an invisible note of one lane on each row.
+  const entry = chartEntry(
+    'warp-shuffle.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02\n#00111:01\n#00211:0102030102\n#00233:0201030201'].join(
+      '\n',
+    ),
+  );
+  let recorded = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { chart } = await expectSamePlay(entry, { judgeRuleset: 'lr2', random1P: 'S-RANDOM' }, seed);
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
+test('a lane option keeps the sound that LR2 EXTRA MODE put where a note is on its lane', async () => {
+  // EXTRA MODE makes the 2P scratch a sound for a key again. Sound 01 belongs to key 1, which has a note in measure 3.
+  const lines = ['#00111:01', '#00211:0002', '#00226:0001', '#00311:0002', '#00326:0001', '#00421:03', '#00528:03'];
+  const entry = chartEntry('extra-cell.bme', [HEADER, ...lines].join('\n'));
+  let recorded = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      { judgeRuleset: 'lr2', lr2ExtraMode: true, random1P: 'lr2:CONVERGE' },
+      seed,
+    );
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
 test('EXTRA NOTE beside mines added to rows of one microsecond', async () => {
   // Measure 2 passes in a fraction of a microsecond. Each of its rows has a sound for a cell its mines leave open.
   const entry = chartEntry(

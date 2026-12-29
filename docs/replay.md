@@ -225,7 +225,8 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 - a long note an ADD modifier made carries `generatedLongNote: true` (at a very fast tempo it can end in the microsecond it starts in, `endTimeUs` equal to `timeUs`), and a note whose tail LEGACY NOTE or REMOVE took carries `tailRemoved: true` (a note has both when LR2's ADD LONGNOTES gave it another tail, and its NOTES DOUBLE copy has `tailRemoved` alone);
 - a copy that NOTES DOUBLE made carries `doubled: true`: under DBLCOPY it can share its source lane and its time with a note COPY mirrored to another lane;
 - a generated mine carries `silent: true` with its resolved `damage`, and the `beat` of its row where a very fast tempo puts several rows in its microsecond: EXTRA NOTE fills the cells the mines of each row leave open;
-- a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`.
+- a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`;
+- notes that share a source lane and a time are numbered by `alternate`, on all but the first, once a lane option parted them: LR2's EXTRA MODE can put a sound where a note is, and a very fast tempo several rows in one microsecond. Only their sounds differ, and the replay does not hold those.
 
 The points of `scroll.timeline` are the speeds drawn, in the order of the chart's measures and objects. The first is at 0. A STOP that takes time back can put a point earlier than the one before it, or before 0.
 

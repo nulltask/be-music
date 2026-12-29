@@ -176,6 +176,12 @@ export interface ReplayNote {
    */
   conditional?: { block: number; branch: number; clock?: true; alternate?: number };
   /**
+   * Numbers the notes without a tag that share a source lane and a time, on all but the first, once a lane option parted
+   * them: playback has to give each its sound. LR2's EXTRA MODE can put two notes in one place, and a very fast tempo
+   * several rows in one microsecond.
+   */
+  alternate?: number;
+  /**
    * The chart µs from which the note was at `timeUs`: the time of the last `#CONDITIONAL` block whose branch moved it.
    * A press before it saw the note somewhere else.
    */
@@ -873,6 +879,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   zone: true,
   zoneInner: true,
   conditional: true,
+  alternate: true,
   movedAtUs: true,
 };
 
@@ -977,6 +984,12 @@ function parseNote(value: unknown, path: string): ReplayNote {
   }
   if (record.conditional !== undefined) {
     note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`);
+  }
+  if (record.alternate !== undefined) {
+    const alternate = expectNonNegativeInteger(record.alternate, `${path}.alternate`);
+    if (alternate === 0 || note.conditional !== undefined)
+      throw new ReplayParseError(`${path}.alternate: expected a positive integer on a note without a tag`);
+    note.alternate = alternate;
   }
   if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
   if (record.silent !== undefined) {

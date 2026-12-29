@@ -33,8 +33,8 @@ export interface TimedPlayableNote {
   /** A copy that NOTES DOUBLE made (`doubleNanasiChartNotes`): a replay tells it from the note it shares a lane with. */
   doubled?: true;
   /**
-   * Which note this is of those a `#CONDITIONAL` tag has at one time on one lane of the chart, on all but the first
-   * (`numberAlternates`): a lane option can part them, and a replay tells them apart by it.
+   * Which note this is of those at one microsecond on one lane of the chart, with the same `#CONDITIONAL` tag or none, on
+   * all but the first (`numberAlternates`): a lane option can part them, and a replay tells them apart by it.
    */
   alternate?: number;
   visibleUntilBeat?: number;

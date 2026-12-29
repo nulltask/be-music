@@ -45,6 +45,8 @@ const NOTE: EveryField<ReplayNote> = {
   recovery: undefined,
   silent: undefined,
   beat: undefined,
+  // On a note without a tag.
+  alternate: undefined,
   tailRemoved: undefined,
   zone: undefined,
   zoneInner: undefined,

@@ -22,7 +22,8 @@ type RecordedDetails = Pick<
  * `(kind, timeUs, endTimeUs, original lane)` and assigning the recorded channels back — no shuffle seed needed.
  * Notes of different `#CONDITIONAL` branches can share all four, and a shuffle can part them: the branch tells them apart.
  * So can a note and a copy of NOTES DBLCOPY, or the chart's mine and an ADDMINE one: the notes' marks, the long note's
- * mode and the mine's damage tell those apart. Notes that only several blocks together decide are numbered.
+ * mode and the mine's damage tell those apart. Notes that still share a place are numbered: those that only several blocks
+ * together decide, a sound LR2's EXTRA MODE put where a note is, and rows that a very fast tempo put in one microsecond.
  *
  * `replayNotes` are the notes as the play laid them out (`resolveReplayArrangedNotes`), before its branches moved any.
  *
@@ -101,7 +102,9 @@ export function applyReplayArrangement(
       onLane(entry) && entry.conditional?.block === tag?.block && entry.conditional?.branch === tag?.branch;
     const hasAll = (entry: ReplayNote): boolean => isTagged(entry) && hasDetails(entry, details);
     const isSameCopy = (entry: ReplayNote): boolean => hasAll(entry) && entry.doubled === details.doubled;
-    let index = bucket.findIndex((entry) => isSameCopy(entry) && entry.conditional?.alternate === details.alternate);
+    let index = bucket.findIndex(
+      (entry) => isSameCopy(entry) && (entry.conditional ?? entry).alternate === details.alternate,
+    );
     // A replay recorded before does not number the notes of one tag, nor say which notes NOTES DOUBLE made.
     if (index < 0) index = bucket.findIndex(isSameCopy);
     if (index < 0) index = bucket.findIndex(hasAll);

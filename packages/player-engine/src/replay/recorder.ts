@@ -489,11 +489,13 @@ function buildReplayChart(
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
+  const numbers = new Map<ReplayNote, number | undefined>();
   function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
     // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
     const tag = options.conditional && note.event.prepared?.conditional;
-    if (tag) {
-      const { alternate } = note;
+    const { alternate } = note;
+    if (!tag) numbers.set(entry, alternate);
+    else {
       entry.conditional = { block: tag.block, branch: tag.branch, ...(alternate !== undefined ? { alternate } : {}) };
     }
     if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
@@ -587,6 +589,7 @@ function buildReplayChart(
       ),
     );
   }
+  numberPartedNotes(numbers);
   // A play with `#CONDITIONAL` blocks judges its notes in the order of `compareReplayNotes` (`orderNotesByTime`).
   notes.sort(options.conditional === undefined ? comparePlayedNotes : compareReplayNotes);
 
@@ -764,6 +767,27 @@ function buildNativeResult(
     result.course = { combo: summary.course.combo, maxCombo: summary.course.maxCombo };
   }
   return result;
+}
+
+/**
+ * Writes the numbers of the notes that share a source lane and a time where a lane option parted them: nothing else tells
+ * playback which of them went to which lane.
+ */
+function numberPartedNotes(numbers: ReadonlyMap<ReplayNote, number | undefined>): void {
+  const alike = new Map<string, ReplayNote[]>();
+  for (const note of numbers.keys()) {
+    const key = [note.type, note.timeUs, note.endTimeUs, note.sourceChannel ?? note.channel].join(':');
+    const notes = alike.get(key);
+    if (notes) notes.push(note);
+    else alike.set(key, [note]);
+  }
+  for (const notes of alike.values()) {
+    if (notes.every(({ channel }) => channel === notes[0]!.channel)) continue;
+    for (const note of notes) {
+      const alternate = numbers.get(note);
+      if (alternate !== undefined) note.alternate = alternate;
+    }
+  }
 }
 
 function secondsToMicroseconds(seconds: number): number {

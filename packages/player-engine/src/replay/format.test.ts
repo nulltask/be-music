@@ -1082,6 +1082,21 @@ test('replay chart: the number of a note among those that share its place and it
     expect(() => withAlternate(alternate)).toThrow(/chart\.notes\[0\]\.conditional\.alternate/);
 });
 
+test('replay chart: the number of a note without a tag among those that share its place', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const note = { channel: '11', type: 'normal', timeUs: 0 };
+  expect(parseReplay(serializeReplay(withNote({ ...note, alternate: 2 }))).chart.notes[0]).toEqual({
+    ...note,
+    alternate: 2,
+  });
+  for (const wrong of [0, -1, 1.5, true])
+    expect(() => withNote({ ...note, alternate: wrong })).toThrow(/chart\.notes\[0\]\.alternate/);
+  const conditional = { block: 0, branch: 3 };
+  expect(() => withNote({ ...note, conditional, alternate: 2 })).toThrow(/chart\.notes\[0\]\.alternate/);
+});
+
 test("replay chart: the beat of an added mine's row", () => {
   const replay = makeReplay();
   const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });

@@ -102,6 +102,7 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   zone: 'keep',
   zoneInner: 'keep',
   conditional: 'keep',
+  alternate: 'keep',
   movedAtUs: 'shift',
   // A beat of the stitched chart, and a run does not hold the one the stage starts at.
   beat: 'drop',
