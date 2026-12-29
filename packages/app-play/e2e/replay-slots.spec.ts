@@ -107,7 +107,7 @@ test('a beatoraja skin saves into a slot on 1-4 and replays the slot picked on V
   expect(state.status).toMatch(/^Replaying.*: Fixture A$/);
 });
 
-test('legacy slots migrate into the scrollable history and keep their replay data', async ({ player }) => {
+test('a long replay history scrolls, newest first, and its replays download', async ({ player }) => {
   await openWithLibrary(player);
   const page = player.page;
   await page.evaluate(async () => {
@@ -130,14 +130,14 @@ test('legacy slots migrate into the scrollable history and keep their replay dat
         write.objectStore('meta').put(0, 'revision');
         for (let index = 0; index < 12; index++) {
           const target = { kind: 'chart', id: `bmfp0:fixture-${index}` };
-          const key = `chart:${target.id}#0`;
+          const key = `history:${index}`;
           write.objectStore('replaySlots').put(
             {
               version: 0,
               key,
               target,
-              slot: 0,
-              title: `Legacy ${index}`,
+              slots: [0],
+              title: `Saved ${index}`,
               savedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
               size: data.size,
               exScore: 10,
@@ -153,7 +153,7 @@ test('legacy slots migrate into the scrollable history and keep their replay dat
   });
 
   await page.reload();
-  await player.waitFor((state) => state.scene.kind === 'select', 'the select screen after migration');
+  await player.waitFor((state) => state.scene.kind === 'select', 'the select screen after the reload');
   const card = page.locator('.replay-slots-card');
   await card.getByText('Replay slots and history', { exact: true }).click();
   await card
@@ -164,11 +164,11 @@ test('legacy slots migrate into the scrollable history and keep their replay dat
   const scope = card.getByRole('checkbox', { name: 'Show all charts and courses' });
   await expect(scope).toBeChecked();
   await expect(history.locator('li')).toHaveCount(12);
-  await expect(history.locator('li').first()).toContainText('Legacy 11');
-  await expect(history.locator('li').last()).toContainText('Legacy 0');
+  await expect(history.locator('li').first()).toContainText('Saved 11');
+  await expect(history.locator('li').last()).toContainText('Saved 0');
   await history.locator('li').last().scrollIntoViewIfNeeded();
   expect(await history.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
   const downloading = page.waitForEvent('download');
   await history.locator('li').last().getByRole('button', { name: 'Download' }).click();
-  expect((await downloading).suggestedFilename()).toMatch(/^Legacy_0-\d+\.bmplay\.json$/);
+  expect((await downloading).suggestedFilename()).toMatch(/^Saved_0-\d+\.bmplay\.json$/);
 });
