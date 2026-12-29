@@ -64,7 +64,11 @@ function makeReplay(
 
 describe('parsing', () => {
   test('a replay keeps a qualified gauge for either player', () => {
-    const replay = makeReplay({ gauge: { p1: 'lr2:HARD', p2: 'dx:EASY' }, rules: createReplayRules('beatoraja') });
+    const replay = makeReplay({
+      gauge: { p1: 'lr2:HARD', p2: 'dx:EASY' },
+      battle: { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+      rules: createReplayRules('beatoraja'),
+    });
     const parsed = parseReplay(JSON.parse(JSON.stringify(replay)));
     expect(parsed.play.gauge.p1).toBe('lr2:HARD');
     expect(parsed.play.gauge.p2).toBe('dx:EASY');

@@ -864,6 +864,8 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
 
       constantFadeMs: playOptions.constantFadeMs,
       hsFix: playOptions.hsFix,
+      // The built-in and LR2 views draw the guide by the setting, the beatoraja view by the play option.
+      bpmGuide: settings.bpmGuide === true || playOptions.bpmGuide,
       recordingOptionState: { ...playOptions },
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
       ...(options.skipIntro === true ? { skipIntro: true } : {}),

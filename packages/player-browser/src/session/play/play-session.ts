@@ -501,7 +501,7 @@ export class PlaySession extends PlaySessionState {
 
   /**
    * The replay of this play once the engine has recorded it — also after Escape, which records the play as given up
-   * (`play.aborted`) a moment after `onExit` fires. Resolves `undefined` when none arrives within `timeoutMs` (a replay
+   * (`play.end`) a moment after `onExit` fires. Resolves `undefined` when none arrives within `timeoutMs` (a replay
    * records none).
    */
   public waitForReplay(timeoutMs = 2000): Promise<BeMusicReplay | undefined> {

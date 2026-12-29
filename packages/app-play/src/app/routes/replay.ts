@@ -182,14 +182,16 @@ export class ReplayRoute {
     const navigation = this.router.begin();
     void (async () => {
       let payload;
+      let reason: string | undefined;
       try {
         payload = await this.replaySlots.store.read(target, slot);
       } catch (error) {
         gamereplay.warn('replay slot read failed', error);
+        reason = (error as Error).message;
       }
       if (!navigation.current) return;
       if (payload === undefined) {
-        this.setStatus(playerText().replay.slotUnreadable(slot + 1));
+        this.setStatus(playerText().replay.slotUnreadable(slot + 1, reason));
         await this.showSelect(navigation);
         return;
       }

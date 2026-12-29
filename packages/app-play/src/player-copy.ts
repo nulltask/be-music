@@ -377,7 +377,8 @@ const en = {
     loadChart: 'Load this chart to watch the replay, then drop the replay again.',
     replaying: (title: string) => `Replaying: ${title}`,
     failed: (message: string) => `Replay failed: ${message}`,
-    slotUnreadable: (slot: number) => `Replay slot ${slot} could not be read`,
+    slotUnreadable: (slot: number, reason?: string) =>
+      `Replay slot ${slot} could not be read${reason !== undefined ? `: ${reason}` : ''}`,
     replayingSlot: (slot: number, title: string) => `Replaying slot ${slot}: ${title}`,
     slotDeleted: (slot: number) => `Cleared replay slot ${slot}`,
     slotNotDeleted: (slot: number) => `Replay slot ${slot} could not be deleted`,
@@ -1027,7 +1028,8 @@ const ja: typeof en = {
     loadChart: 'この譜面を読み込んでから、リプレイをもう一度ドロップしてください。',
     replaying: (title) => `リプレイ中: ${title}`,
     failed: (message) => `リプレイに失敗しました: ${message}`,
-    slotUnreadable: (slot) => `リプレイスロット ${slot} を読めませんでした`,
+    slotUnreadable: (slot, reason) =>
+      `リプレイスロット ${slot} を読めませんでした${reason !== undefined ? `: ${reason}` : ''}`,
     replayingSlot: (slot, title) => `スロット ${slot} をリプレイ中: ${title}`,
     slotDeleted: (slot) => `リプレイスロット ${slot} を空にしました`,
     slotNotDeleted: (slot) => `リプレイスロット ${slot} を削除できませんでした`,

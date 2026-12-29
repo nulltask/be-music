@@ -44,6 +44,6 @@ The alternatives were:
 
 - Replays recorded before this change cannot be opened, judged or submitted any more. Nothing deletes them. Results the Scoreboard has stored stay as they are, but their replays can no longer be played or used as a ghost.
 - The Scoreboard is released before the player, as for every new field ([ADR 0075](./0075-replay-unknown-fields.md)). Until the new player is released, submissions of the old one are refused.
-- A replay whose three stated facts were edited is refused by the Scoreboard for the mines and the scroll. A play with EXTRA NOTE is not compared with the chart, and ranks as assisted when it says it changed something.
-- A submission is identified by the chart, the ruleset, the gauge, the end and the inputs, named one by one. A later change of the format does not change the identity of a play.
+- The Scoreboard refuses a replay that understates what REMOVE did to the mines or the scroll, where it compares the replay with the chart ([Verification layers](../scoreboard.md#53-verification-layers) lists the plays it cannot compare). A play with EXTRA NOTE is not compared, and ranks as assisted when it says it changed something.
+- A submission is identified by the chart, the ruleset, the gauge, the end and the inputs, named one by one, and a play without a press by the date it was recorded on. A later change of the format does not change the identity of a play.
 - An option that gets a field of its own later has to leave `play.options` in the same change. The list of such options is in `replay/options.ts`.

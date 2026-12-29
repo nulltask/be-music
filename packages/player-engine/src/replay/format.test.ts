@@ -1124,7 +1124,7 @@ test('keeps DX Mode wherever a replay names the ruleset', () => {
   const replay = makeReplay();
   Object.assign(replay.play, {
     rules: createReplayRules('dx'),
-    gauge: { p1: 'dx:EX-HARD', p2: 'dx:HARD' },
+    gauge: { p1: 'dx:EX-HARD' },
     battle: { mode: 'dx:BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
     randomLane: { p1: 'SYNCHRONIZE-RANDOM', p2: 'SYNCHRONIZE-RANDOM' },
   });
