@@ -144,6 +144,23 @@ function restoreFields<Fields extends object>(target: Fields, withLine: Fields, 
   }
 }
 
+/** The headers of the video a chart starts by itself. A later line replaces an earlier one. */
+function pushVideoHeader(json: BeMusicJSON, command: string, value: string, numericValue: number): void {
+  if (command === 'VIDEOFILE') {
+    if (value.length > 0) json.bms.videoFile = value;
+  } else if (command === 'MOVIE') {
+    if (value.length > 0) json.bms.movie = value;
+  } else if (!Number.isFinite(numericValue)) {
+    return;
+  } else if (command === 'VIDEOF/S') {
+    if (numericValue > 0) json.bms.videoFPS = numericValue;
+  } else if (command === 'VIDEODLY') {
+    if (numericValue >= 0) json.bms.videoDelay = numericValue;
+  } else if (numericValue > 0) {
+    json.bms.videoColors = Math.floor(numericValue);
+  }
+}
+
 export function pushHeaderLine(
   json: BeMusicJSON,
   command: string,
@@ -303,9 +320,11 @@ export function pushHeaderLine(
       }
       return;
     case 'VIDEOFILE':
-      if (value.length > 0) {
-        json.bms.videoFile = value;
-      }
+    case 'VIDEOF/S':
+    case 'VIDEODLY':
+    case 'VIDEOCOLORS':
+    case 'MOVIE':
+      pushVideoHeader(json, command, value, numericValue);
       return;
     case 'CHARFILE':
       if (value.length > 0) {

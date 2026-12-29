@@ -509,6 +509,9 @@ const PREFIXED_CONTROL_FLOW = /^#(?:(ENDIF|ENDRANDOM)\S.*|(RANDOM|IF)[^\s\w](.*)
 const ANY_SEPARATOR_HEADER =
   /^#(TITLE|SUBTITLE|ARTIST|SUBARTIST|GENRE|PLAYLEVEL|DIFFICULTY|STAGEFILE|BANNER|BACKBMP|PLAYER|VOLWAV|PREVIEW|LNMODE|DEFEXRANK)[^\s\w](.*)$/isu;
 
+/** bemaniaDX's `#VIDEOf/s`, the only header with a slash in its name. */
+const VIDEO_FRAME_RATE_HEADER = /^#(VIDEOf\/s)(?:\s+(.*))?$/isu;
+
 /** Reads a header line whose name is not followed by whitespace, as far as LR2 and beatoraja read it. */
 function parseUnseparatedHeaderLine(line: string): ParsedHeaderDirectiveLine | undefined {
   const header = (commandRaw: string, value: string) => ({
@@ -520,6 +523,8 @@ function parseUnseparatedHeaderLine(line: string): ParsedHeaderDirectiveLine | u
   if (indexed) return header(indexed[1]!, indexed[2]!);
   const controlFlow = PREFIXED_CONTROL_FLOW.exec(line);
   if (controlFlow) return header(controlFlow[1] ?? controlFlow[2]!, controlFlow[3] ?? '');
+  const videoFrameRate = VIDEO_FRAME_RATE_HEADER.exec(line);
+  if (videoFrameRate) return header(videoFrameRate[1]!, videoFrameRate[2] ?? '');
   const named = ANY_SEPARATOR_HEADER.exec(line);
   return named ? header(named[1]!, named[2]!) : undefined;
 }
