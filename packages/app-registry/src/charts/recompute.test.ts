@@ -153,6 +153,16 @@ const identified = (sha256: string) =>
   env.DB.prepare('select chart_fingerprint, title, outdated from chart_identities where sha256 = ?')
     .bind(sha256)
     .first();
+/** What the moderators did to a Release or a Course, oldest first. */
+const audited = async (targetId: string) =>
+  (
+    await env.DB.prepare(
+      `select actor_sub, action, detail_json from audit_events
+       where target_id = ? and action like '%.recompute-fingerprints' order by created_at, id`,
+    )
+      .bind(targetId)
+      .all<{ actor_sub: string; action: string; detail_json: string }>()
+  ).results.map((row) => ({ ...row, detail_json: JSON.parse(row.detail_json) as unknown }));
 /** The part of the migration that finds the stored rows, which the tests' own database had none of when it ran. */
 const outdateBmson = async () => {
   const sql = await readFile(join(import.meta.dirname, '../../migrations/0024_chart_identity_outdated.sql'), 'utf8');
@@ -211,7 +221,10 @@ describe('computing the stored fingerprints of a Release again', () => {
       charts: expect.arrayContaining([expect.objectContaining({ format: 'bmson', chartFingerprint: current })]),
     });
 
-    expect(await recomputeRelease(release.id)).toMatchObject({ charts: 2, changed: [], problems: [] });
+    expect(await recomputeRelease(release.id, { apply: true })).toMatchObject({ charts: 2, changed: [], problems: [] });
+    expect(await audited(release.id)).toEqual([
+      { actor_sub: 'mod', action: 'release.recompute-fingerprints', detail_json: { charts: changed } },
+    ]);
   });
 
   test('reads only the Releases and charts of the format asked for, one Release a page', async () => {
@@ -294,7 +307,10 @@ describe('computing the stored fingerprints of a Course again', () => {
       courseFingerprint: expected.changed.to,
       definition,
     });
-    expect(await recomputeCourse(course.id)).toEqual({ changed: undefined, unresolved: undefined });
+    expect(await recomputeCourse(course.id, true)).toEqual({ changed: undefined, unresolved: undefined });
+    expect(await audited(course.id)).toMatchObject([
+      { actor_sub: 'mod', action: 'course.recompute-fingerprints', detail_json: { to: expected.changed.to } },
+    ]);
   });
 
   test('names the stages whose file has to be identified again, and leaves the Course as it is', async () => {
