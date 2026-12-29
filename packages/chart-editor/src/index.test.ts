@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveChart } from '../../chart-model/src/index.ts';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
+import { parseBMS, parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
+import { stringifyBMS } from '../../chart-writer/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   addNote,
@@ -192,6 +193,36 @@ describe('editor', () => {
     test('ignores a value the parser would ignore', () => {
       const json = setMetadata(createEmptyJSON('bms'), 'rank', '2');
       expect(setMetadata(json, 'rank', 'easy')).toEqual(json);
+    });
+
+    test('leaves the unit of a rank and a TOTAL it did not set', () => {
+      const json = createEmptyJSON('bmson');
+      json.metadata.rank = { value: 1, unit: 'index' };
+      json.metadata.total = { value: 300, unit: 'absolute' };
+      for (const key of ['rank', 'total']) expect(setMetadata(json, key, 'easy').metadata).toEqual(json.metadata);
+      expect(setMetadata(json, 'rank', '75').metadata.rank).toEqual({ value: 75, unit: 'percent' });
+      expect(setMetadata(json, 'total', '260').metadata.total).toEqual({ value: 260, unit: 'absolute' });
+      expect(setMetadata(setMetadata(json, 'total', ''), 'total', '260').metadata.total).toEqual({
+        value: 260,
+        unit: 'percent',
+      });
+    });
+
+    test.each([
+      { edit: ['WAV01', ''], above: ['#WAV01 a.wav'], below: '#WAV03 last.wav', plays: 'last.wav' },
+      {
+        edit: ['WAV02', 'new.wav'],
+        above: ['#WAV01 a.wav', '#WAV03 first.wav'],
+        below: '#WAV04 d.wav',
+        plays: 'branch.wav',
+      },
+    ])('writes the sound a chart plays after an edit moved the #WAV line of a branch: $edit', (example) => {
+      const { edit: change, above, below, plays } = example;
+      const branch = ['#RANDOM 1', '#IF 1', '#WAV03 branch.wav', '#ENDIF', '#ENDRANDOM'];
+      const json = parseBMS([...above, ...branch, below, '#00111:0103'].join('\n'));
+      const resolved = resolveBMSControlFlow(setMetadata(json, change[0]!, change[1]!), { random: () => 0 });
+      expect(resolved.resources.wav['03']).toBe(plays);
+      expect(parseBMS(stringifyBMS(resolved)).resources.wav['03']).toBe(plays);
     });
 
     test('keeps a negative initial BPM that no command touched', async () => {
