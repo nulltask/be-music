@@ -55,7 +55,7 @@
     "@tailwindcss/cli": "^4.3.5",
     "@types/sql.js": "^1.16.1",
     "basecoat-css": "^1.0.2",
-    "cf": "^1.0.0",
+    "cf": "^1.4.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "htmx.org": "4.0.2",
