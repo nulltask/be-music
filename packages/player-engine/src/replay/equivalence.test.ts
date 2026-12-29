@@ -1,3 +1,4 @@
+import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { resolveReplayQuitUs } from './end.ts';
 import { describe, expect, test } from 'vite-plus/test';
@@ -1575,6 +1576,18 @@ test.each(['LEGACY', 'REMOVE'] as const)(
     expect(assists.some((option) => option.includes(longNoteModifier))).toBe(true);
   },
 );
+
+test('a long note on a FREE ZONE column that REMOVE took the tail of survives the file', async () => {
+  const json = parseBMS(['#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#00111:01', '#00157:0101'].join('\n'));
+  const { replay } = await runRecordedPlay(json, [], 'lr2', { longNoteModifier: 'REMOVE' });
+  expect(replay.chart.notes).toContainEqual({
+    channel: '17',
+    type: 'freezone',
+    timeUs: 1_000_000,
+    tailRemoved: true,
+  });
+  expect(parseReplay(serializeReplay(replay))).toEqual(replay);
+});
 
 test('a play of a chart without a note on a lane survives the file', async () => {
   const { replay } = await runRecordedPlay(
