@@ -4,7 +4,9 @@ import {
   type ChartPlayVariant,
   type PlayModeLayout,
 } from '@be-music/chart-model';
-import { resolveExRankValue } from '../core/judge-window.ts';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import type { PlayerStageRank } from '../core/engine-types.ts';
+import { readChartJudgeRank, resolveExRankValue } from '../core/judge-window.ts';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import {
@@ -20,7 +22,7 @@ import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayN
 export type ReplayChartUncheckedReason =
   /** A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...). */
   | 'assisted'
-  /** A NONSTOP run's stitched play has no play document; the server rebuilds its chart from the stage charts. */
+  /** A NONSTOP run's stitched play, given without the chart rebuilt from its stage charts ({@link StitchedChart}). */
   | 'nonstop'
   /** The chart's own NOTES option (COPY and the like) builds another layout than the document's. */
   | 'chart-notes-option'
@@ -38,6 +40,7 @@ export type ReplayChartUncheckedReason =
 /** What a replay's chart disagrees with its play document on. */
 export type ReplayChartMismatchReason =
   | 'document'
+  | 'source-format'
   | 'lane-mode'
   | 'judge-rank'
   | 'total'
@@ -51,6 +54,17 @@ export type ReplayChartVerification =
   | { status: 'verified' }
   | { status: 'unchecked'; reason: ReplayChartUncheckedReason }
   | { status: 'mismatch'; reason: ReplayChartMismatchReason; detail: string };
+
+/**
+ * The chart a NONSTOP play was stitched into, rebuilt from its stage charts (`prepareNonstopCourse`). Its play document
+ * leaves out the ranks its later stages are judged by, and says neither which format the chart was stitched as nor
+ * whether its rank is a `#DEFEXRANK` or a bmson `judge_rank`.
+ */
+export interface StitchedChart {
+  chart: Pick<BeMusicJSON, 'bms' | 'metadata' | 'sourceFormat'>;
+  /** `NonstopStitchMap.stageRanks`. */
+  stageRanks: readonly PlayerStageRank[];
+}
 
 /** Rounding of recorded microseconds plus floating-point noise. */
 const BASE_TOLERANCE_US = 100;
@@ -80,6 +94,9 @@ class DocumentError extends Error {}
  * REMOVE changed anything and the range of BPMs. An option that builds another chart
  * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays.
  *
+ * A NONSTOP play ran on a chart no file holds, so it is compared only with `stitched`, the chart rebuilt from the course's
+ * stages, whose document `playDocument` then is.
+ *
  * Times are compared with a tolerance that covers the fingerprint's snapping of decimal values, far below any judge
  * window. `playDocument` is the client's, so it is read defensively; the caller must have checked it against the play
  * fingerprint.
@@ -87,9 +104,10 @@ class DocumentError extends Error {}
 export function verifyReplayChart(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   playDocument: unknown,
+  stitched?: StitchedChart,
 ): ReplayChartVerification {
   const { chart, play } = replay;
-  if (play.course?.kind === 'nonstop') return { status: 'unchecked', reason: 'nonstop' };
+  if (play.course?.kind === 'nonstop' && stitched === undefined) return { status: 'unchecked', reason: 'nonstop' };
   if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
   if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
 
@@ -131,6 +149,7 @@ export function verifyReplayChart(
           chart: { ...chart, notes: chart.notes.filter((note) => isReplayDefaultNote(note, chart.conditionalBlocks)) },
         };
   return (
+    (stitched === undefined ? checkNoStageRanks(chart) : checkStitchedChart(chart, stitched)) ??
     checkJudgeRank(chart, document, timing, branchTimeUs) ??
     checkTotal(chart, document) ??
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
@@ -484,7 +503,7 @@ function checkJudgeRank(
   timing: DocumentTiming,
   branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
-  const { rank, timeline, stageRanks } = chart.judgeRank;
+  const { rank, timeline } = chart.judgeRank;
   const isBmson = chart.sourceFormat === 'bmson';
   // A bmson chart has no `#RANK`, and the rulesets would judge by one.
   if (isBmson && rank?.unit === 'index') return mismatch('judge-rank', '#RANK on a bmson chart');
@@ -496,11 +515,7 @@ function checkJudgeRank(
   if (recorded.kind !== document.judge.kind || !sameValue(recorded.value, document.judge.value))
     return mismatch('judge-rank', `replay ${recorded.kind} ${recorded.value}, document ${document.judge.kind}`);
 
-  // Only a stitched NONSTOP play changes rank by stage.
-  if (stageRanks !== undefined && stageRanks.length > 0) return mismatch('judge-rank', 'stage ranks');
-
   // `#EXRANK` changes: the document keeps the one applied at a position and drops a change to the value in force.
-  const recordedChanges = effectiveExRankChanges(timeline ?? []);
   const expectedChanges = document.exRanks.map((change) => ({
     at: change,
     timeUs: timing.timeUs(change),
@@ -510,30 +525,75 @@ function checkJudgeRank(
   // A change within the tolerance of the block can fall on either side of it.
   const isBeforeBranch = (timeUs: number | undefined, toleranceUs: number): boolean =>
     timeUs !== undefined && timeUs < branchTimeUs - toleranceUs;
-  for (let index = 0; index < Math.max(recordedChanges.length, expectedChanges.length); index += 1) {
-    const change = recordedChanges[index];
-    const expected = expectedChanges[index];
+  let inForce: number | undefined;
+  let next = 0;
+  for (const { timeUs, exRankValue } of lastChangeOfEachTime(timeline ?? [])) {
+    const expected = expectedChanges[next];
     const toleranceUs = expected === undefined ? 0 : timing.toleranceUs(expected.at, expected.timeUs);
-    if (!isBeforeBranch(change?.timeUs, toleranceUs) && !isBeforeBranch(expected?.timeUs, toleranceUs)) break;
-    if (change === undefined || expected === undefined)
-      return mismatch('judge-rank', `${recordedChanges.length} #EXRANK changes, document ${expectedChanges.length}`);
-    if (Math.abs(change.timeUs - expected.timeUs) > toleranceUs || !sameValue(change.exRankValue, expected.value))
-      return mismatch('judge-rank', `#EXRANK change ${index}`);
+    if (!isBeforeBranch(timeUs, toleranceUs) && !isBeforeBranch(expected?.timeUs, toleranceUs)) return undefined;
+    if (
+      expected !== undefined &&
+      Math.abs(timeUs - expected.timeUs) <= toleranceUs &&
+      sameValue(exRankValue, expected.value)
+    ) {
+      inForce = expected.value;
+      next += 1;
+      continue;
+    }
+    // The document compares values it has snapped, so it also drops a change to a value a little off the one in force.
+    if (inForce === undefined || !sameValue(exRankValue, inForce))
+      return mismatch('judge-rank', `#EXRANK change to ${exRankValue} at ${timeUs} us`);
   }
+  const missing = expectedChanges[next];
+  if (missing !== undefined && isBeforeBranch(missing.timeUs, timing.toleranceUs(missing.at, missing.timeUs)))
+    return mismatch('judge-rank', `no #EXRANK change to ${missing.value} at ${Math.round(missing.timeUs)} us`);
   return undefined;
 }
 
-/** The last change of each time, without the changes that repeat the value before them. */
-function effectiveExRankChanges(
+/** `#EXRANK` changes in time order, with the last one of each time. */
+function lastChangeOfEachTime(
   timeline: ReadonlyArray<{ timeUs: number; exRankValue: number }>,
 ): Array<{ timeUs: number; exRankValue: number }> {
   const result: Array<{ timeUs: number; exRankValue: number }> = [];
   for (const change of [...timeline].sort((left, right) => left.timeUs - right.timeUs)) {
     if (result.at(-1)?.timeUs === change.timeUs) result.pop();
-    if (result.at(-1)?.exRankValue === change.exRankValue) continue;
     result.push(change);
   }
   return result;
+}
+
+/** Only a stitched NONSTOP play changes rank by stage. */
+function checkNoStageRanks({ judgeRank }: ReplayChart): ReplayChartVerification | undefined {
+  return (judgeRank.stageRanks ?? []).length > 0 ? mismatch('judge-rank', 'stage ranks') : undefined;
+}
+
+/**
+ * The facts of a stitched NONSTOP chart its document leaves out ({@link StitchedChart}): its format, the rank it opens
+ * with, and the rank each later stage is judged by. Both sides come from the same stitch, so they are equal to the bit.
+ */
+function checkStitchedChart(
+  { sourceFormat, judgeRank, conditionalBlocks }: ReplayChart,
+  { chart, stageRanks }: StitchedChart,
+): ReplayChartVerification | undefined {
+  if (sourceFormat !== chart.sourceFormat)
+    return mismatch('source-format', `replay ${sourceFormat}, stitched as ${chart.sourceFormat}`);
+  // Each stage is stitched with its branches settled.
+  if (conditionalBlocks !== undefined) return mismatch('notes', 'a #CONDITIONAL block in a stitched chart');
+  const opening = readChartJudgeRank(chart);
+  if (
+    judgeRank.defExRank !== opening.defExRank ||
+    judgeRank.rank?.value !== opening.rank?.value ||
+    judgeRank.rank?.unit !== opening.rank?.unit
+  )
+    return mismatch('judge-rank', 'the rank the stitched chart opens with');
+  const recorded = judgeRank.stageRanks ?? [];
+  if (recorded.length !== stageRanks.length)
+    return mismatch('judge-rank', `${recorded.length} stage ranks, stitched chart ${stageRanks.length}`);
+  const differs = recorded.findIndex(({ timeUs, rank, table }, index) => {
+    const expected = stageRanks[index]!;
+    return timeUs !== Math.round(expected.seconds * 1_000_000) || rank !== expected.rank || table !== expected.table;
+  });
+  return differs < 0 ? undefined : mismatch('judge-rank', `stage rank ${differs}`);
 }
 
 /** `normalizeRank` of the fingerprint: the `#RANK` values every ruleset reads as NORMAL are 2. */
@@ -832,6 +892,7 @@ function checkNotes(
   );
   // A note the Long Note Override changed keeps the mode it had, which is what the document is held to.
   const override = play.longNoteOverride ?? 'AUTO';
+  const zoneLanes = zoneColumnsOf(document);
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
@@ -843,9 +904,10 @@ function checkNotes(
       const note = notes[index]!;
       if (Math.abs(note.timeUs - timeUs) > timing.toleranceUs(source, timeUs))
         return mismatch('notes', `lane ${lane} note ${index}: ${note.timeUs} us, document ${Math.round(timeUs)} us`);
-      // A FREE ZONE note is not scored, so a judged note must not pass for one.
-      if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
-      if (source.freeZone) continue;
+      // No note on a FREE ZONE column is scored, whichever channel it is written on, and every other note is.
+      const scored = !zoneLanes.has(lane);
+      if (scored !== (note.type !== 'freezone')) return mismatch('notes', `lane ${lane} note ${index}: type`);
+      if (!scored) continue;
       if (!marksInner(note, lane, source.end === undefined))
         return mismatch('notes', `lane ${lane} note ${index}: inner note of a zone`);
       const mode = note.sourceLNMode ?? note.lnMode ?? chart.lnMode;
