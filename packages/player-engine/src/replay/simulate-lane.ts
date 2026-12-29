@@ -295,8 +295,13 @@ export function createSimNote(
   entry: SimEntry | undefined,
 ): SimNote {
   const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
-  // In a very fast tempo one ends in the microsecond it starts in, and is a long note all the same.
-  const isLong = note.type === 'long' && typeof endTimeUs === 'number' && endTimeUs >= note.timeUs;
+  // In a very fast tempo one ends in the microsecond it starts in, and is a long note all the same. One whose tail a
+  // branch took back to its head was played as a tap.
+  const isLong =
+    note.type === 'long' &&
+    typeof endTimeUs === 'number' &&
+    endTimeUs >= note.timeUs &&
+    note.playedEndTimeUs !== note.timeUs;
   const playedMode = isLong ? (note.lnMode ?? chartMode) : undefined;
   // An HLN is judged as an LN; only its gauge ticks set it apart.
   const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;

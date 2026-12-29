@@ -132,8 +132,8 @@ export interface ReplayNote {
   endTimeUs?: number;
   /**
    * The tail as played, when a `#CONDITIONAL` branch taken after the head moved it to another time: the time to judge
-   * and draw the note by. {@link endTimeUs} then keeps the tail of the chart with its `#DEFAULT` branches, the chart the
-   * fingerprints are taken of.
+   * and draw the note by. At {@link timeUs} it says that the note was played as a tap. {@link endTimeUs} then keeps the
+   * tail of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of.
    */
   playedEndTimeUs?: number;
   /** The mode a `type: 'long'` note was played in (1: LN / 2: CN / 3: HCN / 4: HLN), after the Long Note Override. */

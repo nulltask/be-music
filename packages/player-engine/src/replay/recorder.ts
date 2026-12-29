@@ -923,6 +923,7 @@ function recordSelectedNotes(
     }
   }
   if (recordSettledNotes(chart, options, branchHeads)) changed = true;
+  if (recordEndsAtHead(branchHeads)) changed = true;
   if (changed) chart.arrangedNotes = diffArrangedNotes(chart.notes, arranged);
 }
 
@@ -976,6 +977,21 @@ function recordSettledNotes(
     }
     const block = inPlay ? settledAt : entry.conditional!.block;
     entry.conditional = { block, branch: inPlay ? player.selections[block]! : unpickedBranch(player.blocks[block]!) };
+  }
+  return changed;
+}
+
+/**
+ * Marks the long notes whose tail a branch took back to the head (`endBehindHead`): the play judged each as a tap. The
+ * microseconds alone do not tell, as a long note of a very fast tempo can end in the one it starts in.
+ */
+function recordEndsAtHead(branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>): boolean {
+  let changed = false;
+  for (const [note, entry] of branchHeads) {
+    if (entry.type !== 'long' || !('endSeconds' in note) || note.endSeconds === undefined) continue;
+    if (note.endSeconds > note.seconds || entry.timeUs !== secondsToMicroseconds(note.seconds)) continue;
+    entry.playedEndTimeUs = entry.timeUs;
+    changed = true;
   }
   return changed;
 }
