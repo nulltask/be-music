@@ -1,7 +1,7 @@
 import { css, html, nothing, type CSSResultGroup, type PropertyDeclarations, type TemplateResult } from 'lit';
 import type { BeMusicDOMGameplayFrame } from '@be-music/player-skin-sdk';
 import { FrameElement } from '../base.ts';
-import type { BeMusicPlaybackOptions } from '../models.ts';
+import type { BeMusicPlaybackOptions, BeMusicPlaylist } from '../models.ts';
 import { resolveGameplayPanels } from '../gameplay-data.ts';
 import { PREVIEW_PORTRAIT_FONT_RATIO, resolvePreviewInfoBox } from '../preview-layout.ts';
 import { structureStyles } from '../styles/structure.ts';
@@ -14,7 +14,8 @@ import { structureStyles } from '../styles/structure.ts';
  * host's, set as properties, and so is hiding the controls (`controlsHidden`) while the viewer is idle. A click on the
  * stage pauses and resumes the play unless the host turns it off (`stageTapPauses`), as it does while the viewer plays.
  * With `autoPlay` or `playbackOptions` set, the controls have a gear that opens their options menu
- * (`auto-play-change`, `playback-option-change`).
+ * (`auto-play-change`, `playback-option-change`). With `playlist` set, a button left of the gear opens it: a row plays
+ * another chart or course (`activate-request`, by index), and "Back to list" leaves the play (`quit-request`).
  * A play still loading its samples and BGA shows a centred spinner with the loaded share (`buffering` part).
  * A paused play shows a centred play button and, under it, Back (`quit-request`), which leaves the play.
  */
@@ -28,6 +29,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
     stageTapPauses: { type: Boolean, attribute: false },
     autoPlay: { attribute: false },
     playbackOptions: { attribute: false },
+    playlist: { attribute: false },
   };
   static override styles: CSSResultGroup = [
     structureStyles,
@@ -202,6 +204,8 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
   declare autoPlay: boolean | undefined;
   /** The options menu's sounds, invisible notes and hi-speed. Not in the menu while unset. */
   declare playbackOptions: BeMusicPlaybackOptions | undefined;
+  /** The list the play was picked from. No playlist button while unset. */
+  declare playlist: BeMusicPlaylist | undefined;
 
   constructor() {
     super();
@@ -302,7 +306,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         }
       </section>
       <be-music-playback-controls
-        exportparts="bar:controls,seek,play,mute,volume,time,options,options-menu,auto-play,fullscreen"
+        exportparts="bar:controls,seek,play,mute,volume,time,playlist,playlist-menu,playlist-header,playlist-row,playlist-back,options,options-menu,auto-play,fullscreen"
         .data=${{
           currentSeconds: seconds,
           durationSeconds: f.state.totalSeconds,
@@ -313,6 +317,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
           fullscreen: this.fullscreen,
           ...(this.autoPlay === undefined ? {} : { autoPlay: this.autoPlay }),
           ...(this.playbackOptions === undefined ? {} : { options: this.playbackOptions }),
+          ...(this.playlist === undefined ? {} : { playlist: this.playlist }),
         }}
       ></be-music-playback-controls>`;
   }
