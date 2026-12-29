@@ -93,8 +93,15 @@ const METADATA_FATES = {
   banner: metadata('#BANNER'),
   playLevel: metadata('#PLAYLEVEL'),
   difficulty: metadata('#DIFFICULTY'),
-  // `judge_rank` and `#DEFEXRANK`.
-  rank: 'converted',
+  preview: metadata('#PREVIEW'),
+  // `#RANK`, `judge_rank` and `#DEFEXRANK`.
+  rank: {
+    code: 'exrank',
+    name: 'info.judge_rank',
+    value: judgeRankOf,
+    readAs: (output) => judgeRankOf(output) ?? output.bms.defExRank,
+  },
+  // Reported where the output has another unit.
   total: 'converted',
   bpm: { code: 'bpm', name: '#BPM' },
   extras: { code: 'metadata', name: '#', each: true },
@@ -105,7 +112,6 @@ const LRX_FATES: FieldFates<LRXExtensions> = {
   // The lanes the notes are written to.
   laneType: 'converted',
   category: metadata('category'),
-  level: metadata('lrslevel', (output) => output.metadata.playLevel),
   bmsLevel: metadata('bmslevel'),
   sequenceTitle: metadata('sequencetitle'),
   sequenceArtist: metadata('artist_sequence'),
@@ -182,7 +188,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
     // Worked out from the blocks.
     conditionalReversals: 'internal',
-    preview: metadata('#PREVIEW', (output) => output.bmson.info.previewMusic),
     // The long notes, with the length of each.
     lnType: 'converted',
     lnMode: 'converted',
@@ -212,15 +217,11 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     pathWAV: { code: 'sound-file', name: '#PATH_WAV' },
     baseBPM: { code: 'speed', name: '#BASEBPM' },
     stp: 'converted',
-    // The last of `options`.
-    option: 'internal',
     options: { code: 'option', name: '#OPTION', value: optionDeclarations },
     changeOption: { code: 'option', name: '#CHANGEOPTION', each: true },
     // Where the `#OPTION` lines are kept.
     optionHeadersInControlFlow: 'internal',
     songText: { code: 'text', name: '#SONG', each: true },
-    // The first of `wavCmds`.
-    wavCmd: 'internal',
     wavCmds: { code: 'sound-playback', name: '#WAVCMD', value: wavCommands },
     exWAV: { code: 'sound-playback', name: '#EXWAV', each: true },
     // Which of the `#EXWAV` lines do nothing.
@@ -275,26 +276,12 @@ const BMSON_OUTPUT_FATES: FormatFates = {
   },
   info: {
     extraFields: { code: 'unknown-field', name: 'info.', each: true },
-    title: metadata('info.title'),
-    subtitle: metadata('info.subtitle'),
-    artist: metadata('info.artist'),
-    genre: metadata('info.genre'),
     subartists: metadata('info.subartists'),
     chartName: metadata('info.chart_name'),
-    level: metadata('info.level'),
-    initBPM: { code: 'bpm', name: 'info.init_bpm' },
     // The grid of the output.
     resolution: 'internal',
     modeHint: { code: 'play-mode', name: 'info.mode_hint' },
-    judgeRank: { code: 'exrank', name: 'info.judge_rank' },
-    total: 'converted',
-    totalUnit: 'converted',
     lnType: { code: 'long-note-mode', name: 'info.ln_type' },
-    backImage: metadata('info.back_image'),
-    eyecatchImage: metadata('info.eyecatch_image'),
-    titleImage: metadata('info.title_image'),
-    bannerImage: metadata('info.banner_image'),
-    previewMusic: metadata('info.preview_music'),
   },
   lrx: LRX_FATES,
   event: EVENT_FATES,
@@ -336,7 +323,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
     controlFlow: 'converted',
     conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
     conditionalReversals: 'internal',
-    preview: metadata('#PREVIEW'),
     lnType: { code: 'long-note-mode', name: '#LNTYPE' },
     lnMode: { code: 'long-note-mode', name: '#LNMODE' },
     lnObjs: { code: 'long-note-mode', name: '#LNOBJ' },
@@ -362,12 +348,10 @@ const BMS_OUTPUT_FATES: FormatFates = {
     pathWAV: { code: 'sound-file', name: '#PATH_WAV' },
     baseBPM: { code: 'speed', name: '#BASEBPM' },
     stp: { code: 'stp', name: '#STP' },
-    option: 'internal',
     options: { code: 'option', name: '#OPTION', value: optionDeclarations, readAs: optionDeclarations },
     changeOption: { code: 'option', name: '#CHANGEOPTION', each: true },
     optionHeadersInControlFlow: 'internal',
     songText: { code: 'text', name: '#SONG', each: true },
-    wavCmd: 'internal',
     wavCmds: { code: 'sound-playback', name: '#WAVCMD', value: wavCommands, readAs: wavCommands },
     exWAV: { code: 'sound-playback', name: '#EXWAV', each: true },
     exWAVOverridden: 'internal',
@@ -411,27 +395,13 @@ const BMS_OUTPUT_FATES: FormatFates = {
   info: {
     // Among the unknown fields of the document above.
     extraFields: 'converted',
-    title: metadata('info.title', (output) => output.metadata.title),
-    subtitle: metadata('info.subtitle', (output) => output.metadata.subtitle),
-    artist: metadata('info.artist', (output) => output.metadata.artist),
-    genre: metadata('info.genre', (output) => output.metadata.genre),
     subartists: metadata('info.subartists'),
     chartName: metadata('info.chart_name'),
-    level: metadata('info.level', (output) => output.metadata.playLevel),
-    initBPM: { code: 'bpm', name: 'info.init_bpm', readAs: (output) => output.metadata.bpm },
     resolution: 'internal',
     // The lanes the notes are written to; another play mode is reported.
     modeHint: 'converted',
-    judgeRank: { code: 'exrank', name: 'info.judge_rank', readAs: (output) => output.bms.defExRank },
-    total: 'converted',
-    totalUnit: 'converted',
     // `#LNMODE`, or what the types of all long notes agree on.
     lnType: 'converted',
-    backImage: metadata('info.back_image', (output) => output.metadata.backBMP),
-    eyecatchImage: metadata('info.eyecatch_image', (output) => output.metadata.stageFile),
-    titleImage: metadata('info.title_image'),
-    bannerImage: metadata('info.banner_image', (output) => output.metadata.banner),
-    previewMusic: metadata('info.preview_music', (output) => output.bms.preview),
   },
   lrx: LRX_FATES,
   event: EVENT_FATES,
@@ -675,13 +645,17 @@ function controlFlowName(source: BeMusicJSON): string {
   return `${[...commands].join(' / ')} branches`;
 }
 
+/** A chart's `judge_rank`. A `#RANK` is converted. */
+function judgeRankOf({ metadata: { rank } }: BeMusicJSON): number | undefined {
+  return rank?.unit === 'percent' ? rank.value : undefined;
+}
+
 function optionDeclarations({ bms }: BeMusicJSON): string[] {
-  return (bms.options ?? [bms.option ?? '']).filter((declaration) => declaration.length > 0);
+  return (bms.options ?? []).filter((declaration) => declaration.length > 0);
 }
 
 function wavCommands({ bms }: BeMusicJSON): string[] {
-  const lines = (bms.wavCmds?.length ?? 0) > 0 ? bms.wavCmds : [bms.wavCmd ?? ''];
-  return lines.filter((line) => line.length > 0);
+  return bms.wavCmds.filter((line) => line.length > 0);
 }
 
 /** The `#WAVxx` values of a `.bmd` chart that define a sound rather than name a file. */

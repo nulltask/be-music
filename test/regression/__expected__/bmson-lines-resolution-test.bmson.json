@@ -9,8 +9,7 @@
       "subtitle": "",
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
-      "playLevel": 5,
-      "total": 100
+      "playLevel": 5
     },
     "resources": {
       "wav": {
@@ -33,12 +32,6 @@
     ],
     "bmson": {
       "info": {
-        "title": "BMSON Lines Resolution Test",
-        "subtitle": "",
-        "artist": "Be-Music Dev Team",
-        "genre": "TEST",
-        "level": 5,
-        "initBPM": 150,
         "resolution": 240
       },
       "bga": {

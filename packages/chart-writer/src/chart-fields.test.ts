@@ -91,9 +91,10 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     titleImage: 'title.png',
     backBMP: 'back.png',
     banner: 'banner.png',
+    preview: 'preview.wav',
     playLevel: 7,
-    rank: 2,
-    total: 300,
+    rank: { value: 2, unit: 'index' },
+    total: { value: 300, unit: 'absolute' },
     difficulty: 3,
     bpm: 155,
     extras: { MAKER: 'Maker' },
@@ -119,7 +120,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     ],
     conditionalBlocks,
     conditionalReversals: [{ blocks: [{ branch: 0, defaultBranch: 0, timeUs: 1000 }], reversalTimeUs: 2000 }],
-    preview: 'preview.wav',
     lnType: 1,
     lnMode: 2,
     lnObjs: ['02'],
@@ -132,12 +132,10 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     pathWAV: 'sounds',
     baseBPM: 140,
     stp: ['001.500 1000'],
-    option: '774:NAME',
     options: ['774:NAME'],
     optionHeadersInControlFlow: true,
     changeOption: { '01': '774:NAME' },
     songText: { '02': 'Song' },
-    wavCmd: '00 01 48',
     wavCmds: ['00 01 48'],
     exWAV: { '03': 'p 100 c.wav' },
     exWAVOverridden: ['03'],
@@ -184,25 +182,11 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     lineExtraFields: { '960': { vendor: 1 } },
     version: '1.0.0',
     info: {
-      title: 'Info title',
-      subtitle: 'Info subtitle',
-      artist: 'Info artist',
-      genre: 'Info genre',
       subartists: ['obj:Someone'],
       chartName: 'ANOTHER',
-      level: 11,
-      initBPM: 165,
       resolution: 240,
       modeHint: 'beat-14k',
-      judgeRank: 80,
-      totalUnit: 'percent',
-      total: 130,
       lnType: 2,
-      backImage: 'info-back.png',
-      eyecatchImage: 'info-eyecatch.png',
-      titleImage: 'info-title.png',
-      bannerImage: 'info-banner.png',
-      previewMusic: 'info-preview.wav',
       extraFields: { vendor: 1 },
     },
     bga: {
@@ -220,7 +204,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   lrx: {
     laneType: 3,
     category: 1,
-    level: 12,
     bmsLevel: 6,
     sequenceTitle: 'Sequence',
     sequenceArtist: 'Sequencer',
@@ -257,7 +240,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   preservation: {
     bms: {
       sourceLines: [{ kind: 'directive', command: 'ENDIF', value: '1' }],
-      objectLines: [{ measure: 1, channel: '11', events: [event], measureLength: 2 }],
     },
     bmson: {
       lines: [0, 960],
@@ -342,9 +324,6 @@ describe('every field of a chart', () => {
         'events.0.bmsLineOrder',
         'bms.controlFlow.2.bmsLineOrder',
         'bms.controlFlow.2.events.0.bmsLineOrder',
-        ...(otherText === 'preservation.bmson' ? ['preservation.bms.objectLines.0.events.0.bmsLineOrder'] : []),
-        // The last of `bms.options`, which counts.
-        'bms.option',
         // The bytes of the file.
         'bms.wavNameBytePrefixes.a.wav',
         // The text of the other format.
@@ -389,7 +368,6 @@ describe('every field a chart can have', () => {
       });
       const chart = parseChart(text, 'chart.bmson');
       chart.metadata.title = 'Edited';
-      chart.bmson.info.title = 'Edited';
       return chart;
     },
     LRX: () => {
@@ -514,8 +492,6 @@ describe('every field a chart can have', () => {
         'bmson.version',
         // The lanes say it, or the report on the play mode where they do not.
         'bmson.info.modeHint',
-        // The default.
-        'bmson.info.totalUnit',
         // Of a mine, of an object in a branch, and of the sound of a FREE ZONE.
         'event.bmson.damage',
         'event.bmson.conditional',

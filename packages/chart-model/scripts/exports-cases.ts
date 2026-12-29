@@ -1055,6 +1055,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveChartLongNoteMode(BENCH_HDX_CHART);
     },
   });
+  define('chart-model.resolveChartTotal', {
+    run: (fixtures) => {
+      chartAPI.resolveChartTotal(fixtures.sampleBmsJSON);
+      chartAPI.resolveChartTotal(fixtures.sampleBmsonJSON);
+    },
+  });
   define('chart-model.resolvePotionRecovery', {
     run: () => {
       chartAPI.resolvePotionRecovery({ value: '0A' });

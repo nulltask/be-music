@@ -412,7 +412,7 @@ function createStitchState(
   const landmineSampleKeys: { seconds: number; sampleKey?: string }[] = [];
   const exRankChanges: { seconds: number; exRank: number }[][] = stages.map(() => []);
   let totalStage = stages.length - 1;
-  while (totalStage >= 0 && stages[totalStage]!.chart.metadata.total === undefined) totalStage--;
+  while (totalStage >= 0 && resolved[totalStage]!.total.value === undefined) totalStage--;
   if (asBmson) {
     chart.bmson.info.resolution = 2400;
     const variant = resolved[0]!.playVariant;
@@ -433,7 +433,6 @@ function createStitchState(
     if (resolved.some((stage) => stage.footPedalChannel === '26')) {
       chart.bms.channel26Role = 'pedal';
     }
-    chart.bmson.info.totalUnit = resolved[totalStage < 0 ? stages.length - 1 : totalStage]!.total.unit;
   }
   chart.bms.base = 62;
   const objects: StitchedObject[] = [];
@@ -762,7 +761,7 @@ function writeStitchedMetadata(state: StitchState): {
   stageFiles: (string | undefined)[];
   banners: (string | undefined)[];
 } {
-  const { stages, options, chart, asBmson, assetPath, totalStage } = state;
+  const { stages, options, resolved, chart, asBmson, assetPath, totalStage } = state;
   const first = stages[0]!.chart;
   chart.metadata.bpm = STITCHED_BPM;
   if (options.title !== undefined) chart.metadata.title = options.title;
@@ -778,8 +777,8 @@ function writeStitchedMetadata(state: StitchState): {
   carryFirstStageFields(chart.metadata, first.metadata, STITCHED_METADATA_FIELDS, firstImage);
   carryFirstStageFields(chart.bms, first.bms, STITCHED_BMS_FIELDS, firstImage);
   if (!asBmson && first.bms.defExRank !== undefined) chart.bms.defExRank = first.bms.defExRank;
-  const total = stages[totalStage]?.chart.metadata.total;
-  if (total !== undefined) chart.metadata.total = total;
+  const total = resolved[totalStage]?.total;
+  if (total?.value !== undefined) chart.metadata.total = { value: total.value, unit: total.unit };
 
   return { backBMPs, stageFiles, banners };
 }
@@ -789,7 +788,7 @@ function resolveStitchedReadouts(state: StitchState): {
   readouts: Parameters<typeof resolveNonstopTempo>[0];
   stageRanks: NonstopStageRank[];
 } {
-  const { stages, options, resolved, placements, chart, objects, asBmson, exRankChanges } = state;
+  const { stages, options, resolved, placements, objects, asBmson, exRankChanges } = state;
   const readouts = stages.map((stage, index) => ({
     ...stageNoteHeads(objects, index),
     tempo: resolved[index]!.timing.tempoPoints.map((point) => ({
@@ -797,11 +796,12 @@ function resolveStitchedReadouts(state: StitchState): {
       bpm: point.displayBPM ?? point.bpm,
     })),
     headerBPM: stage.chart.metadata.bpm,
-    ...(stage.chart.metadata.rank !== undefined ? { rank: stage.chart.metadata.rank } : {}),
+    ...(stage.chart.metadata.rank !== undefined
+      ? { [stage.chart.metadata.rank.unit === 'index' ? 'rank' : 'bmsonJudgeRank']: stage.chart.metadata.rank.value }
+      : {}),
     exRankChanges: exRankChanges[index]!,
     sourceFormat: stage.chart.sourceFormat === 'bmson' ? ('bmson' as const) : ('bms' as const),
     ...(stage.chart.bms.defExRank !== undefined ? { exRank: stage.chart.bms.defExRank } : {}),
-    ...(stage.chart.bmson.info.judgeRank !== undefined ? { bmsonJudgeRank: stage.chart.bmson.info.judgeRank } : {}),
   }));
 
   const stageRanks = resolveNonstopStageRanks(readouts, placements, options);
@@ -810,13 +810,10 @@ function resolveStitchedReadouts(state: StitchState): {
     const table =
       firstStage.sourceFormat === 'bmson' ? 'bmson' : firstStage.bms.defExRank !== undefined ? 'bms-exrank' : 'chart';
     const rank =
-      table === 'bmson'
-        ? (firstStage.bmson.info.judgeRank ?? 100)
-        : table === 'bms-exrank'
-          ? firstStage.bms.defExRank!
-          : (firstStage.metadata.rank ?? 2);
+      table === 'bms-exrank'
+        ? firstStage.bms.defExRank!
+        : (firstStage.metadata.rank?.value ?? (table === 'bmson' ? 100 : 2));
     stageRanks.unshift({ seconds: 0, rank, table });
-    chart.bmson.info.judgeRank = firstStage.sourceFormat === 'bmson' ? (firstStage.bmson.info.judgeRank ?? 100) : 100;
   }
   return { readouts, stageRanks };
 }

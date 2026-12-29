@@ -49,8 +49,8 @@ describe('editor', () => {
     expect(json.metadata.comment).toBe('Test comment');
     expect(json.metadata.stageFile).toBe('stage.png');
     expect(json.metadata.playLevel).toBe(12.5);
-    expect(json.metadata.rank).toBe(3);
-    expect(json.metadata.total).toBe(250);
+    expect(json.metadata.rank).toEqual({ value: 3, unit: 'index' });
+    expect(json.metadata.total).toEqual({ value: 250, unit: 'absolute' });
     expect(json.metadata.difficulty).toBe(4);
     expect(json.metadata.bpm).toBe(150);
     expect(json.bms.wavCmds).toEqual(['legacy']);

@@ -12,8 +12,8 @@ test.each([
 ] as const)('LR2 mine press at %d ms counts %d POOR', async (atMs, poor) => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
-  chart.metadata.total = 1;
+  chart.metadata.rank = { value: 2, unit: 'index' };
+  chart.metadata.total = { value: 1, unit: 'absolute' };
   chart.events = [
     { measure: 1, channel: 'D1', position: [0, 1], value: '0A' },
     { measure: 2, channel: '12', position: [0, 1], value: '01' },
@@ -43,7 +43,7 @@ test.each([
 ] as const)('%s held from %d to %d ms counts %d POOR', async (judgeRuleset, downMs, upMs, poor) => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
+  chart.metadata.rank = { value: 2, unit: 'index' };
   chart.events = [{ measure: 1, channel: 'D1', position: [0, 1], value: '0A' }];
   const play = await observePlay({
     driver: 'manual',
@@ -61,7 +61,7 @@ test.each([
 test('multiple presses cannot charge the same LR2 mine twice or break the note combo', async () => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
+  chart.metadata.rank = { value: 2, unit: 'index' };
   chart.events = [
     { measure: 0, channel: '12', position: [1, 2], value: '01' },
     { measure: 1, channel: 'D1', position: [0, 1], value: '0A' },
@@ -89,7 +89,7 @@ test.each([
   async ({ lane, lnMode, headUp }) => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 240;
-    chart.metadata.rank = 2;
+    chart.metadata.rank = { value: 2, unit: 'index' };
     chart.bms.lnType = 1;
     chart.bms.lnMode = lnMode;
     chart.events = [
@@ -119,7 +119,7 @@ test.each([
 test('a mine on a note or inside a long note is not there to set off', async () => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
+  chart.metadata.rank = { value: 2, unit: 'index' };
   chart.bms.lnType = 1;
   chart.events = [
     { measure: 1, channel: '12', position: [0, 1], value: '01' },

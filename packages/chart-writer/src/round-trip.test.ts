@@ -457,11 +457,11 @@ test('BMS numbers are written with every digit and without an exponent', () => {
 
 describe('artwork and preview', () => {
   const headers = ['#BANNER b.png', '#BACKBMP k.png', '#STAGEFILE e.png', '#PREVIEW p.ogg'];
-  const artwork = ({ metadata, bms: { preview } }: BeMusicJSON) => [
+  const artwork = ({ metadata }: BeMusicJSON) => [
     metadata.banner,
     metadata.backBMP,
     metadata.stageFile,
-    preview,
+    metadata.preview,
   ];
   const files = ['b.png', 'k.png', 'e.png', 'p.ogg'];
 

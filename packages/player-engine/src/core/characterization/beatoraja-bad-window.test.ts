@@ -5,7 +5,7 @@ import { observePlay, tap } from './harness.ts';
 
 test('VERY EASY beatoraja presses inside the expanded BAD window agree between engine and replay simulation', async () => {
   const chart = basicChart();
-  chart.metadata.rank = 4;
+  chart.metadata.rank = { value: 4, unit: 'index' };
   const play = await observePlay({
     driver: 'manual',
     chart,

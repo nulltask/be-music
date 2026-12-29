@@ -128,7 +128,6 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **round-trip**: `parse -> IR -> stringify` の往復で、元の譜面構造をできるだけ再現することです。
 - **preservation**: round-trip のために source-level 情報を保持する補助レイヤーです。正規化済みの `events` / `measures` とは分けて管理します。
 - **sourceLines**: BMS の header、object、control-flow 行を宣言順で保持する preservation 情報です。
-- **objectLines**: 制御構文の外側にある object 行だけを保持する preservation 情報です。
 - **event**: 正規化後の譜面イベントです。`measure`、`channel`、`position`、`value` を持ちます。
 - **position**: IR のイベント位置です。`[numerator, denominator]` で小節内相対位置を表します。
 - **chart semantics (`@be-music/chart-model`)**: IR の上にある譜面意味論です。beat 解決、イベント順序、long note 解決、sample trigger、BGA timeline、reference BPM などを含みます。

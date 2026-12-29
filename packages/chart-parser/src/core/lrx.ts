@@ -173,9 +173,9 @@ export function parseLRX(files: LRXSourceFiles<string>): BeMusicJSON {
     readString(header?.get('moviepath')) ?? readString(sequenceInformation?.get('moviepath')) ?? DEFAULT_MOVIE_PATH;
 
   // Judge rank and TOTAL come from the `.lrs` only; plugout never reads the `.lrh` copies.
-  json.metadata.rank = readInt(sequenceInformation?.get('rank')) ?? DEFAULT_RANK;
+  json.metadata.rank = { value: readInt(sequenceInformation?.get('rank')) ?? DEFAULT_RANK, unit: 'index' };
   const total = readInt(sequenceInformation?.get('total'));
-  if (total !== undefined && total > 0) json.metadata.total = total;
+  if (total !== undefined && total > 0) json.metadata.total = { value: total, unit: 'absolute' };
 
   const sounds = new Map<number, string>();
   for (const element of sequence) {
@@ -399,7 +399,6 @@ function applyHeader(json: BeMusicJSON, lrx: LRXExtensions, header: Map<string, 
   };
   assign('laneType', number('lanetype'));
   assign('category', category);
-  assign('level', level);
   assign('bmsLevel', number('bmslevel'));
   assign('sequenceTitle', text('sequencetitle'));
   assign('sequenceArtist', sequenceArtist);
