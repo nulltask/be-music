@@ -45,6 +45,7 @@ import {
   pressMines,
   settleMinesBehind,
 } from './simulate-mines.ts';
+import { addHoldEvents, compareTimedEvents, type TimedEvent } from './simulate-timed.ts';
 import { ReopenedMines, ReplayBlockWaits } from './simulate-wait.ts';
 import {
   buildSimZones,
@@ -243,20 +244,6 @@ export function simulateReplayRulesets(
   }
   return results;
 }
-
-/** At one instant: tails, then auto notes, then misses, then mines (see `advanceTime`). */
-const TIMED_EVENT_ORDER = {
-  'ln-complete': 0,
-  'hold-deadline': 0,
-  'release-settle': 0,
-  'hcn-tick': 0.5,
-  auto: 1,
-  miss: 2,
-  mine: 3,
-  'mine-settle': 3,
-  'mines-behind': 3,
-  'late-mines': 3,
-} as const;
 
 /** A release at the instant it is judged at: past an LR2 reversal, the mirrored one. */
 interface SimRelease {
@@ -588,14 +575,6 @@ class ReplaySimulation {
       // deadlines, and auto judgements past it never happen.
       untilUs = reversalUs;
     }
-    interface TimedEvent {
-      timeUs: number;
-      kind: keyof typeof TIMED_EVENT_ORDER;
-      lane: SimLane;
-      note?: SimNote;
-      mine?: SimMine;
-      gain?: boolean;
-    }
     const events: TimedEvent[] = [];
     for (const lane of this.laneList) {
       const minesWait = lane.mineCursor < lane.mines.length && minesWaitBehindNotes(this.config);
@@ -627,18 +606,7 @@ class ReplaySimulation {
             }
           }
         }
-        if (lane.hold && lane.hold.tailMissDeadlineUs < untilUs) {
-          events.push({ timeUs: lane.hold.tailMissDeadlineUs, kind: 'hold-deadline', lane, note: lane.hold.note });
-        }
-        const pending = lane.hold?.pendingRelease;
-        // The margin of a release runs on past the reversal, as the engine's does.
-        if (lane.hold && pending && pending.atUs < clockUs) {
-          events.push({ timeUs: pending.atUs, kind: 'release-settle', lane, note: lane.hold.note });
-        }
-        if (lane.hold && lane.hold.note.longStyle === 1 && lane.hold.note.endTimeUs! < untilUs) {
-          // An LN held to its tail confirms its deferred head judgment there, in time order with everything else.
-          events.push({ timeUs: lane.hold.note.endTimeUs!, kind: 'ln-complete', lane, note: lane.hold.note });
-        }
+        addHoldEvents(events, lane, untilUs, clockUs);
       }
       for (let index = lane.mineCursor; index < lane.mines.length; index += 1) {
         const mine = lane.mines[index]!;
@@ -674,15 +642,7 @@ class ReplaySimulation {
       }
     }
 
-    // One instant settles tails first, then auto notes, then misses, then mines, each in channel order — the order the
-    // engine's judge core settles them in.
-    if (events.length > 1)
-      events.sort(
-        (left, right) =>
-          left.timeUs - right.timeUs ||
-          TIMED_EVENT_ORDER[left.kind] - TIMED_EVENT_ORDER[right.kind] ||
-          (left.lane.channel < right.lane.channel ? -1 : left.lane.channel > right.lane.channel ? 1 : 0),
-      );
+    if (events.length > 1) events.sort(compareTimedEvents);
 
     for (const event of events) {
       this.judgingAt(event.timeUs, event.lane, event.note);
@@ -726,40 +686,8 @@ class ReplaySimulation {
         this.reopenedMines.settleAll((mine) => this.detonateMine(mine));
       } else if (event.kind === 'hcn-tick') {
         this.applyHCNTick(event.gain!);
-      } else if (event.kind === 'release-settle') {
-        const lane = event.lane;
-        const hold = lane.hold;
-        if (!hold || hold.note !== event.note || !hold.pendingRelease) continue;
-        lane.hold = undefined;
-        hold.note.holding = false;
-        hold.note.judged = true;
-        this.applyJudge(hold.pendingRelease.judge, hold.pendingRelease.dmUs);
-      } else if (event.kind === 'ln-complete') {
-        const lane = event.lane;
-        const hold = lane.hold;
-        if (!hold || hold.note !== event.note) continue;
-        lane.hold = undefined;
-        hold.note.holding = false;
-        hold.note.judged = true;
-        const { pendingRelease } = hold;
-        if (pendingRelease?.tailDmUs !== undefined) this.applyJudge(pendingRelease.judge, pendingRelease.tailDmUs);
-        else this.applyJudge(hold.headJudge ?? JUDGE_BAD, hold.headDmUs);
       } else {
-        // Charge tail held past its late window — the tail resolves as a missed POOR (beatoraja / That-Which-Must-Not-Be-Named);
-        // under plugout a key's is a BAD, and a scratch's a PGREAT already at its end (`heldChargeTail`).
-        const lane = event.lane;
-        const hold = lane.hold;
-        if (!hold || hold.note !== event.note) continue;
-        lane.hold = undefined;
-        hold.note.holding = false;
-        hold.note.judged = true;
-        const heldTail = this.config.heldChargeTail;
-        if (heldTail === undefined) {
-          this.applyJudge(JUDGE_MISS_POOR, undefined);
-        } else {
-          this.judgingAt(event.timeUs, lane, hold.note);
-          this.applyJudge(hold.note.scratch ? JUDGE_PGREAT : JUDGE_BAD, hold.note.endTimeUs! - event.timeUs);
-        }
+        this.settleHold(event);
       }
     }
 
@@ -781,6 +709,40 @@ class ReplaySimulation {
       }
     }
     this.lastAdvanceUs = untilUs;
+  }
+
+  /** Settles the long note `event` finds held: at its tail, once its release waited out the margin, or missed. */
+  private settleHold({ kind, lane, note, timeUs }: TimedEvent): void {
+    const { hold } = lane;
+    if (hold === undefined || hold.note !== note) return;
+    const { pendingRelease } = hold;
+    if (kind === 'release-settle' && pendingRelease === undefined) return;
+    lane.hold = undefined;
+    hold.note.holding = false;
+    hold.note.judged = true;
+    const heldTail = this.config.heldChargeTail;
+    if (kind === 'release-settle') {
+      this.applyJudge(pendingRelease!.judge, pendingRelease!.dmUs);
+    } else if (kind === 'ln-complete') {
+      if (pendingRelease?.tailDmUs !== undefined) this.applyJudge(pendingRelease.judge, pendingRelease.tailDmUs);
+      else this.applyJudge(hold.headJudge ?? JUDGE_BAD, hold.headDmUs);
+    } else if (heldTail === undefined) {
+      // Charge tail held past its late window — the tail resolves as a missed POOR (beatoraja / That-Which-Must-Not-Be-Named);
+      // under plugout a key's is a BAD, and a scratch's a PGREAT already at its end (`heldChargeTail`).
+      this.applyJudge(JUDGE_MISS_POOR, undefined);
+    } else {
+      this.applyJudge(hold.note.scratch ? JUDGE_PGREAT : JUDGE_BAD, hold.note.endTimeUs! - timeUs);
+    }
+  }
+
+  /** Settles the long notes that fall due before an input of chart µs `timeUs` that waited, as if none had waited. */
+  private settleHoldsBefore(timeUs: number): void {
+    const events: TimedEvent[] = [];
+    for (const lane of this.laneList) addHoldEvents(events, lane, timeUs, timeUs);
+    for (const event of events.sort(compareTimedEvents)) {
+      this.judgingAt(event.timeUs, event.lane, event.note);
+      this.settleHold(event);
+    }
   }
 
   private detonateMine(mine: SimMine): void {
@@ -862,7 +824,7 @@ class ReplaySimulation {
       source: this.sourceOf(input.source),
       lanes: this.resolveInputLanes(input),
       minesLive,
-      waits: input.undecided?.waited === true && this.isNativeRuleset(),
+      waits: input.undecided === undefined || !this.isNativeRuleset() ? undefined : input.undecided.waited === true,
     };
     if (this.anyKeyRoutes) this.pressAnyKey(this.anyKeyRoutes, press);
     else this.pressLanes(press);
@@ -873,9 +835,18 @@ class ReplaySimulation {
     return { viewUs, decidedUs: this.waits.nextUs === undefined ? SEES_EVERY_BRANCH : viewUs };
   }
 
-  /** Leaves an input waiting for the next block, to go on with `judge` then (`waitForBlock` of the engine's judge core). */
-  private waitForBlock(lanes: readonly SimLane[], judge: (view: SimView) => void, keys?: readonly string[]): void {
+  /**
+   * Leaves an input of chart µs `timeUs` waiting for the next block, to go on with `judge` then (`waitToJudge` of the
+   * engine's judge core).
+   */
+  private waitForBlock(
+    timeUs: number,
+    lanes: readonly SimLane[],
+    judge: (view: SimView) => void,
+    keys?: readonly string[],
+  ): void {
     const resume = (viewUs: number): void => {
+      this.settleHoldsBefore(timeUs);
       this.judgeAtUs = viewUs;
       judge(this.viewAt(viewUs));
     };
@@ -891,7 +862,7 @@ class ReplaySimulation {
           : press.waited.emptyPoor,
       zone: this.findPressedZone(press, press.lanes),
     };
-    this.waitForBlock(press.lanes, (view) => resume({ ...press, ...view, waited, waits: false }));
+    this.waitForBlock(press.timeUs, press.lanes, (view) => resume({ ...press, ...view, waited, waits: undefined }));
   }
 
   /** The judged FREE ZONE a press on `lanes` falls in: the one it fell in as it happened, for a press that waited. */
@@ -1098,7 +1069,7 @@ class ReplaySimulation {
   /** The press waiting on `lane`, if there is one, may hit a long note, so its release waits with it. */
   private releaseWithWaitingPress(release: SimRelease, lane: SimLane): void {
     if (!this.waits.holdsLane([lane])) return;
-    this.waitForBlock([lane], () => {
+    this.waitForBlock(release.timeUs, [lane], () => {
       if (lane.hold !== undefined) this.releaseLongNote(release, lane, lane.hold);
     });
   }
@@ -1110,11 +1081,6 @@ class ReplaySimulation {
     if (note.longStyle === 1 && hold.headSource !== undefined && !releasesScratchHold(hold.headSource, source)) return;
     // A back-spin scratch is not settled by a release (but for beatoraja's early POOR release of its head's source).
     if (hold.backSpinScratch === true && !this.endsBackSpinScratchOnRelease(hold, source, timeUs)) return;
-    if (note.longStyle === 1 && note.endTimeUs! < timeUs) {
-      // The tail passed while the press and this release waited for a `#CONDITIONAL` block: the LN was held to it.
-      this.settleChargeTail(lane, note, timeUs, hold.headJudge ?? JUDGE_BAD, hold.headDmUs ?? 0);
-      return;
-    }
     const endWindows = selectJudgeWindowSet(this.config.windowsAt(timeUs), {
       scratch: note.scratch,
       longNoteEnd: true,
@@ -1215,18 +1181,23 @@ class ReplaySimulation {
       this.waits.holdsPress(),
       this.waits.nextUs,
     );
+    const lanes = lane === undefined ? own : [lane];
     // The replay says whether the press waited under its own ruleset.
-    if (undecided && (waited !== undefined || !this.isNativeRuleset() || press.waits === true)) {
+    const waits =
+      waited === undefined && this.isNativeRuleset() && press.decidedUs !== SEES_EVERY_BRANCH
+        ? press.waits === true
+        : undecided || this.awaitsBranchOnLanes(press, lanes);
+    if (waits) {
       if (waited === undefined) routes.release(keys, []);
       const seen = waited ?? { emptyPoor: findEmptyPoorTarget(this.config, own, press, input) };
       this.waitForBlock(
+        press.timeUs,
         own,
-        (view) => this.pressAnyKey(routes, { ...press, ...view, waited: seen, waits: false }),
+        (view) => this.pressAnyKey(routes, { ...press, ...view, waited: seen, waits: undefined }),
         keys,
       );
       return;
     }
-    const lanes = lane === undefined ? own : [lane];
     routes.route(
       keys,
       lanes.map(({ channel }) => channel),
@@ -1236,6 +1207,15 @@ class ReplaySimulation {
       this.reopenedMines.settle(press.timeUs, (mine) => this.detonateMine(mine));
     }
     this.pressLanes({ ...press, lanes });
+  }
+
+  /** Whether an ANY KEY press would wait on `lanes`, as the engine's judge core reads it (`awaitsBranchOnLanes`). */
+  private awaitsBranchOnLanes(press: SimPress, lanes: readonly SimLane[]): boolean {
+    if (press.decidedUs === SEES_EVERY_BRANCH) return false;
+    const mines = pressMines(this.config, { ...press, lanes }, this.replay.chart.reversalTimeUs);
+    if (mines === undefined) return true;
+    const judged = lanes.filter((lane) => lane.hold === undefined && !mines.absorbed.includes(lane));
+    return judged.length > 0 && waitsForBranch(this.config, judged, press, selectCandidate(this.config, judged, press));
   }
 
   /**
@@ -1248,7 +1228,8 @@ class ReplaySimulation {
     const key = this.inputKey(input);
     const keys = anyKeyRouteKeys([key], own);
     if (this.waits.holdsKey(keys)) {
-      this.waitForBlock(this.resolveInputLanes(input), () => this.releaseAnyKey(routes, release), keys);
+      const lanes = this.resolveInputLanes(input);
+      this.waitForBlock(release.timeUs, lanes, () => this.releaseAnyKey(routes, release), keys);
       return;
     }
     this.reopenedMines.release(key, release.timeUs);
@@ -1335,7 +1316,7 @@ class ReplaySimulation {
       atUs - timeUs >= bad[0] && atUs - timeUs <= bad[1] && atUs - timeUs < multiBadAheadUs;
     // The chain goes on once the block has picked its branch.
     const waitForBranch = (): void =>
-      this.waitForBlock([lane], (view) => {
+      this.waitForBlock(timeUs, [lane], (view) => {
         this.applyLR2RejudgeChain({ ...press, ...view }, lane, consumed, consumedJudge);
         this.settleMinesBehindPress(lane, { ...press, ...view });
       });

@@ -58,10 +58,12 @@ export interface PressReach extends SimView {
   readonly timeUs: number;
   readonly windows: RulesetWindowTables;
   /**
-   * The replay says it waited for a `#CONDITIONAL` block, and it has yet to. A note whose place it saw changes with the
-   * block then left with it: the replay does not tell the notes a branch's tempo only moved from those.
+   * `true` when the replay says it waited for a `#CONDITIONAL` block, and it has yet to. A note whose place it saw
+   * changes with the block then left with it: the replay does not tell the notes a branch's tempo only moved from those.
+   * `false` when the replay says it did not wait, though a block was shortly ahead. `undefined` when it does not say:
+   * under another ruleset than the play's, or once the press has waited.
    */
-  readonly waits?: boolean;
+  readonly waits?: boolean | undefined;
 }
 
 export function classifyJudge(dmUs: number, set: JudgeWindowSetUs): JudgeClassification {
@@ -291,7 +293,11 @@ export function findEmptyPoorTarget(
   const aheadUs = undecided?.noteTimeUs;
   if (config.emptyPoorOnNextNoteOnly === true) {
     const lane = lanes.find((candidate) =>
-      hasNextNote(candidate, press, channels.includes(candidate.channel) ? aheadUs : undefined),
+      hasNextNote(
+        candidate,
+        press,
+        undecided !== undefined && channels.includes(candidate.channel) ? (aheadUs ?? Infinity) : undefined,
+      ),
     );
     return lane && { lane };
   }
@@ -315,7 +321,8 @@ export function findEmptyPoorTarget(
 /**
  * {@link findEmptyPoorTarget} where only the lane's next unjudged note counts (`RulesetConfig.emptyPoorOnNextNoteOnly`):
  * whether `lane` had one in the miss window of the press. `aheadUs` is the chart µs of the note ahead that the press
- * recorded, judged or not: it tells of a note the replay has nowhere on the lane.
+ * recorded, judged or not, `Infinity` for none and `undefined` for a lane it does not tell of. A note of the replay
+ * before it came into play later, and one there can be missing from the replay.
  */
 function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, aheadUs: number | undefined): boolean {
   const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
@@ -326,6 +333,7 @@ function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, ahe
       const note = notes[index]!;
       if (note.timeUs - timeUs > ms[1]) break;
       if (note.zone !== undefined || !isInView(note, viewUs)) continue;
+      if (aheadUs !== undefined && note.timeUs >= timeUs && note.timeUs < aheadUs) continue;
       if (!note.judged && !note.holding) return true;
       if (note.timeUs === aheadUs) recorded = false;
     }

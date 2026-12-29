@@ -22,6 +22,7 @@ import {
   chartPosition,
   collectBlockLanes,
   collectSharedObjects,
+  defaultBranchOf,
   findMeetingBlocks,
   isLaneObject,
   laneName,
@@ -36,14 +37,6 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
  * `conditionalBranches`); the play is built on its `#DEFAULT` content, which is what is counted for TOTAL and the note
  * count, and the notes of the other branches are added to it as alternatives that wait until their block picks them.
  */
-
-/**
- * The branch `block` takes when no condition holds: its `#DEFAULT`, or without one the empty branch past its last, as an
- * `#IF` that does not hold plays nothing.
- */
-function defaultBranchOf(block: BMSConditionalBlock): number {
-  return findConditionalDefaultBranch(block) ?? block.branches.length;
-}
 
 /** A branch `block` never takes: past the empty one that stands for a missing `#DEFAULT` and for a closed block. */
 export function unpickedBranch(block: { readonly branches: readonly unknown[] }): number {

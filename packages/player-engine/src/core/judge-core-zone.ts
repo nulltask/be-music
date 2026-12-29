@@ -2,7 +2,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
 import { countsAsZoneHit, isJudgedZoneOpen, judgedZoneDueUs, judgedZoneJudge } from '../ruleset/judged-zone.ts';
 import type { JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock } from './conditional-play.ts';
+import { awaitedConditionalBlock } from './conditional-play.ts';
 import {
   applyResolvedManualJudge,
   judgeWindowsFor,
@@ -120,10 +120,10 @@ export function awaitedZoneBlock(
 ): number | undefined {
   const { conditional } = state.config;
   if (conditional === undefined) return undefined;
-  const awaited = [note, zone.note].find((entry) =>
-    awaitsConditionalBlock(conditional, state.conditionalCursor, entry),
+  return (
+    awaitedConditionalBlock(conditional, state.conditionalCursor, note) ??
+    awaitedConditionalBlock(conditional, state.conditionalCursor, zone.note)
   );
-  return awaited?.event.prepared?.conditional?.block;
 }
 
 /** The zone a press on `channels` at `judgeSec` falls in: the first one, by start, that is open and not judged yet. */

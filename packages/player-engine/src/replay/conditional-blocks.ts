@@ -106,11 +106,12 @@ export function resolveReplayNoteEntry(
   const { channel, conditional: tag, movedAtUs } = note;
   const block = tag === undefined ? undefined : blocks[tag.block];
   const isDefault = tag?.branch === block?.defaultBranch;
+  // The branches have no say before their block: a `#DEFAULT` note there is in play, and one of a `#WHEN` branch never is.
   if (
     tag === undefined ||
     block === undefined ||
     tag.clock === true ||
-    (isDefault && note.timeUs < readPlayerBlock(block, channel).timeUs)
+    note.timeUs < readPlayerBlock(block, channel).timeUs
   )
     return movedAtUs === undefined ? undefined : { fromUs: movedAtUs };
   const blockUs = resolveReplayBlockTimes(blocks, channel)[tag.block]!;

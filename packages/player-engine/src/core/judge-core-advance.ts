@@ -40,12 +40,14 @@ import {
   toJudgeClock,
   toJudgeUs,
   isJudgingClosed,
+  waitForBlock,
 } from './judge-core-score.ts';
 import {
   type ActiveLongNoteState,
   type HCNPassingState,
   type JudgeCoreEffectSink,
   type JudgeCoreState,
+  type WaitingLaneInput,
 } from './judge-core-types.ts';
 
 /**
@@ -419,7 +421,7 @@ export function finalizeActiveLongNote(
     // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
-  if (hold !== undefined && atSeconds < hold.endSeconds) keepJudgedTail(state.config.conditional, hold.note);
+  if (hold !== undefined) keepJudgedTail(state.config.conditional, hold.note);
   state.activeLongNotes.delete(channel);
   state.longNoteSettleMs.delete(channel);
   state.longHoldReleaseSeconds.delete(channel);
@@ -577,21 +579,9 @@ function stopLongNoteSound(
 
 const NO_ACTIVE_LONG_NOTES: readonly (readonly [string, ActiveLongNoteState])[] = [];
 
-/**
- * One judgment step at a single chart instant: long-note hold / tail resolution, auto-scratch, misses, mines and
- * invisible-note expiry.
- */
-export function advanceJudgeState(
-  state: JudgeCoreState,
-  nowSec: number,
-  nowMs: number,
-  emit: JudgeCoreEffectSink,
-): void {
+/** Resolves the long notes that were let go, or whose tail has passed. */
+function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  state.advancedThroughSeconds = Math.max(state.advancedThroughSeconds, nowSec);
-  advanceJudgeConditionalBlocks(state, nowSec, emit);
-  advancePlugoutHiddenSounds(state, nowSec);
-
   // Holds are judged on the judge clock: past an LR2 reversal it is the mirrored `t' = 2R - now`, which never reaches
   // a tail beyond R — a hold spanning the reversal stays open while held and BADs on release, as in LR2
   // (`LR2f.cpp:7613-7616`). Judgments, logs and UI cues keep the true clock.
@@ -749,7 +739,54 @@ export function advanceJudgeState(
       );
     }
   }
+}
 
+/**
+ * Resolves the held long notes that fell due before `nowSec`, each at its own instant, as the replay simulator does. A
+ * head pressed after its tail passed leaves one behind, and so do the presses that waited for a `#CONDITIONAL` block:
+ * all of them are judged at the block.
+ */
+export function settleOverdueLongNotes(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
+  if (state.activeLongNotes.size === 0) return;
+  const nowUs = toJudgeUs(nowSec);
+  for (let dueUs = nextLongNoteUs(state, Number.NEGATIVE_INFINITY); dueUs < nowUs;) {
+    const stepSec = (dueUs + 1) / 1e6;
+    settleHeldLongNotes(state, stepSec, stepSec * state.config.judgeMsPerChartSecond, emit);
+    dueUs = nextLongNoteUs(state, dueUs + 1);
+  }
+}
+
+/**
+ * Leaves `input`, made at chart second `atSec`, waiting for the next `#CONDITIONAL` block (`waitForBlock`). The long
+ * notes the inputs before it hold settle first if they fell due before `atSec`, as on a chart without the block.
+ */
+export function waitToJudge(state: JudgeCoreState, atSec: number, input: WaitingLaneInput): void {
+  waitForBlock(state, {
+    ...input,
+    judge: (emit) => {
+      settleOverdueLongNotes(state, atSec, emit);
+      input.judge(emit);
+    },
+  });
+}
+
+/**
+ * One judgment step at a single chart instant: long-note hold / tail resolution, auto-scratch, misses, mines and
+ * invisible-note expiry.
+ */
+export function advanceJudgeState(
+  state: JudgeCoreState,
+  nowSec: number,
+  nowMs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  const { config } = state;
+  state.advancedThroughSeconds = Math.max(state.advancedThroughSeconds, nowSec);
+  advanceJudgeConditionalBlocks(state, nowSec, emit);
+  advancePlugoutHiddenSounds(state, nowSec);
+
+  settleOverdueLongNotes(state, nowSec, emit);
+  settleHeldLongNotes(state, nowSec, nowMs, emit);
   advanceHCNPassing(state, toJudgeUs(nowSec), emit);
 
   // Clamped to the reversal: notes whose miss deadline falls before it are still missed on time, while everything past
@@ -763,13 +800,8 @@ export function advanceJudgeState(
   retireDummyNotes(config.dummyNotes, nowSec);
 }
 
-/**
- * The earliest microsecond, at or after `afterUs`, at which a timed judgment falls due: a long-note tail, a charge
- * tail's late window or a release waiting to settle, an AUTO SCRATCH note or tail, a miss deadline, a mine check. A
- * judgment falls due once time has moved past its microsecond, so a replay that steps to the microsecond after each
- * settles one instant per step, in the same order as the replay simulator. `Infinity` when nothing is pending.
- */
-export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): number {
+/** The earliest microsecond, at or after `afterUs`, at which a held long note falls due. `Infinity` when none does. */
+function nextLongNoteUs(state: JudgeCoreState, afterUs: number): number {
   const { config } = state;
   const reversalUs =
     config.reversalSeconds === undefined ? Number.POSITIVE_INFINITY : toJudgeUs(config.reversalSeconds);
@@ -799,6 +831,25 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
       consider(toJudgeUs(hold.endSeconds));
     }
   }
+  return next;
+}
+
+/**
+ * The earliest microsecond, at or after `afterUs`, at which a timed judgment falls due: a long-note tail, a charge
+ * tail's late window or a release waiting to settle, an AUTO SCRATCH note or tail, a miss deadline, a mine check. A
+ * judgment falls due once time has moved past its microsecond, so a replay that steps to the microsecond after each
+ * settles one instant per step, in the same order as the replay simulator. `Infinity` when nothing is pending.
+ */
+export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): number {
+  const { config } = state;
+  const reversalUs =
+    config.reversalSeconds === undefined ? Number.POSITIVE_INFINITY : toJudgeUs(config.reversalSeconds);
+  let next = nextLongNoteUs(state, afterUs);
+  const consider = (atUs: number): void => {
+    if (atUs >= afterUs && atUs < next) {
+      next = atUs;
+    }
+  };
   for (const passing of state.hcnPassing.values()) {
     consider(Math.min(passing.counter.nextTickUs(), passing.endUs));
   }

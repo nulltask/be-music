@@ -4,6 +4,7 @@ import {
   isInView,
   isUndecided,
   minesAhead,
+  SEES_EVERY_BRANCH,
   type SimLane,
   type SimMine,
   type SimNote,
@@ -62,6 +63,9 @@ export function pressMines(
   reversalUs: number | undefined,
 ): MinePressResult | undefined {
   if (!press.minesLive || !mayPressMines(config)) return NOTHING;
+  // The replay says the press did not wait: no block ahead decided what its lanes had for it.
+  if (press.waits === false)
+    return pressMines(config, { ...press, waits: undefined, decidedUs: SEES_EVERY_BRANCH }, reversalUs);
   const { timeUs } = press;
   const taking: SimMine[] = [];
   const absorbed: SimLane[] = [];

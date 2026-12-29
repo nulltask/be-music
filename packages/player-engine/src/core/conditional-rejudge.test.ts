@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser/core';
 import { simulateReplay } from '../replay/index.ts';
 import {
+  at,
   playConditional,
+  writeOutBranches,
   type ConditionalPlayRequest,
   type ConditionalRuleset,
 } from './characterization/conditional.ts';
@@ -24,12 +26,6 @@ function play(
   options?: ConditionalPlayRequest['options'],
 ) {
   return playConditional({ lines, script, judgeRuleset, ...(options !== undefined ? { options } : {}) });
-}
-
-/** A line with one object on `channel`, `atMs` into the measure (a second long). */
-function at(measure: number, channel: string, atMs: number, value = '01'): string {
-  const cells = Array.from({ length: 1000 / 5 }, (_, index) => (index === atMs / 5 ? value : '00'));
-  return `#${String(measure).padStart(3, '0')}${channel}:${cells.join('')}`;
 }
 
 describe('a play that ends on failure before a block', () => {
@@ -349,14 +345,18 @@ describe('a press that waited for a block comes after the judgments made meanwhi
     expect(replay.results!.native!.maxCombo).toBe(2);
   });
 
-  test('an ANY KEY press sent to a lane whose note the block takes away charges its empty POOR there', async () => {
-    // Under STRICTMINE the mine of the default makes the press wait, and no note is left on the lane then. The lane of
-    // the key has no note at all.
+  test('an ANY KEY press takes its lane once the block has taken a note away, and finds none there', async () => {
+    // Under STRICTMINE the mine of the default could take the press as well. Neither the lane of the key nor the one the
+    // press would have gone to has a note then.
     const fallback = ['#CONDITIONAL 2', '#WHEN COMBO>=0', '#DEFAULT', '#00211:01', at(2, 'D1', 40), '#ENDCONDITIONAL'];
-    const lines = ['#BMD', '#OPTION STRICTMINE', '#RANK 3', ...fallback, '#00413:01'];
-    for (const ruleset of RULESETS) {
-      const { counts } = await play(lines, tap(1960, '15', 20), ruleset, { anyKey: true });
-      expect(counts).toEqual({ ...NONE, poor: 1, emptyPoor: 1 });
+    const lines = ['#BMD', '#OPTION STRICTMINE', ...fallback, '#00413:01'];
+    for (const judgeRuleset of RULESETS) {
+      const options = { anyKey: true };
+      const { counts } = await play(lines, tap(1960, '15', 20), judgeRuleset, options);
+      expect(counts).toEqual(
+        (await play(writeOutBranches(lines, [0]), tap(1960, '15', 20), judgeRuleset, options)).counts,
+      );
+      expect(counts).toEqual({ ...NONE, poor: 1 });
     }
   });
 

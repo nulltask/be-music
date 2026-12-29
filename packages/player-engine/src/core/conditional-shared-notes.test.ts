@@ -4,9 +4,11 @@ import { parseBMS, parseBmson } from '@be-music/chart-parser/core';
 import { playAsWritten, playConditional, readAudioCalls, writeOutBranches } from './characterization/conditional.ts';
 import { command, observePlay, tap, type ScriptStep } from './characterization/harness.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { isReplayNotePlayed } from '../replay/conditional-blocks.ts';
 import { simulateReplay } from '../replay/index.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
+import { endBehindHead } from './conditional-settled-notes.ts';
 import { resolvePlayChart } from './play-chart.ts';
 
 /*
@@ -477,4 +479,15 @@ test('a bmson note of a branch sounds with the note it is layered on', async () 
   });
   expect(summary).toMatchObject({ perfect: 2, poor: 0, emptyPoor: 0 });
   expect(readAudioCalls(audio, /11:/u)).toHaveLength(2);
+});
+
+test('a long note whose tail a block brings to its head is a tap, or a long note still once its head was judged', () => {
+  const note = { seconds: 2.0000004 } as TimedPlayableNote;
+  expect(endBehindHead(note, 2.5, false)).toBe(2.5);
+  expect(endBehindHead(note, 2.5, true)).toBe(2.5);
+  // In the microsecond of the head, and before it.
+  for (const end of [2.00000049, 1.5]) {
+    expect(endBehindHead(note, end, false)).toBe(note.seconds);
+    expect(endBehindHead(note, end, true)).toBeCloseTo(note.seconds + 1e-6, 9);
+  }
 });
