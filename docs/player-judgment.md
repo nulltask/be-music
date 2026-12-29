@@ -514,7 +514,8 @@ A release is settled at its own instant. The one exception is the ruleset's long
 (`longNoteReleaseMarginUs`, beatoraja's `longnoteMargin` / `longscratchMargin`): under beatoraja's PMS rule a release
 that would score an early `BAD` or worse before the tail waits 200 ms (for an LN the timing is the head's when the head
 was further off than the release, so a late `BAD` head settles at once), and pressing the lane again inside it resumes the hold as
-if it had never been let go. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
+if it had never been let go. When the late window of a mode `2` / `3` tail closes inside the margin, the tail is a missed `POOR`,
+as one still held (`JudgeManager` L642-L676): it does under HELLJUDGE, which narrows the windows and not the margin. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
 keyboard protocol) the engine infers the release: 120 ms after the key's last repeat, or 380 ms after the press that
 hit the long note's head when no repeat followed.
 

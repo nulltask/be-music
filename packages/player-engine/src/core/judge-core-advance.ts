@@ -544,6 +544,23 @@ function resolveChargeTailDeadlineUs(state: JudgeCoreState, channel: string, hol
 }
 
 /**
+ * Whether the tail's late window closes while the release at `releasedSeconds` on the judge clock waits out the margin.
+ * beatoraja then misses the tail as one still held ("CN end poor"), and the release judges nothing. The margin outlasts
+ * the window only where the window is narrow, as under HELLJUDGE.
+ */
+function isTailMissedInMargin(
+  state: JudgeCoreState,
+  channel: string,
+  hold: ActiveLongNoteState,
+  releasedSeconds: number,
+): boolean {
+  if (state.longNoteSettleMs.get(channel) === Number.NEGATIVE_INFINITY) return false;
+  const { note, scratch } = state.config.ruleset.longNoteReleaseMarginUs;
+  const marginUs = state.config.scratchChannels.has(channel) ? scratch : note;
+  return resolveChargeTailDeadlineUs(state, channel, hold) < toJudgeUs(releasedSeconds) + marginUs;
+}
+
+/**
  * The judgment a long note's tail contributes. Charge modes already scored the head on the press, so the tail is its
  * own judgment; LN mode defers both and resolves them into the worse of the two.
  */
@@ -692,20 +709,22 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
       // window: only a release is judged against the windows (beatoraja's `CN end poor`). A back-spin scratch's tail
       // that was never spun back is missed the same way, held or not.
       // plugout: a key held past its tail's late window is a BAD, not a missed POOR (0x440d75).
-      const finalJudge =
-        isChargeLongNoteMode(hold.mode) && releaseSeconds === undefined
-          ? resolveLongNoteTailJudge(hold, {
-              kind: heldTail !== undefined ? heldTail.note : 'POOR',
-              signedDeltaMs: (judgeSec - hold.endSeconds) * 1000,
-            })
-          : resolveLongNoteTailJudge(
-              hold,
-              resolveManualTimedJudge(
-                (tailJudgeSeconds - hold.endSeconds) * 1000,
-                judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-              ),
-            );
-      finalizeActiveLongNote(state, channel, finalJudge, tailAtSeconds, emit);
+      const isMissed =
+        isChargeLongNoteMode(hold.mode) &&
+        (releaseSeconds === undefined || isTailMissedInMargin(state, channel, hold, tailJudgeSeconds));
+      const finalJudge = isMissed
+        ? resolveLongNoteTailJudge(hold, {
+            kind: heldTail !== undefined ? heldTail.note : 'POOR',
+            signedDeltaMs: (judgeSec - hold.endSeconds) * 1000,
+          })
+        : resolveLongNoteTailJudge(
+            hold,
+            resolveManualTimedJudge(
+              (tailJudgeSeconds - hold.endSeconds) * 1000,
+              judgeWindowsFor(config, channel, tailJudgeSeconds, true),
+            ),
+          );
+      finalizeActiveLongNote(state, channel, finalJudge, isMissed ? nowSec : tailAtSeconds, emit);
       continue;
     }
 

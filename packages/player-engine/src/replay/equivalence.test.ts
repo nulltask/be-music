@@ -508,6 +508,25 @@ describe('engine / simulator equivalence', () => {
     }
   });
 
+  // HELLJUDGE narrows the windows and not the margin, which a release 66 ms early (a BAD) waits out: the late window of
+  // the tail closes first, and beatoraja misses the tail. One 131 ms early is too early for a BAD and settles before.
+  test.each([66_000, 131_000])('beatoraja: a tail let go %i µs early under HELLJUDGE is a POOR', async (earlyUs) => {
+    for (const lnMode of [2, 3] as const) {
+      const json = longNoteChart(lnMode);
+      json.events[2]!.channel = '22';
+      const inputs = [down(1_000_000, '11'), up(2_000_000 - earlyUs, '11')];
+      const { replay } = await runRecordedPlay(json, inputs, 'beatoraja', {
+        playVariant: '9',
+        playerChartPlayOptions: { hellJudge: true },
+      });
+      const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
+      expect(replay.results?.native?.judge).toEqual(simulated.judge);
+      expect(replay.results?.native?.gauge?.final).toBe(simulated.gauge.final);
+      // The other POOR is the note after it.
+      expect([simulated.judge.pgreat, simulated.judge.bad, simulated.judge.poor]).toEqual([1, 0, 2]);
+    }
+  });
+
   // A release settles its long note at the release, before a press on another lane at the same instant.
   test.each(RULESETS)('%s: a release settles before a press at the same instant', async (ruleset) => {
     for (const lnMode of [1, 2] as const) {
