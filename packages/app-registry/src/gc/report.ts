@@ -3,7 +3,6 @@ import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import type { Env } from '../env.ts';
 import { Problem } from '../http/problem.ts';
 import { readArchiveIndex } from '../prepare/archive-run.ts';
-import { BACKFILL_LEASE_MS } from '../releases/archive-backfill.ts';
 import { isArchiveRole } from '../releases/archive-rights.ts';
 import { releaseManifestKey } from '../releases/manifest-path.ts';
 import { sliceOf } from '../storage/blob-read.ts';
@@ -12,14 +11,9 @@ import { incompleteStorage, StorageMarks } from './marks.ts';
 
 const PAGE = 1000;
 
-/** Detect new claims, publications (including backfills) and preparations that finish during a walk. */
-async function idleSnapshot(db: D1Database, now: number) {
-  const active = await db
-    .prepare(`select 1 from jobs where state in ('queued','running')
-    union all select 1 from registry_settings where key = 'original-archive-backfill'
-      and json_extract(value_json,'$.releaseId') is not null and json_extract(value_json,'$.startedAt') > ? limit 1`)
-    .bind(now - BACKFILL_LEASE_MS)
-    .first();
+/** Detect new claims, publications and preparations that finish during a walk. */
+async function idleSnapshot(db: D1Database) {
+  const active = await db.prepare(`select 1 from jobs where state in ('queued','running') limit 1`).first();
   if (active !== null) throw new Problem(409, 'invalid-state', 'Retry the storage report when jobs have finished.');
   return db
     .prepare(`select json_array(
@@ -80,10 +74,10 @@ function count(totals: ReturnType<typeof counts>, object: R2Object, live: boolea
   group.bytes += object.size;
 }
 
-export async function storageManifest(bucket: R2Bucket, key: string, draft: boolean) {
+export async function storageManifest(bucket: R2Bucket, key: string) {
   const data = await bucket.get(key);
   if (!data) throw incompleteStorage();
-  return readStoredManifest(data, draft ? 'draft' : 'release');
+  return readStoredManifest(data);
 }
 
 interface StorageVisitor {
@@ -98,13 +92,13 @@ interface StorageVisitor {
 export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: number, visitor?: StorageVisitor) {
   const { DB, ARTIFACTS: bucket } = env;
   if (!bucket) throw new Problem(503, 'storage-unavailable', 'Storage is not configured.');
-  const before = await idleSnapshot(DB, now);
+  const before = await idleSnapshot(DB);
   const cutoff = now - PREPARATION_GRACE_MS;
   const blobs = counts();
   const archives = counts();
   const marks = new StorageMarks();
   const manifest = async (key: string, draft = false) => {
-    const value = await storageManifest(bucket, key, draft);
+    const value = await storageManifest(bucket, key);
     visitor?.manifest(value, key, draft);
     // Held and yanked releases keep their blobs too.
     marks.markManifest(value);
@@ -116,7 +110,7 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
     await manifest(row.manifest_key);
     if (row.metadata_manifest_digest) await manifest(releaseManifestKey(row.id, row.metadata_manifest_digest));
   }
-  // A backfilled ZIP may appear only in release_blobs.
+  // A ZIP may appear only in release_blobs.
   for await (const row of rows<{ sha256: string; role: string; release_id: string }>(
     DB,
     'select rowid as position,sha256,role,release_id from release_blobs where rowid > ? order by rowid limit ?',
@@ -179,7 +173,7 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
   }
   if (!marks.met) throw incompleteStorage();
   const assertIdle = async () => {
-    if (before !== (await idleSnapshot(DB, now)))
+    if (before !== (await idleSnapshot(DB)))
       throw new Problem(409, 'invalid-state', 'Storage references changed. Retry the report.');
   };
   await assertIdle();

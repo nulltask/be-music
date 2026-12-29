@@ -37,12 +37,3 @@ test('BMS: #EXBPMxx keeps a case-sensitive key under #BASE 62', () => {
   const json = parseChart(bms('#BASE 62', '#EXBPM0a 150', '#EXBPM0A 75'), 'chart.bms');
   expect(json.resources.bpm).toEqual({ '0a': 150, '0A': 75 });
 });
-
-test('Be-Music JSON: a legacy #EXBPMxx in metadata.extras migrates into resources.bpm unless #BPMxx defines it', () => {
-  const legacy = parseChart(bms('#BPM02 90'), 'chart.bms');
-  legacy.metadata.extras = { EXBPM01: '180', EXBPM02: '45' };
-
-  const reparsed = parseChart(JSON.stringify(legacy), 'chart.json');
-  expect(reparsed.resources.bpm).toEqual({ '01': 180, '02': 90 });
-  expect(reparsed.metadata.extras).toEqual({});
-});

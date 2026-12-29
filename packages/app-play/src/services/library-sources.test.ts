@@ -7,13 +7,7 @@ import {
   COURSE_TABLE_URLS_STORAGE_KEY,
   DEFAULT_COURSE_TABLE_URLS,
 } from '../course-table-import.ts';
-import {
-  OPTION_SETTINGS_STORAGE_KEY,
-  optionSettingsFromLegacy,
-  readStoredOptionSettings,
-  hasLegacyOptionSettings,
-  writeOptionSettings,
-} from '../option-settings.ts';
+import { OPTION_SETTINGS_STORAGE_KEY, readStoredOptionSettings, writeOptionSettings } from '../option-settings.ts';
 import { clearPlayerSettings } from '../player-storage.ts';
 import { EXTERNAL_SOURCES_STORAGE_KEY, externalSourceList, readStoredExternalSources } from './external-sources.ts';
 import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
@@ -57,7 +51,6 @@ test('switching profiles and resetting a guest cannot expose or remove other sub
   for (const owner of ['account-b', 'guest', UNVERIFIED_OWNER]) {
     setLibraryOwner(owner);
     expect(JSON.stringify(read(storage))).not.toContain('songs.example.com');
-    expect(JSON.stringify(optionSettingsFromLegacy(storage, 20))).not.toContain('songs.example.com');
   }
   setLibraryOwner('guest');
   externalSourceList.change(() => [], storage);
@@ -93,7 +86,7 @@ test('retains original device lists on an upgrade before any profile has saved s
   courseTableList.change(() => settings.courseTableURLs, storage);
   setLibraryOwner('account-a');
   expect(read(storage)).toEqual(settings);
-  writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
+  writeOptionSettings({ ...doc, updatedAt: 10 }, storage);
   expect(read(storage)).toEqual(settings);
 });
 
@@ -106,7 +99,6 @@ test('only migrates a device settings document before the first profile saves se
   storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
   storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
   setLibraryOwner('guest');
-  expect(hasLegacyOptionSettings(storage)).toBe(false);
   expect(readStoredOptionSettings(storage)?.settings).toEqual({});
   expect(storage.getItem(OPTION_SETTINGS_STORAGE_KEY)).toBe(JSON.stringify(doc));
 });
@@ -116,14 +108,22 @@ test('a broken profile document never falls back to shared URLs', () => {
   storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
   setLibraryOwner('account-a');
   storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), '{');
-  expect(optionSettingsFromLegacy(storage, 10).settings.externalSources).toBeUndefined();
+  expect(readStoredExternalSources(storage)).toEqual([]);
+  expect(readStoredOptionSettings(storage)).toBeUndefined();
 });
 
 test('a newer list from an older client restores tables previously removed on this device', async () => {
   const storage = memory();
   setLibraryOwner('account-a');
   courseTableList.change(() => [], storage);
-  writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
+  writeOptionSettings(
+    {
+      ...doc,
+      updatedAt: 10,
+      settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS] },
+    },
+    storage,
+  );
   expect(readStoredCourseTableURLs(storage)).toEqual([]);
   const restored = DEFAULT_COURSE_TABLE_URLS.slice(0, 1);
   const sync = new OptionSettingsSync({

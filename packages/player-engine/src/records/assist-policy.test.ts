@@ -24,7 +24,15 @@ const note = (channel: string, extra: Partial<ReplayNote> = {}): ReplayNote => (
 function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<AssistReplay['chart']> = {}): AssistReplay {
   return {
     chart: { notes: [note('11'), note('16')], ...chart },
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play, inputSources: play.inputSources ?? [] },
+    play: {
+      mode: 'manual',
+      autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
+      gauge: 'GROOVE',
+      ...play,
+      inputSources: play.inputSources ?? [],
+    },
   };
 }
 
@@ -142,15 +150,7 @@ describe('classifyReplayAssists', () => {
     ],
     ['PC ANY KEY', { anyKey: true, judgeRuleset: 'dx' }, {}, 'any-key', 'dx', 'no-save'],
     ['PC ANY KEY under LR2 rules', { anyKey: true, judgeRuleset: 'lr2' }, {}, 'any-key', 'dx', 'no-save'],
-    ['BATTLE AS under 0.8.9 rules', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'light'],
-    [
-      'BATTLE AS under 0.9.0 rules',
-      { battleMode: 'BATTLE-AS', beatorajaRules: '0.9.0' },
-      {},
-      'BATTLE-AS',
-      'beatoraja',
-      'assist',
-    ],
+    ['BATTLE AS', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'assist'],
     ['7 TO 9', { sevenToNineApplied: true }, {}, 'seven-to-nine', 'beatoraja', 'light'],
     [
       'BPM GUIDE on a BPM-changing chart',
@@ -176,7 +176,6 @@ describe('classifyReplayAssists', () => {
       'beatoraja',
       'light',
     ],
-    ['LEGACY NOTE', { longNoteModifier: 'LEGACY' }, {}, 'long-note:LEGACY', 'dx', 'light'],
     [
       'LEGACY NOTE that converted charge notes',
       { longNoteModifier: 'LEGACY', longNoteModifierChangeCount: 3 },
@@ -292,7 +291,7 @@ describe('classifyReplayAssists', () => {
   });
 
   test("a chart-forced arrangement is not the player's lane assist (#844)", () => {
-    const forced = { chartPlayOptions: { version: 1 as const, options: { random: 'RANDOM+' as const } } };
+    const forced = { chartPlayOptions: { version: 0 as const, options: { random: 'RANDOM+' as const } } };
     expect(classOf({ randomLane: { p1: 'RANDOM-EX', p2: 'RANDOM-EX' } })).toBe('light');
     expect(classOf({ randomLane: { p1: 'RANDOM-EX', p2: 'RANDOM-EX' } }, forced)).toBe('none');
     // Other assists of the player still count.
@@ -309,7 +308,7 @@ describe('classifyReplayAssists', () => {
     expect(classOf({ playerChartPlayOptions: { notes: 'DBLCOPY' } })).toBe('no-save');
     expect(classOf({ playerChartPlayOptions: { notes: 'DOUBLE', judge: 'GREAT2BAD', hellJudge: true } })).toBe('none');
     // A chart that forces COPY keeps the record of the double-play chart it makes.
-    expect(classOf({}, { chartPlayOptions: { version: 3, options: { notes: 'COPY' } } })).toBe('none');
+    expect(classOf({}, { chartPlayOptions: { version: 0, options: { notes: 'COPY' } } })).toBe('none');
   });
 
   test('a play on single-source input (touch, a controller button) is no assist, whatever the BSS rule it played (#1181)', () => {

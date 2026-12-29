@@ -29,13 +29,11 @@ test('version 3 parses every remaining visual CRAZY option into its own subfamil
   expect(resolveChartCrazyField('GOOD2BAD')).toBeUndefined();
 });
 
-test('a version-2 recording can never carry a version-3 value or field', () => {
-  expect(isChartVisualOptionValue('hidden', 'M-SUDDEN', 2)).toBe(false);
-  expect(isChartVisualOptionValue('hidden', 'M-SUDDEN', 3)).toBe(true);
-  expect(isChartVisualOptionValue('crazyWave', 'XWAVE', 2)).toBe(true);
-  expect(isChartVisualOptionValue('crazyWave', 'YWAVE', 2)).toBe(false);
-  expect(isChartVisualOptionValue('crazySpin', 'SPIN', 2)).toBe(false);
+test('a program carries only the values of its families', () => {
+  expect(isChartVisualOptionValue('hidden', 'M-SUDDEN')).toBe(true);
+  expect(isChartVisualOptionValue('crazyWave', 'YWAVE')).toBe(true);
   expect(isChartVisualOptionValue('crazySpin', 'SPIN')).toBe(true);
+  expect(isChartVisualOptionValue('crazySpin', 'YWAVE')).toBe(false);
   expect(isChartVisualOptionValue('crazyDark', 'DARK3')).toBe(false);
 });
 

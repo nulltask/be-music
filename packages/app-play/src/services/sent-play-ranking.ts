@@ -44,9 +44,7 @@ export function answeredPlayRanking(
   message: string,
 ): ChartRanking {
   const ranked =
-    result.unranked === undefined
-      ? result.results.find((entry) => entry.ruleset === playedRuleset && entry.outcome !== 'legacy-long-notes')
-      : undefined;
+    result.unranked === undefined ? result.results.find((entry) => entry.ruleset === playedRuleset) : undefined;
   if (ranked === undefined) {
     return { ...sending, state: sending.players !== undefined ? 'loaded' : 'failed', sinceMs: atMs, message };
   }

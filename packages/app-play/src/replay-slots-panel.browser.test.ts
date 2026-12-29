@@ -44,7 +44,14 @@ function setup() {
       notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 500_000 }],
     },
     clock: { unit: 'us', origin: 'chart-zero' },
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
+      gauge: 'GROOVE',
+    },
     inputs: [],
   };
   const payload = { kind: 'chart' as const, replay };

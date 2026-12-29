@@ -43,13 +43,6 @@ describe('parseJSONDocument', () => {
     const options = { chartPath: 'chart.bms' };
     expect(computeChartFingerprint(read, options)).toBe(computeChartFingerprint(source, options));
   });
-
-  test('moves known BMS extension headers out of metadata.extras', () => {
-    const metadata = { ...createEmptyJSON('json').metadata, extras: { LNTYPE: '2', CUSTOM: 'x' } };
-    const json = parseJSONDocument({ metadata });
-    expect(json.bms.lnType).toBe(2);
-    expect(json.metadata.extras).toEqual({ CUSTOM: 'x' });
-  });
 });
 
 test('JSON round-trip preserves stitched bmson resource keys and source-audio coordinates', () => {

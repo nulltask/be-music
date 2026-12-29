@@ -17,7 +17,8 @@ import type { LRXEventExtensions, LRXExtensions } from './lrx.ts';
 
 export { LRX_TICKS_PER_BEAT, type LRXBGACue, type LRXEventExtensions, type LRXExtensions } from './lrx.ts';
 
-export const BMS_JSON_FORMAT = 'be-music-json/0.1.0' as const;
+/** The `format` of Be-Music JSON: its version is `0.0.0` until the format is stable (docs/versioning.md). */
+export const BMS_JSON_FORMAT = 'be-music-json/0.0.0' as const;
 
 export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx' | 'json';
 

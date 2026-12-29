@@ -762,6 +762,8 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
         inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
         mode: 'manual',
         autoScratch: false,
+        longNoteSemantics: 0,
+        beatorajaRules: '0.9.0',
         gauge: 'GROOVE',
         bmsonTotalMode: 'spec',
       },

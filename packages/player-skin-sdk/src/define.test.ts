@@ -29,11 +29,8 @@ describe('isSupportedBeMusicSkinAPIVersion', () => {
     expect(isSupportedBeMusicSkinAPIVersion(BE_MUSIC_SKIN_API_VERSION)).toBe(true);
   });
 
-  it('still accepts 1, which skins declared before the API was marked unstable', () => {
-    expect(isSupportedBeMusicSkinAPIVersion(1)).toBe(true);
-  });
-
-  it('refuses future and unknown revisions', () => {
+  it('refuses every other revision', () => {
+    expect(isSupportedBeMusicSkinAPIVersion(1)).toBe(false);
     expect(isSupportedBeMusicSkinAPIVersion(2)).toBe(false);
     expect(isSupportedBeMusicSkinAPIVersion(-1)).toBe(false);
     expect(isSupportedBeMusicSkinAPIVersion(1.5)).toBe(false);
@@ -73,7 +70,7 @@ describe('validateBeMusicSkin', () => {
   });
 
   it('reports an unsupported API revision', () => {
-    expect(validateBeMusicSkin(skin({ apiVersion: 99 }))[0]).toMatch(/apiVersion 99/u);
+    expect(validateBeMusicSkin(skin({ apiVersion: 1 }))[0]).toMatch(/apiVersion 1 is not supported/u);
   });
 
   it('checks an optional decide screen', () => {

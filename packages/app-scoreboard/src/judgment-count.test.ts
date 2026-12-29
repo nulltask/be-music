@@ -36,7 +36,7 @@ const chart = makeChart(['#LNMODE 2', '#00111:01010101', '#00251:01010101', '#00
 
 /** Plays the chart, hitting its first `hits` notes and holding each to its end. */
 async function play(cookie: string, hits: number) {
-  const replay = makeReplay(chart, { noteCount: 8, hits: 8, play: { longNoteSemantics: 1 } });
+  const replay = makeReplay(chart, { noteCount: 8, hits: 8, play: { longNoteSemantics: 0 } });
   replay.inputs = replay.chart.notes.slice(0, hits).flatMap((note, index) => {
     const press = { channels: [note.channel], source: 0 };
     return [

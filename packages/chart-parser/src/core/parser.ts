@@ -310,9 +310,15 @@ export function parseBmson(input: string): BeMusicJSON {
   return parseBmsonDocument(document);
 }
 
+/** What the `format` of Be-Music JSON starts with in every version. */
+const BMS_JSON_FORMAT_PREFIX = 'be-music-json/';
+
 function parseStructuredChartObject(parsed: Record<string, unknown>): BeMusicJSON {
   if (parsed.format === BMS_JSON_FORMAT) {
     return parseJSONDocument(parsed as Partial<BeMusicJSON>);
+  }
+  if (typeof parsed.format === 'string' && parsed.format.startsWith(BMS_JSON_FORMAT_PREFIX)) {
+    throw new Error(`Unsupported Be-Music JSON format "${parsed.format}": expected "${BMS_JSON_FORMAT}".`);
   }
   return parseBmsonDocument(parsed as BmsonDocument);
 }

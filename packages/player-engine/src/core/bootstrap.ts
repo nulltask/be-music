@@ -16,13 +16,7 @@ import {
 } from './lr2-mania-chart.ts';
 import { createBeatorajaLaneRandom, type LaneRandomSource } from '../lane-random-source.ts';
 import { getPlayModeLayouts, type ChartNotesOption } from '@be-music/chart-model';
-import {
-  chartNotesCopies,
-  chartNotesDoubles,
-  copyChartNotes,
-  doubleChartNotes,
-  resolveChartNotesOption,
-} from './chart-notes-options.ts';
+import { chartNotesCopies, chartNotesDoubles, copyChartNotes, resolveChartNotesOption } from './chart-notes-options.ts';
 import { doubleNanasiChartNotes } from './nanasi-notes-double.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { duplicateBattleChart } from './battle-chart.ts';
@@ -48,7 +42,6 @@ import {
   removeScrollChanges,
   type ScrollModifier,
 } from './scroll-modifier.ts';
-import { legacyLongNoteMode } from '../replay/legacy-long-notes.ts';
 import { applyLongNoteOverride, type LongNoteOverride } from './long-note-override.ts';
 import { addLongNotes, clampLongNoteRate, removeLongNoteTails, type LongNoteModifier } from './long-note-modifier.ts';
 import { throwIfAborted } from '@be-music/shared-utils/core';
@@ -347,7 +340,6 @@ type PreparePlaybackChartOptions = Pick<
   | 'longNoteRate'
   | 'longNoteModifierPlacements'
   | 'longNoteOverride'
-  | 'legacyLongNotes'
   | 'mineModifier'
   | 'mineModifierPlacements'
   | 'scrollModifier'
@@ -361,8 +353,6 @@ type PreparePlaybackChartOptions = Pick<
    * battle conversion when it copies the chart, and is narrowed to what can take effect (`resolveChartNotesOption`).
    */
   chartNotes?: ChartNotesOption;
-  /** Whether `chartNotes` comes from a version 1 / 2 gameplay program, which keeps Be-Music's earlier readings. */
-  chartNotesLegacy?: boolean;
   /** The player's own lane keys (`LaneModeOptions.laneKeys`). */
   laneKeys?: LaneKeyOverrides;
   /** The side a single-play chart is played on (`LaneModeOptions.playSide`). */
@@ -504,12 +494,10 @@ function convertPlaybackChart(
   random: (() => number) | undefined,
 ) {
   const battleSourceVariant = resolved.playVariant;
-  const chartNotesLegacy = options.chartNotesLegacy === true;
-  const chartNotes = resolveChartNotesOption(
-    options.chartNotes,
-    { playVariant: battleSourceVariant, course: options.course !== undefined },
-    chartNotesLegacy,
-  );
+  const chartNotes = resolveChartNotesOption(options.chartNotes, {
+    playVariant: battleSourceVariant,
+    course: options.course !== undefined,
+  });
   // A chart that copies itself onto the 2P side decides the double-play chart, in place of the player's conversion.
   const battleMode = chartNotesCopies(chartNotes)
     ? 'OFF'
@@ -586,7 +574,6 @@ function convertPlaybackChart(
     lr2ExtraMode,
     lr2Extra,
     battleSourceVariant,
-    chartNotesLegacy,
     chartNotes,
     battleMode,
     battleAssist1P,
@@ -612,7 +599,7 @@ function placePlaybackNotes(
   random: (() => number) | undefined,
 ) {
   let resolved = converted.chart;
-  const { lr2ExtraMode, battleSourceVariant, chartNotesLegacy, chartNotes, battleMode } = converted;
+  const { lr2ExtraMode, battleSourceVariant, chartNotes, battleMode } = converted;
   let playVariant = resolved.playVariant;
   const notes = resolved.notes.map(toTimedPlayableNote);
   // LR2's mania chart generators (#1110-#1113), outside courses and PRACTICE as LR2 skips them in a course. One seeded
@@ -693,17 +680,14 @@ function placePlaybackNotes(
   resolved = extraResult.chart;
   const invisibleNotes = resolved.invisibleNotes.map(toTimedInvisibleNote);
   // The chart's NOTES conversion, after the note and mine modifiers and before the battle conversion it replaces.
-  // nanasigroove copies the chart first and doubles the double-play chart; the version 1 / 2 reading doubles first (so a
-  // doubled partner avoids an added mine).
+  // nanasigroove copies the chart first and doubles the double-play chart.
   let chartNotesChangedObjectCount = 0;
-  if (chartNotesLegacy && chartNotesDoubles(chartNotes))
-    chartNotesChangedObjectCount += doubleChartNotes(notes, landmineNotes, resolved.playVariant);
   if (chartNotesCopies(chartNotes)) {
-    const copied = copyChartNotes(resolved, notes, landmineNotes, invisibleNotes, chartNotesLegacy);
+    const copied = copyChartNotes(resolved, notes, landmineNotes, invisibleNotes);
     resolved = copied.chart;
     chartNotesChangedObjectCount += copied.changedObjectCount;
   }
-  if (!chartNotesLegacy && chartNotesDoubles(chartNotes))
+  if (chartNotesDoubles(chartNotes))
     chartNotesChangedObjectCount += doubleNanasiChartNotes(notes, invisibleNotes, resolved.playVariant);
   const dBattleScratch = battleMode === 'D-BATTLE' && options.dBattleScratch === true;
   const duplicateBattle = isDuplicatedBattleMode(battleMode, battleSourceVariant)
@@ -722,12 +706,6 @@ function placePlaybackNotes(
   // Last of the note options, over every long note the play judges, whatever added or copied it, and over the notes of
   // every `#CONDITIONAL` branch. The resolved chart keeps its own kinds.
   const longNoteOverrideChanges = applyLongNoteOverride(notes, options.longNoteOverride ?? 'AUTO', resolved.lnMode);
-  if (options.legacyLongNotes !== undefined) {
-    for (const note of notes) {
-      if (note.endSeconds !== undefined && note.judgedZone !== true)
-        note.longNoteMode = legacyLongNoteMode(options.legacyLongNotes, note.longNoteMode ?? resolved.lnMode);
-    }
-  }
   return {
     chart: resolved,
     playVariant,

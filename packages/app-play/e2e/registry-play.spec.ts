@@ -79,10 +79,7 @@ test('a folder filter stays local until an explicit global search and clears on 
   await select.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(select.getByText('Filter this folder')).toHaveCount(0);
 });
-test('a migrated package and its legacy best record survive a second startup without duplicates', async ({
-  player,
-  page,
-}) => {
+test('a package and its best record survive a second startup without duplicates', async ({ player, page }) => {
   await mockRegistry(page, { subscribed: true });
   const records = {
     version: 0,
@@ -90,7 +87,7 @@ test('a migrated package and its legacy best record survive a second startup wit
   };
   await page.addInitScript((records) => {
     if (!sessionStorage.getItem('seeded')) {
-      localStorage.setItem('be-music-demo.chart-best-records', JSON.stringify(records));
+      localStorage.setItem('be-music.chart-best-records', JSON.stringify(records));
       sessionStorage.setItem('seeded', '1');
     }
   }, records);
@@ -99,7 +96,7 @@ test('a migrated package and its legacy best record survive a second startup wit
     if (startup) await page.reload();
     await player.waitFor(
       (state) => state.library.charts === CHARTS.length && !state.loading,
-      'registered package after upgrade',
+      'registered package',
       15000,
     );
     const first = await player.openPath(['Added from', 'Packages', PACKAGE_NAME]);
@@ -108,11 +105,8 @@ test('a migrated package and its legacy best record survive a second startup wit
     await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'second chart', 5000);
     await player.key('ArrowDown');
     await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'first chart again', 5000);
-    const stored = await page.evaluate(() => ({
-      previous: localStorage.getItem('be-music-demo.chart-best-records'),
-      current: JSON.parse(localStorage.getItem('be-music.chart-best-records') ?? 'null'),
-    }));
-    expect(stored).toEqual({ previous: null, current: records });
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('be-music.chart-best-records') ?? 'null'));
+    expect(stored).toEqual(records);
   }
 });
 

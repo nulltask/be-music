@@ -40,15 +40,16 @@ describe('the headers of a chart’s own video', () => {
     expect(resolveBMSControlFlow(chart, { random: () => 0.9 }).bms).toMatchObject({ videoFPS: 60, movie: 'b.mpg' });
   });
 
-  test('survive Be-Music JSON, and move out of the `extras` that an earlier version kept them in', () => {
+  test('survive Be-Music JSON, which does not read them from `extras`', () => {
     const fields = { videoFile: 'op.avi', videoFPS: 24, videoDelay: 0, videoColors: 8, movie: 'b.mpg' };
     const chart = parseBMS('#VIDEOFILE op.avi\n#VIDEOf/s 24\n#VIDEODLY 0\n#VIDEOCOLORS 8\n#MOVIE b.mpg');
     expect(parseChart(JSON.stringify(chart), 'json').bms).toMatchObject(fields);
 
-    const old = parseBMS('#TITLE old');
-    old.metadata.extras = { VIDEODLY: '3', VIDEOCOLORS: '16', MOVIE: 'c.mpg', OTHER: 'x' };
-    const migrated = parseChart(JSON.stringify(old), 'json');
-    expect(migrated.bms).toMatchObject({ videoDelay: 3, videoColors: 16, movie: 'c.mpg' });
-    expect(migrated.metadata.extras).toEqual({ OTHER: 'x' });
+    const extras = { VIDEODLY: '3', VIDEOCOLORS: '16', MOVIE: 'c.mpg' };
+    const other = parseBMS('#TITLE other');
+    other.metadata.extras = extras;
+    const read = parseChart(JSON.stringify(other), 'json');
+    for (const field of ['videoDelay', 'videoColors', 'movie']) expect(read.bms).not.toHaveProperty(field);
+    expect(read.metadata.extras).toEqual(extras);
   });
 });

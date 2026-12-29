@@ -522,7 +522,7 @@ test('chart BASE-SPEED drives the clock and audio while recording only player te
   expect(standard.outcome).toBe('completed');
   expect(standard.summary?.perfect).toBe(resolveChart(chart).notes.length);
   expect(audioSpeed).toBe(2);
-  expect(standard.replay?.chart.chartPlayOptions).toEqual({ version: 2, options: { baseSpeed: 2 } });
+  expect(standard.replay?.chart.chartPlayOptions).toEqual({ version: 0, options: { baseSpeed: 2 } });
   expect(standard.replay?.play).not.toHaveProperty('tempo');
 
   const adjusted = await observePlay({

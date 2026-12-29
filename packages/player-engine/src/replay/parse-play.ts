@@ -25,9 +25,9 @@ import {
   type GaugePick,
   type GaugeShiftBottom,
 } from '../ruleset/gauge-type.ts';
+import { LONG_NOTE_SEMANTICS } from './format.ts';
 import type { ReplayControlInputEvent, ReplayCourseStage, ReplayPlay } from './format.ts';
 import { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
-import { LONG_NOTE_SEMANTICS } from './legacy-long-notes.ts';
 import { parseReplayOptionChanges, parseReplayOptionState } from './options.ts';
 import {
   expectFiniteNumber,
@@ -218,15 +218,6 @@ const OPTIONAL_PLAY_FIELDS: { readonly [Field in OptionalPlayField]: FieldParser
     ADD_HCN: true,
     ADD_ALL: true,
   }),
-  longNoteSemantics: (raw, path) => {
-    if (raw !== LONG_NOTE_SEMANTICS) throw new ReplayParseError(`${path}: expected ${LONG_NOTE_SEMANTICS}`);
-    return LONG_NOTE_SEMANTICS;
-  },
-  beatorajaRules: (raw, path) => {
-    const rules = BEATORAJA_RULES.find((release) => release === raw);
-    if (rules === undefined) throw new ReplayParseError(`${path}: expected one of ${BEATORAJA_RULES.join(' | ')}`);
-    return rules;
-  },
   longNoteOverride: (raw, path) => {
     if (!isLongNoteOverride(raw))
       throw new ReplayParseError(`${path}: expected one of ${LONG_NOTE_OVERRIDES.join(' | ')}`);
@@ -247,13 +238,23 @@ export function parseReplayPlay(play: Record<string, unknown>): ReplayPlay {
   if (mode !== 'manual' && mode !== 'auto') throw new ReplayParseError(`play.mode: expected 'manual' | 'auto'`);
   const gauge = parseGaugePick(play.gauge, 'play.gauge');
   if (play.inputSources === undefined) {
-    throw new ReplayParseError('play.inputSources: required (replays recorded before input sources are not read)');
+    throw new ReplayParseError('play.inputSources: required');
+  }
+  if (play.longNoteSemantics !== LONG_NOTE_SEMANTICS) {
+    throw new ReplayParseError(
+      `play.longNoteSemantics: unsupported revision ${JSON.stringify(play.longNoteSemantics)}`,
+    );
+  }
+  if (play.beatorajaRules !== BEATORAJA_RULES) {
+    throw new ReplayParseError(`play.beatorajaRules: unsupported release ${JSON.stringify(play.beatorajaRules)}`);
   }
   const parsed: ReplayPlay = {
     inputSources: parseReplayInputSources(play.inputSources),
     mode,
     autoScratch: play.autoScratch === true,
     gauge,
+    longNoteSemantics: LONG_NOTE_SEMANTICS,
+    beatorajaRules: BEATORAJA_RULES,
   };
   for (const field of Object.keys(OPTIONAL_PLAY_FIELDS) as OptionalPlayField[]) {
     if (play[field] === undefined) continue;

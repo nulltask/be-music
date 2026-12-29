@@ -2,6 +2,8 @@
 
 # 0070: Play by the newest beatoraja's rules, and record which release's they were
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): a replay without `play.beatorajaRules` is refused instead of being judged by the rules of 0.8.9. No code asks `hasBeatorajaRulesSince` now; it returns when a second release has to be told apart.
+
 ## Context
 
 Be-Music's `beatoraja` ruleset and options were built from beatoraja 0.8.9. beatoraja 0.9.0 changed some of what they copy ([#2051](https://github.com/nulltask/be-music/issues/2051)). Three of those changes give one play another result:

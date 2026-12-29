@@ -94,7 +94,7 @@ describe('isPassingFailure', () => {
       'The job stopped before it finished.',
       'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.',
       'There is no container instance that can be provided to this Durable Object, try again later',
-      'No such recipe: web-webp-1',
+      'No such recipe: web-webp-0',
     ]) {
       expect(isPassingFailure(message)).toBe(true);
     }

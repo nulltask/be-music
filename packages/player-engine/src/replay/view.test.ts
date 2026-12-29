@@ -95,7 +95,7 @@ describe('tempo', () => {
     expect(resolvePlayedTempo({})).toEqual({});
     const replay = {
       play: { mode: 'manual', autoScratch: false, tempo: 0.8, tempoChanges: changes },
-      chart: { chartPlayOptions: { version: 2, options: { baseSpeed: 1.5 } } },
+      chart: { chartPlayOptions: { version: 0, options: { baseSpeed: 1.5 } } },
     } as unknown as BeMusicReplay;
     expect(resolvePlayedTempo(replay)).toEqual({ tempo: 0.8, changes, baseSpeed: 1.5 });
   });

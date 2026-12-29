@@ -103,12 +103,6 @@ describe('the synthesizer sounds of a BMD stage', () => {
     const slots = Object.values(chart.resources.wavSynthesis ?? {});
     expect(slots.filter((slot) => slot.definition === GATED).map((slot) => slot.gateMs)).toEqual([500, 250]);
   });
-
-  test('stay files that are not found for a replay of an earlier rule version', () => {
-    const { chart } = stitch([bmd(), plain], { stitch: 6 });
-    expect(chart.resources.wavSynthesis).toBeUndefined();
-    expect(Object.values(chart.resources.wav)).toContain(`s0/${GATED}`);
-  });
 });
 
 describe('the mines of a BMD stage', () => {
@@ -119,9 +113,5 @@ describe('the mines of a BMD stage', () => {
   test('deal the damage they deal alone', () => {
     expect(mines(stage)).toEqual([123]);
     expect(mines(stitch([stage, bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#001D2:1Z')]).chart)).toEqual([123, 71]);
-  });
-
-  test('keep the value as written for a replay of an earlier rule version', () => {
-    expect(mines(stitch([stage, stage], { stitch: 6 }).chart)).toEqual([71, 71]);
   });
 });

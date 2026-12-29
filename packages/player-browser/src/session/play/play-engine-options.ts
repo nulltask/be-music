@@ -6,9 +6,9 @@
 import type { EngineDriverAudioContext, EngineDriverOptions } from '../../runtime/engine-driver.ts';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
+import { CHART_OPTION_PROGRAM_VERSION, CHART_PLAY_OPTION_PROGRAM_VERSION } from '@be-music/chart-model';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
-import { resolveReplayBeatorajaRules } from '@be-music/player-engine/replay';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
 import { resolvePlayerMineModifier } from './play-options.ts';
@@ -109,7 +109,7 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
     // play comes back through `onTempoChange`, at the chart second the engine took it.
     speed: ctx.tempo,
     judgeRuleset: replay !== undefined ? (replay.judgeRuleset ?? 'lr2') : options.judgeRuleset,
-    // Logs from before plays ended on failure kept judging to the end; replay them that way.
+    // A replay ends on failure only when its play did.
     endOnFailure: replay !== undefined ? replay.endOnFailure === true : undefined,
     // Only the selected side's scratch lanes are assisted by the engine.
     autoScratch:
@@ -127,8 +127,6 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
     judgeAlgorithm: replay?.judgeAlgorithm ?? options.judgeAlgorithm,
     bmsonTotalMode: replay !== undefined ? (replay.bmsonTotalMode ?? 'beatoraja') : options.bmsonTotalMode,
     customJudge: replay !== undefined ? replay.customJudge : options.customJudge,
-    // A replay plays by the rules of the beatoraja release it was recorded under, a new play by the current ones.
-    beatorajaRules: replay !== undefined ? resolveReplayBeatorajaRules(replay) : undefined,
     lr2Gambol: replay !== undefined ? replay.lr2Gambol : options.lr2Gambol,
     judgeTimingAutoAdjust: replay === undefined ? (options.judgeTimingAutoAdjust ?? 'OFF') : 'OFF',
     judgeTimingMs: options.judgeTimingMs,
@@ -183,15 +181,19 @@ function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngine
     // `random1P: 'OFF'` truthy-check to fix. Every "view extracted differently than engine" bug is
     // structurally impossible because there is only one extract.
     preparedChart: ctx.preparedChart,
-    // The chart's gameplay program (#844): a replay's recorded one, or none for an older replay without it.
+    // The chart's gameplay program (#844): a replay's recorded one, or an empty one when it recorded none.
     chartPlayOptionProgram: ctx.options.replay
-      ? (ctx.options.replay.chart.chartPlayOptions ?? { version: 1 as const, options: {} })
+      ? (ctx.options.replay.chart.chartPlayOptions ?? { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: {} })
       : ctx.chartPlay?.program,
     keyBoundBGACues: ctx.options.nonstop?.keyBoundBGA,
     bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
     ...(ctx.options.replay
       ? {
-          chartOptionProgram: ctx.options.replay.chart.chartOptions ?? { version: 1 as const, initial: {}, cues: [] },
+          chartOptionProgram: ctx.options.replay.chart.chartOptions ?? {
+            version: CHART_OPTION_PROGRAM_VERSION,
+            initial: {},
+            cues: [],
+          },
         }
       : {
           chartOptionProgram: ctx.options.nonstop?.chartOptions,

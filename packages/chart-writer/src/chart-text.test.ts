@@ -56,12 +56,4 @@ describe('pomu #SONGxx', () => {
     const base62 = parseBMS('#TITLE B\n#BPM 120\n#BASE 62\n#SONGaa "lower"\n#SONGAA "upper"\n#00199:aaAA\n');
     expect(buildChartTextTimeline(base62).cues.map((cue) => cue.text)).toEqual(['lower', 'upper']);
   });
-
-  test('moves #SONGxx out of the extras of older Be-Music JSON', () => {
-    const legacy = JSON.parse(JSON.stringify(parseBMS(songs)));
-    delete legacy.bms.songText;
-    legacy.metadata.extras = { ...legacy.metadata.extras, SONG02: '"only song"' };
-    const migrated = parseChart(JSON.stringify(legacy), 'json');
-    expect(migrated.bms.songText).toEqual({ '02': '"only song"' });
-  });
 });

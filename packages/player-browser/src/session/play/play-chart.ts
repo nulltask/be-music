@@ -4,7 +4,6 @@ import type { PlayJudgeSideState } from './play-presentation.ts';
 import {
   buildChartOptionTimeline,
   compileChartPlayOptions,
-  isLegacyChartPlayOptionProgram,
   type BGAOpacityTimelines,
   type ChartOptionDiagnostic,
   type ChartPlayOptionProgram,
@@ -26,11 +25,7 @@ import {
   resolvePoorBGAMode,
   buildBGAOpacityTimelines,
   buildKeyBoundBGATimeline,
-  getPlayModeLayouts,
-  isInvisibleNoteChannel,
-  isLandmineChannel,
   resolveChart,
-  resolveChartPlayVariant,
   resolveChartReferenceBPM,
   type RandomDraws,
   type ResolvedChart,
@@ -50,11 +45,9 @@ import {
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
 import {
-  hasNativeLongNotes,
   resolveChartPlayProgram,
   resolveReplayArrangedNotes,
   type BeMusicReplay,
-  type ReplayNote,
 } from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
@@ -386,30 +379,18 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
     ...(conditionalChart !== undefined ? { conditionalChart } : {}),
   };
-  const prepare = (keep: { mines: boolean; notes: boolean }): PreparedPlaybackChartData =>
-    preparePlaybackChart(
-      resolveChart(resolved, {
-        chartPath: ctx.chart?.chartPath,
-        recordedLaneMode: arrangement?.chart.laneMode,
-        randomDraws,
-        playVariant: sourceVariant,
-        inferBmsLNTypeWhenMissing: false,
-        keepCoveredMines: keep.mines,
-        keepCoveredNotes: keep.notes,
-      }),
-      preparation,
-      0,
-      Math.random,
-    );
-  let prepared = prepare({ mines: false, notes: false });
-  if (arrangement !== undefined) {
-    // A replay from before the notes inside a long note, or the mines there and on a note, were left out plays, and is
-    // judged, with them.
-    const notes = countRecordedNotes(arrangement.chart.notes) > prepared.notes.length;
-    if (notes) prepared = prepare({ mines: false, notes });
-    if (countRecordedMines(arrangement.chart.notes) > countChartMines(prepared.landmineNotes))
-      prepared = prepare({ mines: true, notes });
-  }
+  const prepared = preparePlaybackChart(
+    resolveChart(resolved, {
+      chartPath: ctx.chart?.chartPath,
+      recordedLaneMode: arrangement?.chart.laneMode,
+      randomDraws,
+      playVariant: sourceVariant,
+      inferBmsLNTypeWhenMissing: false,
+    }),
+    preparation,
+    0,
+    Math.random,
+  );
   if (arrangement !== undefined) validateRecordedLR2Mania(arrangement, prepared);
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
@@ -671,10 +652,6 @@ function resolvePlaybackPreparation(
     longNoteModifier: play?.longNoteModifier ?? options.longNoteModifier,
     longNoteRate: play?.longNoteRate ?? options.longNoteRate,
     longNoteOverride: resolvePlayedLongNoteOverride(options),
-    // A replay whose ruleset converted its long notes plays them as it did; a retry is a new play and has none.
-    ...(options.replay !== undefined && !hasNativeLongNotes(options.replay)
-      ? { legacyLongNotes: options.replay.play.judgeRuleset ?? 'lr2' }
-      : {}),
     judgeRuleset: play?.judgeRuleset ?? options.judgeRuleset,
     course: options.course,
     openingMeasureSeconds: -ctx.chartStartSeconds,
@@ -684,7 +661,6 @@ function resolvePlaybackPreparation(
     scrollRate: play?.scrollRate ?? options.scrollRate,
     scrollModifierTimeline: play?.scrollModifierTimeline,
     chartNotes,
-    chartNotesLegacy: chartPlayProgram !== undefined && isLegacyChartPlayOptionProgram(chartPlayProgram),
   };
   if (play === undefined)
     return {
@@ -751,27 +727,9 @@ function resolvePlaybackPreparation(
   };
 }
 
-/** The notes a replay records as {@link PreparedPlaybackChartData.notes} holds them: taps, long notes and FREE ZONEs. */
-function countRecordedNotes(notes: readonly ReplayNote[]): number {
-  return notes.reduce(
-    (count, { type }) => (type === 'normal' || type === 'long' || type === 'freezone' ? count + 1 : count),
-    0,
-  );
-}
-
-/** The mines of a replay, without the KaleidBeat potions, which it records as notes of their own type. */
-function countRecordedMines(notes: readonly ReplayNote[]): number {
-  return notes.reduce((count, note) => (note.type === 'mine' ? count + 1 : count), 0);
-}
-
-/** The mines of a prepared chart as a replay counts them: without the KaleidBeat potions and dummies beside them. */
-function countChartMines(mines: PreparedPlaybackChartData['landmineNotes']): number {
-  return mines.reduce((count, mine) => (mine.potion === true || mine.dummy === true ? count : count + 1), 0);
-}
-
 /**
- * The play variant of a replay's chart when it was played. In a replay from before mines and invisible notes counted,
- * it is the one the other notes tell, so the play keeps the lanes, the judge windows and the gauge it had.
+ * The play variant of a replay's chart when it was played, so the play keeps the lanes, the judge windows and the gauge
+ * it had.
  */
 function resolveReplaySourceVariant(
   arrangement: Pick<BeMusicReplay, 'chart' | 'play'>,
@@ -779,19 +737,7 @@ function resolveReplaySourceVariant(
   resolved: BeMusicJSON,
 ): ChartPlayVariant {
   if (arrangement.play.battleSourceVariant !== undefined) return arrangement.play.battleSourceVariant;
-  const variant = resolveLibraryChartPlayVariant(chartEntry, resolved);
-  const former = resolveChartPlayVariant({
-    ...resolved,
-    chartPath: chartEntry.chartPath,
-    events: resolved.events.filter(({ channel }) => !isLandmineChannel(channel) && !isInvisibleNoteChannel(channel)),
-  });
-  if (former === variant) return variant;
-  const notes = arrangement.chart.chartPlayOptions?.options.notes;
-  const isRecorded = (mode: ChartPlayVariant): boolean =>
-    getPlayModeLayouts(resolveChartNotesPlayVariant(mode, notes)).some(
-      (layout) => layout.label === arrangement.chart.laneMode,
-    );
-  return isRecorded(former) && !isRecorded(variant) ? former : variant;
+  return resolveLibraryChartPlayVariant(chartEntry, resolved);
 }
 
 /** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */

@@ -8,7 +8,7 @@ import { stitchNonstopCourse } from './compose.ts';
 const bms = (...lines: string[]) => parseChart(lines.join('\n'), 'bms');
 const round = (seconds: number): number => Math.round(seconds * 1000) / 1000;
 
-function stitch(charts: BeMusicJSON[], options: { connections?: NonstopConnection[]; stitch?: number } = {}) {
+function stitch(charts: BeMusicJSON[], options: { connections?: NonstopConnection[] } = {}) {
   const result = stitchNonstopCourse(
     charts.map((chart) => ({ chart })),
     { connections: ['cut'], ...options },
@@ -61,17 +61,12 @@ describe('an object of one stage inside a STOP of another', () => {
     expect(round(resolved.timing.stopPoints.at(-1)!.cumulativeSeconds)).toBe(1);
   });
 
-  test('stays at the start of the STOP for a replay of an earlier rule version', () => {
-    const { resolved, chart } = stitch([last, next], { stitch: 5 });
-    expect(spans(resolved.notes)).toEqual([[2], [4.5], [7]]);
-    expect(Object.values(chart.resources.stop)).toHaveLength(1);
-  });
-
   test('changes nothing for a course whose STOPs hold no object', () => {
     const stage = bms('#BPM 120', '#WAV01 a.wav', '#STOP01 96', '#00111:01', '#00109:01', '#00212:01');
-    const build = (stitchVersion: number) =>
-      stitch([stage, stage], { connections: ['blank2'], stitch: stitchVersion }).chart;
-    expect(build(6)).toEqual(build(5));
+    const { chart, resolved } = stitch([stage, stage], { connections: ['blank2'] });
+    // One STOP of its full length in each stage, none cut in two.
+    expect(Object.values(chart.resources.stop)).toHaveLength(2);
+    expect(resolved.timing.stopPoints).toHaveLength(2);
   });
 
   test.each([
@@ -156,15 +151,6 @@ describe('a note that starts inside a long note of the stage before', () => {
     expect(map.stages).toHaveLength(2);
   });
 
-  test('takes the ends of both for a replay of an earlier rule version', () => {
-    expect(spans(stitch([last, next], { stitch: 5 }).resolved.notes, '11')).toEqual([
-      [2],
-      [4, 4.25],
-      [4.75, 5],
-      [5.25],
-    ]);
-  });
-
   describe('in one stage', () => {
     const covering = ['#LNTYPE 1', '#00151:0100000100000000', '#00111:0002000000000000'];
     const stage = bms('#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav', ...covering);
@@ -183,17 +169,7 @@ describe('a note that starts inside a long note of the stage before', () => {
       const heard = resolved.sampleTriggers.filter(({ channel }) => channel === '01');
       expect(heard.map(({ samplePath }) => samplePath)).toEqual([...background, ...background]);
       // It is not in the stitched chart as a note at all.
-      expect(resolveChart(chart, { keepCoveredNotes: true }).notes).toHaveLength(2);
-    });
-
-    test.each([
-      { format: 'BMS', stage },
-      { format: 'bmson', stage: stageBmson },
-    ])('stays for a replay of an earlier rule version ($format)', ({ stage }) => {
-      const { chart } = stitch([stage, stage], { connections: ['blank2'], stitch: 8 });
-      const { notes } = resolveChart(chart, { keepCoveredNotes: true });
-      expect(spans(notes.slice(0, 2))).toEqual(spans(resolveChart(stage, { keepCoveredNotes: true }).notes));
-      expect(notes).toHaveLength(4);
+      expect(chart.events.filter(({ channel }) => /^[15]1$/.test(channel))).toHaveLength(stage === stageBmson ? 2 : 4);
     });
   });
 });
@@ -221,11 +197,6 @@ describe('a note of the next stage where a long note of the stage before ends', 
   ] as const)('is judged (%s output)', (_format, stage) => {
     const { resolved } = stitch([stage, next]);
     expect(spans(resolved.notes, '11').at(-1)).toEqual([4]);
-  });
-
-  test('was background sound in BMS output for a replay of an earlier rule version', () => {
-    expect(spans(stitch([last, next], { stitch: 6 }).resolved.notes, '11')).toEqual([[3, 3.9]]);
-    expect(spans(stitch([lastBmson, next], { stitch: 6 }).resolved.notes, '11').at(-1)).toEqual([4]);
   });
 });
 
@@ -287,10 +258,5 @@ describe('potions and dummy notes of a BMD stage', () => {
       [4, 4.75],
       [5.5, 5.75],
     ]);
-  });
-
-  test('are left out for a replay of an earlier rule version', () => {
-    const { resolved } = stitch([stage, stage], { connections: ['blank2'], stitch: 5 });
-    expect([resolved.potions.length, resolved.dummyNotes.length]).toEqual([0, 0]);
   });
 });

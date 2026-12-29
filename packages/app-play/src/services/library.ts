@@ -143,7 +143,6 @@ export class LibraryService {
   public readonly unachieved: UnachievedCharts;
   /** The Registry chart a chart of a release opened by its link was loaded from, by its id (`releaseChartRowIds`). */
   private readonly recentIds = new Map<string, string>();
-  private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
   /** Where the Registry folder lists each loaded release. */
@@ -1179,12 +1178,8 @@ export class LibraryService {
         } else if (release !== undefined && !read.has(releaseKey)) {
           add(releaseKey, release);
           this.registryRoutes.setFolder(releaseKey, release.folder);
-          this.legacyRegistryChartPaths.set(
-            releaseKey,
-            new Map(release.manifest.charts.map(({ chartId, sourcePath }) => [chartId, sourcePath])),
-          );
         }
-        const route = catalogEntryRoute(source, releaseKey, entry, this.legacyRegistryChartPaths.get(releaseKey));
+        const route = catalogEntryRoute(source, releaseKey, entry);
         routes.set(releaseKey, [...(routes.get(releaseKey) ?? []), route]);
       }
     }

@@ -102,19 +102,6 @@ export function parseBMSLibraryCatalog(
 }
 
 /**
- * A Package catalog's target type was `compilation` before the rename (registry spec §3.6); a page published then reads
- * as a Package's. The JSON Schema names only `package`.
- */
-function withRenamedTargetType(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || !('target' in value)) return value;
-  const { target } = value;
-  if (typeof target !== 'object' || target === null || !('type' in target) || target.type !== 'compilation') {
-    return value;
-  }
-  return { ...value, target: { ...target, type: 'package' } };
-}
-
-/**
  * Validates a catalog page that is already a JSON value. Besides the schema: release ids are unique within the page,
  * and only a Package catalog carries an `editionId` and entry `position`s.
  */
@@ -128,7 +115,7 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
       ],
     };
   }
-  const parsed = v.safeParse(bmsLibraryCatalogSchema, withRenamedTargetType(value));
+  const parsed = v.safeParse(bmsLibraryCatalogSchema, value);
   if (!parsed.success) {
     return { ok: false, issues: schemaIssues(parsed.issues) };
   }

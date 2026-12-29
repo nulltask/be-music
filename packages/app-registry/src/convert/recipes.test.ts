@@ -52,7 +52,7 @@ describe('conversionArgs for a video', () => {
     ]);
     // No filter scales the frame or changes its rate.
     expect(args.some((arg) => /^-(vf|r|s|filter.*)$/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-vp9-1']).toBe(WEB_VP9_RECIPE);
+    expect(CONVERSION_RECIPES['web-vp9-0']).toBe(WEB_VP9_RECIPE);
   });
 });
 
@@ -107,7 +107,7 @@ describe('conversionArgs', () => {
     ]);
     expect(args.slice(0, 8)).toEqual(conversionArgs(BEMUSE_OGG_RECIPE, 'a', 'b').slice(0, 8));
     expect(args.some((arg) => /^-(af|ar|ac|filter)/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-opus-2']).toBe(WEB_OPUS_RECIPE);
+    expect(CONVERSION_RECIPES['web-opus-0']).toBe(WEB_OPUS_RECIPE);
     expect(WEB_OPUS_RECIPE).toMatchObject({ outputExtension: 'opus', mediaType: 'audio/ogg' });
   });
 
@@ -149,7 +149,7 @@ describe('conversionArgs', () => {
       '/tmp/a/out.webp',
     ]);
     expect(args.some((arg) => /^-(vf|s|pix_fmt|filter)/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-webp-3']).toBe(WEB_WEBP_RECIPE);
+    expect(CONVERSION_RECIPES['web-webp-0']).toBe(WEB_WEBP_RECIPE);
     expect(WEB_WEBP_RECIPE).toMatchObject({ outputExtension: 'webp', mediaType: 'image/webp' });
   });
 
@@ -176,12 +176,12 @@ describe('conversionArgs', () => {
       '/tmp/a/out.png',
     ]);
     expect(args.some((arg) => /^-(vf|s|pix_fmt|filter)/.test(arg))).toBe(false);
-    expect(CONVERSION_RECIPES['web-png-1']).toBe(WEB_PNG_RECIPE);
+    expect(CONVERSION_RECIPES['web-png-0']).toBe(WEB_PNG_RECIPE);
   });
 
   test('refuses a recipe it does not know', () => {
     expect(() => conversionArgs({ ...BEMUSE_OGG_RECIPE, recipeId: 'nope' }, 'a', 'b')).toThrow(/No such recipe/);
-    expect(CONVERSION_RECIPES['bemuse-ogg-1']).toBe(BEMUSE_OGG_RECIPE);
+    expect(CONVERSION_RECIPES['bemuse-ogg-0']).toBe(BEMUSE_OGG_RECIPE);
   });
 });
 
@@ -237,8 +237,8 @@ describe('SOUND_FONT_SFE_RECIPE', () => {
   test('compresses at the quality the default SoundFont is built with, in the video Container', () => {
     expect(SOUND_FONT_SFE_RECIPE.parameters['quality']).toBe(DEFAULT_SOUND_FONT.vorbisQuality);
     expect(SOUND_FONT_SFE_RECIPE.outputExtension).toBe('sfe');
-    expect(CONVERSION_RECIPES['soundfont-sfe-vorbis-2']).toBe(SOUND_FONT_SFE_RECIPE);
-    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-1', 'soundfont-sfe-vorbis-2', 'preview-ogg-1']));
+    expect(CONVERSION_RECIPES['soundfont-sfe-vorbis-0']).toBe(SOUND_FONT_SFE_RECIPE);
+    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-0', 'soundfont-sfe-vorbis-0', 'preview-ogg-0']));
   });
 });
 
@@ -249,7 +249,7 @@ describe('PREVIEW_OGG_RECIPE', () => {
       mediaType: 'audio/ogg',
       parameters: { codec: 'libvorbis', quality: 4, seconds: 30 },
     });
-    expect(CONVERSION_RECIPES['preview-ogg-1']).toBe(PREVIEW_OGG_RECIPE);
+    expect(CONVERSION_RECIPES['preview-ogg-0']).toBe(PREVIEW_OGG_RECIPE);
     expect(DETACHED_RECIPE_IDS.has(PREVIEW_OGG_RECIPE.recipeId)).toBe(true);
   });
 });

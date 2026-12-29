@@ -27,9 +27,9 @@ describe('registrySummaryState', () => {
     expect(parseRegistrySummary({ accountId: 'sam' })).toBeUndefined();
   });
 
-  test('reads a Registry that still counts Packages as Compilations', () => {
+  test('refuses a summary that does not count the Packages', () => {
     const { packages, ...published } = SUMMARY.published;
-    expect(parseRegistrySummary({ ...SUMMARY, published: { ...published, compilations: packages } })).toEqual(SUMMARY);
+    expect(parseRegistrySummary({ ...SUMMARY, published: { ...published, compilations: packages } })).toBeUndefined();
   });
 });
 

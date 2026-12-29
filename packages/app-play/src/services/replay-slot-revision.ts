@@ -1,21 +1,22 @@
 // The replay slots' storage revision: the shape of everything `be-music-replays` holds, kept apart from the IndexedDB
-// version (which only tracks its stores).
+// version (which only tracks its stores). See docs/versioning.md.
 //
 // Revision 0 is unstable: its shape may change without a migration, and whatever no longer reads as a slot record is
 // cleared when the database opens. From revision 1 on, a bump comes with a migration step from the revision before it,
-// and the stored records are migrated step by step.
+// and the stored records are migrated step by step. A record that reads stays, even when its replay is one this build
+// cannot play: playing it says so, and the player deletes it.
 
 import { parseReplayHistoryRecord, type ReplayHistoryRecord } from './replay-slots.ts';
 
 /** The revision this build writes. */
-export const REPLAY_SLOT_STORAGE_REVISION = 1;
+export const REPLAY_SLOT_STORAGE_REVISION = 0;
 
 /**
  * Migrates one stored record from revision `n - 1` to `n`, keyed by `n`; `undefined` drops the record and its replay.
  * Every revision from 1 to {@link REPLAY_SLOT_STORAGE_REVISION} needs its step.
  */
 export type ReplaySlotMigration = (record: unknown) => unknown;
-export const REPLAY_SLOT_MIGRATIONS: Readonly<Record<number, ReplaySlotMigration>> = { 1: parseReplayHistoryRecord };
+export const REPLAY_SLOT_MIGRATIONS: Readonly<Record<number, ReplaySlotMigration>> = {};
 
 /** What the stored slots need before this build reads them. */
 export interface ReplaySlotRevisionPlan {

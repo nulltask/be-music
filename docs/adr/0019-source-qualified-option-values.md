@@ -2,6 +2,8 @@
 
 # 0019: Option values name their source; replays re-judge by declared rules
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): values spelled in an earlier way (`lr2:RANDOM`, `beatoraja:RANDOM`, `dx:RANDOM`, `dx:S-RANDOM`, and bare settings saved before the qualified ones) are no longer converted, and the first stable ruleset revision is `/2`.
+
 Play options are being lifted off the judge ruleset ([#774](https://github.com/nulltask/be-music/issues/774)). Most of them have one source, but a few names mean different things in different sources:
 
 | Name                      | LR2                          | beatoraja                               | AC (`dx`)            |

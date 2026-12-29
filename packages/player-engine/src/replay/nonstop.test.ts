@@ -155,16 +155,6 @@ describe('NONSTOP replays', () => {
       expect(simulateReplay(first!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
       expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
     });
-
-    test('keep the list a run of an earlier stitching rule version recorded', async () => {
-      const { stitched, replay } = await playStitched(undefined, {}, seam());
-      const { notes } = replay.chart;
-      const stagesOf = (stitch?: number) => resolveNonstopNoteStages(stitched.chart, stitched.map, notes, { stitch });
-      // The replay lists key 2 before key 4: matched by time alone, the first of them went to the first stage.
-      expect(notes.map((note) => note.channel)).toEqual(['11', '12', '14', '13']);
-      expect(stagesOf(5)).toEqual([0, 0, 1, 1]);
-      expect(stagesOf()).toEqual([0, 1, 0, 1]);
-    });
   });
 
   test('gives a judged FREE ZONE to the stage whose window it is in', async () => {
@@ -380,7 +370,7 @@ describe('NONSTOP replays', () => {
     const log = createCourseReplay({
       course: { name: 'Nonstop', kind: 'nonstop', constraints: [], trophies: [] },
       stages: split.map((stageLog) => ({ played: true as const, replay: stageLog })),
-      nonstop: { connections: ['cut'], placement: 'intended', replay, stages, noteStages },
+      nonstop: { connections: ['cut'], placement: 'intended', stitch: 0, replay, stages, noteStages },
     });
     const run = simulateReplay(replay, { ruleset: 'lr2' });
     const course = simulateCourseReplay(log, { ruleset: 'lr2' });
@@ -399,10 +389,11 @@ describe('NONSTOP replays', () => {
     expect(() =>
       parseCourseReplay({ ...JSON.parse(serializeCourseReplay(log)), nonstop: { ...log.nonstop, noteStages: [0] } }),
     ).toThrow(/noteStages/);
-    // The stitching rule version round-trips and must be a positive integer.
+    // A run stitched by another version of the rules, or by one it does not name, is not read.
     const json = JSON.parse(serializeCourseReplay(log));
-    expect(parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch: 2 } }).nonstop?.stitch).toBe(2);
-    expect(() => parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch: 0 } })).toThrow(/nonstop\.stitch/);
+    expect(json.nonstop.stitch).toBe(0);
+    for (const stitch of [1, 9, undefined])
+      expect(() => parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch } })).toThrow(/nonstop\.stitch/);
     // Ranked on its stitched play, keyed by the stage charts the cut-out stages name.
     expect(checkCourseReplayEligibility(log)).toMatchObject({
       eligible: true,
@@ -432,7 +423,7 @@ test('split NONSTOP replay preserves each stage display program on its local clo
   const stages = resolveNonstopReplayStages(stitched.map);
   const second = stages[1]!;
   replay.chart.chartOptions = {
-    version: 1,
+    version: 0,
     initial: { hiSpeed: 0.77 },
     cues: [
       { timeUs: second.windowStartUs, state: { hiSpeed: 100 } },

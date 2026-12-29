@@ -64,15 +64,4 @@ describe('placeNonstopKeyframes', () => {
     expect(placed[0]!.value).toBe(2);
     expect(placed[2]!.value).toBeCloseTo(2.0002, 6);
   });
-
-  test('rule versions up to 7 ramp SPEED from 1 at the stage’s time zero', () => {
-    const own = [{ seconds: 15, value: 3 }];
-    const placed = placeNonstopKeyframes(own, window, { interpolate: true, carried: false, rampOrigin: 5 });
-    expect(placed).toEqual([
-      { seconds: 15, value: 3 },
-      { seconds: 19.999, value: 3 },
-    ]);
-    const carried = placeNonstopKeyframes(own, window, { interpolate: true, carried: true, rampOrigin: 5 });
-    expect(carried[0]).toEqual({ seconds: 10, value: 2 });
-  });
 });

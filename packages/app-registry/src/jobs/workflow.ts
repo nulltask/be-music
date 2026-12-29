@@ -1,17 +1,14 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
-import { backfillCatalogMetadata } from '../catalogs/metadata-backfill.ts';
 import type { Env } from '../env.ts';
-import { attachOriginalArchive } from '../releases/archive-backfill.ts';
 import { MAX_CHAINED_JOBS, runJobStep } from './dispatch.ts';
 
 /** How long a job whose attempt failed waits before it is run again, the first time. */
 const RETRY_DELAY_MS = 10_000;
 
-/** A job to run, or a published Release whose archive or chart metadata needs updating. */
-export type JobWorkflowParams =
-  | { jobId: string }
-  | { originalArchiveOf: string }
-  | { metadataOf: string; lease: number };
+/** The job to run. */
+export interface JobWorkflowParams {
+  jobId: string;
+}
 
 /**
  * The Workflow that runs one job (docs/registry-spec.md section 5.4): a step outlives the request that queued the
@@ -22,17 +19,6 @@ export type JobWorkflowParams =
 export class JobWorkflow extends WorkflowEntrypoint<Env, JobWorkflowParams> {
   override async run(event: WorkflowEvent<JobWorkflowParams>, step: WorkflowStep): Promise<string> {
     const { payload } = event;
-    if ('originalArchiveOf' in payload) {
-      // The backfill of a published Release's original archive (src/releases/archive-backfill.ts).
-      return step.do('attach the original archive', { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' }, () =>
-        attachOriginalArchive(this.env, payload.originalArchiveOf, Date.now()),
-      );
-    }
-    if ('metadataOf' in payload) {
-      return step.do('backfill chart metadata', { retries: { limit: 0, delay: 0 }, timeout: '30 minutes' }, () =>
-        backfillCatalogMetadata(this.env, payload.metadataOf, payload.lease, Date.now()),
-      );
-    }
     // A job that queues another (a scan its preparation) hands it to this instance, which runs it as its next step:
     // the preparation then starts when the scan ends and does not wait for an instance of its own to start. So does
     // a job whose attempt failed, which is run again here.

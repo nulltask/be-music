@@ -158,6 +158,8 @@ export function makeReplay(
     play: {
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'EASY',
       judgeRuleset: 'lr2',
       ...options.play,

@@ -10,7 +10,6 @@ import {
   type ChartOptionProgram,
   type ChartPlayOptionProgram,
 } from '@be-music/chart-model';
-import { LONG_NOTE_SEMANTICS } from './legacy-long-notes.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import type { ScratchSpin } from '../core/scratch-spin.ts';
 import { createInputSourceTable, type InputSource } from '../core/input-source.ts';
@@ -35,13 +34,14 @@ import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
-import { CURRENT_BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
+import { BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
 import type { GaugePick } from '../ruleset/gauge-type.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import {
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
+  LONG_NOTE_SEMANTICS,
   type BeMusicReplay,
   type ReplayChart,
   type ReplayInputAction,
@@ -74,6 +74,7 @@ export type ReplayRecorderChartData = Pick<
 type RecordedPlayField =
   | 'inputSources'
   | 'longNoteSemantics'
+  | 'beatorajaRules'
   | 'gauge2P'
   | 'aborted'
   | 'abortedAtUs'
@@ -435,7 +436,7 @@ function buildReplayPlay(
     autoScratch: settings.autoScratch,
     gauge: settings.gauge ?? 'GROOVE',
     longNoteSemantics: LONG_NOTE_SEMANTICS,
-    beatorajaRules: settings.beatorajaRules ?? CURRENT_BEATORAJA_RULES,
+    beatorajaRules: BEATORAJA_RULES,
     gauge2P: secondPlayer?.gauge,
     randomLane: settings.randomLane,
     playerChartPlayOptions: Object.keys(playerChartPlayOptions).length > 0 ? { ...playerChartPlayOptions } : undefined,

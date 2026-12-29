@@ -55,7 +55,8 @@ export interface BenchmarkTaskStats {
 }
 
 export interface ExportsBenchmarkSnapshot {
-  schemaVersion: 1;
+  /** Another version is not compared: the report then shows the head only (docs/versioning.md). */
+  schemaVersion: 0;
   createdAt: string;
   gitSha?: string;
   nodeVersion: string;

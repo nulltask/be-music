@@ -52,7 +52,7 @@ KaleidBeat 独自の命令（`#CNOBJ`、`#CONDITIONAL`、ポーションやダ�
 | `#MIDIFILE`（[`MIDIFILE`][d]）   | BM98 → BM98、BMSV、DDR、RDM、IIDXv、HDX。cmds はハードウェア依存で非推奨とする | 非対応 [C] / 非対応 [V]                | 0 / 5,344        | **実装済み**（[#841](https://github.com/nulltask/be-music/issues/841)）：下記を参照。 |
 | `#VIDEOFILE`（[`VIDEOFILE`][f]） | bemaniaDX → bemaniaDX（`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` と併用）       | 非対応。動画は `#BMPxx` で扱う [C] [V] | 0 / 5,344        | **実装済み**（[#842](https://github.com/nulltask/be-music/issues/842)）：下記を参照。 |
 
-LR2 も beatoraja もこれらのコマンドを実行せず、コーパスにも使用例がありません。そのため当初は両方とも見送り、往復で失わないよう値だけを保持していました。現在の `#VIDEOFILE` は、初出の bemaniaDX と同じく、すべての BGA 画像の下で繰り返し再生します。`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` も反映します。静止画のベース画像の代わりに 1 回だけ再生する `#MOVIE`（[`MOVIE`][mv]。DXEmu → DXEmu、IIDXv、HDX）にも対応しています。cmds の記述と Be-Music が決めた挙動は [ADR 0072](../adr/0072-chart-video-headers.ja.md) にあります。
+LR2 も beatoraja もこれらのコマンドを実行せず、コーパスにも使用例がありません。そのため当初は両方とも見送り、往復で失わないよう値だけを保持していました。現在の `#VIDEOFILE` は、初出の bemaniaDX と同じく、すべての BGA 画像の下で繰り返し再生します。`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` も反映します。静止画のベース画像の代わりに 1 回だけ再生する `#MOVIE`（[`MOVIE`][mv]。DXEmu → DXEmu、IIDXv、HDX）にも対応しています。cmds の記述と Be-Music が決めた挙動は [ADR 0073](../adr/0073-chart-video-headers.ja.md) にあります。
 
 `#MIDIFILE` には、シンセサイザーと音色セットも必要でした。その後、`.bmd` 譜面の合成音を鳴らすために両方を持つようになったので（[ADR 0057](../adr/0057-bmd-synthesis.ja.md)）、プレイヤーと音声レンダラーはこのファイルを BGM として鳴らします。どこから鳴り始めるか、どのテンポに従うか、終わりまで来たらどうなるか、どの音量で鳴るかは cmds に書かれていません。Be-Music が選んだ挙動は [ADR 0069](../adr/0069-midi-file-background-sound.ja.md) にあります。`#WAVxx` のスロットに置いた MIDI ファイルは別の機能で、鳴らしません。
 

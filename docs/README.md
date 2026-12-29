@@ -25,6 +25,7 @@ These specifications cover chart formats, playback, skins, and services in `be-m
 - [Browser verification](./player-browser.md#browser-verification)
 - [Be-Music Fingerprint specification](./fingerprint-spec.md)
 - [Scoreboard specification](./scoreboard.md)
+- [Versioning and migration](./versioning.md)
 - [Services and environments](./services.md)
 - [Be-Music Registry implementation specification (draft)](./registry-spec.md)
 - [Registry operations](./registry-operations.md)

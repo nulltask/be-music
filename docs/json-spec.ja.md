@@ -4,7 +4,7 @@
 
 この文書は、`@be-music/chart-source` が提供する BMS/bmson 中間表現の正規仕様です。
 `@be-music/chart-source` は Be-Music の内部処理専用フォーマットであり、配布や再利用を目的とした外部交換フォーマットではありません。
-また、まだ開発初期段階のため、この中間表現の後方互換性は保証しません。
+`format` に入るバージョンは `0.0.0` で、番号を変えずに形が変わることがあります。パーサーは、ほかのバージョンのファイルを読み込みません（[バージョンとマイグレーション](./versioning.ja.md#3-プレイと譜面)）。
 
 ## 目的
 
@@ -44,20 +44,6 @@ BMS 出力は、合成ゲインを正確に再現できる場合だけ、末尾�
 コードの識別子とBe-Music独自JSONのキーに含まれる略語は大文字にし、lowerCamelCaseの先頭は小文字を保ちます。例は `BeMusicJSON`、`backBMP`、`initBPM`、`poorBGA`、`bpm` です。略語が連続する場合は最後だけ大文字にし、それ以前はUpperCamelCase相当にします（`BmsJSON`、`inferBmsLNTypeWhenMissing`）。`Id` / `Ids` と `bmson` / `Bmson` は慣例表記を維持します。外部のBMS・bmson仕様、DBスキーマ、外部ツール・APIの契約キーは要求される表記を維持します。
 
 保護対象の固有名詞は分解せず、連続略語ルールより公式表記を優先します。例は `LR2BGAElement`、`LR2JSON`、`FFmpegAPI`、`WebGLAPI` です。対象は [Naming Rules](../AGENTS.md#naming-rules) に列挙しています。lowerCamelCaseの先頭では慣例の先頭表記（`ffmpegQueue`、`lr2Skin`、`webGLContext`、`libavFactory`）を使い、`sRGB` は固有の小文字接頭辞を保ちます（`sRGBChannelToLinear`）。公式でも使われる `Pixi` などの略称は展開不要です。通常の形式略語である `BMS` と `JSON` には、引き続き連続略語ルールを適用します（`BmsJSON`）。
-
-パーサーは下表の旧IRキーも入力として受け入れ、正規表記で出力します。両方の表記がある場合は正規キーが優先されます。この入力互換性には、改名したTypeScriptエクスポートの別名は含みません。
-
-| 旧キー               | 正規キー             |
-| -------------------- | -------------------- |
-| `metadata.backBmp`   | `metadata.backBMP`   |
-| `bmson.info.initBpm` | `bmson.info.initBPM` |
-| `bms.volWav`         | `bms.volWAV`         |
-| `bms.pathWav`        | `bms.pathWAV`        |
-| `bms.baseBpm`        | `bms.baseBPM`        |
-| `bms.exWav`          | `bms.exWAV`          |
-| `bms.exBmp`          | `bms.exBMP`          |
-| `bms.poorBga`        | `bms.poorBGA`        |
-| `bms.swBga`          | `bms.swBGA`          |
 
 ## ルート構造
 
@@ -129,7 +115,7 @@ classDiagram
 
 ```json
 {
-  "format": "be-music-json/0.1.0",
+  "format": "be-music-json/0.0.0",
   "sourceFormat": "bms | bmson | lrx | json",
   "metadata": {
     "title": "Example",
@@ -333,7 +319,7 @@ classDiagram
 - `options`: `#OPTION` の値全体を宣言順で保持する省略可能な配列。空白を含むベンダー引数も分割しません。存在する場合はこちらが宣言を管理し、空配列は legacy 値を消去します
 - `optionHeadersInControlFlow`: 無条件の行も含め、すべての `#OPTION` をファイル順の `controlFlow` に保持するときだけ `true`。分岐解決は有効なプログラムから `options` を一度だけ再構築し、この印を削除します
 - `changeOption`: `#CHANGEOPTIONxx` のマップ
-- `songText`: pomu の `#SONGxx`（`#TEXTxx` の旧名）のマップ。譜面テキストは `resources.text` に定義がない番号に限ってこれを読み、BMS の書き出しは `#SONGxx` のまま出力します。`#SONGxx` を `metadata.extras` に保持していた旧 JSON は、読み込み時にここへ移します
+- `songText`: pomu の `#SONGxx`（`#TEXTxx` の旧名）のマップ。譜面テキストは `resources.text` に定義がない番号に限ってこれを読み、BMS の書き出しは `#SONGxx` のまま出力します。
 - `wavCmd`: legacy compatibility のために保持する最初の `#WAVCMD` 値
 - `wavCmds`: すべての `#WAVCMD` 行の directive 後テキスト。宣言順で保持します
 - `exWAV`: `#EXWAVxx` のマップ
@@ -343,7 +329,7 @@ classDiagram
 - `speed`: `#SPEEDxx` のマップ
 - `poorBGA`: `#POORBGA` の値
 - `swBGA`: `#SWBGAxx` のマップ
-- `videoFile`: `#VIDEOFILE` の値。BGA 画像の下で繰り返す動画（[ADR 0072](./adr/0072-chart-video-headers.ja.md)）
+- `videoFile`: `#VIDEOFILE` の値。BGA 画像の下で繰り返す動画（[ADR 0073](./adr/0073-chart-video-headers.ja.md)）
 - `videoFPS`: `#VIDEOf/s` の値。`videoFile` を 1 秒間に再生するフレーム数
 - `videoDelay`: `#VIDEODLY` の値。`videoFile` の再生を始めるフレーム
 - `videoColors`: `#VIDEOCOLORS` の値。`videoFile` の色深度（ビット数）
