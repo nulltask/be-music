@@ -127,8 +127,8 @@ export interface SimulateReplayOptions extends ResolveRulesetOptions {
    */
   onJudgment?: ReplayJudgmentObserver;
   /**
-   * Hears the chart µs of the judgment that first empties the survival gauge mid-play, once (`rejudgeReplay` stops
-   * the other rulesets there). Observing changes nothing the simulation derives.
+   * Hears the chart µs of the judgment that empties a survival gauge and so ends the judging, once (`rejudgeReplay`
+   * stops the other rulesets there). Observing changes nothing the simulation derives.
    */
   onFailure?: (atUs: number) => void;
 }
@@ -1437,7 +1437,7 @@ class ReplaySimulation {
 
   /** Tells {@link onFailure} where the survival gauge first emptied mid-play. */
   private noteFailure(): void {
-    if (this.failed || !this.gauge.failedMidPlay) return;
+    if (this.failed || !this.endOnFailure || !this.gauge.failedMidPlay) return;
     this.failed = true;
     this.onFailure?.(this.judgeAtUs);
   }
