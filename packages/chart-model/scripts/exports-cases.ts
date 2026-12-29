@@ -92,6 +92,10 @@ BENCH_BMD_CHART.events = Array.from({ length: 2000 }, (_, index) => ({
 const BENCH_MIDI_CHART = createEmptyJSON('bms');
 BENCH_MIDI_CHART.bms.midiFile = 'song.mid';
 BENCH_MIDI_CHART.bms.soundFont = 'own.sf2';
+const BENCH_VIDEO_CHART = createEmptyJSON('bms');
+Object.assign(BENCH_VIDEO_CHART.bms, { videoFile: 'song.avi', videoFPS: 30, videoDelay: 15, videoColors: 16 });
+const BENCH_VIDEO_FILE = { command: 'VIDEOFILE', path: 'song.avi', framesPerSecond: 30, startFrame: 15 } as const;
+const BENCH_VIDEO_PIXELS = Uint8ClampedArray.from({ length: 256 * 256 * 4 }, (_, index) => (index * 7) & 255);
 
 let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
@@ -1135,6 +1139,41 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.createMIDIFileEvent', {
     run: () => {
       chartAPI.createMIDIFileEvent(3);
+    },
+  });
+  define('chart-model.resolveChartVideoFile', {
+    run: () => {
+      chartAPI.resolveChartVideoFile(BENCH_VIDEO_CHART);
+    },
+  });
+  define('chart-model.chartVideoFileKey', {
+    run: () => {
+      chartAPI.chartVideoFileKey(3);
+    },
+  });
+  define('chart-model.needsVideoFrameRate', {
+    run: () => {
+      chartAPI.needsVideoFrameRate(BENCH_VIDEO_FILE);
+    },
+  });
+  define('chart-model.resolveVideoFilePlayback', {
+    run: () => {
+      chartAPI.resolveVideoFilePlayback(BENCH_VIDEO_FILE, 29.97, 1.1);
+    },
+  });
+  define('chart-model.resolveVideoFilePosition', {
+    run: () => {
+      chartAPI.resolveVideoFilePosition({ command: 'VIDEOFILE', rate: 2, startSeconds: 0.5 }, 95.25, 30);
+    },
+  });
+  define('chart-model.resolveVideoColorDepth', {
+    run: () => {
+      chartAPI.resolveVideoColorDepth(16);
+    },
+  });
+  define('chart-model.reduceVideoColors', {
+    run: () => {
+      chartAPI.reduceVideoColors(BENCH_VIDEO_PIXELS, [5, 6, 5]);
     },
   });
   define('chart-model.parseBMDSoundDefinition', {
