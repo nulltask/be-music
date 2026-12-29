@@ -2,12 +2,13 @@ import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type ChartDiagnostic,
   type BeMusicJSON,
   type BeMusicSourceFormat,
   type BMSControlFlowEntry,
+  type PreparedChart,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -258,7 +259,8 @@ const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 export function detectFootPedal(
   chart: {
     sourceFormat?: string;
-    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    bms?: Pick<BeMusicJSON['bms'], 'player'>;
+    prepared?: Pick<PreparedChart, 'channel26Role'>;
     events: readonly { channel: string }[];
   },
   variant: ChartPlayVariant,
@@ -269,16 +271,16 @@ export function detectFootPedal(
 
 /** {@link detectFootPedal} for a caller that keeps the chart's channels. */
 function detectFootPedalOfChannels(
-  chart: { sourceFormat?: string; bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'> },
+  chart: { sourceFormat?: string; prepared?: Pick<PreparedChart, 'channel26Role'> },
   listChannels: () => ReadonlySet<string>,
   variant: ChartPlayVariant,
   path: string | undefined,
 ): '17' | '26' | undefined {
-  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (chart.sourceFormat !== 'bms' && chart.prepared?.channel26Role !== 'pedal') return undefined;
   if (!variantUsesFreeZone(variant) || (path !== undefined && /\.pms$/i.test(path))) return undefined;
   const { key, zone, secondKey, secondScratch, secondZone } = readPedalLanes(listChannels());
   if (secondKey || secondZone) return undefined;
-  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
+  if (secondScratch) return key && chart.prepared?.channel26Role !== 'scratch' ? '26' : undefined;
   return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
 }
 
@@ -344,7 +346,7 @@ export function countScoredNotes(
     timing: NO_SECONDS,
     beatResolver: context.beatResolver,
     sortedEvents: context.sortedEvents,
-    idBase: resolveBMSBase(chart),
+    idBase: resolveIdBase(chart),
     resolvePlayVariant: () => playVariant,
     freeZone:
       (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
@@ -402,7 +404,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.sourceFormat = chart.sourceFormat;
     this.randomDraws = options.randomDraws ?? [];
     this.hasUnresolvedControlFlow = hasControlFlow(chart);
-    this.idBase = resolveBMSBase(chart);
+    this.idBase = resolveIdBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
@@ -529,7 +531,7 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get barLinesSuppressed(): boolean {
-    return this.source.bmson.barlinesSuppressed === true;
+    return this.source.bmson.barLines === 0;
   }
 
   get barLines(): ReadonlyArray<number> {
@@ -661,7 +663,7 @@ export function collectExRankChanges(
     if (normalizeChannel(event.channel) !== 'A0') {
       continue;
     }
-    const raw = json.bms.exRank[normalizeObjectKey(event.value, idBase)];
+    const raw = json.resources.exRank[normalizeObjectKey(event.value, idBase)];
     const parsed = Number.parseFloat(raw ?? '');
     if (raw === undefined || !Number.isFinite(parsed) || parsed <= 0) {
       continue;

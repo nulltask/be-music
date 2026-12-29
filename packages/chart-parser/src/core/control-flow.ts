@@ -2,6 +2,8 @@ import {
   conditionalReversalPaths,
   collectConditionalBranches,
   evaluateControlFlow,
+  keepWAVDeclarations,
+  mergeBranchWAVDeclarations,
   type ActiveControlFlowEntry,
   type RandomDraws,
 } from '@be-music/chart-model';
@@ -9,6 +11,7 @@ import { expandBmsonConditionalBranches } from './bmson-conditional.ts';
 import {
   cloneJSON,
   type BMSControlFlowCommand,
+  type BeMusicConditionalTag,
   type BeMusicEvent,
   type BeMusicJSON,
   type BeMusicMeasure,
@@ -33,8 +36,9 @@ export interface ResolveControlFlowOptions {
   applyHeader: (json: BeMusicJSON, command: string, commandRaw: string | undefined, value: string) => void;
   /**
    * Keeps the object lines of every KaleidBeat `#CONDITIONAL` branch, each event tagged with its branch
-   * (`event.conditional`), and lists the blocks in `bms.conditionalBlocks`, for a player that picks the branch during
-   * play. Header lines are applied from the `#DEFAULT` branch only, either way. Without it only `#DEFAULT` is kept.
+   * (`event.prepared.conditional`), and lists the blocks in `prepared.conditionalBlocks`, for a player that picks
+   * the branch during play. Header lines are applied from the `#DEFAULT` branch only, either way. Without it only
+   * `#DEFAULT` is kept.
    */
   conditionalBranches?: boolean;
 }
@@ -51,7 +55,7 @@ export function resolveControlFlow(
 ): BeMusicJSON {
   const json = cloneJSON(input);
   const paths = conditionalReversalPaths(input);
-  if (paths) json.bms.conditionalReversals = paths;
+  if (paths) json.prepared = { ...json.prepared, conditionalReversals: paths };
   // Evaluated on the copy so the applied events never share `position` / `bmson` objects with `input`. Draws that do
   // not belong to this chart throw here, including for a chart without control flow handed non-empty draws.
   const activeEntries = evaluateControlFlow(json, draws);
@@ -66,6 +70,8 @@ export function resolveControlFlow(
     delete json.bms.options;
     delete json.bms.optionHeadersInControlFlow;
   }
+  // Before the lines of the branches change the names.
+  const wavDeclarations = mergeBranchWAVDeclarations(json, activeEntries);
   const measureByIndex = new Map<number, BeMusicMeasure>();
   for (const measure of json.measures) {
     measureByIndex.set(measure.index, measure);
@@ -77,8 +83,9 @@ export function resolveControlFlow(
     if (branchLines.has(entry)) continue;
     applyActiveControlFlowEntry(json, entry, options.applyHeader, measureByIndex);
   }
+  if (wavDeclarations !== undefined && json.idBase !== 62) keepWAVDeclarations(json, wavDeclarations);
   if (conditional !== undefined && conditional.blocks.length > 0) {
-    json.bms.conditionalBlocks = conditional.blocks;
+    json.prepared = { ...json.prepared, conditionalBlocks: conditional.blocks };
     for (const line of conditional.lines) {
       if (line.entry.measureLength !== undefined) {
         const block = conditional.blocks[line.block]!;
@@ -119,8 +126,8 @@ export function resolveControlFlow(
   json.measures.sort((left, right) => left.index - right.index);
   // Honor `#BASE 62` so post-control-flow event normalization preserves lowercase IDs instead of folding them. The
   // base was recorded on the chart by the initial `parseBMS` pass.
-  const replayBase: 36 | 62 = json.bms.base === 62 ? 62 : 36;
-  json.events = sortAndNormalizeEvents(json.events, replayBase);
+  const replayBase: 36 | 62 = json.idBase === 62 ? 62 : 36;
+  json.events = sortAndNormalizeEvents(json.events, replayBase, false, true);
   return json;
 }
 
@@ -230,7 +237,7 @@ function applyActiveControlFlowEntry(
   entry: ActiveControlFlowEntry,
   applyHeader: (json: BeMusicJSON, command: string, commandRaw: string | undefined, value: string) => void,
   measureByIndex: Map<number, BeMusicMeasure>,
-  conditional?: BeMusicEvent['conditional'],
+  conditional?: BeMusicConditionalTag,
 ): void {
   if (entry.kind === 'header') {
     // A later top-level line defines the same header and already won, as file order decides in LR2 and beatoraja.
@@ -244,7 +251,7 @@ function applyActiveControlFlowEntry(
       const next = { index: entry.measure, length: entry.measureLength, ...lineOrderOf(entry.bmsLineOrder) };
       upsertMeasureLength(json, next, measureByIndex);
     }
-    const replayBase: 36 | 62 = json.bms.base === 62 ? 62 : 36;
+    const replayBase: 36 | 62 = json.idBase === 62 ? 62 : 36;
     for (const event of entry.events) {
       // Optional fields are assigned, not spread, to keep the hidden classes of the parser's other events.
       const resolved: BeMusicEvent = {
@@ -255,7 +262,7 @@ function applyActiveControlFlowEntry(
       };
       if (event.bmsLineOrder !== undefined) resolved.bmsLineOrder = event.bmsLineOrder;
       if (event.bmson) resolved.bmson = event.bmson;
-      if (conditional !== undefined) resolved.conditional = { ...conditional };
+      if (conditional !== undefined) resolved.prepared = { conditional: { ...conditional } };
       json.events.push(resolved);
     }
   }

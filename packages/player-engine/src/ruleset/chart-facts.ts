@@ -53,7 +53,7 @@ export function rulesetChartFactsFromChart(
   const notes = createEmptyRulesetNoteCounts();
   for (const note of chart.scorableNotes) {
     // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
-    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
+    if (isConditionalAlternative(note.event, json.prepared?.conditionalBlocks)) continue;
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     if (hasTail) {

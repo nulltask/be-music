@@ -50,6 +50,12 @@ describe('sounds at one position', () => {
     expect(objects(parseBMS(text))).toEqual(objects(json));
   });
 
+  test('stacked objects keep their lines where one of them tells LR2’s first note', () => {
+    const json = withAddedNote(bms('#LNTYPE 1', '#00151:0102', '#00151:0300', '#00001:04'));
+    expect(json.events.filter(({ lr2LineOrder }) => lr2LineOrder !== undefined)).toHaveLength(2);
+    expect(objectLines(stringifyBMS(json), '00151')).toEqual(['#00151:0102', '#00151:03']);
+  });
+
   test('two bmson background sounds on one pulse both reach BMS', () => {
     const sound = (name: string) => ({ name, notes: [{ x: 0, y: 0, l: 0, c: false }] });
     const back = parseBMS(stringifyBMS(bmson({ sound_channels: [sound('a.wav'), sound('b.wav')] })));
@@ -515,10 +521,10 @@ describe('LRX long notes', () => {
     ]);
     const asBMS = parseBMS(stringifyBMS(chart(), { onDiagnostic }));
     expect(played(asBMS)).toEqual(notes);
-    expect(asBMS.bms.lnMode).toBe(2);
+    expect(asBMS.metadata.lnMode).toBe(2);
     const asBmson = parseBmson(stringifyBmson(chart(), { onDiagnostic }));
     expect(played(asBmson)).toEqual(notes);
-    expect(asBmson.bmson.info.lnType).toBe(2);
+    expect(asBmson.metadata.lnMode).toBe(2);
     // The absolute gauge total, in bmson; nothing about the notes.
     expect(reported).toEqual(['total']);
   });

@@ -33,7 +33,7 @@ const longNotes =
   (lnMode: LNMode) =>
   (json: BeMusicJSON): void => {
     json.bms.lnType = 1;
-    json.bms.lnMode = lnMode;
+    json.metadata.lnMode = lnMode;
   };
 
 const hellCharge = longNotes(3);

@@ -38,7 +38,7 @@ function longNoteChart(lnMode?: 1 | 2 | 3): BeMusicJSON {
   json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   if (lnMode !== undefined) {
-    json.bms.lnMode = lnMode;
+    json.metadata.lnMode = lnMode;
   }
   json.events = [
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
@@ -313,7 +313,7 @@ describe('engine / simulator equivalence', () => {
         { measure: 4, channel: '19', position: [0, 1], value: '01' },
       ]);
       json.bms.lnObjs = ['AA'];
-      json.bms.lnMode = lnMode;
+      json.metadata.lnMode = lnMode;
       const name = `#LNMODE ${lnMode}`;
 
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
@@ -385,7 +385,7 @@ describe('engine / simulator equivalence', () => {
         { measure: 1, channel: 'A0', position: [0, 1], value: '01' },
         { measure: 2, channel: '11', position: [0, 1], value: '01' },
       ]);
-      json.bms.exRank['01'] = '25';
+      json.resources.exRank['01'] = '25';
       const inputs = [down(2_040_000, '11'), up(2_080_000, '11')];
 
       const played = await runRecordedPlay(json, inputs, ruleset);
@@ -591,7 +591,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: 'A0', position: [0, 1], value: '01' },
       { measure: 1, channel: '11', position: [1, 20], value: '01' },
     ]);
-    press.bms.exRank['01'] = '25';
+    press.resources.exRank['01'] = '25';
     const pressed = await runRecordedPlay(press, [down(900_000, '11'), up(940_000, '11')], ruleset);
     const pressSimulated = simulateReplay(pressed.replay, { ruleset });
     expect([pressed.summary.bad, pressed.summary.emptyPoor]).toEqual([
@@ -601,7 +601,7 @@ describe('engine / simulator equivalence', () => {
 
     const release = longNoteChart(1);
     release.events.push({ measure: 1, channel: 'A0', position: [19, 20], value: '01' });
-    release.bms.exRank['01'] = '25';
+    release.resources.exRank['01'] = '25';
     const released = await runRecordedPlay(release, [down(1_000_000, '11'), up(1_920_000, '11')], ruleset);
     const releaseSimulated = simulateReplay(released.replay, { ruleset });
     expect([released.summary.perfect, released.summary.bad]).toEqual([
@@ -644,7 +644,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 4, channel: '11', position: [0, 1], value: '01' },
     ]);
     json.bms.lnObjs = ['AA'];
-    json.bms.lnMode = 2;
+    json.metadata.lnMode = 2;
     const inputs = [down(4_000_000, '11'), up(4_040_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { autoScratch: true });
@@ -667,7 +667,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 3, channel: '11', position: [0, 1], value: 'AA' },
     ]);
     json.bms.lnObjs = ['AA'];
-    json.bms.lnMode = 3;
+    json.metadata.lnMode = 3;
     const scenarios: Record<string, ReplayInputEvent[]> = {
       held: [down(1_000_000, '11'), up(3_000_000, '11')],
       released: [down(1_000_000, '11'), up(1_200_000, '11'), down(1_400_000, '11'), up(3_000_000, '11')],
@@ -831,7 +831,7 @@ describe('engine / simulator equivalence', () => {
       3,
     );
     json.bms.lnObjs = ['AA'];
-    json.bms.lnMode = 3;
+    json.metadata.lnMode = 3;
     // A low #TOTAL keeps each judgment's gauge step small, so the ticks show.
     json.metadata.total = { value: 20, unit: 'absolute' };
     // The first HCN (1.0-1.083 s) is never pressed. The press lands after its tail but before its miss deadline, and
@@ -1215,7 +1215,7 @@ test('DP scratch HCNs on the unassisted side remain manual', async () => {
     { measure: 2, channel: '26', position: [0, 1], value: 'AA' },
   ]);
   json.bms.lnObjs = ['AA'];
-  json.bms.lnMode = 3;
+  json.metadata.lnMode = 3;
   const { summary, replay } = await runRecordedPlay(json, [], 'beatoraja', {
     autoScratch1P: true,
     autoScratch2P: false,
@@ -1359,7 +1359,7 @@ test.each([
     { measure: 1, channel: '01', position: [1, 2], value: '02' },
     { measure: 2, channel: '12', position: [0, 1], value: '01' },
   ]);
-  json.bms.lnMode = 3; // Generated LN must override the chart default HCN mode.
+  json.metadata.lnMode = 3; // Generated LN must override the chart default HCN mode.
   const preparedChart = preparePlaybackChart(resolveChart(json), { longNoteModifier, longNoteRate: 0.375 }, 0, () => 0);
   const run = await runRecordedPlay(
     json,

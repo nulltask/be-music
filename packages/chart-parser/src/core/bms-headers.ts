@@ -1,7 +1,8 @@
+import { keepWAVDeclarations, listWAVDeclarations } from '@be-music/chart-model';
 import {
   createEmptyJSON,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicJSON,
   type BMSControlFlowEntry,
   type BMSControlFlowObjectEntry,
@@ -77,7 +78,7 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
  */
 export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
   const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
-  pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
+  pushHeaderLine(json, command, commandRaw, value, resolveIdBase(json));
   if (command === 'OPTION' && value.length > 0 && json.bms.optionHeadersInControlFlow) {
     const { controlFlow } = json.bms;
     // A line after a branch that is never closed would be in that branch, so the new one goes before it.
@@ -116,7 +117,7 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   // The fields a line sets are read off an empty chart, so they are not listed a second time. Every header takes a `1`.
   const without = createEmptyJSON(json.sourceFormat);
   const withLine = createEmptyJSON(json.sourceFormat);
-  pushHeaderLine(withLine, command, commandRaw, '1', resolveBMSBase(json));
+  pushHeaderLine(withLine, command, commandRaw, '1', resolveIdBase(json));
   // `#4K`, `#6K` and `#8K` share a field, which only the one that set it may clear.
   if (json.bms.keyMode !== withLine.bms.keyMode) delete withLine.bms.keyMode;
 
@@ -139,6 +140,7 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   );
   if (overridden !== undefined && overridden.length > 0) json.bms.exWAVOverridden = overridden;
   else delete json.bms.exWAVOverridden;
+  if (json.bms.wavLines !== undefined) keepWAVDeclarations(json, listWAVDeclarations(json));
 }
 
 /** Gives `target` the values of `without` in the fields, and the slots of tables, where `withLine` differs from it. */
@@ -259,7 +261,7 @@ export function pushHeaderLine(
       return;
     case 'LNMODE':
       if (Number.isFinite(numericValue) && numericValue > 0) {
-        json.bms.lnMode = Math.floor(numericValue);
+        json.metadata.lnMode = Math.floor(numericValue);
       }
       return;
     case 'LNOBJ':
@@ -359,7 +361,7 @@ export function pushHeaderLine(
       return;
     case 'BASE':
       // `#BASE 62` is the beatoraja base-62 ID extension. The base was already resolved during pre-scan
-      // (`detectBMSBase`) and stamped onto `json.bms.base` before this header reaches us; swallow the directive here so
+      // (`detectBMSBase`) and stamped onto `json.idBase` before this header reaches us; swallow the directive here so
       // it doesn't leak into `metadata.extras`.
       return;
     default:
@@ -409,7 +411,7 @@ function applyIndexedHeaderLine(
       applyIndexedStringValue(json.bms.songText, key, value);
       return;
     case 'EXRANK':
-      applyIndexedStringValue(json.bms.exRank, key, value);
+      applyIndexedStringValue(json.resources.exRank, key, value);
       return;
     case 'ARGB':
       applyIndexedStringValue(json.bms.argb, key, value);
@@ -431,11 +433,11 @@ function applyIndexedHeaderLine(
       applyIndexedStringValue(json.bms.bga, key, value);
       return;
     case 'SCROLL': {
-      applyIndexedNumberValue(json.bms.scroll, key, value);
+      applyIndexedNumberValue(json.resources.scroll, key, value);
       return;
     }
     case 'SPEED': {
-      applyIndexedNumberValue(json.bms.speed, key, value);
+      applyIndexedNumberValue(json.resources.speed, key, value);
       return;
     }
     case 'SWBGA':

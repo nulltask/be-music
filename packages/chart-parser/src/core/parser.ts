@@ -15,8 +15,10 @@ import {
   hasConditionalBlock,
   isFileOrderChannel,
   isLandmineChannel,
+  keepWAVDeclarations,
   sortEventsInPlace,
   type RandomDraws,
+  type WAVDeclaration,
 } from '@be-music/chart-model';
 import { normalizeASCIIBase36Code } from '@be-music/shared-utils/core';
 import { buildBMSObjectLineEntry, upsertMeasureLength } from './event-utils.ts';
@@ -28,6 +30,7 @@ import {
   updateControlFlowCaptureStack,
 } from './control-flow.ts';
 import { pushHeaderLine, resolveHeaderCommandAlias, resolveHeaderDefinitionKey } from './bms-headers.ts';
+import { LR2FirstNoteLines } from './lr2-first-note.ts';
 import { parseJSONDocument } from './bms-json-document.ts';
 import { parseBmsonDocument } from './bmson-document.ts';
 
@@ -95,6 +98,11 @@ function stampLengthLines(lines: readonly MeasureLengthLine[], measures: Readonl
   }
 }
 
+/** Whether a header line gives a `#WAVxx` slot a name; one without a name does nothing. */
+function isWAVLine(command: string, value: string): boolean {
+  return value.length > 0 && /^WAV[0-9A-Z]{2}$/.test(command);
+}
+
 export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
   const bmd = options.bmd === true;
@@ -107,12 +115,15 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
   const capturedHeadersByKey = new Map<string, BMSControlFlowHeaderEntry[]>();
   const measureByIndex = new Map<number, BeMusicMeasure>();
   let hasValidMainBPMHeader = false;
+  // The `#WAVxx` lines outside control flow, and each one inside it with the number of those above it.
+  const wavDeclarations: WAVDeclaration[] = [];
+  const capturedWAVLines: Array<{ entry: BMSControlFlowHeaderEntry; above: number }> = [];
   // Resolve the chart's object-ID radix BEFORE main parsing so that every `#WAVxx` / `#BMPxx` key + every
   // channel-stream token gets normalized under the right rule. Default is base 36 (case-fold lowercase to uppercase).
   // `#BASE 62` opts into the beatoraja extension where lowercase `a-z` is a separate ID space.
   const base = bmd ? 62 : detectBMSBase(input);
   if (base === 62) {
-    json.bms.base = 62;
+    json.idBase = 62;
   }
 
   // The first object line of each measure and channel where the later line wins a position, with the events it made (its
@@ -123,6 +134,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     { order: number; events: BeMusicJSON['events'] | undefined; copyStart: number | undefined }
   >();
   const lengthLines: MeasureLengthLine[] = [];
+  const lr2FirstNoteLines = new LR2FirstNoteLines();
   forEachLine(input, (rawLine) => {
     const line = rawLine.trim();
     if (!line.startsWith('#')) {
@@ -186,6 +198,9 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
           if (event.bmsLineOrder !== undefined) copy.bmsLineOrder = event.bmsLineOrder;
           json.events.push(copy);
         }
+        if (entry.events.length > 0) {
+          lr2FirstNoteLines.add(json.events[json.events.length - entry.events.length]!, bmsLineOrder);
+        }
       }
       return;
     }
@@ -240,6 +255,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       };
       json.bms.controlFlow.push(headerEntry);
       json.preservation.bms.sourceLines.push(headerEntry);
+      if (isWAVLine(command, value)) capturedWAVLines.push({ entry: headerEntry, above: wavDeclarations.length });
       if (definitionKey !== undefined) {
         const captured = capturedHeadersByKey.get(definitionKey);
         if (captured) {
@@ -278,8 +294,16 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
         hasValidMainBPMHeader = true;
       }
     }
+    if (isWAVLine(command, value)) wavDeclarations.push({ id: command.slice('WAV'.length), path: value });
     pushHeaderLine(json, command, commandRaw, value, base);
   });
+  lr2FirstNoteLines.stamp();
+  if (base === 36) {
+    keepWAVDeclarations(json, wavDeclarations);
+    for (const { entry, above } of capturedWAVLines) {
+      if (above < wavDeclarations.length) entry.wavLinesAbove = above;
+    }
+  }
 
   if (
     json.bms.controlFlow.length > 0 &&
@@ -390,7 +414,7 @@ export function resolveBMSControlFlowWithDraws(
       // Replay path: prefer the case-preserved `commandRaw` when available so a `#WAV0a` captured inside a `#RANDOM` /
       // `#IF` block on a `#BASE 62` chart still registers under the lowercase key. Falls back to the uppercased
       // `command` for the common base-36 case-insensitive path.
-      pushHeaderLine(json, command, commandRaw ?? command, value, json.bms.base === 62 ? 62 : 36);
+      pushHeaderLine(json, command, commandRaw ?? command, value, json.idBase === 62 ? 62 : 36);
     },
   });
 }

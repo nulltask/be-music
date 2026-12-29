@@ -300,7 +300,7 @@ function arrangeTimedNotes(
       throw error;
     const paths = entries.map(({ note }) => {
       const { event, seconds = 0 } = note as { event?: BeMusicEvent; seconds?: number };
-      return resolveLaneBranchPath(event?.conditional, seconds, conditionalBlocks);
+      return resolveLaneBranchPath(event?.prepared?.conditional, seconds, conditionalBlocks);
     });
     const lanes = includeScratch ? [options.scratch!, ...allLanes] : allLanes;
     if (lr2Double !== undefined) lr2Double.relaxMarks = true;

@@ -21,7 +21,7 @@ import {
   usesMonophonicWAVPlayback,
   type ResolvedChart,
 } from '@be-music/chart-model';
-import { normalizeObjectKey, resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveIdBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import {
   buildAudioBus,
   type AudioBusChannel,
@@ -141,7 +141,7 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
   const tempo = Number.isFinite(input.tempo) && input.tempo > 0 ? input.tempo : 1;
   const rate = Number.isFinite(input.playbackRate) && input.playbackRate > 0 ? input.playbackRate : 1;
   const wavResources = resolveBmsWAVResources(chart);
-  const base = resolveBMSBase(chart);
+  const base = resolveIdBase(chart);
   const longKeys = chart.sourceFormat === 'bmson';
   const outputAt = (chartSeconds: number): number => Math.max(0, chartSeconds) / tempo;
   const sounds: Array<LoudnessMixSound & { order: number }> = [];

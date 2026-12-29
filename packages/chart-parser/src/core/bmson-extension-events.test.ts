@@ -61,7 +61,7 @@ describe('KaleidBeat bmson event fields', () => {
         { y: 1920, judge_rank: 0 },
       ],
     });
-    expect(json.bms.exRank).toEqual({ '01': '50' });
+    expect(json.resources.exRank).toEqual({ '01': '50' });
     expect(eventsOn(json, /^A0$/)).toEqual([['A0', 4, '01', undefined]]);
     expect(resolveChart(json).judgeRank.changes).toMatchObject([{ seconds: 2, exRankValue: 50 }]);
   });
@@ -74,7 +74,7 @@ describe('KaleidBeat bmson event fields', () => {
         { y: 960, rate: -1 },
       ],
     });
-    expect(json.bms.speed).toEqual({ '01': 1, '02': 0, '03': -1 });
+    expect(json.resources.speed).toEqual({ '01': 1, '02': 0, '03': -1 });
     expect(eventsOn(json, /^SP$/)).toEqual([
       ['SP', 0, '01', undefined],
       ['SP', 2, '02', undefined],
@@ -228,7 +228,7 @@ describe('KaleidBeat bmson event fields', () => {
 
   test('many distinct texts move the chart to base-62 keys', () => {
     const json = parse({ text_events: Array.from({ length: 1300 }, (_, index) => ({ y: index, text: `t${index}` })) });
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(Object.keys(json.resources.text)).toHaveLength(1300);
   });
 });

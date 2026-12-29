@@ -9,14 +9,14 @@ const note = (channel: string, conditional?: BeMusicConditionalTag, conditionalH
   beat: 0,
   seconds: 0,
   judged: false,
-  event: { measure: 0, position: [0, 1], channel, value: '01', ...(conditional ? { conditional } : {}) },
+  event: { measure: 0, position: [0, 1], channel, value: '01', ...(conditional ? { prepared: { conditional } } : {}) },
   ...(conditionalHidden ? { conditionalHidden } : {}),
 });
 
 const empty = createEmptyJSON('bms');
 const conditionalChart: BeMusicJSON = {
   ...empty,
-  bms: { ...empty.bms, conditionalBlocks: [{ measure: 1, branches: [{ when: 'COMBO>9' }, { default: true }] }] },
+  prepared: { conditionalBlocks: [{ measure: 1, branches: [{ when: 'COMBO>9' }, { default: true }] }] },
 };
 const channels = (notes: readonly TimedPlayableNote[]): string[] => notes.map((entry) => entry.channel);
 

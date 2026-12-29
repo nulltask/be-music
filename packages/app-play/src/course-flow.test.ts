@@ -349,7 +349,7 @@ describe('a running course', () => {
     const active = startCourseRun(three());
     const first = nextCourseStagePlay(active)!;
     expect(first.stage.id).toBe('a');
-    expect(first.stage.chart.sourceFormat === 'bms' && first.stage.chart.bms.lnMode).toBe(3);
+    expect(first.stage.chart.sourceFormat === 'bms' && first.stage.chart.metadata.lnMode).toBe(3);
     expect(first.courseInfo).toMatchObject({ kind: 'expert', title: 'Dan', stageIndex: 0 });
     expect(activeCourseInfo(active).stageIndex).toBeUndefined();
     active.run.recordStage(stageLog());

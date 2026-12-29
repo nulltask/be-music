@@ -131,7 +131,7 @@ describe('an edit the format of the chart has no field for', () => {
   test('is reported when a bmson chart is written as bmson again', () => {
     const chart = cloneJSON(bmson({ speed_events: [{ y: 0, rate: 2 }] }));
     expect(lost(stringifyBmson, chart)).toEqual([]);
-    chart.bms.speed['01'] = 3;
+    chart.resources.speed['01'] = 3;
     chart.events.push({ measure: 1, channel: '99', position: [0, 1], value: '01' });
     expect(lost(stringifyBmson, chart)).toEqual([
       'speed: 1 SPEED change(s) (channel SP)',

@@ -117,7 +117,7 @@ describe('prepareNonstopCourse', () => {
     expect(course).toMatchObject({ connections: ['cut'], placement: 'intended' });
     expect(course.stageDraws).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], []]);
     // The stage charts as played: control flow resolved and HCN applied.
-    expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.bms.lnMode)).toEqual([3, 3]);
+    expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.metadata.lnMode)).toEqual([3, 3]);
     expect(course.stageCharts[0]!.bms.controlFlow).toEqual([]);
     expect(seen).toEqual(course.stageCharts);
     expect(Object.values(course.chart.resources.wav).sort()).toEqual(['s0/a.wav', 's1/b.wav']);

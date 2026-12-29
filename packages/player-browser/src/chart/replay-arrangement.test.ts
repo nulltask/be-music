@@ -83,7 +83,7 @@ describe('replay-arrangement', () => {
   test('tells the notes of two #CONDITIONAL branches on one lane at one time apart', () => {
     const branchNote = (branch: number) => ({
       ...note('11', 1),
-      event: { channel: '11', conditional: { block: 0, branch } },
+      event: { channel: '11', prepared: { conditional: { block: 0, branch } } },
     });
     const recorded = (channel: string, branch: number) =>
       replayNote({ channel, sourceChannel: '11', timeUs: 1_000_000, conditional: { block: 0, branch } });

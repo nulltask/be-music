@@ -10,15 +10,15 @@ const bms = (...lines: string[]) => parseChart(lines.join('\n'), 'bms');
 
 test('NONSTOP retains exact stage VOLWAV independently of authored slot volume and intrinsic gain', () => {
   const first = bms('#BPM 120', '#VOLWAV 77', '#WAV01 a.wav', '#WAVCMD 01 01 33', '#00111:01');
-  first.resources.wavGain = { '01': 0.37 };
+  (first.prepared ??= {}).wavGain = { '01': 0.37 };
   const second = bms('#BPM 120', '#VOLWAV 141', '#WAV01 a.wav', '#WAVCMD 01 01 50', '#00111:01');
   const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
   if (!result.ok) throw new Error('stitch failed');
   const [a, b] = result.map.stages.map((stage) => stage.wavKeys[0]!);
-  expect(result.chart.resources.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
+  expect(result.chart.prepared?.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
   expect(result.chart.bms.volWAV).toBeUndefined();
   expect(result.chart.bms.wavCmds).toEqual([`01 ${a} 33`, `01 ${b} 50`]);
-  expect(first.resources.wavGain).toEqual({ '01': 0.37 });
+  expect(first.prepared?.wavGain).toEqual({ '01': 0.37 });
 });
 
 test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s implicit', (volume) => {
@@ -26,7 +26,7 @@ test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s impli
   stage.bms.volWAV = volume;
   const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });
   if (!result.ok) throw new Error('stitch failed');
-  expect(result.chart.resources.wavGain).toBeUndefined();
+  expect(result.chart.prepared?.wavGain).toBeUndefined();
 });
 
 test('NONSTOP retains EXWAV-only filenames and stage-owned audio modifiers', () => {
@@ -184,7 +184,7 @@ describe('stitchNonstopCourse', () => {
       assetPath: (stage, kind, path) => `s${stage}/${kind}/${path}`,
     });
     if (!result.ok) throw new Error('stitch failed');
-    expect(result.chart.bms.base).toBe(62);
+    expect(result.chart.idBase).toBe(62);
     const [a, b] = result.map.stages;
     expect(a!.wavKeys.map((key) => result.chart.resources.wav[key])).toEqual(
       expect.arrayContaining(['s0/wav/a1.wav', 's0/wav/a2.wav', 's0/wav/bgm-a.wav']),
@@ -443,11 +443,8 @@ test('mixed NONSTOP keeps native stage judge windows and TOTAL units through rep
       }
       if (stages[1]!.sourceFormat === 'bms') expect(actual.effectiveTotal).toBe(250);
     }
-    const roundTrip = parseChart(JSON.stringify(result.chart), 'json');
-    expect(roundTrip.metadata.total).toEqual(result.chart.metadata.total);
-    expect(resolveChart(roundTrip).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds)).toEqual(
-      resolveChart(result.chart).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds),
-    );
+    const saved = stages.map((chart) => ({ chart: parseChart(JSON.stringify(chart), 'json') }));
+    expect(stitchNonstopCourse(saved, { connections: ['blank2'] })).toEqual(result);
   }
 });
 
@@ -603,7 +600,7 @@ test('NONSTOP keeps an up sound on its LN tail with its source slice coordinates
   const note = resolved.notes.find((note) => note.endSoundEvent !== undefined)!;
   expect(note).toBeDefined();
   expect(result.chart.resources.wav[note.endSoundEvent!.value]).toBe('s0/end.wav');
-  expect(note.endSoundEvent!.bmson).toMatchObject({ up: true, sampleOffsetSeconds: 0 });
+  expect(note.endSoundEvent).toMatchObject({ bmson: { up: true }, prepared: { sampleOffsetSeconds: 0 } });
   expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toEqual([]);
 });
 

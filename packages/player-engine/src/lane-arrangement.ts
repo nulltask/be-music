@@ -115,7 +115,7 @@ export function arrangeChartLanes(
 
   const lr2Sort = collectLR2SortInput(prepared, lanes, ruleset, playVariant, options.course === true, arrays);
   const conditionalBlocks = resolveConditionalPlayBlocks(
-    prepared.resolvedChart.source.bms.conditionalBlocks ?? [],
+    prepared.resolvedChart.source.prepared?.conditionalBlocks ?? [],
     prepared.resolvedChart,
   );
   for (const side of ['1P', '2P'] as const) {

@@ -150,8 +150,8 @@ describe('test/fixtures corpus', () => {
     ]);
 
     // `#EXRANKxx` percentages cued from channel A0, `#CHANGEOPTIONxx` from channel A6.
-    expect(json.bms.exRank['01']).toBe('48');
-    expect(json.bms.exRank['02']).toBe('150');
+    expect(json.resources.exRank['01']).toBe('48');
+    expect(json.resources.exRank['02']).toBe('150');
     expect(json.bms.changeOption['01']).toBe('MIRROR');
     const cueChannels = json.events.filter((event) => event.channel === 'A0' || event.channel === 'A6');
     expect(cueChannels.map((event) => event.value).sort()).toEqual(['01', '01', '02', '02']);
@@ -165,8 +165,8 @@ describe('test/fixtures corpus', () => {
   test('scroll-speed-gimmick.bms authors every timing and drawing gimmick channel', async () => {
     const json = await parseChartFile(fixture('scroll-speed-gimmick.bms'));
 
-    expect(json.bms.scroll).toEqual({ '01': 1, '02': 0.5, '03': 0, '04': -1, '05': 2 });
-    expect(json.bms.speed).toEqual({ '01': 1, '02': 0.5, '03': 2 });
+    expect(json.resources.scroll).toEqual({ '01': 1, '02': 0.5, '03': 0, '04': -1, '05': 2 });
+    expect(json.resources.speed).toEqual({ '01': 1, '02': 0.5, '03': 2 });
     expect(json.resources.bpm).toEqual({ '01': 60, '02': 240, '03': 90.5 });
     expect(json.resources.stop).toEqual({ '01': 48, '02': 192 });
     expect(json.measures).toContainEqual({ index: 3, length: 0.75 });
@@ -185,7 +185,7 @@ describe('test/fixtures corpus', () => {
     // Measure 6 is the compatibility corner: `#SCROLL 0` followed by a negative value.
     const measure6Scroll = json.events
       .filter((event) => event.measure === 6 && event.channel === 'SC')
-      .map((event) => json.bms.scroll[event.value]);
+      .map((event) => json.resources.scroll[event.value]);
     expect(measure6Scroll).toEqual([0, -1]);
   });
 
@@ -216,7 +216,7 @@ describe('test/fixtures corpus', () => {
   test('base62-ids.bms keeps upper and lower case object IDs apart', async () => {
     const json = await parseChartFile(fixture('base62-ids.bms'));
 
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(json.resources.wav['0a']).toBe('sample.wav');
     expect(json.resources.wav['0A']).toBe('branch.wav');
     expect(json.resources.wav['0z']).toBe('right.wav');
@@ -303,7 +303,7 @@ describe('test/fixtures corpus', () => {
   test('bmson-mine-key-channels.bmson reads mine_channels as mines, key_channels as invisible notes, and keeps the LN extensions', async () => {
     const json = await parseChartFile(fixture('bmson-mine-key-channels.bmson'));
 
-    expect(json.bmson.info.lnType).toBe(2);
+    expect(json.metadata.lnMode).toBe(2);
     expect(json.bmson.info.modeHint).toBe('beat-7k');
 
     // beatoraja semantics: `mine_channels` notes are mines (`Dx` / `Ex`) with a per-note `damage`, and `key_channels`
@@ -528,14 +528,16 @@ describe('test/fixtures corpus', () => {
       expect(resolved.invisibleNotes.length).toBeGreaterThan(0);
 
       const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
-      expect(all.bms.conditionalBlocks).toHaveLength(2);
+      expect(all.prepared?.conditionalBlocks).toHaveLength(2);
       // Every branch brings notes of its own, and no text: Be-Music shows the `#DEFAULT` text whichever branch plays.
-      expect(all.events.some((event) => event.channel === '99' && event.conditional !== undefined)).toBe(false);
-      for (const [block, { branches }] of all.bms.conditionalBlocks!.entries()) {
+      expect(all.events.some((event) => event.channel === '99' && event.prepared?.conditional !== undefined)).toBe(
+        false,
+      );
+      for (const [block, { branches }] of all.prepared!.conditionalBlocks!.entries()) {
         expect(branches).toHaveLength(4);
         for (const branch of branches.keys()) {
           const own = all.events.filter(
-            (event) => event.conditional?.block === block && event.conditional.branch === branch,
+            (event) => event.prepared?.conditional?.block === block && event.prepared?.conditional.branch === branch,
           );
           expect(own.some((event) => isPlayableChannel(event.channel))).toBe(true);
         }
@@ -652,14 +654,16 @@ describe('test/fixtures corpus', () => {
     const branched = ['hyper', 'another', 'insane'];
     test.each(branched)('%s sounds the same in every branch of its last chorus, with other keys', async (mix) => {
       const all = resolveBMSControlFlowWithDraws(await parse(mix), [], { conditionalBranches: true });
-      expect(all.bms.conditionalBlocks).toHaveLength(1);
-      const [block] = all.bms.conditionalBlocks!;
+      expect(all.prepared?.conditionalBlocks).toHaveLength(1);
+      const [block] = all.prepared!.conditionalBlocks!;
       expect(block!.measure).toBe(49);
       expect(block!.branches).toHaveLength(3);
 
       // `zz` and `zy` end long notes and make no sound.
       const branches = block!.branches.map((_, branch) =>
-        all.events.filter((event) => event.conditional?.branch === branch && !['zz', 'zy'].includes(event.value)),
+        all.events.filter(
+          (event) => event.prepared?.conditional?.branch === branch && !['zz', 'zy'].includes(event.value),
+        ),
       );
       const heard = branches.map((events) =>
         events.map((event) => `${eventToBeat(all, event).toFixed(4)} ${event.value}`).sort(),

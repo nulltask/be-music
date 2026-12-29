@@ -31,7 +31,7 @@ import {
   type RandomDraws,
 } from '@be-music/chart-model';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { readChartJudgeRank } from '../core/judge-window.ts';
@@ -469,13 +469,13 @@ function buildReplayChart(
   branchHeads?: Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
 ): ReplayChart {
   const { json, chart } = options;
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
   function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
     // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
-    const tag = options.conditional && note.event.conditional;
+    const tag = options.conditional && note.event.prepared?.conditional;
     if (tag) entry.conditional = { block: tag.block, branch: tag.branch };
     if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
     return entry;

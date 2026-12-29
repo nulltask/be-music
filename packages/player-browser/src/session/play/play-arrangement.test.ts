@@ -167,7 +167,12 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
     ),
   };
   const lanes = (play: PlaySession) =>
-    play.notes.map((note) => [note.seconds, note.event.conditional?.branch, note.event.channel, note.channel]);
+    play.notes.map((note) => [
+      note.seconds,
+      note.event.prepared?.conditional?.branch,
+      note.event.channel,
+      note.channel,
+    ]);
   const original = prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry);
   const replay = parseReplay(
     serializeReplay(

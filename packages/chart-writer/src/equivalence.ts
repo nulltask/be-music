@@ -83,6 +83,8 @@ const CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
   sourceFormat: notCompared,
   // Warnings about the file that was read.
   diagnostics: notCompared,
+  // Only Be-Music JSON has it.
+  editor: notCompared,
   measures: areMeasuresEqual,
   events: areEventsEqual,
   bms: areBMSExtensionsEqual,
@@ -124,6 +126,7 @@ const EVENT_COMPARISONS: FieldComparisons<BeMusicEvent> = {
   value: notCompared,
   // The number of the line the object stands on.
   bmsLineOrder: notCompared,
+  lr2LineOrder: notCompared,
 };
 
 function areEventsEqual(left: BeMusicEvent[], right: BeMusicEvent[]): boolean {
@@ -147,7 +150,6 @@ function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms
 }
 
 const BMSON_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bmson']> = {
-  barlinesSuppressed: (a, b) => (a === true) === (b === true),
   info: (a, b) => areFieldsEqual(a, b),
   bga: (a, b) => areFieldsEqual(a, b),
 };

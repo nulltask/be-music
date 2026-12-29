@@ -52,7 +52,15 @@ import { placeNonstopBmsonBGA } from './bmson-bga.ts';
 import { placeNonstopKeyBoundBGA } from './key-bound-bga.ts';
 import { createNonstopBMPAllocator } from './bga-resources.ts';
 import { placeNonstopKeyframes } from './scroll-speed.ts';
-import { convertSeamNotes, dropNotesInsideLongNotes, laneOf, stageNoteHeads, type StitchedObject } from './seams.ts';
+import {
+  convertSeamNotes,
+  dropNotesInsideLongNotes,
+  laneOf,
+  stageNoteHeads,
+  type AddStageObject,
+  type StageObjectFields,
+  type StitchedObject,
+} from './seams.ts';
 import { createNonstopWAVAllocator, type StageSampleKey } from './stage-sounds.ts';
 import { carryFirstStageFields, STITCHED_BMS_FIELDS, STITCHED_METADATA_FIELDS } from './stitched-fields.ts';
 import { createScrollClock, lastIndexReached, thawStops, type StitchedStop } from './stops.ts';
@@ -406,8 +414,16 @@ function createStitchState(
   // SCROLL (`SC`) and SPEED (`SP`): the channels an earlier stage set, and one key per distinct value.
   const keyframeChannels = new Set<string>();
   const keyframeKeys = {
-    SC: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.scroll },
-    SP: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.speed },
+    SC: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.scroll,
+    },
+    SP: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.speed,
+    },
   };
   const landmineSampleKeys: { seconds: number; sampleKey?: string }[] = [];
   const exRankChanges: { seconds: number; exRank: number }[][] = stages.map(() => []);
@@ -431,10 +447,10 @@ function createStitchState(
         )[variant as '5' | '7' | '9' | '10' | '14' | '24' | '48'];
     // A bmson chart has no foot pedal of its own: keep what channel 26 is in the BMS stages, as BMS output does.
     if (resolved.some((stage) => stage.footPedalChannel === '26')) {
-      chart.bms.channel26Role = 'pedal';
+      (chart.prepared ??= {}).channel26Role = 'pedal';
     }
   }
-  chart.bms.base = 62;
+  chart.idBase = 62;
   const objects: StitchedObject[] = [];
   const stops: StitchedStop[] = [];
   const barLines: number[] = [];
@@ -497,25 +513,16 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
     stageKeys: stageBMP[index]!,
     assetPath: (path) => assetPath(index, 'bmp', path),
   });
-  const push = (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-    bmsLineOrder?: number,
-  ): boolean => {
+  const push: AddStageObject = (seconds, channel, value, fields = {}) => {
     if (value === undefined) return false;
+    const { endSeconds, ...rest } = fields;
     objects.push({
+      ...rest,
       seconds: stitchedSeconds(index, seconds),
       channel,
       value,
       stage: index,
-      ...(bmson !== undefined ? { bmson } : {}),
-      ...(lrx !== undefined ? { lrx } : {}),
       ...(endSeconds !== undefined ? { endSeconds: stitchedSeconds(index, endSeconds) } : {}),
-      ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
     });
     return true;
   };
@@ -749,7 +756,7 @@ function placeStitchedControls(state: StitchState): StitchFailure | undefined {
   if (asBmson) {
     stages.forEach((stage, index) => {
       if (stage.chart.sourceFormat !== 'bms') return;
-      for (const key of stageBMP[index]!) (chart.resources.bmpSourceFormat ??= {})[key] = 'bms';
+      for (const key of stageBMP[index]!) ((chart.prepared ??= {}).bmpSourceFormat ??= {})[key] = 'bms';
     });
   }
   return undefined;
@@ -907,15 +914,7 @@ function buildStitchMap(
  */
 function addStageObjects(
   chart: ResolvedChart,
-  push: (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-    bmsLineOrder?: number,
-  ) => boolean,
+  push: AddStageObject,
   wav: StageSampleKey,
   bmp: (key: string) => string | undefined,
   rules: { asBmson: boolean; zones: ReadonlySet<ResolvedNote> },
@@ -932,20 +931,20 @@ function addStageObjects(
     endSeconds?: number,
     lnMode?: number,
   ): void => {
-    const trigger = event !== undefined ? triggers?.get(event) : undefined;
-    const bmson =
-      asBmson && event !== undefined
-        ? {
-            ...event.bmson,
-            c: event.bmson?.c === true,
-            sampleOffsetSeconds: trigger?.sampleOffsetSeconds ?? 0,
-            ...(trigger?.sampleDurationSeconds !== undefined
-              ? { sampleDurationSeconds: trigger.sampleDurationSeconds }
-              : {}),
-            ...(lnMode !== undefined ? { t: lnMode } : {}),
-          }
-        : undefined;
-    if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
+    const fields: StageObjectFields = { endSeconds };
+    if (asBmson && event !== undefined) {
+      const { sampleOffsetSeconds = 0, sampleDurationSeconds } = triggers?.get(event) ?? {};
+      fields.bmson = {
+        ...event.bmson,
+        c: event.bmson?.c === true,
+        ...(lnMode !== undefined ? { t: lnMode } : {}),
+      };
+      fields.prepared = {
+        sampleOffsetSeconds,
+        ...(sampleDurationSeconds !== undefined ? { sampleDurationSeconds } : {}),
+      };
+    }
+    if (!push(seconds, channel, value, fields)) ok = false;
   };
   for (const note of chart.notes) {
     // A FREE ZONE of `17` / `27` is left out: nobody judges it, and its fixed beat has another length on the course grid.
@@ -984,8 +983,13 @@ function addStageObjects(
       : damage !== undefined
         ? encodeMineDamage(damage)
         : event.value.toUpperCase();
-    const bmson = asBmson ? { damage } : undefined;
-    if (!push(seconds, normalizeChannel(event.channel), value, bmson, undefined, undefined, event.bmsLineOrder))
+    const { bmsLineOrder } = event;
+    if (
+      !push(seconds, normalizeChannel(event.channel), value, {
+        bmsLineOrder,
+        ...(asBmson ? { bmson: { damage } } : {}),
+      })
+    )
       ok = false;
   }
   for (const event of chart.sortedEvents) {
@@ -1019,14 +1023,7 @@ function addStageObjects(
  */
 function addLRXStageObjects(
   chart: ResolvedChart,
-  push: (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-  ) => boolean,
+  push: AddStageObject,
   wav: StageSampleKey,
   bmp: (key: string) => string | undefined,
 ): boolean {
@@ -1040,14 +1037,14 @@ function addLRXStageObjects(
     const endSeconds = note.kind === 'ln' ? note.endSeconds : undefined;
     // A long note always carries an LRX block, for the grid to give it its length.
     const lrx = endSeconds !== undefined ? (values(note.event) ?? {}) : values(note.event);
-    if (!push(note.seconds, note.channel, wav(note.sampleKey, note.event), undefined, endSeconds, lrx)) ok = false;
+    if (!push(note.seconds, note.channel, wav(note.sampleKey, note.event), { endSeconds, lrx })) ok = false;
   }
   for (const event of chart.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const value = normalizeObjectKey(event.value, chart.idBase, false);
     const seconds = chart.timing.eventToSeconds(event);
     if (channel === '01') {
-      if (!push(seconds, '01', wav(value, event), undefined, undefined, values(event))) ok = false;
+      if (!push(seconds, '01', wav(value, event), { lrx: values(event) })) ok = false;
     } else if (BGA_CHANNELS.has(channel) && !push(seconds, channel, bmp(value))) ok = false;
   }
   return ok;
@@ -1148,6 +1145,7 @@ function layOnGrid(
       ...(bmson !== undefined ? { bmson } : {}),
       ...(lrx !== undefined ? { lrx } : {}),
       ...(object.bmsLineOrder !== undefined ? { bmsLineOrder: object.bmsLineOrder } : {}),
+      ...(object.prepared !== undefined ? { prepared: object.prepared } : {}),
     });
   }
   for (const stop of stops) {

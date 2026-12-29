@@ -375,7 +375,7 @@ function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): Cou
 function songFeatureBits(chart: BeMusicJSON, resolved: ResolvedChart): number {
   let feature = 0;
   if (resolved.notes.some(isHeldLongNote)) {
-    const named = chart.sourceFormat === 'bms' ? chart.bms.lnMode : chart.bmson.info.lnType || undefined;
+    const named = chart.metadata.lnMode;
     feature |= named === 2 ? 16 : named === 3 ? 32 : named === 1 ? 8 : 1;
   }
   if (resolved.mines.length > 0) feature |= 2;

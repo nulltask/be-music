@@ -124,7 +124,7 @@ test('a slice that starts inside its file fades in, and one that starts at the t
   const json = createEmptyJSON('bmson');
   json.metadata.bpm = 120;
   json.resources.wav['01'] = 'stem.wav';
-  json.events = [{ measure: 0, channel: '11', position: [0, 1], value: '01', bmson: { sampleOffsetSeconds: 0.25 } }];
+  json.events = [{ measure: 0, channel: '11', position: [0, 1], value: '01', prepared: { sampleOffsetSeconds: 0.25 } }];
   const rendered = await renderJSON(json, options());
   expect(rendered.left[0]).toBe(0);
   expect(rendered.left[FADE_FRAMES / 2]).toBeCloseTo(0.0625, 4);
