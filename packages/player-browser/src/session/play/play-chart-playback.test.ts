@@ -163,12 +163,13 @@ async function playAndPlayBack(
   });
   const replay = parseReplay(serializeReplay(recorded!));
   // Another seed: playback draws nothing again.
-  return { live, summary, replay, ...(await playBack(entry, options, replay, seed + 1)) };
+  const viewer = { judgeRuleset: options.judgeRuleset };
+  return { live, summary, replay, ...(await playBack(entry, viewer, replay, seed + 1)) };
 }
 
-/** What playing `replay` back comes to. */
+/** What playing `replay` back comes to, for a viewer whose own options are `options`. */
 async function playBack(entry: LibraryChart, options: PlaySessionOptions, replay: BeMusicReplay, seed: number) {
-  const back = prepare(entry, { judgeRuleset: options.judgeRuleset, replay }, seed);
+  const back = prepare(entry, { ...options, replay }, seed);
   const played = await manualPlay(back.resolvedChart!, {
     ...resolveEngineSetupOptions(back),
     ...ENGINE,
@@ -276,6 +277,35 @@ describe('a recorded play plays back, whichever of the options that change the c
         row += 1;
       }
     }
+  });
+});
+
+describe("a playback keeps the viewer's own judging options out", () => {
+  const VIEWER: PlaySessionOptions = {
+    judgeAlgorithm: 'lowest',
+    bottomShiftableGauge: 'GROOVE',
+    autoScratch1P: true,
+    anyKey: true,
+  };
+
+  test.each([
+    ['lr2', 'lr2'],
+    ['dx', 'beatoraja'],
+    ['plugout', 'beatoraja'],
+    ['beatoraja', 'beatoraja'],
+  ] as const)('a play under %s, watched with the options of %s', async (judgeRuleset, watchedUnder) => {
+    const { summary, replay } = await playAndPlayBack(SEVEN_KEYS, { judgeRuleset }, 1);
+    const { played } = await playBack(SEVEN_KEYS, { ...VIEWER, judgeRuleset: watchedUnder }, replay, 2);
+    expect(score(played)).toEqual(score(summary));
+    expect(played.gauge).toEqual(summary.gauge);
+  });
+
+  test('a play that recorded no bottom for its gauge shift goes down as far as it did', async () => {
+    const options: PlaySessionOptions = { judgeRuleset: 'lr2', gaugeAutoShift: 'SELECT_TO_UNDER' };
+    const { summary, replay } = await playAndPlayBack(SEVEN_KEYS, options, 1, []);
+    expect(replay.play.bottomShiftableGauge).toBeUndefined();
+    const { played } = await playBack(SEVEN_KEYS, { judgeRuleset: 'lr2', bottomShiftableGauge: 'GROOVE' }, replay, 2);
+    expect(played.gauge).toEqual(summary.gauge);
   });
 });
 
