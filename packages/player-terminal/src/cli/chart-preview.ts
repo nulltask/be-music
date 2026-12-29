@@ -289,7 +289,7 @@ export async function resolvePreviewContinueKeyFromChart(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   throwIfAborted(signal);
-  const previewPath = chart.bms.preview;
+  const previewPath = chart.metadata.preview;
   if (typeof previewPath !== 'string' || previewPath.trim().length === 0) {
     return (await resolveFallbackPreviewIdentity(chart, signal))?.continueKey;
   }
@@ -326,7 +326,7 @@ async function renderChartPreview(
   const resolved = resolveBMSControlFlow(chart, { random: () => 0 });
   const chartWAVGain = volWAVToLinearGain(resolved.bms.volWAV);
   const gains = resolvePreviewAudioGains(options);
-  const previewPath = resolved.bms.preview;
+  const previewPath = resolved.metadata.preview;
   if (typeof previewPath === 'string' && previewPath.trim().length > 0) {
     const previewSample = await renderPreviewSampleFile(resolved, filePath, previewPath, chartWAVGain, gains, signal);
     if (previewSample) {
@@ -360,7 +360,7 @@ async function renderPreviewSampleFile(
     throwIfAborted(signal);
     let fellBack = false;
     let loadedPreviewPath: string | undefined;
-    const sampleJSON = createEmptyJSON('json');
+    const sampleJSON = createEmptyJSON();
     sampleJSON.metadata.bpm = chart.metadata.bpm;
     sampleJSON.resources.wav['01'] = candidate;
     sampleJSON.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];

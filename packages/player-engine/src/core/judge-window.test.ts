@@ -43,7 +43,7 @@ describe('judge-window', () => {
     ];
     for (const [rank, pgreat, great, good] of expectations) {
       const json = createEmptyJSON('bms');
-      json.metadata.rank = rank;
+      json.metadata.rank = { value: rank, unit: 'index' };
       const windows = resolveJudgeWindowsMs(json);
       expect(windows.pgreat, `rank ${rank}`).toBeCloseTo(pgreat, 6);
       expect(windows.great, `rank ${rank}`).toBeCloseTo(great, 6);
@@ -54,7 +54,7 @@ describe('judge-window', () => {
 
   test('BMS: out-of-range #RANK falls back to NORMAL', () => {
     const fallbackJSON = createEmptyJSON('bms');
-    fallbackJSON.metadata.rank = 99;
+    fallbackJSON.metadata.rank = { value: 99, unit: 'index' };
     const windows = resolveJudgeWindowsMs(fallbackJSON);
     expect(windows.pgreat).toBeCloseTo(18, 6);
     expect(windows.bad).toBe(200);
@@ -62,7 +62,7 @@ describe('judge-window', () => {
 
   test('BMS: #DEFEXRANK scales the #RANK 2 windows by its percentage and overrides #RANK', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 0;
+    json.metadata.rank = { value: 0, unit: 'index' };
     json.bms.defExRank = 120; // 120 % of #RANK 2 (±18 / ±40 / ±100), not a point between NORMAL and EASY
 
     const windows = resolveJudgeWindowsMs(json);
@@ -91,7 +91,7 @@ describe('judge-window', () => {
   test('BMS: a #DEFEXRANK that is not a positive number leaves #RANK in force', () => {
     for (const defExRank of [0, -50, Number.NaN]) {
       const json = createEmptyJSON('bms');
-      json.metadata.rank = 3;
+      json.metadata.rank = { value: 3, unit: 'index' };
       json.bms.defExRank = defExRank;
       expect(resolveJudgeWindowsMs(json)).toEqual({ pgreat: 21, great: 60, good: 120, bad: 200 });
     }
@@ -111,25 +111,35 @@ describe('judge-window', () => {
 
   test('bmson judge_rank stays on LR2’s rank anchors, unlike #DEFEXRANK', () => {
     const bmsonJSON = createEmptyJSON('bmson');
-    bmsonJSON.bmson.info.judgeRank = 120; // percent 90, between NORMAL (75) and EASY (100)
+    bmsonJSON.metadata.rank = { value: 120, unit: 'percent' }; // percent 90, between NORMAL (75) and EASY (100)
     const windows = resolveJudgeWindowsMs(bmsonJSON);
     expect(windows.pgreat).toBeCloseTo(19.8, 6);
     expect(windows.great).toBeCloseTo(52, 6);
     expect(windows.good).toBeCloseTo(112, 6);
   });
 
-  test('BMSON: judge rank prefers bmson info, then metadata, then the NORMAL default', () => {
+  test('BMSON: a rank that is no positive percent reads as the NORMAL default', () => {
     const bmsonJSON = createEmptyJSON('bmson');
-    bmsonJSON.bmson.info.judgeRank = 140; // percent 105
-    bmsonJSON.metadata.rank = 60;
+    bmsonJSON.metadata.rank = { value: 140, unit: 'percent' }; // percent 105
     expect(resolveJudgeWindowsMs(bmsonJSON).great).toBeCloseTo(40 + 30 * ((60 - 40) / 25), 6); // 64
 
-    bmsonJSON.bmson.info.judgeRank = 0; // invalid → metadata rank 60 → percent 45
+    bmsonJSON.metadata.rank = { value: 60, unit: 'percent' }; // percent 45
     expect(resolveJudgeWindowsMs(bmsonJSON).pgreat).toBeCloseTo(8 + 20 * ((15 - 8) / 25), 6); // 13.6
 
-    bmsonJSON.metadata.rank = 0; // invalid → spec default 100 → percent 75 (NORMAL)
-    expect(resolveJudgeWindowsMs(bmsonJSON).good).toBeCloseTo(100, 6);
-    expect(resolveJudgeWindowsMs(bmsonJSON).bad).toBe(200);
+    // Invalid, or the `#RANK` of a chart that is no bmson → spec default 100 → percent 75 (NORMAL).
+    for (const rank of [{ value: 0, unit: 'percent' } as const, { value: 0, unit: 'index' } as const]) {
+      bmsonJSON.metadata.rank = rank;
+      expect(resolveJudgeWindowsMs(bmsonJSON).good).toBeCloseTo(100, 6);
+      expect(resolveJudgeWindowsMs(bmsonJSON).bad).toBe(200);
+    }
+  });
+
+  test('BMS: a rank in percent is on the #DEFEXRANK axis, which a #DEFEXRANK comes before', () => {
+    const json = createEmptyJSON('bms');
+    json.metadata.rank = { value: 50, unit: 'percent' };
+    expect(resolveJudgeWindowsMs(json)).toMatchObject({ pgreat: 9, great: 20, good: 50, bad: 200 });
+    json.bms.defExRank = 100;
+    expect(resolveJudgeWindowsMs(json)).toMatchObject({ pgreat: 18, great: 40, good: 100, bad: 200 });
   });
 
   test('resolveBMSJudgeWindowsMsForPercent honors the debug bad window override only for BAD', () => {
@@ -157,28 +167,27 @@ describe('judge-window', () => {
     ];
     for (const [rank, percent] of expectations) {
       const json = createEmptyJSON('bms');
-      json.metadata.rank = rank;
+      json.metadata.rank = { value: rank, unit: 'index' };
       expect(resolveJudgeRankPercent(json), `rank ${rank}`).toBe(percent);
     }
   });
 
   test('resolveJudgeRankPercent: #DEFEXRANK wins over #RANK, and NORMAL is the default', () => {
     const json = createEmptyJSON('bms');
-    json.metadata.rank = 0;
+    json.metadata.rank = { value: 0, unit: 'index' };
     json.bms.defExRank = 120; // 120 × 75 / 100
     expect(resolveJudgeRankPercent(json)).toBeCloseTo(90, 9);
 
     expect(resolveJudgeRankPercent(createEmptyJSON('bms'))).toBe(75);
   });
 
-  test('resolveJudgeRankPercent: bmson prefers info.judge_rank, then metadata, then the spec default', () => {
+  test('resolveJudgeRankPercent: bmson reads judge_rank, then the spec default', () => {
     const json = createEmptyJSON('bmson');
-    json.bmson.info.judgeRank = 140;
-    json.metadata.rank = 60;
+    json.metadata.rank = { value: 140, unit: 'percent' };
     expect(resolveJudgeRankPercent(json)).toBeCloseTo(105, 9); // 140 × 75 / 100
 
-    json.bmson.info.judgeRank = 0; // invalid → metadata rank 60 → 45
-    expect(resolveJudgeRankPercent(json)).toBeCloseTo(45, 9);
+    json.metadata.rank = { value: 0, unit: 'percent' }; // invalid
+    expect(resolveJudgeRankPercent(json)).toBe(75);
 
     expect(resolveJudgeRankPercent(createEmptyJSON('bmson'))).toBe(75); // judge_rank 100 default
   });

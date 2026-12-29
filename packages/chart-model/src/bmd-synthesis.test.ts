@@ -11,7 +11,7 @@ function event(measure: number, channel: string, numerator: number, value: strin
 function bmdChart(events: BeMusicEvent[], wav: Record<string, string>): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 120;
-  json.bms.base = 62;
+  json.idBase = 62;
   json.bms.bmd = true;
   json.resources.wav = wav;
   json.events = events;
@@ -146,10 +146,10 @@ describe('planBMDSynthesis', () => {
   test('takes the sound a slot brings, whatever the tempo and the format of the chart', () => {
     const json = createEmptyJSON('bmson');
     json.metadata.bpm = 150;
-    json.bms.base = 62;
+    json.idBase = 62;
     json.resources.wav = { a1: 'P0 N60 V100 G48', a2: 'P0 N60 V100 G48', a3: 'kick.wav' };
     const sound = { definition: 'P0 N60 V100 G48', bpm: 120, gateMs: 500, voice: '0:01@500ms' };
-    json.resources.wavSynthesis = { a1: { ...sound, soundFont: 's0/own.sf2' }, a2: { ...sound, rate: 1.5 } };
+    (json.prepared ??= {}).wavSynthesis = { a1: { ...sound, soundFont: 's0/own.sf2' }, a2: { ...sound, rate: 1.5 } };
     json.events = ['a1', 'a2', 'a3', 'a1'].map((value, index) => ({
       measure: 0,
       channel: '11',

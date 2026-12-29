@@ -10,7 +10,10 @@
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
       "playLevel": 2,
-      "total": 250,
+      "total": {
+        "value": 250,
+        "unit": "absolute"
+      },
       "difficulty": 2
     },
     "resources": {
@@ -21,12 +24,14 @@
       "bmp": {},
       "bpm": {},
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bms": {
       "lnObjs": [],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -35,8 +40,6 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 2,
       "lnType": 1

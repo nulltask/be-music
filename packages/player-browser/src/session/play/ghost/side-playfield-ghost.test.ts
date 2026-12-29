@@ -272,7 +272,7 @@ describe('SidePlayfieldGhost', () => {
       notes: [liveNote(1), ...hidden],
       mineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine] as never,
       timingResolver: { beatToSeconds: (beat) => beat / 2 },
-      conditionalChart: { bms: { conditionalBlocks: [] } } as never,
+      conditionalChart: { prepared: { conditionalBlocks: [] } } as never,
       activePlayChart: {} as never,
     });
     expect(field.notes.map((note) => Number(note.beat.toFixed(6)))).toEqual([2, 4, 6]);

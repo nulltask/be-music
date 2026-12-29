@@ -1,9 +1,12 @@
+import { keepWAVDeclarations, listWAVDeclarations } from '@be-music/chart-model';
 import {
   createEmptyJSON,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicJSON,
   type BMSControlFlowEntry,
+  type BMSControlFlowObjectEntry,
+  type BMSSourceLineEntry,
 } from '@be-music/chart-source';
 import { updateControlFlowCaptureStack, type ControlFlowCaptureFrameType } from './control-flow.ts';
 import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
@@ -75,13 +78,22 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
  */
 export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
   const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
-  pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
+  pushHeaderLine(json, command, commandRaw, value, resolveIdBase(json));
   if (command === 'OPTION' && value.length > 0 && json.bms.optionHeadersInControlFlow) {
     const { controlFlow } = json.bms;
     // A line after a branch that is never closed would be in that branch, so the new one goes before it.
     const end = outsideBranches(controlFlow).lastIndexOf(true);
     controlFlow.splice(end, 0, { kind: 'header', command, value });
   }
+}
+
+/**
+ * The object lines of `lines` outside every branch, in file order: `preservation.bms.sourceLines` lists the lines of the
+ * branches too, which `resolveControlFlow` and the play take from `bms.controlFlow`.
+ */
+export function listObjectLinesOutsideControlFlow(lines: readonly BMSSourceLineEntry[]): BMSControlFlowObjectEntry[] {
+  const outside = outsideBranches(lines);
+  return lines.filter((line, index): line is BMSControlFlowObjectEntry => line.kind === 'object' && outside[index]!);
 }
 
 /** Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. */
@@ -105,7 +117,7 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   // The fields a line sets are read off an empty chart, so they are not listed a second time. Every header takes a `1`.
   const without = createEmptyJSON(json.sourceFormat);
   const withLine = createEmptyJSON(json.sourceFormat);
-  pushHeaderLine(withLine, command, commandRaw, '1', resolveBMSBase(json));
+  pushHeaderLine(withLine, command, commandRaw, '1', resolveIdBase(json));
   // `#4K`, `#6K` and `#8K` share a field, which only the one that set it may clear.
   if (json.bms.keyMode !== withLine.bms.keyMode) delete withLine.bms.keyMode;
 
@@ -128,18 +140,21 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   );
   if (overridden !== undefined && overridden.length > 0) json.bms.exWAVOverridden = overridden;
   else delete json.bms.exWAVOverridden;
+  if (json.bms.wavLines !== undefined) keepWAVDeclarations(json, listWAVDeclarations(json));
 }
 
 /** Gives `target` the values of `without` in the fields, and the slots of tables, where `withLine` differs from it. */
 function restoreFields<Fields extends object>(target: Fields, withLine: Fields, without: Fields): void {
   for (const key of Object.keys(withLine) as Array<keyof Fields>) {
     const set = withLine[key];
-    if (typeof set === 'object' && set !== null && !Array.isArray(set)) {
+    const empty = without[key];
+    // A table is there without the line too, which a value of several fields (`rank`, `total`) is not.
+    if (typeof empty === 'object' && empty !== null && !Array.isArray(empty)) {
       const table = target[key] as Record<string, unknown>;
-      for (const slot of Object.keys(set)) delete table[slot];
-    } else if (JSON.stringify(set) !== JSON.stringify(without[key])) {
-      if (without[key] === undefined) delete target[key];
-      else target[key] = without[key];
+      for (const slot of Object.keys(set as object)) delete table[slot];
+    } else if (JSON.stringify(set) !== JSON.stringify(empty)) {
+      if (empty === undefined) delete target[key];
+      else target[key] = empty;
     }
   }
 }
@@ -208,7 +223,7 @@ export function pushHeaderLine(
       return;
     case 'PREVIEW':
       if (value.length > 0) {
-        json.bms.preview = value;
+        json.metadata.preview = value;
       }
       return;
     case 'PLAYLEVEL':
@@ -221,12 +236,12 @@ export function pushHeaderLine(
       return;
     case 'RANK':
       if (Number.isFinite(numericValue)) {
-        json.metadata.rank = numericValue;
+        json.metadata.rank = { value: numericValue, unit: 'index' };
       }
       return;
     case 'TOTAL':
       if (Number.isFinite(numericValue)) {
-        json.metadata.total = numericValue;
+        json.metadata.total = { value: numericValue, unit: 'absolute' };
       }
       return;
     case 'DIFFICULTY':
@@ -246,7 +261,7 @@ export function pushHeaderLine(
       return;
     case 'LNMODE':
       if (Number.isFinite(numericValue) && numericValue > 0) {
-        json.bms.lnMode = Math.floor(numericValue);
+        json.metadata.lnMode = Math.floor(numericValue);
       }
       return;
     case 'LNOBJ':
@@ -297,21 +312,14 @@ export function pushHeaderLine(
       return;
     case 'OPTION':
       if (value.length > 0) {
-        const declarations = (json.bms.options ??= json.bms.option ? [json.bms.option] : []);
-        declarations.push(value);
-        json.bms.option = value;
+        (json.bms.options ??= []).push(value);
       }
       return;
     case 'WAVCMD':
       if (value.length > 0) {
         // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / duration). Real charts
-        // emit ONE line per `(parameter, slot)` pair, so we collect every line into `wavCmds`. The legacy single-string
-        // `wavCmd` field is preserved for the first occurrence so older consumers that only read the head value keep
-        // compiling.
+        // emit ONE line per `(parameter, slot)` pair, so we collect every line.
         json.bms.wavCmds.push(value);
-        if (typeof json.bms.wavCmd !== 'string') {
-          json.bms.wavCmd = value;
-        }
       }
       return;
     case 'POORBGA':
@@ -353,7 +361,7 @@ export function pushHeaderLine(
       return;
     case 'BASE':
       // `#BASE 62` is the beatoraja base-62 ID extension. The base was already resolved during pre-scan
-      // (`detectBMSBase`) and stamped onto `json.bms.base` before this header reaches us; swallow the directive here so
+      // (`detectBMSBase`) and stamped onto `json.idBase` before this header reaches us; swallow the directive here so
       // it doesn't leak into `metadata.extras`.
       return;
     default:
@@ -403,7 +411,7 @@ function applyIndexedHeaderLine(
       applyIndexedStringValue(json.bms.songText, key, value);
       return;
     case 'EXRANK':
-      applyIndexedStringValue(json.bms.exRank, key, value);
+      applyIndexedStringValue(json.resources.exRank, key, value);
       return;
     case 'ARGB':
       applyIndexedStringValue(json.bms.argb, key, value);
@@ -425,11 +433,11 @@ function applyIndexedHeaderLine(
       applyIndexedStringValue(json.bms.bga, key, value);
       return;
     case 'SCROLL': {
-      applyIndexedNumberValue(json.bms.scroll, key, value);
+      applyIndexedNumberValue(json.resources.scroll, key, value);
       return;
     }
     case 'SPEED': {
-      applyIndexedNumberValue(json.bms.speed, key, value);
+      applyIndexedNumberValue(json.resources.speed, key, value);
       return;
     }
     case 'SWBGA':

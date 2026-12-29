@@ -95,6 +95,8 @@ export {
   type StopBeatWindow,
 } from './timelines.ts';
 
+export { createBmsonLinePulses } from './bmson-bar-lines.ts';
+
 export {
   resolvePoorBGAMode,
   type PoorBGAMode,
@@ -121,6 +123,7 @@ export {
   detectFootPedal,
   hasFootPedalPath,
   resolveChart,
+  resolveChartTotal,
   type ResolveChartOptions,
   type ScoredNoteCount,
   type ResolvedChart,
@@ -262,7 +265,14 @@ export { resolveBMSSubartist } from './subartist.ts';
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';
 export { collectBmsWAVPlaybackModifiers, resolveBmsWAVPlayback, type BmsWAVPlaybackModifiers } from './wav-playback.ts';
+export { readLR2ObjectKind, type LR2ObjectKind } from './lr2-channels.ts';
 export { wavNameBytePrefixOfText } from './wav-name-bytes.ts';
+export {
+  keepWAVDeclarations,
+  listWAVDeclarations,
+  mergeBranchWAVDeclarations,
+  type WAVDeclaration,
+} from './wav-lines.ts';
 export {
   buildBGAOpacityTimelines,
   pickBGAOpacity,

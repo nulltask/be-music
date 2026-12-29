@@ -321,7 +321,7 @@ describe('objects without a line order that share a lane and time', () => {
     ...extra,
   });
   const document = (...events: BeMusicEvent[]): BeMusicJSON => {
-    const json = createEmptyJSON('json');
+    const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
     json.resources.wav = { '01': 'a.wav', '02': 'b.wav', '03': 'c.wav' };
     json.events = events;
@@ -457,11 +457,11 @@ test('BMS numbers are written with every digit and without an exponent', () => {
 
 describe('artwork and preview', () => {
   const headers = ['#BANNER b.png', '#BACKBMP k.png', '#STAGEFILE e.png', '#PREVIEW p.ogg'];
-  const artwork = ({ metadata, bms: { preview } }: BeMusicJSON) => [
+  const artwork = ({ metadata }: BeMusicJSON) => [
     metadata.banner,
     metadata.backBMP,
     metadata.stageFile,
-    preview,
+    metadata.preview,
   ];
   const files = ['b.png', 'k.png', 'e.png', 'p.ogg'];
 
@@ -515,10 +515,10 @@ describe('LRX long notes', () => {
     ]);
     const asBMS = parseBMS(stringifyBMS(chart(), { onDiagnostic }));
     expect(played(asBMS)).toEqual(notes);
-    expect(asBMS.bms.lnMode).toBe(2);
+    expect(asBMS.metadata.lnMode).toBe(2);
     const asBmson = parseBmson(stringifyBmson(chart(), { onDiagnostic }));
     expect(played(asBmson)).toEqual(notes);
-    expect(asBmson.bmson.info.lnType).toBe(2);
+    expect(asBmson.metadata.lnMode).toBe(2);
     // The absolute gauge total, in bmson; nothing about the notes.
     expect(reported).toEqual(['total']);
   });

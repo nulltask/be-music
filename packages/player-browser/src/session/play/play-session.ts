@@ -833,7 +833,7 @@ export class PlaySession extends PlaySessionState {
     const chartGauge =
       chart !== undefined && this.options.course === undefined && this.options.practiceRange === undefined
         ? resolveChartGaugeType(
-            compileChartGaugeOptions({ initial: chart.bms.options ?? (chart.bms.option ? [chart.bms.option] : []) }),
+            compileChartGaugeOptions({ initial: chart.bms.options ?? [] }),
             this.options.judgeRuleset ?? 'lr2',
           )
         : undefined;

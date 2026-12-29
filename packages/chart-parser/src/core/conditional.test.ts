@@ -84,10 +84,12 @@ describe('#CONDITIONAL', () => {
 
   test('with every branch kept, tags each branch line and lists the blocks', () => {
     const resolved = resolveBMSControlFlowWithDraws(parseBMS(CHART), [], { conditionalBranches: true });
-    expect(resolved.bms.conditionalBlocks).toEqual([
+    expect(resolved.prepared?.conditionalBlocks).toEqual([
       { measure: 1.5, branches: [{ when: 'MISS>=100' }, { when: 'GAUGE<30' }, { default: true }] },
     ]);
-    expect(resolved.events.map((event) => [event.measure, event.value, event.position, event.conditional])).toEqual([
+    expect(
+      resolved.events.map((event) => [event.measure, event.value, event.position, event.prepared?.conditional]),
+    ).toEqual([
       [1, '01', [0, 1], undefined],
       // The line before the first branch belongs to no branch and is not played.
       [2, '02', [0, 2], { block: 0, branch: 0 }],
@@ -97,9 +99,8 @@ describe('#CONDITIONAL', () => {
       [3, '05', [0, 1], undefined],
     ]);
     expect(resolved.diagnostics ?? []).toEqual([]);
-    const reparsed = parseChart(JSON.stringify(resolved), 'json');
-    expect(reparsed.bms.conditionalBlocks).toEqual(resolved.bms.conditionalBlocks);
-    expect(reparsed.events).toEqual(resolved.events);
+    const saved = parseChart(JSON.stringify(parseBMS(CHART)), 'json');
+    expect(resolveBMSControlFlowWithDraws(saved, [], { conditionalBranches: true })).toEqual(resolved);
   });
 
   test('lists the blocks by position, those at one position as written, wherever the file has them', () => {
@@ -112,8 +113,8 @@ describe('#CONDITIONAL', () => {
     ];
     const lines = [...block(5, '01'), '#00111:09', ...block(3, '02'), ...block(4, '03'), ...block(3, '04')];
     const all = resolveBMSControlFlowWithDraws(parseBMS(lines.join('\n')), [], { conditionalBranches: true });
-    expect(all.bms.conditionalBlocks?.map(({ measure }) => measure)).toEqual([3, 3, 4, 5]);
-    expect(all.events.map(({ value, conditional }) => [value, conditional?.block])).toEqual([
+    expect(all.prepared?.conditionalBlocks?.map(({ measure }) => measure)).toEqual([3, 3, 4, 5]);
+    expect(all.events.map(({ value, prepared }) => [value, prepared?.conditional?.block])).toEqual([
       ['09', undefined],
       ['02', 0],
       ['04', 1],
@@ -146,21 +147,19 @@ describe('#CONDITIONAL', () => {
       '#ENDCONDITIONAL',
     ].join('\n');
     const draw = (value: number) => [{ command: 'RANDOM' as const, range: 2, value }];
-    const blocks = (value: number) =>
-      resolveBMSControlFlowWithDraws(parseBMS(chart), draw(value), { conditionalBranches: true });
-    expect(blocks(1).bms.conditionalBlocks).toEqual([
+    const blocks = (value: number, source = parseBMS(chart)) =>
+      resolveBMSControlFlowWithDraws(source, draw(value), { conditionalBranches: true });
+    expect(blocks(1).prepared?.conditionalBlocks).toEqual([
       { measure: 2, branches: [{ when: 'COMBO>0' }, { default: true }] },
       { measure: 2, parent: { block: 0, branch: 1 }, branches: [{ when: 'AUTO==1' }] },
       { measure: 2.5, parent: { block: 0, branch: 0 }, branches: [{ default: true }] },
     ]);
-    expect(blocks(1).events.map((event) => [event.value, event.conditional])).toEqual([
+    expect(blocks(1).events.map((event) => [event.value, event.prepared?.conditional])).toEqual([
       ['02', { block: 2, branch: 0 }],
       ['03', { block: 1, branch: 0 }],
     ]);
-    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 2, 2.5]);
-    expect(parseChart(JSON.stringify(blocks(2)), 'json').bms.conditionalBlocks).toEqual(
-      blocks(2).bms.conditionalBlocks,
-    );
+    expect(blocks(2).prepared?.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 2, 2.5]);
+    expect(blocks(2, parseChart(JSON.stringify(parseBMS(chart)), 'json'))).toEqual(blocks(2));
   });
 });
 
@@ -170,7 +169,7 @@ test('puts a block written at a rounded position at the objects it means', () =>
       parseBMS([`#CONDITIONAL ${at}`, '#WHEN AUTO==1', ...lines, '#ENDCONDITIONAL'].join('\n')),
       [],
       { conditionalBranches: true },
-    ).bms.conditionalBlocks!.map(({ measure }) => measure);
+    ).prepared!.conditionalBlocks!.map(({ measure }) => measure);
   const thirds = '#00211:010101';
   expect(measures('2.666667', thirds)).toEqual([2 + 2 / 3]);
   expect(measures('2.857143', '#00211:00000000000001')).toEqual([2 + 6 / 7]);
@@ -190,11 +189,12 @@ test('keeps conditional measure lengths separate in Be-Music JSON', () => {
   );
   const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
   expect(all.measures).toEqual([]);
-  expect(all.bms.conditionalBlocks?.[0]?.measureLengths).toEqual([
+  expect(all.prepared?.conditionalBlocks?.[0]?.measureLengths).toEqual([
     { index: 1, branch: 0, length: 0.5, bmsLineOrder: 2 },
     { index: 1, branch: 1, length: 2, bmsLineOrder: 4 },
   ]);
-  expect(parseChart(JSON.stringify(all), 'json').bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
+  const saved = parseChart(JSON.stringify(source), 'json');
+  expect(resolveBMSControlFlowWithDraws(saved, [], { conditionalBranches: true })).toEqual(all);
   expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2, bmsLineOrder: 4 }]);
 });
 
@@ -228,7 +228,7 @@ test('a branch keeps the length of a measure that begins before its block', asyn
   expect(byDefault.measures).toEqual(lengths);
   expect(resolveUndrawnControlFlow(source).measures).toEqual(lengths);
   const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
-  expect(all.bms.conditionalBlocks?.map((block) => block.measureLengths)).toEqual([
+  expect(all.prepared?.conditionalBlocks?.map((block) => block.measureLengths)).toEqual([
     [{ branch: 1, index: 3, length: 2, bmsLineOrder: 7 }],
     [{ branch: 0, index: 4, length: 3 }],
   ]);
@@ -239,7 +239,7 @@ test('a branch keeps the length of a measure that begins before its block', asyn
   expect(computePlayFingerprint(byDefault, options)).toEqual(expected);
 });
 
-test('binds reversal times to each path, preserves the table through JSON and omits incomplete tables', async () => {
+test('binds reversal times to each path, works them out again from JSON and omits incomplete tables', async () => {
   const { conditionalReversalPaths, readConditionalReversalPaths, computeChartFingerprint, computePlayFingerprint } =
     await import('@be-music/chart-model');
   const block = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00103:78', '#00208:01', '#DEFAULT', '#ENDCONDITIONAL'].join('\n');
@@ -252,10 +252,10 @@ test('binds reversal times to each path, preserves the table through JSON and om
   expect(
     readConditionalReversalPaths([{ blocks: [{ branch: 0, defaultBranch: 1, timeUs: -1 }], reversalTimeUs: 90 }]),
   ).toBeUndefined();
-  const json = parseChart(JSON.stringify(chart), 'json');
-  expect(json.bms.conditionalReversals).toEqual(paths);
+  expect(chart.prepared?.conditionalReversals).toEqual(paths);
+  expect(resolveBMSControlFlowWithDraws(parseChart(JSON.stringify(source), 'json'), [])).toEqual(chart);
   const options = { chartPath: 'chart.bmc' };
-  expect(computePlayFingerprint(json, options)).toEqual(computeChartFingerprint(source, options));
+  expect(computePlayFingerprint(chart, options)).toEqual(computeChartFingerprint(source, options));
   expect(
     conditionalReversalPaths(parseBMS('#BPM 240\n#BPM01 -120\n' + Array(9).fill(block).join('\n'))),
   ).toBeUndefined();

@@ -232,7 +232,7 @@ export function appendShadowedNoteTriggers(
 }
 
 function createEventMatchKey(event: BeMusicEvent): string {
-  const { channel, measure, position, value, conditional: tag } = event;
+  const { channel, measure, position, value, prepared: { conditional: tag } = {} } = event;
   // An object a `#CONDITIONAL` branch replaces is a note in the other branches.
   if (tag !== undefined) return `${tag.block}/${tag.branch}/${laneObjectKey(event)}`;
   return `${normalizeChannel(channel)}:${measure}:${position[0]}/${position[1]}:${value}`;

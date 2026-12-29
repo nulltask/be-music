@@ -89,11 +89,12 @@ describe('concurrencyLimit', () => {
 });
 
 describe('isPassingFailure', () => {
-  test('takes a stopped Worker, an overloaded D1, no Container and an unknown recipe for passing', () => {
+  test('takes a stopped Worker, an overloaded D1, no Container, one that did not start and an unknown recipe for passing', () => {
     for (const message of [
       'The job stopped before it finished.',
       'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.',
       'There is no container instance that can be provided to this Durable Object, try again later',
+      'The Container did not start: exited with 1',
       'No such recipe: web-webp-0',
     ]) {
       expect(isPassingFailure(message)).toBe(true);

@@ -22,7 +22,7 @@ test('preserves separate title, banner, loading and background artwork through b
   expect(chart.metadata.backBMP).toBe('back.png');
   expect(chart.metadata.banner).toBe('banner.png');
   for (const source of [chart, cloneJSON(chart), parseChart(JSON.stringify(chart), 'json')]) {
-    expect(source.bmson.info.titleImage).toBe('title.png');
+    expect(source.metadata.titleImage).toBe('title.png');
     expect(JSON.parse(stringifyBmson(source)).info).toMatchObject({
       title_image: 'title.png',
       eyecatch_image: 'loading.png',

@@ -101,7 +101,7 @@ iidx.org にある「±120、±160、±200、{+220, -280}」という離しの�
 BMS では、再生開始時点の判定幅を次の優先順位で決めます。
 
 1. `#DEFEXRANK`
-2. `metadata.rank` (`#RANK`)
+2. `metadata.rank`。`#RANK`（`index`）か、`#DEFEXRANK` と同じ基準の百分率（`percent`）
 3. 既定値 `#RANK 2`
 
 `#DEFEXRANK` はパーセンテージ値として扱います。
@@ -109,7 +109,7 @@ BMS では、再生開始時点の判定幅を次の優先順位で決めます�
 player は `#DEFEXRANK` を `Number.parseFloat()` で解釈し、有限かつ `0` より大きい値だけを採用します。
 
 `#RANK` は内部の judgerank パーセント軸 `[25, 50, 75, 100, 75]`（`VERY HARD`=25 / `HARD`=50 / `NORMAL`=75 / `EASY`=100 / `VERY EASY`=`NORMAL` 扱い）へ写像します。
-`metadata.rank` は整数へ切り捨てて解釈し、範囲外の値は無効として既定値へフォールバックします。
+`#RANK` は整数へ切り捨てて解釈し、範囲外の値は無効として既定値へフォールバックします。
 
 ### BMS の換算式
 
@@ -145,12 +145,11 @@ player は `A0` チャンネルのイベント値を `#EXRANKxx` のキーとし
 
 bmson では次の優先順位で判定幅を決めます。
 
-1. `bmson.info.judgeRank`
-2. `metadata.rank`
-3. 既定値 `100`
+1. 単位が `percent` の `metadata.rank`（`info.judge_rank`）
+2. 既定値 `100`
 
-bmson の `judgeRank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の百分率として扱いますが、`#RANK 2` の判定幅を倍率で伸縮するのではなく、LR2 のアンカー補間で判定幅へ換算します。両者は `100` で一致し、それ以外では異なります。`judgeRank` が `120` なら `±19.8/±52/±112ms`、`#DEFEXRANK 120` なら `±21.6/±48/±120ms` です。
-そのため `judgeRank=100` は `NORMAL`（`±18/±40/±100/±200ms`）そのままです。
+bmson の `judge_rank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の百分率として扱いますが、`#RANK 2` の判定幅を倍率で伸縮するのではなく、LR2 のアンカー補間で判定幅へ換算します。両者は `100` で一致し、それ以外では異なります。`judge_rank` が `120` なら `±19.8/±52/±112ms`、`#DEFEXRANK 120` なら `±21.6/±48/±120ms` です。
+そのため `judge_rank: 100` は `NORMAL`（`±18/±40/±100/±200ms`）そのままです。
 `beatoraja` ruleset は `judge_rank` をそのまま judgerank として使い、`judge_rank` のない bmson 譜面は
 `judge_rank: 100`（bmson の既定値。7 KEY の PGREAT は `±20ms`）として判定します。BMS の `#RANK 2` 扱いにはなりません。
 

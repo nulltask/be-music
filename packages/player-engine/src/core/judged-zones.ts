@@ -76,7 +76,7 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
 
 /** Whether two notes are in different branches of one `#CONDITIONAL` block, so no play has both. */
 function inOtherBranch(left: TimedPlayableNote, right: TimedPlayableNote): boolean {
-  const [a, b] = [left.event.conditional, right.event.conditional];
+  const [a, b] = [left.event.prepared?.conditional, right.event.prepared?.conditional];
   return a !== undefined && b !== undefined && a.block === b.block && a.branch !== b.branch;
 }
 

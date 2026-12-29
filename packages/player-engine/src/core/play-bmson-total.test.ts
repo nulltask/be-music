@@ -58,7 +58,7 @@ test('strict mode is a no-op for an authored positive total', async () => {
 
 test('negative native bmson TOTAL is normalized before strict play', async () => {
   const chart = native(-100);
-  expect(chart.metadata.total).toBe(100);
+  expect(chart.metadata.total).toEqual({ value: 100, unit: 'percent' });
   const play = await observePlay({
     driver: 'manual',
     chart,

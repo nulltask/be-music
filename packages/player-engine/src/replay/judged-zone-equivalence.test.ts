@@ -16,8 +16,8 @@ function event(measure: number, channel: string, position: [number, number] = [0
 function chart(extra: BeMusicEvent[] = []): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 100;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 100, unit: 'absolute' };
   json.events = [
     event(1, '11'),
     event(2, 'SG'),
@@ -192,7 +192,7 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
   test.each(RULESETS)('a chart with 17 alone keeps its unjudged FREE ZONE under %s rules', async (ruleset) => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.total = 100;
+    json.metadata.total = { value: 100, unit: 'absolute' };
     json.events = [event(1, '11'), event(2, '17'), event(3, '16'), event(6, '11')];
     const { replay, simulated } = await play([...KEYS, ...tap(3_000_000, '16')], ruleset, json);
     expect(zoneNotes(replay)).toEqual([]);

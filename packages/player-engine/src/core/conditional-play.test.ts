@@ -18,7 +18,7 @@ import type { JudgeCoreSummary } from './judge-core-types.ts';
 
 function note(seconds: number, conditional?: { block: number; branch: number }): TimedPlayableNote {
   const event: BeMusicEvent = { measure: 0, channel: '11', position: [0, 1], value: '01' };
-  if (conditional !== undefined) event.conditional = conditional;
+  if (conditional !== undefined) event.prepared = { conditional };
   return { event, channel: '11', beat: seconds * 2, seconds, judged: false };
 }
 
@@ -189,7 +189,7 @@ describe('conditional play', () => {
       channel: '01',
       position: [0, 1],
       value: '01',
-      ...(block !== undefined && branch !== undefined ? { conditional: { block, branch } } : {}),
+      ...(block !== undefined && branch !== undefined ? { prepared: { conditional: { block, branch } } } : {}),
     });
     expect(isConditionalSoundPlayed(conditional, sound(), 3)).toBe(true);
     expect(isConditionalSoundPlayed(undefined, sound(0, 0), 3)).toBe(true);

@@ -139,7 +139,7 @@ test('the end is worked out once for each choice', () => {
       reads += 1;
       return seconds;
     },
-    event: { conditional: { block: 0, branch } },
+    event: { prepared: { conditional: { block: 0, branch } } },
   });
   const notes = [note(9, 0), note(5, 1)] as unknown as Parameters<typeof createConditionalPlayEnd>[1]['notes'];
   let changes = 0;
@@ -174,7 +174,7 @@ test('in a two-player play the notes, mines and invisible objects end with the b
   const object = (channel: string, seconds: number, branch: number) => ({
     channel,
     seconds,
-    event: { conditional: { block: 0, branch } },
+    event: { prepared: { conditional: { block: 0, branch } } },
   });
   type Content = Parameters<typeof createConditionalPlayEnd>[1];
   const read = (content: { notes?: object[]; objects?: object[][]; sounds?: object[] }) =>

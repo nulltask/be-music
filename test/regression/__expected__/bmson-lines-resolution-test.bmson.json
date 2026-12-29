@@ -9,8 +9,7 @@
       "subtitle": "",
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
-      "playLevel": 5,
-      "total": 100
+      "playLevel": 5
     },
     "resources": {
       "wav": {
@@ -23,6 +22,9 @@
       "stop": {
         "01": 19.2
       },
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [
@@ -33,12 +35,6 @@
     ],
     "bmson": {
       "info": {
-        "title": "BMSON Lines Resolution Test",
-        "subtitle": "",
-        "artist": "Be-Music Dev Team",
-        "genre": "TEST",
-        "level": 5,
-        "initBPM": 150,
         "resolution": 240
       },
       "bga": {
@@ -47,7 +43,8 @@
         "layerEvents": [],
         "poorEvents": []
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 4
     },
     "controlFlow": [],
     "events": [

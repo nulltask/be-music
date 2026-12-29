@@ -245,7 +245,7 @@ function waitsForBranch(
   const selectedUs = selected.selection.noteTimeUs;
   const block =
     awaited.zone === undefined
-      ? awaited.note.event.conditional!.block
+      ? awaited.note.event.prepared!.conditional!.block
       : awaitedZoneBlock(state, awaited.zone, awaited.note)!;
   const blockUs = toJudgeUs(conditional.blocks[block]!.seconds);
   if (awaitedUs === selectedUs || resolveMissDeadlineUs(config, selected.note) < blockUs) return false;

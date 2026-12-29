@@ -14,6 +14,8 @@ import type {
   GaugeHistorySample,
   BeMusicJudgmentTiming,
   LaneRun,
+  LibraryChart,
+  LibraryCourse,
 } from '@be-music/player-skin-sdk';
 
 export interface BeMusicScoreData {
@@ -161,6 +163,17 @@ export interface BeMusicPlaybackData {
   readonly autoPlay?: boolean;
   /** Set, the options menu has these too. */
   readonly options?: BeMusicPlaybackOptions;
+  /** Set, a button opens this playlist. */
+  readonly playlist?: BeMusicPlaylist;
+}
+/** The charts, or the courses, that the playback controls' playlist lists beside the one playing. */
+export interface BeMusicPlaylist {
+  readonly heading: string;
+  readonly charts?: readonly LibraryChart[];
+  /** When set, the playlist lists these courses instead of charts. */
+  readonly courses?: readonly LibraryCourse[];
+  /** The index of the one playing now. */
+  readonly current?: number;
 }
 /** What the playback controls' options menu shows besides AUTO. */
 export interface BeMusicPlaybackOptions {
