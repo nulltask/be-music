@@ -313,7 +313,7 @@ const coverageShard = process.env.BE_MUSIC_COVERAGE_SHARD === '1';
 export default defineConfig({
   // Workspace imports resolve to TypeScript sources through each package's `exports` `source` condition, so
   // `package.json` `exports` is the only list of entry points: a new subpath needs just a `"source"` entry there
-  // (listed before `"types"`, which `customConditions` in tsconfig.typecheck.json relies on). Setting conditions
+  // (listed before `"types"`, which `customConditions` in tsconfig.json relies on). Setting conditions
   // replaces Vite's defaults, so they are spread back in. For the `ssr` (Node) projects, Vitest's own
   // default drops `module` because a `module` build is not always native ESM that Node can load.
   resolve: {
