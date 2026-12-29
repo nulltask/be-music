@@ -167,6 +167,7 @@ const EVENT_FATES: EventFieldFates<EventFields> = {
   value: 'converted',
   // The number of the object's line.
   bmsLineOrder: 'internal',
+  lr2LineOrder: 'internal',
 };
 
 /** The stages of a course are stitched with these. */
