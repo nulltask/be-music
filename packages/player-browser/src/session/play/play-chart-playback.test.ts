@@ -280,6 +280,22 @@ describe('a recorded play plays back, whichever of the options that change the c
   });
 });
 
+// COPY moves a note to another lane, where it keeps its own; DOUBLE can then put a copy of another note on that lane.
+test.each(['RANDOM', 'S-RANDOM', 'MIRROR'] as const)(
+  'NOTES DBLCOPY with %s keeps the sounds on their lanes',
+  async (random) => {
+    const chart = chartEntry('double.bme', [HEADER, '#00113:0002\n#00119:0001', '#00212:0003\n#00218:0002'].join('\n'));
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const replay = await expectSamePlay(
+        chart,
+        { judgeRuleset: 'lr2', crazyNotes: 'DBLCOPY', random1P: random, random2P: random },
+        seed,
+      );
+      expect(replay.chart.notes.some((note) => note.doubled === true)).toBe(true);
+    }
+  },
+);
+
 describe("a playback keeps the viewer's own judging options out", () => {
   const VIEWER: PlaySessionOptions = {
     judgeAlgorithm: 'lowest',

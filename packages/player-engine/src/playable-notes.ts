@@ -30,6 +30,8 @@ export interface TimedPlayableNote {
   generatedLongNote?: true;
   /** A long note whose tail the long-note modifier took: it is played as a tap, and a replay records that it was not. */
   tailRemoved?: true;
+  /** A copy that NOTES DOUBLE made (`doubleNanasiChartNotes`): a replay tells it from the note it shares a lane with. */
+  doubled?: true;
   visibleUntilBeat?: number;
   seconds: number;
   judged: boolean;
@@ -180,6 +182,7 @@ function createTimedPlayableNote(
     sourceLongNoteMode: undefined,
     generatedLongNote: undefined,
     tailRemoved: undefined,
+    doubled: undefined,
     visibleUntilBeat: undefined,
     seconds: note.seconds,
     judged: false,

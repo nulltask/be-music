@@ -88,6 +88,7 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
   tailRemoved: 'keep',
+  doubled: 'keep',
   type: 'keep',
   timeUs: 'shift',
   endTimeUs: 'shift',

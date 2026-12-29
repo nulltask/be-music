@@ -121,6 +121,11 @@ export interface ReplayNote {
    * copy NOTES DOUBLE makes of that one is not marked {@link generatedLongNote}).
    */
   tailRemoved?: true;
+  /**
+   * A copy NOTES DOUBLE made. NOTES DBLCOPY can give it the source lane and the time of a note that COPY mirrored to
+   * another lane; playback tells the two apart by this once a lane option has moved them.
+   */
+  doubled?: true;
   type: ReplayNoteType;
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
@@ -845,6 +850,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   sourceChannel: true,
   generatedLongNote: true,
   tailRemoved: true,
+  doubled: true,
   type: true,
   timeUs: true,
   endTimeUs: true,
@@ -927,6 +933,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
     if (record.tailRemoved !== true || (type !== 'normal' && type !== 'freezone' && type !== 'long'))
       throw new ReplayParseError(`${path}.tailRemoved: expected true on a note that can lose its tail`);
     note.tailRemoved = true;
+  }
+  if (record.doubled !== undefined) {
+    if (record.doubled !== true || (type !== 'normal' && type !== 'long' && type !== 'invisible'))
+      throw new ReplayParseError(`${path}.doubled: expected true on a note NOTES DOUBLE can copy`);
+    note.doubled = true;
   }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))

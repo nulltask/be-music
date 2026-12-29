@@ -36,6 +36,7 @@ const NOTE: EveryField<ReplayNote> = {
   playedEndTimeUs: 2_100_000,
   lnMode: 2,
   sourceLNMode: 1,
+  doubled: true,
   damage: 10,
   uncounted: true,
   conditional: { block: 0, branch: 1, clock: true },

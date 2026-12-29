@@ -223,6 +223,7 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 `chart.notes` is the chart after every one of them, so a replay or a simulation never rolls them again. The notes also tell what an option changed:
 
 - a long note an ADD modifier made carries `generatedLongNote: true` (at a very fast tempo it can end in the microsecond it starts in, `endTimeUs` equal to `timeUs`), and a note whose tail LEGACY NOTE or REMOVE took carries `tailRemoved: true` (a note has both when LR2's ADD LONGNOTES gave it another tail, and its NOTES DOUBLE copy has `tailRemoved` alone);
+- a copy that NOTES DOUBLE made carries `doubled: true`: under DBLCOPY it can share its source lane and its time with a note COPY mirrored to another lane;
 - a generated mine carries `silent: true` with its resolved `damage`;
 - a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`.
 

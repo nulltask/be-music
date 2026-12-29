@@ -288,6 +288,31 @@ describe('two objects of one lane at one time', () => {
     expect(notes.map(({ channel }) => channel)).toEqual(['15', '13', '14']);
   });
 
+  test('a note and a copy of NOTES DOUBLE go to the lanes recorded for each', () => {
+    const notes = [{ ...note('11', 1), doubled: true }, note('11', 1)];
+    const invisibleNotes = [note('11', 1), { ...note('11', 1), doubled: true }];
+    const at = { sourceChannel: '11', timeUs: 1_000_000 };
+    const recorded = [
+      replayNote({ ...at, channel: '13', type: 'normal' }),
+      replayNote({ ...at, channel: '15', type: 'normal', doubled: true }),
+      replayNote({ ...at, channel: '12', type: 'invisible', doubled: true }),
+      replayNote({ ...at, channel: '14', type: 'invisible' }),
+    ];
+    expect(place({ notes, invisibleNotes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(['15', '13']);
+    expect(invisibleNotes.map(({ channel }) => channel)).toEqual(['14', '12']);
+  });
+
+  test('a replay that does not mark the copies still tells long notes of two modes apart', () => {
+    const notes = [{ ...note('11', 1, 2), longNoteMode: 3 as const, doubled: true }, note('11', 1, 2)];
+    const recorded = [
+      replayNote({ ...long, channel: '13', lnMode: 2 }),
+      replayNote({ ...long, channel: '14', lnMode: 3 }),
+    ];
+    expect(place({ notes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(['14', '13']);
+  });
+
   test('mines keep the damage and the silence recorded for their lanes', () => {
     const mine = { channel: '11', seconds: 1 };
     const landmineNotes = [

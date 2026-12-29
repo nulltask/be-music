@@ -516,6 +516,7 @@ function buildReplayChart(
       }
     }
     if (note.tailRemoved) entry.tailRemoved = true;
+    if (note.doubled) entry.doubled = true;
     if (note.event.lrx?.chain === true && !isFreeZone) entry.uncounted = true;
     if (zoneColumns.has(note)) entry.zone = true;
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
@@ -568,6 +569,7 @@ function buildReplayChart(
             : {}),
           type: 'invisible',
           timeUs: secondsToMicroseconds(invisible.seconds),
+          ...(invisible.doubled ? { doubled: true as const } : {}),
         },
         invisible,
       ),
