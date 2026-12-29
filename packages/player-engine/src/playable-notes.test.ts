@@ -44,6 +44,7 @@ describe('play note shapes', () => {
       'longNoteMode',
       'sourceLongNoteMode',
       'generatedLongNote',
+      'tailRemoved',
       'visibleUntilBeat',
       'seconds',
       'judged',
@@ -54,7 +55,7 @@ describe('play note shapes', () => {
     expect(notes.find((note) => note.channel === '12')!.endSeconds).toBe(2);
   });
 
-  test('removing a long-note tail keeps the keys and leaves them out of JSON', () => {
+  test('removing a long-note tail keeps the keys, and JSON says only that it was removed', () => {
     const notes = resolveFixture().notes.map(toTimedPlayableNote);
     const keys = Object.keys(notes[0]!);
     expect(removeLongNoteTails(notes, 'REMOVE', 1)).toBe(1);
@@ -67,6 +68,7 @@ describe('play note shapes', () => {
       'event',
       'channel',
       'beat',
+      'tailRemoved',
       'seconds',
       'judged',
     ]);

@@ -144,10 +144,7 @@
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 14,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,
@@ -160,7 +157,10 @@
         "genre": "TEST",
         "playLevel": "1",
         "difficulty": 1,
-        "total": 200
+        "total": {
+          "value": 200,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",
@@ -813,10 +813,7 @@
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 14,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,
@@ -829,7 +826,10 @@
         "genre": "TEST",
         "playLevel": "1",
         "difficulty": 1,
-        "total": 200
+        "total": {
+          "value": 200,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",

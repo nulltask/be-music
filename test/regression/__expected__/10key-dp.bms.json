@@ -174,10 +174,7 @@
         "sourceFormat": "bms",
         "laneMode": "5 KEY DP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 36,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,
@@ -191,7 +188,10 @@
         "genre": "TEST",
         "playLevel": "2",
         "difficulty": 2,
-        "total": 250
+        "total": {
+          "value": 250,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",

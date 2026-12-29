@@ -406,10 +406,7 @@
         "sourceFormat": "bms",
         "laneMode": "9 KEY (PMS-STD)",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 144,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,
@@ -423,7 +420,10 @@
         "genre": "TEST",
         "playLevel": "1",
         "difficulty": 1,
-        "total": 200
+        "total": {
+          "value": 200,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "2000000 11 normal",

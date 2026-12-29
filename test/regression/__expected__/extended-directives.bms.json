@@ -193,8 +193,7 @@
         "laneMode": "5 KEY SP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 75,
-          "sourceExRank": 100,
+          "defExRank": 100,
           "timeline": [
             {
               "timeUs": 2000000,
@@ -206,7 +205,6 @@
             }
           ]
         },
-        "noteCount": 12,
         "headerBPM": 120,
         "bpmRange": {
           "min": 120,
@@ -220,7 +218,10 @@
         "genre": "TEST",
         "playLevel": "1",
         "difficulty": 1,
-        "total": 200
+        "total": {
+          "value": 200,
+          "unit": "absolute"
+        }
       },
       "notes": [
         "0 11 normal",

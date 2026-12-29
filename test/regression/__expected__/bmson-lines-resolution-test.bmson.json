@@ -149,10 +149,7 @@
         "sourceFormat": "bmson",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 3,
+        "judgeRank": {},
         "headerBPM": 150,
         "bpmRange": {
           "min": 150,
@@ -164,7 +161,10 @@
         "artist": "Be-Music Dev Team",
         "genre": "TEST",
         "playLevel": "5",
-        "total": 100
+        "total": {
+          "value": 100,
+          "unit": "percent"
+        }
       },
       "notes": [
         "0 11 normal",
