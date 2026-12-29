@@ -190,6 +190,12 @@ export interface PreparedEvent {
   sampleOffsetSeconds?: number;
   /** How much of its sound the object plays from there. Absent for all of the rest. */
   sampleDurationSeconds?: number;
+  /**
+   * On the first object of a long note in a NONSTOP chart stitched as BMS: the mode the stage's chart or the course gives
+   * the note (as `metadata.lnMode`), where the long notes of the course differ in it. One without a mode takes the
+   * player's LN MODE. It wins over the mode of the chart.
+   */
+  lnMode?: number;
 }
 
 export interface BeMusicConditionalTag {

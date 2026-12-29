@@ -364,11 +364,11 @@ function pushBmsonOutputSoundNote(
   if (longNoteEndBeat !== undefined && longNoteEndBeat > beat && length === 0)
     throw new RangeError('The long note collapses at the output pulse grid; choose a higher resolution.');
   const continuation = event.bmson?.c === true;
-  // beatoraja bmson extension — per-note long-note type rides along only on actual long notes.
+  // beatoraja bmson extension — per-note long-note type rides along only on actual long notes. A long note of a chart
+  // stitched as BMS may keep the mode of its stage.
+  const ownType = event.bmson?.t ?? event.prepared?.lnMode;
   const longNoteType =
-    length > 0 && typeof event.bmson?.t === 'number' && BMSON_LONG_NOTE_TYPES.has(event.bmson.t)
-      ? event.bmson.t
-      : undefined;
+    length > 0 && typeof ownType === 'number' && BMSON_LONG_NOTE_TYPES.has(ownType) ? ownType : undefined;
 
   let slot = objects.soundChannels.get(key);
   if (slot === undefined) {

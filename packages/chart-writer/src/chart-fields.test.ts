@@ -53,7 +53,7 @@ const event: EveryField<BeMusicEvent> = {
     damage: 0,
     recover: 1,
   },
-  prepared: { conditional: { block: 0, branch: 0 }, sampleOffsetSeconds: 0.5, sampleDurationSeconds: 0.25 },
+  prepared: { conditional: { block: 0, branch: 0 }, sampleOffsetSeconds: 0.5, sampleDurationSeconds: 0.25, lnMode: 1 },
 };
 
 /** Two blocks, the second in a branch of the first, since a branch has a `when` or is the default. */
@@ -532,6 +532,8 @@ describe('every field a chart can have', () => {
         'bms.poorBGA',
         // Reported with the synthesizer sounds such a chart defines.
         'bms.bmd',
+        // The type of a long note, which the note here is not.
+        'event.prepared.lnMode',
       ],
     },
     {

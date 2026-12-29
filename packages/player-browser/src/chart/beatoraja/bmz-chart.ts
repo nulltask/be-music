@@ -50,7 +50,7 @@ export function resolveBMZLongNoteProfile({ source, notes }: Pick<ResolvedChart,
     else if (lnMode === 3) profile |= BMZ_LONG_NOTE_KIND.HCN;
     // The chart model reads a long note without a kind as an LN. bmz-player has no bit for any other kind.
     else if (lnMode === undefined || lnMode === 1) {
-      const open = defaultIsOpen && event.bmson?.t !== 1;
+      const open = defaultIsOpen && event.bmson?.t !== 1 && event.prepared?.lnMode !== 1;
       profile |= open ? BMZ_LONG_NOTE_KIND.UNDEFINED : BMZ_LONG_NOTE_KIND.LN;
     }
   }

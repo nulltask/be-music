@@ -78,6 +78,7 @@ interface FormatFates {
   readonly event: EventFieldFates<EventFields>;
   readonly eventBmson: EventFieldFates<BmsonEventExtensions>;
   readonly eventLRX: EventFieldFates<LRXEventExtensions>;
+  readonly eventPrepared: EventFieldFates<PreparedEvent>;
 }
 
 const metadata = (name: string, readAs?: KeptField['readAs']): KeptField => ({
@@ -187,11 +188,12 @@ const PREPARED_FATES: FieldFates<PreparedChart> = {
   conditionalReversals: 'internal',
 };
 
-const PREPARED_EVENT_FATES: EventFieldFates<PreparedEvent> = {
+/** The fates of those of an object that no format has. */
+const PREPARED_EVENT_FATES = {
   conditional: { code: 'control-flow', name: 'in a #CONDITIONAL branch' },
   sampleOffsetSeconds: playback('a slice of a sound'),
   sampleDurationSeconds: playback('the length of a slice'),
-};
+} as const satisfies EventFieldFates<Omit<PreparedEvent, 'lnMode'>>;
 
 const BMSON_OUTPUT_FATES: FormatFates = {
   metadata: { ...METADATA_FATES, lnMode: { code: 'long-note-mode', name: 'info.ln_type' } },
@@ -313,6 +315,8 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     extraFields: 'converted',
   },
   eventLRX: LRX_EVENT_FATES,
+  // The type of the note.
+  eventPrepared: { ...PREPARED_EVENT_FATES, lnMode: 'converted' },
 };
 
 const BMS_OUTPUT_FATES: FormatFates = {
@@ -429,6 +433,7 @@ const BMS_OUTPUT_FATES: FormatFates = {
     extraFields: 'converted',
   },
   eventLRX: LRX_EVENT_FATES,
+  eventPrepared: { ...PREPARED_EVENT_FATES, lnMode: { code: 'long-note-mode', name: 'the mode of a long note' } },
 };
 
 /** What a chart loses with what the output leaves out, by the code of the report. */
@@ -573,7 +578,7 @@ function lostEntries(value: unknown, kept: unknown): string[] {
 
 function countLostEventFields(
   events: readonly BeMusicEvent[],
-  { event: eventFates, eventBmson, eventLRX }: FormatFates,
+  { event: eventFates, eventBmson, eventLRX, eventPrepared }: FormatFates,
 ): Array<{ code: LossCode; name: string }> {
   const counts = new Map<LostEventField, number>();
   const count = <Source extends object>(fields: EventFieldFates<Source>, values: Source | undefined): void => {
@@ -588,7 +593,7 @@ function countLostEventFields(
   };
   for (const event of events) {
     count<EventFields>(eventFates, event);
-    count(PREPARED_EVENT_FATES, event.prepared);
+    count(eventPrepared, event.prepared);
     count(eventBmson, event.bmson);
     count(eventLRX, event.lrx);
   }
