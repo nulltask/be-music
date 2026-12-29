@@ -611,6 +611,14 @@ function stopLongNoteSound(
 
 const NO_ACTIVE_LONG_NOTES: readonly (readonly [string, ActiveLongNoteState])[] = [];
 
+/**
+ * The chart microsecond of `ms`, a time on the judge's millisecond clock. The end of a release margin is compared by it,
+ * as in the replay: in milliseconds, a rounding error can put a press at that very instant past it.
+ */
+function toSettleUs(config: Pick<JudgeCoreState['config'], 'judgeMsPerChartSecond'>, ms: number): number {
+  return toJudgeUs(ms / config.judgeMsPerChartSecond);
+}
+
 /** Resolves the long notes that were let go, or whose tail has passed. */
 function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
@@ -628,7 +636,9 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
   for (const [channel, hold] of holds) {
     // A long note is held while its lane is down, and while a let-go one waits out the ruleset's release margin.
     const settleMs = state.heldChannels.has(channel) ? undefined : state.longNoteSettleMs.get(channel);
-    const isHolding = state.heldChannels.has(channel) || (settleMs !== undefined && nowMs <= settleMs);
+    const isHolding =
+      state.heldChannels.has(channel) ||
+      (settleMs !== undefined && toSettleUs(config, nowMs) <= toSettleUs(config, settleMs));
     // The tail is judged against the release instant when there was one — a frame can be hundreds of chart
     // milliseconds wide at high `speed`, and quantizing to it would turn a clean release into a GOOD.
     const releaseSeconds = state.longHoldReleaseSeconds.get(channel);
@@ -854,7 +864,7 @@ function nextLongNoteUs(state: JudgeCoreState, afterUs: number): number {
   for (const [channel, hold] of state.activeLongNotes) {
     const settleMs = state.longNoteSettleMs.get(channel);
     if (!state.heldChannels.has(channel) && settleMs !== undefined && Number.isFinite(settleMs)) {
-      consider(toJudgeUs(settleMs / config.judgeMsPerChartSecond));
+      consider(toSettleUs(config, settleMs));
     }
     if (toJudgeUs(hold.endSeconds) >= reversalUs) {
       // The mirrored judge clock never reaches a tail past the LR2 reversal.

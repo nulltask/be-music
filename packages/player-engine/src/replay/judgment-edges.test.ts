@@ -29,7 +29,7 @@ async function playTwice(lines: readonly string[], inputs: readonly ReplayInputE
     judge: { pgreat, great, good, bad, poor, emptyPoor: emptyPoor ?? 0 },
     fast: summary.fast,
     slow: summary.slow,
-    gauge: summary.gauge!.current,
+    gauge: replay.results!.native!.gauge.final,
   });
   return { summary, replay };
 }
@@ -78,6 +78,19 @@ test.each(RULESETS)('%s: a long note let go at its tail leaves the lane to a pre
   // The second press is 90 ms early for the note behind the long one, and takes it.
   expect(summary.perfect).toBe(1);
   expect(summary.good + summary.bad).toBe(1);
+});
+
+test('beatoraja: a press on the last microsecond of the release margin picks a 9 KEY long note up again', async () => {
+  // From 4 s to 7 s. A release this early waits 200 ms for the key.
+  const lines = ['#BPM 60', '#00151:0100000100000000', '#00325:01'];
+  for (let step = 0; step < 20; step++) {
+    const releaseUs = 5_000_000 + step * 12_347;
+    const inputs = (pressUs: number) => [down(4_000_000, '11'), up(releaseUs, '11'), down(pressUs, '11')];
+    const inTime = await playTwice(lines, inputs(releaseUs + 200_000), 'beatoraja');
+    expect(inTime.summary, `let go at ${releaseUs} us`).toMatchObject({ perfect: 1, bad: 0 });
+    const late = await playTwice(lines, inputs(releaseUs + 200_001), 'beatoraja');
+    expect(late.summary, `let go at ${releaseUs} us`).toMatchObject({ perfect: 0, bad: 1 });
+  }
 });
 
 test('beatoraja: a release at the tail counts as FAST or SLOW by the head, the worse of the two', async () => {
