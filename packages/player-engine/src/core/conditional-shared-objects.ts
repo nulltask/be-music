@@ -439,7 +439,15 @@ export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): stri
  * where a note is, and a very fast tempo several rows in a microsecond.
  */
 export function numberAlternates(notes: ReadonlyArray<TimedPlayableNote | TimedLandmineNote>): void {
+  for (const [note, number] of rankAlternates(notes)) if (number > 0) note.alternate = number;
+}
+
+/** The number {@link numberAlternates} gives each note, 0 for the first of a place. */
+export function rankAlternates<Note extends TimedPlayableNote | TimedLandmineNote>(
+  notes: readonly Note[],
+): Map<Note, number> {
   const counts = new Map<string, number>();
+  const ranks = new Map<Note, number>();
   for (const note of notes) {
     const tag = note.event.prepared?.conditional;
     const isDoubled = 'doubled' in note && note.doubled === true;
@@ -448,8 +456,9 @@ export function numberAlternates(notes: ReadonlyArray<TimedPlayableNote | TimedL
     );
     const count = counts.get(key) ?? 0;
     counts.set(key, count + 1);
-    if (count > 0) note.alternate = count;
+    ranks.set(note, count);
   }
+  return ranks;
 }
 
 function isLongNote(item: LaneObject): boolean {

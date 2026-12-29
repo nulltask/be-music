@@ -982,7 +982,10 @@ function checkNotes(
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
       .sort((left, right) => left.timeUs - right.timeUs);
-    const notes = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
+    // Rows that a very fast tempo put in one microsecond are in the order of the notes' numbers.
+    const notes = (recorded.get(lane) ?? []).sort(
+      (left, right) => left.timeUs - right.timeUs || (left.alternate ?? 0) - (right.alternate ?? 0),
+    );
     // No note on a FREE ZONE column is scored, whichever channel it is written on, and the engine plays several of them
     // at one time as one.
     if (zoneLanes.has(lane)) {

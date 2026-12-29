@@ -41,10 +41,11 @@ async function record(
 async function recordArranged(
   lines: readonly string[],
   arrangement: Omit<Parameters<typeof arrangeChartLanes>[1], 'random'>,
+  randomSeed1P = '1234',
 ): Promise<Awaited<ReturnType<typeof record>>> {
   const source = bms(lines);
   const preparedChart = preparePlaybackChart(resolveChart(source), {}, 0, () => 0);
-  arrangeChartLanes(preparedChart, { ...arrangement, randomSeed1P: '1234', randomSeed2P: '5678', random: () => 0 });
+  arrangeChartLanes(preparedChart, { ...arrangement, randomSeed1P, randomSeed2P: '5678', random: () => 0 });
   return record(source, undefined, { preparedChart });
 }
 
@@ -370,6 +371,19 @@ describe('verifyReplayChart', () => {
     const cut = structuredClone(replay);
     cut.chart.judgeRank.timeline!.pop();
     expect(verifyReplayChart(cut, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
+  test('a long note and a tap of one microsecond verify on whichever lanes a lane option put them', async () => {
+    // Measure 2 passes in a fraction of a microsecond, with a long note of key 2 before a tap of it.
+    const lines = ['#BPM05 1e12', '#00111:01', '#00208:05000000', '#00252:02010000', '#00212:00000001'];
+    const orders = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const { replay, playDocument } = await recordArranged(lines, { selection: { random1P: 'S-RANDOM' } }, `${seed}`);
+      const ofKey2 = replay.chart.notes.filter((note) => (note.sourceChannel ?? note.channel) === '12');
+      orders.add(ofKey2.map(({ type }) => type).join());
+      expect(verifyReplayChart(replay, playDocument), `seed ${seed}`).toEqual({ status: 'verified' });
+    }
+    expect([...orders].sort()).toEqual(['long,normal', 'normal,long']);
   });
 
   test('#EXRANK changes that a very fast tempo puts in one microsecond verify by the last of them', async () => {

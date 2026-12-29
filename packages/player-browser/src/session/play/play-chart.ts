@@ -674,6 +674,7 @@ function resolvePlaybackPreparation(
       twoPlayerMines: (lanes.random1P ?? 'OFF') === (lanes.random2P ?? 'OFF'),
     };
   const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
+  const numberedPlaces = new Set(modifierNotes!.filter(({ alternate }) => alternate !== undefined).map(placeOf));
   // The sides a battle took as assisted when it built the chart, else those AUTO SCRATCH plays.
   const assist = battle?.assist ?? play.autoScratch;
   return {
@@ -707,6 +708,7 @@ function resolvePlaybackPreparation(
               // The mode the addition gave the note, before the Long Note Override.
               lnMode: note.sourceLNMode ?? note.lnMode!,
               conditional: note.conditional,
+              alternate: note.alternate ?? (numberedPlaces.has(placeOf(note)) ? 0 : undefined),
             })),
         }
       : {}),
@@ -738,6 +740,11 @@ function resolvePlaybackPreparation(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** What the notes that `ReplayNote.alternate` numbers share: the first has no number of its own. */
+function placeOf({ type, channel, sourceChannel, timeUs, doubled }: ReplayNote): string {
+  return [type === 'long' ? 'normal' : type, sourceChannel ?? channel, timeUs, doubled].join(':');
 }
 
 /** A recorded note on the lane it had before the lane options. */

@@ -1,4 +1,5 @@
 import { resolveModifierLanes, collectModifierTimelines } from './chart-modifier-timelines.ts';
+import { rankAlternates } from './conditional-shared-objects.ts';
 import type { LongNoteMode, ResolvedChart } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -40,6 +41,11 @@ export interface LongNotePlacement {
   lnMode: LongNoteMode;
   /** The `#CONDITIONAL` branch the note is in, whose lane and time another branch's note can share. */
   conditional?: BeMusicConditionalTag;
+  /**
+   * The number of the note among those that share its lane and its microsecond, 0 for the first (`rankAlternates`). Absent
+   * where the replay does not tell.
+   */
+  alternate?: number;
 }
 
 /** Source PlayerConfig default 1.0, validation range 0..1. */
@@ -123,7 +129,7 @@ export function addLongNotes(
   const additions =
     options.placements === undefined
       ? drawLongNotes(candidates, mode, addedMode, rate, options.random)
-      : placeLongNotes(candidates, mode, addedMode, rate, options.placements, lr2 !== undefined);
+      : placeLongNotes(candidates, mode, addedMode, rate, options.placements, lr2 !== undefined, rankAlternates(notes));
   const made =
     lr2?.rate === 100 && options.placements !== undefined
       ? dropLR2LastHolds(resolved, notes, additions, options.placements, lr2.keyLanes)
@@ -188,7 +194,7 @@ function drawLongNotes(
 /**
  * The long notes of a recorded play. A cell of a replay is a lane and a microsecond, which several taps can share: the
  * versions of the branches, and notes that a high tempo puts next to each other. A placement goes to the tap of its
- * branch that ends where it does.
+ * branch that ends where it does, and to no other than the one it numbers.
  */
 function placeLongNotes(
   candidates: readonly LongNoteCandidate[],
@@ -197,6 +203,7 @@ function placeLongNotes(
   rate: number,
   placements: readonly LongNotePlacement[],
   lengthened: boolean,
+  ranks: ReadonlyMap<TimedPlayableNote, number>,
 ): LongNoteAddition[] {
   const recorded = new Map<string, LongNotePlacement[]>();
   for (const placement of placements) {
@@ -231,6 +238,7 @@ function placeLongNotes(
       (placement) =>
         // LR2 lengthens an added long note and never shortens it.
         (lengthened ? placement.endTimeUs >= endTimeUs : placement.endTimeUs === endTimeUs) &&
+        (placement.alternate === undefined || placement.alternate === ranks.get(head.note)) &&
         (!ofBranch || isSameBranch(placement.conditional, head.note)),
     );
     if (index < 0) return;

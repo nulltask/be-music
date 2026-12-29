@@ -775,19 +775,21 @@ function buildNativeResult(
 }
 
 /**
- * Writes the numbers of the notes that share a source lane and a time where a lane option parted them: nothing else tells
- * playback which of them went to which lane.
+ * Writes the numbers of the notes that share a source lane and a time where the order of the notes does not tell which is
+ * which: a lane option parted them, or an option made one of them a long note.
  */
 function numberPartedNotes(numbers: ReadonlyMap<ReplayNote, number | undefined>): void {
   const alike = new Map<string, ReplayNote[]>();
   for (const note of numbers.keys()) {
-    const key = [note.type, note.timeUs, note.endTimeUs, note.sourceChannel ?? note.channel].join(':');
+    const list = note.type === 'long' ? 'normal' : note.type;
+    const key = [list, note.timeUs, note.sourceChannel ?? note.channel].join(':');
     const notes = alike.get(key);
     if (notes) notes.push(note);
     else alike.set(key, [note]);
   }
   for (const notes of alike.values()) {
-    if (notes.every(({ channel }) => channel === notes[0]!.channel)) continue;
+    const [first] = notes;
+    if (notes.every(({ channel, type }) => channel === first!.channel && type === first!.type)) continue;
     for (const note of notes) {
       const alternate = numbers.get(note);
       if (alternate !== undefined) note.alternate = alternate;

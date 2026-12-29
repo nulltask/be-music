@@ -694,6 +694,25 @@ test('S-RANDOM keeps the sounds of the notes in one microsecond on their lanes',
   expect(recorded).toBeGreaterThan(0);
 });
 
+test.each([
+  ['LR2 ADD LONGNOTES beside ADD LN', { lr2Mania: { addNotes: 0, loudness: 0, addLongNotes: 50, addMines: 0 } }],
+  ['ADD LN alone', {}],
+])('%s makes the same notes of one microsecond long', async (_, options) => {
+  // Measure 2 passes in a fraction of a microsecond, with the notes of key 1 on every other row.
+  const lines = ['#BPM01 1e12', '#BPM02 187', '#00208:01', '#00308:02', '#00211:0100020003000100', '#00312:01'];
+  const entry = chartEntry('warp-holds.bme', [HEADER, ...lines].join('\n'));
+  let recorded = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      { judgeRuleset: 'lr2', longNoteModifier: 'ADD_LN', longNoteRate: 0.4, ...options },
+      seed,
+    );
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
 test('a lane option keeps the sound that LR2 EXTRA MODE put where a note is on its lane', async () => {
   // EXTRA MODE makes the 2P scratch a sound for a key again. Sound 01 belongs to key 1, which has a note in measure 3.
   const lines = ['#00111:01', '#00211:0002', '#00226:0001', '#00311:0002', '#00326:0001', '#00421:03', '#00528:03'];

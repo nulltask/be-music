@@ -177,8 +177,8 @@ export interface ReplayNote {
   conditional?: { block: number; branch: number; clock?: true; alternate?: number };
   /**
    * Numbers the notes without a tag that share a source lane and a time, on all but the first, once a lane option parted
-   * them: playback has to give each its sound. LR2's EXTRA MODE can put two notes in one place, and a very fast tempo
-   * several rows in one microsecond.
+   * them or an option made one of them a long note: playback has to give each its sound. LR2's EXTRA MODE can put two
+   * notes in one place, and a very fast tempo several rows in one microsecond.
    */
   alternate?: number;
   /**
