@@ -454,9 +454,10 @@ export function settleLandminesBehind(
     if (landmine.judged || landmine.channel !== channel || landminePhases.get(landmine) !== 1) continue;
     if (waitsBehindNote(state, landmine)) return;
     const crossedLater = toJudgeUs(landmine.seconds) > toJudgeUs(nowSec);
-    landminePhases.set(landmine, 3);
-    if (!crossedLater || wasLaneDownAtUs(state, channel, toJudgeUs(landmine.seconds)))
-      detonateLandmine(state, landmine, nowSec, emit);
+    // Only one that left without going off is put back for a later press (`reopenRetiredLandmines`).
+    const goesOff = !crossedLater || wasLaneDownAtUs(state, channel, toJudgeUs(landmine.seconds));
+    landminePhases.set(landmine, goesOff ? 2 : 3);
+    if (goesOff) detonateLandmine(state, landmine, nowSec, emit);
     else markLandmineJudged(state, landmine);
   }
 }
