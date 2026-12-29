@@ -713,7 +713,9 @@ function resolvePlaybackPreparation(
       longNotes: modifierNotes!
         .filter((note) => note.type === 'long')
         .map((note) => ({ ...toRecordedObject(note), endTimeUs: note.endTimeUs! })),
-      mines: modifierNotes!.filter((note) => note.type === 'mine').map(toRecordedObject),
+      mines: modifierNotes!
+        .filter((note) => note.type === 'mine')
+        .map((note) => ({ ...toRecordedObject(note), damage: note.damage, silent: note.silent })),
     },
     // A replay rebuilds its 2P mines only when it recorded them.
     twoPlayerMines: recordedNotes!.some(

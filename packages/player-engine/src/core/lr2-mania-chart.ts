@@ -262,8 +262,9 @@ export function addLR2LongNotes(
  */
 const MINE_GAP_SECONDS = 0.2;
 const NO_LONG_NOTE_END_SECONDS = -0.001;
-/** LR2 gives an added mine the value 4 and no sound. */
+/** LR2 gives an added mine the value 4, which takes 4 % of the gauge, and no sound. */
 const ADDED_MINE_VALUE = '04';
+const ADDED_MINE_DAMAGE = 4;
 
 /**
  * ADD MINES (`m_addmine`): on each key lane, one draw per object but the last. When `GetRand(100) < rate` and the gap
@@ -273,8 +274,12 @@ const ADDED_MINE_VALUE = '04';
  * (`playStartSeconds`, below 0 for one that starts before its chart), where LR2 has the blank measure it puts in front.
  * Scratch lanes are left alone. Returns the mines added.
  *
- * A recorded play gives its mines (`recorded`, as `lane:timeUs`), which settle the gaps of 200 ms sharp: there the last
- * bit of a long note's end decides, and the end can come from another generator than the one that made it in the play.
+ * The damage stands apart from the value, which names a sound on a bmson chart.
+ *
+ * A recorded play gives the mines this added to it (`recorded`: the damage of each, by `lane:timeUs`). They settle the
+ * gaps of 200 ms sharp: there the last bit of a long note's end decides, and the end can come from another generator than
+ * the one that made it in the play. Each mine keeps its recorded damage, since older replays hold plays in which one on a
+ * bmson chart dealt none.
  */
 export function addLR2Mines(
   notes: readonly TimedPlayableNote[],
@@ -284,7 +289,7 @@ export function addLR2Mines(
   random: LaneRandomSource,
   locate: (seconds: number) => { beat: number; measure: number; position: [number, number] },
   playStartSeconds = 0,
-  recorded?: ReadonlySet<string>,
+  recorded?: ReadonlyMap<string, number | undefined>,
 ): number {
   const added: TimedLandmineNote[] = [];
   for (const side of sides) {
@@ -302,9 +307,10 @@ export function addLR2Mines(
           : current.seconds;
         const gap = next.seconds - from;
         const seconds = (next.seconds + from) / 2;
+        const cell = `${lane}:${Math.round(seconds * 1e6)}`;
         const wide =
           recorded !== undefined && Math.abs(gap - MINE_GAP_SECONDS) < 1e-6
-            ? recorded.has(`${lane}:${Math.round(seconds * 1e6)}`)
+            ? recorded.has(cell)
             : gap > MINE_GAP_SECONDS;
         if (!wide) continue;
         const place = locate(seconds);
@@ -314,6 +320,7 @@ export function addLR2Mines(
             position: place.position,
             channel: `${lane[0] === '1' ? 'D' : 'E'}${lane[1]}`,
             value: ADDED_MINE_VALUE,
+            bmson: { damage: recorded?.get(cell) ?? ADDED_MINE_DAMAGE },
           },
           channel: lane,
           beat: place.beat,
