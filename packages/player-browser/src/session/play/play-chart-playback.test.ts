@@ -180,6 +180,16 @@ async function playBack(entry: LibraryChart, options: PlaySessionOptions, replay
   return { back, played };
 }
 
+/** The judgments of a play as a re-judged result names them. */
+const judgments = ({ perfect, great, good, bad, poor, emptyPoor }: PlayerSummary) => ({
+  pgreat: perfect,
+  great,
+  good,
+  bad,
+  poor,
+  emptyPoor,
+});
+
 const score = ({ perfect, great, good, bad, poor, exScore, maxCombo }: PlayerSummary) => ({
   perfect,
   great,
@@ -199,7 +209,7 @@ async function expectSamePlay(entry: LibraryChart, options: PlaySessionOptions, 
     const rejudged = rejudgeReplay(replay, { ruleset: options.judgeRuleset ?? 'lr2' });
     expect(rejudged).toMatchObject({
       status: 'simulated',
-      result: { exScore: summary.exScore, maxCombo: summary.maxCombo },
+      result: { judge: judgments(summary), exScore: summary.exScore, maxCombo: summary.maxCombo },
     });
     return replay;
   } catch (error) {
@@ -525,4 +535,62 @@ test('long notes that end in the microsecond they start in', async () => {
     const replay = await expectSamePlay(entry, { judgeRuleset: 'lr2', ...options });
     expect(replay.chart.notes.some((note) => note.type === 'long' && note.endTimeUs === note.timeUs)).toBe(true);
   }
+});
+
+describe.each(['lr2', 'beatoraja'] as const)('re-judging reaches the live score under %s', (judgeRuleset) => {
+  test.each<[name: string, options: PlaySessionOptions]>([
+    ["LR2's ADD LONGNOTES", { lr2Mania: { addLongNotes: 90 } }],
+    ['ADD_LN', { longNoteModifier: 'ADD_LN' }],
+  ])("with two notes of LR2's EXTRA MODE in one cell, one of them made a long note by %s", async (_name, options) => {
+    // EXTRA moves the note on lane 26 that is at the time of the first one on lane 11 to that lane.
+    const entry = chartEntry(
+      'extra.bme',
+      [
+        HEADER.replace('#PLAYER 1', '#PLAYER 3'),
+        '#00111:0000000000000001\n#001D8:00000000000000ZZ\n#00116:020000\n#00126:0000010000020303\n#00101:03000000',
+        '#00211:00030000',
+      ].join('\n'),
+    );
+    let longSecond = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { chart } = await expectSamePlay(entry, { judgeRuleset, lr2ExtraMode: true, ...options }, seed);
+      longSecond += chart.notes.filter(({ type, channel, timeUs }, index) => {
+        const next = chart.notes[index + 1];
+        return type === 'normal' && next?.type === 'long' && next.channel === channel && next.timeUs === timeUs;
+      }).length;
+    }
+    expect(longSecond).toBeGreaterThan(0);
+  });
+
+  // The tempo of the `#WHEN` branch goes on behind the second block, so the play times its notes again at each choice.
+  const stops = (condition: string): LibraryChart =>
+    chartEntry(
+      'stops.bmd',
+      [
+        HEADER,
+        '#BPM01 120\n#STOP01 96',
+        '#00109:00010001\n#00111:01010101\n#00112:01010101\n#00209:00010001\n#00212:01010101',
+        `#CONDITIONAL 2\n#WHEN ${condition}\n#00208:01\n#DEFAULT\n#00211:01010101\n#ENDCONDITIONAL`,
+        '#CONDITIONAL 3\n#DEFAULT\n#ENDCONDITIONAL',
+        '#00309:0001\n#00311:01010101',
+      ].join('\n'),
+    );
+
+  test.each<[name: string, options: PlaySessionOptions]>([
+    ['a long note that ends', { lr2Mania: { addLongNotes: 100 }, longNoteOverride: 'FORCE_CN' }],
+    ['a mine that lies', { lr2Mania: { addMines: 100 } }],
+    // Scroll REMOVE counts beats by time, so the place of an object in its measure does not tell its beat.
+    ['a long note that ends, with Scroll REMOVE,', { lr2Mania: { addLongNotes: 100 }, scrollModifier: 'REMOVE' }],
+    ['a mine that lies, with Scroll REMOVE,', { lr2Mania: { addMines: 100 }, scrollModifier: 'REMOVE' }],
+  ])('with %s during a STOP of a chart with `#CONDITIONAL` blocks', async (_name, options) => {
+    for (const condition of ['COMBO>=999', 'COMBO>=0'])
+      for (const seed of [1, 2, 3]) {
+        const { chart } = await expectSamePlay(stops(condition), { judgeRuleset, ...options }, seed);
+        // The clock of Scroll REMOVE has no STOPs, so there the tempo of a branch still takes a tail back to its head.
+        if (options.scrollModifier === 'REMOVE' && condition === 'COMBO>=0') continue;
+        // Neither the start of the play nor the branch's tempo takes a tail back to the beat of the STOP, its own head.
+        const tails = chart.notes.filter(({ type }) => type === 'long');
+        expect(tails.filter(({ timeUs, endTimeUs = 0 }) => endTimeUs - timeUs < 100_000)).toEqual([]);
+      }
+  });
 });
