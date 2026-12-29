@@ -61,7 +61,7 @@ Umikaze Moment の同梱 `_readme.txt` は SP 5譜面、DP 4譜面、9key 4譜�
 
 ## replay の互換性
 
-現在の [browser の前処理](../../packages/player-browser/src/session/play/play-chart.ts)と[engine オプションの組み立て](../../packages/player-browser/src/session/play/play-engine.ts)は、replay/fixed arrangement の `play.battleMode ?? 'OFF'` を明示的に使います。[replay の解析](../../packages/player-engine/src/replay/format.ts)は未指定を未指定のまま保持します。[サーバーのシミュレーション](../../packages/player-engine/src/replay/simulate.ts)は保存済みのノートと lane mode を使い、ソースのヘッダを再解析しません。この境界を維持し、OFF を記録した古い replay や battle mode のない replay に、新しいヘッダ推論を適用しないでください。画面上の HEADER/AUTO という選択と実際に適用したモードを分けて記録し、元の判定人数と配置を正確に再構築する必要があります。
+現在の [browser の前処理](../../packages/player-browser/src/session/play/play-chart.ts)と[engine オプションの組み立て](../../packages/player-browser/src/session/play/play-engine.ts)は、replay/fixed arrangement の `play.battle?.mode ?? 'OFF'` を明示的に使います。[replay の解析](../../packages/player-engine/src/replay/format.ts)は未指定を未指定のまま保持します。[サーバーのシミュレーション](../../packages/player-engine/src/replay/simulate.ts)は保存済みのノートと lane mode を使い、ソースのヘッダを再解析しません。この境界を維持し、OFF を記録した古い replay や battle mode のない replay に、新しいヘッダ推論を適用しないでください。画面上の HEADER/AUTO という選択と実際に適用したモードを分けて記録し、元の判定人数と配置を正確に再構築する必要があります。
 
 一時資料は `/tmp/player-header-corpus.json`（20ファイルのパス・hash 確認・配置・オブジェクト数）、`/tmp/player-header-layouts.mjs`（parser/model の照合）、`/tmp/player-header-bm98.chm`、`/tmp/player-header-bm98-manual/`、`/tmp/player-header-OpenLR2.cpp` にあります。既存のコーパスや manifest は変更していません。
 
