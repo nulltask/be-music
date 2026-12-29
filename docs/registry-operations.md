@@ -35,7 +35,7 @@ flowchart LR
 
 - **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
 - **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests. Under the Durable Object scheduling policy (§2.4) a running Container is replaced only when one of these toolchains changes; any other change to the image reaches it after it has stopped, which takes 5 minutes without work, or 20 for the video Container.
-- **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
+- **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten. Once the new fingerprints are deployed, compute the stored ones again (§5.3).
 
 ### 2.2 Before deploying production
 
@@ -194,6 +194,43 @@ await migrateStorage('files');
 2. Applying deletes each old ZIP after storing and checking its index. It replaces each standalone copy with a range reference only if the verified ETag still matches. To apply, run `await migrateStorage('archives', true)` followed by `await migrateStorage('files', true)`.
 3. On error, investigate and resume with the last successful page's `after` as the third argument. Partial writes persist. Restarting from the beginning skips completed objects.
 4. Repeat both dry runs, compare the §5.1 totals and check SHA-256 and range downloads for representative ZIPs before resuming intake.
+
+### 5.3 Computing fingerprints again
+
+When a deploy changes what a chart fingerprint covers, the stored ones keep the old value until a moderator has them computed again. Until then, looking up a chart by its new fingerprint does not find it. The last such change is the one of the bmson charts ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)).
+
+Sign in to the target Registry as a moderator and run these dry runs in the browser console. Each request reads the chart files of one Release, or the stages of up to 50 Courses. `format` limits the Releases to the charts of one format; leave it out when the change reaches them all.
+
+```js
+async function recomputeFingerprints(kind, { format, apply = false, after } = {}) {
+  let changed = 0;
+  do {
+    const response = await fetch('/v0/admin/fingerprints/recompute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, format, apply, after }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const page = await response.json();
+    changed += page.changed.length;
+    for (const problem of page.problems ?? []) console.warn(page.releaseId, problem);
+    for (const course of page.unresolved ?? []) console.warn(course);
+    after = page.next;
+    console.log({ kind, changed, after });
+  } while (after);
+}
+await recomputeFingerprints('releases', { format: 'bmson' });
+await recomputeFingerprints('courses');
+```
+
+1. Apply the Releases first with `await recomputeFingerprints('releases', { format: 'bmson', apply: true })`. This updates the charts' rows and the catalogs, and stores a copy of each manifest with the new fingerprints. The published manifest stays as it is under its own URL (spec §4.6).
+2. Then apply the Courses with `await recomputeFingerprints('courses', { apply: true })`. They take the fingerprints of their stages from the Releases, so a dry run made before step 1 finds nothing to change. The latest revision keeps its number and gets a new course fingerprint, under which its ranking starts empty.
+3. Look into what the console warns about. A `problem` names a chart file that is missing or cannot be read, or a manifest of another version; that part keeps the old fingerprint. `unresolved` lists the stages, counted from 1, whose chart file has to be identified again, and leaves their Course unchanged.
+4. Repeat both dry runs. They should report no change.
+
+The Registry keeps no file of a chart identified only for Courses and tables, so it cannot compute that fingerprint. The migration that comes with the change marks such charts as outdated, and no lookup finds them until someone chooses the file again on the edit page of a Course or a table. Then repeat step 2.
+
+The intake can stay open, and stopping halfway does no harm: every page is complete in itself, and running it again skips what is done. A draft scanned before the deploy still carries the old fingerprints when it is published, so repeat the steps once such drafts are out.
 
 ## 6. Incidents
 

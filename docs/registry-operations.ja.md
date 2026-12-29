@@ -35,7 +35,7 @@ flowchart LR
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
 - **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
-- **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
+- **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。新しいフィンガープリントをデプロイしたら、保存済みのものを計算し直します（§5.3）。
 
 ### 2.2 本番デプロイの前に
 
@@ -194,6 +194,43 @@ await migrateStorage('files');
 2. 適用すると、目録の保存と再確認後に旧 ZIP 本体を削除し、個別ファイルは検証した ETag が一致するときだけ範囲参照で上書きする。実行する場合は `await migrateStorage('archives', true)`、続いて `await migrateStorage('files', true)` を実行する。
 3. エラー時は原因を確認し、直前に成功したページの `after` を第 3 引数に渡して再開する。途中で適用した変更は残る。先頭から再実行しても移行済みの項目は対象外になる。
 4. 両方の照合を再実行し、§5.1 の集計、代表的な ZIP の SHA-256 と範囲取得を確認してから受付を再開する。
+
+### 5.3 フィンガープリントの再計算
+
+譜面フィンガープリントの対象になる内容を変えてデプロイしても、保存済みの値は、モデレーターが計算し直すまで古いまま残る。それまでは、新しいフィンガープリントで検索しても譜面が見つからない。直近の変更は、bmson の譜面に対するもの（[ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.ja.md)）。
+
+モデレーターとして対象環境の Registry にサインインし、ブラウザのコンソールで次の照合を実行する。1 回のリクエストで、リリース 1 件の譜面ファイル、または最大 50 件のコースのステージを読む。`format` を指定すると、その形式の譜面だけを対象にする。すべての形式に関わる変更のときは指定しない。
+
+```js
+async function recomputeFingerprints(kind, { format, apply = false, after } = {}) {
+  let changed = 0;
+  do {
+    const response = await fetch('/v0/admin/fingerprints/recompute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, format, apply, after }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const page = await response.json();
+    changed += page.changed.length;
+    for (const problem of page.problems ?? []) console.warn(page.releaseId, problem);
+    for (const course of page.unresolved ?? []) console.warn(course);
+    after = page.next;
+    console.log({ kind, changed, after });
+  } while (after);
+}
+await recomputeFingerprints('releases', { format: 'bmson' });
+await recomputeFingerprints('courses');
+```
+
+1. 先にリリースへ適用する: `await recomputeFingerprints('releases', { format: 'bmson', apply: true })`。譜面の行とカタログを更新し、新しいフィンガープリントを入れたマニフェストの写しを保存する。公開時のマニフェストは、元の URL でそのまま残る（仕様 §4.6）。
+2. 次にコースへ適用する: `await recomputeFingerprints('courses', { apply: true })`。ステージのフィンガープリントはリリースから取るので、手順 1 より前に照合しても変更は見つからない。最新の revision は番号を保ったまま course fingerprint が変わり、そのランキングは空から始まる。
+3. コンソールの警告を調べる。`problem` は、譜面ファイルがないか読めないこと、またはマニフェストが別のバージョンであることを示す。その部分は古いフィンガープリントのまま残る。`unresolved` は、譜面ファイルを特定し直す必要があるステージの番号（1 から数える）を示す。そのコースは変更しない。
+4. 両方の照合を再実行し、変更が 0 件になることを確認する。
+
+コースと難易度表のためだけに特定した譜面は、ファイルを Registry に残していないので、計算し直せない。変更と一緒に入るマイグレーションが、そうした譜面に古いという印を付ける。誰かがコースか難易度表の編集ページで同じファイルを選び直すまで、検索では見つからない。選び直したら、手順 2 をもう一度実行する。
+
+受付は止めなくてよい。ページごとに完結するので途中で止めてもよく、再実行すると適用済みの項目は対象外になる。デプロイより前に解析したドラフトは、公開しても古いフィンガープリントのままになる。そうしたドラフトが公開されたあとで、同じ手順をもう一度実行する。
 
 ## 6. インシデント
 
