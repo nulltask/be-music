@@ -281,6 +281,13 @@ interface SimPress extends PressReach {
   readonly waited?: { readonly emptyPoor: EmptyPoorTarget | undefined; readonly zone?: SimZone<SimNote> | undefined };
 }
 
+/** The replay without `undecided` presses when its chart has no `#CONDITIONAL` block a press could have waited for. */
+function dropStrayUndecided(replay: BeMusicReplay): BeMusicReplay {
+  if (replay.chart.conditionalBlocks !== undefined || replay.inputs.every((input) => input.undecided === undefined))
+    return replay;
+  return { ...replay, inputs: replay.inputs.map((input) => ({ ...input, undecided: undefined })) };
+}
+
 class ReplaySimulation {
   private readonly lanes = new Map<string, SimLane>();
   /** {@link lanes} in insertion order, for the per-advance sweeps (an array walk instead of a map iterator). */
@@ -335,7 +342,7 @@ class ReplaySimulation {
   ) {
     this.onFailure = onFailure;
     this.gaugeHistory = gaugeHistory;
-    this.replay = replay;
+    this.replay = dropStrayUndecided(replay);
     this.config = config;
     this.endOnFailure = endOnFailure;
     this.observer = observer;
