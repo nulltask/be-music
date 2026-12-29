@@ -1,6 +1,7 @@
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
+import { numberAlternates } from './conditional-shared-objects.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -758,6 +759,8 @@ function placePlaybackNotes(
   // Last of the note options, over every long note the play judges, whatever added or copied it, and over the notes of
   // every `#CONDITIONAL` branch. The resolved chart keeps its own kinds.
   const longNoteOverrideChanges = applyLongNoteOverride(notes, options.longNoteOverride ?? 'AUTO', resolved.lnMode);
+  // The lane options come after this, for the play and for its replay.
+  for (const list of [notes, landmineNotes, invisibleNotes]) numberAlternates(list);
   return {
     chart: resolved,
     playVariant,

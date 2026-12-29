@@ -127,7 +127,12 @@ const BLOCK_FIELDS: FieldNames<ReplayConditionalBlock> = {
 type SecondPlayerBlock = NonNullable<ReplayConditionalBlock['secondPlayer']>;
 const SECOND_PLAYER_BLOCK_FIELDS: FieldNames<SecondPlayerBlock> = { branch: true, timeUs: true };
 type ConditionalTag = NonNullable<ReplayNote['conditional']>;
-const CONDITIONAL_TAG_FIELDS: FieldNames<ConditionalTag> = { block: true, branch: true, clock: true };
+const CONDITIONAL_TAG_FIELDS: FieldNames<ConditionalTag> = {
+  block: true,
+  branch: true,
+  clock: true,
+  alternate: true,
+};
 
 /** Reads `chart.conditionalBlocks`. Throws {@link ReplayParseError} on structural problems. */
 export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
@@ -171,11 +176,13 @@ export function assertConditionalTags(
 
 /** Reads the `conditional` of a note. Throws {@link ReplayParseError} on structural problems. */
 export function parseConditionalTag(value: unknown, path: string): ConditionalTag {
-  const { block, branch, clock } = expectFields<ConditionalTag>(value, path, CONDITIONAL_TAG_FIELDS);
+  const { block, branch, clock, alternate } = expectFields<ConditionalTag>(value, path, CONDITIONAL_TAG_FIELDS);
   if (clock !== undefined && clock !== true) throw new ReplayParseError(`${path}.clock: expected true`);
+  if (alternate === 0) throw new ReplayParseError(`${path}.alternate: expected a positive integer`);
   return {
     block: expectNonNegativeInteger(block, `${path}.block`),
     branch: expectNonNegativeInteger(branch, `${path}.branch`),
     ...(clock === true ? { clock } : {}),
+    ...(alternate !== undefined ? { alternate: expectNonNegativeInteger(alternate, `${path}.alternate`) } : {}),
   };
 }

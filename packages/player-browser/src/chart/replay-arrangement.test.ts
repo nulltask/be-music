@@ -303,6 +303,29 @@ describe('two objects of one lane at one time', () => {
     expect(invisibleNotes.map(({ channel }) => channel)).toEqual(['14', '12']);
   });
 
+  test.each([
+    ['the lanes recorded for each', 1, ['15', '13']],
+    ['the lanes in order, when the replay does not number them', undefined, ['13', '15']],
+  ] as const)('notes that share a place and a tag go to %s', (_, alternate, lanes) => {
+    const conditional = { block: 0, branch: 3 };
+    const event = { channel: '11', value: '0A', prepared: { conditional } };
+    const alternates = () => [
+      { ...note('11', 1), event },
+      { ...note('11', 1), event, alternate: 1 },
+    ];
+    const [notes, invisibleNotes, landmineNotes] = [alternates(), alternates(), alternates()];
+    const recorded = (['normal', 'invisible', 'mine'] as const).flatMap((type) => {
+      const at = { sourceChannel: '11', timeUs: 1_000_000, type, ...(type === 'mine' ? { damage: 10 } : {}) };
+      return [
+        replayNote({ ...at, channel: '13', conditional: { ...conditional, alternate } }),
+        replayNote({ ...at, channel: '15', conditional }),
+      ];
+    });
+    expect(place({ notes, invisibleNotes, landmineNotes }, recorded)).toEqual({ ok: true });
+    for (const list of [notes, invisibleNotes, landmineNotes])
+      expect(list.map(({ channel }) => channel)).toEqual(lanes);
+  });
+
   test('a replay that does not mark the copies still tells long notes of two modes apart', () => {
     const notes = [{ ...note('11', 1, 2), longNoteMode: 3 as const, doubled: true }, note('11', 1, 2)];
     const recorded = [

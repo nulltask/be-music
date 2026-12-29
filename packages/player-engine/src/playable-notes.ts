@@ -32,6 +32,11 @@ export interface TimedPlayableNote {
   tailRemoved?: true;
   /** A copy that NOTES DOUBLE made (`doubleNanasiChartNotes`): a replay tells it from the note it shares a lane with. */
   doubled?: true;
+  /**
+   * Which note this is of those a `#CONDITIONAL` tag has at one time on one lane of the chart, on all but the first
+   * (`numberAlternates`): a lane option can part them, and a replay tells them apart by it.
+   */
+  alternate?: number;
   visibleUntilBeat?: number;
   seconds: number;
   judged: boolean;
@@ -87,6 +92,8 @@ export interface TimedLandmineNote {
   recovery?: number;
   /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
   dummy?: true;
+  /** See {@link TimedPlayableNote.alternate}. */
+  alternate?: number;
   /** See {@link TimedPlayableNote.conditionalHidden}. */
   conditionalHidden?: true;
 }

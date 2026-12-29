@@ -3,6 +3,7 @@ import type { PlayerSummary } from '@be-music/player-engine';
 import {
   parseReplay,
   rejudgeReplay,
+  resolveReplayArrangedNotes,
   serializeReplay,
   type BeMusicReplay,
   type ReplayInputEvent,
@@ -295,6 +296,32 @@ test.each(['RANDOM', 'S-RANDOM', 'MIRROR'] as const)(
     }
   },
 );
+
+// Neither object of measure 3 plays with one branch alone, since the long note of block 1 covers them: the two have one
+// source lane, one time and one tag, and S-RANDOM can put them on two lanes.
+test('S-RANDOM keeps the notes that only several `#CONDITIONAL` blocks decide on their lanes', async () => {
+  const chart = chartEntry(
+    'alternates.bmd',
+    [
+      HEADER,
+      '#00454:0000000001000000',
+      '#CONDITIONAL 1\n#WHEN MISS>=3\n#00314:010000\n#WHEN RATE<80\n#00314:020000\n#ENDCONDITIONAL',
+      '#CONDITIONAL 2\n#DEFAULT\n#00254:00010000\n#ENDCONDITIONAL',
+    ].join('\n'),
+  );
+  let parted = 0;
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const replay = await expectSamePlay(chart, { judgeRuleset: 'lr2', random1P: 'S-RANDOM' }, seed);
+    const alternates = resolveReplayArrangedNotes(replay.chart).filter(({ timeUs, type }) => {
+      return (
+        type === 'normal' && timeUs === replay.chart.notes.find((note) => note.conditional?.alternate === 1)!.timeUs
+      );
+    });
+    expect(alternates.map(({ conditional }) => conditional?.alternate ?? 0).sort((a, b) => a - b)).toEqual([0, 1]);
+    if (alternates[0]!.channel !== alternates[1]!.channel) parted += 1;
+  }
+  expect(parted).toBeGreaterThan(0);
+});
 
 describe("a playback keeps the viewer's own judging options out", () => {
   const VIEWER: PlaySessionOptions = {

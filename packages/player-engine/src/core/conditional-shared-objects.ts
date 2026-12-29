@@ -16,6 +16,9 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
+import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 
 /*
  * What a branch of a `#CONDITIONAL` block does to the objects outside it. A lane holds one note at a position, and a long
@@ -427,6 +430,23 @@ function indexObjects(
 export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): string {
   const { prepared: { conditional: tag } = {} } = event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${key}`;
+}
+
+/**
+ * Numbers the notes of one list that a tag has at one time on one lane of the chart (`TimedPlayableNote.alternate`):
+ * different objects, of which the play takes the one its branches together make. Their tag has a branch no block takes.
+ */
+export function numberAlternates(notes: ReadonlyArray<TimedPlayableNote | TimedLandmineNote>): void {
+  const counts = new Map<string, number>();
+  for (const note of notes) {
+    const tag = note.event.prepared?.conditional;
+    if (tag === undefined) continue;
+    const isDoubled = 'doubled' in note && note.doubled === true;
+    const key = [tag.block, tag.branch, resolveReplaySourceChannel(note), toJudgeUs(note.seconds), isDoubled].join('/');
+    const count = counts.get(key) ?? 0;
+    counts.set(key, count + 1);
+    if (count > 0) note.alternate = count;
+  }
 }
 
 function isLongNote(item: LaneObject): boolean {

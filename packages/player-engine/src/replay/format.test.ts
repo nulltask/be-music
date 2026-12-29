@@ -1069,6 +1069,19 @@ test("replay chart: the 1P player's branch decides the notes its tempo moved, on
   expect(() => parseReplay(withNote('21', 0, 1))).toThrow(/conditional\.clock/);
 });
 
+test('replay chart: the number of a note among those that share its place and its tag', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withAlternate = (alternate: unknown) => {
+    const note = { channel: '11', type: 'normal', timeUs: 0, conditional: { block: 0, branch: 3, alternate } };
+    return parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  };
+  const { chart } = parseReplay(serializeReplay(withAlternate(2)));
+  expect(chart.notes[0]!.conditional).toEqual({ block: 0, branch: 3, alternate: 2 });
+  for (const alternate of [0, -1, 1.5, true])
+    expect(() => withAlternate(alternate)).toThrow(/chart\.notes\[0\]\.conditional\.alternate/);
+});
+
 test('replay chart: when a branch put a note where it is recorded', () => {
   const blocks = [
     { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },

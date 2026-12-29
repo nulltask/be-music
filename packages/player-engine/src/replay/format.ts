@@ -165,9 +165,11 @@ export interface ReplayNote {
    * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
    * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}). `clock` marks a
    * note outside every branch that the tempo of a branch moved, on the lanes of either player: it is recorded where it
-   * was and where it went, and the 1P player's branch of `block` decides which was played.
+   * was and where it went, and the 1P player's branch of `block` decides which was played. `alternate` numbers the notes
+   * that share a source lane, a time and a tag, on all but the first: only several blocks together tell which of them is
+   * played, and a lane option can part them.
    */
-  conditional?: { block: number; branch: number; clock?: true };
+  conditional?: { block: number; branch: number; clock?: true; alternate?: number };
   /**
    * The chart µs from which the note was at `timeUs`: the time of the last `#CONDITIONAL` block whose branch moved it.
    * A press before it saw the note somewhere else.

@@ -9,7 +9,8 @@ type SourceEvent = Pick<BeMusicEvent, 'channel' | 'prepared'> & Partial<Pick<BeM
 type RecordedDetails = Pick<
   ReplayNote,
   'lnMode' | 'generatedLongNote' | 'tailRemoved' | 'doubled' | 'damage' | 'silent'
->;
+> &
+  Pick<NonNullable<ReplayNote['conditional']>, 'alternate'>;
 
 /**
  * Re-applies a recorded replay's note arrangement onto a freshly prepared chart for replay playback.
@@ -21,7 +22,7 @@ type RecordedDetails = Pick<
  * `(kind, timeUs, endTimeUs, original lane)` and assigning the recorded channels back — no shuffle seed needed.
  * Notes of different `#CONDITIONAL` branches can share all four, and a shuffle can part them: the branch tells them apart.
  * So can a note and a copy of NOTES DBLCOPY, or the chart's mine and an ADDMINE one: the notes' marks, the long note's
- * mode and the mine's damage tell those apart.
+ * mode and the mine's damage tell those apart. Notes that only several blocks together decide are numbered.
  *
  * `replayNotes` are the notes as the play laid them out (`resolveReplayArrangedNotes`), before its branches moved any.
  *
@@ -43,6 +44,7 @@ export function applyReplayArrangement(
       generatedLongNote?: boolean;
       tailRemoved?: boolean;
       doubled?: boolean;
+      alternate?: number;
     }>;
     landmineNotes: Array<{
       channel: string;
@@ -51,8 +53,15 @@ export function applyReplayArrangement(
       potion?: true;
       dummy?: true;
       silent?: true;
+      alternate?: number;
     }>;
-    invisibleNotes: Array<{ channel: string; seconds: number; event?: SourceEvent; doubled?: boolean }>;
+    invisibleNotes: Array<{
+      channel: string;
+      seconds: number;
+      event?: SourceEvent;
+      doubled?: boolean;
+      alternate?: number;
+    }>;
     /** The FREE ZONE columns with notes, rewritten where a recorded DP FLIP moved them. */
     activeFreeZoneChannels: ReadonlySet<string>;
     /** The chart the notes are of, for the mode of its long notes and the damage of its mines. */
@@ -91,8 +100,10 @@ export function applyReplayArrangement(
     const isTagged = (entry: ReplayNote): boolean =>
       onLane(entry) && entry.conditional?.block === tag?.block && entry.conditional?.branch === tag?.branch;
     const hasAll = (entry: ReplayNote): boolean => isTagged(entry) && hasDetails(entry, details);
-    let index = bucket.findIndex((entry) => hasAll(entry) && entry.doubled === details.doubled);
-    // A replay recorded before does not say which notes NOTES DOUBLE made.
+    const isSameCopy = (entry: ReplayNote): boolean => hasAll(entry) && entry.doubled === details.doubled;
+    let index = bucket.findIndex((entry) => isSameCopy(entry) && entry.conditional?.alternate === details.alternate);
+    // A replay recorded before does not number the notes of one tag, nor say which notes NOTES DOUBLE made.
+    if (index < 0) index = bucket.findIndex(isSameCopy);
     if (index < 0) index = bucket.findIndex(hasAll);
     if (index < 0) index = bucket.findIndex(isTagged);
     if (index < 0) index = bucket.findIndex(onLane);
@@ -110,6 +121,7 @@ export function applyReplayArrangement(
       generatedLongNote: kind === 'long' && note.generatedLongNote === true ? true : undefined,
       tailRemoved: note.tailRemoved === true ? true : undefined,
       doubled: note.doubled === true ? true : undefined,
+      alternate: note.alternate,
     });
     if (channel === undefined) {
       return { ok: false, reason: `no recorded ${kind} note at ${timeUs}µs` };
@@ -124,8 +136,12 @@ export function applyReplayArrangement(
       `${kind}:${secondsToMicroseconds(mine.seconds)}:`,
       mine,
       kind === 'mine'
-        ? { damage: resolveMineDamage(mine.event, target.resolvedChart), silent: mine.silent }
-        : undefined,
+        ? {
+            damage: resolveMineDamage(mine.event, target.resolvedChart),
+            silent: mine.silent,
+            alternate: mine.alternate,
+          }
+        : { alternate: mine.alternate },
     );
     if (channel === undefined) {
       return { ok: false, reason: `no recorded ${kind} at ${secondsToMicroseconds(mine.seconds)}µs` };
@@ -135,6 +151,7 @@ export function applyReplayArrangement(
   for (const invisible of target.invisibleNotes) {
     const channel = takeChannel(`invisible:${secondsToMicroseconds(invisible.seconds)}:`, invisible, {
       doubled: invisible.doubled === true ? true : undefined,
+      alternate: invisible.alternate,
     });
     if (channel === undefined) {
       return { ok: false, reason: `no recorded invisible note at ${secondsToMicroseconds(invisible.seconds)}µs` };
