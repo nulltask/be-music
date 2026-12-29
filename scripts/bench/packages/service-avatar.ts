@@ -17,6 +17,12 @@ export const serviceAvatarBenchmarkPackage: BenchmarkPackageDefinition = {
         api.generatedAvatarSVG('user');
       },
     });
+    const random = Uint32Array.of(19, 1, 427);
+    define('service-avatar.generateHandle', {
+      run: () => {
+        api.generateHandle(random);
+      },
+    });
     define('service-avatar.prepareAvatarUpload', {
       run: async () => {
         await api.prepareAvatarUpload('user', bytes);
