@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { diffArrangedNotes, keepReplayNotes, resolveReplayArrangedNotes } from './arranged-notes.ts';
+import {
+  comparePlayedNotes,
+  compareReplayNotes,
+  diffArrangedNotes,
+  keepReplayNotes,
+  resolveReplayArrangedNotes,
+} from './arranged-notes.ts';
 import type { ReplayChart, ReplayNote } from './format.ts';
 
 function note(channel: string, timeUs: number, rest: Partial<ReplayNote> = {}): ReplayNote {
@@ -43,4 +49,15 @@ describe('arranged notes', () => {
     expect(own.notes).toEqual([notes[0], notes[2]]);
     expect(resolveReplayArrangedNotes(own)).toEqual([arranged[0], arranged[1]]);
   });
+});
+
+test('a replay lists a tap and a long note of one cell as they were judged, or the long note first with blocks', () => {
+  const tap = note('11', 1_000_000);
+  const long = note('11', 1_000_000, { type: 'long', endTimeUs: 2_000_000 });
+  const mine = note('11', 1_000_000, { type: 'mine' });
+  const others = [note('12', 1_000_000), note('19', 500_000)];
+  const [early, other] = [others[1]!, others[0]!];
+  expect([...others, mine, tap, long].sort(comparePlayedNotes)).toEqual([early, tap, long, mine, other]);
+  expect([...others, mine, long, tap].sort(comparePlayedNotes)).toEqual([early, long, tap, mine, other]);
+  expect([...others, mine, tap, long].sort(compareReplayNotes)).toEqual([early, long, mine, tap, other]);
 });
