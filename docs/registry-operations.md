@@ -40,7 +40,7 @@ flowchart LR
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). In production any deploy may replace the Containers, which can cut a conversion short; on the preview only a changed toolchain does (§2.4). A job that stops runs again (§6.1), and a preparation then converts only what is left.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. In our test a deploy did not stop a running Workflow: a job should finish on the code it started with, so old code can run for minutes after the deploy (spec §5.4). A deploy replaces a running Container, and cuts its conversion short, only when it changes a toolchain; the deploy that switches production (§2.4, step 3) may also replace the old ones. A job that stops runs again (§6.1), and a preparation then converts only what is left.
 
 ### 2.3 Smoke checks
 
@@ -69,9 +69,14 @@ Cloudflare has deprecated the default [scheduling policy](https://developers.clo
 
 The preview's applications end in `-preview`. Do not add `schedulingPolicy` to an old entry: the deploy fails after the new Worker is live.
 
-1. **Both side by side** (now). Every environment has all four applications. `objectScheduling` in `cloudflare.config.ts` selects the new classes for the preview and `cf dev`, and the old ones for production. The new applications start no Container in production.
-2. **Check the preview.** Prepare a draft with WAV sounds, a BMP image, an MPEG video and no `#PREVIEW`, and one with a SoundFont. Both must become READY and play. Then deploy again and prepare another draft.
-3. **Switch production**, best while the intake is paused (§4): set `objectScheduling` to `true` and deploy. A job that is already running finishes in the old Containers, as its Workflow keeps the version it started with (spec §5.4).
+1. **Both side by side.** Every environment has all four applications. `objectScheduling` in `cloudflare.config.ts` selects the set that converts; the other set converts nothing.
+2. **Check the preview.** Prepare a draft with WAV sounds, a BMP image, an MPEG video and no `#PREVIEW`, and one with a SoundFont. Both must become READY and play. Then deploy again and prepare another draft. On 2026-12-29 one draft with all of these became READY in 20 seconds and played with its sounds, image and video. Not checked: a new conversion in a Container that was running before a deployment.
+3. **Switch production** (now). `objectScheduling` is `true` for every environment. Step 1 had not reached production before, so its next deployment creates the new applications and switches to them at once, as the preview's did. Deploy it while the intake is paused (§4) and no job is running. A job that is running stays with the old Containers, as its Workflow keeps the version it started with (spec §5.4), but the same deployment may replace those; the job then runs again (§6.1). Afterwards prepare a draft in production as in step 2, and check that the new applications ran it:
+
+   ```bash
+   pnpm --filter @be-music/app-registry exec cf containers applications instances list --application-id <application-id>
+   ```
+
 4. **Remove the old set** once nothing has used it for a few days: delete the old classes from the code and their applications from `containers`, and replace their entries in `exports` with [`deleted` tombstones](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/). The classes store nothing, so no data is lost. The deploy leaves the applications in the account; delete each by its ID _(unverified)_:
 
    ```bash
@@ -82,7 +87,7 @@ The preview's applications end in `-preview`. Do not add `schedulingPolicy` to a
    pnpm --filter @be-music/app-registry exec cf containers applications delete <application-id>
    ```
 
-**Rolling back** a switch, on the preview or in production: set `objectScheduling` back and deploy. This works until step 4. Finished conversions are kept in R2 under their recipe and source, whichever Container made them, so a job that runs again converts only what is left. Keep the new classes in `exports`: a deploy that drops a class without a tombstone is refused.
+**Rolling back** the switch: set `objectScheduling` to `preview || dev` to return production alone, or to `false` to return every environment, and deploy. This works until step 4. Finished conversions are kept in R2 under their recipe and source, whichever Container made them, so a job that runs again converts only what is left. Keep the new classes in `exports`: a deploy that drops a class without a tombstone is refused.
 
 ## 3. Rolling back
 
