@@ -1159,7 +1159,7 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
       ({ kind: 'turntable', device: 'controller', label: 'tt', direction }) as const;
     const channels = new Set(['16']);
     for (const direction of ['up', 'down'] as const) {
-      stepJudgeCore(state, { kind: 'hold', channels, source: turntable(direction) });
+      stepJudgeCore(state, { kind: 'hold', channels });
       stepJudgeCore(state, {
         kind: 'press',
         channels,

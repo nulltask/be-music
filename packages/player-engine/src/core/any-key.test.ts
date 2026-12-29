@@ -1,7 +1,7 @@
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveRuleset, rulesetChartFactsFromChart } from '../ruleset/index.ts';
+import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import {
@@ -52,7 +52,6 @@ describe('AnyKeyRoutes', () => {
     const routes = new AnyKeyRoutes();
     routes.route(['z'], ['14']);
     expect(routes.lanesOf('z')).toEqual(['14']);
-    expect(routes.routedLanes(['z', 'x'])).toEqual(new Set(['14']));
     expect(routes.release(['z'], ['11'])).toEqual(new Set(['14']));
     expect(routes.lanesOf('z')).toBeUndefined();
   });
@@ -86,11 +85,11 @@ function chart(): BeMusicJSON {
   return json;
 }
 
-function createCore(options: { autoScratch?: boolean } = {}): JudgeCoreState {
+function createCore(options: { autoScratch?: boolean; ruleset?: RulesetId } = {}): JudgeCoreState {
   const source = chart();
   const resolved = resolveChart(source);
   const prepared = preparePlaybackChart(resolved);
-  const config = resolveRuleset(rulesetChartFactsFromChart(source, prepared), 'lr2');
+  const config = resolveRuleset(rulesetChartFactsFromChart(source, prepared), options.ruleset ?? 'lr2');
   return createJudgeCoreState(
     {
       ruleset: config,
@@ -132,7 +131,7 @@ describe('ANY KEY in the judge core', () => {
         nowSec: seconds,
         nowMs: seconds * 1000,
       }),
-      ...stepJudgeCore(state, { kind: 'hold', channels: new Set([channel]), tokens: [token] }),
+      ...stepJudgeCore(state, { kind: 'hold', channels: new Set([channel]) }),
     ];
     const up = (seconds: number, channel: string, token: string): JudgeCoreEffect[] => [
       ...stepJudgeCore(state, { kind: 'advance', nowSec: seconds, nowMs: seconds * 1000 }),
@@ -164,6 +163,30 @@ describe('ANY KEY in the judge core', () => {
     expect(state.activeLongNotes.has('13')).toBe(false);
     expect(state.summary.poor + state.summary.bad).toBe(0);
     expect(state.summary.perfect).toBe(2);
+  });
+
+  test('a hold picks no long note up again on the lane of its key’s last press', () => {
+    const state = createCore({ ruleset: 'beatoraja' });
+    const press = (seconds: number, channel: string, token: string): void => {
+      stepJudgeCore(state, { kind: 'advance', nowSec: seconds, nowMs: seconds * 1000 });
+      const key = { channels: new Set([channel]), tokens: [token] };
+      // A replay holds the lanes before the press.
+      stepJudgeCore(state, { kind: 'hold', channels: key.channels });
+      stepJudgeCore(state, { kind: 'press', ...key, nowSec: seconds, nowMs: seconds * 1000 });
+    };
+    press(1, '11', 'z');
+    expect(state.activeLongNotes.has('13')).toBe(true);
+    // A key that took no note lets go of its own lane, and with it of the long note there.
+    const letGo = { channels: new Set(['13']), tokens: ['x'], nowSec: 1.4, nowMs: 1400 };
+    stepJudgeCore(state, { kind: 'release', ...letGo });
+    expect(state.heldChannels).toEqual(new Set());
+
+    // `z` goes down again and its first release never came: the press goes to the tap on 14, and 13 stays let go.
+    press(1.5, '11', 'z');
+    expect(state.anyKeyRoutes.lanesOf('z')).toEqual(['14']);
+    expect(state.heldChannels).toEqual(new Set(['14']));
+    stepJudgeCore(state, { kind: 'advance', nowSec: 2.5, nowMs: 2500 });
+    expect(state.summary).toMatchObject({ perfect: 1, bad: 1 });
   });
 
   test('skips auto-played lanes and falls back to the key’s own lane with nothing in reach', () => {
