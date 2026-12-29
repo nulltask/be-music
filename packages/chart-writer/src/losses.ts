@@ -21,6 +21,8 @@ import {
   type JSONFields,
   type LRXEventExtensions,
   type LRXExtensions,
+  type PreparedChart,
+  type PreparedEvent,
 } from '@be-music/chart-source';
 import type { ChartExportDiagnostic, ChartExportDiagnosticHandler } from './diagnostics.ts';
 import { areValuesEqual, isEmptyValue } from './equivalence.ts';
@@ -63,6 +65,9 @@ interface LostEventField {
 }
 type EventFieldFates<Source> = { readonly [Key in keyof Source]-?: LostEventField | 'converted' | 'internal' };
 
+/** The fields of an event that are not a group of their own. */
+type EventFields = Omit<BeMusicEvent, 'bmson' | 'lrx' | 'prepared'>;
+
 interface FormatFates {
   readonly metadata: FieldFates<BeMusicMetadata>;
   readonly resources: FieldFates<BMSResources>;
@@ -70,7 +75,7 @@ interface FormatFates {
   readonly bmson: FieldFates<Omit<BmsonExtensions, 'info'>>;
   readonly info: FieldFates<BmsonInfoExtensions>;
   readonly lrx: FieldFates<LRXExtensions>;
-  readonly event: EventFieldFates<Omit<BeMusicEvent, 'bmson' | 'lrx'>>;
+  readonly event: EventFieldFates<EventFields>;
   readonly eventBmson: EventFieldFates<BmsonEventExtensions>;
   readonly eventLRX: EventFieldFates<LRXEventExtensions>;
 }
@@ -155,30 +160,44 @@ const LRX_EVENT_FATES: EventFieldFates<LRXEventExtensions> = {
   damage: 'converted',
 };
 
-const EVENT_FATES: EventFieldFates<Omit<BeMusicEvent, 'bmson' | 'lrx'>> = {
+const EVENT_FATES: EventFieldFates<EventFields> = {
   measure: 'converted',
   channel: 'converted',
   position: 'converted',
   value: 'converted',
   // The number of the object's line.
   bmsLineOrder: 'internal',
-  conditional: { code: 'control-flow', name: 'in a #CONDITIONAL branch' },
 };
 
-/** The stages of a course are stitched with these; no file has them. */
+/** The stages of a course are stitched with these. */
 const stitched = (name: string): KeptField => ({ code: 'sound-playback', name });
+
+/** What preparing the chart for play worked out, which the file of no format has. */
+const PREPARED_FATES: FieldFates<PreparedChart> = {
+  // `#WAVCMD` lines of a BMS file, or refused: bmson has no volume.
+  wavGain: 'converted',
+  wavSourceFormat: stitched('the format each sound plays by'),
+  wavSynthesis: stitched('the length of each synthesizer sound'),
+  bmpSourceFormat: { code: 'bga-layer-black-key', name: 'the format each image is drawn by' },
+  // The lanes; another play mode is reported.
+  channel26Role: 'converted',
+  conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
+  // Worked out from the blocks.
+  conditionalReversals: 'internal',
+};
+
+const PREPARED_EVENT_FATES: EventFieldFates<PreparedEvent> = {
+  conditional: { code: 'control-flow', name: 'in a #CONDITIONAL branch' },
+  sampleOffsetSeconds: playback('a slice of a sound'),
+  sampleDurationSeconds: playback('the length of a slice'),
+};
 
 const BMSON_OUTPUT_FATES: FormatFates = {
   metadata: { ...METADATA_FATES, lnMode: { code: 'long-note-mode', name: 'info.ln_type' } },
   resources: {
     // The sounds an object plays. The others change nothing.
     wav: 'converted',
-    // Refused: bmson has no volume.
-    wavGain: 'converted',
-    wavSourceFormat: stitched('the format each sound plays by'),
-    wavSynthesis: stitched('the length of each synthesizer sound'),
     bmp: 'converted',
-    bmpSourceFormat: { code: 'bga-layer-black-key', name: 'the format each image is drawn by' },
     // The changes and stops that use them.
     bpm: 'converted',
     stop: 'converted',
@@ -190,9 +209,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
   },
   bms: {
     controlFlow: 'converted',
-    conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
-    // Worked out from the blocks.
-    conditionalReversals: 'internal',
     // The long notes, with the length of each.
     lnType: 'converted',
     lnObjs: 'converted',
@@ -210,7 +226,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
     bgaOverflow: { code: 'bga-extended', name: '#BGAOVERFLOW' },
     // The lanes, by `mode_hint`; another play mode is reported.
     player: 'converted',
-    channel26Role: 'converted',
     keyMode: 'converted',
     bmd: { code: 'sound-file', name: 'the synthesizer sounds of a .bmd chart', value: synthesizerSounds },
     soundFont: { code: 'sound-playback', name: '#SOUNDFONT' },
@@ -284,8 +299,6 @@ const BMSON_OUTPUT_FATES: FormatFates = {
   lrx: LRX_FATES,
   event: EVENT_FATES,
   eventBmson: {
-    sampleOffsetSeconds: playback('a slice of a sound'),
-    sampleDurationSeconds: playback('the length of a slice'),
     up: 'converted',
     l: 'converted',
     c: 'converted',
@@ -313,12 +326,7 @@ const BMS_OUTPUT_FATES: FormatFates = {
   },
   resources: {
     wav: { code: 'sound-file', name: '#WAV', each: true },
-    // `#WAVCMD` lines, or refused.
-    wavGain: 'converted',
-    wavSourceFormat: stitched('the format each sound plays by'),
-    wavSynthesis: stitched('the length of each synthesizer sound'),
     bmp: { code: 'bga-extended', name: '#BMP', each: true },
-    bmpSourceFormat: { code: 'bga-layer-black-key', name: 'the format each image is drawn by' },
     bpm: { code: 'bpm', name: '#BPM', each: true },
     // Rounded.
     stop: 'converted',
@@ -330,8 +338,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
   bms: {
     // Written with the lines a later one replaces left out.
     controlFlow: 'converted',
-    conditionalBlocks: { code: 'control-flow', name: '#CONDITIONAL' },
-    conditionalReversals: 'internal',
     lnType: { code: 'long-note-mode', name: '#LNTYPE' },
     lnObjs: { code: 'long-note-mode', name: '#LNOBJ' },
     cnObjs: { code: 'long-note-mode', name: '#CNOBJ' },
@@ -346,7 +352,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
     poorBGA: { code: 'bga-poor-mode', name: '#POORBGA' },
     bgaOverflow: { code: 'bga-extended', name: '#BGAOVERFLOW' },
     player: { code: 'play-mode', name: '#PLAYER' },
-    channel26Role: 'converted',
     keyMode: { code: 'play-mode', name: '#4K / #6K / #8K' },
     // How the file has to be named.
     bmd: 'internal',
@@ -409,8 +414,6 @@ const BMS_OUTPUT_FATES: FormatFates = {
   lrx: LRX_FATES,
   event: EVENT_FATES,
   eventBmson: {
-    sampleOffsetSeconds: playback('a slice of a sound'),
-    sampleDurationSeconds: playback('the length of a slice'),
     // Reported as they are left out.
     up: 'converted',
     c: 'converted',
@@ -529,6 +532,7 @@ export function reportLosses(written: WrittenChart, report: ChartExportDiagnosti
   compare<Omit<BmsonExtensions, 'info'>>(fates.bmson, source.bmson, output.bmson);
   compare(fates.info, source.bmson.info, output.bmson.info);
   compare(fates.lrx, source.lrx, output.lrx);
+  compare(PREPARED_FATES, source.prepared, output.prepared);
   for (const { code, name } of countLostEventFields(source.events, fates)) add(code, name);
 
   const mode = resolveChartPlayVariant(source);
@@ -582,7 +586,8 @@ function countLostEventFields(
     }
   };
   for (const event of events) {
-    count<Omit<BeMusicEvent, 'bmson' | 'lrx'>>(eventFates, event);
+    count<EventFields>(eventFates, event);
+    count(PREPARED_EVENT_FATES, event.prepared);
     count(eventBmson, event.bmson);
     count(eventLRX, event.lrx);
   }

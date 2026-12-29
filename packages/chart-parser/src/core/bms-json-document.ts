@@ -1,4 +1,3 @@
-import { readConditionalReversalPaths } from '@be-music/chart-model';
 import {
   type BMSControlFlowEntry,
   type BMSControlFlowObjectEntry,
@@ -12,6 +11,7 @@ import {
   type BmsWAVLine,
   cloneEditorFields,
   createEmptyJSON,
+  isPreparedChart,
   normalizeChannel,
   normalizeObjectKey,
 } from '@be-music/chart-source';
@@ -26,7 +26,7 @@ import {
   normalizeBmsonTotal,
   normalizePositiveInteger,
 } from './bmson.ts';
-import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
+import { normalizeBmsonConditionalBranches } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
 import { normalizeExtensionHeaders } from './extension-headers.ts';
 import { normalizeLRXExtensions } from './lrx-extensions.ts';
@@ -81,6 +81,7 @@ function readMetadata(input: Partial<BeMusicMetadata> | undefined, empty: BeMusi
   return metadata;
 }
 
+/** Reads a Be-Music JSON document. One written from a chart prepared for play throws (`isPreparedChart`). */
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   const json = createEmptyJSON(readSourceFormat(raw.sourceFormat));
   const structured = raw as Record<string, unknown>;
@@ -106,18 +107,10 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     .filter((measure) => measure.length > 0)
     .sort((left, right) => left.index - right.index);
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  const rawGains: unknown = raw.resources?.wavGain;
-  if (rawGains !== undefined) {
-    if (rawGains === null || typeof rawGains !== 'object' || Array.isArray(rawGains))
-      throw new TypeError('resources.wavGain must be a slot-to-gain map');
-    const gains: Record<string, number> = {};
-    for (const [key, gain] of Object.entries(rawGains)) {
-      if (typeof gain !== 'number' || !Number.isFinite(gain) || gain < 0)
-        throw new TypeError(`resources.wavGain.${key} must be finite and nonnegative`);
-      gains[normalizeObjectKey(key, idBase, allowLongKeys)] = gain;
-    }
-    json.resources.wavGain = gains;
-  }
+  if (isPreparedChart({ prepared: raw.prepared, events: rawEvents }))
+    throw new TypeError(
+      'Be-Music JSON cannot hold a chart prepared for play ("prepared"): write the chart it was made from.',
+    );
   json.events = sortAndNormalizeEvents(
     rawEvents as Array<BeMusicEvent | Record<string, unknown>>,
     idBase,
@@ -200,7 +193,6 @@ function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: 
   }
 
   if (raw.keyMode === 4 || raw.keyMode === 6 || raw.keyMode === 8) normalized.keyMode = raw.keyMode;
-  if (raw.channel26Role === 'scratch' || raw.channel26Role === 'pedal') normalized.channel26Role = raw.channel26Role;
 
   if (typeof raw.pathWAV === 'string' && raw.pathWAV.length > 0) {
     normalized.pathWAV = raw.pathWAV;
@@ -219,13 +211,6 @@ function normalizeBMSExtensions(input: unknown, idBase: 36 | 62, allowLongKeys: 
     normalized.options = [...raw.options] as string[];
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
-  if (raw.conditionalReversals !== undefined) {
-    const paths = readConditionalReversalPaths(raw.conditionalReversals);
-    if (!paths) throw new TypeError('invalid bms.conditionalReversals');
-    normalized.conditionalReversals = paths;
-  }
-  const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
-  if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
   normalized.wavCmds = normalizeBMSExtensionStringList(raw.wavCmds);
   if (Array.isArray(raw.wavLines)) normalized.wavLines = normalizeWAVLines(raw.wavLines, idBase);

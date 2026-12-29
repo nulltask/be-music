@@ -5,6 +5,7 @@ import type {
   BmsonInfoExtensions,
   BMSExtensions,
   BMSResources,
+  PreparedChart,
 } from '@be-music/chart-source';
 
 /**
@@ -45,6 +46,7 @@ export const STITCHED_CHART_FIELDS: StitchedFields<BeMusicJSON> = {
   preservation: 'left out',
   // Nor is it edited.
   editor: 'left out',
+  prepared: 'stitched',
 };
 
 export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
@@ -76,11 +78,7 @@ export const STITCHED_METADATA_FIELDS: StitchedFields<BeMusicMetadata> = {
 
 export const STITCHED_RESOURCE_FIELDS: StitchedFields<BMSResources> = {
   wav: 'stitched',
-  wavGain: 'stitched',
-  wavSourceFormat: 'stitched',
-  wavSynthesis: 'stitched',
   bmp: 'stitched',
-  bmpSourceFormat: 'stitched',
   bpm: 'stitched',
   stop: 'stitched',
   scroll: 'stitched',
@@ -94,8 +92,6 @@ export const STITCHED_RESOURCE_FIELDS: StitchedFields<BMSResources> = {
 export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   // Each stage is stitched with its branches settled, a `#CONDITIONAL` block with the branch it starts with.
   controlFlow: 'left out',
-  conditionalBlocks: 'left out',
-  conditionalReversals: 'left out',
   optionHeadersInControlFlow: 'left out',
   // Only the select screen shows it, and there the entry is the course.
   displayBPM: 'left out',
@@ -105,13 +101,12 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   cnObjs: 'left out',
   hcnObjs: 'left out',
   hlnObjs: 'left out',
-  // Part of each slot's `wavGain`.
+  // Part of each slot's gain (`prepared.wavGain`).
   volWAV: 'stitched',
   defExRank: 'stitched',
   argb: 'stitched',
   // The channels of all stages together decide the layout.
   player: 'left out',
-  channel26Role: 'stitched',
   // `generic-Nkeys` in bmson output.
   keyMode: 'stitched',
   // Part of the paths the host gives.
@@ -166,6 +161,17 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   wavLines: 'left out',
   wavNameBytePrefixes: 'left out',
   targetHash: 'left out',
+};
+
+export const STITCHED_PREPARED_FIELDS: StitchedFields<PreparedChart> = {
+  wavGain: 'stitched',
+  wavSourceFormat: 'stitched',
+  wavSynthesis: 'stitched',
+  bmpSourceFormat: 'stitched',
+  channel26Role: 'stitched',
+  // As `controlFlow`.
+  conditionalBlocks: 'left out',
+  conditionalReversals: 'left out',
 };
 
 export const STITCHED_BMSON_FIELDS: StitchedFields<BmsonExtensions> = {

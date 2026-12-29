@@ -248,14 +248,14 @@ export function collectBmsWAVCmdVolumeMultipliers(
   return out;
 }
 
-/** Per-slot authored volume, including exact intrinsic gain retained by composed Be-Music JSON charts. */
+/** Per-slot authored volume, including the exact intrinsic gain of a composed chart's slots (`prepared.wavGain`). */
 export function collectBmsWAVVolumeMultipliers(
-  json: Pick<BeMusicJSON, 'bms' | 'resources' | 'idBase'>,
+  json: Pick<BeMusicJSON, 'bms' | 'prepared' | 'idBase'>,
 ): Map<string, number> {
   const result = collectBmsWAVCmdVolumeMultipliers(json.bms.wavCmds, resolveIdBase(json));
   for (const [key, gain] of collectBMSExWAVVolumeMultipliers(resolveBmsExWAVDeclarations(json)))
     result.set(key, (result.get(key) ?? 1) * gain);
-  for (const [key, gain] of Object.entries(json.resources.wavGain ?? {})) {
+  for (const [key, gain] of Object.entries(json.prepared?.wavGain ?? {})) {
     if (!Number.isFinite(gain) || gain < 0) throw new RangeError(`Invalid intrinsic WAV gain for slot ${key}`);
     const combined = (result.get(key) ?? 1) * gain;
     if (!Number.isFinite(combined)) throw new RangeError(`Combined WAV gain overflow for slot ${key}`);
@@ -270,13 +270,13 @@ export function collectBmsWAVVolumeMultipliers(
  * BMS uses the LR2-compatible monophonic policy: a retrigger stops the still-playing instance of that slot and plays
  * it again from the start. bmson layers sample slices / `c: true` continuation instead, so its slots are polyphonic.
  * Every audio backend (Node mixer, WebAudio session, offline renderer) must consult this single predicate rather than
- * encoding the per-format rule locally. With `sampleKey`, a slot listed in `resources.wavSourceFormat` follows its own
+ * encoding the per-format rule locally. With `sampleKey`, a slot listed in `prepared.wavSourceFormat` follows its own
  * format's rule (a BMS stage's slot in a NONSTOP chart stitched as bmson stays monophonic).
  */
 export function usesMonophonicWAVPlayback(
-  json: Pick<BeMusicJSON, 'sourceFormat'> & { resources?: Pick<BeMusicJSON['resources'], 'wavSourceFormat'> },
+  json: Pick<BeMusicJSON, 'sourceFormat' | 'prepared'>,
   sampleKey?: string,
 ): boolean {
-  const slotFormat = sampleKey === undefined ? undefined : json.resources?.wavSourceFormat?.[sampleKey];
+  const slotFormat = sampleKey === undefined ? undefined : json.prepared?.wavSourceFormat?.[sampleKey];
   return (slotFormat ?? json.sourceFormat) === 'bms';
 }

@@ -62,7 +62,7 @@ export function createNoteSettler(
   conditional: ConditionalPlay,
   { all, candidates, tails, sounds = [], resolveCharts }: NoteSettlerInput,
 ): NonNullable<ConditionalPlay['settleNotes']> {
-  const blocks = all.bms.conditionalBlocks!;
+  const blocks = all.prepared!.conditionalBlocks!;
   const charted = new Set(all.events.filter(isLaneObject).map(laneObjectKey));
   const chartedTails = new Set(
     candidates.notes.flatMap(({ event, endSeconds }) =>
@@ -93,7 +93,8 @@ export function createNoteSettler(
     moved.clear();
     conditional.settledAt?.clear();
     conditional.soundsInPlay?.clear();
-    for (const { note } of collectCandidates(notes)) if (!note.event.conditional) delete note.conditionalHidden;
+    for (const { note } of collectCandidates(notes))
+      if (!note.event.prepared?.conditional) delete note.conditionalHidden;
     followed ??= new Set(
       notes.scorableNotes.filter((note) => {
         if (note.endSeconds === undefined || note.generatedLongNote || note.zone || note.judgedZone) return false;
@@ -216,7 +217,7 @@ function settleObjects(
 
 /** The branch that has the note and its kind: two that no branch alone has can share their tag. */
 function versionOf({ note }: Candidate): string {
-  const { conditional: tag } = note.event;
+  const { prepared: { conditional: tag } = {} } = note.event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${isLong(note)}`;
 }
 

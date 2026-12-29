@@ -128,13 +128,13 @@ describe('the order of the lines that set a measure length', () => {
 
   test('stays with the lengths of a chart that keeps every branch', () => {
     const lines = ['#00502:2', '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00502:3', '#DEFAULT', '#ENDCONDITIONAL'];
-    const all = resolveBMSControlFlowWithDraws(parse(lines), [], { conditionalBranches: true });
+    const chart = parse(lines);
+    const all = resolveBMSControlFlowWithDraws(chart, [], { conditionalBranches: true });
     const outside = all.measures[0]!.bmsLineOrder!;
     expect(outside).toBeGreaterThanOrEqual(0);
-    expect(all.bms.conditionalBlocks![0]!.measureLengths![0]!.bmsLineOrder).toBeGreaterThan(outside);
-    const saved = parseChart(JSON.stringify(all));
-    expect(saved.measures).toEqual(all.measures);
-    expect(saved.bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
+    expect(all.prepared!.conditionalBlocks![0]!.measureLengths![0]!.bmsLineOrder).toBeGreaterThan(outside);
+    const saved = parseChart(JSON.stringify(chart));
+    expect(resolveBMSControlFlowWithDraws(saved, [], { conditionalBranches: true })).toEqual(all);
   });
 
   test('is read from JSON only where it is one', () => {

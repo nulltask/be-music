@@ -579,7 +579,7 @@ describe('chart', () => {
 
   test("usesMonophonicWAVPlayback follows a slot's own format when the chart lists one", () => {
     const stitched = createEmptyJSON('bmson');
-    stitched.resources.wavSourceFormat = { a1: 'bms' };
+    (stitched.prepared ??= {}).wavSourceFormat = { a1: 'bms' };
     expect(usesMonophonicWAVPlayback(stitched, 'a1')).toBe(true);
     expect(usesMonophonicWAVPlayback(stitched, 'a2')).toBe(false);
     expect(usesMonophonicWAVPlayback(stitched)).toBe(false);

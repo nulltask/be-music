@@ -20,7 +20,7 @@ export type StageSampleKey = (key: string, event?: BeMusicEvent) => string | und
  *
  * A `.bmd` stage's synthesizer sounds come along. The stitched chart runs at one
  * tempo, so a slot whose sound lasts differently from object to object becomes one stitched slot for each length, which
- * keeps the length, the font and the voice it has in the stage (`resources.wavSynthesis`).
+ * keeps the length, the font and the voice it has in the stage (`prepared.wavSynthesis`).
  */
 export function createNonstopWAVAllocator(params: {
   resolved: ResolvedChart;
@@ -51,11 +51,11 @@ export function createNonstopWAVAllocator(params: {
     if (stitched === undefined || known.has(stitched)) return stitched;
     known.add(stitched);
     stageKeys.push(stitched);
-    if (keepsBMSPlayback) (target.resources.wavSourceFormat ??= {})[stitched] = 'bms';
+    if (keepsBMSPlayback) ((target.prepared ??= {}).wavSourceFormat ??= {})[stitched] = 'bms';
     const path = wavResources[key];
     if (path !== undefined) target.resources.wav[stitched] = pathOf(path);
     if (render !== undefined && path !== undefined) {
-      (target.resources.wavSynthesis ??= {})[stitched] = {
+      ((target.prepared ??= {}).wavSynthesis ??= {})[stitched] = {
         definition: path,
         bpm: render.bpm,
         ...(render.gateMs !== undefined ? { gateMs: render.gateMs } : {}),
@@ -64,9 +64,9 @@ export function createNonstopWAVAllocator(params: {
         ...(rate !== 1 ? { rate } : {}),
       };
     }
-    const intrinsicGain = (source.resources.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
+    const intrinsicGain = (source.prepared?.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
     if (!Number.isFinite(intrinsicGain) || intrinsicGain < 0) throw new RangeError(`Invalid stage WAV gain: ${key}`);
-    if (intrinsicGain !== 1) (target.resources.wavGain ??= {})[stitched] = intrinsicGain;
+    if (intrinsicGain !== 1) ((target.prepared ??= {}).wavGain ??= {})[stitched] = intrinsicGain;
     // Only an EXWAV no later #WAV of the slot redefined carries over (#1197).
     const rawExWAV = resolveBmsExWAVDeclarations(source)[key];
     const exWAV = rawExWAV === undefined ? undefined : parseBMSExWAV(rawExWAV);

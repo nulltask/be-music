@@ -2,7 +2,7 @@ import { computeChartFingerprint, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseJSONDocument } from './bms-json-document.ts';
-import { parseBMS, parseChart } from './parser.ts';
+import { parseBMS, parseChart, resolveBMSControlFlowWithDraws } from './parser.ts';
 
 describe('the sourceFormat of a document', () => {
   const HEADERS = ['#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav'];
@@ -90,24 +90,21 @@ describe('the editor section of a document', () => {
 });
 
 describe('parseJSONDocument', () => {
-  test('preserves exact gain values, clones the map and keeps base-62 slot case through JSON', () => {
-    const source = createEmptyJSON('bms');
-    source.idBase = 62;
-    source.resources.wavGain = { '0a': 0.77 * 0.37, '0A': 1.41, '01': 0 };
-    const parsed = parseJSONDocument(source);
-    expect(parsed.resources.wavGain).toEqual(source.resources.wavGain);
-    expect(parseChart(JSON.stringify(parsed), 'json').resources.wavGain).toEqual(source.resources.wavGain);
-    parsed.resources.wavGain!['0a'] = 1;
-    expect(source.resources.wavGain['0a']).toBe(0.77 * 0.37);
+  test('refuses a chart prepared for play, which would play something else without what was worked out for it', () => {
+    const source = parseBMS('#BPM 150\n#WAV01 kick.wav\n#00111:01');
+    const prepared = resolveBMSControlFlowWithDraws(
+      parseBMS('#CONDITIONAL 1\n#WHEN AUTO==1\n#00111:01\n#DEFAULT\n#00112:01\n#ENDCONDITIONAL'),
+      [],
+      { conditionalBranches: true },
+    );
+    for (const chart of [
+      prepared,
+      { ...source, prepared: { wavGain: { '01': 0.77 } } },
+      { ...source, events: source.events.map((event) => ({ ...event, prepared: { sampleOffsetSeconds: 1 } })) },
+    ])
+      expect(() => parseChart(JSON.stringify(chart), 'json')).toThrow('cannot hold a chart prepared for play');
+    expect(parseChart(JSON.stringify(source), 'json').events).toEqual(source.events);
   });
-  test.each([null, [], '0.77', { '01': -1 }, { '01': Infinity }, { '01': '0.77' }])(
-    'rejects invalid intrinsic gain metadata: %j',
-    (gain) => {
-      const source = createEmptyJSON();
-      (source.resources as unknown as Record<string, unknown>).wavGain = gain;
-      expect(() => parseJSONDocument(source)).toThrow(TypeError);
-    },
-  );
   test('re-reads an emitted BMS-JSON document the way parseChart reads its text', () => {
     const text = JSON.stringify(parseBMS(['#TITLE Doc', '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n')));
     const json = parseJSONDocument(JSON.parse(text) as Partial<BeMusicJSON>);
@@ -130,7 +127,7 @@ describe('parseJSONDocument', () => {
   });
 });
 
-test('JSON round-trip preserves stitched bmson resource keys and source-audio coordinates', () => {
+test('JSON round-trip preserves long bmson resource keys and the branch of an object', () => {
   const chart = createEmptyJSON('bmson');
   chart.idBase = 62;
   chart.metadata.total = { value: 300, unit: 'absolute' };
@@ -141,16 +138,16 @@ test('JSON round-trip preserves stitched bmson resource keys and source-audio co
       channel: '11',
       position: [0, 1],
       value: '100',
-      bmson: { c: true, sampleOffsetSeconds: 1.25, sampleDurationSeconds: 0.75 },
+      bmson: { c: true, conditional: { block: 0, branch: 1 } },
     },
   ];
   const parsed = parseJSONDocument(JSON.parse(JSON.stringify(chart)));
   expect(parsed.events).toEqual(chart.events);
   expect(parsed.metadata.total).toEqual({ value: 300, unit: 'absolute' });
   expect(parsed.resources.wav['100']).toBe('stage/sample.wav');
-  const invalid = JSON.parse(JSON.stringify(chart));
-  invalid.events[0].bmson.sampleOffsetSeconds = -1;
-  invalid.events[0].bmson.sampleDurationSeconds = 'bad';
-  const rejected = parseJSONDocument(invalid);
-  expect(rejected.events[0]!.bmson).toEqual({ c: true });
+  for (const conditional of [{ block: -1, branch: 0 }, { block: 0 }, { block: 0, branch: 0.5 }, 'bad', null]) {
+    const invalid = JSON.parse(JSON.stringify(chart));
+    invalid.events[0].bmson.conditional = conditional;
+    expect(parseJSONDocument(invalid).events[0]!.bmson).toEqual({ c: true });
+  }
 });

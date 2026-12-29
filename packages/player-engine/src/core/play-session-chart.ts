@@ -613,7 +613,7 @@ function followBranchTiming(
   const { playbackChart, options, defaultBeat, backgroundTriggers, shadowedTriggers, readBranchChart2P } = input;
   const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds } = input.start;
   const { resolvedChart } = playbackChart;
-  const blocks = all.bms.conditionalBlocks!;
+  const blocks = all.prepared!.conditionalBlocks!;
   const rebuildOptions =
     options.chartOptionProgram === undefined &&
     options.replayInputs === undefined &&
@@ -729,7 +729,9 @@ function followBranchChanges(
       ? {
           readJudgeRankChanges: () =>
             judgeRank
-              .filter(({ event, seconds }) => isConditionalChangeInPlay(conditional, event.conditional, seconds))
+              .filter(({ event, seconds }) =>
+                isConditionalChangeInPlay(conditional, event.prepared?.conditional, seconds),
+              )
               .sort((left, right) => left.seconds - right.seconds),
         }
       : {}),
@@ -761,7 +763,9 @@ function createSessionPlayEnd(
       ? { sounds: [...chart.backgroundTriggers, ...chart.volumeEvents] }
       : { hostSounds: chart.backgroundTriggers }),
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
-      event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
+      event.prepared?.conditional && (event.channel === '99' || event.channel === 'A6')
+        ? [event.prepared?.conditional]
+        : [],
     ),
     changesEnd: () =>
       Math.max(
@@ -786,7 +790,7 @@ function resolveBranchChart(
     {
       ...all,
       measures: conditionalMeasures(all, clock.selections),
-      events: all.events.filter(({ channel, conditional: tag }) => {
+      events: all.events.filter(({ channel, prepared: { conditional: tag } = {} }) => {
         if (tag === undefined) return true;
         const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
         return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
@@ -986,7 +990,7 @@ function createSessionConditionalPlays(
   mode: 'auto' | 'manual',
 ): Pick<SessionChart, 'conditional' | 'conditional2P'> {
   const create = (selections: PlayerOptions['conditionalSelections']): ConditionalPlay | undefined =>
-    createConditionalPlay(options.conditionalChart?.bms.conditionalBlocks, playbackChart.resolvedChart, {
+    createConditionalPlay(options.conditionalChart?.prepared?.conditionalBlocks, playbackChart.resolvedChart, {
       auto: mode === 'auto',
       ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
       ...(selections !== undefined ? { forcedSelections: selections } : {}),

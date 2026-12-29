@@ -8,6 +8,7 @@ import {
   type BeMusicJSON,
   type BeMusicSourceFormat,
   type BMSControlFlowEntry,
+  type PreparedChart,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -258,7 +259,8 @@ const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 export function detectFootPedal(
   chart: {
     sourceFormat?: string;
-    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    bms?: Pick<BeMusicJSON['bms'], 'player'>;
+    prepared?: Pick<PreparedChart, 'channel26Role'>;
     events: readonly { channel: string }[];
   },
   variant: ChartPlayVariant,
@@ -269,16 +271,16 @@ export function detectFootPedal(
 
 /** {@link detectFootPedal} for a caller that keeps the chart's channels. */
 function detectFootPedalOfChannels(
-  chart: { sourceFormat?: string; bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'> },
+  chart: { sourceFormat?: string; prepared?: Pick<PreparedChart, 'channel26Role'> },
   listChannels: () => ReadonlySet<string>,
   variant: ChartPlayVariant,
   path: string | undefined,
 ): '17' | '26' | undefined {
-  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (chart.sourceFormat !== 'bms' && chart.prepared?.channel26Role !== 'pedal') return undefined;
   if (!variantUsesFreeZone(variant) || (path !== undefined && /\.pms$/i.test(path))) return undefined;
   const { key, zone, secondKey, secondScratch, secondZone } = readPedalLanes(listChannels());
   if (secondKey || secondZone) return undefined;
-  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
+  if (secondScratch) return key && chart.prepared?.channel26Role !== 'scratch' ? '26' : undefined;
   return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
 }
 

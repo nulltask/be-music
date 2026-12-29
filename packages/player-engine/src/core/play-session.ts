@@ -569,7 +569,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     },
   });
   const { conditional, conditional2P: second, readBranchChart } = chart;
-  const blocks = options.conditionalChart?.bms.conditionalBlocks;
+  const blocks = options.conditionalChart?.prepared?.conditionalBlocks;
   if (conditional === undefined || readBranchChart === undefined) return publish;
   let revision = conditional.revision;
   let secondRevision = second?.revision;
