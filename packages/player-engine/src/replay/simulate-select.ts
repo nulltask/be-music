@@ -301,7 +301,9 @@ export function findEmptyPoorTarget(
   { channels, undecided }: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
 ): EmptyPoorTarget | undefined {
   const { timeUs, windows, viewUs } = press;
-  if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press);
+  const recordedAheadUs = (channel: string): number | undefined =>
+    undecided !== undefined && channels.includes(channel) ? noteAheadUs(undecided, channel) : undefined;
+  if (config.oneMissPerNote === true) return findUnchargedNote(lanes, press, recordedAheadUs);
   if (config.emptyPoorOnNextNoteOnly === true) {
     const lane = lanes.find((candidate) =>
       hasNextNote(
@@ -358,17 +360,20 @@ function hasNextNote(lane: SimLane, { timeUs, windows, viewUs }: PressReach, ahe
 /**
  * {@link findEmptyPoorTarget} where a note draws one miss at most (`RulesetConfig.oneMissPerNote`): the note nearest to
  * the press of those in play then that were not judged and have drawn no miss, as the engine's judge core picks it
- * (`findUnchargedPoorPress`).
+ * (`findUnchargedPoorPress`). `aheadUsOf` reads the chart µs of the note ahead that the press recorded for a lane.
  */
 function findUnchargedNote(
   lanes: readonly SimLane[],
   { timeUs, windows, viewUs }: PressReach,
+  aheadUsOf: (channel: string) => number | undefined,
 ): EmptyPoorTarget | undefined {
   let nearest: { lane: SimLane; note: SimNote; dmUs: number } | undefined;
   for (const lane of lanes) {
     const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
     if (ms === undefined) continue;
-    for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
+    const aheadUs = aheadUsOf(lane.channel);
+    const passing = aheadUs === undefined ? undefined : findPassingNote(lane, aheadUs, viewUs);
+    for (const notes of [lane.notes, lane.untaken?.notes ?? [], passing === undefined ? [] : [passing]]) {
       for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
         const note = notes[index]!;
         const dmUs = note.timeUs - timeUs;
@@ -380,4 +385,27 @@ function findUnchargedNote(
     }
   }
   return nearest;
+}
+
+/**
+ * The note a press recorded ahead on `lane` at `aheadUs`, when the replay has none there: one block moved it to that
+ * place and a later one took it away, so it was never judged. It draws its one miss as any other note does.
+ */
+function findPassingNote(lane: SimLane, aheadUs: number, viewUs: number): SimNote | undefined {
+  const isThere = (note: SimNote): boolean => note.timeUs === aheadUs && isInView(note, viewUs);
+  if (lane.notes.some(isThere) || lane.untaken?.notes.some(isThere) === true) return undefined;
+  const passing = (lane.passingNotes ??= new Map());
+  let note = passing.get(aheadUs);
+  if (note === undefined) {
+    note = {
+      timeUs: aheadUs,
+      scratch: lane.scratch,
+      isLong: false,
+      judged: false,
+      holding: false,
+      missDeadlineUs: aheadUs,
+    };
+    passing.set(aheadUs, note);
+  }
+  return note;
 }

@@ -231,6 +231,8 @@ export interface SimLane extends SimZoneLane<SimNote> {
    * others from, by time: never judged, but a press before the block found them or waited for them.
    */
   untaken?: { readonly notes: SimNote[]; readonly mines: SimMine[] };
+  /** The notes only a press tells of (`ReplayInputEvent.undecided`), by chart µs: those that drew a miss are kept here. */
+  passingNotes?: Map<number, SimNote>;
 }
 
 /** The order the play's judge has the notes of a lane in: by time and, at one instant, a long note before a tap. */

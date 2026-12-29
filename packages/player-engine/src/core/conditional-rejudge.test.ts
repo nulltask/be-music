@@ -541,6 +541,18 @@ describe('a 9 KEY press before a block under beatoraja, which leaves a note on t
     expect(hit.counts).toMatchObject({ bad: 1, pgreat: 1, emptyPoor: 0 });
   });
 
+  test('draws one empty POOR from a note that one block moves and the next takes away', async () => {
+    // From 3 s on the note is at 3250 ms, for as long as the second block, at 3031 ms, has not taken it away. The replay
+    // has it at 3500 ms alone, where the chart puts it.
+    const second = ['#CONDITIONAL 3.0625', '#WHEN COMBO>=0', '#DEFAULT', '#00314:0001', '#ENDCONDITIONAL'];
+    const lines = [...nine, ...block(['#00308:01'], []), ...second];
+    const script = [...tap(3005, '14', 5), ...tap(3015, '14', 5)];
+    const { counts, replay } = await play(lines, script, 'beatoraja');
+    expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
+    expect(replay.inputs[0]!.undecided).toEqual({ noteTimeUs: 3_250_000 });
+    expect(replay.chart.notes.filter(({ channel }) => channel === '14')).toMatchObject([{ timeUs: 3_500_000 }]);
+  });
+
   test('an empty POOR does not keep the default note', async () => {
     const { counts } = await play([...nine, ...block([], ['#00314:01'])], tap(2805, '14', 20), 'beatoraja');
     expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
