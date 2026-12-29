@@ -62,7 +62,7 @@ describe('RememberedFolderSession', () => {
     loaded.learned('Pack/a.bms', 'key-a');
     await loaded.save();
     expect(store.kept).toEqual({
-      version: 1,
+      version: 0,
       text: 'Pack/\na.bms\nb.bms',
       fileCount: 2,
       charts: [
@@ -77,7 +77,7 @@ describe('RememberedFolderSession', () => {
 
   test('lists a folder from its snapshot without walking it, offering the keys it kept', async () => {
     const store = memoryStore({
-      version: 1,
+      version: 0,
       text: 'Pack/\na.bms\nkick.wav',
       fileCount: 2,
       charts: [{ path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key-a' }],
@@ -157,7 +157,7 @@ describe('RememberedFolderSession', () => {
     dropped.learned('Pack/gone.bms', 'key-gone');
     await dropped.capture(1000);
     expect(store.kept).toEqual({
-      version: 1,
+      version: 0,
       text: 'Pack/\na.bms\nkick.wav',
       fileCount: 2,
       charts: [{ path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key-a', addedAt: 1000 }],
@@ -194,7 +194,7 @@ describe('RememberedFolderSession', () => {
     const charts = { 'Pack/a.bms': [10, 1], 'Pack/b.bms': [20, 2] } as const;
     const listing = listingOf({ 'Pack/a.bms': [10, 1], 'Pack/b.bms': [20, 2], 'Pack/c.bms': [30, 3] });
     const [a, b] = Object.entries(charts).map(([path, [size, lastModified]]) => ({ path, size, lastModified }));
-    const store = memoryStore({ version: 1, text: 'Pack/', fileCount: 2, charts: [{ ...a!, addedAt: 7 }, b!] });
+    const store = memoryStore({ version: 0, text: 'Pack/', fileCount: 2, charts: [{ ...a!, addedAt: 7 }, b!] });
     const { session: dropped } = session([listing], store);
     await dropped.capture(500);
     expect(store.kept?.charts.map((chart) => chart.addedAt)).toEqual([7, undefined, 500]);

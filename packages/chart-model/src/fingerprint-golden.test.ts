@@ -1,7 +1,7 @@
 /**
  * Golden corpus of the Be-Music Fingerprint (`docs/fingerprint-spec.md` section 5). These values pin `bmfp0`, the
  * development version, so a change that alters any of them is deliberate and visible in review. From the first stable
- * version (`bmfp1`) on, such a change alters the document of an existing chart and needs a new algorithm version, not an
+ * version (`bmfp2`) on, such a change alters the document of an existing chart and needs a new algorithm version, not an
  * update of the expected value.
  */
 import { describe, expect, test } from 'vite-plus/test';

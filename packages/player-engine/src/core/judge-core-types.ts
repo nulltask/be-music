@@ -40,7 +40,7 @@ export interface JudgeCoreConfig {
   scratchChannels: ReadonlySet<string>;
   /** AUTO SCRATCH: the core plays the scratch lanes itself and ignores input on them. */
   autoScratch: boolean;
-  /** The assisted subset of scratchChannels; absent means the legacy combined switch. */
+  /** The assisted subset of scratchChannels; absent means all of them. */
   autoScratchChannels?: ReadonlySet<string>;
   /**
    * ANY KEY (#751): a press takes the nearest unjudged note in reach on any lane and holds that lane until its key comes
@@ -74,7 +74,7 @@ export interface JudgeCoreConfig {
    * Authored time of the negative BPM that freezes chart events, autoplay, mines and miss sweeps.
    */
   reversalSeconds?: number;
-  /** Observed activation tick used to mirror input times. A legacy replay mirrors at the authored time. */
+  /** Observed activation tick used to mirror input times. */
   reversalAnchor?: { readonly seconds: number };
   /**
    * The play ends the moment a survival gauge empties (`PlayerOptions.endOnFailure`): from the judgment that emptied

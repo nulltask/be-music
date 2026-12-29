@@ -764,11 +764,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a play judged in full by today’s rules."
+                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a play judged in full."
                           }
                         },
                         "required": [
@@ -911,11 +910,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a play judged in full by today’s rules."
+                            "description": "`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a play judged in full."
                           }
                         },
                         "required": [
@@ -1326,8 +1324,7 @@
                             "anyOf": [
                               {
                                 "enum": [
-                                  "truncated",
-                                  "legacy-long-notes"
+                                  "truncated"
                                 ],
                                 "type": "string"
                               },
@@ -1335,7 +1332,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "`truncated` for figures judged only up to where the play stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result."
+                            "description": "`truncated` for figures judged only up to where the play stopped (ADR 0019); null for a ranked result."
                           }
                         },
                         "required": [
@@ -2470,11 +2467,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a run judged in full by today’s rules."
+                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a run judged in full."
                           }
                         },
                         "required": [
@@ -2644,11 +2640,10 @@
                           },
                           "outcome": {
                             "enum": [
-                              "truncated",
-                              "legacy-long-notes"
+                              "truncated"
                             ],
                             "type": "string",
-                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a run judged in full by today’s rules."
+                            "description": "`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a run judged in full."
                           }
                         },
                         "required": [
@@ -2879,7 +2874,6 @@
                         "stage-chart-invalid",
                         "stage-chart-fingerprint-mismatch",
                         "course-stage-facts-mismatch",
-                        "nonstop-stitch-unsupported",
                         "nonstop-chart-mismatch",
                         "nonstop-stage-mismatch",
                         "course-constraint-mismatch",
@@ -3365,8 +3359,7 @@
                             "anyOf": [
                               {
                                 "enum": [
-                                  "truncated",
-                                  "legacy-long-notes"
+                                  "truncated"
                                 ],
                                 "type": "string"
                               },
@@ -3374,7 +3367,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "`truncated` for figures judged only up to where the run stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result."
+                            "description": "`truncated` for figures judged only up to where the run stopped (ADR 0019); null for a ranked result."
                           }
                         },
                         "required": [

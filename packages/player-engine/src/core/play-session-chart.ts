@@ -30,7 +30,6 @@ import {
   createTimingResolver,
   createBeatAtSecondsResolverFromTimingResolver,
   isInvisibleNoteChannel,
-  isLegacyChartPlayOptionProgram,
   isPlayLaneSoundChannel,
   isReversingBPMEvent,
   type ChartOptionDiagnostic,
@@ -45,7 +44,7 @@ import { resolveEffectiveBattleMode } from './battle-mode.ts';
 import { preparePlaybackChart, resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
 import { chartNotesCopies } from './chart-notes-options.ts';
 import { arrangeChartPlayLanes } from './chart-play-lanes.ts';
-import { resolveChartAddMineModifier, resolveChartPlayProgram } from './chart-play-options.ts';
+import { CHART_ADD_MINE_MODIFIER, resolveChartPlayProgram } from './chart-play-options.ts';
 import { appendShadowedNoteTriggers, collectRealtimeAudioTriggers } from './engine-audio.ts';
 import {
   collectRealtimeAudioVolumeEvents,
@@ -126,7 +125,6 @@ export function playbackChartPreparationOptions(
     openingMeasureSeconds: options.openingMeasureSeconds,
     longNoteModifierPlacements: options.longNoteModifierPlacements,
     longNoteOverride: options.longNoteOverride,
-    legacyLongNotes: options.legacyLongNotes,
     mineModifier: options.mineModifier,
     mineModifierPlacements: options.mineModifierPlacements,
     scrollModifier: options.scrollModifier,
@@ -135,7 +133,6 @@ export function playbackChartPreparationOptions(
     scrollModifierTimeline: options.scrollModifierTimeline,
     conditionalChart: options.conditionalChart,
     chartNotes: chartPlayOptions.options.notes,
-    chartNotesLegacy: isLegacyChartPlayOptionProgram(chartPlayOptions),
   };
 }
 
@@ -454,7 +451,7 @@ export async function prepareSessionChart(
   // A replay's recorded notes already hold the chart's ADDMINE and arrangement.
   const preparesChartPlayOptions = options.preparedChart === undefined && !replay;
   if (preparesChartPlayOptions && chartPlay.program.options.addMine === true)
-    options.mineModifier = resolveChartAddMineModifier(chartPlay.program);
+    options.mineModifier = CHART_ADD_MINE_MODIFIER;
   const defaultVolumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
   const realtimeAudioEndSeconds =
     options.audio === false
@@ -998,7 +995,6 @@ function createSessionConditionalPlays(
   const conditional = create(options.conditionalSelections);
   if (conditional === undefined) return {};
   if (!twoPlayer) return { conditional };
-  // A replay recorded before each player had their own branches gives one list for both.
-  const conditional2P = create(options.conditionalSelections2P ?? options.conditionalSelections);
+  const conditional2P = create(options.conditionalSelections2P);
   return { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) };
 }

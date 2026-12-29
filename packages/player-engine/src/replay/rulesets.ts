@@ -5,7 +5,6 @@
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */
-import { CURRENT_BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
 import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchChannels } from '../core/auto-scratch.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
@@ -16,14 +15,7 @@ import {
   type RulesetConfig,
   type RulesetNoteCounts,
 } from '../ruleset/index.ts';
-import {
-  countBaseNotes,
-  createEmptyRulesetNoteCounts,
-  mapLongNoteCounts,
-  type RulesetNoteTally,
-} from '../ruleset/facts.ts';
-import { resolveReplayBeatorajaRules } from './beatoraja-rules.ts';
-import { hasNativeLongNotes, legacyLongNoteMode, withJudgedLongNotes } from './legacy-long-notes.ts';
+import { countBaseNotes, createEmptyRulesetNoteCounts, type RulesetNoteTally } from '../ruleset/facts.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayCourseStage, type ReplayGaugeNotes } from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
 
@@ -55,8 +47,6 @@ function createChartFacts(replay: BeMusicReplay, notes: RulesetNoteCounts): Rule
   };
   if (chart.totalUnit !== undefined) facts.totalUnit = chart.totalUnit;
   if (chart.total !== undefined) facts.total = chart.total;
-  const beatorajaRules = resolveReplayBeatorajaRules(replay.play);
-  if (beatorajaRules !== CURRENT_BEATORAJA_RULES) facts.beatorajaRules = beatorajaRules;
   return facts;
 }
 
@@ -110,8 +100,7 @@ export function countReplayGaugeNotes(replay: BeMusicReplay): ReplayGaugeNotes {
 
 /**
  * Resolves the ruleset a recorded play should be re-simulated under. Thin wrapper over {@link resolveRuleset}
- * that supplies the replay's own gauge pick and debug judge-window override. A replay recorded before long notes kept
- * their kind is read as `rulesetId` played it ({@link withJudgedLongNotes}). A stage cut out of a NONSTOP play runs on
+ * that supplies the replay's own gauge pick and debug judge-window override. A stage cut out of a NONSTOP play runs on
  * that play's gauge, whose values come from the whole play's notes (`play.course.gaugeNotes`).
  */
 export function resolveRulesetConfig(
@@ -141,7 +130,7 @@ export function resolveRulesetConfig(
     ...(course === undefined ? {} : { course: courseStageRulesetOptions(course) }),
     ...resolveChartJudgeOption(replay.chart.chartPlayOptions),
     ...options,
-    // A legacy replay always uses compatibility, regardless of the viewer's current choice.
+    // The play's own choice, regardless of the viewer's current one.
     bmsonTotalMode: replay.play.bmsonTotalMode ?? 'beatoraja',
   };
   const resolveWith = (notes: ReplayGaugeNotes): RulesetConfig =>
@@ -150,29 +139,16 @@ export function resolveRulesetConfig(
       ...(notes.uncounted !== undefined ? { uncountedNotes: notes.uncounted } : {}),
       ...playOptions,
     });
-  const config = resolveWith(countReplayGaugeNotes(withJudgedLongNotes(replay, rulesetId)));
+  const config = resolveWith(countReplayGaugeNotes(replay));
   // Only a NONSTOP stage shares its gauge with other notes than its own.
   if (course?.kind !== 'nonstop' || course.gaugeNotes === undefined) return config;
-  const { gauge, gaugeFallback, gaugeBank, effectiveTotal } = resolveWith(
-    hasNativeLongNotes(replay) ? course.gaugeNotes : legacyGaugeNotes(course.gaugeNotes, rulesetId),
-  );
+  const { gauge, gaugeFallback, gaugeBank, effectiveTotal } = resolveWith(course.gaugeNotes);
   return {
     ...config,
     gauge,
     effectiveTotal,
     ...(gaugeFallback !== undefined ? { gaugeFallback } : {}),
     ...(gaugeBank !== undefined ? { gaugeBank } : {}),
-  };
-}
-
-/** `notes` with the long-note modes `ruleset` played them in before long notes kept their kind. */
-function legacyGaugeNotes(notes: ReplayGaugeNotes, ruleset: RulesetId): ReplayGaugeNotes {
-  const played = (counts: RulesetNoteCounts): RulesetNoteCounts =>
-    mapLongNoteCounts(counts, (mode) => legacyLongNoteMode(ruleset, mode));
-  return {
-    all: played(notes.all),
-    ...(notes.autoScratch !== undefined ? { autoScratch: played(notes.autoScratch) } : {}),
-    ...(notes.uncounted !== undefined ? { uncounted: played(notes.uncounted) } : {}),
   };
 }
 

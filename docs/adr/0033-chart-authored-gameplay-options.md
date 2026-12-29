@@ -2,6 +2,8 @@
 
 # 0033: Chart-authored RANDOM and judgment CRAZY options replace the player's, and are not assists
 
+Status: superseded in part by [ADR 0071](./0071-versions-start-at-zero.md): the recorded gameplay program is version 0, and the readings of versions 1 and 2 described below are gone.
+
 ## Context
 
 nanasigroove lets a chart's initial `#OPTION` force `774:RANDOM_*` (MIRROR, RANDOM, RANDOM+, ALL, ALL+), `774:NOTES_*` and the judgment-related `774:CRAZY_*` options (`GOOD2BAD`, `GREAT2BAD`, `HELLJUDGE`, `ADDMINE`); none is allowed on A6 ([research](../research/chart-authored-options.md)). [hitkey's catalog](https://hitkey.nekokan.dyndns.info/option.htm) describes them in a sentence each: GOOD2BAD "when a judgment is GOOD or BAD or POOR, a groove-gauge decreases", HELLJUDGE "diminish the original judgment width by half (probably)", ADDMINE "landmines are automatically installed in the random position", RANDOM+ / ALL+ also move the special lines, ALL crosses the sides. The sources give no algorithm, no course rule and no record rule. These options change the judged lanes and the judgments, so they touch the player's own lane options, course locks, replays and the records the [assist policy](./0031-assist-record-policy.md) decides. The owner decided that a chart's option wins over the player's own setting of the same item, as the chart author's staging (#844).

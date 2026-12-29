@@ -5,7 +5,6 @@ import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
 import { readStoredJSON } from '../scores/stored-json.ts';
-import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
@@ -224,7 +223,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                   </section>
                 </div>`
               : null
-        }${LegacyLongNotesNote(detail.results, t.score)}${ResultCards(
+        }${ResultCards(
           { results: detail.results, playedRuleset: detail.score.playedRuleset, displayRuleset: displayRuleset(c) },
           messages,
         )}${Details({

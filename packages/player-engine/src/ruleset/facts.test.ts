@@ -265,7 +265,14 @@ describe('ruleset chart-facts adapters agree', () => {
         ],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', beatorajaRules: '0.9.0' },
+      play: {
+        inputSources: [],
+        mode: 'manual',
+        autoScratch: false,
+        longNoteSemantics: 0,
+        gauge: 'GROOVE',
+        beatorajaRules: '0.9.0',
+      },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
 
@@ -296,7 +303,14 @@ describe('ruleset chart-facts adapters agree', () => {
         notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 }],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', beatorajaRules: '0.9.0' },
+      play: {
+        inputSources: [],
+        mode: 'manual',
+        autoScratch: false,
+        longNoteSemantics: 0,
+        gauge: 'GROOVE',
+        beatorajaRules: '0.9.0',
+      },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
     expect(fromChart).toEqual(fromReplay);

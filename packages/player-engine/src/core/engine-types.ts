@@ -111,8 +111,6 @@ export interface PlayerPlaySettings {
   autoScratch?: boolean;
   /** beatoraja's note-selection algorithm; other source rulesets retain their own fixed selection. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
-  /** The beatoraja release whose rules the play runs on; the current one's when absent. Set to play a replay as it was. */
-  beatorajaRules?: import('../ruleset/beatoraja-rules.ts').BeatorajaRules;
   /** LR2's mania option GAMBOL (LR2 rules only): 1 or 2 fixes the judge windows; 0 or absent is off. Recorded into the replay. */
   lr2Gambol?: 0 | 1 | 2;
   /** beatoraja CUSTOM JUDGE rates; absent while the option is off. Recorded into the replay. */
@@ -347,11 +345,6 @@ export interface PlayerPlayRuntime {
   /** Recorded mine population for deterministic playback of a generated mine option. */
   mineModifierPlacements?: readonly MinePlacement[];
   longNoteModifierPlacements?: readonly LongNotePlacement[];
-  /**
-   * Re-driving a replay recorded before long notes kept their kind under every ruleset (`hasNativeLongNotes`): the
-   * ruleset it was played under, whose conversion the notes take (`legacyLongNoteMode`). Never set for a live play.
-   */
-  legacyLongNotes?: RulesetId;
   createUIRuntime?: (context: CreatePlayerUIRuntimeContext) => Promise<PlayerUIRuntime | undefined>;
   createInputRuntime?: (context: CreatePlayerInputRuntimeContext) => PlayerInputRuntime | undefined;
   /** The host's audio backend. Omitted or returning undefined means playback without audio. */

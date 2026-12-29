@@ -114,7 +114,7 @@ async function verifyStoredZIP(bucket: R2Bucket, hash: string, size: number) {
 
 type Guard = () => Promise<void>;
 async function migrateArchive(db: D1Database, bucket: R2Bucket, hash: string, source: ArchiveSource, guard?: Guard) {
-  const manifest = await storageManifest(bucket, source.key, source.draft);
+  const manifest = await storageManifest(bucket, source.key);
   const { index, size, sha256 } = await describeArchive(bucket, blobKey, archiveFiles(manifest, source.compact));
   if (sha256 !== hash) throw mismatch();
   const etag = await verifyStoredZIP(bucket, hash, size);

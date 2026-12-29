@@ -13,7 +13,7 @@ interface SourceEvent {
  * DP-flip. A fresh chart prepare (with those options off) yields the same notes at the same times but with the
  * ORIGINAL channels, so replaying against it would judge the inputs on the wrong lanes. Lane transforms never move
  * a note in time, only across channels, so the recorded arrangement can be re-applied by matching notes on
- * `(kind, timeUs, endTimeUs, original lane)` (legacy replays omit the last key) and assigning the recorded channels back — no shuffle seed needed.
+ * `(kind, timeUs, endTimeUs, original lane)` and assigning the recorded channels back — no shuffle seed needed.
  * Notes of different `#CONDITIONAL` branches can share all four, and a shuffle can part them: the branch tells them apart.
  *
  * `replayNotes` are the notes as the play laid them out (`resolveReplayArrangedNotes`), before its branches moved any.
@@ -41,10 +41,8 @@ export function applyReplayArrangement(
   },
 ): { ok: true } | { ok: false; reason: string } {
   const buckets = new Map<string, ReplayNote[]>();
-  const sourceAware = new Set<string>();
   for (const note of replayNotes) {
     const key = `${note.type}:${note.timeUs}:${note.endTimeUs ?? ''}`;
-    if (note.sourceChannel !== undefined) sourceAware.add(key);
     const bucket = buckets.get(key);
     if (bucket) {
       bucket.push(note);
@@ -64,9 +62,8 @@ export function applyReplayArrangement(
     if (!bucket || bucket.length === 0) {
       return undefined;
     }
-    const lane = sourceAware.has(key) ? resolveReplaySourceChannel(note) : undefined;
-    const onLane = (entry: ReplayNote): boolean =>
-      lane === undefined || (entry.sourceChannel ?? entry.channel) === lane;
+    const lane = resolveReplaySourceChannel(note);
+    const onLane = (entry: ReplayNote): boolean => (entry.sourceChannel ?? entry.channel) === lane;
     const tag = note.event?.conditional;
     let index = bucket.findIndex(
       (entry) => onLane(entry) && entry.conditional?.block === tag?.block && entry.conditional?.branch === tag?.branch,

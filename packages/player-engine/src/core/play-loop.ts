@@ -161,8 +161,7 @@ async function playChart(
     session.replay && options.replayCompletedAtReversal && replayStopSeconds === undefined
       ? session.reversalAnchor?.seconds
       : undefined;
-  // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
-  // play has its own end: legacy completed recordings still finish at their original horizon.
+  // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded play has its own end.
   const waitsForExit = () =>
     session.chartInPlay.reversal !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&

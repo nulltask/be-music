@@ -5,8 +5,6 @@ import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from '
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
 // retains only a version barrier, so an older request cannot recreate settings that were reset.
 import {
-  optionSettingsFromLegacy,
-  hasLegacyOptionSettings,
   parseOptionSettingsDocument,
   readStoredOptionSettings,
   writeOptionSettings,
@@ -177,11 +175,7 @@ export class OptionSettingsSync {
     await this.enqueue(async () => {
       if (this.resetting) return;
       if (!(await this.retryReset()) || this.resetting) return;
-      let local = this.local();
-      if (!local && hasLegacyOptionSettings(this.storage)) {
-        local = optionSettingsFromLegacy(this.storage, this.nextTimestamp(this.now()));
-        writeOptionSettings(local, this.storage);
-      }
+      const local = this.local();
       const generation = this.generation;
       let response: Response;
       try {

@@ -2,6 +2,8 @@
 
 # 0033: 譜面指定の RANDOM と判定系 CRAZY はプレイヤーの設定を置き換え、アシストとしない
 
+ステータス: [ADR 0071](./0071-versions-start-at-zero.ja.md) が一部を置き換えました。記録するゲームプレイプログラムの版は 0 で、以下に書かれた版 1・2 の読み方はなくなりました。
+
 ## 背景
 
 nanasigroove では、譜面の初期 `#OPTION` で `774:RANDOM_*`（MIRROR・RANDOM・RANDOM+・ALL・ALL+）、`774:NOTES_*`、判定に関わる `774:CRAZY_*`（`GOOD2BAD`・`GREAT2BAD`・`HELLJUDGE`・`ADDMINE`）を強制できます。A6 ではいずれも使えません（[調査](../research/chart-authored-options.ja.md)）。[hitkey 氏のカタログ](https://hitkey.nekokan.dyndns.info/option.htm)の説明は一文ずつです。GOOD2BAD は「GOOD・BAD・POOR でゲージが減る」、HELLJUDGE は「本来の判定幅を半分にする（たぶん）」、ADDMINE は「譜面のランダムな位置に地雷を自動で置く」とあります。RANDOM+・ALL+ は特殊ラインも動かし、ALL は左右をまたぎます。アルゴリズム、コースの規則、記録の規則は資料にありません。これらは判定レーンと判定を変えるため、プレイヤー自身のレーンオプション、コースの固定、リプレイ、[アシスト規則](./0031-assist-record-policy.ja.md)が決める記録に関わります。同じ項目では譜面の指定がプレイヤー自身の設定に優先する（譜面作者の演出として）、とオーナーが決めました（#844）。

@@ -56,10 +56,7 @@ export const isSubscriptionRequest = (request: LibraryAddRequest): request is Su
 export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined {
   const url = new URL(href);
   if (url.pathname !== '/library/add') return undefined;
-  const named = url.searchParams.get('type') ?? '';
-  // A Package was called a Compilation when the first add links were written.
-  const type = named === 'compilation' ? 'package' : named;
-  return addRequestOf(type, url.searchParams.get('id'));
+  return addRequestOf(url.searchParams.get('type'), url.searchParams.get('id'));
 }
 
 /** The request for a target of `type` with `id`, when both can name one. */

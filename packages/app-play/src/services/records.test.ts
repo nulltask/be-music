@@ -183,7 +183,7 @@ describe('RecordsService records of charts not read yet', () => {
     const played = listed('played', ABC_SHA256);
     const unplayed = listed('unplayed', 'f'.repeat(64));
     const service = records(library({}));
-    service.chartBestRecords.set(`lr2:v1:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
+    service.chartBestRecords.set(`lr2:v0:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
     expect(service.lookupChartBestRecord(unplayed)).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
     expect(service.lookupChartBestRecord(played)?.lamp).toBe('HARD');
@@ -200,7 +200,7 @@ describe('RecordsService records of charts not read yet', () => {
     seedPlaceholderChartFingerprint(row.chart, 'bmfp0:x');
     service.chartBestRecords.set(`lr2:sha256:${ABC_SHA256}`, { lamp: 'EASY' });
     expect(service.lookupChartBestRecord(row)?.lamp).toBe('EASY');
-    service.chartBestRecords.set(`lr2:v1:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
+    service.chartBestRecords.set(`lr2:v0:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
     expect(service.lookupChartBestRecord(row)?.lamp).toBe('HARD');
     expect(service.peekChartBestRecord(row)?.lamp).toBe('HARD');
     ruleset.current = 'beatoraja';
@@ -218,29 +218,29 @@ describe('RecordsService records of charts not read yet', () => {
     const service = records(library({}));
     const course = (stages: string) => `lr2:course:grade::${stages}`;
     const failed: RecordPlay = { ...PLAY, lamp: 'FAILED' };
-    service.recordCourseResult({ key: course('v1:7:a,v1:?:b,v1:?:c'), play: failed });
-    service.recordCourseResult({ key: course('v1:7:a,b,v1:?:c'), play: failed });
-    expect([...service.chartBestRecords.keys()]).toEqual([course('v1:7:a,b,v1:?:c')]);
-    const kept = service.recordCourseResult({ key: course('v1:7:a,b,v1:fp17:c'), play: PLAY });
+    service.recordCourseResult({ key: course('v0:7:a,v0:?:b,v0:?:c'), play: failed });
+    service.recordCourseResult({ key: course('v0:7:a,b,v0:?:c'), play: failed });
+    expect([...service.chartBestRecords.keys()]).toEqual([course('v0:7:a,b,v0:?:c')]);
+    const kept = service.recordCourseResult({ key: course('v0:7:a,b,v0:fp17:c'), play: PLAY });
     expect(kept?.previous).toMatchObject({ lamp: 'FAILED', playCount: 2 });
     expect([...service.chartBestRecords]).toEqual([
-      [course('v1:7:a,b,v1:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 3 })],
+      [course('v0:7:a,b,v0:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 3 })],
     ]);
     // A later run that ends early goes to the same record.
-    service.recordCourseResult({ key: course('v1:7:a,v1:?:b,v1:?:c'), play: failed });
+    service.recordCourseResult({ key: course('v0:7:a,v0:?:b,v0:?:c'), play: failed });
     expect([...service.chartBestRecords]).toEqual([
-      [course('v1:7:a,b,v1:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 4 })],
+      [course('v0:7:a,b,v0:fp17:c'), expect.objectContaining({ lamp: 'HARD', playCount: 4 })],
     ]);
-    expect(service.currentRulesetRecords().get('course:grade::v1:?:a,v1:?:b,v1:?:c')?.lamp).toBe('HARD');
+    expect(service.currentRulesetRecords().get('course:grade::v0:?:a,v0:?:b,v0:?:c')?.lamp).toBe('HARD');
   });
 
   test('leaves a legacy course record alone when a stage played is scored in a revised way', () => {
     stubStorage();
     const service = records(library({}));
     service.chartBestRecords.set('lr2:course:grade::a,b', { lamp: 'HARD', playCount: 1 });
-    service.recordCourseResult({ key: 'lr2:course:grade::v1:7:a,v1:?:b', play: { ...PLAY, lamp: 'FAILED' } });
+    service.recordCourseResult({ key: 'lr2:course:grade::v0:7:a,v0:?:b', play: { ...PLAY, lamp: 'FAILED' } });
     expect(service.chartBestRecords.get('lr2:course:grade::a,b')).toEqual({ lamp: 'HARD', playCount: 1 });
-    expect(service.currentRulesetRecords().get('course:grade::v1:?:a,v1:?:b')?.lamp).toBe('FAILED');
+    expect(service.currentRulesetRecords().get('course:grade::v0:?:a,v0:?:b')?.lamp).toBe('FAILED');
   });
 });
 

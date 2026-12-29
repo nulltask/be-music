@@ -2,6 +2,8 @@
 
 # 0070: 最新の beatoraja のルールで遊び、どの版のルールだったかを記録する
 
+ステータス: [ADR 0071](./0071-versions-start-at-zero.ja.md) が一部を置き換えました。`play.beatorajaRules` のないリプレイは、0.8.9 のルールで判定せず、受け付けません。`hasBeatorajaRulesSince` は今は使わず、2 つ目の版を区別するときに戻します。
+
 ## 背景
 
 Be-Music の `beatoraja` ルールセットとオプションは、beatoraja 0.8.9 をもとに作りました。beatoraja 0.9.0 では、その一部が変わりました（[#2051](https://github.com/nulltask/be-music/issues/2051)）。次の 3 つは、同じプレイの結果を変えます。

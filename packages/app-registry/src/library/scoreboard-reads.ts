@@ -7,7 +7,6 @@ import {
 } from '@be-music/registry-schema';
 import {
   catalogEntryOf,
-  fillLegacyChartSummaries,
   LISTED_COLUMNS,
   LISTED_RELEASE,
   type CatalogContext,
@@ -96,7 +95,6 @@ export async function chartEntries(
   )
     .bind(JSON.stringify(asked))
     .all<ListedRow & { chart_fingerprint: string }>();
-  await fillLegacyChartSummaries(ctx, rows.results);
   const issuer = issuerOf(ctx.env.PUBLIC_ORIGIN);
   const found: Record<string, RegistryChartEntry> = {};
   for (const row of rows.results) {

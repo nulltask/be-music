@@ -34,7 +34,7 @@ describe('generatedAvatarSVG', () => {
   // Caches keep a versioned address for a year: when this picture changes, change GENERATED_AVATAR_VERSION with it.
   test('draws the picture its version stands for', () => {
     expect({ version: GENERATED_AVATAR_VERSION, picture: generatedAvatarSVG('user-1') }).toEqual({
-      version: 'g2',
+      version: 'g0',
       picture:
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#402010"/>' +
         '<path d="M0.99 43.29A33 33 0 0 1 11.68 6.00L17.84 13.88A23 23 0 0 0 10.39 39.87Z" fill="#ff8a3d"/>' +

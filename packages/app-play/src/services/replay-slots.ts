@@ -285,30 +285,13 @@ function isReplayRecordMetadata(value: unknown): value is Omit<ReplayHistoryReco
   );
 }
 
-/** Reads a legacy slot record. Its key also identifies the compressed replay. */
-export function parseReplaySlotRecord(value: unknown): ReplaySlotRecord | undefined {
-  if (!isReplayRecordMetadata(value) || !('slot' in value)) return undefined;
-  const { slot } = value;
-  if (typeof slot !== 'number' || !isReplaySlot(slot) || value.key !== replaySlotKey(value.target, slot)) {
-    return undefined;
-  }
-  return { ...value, slot };
-}
-
-/** Reads history metadata and adapts a legacy slot in place, keeping its replay data key. */
+/** Reads a stored history record. Anything else is `undefined`. */
 export function parseReplayHistoryRecord(value: unknown): ReplayHistoryRecord | undefined {
-  if (!isReplayRecordMetadata(value)) return undefined;
-  if ('slots' in value) {
-    const { slots } = value;
-    if (Array.isArray(slots) && slots.every(isReplaySlot) && new Set(slots).size === slots.length) {
-      return value as ReplayHistoryRecord;
-    }
-    return undefined;
-  }
-  const legacy = parseReplaySlotRecord(value);
-  if (legacy === undefined) return undefined;
-  const { slot, ...record } = legacy;
-  return { ...record, slots: [slot] };
+  if (!isReplayRecordMetadata(value) || !('slots' in value)) return undefined;
+  const { slots } = value;
+  return Array.isArray(slots) && slots.every(isReplaySlot) && new Set(slots).size === slots.length
+    ? (value as ReplayHistoryRecord)
+    : undefined;
 }
 
 /** Gzips `text` (`CompressionStream`). */

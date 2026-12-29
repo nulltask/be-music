@@ -1,9 +1,9 @@
+import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
-import { countJudgmentUnits, mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
+import { mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
 import { isLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
-import { hasLegacyLongNoteStructure, hasNativeLongNotes, legacyLongNoteMode } from './legacy-long-notes.ts';
 import { resolveRuleset, type RulesetId } from '../ruleset/index.ts';
 import {
   CLEAR_LAMPS,
@@ -95,8 +95,8 @@ export type ReplayCourseStageEntry =
       md5?: string;
       /**
        * The stage chart's Be-Music chart fingerprint (`bmfp0:…`), as a played stage's `chart.chartFingerprint` would
-       * be: it keys the course on the Scoreboard (`computeCourseReplayFingerprint`). Absent in logs from before it was
-       * recorded.
+       * be: it keys the course on the Scoreboard (`computeCourseReplayFingerprint`). Absent when the host does not know
+       * it.
        */
       chartFingerprint?: string;
       /** The facts a ruleset needs to count the stage's notes. */
@@ -330,33 +330,14 @@ function stageEndsRun(result: ReplayRulesetResult, givenUp: boolean): boolean {
 /**
  * The judgments one stage counts under a ruleset, from a stage log or from an unreached stage's facts. The facts hold the
  * chart's own long notes: the run would have played them as its stages were (`run`, a stage it played), with the Long
- * Note Override, or with the ruleset's conversion in a run recorded before long notes kept their kind.
+ * Note Override.
  */
 function stageNoteCount(entry: ReplayCourseStageEntry, rulesetId: RulesetId, run: BeMusicReplay | undefined): number {
   if (entry.played) return resolveRulesetConfig(entry.replay, rulesetId).noteCount;
   const { facts } = entry;
   const modeOf = (mode: LongNoteMode): LongNoteMode =>
-    run === undefined || hasNativeLongNotes(run)
-      ? resolveOverriddenLongNoteMode(run?.play.longNoteOverride ?? 'AUTO', mode)
-      : legacyLongNoteMode(rulesetId, mode);
+    resolveOverriddenLongNoteMode(run?.play.longNoteOverride ?? 'AUTO', mode);
   return resolveRuleset({ ...facts, notes: mapLongNoteCounts(facts.notes, modeOf) }, rulesetId).noteCount;
-}
-
-/**
- * Whether a course run from before long notes kept their kind is judged under `ruleset` with another scoring structure
- * than a run recorded today ({@link hasLegacyLongNoteStructure}), in a stage it played or in one it never reached.
- */
-export function hasLegacyCourseLongNoteStructure(courseLog: BeMusicCourseReplay, ruleset: RulesetId): boolean {
-  if (courseLog.nonstop !== undefined) return hasLegacyLongNoteStructure(courseLog.nonstop.replay, ruleset);
-  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-  if (run.some((replay) => hasLegacyLongNoteStructure(replay, ruleset))) return true;
-  if (run[0] === undefined || hasNativeLongNotes(run[0])) return false;
-  return courseLog.stages.some((entry) => {
-    if (entry.played) return false;
-    const { notes } = entry.facts;
-    const played = mapLongNoteCounts(notes, (mode) => legacyLongNoteMode(ruleset, mode));
-    return countJudgmentUnits(played) !== countJudgmentUnits(notes);
-  });
 }
 
 /**
@@ -724,8 +705,8 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   if (run.placement !== 'intended' && run.placement !== 'lr2') {
     throw new ReplayParseError(`nonstop.placement: expected 'intended' | 'lr2'`);
   }
-  if (run.stitch !== undefined && !(Number.isInteger(run.stitch) && (run.stitch as number) >= 1)) {
-    throw new ReplayParseError('nonstop.stitch: expected a positive integer');
+  if (run.stitch !== NONSTOP_STITCH_VERSION) {
+    throw new ReplayParseError(`nonstop.stitch: unsupported version ${JSON.stringify(run.stitch)}`);
   }
   let replay: BeMusicReplay;
   try {
@@ -764,7 +745,7 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   return {
     connections: [...(run.connections as ReplayNonstopRun['connections'])],
     placement: run.placement,
-    ...(run.stitch !== undefined ? { stitch: run.stitch as number } : {}),
+    stitch: NONSTOP_STITCH_VERSION,
     replay,
     stages,
     noteStages: [...(noteStages as number[])],

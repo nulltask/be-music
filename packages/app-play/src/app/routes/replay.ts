@@ -94,7 +94,7 @@ export class ReplayRoute {
 
   /**
    * Parses a dropped replay file and starts replay playback when the matching song is loaded. Matching prefers
-   * the exact `chartPath` the log recorded (`play.native.chartPath`); older logs without it fall back to a
+   * the exact `chartPath` the log recorded (`play.native.chartPath`); a log that names neither falls back to a
    * title + artist match. When no match (or the chart's `#RANDOM` roll differs so the resolved notes can't be
    * re-aligned), the failure lands in the status row instead of throwing — a bad drop must never wedge the UI.
    *
@@ -297,7 +297,7 @@ export class ReplayRoute {
 
   /**
    * Finds the loaded song a replay belongs to. Chart-file SHA-256 first (`chart.sha256`), then the recorded
-   * `chartPath`, then a title + artist heuristic for logs recorded before either rode along.
+   * `chartPath`, then a title + artist heuristic for a chart that moved or was edited.
    */
   private async findSongForReplay(replay: BeMusicReplay): Promise<LibraryChart | undefined> {
     // Content hash first — stable across sessions, machines, and file moves.

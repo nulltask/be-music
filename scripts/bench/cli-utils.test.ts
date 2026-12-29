@@ -23,7 +23,7 @@ afterEach(async () => {
 
 function createSnapshot(overrides: Partial<ExportsBenchmarkSnapshot> = {}): ExportsBenchmarkSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 0,
     createdAt: '2026-03-09T00:00:00.000Z',
     gitSha: 'abc123',
     nodeVersion: 'v25.0.0',
@@ -132,7 +132,7 @@ describe('loadExportsBenchmarkSnapshot', () => {
     await writeFile(path, `${JSON.stringify(createSnapshot())}\n`, 'utf8');
 
     await expect(loadExportsBenchmarkSnapshot(path)).resolves.toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 0,
       totals: { benchmarked: 1 },
     });
   });
@@ -140,18 +140,21 @@ describe('loadExportsBenchmarkSnapshot', () => {
   it('rejects invalid snapshot shapes', async () => {
     const dir = await createTempDir();
     const path = join(dir, 'snapshot.json');
-    await writeFile(path, JSON.stringify({ schemaVersion: 1, totals: {} }), 'utf8');
+    await writeFile(path, JSON.stringify({ schemaVersion: 0, totals: {} }), 'utf8');
 
     await expect(loadExportsBenchmarkSnapshot(path)).rejects.toThrow('results is missing');
   });
 
-  it('returns undefined only for missing optional snapshots', async () => {
+  it('returns undefined for an optional snapshot that is missing or of another version', async () => {
     const dir = await createTempDir();
     const missingPath = join(dir, 'missing.json');
     await expect(loadExportsBenchmarkSnapshotOrUndefined(missingPath)).resolves.toBeUndefined();
 
     const invalidPath = join(dir, 'invalid.json');
+    await writeFile(invalidPath, JSON.stringify({ schemaVersion: 1 }), 'utf8');
+    await expect(loadExportsBenchmarkSnapshotOrUndefined(invalidPath)).resolves.toBeUndefined();
+    await expect(loadExportsBenchmarkSnapshot(invalidPath)).rejects.toThrow('Unsupported snapshot schema');
     await writeFile(invalidPath, JSON.stringify({ schemaVersion: 0 }), 'utf8');
-    await expect(loadExportsBenchmarkSnapshotOrUndefined(invalidPath)).rejects.toThrow('Unsupported snapshot schema');
+    await expect(loadExportsBenchmarkSnapshotOrUndefined(invalidPath)).rejects.toThrow('results is missing');
   });
 });

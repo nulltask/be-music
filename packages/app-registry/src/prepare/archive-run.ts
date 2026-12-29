@@ -137,16 +137,19 @@ export interface ArchiveIndexEntry extends ArchiveEntryWithCRC {
   sha256: string;
 }
 
+/** The shape of a ZIP's index (docs/versioning.md). It follows from the ZIP's files, so another version is written anew. */
+export const ARCHIVE_INDEX_VERSION = 0;
+
 /**
  * What the Registry keeps of a ZIP instead of the ZIP: its files in the order it holds them. The ZIP's layout follows
  * from this alone (`originalArchiveParts`), so any byte range of it is served from the files' blobs.
  */
 export interface ArchiveIndex {
-  version: 1;
+  version: typeof ARCHIVE_INDEX_VERSION;
   entries: ArchiveIndexEntry[];
 }
 
-/** The index of the ZIP with this SHA-256, or null when the Registry keeps none (a ZIP stored whole, or no ZIP). */
+/** The index of the ZIP with this SHA-256, or null when the Registry keeps none this version can read. */
 export async function readArchiveIndex(bucket: R2Bucket, sha256: string): Promise<ArchiveIndex | null> {
   const object = await bucket.get(archiveIndexKey(sha256));
   if (object === null) return null;
@@ -154,7 +157,8 @@ export async function readArchiveIndex(bucket: R2Bucket, sha256: string): Promis
     if (error instanceof SyntaxError) return null;
     throw error;
   });
-  if (index?.version !== 1 || !Array.isArray(index.entries) || index.entries.length > 65535) return null;
+  if (index?.version !== ARCHIVE_INDEX_VERSION || !Array.isArray(index.entries) || index.entries.length > 65535)
+    return null;
   for (const entry of index.entries) {
     if (
       typeof entry?.path !== 'string' ||
@@ -278,14 +282,15 @@ export async function describeArchive(
     (index) => onStep(unknown.length + index, total),
   );
   const sha256 = await archiveDigest(streamOf(chunks[Symbol.asyncIterator]()));
-  const index: ArchiveIndex = { version: 1, entries };
+  const index: ArchiveIndex = { version: ARCHIVE_INDEX_VERSION, entries };
   return { sha256, size, index };
 }
 
 export async function buildOriginalArchive(...args: Parameters<typeof describeArchive>): Promise<BlobDescriptor> {
   const [bucket] = args;
   const { sha256, size, index } = await describeArchive(...args);
-  if ((await bucket.head(archiveIndexKey(sha256))) === null) {
+  // An index of another version is replaced: the ZIP's SHA-256 names it, so both describe the same bytes.
+  if ((await readArchiveIndex(bucket, sha256)) === null) {
     await bucket.put(archiveIndexKey(sha256), JSON.stringify(index), {
       httpMetadata: { contentType: 'application/json' },
     });

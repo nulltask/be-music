@@ -447,23 +447,7 @@ describe('verifyReplayChart', () => {
     });
   });
 
-  test('a replay from before the notes a long note covers were left out no longer matches its chart', async () => {
-    const source = bms(['#LNTYPE 1', '#00151:01000100', '#00111:00010000', '#00311:01']);
-    const now = await record(source, undefined);
-    expect(now.replay.chart.notes).toHaveLength(2);
-    expect(verifyReplayChart(now.replay, now.playDocument)).toEqual({ status: 'verified' });
-    const preparedChart = preparePlaybackChart(resolveChart(source, { keepCoveredNotes: true }));
-    const before = await record(source, undefined, { preparedChart });
-    expect(before.replay.chart.notes).toHaveLength(3);
-    expect(verifyReplayChart(before.replay, before.playDocument)).toMatchObject({
-      status: 'mismatch',
-      reason: 'notes',
-    });
-    // It is judged again with all the notes it has.
-    expect(simulateReplay(before.replay, { ruleset: 'lr2' }).noteCount).toBe(3);
-  });
-
-  test('a mine a note takes the place of may be in the replay or not', async () => {
+  test('a replay holds the mines of its chart, without those a note takes the place of', async () => {
     // One mine on a tap, three inside a long note and at its end, two at one place, and one that stands alone.
     const source = bms([
       '#LNTYPE 1',
@@ -481,32 +465,30 @@ describe('verifyReplayChart', () => {
       const preparedChart = preparePlaybackChart(resolveChart(source, { keepCoveredMines }), options, 0, () => 0);
       return await record(source, undefined, { ...options, preparedChart });
     };
-    const now = await play(false);
-    const before = await play(true);
     const minesOf = (replay: BeMusicReplay) => replay.chart.notes.filter((note) => note.type === 'mine');
-    expect([minesOf(now.replay).length, minesOf(before.replay).length]).toEqual([2, 7]);
-    for (const { replay, playDocument } of [now, before]) {
-      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
-      // The mine that stands alone has to be there.
-      const without = structuredClone(replay);
-      without.chart.notes.splice(without.chart.notes.indexOf(minesOf(without).at(-1)!), 1);
-      expect(verifyReplayChart(without, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
-      // One where the chart has nothing to hide it is no mine of the chart.
-      const added = structuredClone(replay);
-      const alone = minesOf(added).at(-1)!;
-      added.chart.notes.push({ ...alone, timeUs: alone.timeUs + 250_000 });
-      expect(verifyReplayChart(added, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
-    }
+    const mismatch = { status: 'mismatch', reason: 'mines' };
+    const { replay, playDocument } = await play(false);
+    expect(minesOf(replay)).toHaveLength(2);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    // The mine that stands alone has to be there.
+    const without = structuredClone(replay);
+    without.chart.notes.splice(without.chart.notes.indexOf(minesOf(without).at(-1)!), 1);
+    expect(verifyReplayChart(without, playDocument)).toMatchObject(mismatch);
+    // One where the chart has none is no mine of the chart, and neither is one a note hides.
+    const added = structuredClone(replay);
+    const alone = minesOf(added).at(-1)!;
+    added.chart.notes.push({ ...alone, timeUs: alone.timeUs + 250_000 });
+    expect(verifyReplayChart(added, playDocument)).toMatchObject(mismatch);
+    const covered = await play(true);
+    expect(minesOf(covered.replay)).toHaveLength(7);
+    expect(verifyReplayChart(covered.replay, covered.playDocument)).toMatchObject(mismatch);
     // Mine REMOVE counts the mines the play had.
-    for (const [keepCoveredMines, count] of [
-      [false, 2],
-      [true, 7],
-    ] as const) {
-      const { replay, playDocument } = await play(keepCoveredMines, 'REMOVE');
-      expect(replay.play.mineModifierChangeCount).toBe(count);
-      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
-      replay.play.mineModifierChangeCount = 1;
-      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    const removing = await play(false, 'REMOVE');
+    expect(removing.replay.play.mineModifierChangeCount).toBe(2);
+    expect(verifyReplayChart(removing.replay, removing.playDocument)).toEqual({ status: 'verified' });
+    for (const count of [1, 3]) {
+      removing.replay.play.mineModifierChangeCount = count;
+      expect(verifyReplayChart(removing.replay, removing.playDocument)).toMatchObject(mismatch);
     }
   });
 

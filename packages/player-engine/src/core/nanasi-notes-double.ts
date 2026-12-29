@@ -3,8 +3,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { OccupiedSpans } from './occupied-spans.ts';
 
 /**
- * nanasigroove 1.552's NOTES DOUBLE (`774:NOTES_DOUBLE`, #1184), the reading of a version 3 chart gameplay program
- * (docs/adr/0035-chart-authored-notes-options.md).
+ * nanasigroove 1.552's NOTES DOUBLE (`774:NOTES_DOUBLE`, #1184; docs/adr/0035-chart-authored-notes-options.md).
  *
  * DOUBLE copies whole lanes into other lanes, one copy after another, each copy taking the source lane as it stands (so a
  * lane that has already received a copy passes it on). On 5 KEY the copies are 1→3, 2→4, 3→5, 4→2 and 5→3: keys 3 and 5

@@ -1,12 +1,6 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
-import {
-  CATALOG_SCHEMA_VERSION,
-  type BMSLibraryCatalogV0,
-  type BMSReleaseManifestV0,
-  type CatalogEntry,
-} from '@be-music/registry-schema';
+import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { catalogChartsOf } from './chart-summaries.ts';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../packages/rules.ts';
@@ -128,7 +122,6 @@ export async function packageDraftCatalog(
           },
         ];
   });
-  await fillLegacyChartSummaries(ctx, listed);
   return nativeSnapshot(ctx, { kind: 'package', id: pkg.id }, pkg.title, pkg.generation, listed);
 }
 
@@ -244,28 +237,6 @@ export interface NativeSnapshot extends Omit<BMSLibraryCatalogV0, 'nextCursor'> 
 const selectedChartIds = (row: ListedRow) =>
   row.selected_chart_ids_json == null ? undefined : (JSON.parse(row.selected_chart_ids_json) as string[]);
 
-/** Fills summaries for older releases without changing the manifests or their digests. */
-export async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly ListedRow[]): Promise<void> {
-  const bucket = ctx.env.ARTIFACTS;
-  if (bucket === undefined) return;
-  await runWithConcurrency(
-    rows.filter((row) => row.catalog_charts_json === null),
-    6,
-    async (row) => {
-      const object = await bucket.get(row.manifest_key);
-      if (object === null) return;
-      const manifest = await object.json<BMSReleaseManifestV0>();
-      const summaries = JSON.stringify(catalogChartsOf(manifest));
-      await ctx.env.DB.prepare(
-        'update releases set catalog_charts_json = ? where id = ? and catalog_charts_json is null',
-      )
-        .bind(summaries, row.release_id)
-        .run();
-      row.catalog_charts_json = summaries;
-    },
-  );
-}
-
 /** A listed Release as a native catalog lists it (section 3.6), with the charts a Package entry selects. */
 export function catalogEntryOf(env: Env, row: ListedRow): CatalogEntry {
   const base = registryBase(env);
@@ -377,7 +348,6 @@ export async function buildCatalogSnapshot(
   const name = await catalogTargetName(ctx, target);
   if (name === undefined || ctx.env.ARTIFACTS === undefined) return undefined;
   const rows = await listedReleases(ctx, target);
-  if (!target.kind.startsWith('bemuse')) await fillLegacyChartSummaries(ctx, rows);
   let snapshot;
   if (target.kind.startsWith('bemuse')) snapshot = await bemuseSnapshot(ctx, rows);
   else if (target.kind === 'package') {

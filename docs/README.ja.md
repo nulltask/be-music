@@ -25,6 +25,7 @@
 - [ブラウザー検証](player-browser.ja.md#ブラウザー検証)
 - [Be-Music Fingerprint 仕様](fingerprint-spec.ja.md)
 - [Scoreboard 仕様](scoreboard.ja.md)
+- [バージョンとマイグレーション](versioning.ja.md)
 - [サービスと環境](services.ja.md)
 - [Be-Music Registry 実装仕様（草案）](./registry-spec.ja.md)
 - [Registry の運用](./registry-operations.ja.md)

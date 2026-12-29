@@ -120,7 +120,7 @@ describe('profile and Team pages', () => {
     expect(await generated.text()).toContain('<svg');
     expect((await registry.request('/teams/nobody-here/avatar')).status).toBe(404);
     const page = await text(manage, 'pub-eve');
-    expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g2"/);
+    expect(page).toMatch(/data-shape="squircle"[^>]*>\s*<img\s+src="\/teams\/pub-avatar\/avatar\?v=g0"/);
     expect(page).not.toContain('/avatar/remove');
 
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);

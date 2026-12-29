@@ -58,6 +58,8 @@ function makeReplay(overrides: MakeReplayOverrides = {}): BeMusicReplay {
     play: {
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...overrides.play,
       inputSources: overrides.play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
@@ -320,29 +322,25 @@ describe('simulateReplay', () => {
     expect(result.exScore).toBe(0);
   });
 
-  test('CN (mode 2): beatoraja judges head and tail; noteCount is style-dependent', () => {
+  test('CN (mode 2): every ruleset judges head and tail', () => {
     const replay = makeReplay({
       notes: [note(1_000_000, { type: 'long', endTimeUs: 2_000_000, lnMode: 2 })],
       inputs: [down(1_000_000), up(2_000_000)],
     });
 
-    const beatoraja = simulateReplay(replay, { ruleset: 'beatoraja' });
-    expect(beatoraja.judge.pgreat).toBe(2);
-    expect(beatoraja.exScore).toBe(4);
-    expect(beatoraja.noteCount).toBe(2); // charge style counts head + tail
-    expect(beatoraja.maxCombo).toBe(2);
-
-    // LR2 plays the same chart as an LN: one deferred judgment.
-    const lr2 = simulateReplay(replay, { ruleset: 'lr2' });
-    expect(lr2.judge.pgreat).toBe(1);
-    expect(lr2.exScore).toBe(2);
-    expect(lr2.noteCount).toBe(1);
+    for (const ruleset of ['beatoraja', 'lr2'] as const) {
+      const result = simulateReplay(replay, { ruleset });
+      expect(result.judge.pgreat).toBe(2);
+      expect(result.exScore).toBe(4);
+      expect(result.noteCount).toBe(2); // counts head + tail
+      expect(result.maxCombo).toBe(2);
+    }
   });
 
   test('That-Which-Must-Not-Be-Named: a BAD on a charge-note head skips the tail judgment', () => {
     const result = simulateReplay(
       makeReplay({
-        notes: [note(1_000_000, { type: 'long', endTimeUs: 2_000_000 })],
+        notes: [note(1_000_000, { type: 'long', endTimeUs: 2_000_000, lnMode: 2 })],
         inputs: [down(800_000)], // +200ms: inside BAD, outside GOOD
       }),
       { ruleset: 'dx' },

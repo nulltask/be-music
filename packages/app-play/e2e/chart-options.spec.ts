@@ -43,7 +43,7 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     await player.waitForResult(0);
     const replay = await player.lastReplay();
     expect(replay?.chart.chartOptions).toEqual({
-      version: 3,
+      version: 0,
       initial: { hiSpeed: 0.77 },
       cues: [
         { timeUs: 2000000, state: { hiSpeed: 100 } },
@@ -65,14 +65,17 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
       await player.waitForResult(1);
       await player.leaveResult();
       delete replay!.chart.chartOptions;
-      await player.dropText('legacy-options.bmplay.json', JSON.stringify(replay));
+      await player.dropText('no-options.bmplay.json', JSON.stringify(replay));
       await player.waitFor(
         (state) => state.scene.kind === 'play' && state.play?.replay === true && (state.play.seconds ?? 0) > 0.1,
-        'legacy replay without an effective program',
+        'replay without an effective program',
       );
       const originalUserSpeed = (await player.state()).play?.hiSpeed;
       expect(originalUserSpeed).not.toBe(0.77);
-      await player.waitFor((state) => (state.play?.seconds ?? 0) > 2.1, 'legacy replay ignores new source execution');
+      await player.waitFor(
+        (state) => (state.play?.seconds ?? 0) > 2.1,
+        'replay without a program ignores the options of the chart',
+      );
       expect((await player.state()).play?.hiSpeed).toBe(originalUserSpeed);
     }
   });

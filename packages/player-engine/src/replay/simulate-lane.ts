@@ -122,7 +122,7 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   return placed;
 }
 
-/** Every branch: what a press sees when no block is ahead, or in a replay that does not tell what it saw. */
+/** Every branch: what a press sees when no block is shortly ahead. */
 export const SEES_EVERY_BRANCH = Number.POSITIVE_INFINITY;
 
 /** What an input sees of the `#CONDITIONAL` blocks when it is judged. */

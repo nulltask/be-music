@@ -23,7 +23,9 @@ function reportOf(charts: (Partial<ScanChart> & { path: string })[], sizes: Reco
     })),
   } as unknown as Report;
 }
-const notes = (count: number) => ({ stats: { bpmMin: 1, bpmMax: 1, notes: count, durationSeconds: 1 } });
+const notes = (count: number) => ({
+  stats: { bpmMin: 1, bpmMax: 1, notes: count, durationSeconds: 1, noteCountAlgorithm: 'be-music-unconditional-v0' },
+});
 
 describe('previewSource', () => {
   const pick = (charts: Parameters<typeof reportOf>[0]) =>
@@ -156,7 +158,7 @@ describe('generateReleasePreview', () => {
     const [chart, sound] = report.files;
     expect(requests).toHaveLength(2);
     expect(requests[0]).toEqual({
-      recipeId: 'preview-ogg-1',
+      recipeId: 'preview-ogg-0',
       inputExtension: 'bms',
       sourceSha256: chart!.sha256,
       sourceKey: `blobs/${chart!.sha256}`,
@@ -167,7 +169,7 @@ describe('generateReleasePreview', () => {
         { path: 'song/a.wav', key: `blobs/${sound!.sha256}`, size: 10 },
       ],
     });
-    expect(written.map((values) => values.slice(0, 5))).toEqual([['preview-ogg-1', key, sha('e'), 40, null]]);
+    expect(written.map((values) => values.slice(0, 5))).toEqual([['preview-ogg-0', key, sha('e'), 40, null]]);
     expect(reports).toEqual([
       ['preview', 0, 1],
       ['preview', 1, 1],

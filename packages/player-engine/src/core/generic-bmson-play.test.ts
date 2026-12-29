@@ -130,18 +130,13 @@ test.each(['1245', '123589', '61234589'])('Qwilight packs %s without scratch or 
   expect(manual.replay?.chart.laneMode).toBe(lanes.length + ' KEY GENERIC');
 });
 
-test('NONSTOP keeps sparse 4K BMS lanes and reconstructs older rules without the declaration', async () => {
+test('NONSTOP keeps sparse 4K BMS lanes', async () => {
   const { stitchNonstopCourse } = await import('../course/nonstop/compose.ts');
   const { parseBMS } = await import('@be-music/chart-parser');
   const chart = parseBMS('#BPM 120\n#4K\n#WAV01 a.wav\n#00115:01');
-  for (const [stitch, variant, channel] of [
-    [4, '5', '15'],
-    [5, 'generic-4', '14'],
-  ] as const) {
-    const result = stitchNonstopCourse([{ chart }], { connections: [], stitch });
-    if (!result.ok) throw new Error(result.reason);
-    const resolved = resolveChart(result.chart);
-    expect(resolved.playVariant).toBe(variant);
-    expect(resolved.notes[0]?.channel).toBe(channel);
-  }
+  const result = stitchNonstopCourse([{ chart }], { connections: [] });
+  if (!result.ok) throw new Error(result.reason);
+  const resolved = resolveChart(result.chart);
+  expect(resolved.playVariant).toBe('generic-4');
+  expect(resolved.notes[0]?.channel).toBe('14');
 });

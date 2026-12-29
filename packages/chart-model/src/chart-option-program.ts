@@ -14,13 +14,11 @@ export interface ChartOptionState extends ChartVisualOptionFields {
   bgaMode?: 0 | 1 | 2;
 }
 /**
- * The effective-program profile this build compiles. Version 1 holds HI-SPEED only; version 2 adds HIDDEN, CHANGE-HS
- * and the CRAZY size / X-wave subfamilies (#843); version 3 adds HIDDEN_M-SUDDEN and the other visual CRAZY options
- * (STAR, SPIN, CLONE, LINEMOVE, the Y / XY / 3D waves, HIDJUDGE, DARK, REVERSE; #931); version 4 adds charatbeatHDX's BGA
- * placement, and only a chart that sets it is version 4. A replay keeps the version it
- * was recorded with, so an older recording never activates a family implemented after it.
+ * The version of the effective program this build compiles, and the only one it reads: HI-SPEED, HIDDEN, CHANGE-HS and
+ * the visual CRAZY options of nanasigroove, and charatbeatHDX's BGA placement. `0` while the program is still being
+ * defined: it may change without the number moving. A program of another version is not read.
  */
-export const CHART_OPTION_PROGRAM_VERSION = 4;
+export const CHART_OPTION_PROGRAM_VERSION = 0;
 export interface ChartOptionStateCue {
   timeUs: number;
   /** Complete effective authored state at this instant. Empty restores user display settings. */
@@ -28,7 +26,7 @@ export interface ChartOptionStateCue {
 }
 /** Versioned effective operations, safe to retain in a replay without reinterpreting unsupported source IDs later. */
 export interface ChartOptionProgram {
-  version: 1 | 2 | 3 | 4;
+  version: typeof CHART_OPTION_PROGRAM_VERSION;
   initial: ChartOptionState;
   cues: ChartOptionStateCue[];
 }
@@ -180,10 +178,7 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
     state = value(state);
     cues.push({ timeUs, state });
   }
-  return {
-    program: { version: initial.bgaMode === undefined ? 3 : CHART_OPTION_PROGRAM_VERSION, initial, cues },
-    diagnostics,
-  };
+  return { program: { version: CHART_OPTION_PROGRAM_VERSION, initial, cues }, diagnostics };
 }
 
 /** Active effective authored options at integer replay/chart microseconds; stateless across pause and seek. */

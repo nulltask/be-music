@@ -100,7 +100,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "DEATH",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "endOnFailure": true
       },
@@ -286,7 +286,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "DEATH",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0"
       },
       "results": {
@@ -543,7 +543,7 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "DEATH",
-        "longNoteSemantics": 1,
+        "longNoteSemantics": 0,
         "beatorajaRules": "0.9.0",
         "endOnFailure": true
       },

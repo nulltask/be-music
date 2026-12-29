@@ -60,7 +60,7 @@ import {
  * Version of the rules the analysis mix is made by: part of what a measurement is cached under. Bump it when what
  * {@link planLoudnessMix} picks or how {@link renderLoudnessMix} sounds it changes.
  */
-export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v3';
+export const LOUDNESS_MIX_VERSION = 'web-audio-mix-v0';
 
 /** The play's audio bus as the analysis rebuilds it ({@link snapshotAudioBusSettings}). */
 export interface LoudnessBusSettings {
