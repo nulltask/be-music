@@ -1,6 +1,6 @@
 import { resolveModifierLanes, collectModifierTimelines } from './chart-modifier-timelines.ts';
 import type { LongNoteMode, ResolvedChart } from '@be-music/chart-model';
-import type { BeMusicConditionalTag } from '@be-music/chart-source';
+import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { resolveLR2ManiaEndSeconds, resolveRecordedLR2ManiaEndSeconds } from './lr2-mania-chart.ts';
 
@@ -66,6 +66,10 @@ export function addLongNotes(
      * notes it makes as this modifier does, and lengthens these: only the additions are taken from the placements.
      */
     lr2AddLongNotes?: { readonly rate: number; readonly keyLanes: ReadonlySet<string> };
+    /** The clocks of the `#CONDITIONAL` branches that change the tempo (`PreparedPlaybackChartData.conditionalTimings`). */
+    branchTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>> | undefined;
+    /** The chart's `#CONDITIONAL` blocks, which the tags of its notes index. */
+    conditionalBlocks?: readonly BMSConditionalBlock[] | undefined;
   } = {},
 ): number {
   if (mode !== 'ADD_LN' && mode !== 'ADD_CN' && mode !== 'ADD_HCN' && mode !== 'ADD_ALL')
@@ -75,7 +79,11 @@ export function addLongNotes(
   const timelines = collectModifierTimelines(resolved, lanes);
   const rate = clampLongNoteRate(options.rate ?? 1);
   const occupied = new Map<number, Set<string>>();
-  const heads = new Map<number, Map<string, TimedPlayableNote>>();
+  // The last note of a cell is the one there, as LR2's EXTRA MODE can put two in one. The branches of a `#CONDITIONAL`
+  // block can each have their own, and so can a way for several blocks to take theirs (`unpickedBranch`).
+  const isUnpicked = ({ event: { prepared: { conditional: tag } = {} } }: TimedPlayableNote): boolean =>
+    tag !== undefined && tag.branch > (options.conditionalBlocks?.[tag.block]?.branches.length ?? Infinity);
+  const heads = new Map<number, Map<string, TimedPlayableNote[]>>();
   const occupy = (beat: number, channel: string): void => {
     const cells = occupied.get(beat) ?? new Set<string>();
     cells.add(channel);
@@ -83,74 +91,39 @@ export function addLongNotes(
   };
   for (const note of notes) {
     occupy(note.beat, note.channel);
-    const row = heads.get(note.beat) ?? new Map<string, TimedPlayableNote>();
-    row.set(note.channel, note);
+    const row = heads.get(note.beat) ?? new Map<string, TimedPlayableNote[]>();
+    const tag = note.event.prepared?.conditional;
+    const others = (row.get(note.channel) ?? []).filter((other) => isUnpicked(other) || !isSameBranch(tag, other));
+    row.set(note.channel, [...others, note]);
     heads.set(note.beat, row);
     if (note.endBeat !== undefined) occupy(note.endBeat, note.channel);
   }
   for (const mine of resolved.mines) occupy(mine.beat, mine.channel);
   const lr2 = options.lr2AddLongNotes;
-  const recorded = new Map<string, LongNotePlacement[]>();
-  for (const placement of options.placements ?? []) {
-    const key = `${placement.sourceChannel}:${placement.timeUs}`;
-    const cell = recorded.get(key);
-    const fits = mode === 'ADD_ALL' || placement.lnMode === addedMode;
-    if (
-      !/^[12][0-9A-Z]$/.test(placement.sourceChannel) ||
-      !Number.isSafeInteger(placement.timeUs) ||
-      !Number.isSafeInteger(placement.endTimeUs) ||
-      placement.endTimeUs < placement.timeUs ||
-      ![1, 2, 3].includes(placement.lnMode) ||
-      (lr2 === undefined && (!fits || cell !== undefined))
-    )
-      throw new RangeError('Invalid recorded long-note addition placement.');
-    if (!fits) continue;
-    if (cell) cell.push(placement);
-    else recorded.set(key, [placement]);
-  }
-  const additions: LongNoteAddition[] = [];
+  const candidates: LongNoteCandidate[] = [];
   for (let index = 0; index < timelines.length - 1; index += 1) {
-    const row = timelines[index]!,
-      next = timelines[index + 1]!;
+    const { beat } = timelines[index + 1]!;
     for (const lane of lanes) {
-      const note = heads.get(row.beat)?.get(lane);
-      if (!note || (note.endBeat !== undefined && note.endBeat > note.beat) || occupied.get(next.beat)?.has(lane))
-        continue;
-      const key = `${lane}:${Math.round(note.seconds * 1e6)}`;
-      const cell = recorded.get(key);
-      const placement = cell && (cell.find((entry) => isSameBranch(entry.conditional, note)) ?? cell[0]);
-      if (options.placements !== undefined) {
-        if (!placement) continue;
-        const nextTimeUs = Math.round(resolved.timing.beatToSeconds(next.beat) * 1e6);
-        if (lr2 !== undefined) {
-          // LR2 lengthens an added long note and never shortens it.
-          if (rate === 0 || placement.endTimeUs < nextTimeUs) continue;
-        } else if (placement.endTimeUs !== nextTimeUs) {
-          throw new RangeError('Recorded long-note addition tail is not the next source timeline.');
-        }
-        recorded.delete(key);
-      } else {
-        const draw = options.random?.();
-        if (draw === undefined || !Number.isFinite(draw) || draw < 0 || draw >= 1)
-          throw new RangeError('Long-note addition requires supplied randomness in [0, 1) or recorded placements.');
-        if (!(draw < rate)) continue;
-      }
-      let lnMode = placement?.lnMode ?? addedMode;
-      if (mode === 'ADD_ALL' && options.placements === undefined) {
-        const draw = options.random?.();
-        if (draw === undefined || !Number.isFinite(draw) || draw < 0 || draw >= 1)
-          throw new RangeError('Mixed long-note type randomness must be in [0, 1).');
-        lnMode = (Math.floor(draw * 3) + 1) as LongNoteMode;
-      }
-      additions.push({ note, beat: next.beat, seconds: resolved.timing.beatToSeconds(next.beat), lnMode });
-      occupy(next.beat, lane);
+      if (occupied.get(beat)?.has(lane)) continue;
+      const versions = heads
+        .get(timelines[index]!.beat)
+        ?.get(lane)
+        ?.filter((note) => note.endBeat === undefined || note.endBeat <= note.beat);
+      if (!versions?.length) continue;
+      candidates.push({
+        beat,
+        versions: versions.map((note) => {
+          const tag = note.event.prepared?.conditional;
+          const timing = (tag && options.branchTimings?.get(tag.block)?.get(tag.branch)) ?? resolved.timing;
+          return { note, beat, seconds: timing.beatToSeconds(beat) };
+        }),
+      });
     }
   }
-  if (
-    lr2 === undefined &&
-    (recorded.size > 0 || (options.placements !== undefined && rate === 0 && additions.length > 0))
-  )
-    throw new RangeError('Recorded long-note addition head is not an eligible source note.');
+  const additions =
+    options.placements === undefined
+      ? drawLongNotes(candidates, mode, addedMode, rate, options.random)
+      : placeLongNotes(candidates, mode, addedMode, rate, options.placements, lr2 !== undefined);
   const made =
     lr2?.rate === 100 && options.placements !== undefined
       ? dropLR2LastHolds(resolved, notes, additions, options.placements, lr2.keyLanes)
@@ -164,17 +137,117 @@ export function addLongNotes(
   return made.length;
 }
 
-function isSameBranch(tag: BeMusicConditionalTag | undefined, note: TimedPlayableNote): boolean {
-  const own = note.event.prepared?.conditional;
-  return tag?.block === own?.block && tag?.branch === own?.branch;
-}
-
-/** A long note to make: the note it is made of, and where it ends. */
-interface LongNoteAddition {
+/** A tap that a long note can be made of, and where it would end. */
+interface LongNoteHead {
   readonly note: TimedPlayableNote;
   readonly beat: number;
   readonly seconds: number;
+}
+
+/** A cell with an empty one after it: the taps the branches have there, which are made long notes together. */
+interface LongNoteCandidate {
+  readonly beat: number;
+  readonly versions: readonly LongNoteHead[];
+}
+
+/** A long note to make. */
+interface LongNoteAddition extends LongNoteHead {
   readonly lnMode: LongNoteMode;
+}
+
+type LongNoteAdditionMode = Extract<LongNoteModifier, `ADD_${string}`>;
+
+function drawLongNotes(
+  candidates: readonly LongNoteCandidate[],
+  mode: LongNoteAdditionMode,
+  addedMode: LongNoteMode,
+  rate: number,
+  random: (() => number) | undefined,
+): LongNoteAddition[] {
+  return candidates.flatMap(({ versions }) => {
+    const draw = random?.();
+    if (draw === undefined || !Number.isFinite(draw) || draw < 0 || draw >= 1)
+      throw new RangeError('Long-note addition requires supplied randomness in [0, 1) or recorded placements.');
+    if (!(draw < rate)) return [];
+    let lnMode = addedMode;
+    if (mode === 'ADD_ALL') {
+      const kind = random?.();
+      if (kind === undefined || !Number.isFinite(kind) || kind < 0 || kind >= 1)
+        throw new RangeError('Mixed long-note type randomness must be in [0, 1).');
+      lnMode = (Math.floor(kind * 3) + 1) as LongNoteMode;
+    }
+    return versions.map((version) => ({ ...version, lnMode }));
+  });
+}
+
+/**
+ * The long notes of a recorded play. A cell of a replay is a lane and a microsecond, which several taps can share: the
+ * versions of the branches, and notes that a high tempo puts next to each other. A placement goes to the tap of its
+ * branch that ends where it does.
+ */
+function placeLongNotes(
+  candidates: readonly LongNoteCandidate[],
+  mode: LongNoteAdditionMode,
+  addedMode: LongNoteMode,
+  rate: number,
+  placements: readonly LongNotePlacement[],
+  lengthened: boolean,
+): LongNoteAddition[] {
+  const recorded = new Map<string, LongNotePlacement[]>();
+  for (const placement of placements) {
+    const fits = mode === 'ADD_ALL' || placement.lnMode === addedMode;
+    if (
+      !/^[12][0-9A-Z]$/.test(placement.sourceChannel) ||
+      !Number.isSafeInteger(placement.timeUs) ||
+      !Number.isSafeInteger(placement.endTimeUs) ||
+      placement.endTimeUs < placement.timeUs ||
+      ![1, 2, 3].includes(placement.lnMode) ||
+      (!lengthened && !fits)
+    )
+      throw new RangeError('Invalid recorded long-note addition placement.');
+    if (!fits) continue;
+    const key = `${placement.sourceChannel}:${placement.timeUs}`;
+    const cell = recorded.get(key);
+    if (cell) cell.push(placement);
+    else recorded.set(key, [placement]);
+  }
+  if (rate === 0) {
+    if (recorded.size > 0 && !lengthened) throw new RangeError(INELIGIBLE_HEAD);
+    return [];
+  }
+  const heads = candidates.flatMap(({ versions }) => versions);
+  const made = new Map<LongNoteHead, LongNoteAddition>();
+  const keyOf = ({ note }: LongNoteHead): string => `${note.channel}:${toMicroseconds(note.seconds)}`;
+  const take = (head: LongNoteHead, ofBranch: boolean): void => {
+    const cell = recorded.get(keyOf(head));
+    if (cell === undefined || made.has(head)) return;
+    const endTimeUs = toMicroseconds(head.seconds);
+    const index = cell.findIndex(
+      (placement) =>
+        // LR2 lengthens an added long note and never shortens it.
+        (lengthened ? placement.endTimeUs >= endTimeUs : placement.endTimeUs === endTimeUs) &&
+        (!ofBranch || isSameBranch(placement.conditional, head.note)),
+    );
+    if (index < 0) return;
+    made.set(head, { ...head, lnMode: cell[index]!.lnMode });
+    cell.splice(index, 1);
+  };
+  for (const head of heads) take(head, true);
+  for (const head of heads) take(head, false);
+  if (!lengthened && [...recorded.values()].some((cell) => cell.length > 0)) {
+    const isKnown = heads.some((head) => (recorded.get(keyOf(head))?.length ?? 0) > 0);
+    throw new RangeError(
+      isKnown ? 'Recorded long-note addition tail is not the next source timeline.' : INELIGIBLE_HEAD,
+    );
+  }
+  return heads.flatMap((head) => made.get(head) ?? []);
+}
+
+const INELIGIBLE_HEAD = 'Recorded long-note addition head is not an eligible source note.';
+
+function isSameBranch(tag: BeMusicConditionalTag | undefined, note: TimedPlayableNote): boolean {
+  const own = note.event.prepared?.conditional;
+  return tag?.block === own?.block && tag?.branch === own?.branch;
 }
 
 /**

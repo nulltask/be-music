@@ -2,6 +2,8 @@ import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { addLongNotes, removeLongNoteTails, type LongNotePlacement } from './long-note-modifier.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { resolvePlayChart } from './play-chart.ts';
 import { toTimedPlayableNote, type TimedPlayableNote } from '../playable-notes.ts';
 
 function note(channel: string, longNoteMode?: 1 | 2 | 3): TimedPlayableNote {
@@ -108,4 +110,100 @@ describe('recorded long-note additions', () => {
     addLongNotes(resolved, notes, 'ADD_ALL', { placements, lr2AddLongNotes: { rate: 50, keyLanes: new Set(['11']) } });
     expect(notes[0]).toMatchObject({ endSeconds: 1, longNoteMode: 2 });
   });
+
+  test('go to the taps of one microsecond that end where they do', () => {
+    // At 10^12 BPM the two taps of the lane, with a row between them, are at one microsecond. Only the second one was
+    // made a long note, up to the row half a measure on at 120 BPM.
+    const chart = parseChart(
+      '#BPM 120\n#BPM01 1000000000000\n#BPM02 120\n#00108:01000000\n#00111:01000100\n#00112:00010000\n#00108:00000002',
+      'bms',
+    );
+    const warp = resolveChart(chart, { playVariant: '7' });
+    const lane = warp.notes.filter(({ channel }) => channel === '11').map(({ seconds }) => Math.round(seconds * 1e6));
+    expect(lane).toEqual([2_000_000, 2_000_000]);
+    const live = warp.notes.map(toTimedPlayableNote);
+    const draws = [0.9, 0.1, 0.9, 0.9];
+    addLongNotes(warp, live, 'ADD_CN', { rate: 0.5, random: () => draws.shift() ?? 0.9 });
+    const back = warp.notes.map(toTimedPlayableNote);
+    addLongNotes(warp, back, 'ADD_CN', { rate: 0.5, placements: placementsOf(live) });
+    expect(back).toEqual(live);
+    const both = warp.notes.map(toTimedPlayableNote);
+    addLongNotes(warp, both, 'ADD_CN', { random: () => 0 });
+    const again = warp.notes.map(toTimedPlayableNote);
+    addLongNotes(warp, again, 'ADD_CN', { placements: placementsOf(both) });
+    expect(again).toEqual(both);
+  });
+});
+
+/** The placements a replay of `notes` gives. */
+function placementsOf(notes: readonly TimedPlayableNote[]): LongNotePlacement[] {
+  return notes.flatMap(({ generatedLongNote, channel, seconds, endSeconds, longNoteMode, event }) =>
+    generatedLongNote === true
+      ? [
+          {
+            sourceChannel: channel,
+            timeUs: Math.round(seconds * 1e6),
+            endTimeUs: Math.round(endSeconds! * 1e6),
+            lnMode: longNoteMode!,
+            conditional: event.prepared?.conditional,
+          },
+        ]
+      : [],
+  );
+}
+
+test('a note of a chart with `#CONDITIONAL` tempo changes is made a long note in every branch, on its clock', () => {
+  const lines = [
+    '#BPM 120',
+    '#BPM01 60',
+    '#CONDITIONAL 1',
+    '#WHEN COMBO>=1',
+    '#00108:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+  const source = parseChart([...lines, '#00211:01', '#00212:0001'].join('\n'), 'bmd');
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const resolved = resolveChart(chart, { playVariant: '7' });
+  const prepare = (longNoteModifierPlacements?: LongNotePlacement[]) =>
+    preparePlaybackChart(
+      resolved,
+      { conditionalChart, longNoteModifier: 'ADD_CN', longNoteRate: 1, longNoteModifierPlacements },
+      0,
+      () => 0,
+    ).notes;
+  const live = prepare();
+  const ends = live.filter(({ channel }) => channel === '11').map(({ seconds, endSeconds }) => [seconds, endSeconds]);
+  // Measure 2 is at 4 s in the default chart and at 6 s where the branch plays measure 1 at 60 BPM.
+  expect(ends).toEqual([
+    [4, 5],
+    [6, 8],
+  ]);
+  expect(prepare(placementsOf(live))).toEqual(live);
+});
+
+test('the last note of a cell is made a long note, and each of those that only several blocks decide', () => {
+  const tap = (value: string, branch?: number): TimedPlayableNote => ({
+    event: {
+      channel: '11',
+      measure: 1,
+      position: [0, 1],
+      value,
+      ...(branch !== undefined ? { prepared: { conditional: { block: 0, branch } } } : {}),
+    },
+    channel: '11',
+    beat: 4,
+    seconds: 2,
+    judged: false,
+  });
+  const resolved = resolveChart(parseChart('#BPM 120\n#00111:01\n#00212:01', 'bms'), { playVariant: '7' });
+  const conditionalBlocks = [{ measure: 1, branches: [{ when: 'COMBO>=1' }, { default: true as const }] }];
+  const madeOf = (notes: TimedPlayableNote[]): string[] => {
+    addLongNotes(resolved, notes, 'ADD_LN', { random: () => 0, conditionalBlocks });
+    return notes.filter(({ generatedLongNote }) => generatedLongNote === true).map(({ event }) => event.value);
+  };
+  expect(madeOf([tap('01'), tap('02')])).toEqual(['02']);
+  expect(madeOf([tap('01', 0), tap('02', 0), tap('03', 1)])).toEqual(['02', '03']);
+  // Three is past the two branches and the empty one: no block takes it.
+  expect(madeOf([tap('01', 3), tap('02', 3)])).toEqual(['01', '02']);
 });

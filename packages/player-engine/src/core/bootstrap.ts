@@ -644,6 +644,8 @@ function placePlaybackNotes(
             mania !== undefined && mania.rates.addLongNotes > 0
               ? { rate: mania.rates.addLongNotes, keyLanes: maniaKeyLanes }
               : undefined,
+          branchTimings: converted.conditionalTimings,
+          conditionalBlocks: options.conditionalChart?.prepared?.conditionalBlocks,
         })
       : removeLongNoteTails(notes, longMode, resolved.lnMode);
   // Invisible 3x/4x objects are not score targets, but they do update the lane's current keysound in manual play.
