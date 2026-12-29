@@ -4,8 +4,10 @@ import type { BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { playConditional } from './characterization/conditional.ts';
 import { observePlay, tap } from './characterization/harness.ts';
-import { compareJudgedNotes, inBeatOrder } from './note-order.ts';
+import { compareJudgedNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { resolvePlayChart } from './play-chart.ts';
+import { simulateReplay, type ReplayInputEvent } from '../replay/index.ts';
+import { runRecordedPlay } from '../test-support/recorded-play.ts';
 
 /*
  * A `#CONDITIONAL` branch at another tempo moves the notes after it, so the time order the judge walks and the beat
@@ -45,6 +47,40 @@ test('puts notes in beat order, and keeps a list that already is', () => {
   const swapped = [ordered[1]!, ordered[0]!];
   expect(inBeatOrder(swapped)).toEqual(ordered);
   expect(swapped[0]!.channel).toBe('12');
+});
+
+test('puts notes in time order, those of one instant as they were', () => {
+  const [first, second, third] = [note('12', 1), note('11', 1), note('13', 0.5)];
+  const notes = [first!, second!, third!];
+  orderBySeconds(notes);
+  expect(notes).toEqual([third, first, second]);
+});
+
+test('a mine between two notes that a STOP without a length put out of order waits behind the first in time', async () => {
+  // At BPM 240 the undefined STOP takes back a 1/192 of a measure, 5.2 ms. The note 1/1024 of a measure after it comes
+  // 4.2 ms before the one at it, and the mine 2 ms behind it goes off once the press judges that note.
+  const objects = (channel: string, index: number, value = '01') =>
+    `#004${channel}:${'00'.repeat(index)}${value}${'00'.repeat(1023 - index)}`;
+  const chart = parseBMS(
+    [
+      '#BPM 240',
+      '#LNOBJ ZZ',
+      '#00311:01',
+      '#00409:05',
+      objects('11', 0),
+      objects('11', 1),
+      objects('D1', 3, '0A'),
+    ].join('\n'),
+  );
+  const press: ReplayInputEvent = { timeUs: 4_060_000, action: 'down', channels: ['11'], source: 0 };
+  const { replay, summary } = await runRecordedPlay(chart, [press], 'lr2');
+  expect(replay.chart.notes.map(({ type, timeUs }) => [type, timeUs]).slice(1)).toEqual([
+    ['normal', 3_995_768],
+    ['mine', 3_997_721],
+    ['normal', 4_000_000],
+  ]);
+  expect(summary).toMatchObject({ good: 1, minePoor: 1 });
+  expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toEqual(replay.results!.native!.judge);
 });
 
 describe.each(RULESETS)('a branch at another tempo under %s', (judgeRuleset) => {

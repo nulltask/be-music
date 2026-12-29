@@ -1,5 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
-import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
+import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
@@ -880,6 +880,8 @@ function layOutPlaybackChart(
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  // The judge walks its lists by time.
+  for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
 
   return {
     chart: resolved,
