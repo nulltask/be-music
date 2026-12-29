@@ -1049,6 +1049,49 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     },
   );
 
+  test('two mines at the end of a long note, one of which the document leaves out, are both known', async () => {
+    // At BPM 99999 the second mine is half a millisecond behind the first, which stands on the note's end.
+    const before = bms(['#LNMODE 3', '#LNTYPE 1', '#00153:0000000000000202']);
+    const after = bms([
+      '#BPM 130.5',
+      '#LNTYPE 2',
+      '#BPM05 99999',
+      '#BPM06 150',
+      '#00316:0004000000',
+      '#00452:02000000',
+      '#004D2:00ZZ0200',
+      '#00408:00050600',
+    ]);
+    const { replay, playDocument, stitched } = await recordNonstop([before, after]);
+    expect((playDocument as { mines: unknown[] }).mines).toHaveLength(1);
+    expect(replay.chart.notes.filter(({ type }) => type === 'mine')).toHaveLength(2);
+    expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+  });
+
+  // A long note of a microsecond has no end in the document.
+  test.each(['OFF', 'LEGACY', 'REMOVE'] as const)(
+    'a long note too short for the document keeps its mode checked, long notes %s',
+    async (longNoteModifier) => {
+      const stage = (bpm: string) =>
+        bms(['#LNMODE 3', '#LNTYPE 1', `#BPM05 ${bpm}`, '#00211:01', '#00365:00000202', '#00308:00000500']);
+      const options = { longNoteModifier };
+      // This one has no length at all, and plays as a tap.
+      const tap = await recordNonstop([stage('1000000000000'), bmsStage], 'cut', options);
+      expect(verifyReplayChart(tap.replay, tap.playDocument, tap.stitched)).toEqual({ status: 'verified' });
+
+      const { replay, playDocument, stitched } = await recordNonstop([stage('1000000'), bmsStage], 'cut', options);
+      const notes = (playDocument as { notes: Array<{ lane: string; end?: unknown }> }).notes;
+      expect(notes.find(({ lane }) => lane === '25')!.end).toBeUndefined();
+      expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+
+      const short = replay.chart.notes.find(({ channel }) => channel === '25')!;
+      if (longNoteModifier === 'OFF') short.lnMode = 1;
+      else if (longNoteModifier === 'LEGACY') short.lnMode = 2;
+      else delete short.tailRemoved;
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    },
+  );
+
   describe('long-note modes', () => {
     const longNotes = (...lines: string[]) => bms([...lines, '#LNTYPE 1', '#00111:01', '#00251:0100010001000100']);
     const open = longNotes();

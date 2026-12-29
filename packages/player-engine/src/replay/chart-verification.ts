@@ -177,9 +177,9 @@ export function verifyReplayChart(
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkBPMRange(replay, document, timing) ??
     checkScrollRemoval(replay, document, timing, branchTimeUs) ??
-    checkNotes(defaultReplay, document, timing) ??
+    checkNotes(defaultReplay, { ...document, notes: listNotes(document, stitchedNotes) }, timing) ??
     checkStitchedNotes(replay, stitchedNotes) ??
-    checkMines(defaultReplay, listMines(document, stitchedNotes, timing), timing) ??
+    checkMines(defaultReplay, listMines(document, stitchedNotes), timing) ??
     checkPlayedEnds(chart) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
@@ -1059,37 +1059,39 @@ function isMine({ type, recovery = 0 }: ReplayNote, damage: number): boolean {
 }
 
 /**
- * The mines a play is held to: those of the document and, in a NONSTOP play, the ones it leaves out for its rounding. A
- * mine right behind the end of a long note, where one stage takes over from another, can fall under the note there.
+ * The notes a play is held to: those of the document. A long note of a NONSTOP play too short for its rounding has no end
+ * there, so it gets back the one the stitched chart has, at the note's own position.
  */
-function listMines(
-  { mines }: PlayDocument,
-  stitched: ResolvedChart | undefined,
-  timing: DocumentTiming,
-): PlayDocument['mines'] {
-  if (stitched === undefined) return mines;
-  const listed = byLane(mines, ({ lane }) => lane);
-  const played = byLane(
-    stitched.mines.filter(({ event }) => event.prepared?.conditional === undefined),
-    ({ channel }) => channel,
-  );
-  const leftOut = [...played].flatMap(([lane, inLane]) => {
-    const others = listed.get(lane) ?? [];
-    if (inLane.length <= others.length) return [];
-    return inLane
-      .map(({ event, damage = 0 }) => ({
-        measure: event.measure,
-        position: event.position[0] / event.position[1],
-        lane,
-        damage,
-      }))
-      .filter((mine) => {
-        const timeUs = timing.timeUs(mine);
-        const toleranceUs = timing.toleranceUs(mine, timeUs);
-        return others.every((other) => Math.abs(timing.timeUs(other) - timeUs) > toleranceUs);
+function listNotes({ notes }: PlayDocument, stitched: ResolvedChart | undefined): DocumentNote[] {
+  if (stitched === undefined) return notes;
+  const played = byLane(stitched.notes, ({ channel }) => channel);
+  return [...byLane(notes, ({ lane }) => lane)].flatMap(([lane, charted]) => {
+    const inLane = [...(played.get(lane) ?? [])].sort((left, right) => left.beat - right.beat);
+    if (inLane.length !== charted.length) return charted;
+    return [...charted]
+      .sort((left, right) => left.measure - right.measure || left.position - right.position)
+      .map((note, index) => {
+        const { seconds, endSeconds, lnMode = 1 } = inLane[index]!;
+        // One without any length is played as a tap.
+        return note.end === undefined && endSeconds !== undefined && endSeconds > seconds
+          ? { ...note, end: note, lnMode }
+          : note;
       });
   });
-  return [...mines, ...leftOut];
+}
+
+/**
+ * The mines a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The document leaves one
+ * out where its rounding puts the mine under a note, such as right behind the end of a long note.
+ */
+function listMines({ mines }: PlayDocument, stitched: ResolvedChart | undefined): PlayDocument['mines'] {
+  if (stitched === undefined) return mines;
+  return stitched.mines.map(({ event, channel, damage = 0 }) => ({
+    measure: event.measure,
+    position: event.position[0] / event.position[1],
+    lane: channel,
+    damage,
+  }));
 }
 
 function checkMines(
