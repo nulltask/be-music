@@ -6,6 +6,7 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
+import { countBmsonBarLines } from './bmson-bar-lines.ts';
 import { isScrollChannel, sortEvents, type BeatResolver } from './index.ts';
 import { createTimingResolver, type TimingResolver } from './timing.ts';
 
@@ -292,7 +293,7 @@ export function createStopBeatWindows(resolver: TimingResolver): StopBeatWindow[
  * `BMSONDecoder` draws them; without `lines` the spec's line every 4 beats applies over the chart's measures.
  */
 export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: BeatResolver): number[] {
-  const authored = json.sourceFormat === 'bmson' ? (json.bmson.barLines ?? 0) : 0;
+  const authored = json.sourceFormat === 'bmson' ? countBmsonBarLines(json) : 0;
   const lastMeasure = authored > 0 ? authored - 1 : resolveMaxMeasureIndex(json);
   const boundaries: number[] = [];
   let previous = Number.NaN;

@@ -1,6 +1,8 @@
-import { parseBmson } from '@be-music/chart-parser';
+import { parseBmson, parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
-import { createBmsonLinePulses } from './bmson-bar-lines.ts';
+import { computeChartFingerprint } from './fingerprint.ts';
+import { resolveChart } from './resolved-chart.ts';
+import { countBmsonBarLines, createBmsonLinePulses, MAX_BMSON_BAR_LINES } from './bmson-bar-lines.ts';
 
 const chart = (lines?: number[], resolution = 240) =>
   parseBmson(
@@ -11,6 +13,27 @@ const chart = (lines?: number[], resolution = 240) =>
       sound_channels: [],
     }),
   );
+
+describe('countBmsonBarLines', () => {
+  test('counts the lines of a chart, and none without any', () => {
+    expect(countBmsonBarLines(chart([0, 960]))).toBe(2);
+    expect(countBmsonBarLines(chart())).toBe(0);
+  });
+
+  test('refuses a count that no chart has, in a document and in a chart that no parser read', () => {
+    const json = chart();
+    json.bmson.barLines = MAX_BMSON_BAR_LINES;
+    expect(countBmsonBarLines(json)).toBe(MAX_BMSON_BAR_LINES);
+    json.bmson.barLines += 1;
+    for (const read of [
+      () => parseChart(JSON.stringify(json), 'json'),
+      () => createBmsonLinePulses(json, 240),
+      () => computeChartFingerprint(json, { chartPath: undefined }),
+      () => resolveChart(json).barLines,
+    ])
+      expect(read).toThrow('more than 100000 bar lines');
+  });
+});
 
 describe('createBmsonLinePulses', () => {
   test('gives back the lines of a chart from its measures', () => {
