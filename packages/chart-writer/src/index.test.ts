@@ -138,6 +138,18 @@ describe('chart-writer', () => {
     expect(output).toMatch(/#CHARSET UTF-8/);
   });
 
+  test('BMS stringify: writes the headers of the chart’s own video as they are spelled', () => {
+    const json = createEmptyJSON('json');
+    Object.assign(json.bms, { videoFile: 'op.avi', videoFPS: 29.97, videoDelay: 0, videoColors: 16, movie: 'b.mpg' });
+    // Headers with a field of their own are not written a second time from the leftovers.
+    json.metadata.extras = { 'VIDEOF/S': '15', MOVIE: 'old.mpg' };
+
+    const output = stringifyBMS(json);
+    const lines = output.split(/\r?\n/u).filter((line) => /^#(?:VIDEO|MOVIE)/iu.test(line));
+    expect(lines).toEqual(['#VIDEOFILE op.avi', '#VIDEOf/s 29.97', '#VIDEODLY 0', '#VIDEOCOLORS 16', '#MOVIE b.mpg']);
+    expect(parseChart(output, 'bms').bms).toMatchObject({ videoFPS: 29.97, videoDelay: 0, movie: 'b.mpg' });
+  });
+
   test('BMS stringify: writes multiple LNOBJ declarations in order', () => {
     const json = createEmptyJSON('bms');
     json.bms.lnObjs = ['AA', 'BB'];

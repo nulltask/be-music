@@ -300,6 +300,18 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   if (typeof json.bms.videoFile === 'string' && json.bms.videoFile.length > 0) {
     lines.push(`#VIDEOFILE ${json.bms.videoFile}`);
   }
+  if (typeof json.bms.videoFPS === 'number') {
+    lines.push(`#VIDEOf/s ${formatNumber(json.bms.videoFPS)}`);
+  }
+  if (typeof json.bms.videoDelay === 'number') {
+    lines.push(`#VIDEODLY ${formatNumber(json.bms.videoDelay)}`);
+  }
+  if (typeof json.bms.videoColors === 'number') {
+    lines.push(`#VIDEOCOLORS ${formatNumber(json.bms.videoColors)}`);
+  }
+  if (typeof json.bms.movie === 'string' && json.bms.movie.length > 0) {
+    lines.push(`#MOVIE ${json.bms.movie}`);
+  }
   if (typeof json.bms.charFile === 'string' && json.bms.charFile.length > 0) {
     lines.push(`#CHARFILE ${json.bms.charFile}`);
   }
@@ -796,6 +808,10 @@ function isDedicatedBMSExtensionCommand(command: string): boolean {
     upper === 'WAVCMD' ||
     upper === 'POORBGA' ||
     upper === 'VIDEOFILE' ||
+    upper === 'VIDEOF/S' ||
+    upper === 'VIDEODLY' ||
+    upper === 'VIDEOCOLORS' ||
+    upper === 'MOVIE' ||
     upper === 'CHARFILE' ||
     upper === 'MIDIFILE' ||
     upper === 'MATERIALS' ||
