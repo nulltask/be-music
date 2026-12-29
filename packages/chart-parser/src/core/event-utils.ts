@@ -3,11 +3,13 @@ import { replacesMeasureLength, sortEventsInPlace } from '@be-music/chart-model'
 import {
   normalizeChannel,
   normalizeObjectKey,
+  type BeMusicConditionalTag,
   type BeMusicEvent,
   type BeMusicJSON,
   type BeMusicMeasure,
   type BeMusicPosition,
   type BMSControlFlowObjectEntry,
+  type PreparedEvent,
 } from '@be-music/chart-source';
 import {
   normalizeASCIIBase36Code,
@@ -86,22 +88,29 @@ export function sortAndNormalizeEvents(
   events: Array<BeMusicEvent | Record<string, unknown>>,
   base: 36 | 62 = 36,
   allowLongKeys = false,
+  keepsPrepared = false,
 ): BeMusicEvent[] {
-  const normalized = normalizeEvents(events, base, allowLongKeys);
+  const normalized = normalizeEvents(events, base, allowLongKeys, keepsPrepared);
   sortEventsInPlace(normalized);
   return normalized;
 }
 
-/** The events of a JSON document in the order it lists them; an event of another shape is left out. */
+/**
+ * The events of a JSON document in the order it lists them; an event of another shape is left out. What preparing a chart
+ * for play worked out for them (`event.prepared`) is dropped, as a file has none, unless `keepsPrepared`: the resolution
+ * of a chart passes the events it has tagged.
+ */
 export function normalizeEvents(
   events: ReadonlyArray<BeMusicEvent | Record<string, unknown>>,
   base: 36 | 62,
   allowLongKeys: boolean,
+  keepsPrepared = false,
 ): BeMusicEvent[] {
   const normalized: BeMusicEvent[] = [];
   for (const event of events) {
     const parsed = normalizeRawEvent(event, base, allowLongKeys);
     if (parsed) {
+      if (keepsPrepared && event.prepared !== undefined) parsed.prepared = event.prepared as PreparedEvent;
       normalized.push(parsed);
     }
   }
@@ -151,17 +160,6 @@ function normalizeRawEvent(
   if (bmsLineOrder !== undefined) normalized.bmsLineOrder = bmsLineOrder;
   if (bmson) normalized.bmson = bmson;
   if (lrx) normalized.lrx = lrx;
-  const conditional = raw.conditional as Record<string, unknown> | undefined;
-  if (
-    typeof conditional === 'object' &&
-    conditional !== null &&
-    Number.isSafeInteger(conditional.block) &&
-    Number.isSafeInteger(conditional.branch) &&
-    (conditional.block as number) >= 0 &&
-    (conditional.branch as number) >= 0
-  ) {
-    normalized.conditional = { block: conditional.block as number, branch: conditional.branch as number };
-  }
   return normalized;
 }
 
@@ -215,6 +213,17 @@ function normalizePositionNumerator(value: unknown, denominator: number): number
   return normalizeFractionNumerator(value, denominator);
 }
 
+/** The `conditional_blocks` branch a bmson object comes from. */
+function readConditionalTag(value: unknown): BeMusicConditionalTag | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { block, branch } = value as Record<string, unknown>;
+  return isIndex(block) && isIndex(branch) ? { block, branch } : undefined;
+}
+
+function isIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
@@ -223,10 +232,6 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   const extension: NonNullable<BeMusicEvent['bmson']> = {};
   const extraFields = cloneJSONFields(raw.extraFields);
   if (extraFields) extension.extraFields = extraFields;
-  for (const key of ['sampleOffsetSeconds', 'sampleDurationSeconds'] as const) {
-    const seconds = raw[key];
-    if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0) extension[key] = seconds;
-  }
   const length = normalizeBmsonNoteLength(raw.l);
   if (length !== undefined) {
     extension.l = length;
@@ -248,11 +253,8 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (typeof raw.recovery === 'number' && Number.isFinite(raw.recovery) && raw.recovery > 0) {
     extension.recovery = raw.recovery;
   }
-  // The `conditional_blocks` branch of a `default` branch's object.
-  const conditional = raw.conditional as { block?: unknown; branch?: unknown } | undefined;
-  if (conditional !== undefined && typeof conditional.block === 'number' && typeof conditional.branch === 'number') {
-    extension.conditional = { block: conditional.block, branch: conditional.branch };
-  }
+  const conditional = readConditionalTag(raw.conditional);
+  if (conditional !== undefined) extension.conditional = conditional;
   if (raw.freeZoneSound === true) extension.freeZoneSound = true;
   return Object.keys(extension).length > 0 ? extension : undefined;
 }

@@ -11,7 +11,7 @@ function play(lines: readonly string[]) {
     conditionalBranches: true,
     random: () => 0,
   });
-  return { chart, all: conditionalChart!, blocks: conditionalChart!.bms.conditionalBlocks! };
+  return { chart, all: conditionalChart!, blocks: conditionalChart!.prepared!.conditionalBlocks! };
 }
 
 /** The lanes of each block of `lines`, sorted. */
@@ -93,7 +93,12 @@ describe('collectSharedObjects', () => {
     const byLane = collectSharedObjects(resolved, blocks, lanes);
     for (const index of blocks.keys()) {
       const alternative = resolveChart(
-        { ...all, events: all.events.filter(({ conditional: tag }) => !tag || (tag.block === index && !tag.branch)) },
+        {
+          ...all,
+          events: all.events.filter(
+            ({ prepared: { conditional: tag } = {} }) => !tag || (tag.block === index && !tag.branch),
+          ),
+        },
         options,
       );
       whole.compare(index, alternative);

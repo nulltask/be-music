@@ -90,13 +90,13 @@ export function isBMDSoundTempoDependent(definition: BMDSoundDefinition): boolea
  * BPM counts by its size, and a BPM of zero gives the curves' ticks no length.
  *
  * A stitched NONSTOP chart runs at one tempo, so its slots bring the length each sound has in its own stage and the
- * stage's font (`resources.wavSynthesis`).
+ * stage's font (`prepared.wavSynthesis`).
  */
 export function planBMDSynthesis(
   resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>,
 ): BMDSynthesisPlan | undefined {
   const { source } = resolved;
-  const slots = source.resources.wavSynthesis;
+  const slots = source.prepared?.wavSynthesis;
   if (source.bms.bmd !== true && slots === undefined) return undefined;
   const chartFont = source.bms.soundFont?.trim();
   const definitions = new Map<string, BMDSoundDefinition | null>();

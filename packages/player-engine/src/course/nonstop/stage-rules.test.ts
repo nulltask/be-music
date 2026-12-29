@@ -42,7 +42,7 @@ describe('NONSTOP stitching keeps each stage’s own rules', () => {
   test('BMS output keeps the slot table empty: the chart format already says BMS', () => {
     const { chart } = stitch([plain(), plain()]);
     expect(chart.sourceFormat).toBe('bms');
-    expect(chart.resources.wavSourceFormat).toBeUndefined();
+    expect(chart.prepared?.wavSourceFormat).toBeUndefined();
   });
 
   test('#DEFEXRANK carries into BMS output, the first stage as the chart’s and later ones as stage ranks', () => {

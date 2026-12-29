@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseBmson, resolveBMSControlFlowWithDraws } from '../index.ts';
+import { parseBmson, parseChart, resolveBMSControlFlowWithDraws } from '../index.ts';
 import { readBmsonConditionalBlocks } from './bmson-conditional.ts';
 
 const DOCUMENT = {
@@ -43,7 +43,7 @@ describe('bmson conditional_blocks', () => {
     ]);
     const alternatives = json.bmson.conditional!.events;
     expect(summary(alternatives, json.resources.wav)).toEqual(['4:11:hard.wav', '4:12:easy.wav']);
-    expect(alternatives.map((event) => event.conditional)).toEqual([
+    expect(alternatives.map((event) => event.bmson?.conditional)).toEqual([
       { block: 0, branch: 0 },
       { block: 0, branch: 1 },
     ]);
@@ -58,14 +58,14 @@ describe('bmson conditional_blocks', () => {
     const json = parseBmson(JSON.stringify(DOCUMENT));
     const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
     expect(all.bmson.conditional).toBeUndefined();
-    expect(all.bms.conditionalBlocks).toHaveLength(1);
-    const tagged = all.events.filter((event) => event.conditional !== undefined);
-    expect(tagged.map((event) => event.conditional!.branch).sort((a, b) => a - b)).toEqual([0, 1, 2, 2]);
-    expect(tagged.every((event) => event.measure === 4 && event.conditional!.block === 0)).toBe(true);
+    expect(all.prepared?.conditionalBlocks).toHaveLength(1);
+    const tagged = all.events.filter((event) => event.prepared?.conditional !== undefined);
+    expect(tagged.map((event) => event.prepared!.conditional!.branch).sort((a, b) => a - b)).toEqual([0, 1, 2, 2]);
+    expect(tagged.every((event) => event.measure === 4 && event.prepared!.conditional!.block === 0)).toBe(true);
     // Without it the chart plays its default branches, untagged.
     const plain = resolveBMSControlFlowWithDraws(json, []);
-    expect(plain.bms.conditionalBlocks).toBeUndefined();
-    expect(plain.events.some((event) => event.conditional !== undefined)).toBe(false);
+    expect(plain.prepared?.conditionalBlocks).toBeUndefined();
+    expect(plain.events.some((event) => event.prepared?.conditional !== undefined)).toBe(false);
     expect(plain.events).toHaveLength(4);
     // The source is left as it was.
     expect(json.bmson.conditional?.events).toHaveLength(2);
@@ -81,13 +81,22 @@ describe('bmson conditional_blocks', () => {
     });
     const document = { ...DOCUMENT, conditional_blocks: [block(2880, 'late.wav'), block(1920, 'early.wav')] };
     const all = resolveBMSControlFlowWithDraws(parseBmson(JSON.stringify(document)), [], { conditionalBranches: true });
-    expect(all.bms.conditionalBlocks?.map(({ measure }) => measure)).toEqual([2, 3]);
-    const tagged = all.events.filter(({ conditional }) => conditional !== undefined);
+    expect(all.prepared?.conditionalBlocks?.map(({ measure }) => measure)).toEqual([2, 3]);
+    const tagged = all.events.filter(({ prepared }) => prepared?.conditional !== undefined);
     expect(
       tagged
-        .map(({ value, conditional: tag }) => `${tag!.block}/${tag!.branch} ${all.resources.wav[value]}`)
+        .map(({ value, prepared }) => ({ value, tag: prepared!.conditional! }))
+        .map(({ value, tag }) => `${tag.block}/${tag.branch} ${all.resources.wav[value]}`)
         .sort((left, right) => (left < right ? -1 : 1)),
     ).toEqual(['0/0 early.wav', '0/1 default-early.wav', '1/0 late.wav', '1/1 default-late.wav']);
+  });
+
+  test('Be-Music JSON keeps the branches, and leaves out an object of one that does not say which', () => {
+    const json = parseBmson(JSON.stringify(DOCUMENT));
+    expect(parseChart(JSON.stringify(json), 'json').bmson.conditional).toEqual(json.bmson.conditional);
+    const [untagged, tagged] = json.bmson.conditional!.events;
+    delete untagged!.bmson!.conditional;
+    expect(parseChart(JSON.stringify(json), 'json').bmson.conditional!.events).toEqual([tagged]);
   });
 
   test('FREE ZONE sounds of the document and of a branch take WAV slots of their own', () => {
@@ -192,7 +201,9 @@ test('branches share timing resources without merging their events at equal puls
   );
   const all = resolveBMSControlFlowWithDraws(chart, [], { conditionalBranches: true });
   const values = (channel: string, table: Record<string, number>, branch?: number) =>
-    all.events.filter((e) => e.channel === channel && e.conditional?.branch === branch).map((e) => table[e.value]);
+    all.events
+      .filter((e) => e.channel === channel && e.prepared?.conditional?.branch === branch)
+      .map((e) => table[e.value]);
   expect(values('08', all.resources.bpm)).toEqual([160]);
   expect(values('08', all.resources.bpm, 0)).toEqual([120]);
   expect(values('08', all.resources.bpm, 1)).toEqual([180]);
@@ -215,5 +226,5 @@ test('branches of more objects than a call takes arguments are all kept', () => 
     }),
   );
   const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
-  expect(all.events.filter((event) => event.conditional?.branch === 0)).toHaveLength(count);
+  expect(all.events.filter((event) => event.prepared?.conditional?.branch === 0)).toHaveLength(count);
 }, 30_000);

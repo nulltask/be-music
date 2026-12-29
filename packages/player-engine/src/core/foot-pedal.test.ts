@@ -183,7 +183,9 @@ test('a pedal on 17 stays one in the branches of a conditional block, and a FREE
     });
     return {
       lane: prepared.laneDisplayMode,
-      notes: prepared.scorableNotes.filter((note) => note.event.conditional?.branch === 0).map((note) => note.channel),
+      notes: prepared.scorableNotes
+        .filter((note) => note.event.prepared?.conditional?.branch === 0)
+        .map((note) => note.channel),
       longNotes: prepared.scorableNotes.filter((note) => note.endSeconds !== undefined).length,
     };
   };

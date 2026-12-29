@@ -45,13 +45,18 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       });
       jsonAPI.cloneJSON({
         ...fixtures.sampleBmsJSON,
-        resources: { ...fixtures.sampleBmsJSON.resources, wavGain: { '01': 0.77 } },
+        prepared: { wavGain: { '01': 0.77 } },
       });
     },
   });
   define('chart-source.cloneEvents', {
     run: () => {
       jsonAPI.cloneEvents(EVENTS);
+    },
+  });
+  define('chart-source.isPreparedChart', {
+    run: (fixtures) => {
+      jsonAPI.isPreparedChart(fixtures.largeBmsJSON);
     },
   });
   define('chart-source.normalizeObjectKey', {

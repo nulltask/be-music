@@ -429,7 +429,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.activePlayChart = undefined;
   ctx.secondPlayerEvents = undefined;
   adoptChartLayout(ctx, prepared);
-  const branches = resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks);
+  const branches = resolveConditionalBranches(conditionalChart?.prepared?.conditionalBlocks);
   adoptChartTimelines(ctx, resolvedPlay, resolvedPlay, branches);
   ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, resolvedPlay);
   adoptPlayLength(ctx);
@@ -469,7 +469,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       ctx.secondPlayerEvents =
         secondPlayerBranches &&
         conditionalChart.events.filter(
-          ({ conditional: tag }) => tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
+          ({ prepared: { conditional: tag } = {} }) =>
+            tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
         );
       adoptChartTimelines(ctx, active, resolvedPlay, branches);
       adoptPlayLength(ctx);
@@ -790,7 +791,7 @@ function collectAutoSampleTriggers(
   timing: ResolvedChart['timing'],
 ): TimedSampleTrigger[] {
   return chart.sampleTriggers
-    .filter(({ channel, event: { conditional: tag } }) => {
+    .filter(({ channel, event: { prepared: { conditional: tag } = {} } }) => {
       if (isPlayableInputChannel(channel)) return false;
       return tag === undefined || branches[tag.block] === tag.branch;
     })

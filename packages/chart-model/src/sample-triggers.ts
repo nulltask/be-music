@@ -295,10 +295,10 @@ export function createBmsonSamplePlaybackMap(
       const sliceId = `${firstEntry.sampleKey}:${sliceIndex}`;
       sliceIndex += 1;
       const playback = {
-        offsetSeconds: firstEntry.event.bmson?.sampleOffsetSeconds ?? offsetSeconds,
+        offsetSeconds: firstEntry.event.prepared?.sampleOffsetSeconds ?? offsetSeconds,
         durationSeconds:
-          firstEntry.event.bmson?.sampleOffsetSeconds !== undefined
-            ? firstEntry.event.bmson.sampleDurationSeconds
+          firstEntry.event.prepared?.sampleOffsetSeconds !== undefined
+            ? firstEntry.event.prepared.sampleDurationSeconds
             : durationSeconds,
         sliceId,
       };

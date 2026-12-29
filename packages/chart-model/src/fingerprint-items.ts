@@ -1267,7 +1267,7 @@ export function resolveLaneModeSource(chartPath: string | undefined, json: BeMus
  */
 function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
   const bms = json.sourceFormat === 'bms';
-  if (!bms && json.bms.channel26Role !== 'pedal') return [];
+  if (!bms && json.prepared?.channel26Role !== 'pedal') return [];
   const channels = collectAuthoredChannels(json.events);
   const always = readPedalLanes(channels);
   // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
@@ -1279,7 +1279,7 @@ function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusic
   const possible = possibleChannels.size === channels.size ? always : readPedalLanes(possibleChannels);
   const candidates: FootPedalChannel[] = [];
   if (bms && possible.zone && !always.secondScratch && hasFootPedalPath(chartPath)) candidates.push('17');
-  if (json.bms.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
+  if (json.prepared?.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
   return candidates;
 }
 
@@ -1295,7 +1295,7 @@ function resolveFingerprintFootPedal(
   return detectFootPedal(
     {
       sourceFormat: 'bms',
-      bms: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
+      prepared: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
       events: [...lanes].map((channel) => ({ channel })),
     },
     laneMode,

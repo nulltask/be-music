@@ -33,7 +33,7 @@ export function isConditionalFullCombo(facts: ConditionalFullComboFacts): boolea
   for (let index = scorableNotes.length - 1; index >= 0; index -= 1) {
     const note = scorableNotes[index]!;
     if (note.conditionalHidden === true) {
-      const tag = note.event.conditional;
+      const tag = note.event.prepared?.conditional;
       if (tag !== undefined && conditional.selections[tag.block] === undefined) return false;
     } else if (!note.judged && uncountedChannels?.has(note.channel) !== true) {
       return false;

@@ -45,7 +45,7 @@ const largeWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
       exWAVOverridden: keys.slice(0, 10),
       wavCmds: keys.flatMap((key) => [`00 ${key} 62`, `01 ${key} 64`]),
     },
-    resources: { ...largeBmsJSON.resources, wavGain: Object.fromEntries(keys.map((key) => [key, 0.77])) },
+    prepared: { wavGain: Object.fromEntries(keys.map((key) => [key, 0.77])) },
   };
 });
 
@@ -929,7 +929,7 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     channel: '08',
     position: [index % 8, 8] as const,
     value: '01',
-    conditional: { block: 0, branch: index % 3 },
+    prepared: { conditional: { block: 0, branch: index % 3 } },
   }));
   define('chart-model.settleConditionalTiming', {
     run: () => {

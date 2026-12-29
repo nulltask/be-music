@@ -100,7 +100,7 @@ describe('the synthesizer sounds of a BMD stage', () => {
 
   test('two slots of one gate length are one slot of the course', () => {
     const { chart } = stitch([bmd(), plain]);
-    const slots = Object.values(chart.resources.wavSynthesis ?? {});
+    const slots = Object.values(chart.prepared?.wavSynthesis ?? {});
     expect(slots.filter((slot) => slot.definition === GATED).map((slot) => slot.gateMs)).toEqual([500, 250]);
   });
 });

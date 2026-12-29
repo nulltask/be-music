@@ -53,8 +53,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
       );
     json = packed;
   }
-  if (intrinsicWAVGains(json).length)
-    throw new RangeError('Intrinsic WAV gain cannot be represented by bmson; export Be-Music JSON.');
+  if (intrinsicWAVGains(json).length) throw new RangeError('bmson cannot write the gain of a WAV slot.');
   const resolution = resolveBmsonResolutionForOutput(json, options);
   const sourceResolution = resolveBmsonSourceResolution(json);
   const indent = options.indent ?? 2;

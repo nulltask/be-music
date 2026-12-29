@@ -149,7 +149,7 @@ describe('planBMDSynthesis', () => {
     json.idBase = 62;
     json.resources.wav = { a1: 'P0 N60 V100 G48', a2: 'P0 N60 V100 G48', a3: 'kick.wav' };
     const sound = { definition: 'P0 N60 V100 G48', bpm: 120, gateMs: 500, voice: '0:01@500ms' };
-    json.resources.wavSynthesis = { a1: { ...sound, soundFont: 's0/own.sf2' }, a2: { ...sound, rate: 1.5 } };
+    (json.prepared ??= {}).wavSynthesis = { a1: { ...sound, soundFont: 's0/own.sf2' }, a2: { ...sound, rate: 1.5 } };
     json.events = ['a1', 'a2', 'a3', 'a1'].map((value, index) => ({
       measure: 0,
       channel: '11',
