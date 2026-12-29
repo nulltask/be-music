@@ -14,6 +14,8 @@ import {
   resolvePoorBGAMode,
   type PoorBGAMode,
   resolveChart,
+  chartVideoFileKey,
+  resolveChartVideoFile,
   type BGACue,
 } from '@be-music/chart-model';
 import {
@@ -54,7 +56,13 @@ import {
   composeANSILines,
   createBlackBackgroundANSILines,
 } from './bga-compose.ts';
-import { loadFrameSource, loadTerminalImageSourceFrame, resolveMediaPath } from './bga-media.ts';
+import { chartVideoSeconds, loadChartVideo, type ChartVideo } from './bga-chart-video.ts';
+import {
+  loadFrameSource,
+  loadTerminalImageSourceFrame,
+  resolveMediaPath,
+  type ResourceFrameMode,
+} from './bga-media.ts';
 import { cropBGAFrameSource, resolveBGAResource, type BGAResource } from './bga-subregions.ts';
 
 const MAX_NORMAL_BGA_COMPOSITE_LAYERS = 3;
@@ -158,6 +166,9 @@ function keyBoundResourceKey(id: string, bmp: string): string {
   return `${String.fromCharCode(0)}swbga:${id}:${bmp}`;
 }
 
+/** Where the chart's own video stands among the base frames. */
+const CHART_VIDEO_KEY = chartVideoFileKey();
+
 const EMPTY_KEY_BOUND_FRAME = createSolidANSIFrame(1, 1, 0, 0, 0, 0);
 
 export class BgaANSIRenderer {
@@ -249,7 +260,11 @@ export class BgaANSIRenderer {
    */
   private readonly cueFreezeSeconds: number;
 
+  private readonly chartVideo?: ChartVideo;
+
   constructor(params: {
+    /** The chart's `#VIDEOFILE` or `#MOVIE`. */
+    chartVideo?: ChartVideo;
     baseTimeline: BGACue[];
     poorTimeline: BGACue[];
     layerTimeline: BGACue[];
@@ -276,7 +291,11 @@ export class BgaANSIRenderer {
     this.poorTimeline = params.poorTimeline;
     this.layerTimeline = params.layerTimeline;
     this.layer2Timeline = params.layer2Timeline;
-    this.baseSourceFramesByKey = params.baseSourceFramesByKey;
+    this.chartVideo = params.chartVideo;
+    this.baseSourceFramesByKey =
+      params.chartVideo === undefined
+        ? params.baseSourceFramesByKey
+        : new Map([...params.baseSourceFramesByKey, [CHART_VIDEO_KEY, params.chartVideo.source]]);
     this.poorSourceFramesByKey = params.poorSourceFramesByKey;
     this.layerSourceFramesByKey = params.layerSourceFramesByKey;
     this.layer2SourceFramesByKey = params.layer2SourceFramesByKey;
@@ -400,6 +419,12 @@ export class BgaANSIRenderer {
       state.baseKey,
       state.baseSeconds,
     );
+    const videoFileSelection = resolveFrameSelection(
+      this.baseSourceFramesByKey,
+      this.missingBaseSourceFrame,
+      state.videoFileKey,
+      state.videoFileSeconds,
+    );
     const layerSelection = resolveFrameSelection(
       this.layerSourceFramesByKey,
       this.missingLayerSourceFrame,
@@ -417,6 +442,7 @@ export class BgaANSIRenderer {
       : { frame: undefined, index: -1 };
     const token =
       `${pixelWidth}x${pixelHeight}:${bgaMode ?? ''}:` +
+      `${state.videoFileKey}:${videoFileSelection.index}:` +
       `${state.baseKey}:${baseSelection.index}:` +
       `${state.layerKey}:${layerSelection.index}:` +
       `${state.layer2Key}:${layer2Selection.index}:` +
@@ -438,7 +464,11 @@ export class BgaANSIRenderer {
           : [poorLayer]
         : normalFrames;
     const composite = mergeCompositeLayers(
-      [...frames, { frame: keyBoundSelection.frame, opacity: 1, tint: 0xffffff }].map(({ frame, opacity, tint }) => ({
+      [
+        { frame: videoFileSelection.frame, opacity: 1, tint: 0xffffff },
+        ...frames,
+        { frame: keyBoundSelection.frame, opacity: 1, tint: 0xffffff },
+      ].map(({ frame, opacity, tint }) => ({
         frame: frame
           ? bgaMode === undefined
             ? resizeANSIFrame(frame, pixelWidth, pixelHeight, this.resizeAlgorithm)
@@ -541,7 +571,15 @@ export class BgaANSIRenderer {
           Math.max(0, (currentSeconds - keyBound.frameStartSeconds) * (keyBound.playbackRate ?? 1)),
         )
       : { frame: undefined, index: -1 };
-    state.opacityToken += `:${keyBoundKey}:${keyBoundSelection.index}:${bgaMode ?? ''}`;
+    const videoFileSelection = resolveFrameSelection(
+      bgaMode === undefined ? this.baseFramesByKey : this.baseSourceFramesByKey,
+      this.missingBaseSourceFrame,
+      state.videoFileKey,
+      state.videoFileSeconds,
+    );
+    state.opacityToken +=
+      `:${keyBoundKey}:${keyBoundSelection.index}:${bgaMode ?? ''}` +
+      `:${state.videoFileKey}:${videoFileSelection.index}`;
     const baseSelection =
       bgaMode === undefined
         ? this.resolveBaseFrame(state.baseKey, state.baseSeconds)
@@ -611,6 +649,7 @@ export class BgaANSIRenderer {
     const poorLayer = { frame: poorSelection.frame, opacity: state.opacity.poor, tint: state.tint.poor };
     this.cachedComposite = mergeCompositeLayers(
       [
+        { frame: videoFileSelection.frame, opacity: 1 },
         ...(state.poorActive && poorSelection.frame
           ? this.poorBGAMode === 1
             ? [...normalFrames, poorLayer]
@@ -631,6 +670,8 @@ export class BgaANSIRenderer {
     currentSeconds: number,
     bmson?: BmsonBGAFrame,
   ): {
+    videoFileKey: string;
+    videoFileSeconds: number;
     baseKey: string;
     layerKey: string;
     layer2Key: string;
@@ -663,11 +704,20 @@ export class BgaANSIRenderer {
       layer2: pickBGATint(this.opacityTimelines.layer2, cueSeconds),
       poor: pickBGATint(this.opacityTimelines.poor, cueSeconds),
     };
+    const { chartVideo } = this;
+    const videoSeconds = chartVideo && currentSeconds >= 0 ? chartVideoSeconds(chartVideo, currentSeconds) : undefined;
+    // A `#MOVIE` takes the place of the still base images; a base video goes before it.
+    const isMovieBase =
+      videoSeconds !== undefined &&
+      chartVideo?.playback.command === 'MOVIE' &&
+      this.baseSourceFramesByKey.get(baseCue?.key ?? '')?.kind !== 'video';
     return {
+      videoFileKey: videoSeconds !== undefined && chartVideo?.playback.command === 'VIDEOFILE' ? CHART_VIDEO_KEY : '',
+      videoFileSeconds: videoSeconds ?? 0,
       opacity,
       tint,
       opacityToken: [...Object.values(opacity), ...Object.values(tint)].join(':'),
-      baseKey: baseCue?.key ?? '',
+      baseKey: isMovieBase ? CHART_VIDEO_KEY : (baseCue?.key ?? ''),
       layerKey: bmson?.plane === 'layer' ? (bmson.key ?? '') : (layerCue?.key ?? ''),
       layer2Key: layer2Cue?.key ?? '',
       poorKey: sequencePoor
@@ -675,7 +725,11 @@ export class BgaANSIRenderer {
         : poorActive
           ? (this.resolvePoorKey(poorCue, currentSeconds) ?? '')
           : '',
-      baseSeconds: baseCue ? Math.max(0, currentSeconds - baseCue.seconds) : Math.max(0, currentSeconds),
+      baseSeconds: isMovieBase
+        ? videoSeconds
+        : baseCue
+          ? Math.max(0, currentSeconds - baseCue.seconds)
+          : Math.max(0, currentSeconds),
       layerSeconds:
         bmson?.plane === 'layer'
           ? Math.max(0, (currentSeconds - bmson.frameStartSeconds) * (bmson.playbackRate ?? 1))
@@ -766,7 +820,9 @@ export async function createBgaANSIRenderer(
     poorKeys.add(poorFallbackKey);
   }
   const poorFallbackUntilSeconds = poorTimeline[0]?.seconds ?? Number.POSITIVE_INFINITY;
+  const ownVideoPath = resolveChartVideoFile(json)?.path;
   const totalLoadTargetCount =
+    (ownVideoPath === undefined ? 0 : 1) +
     countMappedBMPResourceTargets(baseKeys, resourceDefinitions) +
     countMappedBMPResourceTargets(poorKeys, resourceDefinitions) +
     countMappedBMPResourceTargets(layerKeys, resourceDefinitions) +
@@ -783,6 +839,12 @@ export async function createBgaANSIRenderer(
     });
   };
 
+  const chartVideo = await loadChartVideo(json, options);
+  if (ownVideoPath !== undefined) reportLoadProgress(ownVideoPath);
+  // A `#VIDEOFILE` shows through the black of the base and POOR images too, not of the layers alone.
+  const isUnderImages = chartVideo?.playback.command === 'VIDEOFILE' && json.sourceFormat !== 'bmson';
+  const poorMode = resolvePoorBGAMode(json.bms.poorBGA) === 1 ? 'bmson-layer' : 'base';
+
   const sharedSourceCache: FrameSourceLoadCache = new Map();
   // bmson 1.0.0 spec — layer images "will not have black pixels made transparent", unlike BMS `#xxx07`. Pick the
   // spec-aware overlay mode for bmson charts so the layer compositor skips the black chroma-key while still honoring
@@ -794,7 +856,7 @@ export async function createBgaANSIRenderer(
         keys: baseKeys,
         resources: resourceDefinitions,
         baseDir: options.baseDir,
-        mode: 'base',
+        mode: isUnderImages ? 'keyed-base' : 'base',
         width: displaySize.width,
         height: displaySize.height,
         imageResizeAlgorithm: resizeAlgorithm,
@@ -807,7 +869,7 @@ export async function createBgaANSIRenderer(
         keys: poorKeys,
         resources: resourceDefinitions,
         baseDir: options.baseDir,
-        mode: resolvePoorBGAMode(json.bms.poorBGA) === 1 ? 'bmson-layer' : 'base',
+        mode: isUnderImages ? 'keyed-base' : poorMode,
         width: displaySize.width,
         height: displaySize.height,
         imageResizeAlgorithm: resizeAlgorithm,
@@ -846,6 +908,7 @@ export async function createBgaANSIRenderer(
   throwIfAborted(options.signal);
 
   if (
+    chartVideo === undefined &&
     baseSourceFramesByKey.size === 0 &&
     poorSourceFramesByKey.size === 0 &&
     layerSourceFramesByKey.size === 0 &&
@@ -858,11 +921,12 @@ export async function createBgaANSIRenderer(
     return undefined;
   }
 
-  const missingBaseSourceFrame = createMissingSourceFrame('base');
-  const missingPoorSourceFrame = createMissingSourceFrame('base');
+  const missingBaseSourceFrame = createMissingSourceFrame(isUnderImages ? 'layer' : 'base');
+  const missingPoorSourceFrame = createMissingSourceFrame(isUnderImages ? 'layer' : 'base');
   const missingLayerSourceFrame = createMissingSourceFrame('layer');
 
   return new BgaANSIRenderer({
+    chartVideo,
     baseTimeline,
     poorTimeline,
     layerTimeline,
@@ -895,7 +959,7 @@ async function loadFramesByKeys(params: {
   keys: ReadonlySet<string>;
   resources: ReadonlyMap<string, BGAResource>;
   baseDir: string;
-  mode: FrameMode;
+  mode: ResourceFrameMode;
   width: number;
   height: number;
   imageResizeAlgorithm: ImageResizeAlgorithm;
@@ -958,7 +1022,7 @@ async function loadFramesByKeys(params: {
 
       const source = await sourcePromise;
       if (source) {
-        map.set(key, cropBGAFrameSource(source, definition.regions, mode));
+        map.set(key, cropBGAFrameSource(source, definition.regions, mode === 'keyed-base' ? 'layer' : mode));
       }
       onLoadProgress?.(resourcePath);
     },

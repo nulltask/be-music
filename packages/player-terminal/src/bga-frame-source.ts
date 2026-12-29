@@ -21,6 +21,10 @@ export interface VideoFrameSource {
   kind: 'video';
   frames: TimedANSIFrame[];
   durationSeconds?: number;
+  /** The frame rate of the file, where its headers or timestamps tell it. */
+  framesPerSecond?: number;
+  /** When the last frame ends, known once every frame is decoded. `durationSeconds` is only what the file states. */
+  endSeconds?: number;
   ensureStreaming?: () => void;
 }
 
@@ -149,6 +153,12 @@ export function mapFrameSource(source: FrameSource, transform: (frame: ANSIFrame
     kind: 'video',
     get durationSeconds() {
       return source.durationSeconds;
+    },
+    get framesPerSecond() {
+      return source.framesPerSecond;
+    },
+    get endSeconds() {
+      return source.endSeconds;
     },
     ensureStreaming: () => source.ensureStreaming?.(),
     get frames() {

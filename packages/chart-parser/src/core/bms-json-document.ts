@@ -233,6 +233,21 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (typeof videoFile === 'string' && videoFile.length > 0) {
     normalized.videoFile = videoFile;
   }
+  const videoFPS = normalizeNumericBMSExtensionValue(raw.videoFPS);
+  if (typeof videoFPS === 'number' && videoFPS > 0) {
+    normalized.videoFPS = videoFPS;
+  }
+  const videoDelay = normalizeNumericBMSExtensionValue(raw.videoDelay);
+  if (typeof videoDelay === 'number' && videoDelay >= 0) {
+    normalized.videoDelay = videoDelay;
+  }
+  const videoColors = normalizeNumericBMSExtensionValue(raw.videoColors);
+  if (typeof videoColors === 'number' && videoColors > 0) {
+    normalized.videoColors = Math.floor(videoColors);
+  }
+  if (typeof raw.movie === 'string' && raw.movie.length > 0) {
+    normalized.movie = raw.movie;
+  }
 
   if (typeof raw.charFile === 'string' && raw.charFile.length > 0) {
     normalized.charFile = raw.charFile;

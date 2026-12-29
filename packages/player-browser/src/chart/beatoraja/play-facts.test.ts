@@ -51,6 +51,7 @@ describe('beatorajaChartTraits', () => {
   it('has a BGA where the header names images', () => {
     expect(beatorajaChartTraits(chartOf('#BMP01 a.bmp', '#00111:01')).bga).toBe(true);
     expect(beatorajaChartTraits(chartOf('#00104:01', '#00111:01')).bga).toBe(false);
+    expect(beatorajaChartTraits(chartOf('#VIDEOFILE a.mpg', '#00111:01')).bga).toBe(true);
   });
 });
 

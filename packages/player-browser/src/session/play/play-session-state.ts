@@ -66,6 +66,7 @@ import type {
   ChartPlayVariant,
 } from '@be-music/chart-model';
 import type { BGACue, NonstopStageBGATimeline } from '../../chart/bga-timeline.ts';
+import type { PlayBGAVideo } from '../../chart/play-bga.ts';
 import type { BPMGuideEvent } from '../../chart/bpm-guide.ts';
 
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
@@ -482,7 +483,14 @@ export class PlaySessionState extends PlayPresentation {
    */
   /** A stitched NONSTOP chart's base / layer cues split by stage (`options.nonstop`). */
   nonstopBGATimelines: NonstopStageBGATimeline[] | undefined;
-  bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[]; opacity?: BGAOpacityTimelines } = {
+  bgaTimeline: {
+    videoFile?: BGACue;
+    base: BGACue[];
+    layer: BGACue[];
+    layer2?: BGACue[];
+    poor: BGACue[];
+    opacity?: BGAOpacityTimelines;
+  } = {
     base: [],
     layer: [],
     poor: [],
@@ -508,10 +516,7 @@ export class PlaySessionState extends PlayPresentation {
    * texture itself is also added to `bgaTextures` / `bgaLayerTextures` so the existing renderer paths pick it up
    * unchanged.
    */
-  bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }> = new Map<
-    string,
-    { video: HTMLVideoElement; objectURL: string }
-  >();
+  bgaVideos: Map<string, PlayBGAVideo> = new Map<string, PlayBGAVideo>();
   /**
    * Tracks active BGA videos and the chart-time each cue was seeded at. Single charts use plane slots; NONSTOP
    * slots include the stage-owned BMP key so both sides of a crossfade remain active. We use this to

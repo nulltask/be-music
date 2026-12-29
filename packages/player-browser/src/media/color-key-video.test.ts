@@ -64,3 +64,34 @@ test.each([
   pending!();
   expect(update).toHaveBeenCalledTimes(2);
 });
+
+test('reduces a video to the colour depth of #VIDEOCOLORS', () => {
+  let output: Uint8ClampedArray = new Uint8ClampedArray();
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      clearRect() {},
+      drawImage() {},
+      getImageData: () => ({ data: new Uint8ClampedArray([255, 255, 255, 255, 100, 100, 100, 255]) }),
+      putImageData: (image: { data: Uint8ClampedArray }) => {
+        output = image.data;
+      },
+    }),
+  };
+  vi.stubGlobal('document', { createElement: () => canvas });
+  vi.spyOn(Texture, 'from').mockReturnValue({ source: { update() {} } } as unknown as Texture);
+  const video = {
+    videoWidth: 2,
+    videoHeight: 1,
+    readyState: 2,
+    requestVideoFrameCallback: () => 1,
+    cancelVideoFrameCallback() {},
+    addEventListener() {},
+    removeEventListener() {},
+  } as unknown as HTMLVideoElement;
+  const reduced = createColorKeyVideoTexture(video, { colorDepth: [3, 3, 2] });
+  // 3 bits hold 8 levels and 2 bits hold 4.
+  expect([...output]).toEqual([255, 255, 255, 255, 109, 109, 85, 255]);
+  reduced.dispose();
+});
