@@ -22,7 +22,7 @@ export function orderNotesByTime(notes: TimeOrderedNotes): void {
   notes.laneSoundNotes?.sort(compareLaneSoundNotes);
 }
 
-/** Time order and, at one instant, the order a replay lists the notes in: by lane, a long note before a tap. */
+/** Time order and, at one instant, the order of `compareReplayNotes`: by lane, a long note before a tap. */
 export function compareJudgedNotes(
   left: TimedPlayableNote | TimedLandmineNote,
   right: TimedPlayableNote | TimedLandmineNote,

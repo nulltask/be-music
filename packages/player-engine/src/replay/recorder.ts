@@ -36,7 +36,7 @@ import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { readChartJudgeRank } from '../core/judge-window.ts';
 import { readChartTotal, toRulesetRankTimeline } from '../ruleset/chart-facts.ts';
-import { compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
+import { comparePlayedNotes, compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -573,7 +573,8 @@ function buildReplayChart(
       ),
     );
   }
-  notes.sort(compareReplayNotes);
+  // A play with `#CONDITIONAL` blocks judges its notes in the order of `compareReplayNotes` (`orderNotesByTime`).
+  notes.sort(options.conditional === undefined ? comparePlayedNotes : compareReplayNotes);
 
   const judgeRank: ReplayChart['judgeRank'] = readChartJudgeRank(json);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
