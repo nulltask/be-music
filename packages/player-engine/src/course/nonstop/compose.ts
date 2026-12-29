@@ -11,7 +11,9 @@ import {
   type PoorBGAMode,
   resolveChart,
   resolveChartMIDIFile,
+  resolveChartVideoFile,
   type ChartMIDIFile,
+  type ChartVideoFile,
   resolveBmsWAVResources,
   type ResolvedChart,
   type ResolvedNote,
@@ -156,6 +158,11 @@ export interface NonstopStitchStage {
    * falls ({@link NonstopStagePlacement.offsetSeconds}); the stitched chart names none, so it changes no object of it.
    */
   midiFile?: ChartMIDIFile;
+  /**
+   * The stage's `#VIDEOFILE` or `#MOVIE`, through `assetPath` as a BMP. It starts where the MIDI file does, and at the
+   * stage's {@link NonstopStagePlacement.rate}.
+   */
+  videoFile?: ChartVideoFile;
 }
 
 export interface NonstopStitchMap {
@@ -937,6 +944,7 @@ function buildStitchMap(
       const fadeOut = after !== undefined ? FADES[after].out : undefined;
       const fadeIn = before !== undefined ? FADES[before].in : undefined;
       const midiFile = resolveChartMIDIFile(stages[index]!.chart);
+      const videoFile = resolveChartVideoFile(stages[index]!.chart);
       return {
         placement,
         windowStart: Math.max(0, windows[index]!.start),
@@ -973,6 +981,9 @@ function buildStitchMap(
                   : {}),
               },
             }
+          : {}),
+        ...(videoFile !== undefined
+          ? { videoFile: { ...videoFile, path: assetPath(index, 'bmp', videoFile.path) } }
           : {}),
       };
     }),

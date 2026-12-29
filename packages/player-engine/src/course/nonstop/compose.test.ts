@@ -65,6 +65,24 @@ test('NONSTOP keeps each stage’s MIDI file and font beside the stage, not on t
   expect(result.chart.bms.midiFile).toBeUndefined();
 });
 
+test('lists each stage’s own video, with a path of its own', () => {
+  const plain = bms('#BPM 120', '#WAV01 a.wav', '#00111:01');
+  const looping = bms('#BPM 120', '#VIDEOFILE op.avi', '#VIDEOf/s 30', '#MOVIE b.mpg', '#WAV01 a.wav', '#00111:01');
+  const movie = bms('#BPM 120', '#MOVIE b.mpg', '#WAV01 a.wav', '#00111:01');
+  const result = stitchNonstopCourse([{ chart: plain }, { chart: looping }, { chart: movie }], {
+    connections: ['fade', 'fade'],
+    assetPath: (index, kind, path) => `${kind}${index}/${path}`,
+  });
+  if (!result.ok) throw new Error('stitch failed');
+  expect(result.map.stages.map((stage) => stage.videoFile)).toEqual([
+    undefined,
+    { command: 'VIDEOFILE', path: 'bmp1/op.avi', framesPerSecond: 30 },
+    { command: 'MOVIE', path: 'bmp2/b.mpg' },
+  ]);
+  expect(result.chart.bms).not.toHaveProperty('videoFile');
+  expect(result.chart.bms).not.toHaveProperty('movie');
+});
+
 /** Stage A: 120 BPM, a note every measure on lanes 1 / 2, BGM at measure 1, last note at measure 4. */
 const stageA = bms(
   '#BPM 120',

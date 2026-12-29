@@ -150,8 +150,13 @@ export const STITCHED_BMS_FIELDS: StitchedFields<BMSExtensions> = {
   bgaOverflow: 'left out',
   // Each stage plays its own (`NonstopStitchStage.midiFile`).
   midiFile: 'per stage',
+  // Each stage plays its own (`NonstopStitchStage.videoFile`).
+  videoFile: 'per stage',
+  videoFPS: 'per stage',
+  videoDelay: 'per stage',
+  videoColors: 'per stage',
+  movie: 'per stage',
   // Nothing in a play reads these.
-  videoFile: 'left out',
   materials: 'left out',
   divideProp: 'left out',
   charset: 'left out',
