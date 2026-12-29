@@ -1,5 +1,7 @@
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
 
+export { generateHandle } from './handle.ts';
+
 /**
  * Player icons. A player may upload one (the clients shrink it to a 256 px square first); without one, an icon is
  * generated from the account id, so it stays the same when the handle changes.

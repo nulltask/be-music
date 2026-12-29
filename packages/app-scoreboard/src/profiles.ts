@@ -1,9 +1,9 @@
 /** Local ranking projection. Accounts owns profile edits in OIDC deployments. */
+import { generateHandle } from '@be-music/service-avatar';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { handleHistory, profile } from './db/schema.ts';
 
-const HANDLE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const HANDLE_ATTEMPTS = 5;
 
 /** Handles: letters, digits and `_`, 3 to 15 characters, case-insensitive (stored in lower case). */
@@ -41,13 +41,6 @@ const RESERVED_HANDLES = new Set([
   'system',
   'undefined',
 ]);
-
-/** A random handle (`player_` and eight lowercase letters or digits) until the player picks one. */
-export function generateHandle(bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(8))): string {
-  let suffix = '';
-  for (const byte of bytes) suffix += HANDLE_ALPHABET[byte % HANDLE_ALPHABET.length];
-  return `player_${suffix}`;
-}
 
 export type HandleCheck = { ok: true; handle: string } | { ok: false; reason: 'format' | 'reserved' };
 
@@ -125,6 +118,7 @@ export type ProfileUpdateResult =
 /**
  * Changes a player's handle and display name. The old handle is kept in `handle_history`: still reserved for the
  * player, and its pages redirect to the new one. Taking back a former handle of one's own removes it from the history.
+ * How often a handle may change is for Accounts to decide; local development, without Accounts, has no such rule.
  */
 export async function updateProfile(db: Database, userId: string, update: ProfileUpdate): Promise<ProfileUpdateResult> {
   const current = await db.query.profile.findFirst({ where: eq(profile.userId, userId) });
@@ -164,10 +158,10 @@ export async function updateProfile(db: Database, userId: string, update: Profil
 }
 
 /**
- * Follows the profile Accounts gives an account. Accounts decides who holds a handle, and it frees one when it deletes
- * or merges the account that had it, which this service hears of only when that player returns. So a player here who
- * still holds the handle, now or as a former one, gives it up: their profile takes a generated handle until their own
- * next sync, and the avatar Accounts served under the handle goes with it.
+ * Follows the profile Accounts gives an account. Accounts decides who holds a handle, and it frees one some time after
+ * its account left it, or when it deletes or merges that account. This service hears of that only when the player
+ * returns. So a player here who still holds the handle, now or as a former one, gives it up: their profile takes a
+ * generated handle until their own next sync, and the avatar Accounts served under the handle goes with it.
  */
 export async function followProfile(
   db: Database,

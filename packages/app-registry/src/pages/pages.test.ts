@@ -295,11 +295,11 @@ describe('author pages', () => {
   });
 
   test('name a guest by its Accounts profile, never by its internal ID', async () => {
-    registry.profiles.set('guest-internal-id', { handle: 'player_abcd1234', displayName: 'Chosen name' });
+    registry.profiles.set('guest-internal-id', { handle: 'happy_note_0427', displayName: 'Chosen name' });
     const visit = async () =>
       (await registry.request('/', { as: 'guest-internal-id', headers: { 'x-test-guest': '1' } })).text();
     const named = await visit();
-    expect(named).toContain('@player_abcd1234');
+    expect(named).toContain('@happy_note_0427');
     expect(named).not.toContain('guest-internal-id');
     registry.state.accountsDown = true;
     try {

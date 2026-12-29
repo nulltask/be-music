@@ -8,7 +8,7 @@ import { accountNotice, renderAccountPage, renderWelcomePage } from './page.ts';
 import { CLIENT_JS } from './client.generated.ts';
 import { avatarURL } from './avatars.ts';
 import { profileHTTP } from './profile-http.ts';
-import { createProfile, needsOnboarding, welcomeNextPath } from './profiles.ts';
+import { createProfile, handleChangeOf, needsOnboarding, welcomeNextPath } from './profiles.ts';
 import { openDatabase } from './db/client.ts';
 import { account, passkey, profile } from './schema.ts';
 
@@ -57,6 +57,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
     const session = await auth.api.getSession({ headers: request.headers });
     if (session && url.pathname === '/sign-up') return redirect('/account');
     let current;
+    let handleChange;
     let linkedDiscord = false;
     let linkedGoogle = false;
     let passkeyCount = 0;
@@ -64,6 +65,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
       const db = openDatabase(env.DB);
       await createProfile(db, session.user.id, session.user.isAnonymous === true);
       current = await db.query.profile.findFirst({ where: eq(profile.userId, session.user.id) });
+      handleChange = await handleChangeOf(db, session.user.id);
       const providers = await db
         .select({ providerId: account.providerId })
         .from(account)
@@ -96,6 +98,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
             displayName: current.displayName,
             avatarURL: avatarURL(current.handle, current.avatarKey),
             customAvatar: current.avatarKey !== null,
+            handleChange,
           }
         : undefined,
       locale,
