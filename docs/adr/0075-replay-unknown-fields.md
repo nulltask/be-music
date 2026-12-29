@@ -2,6 +2,8 @@
 
 # 0075: Refuse a replay that holds a field its reader does not know
 
+Status: superseded in part by [ADR 0076](./0076-replay-one-place.md): only `play.options` and `play.optionChanges[].values` keep open names, the versions of `play` are in `play.rules`, and a reader also refuses the values it does not know.
+
 ## Context
 
 A replay records what a play was judged with, and every later result is computed from it. A field that says how the play was judged therefore changes the result when it is missing.

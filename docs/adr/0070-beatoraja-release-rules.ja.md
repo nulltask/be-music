@@ -2,7 +2,7 @@
 
 # 0070: 最新の beatoraja のルールで遊び、どの版のルールだったかを記録する
 
-ステータス: [ADR 0072](./0072-versions-start-at-zero.ja.md) が一部を置き換えました。`play.beatorajaRules` のないリプレイは、0.8.9 のルールで判定せず、受け付けません。`hasBeatorajaRulesSince` は今は使わず、2 つ目の版を区別するときに戻します。
+ステータス: [ADR 0076](./0076-replay-one-place.ja.md) が一部を置き換えました。版は `play.rules.versions.beatoraja` に、ほかの参照元のルールの版と並べて記録します。[ADR 0072](./0072-versions-start-at-zero.ja.md) も一部を置き換えました。`play.beatorajaRules` のないリプレイは、0.8.9 のルールで判定せず、受け付けません。`hasBeatorajaRulesSince` は今は使わず、2 つ目の版を区別するときに戻します。
 
 ## 背景
 

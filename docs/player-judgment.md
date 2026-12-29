@@ -468,8 +468,8 @@ However, the final decision timing depends on the note's mode, after the play op
   long note or at its tail, so it has no rule for them. Be-Music keeps them: when an LN has one, a release judged `GOOD`
   or better settles it at once, and the next press can hit that note. A `BAD` waits out the release margin (200 ms on
   PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
-  gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
-  (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
+  gave the head judgment to an LN whose tail came within the margin; a replay names the release its
+  play followed (`play.rules.versions`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
   once time moves past its late `GOOD` leg, and a press after that judges whatever else is in reach (OpenLR2
   `ProcLongnote`, LR2f.cpp:7542).
 - Mode `2` (CN): the head scores immediately on the press. The tail is judged on the RELEASE — against the exact

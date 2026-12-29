@@ -112,3 +112,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0073: Play a chart's `#VIDEOFILE` under its images and its `#MOVIE` as its base image](./0073-chart-video-headers.md)
 - [0074: Keep each fact of a chart in one place in Be-Music JSON](./0074-be-music-json-layout.md)
 - [0075: Refuse a replay that holds a field its reader does not know](./0075-replay-unknown-fields.md)
+- [0076: Keep each fact of a play in one place in a replay](./0076-replay-one-place.md)
