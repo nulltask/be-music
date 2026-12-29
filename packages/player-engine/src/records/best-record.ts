@@ -4,7 +4,7 @@ import { chartNotesCopyRuns } from '../core/chart-notes-options.ts';
 import { isBmsonRecoveryDisabled } from '../ruleset/bmson-total.ts';
 import type { PlayerSummary } from '../core/engine-types.ts';
 import type { JudgmentKind, ScoreSummary } from '../ruleset/score.ts';
-import type { BeMusicCourseReplay } from '../replay/course.ts';
+import { listCoursePlays, type CoursePlays } from '../replay/course-plays.ts';
 import type { ReplayJudgmentCounts } from '../replay/format.ts';
 import { playedAtAnotherTempo } from '../replay/view.ts';
 import {
@@ -398,31 +398,24 @@ export function courseStageKeepsRecord(play: RecordPlayKind): boolean {
  * Whether a course run played a stage at another tempo at any point (`play.tempo`, `play.tempoChanges`): such a run is
  * practice, so it leaves the course's record alone, as a single play at another tempo leaves the chart's.
  */
-export function isCourseRunAtAnotherTempo(courseLog: Pick<BeMusicCourseReplay, 'stages'>): boolean {
-  return courseLog.stages.some((entry) => entry.played && playedAtAnotherTempo(entry.replay.play));
+export function isCourseRunAtAnotherTempo(courseLog: CoursePlays): boolean {
+  return listCoursePlays(courseLog).some((replay) => playedAtAnotherTempo(replay.play));
 }
 
 /**
  * Whether a course run played itself (`play.mode: 'auto'`) on any stage, or on the stitched play of a NONSTOP run: an
  * auto-played run leaves the course's record alone, as an auto play leaves the chart's.
  */
-export function isCourseRunAutoPlayed(courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>): boolean {
-  if (courseLog.nonstop?.replay.play.mode === 'auto') return true;
-  return courseLog.stages.some((entry) => entry.played && entry.replay.play.mode === 'auto');
+export function isCourseRunAutoPlayed(courseLog: CoursePlays): boolean {
+  return listCoursePlays(courseLog).some((replay) => replay.play.mode === 'auto');
 }
 
 /**
  * The assist class of a course run (`resolveAssistClass`): the highest class of its played stages, or of a NONSTOP run's
  * stitched play.
  */
-export function resolveCourseRunAssistClass(
-  courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>,
-): ReturnType<typeof resolveAssistClass> {
-  const replays =
-    courseLog.nonstop !== undefined
-      ? [courseLog.nonstop.replay]
-      : courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-  return resolveAssistClass(replays.flatMap((replay) => classifyReplayAssists(replay)));
+export function resolveCourseRunAssistClass(courseLog: CoursePlays): ReturnType<typeof resolveAssistClass> {
+  return resolveAssistClass(listCoursePlays(courseLog).flatMap((replay) => classifyReplayAssists(replay)));
 }
 
 /**
@@ -430,15 +423,11 @@ export function resolveCourseRunAssistClass(
  * stage (`resolveCourseRunAssistClass`): LR2 saves no course stage with an assist on (`CheckScoreSaveConditon`), and
  * beatoraja turns `updateCourseScore` off and leaves an assisted course clear FAILED.
  */
-export function courseRunKeepsRecord(courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>): boolean {
-  const disabled = (replay: import('../replay/format.ts').BeMusicReplay): boolean =>
-    isBmsonRecoveryDisabled(replay.chart, replay.play.bmsonTotalMode);
+export function courseRunKeepsRecord(courseLog: CoursePlays): boolean {
   return (
     !isCourseRunAutoPlayed(courseLog) &&
     !isCourseRunAtAnotherTempo(courseLog) &&
     resolveCourseRunAssistClass(courseLog) === 'none' &&
-    !(courseLog.nonstop !== undefined
-      ? disabled(courseLog.nonstop.replay)
-      : courseLog.stages.some((entry) => entry.played && disabled(entry.replay)))
+    !listCoursePlays(courseLog).some(({ chart, play }) => isBmsonRecoveryDisabled(chart, play.bmsonTotalMode))
   );
 }

@@ -76,8 +76,8 @@ const largeSplitInput = oncePerFixtures((fixtures) => {
   return {
     replay: { ...replay, chart: { ...replay.chart, chartOptions } },
     stages: [
-      { offsetUs: 0, windowStartUs: 0, windowEndUs: cutUs, rate: 1 },
-      { offsetUs: 500_000, windowStartUs: cutUs, rate: 1 },
+      { chart: { title: 'A' }, offsetUs: 0, windowStartUs: 0, windowEndUs: cutUs, rate: 1 },
+      { chart: { title: 'B' }, offsetUs: 500_000, windowStartUs: cutUs, rate: 1 },
     ],
     noteStages: replay.chart.notes.map(({ timeUs }) => (timeUs < cutUs ? 0 : 1)),
   };
@@ -435,7 +435,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.splitNonstopReplay', {
     revision: 2,
     run: (fixtures) => {
-      replayAPI.splitNonstopReplay(largeSplitInput(fixtures), [{ title: 'A' }, { title: 'B' }], { ruleset: 'lr2' });
+      replayAPI.splitNonstopReplay(largeSplitInput(fixtures), { ruleset: 'lr2' });
     },
   });
   define('player-engine.course.prepareNonstopCourse', {
@@ -940,6 +940,12 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     return replayAPI.createCourseReplay({ course: benchCourseInfo, stages: [stage, stage] });
   };
   const largeGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeReplay(fixtures)));
+  const createLargeNonstopReplay = (fixtures: BenchFixtures) =>
+    replayAPI.createNonstopCourseReplay({
+      course: { ...benchCourseInfo, kind: 'nonstop' },
+      nonstop: { ...largeSplitInput(fixtures), connections: ['cut'], placement: 'intended', stitch: 0 },
+    });
+  const largeNonstopReplay = oncePerFixtures(createLargeNonstopReplay);
   const largeGradeReplayText = oncePerFixtures((fixtures) =>
     replayAPI.serializeCourseReplay(largeGradeReplay(fixtures)),
   );
@@ -991,6 +997,38 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
         course: benchCourseInfo,
         stages: [{ played: true, replay: largeReplay(fixtures) }],
       });
+    },
+  });
+  define('player-engine.replay.createNonstopCourseReplay', {
+    run: (fixtures) => {
+      createLargeNonstopReplay(fixtures);
+    },
+  });
+  define('player-engine.replay.listCourseStageReplays', {
+    run: (fixtures) => {
+      replayAPI.listCourseStageReplays(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.listCoursePlays', {
+    run: (fixtures) => {
+      replayAPI.listCoursePlays(largeGradeReplay(fixtures));
+      replayAPI.listCoursePlays(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.countCourseStages', {
+    run: (fixtures) => {
+      replayAPI.countCourseStages(largeGradeReplay(fixtures));
+      replayAPI.countCourseStages(largeNonstopReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.countNonstopStagesReached', {
+    run: (fixtures) => {
+      replayAPI.countNonstopStagesReached(largeSplitInput(fixtures));
+    },
+  });
+  define('player-engine.replay.isReplayGivenUp', {
+    run: () => {
+      replayAPI.isReplayGivenUp(BENCH_REPLAY.play);
     },
   });
   define('player-engine.replay.extractCourseStage', {

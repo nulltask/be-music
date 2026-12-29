@@ -277,19 +277,33 @@ function courseReplay(
   kind: 'grade' | 'nonstop',
   stages: Array<{ sha256: string; title?: string } | { md5: string }>,
 ): BeMusicCourseReplay {
-  return {
+  const file = {
     format: 'be-music-course-replay',
     version: 0,
     course: { name: 'Dan', kind, constraints: ['grade'], trophies: [] },
+  } as const;
+  if (kind === 'nonstop') {
+    const placement = { offsetUs: 0, windowStartUs: 0, rate: 1 };
+    return {
+      ...file,
+      nonstop: {
+        connections: ['cut'],
+        placement: 'intended',
+        stitch: 0,
+        replay: { ...replay({}), chart: { notes: [] }, inputs: [], play: { end: { reason: 'complete' } } } as never,
+        stages: stages.map((chart) => ({ chart, ...placement })),
+        noteStages: [],
+      },
+    } as unknown as BeMusicCourseReplay;
+  }
+  return {
+    ...file,
     stages: stages.map((stage): ReplayCourseStageEntry =>
       'sha256' in stage
         ? { played: true, replay: replay({ sha256: stage.sha256, ...(stage.title ? { title: stage.title } : {}) }) }
         : { played: false, md5: stage.md5, facts: {} as RulesetChartFacts },
     ),
-    ...(kind === 'nonstop'
-      ? { nonstop: { connections: ['cut'], placement: 'intended', replay: replay({}), stages: [], noteStages: [] } }
-      : {}),
-  } as BeMusicCourseReplay;
+  } as unknown as BeMusicCourseReplay;
 }
 
 describe('ReplayRoute course replays', () => {

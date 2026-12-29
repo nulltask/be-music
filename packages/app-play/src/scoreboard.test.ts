@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
-import { serializeReplay, type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { serializeReplay, type StagedCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
 import {
   courseStageChartFingerprint,
   describeCourseScoreboardResult,
@@ -362,7 +362,7 @@ describe('course submissions', () => {
     { chart: OTHER, chartPath: 'song/other.bms' },
   ];
 
-  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): BeMusicCourseReplay {
+  function courseLog(play: Partial<BeMusicReplay['play']> = {}, withUnreachedFingerprint = true): StagedCourseReplay {
     const unreachedFingerprint = courseStageChartFingerprint(stageCharts[1]!);
     return {
       format: 'be-music-course-replay',

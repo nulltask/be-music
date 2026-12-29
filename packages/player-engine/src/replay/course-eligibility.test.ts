@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
-import type { BeMusicCourseReplay, ReplayCourseStageEntry } from './course.ts';
+import type { ReplayCourseStageEntry, NonstopCourseReplay, StagedCourseReplay } from './course.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { computeCourseReplayFingerprint } from './course-fingerprint.ts';
 import type { BeMusicReplay } from './format.ts';
@@ -50,7 +50,7 @@ function unreached(chartFingerprint?: string): ReplayCourseStageEntry {
   return { played: false, facts: FACTS, ...(chartFingerprint !== undefined ? { chartFingerprint } : {}) };
 }
 
-function courseLog(stages: ReplayCourseStageEntry[]): BeMusicCourseReplay {
+function courseLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
   return {
     format: 'be-music-course-replay',
     version: 0,
@@ -141,7 +141,7 @@ describe('checkCourseReplayEligibility', () => {
   });
 
   test('accepts a NONSTOP run on its stitched play, keyed by the stage charts', () => {
-    const log = nonstopLog([stage('bmfp0:a'), unreached('bmfp0:b')], { autoScratch: true });
+    const log = nonstopLog(['bmfp0:a', 'bmfp0:b'], { autoScratch: true });
     expect(checkCourseReplayEligibility(log)).toEqual({
       eligible: true,
       courseFingerprint: computeCourseReplayFingerprint(log),
@@ -153,51 +153,55 @@ describe('checkCourseReplayEligibility', () => {
     });
     // A NONSTOP play given up with ESC is a failed run.
     expect(
-      checkCourseReplayEligibility(
-        nonstopLog([stage('bmfp0:a'), stage('bmfp0:b')], { end: { reason: 'quit', timeUs: 1_000_000 } }),
-      ),
+      checkCourseReplayEligibility(nonstopLog(['bmfp0:a', 'bmfp0:b'], { end: { reason: 'quit', timeUs: 1_000_000 } })),
     ).toMatchObject({
       eligible: true,
     });
   });
 
-  test('rejects a NONSTOP run played on auto, without fingerprints or not covering the course', () => {
-    const stages = () => [stage('bmfp0:a'), stage('bmfp0:b')];
+  test('rejects a NONSTOP run played on auto or without fingerprints', () => {
+    const stages = () => ['bmfp0:a', 'bmfp0:b'];
     expect(checkCourseReplayEligibility(nonstopLog(stages(), { mode: 'auto' }))).toEqual({
       eligible: false,
       reason: 'auto-play',
     });
     const unnamed = nonstopLog(stages());
-    delete unnamed.nonstop!.replay.chart.playFingerprint;
+    delete unnamed.nonstop.replay.chart.playFingerprint;
     expect(checkCourseReplayEligibility(unnamed)).toEqual({ eligible: false, reason: 'missing-fingerprint' });
     const cut = nonstopLog(stages());
-    const second = cut.stages[1]!;
-    if (second.played) delete second.replay.chart.chartFingerprint;
+    delete cut.nonstop.stages[1]!.chart.chartFingerprint;
     expect(checkCourseReplayEligibility(cut)).toEqual({ eligible: false, reason: 'missing-fingerprint', stage: 1 });
-    const short = nonstopLog(stages());
-    short.nonstop!.stages.pop();
-    expect(checkCourseReplayEligibility(short)).toEqual({ eligible: false, reason: 'not-a-course-run' });
     const notNonstop = nonstopLog(stages(), { course: { kind: 'grade' } });
     expect(checkCourseReplayEligibility(notNonstop)).toEqual({ eligible: false, reason: 'not-a-course-run' });
   });
 });
 
-/** A NONSTOP run over `stages` (their cut-out logs or unreached facts), with its stitched play. */
-function nonstopLog(stages: ReplayCourseStageEntry[], play: Partial<BeMusicReplay['play']> = {}): BeMusicCourseReplay {
+/** A NONSTOP run of the charts `chartFingerprints` name, with its stitched play. */
+function nonstopLog(
+  chartFingerprints: readonly string[],
+  play: Partial<BeMusicReplay['play']> = {},
+): NonstopCourseReplay {
   const stitched = stage('bmfp0:stitched', { course: { kind: 'nonstop' }, ...play });
   if (!stitched.played) throw new Error('unreachable');
   stitched.replay.chart.playFingerprint = 'bmfp0:stitched';
-  const log = courseLog(stages);
-  log.course.kind = 'nonstop';
-  log.nonstop = {
-    connections: [],
-    placement: 'intended',
-    stitch: 0,
-    replay: stitched.replay,
-    stages: stages.map((_entry, index) => ({ offsetUs: index * 1_000_000, windowStartUs: index * 1_000_000, rate: 1 })),
-    noteStages: [],
+  const { stages: _stages, ...file } = courseLog([]);
+  return {
+    ...file,
+    course: { ...file.course, kind: 'nonstop' },
+    nonstop: {
+      connections: [],
+      placement: 'intended',
+      stitch: 0,
+      replay: stitched.replay,
+      stages: chartFingerprints.map((chartFingerprint, index) => ({
+        chart: { chartFingerprint },
+        offsetUs: index * 1_000_000,
+        windowStartUs: index * 1_000_000,
+        rate: 1,
+      })),
+      noteStages: [],
+    },
   };
-  return log;
 }
 
 test('an affected stage makes the whole course unranked', () => {
@@ -212,7 +216,7 @@ test('an affected stage makes the whole course unranked', () => {
 });
 
 test('NONSTOP ranking follows only its stitched TOTAL policy', () => {
-  const log = nonstopLog([stage('bmfp0:a'), stage('bmfp0:b')], { bmsonTotalMode: 'spec' });
+  const log = nonstopLog(['bmfp0:a', 'bmfp0:b'], { bmsonTotalMode: 'spec' });
   const replay = log.nonstop!.replay;
   replay.chart.sourceFormat = 'bmson';
   replay.chart.total = 0;

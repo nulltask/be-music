@@ -1,6 +1,13 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import type {
+  BeMusicReplay,
+  ReplayCourseResult,
+  CoursePlays,
+  StagedCourseReplay,
+  ReplayCourseStageEntry,
+  NonstopCourseReplay,
+} from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { RulesetId } from '@be-music/player-engine/ruleset';
 import { describe, expect, test } from 'vite-plus/test';
@@ -74,14 +81,14 @@ function courseLog(
     judgeRuleset?: RulesetId;
   },
   second?: { judgeRuleset?: RulesetId },
-): Pick<BeMusicCourseReplay, 'stages' | 'nonstop'> {
+): CoursePlays {
   const stage = (stagePlay: object) => ({
     played: true,
     replay: { play: { mode: 'manual', end: { reason: 'complete' }, ...stagePlay } },
   });
   return {
     stages: second === undefined ? [stage(play)] : [stage(play), stage(second)],
-  } as unknown as Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>;
+  } as unknown as CoursePlays;
 }
 
 describe('planCourseStart', () => {
@@ -359,40 +366,35 @@ function stageReplay(sha256: string, final = 80, givenUp = false): BeMusicReplay
   } as unknown as BeMusicReplay;
 }
 
-function replayLog(stages: BeMusicCourseReplay['stages'], kind: 'grade' | 'nonstop' = 'grade'): BeMusicCourseReplay {
+function replayLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
   return {
     format: 'be-music-course-replay',
     version: 0,
     course: {
       name: 'Dan',
-      kind,
+      kind: 'grade',
       constraints: ['grade_mirror'],
       trophies: [{ name: 'gold', missRate: 5, scoreRate: 80 }],
     },
     stages,
-    ...(kind === 'nonstop'
-      ? {
-          nonstop: {
-            connections: ['fade'],
-            placement: 'lr2',
-            replay: stageReplay('stitched'),
-            stages: [],
-            noteStages: [],
-          },
-        }
-      : {}),
-  } as BeMusicCourseReplay;
+  };
 }
 
 describe('course replays as course runs', () => {
   test('courseFromReplay rebuilds the course from the log and the charts found', () => {
-    const log = replayLog(
-      [
-        { played: true, replay: stageReplay('aa') },
-        { played: false, md5: 'bb', facts: {} as never },
-      ],
-      'nonstop',
-    );
+    const { stages: _stages, ...file } = replayLog([]);
+    const log: NonstopCourseReplay = {
+      ...file,
+      course: { ...file.course, kind: 'nonstop' },
+      nonstop: {
+        connections: ['fade'],
+        placement: 'lr2',
+        stitch: 0,
+        replay: { ...stageReplay('stitched'), inputs: [], chart: { notes: [] } } as unknown as BeMusicReplay,
+        stages: [{ sha256: 'aa' }, { md5: 'bb' }].map((chart) => ({ chart, offsetUs: 0, windowStartUs: 0, rate: 1 })),
+        noteStages: [],
+      },
+    };
     const rebuilt = courseFromReplay(log, [chartEntry('a'), chartEntry('b')]);
     expect(rebuilt.definition).toMatchObject({
       name: 'Dan',

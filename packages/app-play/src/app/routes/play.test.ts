@@ -13,7 +13,7 @@ import {
   type SelectScene,
 } from '@be-music/player-browser/host';
 import type { CourseDefinition } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
+import type { StagedCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { nextCourseStagePlay, type CourseStagePlay } from '../../course-flow.ts';
@@ -1004,7 +1004,7 @@ describe('PlayRoute: where a play leads', () => {
 
   test('F5 in a NONSTOP replay plays the recorded run again', async () => {
     const h = await harness();
-    const courseLog = { format: 'be-music-course-replay' } as unknown as BeMusicCourseReplay;
+    const courseLog = { format: 'be-music-course-replay' } as unknown as StagedCourseReplay;
     const nonstop = { ...nonstopPlay(), replay: courseLog };
     const play = await started(h, nonstop.prepared.chart, { nonstop });
     play.options.on.restart();
@@ -1014,13 +1014,13 @@ describe('PlayRoute: where a play leads', () => {
 
 describe('PlayRoute: a course replay', () => {
   /** A course replay of `course()` whose stages were played with `stages`. */
-  function courseReplay(stages: BeMusicReplay[]): BeMusicCourseReplay {
+  function courseReplay(stages: BeMusicReplay[]): StagedCourseReplay {
     return {
       format: 'be-music-course-replay',
       version: 0,
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: stages.map((replay) => ({ played: true, replay })),
-    } as BeMusicCourseReplay;
+    } as StagedCourseReplay;
   }
 
   test('Escape stops a course replay where it is: back to the select screen, with no course result', async () => {

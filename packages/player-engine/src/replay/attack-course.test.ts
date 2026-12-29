@@ -1,3 +1,4 @@
+import { listCoursePlays } from './course-plays.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
@@ -94,7 +95,8 @@ for (const gauge of ['P-ATTACK', 'G-ATTACK'] as const)
       expect(simulated.judge).toEqual(native.judge);
       expect(simulated.gauge).toEqual(native.gauge);
       expect(simulated.lamp).toBe(native.lamp);
-      if (replay.stages[1]!.played) replay.stages[1]!.replay.play.course!.carryIn!.gauge = 5;
+      const [, second] = listCoursePlays(replay);
+      second!.play.course!.carryIn!.gauge = 5;
       expect(simulateCourseReplay(replay, { ruleset: 'lr2' }).gauge).toEqual(native.gauge);
     });
   }

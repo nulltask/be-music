@@ -9,6 +9,7 @@ import { resolveGaugeTypes, splitGaugePick, type GaugePick, type GaugeType } fro
 import { courseGoesOnAfterGivingUp, isCourseStageFailed } from '../ruleset/course.ts';
 import type { RulesetId } from '../ruleset/index.ts';
 import { simulateCourseReplay, type BeMusicCourseReplay, type ReplayCourseResult } from './course.ts';
+import { listCoursePlays } from './course-plays.ts';
 import { isReplayGivenUp } from './end.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
@@ -177,9 +178,6 @@ function stopCourseReplayAt(
   };
 }
 
-const playedStageLogs = (courseLog: BeMusicCourseReplay): BeMusicReplay[] =>
-  courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-
 /**
  * Why a course replay cannot be judged under `ruleset`, or `undefined` when it can: the reason of its stitched NONSTOP
  * play, else of the first played stage that has one, with that stage's index ({@link findReplayNotSimulatedReason}).
@@ -189,13 +187,9 @@ export function findCourseReplayNotSimulatedReason(
   ruleset: RulesetId,
   player: 1 | 2 = 1,
 ): { reason: ReplayNotSimulatedReason; stage?: number } | undefined {
-  if (courseLog.nonstop !== undefined) {
-    const reason = findReplayNotSimulatedReason(courseLog.nonstop.replay, ruleset, player);
-    if (reason !== undefined) return { reason };
-  }
-  for (const [stage, log] of playedStageLogs(courseLog).entries()) {
+  for (const [stage, log] of listCoursePlays(courseLog).entries()) {
     const reason = findReplayNotSimulatedReason(log, ruleset, player);
-    if (reason !== undefined) return { reason, stage };
+    if (reason !== undefined) return courseLog.nonstop !== undefined ? { reason } : { reason, stage };
   }
   return undefined;
 }
@@ -214,15 +208,15 @@ export function rejudgeCourseReplay(
 ): ReplayCourseRejudgeOutcome {
   const refusal = findCourseReplayNotSimulatedReason(courseLog, options.ruleset, options.player);
   if (refusal !== undefined) return { status: 'not-simulated', ...refusal };
-  const stageLogs = playedStageLogs(courseLog);
-  const lastLog = courseLog.nonstop?.replay ?? stageLogs.at(-1);
+  const plays = listCoursePlays(courseLog);
+  const lastLog = plays.at(-1);
   if (lastLog === undefined || options.ruleset === playedRuleset(lastLog)) {
     return { status: 'simulated', result: simulateCourseReplay(courseLog, options) };
   }
   const stoppedAtUs = findFailureStop(lastLog, options);
   const judged = stoppedAtUs === undefined ? courseLog : stopCourseReplayAt(courseLog, lastLog, stoppedAtUs);
   const result = simulateCourseReplay(judged, options);
-  if (courseLog.nonstop === undefined && result.stages.length < stageLogs.length) {
+  if (courseLog.nonstop === undefined && result.stages.length < plays.length) {
     return { status: 'simulated', result };
   }
   if (stoppedAtUs === undefined) {
@@ -231,13 +225,13 @@ export function rejudgeCourseReplay(
       // after it were never played, so the result stops short of the run this ruleset would have had.
       const givenUp = result.stages.at(-1);
       const goesOn =
-        stageLogs.length < courseLog.stages.length &&
+        plays.length < courseLog.stages.length &&
         givenUp !== undefined &&
         courseGoesOnAfterGivingUp(givenUp.ruleset, givenUp);
       return goesOn ? { status: 'truncated', result } : { status: 'simulated', result };
     }
     const unreached =
-      courseLog.nonstop === undefined && stageLogs.length < courseLog.stages.length && !isReplayGivenUp(lastLog.play);
+      courseLog.nonstop === undefined && plays.length < courseLog.stages.length && !isReplayGivenUp(lastLog.play);
     if (!unreached || endedOnFailedStage(result)) return { status: 'simulated', result };
     // A stage passed here that failed the played run: the stages after it were never played.
     const played = simulateCourseReplay(courseLog, { ...options, ruleset: playedRuleset(lastLog) });

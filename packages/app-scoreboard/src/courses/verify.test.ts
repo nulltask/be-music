@@ -7,6 +7,7 @@ import {
   type BeMusicReplay,
   type ReplayCourseStage,
   type ReplayCourseInfo,
+  createNonstopCourseReplay,
 } from '@be-music/player-engine/replay';
 import { makeChart, makeReplay } from '../test-support/support.ts';
 import { checkCourseRun } from './verify.ts';
@@ -83,20 +84,18 @@ describe('checkCourseRun', () => {
 });
 
 describe('a NONSTOP run', () => {
-  /** A NONSTOP run whose stitched play is `stitched`; its two cut-out stages carry no settings of their own. */
+  /** A NONSTOP run whose stitched play is `stitched`. */
   function nonstopRun(constraints: ReplayCourseInfo['constraints'], stitched: BeMusicReplay) {
-    const cut = stage({ kind: 'nonstop' });
-    const log = createCourseReplay({
+    const log = createNonstopCourseReplay({
       course: { name: 'Nonstop', kind: 'nonstop', constraints, trophies: [] },
-      stages: [cut, cut].map((replay) => ({ played: true as const, replay })),
       nonstop: {
         connections: ['cut'],
         placement: 'intended',
         stitch: 0,
         replay: stitched,
         stages: [
-          { offsetUs: 0, windowStartUs: 0, windowEndUs: 3_000_000, rate: 1 },
-          { offsetUs: 2_000_000, windowStartUs: 3_000_000, rate: 1 },
+          { chart: {}, offsetUs: 0, windowStartUs: 0, windowEndUs: 3_000_000, rate: 1 },
+          { chart: {}, offsetUs: 2_000_000, windowStartUs: 3_000_000, rate: 1 },
         ],
         noteStages: stitched.chart.notes.map((note) => (note.timeUs < 3_000_000 ? 0 : 1)),
       },

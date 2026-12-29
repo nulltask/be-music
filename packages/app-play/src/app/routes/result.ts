@@ -20,6 +20,7 @@ import {
   type BeMusicReplay,
   type ReplayCourseResult,
   isReplayGivenUp,
+  listCoursePlays,
 } from '@be-music/player-engine/replay';
 import {
   courseStageRecordPlayFromResult,
@@ -259,7 +260,7 @@ export class ResultRoute {
     const fingerprint = computeCourseReplayFingerprint(courseLog);
     const target = fingerprint !== undefined ? { kind: 'course' as const, id: fingerprint } : undefined;
     const save =
-      !fromReplay && courseLog.stages.some((stage) => stage.played && stage.replay.play.mode !== 'auto')
+      !fromReplay && listCoursePlays(courseLog).some(({ play }) => play.mode !== 'auto')
         ? {
             payload: { kind: 'course' as const, replay: courseLog },
             score: { ...(kept?.play ?? native), noteCount: native.noteCount },

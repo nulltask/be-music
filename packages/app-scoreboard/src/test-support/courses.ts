@@ -3,11 +3,11 @@ import {
   createCourseReplay,
   resolveChartRulesetFacts,
   simulateReplay,
-  type BeMusicCourseReplay,
   type BeMusicReplay,
   type ReplayCourseInfo,
   type ReplayCourseStageEntry,
   type RulesetChartFacts,
+  type StagedCourseReplay,
 } from '@be-music/player-engine/replay';
 import { makeChart, makeReplay, type TestChart } from './support.ts';
 
@@ -45,7 +45,7 @@ export function courseRun(
   charts: readonly TestChart[],
   hits: readonly number[],
   options: CourseRunOptions = {},
-): BeMusicCourseReplay {
+): StagedCourseReplay {
   const stages: ReplayCourseStageEntry[] = [];
   let previous: ReturnType<typeof simulateReplay> | undefined;
   for (const [index, chart] of charts.entries()) {
@@ -86,7 +86,7 @@ export function gzipBody(body: unknown): Uint8Array<ArrayBuffer> {
  * (`stageCharts` overrides them).
  */
 export function courseBody(
-  log: BeMusicCourseReplay,
+  log: StagedCourseReplay,
   charts: readonly TestChart[],
   withChartDocuments = true,
   stageCharts?: ReadonlyArray<{ stage: number; chart: unknown }>,

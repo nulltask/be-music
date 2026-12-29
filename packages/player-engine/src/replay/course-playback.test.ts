@@ -1,5 +1,6 @@
+import type { ReplayNonstopRun } from './nonstop.ts';
 import { describe, expect, test } from 'vite-plus/test';
-import type { BeMusicCourseReplay, ReplayCourseStageEntry } from './course.ts';
+import type { ReplayCourseStageEntry, StagedCourseReplay } from './course.ts';
 import {
   listCourseReplayStageCharts,
   matchesCourseReplayStageChart,
@@ -39,7 +40,7 @@ function unplayed(keys: { sha256?: string; md5?: string; chartFingerprint?: stri
   return { played: false, ...keys, facts: {} as RulesetChartFacts };
 }
 
-function courseLog(stages: ReplayCourseStageEntry[]): Pick<BeMusicCourseReplay, 'stages'> {
+function courseLog(stages: ReplayCourseStageEntry[]): Pick<StagedCourseReplay, 'stages'> {
   return { stages };
 }
 
@@ -52,6 +53,22 @@ describe('listCourseReplayStageCharts', () => {
     expect(listCourseReplayStageCharts(log)).toEqual([
       { index: 0, played: true, title: 'One', artist: 'A', sha256: 'aa11', md5: 'bb22', chartFingerprint: 'bmfp0:1' },
       { index: 1, played: false, md5: 'cc33' },
+    ]);
+  });
+
+  test('names every stage of a NONSTOP run by the run, reached or not', () => {
+    const nonstop = {
+      replay: { inputs: [], chart: { notes: [] }, play: { end: { reason: 'quit', timeUs: 1_500_000 } } },
+      stages: [
+        { chart: { title: 'One', sha256: 'AA11' }, windowStartUs: 0 },
+        { chart: { title: 'Two', artist: 'B', md5: 'BB22' }, windowStartUs: 1_000_000 },
+        { chart: { title: 'Three', chartFingerprint: 'bmfp0:3' }, windowStartUs: 2_000_000 },
+      ],
+    } as unknown as ReplayNonstopRun;
+    expect(listCourseReplayStageCharts({ nonstop })).toEqual([
+      { index: 0, played: true, title: 'One', sha256: 'aa11' },
+      { index: 1, played: true, title: 'Two', artist: 'B', md5: 'bb22' },
+      { index: 2, played: false, title: 'Three', chartFingerprint: 'bmfp0:3' },
     ]);
   });
 });

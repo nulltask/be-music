@@ -8,7 +8,7 @@ import {
   parseBeatorajaCourseData,
   type PreparedNonstopCourse,
 } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import type { BeMusicReplay, ReplayCourseResult, NonstopCourseReplay } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
@@ -90,13 +90,12 @@ const REPLAY = {
 } as unknown as BeMusicReplay;
 
 /** The NONSTOP run's course log (`buildNonstopCourseReplay`), with its result. */
-function nonstopLog(): BeMusicCourseReplay {
+function nonstopLog(): NonstopCourseReplay {
   return {
     course: { name: 'Nonstop', kind: 'nonstop' },
-    stages: [],
     nonstop: { replay: REPLAY },
     results: { native: RESULT },
-  } as unknown as BeMusicCourseReplay;
+  } as unknown as NonstopCourseReplay;
 }
 
 function familyState(family: 'built-in' | 'beatoraja'): FamilyDispatchState {
@@ -348,7 +347,7 @@ describe('NonstopRoute: the run’s result', () => {
 
 describe('NonstopRoute: a NONSTOP course replay', () => {
   /** The course replay of a NONSTOP run: stitched with LR2 placement, the second stage's draws recorded. */
-  function recordedRun(): BeMusicCourseReplay {
+  function recordedRun(): NonstopCourseReplay {
     const log = nonstopLog();
     log.nonstop = {
       connections: ['cut'],
@@ -360,7 +359,7 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
         { offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },
       ],
       noteStages: [],
-    } as unknown as BeMusicCourseReplay['nonstop'];
+    } as unknown as NonstopCourseReplay['nonstop'];
     return log;
   }
 
@@ -400,15 +399,6 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
     mode!.nonstop.retry(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     expect(h.deps.playChart.mock.calls[1]![2].replay).toBe(log.nonstop!.replay);
-  });
-
-  test('a course replay without its NONSTOP run plays nothing', async () => {
-    const h = harness();
-    const log = nonstopLog();
-    delete log.nonstop;
-    await h.route.startNonstopCourse(h.router.begin(), nonstopCourse(), { replay: log });
-    expect(prepareNonstopPlay).not.toHaveBeenCalled();
-    expect(h.deps.setStatus).toHaveBeenCalledWith('Nonstop: the course replay has no NONSTOP run to play');
   });
 });
 

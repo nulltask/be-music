@@ -8,7 +8,7 @@ import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
+import type { BeMusicReplay, ReplayRecorderInfo, NonstopCourseReplay } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
   type CourseView,
@@ -41,7 +41,7 @@ export interface NonstopPlay {
   course: LibraryCourse;
   prepared: PreparedNonstopPlay;
   /** Set when the run plays a NONSTOP course replay back: its stitched replay plays, and its course result shows. */
-  replay?: BeMusicCourseReplay;
+  replay?: NonstopCourseReplay;
 }
 
 export interface NonstopRouteDeps {
@@ -49,7 +49,7 @@ export interface NonstopRouteDeps {
   readonly courses: Pick<CourseRunService, 'autoPlay'>;
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
   readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
-  /** The stages' chart hashes, which their cut-out replays record, and the course's best record. */
+  /** The stages' chart hashes, which the course replay names them by, and the course's best record. */
   readonly records: Pick<
     RecordsService,
     'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord' | 'countPlay'
@@ -179,13 +179,9 @@ export class NonstopRoute {
   public async startNonstopCourse(
     navigation: PlayerNavigation,
     course: LibraryCourse,
-    options: { decide?: boolean; replay?: BeMusicCourseReplay } = {},
+    options: { decide?: boolean; replay?: NonstopCourseReplay } = {},
   ): Promise<void> {
     const run = options.replay?.nonstop;
-    if (options.replay !== undefined && run === undefined) {
-      this.setStatus(`${course.definition.name}: the course replay has no NONSTOP run to play`);
-      return;
-    }
     const hashes = new Map<string, ChartFileHashes>();
     for (const stage of course.stages) {
       if (stage.chart === undefined) continue;
@@ -363,7 +359,7 @@ export class NonstopRoute {
   private async showNonstopReplayResult(
     navigation: PlayerNavigation,
     nonstop: NonstopPlay,
-    courseLog: BeMusicCourseReplay,
+    courseLog: NonstopCourseReplay,
     fallback?: PlayResult,
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
