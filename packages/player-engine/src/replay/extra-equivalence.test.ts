@@ -31,7 +31,7 @@ for (const extraNoteScratch of [false, true]) {
     const played = await runRecordedPlay(json, inputs, 'beatoraja', { ...options, preparedChart });
     expect(played.summary.perfect).toBe(3);
     const replay = parseReplay(serializeReplay(played.replay));
-    expect(replay.play).toMatchObject({ ...options, extraNoteChangeCount: 3 });
+    expect(replay.play.extraNotes).toEqual({ depth: 2, scratch: extraNoteScratch, changed: true });
     expect(countReplayNotes(replay.chart)).toBe(3);
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
     expect(simulated.judge).toMatchObject({ pgreat: 3, great: 0, good: 0, bad: 0, poor: 0 });
@@ -44,7 +44,7 @@ test('EXTRA plays and records under every judge ruleset, including a host-prepar
   for (const ruleset of ['lr2', 'dx'] as const) {
     const preparedChart = preparePlaybackChart(resolveChart(json), { extraNoteDepth: 1 });
     const played = await runRecordedPlay(json, [], ruleset, { preparedChart });
-    expect(played.replay.play).toMatchObject({ judgeRuleset: ruleset, extraNoteDepth: 1, extraNoteChangeCount: 1 });
+    expect(played.replay.play).toMatchObject({ rules: { ruleset: ruleset }, extraNotes: { depth: 1, changed: true } });
   }
 });
 
@@ -52,7 +52,7 @@ test('host-prepared EXTRA is recorded even when the host omits the duplicated en
   const json = parseChart('#BPM 240\n#00101:01', 'bms');
   const preparedChart = preparePlaybackChart(resolveChart(json), { extraNoteDepth: 1, extraNoteScratch: true });
   const played = await runRecordedPlay(json, [], 'beatoraja', { preparedChart });
-  expect(played.replay.play).toMatchObject({ extraNoteDepth: 1, extraNoteScratch: true, extraNoteChangeCount: 1 });
+  expect(played.replay.play).toMatchObject({ extraNotes: { depth: 1, scratch: true, changed: true } });
   await expect(runRecordedPlay(json, [], 'beatoraja', { preparedChart, extraNoteDepth: 0 })).rejects.toThrow(
     /shared prepared chart/,
   );

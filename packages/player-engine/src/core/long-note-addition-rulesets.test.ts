@@ -21,6 +21,6 @@ test.each(
   });
   expect(play.outcome).toBe('completed');
   expect(play.summary?.total).toBe(judgments);
-  expect(play.replay?.play).toMatchObject({ longNoteModifier, longNoteModifierChangeCount: 1 });
+  expect(play.replay?.play).toMatchObject({ longNotes: { modifier: longNoteModifier } });
   expect(play.simulated?.[ruleset]?.noteCount).toBe(judgments);
 });

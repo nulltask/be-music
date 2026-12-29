@@ -477,7 +477,7 @@ export class PlayRoute {
       fixedArrangement:
         replay === undefined && courseStage === undefined && nonstop === undefined
           ? overrides.fixedArrangement !== undefined &&
-            (overrides.fixedArrangement.play.judgeRuleset ?? 'lr2') === this.guiState.judgeRuleset
+            overrides.fixedArrangement.play.rules.ruleset === this.guiState.judgeRuleset
             ? overrides.fixedArrangement
             : this.playOptions.arrangementFor?.(chartEntry.id)
           : undefined,

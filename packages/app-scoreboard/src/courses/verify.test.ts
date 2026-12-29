@@ -8,6 +8,7 @@ import {
   type ReplayCourseStage,
   type ReplayCourseInfo,
   createNonstopCourseReplay,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { makeChart, makeReplay } from '../test-support/support.ts';
 import { checkCourseRun } from './verify.ts';
@@ -15,7 +16,7 @@ import { checkCourseRun } from './verify.ts';
 const CHART = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0101']);
 
 function stage(course: ReplayCourseStage, play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
-  return makeReplay(CHART, { noteCount: 10, hits: 10, play: { gauge: 'GROOVE', course, ...play } });
+  return makeReplay(CHART, { noteCount: 10, hits: 10, play: { gauge: { p1: 'GROOVE' }, course, ...play } });
 }
 
 function carryAfter(log: BeMusicReplay): ReplayCourseStage['carryIn'] {
@@ -35,7 +36,7 @@ describe('resolveCoursePlayedRuleset', () => {
   test('is the ruleset every stage shares, or undefined when they differ', () => {
     const first = stage({ kind: 'grade' });
     expect(resolveCoursePlayedRuleset(run([], [first, first]).log)).toBe('lr2');
-    const other = stage({ kind: 'grade' }, { judgeRuleset: 'beatoraja' });
+    const other = stage({ kind: 'grade' }, { rules: createReplayRules('beatoraja') });
     expect(resolveCoursePlayedRuleset(run([], [first, other]).log)).toBeUndefined();
   });
 });
@@ -104,7 +105,7 @@ describe('a NONSTOP run', () => {
   }
 
   test('is judged under the ruleset of its stitched play', () => {
-    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { judgeRuleset: 'dx' }));
+    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { rules: createReplayRules('dx') }));
     expect(resolveCoursePlayedRuleset(log)).toBe('dx');
   });
 

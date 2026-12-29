@@ -1,15 +1,16 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import type {
-  BeMusicReplay,
-  ReplayCourseResult,
-  CoursePlays,
-  StagedCourseReplay,
-  ReplayCourseStageEntry,
-  NonstopCourseReplay,
+import {
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  type CoursePlays,
+  type StagedCourseReplay,
+  type ReplayCourseStageEntry,
+  type NonstopCourseReplay,
+  type ReplayRules,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   activeCourseInfo,
@@ -78,13 +79,22 @@ function courseLog(
   play: {
     mode?: 'auto' | 'manual';
     tempo?: number;
-    judgeRuleset?: RulesetId;
+    rules?: ReplayRules;
   },
-  second?: { judgeRuleset?: RulesetId },
+  second?: { rules?: ReplayRules },
 ): CoursePlays {
   const stage = (stagePlay: object) => ({
     played: true,
-    replay: { play: { mode: 'manual', end: { reason: 'complete' }, ...stagePlay } },
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        ...stagePlay,
+      },
+    },
   });
   return {
     stages: second === undefined ? [stage(play)] : [stage(play), stage(second)],
@@ -175,17 +185,17 @@ describe('resolveCourseBestRecordUpdate', () => {
         judgments: { perfect: 10, great: 2, good: 1, bad: 1, poor: 1, emptyPoor: 1 },
         // LR2's money score of the run: 200000 / 15 notes for each PERFECT and so on.
         score: 150_000,
-        // Cleared without a lane arrangement or a lane cover.
-        lr2ClearOptions: 0x10100,
+        // Cleared on the GROOVE gauge, without a lane arrangement or a lane cover.
+        lr2ClearOptions: 0x10101,
       },
     });
-    expect(resolveCourseBestRecordUpdate(courseLog({ judgeRuleset: 'beatoraja' }), RESULT, 'course:k')?.key).toBe(
-      'beatoraja:course:k',
-    );
+    expect(
+      resolveCourseBestRecordUpdate(courseLog({ rules: createReplayRules('beatoraja') }), RESULT, 'course:k')?.key,
+    ).toBe('beatoraja:course:k');
   });
 
   test('keeps nothing for a run whose stages were judged under different rulesets', () => {
-    const mixed = courseLog({ judgeRuleset: 'lr2' }, { judgeRuleset: 'dx' });
+    const mixed = courseLog({ rules: createReplayRules('lr2') }, { rules: createReplayRules('dx') });
     expect(resolveCourseBestRecordUpdate(mixed, RESULT, 'course:k')).toBeUndefined();
   });
 
@@ -204,7 +214,9 @@ describe('resolveCourseDanRankUpdate', () => {
   // The stages' empty charts are 5-key charts.
   test('a cleared GRADE course named after a dan certifies it in its stages’ key mode, under its ruleset', () => {
     expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}), RESULT)).toEqual({ key: 'lr2:5', rank: 'dan-7' });
-    expect(resolveCourseDanRankUpdate(graded('発狂初段'), courseLog({ judgeRuleset: 'beatoraja' }), RESULT)).toEqual({
+    expect(
+      resolveCourseDanRankUpdate(graded('発狂初段'), courseLog({ rules: createReplayRules('beatoraja') }), RESULT),
+    ).toEqual({
       key: 'beatoraja:5',
       rank: 'insane-1',
     });
@@ -230,7 +242,9 @@ describe('resolveCourseDanRankUpdate', () => {
       ),
     ).toBeUndefined();
     expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({ mode: 'auto' }), RESULT)).toBeUndefined();
-    expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { judgeRuleset: 'dx' }), RESULT)).toBeUndefined();
+    expect(
+      resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { rules: createReplayRules('dx') }), RESULT),
+    ).toBeUndefined();
   });
 
   test('certifies nothing when the key mode is unknown', () => {
@@ -253,7 +267,15 @@ describe('gameplay exits', () => {
   });
 
   test('F5 plays a single chart again as it was played: AUTO stays AUTO and a replay stays a replay', () => {
-    const replay = { play: { mode: 'auto', end: { reason: 'complete' } } };
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'auto',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    };
     expect(playAgainOverrides({ autoPlay: true })).toEqual({ autoPlay: true });
     expect(playAgainOverrides({ autoPlay: true, replay })).toEqual({ autoPlay: true, replay });
     expect(playAgainOverrides({ autoPlay: false, replay })).toEqual({ autoPlay: false, replay });
@@ -302,6 +324,13 @@ describe('a running course', () => {
   };
   const stageLog = (): BeMusicReplay =>
     ({
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
       results: {
         native: {
           ruleset: 'be-music/native',
@@ -351,8 +380,10 @@ function stageReplay(sha256: string, final = 80, givenUp = false): BeMusicReplay
   return {
     chart: { sha256, title: sha256.toUpperCase() },
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
-      judgeRuleset: 'lr2',
+      rules: createReplayRules('lr2'),
       end: givenUp ? { reason: 'quit', timeUs: 1 } : { reason: 'complete' },
     },
     results: {
@@ -466,7 +497,7 @@ describe('course replays as course runs', () => {
     const givenUp = stageReplay('aa', 80, true);
     const beatoraja = {
       ...givenUp,
-      play: { ...givenUp.play, judgeRuleset: 'beatoraja' },
+      play: { ...givenUp.play, rules: createReplayRules('beatoraja') },
       results: { native: { ...givenUp.results!.native!, ruleset: 'beatoraja' } },
     } as BeMusicReplay;
     const log = replayLog([

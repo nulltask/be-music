@@ -21,8 +21,8 @@ describe('plannedPlayOf', () => {
     expect(plannedPlayOf(state({ customJudge: true })).customJudge).toBeUndefined();
     expect(plannedPlayOf(state({ customJudge: true, judgeRuleset: 'beatoraja' })).customJudge).toBeDefined();
     // HS-FIX is off while a hi-speed mode of its own scrolls the notes.
-    expect(plannedPlayOf(state({ hsFix: 'CONSTANT' })).options?.hsFix).toBe('CONSTANT');
-    expect(plannedPlayOf(state({ hsFix: 'CONSTANT', floatingHiSpeed: true })).options?.hsFix).toBe('OFF');
+    expect(plannedPlayOf(state({ hsFix: 'CONSTANT' })).view?.hsFix).toBe('CONSTANT');
+    expect(plannedPlayOf(state({ hsFix: 'CONSTANT', floatingHiSpeed: true })).view?.hsFix).toBe('OFF');
     expect(plannedPlayOf(state({ extraNoteDepth: 2, sevenToNinePattern: 3 }))).toMatchObject({
       extraNotes: true,
       sevenToNine: true,

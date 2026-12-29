@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import type { ReplayCourseStageEntry, NonstopCourseReplay, StagedCourseReplay } from './course.ts';
@@ -32,11 +33,10 @@ function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): 
       inputs: [],
       play: {
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
         end: { reason: 'complete' },
-        beatorajaRules: '0.9.0',
-        gauge: 'GROOVE',
+        gauge: { p1: 'GROOVE' },
         course: { kind: 'grade' },
         ...play,
         inputSources: play.inputSources ?? [],
@@ -61,8 +61,8 @@ function courseLog(stages: ReplayCourseStageEntry[]): StagedCourseReplay {
 describe('checkCourseReplayEligibility', () => {
   test('accepts a manual run with its stage fingerprints and the assists of every stage', () => {
     const log = courseLog([
-      stage('bmfp0:a', { autoScratch: true }),
-      stage('bmfp0:b', { autoScratch: true, judgeWindowOverrideMs: 200 }),
+      stage('bmfp0:a', { autoScratch: { p1: true, p2: true } }),
+      stage('bmfp0:b', { autoScratch: { p1: true, p2: true }, judgeWindowOverrideMs: 200 }),
       unreached('bmfp0:c'),
     ]);
     expect(checkCourseReplayEligibility(log)).toEqual({
@@ -140,7 +140,7 @@ describe('checkCourseReplayEligibility', () => {
   });
 
   test('accepts a NONSTOP run on its stitched play, keyed by the stage charts', () => {
-    const log = nonstopLog(['bmfp0:a', 'bmfp0:b'], { autoScratch: true });
+    const log = nonstopLog(['bmfp0:a', 'bmfp0:b'], { autoScratch: { p1: true, p2: true } });
     expect(checkCourseReplayEligibility(log)).toEqual({
       eligible: true,
       courseFingerprint: computeCourseReplayFingerprint(log),

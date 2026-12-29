@@ -107,7 +107,7 @@ const noteKey = (channel: string, timeUs: number): string => `${channel}@${timeU
  * scores as the recorded play did).
  */
 export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): GhostTimeline {
-  const rulesetId = ruleset ?? replay.play.judgeRuleset ?? 'lr2';
+  const rulesetId = ruleset ?? replay.play.rules.ruleset;
   const { events, result } = resolveReplayJudgmentTimeline(replay, { ruleset: rulesetId });
   // The first judgment that settles each note is when the note goes.
   const settledAtUs = new Map<string, number>();

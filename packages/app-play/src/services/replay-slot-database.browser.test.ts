@@ -1,4 +1,4 @@
-import { serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { serializeReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createIndexedDBReplaySlotBackend, REPLAY_SLOT_DB_NAME } from './replay-slot-database.ts';
 import { compressReplayText, ReplaySlotStore, type ReplaySlotTarget } from './replay-slots.ts';
@@ -31,11 +31,10 @@ function replay(title: string): BeMusicReplay {
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
     },
   };
 }

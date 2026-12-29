@@ -54,7 +54,7 @@ test('recorded arrangements preserve the resolved full-mode placement and old sp
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'MIRROR' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'MIRROR' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   expect(replay.chart.notes).toMatchObject([{ channel: '18', timeUs: 1_000_000, endTimeUs: 3_000_000 }]);
   const target = prepare();
@@ -82,7 +82,7 @@ test('R-RANDOM keeps LN ends, both DP sides and recorded arrangements stable', (
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
   }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
@@ -102,7 +102,11 @@ test('a replay of a DP FLIP play brings the FREE ZONE columns back on the side i
   const prepare = () => preparePlaybackChart(resolveChart(json, { playVariant: '14' }));
   const chart = prepare();
   arrangeChartLanes(chart, { selection: {}, dpFlip: true, random: () => 0 });
-  const replay = createReplayRecorder({ json, chart, play: { mode: 'auto', autoScratch: false } }).finalize({
+  const replay = createReplayRecorder({
+    json,
+    chart,
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false } },
+  }).finalize({
     summary: { ...createEmptyScore(1), fast: 0, slow: 0 },
   });
   expect(replay.chart.notes.filter((note) => note.type === 'freezone')).toMatchObject([
@@ -123,7 +127,7 @@ test('RANDOM-EX records the effective LN placement for replay without re-rolling
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'RANDOM-EX' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'RANDOM-EX' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });

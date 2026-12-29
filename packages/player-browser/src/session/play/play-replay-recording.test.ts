@@ -1,5 +1,5 @@
 import { computeChartFingerprint, computePlayFingerprint, drawRandomOutcomes } from '@be-music/chart-model';
-import { createEmptyJSON } from '@be-music/chart-source';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseChart, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
 import { autoPlay, resolvePlayChart, type PlayerOptions } from '@be-music/player-engine';
 import type { BeMusicReplay, ReplayViewState } from '@be-music/player-engine/replay';
@@ -26,8 +26,7 @@ describe('resolveReplayRecording', () => {
       sourceChart: chart,
       chartPath: 'song/chart.bms',
       dpFlip: true,
-      // The options snapshot the replay records: what the play options set.
-      options: { dpFlip: true, gauge1P: 'HARD' },
+      options: {},
       view: VIEW,
     });
   });
@@ -81,6 +80,25 @@ describe('resolveReplayRecording', () => {
   });
 });
 
+async function recordReplay(
+  chart: BeMusicJSON,
+  engineOptions: Omit<PlayerOptions, 'onReplayRecorded'>,
+): Promise<BeMusicReplay> {
+  let replay: BeMusicReplay | undefined;
+  await autoPlay(chart, {
+    writeOutput: () => undefined,
+    speed: 64,
+    leadInMs: 0,
+    audio: false,
+    tui: false,
+    ...engineOptions,
+    onReplayRecorded: (recorded) => {
+      replay = recorded;
+    },
+  });
+  return replay!;
+}
+
 describe('replay #RANDOM draws on the web paths', () => {
   // `#RANDOM 1` resolves without a draw; `#RANDOM 2` draws and picks lane 11 or 12; `#SWITCH 3` draws and picks
   // lane 13, 14 or 15.
@@ -118,25 +136,6 @@ describe('replay #RANDOM draws on the web paths', () => {
   function sequence(...values: number[]): () => number {
     let index = 0;
     return () => values[index++] ?? 0;
-  }
-
-  async function recordReplay(
-    chart: typeof SOURCE,
-    engineOptions: Omit<PlayerOptions, 'onReplayRecorded'>,
-  ): Promise<BeMusicReplay> {
-    let replay: BeMusicReplay | undefined;
-    await autoPlay(chart, {
-      writeOutput: () => undefined,
-      speed: 64,
-      leadInMs: 0,
-      audio: false,
-      tui: false,
-      ...engineOptions,
-      onReplayRecorded: (recorded) => {
-        replay = recorded;
-      },
-    });
-    return replay!;
   }
 
   function expectReproducible(replay: BeMusicReplay, played: typeof SOURCE): void {
@@ -236,42 +235,29 @@ describe('replay #RANDOM draws on the web paths', () => {
   });
 });
 
-test('records every selected option separately from the effective chart and engine fields', () => {
-  const recordingOptionState = {
-    hsFix: 'STARTBPM',
-    displayAreaInfo: 'SUDDEN_ONLY',
-    autoScratch1P: true,
-    autoScratch2P: false,
-  };
-  const result = resolveReplayRecording({ recordingOptionState }, undefined, VIEW);
-  recordingOptionState.autoScratch1P = false;
-  expect(result.options).toEqual({
-    hsFix: 'STARTBPM',
-    displayAreaInfo: 'SUDDEN_ONLY',
-    autoScratch1P: true,
-    autoScratch2P: false,
-  });
+test('records the options the player picked, each in one place, and takes no later change of them', async () => {
+  const recordingOptionState = { displayAreaInfo: 'SUDDEN_ONLY', skin: 'plain', random1P: 'RANDOM', hsFix: 'STARTBPM' };
+  const recording = resolveReplayRecording({ recordingOptionState, random1P: 'MIRROR' }, undefined, VIEW);
+  recordingOptionState.skin = 'native';
+  const chart = parseChart(['#BPM 120', '#00111:01'].join('\n'), 'bms');
+  const { play } = await recordReplay(chart, { recordReplay: recording });
+  // The lane option and HS-FIX have fields of their own, which hold what the play ran with.
+  expect(play.options).toEqual({ displayAreaInfo: 'SUDDEN_ONLY', skin: 'plain' });
+  expect(play.randomLane).toEqual({ p1: 'MIRROR' });
+  expect(play.view).toEqual(VIEW);
 });
 
-test('the recorded snapshot reflects course restrictions and an AUTO start instead of stale menu picks', () => {
+test('the recorded snapshot reflects what the play ran with instead of stale menu picks', () => {
+  const recordingOptionState = { randomSeed1P: '-1', lift1P: 0, judgeTimingMs: 5 };
   expect(
-    resolveReplayRecording(
-      {
-        recordingOptionState: { autoPlay: false, gauge1P: 'EASY', random1P: 'RANDOM', autoScratch1P: true },
-        autoPlay: true,
-        gauge: 'HARD',
-        random1P: 'OFF',
-        autoScratch1P: false,
-      },
-      undefined,
-      VIEW,
-    ).options,
-  ).toMatchObject({ autoPlay: true, gauge1P: 'HARD', random1P: 'OFF', autoScratch1P: false });
+    resolveReplayRecording({ recordingOptionState, randomSeed1P: '7', lift1P: 20 }, undefined, VIEW).options,
+  ).toMatchObject({ randomSeed1P: '7', lift1P: 20, judgeTimingMs: 5 });
 });
 
 test('records the effective H-RANDOM threshold alongside the arrangement selection', () => {
   const recording = resolveReplayRecording({ random1P: 'H-RANDOM', hRandomThresholdBPM: 1200 }, undefined, VIEW);
-  expect(recording.options).toMatchObject({ random1P: 'H-RANDOM', hRandomThresholdBPM: 1000 });
+  expect(recording.randomLane).toEqual({ p1: 'H-RANDOM' });
+  expect(recording.options).toMatchObject({ hRandomThresholdBPM: 1000 });
 });
 
 test('records LR2 CONVERGE with independent fixed-lane targets', () => {
@@ -280,16 +266,12 @@ test('records LR2 CONVERGE with independent fixed-lane targets', () => {
     undefined,
     VIEW,
   );
-  expect(recording.options).toMatchObject({
-    random1P: 'CONVERGE',
-    random2P: 'CONVERGE',
-    randomFixedLane1P: 4,
-    randomFixedLane2P: 0,
-  });
+  expect(recording.randomLane).toEqual({ p1: 'CONVERGE', p2: 'CONVERGE' });
+  expect(recording.options).toMatchObject({ randomFixedLane1P: 4, randomFixedLane2P: 0 });
 });
 
 test('records resolved source seeds instead of the request for a fresh draw', () => {
-  const recording = resolveReplayRecording({ randomSeed1P: '-1', randomSeed2P: '-1' }, undefined, VIEW, 2, {
+  const recording = resolveReplayRecording({ randomSeed1P: '-1', randomSeed2P: '-1' }, undefined, VIEW, {
     p1: '9223372036854775807',
     p2: '42',
   });

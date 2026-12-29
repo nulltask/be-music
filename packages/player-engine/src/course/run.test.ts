@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
@@ -27,9 +28,14 @@ const QUIT = { reason: 'quit', timeUs: 1_000_000 } as const;
 
 function stageLog(native: Partial<ReplayRulesetResult>, play?: Partial<BeMusicReplay['play']>): BeMusicReplay {
   return {
-    ...(play !== undefined
-      ? { play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', end: { reason: 'complete' }, ...play } }
-      : {}),
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      end: { reason: 'complete' },
+      ...play,
+    },
     results: {
       native: {
         ruleset: 'be-music/native',
@@ -105,7 +111,10 @@ describe('CourseRun', () => {
     course.recordStage(stageLog({}));
     expect(
       course.giveUp(
-        stageLog({ gauge: { type: 'CLASS', final: 70, cleared: true } }, { end: QUIT, judgeRuleset: 'beatoraja' }),
+        stageLog(
+          { gauge: { type: 'CLASS', final: 70, cleared: true } },
+          { end: QUIT, rules: createReplayRules('beatoraja') },
+        ),
       ),
     ).toBe('finished');
     expect(course.finished).toBe(true);
@@ -129,7 +138,7 @@ describe('CourseRun', () => {
       qualified.giveUp(
         stageLog(
           { gauge: { type: 'GRADE', source: 'lr2', final: 70, cleared: true } },
-          { end: QUIT, judgeRuleset: 'beatoraja' },
+          { end: QUIT, rules: createReplayRules('beatoraja') },
         ),
       ),
     ).toBe('next');
@@ -139,7 +148,7 @@ describe('CourseRun', () => {
     // A live stage's result is labelled `be-music/native`; its replay names the judge ruleset.
     for (const judgeRuleset of ['lr2', undefined] as const) {
       const course = run([]);
-      const play = judgeRuleset !== undefined ? { judgeRuleset } : {};
+      const play = judgeRuleset !== undefined ? { rules: createReplayRules(judgeRuleset) } : {};
       course.recordStage(stageLog({}, play));
       expect(course.giveUp(stageLog({}, { ...play, end: QUIT }))).toBe('next');
       course.recordStage(stageLog({}, play));
@@ -278,7 +287,13 @@ describe('CourseRun', () => {
 describe('resolveGivenUpPlaySeconds', () => {
   test('counts a stage left after its chart settled up to its last note', () => {
     const settled = {
-      play: { mode: 'manual' as const, autoScratch: false, gauge: 'GROOVE' as const, end: { reason: 'complete' } },
+      play: {
+        mode: 'manual' as const,
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' as const },
+        end: { reason: 'complete' },
+      },
       chart: {
         notes: [
           { channel: '11', type: 'normal' as const, timeUs: 1_000_000 },
@@ -393,16 +408,22 @@ test('LR2 course stages stop below two, advance at two, and retain attack-gauge 
   for (const type of ['P-ATTACK', 'G-ATTACK']) {
     const stopped = new CourseRun({ ...definition([]), kind: 'expert' }, ['a', 'b', 'c'].map(stage));
     expect(
-      stopped.recordStage(stageLog({ gauge: { type, final: 1.99, cleared: true } }, { judgeRuleset: 'lr2' })),
+      stopped.recordStage(
+        stageLog({ gauge: { type, final: 1.99, cleared: true } }, { rules: createReplayRules('lr2') }),
+      ),
     ).toBe('finished');
     const continuing = new CourseRun({ ...definition([]), kind: 'expert' }, ['a', 'b', 'c'].map(stage));
     expect(
-      continuing.recordStage(stageLog({ gauge: { type, final: 2, cleared: true } }, { judgeRuleset: 'lr2' })),
+      continuing.recordStage(
+        stageLog({ gauge: { type, final: 2, cleared: true } }, { rules: createReplayRules('lr2') }),
+      ),
     ).toBe('next');
     expect(continuing.nextStage()!.course.carryIn?.gauge).toBe(2);
   }
   expect(
-    run([]).recordStage(stageLog({ gauge: { type: 'CLASS', final: 1, cleared: true } }, { judgeRuleset: 'beatoraja' })),
+    run([]).recordStage(
+      stageLog({ gauge: { type: 'CLASS', final: 1, cleared: true } }, { rules: createReplayRules('beatoraja') }),
+    ),
   ).toBe('next');
 });
 

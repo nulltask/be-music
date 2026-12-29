@@ -1085,7 +1085,11 @@ describe('player', () => {
     expect(replay!.chart.total).toEqual({ value: 300, unit: 'absolute' });
     expect(replay!.chart.notes).toHaveLength(1);
     expect(replay!.chart.notes[0]).toMatchObject({ channel: '11', type: 'normal', timeUs: 1_000_000 });
-    expect(replay!.play).toMatchObject({ mode: 'manual', autoScratch: false, gauge: 'GROOVE' });
+    expect(replay!.play).toMatchObject({
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+    });
     expect(replay!.play.randomLane).toEqual({ p1: 'MIRROR' });
     expect(replay!.play.randomDraws).toBeUndefined();
     expect(replay!.play.end).toEqual({ reason: 'complete' });

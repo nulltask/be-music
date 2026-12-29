@@ -5,6 +5,7 @@ import {
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { buildGhostTimeline, findGhostStepAt, isSinglePlayReplay } from './ghost-timeline.ts';
 
@@ -27,11 +28,10 @@ function makeGhostReplay(
     inputs: inputs,
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },
@@ -79,9 +79,9 @@ describe('buildGhostTimeline', () => {
   });
 
   test('re-simulates under the replay’s own ruleset unless told another', () => {
-    expect(buildGhostTimeline(makeGhostReplay([tap(1_000_000)], [], { judgeRuleset: 'beatoraja' })).ruleset).toBe(
-      'beatoraja',
-    );
+    expect(
+      buildGhostTimeline(makeGhostReplay([tap(1_000_000)], [], { rules: createReplayRules('beatoraja') })).ruleset,
+    ).toBe('beatoraja');
     expect(buildGhostTimeline(replay, 'beatoraja').ruleset).toBe('beatoraja');
   });
 
@@ -153,7 +153,7 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
       { ...tap(3_000_000, `${channel}2`), conditional: { block: 0, branch: 1 } },
     ];
     const replay = makeGhostReplay([...branches('1'), ...branches('2')], []);
-    replay.play.battleMode = 'TWO-PLAYER';
+    replay.play.battle = { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } };
     replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
     expect(buildGhostTimeline(replay).notes.map((note) => note.channel)).toEqual(['11', '22']);
   });

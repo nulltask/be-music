@@ -282,7 +282,6 @@ describe('Long Note Override', () => {
     expect(note!.lnMode).toBe(KINDS[forced]);
     expect(note!.sourceLNMode).toBe(forced === kind ? undefined : KINDS[kind]);
     expect(run.replay!.play.longNoteOverride).toBe(override === 'AUTO' ? undefined : override);
-    expect(run.replay!.play.longNoteOverrideChangeCount ?? 0).toBe(forced === kind ? 0 : 1);
     const statistics = resolveReplayNoteStatistics(run.replay!);
     expect(statistics.chart.judgmentUnits).toBe(2 + UNITS[kind]);
     expect(statistics.effective.judgmentUnits).toBe(2 + UNITS[forced]);
@@ -400,7 +399,7 @@ describe('#CONDITIONAL branches', () => {
           [3, KINDS.HLN],
         ]),
       );
-      expect(run.replay!.play.longNoteOverrideChangeCount).toBe(2);
+      expect(run.replay!.chart.notes.filter((note) => note.sourceLNMode !== undefined)).toHaveLength(2);
       expect(resolveReplayNoteStatistics(run.replay!).played.judgmentUnits).toBe(4);
       const simulated = simulateReplay(parseReplay(serializeReplay(run.replay!)), { ruleset });
       expect(simulated.judge).toEqual(judgments(run));

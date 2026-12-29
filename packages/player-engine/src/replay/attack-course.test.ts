@@ -79,7 +79,7 @@ for (const gauge of ['P-ATTACK', 'G-ATTACK'] as const)
           gauge: settings.gauge,
           course: stage.course,
         });
-        expect(played.replay.play.gauge).toBe(effective);
+        expect(played.replay.play.gauge.p1).toBe(effective);
         expect(run.recordStage(played.replay)).toBe(index === 0 ? 'next' : 'finished');
       }
       const replay = parseCourseReplay(serializeCourseReplay(run.buildReplay()));

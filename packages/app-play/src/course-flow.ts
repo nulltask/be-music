@@ -242,7 +242,7 @@ export function courseGoesOnAfter(active: ActiveCourse, result: PlayResult): boo
 export function givenUpStageShowsResult(replay: BeMusicReplay | undefined, result: PlayResult | undefined): boolean {
   const native = replay?.results?.native ?? result?.stageOutcome;
   if (native === undefined) return false;
-  return givenUpCourseStageShowsResult(replay?.play.judgeRuleset ?? native.ruleset, native);
+  return givenUpCourseStageShowsResult(replay?.play.rules.ruleset ?? native.ruleset, native);
 }
 
 /**

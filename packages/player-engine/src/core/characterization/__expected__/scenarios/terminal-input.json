@@ -73,10 +73,9 @@
           {"id":4,"kind":"key","device":"keyboard","label":"c"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
+        "rules": {"ruleset":"lr2","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
         "end": {"reason":"complete"},
         "endOnFailure": true
       },
@@ -283,10 +282,9 @@
           {"id":4,"kind":"key","device":"keyboard","label":"c"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 0,
-        "beatorajaRules": "0.9.0",
+        "rules": {"ruleset":"lr2","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
         "end": {"reason":"complete"},
         "endOnFailure": true
       },

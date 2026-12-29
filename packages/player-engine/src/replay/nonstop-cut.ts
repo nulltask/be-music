@@ -87,6 +87,7 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   channel: 'keep',
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
+  tailRemoved: 'keep',
   type: 'keep',
   timeUs: 'shift',
   endTimeUs: 'shift',
@@ -189,6 +190,15 @@ function cutEnd(end: ReplayEnd, cut: CutContext): ReplayEnd {
     : { reason: end.reason, timeUs: toStageClock(cut.quitUs, cut) };
 }
 
+/** The scroll modifier with the speeds of the stage: the one it began at, and those drawn in its window. */
+function cutScroll(scroll: ReplayPlay['scroll'], cut: CutContext): ReplayPlay['scroll'] {
+  if (scroll === undefined || scroll.modifier === 'REMOVE') return scroll;
+  const { offsetUs } = cut.stage;
+  const first = scroll.timeline.filter(({ timeUs }) => timeUs <= offsetUs).at(-1);
+  const later = scroll.timeline.filter(({ timeUs }) => timeUs > offsetUs && isInWindow(timeUs, cut));
+  return { ...scroll, timeline: [{ timeUs: 0, speed: first?.speed ?? 1 }, ...allToStageClock(later, cut)] };
+}
+
 const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   inputSources: 'keep',
   analogScratch: 'keep',
@@ -211,58 +221,27 @@ const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   tempoChanges: changesInWindow,
   controlInputs: cutControlInputs,
   mode: 'keep',
-  longNoteSemantics: 'keep',
-  beatorajaRules: 'keep',
+  rules: 'keep',
   autoScratch: 'keep',
   judgeAlgorithm: 'keep',
   lr2Gambol: 'keep',
   customJudge: 'keep',
-  longNoteModifier: 'keep',
-  longNoteRate: 'keep',
-  sevenToNinePattern: 'keep',
-  sevenToNineType: 'keep',
-  sevenToNineThresholdBPM: 'keep',
-  sevenToNineApplied: 'keep',
-  battleMode: 'keep',
-  battleSourceVariant: 'keep',
-  battleTempo: 'keep',
-  battleAssist1P: 'keep',
-  battleAssist2P: 'keep',
-  dBattleScratch: 'keep',
-  lr2ExtraMode: 'keep',
-  lr2ExtraLevel: 'keep',
-  lr2ExtraEffectiveLevel: 'keep',
-  lr2ExtraTempo: 'keep',
-  extraNoteDepth: 'keep',
-  extraNoteScratch: 'keep',
-  longNoteOverride: 'keep',
-  mineModifier: 'keep',
-  // What the modifiers changed in the whole play: a run does not hold it stage by stage.
-  battleChangedObjectCount: 'keep',
-  battleDroppedObjectCount: 'keep',
-  lr2Mania: 'keep',
-  lr2ExtraConvertedObjectCount: 'keep',
-  extraNoteChangeCount: 'keep',
-  longNoteModifierChangeCount: 'keep',
-  longNoteOverrideChangeCount: 'keep',
-  mineModifierChangeCount: 'keep',
-  scrollModifier: 'keep',
-  scrollSection: 'keep',
-  scrollRate: 'keep',
-  // In beats of the stitched chart, of which a run holds no stage's first. A replay whose modifier has no timeline is
-  // refused, so it stays.
-  scrollModifierTimeline: 'keep',
-  scrollModifierChanged: 'keep',
-  autoScratch1P: 'keep',
-  autoScratch2P: 'keep',
   anyKey: 'keep',
   gauge: 'keep',
-  gauge2P: 'keep',
+  longNoteOverride: 'keep',
+  longNotes: 'keep',
+  // What these changed is recorded for the whole play: a run does not hold it stage by stage.
+  mines: 'keep',
+  extraNotes: 'keep',
+  battle: 'keep',
+  sevenToNine: 'keep',
+  lr2Extra: 'keep',
+  lr2Mania: 'keep',
+  scroll: cutScroll,
   randomLane: 'keep',
   playerChartPlayOptions: 'keep',
   dpFlip: 'keep',
   judgeWindowOverrideMs: 'keep',
-  judgeRuleset: 'keep',
   // The stitched chart has no control flow left. The stage's chart was resolved before, with these draws.
   randomDraws: (_draws, { stage }) => stage.randomDraws?.map((draw) => ({ ...draw })),
   end: cutEnd,
@@ -272,7 +251,6 @@ const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   course: (_course, { course }) => course,
   // Only the first stage's own chart started the play: the later stages begin inside it.
   openingMeasureUs: (openingMeasureUs, { index }) => (index === 0 ? openingMeasureUs : undefined),
-  native: 'keep',
 };
 
 const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {

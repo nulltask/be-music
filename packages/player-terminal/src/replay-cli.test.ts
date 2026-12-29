@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, type ReplayRulesetResult, createReplayRules } from '@be-music/player-engine/replay';
 import { buildReplayReport, parseReplayCLIArgs } from './replay-cli.ts';
 
 function makeReplay(): BeMusicReplay {
@@ -22,11 +22,10 @@ function makeReplay(): BeMusicReplay {
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
     },
   };
 }
@@ -138,7 +137,7 @@ describe('replay-cli', () => {
 
   test('buildReplayReport: marks aborted plays and auto scratch in the header', () => {
     const replay = makeReplay();
-    replay.play.autoScratch = true;
+    replay.play.autoScratch = { p1: true, p2: true };
     replay.play.end = { reason: 'quit', timeUs: 1_000_000 };
     const report = buildReplayReport('x', replay, []);
     expect(report).toContain('mode=manual+autoscratch');

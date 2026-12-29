@@ -118,7 +118,7 @@ test.each(['TWO-PLAYER', 'COUPLE'] as const)(
   async (mode) => {
     const script = [...missed(1), ...clean(2)];
     const { replay } = await play('lr2', { sides: [1, 2], script, options: { battleMode: mode } });
-    expect(replay!.play.battleMode).toBe(mode);
+    expect(replay!.play.battle?.mode).toBe(mode);
     const live = liveResults(replay!);
     expect(live[0]).toMatchObject(MISSED);
     expect(live[1]).toMatchObject(CLEAN);

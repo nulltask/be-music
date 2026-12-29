@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicReplay } from '../replay/format.ts';
@@ -280,11 +281,10 @@ describe('ruleset chart-facts adapters agree', () => {
       play: {
         inputSources: [],
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
         end: { reason: 'complete' },
-        gauge: 'GROOVE',
-        beatorajaRules: '0.9.0',
+        gauge: { p1: 'GROOVE' },
       },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
@@ -318,11 +318,10 @@ describe('ruleset chart-facts adapters agree', () => {
       play: {
         inputSources: [],
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
         end: { reason: 'complete' },
-        gauge: 'GROOVE',
-        beatorajaRules: '0.9.0',
+        gauge: { p1: 'GROOVE' },
       },
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);

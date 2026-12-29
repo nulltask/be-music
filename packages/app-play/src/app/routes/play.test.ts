@@ -13,7 +13,7 @@ import {
   type SelectScene,
 } from '@be-music/player-browser/host';
 import type { CourseDefinition } from '@be-music/player-engine/course';
-import type { StagedCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
+import { type StagedCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { nextCourseStagePlay, type CourseStagePlay } from '../../course-flow.ts';
@@ -96,7 +96,14 @@ const kitOf = (family: Family): PlaySceneKit => ({ family }) as unknown as PlayS
 
 /** A replay of an AUTO play. */
 const REPLAY = {
-  play: { mode: 'auto', end: { reason: 'complete' }, autoScratch: false, gauge: 'GROOVE', tempo: 1.2 },
+  play: {
+    mode: 'auto',
+    rules: createReplayRules('lr2'),
+    end: { reason: 'complete' },
+    autoScratch: { p1: false, p2: false },
+    gauge: { p1: 'GROOVE' },
+    tempo: 1.2,
+  },
 } as unknown as BeMusicReplay;
 
 /** A promise settled from outside: a play's load. */
@@ -339,7 +346,7 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     async (judgeRuleset) => {
       const recorded = {
         chart: { notes: [] },
-        play: { ...REPLAY.play, mode: 'manual', judgeRuleset },
+        play: { ...REPLAY.play, mode: 'manual', rules: createReplayRules(judgeRuleset) },
       } as unknown as BeMusicReplay;
       const pinned = { chart: recorded.chart, play: recorded.play };
       const settingsOf = async (id: string, ruleset: typeof judgeRuleset) => {
@@ -499,7 +506,15 @@ function resultOf(chart: LibraryChart): PlayResult {
     playSeconds: 30,
     gaugeHistory: [],
     scoreHistory: [],
-    replay: { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay,
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay,
   } as unknown as PlayResult;
 }
 
@@ -775,7 +790,15 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.exit();
     h.router.begin();
     h.deps.courses.endRun();
-    record({ play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay);
+    record({
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay);
     await settle();
     expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'course-stage');
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
@@ -866,7 +889,15 @@ describe('PlayRoute: where a play leads', () => {
       cleared: false,
     } as PlayResult;
     play.progress.mockReturnValue(progress);
-    const replay = { play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     const key = h.deps.records.activePlayRecordKey;
     expect(key).toBeDefined();
@@ -900,7 +931,14 @@ describe('PlayRoute: where a play leads', () => {
     const play = await started(h, chartEntry('a'));
     play.progress.mockReturnValue(resultOf(chartEntry('a')));
     const replay = {
-      play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 }, tempo: 0.8 },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+        tempo: 0.8,
+      },
     } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     // A live tempo change drops the record key (`followLiveTempo`).
@@ -944,7 +982,15 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const active = h.deps.courses.beginRun(course());
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)! });
-    const replay = { play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     // The course route plays the next stage or shows the course result, as the run says.
@@ -961,7 +1007,15 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const nonstop = nonstopPlay();
     const play = await started(h, nonstop.prepared.chart, { nonstop });
-    const replay = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     await vi.waitFor(() => expect(h.deps.nonstopRoute.showNonstopCourseResult).toHaveBeenCalledOnce());
@@ -1025,7 +1079,15 @@ describe('PlayRoute: a course replay', () => {
 
   test('Escape stops a course replay where it is: back to the select screen, with no course result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
+    const recorded = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.exit();
@@ -1046,7 +1108,13 @@ describe('PlayRoute: a course replay', () => {
   test('the stage the recorded run gave up goes straight on to the course result, as the run did', async () => {
     const h = await harness();
     const givenUp = {
-      play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 } },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
     } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([givenUp]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: givenUp });
@@ -1059,7 +1127,13 @@ describe('PlayRoute: a course replay', () => {
   test('the stage the recorded run gave up under the LR2 gauge shows its result as FAILED, as the run did', async () => {
     const h = await harness();
     const givenUp = {
-      play: { mode: 'manual', judgeRuleset: 'lr2', end: { reason: 'quit', timeUs: 1_000_000 } },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
       results: {
         native: {
           ruleset: 'lr2',
@@ -1081,7 +1155,15 @@ describe('PlayRoute: a course replay', () => {
 
   test('a stage the recorded run went on after shows its result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual', end: { reason: 'complete' } } } as unknown as BeMusicReplay;
+    const recorded = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.finish({ ...resultOf(chartEntry('a')), replay: undefined, fromReplay: true }, undefined);
@@ -1276,7 +1358,14 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   play.resolved.chart.metadata.total = { value: 0, unit: 'percent' };
   play.progress.mockReturnValue(resultOf(chartEntry('zero')));
   const replay = {
-    play: { mode: 'manual', end: { reason: 'quit', timeUs: 1_000_000 }, bmsonTotalMode: 'spec' },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'quit', timeUs: 1_000_000 },
+      bmsonTotalMode: 'spec',
+    },
   } as unknown as BeMusicReplay;
   play.waitForReplay.mockResolvedValue(replay);
   play.options.on.exit();

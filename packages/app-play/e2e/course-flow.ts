@@ -114,7 +114,7 @@ export function courseFlowTests(setup: FamilyCase): void {
         state = await player.waitForResult(0);
         expect(state.results[0]).toMatchObject({ run: 'stage', family: setup.family, title: 'Fixture C' });
         const stageLog = await player.lastReplay();
-        expect(stageLog?.play).toMatchObject({ mode: 'auto', gauge: 'GROOVE', course: { kind: 'grade' } });
+        expect(stageLog?.play).toMatchObject({ mode: 'auto', gauge: { p1: 'GROOVE' }, course: { kind: 'grade' } });
         expect(stageLog?.play.randomLane?.p1 ?? 'OFF').toBe('OFF');
         await player.leaveResult();
         state = await player.waitForResult(1);

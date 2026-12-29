@@ -2,7 +2,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import type { ChartFileHashes } from '@be-music/player-browser/collection';
 import type { PlaySceneSettings } from '@be-music/player-browser/host';
 import type { CourseConstraint, CourseDefinition, CourseKind, CourseSource } from '@be-music/player-engine/course';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import {
   DEFAULT_PLAY_OPTIONS,
   resolveCourseView,
@@ -131,9 +131,10 @@ function rereplay(tempo: number | null = 1.2): BeMusicReplay {
   return {
     play: {
       mode: 'auto',
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      autoScratch: true,
-      gauge: 'HARD',
+      autoScratch: { p1: true, p2: true },
+      gauge: { p1: 'HARD' },
       ...(tempo !== null ? { tempo } : {}),
     },
   } as unknown as BeMusicReplay;
@@ -432,8 +433,7 @@ describe('resolvePlaySceneOptions: a course', () => {
 
 test('replay setup retains an explicitly unassisted DP side', () => {
   const replay = rereplay();
-  replay.play.autoScratch1P = false;
-  replay.play.autoScratch2P = true;
+  replay.play.autoScratch = { p1: false, p2: true };
   const { settings } = resolvePlaySceneOptions(input({ replay }));
   expect(settings.autoScratch1P).toBe(false);
   expect(settings.autoScratch2P).toBe(true);

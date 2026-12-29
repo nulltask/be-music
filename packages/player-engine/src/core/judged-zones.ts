@@ -116,6 +116,7 @@ function createZoneNote(column: TimedPlayableNote, link: JudgedZoneLink): TimedP
     endSeconds: undefined,
     longNoteMode: undefined,
     generatedLongNote: undefined,
+    tailRemoved: undefined,
     visibleUntilBeat: undefined,
     seconds: column.seconds,
     judged: false,

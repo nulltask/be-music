@@ -10,7 +10,12 @@ import {
   resolveChart,
 } from '@be-music/chart-model';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import type { BeMusicReplay, ReplayInputEvent, ReplayNote } from '@be-music/player-engine/replay';
+import {
+  type BeMusicReplay,
+  type ReplayInputEvent,
+  type ReplayNote,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import type { Env } from '../env.ts';
 
 const MIGRATIONS_DIR = join(import.meta.dirname, '../..', 'migrations');
@@ -118,6 +123,8 @@ export function makeReplay(
   const skip = options.skip ?? 0;
   const inputs: ReplayInputEvent[] = [];
   const resolved = resolveChart(chart.json);
+  const bpms = resolved.timing.tempoPoints.map(({ bpm }) => bpm);
+  const bpmRange = { min: Math.min(...bpms), max: Math.max(...bpms) };
   const notes: ReplayNote[] = resolved.notes.map((note) => ({
     channel: note.channel,
     timeUs: Math.round(note.seconds * 1e6),
@@ -147,6 +154,7 @@ export function makeReplay(
       laneMode: resolved.layouts[0]!.label,
       lnMode: resolved.lnMode,
       judgeRank: {},
+      bpmRange,
       notes,
       chartFingerprint: chart.chartFingerprint,
       playFingerprint: chart.playFingerprint,
@@ -155,12 +163,10 @@ export function makeReplay(
     inputs,
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'EASY',
-      judgeRuleset: 'lr2',
+      gauge: { p1: 'EASY' },
       ...options.play,
       inputSources: options.play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
     },

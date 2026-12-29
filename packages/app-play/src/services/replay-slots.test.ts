@@ -1,4 +1,4 @@
-import { type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { RecordPlay } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint } from '@be-music/chart-model';
@@ -47,12 +47,10 @@ function replay(title = 'Fixture A', chartFingerprint = 'bmfp0:aaaa'): BeMusicRe
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      gauge: { p1: 'GROOVE' },
     },
   };
 }

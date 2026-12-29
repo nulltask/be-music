@@ -15,7 +15,7 @@ function recordPlay(json: BeMusicJSON): BeMusicReplay {
     json,
     chart,
     chartPath: 'bench.bms',
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: { mode: 'manual', autoScratch: { p1: false, p2: false }, gauge: 'GROOVE' },
     now: () => new Date(0),
   });
   const inputs = chart.scorableNotes.flatMap(({ channel, seconds, endSeconds }, index) => {

@@ -10,7 +10,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
@@ -771,14 +771,20 @@ describe('createPlayScene with a beatoraja kit', () => {
   });
 
   it.each([
-    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
-    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+    ['its own', { gauge: { p1: 'GROOVE', p2: 'HARD' } }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: { p1: 'GROOVE' } }, 'GROOVE'],
   ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
     const { scene, play } = createBeatoraja({
       playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
       replay: {
         chart: { notes: [] },
-        play: { mode: 'manual', end: { reason: 'complete' }, ...recorded },
+        play: {
+          autoScratch: { p1: false, p2: false },
+          mode: 'manual',
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          ...recorded,
+        },
         inputs: [],
       } as unknown as BeMusicReplay,
     });

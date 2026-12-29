@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicReplay, ReplayNote } from '../replay/format.ts';
 import { DEFAULT_BEATORAJA_CUSTOM_JUDGE } from '../ruleset/custom-judge.ts';
@@ -25,11 +26,10 @@ function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<Assist
     chart: { notes: [note('11'), note('16')], ...chart },
     play: {
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       ...play,
       inputSources: play.inputSources ?? [],
     },
@@ -44,20 +44,23 @@ describe('classifyReplayAssists', () => {
     expect(classifyReplayAssists(replay())).toEqual([]);
     expect(classOf({ randomLane: { p1: 'RANDOM', p2: 'MIRROR' }, dpFlip: true })).toBe('none');
     // RANDOM and S-RANDOM set no assist in any source, qualified or not.
-    expect(classOf({ randomLane: { p1: 'beatoraja:S-RANDOM', p2: 'lr2:S-RANDOM' }, judgeRuleset: 'dx' })).toBe('none');
+    expect(
+      classOf({ randomLane: { p1: 'beatoraja:S-RANDOM', p2: 'lr2:S-RANDOM' }, rules: createReplayRules('dx') }),
+    ).toBe('none');
     // R-RANDOM (beatoraja ROTATE), SYNCHRONIZE / SYMMETRY RANDOM and M-RAN set no assist in their sources.
     expect(classOf({ randomLane: { p1: 'R-RANDOM' } })).toBe('none');
     expect(classOf({ randomLane: { p1: 'SYNCHRONIZE-RANDOM' } })).toBe('none');
   });
 
   test('the Long Note Override keeps no record once it changed a note, and only then', () => {
-    expect(classifyReplayAssists(replay({ longNoteOverride: 'FORCE_HCN', longNoteOverrideChangeCount: 3 }))).toEqual([
+    const forced = { notes: [note('11', { type: 'long', endTimeUs: 1, lnMode: 3, sourceLNMode: 1 })] };
+    expect(classifyReplayAssists(replay({ longNoteOverride: 'FORCE_HCN' }, forced))).toEqual([
       { option: 'long-note-override:FORCE_HCN', source: 'be-music', assistClass: 'no-save' },
     ]);
     expect(classOf({ longNoteOverride: 'FORCE_HCN' })).toBe('none');
     // An added CN is an assist by the kind the modifier gave it, whatever the override made of it.
     const added = { notes: [note('11', { type: 'long', generatedLongNote: true, lnMode: 1, sourceLNMode: 2 })] };
-    expect(classOf({ longNoteModifier: 'ADD_CN', longNoteModifierChangeCount: 1 }, added)).toBe('assist');
+    expect(classOf({ longNotes: { modifier: 'ADD_CN', rate: 1 } }, added)).toBe('assist');
   });
 
   test('a 2P lane option counts only on a chart with a 2P side, except LR2 own (#1080)', () => {
@@ -72,17 +75,31 @@ describe('classifyReplayAssists', () => {
 
   // Each option, classified by the rules of the source it comes from.
   test.each<[string, Partial<BeMusicReplay['play']>, Partial<AssistReplay['chart']>, string, string, string]>([
-    ['LR2 AUTO SCRATCH', { autoScratch1P: true, judgeRuleset: 'lr2' }, {}, 'auto-scratch', 'lr2', 'light'],
-    ['AC AUTO SCRATCH', { autoScratch1P: true, judgeRuleset: 'dx' }, {}, 'auto-scratch', 'dx', 'light'],
     [
-      'AUTO SCRATCH under beatoraja',
-      { autoScratch1P: true, judgeRuleset: 'beatoraja' },
+      'LR2 AUTO SCRATCH',
+      { autoScratch: { p1: true, p2: false }, rules: createReplayRules('lr2') },
       {},
       'auto-scratch',
       'lr2',
       'light',
     ],
-    ['legacy combined AUTO SCRATCH', { autoScratch: true }, {}, 'auto-scratch', 'lr2', 'light'],
+    [
+      'AC AUTO SCRATCH',
+      { autoScratch: { p1: true, p2: false }, rules: createReplayRules('dx') },
+      {},
+      'auto-scratch',
+      'dx',
+      'light',
+    ],
+    [
+      'AUTO SCRATCH under beatoraja',
+      { autoScratch: { p1: true, p2: false }, rules: createReplayRules('beatoraja') },
+      {},
+      'auto-scratch',
+      'lr2',
+      'light',
+    ],
+    ['legacy combined AUTO SCRATCH', { autoScratch: { p1: true, p2: true } }, {}, 'auto-scratch', 'lr2', 'light'],
     ['HS-FIX CONSTANT', { view: { hsFix: 'CONSTANT' } }, {}, 'hs-fix-constant', 'lr2', 'light'],
     [
       'HS-FIX CONSTANT changed to',
@@ -102,10 +119,17 @@ describe('classifyReplayAssists', () => {
       'lr2',
       'light',
     ],
-    ['LR2 CONVERGE', { randomLane: { p1: 'CONVERGE' }, judgeRuleset: 'lr2' }, {}, 'CONVERGE', 'lr2', 'light'],
+    [
+      'LR2 CONVERGE',
+      { randomLane: { p1: 'CONVERGE' }, rules: createReplayRules('lr2') },
+      {},
+      'CONVERGE',
+      'lr2',
+      'light',
+    ],
     [
       'beatoraja CONVERGE',
-      { randomLane: { p1: 'CONVERGE' }, judgeRuleset: 'beatoraja' },
+      { randomLane: { p1: 'CONVERGE' }, rules: createReplayRules('beatoraja') },
       {},
       'CONVERGE',
       'beatoraja',
@@ -113,15 +137,29 @@ describe('classifyReplayAssists', () => {
     ],
     [
       'qualified CONVERGE',
-      { randomLane: { p1: 'beatoraja:CONVERGE' }, judgeRuleset: 'lr2' },
+      { randomLane: { p1: 'beatoraja:CONVERGE' }, rules: createReplayRules('lr2') },
       {},
       'CONVERGE',
       'beatoraja',
       'light',
     ],
-    ['D-BATTLE', { battleMode: 'D-BATTLE' }, {}, 'D-BATTLE', 'lr2', 'light'],
-    ['SP TO DP', { battleMode: 'SP-TO-DP' }, {}, 'SP-TO-DP', 'lr2', 'light'],
-    ['LR2 EXTRA MODE', { lr2ExtraMode: true }, {}, 'lr2-extra-mode', 'lr2', 'light'],
+    [
+      'D-BATTLE',
+      { battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } },
+      {},
+      'D-BATTLE',
+      'lr2',
+      'light',
+    ],
+    [
+      'SP TO DP',
+      { battle: { mode: 'SP-TO-DP', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } },
+      {},
+      'SP-TO-DP',
+      'lr2',
+      'light',
+    ],
+    ['LR2 EXTRA MODE', { lr2Extra: { level: 0, tempo: 1 } }, {}, 'lr2-extra-mode', 'lr2', 'light'],
     ['SPIRAL', { randomLane: { p1: 'SPIRAL' } }, {}, 'SPIRAL', 'beatoraja', 'light'],
     ['H-RANDOM', { randomLane: { p1: 'H-RANDOM' } }, {}, 'H-RANDOM', 'beatoraja', 'light'],
     ['ALL-SCR', { randomLane: { p1: 'ALL-SCR' } }, {}, 'ALL-SCR', 'beatoraja', 'light'],
@@ -136,25 +174,72 @@ describe('classifyReplayAssists', () => {
     ],
     ['RANDOM_PLAYABLE', { randomLane: { p1: 'RANDOM_PLAYABLE' } }, {}, 'RANDOM_PLAYABLE', 'beatoraja', 'light'],
     ['S_RANDOM_PLAYABLE', { randomLane: { p1: 'S_RANDOM_PLAYABLE' } }, {}, 'S_RANDOM_PLAYABLE', 'beatoraja', 'light'],
-    ['beatoraja BATTLE', { battleMode: 'BATTLE', judgeRuleset: 'beatoraja' }, {}, 'BATTLE', 'beatoraja', 'light'],
-    ['AC BATTLE', { battleMode: 'BATTLE', judgeRuleset: 'dx' }, {}, 'BATTLE', 'dx', 'no-save'],
-    // A source-qualified BATTLE is classified by its own source, whatever the judge rules (ADR 0019).
-    ['AC BATTLE under LR2 rules', { battleMode: 'dx:BATTLE', judgeRuleset: 'lr2' }, {}, 'BATTLE', 'dx', 'no-save'],
     [
-      'beatoraja BATTLE under AC rules',
-      { battleMode: 'beatoraja:BATTLE', judgeRuleset: 'dx' },
+      'beatoraja BATTLE',
+      {
+        battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('beatoraja'),
+      },
       {},
       'BATTLE',
       'beatoraja',
       'light',
     ],
-    ['PC ANY KEY', { anyKey: true, judgeRuleset: 'dx' }, {}, 'any-key', 'dx', 'no-save'],
-    ['PC ANY KEY under LR2 rules', { anyKey: true, judgeRuleset: 'lr2' }, {}, 'any-key', 'dx', 'no-save'],
-    ['BATTLE AS', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'assist'],
-    ['7 TO 9', { sevenToNineApplied: true }, {}, 'seven-to-nine', 'beatoraja', 'light'],
+    [
+      'AC BATTLE',
+      {
+        battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('dx'),
+      },
+      {},
+      'BATTLE',
+      'dx',
+      'no-save',
+    ],
+    // A source-qualified BATTLE is classified by its own source, whatever the judge rules (ADR 0019).
+    [
+      'AC BATTLE under LR2 rules',
+      {
+        battle: { mode: 'dx:BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('lr2'),
+      },
+      {},
+      'BATTLE',
+      'dx',
+      'no-save',
+    ],
+    [
+      'beatoraja BATTLE under AC rules',
+      {
+        battle: { mode: 'beatoraja:BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('dx'),
+      },
+      {},
+      'BATTLE',
+      'beatoraja',
+      'light',
+    ],
+    ['PC ANY KEY', { anyKey: true, rules: createReplayRules('dx') }, {}, 'any-key', 'dx', 'no-save'],
+    ['PC ANY KEY under LR2 rules', { anyKey: true, rules: createReplayRules('lr2') }, {}, 'any-key', 'dx', 'no-save'],
+    [
+      'BATTLE AS',
+      { battle: { mode: 'BATTLE-AS', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } },
+      {},
+      'BATTLE-AS',
+      'beatoraja',
+      'assist',
+    ],
+    [
+      '7 TO 9',
+      { sevenToNine: { pattern: 1, type: 0, thresholdBPM: 120, applied: true } },
+      {},
+      'seven-to-nine',
+      'beatoraja',
+      'light',
+    ],
     [
       'BPM GUIDE on a BPM-changing chart',
-      { options: { bpmGuide: true } },
+      { view: { bpmGuide: true } },
       { bpmRange: { min: 120, max: 180 } },
       'bpm-guide',
       'beatoraja',
@@ -162,7 +247,7 @@ describe('classifyReplayAssists', () => {
     ],
     [
       'mine REMOVE that removed mines',
-      { mineModifier: 'REMOVE', mineModifierChangeCount: 3 },
+      { mines: { modifier: 'REMOVE', removed: 3 } },
       {},
       'mine-remove',
       'beatoraja',
@@ -170,7 +255,7 @@ describe('classifyReplayAssists', () => {
     ],
     [
       'scroll REMOVE that changed the chart',
-      { scrollModifier: 'REMOVE', scrollModifierChanged: true },
+      { scroll: { modifier: 'REMOVE', changed: true } },
       {},
       'scroll-remove',
       'beatoraja',
@@ -178,23 +263,23 @@ describe('classifyReplayAssists', () => {
     ],
     [
       'LEGACY NOTE that converted charge notes',
-      { longNoteModifier: 'LEGACY', longNoteModifierChangeCount: 3 },
-      {},
+      { longNotes: { modifier: 'LEGACY' } },
+      { notes: [note('11', { tailRemoved: true })] },
       'long-note:LEGACY',
       'dx',
       'light',
     ],
     [
       'LN REMOVE that removed notes',
-      { longNoteModifier: 'REMOVE', longNoteModifierChangeCount: 2 },
-      {},
+      { longNotes: { modifier: 'REMOVE' } },
+      { notes: [note('11', { tailRemoved: true })] },
       'long-note:REMOVE',
       'beatoraja',
       'assist',
     ],
     [
       'ADD CN that added charge notes',
-      { longNoteModifier: 'ADD_CN', longNoteModifierChangeCount: 1 },
+      { longNotes: { modifier: 'ADD_CN', rate: 1 } },
       { notes: [note('11', { type: 'long', generatedLongNote: true, lnMode: 2 })] },
       'long-note:ADD_CN',
       'beatoraja',
@@ -202,7 +287,7 @@ describe('classifyReplayAssists', () => {
     ],
     [
       'EXTRA notes that converted notes',
-      { extraNoteDepth: 1, extraNoteChangeCount: 4 },
+      { extraNotes: { depth: 1, scratch: false, changed: true } },
       {},
       'extra-notes',
       'beatoraja',
@@ -224,22 +309,6 @@ describe('classifyReplayAssists', () => {
       'be-music',
       'assist',
     ],
-    [
-      'beatoraja PRACTICE',
-      { options: { practice: true }, judgeRuleset: 'beatoraja' },
-      {},
-      'practice',
-      'beatoraja',
-      'no-save',
-    ],
-    [
-      'PRACTICE under LR2 rules (#933)',
-      { options: { practice: true }, judgeRuleset: 'lr2' },
-      {},
-      'practice',
-      'beatoraja',
-      'no-save',
-    ],
   ])('classifies %s', (_name, play, chart, option, source, assistClass) => {
     expect(classifyReplayAssists(replay(play, chart))).toContainEqual(
       expect.objectContaining({ option, source, assistClass }),
@@ -247,31 +316,39 @@ describe('classifyReplayAssists', () => {
   });
 
   test("marks LR2's separate-lamp modes with their slot", () => {
-    expect(classifyReplayAssists(replay({ battleMode: 'D-BATTLE' }))[0]?.lr2Slot).toBe('d-battle');
-    expect(classifyReplayAssists(replay({ battleMode: 'SP-TO-DP' }))[0]?.lr2Slot).toBe('sp-to-dp');
-    expect(classifyReplayAssists(replay({ lr2ExtraMode: true }))[0]?.lr2Slot).toBe('extra');
+    expect(
+      classifyReplayAssists(
+        replay({ battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } }),
+      )[0]?.lr2Slot,
+    ).toBe('d-battle');
+    expect(
+      classifyReplayAssists(
+        replay({ battle: { mode: 'SP-TO-DP', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } } }),
+      )[0]?.lr2Slot,
+    ).toBe('sp-to-dp');
+    expect(classifyReplayAssists(replay({ lr2Extra: { level: 0, tempo: 1 } }))[0]?.lr2Slot).toBe('extra');
   });
 
   test("classifies beatoraja's chart-dependent options only when they changed the chart", () => {
     // BPM GUIDE on a chart without BPM changes, or without the recorded BPM range.
-    expect(classOf({ options: { bpmGuide: true } }, { bpmRange: { min: 150, max: 150 } })).toBe('none');
-    expect(classOf({ options: { bpmGuide: true } })).toBe('none');
+    expect(classOf({ view: { bpmGuide: true } }, { bpmRange: { min: 150, max: 150 } })).toBe('none');
+    expect(classOf({ view: { bpmGuide: true } })).toBe('none');
     // REMOVE with nothing to remove.
-    expect(classOf({ mineModifier: 'REMOVE', mineModifierChangeCount: 0 })).toBe('none');
-    expect(classOf({ scrollModifier: 'REMOVE', scrollModifierChanged: false })).toBe('none');
-    expect(classOf({ longNoteModifier: 'REMOVE', longNoteModifierChangeCount: 0 })).toBe('none');
+    expect(classOf({ mines: { modifier: 'REMOVE', removed: 0 } })).toBe('none');
+    expect(classOf({ scroll: { modifier: 'REMOVE', changed: false } })).toBe('none');
+    expect(classOf({ longNotes: { modifier: 'REMOVE' } })).toBe('none');
     // LEGACY NOTE on a chart without charge notes.
-    expect(classOf({ longNoteModifier: 'LEGACY', longNoteModifierChangeCount: 0 })).toBe('none');
+    expect(classOf({ longNotes: { modifier: 'LEGACY' } })).toBe('none');
     // Additions that set no assist flag in beatoraja: mines, scroll changes, plain LN.
-    expect(classOf({ mineModifier: 'ADD_RANDOM', mineModifierChangeCount: 9 })).toBe('none');
-    expect(classOf({ scrollModifier: 'ADD', scrollModifierChanged: true })).toBe('none');
+    expect(classOf({ mines: { modifier: 'ADD_RANDOM' } })).toBe('none');
+    expect(classOf({ scroll: { modifier: 'ADD', section: 4, rate: 0.5, timeline: [] } })).toBe('none');
     expect(
       classOf(
-        { longNoteModifier: 'ADD_ALL', longNoteModifierChangeCount: 1 },
+        { longNotes: { modifier: 'ADD_ALL', rate: 1 } },
         { notes: [note('11', { type: 'long', generatedLongNote: true, lnMode: 1 })] },
       ),
     ).toBe('none');
-    expect(classOf({ extraNoteDepth: 2, extraNoteChangeCount: 0 })).toBe('none');
+    expect(classOf({ extraNotes: { depth: 2, scratch: false, changed: false } })).toBe('none');
     // CUSTOM JUDGE that only narrows the windows.
     expect(
       classOf({
@@ -295,7 +372,7 @@ describe('classifyReplayAssists', () => {
     expect(classOf({ randomLane: { p1: 'RANDOM-EX', p2: 'RANDOM-EX' } })).toBe('light');
     expect(classOf({ randomLane: { p1: 'RANDOM-EX', p2: 'RANDOM-EX' } }, forced)).toBe('none');
     // Other assists of the player still count.
-    expect(classOf({ randomLane: { p1: 'RANDOM-EX' }, autoScratch: true }, forced)).toBe('light');
+    expect(classOf({ randomLane: { p1: 'RANDOM-EX' }, autoScratch: { p1: true, p2: true } }, forced)).toBe('light');
     // nanasigroove's RANDOM+, as a chart RANDOM+ is recorded since #1244, is no LR2 or beatoraja assist.
     expect(classOf({ randomLane: { p1: 'RANDOM+', p2: 'RANDOM+' } }, forced)).toBe('none');
     expect(classOf({ randomLane: { p1: 'RANDOM+' } })).toBe('none');
@@ -325,10 +402,10 @@ describe('classifyReplayAssists', () => {
   });
 
   test('counts the 2P AUTO SCRATCH only on a chart with a 2P side', () => {
-    expect(classOf({ autoScratch1P: false, autoScratch2P: true })).toBe('none');
-    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, { notes: [note('11'), note('26')] })).toBe('light');
+    expect(classOf({ autoScratch: { p1: false, p2: true } })).toBe('none');
+    expect(classOf({ autoScratch: { p1: false, p2: true } }, { notes: [note('11'), note('26')] })).toBe('light');
     const doublePlay = { laneMode: '14 KEY DP', notes: [note('11'), note('26')] };
-    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, doublePlay)).toBe('light');
+    expect(classOf({ autoScratch: { p1: false, p2: true } }, doublePlay)).toBe('light');
   });
 
   test.each([
@@ -337,8 +414,8 @@ describe('classifyReplayAssists', () => {
     ['a foot pedal chart with its pedal on 26', 'FOOTPEDAL', ['11', '16', '26']],
   ])('takes no 2P option for an assist on %s', (_, laneMode, channels) => {
     const chart = { laneMode, notes: channels.map((channel) => note(channel)) };
-    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, chart)).toBe('none');
-    expect(classOf({ randomLane: { p2: 'H-RANDOM' }, judgeRuleset: 'beatoraja' }, chart)).toBe('none');
+    expect(classOf({ autoScratch: { p1: false, p2: true } }, chart)).toBe('none');
+    expect(classOf({ randomLane: { p2: 'H-RANDOM' }, rules: createReplayRules('beatoraja') }, chart)).toBe('none');
   });
 });
 
@@ -347,9 +424,13 @@ describe('resolveAssistClass', () => {
     expect(ASSIST_CLASSES).toEqual(['none', 'light', 'assist', 'no-save']);
     expect(resolveAssistClass([])).toBe('none');
     expect(classOf({ randomLane: { p1: 'H-RANDOM' }, judgeWindowOverrideMs: 100 })).toBe('assist');
-    expect(classOf({ battleMode: 'BATTLE', judgeRuleset: 'dx', customJudge: DEFAULT_BEATORAJA_CUSTOM_JUDGE })).toBe(
-      'no-save',
-    );
+    expect(
+      classOf({
+        battle: { mode: 'BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+        rules: createReplayRules('dx'),
+        customJudge: DEFAULT_BEATORAJA_CUSTOM_JUDGE,
+      }),
+    ).toBe('no-save');
     expect(resolveAssistClass([{ assistClass: 'none' }, { assistClass: 'light' }])).toBe('light');
   });
 });
@@ -423,7 +504,7 @@ describe('resolveRecordPolicy', () => {
 
   test('reads a cross-source play by the option source for the class and the ruleset for the consequence', () => {
     // beatoraja's H-RANDOM under LR2 rules: light, so LR2 caps the lamp at EASY.
-    const play = replay({ randomLane: { p1: 'H-RANDOM' }, judgeRuleset: 'lr2' });
+    const play = replay({ randomLane: { p1: 'H-RANDOM' }, rules: createReplayRules('lr2') });
     expect(resolveReplayRecordPolicy(play).lamp).toEqual({ rule: 'cap', lamp: 'EASY' });
     expect(resolveReplayRecordPolicy(play, 'beatoraja').lamp).toEqual({ rule: 'replace', lamp: 'LIGHT_ASSIST_EASY' });
     expect(resolveReplayRecordPolicy(play, 'dx').lamp).toEqual({ rule: 'replace', lamp: 'ASSIST_EASY' });

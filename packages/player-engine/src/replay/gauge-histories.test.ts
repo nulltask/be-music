@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -29,11 +30,10 @@ function makeReplay(
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       ...play,
     },
   };
@@ -51,7 +51,7 @@ const INPUTS = [1, 2, 3, 4].flatMap((second) => press(second * 1_000_000));
 
 describe('resolveReplayGaugeHistories', () => {
   test('runs each gauge of the ruleset’s line-up, gentlest first, from its own starting value', () => {
-    const replay = makeReplay(NOTES, INPUTS, { judgeRuleset: 'beatoraja', gauge: 'GROOVE' });
+    const replay = makeReplay(NOTES, INPUTS, { rules: createReplayRules('beatoraja'), gauge: { p1: 'GROOVE' } });
     const histories = resolveReplayGaugeHistories(replay);
     expect(histories.map((history) => history.gauge)).toEqual([
       'ASSIST-EASY',
@@ -78,7 +78,7 @@ describe('resolveReplayGaugeHistories', () => {
   });
 
   test('each history is the gauge of the replay simulated on that gauge alone', () => {
-    const replay = makeReplay(NOTES, INPUTS, { gauge: 'HARD', gaugeAutoShift: 'BEST_CLEAR' as never });
+    const replay = makeReplay(NOTES, INPUTS, { gauge: { p1: 'HARD' }, gaugeAutoShift: 'BEST_CLEAR' as never });
     for (const history of resolveReplayGaugeHistories(replay, { ruleset: 'lr2' })) {
       const { events } = resolveReplayJudgmentTimeline(replay, {
         ruleset: 'lr2',
@@ -114,7 +114,7 @@ describe('resolveReplayGaugeHistories', () => {
           { timeUs: 3_000_000, action: 'up', channels: ['11'], source: 0 },
           ...press(4_000_000),
         ],
-        { gauge: 'beatoraja:HARD', endOnFailure: true },
+        { gauge: { p1: 'beatoraja:HARD' }, endOnFailure: true },
       );
       const histories = resolveReplayGaugeHistories(replay, { ruleset });
       expect(histories.map((history) => history.gauge)).toEqual([
@@ -142,7 +142,7 @@ describe('resolveReplayGaugeHistories', () => {
       [...NOTES, ...NOTES.map((note) => ({ ...note, channel: '21' }))],
       [...INPUTS, ...INPUTS.map((input) => ({ ...input, channels: ['21'] }))],
       {
-        battleMode: 'TWO-PLAYER',
+        battle: { mode: 'TWO-PLAYER', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
         course: { kind: 'grade', carryIn: { combo: 1, maxCombo: 2, gauge: 52, gauges: { GRADE: 37 } } },
       },
     );
@@ -164,7 +164,7 @@ describe('resolveReplayGaugeHistories', () => {
   });
 
   test('leaves out the judgments after the play stopped', () => {
-    const replay = makeReplay(NOTES, INPUTS, { judgeRuleset: 'beatoraja' });
+    const replay = makeReplay(NOTES, INPUTS, { rules: createReplayRules('beatoraja') });
     const stopped = resolveReplayGaugeHistories(replay, { untilUs: 5_500_000 });
     for (const history of stopped) expect(history.samples.every((sample) => sample.atUs <= 5_500_000)).toBe(true);
     expect(stopped[0]!.samples.length).toBeLessThan(10);

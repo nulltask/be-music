@@ -29,7 +29,7 @@ export function stageChart(lane: string): TestChart {
 const factsOf = (chart: TestChart): RulesetChartFacts => resolveChartRulesetFacts(chart.json);
 
 export interface CourseRunOptions {
-  gauge?: BeMusicReplay['play']['gauge'];
+  gauge?: BeMusicReplay['play']['gauge']['p1'];
   play?: Partial<BeMusicReplay['play']>;
   /** The course definition (name, trophies, ...); {@link TEST_COURSE} by default. */
   course?: Partial<ReplayCourseInfo>;
@@ -61,7 +61,7 @@ export function courseRun(
       noteCount: 10,
       hits: hits[index]!,
       play: {
-        gauge: options.gauge ?? 'GROOVE',
+        gauge: { p1: options.gauge ?? 'GROOVE' },
         course: { ...STAGE_COURSE, ...(carryIn !== undefined ? { carryIn } : {}) },
         ...options.play,
       },

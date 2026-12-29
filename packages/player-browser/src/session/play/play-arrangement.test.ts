@@ -83,7 +83,7 @@ test('previous arrangement reproduces exact channels while retaining fresh live 
     chart: original.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
       options: { randomSeed1P: '42', randomSeed2P: '7' },
     },
@@ -128,7 +128,7 @@ test('previous arrangement keeps recorded BMS branch draws instead of a newly pr
     chart: first.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
       randomDraws: first.randomDraws,
     },
@@ -174,7 +174,12 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', options: { randomSeed1P: '7' } },
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'lr2',
+          options: { randomSeed1P: '7' },
+        },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -209,10 +214,9 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
             chart: original.preparedChart!,
             play: {
               mode: 'manual',
-              autoScratch: false,
+              autoScratch: { p1: false, p2: false },
               judgeRuleset: 'beatoraja',
-              mineModifier,
-              mineModifierChangeCount: original.preparedChart!.mineModifierChangeCount,
+              mines: { modifier: mineModifier },
             },
           }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
         ),
@@ -255,7 +259,7 @@ test('fresh reuse preserves simultaneous keysounds and mine damage after source-
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja' },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'beatoraja' },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -281,7 +285,12 @@ test('added-mine replay restores original mine lanes before source-aware arrange
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja', mineModifier: 'ADD_NEAR' },
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'beatoraja',
+          mines: { modifier: 'ADD_NEAR' },
+        },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -312,10 +321,9 @@ test.each(['ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'] as const)(
             chart: original.preparedChart!,
             play: {
               mode: 'manual',
-              autoScratch: false,
+              autoScratch: { p1: false, p2: false },
               judgeRuleset: 'beatoraja',
-              longNoteModifier,
-              longNoteRate: 0.5,
+              longNotes: { modifier: longNoteModifier, rate: 0.5 },
             },
           }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
         ),
@@ -364,11 +372,9 @@ test('mixed LN/CN/HCN types stay attached to their original keysounds through a 
           chart: original.preparedChart!,
           play: {
             mode: 'manual',
-            autoScratch: false,
+            autoScratch: { p1: false, p2: false },
             judgeRuleset: 'beatoraja',
-            longNoteModifier: 'ADD_ALL',
-            longNoteRate: 1,
-            longNoteModifierChangeCount: 3,
+            longNotes: { modifier: 'ADD_ALL', rate: 1 },
           },
         }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
       ),
@@ -400,11 +406,9 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
         chart: original.preparedChart!,
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'beatoraja',
-          extraNoteDepth: 2,
-          extraNoteScratch: true,
-          extraNoteChangeCount: 3,
+          extraNotes: { depth: 2, scratch: true, changed: true },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -457,11 +461,9 @@ test('LR2 EXTRA replay reconstructs the recorded source tempo before restoring s
         chart: original.preparedChart!,
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'lr2',
-          lr2ExtraMode: true,
-          lr2ExtraLevel: 0,
-          lr2ExtraTempo: 2,
+          lr2Extra: { level: 0, tempo: 2 },
           tempo: 2,
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
@@ -506,15 +508,9 @@ test('SP TO DP replay restores source variant and source assists before DP FLIP 
         chart: original.preparedChart!,
         play: {
           mode: 'auto',
-          autoScratch: false,
-          autoScratch1P: false,
-          autoScratch2P: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'lr2',
-          battleMode: 'SP-TO-DP',
-          battleSourceVariant: '7',
-          battleTempo: 1,
-          battleAssist1P: false,
-          battleAssist2P: true,
+          battle: { mode: 'SP-TO-DP', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: true } },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -552,12 +548,9 @@ test('7-to-9 runs after SP RANDOM and restores canonical conversion while curren
     chart: original.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
-      sevenToNinePattern: 3,
-      sevenToNineType: 2,
-      sevenToNineThresholdBPM: 180,
-      sevenToNineApplied: true,
+      sevenToNine: { pattern: 3, type: 2, thresholdBPM: 180, applied: true },
     },
   }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } });
   const replay = parseReplay(serializeReplay(recorded));
@@ -706,7 +699,7 @@ test('a previous arrangement is reused only under the judge rules it was played 
   const replay = createReplayRecorder({
     json: sp7.chart,
     chart: original.preparedChart!,
-    play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2' },
+    play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'lr2' },
   }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } });
   const fresh = prepare({ judgeRuleset: 'lr2', fixedArrangement: replay }, sp7);
   expect(fresh.notes.map((note) => note.channel)).toEqual(original.notes.map((note) => note.channel));
@@ -745,7 +738,7 @@ test('recorded LN mode retains old replay and previous-arrangement semantics aft
       createReplayRecorder({
         json: plain.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja' },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'beatoraja' },
       }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
     ),
   );
@@ -779,9 +772,14 @@ test('header COUPLE follows branch draws while old replay and explicit OFF keep 
   const replay = createReplayRecorder({
     json: entry.chart,
     chart: off.preparedChart!,
-    play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', randomDraws: off.randomDraws },
+    play: {
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      judgeRuleset: 'lr2',
+      randomDraws: off.randomDraws,
+    },
   }).finalize({ summary: { ...createEmptyScore(3), fast: 0, slow: 0 } });
-  delete replay.play.battleMode;
+  expect(replay.play.battle).toBeUndefined();
   for (const options of [{ replay }, { fixedArrangement: replay }]) {
     const restored = prepare({ judgeRuleset: 'lr2', battleMode: 'AUTO', ...options }, entry);
     expect(restored.preparedChart!.battleMode).toBe('OFF');
@@ -867,7 +865,7 @@ test.each([
       createReplayRecorder({
         json: source,
         chart: preparePlaybackChart(resolveChart(source)),
-        play: { mode: 'manual', autoScratch: false },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false } },
       }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
     ),
   );

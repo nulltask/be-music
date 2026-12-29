@@ -71,7 +71,7 @@ describe.each(['beatoraja', 'lr2'] as const)('KaleidBeat potion notes under %s r
     const removed = await play(extra, HELD_THROUGH, ruleset, { mineModifier: 'REMOVE' });
     expect(removed.replay.chart.notes.filter((note) => note.type === 'mine')).toEqual([]);
     expect(removed.replay.chart.notes.filter((note) => note.type === 'potion')).toHaveLength(1);
-    expect(removed.replay.play.mineModifierChangeCount).toBe(1);
+    expect(removed.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
   });
 
   test('dummy notes change neither the judgments, the gauge nor the replay', async () => {

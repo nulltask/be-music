@@ -1,4 +1,4 @@
-import { clampJudgeTimingMs, resolvePlayOptionValue } from '@be-music/player-scene-model';
+import { clampJudgeTimingMs } from '@be-music/player-scene-model';
 /**
  * The play session: one play's behaviour, whatever skin family draws it (ADR 0001). It composes the play's parts around
  * one `PlayState` — the chart (`play-chart.ts`), the media (`play-media.ts`, through the audio service's play graph when
@@ -143,10 +143,7 @@ export class PlaySession extends PlaySessionState {
 
   public constructor(options: PlaySessionOptions = {}, theme: PlaySessionTheme = NO_THEME) {
     super();
-    const recordedHSFix =
-      (options.replayView?.hiSpeed ?? true)
-        ? resolvePlayOptionValue('hsFix', options.replay?.play.options?.hsFix ?? options.replay?.play.view?.hsFix)
-        : undefined;
+    const recordedHSFix = (options.replayView?.hiSpeed ?? true) ? options.replay?.play.view?.hsFix : undefined;
     if (recordedHSFix !== undefined) options = { ...options, hsFix: recordedHSFix };
     this.options = options;
     // A play that can hand its lanes to AUTO has no result worth keeping.
@@ -828,7 +825,7 @@ export class PlaySession extends PlaySessionState {
    * PRACTICE, as the engine decides; then the host's selection, defaulting to LR2 GROOVE.
    */
   resolveSelectedGauge(): GaugePick {
-    if (this.options.replay !== undefined) return this.options.replay.play.gauge ?? 'GROOVE';
+    if (this.options.replay !== undefined) return this.options.replay.play.gauge.p1;
     const chart = this.resolvedChart ?? this.chart?.chart;
     const chartGauge =
       chart !== undefined && this.options.course === undefined && this.options.practiceRange === undefined
@@ -845,13 +842,12 @@ export class PlaySession extends PlaySessionState {
    * figure of its own, and That-Which-Must-Not-Be-Named's counter is unmeasured, so both keep them apart.
    */
   resolveEmptyPoorCountsInPoorDisplay(): boolean {
-    const ruleset = this.options.replay?.play.judgeRuleset ?? this.options.judgeRuleset ?? 'lr2';
-    return ruleset === 'lr2';
+    return this.resolveJudgeRuleset() === 'lr2';
   }
 
   /** The compat ruleset judging the play (a replay's recorded one wins). */
   resolveJudgeRuleset(): string {
-    return this.options.replay?.play.judgeRuleset ?? this.options.judgeRuleset ?? 'lr2';
+    return this.options.replay?.play.rules.ruleset ?? this.options.judgeRuleset ?? 'lr2';
   }
 
   /** Whether the engine plays `channel`'s notes itself: every lane under autoplay, the scratch under auto-scratch. */

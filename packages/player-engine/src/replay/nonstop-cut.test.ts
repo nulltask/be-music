@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -54,11 +55,10 @@ function stitchedReplay(
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
+      gauge: { p1: 'GROOVE' },
       course: { kind: 'nonstop' },
       ...play,
     },
@@ -132,6 +132,26 @@ describe('a stage cut out of a NONSTOP play', () => {
       tempo: 0.5,
       tempoChanges: [{ timeUs: 3_000_000, tempo: 1 }],
     });
+  });
+
+  test('scrolls from the speed in force at its start, with the speeds drawn in its window', () => {
+    const timeline = [
+      { timeUs: 0, speed: 0.75 },
+      { timeUs: 3_000_000, speed: 1.25 },
+      { timeUs: 6_000_000, speed: 0.5 },
+    ];
+    const drawn = { modifier: 'ADD', section: 1, rate: 0.5 } as const;
+    const [first, second] = cut(stitchedReplay({}, { scroll: { ...drawn, timeline } }));
+    expect(first.play.scroll).toEqual({ ...drawn, timeline: timeline.slice(0, 2) });
+    expect(second.play.scroll).toEqual({
+      ...drawn,
+      timeline: [
+        { timeUs: 0, speed: 1.25 },
+        { timeUs: 2_000_000, speed: 0.5 },
+      ],
+    });
+    const removal = { modifier: 'REMOVE', changed: true } as const;
+    expect(cut(stitchedReplay({}, { scroll: removal })).map(({ play }) => play.scroll)).toEqual([removal, removal]);
   });
 
   test('has no settings the play recorded none of', () => {

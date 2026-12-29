@@ -4,6 +4,7 @@ import {
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveResultGaugeGraphs, type GaugeGraphResult } from './gauge-graphs.ts';
@@ -33,12 +34,10 @@ function replay(play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
     play: {
       inputSources: [],
       mode: 'manual',
-      autoScratch: false,
-      longNoteSemantics: 0,
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
       end: { reason: 'complete' },
-      beatorajaRules: '0.9.0',
-      gauge: 'GROOVE',
-      judgeRuleset: 'beatoraja',
+      gauge: { p1: 'GROOVE' },
       ...play,
     },
   };

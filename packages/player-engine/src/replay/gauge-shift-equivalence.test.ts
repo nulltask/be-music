@@ -31,7 +31,11 @@ test('LR2 BEST CLEAR shifts down HAZARD, HARD, GROOVE, EASY and the replay re-si
     gaugeAutoShift: 'BEST_CLEAR',
   });
   const replay = parseReplay(serializeReplay(run.replay));
-  expect(replay.play).toMatchObject({ judgeRuleset: 'lr2', gauge: 'GROOVE', gaugeAutoShift: 'BEST_CLEAR' });
+  expect(replay.play).toMatchObject({
+    rules: { ruleset: 'lr2' },
+    gauge: { p1: 'GROOVE' },
+    gaugeAutoShift: 'BEST_CLEAR',
+  });
   expect(run.summary.gauge).toMatchObject({ type: 'GROOVE', cleared: true, failedMidPlay: false });
   expect(Object.keys(run.summary.gauge!.values!)).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH']);
   expect(run.summary.gauge?.values).toMatchObject({ HARD: 0, DEATH: 0 });

@@ -394,7 +394,7 @@ export function simulateCourseReplay(
     if (!entry.played || (previous !== undefined && stageEndsRun(previous, previousGivenUp))) break;
     // Only the stage's course carry-in changes, and `simulateReplay` never writes to the log it reads: copy the path
     // down to `play.course` and share the rest (the inputs and chart are most of a log).
-    pick = entry.replay.play.gauge;
+    pick = entry.replay.play.gauge.p1;
     const course = { ...(entry.replay.play.course ?? { kind: courseLog.course.kind }) };
     if (previous === undefined) {
       delete course.carryIn;
@@ -466,7 +466,7 @@ function nonstopCourseResult(
         gauge,
         ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),
       },
-      courseLog.nonstop.replay.play.gauge,
+      courseLog.nonstop.replay.play.gauge.p1,
     ),
     stages: [...stageResults],
   };
@@ -486,7 +486,7 @@ export function listCourseStageReplays(
 ): BeMusicReplay[] {
   if (courseLog.nonstop !== undefined) {
     const { nonstop } = courseLog;
-    return splitNonstopReplay(nonstop, options ?? { ruleset: nonstop.replay.play.judgeRuleset ?? 'lr2' });
+    return splitNonstopReplay(nonstop, options ?? { ruleset: nonstop.replay.play.rules.ruleset });
   }
   return listCoursePlays(courseLog);
 }
@@ -518,11 +518,11 @@ export function createCourseReplay(options: {
     return result !== undefined ? givenUpResult(entry.replay, result) : undefined;
   });
   if (played.length > 0 && native.every((result) => result !== undefined)) {
-    const ruleset = played[0]!.replay.play.judgeRuleset ?? 'lr2';
+    const { ruleset } = played[0]!.replay.play.rules;
     const noteCounts = options.stages.map((entry, index) =>
       index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset, played[0]!.replay),
     );
-    const pick = played.at(-1)!.replay.play.gauge;
+    const pick = played.at(-1)!.replay.play.gauge.p1;
     // A live stage's result is labelled `be-music/native`: sum it under the judge ruleset so its course rules apply (an
     // LR2 course given up is FAILED), and keep the label.
     const result = {
@@ -553,7 +553,7 @@ export function createNonstopCourseReplay(options: {
   if (results?.native !== undefined) {
     const result = nonstopCourseResult(log, results.native, []);
     // The engine judged the run under its judge ruleset: lamp it by that ruleset's lamps, as a re-simulation does.
-    log.results = { native: { ...result, lamp: resolveCourseLamp(play.judgeRuleset ?? 'lr2', result, play.gauge) } };
+    log.results = { native: { ...result, lamp: resolveCourseLamp(play.rules.ruleset, result, play.gauge.p1) } };
   }
   return log;
 }

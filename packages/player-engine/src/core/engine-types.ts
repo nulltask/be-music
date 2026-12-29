@@ -108,7 +108,7 @@ export interface PlayerPlaySettings {
   scrollSection?: number;
   scrollRate?: number;
   /** Effective source ADD curve; supplying it restores the original draws. */
-  scrollModifierTimeline?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
+  scrollModifierTimeline?: readonly import('./scroll-modifier.ts').RecordedScrollPoint[];
   auto?: boolean;
   autoScratch?: boolean;
   /** beatoraja's note-selection algorithm; other source rulesets retain their own fixed selection. */

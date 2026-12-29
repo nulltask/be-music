@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import type { ReplayNonstopRun } from './nonstop.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { ReplayCourseStageEntry, StagedCourseReplay } from './course.ts';
@@ -19,7 +20,7 @@ function played(
   const replay = {
     chart,
     play: {
-      judgeRuleset: ruleset,
+      rules: createReplayRules(ruleset),
       end: options.givenUp === true ? { reason: 'quit', timeUs: 1_000_000 } : { reason: 'complete' },
     },
     ...(options.results === false

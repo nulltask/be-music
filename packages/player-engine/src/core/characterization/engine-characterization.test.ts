@@ -166,7 +166,7 @@ describe('engine characterization: charts × drivers × rulesets', () => {
 
 const VIEW: ReplayViewState = {
   hiSpeed: 2,
-  hsFix: 'MAIN',
+  hsFix: 'MAXBPM',
   visibleMs: 800,
   covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0 }],
 };

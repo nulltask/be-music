@@ -19,8 +19,8 @@ test('chart HYPER plays and records HARD over the player GROOVE, and the replay 
     script,
     options: { gauge: 'GROOVE' },
   });
-  expect(plain.replay?.play.gauge).toBe('GROOVE');
-  expect(result.replay?.play.gauge).toBe('HARD');
+  expect(plain.replay?.play.gauge.p1).toBe('GROOVE');
+  expect(result.replay?.play.gauge.p1).toBe('HARD');
   expect(result.summary?.gauge?.type).toBe('HARD');
   expect(result.summary?.gauge?.current).not.toBe(plain.summary?.gauge?.current);
   const saved = parseReplay(serializeReplay(result.replay!));
@@ -35,7 +35,7 @@ test('the ruleset picks its own gauge for the pair', async () => {
     script,
     options: { judgeRuleset: 'beatoraja', gauge: 'HARD' },
   });
-  expect(result.replay?.play.gauge).toBe('EASY');
+  expect(result.replay?.play.gauge.p1).toBe('EASY');
   expect(result.summary?.gauge?.type).toBe('EASY');
 });
 
@@ -46,11 +46,11 @@ test('a course stage keeps its course gauge, and a replay keeps its recorded gau
     script,
     options: { gauge: 'GROOVE', course: { kind: 'grade' } },
   });
-  expect(course.replay?.play.gauge).toBe('GROOVE');
+  expect(course.replay?.play.gauge.p1).toBe('GROOVE');
   const replayed = await observePlay({
     driver: 'manual',
     chart: chart('774:GAMELEVEL_DANGER'),
     options: { gauge: 'EASY', replayInputs: [] },
   });
-  expect(replayed.replay?.play.gauge).toBe('EASY');
+  expect(replayed.replay?.play.gauge.p1).toBe('EASY');
 });

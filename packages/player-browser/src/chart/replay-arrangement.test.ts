@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayNote } from '@be-music/player-engine/replay';
+import {
+  parseReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  type ReplayNote,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import { applyReplayArrangement } from './replay-arrangement.ts';
 
 function note(channel: string, seconds: number, endSeconds?: number) {
@@ -36,11 +42,10 @@ describe('replay-arrangement', () => {
       play: {
         inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
         mode: 'manual',
-        autoScratch: false,
-        longNoteSemantics: 0,
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
         end: { reason: 'complete' },
-        beatorajaRules: '0.9.0',
-        gauge: 'GROOVE',
+        gauge: { p1: 'GROOVE' },
         randomLane: { p1: 'SCATTER' },
       },
     };

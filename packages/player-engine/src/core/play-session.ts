@@ -226,7 +226,7 @@ export async function createPlaySession(
   const chartPlayOptions = chartPlay.program;
   const chartJudge = resolveChartJudgeOption(chartPlayOptions);
   const scratchSides = resolveAutoScratchSides(options);
-  const autoScratch = mode === 'manual' && (scratchSides.autoScratch1P || scratchSides.autoScratch2P);
+  const autoScratch = mode === 'manual' && (scratchSides.p1 || scratchSides.p2);
   const anyKey = mode === 'manual' && options.anyKey === true;
   const playerSpeed = options.speed ?? 1;
   const replay = options.replayInputs !== undefined;
@@ -254,8 +254,7 @@ export async function createPlaySession(
     options,
     mode,
     ruleset: sessionRuleset,
-    autoScratch,
-    scratchSides,
+    autoScratch: mode === 'manual' ? scratchSides : { p1: false, p2: false },
     anyKey,
     playerSpeed,
     replay,
@@ -744,7 +743,7 @@ function createChartPresentation(
     options.bmsonBGACues ?? buildBmsonBGAEventTimeline(source, timing, { includeOrdinaryLayerClears: true });
 
   const assistedChannels = resolveAutoScratchChannels(
-    options,
+    resolveAutoScratchSides(options),
     playbackChart.laneBindings.filter((lane) => lane.isScratch).map((lane) => lane.channel),
   );
   /** The key presses known ahead: a replay's, and those AUTO makes on the notes in play. */

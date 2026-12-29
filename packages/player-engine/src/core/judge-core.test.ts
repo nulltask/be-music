@@ -1,3 +1,4 @@
+import { createReplayRules } from '../replay/rules.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
@@ -522,11 +523,10 @@ describe('judge core', () => {
         play: {
           inputSources: [],
           mode: 'manual',
-          autoScratch: false,
-          longNoteSemantics: 0,
+          autoScratch: { p1: false, p2: false },
+          rules: createReplayRules('lr2'),
           end: { reason: 'complete' },
-          beatorajaRules: '0.9.0',
-          gauge: 'GROOVE',
+          gauge: { p1: 'GROOVE' },
         },
       });
       const withMine = simulateReplay(replay([tap, mine]), { ruleset });

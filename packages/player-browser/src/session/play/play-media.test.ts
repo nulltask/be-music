@@ -2,7 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { resolvePlayChart } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
@@ -33,7 +33,14 @@ vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
 
 function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
   return {
-    play: { mode: 'manual', end: { reason: 'complete' }, options: { judgeTimingAutoAdjust } },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      options: { judgeTimingAutoAdjust },
+    },
   } as unknown as BeMusicReplay;
 }
 

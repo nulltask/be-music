@@ -324,7 +324,7 @@ export class ScoreboardPanel {
     }
     const prepared = prepareScoreboardSubmission(replay, chartEntry.chart, chartEntry.chartPath);
     if (!prepared.ok) return notSent(describeSkippedSubmission(prepared.reason));
-    const playedRuleset = replay.play.judgeRuleset ?? 'lr2';
+    const playedRuleset = replay.play.rules.ruleset;
     const board = resolveReplayRecordPolicy(replay).scoreboard;
     let sent = sendingPlayRanking(this.host.chartRanking?.(chartEntry), board, performance.now());
     void submitToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
