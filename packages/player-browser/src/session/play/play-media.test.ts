@@ -20,7 +20,11 @@ import {
 } from './play-media.ts';
 
 vi.mock('../../chart/play-audio.ts', () => ({ loadPlaySamples: vi.fn(async () => false) }));
-vi.mock('../../chart/play-bga.ts', () => ({ loadPlayBGA: vi.fn(async () => undefined), releaseVideo: vi.fn() }));
+vi.mock('../../chart/play-bga.ts', () => ({
+  collectPlayVideoFiles: vi.fn(() => []),
+  loadPlayBGA: vi.fn(async () => undefined),
+  releaseVideo: vi.fn(),
+}));
 vi.mock('../../runtime/web-audio-session.ts', () => ({ createWebAudioSession: vi.fn(() => ({})) }));
 vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
   ...(await importOriginal()),

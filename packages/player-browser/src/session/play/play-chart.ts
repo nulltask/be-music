@@ -72,6 +72,7 @@ import { resolvePoorBGAFallbackKey } from '../../chart/play-bga.ts';
 import { selectNotesInPlay } from './notes-in-play.ts';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 import {
+  chartVideoFileCue,
   splitNonstopBGATimeline,
   toBrowserBGATimeline,
   type BGACue,
@@ -260,7 +261,14 @@ export interface PlayChartContext {
   /** The chart's BPM GUIDE labels: its BPM changes, STOPs and `#SCROLL` / `#SPEED` changes. */
   bpmGuideEvents: readonly BPMGuideEvent[];
   nonstopBGATimelines: NonstopStageBGATimeline[] | undefined;
-  bgaTimeline: { base: BGACue[]; layer: BGACue[]; layer2?: BGACue[]; poor: BGACue[]; opacity?: BGAOpacityTimelines };
+  bgaTimeline: {
+    videoFile?: BGACue;
+    base: BGACue[];
+    layer: BGACue[];
+    layer2?: BGACue[];
+    poor: BGACue[];
+    opacity?: BGAOpacityTimelines;
+  };
   poorBGAMode: 0 | 1 | 2;
   poorBGAFallbackKey: string | undefined;
   poorBGAFallbackUntilSeconds: number;
@@ -474,6 +482,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       // A branch still ahead may bring the only BGA.
       ctx.hasBGA ||= hadBGA;
       delete mounted.opacity;
+      delete mounted.videoFile;
       ctx.bgaTimeline = Object.assign(mounted, ctx.bgaTimeline);
     };
   }
@@ -888,6 +897,8 @@ function adoptChartBGA(ctx: PlayChartContext, resolved: BeMusicJSON, resolvedPla
   if ([opacity.base, opacity.layer, opacity.layer2, opacity.poor].some((cues) => cues.length > 0)) {
     ctx.bgaTimeline.opacity = opacity;
   }
+  const videoFile = chartVideoFileCue(resolved);
+  if (videoFile !== undefined) ctx.bgaTimeline.videoFile = videoFile;
   ctx.nonstopBGATimelines =
     ctx.options.nonstop !== undefined
       ? splitNonstopBGATimeline(ctx.bgaTimeline, ctx.options.nonstop.stages)
@@ -900,7 +911,9 @@ function adoptChartBGA(ctx: PlayChartContext, resolved: BeMusicJSON, resolvedPla
   // LR2's SILENT automatic judge timing loads no BGA.
   ctx.hasBGA =
     !isSilentJudgeTimingPlay(ctx.options) &&
-    (ctx.bgaTimeline.base.length > 0 ||
+    (ctx.bgaTimeline.videoFile !== undefined ||
+      ctx.nonstopBGATimelines?.some((timeline) => timeline.videoFile !== undefined) === true ||
+      ctx.bgaTimeline.base.length > 0 ||
       ctx.bgaTimeline.layer.length > 0 ||
       (ctx.bgaTimeline.layer2?.length ?? 0) > 0 ||
       ctx.bgaTimeline.poor.length > 0 ||

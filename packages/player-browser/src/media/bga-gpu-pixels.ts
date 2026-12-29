@@ -1,9 +1,10 @@
-// BGA pixel work on the GPU: EXBMP / SWBGA colour keys on video frames and the plane tint Canvas skins draw with. One
-// WebGL2 context, shared by every video and image, draws each source through a small shader and the result is copied
-// into the caller's 2D canvas — no `getImageData` readback per frame. A page holds only a handful of WebGL contexts
-// before the browser starts dropping the oldest (which may be the renderer's own), so this never opens more than one.
+// BGA pixel work on the GPU: EXBMP / SWBGA colour keys and `#VIDEOCOLORS` on video frames, and the plane tint Canvas
+// skins draw with. One WebGL2 context, shared by every video and image, draws each source through a small shader and the
+// result is copied into the caller's 2D canvas — no `getImageData` readback per frame. A page holds only a handful of
+// WebGL contexts before the browser starts dropping the oldest (which may be the renderer's own), so this never opens
+// more than one.
 
-import type { BmsARGB } from '@be-music/chart-model';
+import type { BmsARGB, VideoColorDepth } from '@be-music/chart-model';
 
 /** What to do to a source's pixels, matching `applyBMSColorKey` and the CPU tint they replace. */
 export interface BGAPixelOperation {
@@ -13,6 +14,8 @@ export interface BGAPixelOperation {
   swBGAColorKey?: BmsARGB;
   /** 0xRRGGBB multiplied into each colour channel; alpha is kept. */
   tint?: number;
+  /** The bits each colour channel keeps, as `reduceVideoColors` drops the rest. */
+  colorDepth?: VideoColorDepth;
 }
 
 /** The shader's inputs for an operation: a key is `[r, g, b, a]` in 0–255 or `undefined` when it keys nothing. */
@@ -20,6 +23,8 @@ export interface BGAPixelUniforms {
   bmsKey: [number, number, number, number] | undefined;
   swKey: [number, number, number, number] | undefined;
   tint: [number, number, number];
+  /** The levels each colour channel has, or zeros to keep them all. */
+  levels: [number, number, number];
 }
 
 function isValidKey(key: BmsARGB | undefined): key is BmsARGB {
@@ -42,6 +47,9 @@ export function resolveBGAPixelUniforms(operation: BGAPixelOperation): BGAPixelU
     bmsKey: isValidKey(bms) && bms.a === 0 ? [bms.r, bms.g, bms.b, bms.a] : undefined,
     swKey: isValidKey(sw) ? [sw.r, sw.g, sw.b, sw.a] : undefined,
     tint: [((tint >>> 16) & 255) / 255, ((tint >>> 8) & 255) / 255, (tint & 255) / 255],
+    levels: operation.colorDepth
+      ? [2 ** operation.colorDepth[0], 2 ** operation.colorDepth[1], 2 ** operation.colorDepth[2]]
+      : [0, 0, 0],
   };
 }
 
@@ -61,6 +69,7 @@ uniform bool bmsOn;
 uniform vec4 bmsKey;
 uniform bool swOn;
 uniform vec4 swKey;
+uniform vec3 levels;
 in vec2 uv;
 out vec4 color;
 bool near(vec3 rgb, vec3 key) {
@@ -71,13 +80,15 @@ void main() {
   float alpha = source.a;
   if (bmsOn && near(source.rgb, bmsKey.rgb)) alpha = 0.0;
   if (swOn && round(source.a * 255.0) == swKey.a && near(source.rgb, swKey.rgb)) alpha = 0.0;
-  color = vec4(alpha == 0.0 ? vec3(0.0) : source.rgb * tint, alpha);
+  vec3 rgb = source.rgb;
+  if (levels.r > 0.0) rgb = floor(round(rgb * 255.0) * levels / 256.0) / (levels - 1.0);
+  color = vec4(alpha == 0.0 ? vec3(0.0) : rgb * tint, alpha);
 }`;
 
 interface Processor {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
-  uniforms: Record<'tint' | 'bmsOn' | 'bmsKey' | 'swOn' | 'swKey', WebGLUniformLocation | null>;
+  uniforms: Record<'tint' | 'bmsOn' | 'bmsKey' | 'swOn' | 'swKey' | 'levels', WebGLUniformLocation | null>;
 }
 
 let processor: Processor | undefined;
@@ -173,6 +184,7 @@ function setUpProcessor(): Processor | undefined {
       bmsKey: uniform('bmsKey'),
       swOn: uniform('swOn'),
       swKey: uniform('swKey'),
+      levels: uniform('levels'),
     },
   };
 }
@@ -212,8 +224,9 @@ export function drawBGAPixelsOnGPU(
     if (canvas.height < height) canvas.height = height;
     gl.viewport(0, 0, width, height);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    const { bmsKey, swKey, tint } = resolveBGAPixelUniforms(operation);
+    const { bmsKey, swKey, tint, levels } = resolveBGAPixelUniforms(operation);
     gl.uniform3f(uniforms.tint, tint[0], tint[1], tint[2]);
+    gl.uniform3f(uniforms.levels, levels[0], levels[1], levels[2]);
     gl.uniform1i(uniforms.bmsOn, bmsKey ? 1 : 0);
     gl.uniform4f(uniforms.bmsKey, ...(bmsKey ?? [0, 0, 0, 0]));
     gl.uniform1i(uniforms.swOn, swKey ? 1 : 0);

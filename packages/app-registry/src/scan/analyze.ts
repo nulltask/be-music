@@ -16,6 +16,7 @@ import {
   resolveChartBGAKey,
   resolveChartMIDIFile,
   resolveChartPlayVariant,
+  resolveChartVideoFile,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
 import {
@@ -238,6 +239,8 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
   if (Object.keys(chart.resources.bmp).length > 0) {
     features.push('bga');
     capabilities.push('event-bga');
+  } else if (resolveChartVideoFile(chart) !== undefined) {
+    features.push('bga');
   }
   if (mode === '10' || mode === '14' || mode === '48') {
     features.push('double-play');
@@ -291,7 +294,8 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
   const preview = chart.bms.preview || chart.bmson?.info?.previewMusic;
   const previewPath = preview ? resolveChartAudioKey(path, preview, lookup, audioOptions) : undefined;
   if (previewPath !== undefined) assetRefs.add(previewPath);
-  for (const image of Object.values(chart.resources.bmp)) {
+  const videoFile = resolveChartVideoFile(chart)?.path;
+  for (const image of [...Object.values(chart.resources.bmp), ...(videoFile === undefined ? [] : [videoFile])]) {
     const resolved = resolveChartBGAKey(path, image, lookup);
     if (resolved === undefined) missingImages.add(image);
     else assetRefs.add(resolved.key);

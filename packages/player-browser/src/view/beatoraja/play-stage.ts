@@ -2,7 +2,7 @@ import { mountOverflow } from './play/overflow.ts';
 import { renderJudgeArea } from '../shared/judge-area.ts';
 import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/display';
 import type { BGAFeed } from '../../media/bga-camera.ts';
-import type { BGAOpacityTimelines, BGAOverflow, ChartOptionProgram } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow, ChartOptionProgram, VideoFilePlayback } from '@be-music/chart-model';
 import {
   resolveConstantAlpha,
   resolveNoteDisplaySeconds,
@@ -88,6 +88,8 @@ export interface BeatorajaPlayBGA {
   /** Layer track textures (black keyed out for a BMS chart). */
   readonly layerTextures: ReadonlyMap<string, Texture>;
   readonly videos: ReadonlyMap<string, HTMLVideoElement>;
+  /** How the chart's own videos (`#VIDEOFILE`, `#MOVIE`) among `videos` run. */
+  readonly videoFiles?: ReadonlyMap<string, VideoFilePlayback>;
   readonly poorBGAMode?: 0 | 1 | 2;
   /** The stretch of a `bga` destination that sets none, by the player's BGA size. */
   readonly defaultStretch: number;
@@ -95,6 +97,7 @@ export interface BeatorajaPlayBGA {
   readonly overflow?: BGAOverflow;
   readonly chartOptionProgram?: ChartOptionProgram;
   readonly cues: {
+    videoFile?: BGACue;
     base: readonly BGACue[];
     layer: readonly BGACue[];
     layer2?: readonly BGACue[];
@@ -222,6 +225,7 @@ export class BeatorajaPlayStage {
       textures: bga.textures,
       layerTextures: bga.layerTextures,
       videoElements: bga.videos,
+      videoFiles: bga.videoFiles,
       cues: bga.cues,
       poorBGAMode: bga.poorBGAMode,
       defaultStretch: bga.defaultStretch,

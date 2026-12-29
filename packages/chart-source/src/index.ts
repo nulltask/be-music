@@ -479,7 +479,16 @@ export interface BMSExtensions {
   speed: Record<string, number>;
   poorBGA?: string;
   swBGA: Record<string, string>;
+  /** `#VIDEOFILE`: a video played from the start of the chart, over and over, under the BGA images. */
   videoFile?: string;
+  /** `#VIDEOf/s`: how many frames of `#VIDEOFILE` play in a second; the file's own rate without it. */
+  videoFPS?: number;
+  /** `#VIDEODLY`: the frame `#VIDEOFILE` starts from. */
+  videoDelay?: number;
+  /** `#VIDEOCOLORS`: the colour depth of `#VIDEOFILE`, in bits per pixel. */
+  videoColors?: number;
+  /** `#MOVIE`: a video played once from the start of the chart, in place of the still base images. */
+  movie?: string;
   /** `#CHARFILE`: the chart's POMYU character (`.chp`), a path relative to the chart. */
   charFile?: string;
   midiFile?: string;
