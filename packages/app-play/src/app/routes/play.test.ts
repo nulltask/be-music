@@ -1017,7 +1017,7 @@ describe('PlayRoute: a course replay', () => {
   function courseReplay(stages: BeMusicReplay[]): StagedCourseReplay {
     return {
       format: 'be-music-course-replay',
-      version: 0,
+      version: '0.0.0',
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: stages.map((replay) => ({ played: true, replay })),
     } as StagedCourseReplay;

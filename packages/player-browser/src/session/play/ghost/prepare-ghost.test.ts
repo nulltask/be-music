@@ -16,7 +16,7 @@ const EVENT: BeMusicEvent = { measure: 0, channel: '11', position: [0, 1], value
 const SEVEN_KEY = ['16', '11', '12', '13', '14', '15', '18', '19'];
 
 function replay(channel = '11'): BeMusicReplay {
-  const note: ReplayNote = { id: 0, channel, type: 'normal', timeUs: 1_000_000 };
+  const note: ReplayNote = { channel, type: 'normal', timeUs: 1_000_000 };
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
@@ -25,11 +25,10 @@ function replay(channel = '11'): BeMusicReplay {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 1,
+      judgeRank: {},
       notes: [note],
     },
-    inputs: [{ seq: 0, timeUs: 1_000_000, action: 'down', channels: [channel], source: 0 }],
+    inputs: [{ timeUs: 1_000_000, action: 'down', channels: [channel], source: 0 }],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',

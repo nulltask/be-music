@@ -5,7 +5,7 @@ import { buildReplayReport, parseReplayCLIArgs } from './replay-cli.ts';
 function makeReplay(): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: '2026-08-17T10:00:00.000Z',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
@@ -13,10 +13,9 @@ function makeReplay(): BeMusicReplay {
       artist: 'someone',
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
-      total: 300,
+      total: { value: 300, unit: 'absolute' },
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: 10,
+      judgeRank: { rank: { value: 2, unit: 'index' } },
       notes: [],
     },
     inputs: [],
@@ -111,7 +110,7 @@ describe('replay-cli', () => {
       },
     ]);
     expect(report).toContain('=== file.bmplay.json');
-    expect(report).toContain('Sample Song / someone [7 KEY SP] notes=10 mode=manual gauge=GROOVE');
+    expect(report).toContain('Sample Song / someone [7 KEY SP] notes=0 mode=manual gauge=GROOVE');
     expect(report).toContain('@ 2026-08-17T10:00:00.000Z');
     const lines = report.split('\n');
     const lr2Line = lines.find((line) => line.startsWith('lr2/0'));

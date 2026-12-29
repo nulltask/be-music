@@ -7,7 +7,7 @@ import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { BGACameraFeed } from '../media/bga-camera.ts';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
 import type { BeMusicReplay, ReplayCourseStage } from '@be-music/player-engine/replay';
-import { gaugePickType, type RulesetId } from '@be-music/player-engine/ruleset';
+import { gaugePickType, type RulesetId, type ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   DEFAULT_PLAY_OPTIONS,
   resolvePlayOptions,
@@ -165,9 +165,9 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly preResolved?: ResolvedPlayChart;
   /**
    * The `LAMP` KaleidBeat `#CONDITIONAL` conditions read: the clear lamp of the player's best on the chart as the play
-   * starts, as its index in `CLEAR_LAMPS`. 0 (NO PLAY) when absent; a replay plays with the one it recorded.
+   * starts. NO PLAY when absent; a replay plays with the one it recorded.
    */
-  readonly conditionalLamp?: number;
+  readonly conditionalLamp?: ClearLamp;
   /** The host's audio service: the play opens its own context and bus through it. */
   readonly audio: AudioService;
   /** Optional theme sounds; `playStop` plays once when the play fails. */

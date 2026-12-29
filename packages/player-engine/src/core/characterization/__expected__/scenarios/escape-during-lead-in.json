@@ -30,26 +30,25 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "7 KEY SP",
         "lnMode": 1,
-        "judgeRank": {"percent":75,"sourceRank":2},
-        "noteCount": 11,
+        "judgeRank": {"rank":{"value":2,"unit":"index"}},
         "notes": [
-          {"id":0,"channel":"11","type":"normal","timeUs":500000},
-          {"id":1,"channel":"12","type":"normal","timeUs":750000},
-          {"id":2,"channel":"13","type":"normal","timeUs":1000000},
-          {"id":3,"channel":"16","type":"normal","timeUs":1250000},
-          {"id":4,"channel":"14","type":"normal","timeUs":1500000},
-          {"id":5,"channel":"15","type":"normal","timeUs":1500000},
-          {"id":6,"channel":"18","type":"normal","timeUs":1750000},
-          {"id":7,"channel":"19","type":"normal","timeUs":2000000},
-          {"id":8,"channel":"11","type":"normal","timeUs":2500000},
-          {"id":9,"channel":"12","type":"normal","timeUs":3000000},
-          {"id":10,"channel":"11","type":"normal","timeUs":3500000}
+          {"channel":"11","type":"normal","timeUs":500000},
+          {"channel":"12","type":"normal","timeUs":750000},
+          {"channel":"13","type":"normal","timeUs":1000000},
+          {"channel":"16","type":"normal","timeUs":1250000},
+          {"channel":"14","type":"normal","timeUs":1500000},
+          {"channel":"15","type":"normal","timeUs":1500000},
+          {"channel":"18","type":"normal","timeUs":1750000},
+          {"channel":"19","type":"normal","timeUs":2000000},
+          {"channel":"11","type":"normal","timeUs":2500000},
+          {"channel":"12","type":"normal","timeUs":3000000},
+          {"channel":"11","type":"normal","timeUs":3500000}
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":120},
@@ -57,7 +56,7 @@
         "playFingerprint": "bmfp0:6786c0ecfaf1461b14e0f0b60e422b9138384824ef2587ab10f4288bc039fd78",
         "title": "basic",
         "artist": "Be-Music Dev Team",
-        "total": 160
+        "total": {"value":160,"unit":"absolute"}
       },
       "inputs": [],
       "play": {
@@ -200,7 +199,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",

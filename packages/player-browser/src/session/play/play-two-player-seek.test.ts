@@ -111,8 +111,7 @@ const replayPresses = (
       { timeUs: atMs * 1000, action: 'down' as const, channels: [channel], source: 0 },
       { timeUs: (atMs + 30) * 1000, action: 'up' as const, channels: [channel], source: 0 },
     ])
-    .sort((left, right) => left.timeUs - right.timeUs)
-    .map((event, seq) => ({ ...event, seq }));
+    .sort((left, right) => left.timeUs - right.timeUs);
 
 const exScores = (state: PlayState): number[] => [...state.scoreHistory].map((sample) => sample.exScore);
 const timings = (state: PlayState) =>

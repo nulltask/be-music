@@ -26,7 +26,6 @@ import { ReplayParseError } from './parse.ts';
 // one of their types does not compile until it has a value here, and the walk below then reaches the objects inside it.
 
 const NOTE: EveryField<ReplayNote> = {
-  id: 0,
   channel: '11',
   sourceChannel: '12',
   generatedLongNote: true,
@@ -47,9 +46,8 @@ const NOTE: EveryField<ReplayNote> = {
   zoneInner: undefined,
 };
 const JUDGE_RANK: EveryField<ReplayChart['judgeRank']> = {
-  percent: 75,
-  sourceRank: 2,
-  sourceExRank: 100,
+  rank: { value: 2, unit: 'index' },
+  defExRank: 100,
   timeline: [{ timeUs: 4_000_000, exRankValue: 48 }],
   stageRanks: [{ timeUs: 0, rank: 2, table: 'chart' }],
 };
@@ -70,21 +68,18 @@ const CHART: EveryField<ReplayChart> = {
   playFingerprint: `bmfp0:${'d'.repeat(64)}`,
   sourceFormat: 'bms',
   bmd: true,
-  totalUnit: 'absolute',
   laneMode: '7 KEY SP',
-  total: 300,
+  total: { value: 300, unit: 'absolute' },
   lnMode: 2,
   judgeRank: JUDGE_RANK,
-  noteCount: 1,
   reversalTimeUs: 3_000_000,
   reversalActivationUs: 2_900_000,
   conditionalBlocks: [{ timeUs: 500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 1, timeUs: 600_000 } }],
-  conditionalLamp: 5,
+  conditionalLamp: 'HARD',
   notes: [NOTE],
-  arrangedNotes: [NOTE],
+  arrangedNotes: { removed: [0], added: [NOTE] },
 };
 const INPUT: EveryField<ReplayInputEvent> = {
-  seq: 0,
   timeUs: 990_000,
   action: 'down',
   channels: ['11'],
@@ -143,7 +138,7 @@ const PLAY: ReplayPlay = {
   tempoChanges: [{ timeUs: 1, tempo: 0.5 }],
   view: { hiSpeed: 2, covers: [{ side: '1P', sudden: 0.2, hidden: 0, lift: 0.1 }] },
   viewChanges: [{ timeUs: 2, hiSpeed: 4, covers: [{ side: '1P', sudden: 0.3, hidden: 0, lift: 0.1 }] }],
-  controlInputs: [{ seq: 0, timeUs: 3, action: 'down', button: '1P-start', code: 'KeyQ' }],
+  controlInputs: [{ timeUs: 3, action: 'down', button: '1P-start', code: 'KeyQ' }],
   options: { hiSpeed: 2 },
   optionChanges: [{ timeUs: 4, values: { hiSpeed: 3 } }],
   native: { skin: 'default' },
@@ -180,8 +175,7 @@ const REPLAY: EveryField<BeMusicReplay> = {
 const FACTS: EveryField<RulesetChartFacts> = {
   sourceFormat: 'bms',
   laneMode: '7 KEY SP',
-  total: 300,
-  totalUnit: 'absolute',
+  total: { value: 300, unit: 'absolute' },
   lnMode: 1,
   judgeRank: JUDGE_RANK,
   notes: NOTE_COUNTS,

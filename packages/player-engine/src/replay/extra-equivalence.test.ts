@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
@@ -12,29 +13,26 @@ for (const extraNoteScratch of [false, true]) {
     const options = { extraNoteDepth: 2, extraNoteScratch };
     const preparedChart = preparePlaybackChart(resolveChart(json), options);
     const inputs = preparedChart.notes
-      .flatMap((note, index) => [
+      .flatMap((note) => [
         {
-          seq: index * 2,
           action: 'down' as const,
           channels: [note.channel],
           source: 0,
           timeUs: Math.round(note.seconds * 1e6),
         },
         {
-          seq: index * 2 + 1,
           action: 'up' as const,
           channels: [note.channel],
           source: 0,
           timeUs: Math.round(note.seconds * 1e6) + 20000,
         },
       ])
-      .sort((a, b) => a.timeUs - b.timeUs)
-      .map((input, seq) => ({ ...input, seq }));
+      .sort((a, b) => a.timeUs - b.timeUs);
     const played = await runRecordedPlay(json, inputs, 'beatoraja', { ...options, preparedChart });
     expect(played.summary.perfect).toBe(3);
     const replay = parseReplay(serializeReplay(played.replay));
     expect(replay.play).toMatchObject({ ...options, extraNoteChangeCount: 3 });
-    expect(replay.chart.noteCount).toBe(3);
+    expect(countReplayNotes(replay.chart)).toBe(3);
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
     expect(simulated.judge).toMatchObject({ pgreat: 3, great: 0, good: 0, bad: 0, poor: 0 });
     expect(simulated.gauge.final).toBeCloseTo(played.summary.gauge!.current);

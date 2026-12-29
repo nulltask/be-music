@@ -1,3 +1,4 @@
+import { countReplayNotes } from './rulesets.ts';
 import { computeChartFingerprint, computePlayFingerprint, resolveChart, type RandomDraws } from '@be-music/chart-model';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
@@ -95,15 +96,15 @@ describe('replay recorder', () => {
     expect(replay.clock).toEqual({ unit: 'us', origin: 'chart-zero' });
 
     expect(replay.chart.notes).toEqual([
-      { id: 0, channel: '13', type: 'normal', timeUs: 250_000 },
-      { id: 1, channel: '11', type: 'normal', timeUs: 500_000 },
-      { id: 2, channel: '15', type: 'invisible', timeUs: 500_000 },
-      { id: 3, channel: '14', type: 'mine', timeUs: 750_000, damage: 10 },
+      { channel: '13', type: 'normal', timeUs: 250_000 },
+      { channel: '11', type: 'normal', timeUs: 500_000 },
+      { channel: '15', type: 'invisible', timeUs: 500_000 },
+      { channel: '14', type: 'mine', timeUs: 750_000, damage: 10 },
       // The chart-level #LNMODE 2 fills in when the note has no own long-note mode.
-      { id: 4, channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
+      { channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
       // Free-zone notes keep their tail but never carry an lnMode.
-      { id: 5, channel: '17', type: 'freezone', timeUs: 1_500_000, endTimeUs: 2_500_000 },
-      { id: 6, channel: '18', type: 'long', timeUs: 3_000_000, endTimeUs: 4_000_000, lnMode: 3 },
+      { channel: '17', type: 'freezone', timeUs: 1_500_000, endTimeUs: 2_500_000 },
+      { channel: '18', type: 'long', timeUs: 3_000_000, endTimeUs: 4_000_000, lnMode: 3 },
     ]);
 
     const mineNote = replay.chart.notes.find((note) => note.type === 'mine');
@@ -186,10 +187,10 @@ describe('replay recorder', () => {
     expect(replay.chart.subtitle).toBeUndefined();
     expect(replay.chart.playLevel).toBe('12');
     expect(replay.chart.difficulty).toBe(3);
-    expect(replay.chart.total).toBe(300);
+    expect(replay.chart.total).toEqual({ value: 300, unit: 'absolute' });
     expect(replay.chart.lnMode).toBe(2);
-    expect(replay.chart.noteCount).toBe(4); // scorableNotes.length — mines / invisibles / freezones excluded
-    expect(replay.chart.judgeRank).toEqual({ percent: 75, sourceRank: 2 });
+    expect(countReplayNotes(replay.chart)).toBe(4); // scorableNotes.length — mines / invisibles / freezones excluded
+    expect(replay.chart.judgeRank).toEqual({ rank: { value: 2, unit: 'index' } });
   });
 
   test('captures #DEFEXRANK and dynamic #EXRANK changes into judgeRank', () => {
@@ -205,18 +206,17 @@ describe('replay recorder', () => {
     const replay = recorder.finalize({ summary: makeSummary() });
 
     expect(replay.chart.judgeRank).toEqual({
-      percent: 90, // #DEFEXRANK 120 × 75 / 100 — wins over #RANK 1
-      sourceRank: 1,
-      sourceExRank: 120,
+      rank: { value: 1, unit: 'index' },
+      defExRank: 120,
       timeline: [{ timeUs: 12_500_000, exRankValue: 48 }],
     });
   });
 
-  test('records inputs with microsecond timestamps, sequential seq, copied channels and an input-source table', () => {
+  test('records inputs with microsecond timestamps, copied channels and an input-source table', () => {
     const recorder = createReplayRecorder(makeRecorderOptions());
     const key = (label: string) => ({ kind: 'key', device: 'keyboard', label }) as const;
 
-    // Inputs that resolve to no playable channel are not recorded (and consume no seq, nor a source id).
+    // Inputs that resolve to no playable channel are not recorded (and consume no source id).
     recorder.recordInput('down', 0.5, key('q'), new Set());
 
     const sourceChannels = ['11'];
@@ -236,13 +236,13 @@ describe('replay recorder', () => {
 
     const replay = recorder.finalize({ summary: makeSummary() });
     expect(replay.inputs).toEqual([
-      { seq: 0, timeUs: 1_234_567, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 1_300_000, action: 'up', channels: ['11', '12'], source: 1 },
-      { seq: 2, timeUs: 1_400_000, action: 'down', channels: ['13'], source: 2 },
-      { seq: 3, timeUs: 1_520_000, action: 'up', channels: ['13'], source: 2, inferred: true },
-      { seq: 4, timeUs: 1_600_000, action: 'down', channels: ['16'], source: 3, code: 'ShiftLeft', spin: 'cw' },
-      { seq: 5, timeUs: 1_700_000, action: 'up', channels: ['16'], source: 3 },
-      { seq: 6, timeUs: 1_800_000, action: 'down', channels: ['16'], source: 4 },
+      { timeUs: 1_234_567, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 1_300_000, action: 'up', channels: ['11', '12'], source: 1 },
+      { timeUs: 1_400_000, action: 'down', channels: ['13'], source: 2 },
+      { timeUs: 1_520_000, action: 'up', channels: ['13'], source: 2, inferred: true },
+      { timeUs: 1_600_000, action: 'down', channels: ['16'], source: 3, code: 'ShiftLeft', spin: 'cw' },
+      { timeUs: 1_700_000, action: 'up', channels: ['16'], source: 3 },
+      { timeUs: 1_800_000, action: 'down', channels: ['16'], source: 4 },
     ]);
     expect(replay.play.inputSources).toEqual([
       { id: 0, kind: 'key', device: 'keyboard', label: 'z' },
@@ -305,8 +305,8 @@ describe('replay recorder', () => {
     recorder.recordControlInput('down', 2, '', 'KeyW');
     const replay = recorder.finalize({ summary: makeSummary() });
     expect(replay.play.controlInputs).toEqual([
-      { seq: 0, timeUs: 1_250_000, action: 'down', button: '1P-start', code: 'KeyQ' },
-      { seq: 1, timeUs: 1_500_000, action: 'up', button: '1P-start' },
+      { timeUs: 1_250_000, action: 'down', button: '1P-start', code: 'KeyQ' },
+      { timeUs: 1_500_000, action: 'up', button: '1P-start' },
     ]);
     expect(createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() }).play.controlInputs).toBe(
       undefined,

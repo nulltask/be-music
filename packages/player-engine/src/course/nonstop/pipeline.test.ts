@@ -77,10 +77,10 @@ function presses(chart: BeMusicJSON, untilUs = Number.POSITIVE_INFINITY): Replay
     const timeUs = Math.round(note.seconds * 1_000_000);
     if (timeUs >= untilUs) continue;
     const upUs = note.endSeconds !== undefined ? Math.round(note.endSeconds * 1_000_000) : timeUs + 40_000;
-    events.push({ seq: 0, timeUs, action: 'down', channels: [note.channel], source: 0 });
-    events.push({ seq: 0, timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
+    events.push({ timeUs, action: 'down', channels: [note.channel], source: 0 });
+    events.push({ timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
   }
-  return events.sort((left, right) => left.timeUs - right.timeUs).map((event, seq) => ({ ...event, seq }));
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 async function play(course: PreparedNonstopCourse, untilUs?: number): Promise<BeMusicReplay> {

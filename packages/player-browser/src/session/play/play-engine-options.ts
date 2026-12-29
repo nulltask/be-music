@@ -3,6 +3,7 @@
  * backend, the chart it plays and the judging setup, a replay's recorded one or the player's.
  */
 
+import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type { EngineDriverAudioContext, EngineDriverOptions } from '../../runtime/engine-driver.ts';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
@@ -213,7 +214,7 @@ function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngine
  * branches with its recorded LAMP, each player of a two-player play their own; a new play reads the host's.
  */
 export function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 'conditionalLamp' | 'replay'>): {
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   conditionalSelections?: Array<number | undefined>;
   conditionalSelections2P?: Array<number | undefined>;
 } {

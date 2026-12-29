@@ -112,8 +112,8 @@ describe('LRX chain notes', () => {
     await manualPlay(json, {
       ...baseOptions,
       replayInputs: [
-        { seq: 0, timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
-        { seq: 1, timeUs: 1_050_000, action: 'up', channels: ['11'], source: 0 },
+        { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
+        { timeUs: 1_050_000, action: 'up', channels: ['11'], source: 0 },
       ],
       createAudioSession: recordingSession(triggered, {
         triggerEventAt: (event, offsetSeconds) => {

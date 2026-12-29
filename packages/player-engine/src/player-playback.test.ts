@@ -1079,20 +1079,19 @@ describe('player', () => {
 
     expect(replay).toBeDefined();
     expect(replay!.format).toBe('be-music-replay');
-    expect(replay!.version).toBe(0);
+    expect(replay!.version).toBe('0.0.0');
     expect(replay!.clock).toEqual({ unit: 'us', origin: 'chart-zero' });
     expect(replay!.chart.title).toBe('Replay Test');
-    expect(replay!.chart.total).toBe(300);
-    expect(replay!.chart.noteCount).toBe(1);
+    expect(replay!.chart.total).toEqual({ value: 300, unit: 'absolute' });
     expect(replay!.chart.notes).toHaveLength(1);
-    expect(replay!.chart.notes[0]).toMatchObject({ id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 });
+    expect(replay!.chart.notes[0]).toMatchObject({ channel: '11', type: 'normal', timeUs: 1_000_000 });
     expect(replay!.play).toMatchObject({ mode: 'manual', autoScratch: false, gauge: 'GROOVE' });
     expect(replay!.play.randomLane).toEqual({ p1: 'MIRROR' });
     expect(replay!.play.randomDraws).toBeUndefined();
     expect(replay!.play.end).toEqual({ reason: 'complete' });
     // The single scheduled press resolves against lane channel 11 with a chart-relative µs timestamp near the note.
     expect(replay!.inputs).toHaveLength(1);
-    expect(replay!.inputs[0]).toMatchObject({ seq: 0, action: 'down', channels: ['11'] });
+    expect(replay!.inputs[0]).toMatchObject({ action: 'down', channels: ['11'] });
     expect(Math.abs(replay!.inputs[0]!.timeUs - 1_000_000)).toBeLessThan(250_000);
     // The native cache mirrors the engine's own summary.
     const native = replay!.results?.native;
@@ -1243,7 +1242,7 @@ describe('player', () => {
     json.metadata.bpm = 240;
     json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
-    const replayInputs = [{ seq: 0, timeUs: 1_035_000, action: 'down' as const, channels: ['11'], source: 0 }];
+    const replayInputs = [{ timeUs: 1_035_000, action: 'down' as const, channels: ['11'], source: 0 }];
     const base = { speed: 8, leadInMs: 0, audio: false, tui: false, replayInputs } as const;
 
     const lr2 = await manualPlay(json, { ...base });
@@ -1274,11 +1273,11 @@ describe('player', () => {
 
     const late = await manualPlay(json, {
       ...base,
-      replayInputs: [{ seq: 0, timeUs: 1_250_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 1_250_000, action: 'down' as const, channels: ['11'], source: 0 }],
     });
     const early = await manualPlay(json, {
       ...base,
-      replayInputs: [{ seq: 0, timeUs: 750_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 750_000, action: 'down' as const, channels: ['11'], source: 0 }],
     });
 
     expect(late.bad).toBe(1);
@@ -1303,7 +1302,7 @@ describe('player', () => {
     };
     const base = { speed: 8, leadInMs: 0, audio: false, tui: false, judgeRuleset: 'beatoraja' } as const;
     const pressAt = (channel: string) => [
-      { seq: 0, timeUs: 1_065_000, action: 'down' as const, channels: [channel], source: 0 },
+      { timeUs: 1_065_000, action: 'down' as const, channels: [channel], source: 0 },
     ];
 
     const key = await manualPlay(chart(), { ...base, replayInputs: pressAt('11') });
@@ -1334,7 +1333,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      replayInputs: [{ seq: 0, timeUs: 1_130_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 1_130_000, action: 'down' as const, channels: ['11'], source: 0 }],
     };
 
     const lr2 = await manualPlay(json, { ...base });

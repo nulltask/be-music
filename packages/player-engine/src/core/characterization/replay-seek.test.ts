@@ -81,8 +81,8 @@ describe('a replay that seeks', () => {
   test('rebuilds held long notes and resumes their keysounds partway without replaying old effects', async () => {
     const options: PlayerOptions = {
       replayInputs: [
-        { timeUs: 500_000, seq: 0, action: 'down', channels: ['11'], source: 0 },
-        { timeUs: 1_500_000, seq: 1, action: 'up', channels: ['11'], source: 0 },
+        { timeUs: 500_000, action: 'down', channels: ['11'], source: 0 },
+        { timeUs: 1_500_000, action: 'up', channels: ['11'], source: 0 },
       ],
     };
     const held = await observePlay({

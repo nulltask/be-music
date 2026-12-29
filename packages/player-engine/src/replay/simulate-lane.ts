@@ -1,3 +1,4 @@
+import { resolveReplayArrangedNotes } from './arranged-notes.ts';
 import type { LongNoteMode } from '@be-music/chart-model';
 import type { InputSource } from '../core/input-source.ts';
 import {
@@ -76,8 +77,9 @@ export interface PlacedNote {
  * replay does not tell where a note stood between two moves.
  */
 export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
-  const { arrangedNotes = [], conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
+  const { conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
   if (blocks === undefined) return notes.map((note) => ({ note, taken: true }));
+  const arrangedNotes = chart.arrangedNotes === undefined ? [] : resolveReplayArrangedNotes(chart);
   const movedUs = notes.reduce((firstUs, { movedAtUs = Infinity }) => Math.min(firstUs, movedAtUs), Infinity);
   const readEntry = (note: ReplayNote): SimEntry | undefined => {
     const entry = resolveReplayNoteEntry(note, blocks);

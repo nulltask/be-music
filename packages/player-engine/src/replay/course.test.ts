@@ -213,8 +213,8 @@ function presses(hit: (index: number) => boolean): ReplayInputEvent[] {
   for (let index = 0; index < 8; index += 1) {
     if (!hit(index)) continue;
     const timeUs = 1_000_000 + index * 250_000;
-    events.push({ seq: events.length, timeUs, action: 'down', channels: ['11'], source: 0 });
-    events.push({ seq: events.length, timeUs: timeUs + 40_000, action: 'up', channels: ['11'], source: 0 });
+    events.push({ timeUs, action: 'down', channels: ['11'], source: 0 });
+    events.push({ timeUs: timeUs + 40_000, action: 'up', channels: ['11'], source: 0 });
   }
   return events;
 }
@@ -419,7 +419,7 @@ describe('course replays', () => {
             sourceFormat: 'bms',
             laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },
@@ -437,15 +437,14 @@ describe('course replays', () => {
     const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
       sourceFormat: 'bmson',
       laneMode: '7 KEY SP',
-      total: 300,
-      totalUnit: 'absolute',
+      total: { value: 300, unit: 'absolute' },
       lnMode: 1,
-      judgeRank: { percent: 75, sourceExRank: 100 },
+      judgeRank: { rank: { value: 100, unit: 'percent' } },
       notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     };
     const text = serializeCourseReplay(createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] }));
     expect(parseCourseReplay(text).stages?.[0]).toMatchObject({ facts });
-    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.totalUnit');
+    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.total.unit');
   });
 
   test('parseCourseReplay names the stage and field of a structural problem', () => {
@@ -458,7 +457,7 @@ describe('course replays', () => {
             sourceFormat: 'bms',
             laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },

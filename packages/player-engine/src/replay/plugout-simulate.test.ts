@@ -13,7 +13,6 @@ const KEY = '11';
 const SCRATCH = '16';
 
 const note = (timeUs: number, overrides: Partial<ReplayNote> = {}): ReplayNote => ({
-  id: 0,
   channel: KEY,
   type: 'normal',
   timeUs,
@@ -21,20 +20,20 @@ const note = (timeUs: number, overrides: Partial<ReplayNote> = {}): ReplayNote =
 });
 const long = (channel: string, timeUs: number, endTimeUs: number): ReplayNote =>
   note(timeUs, { channel, type: 'long', endTimeUs, lnMode: 2 });
-const down = (timeUs: number, channel = KEY): Omit<ReplayInputEvent, 'seq'> => ({
+const down = (timeUs: number, channel = KEY): ReplayInputEvent => ({
   timeUs,
   action: 'down',
   channels: [channel],
   source: 0,
 });
-const up = (timeUs: number, channel = KEY): Omit<ReplayInputEvent, 'seq'> => ({
+const up = (timeUs: number, channel = KEY): ReplayInputEvent => ({
   timeUs,
   action: 'up',
   channels: [channel],
   source: 0,
 });
 
-function simulate(notes: ReplayNote[], inputs: Array<Omit<ReplayInputEvent, 'seq'>>) {
+function simulate(notes: ReplayNote[], inputs: Array<ReplayInputEvent>) {
   const replay: BeMusicReplay = {
     format: BE_MUSIC_REPLAY_FORMAT,
     version: BE_MUSIC_REPLAY_VERSION,
@@ -43,11 +42,10 @@ function simulate(notes: ReplayNote[], inputs: Array<Omit<ReplayInputEvent, 'seq
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 2,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.length,
-      notes: notes.map((entry, id) => ({ ...entry, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       mode: 'manual',
       autoScratch: false,

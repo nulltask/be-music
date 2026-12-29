@@ -55,7 +55,7 @@ describe('hell-charge UI commands', () => {
       { timeUs: 500000, action: 'down' as const, channels: ['11'], source: 0 },
       { timeUs: 800000, action: 'up' as const, channels: ['11'], source: 0 },
       { timeUs: 1100000, action: 'down' as const, channels: ['11'], source: 0 },
-    ].map((input, seq) => ({ ...input, seq }));
+    ];
     const replay = await hellChargeCommands({
       script: [],
       options: { judgeRuleset: 'beatoraja', replayInputs },
@@ -67,7 +67,7 @@ describe('hell-charge UI commands', () => {
     const replayInputs = [
       { timeUs: 500000, action: 'down' as const, channels: ['11'], source: 0 },
       { timeUs: 800000, action: 'up' as const, channels: ['11'], source: 0 },
-    ].map((input, seq) => ({ ...input, seq }));
+    ];
     const commands = await hellChargeCommands({
       script: [command(200, { kind: 'seek', seconds: 1 })],
       options: { judgeRuleset: 'beatoraja', replayInputs },

@@ -281,9 +281,9 @@ describe('resolveGivenUpPlaySeconds', () => {
       play: { mode: 'manual' as const, autoScratch: false, gauge: 'GROOVE' as const, end: { reason: 'complete' } },
       chart: {
         notes: [
-          { id: 0, channel: '11', type: 'normal' as const, timeUs: 1_000_000 },
-          { id: 1, channel: '12', type: 'long' as const, timeUs: 2_000_000, endTimeUs: 9_500_000 },
-          { id: 2, channel: '13', type: 'normal' as const, timeUs: 8_000_000 },
+          { channel: '11', type: 'normal' as const, timeUs: 1_000_000 },
+          { channel: '12', type: 'long' as const, timeUs: 2_000_000, endTimeUs: 9_500_000 },
+          { channel: '13', type: 'normal' as const, timeUs: 8_000_000 },
         ],
       },
     } as unknown as BeMusicReplay;

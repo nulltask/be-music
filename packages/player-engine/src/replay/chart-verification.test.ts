@@ -316,6 +316,20 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
   });
 
+  test('a bmson replay with a #RANK is a mismatch: the rulesets would judge by it', async () => {
+    const source = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240 },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }],
+      }),
+    );
+    const { replay, playDocument } = await record(source, 'chart.bmson');
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.chart.judgeRank.rank = { value: 3, unit: 'index' };
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
     const source = parseBmson(
       JSON.stringify({
@@ -324,14 +338,11 @@ describe('verifyReplayChart', () => {
       }),
     );
     const { replay, playDocument } = await record(source, 'chart.bmson');
-    expect(replay.chart).toMatchObject({ total: 300, totalUnit: 'absolute' });
+    expect(replay.chart).toMatchObject({ total: { value: 300, unit: 'absolute' } });
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
-    replay.chart.total = 400;
+    replay.chart.total = { value: 400, unit: 'absolute' };
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
-    replay.chart.total = 300;
-    delete replay.chart.totalUnit;
-    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
-    replay.chart.totalUnit = 'percent';
+    replay.chart.total = { value: 300, unit: 'percent' };
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
   });
 
@@ -538,7 +549,7 @@ describe('verifyReplayChart', () => {
 
     test('an added note is a mismatch', async () => {
       const { replay, playDocument } = await recorded();
-      replay.chart.notes.push({ id: 999, channel: '15', type: 'normal', timeUs: 1_000_000 });
+      replay.chart.notes.push({ channel: '15', type: 'normal', timeUs: 1_000_000 });
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
     });
 
@@ -582,17 +593,13 @@ describe('verifyReplayChart', () => {
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
     });
 
-    test('a wider judge rank is a mismatch, in its source value or its percent', async () => {
+    test('a wider judge rank is a mismatch, as a #RANK or a #DEFEXRANK', async () => {
       const first = await recorded();
-      first.replay.chart.judgeRank.sourceRank = 3;
-      first.replay.chart.judgeRank.percent = 100;
+      first.replay.chart.judgeRank.rank = { value: 3, unit: 'index' };
       expect(verifyReplayChart(first.replay, first.playDocument)).toMatchObject({ reason: 'judge-rank' });
       const second = await recorded();
-      second.replay.chart.judgeRank.percent = 100;
+      second.replay.chart.judgeRank.defExRank = 200;
       expect(verifyReplayChart(second.replay, second.playDocument)).toMatchObject({ reason: 'judge-rank' });
-      const third = await recorded();
-      third.replay.chart.judgeRank.sourceExRank = 200;
-      expect(verifyReplayChart(third.replay, third.playDocument)).toMatchObject({ reason: 'judge-rank' });
     });
 
     test('an edited #EXRANK change is a mismatch', async () => {
@@ -606,7 +613,7 @@ describe('verifyReplayChart', () => {
 
     test('another TOTAL is a mismatch', async () => {
       const { replay, playDocument } = await recorded();
-      replay.chart.total = 900;
+      replay.chart.total = { value: 900, unit: 'absolute' };
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });
       delete replay.chart.total;
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'total' });

@@ -7,9 +7,9 @@ function facts(laneMode: string, total?: number): RulesetChartFacts {
     sourceFormat: 'bms',
     laneMode,
     lnMode: 1,
-    judgeRank: { percent: 75 },
+    judgeRank: {},
     notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
-    ...(total !== undefined ? { total } : {}),
+    ...(total !== undefined ? { total: { value: total, unit: 'absolute' as const } } : {}),
   };
 }
 function gauge(laneMode: string, id: string, total = 300): GaugeSpec {
@@ -140,10 +140,8 @@ describe('beatoraja per-mode single gauges', () => {
     (mode) => {
       const expected = (7.605 * 1100) / 16.5;
       expect(resolveRuleset(facts(mode, undefined), 'beatoraja').effectiveTotal).toBeCloseTo(expected, 9);
-      expect(resolveRuleset({ ...facts(mode, 150), sourceFormat: 'bmson' }, 'beatoraja').effectiveTotal).toBeCloseTo(
-        expected * 1.5,
-        9,
-      );
+      const bmson = { ...facts(mode), sourceFormat: 'bmson', total: { value: 150, unit: 'percent' } } as const;
+      expect(resolveRuleset(bmson, 'beatoraja').effectiveTotal).toBeCloseTo(expected * 1.5, 9);
     },
   );
 });

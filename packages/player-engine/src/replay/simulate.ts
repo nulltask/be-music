@@ -1,3 +1,4 @@
+import { keepReplayNotes } from './arranged-notes.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from '../core/any-key.ts';
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import {
@@ -173,20 +174,9 @@ function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMu
   if (twoPlayer) {
     player ??= 1;
     const own = (channel: string): boolean => channel.startsWith(String(player));
-    const notes = replay.chart.notes.filter((note) => own(note.channel));
     return {
       ...replay,
-      chart: {
-        ...replay.chart,
-        notes,
-        // A judged FREE ZONE counts as one note, and its inner notes as none.
-        // A `#CONDITIONAL` chart is counted with its `#DEFAULT` branches.
-        noteCount: notes.filter(
-          (note) =>
-            ((note.type === 'normal' && note.zoneInner !== true) || note.type === 'long' || note.zone === true) &&
-            isReplayDefaultNote(note, replay.chart.conditionalBlocks),
-        ).length,
-      },
+      chart: keepReplayNotes(replay.chart, (note) => own(note.channel)),
       play: { ...replay.play, ...(player === 2 ? { gauge: replay.play.gauge2P ?? replay.play.gauge } : {}) },
       inputs: replay.inputs
         .map((input) => ({ ...input, channels: input.channels.filter(own) }))
@@ -360,7 +350,7 @@ class ReplaySimulation {
 
   run(): ReplayRulesetResult {
     const reversalUs = this.replay.chart.reversalTimeUs;
-    const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+    const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs);
     for (const input of inputs) {
       this.advanceThrough(input.timeUs);
       // Past an LR2 reversal R `advanceTime` stays clamped to R, so nothing past it is ever swept into a miss.

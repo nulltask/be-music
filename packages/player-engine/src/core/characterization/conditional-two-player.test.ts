@@ -6,6 +6,7 @@ import {
   simulateReplay,
   type BeMusicReplay,
   type ReplayRulesetResult,
+  countReplayNotes,
 } from '../../replay/index.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from '../bootstrap.ts';
@@ -108,7 +109,7 @@ describe.each(['lr2', 'beatoraja', 'plugout'] as const)('two players on differen
       { timeUs: 3_000_000, defaultBranch: 1, branch: branches[0], secondPlayer: { branch: branches[1] } },
     ]);
     // The chart is counted with its #DEFAULT branches, both sides.
-    expect(replay!.chart.noteCount).toBe(8);
+    expect(countReplayNotes(replay!.chart)).toBe(8);
   });
 });
 

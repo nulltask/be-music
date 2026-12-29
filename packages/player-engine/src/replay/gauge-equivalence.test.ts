@@ -11,8 +11,8 @@ function chart(events: BeMusicJSON['events']): BeMusicJSON {
   json.events = events;
   return json;
 }
-function down(seq: number, timeUs: number, ...channels: string[]): ReplayInputEvent {
-  return { seq, timeUs, action: 'down', channels, source: 0 };
+function down(timeUs: number, ...channels: string[]): ReplayInputEvent {
+  return { timeUs, action: 'down', channels, source: 0 };
 }
 
 test('BEST CLEAR records the original choice and resolves the highest surviving gauge in live/replay', async () => {
@@ -22,7 +22,7 @@ test('BEST CLEAR records the original choice and resolves the highest surviving 
     // A missed key-6 note makes the chart 7KEY: 5KEY's EX-HARD scales its damage up on a sparse chart, past a POOR.
     { measure: 3, channel: '18', position: [0, 1], value: '01' },
   ]);
-  const run = await runRecordedPlay(json, [down(0, 2000000, '12')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(2000000, '12')], 'beatoraja', {
     gauge: 'GROOVE',
     gaugeAutoShift: 'BEST_CLEAR',
     bottomShiftableGauge: 'EASY',
@@ -46,7 +46,7 @@ test('BEST CLEAR course replays restore every class gauge instead of refilling d
     kind: 'grade' as const,
     carryIn: { gauge: 40, combo: 0, maxCombo: 0, gauges: { CLASS: 60, EXCLASS: 40, EXHARDCLASS: 0 } },
   };
-  const run = await runRecordedPlay(json, [down(0, 1000000, '11'), down(1, 2000000, '12')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(1000000, '11'), down(2000000, '12')], 'beatoraja', {
     gauge: 'GROOVE',
     gaugeAutoShift: 'BEST_CLEAR',
     course,

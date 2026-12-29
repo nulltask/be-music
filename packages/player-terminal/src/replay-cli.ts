@@ -11,6 +11,7 @@ import {
   type RulesetId,
   type ReplayRulesetResult,
   isReplayGivenUp,
+  countReplayNotes,
 } from '@be-music/player-engine/replay';
 import { isRulesetId, RULESET_IDS } from '@be-music/player-engine/ruleset';
 
@@ -115,7 +116,7 @@ export function buildReplayReport(fileLabel: string, replay: BeMusicReplay, rows
   const title = [chart.title, chart.subtitle].filter((part) => part && part.length > 0).join(' ');
   lines.push(`=== ${fileLabel}`);
   lines.push(
-    `${title || '(untitled)'} / ${chart.artist ?? '-'} [${chart.laneMode}] notes=${chart.noteCount}` +
+    `${title || '(untitled)'} / ${chart.artist ?? '-'} [${chart.laneMode}] notes=${countReplayNotes(chart)}` +
       ` mode=${replay.play.mode}${replay.play.autoScratch ? '+autoscratch' : ''} gauge=${replay.play.gauge}` +
       `${isReplayGivenUp(replay.play) ? ' (aborted)' : ''}${replay.createdAt ? ` @ ${replay.createdAt}` : ''}`,
   );

@@ -46,6 +46,7 @@ import {
   parseRulesetNoteCounts,
   ReplayParseError,
   type FieldNames,
+  parseTotal,
 } from './parse.ts';
 import { parseNativeResult } from './parse-results.ts';
 import { resolveCourseCarry } from './course-carry.ts';
@@ -95,7 +96,7 @@ export interface NonstopCourseReplay extends CourseReplayFile {
 interface CourseReplayFile {
   format: typeof BE_MUSIC_COURSE_REPLAY_FORMAT;
   /** Shares the replay revision: course logs change together with the stage logs they hold. */
-  version: number;
+  version: typeof BE_MUSIC_REPLAY_VERSION;
   createdAt?: string;
   recorder?: ReplayRecorderInfo;
   course: ReplayCourseInfo;
@@ -652,7 +653,6 @@ const FACTS_FIELDS: FieldNames<RulesetChartFacts> = {
   sourceFormat: true,
   laneMode: true,
   total: true,
-  totalUnit: true,
   lnMode: true,
   judgeRank: true,
   notes: true,
@@ -737,13 +737,7 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
     judgeRank: parseJudgeRank(facts.judgeRank, `${path}.judgeRank`),
     notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
-  if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
-  if (facts.totalUnit !== undefined) {
-    if (facts.totalUnit !== 'absolute' && facts.totalUnit !== 'percent') {
-      throw new ReplayParseError(`${path}.totalUnit: expected absolute or percent`);
-    }
-    parsed.totalUnit = facts.totalUnit;
-  }
+  if (facts.total !== undefined) parsed.total = parseTotal(facts.total, `${path}.total`);
   return parsed;
 }
 

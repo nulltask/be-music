@@ -15,24 +15,21 @@ test('7-to-9 records effective nine-key input, source parameters and holds and r
   const preparedChart = preparePlaybackChart(resolveChart(json, { playVariant: '7' }));
   applySevenToNine(preparedChart, { sevenToNinePattern: 6, sevenToNineType: 2, hRandomThresholdBPM: 180 });
   const inputs = preparedChart.notes
-    .flatMap((note, index) => [
+    .flatMap((note) => [
       {
-        seq: index * 2,
         timeUs: Math.round(note.seconds * 1e6),
         action: 'down' as const,
         channels: [note.channel],
         source: 0,
       },
       {
-        seq: index * 2 + 1,
         timeUs: Math.round((note.endSeconds ?? note.seconds + 0.01) * 1e6),
         action: 'up' as const,
         channels: [note.channel],
         source: 0,
       },
     ])
-    .sort((a, b) => a.timeUs - b.timeUs)
-    .map((input, seq) => ({ ...input, seq }));
+    .sort((a, b) => a.timeUs - b.timeUs);
   const played = await runRecordedPlay(json, inputs, 'beatoraja', { preparedChart });
   const replay = parseReplay(serializeReplay(played.replay));
   expect(replay.play).toMatchObject({

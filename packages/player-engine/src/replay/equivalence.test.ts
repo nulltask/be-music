@@ -23,12 +23,12 @@ import type { RulesetId } from '../ruleset/index.ts';
  * microsecond timestamps, no jitter) while recording a log, and the simulator then re-runs that log.
  */
 
-function down(seq: number, timeUs: number, ...channels: string[]): ReplayInputEvent {
-  return { seq, timeUs, action: 'down', channels, source: 0 };
+function down(timeUs: number, ...channels: string[]): ReplayInputEvent {
+  return { timeUs, action: 'down', channels, source: 0 };
 }
 
-function up(seq: number, timeUs: number, ...channels: string[]): ReplayInputEvent {
-  return { seq, timeUs, action: 'up', channels, source: 0 };
+function up(timeUs: number, ...channels: string[]): ReplayInputEvent {
+  return { timeUs, action: 'up', channels, source: 0 };
 }
 
 /** BPM 240, a long note on `11` from 1.0 s to 2.0 s via `#LNOBJ`, plus a plain note that is never pressed. */
@@ -96,10 +96,10 @@ describe('engine / simulator equivalence', () => {
       { measure: 2, channel: '19', position: [0, 1], value: '01' }, // 2.000 — never pressed
     ]);
     const inputs = [
-      down(0, 1_000_000, '11'), // exact
-      down(1, 1_270_000, '12'), // 20 ms late
-      down(2, 1_440_000, '13'), // 60 ms early
-      down(3, 1_880_000, '14'), // 130 ms late
+      down(1_000_000, '11'), // exact
+      down(1_270_000, '12'), // 20 ms late
+      down(1_440_000, '13'), // 60 ms early
+      down(1_880_000, '14'), // 130 ms late
     ];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
@@ -135,7 +135,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '11', position: [1, 2], value: '01' },
       { measure: 2, channel: '19', position: [0, 1], value: '01' },
     ]);
-    const inputs = [down(0, 1_065_000, '16'), down(1, 1_565_000, '11')];
+    const inputs = [down(1_065_000, '16'), down(1_565_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -152,7 +152,7 @@ describe('engine / simulator equivalence', () => {
 
   test.each(RULESETS)('%s: a long note held cleanly to its tail agrees on both sides', async (ruleset) => {
     const json = longNoteChart(2);
-    const inputs = [down(0, 1_000_000, '11'), up(1, 2_000_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(2_000_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -172,7 +172,7 @@ describe('engine / simulator equivalence', () => {
 
   test.each(RULESETS)('%s: releasing a long note early agrees on both sides', async (ruleset) => {
     const json = longNoteChart(2);
-    const inputs = [down(0, 1_000_000, '11'), up(1, 1_400_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(1_400_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -193,7 +193,7 @@ describe('engine / simulator equivalence', () => {
     const json = longNoteChart(1);
 
     for (const earlyUs of [1, 50_000]) {
-      const inputs = [down(0, 1_000_000, '11'), up(1, 2_000_000 - earlyUs, '11')];
+      const inputs = [down(1_000_000, '11'), up(2_000_000 - earlyUs, '11')];
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
       const simulated = simulateReplay(replay, { ruleset });
 
@@ -224,7 +224,7 @@ describe('engine / simulator equivalence', () => {
     for (const pressUs of [noteUs - lateEdgeUs, noteUs - earlyEdgeUs]) {
       const { summary, replay } = await runRecordedPlay(
         json,
-        [down(0, pressUs, '11'), up(1, pressUs + 40_000, '11')],
+        [down(pressUs, '11'), up(pressUs + 40_000, '11')],
         ruleset,
       );
       const simulated = simulateReplay(replay, { ruleset });
@@ -241,12 +241,12 @@ describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: an LN released on a window edge agrees on both sides', async (ruleset) => {
     const json = longNoteChart(1);
     json.metadata.bpm = 140;
-    const probe = await runRecordedPlay(json, [down(0, 0, '19')], ruleset);
+    const probe = await runRecordedPlay(json, [down(0, '19')], ruleset);
     const head = probe.replay.chart.notes.find((note) => note.channel === '11')!;
     const endWindows = resolveRulesetConfig(probe.replay, ruleset).windows.longNoteEnd.judges;
 
     for (const [, earlyEdgeUs] of endWindows) {
-      const inputs = [down(0, head.timeUs, '11'), up(1, head.endTimeUs! - earlyEdgeUs, '11')];
+      const inputs = [down(head.timeUs, '11'), up(head.endTimeUs! - earlyEdgeUs, '11')];
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
       const simulated = simulateReplay(replay, { ruleset });
 
@@ -268,14 +268,14 @@ describe('engine / simulator equivalence', () => {
       { measure: 3, channel: '11', position: [0, 1], value: '01' },
     ]);
     const inputs = [
-      down(0, 1_000_000, '11'),
-      up(1, 1_040_000, '11'),
-      down(2, 1_600_000, '11'),
-      up(3, 1_640_000, '11'),
-      down(4, 2_000_000, '11'),
-      up(5, 2_040_000, '11'),
-      down(6, 3_000_000, '11'),
-      up(7, 3_040_000, '11'),
+      down(1_000_000, '11'),
+      up(1_040_000, '11'),
+      down(1_600_000, '11'),
+      up(1_640_000, '11'),
+      down(2_000_000, '11'),
+      up(2_040_000, '11'),
+      down(3_000_000, '11'),
+      up(3_040_000, '11'),
     ];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
@@ -292,14 +292,14 @@ describe('engine / simulator equivalence', () => {
   // replay reads it as it is, as the simulator does: each key is down from its first press to the end of the play.
   test.each(RULESETS)('%s: a log without releases replays as it is and agrees on both sides', async (ruleset) => {
     const inputs = [
-      down(0, 1_000_000, '11'),
-      down(1, 1_250_000, '12'),
-      down(2, 1_300_000, '12'),
-      down(3, 1_500_000, '11'),
-      down(4, 1_500_000, '12'),
-      down(5, 1_540_000, '11'),
-      down(6, 1_580_000, '11'),
-      down(7, 2_200_000, '13'),
+      down(1_000_000, '11'),
+      down(1_250_000, '12'),
+      down(1_300_000, '12'),
+      down(1_500_000, '11'),
+      down(1_500_000, '12'),
+      down(1_540_000, '11'),
+      down(1_580_000, '11'),
+      down(2_200_000, '13'),
     ];
     for (const lnMode of [1, 2, 3] as const) {
       // A long note on 11 whose key repeats, two notes on 12 with a repeat between them, and a mine crossing 13.
@@ -348,7 +348,7 @@ describe('engine / simulator equivalence', () => {
       const channels =
         playVariant === '9' ? ['11', '12', '13', '14', '15', '16', '17', '18', '19'] : ['11', '16', '1A'];
       const json = chart(channels.map((channel) => ({ measure: 1, channel, position: [0, 1], value: '01' })));
-      const inputs = [down(0, 1_000_000, '11'), up(1, 1_040_000, '11')];
+      const inputs = [down(1_000_000, '11'), up(1_040_000, '11')];
 
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { autoScratch: true, playVariant });
       const simulated = simulateReplay(replay, { ruleset });
@@ -364,7 +364,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 2, channel: '11', position: [0, 1], value: '01' },
     ]);
-    const inputs = [down(0, 1_000_000, '11'), up(1, 1_040_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(1_040_000, '11')];
 
     for (const extra of [{ gauge: 'HARD' }, { recordReplay: { gauge: 'HARD' } }] as const) {
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, extra);
@@ -386,7 +386,7 @@ describe('engine / simulator equivalence', () => {
         { measure: 2, channel: '11', position: [0, 1], value: '01' },
       ]);
       json.bms.exRank['01'] = '25';
-      const inputs = [down(0, 2_040_000, '11'), up(1, 2_080_000, '11')];
+      const inputs = [down(2_040_000, '11'), up(2_080_000, '11')];
 
       const played = await runRecordedPlay(json, inputs, ruleset);
       const lr2 = await runRecordedPlay(json, inputs, 'lr2');
@@ -406,7 +406,7 @@ describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: a charge tail held past its late window agrees on both sides', async (ruleset) => {
     for (const lnMode of [2, 3] as const) {
       const json = longNoteChart(lnMode);
-      const inputs = [down(0, 1_000_000, '11'), up(1, 3_000_000, '11')];
+      const inputs = [down(1_000_000, '11'), up(3_000_000, '11')];
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
       const simulated = simulateReplay(replay, { ruleset });
 
@@ -429,7 +429,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 3, channel: '11', position: [1, 4], value: '01' },
     ]);
     json.bms.lnObjs = ['AA'];
-    const inputs = [down(0, 1_000_000, '11'), up(1, 1_500_000, '11'), down(2, 2_900_000, '11'), up(3, 2_950_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(1_500_000, '11'), down(2_900_000, '11'), up(2_950_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -456,12 +456,7 @@ describe('engine / simulator equivalence', () => {
     const pressUs = keyNoteUs + keyLateUs + 1_000;
 
     const json = chart([at('13', 100_000), at('16', 400_000), at('11', keyNoteUs), at('12', pressUs)], 3);
-    const inputs = [
-      down(0, 100_000, '13'),
-      up(1, 120_000, '13'),
-      down(2, pressUs, '12'),
-      up(3, pressUs + 20_000, '12'),
-    ];
+    const inputs = [down(100_000, '13'), up(120_000, '13'), down(pressUs, '12'), up(pressUs + 20_000, '12')];
     const { replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
 
@@ -479,7 +474,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '12', position: [1, 2], value: '01' },
       { measure: 2, channel: '13', position: [1, 2000], value: '01' },
     );
-    const inputs = [down(0, 1_000_000, '11'), down(1, 1_500_000, '12'), up(2, 1_520_000, '12'), up(3, 2_500_000, '11')];
+    const inputs = [down(1_000_000, '11'), down(1_500_000, '12'), up(1_520_000, '12'), up(2_500_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -496,7 +491,7 @@ describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: a re-press inside the release margin agrees on both sides', async (ruleset) => {
     const json = longNoteChart(1);
     json.events.push({ measure: 4, channel: '22', position: [0, 1], value: '01' });
-    const inputs = [down(0, 1_000_000, '11'), up(1, 1_500_000, '11'), down(2, 1_600_000, '11'), up(3, 2_000_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(1_500_000, '11'), down(1_600_000, '11'), up(2_000_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { playVariant: '9' });
     const simulated = simulateReplay(replay, { ruleset });
@@ -517,12 +512,7 @@ describe('engine / simulator equivalence', () => {
     for (const lnMode of [1, 2] as const) {
       const json = longNoteChart(lnMode);
       json.events.push({ measure: 1, channel: '12', position: [1, 2], value: '01' });
-      const inputs = [
-        down(0, 1_000_000, '11'),
-        up(1, 1_500_000, '11'),
-        down(2, 1_500_000, '12'),
-        up(3, 1_520_000, '12'),
-      ];
+      const inputs = [down(1_000_000, '11'), up(1_500_000, '11'), down(1_500_000, '12'), up(1_520_000, '12')];
 
       const { replay } = await runRecordedPlay(json, inputs, ruleset);
       const simulated = simulateReplay(replay, { ruleset });
@@ -536,7 +526,7 @@ describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: a second key on a held long note agrees on both sides', async (ruleset) => {
     const json = longNoteChart(1);
     json.events.push({ measure: 2, channel: '11', position: [1, 20], value: '01' });
-    const inputs = [down(0, 1_000_000, '11'), down(1, 1_980_000, '11'), up(2, 2_000_000, '11'), up(3, 2_100_000, '11')];
+    const inputs = [down(1_000_000, '11'), down(1_980_000, '11'), up(2_000_000, '11'), up(2_100_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -552,7 +542,7 @@ describe('engine / simulator equivalence', () => {
   // LR2 judges an LN head again when a second key presses inside its BAD window.
   test.each(RULESETS)('%s: a second key near the LN head agrees on both sides', async (ruleset) => {
     const json = longNoteChart(1);
-    const inputs = [down(0, 950_000, '11'), down(1, 1_005_000, '11'), up(2, 2_000_000, '11'), up(3, 2_010_000, '11')];
+    const inputs = [down(950_000, '11'), down(1_005_000, '11'), up(2_000_000, '11'), up(2_010_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -574,18 +564,17 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: 'D1', position: [0, 1], value: '0A' },
       { measure: 3, channel: '11', position: [0, 1], value: '01' },
     ]);
-    const key = (seq: number, timeUs: number, action: 'down' | 'up', token: string): ReplayInputEvent => ({
-      seq,
+    const key = (timeUs: number, action: 'down' | 'up', token: string): ReplayInputEvent => ({
       timeUs,
       action,
       channels: ['11'],
       source: token === 'a' ? 0 : 1,
     });
     const inputs = [
-      key(0, 500_000, 'down', 'a'),
-      key(1, 600_000, 'down', 'b'),
-      key(2, 700_000, 'up', 'a'),
-      key(3, 1_500_000, 'up', 'b'),
+      key(500_000, 'down', 'a'),
+      key(600_000, 'down', 'b'),
+      key(700_000, 'up', 'a'),
+      key(1_500_000, 'up', 'b'),
     ];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
@@ -603,7 +592,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '11', position: [1, 20], value: '01' },
     ]);
     press.bms.exRank['01'] = '25';
-    const pressed = await runRecordedPlay(press, [down(0, 900_000, '11'), up(1, 940_000, '11')], ruleset);
+    const pressed = await runRecordedPlay(press, [down(900_000, '11'), up(940_000, '11')], ruleset);
     const pressSimulated = simulateReplay(pressed.replay, { ruleset });
     expect([pressed.summary.bad, pressed.summary.emptyPoor]).toEqual([
       pressSimulated.judge.bad,
@@ -613,7 +602,7 @@ describe('engine / simulator equivalence', () => {
     const release = longNoteChart(1);
     release.events.push({ measure: 1, channel: 'A0', position: [19, 20], value: '01' });
     release.bms.exRank['01'] = '25';
-    const released = await runRecordedPlay(release, [down(0, 1_000_000, '11'), up(1, 1_920_000, '11')], ruleset);
+    const released = await runRecordedPlay(release, [down(1_000_000, '11'), up(1_920_000, '11')], ruleset);
     const releaseSimulated = simulateReplay(released.replay, { ruleset });
     expect([released.summary.perfect, released.summary.bad]).toEqual([
       releaseSimulated.judge.pgreat,
@@ -636,7 +625,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 2, channel: '18', position: [0, 1], value: '01' },
     ]);
     // A scratch key resolves to the scratch lane and its FREE ZONE alias, as the replay records it.
-    const inputs = [down(0, 1_300_000, '16', '17'), up(1, 1_320_000, '16', '17')];
+    const inputs = [down(1_300_000, '16', '17'), up(1_320_000, '16', '17')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { playVariant: '7' });
     const simulated = simulateReplay(replay, { ruleset });
@@ -656,7 +645,7 @@ describe('engine / simulator equivalence', () => {
     ]);
     json.bms.lnObjs = ['AA'];
     json.bms.lnMode = 2;
-    const inputs = [down(0, 4_000_000, '11'), up(1, 4_040_000, '11')];
+    const inputs = [down(4_000_000, '11'), up(4_040_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { autoScratch: true });
     const simulated = simulateReplay(replay, { ruleset });
@@ -680,10 +669,10 @@ describe('engine / simulator equivalence', () => {
     json.bms.lnObjs = ['AA'];
     json.bms.lnMode = 3;
     const scenarios: Record<string, ReplayInputEvent[]> = {
-      held: [down(0, 1_000_000, '11'), up(1, 3_000_000, '11')],
-      released: [down(0, 1_000_000, '11'), up(1, 1_200_000, '11'), down(2, 1_400_000, '11'), up(3, 3_000_000, '11')],
+      held: [down(1_000_000, '11'), up(3_000_000, '11')],
+      released: [down(1_000_000, '11'), up(1_200_000, '11'), down(1_400_000, '11'), up(3_000_000, '11')],
       never: [],
-      'released well': [down(0, 1_000_000, '11'), up(1, 2_950_000, '11')],
+      'released well': [down(1_000_000, '11'), up(2_950_000, '11')],
     };
 
     for (const [name, inputs] of Object.entries(scenarios)) {
@@ -713,7 +702,7 @@ describe('engine / simulator equivalence', () => {
     ]);
     json.bms.lnObjs = ['AA'];
     json.resources.bpm['02'] = -240;
-    const inputs = [down(0, 1_000_000, '11'), up(1, 1_040_000, '11')];
+    const inputs = [down(1_000_000, '11'), up(1_040_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2', { autoScratch: true });
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -730,7 +719,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '12', position: [0, 1], value: '01' },
     ]);
     json.resources.bpm['02'] = -240;
-    const inputs = [down(0, 2_000_000, '11'), up(1, 2_010_000, '11')];
+    const inputs = [down(2_000_000, '11'), up(2_010_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -750,16 +739,11 @@ describe('engine / simulator equivalence', () => {
         value: '01',
       })),
     );
-    const { summary, replay } = await runRecordedPlay(
-      json,
-      [down(0, 1_000_000, '11'), up(1, 1_040_000, '11')],
-      ruleset,
-      {
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      },
-    );
+    const { summary, replay } = await runRecordedPlay(json, [down(1_000_000, '11'), up(1_040_000, '11')], ruleset, {
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
     const simulated = simulateReplay(replay, { ruleset });
 
     expect(replay.play.end.reason).toBe('quit');
@@ -788,7 +772,7 @@ describe('engine / simulator equivalence', () => {
     );
     json.bms.lnObjs = ['AA'];
     // No input before the LN head's deadline, so the press's advance spans it. The press is a BAD on the note ahead.
-    const inputs = [down(0, 1_160_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
+    const inputs = [down(1_160_000, '11'), down(1_170_000, '12'), up(1_180_000, '12'), up(1_190_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -809,7 +793,7 @@ describe('engine / simulator equivalence', () => {
       { measure: 1, channel: '13', position: [4, 5], value: '01' },
     ]);
     json.bms.lnObjs = ['AA'];
-    const inputs = [down(0, 1_150_000, '13'), up(1, 1_490_000, '13'), down(2, 1_490_001, '13'), up(3, 1_600_000, '13')];
+    const inputs = [down(1_150_000, '13'), up(1_490_000, '13'), down(1_490_001, '13'), up(1_600_000, '13')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '7' });
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
@@ -852,7 +836,7 @@ describe('engine / simulator equivalence', () => {
     json.metadata.total = { value: 20, unit: 'absolute' };
     // The first HCN (1.0-1.083 s) is never pressed. The press lands after its tail but before its miss deadline, and
     // judges the second (1.167-2.0 s) early, so the first one's miss comes after the second started ticking.
-    const inputs = [down(0, 1_120_000, '11'), up(1, 2_000_000, '11')];
+    const inputs = [down(1_120_000, '11'), up(2_000_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja');
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
@@ -868,7 +852,7 @@ describe('engine / simulator equivalence', () => {
   test('lr2: a press on the BAD edge in whole microseconds judges the note on both sides', async () => {
     const json = chart([{ measure: 1, channel: '11', position: [0, 1], value: '01' }]);
     json.metadata.bpm = 177;
-    const inputs = [down(0, 1_155_932, '11'), up(1, 1_200_000, '11')];
+    const inputs = [down(1_155_932, '11'), up(1_200_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -893,7 +877,7 @@ describe('engine / simulator equivalence', () => {
         })),
       );
       // Every note missed until the last one, pressed on time.
-      const inputs = [down(0, 3_875_000, '11'), up(1, 3_900_000, '11')];
+      const inputs = [down(3_875_000, '11'), up(3_900_000, '11')];
 
       const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, { gauge: 'HARD' });
       const simulated = simulateReplay(replay, { ruleset });
@@ -923,7 +907,7 @@ describe('engine / simulator equivalence', () => {
         value: '01',
       })),
     );
-    const inputs = [down(0, 3_875_000, '11'), up(1, 3_900_000, '11')];
+    const inputs = [down(3_875_000, '11'), up(3_900_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'plugout', { gauge: 'HARD' });
     const simulated = simulateReplay(replay, { ruleset: 'plugout' });
@@ -952,12 +936,12 @@ describe('engine / simulator equivalence', () => {
       { measure: 2, channel: '14', position: [0, 1], value: '01' },
     ]);
     const inputs = [
-      down(0, 1_000_000, '11'),
-      up(1, 1_050_000, '11'),
-      down(2, 1_250_000, '12'),
-      up(3, 1_300_000, '12'),
-      down(4, 2_000_000, '14'),
-      up(5, 2_050_000, '14'),
+      down(1_000_000, '11'),
+      up(1_050_000, '11'),
+      down(1_250_000, '12'),
+      up(1_300_000, '12'),
+      down(2_000_000, '14'),
+      up(2_050_000, '14'),
     ];
     const course = { kind: 'grade' as const, carryIn: { gauge: 41.5, combo: 7, maxCombo: 9 } };
 
@@ -976,7 +960,7 @@ describe('engine / simulator equivalence', () => {
   // beatoraja's NO_GREAT: GREAT and GOOD take the PGREAT window, so a press just outside PGREAT is a BAD.
   test.each(RULESETS)('%s: a no-great course stage judges outside PGREAT as BAD on both sides', async (ruleset) => {
     const json = chart([{ measure: 1, channel: '11', position: [0, 1], value: '01' }]);
-    const inputs = [down(0, 1_040_000, '11'), up(1, 1_090_000, '11')];
+    const inputs = [down(1_040_000, '11'), up(1_090_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, {
       course: { kind: 'grade', judge: 'no-great' },
@@ -1006,7 +990,7 @@ describe('engine / simulator equivalence', () => {
     ]);
     // 1.600 is 400 ms before the note: outside every judge window but inside every ruleset's miss window, so it
     // charges an empty POOR without consuming the note. 1.995 then hits the note itself.
-    const inputs = [down(0, 1_600_000, '11'), down(1, 1_995_000, '11')];
+    const inputs = [down(1_600_000, '11'), down(1_995_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
     const simulated = simulateReplay(replay, { ruleset });
@@ -1026,9 +1010,9 @@ describe('engine / simulator equivalence', () => {
     const inputs: ReplayInputEvent[] = [];
     for (let index = 0; index < 12; index += 1) {
       const timeUs = 1_100_000 + index * 50_000;
-      inputs.push(down(index * 2, timeUs, '11'), up(index * 2 + 1, timeUs + 20_000, '11'));
+      inputs.push(down(timeUs, '11'), up(timeUs + 20_000, '11'));
     }
-    inputs.push(down(24, 2_000_000, '11'), up(25, 2_050_000, '11'));
+    inputs.push(down(2_000_000, '11'), up(2_050_000, '11'));
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2', { gauge: 'DEATH' });
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -1045,8 +1029,8 @@ describe('engine / simulator equivalence', () => {
     // LR2's miss window is `{0, 1 s}` — a press up to a second BEFORE a note charges one, a press after never does.
     const json = chart([{ measure: 2, channel: '11', position: [0, 1], value: '01' }]);
 
-    const before = await runRecordedPlay(json, [down(0, 1_600_000, '11')], 'lr2');
-    const after = await runRecordedPlay(json, [down(0, 2_400_000, '11')], 'lr2');
+    const before = await runRecordedPlay(json, [down(1_600_000, '11')], 'lr2');
+    const after = await runRecordedPlay(json, [down(2_400_000, '11')], 'lr2');
 
     expect(before.summary.emptyPoor).toBe(1);
     expect(after.summary.emptyPoor).toBe(0);
@@ -1091,16 +1075,16 @@ describe('engine / simulator equivalence', () => {
     // later BPM 240 change, and a far note at 8.25 s (11).
     const json = reversalScenarioChart();
     const inputs = [
-      down(0, 1_750_000, '12'), // LN head, on time
-      down(1, 2_270_000, '13'), // t' = 2.23 → the R + 100 ms note is 120 ms early: BAD
-      up(2, 2_280_000, '13'),
-      down(3, 2_300_000, '11'), // t' = 2.20 → the R - 50 ms note dead on: PGREAT
-      up(4, 2_320_000, '11'),
-      down(5, 2_550_000, '14'), // t' = 1.95 → the lane's note is 0.8 s ahead: empty POOR (LR2's 1 s reach)
-      up(6, 2_560_000, '14'),
-      up(7, 2_750_000, '12'), // t' = 1.75 → released 1.5 s before the LN tail: BAD (LR2f.cpp:7613-7616)
-      down(8, 3_250_000, '14'), // t' = 1.25 → the note is 1.5 s ahead, outside the reach: nothing
-      up(9, 3_260_000, '14'),
+      down(1_750_000, '12'), // LN head, on time
+      down(2_270_000, '13'), // t' = 2.23 → the R + 100 ms note is 120 ms early: BAD
+      up(2_280_000, '13'),
+      down(2_300_000, '11'), // t' = 2.20 → the R - 50 ms note dead on: PGREAT
+      up(2_320_000, '11'),
+      down(2_550_000, '14'), // t' = 1.95 → the lane's note is 0.8 s ahead: empty POOR (LR2's 1 s reach)
+      up(2_560_000, '14'),
+      up(2_750_000, '12'), // t' = 1.75 → released 1.5 s before the LN tail: BAD (LR2f.cpp:7613-7616)
+      down(3_250_000, '14'), // t' = 1.25 → the note is 1.5 s ahead, outside the reach: nothing
+      up(3_260_000, '14'),
     ];
 
     const triggered: string[] = [];
@@ -1167,7 +1151,7 @@ describe('engine / simulator equivalence', () => {
     ]);
     json.resources.bpm['02'] = -240;
 
-    const { summary, replay } = await runRecordedPlay(json, [down(0, 1_000_000, '11'), up(1, 1_050_000, '11')], 'lr2');
+    const { summary, replay } = await runRecordedPlay(json, [down(1_000_000, '11'), up(1_050_000, '11')], 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
 
     expect(summary.perfect).toBe(1);
@@ -1215,7 +1199,7 @@ for (const assistedSide of ['1P', '2P'] as const) {
     const manualChannel = assistedSide === '1P' ? '26' : '16';
     const manual = await runRecordedPlay(
       json,
-      [down(0, 1_000_000, manualChannel), up(1, 1_020_000, manualChannel)],
+      [down(1_000_000, manualChannel), up(1_020_000, manualChannel)],
       ruleset,
       settings,
     );
@@ -1246,7 +1230,7 @@ test('DP scratch HCNs on the unassisted side remain manual', async () => {
 
 for (const longNoteModifier of ['LEGACY', 'REMOVE'] as const) {
   test(`${longNoteModifier} records effective head-only notes for deterministic simulation`, async () => {
-    const run = await runRecordedPlay(longNoteChart(2), [down(0, 1_000_000, '11')], 'beatoraja', { longNoteModifier });
+    const run = await runRecordedPlay(longNoteChart(2), [down(1_000_000, '11')], 'beatoraja', { longNoteModifier });
     expect(run.replay.play.longNoteModifier).toBe(longNoteModifier);
     // The conversion count separates a converted chart from one the modifier left alone (#1139).
     expect(run.replay.play.longNoteModifierChangeCount).toBeGreaterThan(0);
@@ -1281,7 +1265,7 @@ for (const judgeAlgorithm of ['combo', 'duration', 'lowest'] as const) {
       // GREAT and the first 120 ms late as a BAD (5KEY's would take the second as a GOOD and miss the first).
       { measure: 3, channel: '18', position: [0, 1], value: '01' },
     ];
-    const run = await runRecordedPlay(json, [down(0, 1_120_000, '11')], 'beatoraja', { judgeAlgorithm });
+    const run = await runRecordedPlay(json, [down(1_120_000, '11')], 'beatoraja', { judgeAlgorithm });
     expect(run.replay.play.judgeAlgorithm).toBe(judgeAlgorithm);
     expect(run.replay.results!.native!.judge).toMatchObject(
       judgeAlgorithm === 'lowest' ? { bad: 1, great: 0, poor: 2 } : { bad: 0, great: 1, poor: 2 },
@@ -1296,7 +1280,7 @@ for (const containsMine of [false, true]) {
       ...(containsMine ? [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }] : []),
       { measure: 2, channel: '12', position: [0, 1], value: '01' },
     ]);
-    const run = await runRecordedPlay(json, [down(0, 500_000, '11')], 'beatoraja', { mineModifier: 'REMOVE' });
+    const run = await runRecordedPlay(json, [down(500_000, '11')], 'beatoraja', { mineModifier: 'REMOVE' });
     expect(run.replay.play).toMatchObject({ mineModifier: 'REMOVE', mineModifierChangeCount: containsMine ? 1 : 0 });
     expect(run.replay.chart.notes.some((note) => note.type === 'mine')).toBe(false);
     expect(run.summary.minePoor ?? 0).toBe(0);
@@ -1311,7 +1295,7 @@ test('mine REMOVE also clears a host-prepared shared mine array before judging',
   ]);
   const preparedChart = preparePlaybackChart(resolveChart(json));
   const mines = preparedChart.landmineNotes;
-  const run = await runRecordedPlay(json, [down(0, 500_000, '11')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(500_000, '11')], 'beatoraja', {
     mineModifier: 'REMOVE',
     preparedChart,
   });
@@ -1326,7 +1310,7 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
   async (mineModifier) => {
     const json = chart([{ measure: 2, channel: '12', position: [0, 1], value: '01' }]);
     const preparedChart = preparePlaybackChart(resolveChart(json), { mineModifier }, 0, () => 0.99);
-    const run = await runRecordedPlay(json, [down(0, 500_000, '11'), up(1, 2_500_000, '11')], 'beatoraja', {
+    const run = await runRecordedPlay(json, [down(500_000, '11'), up(2_500_000, '11')], 'beatoraja', {
       mineModifier,
       preparedChart,
     });
@@ -1336,7 +1320,7 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
       replay.chart.notes.filter((note) => note.type === 'mine').every((note) => note.silent && note.damage === 10),
     ).toBe(true);
     // beatoraja mines are gauge-only: the silent mines' damage shows against the same play without them.
-    const withoutMines = await runRecordedPlay(json, [down(0, 500_000, '11'), up(1, 2_500_000, '11')], 'beatoraja');
+    const withoutMines = await runRecordedPlay(json, [down(500_000, '11'), up(2_500_000, '11')], 'beatoraja');
     expect(run.summary.gauge!.current).toBeLessThan(withoutMines.summary.gauge!.current);
     expect(simulateReplay(replay, { ruleset: 'beatoraja' }).judge).toEqual(replay.results!.native!.judge);
   },
@@ -1349,7 +1333,7 @@ test.each(['NONE', 'CONTINUE'] as const)(
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 2, channel: '12', position: [0, 1], value: '01' },
     ]);
-    const run = await runRecordedPlay(json, [down(0, 2_000_000, '12')], 'beatoraja', {
+    const run = await runRecordedPlay(json, [down(2_000_000, '12')], 'beatoraja', {
       gauge: 'DEATH',
       gaugeAutoShift,
     });
@@ -1380,7 +1364,7 @@ test.each([
   const preparedChart = preparePlaybackChart(resolveChart(json), { longNoteModifier, longNoteRate: 0.375 }, 0, () => 0);
   const run = await runRecordedPlay(
     json,
-    [down(0, 1_000_000, '11'), up(1, 1_500_000, '11'), down(2, 2_000_000, '12')],
+    [down(1_000_000, '11'), up(1_500_000, '11'), down(2_000_000, '12')],
     'beatoraja',
     { longNoteModifier, longNoteRate: 0.375, preparedChart },
   );
@@ -1414,7 +1398,7 @@ test('generated HCNs gain hold ticks in addition to the same CN head/tail judgme
     const preparedChart = preparePlaybackChart(resolveChart(json), { longNoteModifier }, 0, () => 0);
     const run = await runRecordedPlay(
       json,
-      [down(0, 1_000_000, '11'), up(1, 1_500_000, '11'), down(2, 2_000_000, '12')],
+      [down(1_000_000, '11'), up(1_500_000, '11'), down(2_000_000, '12')],
       'beatoraja',
       { longNoteModifier, preparedChart },
     );
@@ -1441,13 +1425,13 @@ test('mixed generated types contribute their individual head/tail counts and rep
     json,
     // Three keys, one event each: an event's channels are the lanes one key is bound to, and one press judges one note.
     [
-      down(0, 1_000_000, '11'),
-      down(1, 1_000_000, '12'),
-      down(2, 1_000_000, '13'),
-      up(3, 1_500_000, '11'),
-      up(4, 1_500_000, '12'),
-      up(5, 1_500_000, '13'),
-      down(6, 2_000_000, '14'),
+      down(1_000_000, '11'),
+      down(1_000_000, '12'),
+      down(1_000_000, '13'),
+      up(1_500_000, '11'),
+      up(1_500_000, '12'),
+      up(1_500_000, '13'),
+      down(2_000_000, '14'),
     ],
     'beatoraja',
     { longNoteModifier: 'ADD_ALL', preparedChart },
@@ -1467,7 +1451,7 @@ test('SURVIVAL TO GROOVE restores parallel NORMAL with matching live and replay 
     { measure: 2, channel: '12', position: [0, 1], value: '01' },
     { measure: 3, channel: '13', position: [0, 1], value: '01' },
   ]);
-  const inputs = [down(0, 1000000, '11'), down(1, 3000000, '13')];
+  const inputs = [down(1000000, '11'), down(3000000, '13')];
   const shifted = await runRecordedPlay(json, inputs, 'beatoraja', {
     gauge: 'DEATH',
     gaugeAutoShift: 'SURVIVAL_TO_GROOVE',
@@ -1490,7 +1474,7 @@ test('SURVIVAL TO GROOVE leaves a failed course class gauge selected while conti
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
     { measure: 2, channel: '12', position: [0, 1], value: '01' },
   ]);
-  const run = await runRecordedPlay(json, [down(0, 2000000, '12')], 'beatoraja', {
+  const run = await runRecordedPlay(json, [down(2000000, '12')], 'beatoraja', {
     gauge: 'DEATH',
     gaugeAutoShift: 'SURVIVAL_TO_GROOVE',
     course: { kind: 'grade', carryIn: { gauge: 1, combo: 0, maxCombo: 0 } },
@@ -1504,7 +1488,7 @@ test('SURVIVAL TO GROOVE leaves a failed course class gauge selected while conti
 test("LR2's GAMBOL narrows the windows of the play, and the replay re-simulates with it", async () => {
   // One note at 1 s, hit 20 ms late: a GREAT under NORMAL (PGREAT 18 ms, GREAT 40 ms).
   const json = chart([{ measure: 1, channel: '11', position: [0, 1], value: '01' }]);
-  const inputs = [down(0, 1_020_000, '11'), up(1, 1_100_000, '11')];
+  const inputs = [down(1_020_000, '11'), up(1_100_000, '11')];
   const plain = await runRecordedPlay(json, inputs, 'lr2');
   expect(plain.replay.play.lr2Gambol).toBeUndefined();
   expect(plain.replay.results!.native!.judge).toMatchObject({ great: 1 });
@@ -1523,7 +1507,7 @@ test("LR2's SOFTLANDING records its drawn scroll and leaves the judgments as the
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
     { measure: 2, channel: '12', position: [1, 2], value: '01' },
   ]);
-  const inputs = [down(0, 1_000_000, '11'), up(1, 1_050_000, '11'), down(2, 2_500_000, '12'), up(3, 2_550_000, '12')];
+  const inputs = [down(1_000_000, '11'), up(1_050_000, '11'), down(2_500_000, '12'), up(2_550_000, '12')];
   const plain = await runRecordedPlay(json, inputs, 'lr2');
   for (const scrollModifier of ['SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
     const run = await runRecordedPlay(json, inputs, 'lr2', { scrollModifier });
@@ -1547,7 +1531,7 @@ test("LR2's mania chart generators record their rates, seed and counts, and the 
     { measure: 2, channel: '11', position: [0, 1], value: '01' },
     { measure: 3, channel: '12', position: [0, 1], value: '01' },
   ]);
-  const inputs = [down(0, 1_000_000, '11'), up(1, 1_050_000, '11')];
+  const inputs = [down(1_000_000, '11'), up(1_050_000, '11')];
   const lr2Mania = { addNotes: 100, loudness: 100, addLongNotes: 50, addMines: 100, seed: '777' };
   const run = await runRecordedPlay(json, inputs, 'lr2', { lr2Mania });
   const recorded = run.replay.play.lr2Mania!;

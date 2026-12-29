@@ -1,6 +1,7 @@
 import type { GaugeGutsStep, GaugeSpec, JudgeWindowSetUs, RulesetWindowTables } from './definitions.ts';
 import type { RulesetChartFacts } from './facts.ts';
 import type { RulesetCourseKind } from './course.ts';
+import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 
 /**
  * plugout4 -ARCADE EDITION-'s judging and gauges (lavalse, 2012), read in `plugout4.exe`; addresses are cited as in
@@ -28,12 +29,12 @@ const PLUGOUT_DEFAULT_RANK = 2;
  * charts plugout never read.
  */
 export function resolvePlugoutJudgeRank(chart: Pick<RulesetChartFacts, 'judgeRank'>): number {
-  const rank = chart.judgeRank.sourceRank;
-  if (typeof rank === 'number' && Number.isFinite(rank)) {
-    const truncated = Math.trunc(rank);
+  const { rank } = chart.judgeRank;
+  if (rank?.unit === 'index' && Number.isFinite(rank.value)) {
+    const truncated = Math.trunc(rank.value);
     return truncated >= 0 && truncated <= 2 ? truncated : 3;
   }
-  const percent = chart.judgeRank.percent;
+  const percent = resolveJudgeRankPercent(chart.judgeRank);
   if (!Number.isFinite(percent)) return PLUGOUT_DEFAULT_RANK;
   return Math.min(3, Math.max(0, Math.round(percent / 25) - 1));
 }

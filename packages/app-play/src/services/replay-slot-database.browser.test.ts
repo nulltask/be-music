@@ -16,7 +16,7 @@ function resetDatabase(): Promise<void> {
 function replay(title: string): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       title,
@@ -24,8 +24,7 @@ function replay(title: string): BeMusicReplay {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],

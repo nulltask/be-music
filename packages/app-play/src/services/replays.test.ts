@@ -35,7 +35,7 @@ describe('REPLAY_RECORDER', () => {
 function replay(title = 'Fixture A'): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: CREATED_AT,
     chart: {
@@ -43,8 +43,7 @@ function replay(title = 'Fixture A'): BeMusicReplay {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],
@@ -64,7 +63,7 @@ function replay(title = 'Fixture A'): BeMusicReplay {
 function courseLog(): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: CREATED_AT,
     course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
     stages: [{ played: true, replay: replay() }],

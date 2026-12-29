@@ -7,21 +7,20 @@ function note(channel: string, seconds: number, endSeconds?: number) {
 }
 
 function replayNote(overrides: Partial<ReplayNote> & Pick<ReplayNote, 'channel' | 'timeUs'>): ReplayNote {
-  return { id: 0, type: 'normal', ...overrides };
+  return { type: 'normal', ...overrides };
 }
 
 describe('replay-arrangement', () => {
   test('a long note SCATTER moved returns to its recorded lane', () => {
     const replay: BeMusicReplay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bms',
         laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 75, sourceRank: 2 },
-        noteCount: 1,
+        judgeRank: { rank: { value: 2, unit: 'index' } },
         notes: [
           replayNote({
             channel: '15',

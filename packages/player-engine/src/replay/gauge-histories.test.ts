@@ -11,7 +11,7 @@ import { resolveReplayJudgmentTimeline } from './judgment-timeline.ts';
 
 function makeReplay(
   notes: ReplayNote[],
-  inputs: Array<Omit<ReplayInputEvent, 'seq'>>,
+  inputs: Array<ReplayInputEvent>,
   play: Partial<BeMusicReplay['play']> = {},
 ): BeMusicReplay {
   return {
@@ -22,11 +22,10 @@ function makeReplay(
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.length,
-      notes: notes.map((note, id) => ({ ...note, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
+    inputs: inputs,
     play: {
       inputSources: [],
       mode: 'manual',
@@ -40,8 +39,8 @@ function makeReplay(
   };
 }
 
-const tap = (timeUs: number): ReplayNote => ({ id: 0, channel: '11', type: 'normal', timeUs });
-const press = (timeUs: number): Array<Omit<ReplayInputEvent, 'seq'>> => [
+const tap = (timeUs: number): ReplayNote => ({ channel: '11', type: 'normal', timeUs });
+const press = (timeUs: number): Array<ReplayInputEvent> => [
   { timeUs, action: 'down', channels: ['11'], source: 0 },
   { timeUs: timeUs + 50_000, action: 'up', channels: ['11'], source: 0 },
 ];

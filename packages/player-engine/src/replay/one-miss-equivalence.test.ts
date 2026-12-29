@@ -39,8 +39,8 @@ function presses(channel: string, ...ms: readonly (number | readonly [down: numb
   });
 }
 
-const inOrder = (inputs: readonly Omit<ReplayInputEvent, 'seq'>[]): ReplayInputEvent[] =>
-  [...inputs].sort((left, right) => left.timeUs - right.timeUs).map((input, seq) => ({ ...input, seq }));
+const inOrder = (inputs: readonly ReplayInputEvent[]): ReplayInputEvent[] =>
+  [...inputs].sort((left, right) => left.timeUs - right.timeUs);
 
 const compared = ({ judge, exScore, maxCombo, judgedNotes, fullCombo, fast, slow, gauge }: ReplayRulesetResult) => ({
   judge,
@@ -54,7 +54,7 @@ const compared = ({ judge, exScore, maxCombo, judgedNotes, fullCombo, fast, slow
 });
 
 /** Plays `inputs` live, re-judges the replay, and checks that both came to the same. */
-async function play(json: BeMusicJSON, inputs: readonly Omit<ReplayInputEvent, 'seq'>[], playVariant: '7' | '9' = '9') {
+async function play(json: BeMusicJSON, inputs: readonly ReplayInputEvent[], playVariant: '7' | '9' = '9') {
   const { summary, replay: recorded } = await runRecordedPlay(json, inOrder(inputs), 'beatoraja', { playVariant });
   const replay = parseReplay(serializeReplay(recorded));
   const result = simulateReplay(replay, { ruleset: 'beatoraja' });
@@ -200,7 +200,7 @@ test('random 9 KEY plays come to what beatoraja judges, live and re-judged', { t
   for (let seed = 0; seed < 32; seed += 1) {
     const random = randomFrom(seed);
     const notes: { channel: string; ms: number }[] = [];
-    const inputs: Omit<ReplayInputEvent, 'seq'>[] = [];
+    const inputs: ReplayInputEvent[] = [];
     for (const channel of ['11', '12', '22']) {
       for (let ms = 1000; ms < 3500; ms += 70 + Math.floor(random() * 500)) notes.push({ channel, ms });
       for (let ms = 600; ms < 3700; ms += 25 + Math.floor(random() * 300)) inputs.push(...presses(channel, ms));

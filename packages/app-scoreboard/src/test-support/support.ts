@@ -118,8 +118,7 @@ export function makeReplay(
   const skip = options.skip ?? 0;
   const inputs: ReplayInputEvent[] = [];
   const resolved = resolveChart(chart.json);
-  const notes: ReplayNote[] = resolved.notes.map((note, index) => ({
-    id: index,
+  const notes: ReplayNote[] = resolved.notes.map((note) => ({
     channel: note.channel,
     timeUs: Math.round(note.seconds * 1e6),
     ...(note.kind !== 'ln' || note.endSeconds === undefined
@@ -133,13 +132,13 @@ export function makeReplay(
   }
   for (const [index, { channel, timeUs }] of notes.entries()) {
     if (index >= skip && index < skip + options.hits) {
-      inputs.push({ seq: inputs.length, timeUs, action: 'down', channels: [channel], source: 0 });
-      inputs.push({ seq: inputs.length, timeUs: timeUs + 50_000, action: 'up', channels: [channel], source: 0 });
+      inputs.push({ timeUs, action: 'down', channels: [channel], source: 0 });
+      inputs.push({ timeUs: timeUs + 50_000, action: 'up', channels: [channel], source: 0 });
     }
   }
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: '2026-10-13T00:00:00.000Z',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
@@ -147,8 +146,7 @@ export function makeReplay(
       sourceFormat: 'bms',
       laneMode: resolved.layouts[0]!.label,
       lnMode: resolved.lnMode,
-      judgeRank: { percent: 75 },
-      noteCount: options.noteCount,
+      judgeRank: {},
       notes,
       chartFingerprint: chart.chartFingerprint,
       playFingerprint: chart.playFingerprint,

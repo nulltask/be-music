@@ -753,15 +753,14 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
     const data = resultOf(chartEntry('a'));
     data.replay = {
       format: 'be-music-replay',
-      version: 0,
+      version: '0.0.0',
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        total: 0,
+        total: { value: 0, unit: 'percent' },
         laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 100 },
-        noteCount: 0,
+        judgeRank: {},
         notes: [],
       },
       play: {

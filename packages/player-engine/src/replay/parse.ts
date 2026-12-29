@@ -1,3 +1,4 @@
+import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
 import { PLAY_MODE_LAYOUTS, type RandomDraw } from '@be-music/chart-model';
 import type { ReplayGaugeNotes, ReplayJudgeRank, ReplayRecorderInfo } from './format.ts';
 import { RULESET_IDS } from '../ruleset/definitions.ts';
@@ -253,23 +254,38 @@ type ReplayRankChange = NonNullable<ReplayJudgeRank['timeline']>[number];
 type ReplayStageRank = NonNullable<ReplayJudgeRank['stageRanks']>[number];
 
 const JUDGE_RANK_FIELDS: FieldNames<ReplayJudgeRank> = {
-  percent: true,
-  sourceRank: true,
-  sourceExRank: true,
+  rank: true,
+  defExRank: true,
   timeline: true,
   stageRanks: true,
 };
 const RANK_CHANGE_FIELDS: FieldNames<ReplayRankChange> = { timeUs: true, exRankValue: true };
 const STAGE_RANK_FIELDS: FieldNames<ReplayStageRank> = { timeUs: true, rank: true, table: true };
 
+const RANK_FIELDS: FieldNames<BeMusicRank> = { value: true, unit: true };
+const TOTAL_FIELDS: FieldNames<BeMusicTotal> = { value: true, unit: true };
+
+function parseRank(raw: unknown, path: string): BeMusicRank {
+  const { value, unit } = expectFields<BeMusicRank>(raw, path, RANK_FIELDS);
+  if (unit !== 'index' && unit !== 'percent') throw new ReplayParseError(`${path}.unit: expected index or percent`);
+  return { value: expectFiniteNumber(value, `${path}.value`), unit };
+}
+
+/** The TOTAL of a replay's chart, or of an unreached stage's facts. */
+export function parseTotal(raw: unknown, path: string): BeMusicTotal {
+  const { value, unit } = expectFields<BeMusicTotal>(raw, path, TOTAL_FIELDS);
+  if (unit !== 'absolute' && unit !== 'percent')
+    throw new ReplayParseError(`${path}.unit: expected absolute or percent`);
+  return { value: expectFiniteNumber(value, `${path}.value`), unit };
+}
+
 /** The judge rank of a replay's chart, or of an unreached stage's facts. */
 export function parseJudgeRank(raw: unknown, path: string): ReplayJudgeRank {
   const judgeRank = expectFields<ReplayJudgeRank>(raw, path, JUDGE_RANK_FIELDS);
-  const parsed: ReplayJudgeRank = { percent: expectFiniteNumber(judgeRank.percent, `${path}.percent`) };
-  const sourceRank = optionalFiniteNumber(judgeRank.sourceRank, `${path}.sourceRank`);
-  if (sourceRank !== undefined) parsed.sourceRank = sourceRank;
-  const sourceExRank = optionalFiniteNumber(judgeRank.sourceExRank, `${path}.sourceExRank`);
-  if (sourceExRank !== undefined) parsed.sourceExRank = sourceExRank;
+  const parsed: ReplayJudgeRank = {};
+  if (judgeRank.rank !== undefined) parsed.rank = parseRank(judgeRank.rank, `${path}.rank`);
+  const defExRank = optionalFiniteNumber(judgeRank.defExRank, `${path}.defExRank`);
+  if (defExRank !== undefined) parsed.defExRank = defExRank;
   if (judgeRank.timeline !== undefined) parsed.timeline = parseRankTimeline(judgeRank.timeline, `${path}.timeline`);
   if (judgeRank.stageRanks !== undefined)
     parsed.stageRanks = parseStageRanks(judgeRank.stageRanks, `${path}.stageRanks`);

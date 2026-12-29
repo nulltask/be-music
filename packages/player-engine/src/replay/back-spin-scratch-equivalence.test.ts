@@ -44,8 +44,7 @@ const sourceId = (name: SourceName): number => Object.keys(SOURCES).indexOf(name
 type Step = readonly [timeUs: number, action: 'down' | 'up', source: SourceName];
 
 function toInputs(steps: readonly Step[], channel: string): ReplayInputEvent[] {
-  return steps.map(([timeUs, action, source], seq) => ({
-    seq,
+  return steps.map(([timeUs, action, source]) => ({
     timeUs,
     action,
     channels: [channel],

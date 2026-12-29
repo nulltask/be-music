@@ -32,14 +32,13 @@ function recordedReplay(play: Partial<BeMusicReplay['play']> = {}): BeMusicRepla
   const played = resolveBMSControlFlowWithDraws(SOURCE, randomDraws);
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
       laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
       chartFingerprint: computeChartFingerprint(SOURCE, { chartPath: CHART_PATH }),
       playFingerprint: computePlayFingerprint(played, { chartPath: CHART_PATH }),
@@ -366,7 +365,7 @@ describe('course submissions', () => {
     const unreachedFingerprint = courseStageChartFingerprint(stageCharts[1]!);
     return {
       format: 'be-music-course-replay',
-      version: 0,
+      version: '0.0.0',
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: [
         { played: true, replay: recordedReplay({ course: { kind: 'grade' }, ...play }) },
@@ -376,7 +375,7 @@ describe('course submissions', () => {
             sourceFormat: 'bms',
             laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
           ...(withUnreachedFingerprint && unreachedFingerprint !== undefined

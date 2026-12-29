@@ -7,6 +7,8 @@ import {
   parseConditionalTag,
   type ReplayConditionalBlock,
 } from './conditional-blocks.ts';
+import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
+import { isClearLamp, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
 import type { ReplayEnd } from './end.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
@@ -41,6 +43,7 @@ import {
   parseCreatedAt,
   parseJudgeRank,
   parseRecorder,
+  parseTotal,
   ReplayParseError,
   type FieldNames,
   type RawFields,
@@ -71,15 +74,15 @@ export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sourc
  * they are re-derived by ruleset simulators (`simulate.ts`), so a later fix to a ruleset re-scores every past play
  * without re-recording anything. `results` is a regenerable cache, never the source of truth.
  *
- * Times are integer microseconds relative to chart zero (the same t=0 the engine's note `seconds` axis uses).
- * Events that share a timestamp are ordered by `seq` — sort key is always `(timeUs, seq)`.
+ * Times are integer microseconds relative to chart zero (the same t=0 the engine's note `seconds` axis uses). `inputs`
+ * are in the order the engine took them: read them by time, and those of one time in the order of the list.
  */
 export const BE_MUSIC_REPLAY_FORMAT = 'be-music-replay';
 /**
- * The replay format's revision. `0` while the format is still being defined: it may change incompatibly without the
- * number moving. `1` is taken by logs from before that: see docs/versioning.md for the first stable revision.
+ * The replay format's version, a semantic version. `0.0.0` while the format is still being defined: it may change
+ * incompatibly without the version moving. See docs/versioning.md for the first stable one.
  */
-export const BE_MUSIC_REPLAY_VERSION = 0;
+export const BE_MUSIC_REPLAY_VERSION = '0.0.0';
 
 /**
  * The revision of the long-note semantics a replay is recorded with (`play.longNoteSemantics`): a note is judged by the
@@ -95,8 +98,6 @@ export const REPLAY_FILE_SUFFIX = '.bmplay.json';
 export type ReplayNoteType = 'normal' | 'long' | 'mine' | 'invisible' | 'freezone' | 'potion';
 
 export interface ReplayNote {
-  /** Stable note id — index into the chart's note array at record time. */
-  id: number;
   /** Normalized playable channel AFTER every lane transform (`11`..`19` / `21`..`29`), i.e. the lane the player saw. */
   channel: string;
   /** Original lane when rearranged; omitted when it is the same as channel. */
@@ -169,8 +170,6 @@ export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'cond
 export type ReplayInputAction = 'down' | 'up';
 
 export interface ReplayInputEvent {
-  /** Monotonic sequence number — tie-breaker for events that share `timeUs`. */
-  seq: number;
   timeUs: number;
   action: ReplayInputAction;
   /**
@@ -217,8 +216,6 @@ export interface ReplayInputEvent {
  * rest, and simulators don't read it.
  */
 export interface ReplayControlInputEvent {
-  /** Monotonic sequence number, shared with nothing else — the order of control inputs at one `timeUs`. */
-  seq: number;
   timeUs: number;
   action: ReplayInputAction;
   /** The logical button. */
@@ -229,18 +226,12 @@ export interface ReplayControlInputEvent {
 
 export interface ReplayJudgeRank {
   /**
-   * Initial judgerank on the internal LR2 percent axis (VERY HARD = 25 / HARD = 50 / NORMAL = 75 / EASY = 100),
-   * resolved through `resolveJudgeRankPercent` at record time. LR2 judges a BMS chart with a positive
-   * {@link sourceExRank} (`#DEFEXRANK`) by that value instead, scaling the `#RANK 2` windows (#1190).
+   * The rank the chart opens with, as it wrote it: `#RANK` (`index`) or bmson `info.judge_rank` (`percent`, 100 =
+   * NORMAL). Absent when the chart names none: each ruleset applies its own default.
    */
-  percent: number;
-  /**
-   * Raw `#RANK` when the chart specified one. A bmson replay recorded before ADR 0074 has its `judge_rank` here too,
-   * which only `plugout` reads, as it did in that play.
-   */
-  sourceRank?: number;
-  /** Raw `#DEFEXRANK` (BMS) / `info.judge_rank` (bmson) when specified (`100 = NORMAL` unit). */
-  sourceExRank?: number;
+  rank?: BeMusicRank;
+  /** `#DEFEXRANK` of a BMS chart (100 = NORMAL), which can stand beside a `#RANK`. Each ruleset picks which it reads. */
+  defExRank?: number;
   /** Dynamic `#EXRANKxx` changes (channel `A0`), in chart order. Values share the `100 = NORMAL` unit. */
   timeline?: Array<{ timeUs: number; exRankValue: number }>;
   /**
@@ -298,23 +289,16 @@ export interface ReplayChart {
    * tell its scores apart: KaleidBeat sends none of them to its ranking. Omitted for every other chart.
    */
   bmd?: true;
-  /** Explicit TOTAL units for v0.21 bmson and mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
-  totalUnit?: 'absolute' | 'percent';
   /** Engine lane display mode (`'7 KEY SP'`, `'14 KEY DP'`, ... — `resolveLaneDisplayMode` output). */
   laneMode: string;
   /**
-   * Raw `#TOTAL` / bmson `info.total` as the chart wrote it — not the effective TOTAL, which each ruleset resolves on
-   * replay (bmson `total` is a percentage of the ruleset's default). Omitted when the chart did not specify one.
+   * `#TOTAL` / bmson `info.total` as the chart wrote it, not the effective TOTAL, which each ruleset resolves on replay
+   * (`percent` is a percentage of the ruleset's default). Absent when the chart names none.
    */
-  total?: number;
+  total?: BeMusicTotal;
   /** Chart-level long-note mode (1: LN / 2: CN / 3: HCN / 4: HLN) after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
   judgeRank: ReplayJudgeRank;
-  /**
-   * Number of scorable note objects (mines / invisibles / freezones excluded): a long note counts once whatever its mode.
-   * The judgments they yield, EX-SCORE's denominator, are `resolveRulesetConfig`'s `noteCount`.
-   */
-  noteCount: number;
   /**
    * LR2 negative-BPM reversal in chart µs (#134). Judging and realtime audio froze here during the recorded run,
    * so re-simulations must apply the same cutoff. Absent when the chart has no negative `#BPMxx`.
@@ -325,23 +309,25 @@ export interface ReplayChart {
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
   /**
-   * The `LAMP` the `#CONDITIONAL` conditions read: the clear lamp of the player's best when the play started, as its
-   * index in `CLEAR_LAMPS`. Recorded with {@link conditionalBlocks}.
+   * The `LAMP` the `#CONDITIONAL` conditions read: the clear lamp of the player's best when the play started. Recorded
+   * with {@link conditionalBlocks}.
    */
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   notes: ReplayNote[];
   /**
-   * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
-   * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
-   * ({@link resolveReplayArrangedNotes}). Re-judging reads from them where a press before a block saw a note, but judges
-   * none of them.
+   * What the `#CONDITIONAL` branches the play took changed in {@link notes}, when they moved, replaced or left out any:
+   * the notes as the play laid them out are {@link notes} without those at the indexes `removed` and with `added`
+   * (`resolveReplayArrangedNotes`). A playback finds the lane of each note of a freshly prepared chart there. Re-judging
+   * reads from them where a press before a block saw a note, but judges none of `added`.
    */
-  arrangedNotes?: ReplayNote[];
+  arrangedNotes?: ReplayArrangedNotes;
 }
 
-/** The notes of a recorded chart as its play laid them out: those a freshly prepared chart is matched with. */
-export function resolveReplayArrangedNotes(chart: Pick<ReplayChart, 'notes' | 'arrangedNotes'>): ReplayNote[] {
-  return chart.arrangedNotes ?? chart.notes;
+/** See {@link ReplayChart.arrangedNotes}. */
+export interface ReplayArrangedNotes {
+  /** Indexes in `notes`, ascending. */
+  removed: number[];
+  added: ReplayNote[];
 }
 
 export interface ReplayPlay {
@@ -710,12 +696,7 @@ export function parseReplay(source: unknown): BeMusicReplay {
       throw new ReplayParseError(`inputs[${index}].source: no input source ${input.source} in play.inputSources`);
     }
   });
-  if (
-    play.bmsonTotalMode === 'spec' &&
-    chart.total !== undefined &&
-    chart.total < 0 &&
-    (chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent'
-  )
+  if (play.bmsonTotalMode === 'spec' && chart.total?.unit === 'percent' && chart.total.value < 0)
     throw new ReplayParseError('chart.total: bmson spec mode requires a normalized non-negative percentage.');
   const results = root.results === undefined ? undefined : parseResults(root.results);
   const recorder = root.recorder === undefined ? undefined : parseRecorder(root.recorder);
@@ -762,12 +743,10 @@ const CHART_FIELDS: FieldNames<ReplayChart> = {
   playFingerprint: true,
   sourceFormat: true,
   bmd: true,
-  totalUnit: true,
   laneMode: true,
   total: true,
   lnMode: true,
   judgeRank: true,
-  noteCount: true,
   reversalTimeUs: true,
   reversalActivationUs: true,
   conditionalBlocks: true,
@@ -779,8 +758,6 @@ const BPM_RANGE_FIELDS: FieldNames<NonNullable<ReplayChart['bpmRange']>> = { min
 
 function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   const sourceFormat = chart.sourceFormat;
-  if (chart.totalUnit !== undefined && chart.totalUnit !== 'absolute' && chart.totalUnit !== 'percent')
-    throw new ReplayParseError('chart.totalUnit: expected absolute or percent');
   if (sourceFormat !== 'bms' && sourceFormat !== 'bmson' && sourceFormat !== 'lrx') {
     throw new ReplayParseError(`chart.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
@@ -824,11 +801,9 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     playFingerprint: optionalString(chart.playFingerprint, 'chart.playFingerprint'),
     sourceFormat,
     laneMode: expectLaneMode(chart.laneMode, 'chart.laneMode'),
-    total: optionalFiniteNumber(chart.total, 'chart.total'),
-    ...(chart.totalUnit !== undefined ? { totalUnit: chart.totalUnit as 'absolute' | 'percent' } : {}),
+    ...(chart.total !== undefined ? { total: parseTotal(chart.total, 'chart.total') } : {}),
     lnMode,
     judgeRank,
-    noteCount: expectFiniteNumber(chart.noteCount, 'chart.noteCount'),
     reversalActivationUs: optionalFiniteNumber(chart.reversalActivationUs, 'chart.reversalActivationUs'),
     reversalTimeUs: optionalFiniteNumber(chart.reversalTimeUs, 'chart.reversalTimeUs'),
     notes,
@@ -844,21 +819,20 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     'md5',
     'chartFingerprint',
     'playFingerprint',
-    'total',
     'reversalActivationUs',
     'reversalTimeUs',
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
   }
-  if (chart.arrangedNotes !== undefined) {
-    if (!Array.isArray(chart.arrangedNotes)) throw new ReplayParseError('chart.arrangedNotes: expected an array');
-    parsed.arrangedNotes = chart.arrangedNotes.map((note, index) => parseNote(note, `chart.arrangedNotes[${index}]`));
-  }
+  if (chart.arrangedNotes !== undefined) parsed.arrangedNotes = parseArrangedNotes(chart.arrangedNotes, notes.length);
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
-  assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
-  if (chart.conditionalLamp !== undefined)
-    parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
+  assertConditionalTags(parsed.arrangedNotes?.added ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes.added');
+  if (chart.conditionalLamp !== undefined) {
+    if (!isClearLamp(chart.conditionalLamp))
+      throw new ReplayParseError(`chart.conditionalLamp: unknown lamp ${JSON.stringify(chart.conditionalLamp)}`);
+    parsed.conditionalLamp = chart.conditionalLamp;
+  }
   if (chart.bmd !== undefined && parseBoolean(chart.bmd, 'chart.bmd')) parsed.bmd = true;
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
@@ -866,10 +840,29 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   return parsed;
 }
 
+const ARRANGED_NOTES_FIELDS: FieldNames<ReplayArrangedNotes> = { removed: true, added: true };
+
+function parseArrangedNotes(value: unknown, noteCount: number): ReplayArrangedNotes {
+  const path = 'chart.arrangedNotes';
+  const { removed, added } = expectFields<ReplayArrangedNotes>(value, path, ARRANGED_NOTES_FIELDS);
+  if (!Array.isArray(removed) || !Array.isArray(added))
+    throw new ReplayParseError(`${path}: expected the lists removed and added`);
+  let last = -1;
+  return {
+    removed: removed.map((entry, index) => {
+      const noteIndex = expectNonNegativeInteger(entry, `${path}.removed[${index}]`);
+      if (noteIndex <= last || noteIndex >= noteCount)
+        throw new ReplayParseError(`${path}.removed[${index}]: expected ascending indexes in chart.notes`);
+      last = noteIndex;
+      return noteIndex;
+    }),
+    added: added.map((note, index) => parseNote(note, `${path}.added[${index}]`)),
+  };
+}
+
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
 const NOTE_FIELDS: FieldNames<ReplayNote> = {
-  id: true,
   channel: true,
   sourceChannel: true,
   generatedLongNote: true,
@@ -896,7 +889,6 @@ function parseNote(value: unknown, path: string): ReplayNote {
     throw new ReplayParseError(`${path}.type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
   }
   const note: ReplayNote = {
-    id: expectFiniteNumber(record.id, `${path}.id`),
     channel: expectChannel(record.channel, `${path}.channel`),
     type: type as ReplayNoteType,
     timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
@@ -987,7 +979,6 @@ function parseNote(value: unknown, path: string): ReplayNote {
 }
 
 const INPUT_FIELDS: FieldNames<ReplayInputEvent> = {
-  seq: true,
   timeUs: true,
   action: true,
   channels: true,
@@ -1015,7 +1006,6 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
       throw new ReplayParseError(`inputs[${index}].channels: expected at least one lane`);
     }
     const event: ReplayInputEvent = {
-      seq: expectFiniteNumber(record.seq, `inputs[${index}].seq`),
       timeUs: expectFiniteNumber(record.timeUs, `inputs[${index}].timeUs`),
       action,
       channels: channelsRaw.map((channel, lane) => expectChannel(channel, `inputs[${index}].channels[${lane}]`)),
