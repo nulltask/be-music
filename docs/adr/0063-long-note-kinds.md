@@ -55,7 +55,7 @@ A NONSTOP course is played as one stitched chart, but the order above holds for 
 
 It did not at first. A course stitched as BMS named no kind at all, so LN MODE turned the LNs that `#LNMODE 1` or the `ln` constraint asked for into charge notes. Each charge note counts twice, so the course had a higher EX-SCORE total than its charts allow. A course stitched as bmson named LN for every note its stages left open, and LN MODE did nothing.
 
-The kinds are part of the stitched chart, not of the replay format, and the play fingerprint does not tell an LN the chart names from one it does not. A replay keeps recording the kind each note was played in. The Scoreboard holds those to the chart it rebuilds, so it refuses a NONSTOP replay recorded while LN MODE changed notes that have a kind. Results already stored stay.
+The kinds are part of the stitched chart, not of the replay format, and the play fingerprint does not tell an LN the chart names from one it does not. A replay keeps recording the kind each note was played in. The Scoreboard holds those to the chart it rebuilds, so it refuses a NONSTOP replay recorded while LN MODE changed notes that have a kind. Results already stored stay. Such a replay still opens in the player, which stitches the course again: where its stages differ in the kind they have, or the course is stitched as bmson, its notes play in the corrected kinds, and the result can differ from the recorded one. There is no conversion while versions are 0 ([ADR 0072](./0072-versions-start-at-zero.md)).
 
 ### Replays
 

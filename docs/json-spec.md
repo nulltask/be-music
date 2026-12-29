@@ -464,7 +464,7 @@ A stitched bmson chart keeps where each object starts in the sound file and how 
 
 ### Long-note modes
 
-In a NONSTOP chart stitched as BMS, `prepared.lnMode` on the first object of a long note is the mode the note's stage names. It wins over `metadata.lnMode`. The stitched chart has it only when its long notes differ in this: a stage that names LN beside one that names no mode, whose notes have no `prepared.lnMode` and take the player's LN MODE. When all of them have the same mode, `metadata.lnMode` holds it, and a chart stitched as bmson has it in `bmson.t`. Dummy long notes follow the same rules.
+In a NONSTOP chart stitched as BMS, `prepared.lnMode` on the first object of a long note is the mode that the stage's chart or the course gives the note. It wins over `metadata.lnMode`. The stitched chart has it only when its long notes differ in this, as those of a stage that names LN and of one that names no mode do. The notes of the latter have no `prepared.lnMode` and take the player's LN MODE. When all of them have the same mode, `metadata.lnMode` holds it, and a chart stitched as bmson has it in `bmson.t`. Dummy long notes follow the same rules.
 
 ### `#CONDITIONAL` branches
 
