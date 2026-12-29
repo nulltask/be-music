@@ -79,6 +79,12 @@ describe('applyBemuseSongExtras', () => {
     },
   );
 
+  test.each(['#VIDEOFILE', '#MOVIE'])('takes the video a %s names as the BGA of the chart', (command) => {
+    const chart = parseBMS(`${BPM120}${command} opening.avi\n`);
+    expect(chartHasServedBGA(chart, new Set(['opening.mp4']))).toBe(true);
+    expect(chartHasServedBGA(chart, new Set(['kick.m4a']))).toBe(false);
+  });
+
   test('does not take a sound of the same name as the BGA', () => {
     const chart = parseBMS(`${BPM120}#BMP01 bg.bmp\n#00104:01\n`);
     expect(chartHasServedBGA(chart, new Set(['bg.ogg']))).toBe(false);
