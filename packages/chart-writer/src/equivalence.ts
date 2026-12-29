@@ -126,6 +126,7 @@ const EVENT_COMPARISONS: FieldComparisons<BeMusicEvent> = {
   value: notCompared,
   // The number of the line the object stands on.
   bmsLineOrder: notCompared,
+  lr2LineOrder: notCompared,
 };
 
 function areEventsEqual(left: BeMusicEvent[], right: BeMusicEvent[]): boolean {

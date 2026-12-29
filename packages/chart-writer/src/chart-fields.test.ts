@@ -25,6 +25,7 @@ const event: EveryField<BeMusicEvent> = {
   position: [1, 4],
   value: '01',
   bmsLineOrder: 3,
+  lr2LineOrder: 3,
   bmson: {
     up: true,
     l: 240,
@@ -350,8 +351,10 @@ describe('every field of a chart', () => {
         // The numbers of lines.
         'measures.0.bmsLineOrder',
         'events.0.bmsLineOrder',
+        'events.0.lr2LineOrder',
         'bms.controlFlow.2.bmsLineOrder',
         'bms.controlFlow.2.events.0.bmsLineOrder',
+        'bms.controlFlow.2.events.0.lr2LineOrder',
         // The bytes of the file.
         'bms.wavNameBytePrefixes.a.wav',
         // The text of the other format.
@@ -476,6 +479,7 @@ describe('every field a chart can have', () => {
     'bms.exWAVOverridden',
     'bms.wavNameBytePrefixes',
     'event.bmsLineOrder',
+    'event.lr2LineOrder',
   ];
   const LRX_SILENT = [
     // The file the BGA was read from.

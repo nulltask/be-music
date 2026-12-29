@@ -163,10 +163,15 @@ export interface BeMusicEvent {
   /**
    * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and
    * SPEED objects when the file has several lines of their measure and channel, inside control flow or not: the later
-   * line wins a position, among mines the earlier one. Also set on a visible note and an object before the first one
-   * whose line comes below the note's, which LR2 takes as the first note of the chart.
+   * line wins a position, among mines the earlier one.
    */
   bmsLineOrder?: number;
+  /**
+   * The order of the object's line in a BMS file, on the two objects that tell LR2's first note: a visible note, and an
+   * object before the first visible note whose line comes below that note's. LR2 takes the latter for the first note.
+   * It says nothing of which object wins a position.
+   */
+  lr2LineOrder?: number;
   bmson?: BmsonEventExtensions;
   /** LRX note values (sound parameters, long-note length, chain notes); only on events of an LRX chart. */
   lrx?: LRXEventExtensions;
@@ -1016,6 +1021,7 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
     value: event.value,
   };
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
+  if (event.lr2LineOrder !== undefined) cloned.lr2LineOrder = event.lr2LineOrder;
   if (event.bmson !== undefined) cloned.bmson = clonePlain(event.bmson);
   if (event.lrx !== undefined) cloned.lrx = clonePlain(event.lrx);
   if (event.prepared !== undefined) cloned.prepared = clonePlain(event.prepared);

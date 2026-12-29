@@ -5,11 +5,11 @@ import { parseBMS } from '../index.ts';
 const stamped = (...lines: string[]) =>
   [true, false].map((preserveObjectLines) =>
     parseBMS(lines.join('\n'), { preserveObjectLines })
-      .events.filter((event) => event.bmsLineOrder !== undefined)
-      .map(({ channel, measure, position, bmsLineOrder }) => [
+      .events.filter((event) => event.lr2LineOrder !== undefined)
+      .map(({ channel, measure, position, lr2LineOrder }) => [
         channel,
         measure + position[0] / position[1],
-        bmsLineOrder,
+        lr2LineOrder,
       ]),
   );
 
@@ -47,6 +47,12 @@ describe("the line order for LR2's first note", () => {
       ['17', 3, 0],
     ];
     expect(stamped('#00317:01', '#00201:01', '#00411:01')).toEqual([expected, expected]);
+  });
+
+  test('does not decide which of two objects at one position plays', () => {
+    const { events } = parseBMS('#LNTYPE 1\n#00151:0102\n#00151:0300\n#00001:04');
+    expect(events.filter(({ lr2LineOrder }) => lr2LineOrder !== undefined)).toHaveLength(2);
+    for (const event of events) expect(event).not.toHaveProperty('bmsLineOrder');
   });
 
   test('takes no line inside control flow', () => {

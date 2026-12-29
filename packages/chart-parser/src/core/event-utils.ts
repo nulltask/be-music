@@ -158,6 +158,8 @@ function normalizeRawEvent(
   const normalized: BeMusicEvent = { measure, channel, position, value };
   const { bmsLineOrder } = lineOrderOf(raw.bmsLineOrder);
   if (bmsLineOrder !== undefined) normalized.bmsLineOrder = bmsLineOrder;
+  const { bmsLineOrder: lr2LineOrder } = lineOrderOf(raw.lr2LineOrder);
+  if (lr2LineOrder !== undefined) normalized.lr2LineOrder = lr2LineOrder;
   if (bmson) normalized.bmson = bmson;
   if (lrx) normalized.lrx = lrx;
   return normalized;

@@ -1,4 +1,4 @@
-import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
+import { countBmsonBarLines, resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
 import {
   countBmsonExtensionValues,
@@ -66,6 +66,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // The spec tells a chart without `lines`, which has a bar line every 4 beats, from one with `lines: []`, which has none.
   if (lines.length > 0 || (Array.isArray(document.lines) && document.lines.length === 0)) {
     json.bmson.barLines = lines.length;
+    // Throws for a count no chart has.
+    countBmsonBarLines(json);
   }
   for (const line of document.lines ?? []) {
     if (!line || typeof line !== 'object' || !Number.isFinite(line.y) || line.y < 0) continue;

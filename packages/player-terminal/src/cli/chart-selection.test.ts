@@ -311,6 +311,32 @@ describe('chart selection', () => {
     expect(parseChartSpy).toHaveBeenCalled();
   });
 
+  test('buildChartSelectionEntries: reads the charts again when the cache has an earlier format', async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'be-music-chart-cache-format-'));
+    const tempHome = await mkdtemp(join(tmpdir(), 'be-music-chart-cache-home-'));
+    tempDirectories.push(tempRoot, tempHome);
+    process.env.HOME = tempHome;
+
+    const chartPath = join(tempRoot, 'cached-format.bmson');
+    const info = { title: 'Preview', init_bpm: 120, resolution: 240, preview_music: 'preview.ogg' };
+    await writeFile(chartPath, JSON.stringify({ version: '1.0.0', info, sound_channels: [] }));
+    await buildChartSelectionEntries(tempRoot, [chartPath]);
+
+    // Format 7 had the summaries of bmson charts without their preview file.
+    const cachePath = join(tempHome, '.be-music', 'chart-selection-cache.json');
+    const cacheJSON = JSON.parse(await readFile(cachePath, 'utf8')) as { format: string };
+    cacheJSON.format = 'be-music-player-chart-selection-cache/7';
+    await writeFile(cachePath, JSON.stringify(cacheJSON), 'utf8');
+
+    const parser = await import('@be-music/chart-parser');
+    const parseChartSpy = vi.spyOn(parser, 'parseChart');
+    const entries = await buildChartSelectionEntries(tempRoot, [chartPath]);
+    expect(entries.find((entry) => entry.kind === 'chart')).toMatchObject({ title: 'Preview' });
+    expect(parseChartSpy).toHaveBeenCalled();
+    const { format } = JSON.parse(await readFile(cachePath, 'utf8')) as { format: string };
+    expect(format).not.toBe(cacheJSON.format);
+  });
+
   test('buildChartSelectionEntries: invalidates cached summaries when chart contents change without size or mtime changes', async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'be-music-chart-cache-miss-'));
     const tempHome = await mkdtemp(join(tmpdir(), 'be-music-chart-cache-home-'));
