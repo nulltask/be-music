@@ -131,9 +131,15 @@ function layout(play: PlaySession): string[] {
 const ENGINE = { waitForStart: false, audio: false, tui: false } as const;
 
 /** The play recorded and read back from its file, and what playing it back comes to. */
-async function playAndPlayBack(entry: LibraryChart, options: PlaySessionOptions, seed: number) {
+async function playAndPlayBack(
+  entry: LibraryChart,
+  options: PlaySessionOptions,
+  seed: number,
+  /** The presses of the play. Without them, {@link pressesFor} makes some. */
+  presses?: readonly ReplayInputEvent[],
+) {
   const live = prepare(entry, options, seed);
-  const inputs = pressesFor(live, seed);
+  const inputs = presses ?? pressesFor(live, seed);
   let recorded: BeMusicReplay | undefined;
   const summary = await manualPlay(live.resolvedChart!, {
     ...resolveEngineSetupOptions(live),
@@ -157,7 +163,12 @@ async function playAndPlayBack(entry: LibraryChart, options: PlaySessionOptions,
   });
   const replay = parseReplay(serializeReplay(recorded!));
   // Another seed: playback draws nothing again.
-  const back = prepare(entry, { judgeRuleset: options.judgeRuleset, replay }, seed + 1);
+  return { live, summary, replay, ...(await playBack(entry, options, replay, seed + 1)) };
+}
+
+/** What playing `replay` back comes to. */
+async function playBack(entry: LibraryChart, options: PlaySessionOptions, replay: BeMusicReplay, seed: number) {
+  const back = prepare(entry, { judgeRuleset: options.judgeRuleset, replay }, seed);
   const played = await manualPlay(back.resolvedChart!, {
     ...resolveEngineSetupOptions(back),
     ...ENGINE,
@@ -166,7 +177,7 @@ async function playAndPlayBack(entry: LibraryChart, options: PlaySessionOptions,
     replayReversalActivationUs: replay.chart.reversalActivationUs,
     replayEnd: replay.play.end,
   });
-  return { live, summary, replay, back, played };
+  return { back, played };
 }
 
 const score = ({ perfect, great, good, bad, poor, exScore, maxCombo }: PlayerSummary) => ({
@@ -184,6 +195,7 @@ async function expectSamePlay(entry: LibraryChart, options: PlaySessionOptions, 
     const { live, summary, replay, back, played } = await playAndPlayBack(entry, options, seed);
     expect(layout(back)).toEqual(layout(live));
     expect(score(played)).toEqual(score(summary));
+    expect(played.gauge).toEqual(summary.gauge);
     const rejudged = rejudgeReplay(replay, { ruleset: options.judgeRuleset ?? 'lr2' });
     expect(rejudged).toMatchObject({
       status: 'simulated',
@@ -345,6 +357,77 @@ describe('a recorded play plays back on a chart of', () => {
           { judgeRuleset: 'lr2', longNoteModifier, longNoteRate: 0.5, lr2Mania: { addLongNotes: 50 * (seed % 3) } },
           seed,
         );
+  });
+});
+
+describe("the mines LR2's ADD MINES puts on a bmson chart", () => {
+  // Notes on lane 11 a second apart, and a mine of the chart's own that states no damage.
+  const entry = chartEntry(
+    'mines.bmson',
+    JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 120, resolution: 240, total: 10, mode_hint: 'beat-7k' },
+      lines: [0, 960, 1920, 2880].map((y) => ({ y })),
+      sound_channels: [{ name: 'a.wav', notes: [960, 1440, 1920, 2400].map((y) => ({ x: 1, y, l: 0, c: false })) }],
+      mine_channels: [{ name: 'mine.wav', notes: [{ x: 2, y: 1920 }] }],
+    }),
+  );
+  /** Each note pressed on time and held across the mine after it, and lane 12 held across the chart's own mine. */
+  const presses: ReplayInputEvent[] = [
+    { timeUs: 1_900_000, action: 'down', channels: ['12'], source: 1 },
+    ...[2, 3, 4, 5].flatMap((second): ReplayInputEvent[] => [
+      { timeUs: second * 1e6, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: second * 1e6 + 900_000, action: 'up', channels: ['11'], source: 0 },
+    ]),
+    { timeUs: 5_950_000, action: 'up', channels: ['12'], source: 1 },
+  ];
+  /** The mines of a replay and of a prepared play, as `lane:damage`. */
+  const recordedMines = (replay: BeMusicReplay): string[] =>
+    replay.chart.notes
+      .filter(({ type }) => type === 'mine')
+      .map(({ channel, damage }) => `${channel}:${damage}`)
+      .sort();
+  const preparedMines = (play: PlaySession): string[] =>
+    play.preparedChart!.landmineNotes.map(({ channel, event }) => `${channel}:${event.bmson?.damage ?? 0}`).sort();
+  const rejudgedGauge = (replay: BeMusicReplay, ruleset: (typeof RULESETS)[number]) => {
+    const rejudged = rejudgeReplay(replay, { ruleset });
+    if (rejudged.status !== 'simulated') throw new Error(rejudged.status);
+    return rejudged.result.gauge.final;
+  };
+
+  test.each(RULESETS)('deal their damage under %s in the play, its playback and its re-judging', async (ruleset) => {
+    // A HARD gauge starts full and recovers little, so every mine shows on it.
+    const options: PlaySessionOptions = { judgeRuleset: ruleset, gauge: 'HARD', lr2Mania: { addMines: 100 } };
+    const plain = await playAndPlayBack(entry, { ...options, lr2Mania: undefined }, 1, presses);
+    const { summary, replay, back, played } = await playAndPlayBack(entry, options, 1, presses);
+    expect(recordedMines(replay)).toEqual(['11:4', '11:4', '11:4', '12:0']);
+    expect(preparedMines(back)).toEqual(recordedMines(replay));
+    expect(plain.summary.gauge!.current).toBe(100);
+    expect(summary.gauge!.current).toBeGreaterThanOrEqual(88);
+    expect(summary.gauge!.current).toBeLessThan(90);
+    expect(played.gauge).toEqual(summary.gauge);
+    expect(rejudgedGauge(replay, ruleset)).toBeCloseTo(summary.gauge!.current, 6);
+  });
+
+  test.each(RULESETS)('deal none under %s in a replay that recorded them so', async (ruleset) => {
+    // A HARD gauge starts full and recovers little, so every mine shows on it.
+    const options: PlaySessionOptions = { judgeRuleset: ruleset, gauge: 'HARD', lr2Mania: { addMines: 100 } };
+    const plain = await playAndPlayBack(entry, { ...options, lr2Mania: undefined }, 1, presses);
+    const { replay } = await playAndPlayBack(entry, options, 1, presses);
+    // As plays were recorded while an added mine did not carry its damage.
+    const older = parseReplay(
+      serializeReplay({
+        ...replay,
+        chart: {
+          ...replay.chart,
+          notes: replay.chart.notes.map((note) => (note.silent === true ? { ...note, damage: 0 } : note)),
+        },
+      }),
+    );
+    const { back, played } = await playBack(entry, options, older, 2);
+    expect(preparedMines(back)).toEqual(['11:0', '11:0', '11:0', '12:0']);
+    expect(played.gauge!.current).toBe(plain.summary.gauge!.current);
+    expect(rejudgedGauge(older, ruleset)).toBeCloseTo(played.gauge!.current, 6);
   });
 });
 
