@@ -21,6 +21,13 @@ const TIMELINE = [
   { timeUs: 2_000_000, speed: 0.5 },
   { timeUs: 2_000_000, speed: -1 },
 ];
+/** A STOP that takes time back sends the points after it behind the one at it, and behind 0 when it opens the chart. */
+const TIMELINE_BEHIND_STOP = [
+  { timeUs: 0, speed: 1 },
+  { timeUs: -1_000, speed: 1.5 },
+  { timeUs: 12, speed: 0.5 },
+  { timeUs: 4, speed: 2 },
+];
 const ADD_SCROLL = { modifier: 'ADD', section: 4, rate: 0.25, timeline: TIMELINE };
 const SEVEN_TO_NINE = { pattern: 6, type: 2, thresholdBPM: 120, applied: true };
 const BATTLE = { mode: 'SP-TO-DP', sourceVariant: '7', tempo: 0.75, assist: { p1: false, p2: true } };
@@ -40,6 +47,16 @@ describe('an option that changes the chart', () => {
     ['scroll REMOVE', parseScrollModifier, { modifier: 'REMOVE', changed: false }],
     ['scroll ADD', parseScrollModifier, ADD_SCROLL],
     ['SOFTLANDING', parseScrollModifier, { modifier: 'SOFTLANDING-2', timeline: TIMELINE }],
+    [
+      'SOFTLANDING over a STOP that takes time back',
+      parseScrollModifier,
+      { modifier: 'SOFTLANDING-2', timeline: TIMELINE_BEHIND_STOP },
+    ],
+    [
+      'scroll ADD over a STOP that takes time back',
+      parseScrollModifier,
+      { ...ADD_SCROLL, timeline: TIMELINE_BEHIND_STOP },
+    ],
     ['7 TO 9', parseSevenToNine, SEVEN_TO_NINE],
     ['SP TO DP', parseBattle, BATTLE],
     ['D-BATTLE with scratches', parseBattle, { ...BATTLE, mode: 'D-BATTLE', scratch: true }],
@@ -148,18 +165,9 @@ describe('an option that changes the chart', () => {
 
   test.each<[string, unknown, string]>([
     ['whose first point is not at 0', [{ timeUs: 1, speed: 1 }], 'expected a first point at 0'],
-    ['before 0', [{ timeUs: -1, speed: 1 }], '[0].timeUs: '],
+    ['before 0', [{ timeUs: -1, speed: 1 }], 'expected a first point at 0'],
     ['between two microseconds', [{ timeUs: 0.5, speed: 1 }], '[0].timeUs: '],
     ['without a speed', [{ timeUs: 0 }], '[0].speed: '],
-    [
-      'out of order',
-      [
-        { timeUs: 0, speed: 1 },
-        { timeUs: 12, speed: 1 },
-        { timeUs: 4, speed: 1 },
-      ],
-      'expected points in time order',
-    ],
     ['on beats', [{ beat: 0, speed: 1 }], '[0].beat: unknown field'],
   ])('is refused with scroll speeds %s', (_name, timeline, message) => {
     for (const option of [ADD_SCROLL, { modifier: 'SOFTLANDING-1' }])

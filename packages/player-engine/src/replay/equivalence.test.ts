@@ -1588,6 +1588,23 @@ test("LR2's SOFTLANDING records its drawn scroll and leaves the judgments as the
   }
 });
 
+test("LR2's SOFTLANDING over a STOP that takes time back records a replay that reads back", async () => {
+  // The undefined #STOP opening measure 1 plays as -1/192 of a measure, so the note a 256th after it comes first.
+  const json = chart([
+    { measure: 1, channel: '09', position: [0, 1], value: '05' },
+    { measure: 1, channel: '11', position: [1, 256], value: '01' },
+    { measure: 2, channel: '12', position: [0, 1], value: '01' },
+  ]);
+  const inputs = [down(998_698, '11'), up(1_050_000, '11'), down(1_994_792, '12'), up(2_050_000, '12')];
+  const run = await runRecordedPlay(json, inputs, 'lr2', { scrollModifier: 'SOFTLANDING-2' });
+  const { scroll } = run.replay.play;
+  if (scroll?.modifier !== 'SOFTLANDING-2') throw new Error(`recorded ${scroll?.modifier}`);
+  expect(scroll.timeline.map((point) => point.timeUs)).toEqual([0, 1_000_000, 998_698, 1_994_792]);
+  const saved = parseReplay(serializeReplay(run.replay));
+  expect(saved.play.scroll).toEqual(scroll);
+  expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toEqual(run.replay.results!.native!.judge);
+});
+
 test("LR2's mania chart generators record their rates and seed, and the replay re-simulates the generated chart", async () => {
   const json = chart([
     { measure: 1, channel: '11', position: [0, 1], value: '01' },

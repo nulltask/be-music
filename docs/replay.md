@@ -227,6 +227,8 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 - a generated mine carries `silent: true` with its resolved `damage`, and the `beat` of its row where a very fast tempo puts several rows in its microsecond: EXTRA NOTE fills the cells the mines of each row leave open;
 - a moved note carries its `sourceChannel`, and a note the Long Note Override changed its `sourceLNMode`.
 
+The points of `scroll.timeline` are the speeds drawn, in the order of the chart's measures and objects. The first is at 0. A STOP that takes time back can put a point earlier than the one before it, or before 0.
+
 Three values stand in the options because the notes no longer show them: the mines REMOVE took away, whether scroll REMOVE had anything to take out, and whether EXTRA NOTE put a sound on a lane. Each decides an [assist class](./play-options.md#assist-and-record-policy). The Scoreboard compares the first two with the chart ([Verification layers](./scoreboard.md#53-verification-layers)); a play with EXTRA NOTE has another chart, which it does not compare. `chart.headerBPM` and `chart.bpmRange` keep the header BPM and the BPM extrema for the options that classify a chart by its tempo.
 
 `play.options` holds the remaining options the player had picked, under open names. No result depends on them, and it refuses the name of an option that has a field ([What the player saw](./replay-browser.md#what-the-player-saw)).
