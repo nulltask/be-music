@@ -78,7 +78,7 @@ describe('session cookies', () => {
     const token = cookie.split('; ').find((part) => part.includes('session_token='))!;
     const response = await fetchApp('/', { headers: { cookie: token } });
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('@player_');
+    expect(await response.text()).toMatch(/@[a-z]+_[a-z]+_\d{4}/);
     expect(response.headers.getSetCookie().some((set) => set.includes('session_data='))).toBe(true);
     // Signed out, nothing is set.
     expect((await fetchApp('/')).headers.getSetCookie()).toEqual([]);

@@ -1,7 +1,7 @@
+import { generateHandle } from '@be-music/service-avatar';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   DISPLAY_NAME_MAX,
-  generateHandle,
   normalizeDisplayName,
   normalizeHandle,
   keptDisplayName,
@@ -28,8 +28,7 @@ describe('normalizeHandle', () => {
   });
 
   test('generated handles follow the rules', () => {
-    const handle = generateHandle(new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]));
-    expect(handle).toMatch(/^player_[a-z0-9]{8}$/);
+    const handle = generateHandle();
     expect(normalizeHandle(handle)).toEqual({ ok: true, handle });
   });
 });

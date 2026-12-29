@@ -182,7 +182,7 @@ sequenceDiagram
 
 After sign-up, Accounts shows two screens at `/welcome`:
 
-1. **Profile**: choose a display name or skip setup. The field omits the placeholders `Anonymous` and `Player`. Expand the optional settings to change the handle (checked as you type with `GET /api/profile/handle`) and avatar.
+1. **Profile**: choose a display name or skip setup. The field omits the placeholders `Anonymous` and `Player`. Expand the optional settings to change the handle (checked as you type with `GET /api/profile/handle`) and avatar. A guest sees only the avatar there.
 2. **Done**: return to the app that requested sign-in. After direct registration, choose Play, Scoreboard, Registry or the dashboard. Guests can add a passkey or link Google or Discord here. Guests who started on the home page can go straight to Play.
 
 ```mermaid
@@ -200,6 +200,17 @@ flowchart LR
 - **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
 - **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and `/dashboard` redirect there too, while the top page stays open. `next` is a path on this host only.
 - **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees. If the passkey is not created, the welcome says that the account is a guest for now.
+
+### Handles
+
+A new account gets a generated handle: an adjective, a noun and four digits, such as `happy_note_0427` (`generateHandle` in `@be-music/service-avatar`). [ADR 0071](./adr/0071-handle-changes.md) explains the rules for changing it, which `packages/app-dashboard/src/accounts/profiles.ts` applies:
+
+- **Guests** keep the generated handle. Adding a passkey, Google or Discord lets them choose one.
+- **Changes** are limited to one in 30 days. The first pick and going back to the previous handle need no wait.
+- **The previous handle** stays reserved for the account without an end. Earlier ones stay reserved for 180 days after the account left them.
+- **A former handle's URL** leads to the account's current handle until another account takes it.
+
+`PATCH /api/profile` answers `403` with `guest-handle`, or with `handle-change-too-soon` and `nextChangeAt`.
 
 ### 3.1 Identity ownership and migration
 
