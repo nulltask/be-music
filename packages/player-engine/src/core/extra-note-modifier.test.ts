@@ -133,14 +133,25 @@ test('bmson conversion retains slice offsets, lengths and sample identity', () =
   expect(result.chart.sampleTriggers.every((trigger) => trigger.channel === '11')).toBe(true);
 });
 
+test('EXTRA notes of one lane at one time stay in the order of their rows', () => {
+  // Measure 1 passes in less time than a number of this size can tell.
+  const { notes } = prepare(chart('#BPM01 1e18\n#BPM02 120\n#00108:01\n#00208:02\n#00101:0102010201020102'), 1);
+  const [first] = notes;
+  const together = notes.filter(({ channel, seconds }) => channel === first!.channel && seconds === first!.seconds);
+  expect(together.length).toBeGreaterThan(1);
+  expect(together.map(({ beat }) => beat)).toEqual(together.map(({ beat }) => beat).sort((a, b) => a - b));
+});
+
 describe('EXTRA from a recorded play', () => {
+  const unrecordedLanes = new Set(['16']);
   const rebuild = (
     source: ReturnType<typeof chart>,
     notes: ReturnType<typeof toTimedPlayableNote>[],
     recorded: RecordedExtraNotes,
+    mines: ReturnType<typeof toTimedLandmineNote>[] = [],
   ) => {
     const rebuilt = [...notes];
-    addExtraNotes(source, rebuilt, [], { depth: 1, scratch: true, recorded });
+    addExtraNotes(source, rebuilt, mines, { depth: 1, scratch: true, recorded });
     return rebuilt.filter((note) => !notes.includes(note)).map(({ channel, seconds }) => `${channel}@${seconds}`);
   };
 
@@ -154,7 +165,7 @@ describe('EXTRA from a recorded play', () => {
     const notes = live
       .filter((note) => note.channel !== '16')
       .map(({ channel, seconds }) => ({ channel, timeUs: seconds * 1e6 }));
-    expect(rebuild(source, [], { unsureLanes: new Set(['16']), notes })).toEqual(['16@2', '11@4', '16@6']);
+    expect(rebuild(source, [], { unrecordedLanes, unsure: true, notes })).toEqual(['16@2', '11@4', '16@6']);
     // Without the lane named, the cells are as they seem.
     expect(rebuild(source, [], { notes })).toEqual(['16@2', '16@4', '16@6']);
   });
@@ -169,5 +180,53 @@ describe('EXTRA from a recorded play', () => {
     ];
     expect(rebuild(source, [held, scratchTaken], { notes: [head, other] })).toEqual(['12@2']);
     expect(rebuild(source, [held, scratchTaken], { notes: [head, { ...other, channel: '11' }] })).toEqual(['11@2']);
+  });
+
+  test('keeps to the beats where a tempo puts several rows in one microsecond', () => {
+    // The long note on 11 ends on the first of two rows at 2 s. The second has a sound for every key.
+    const later = ['02', '03', '04', '05', '06', '07', '08'].map((value) => `#00101:00${value}`);
+    const source = chart(['#BPM01 1e12\n#BPM02 120\n#00011:01\n#00108:01\n#00208:02\n#00101:01', ...later].join('\n'));
+    const held = { ...toTimedPlayableNote(source.notes[0]!), endBeat: 4, endSeconds: 2 };
+    const make = (recorded?: RecordedExtraNotes) => {
+      const notes = [held];
+      addExtraNotes(source, notes, [], { depth: 100, recorded });
+      return notes.filter((note) => note !== held).map(({ channel, beat }) => ({ channel, beat }));
+    };
+    const live = make();
+    expect(live).toContainEqual({ channel: '11', beat: 6 });
+    expect(live).not.toContainEqual({ channel: '11', beat: 4 });
+    expect(make({ notes: live.map(({ channel }) => ({ channel, timeUs: 2_000_000 })) })).toEqual(live);
+  });
+
+  test('takes a cell with a mine as open where the play has a note there', () => {
+    // In the play the mine was less than a microsecond off the row; the replay's time puts it on the row.
+    const source = chart('#00101:01');
+    const mine = toTimedLandmineNote(chart('#001D1:01').mines[0]!);
+    const scratchTaken = { ...toTimedPlayableNote(chart('#00111:01').notes[0]!), channel: '16' };
+    const [first, second] = ['11', '12'].map((channel) => ({ channel, timeUs: 2_000_000 }));
+    expect(rebuild(source, [scratchTaken], { notes: [first!] }, [mine])).toEqual(['11@2']);
+    expect(rebuild(source, [scratchTaken], { notes: [second!] }, [mine])).toEqual(['12@2']);
+    // A note there that is a copy of the one on 12 does not tell that the cell was open.
+    const resolveCopies = (_timeUs: number, placed: readonly string[]) => new Set(placed.includes('12') ? ['11'] : []);
+    expect(rebuild(source, [scratchTaken], { notes: [first!, second!], resolveCopies }, [mine])).toEqual(['12@2']);
+  });
+
+  test('expects no recorded note on a lane the replay does not record', () => {
+    // The mine beside 11 makes the search try both ways, and the sound goes to the open scratch in each.
+    const source = chart('#00101:01');
+    const mine = toTimedLandmineNote(chart('#001D1:01').mines[0]!);
+    const resolveCopies = () => new Set(['11']);
+    const notes = [{ channel: '11', timeUs: 2_000_000 }];
+    const recorded = { unrecordedLanes, notes, resolveCopies };
+    expect(rebuild(source, [], recorded, [mine])).toEqual(['16@2']);
+  });
+
+  test('tells the notes of a later copy from its own', () => {
+    // The sound goes on in the lane that had it: on the scratch while that is open, else on a key. A copy of the note on
+    // 11 is on 13, which the play did not give the sound.
+    const source = chart('#00101:01\n#00201:01');
+    const notes = ['11', '13'].map((channel) => ({ channel, timeUs: 4_000_000 }));
+    const resolveCopies = (_timeUs: number, placed: readonly string[]) => new Set(placed.includes('11') ? ['13'] : []);
+    expect(rebuild(source, [], { unrecordedLanes, unsure: true, notes, resolveCopies })).toEqual(['16@2', '11@4']);
   });
 });

@@ -782,7 +782,10 @@ test.each([
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
   expect(parsed.play.longNotes).toEqual({ modifier, rate: 0.375 });
-  for (const bad of [{ type: 'normal' }, { endTimeUs: 1_000_000 }, { lnMode: undefined }, { generatedLongNote: false }])
+  // Its end is half-way to the next object, or on the next row, which can be less than a microsecond away.
+  replay.chart.notes[0]!.endTimeUs = 1_000_000;
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ type: 'normal' }, { endTimeUs: 999_999 }, { lnMode: undefined }, { generatedLongNote: false }])
     expect(() =>
       parseReplay(
         JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[0], ...bad }] } }),

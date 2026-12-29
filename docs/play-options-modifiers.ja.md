@@ -325,7 +325,7 @@ LR2 スキンのゲージボタンは 6 セルを巡回し、P.ATTACK と G.ATTA
 
 リプレイには `play.lr2Mania` を記録します。中身は 4 つの確率と `seed` です。リプレイの譜面には生成したノーツと地雷が入り、リプレイを開く際は確率と seed から譜面を作り直します。作り直したノーツが記録と違うときは失敗します。LR2 は 4 つのどれを使ってもスコアを保存せず（[`CheckScoreSaveConditon`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L67-L79)）、ADD NOTES と LOUDNESS はさらに保存しないフラグを立てます（[L27073-L27080](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27073-L27080)）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
-同じプレイで beatoraja の ADD 系のオプションや nanasigroove の ADDMINE も使った場合、どのオプションがロングノートや地雷を作ったかは、リプレイの譜面に書かれていません。譜面を作り直すときは、beatoraja と nanasigroove が作ったものを記録から取り、LR2 が作ったものは seed から作ります。どちらが作ったかは、次の違いで見分けます。beatoraja のロングノートは次の行で終わり、オプションどおりのモードを持ちます。音のない地雷はゲージを 10% 減らします。LR2 のロングノートはモード 1 で、次のオブジェクトとの中間か譜面の終わりで終わります。音のない地雷はゲージを 2% 減らします。
+同じプレイで beatoraja の ADD 系のオプションや nanasigroove の ADDMINE も使った場合、どのオプションがロングノートや地雷を作ったかは、リプレイの譜面に書かれていません。譜面を作り直すときは、beatoraja と nanasigroove が作ったものを記録から取り、LR2 が作ったものは seed から作ります。どちらが作ったかは、次の違いで見分けます。beatoraja のロングノートは次の行で終わり、オプションどおりのモードを持ちます。音のない地雷はゲージを 10% 減らします。LR2 のロングノートはモード 1 で、次のオブジェクトとの中間か譜面の終わりで終わります。音のない地雷はゲージを 2% 減らします。ADDMINE の地雷には音があります。
 
 出典: OpenLR2 [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26744-L26867)。[#1110](https://github.com/nulltask/be-music/issues/1110)、[#1111](https://github.com/nulltask/be-music/issues/1111)、[#1112](https://github.com/nulltask/be-music/issues/1112)、[#1113](https://github.com/nulltask/be-music/issues/1113) で追跡しています。
 

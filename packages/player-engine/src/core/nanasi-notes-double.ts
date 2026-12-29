@@ -71,17 +71,20 @@ export function nanasiDoubleSupports(playVariant: ChartPlayVariant): boolean {
 }
 
 /** One object in a lane's list: the chart object it copies and the lane that object belongs to. */
-interface LaneEntry {
-  source: TimedPlayableNote;
+interface LaneEntry<Source = TimedPlayableNote> {
+  source: Source;
   origin: string;
 }
+
+/** What tells the kind of an object: a long note, a key note or an invisible one. */
+type ObjectKind = Pick<TimedPlayableNote, 'invisible' | 'endSeconds'>;
 
 /** Whole microseconds, the unit replays and lane options group objects by. */
 function toMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
 }
 
-function isLongNote(note: TimedPlayableNote): boolean {
+function isLongNote(note: ObjectKind): boolean {
   return note.invisible !== true && note.endSeconds !== undefined;
 }
 
@@ -98,12 +101,62 @@ function eventChannelOnLane(sourceChannel: string, lane: string): string {
  * The class an entry takes on `lane` at one instant: lower wins. The lane's own long note, its own key note, a same-side
  * long note, a same-side key note, then anything else.
  */
-function entryClass(entry: LaneEntry, lane: string): number {
+function entryClass(entry: LaneEntry<ObjectKind>, lane: string): number {
   const longNote = isLongNote(entry.source);
   const visible = entry.source.invisible !== true;
   if (entry.origin === lane) return longNote ? 0 : visible ? 1 : 4;
   if (entry.origin[0] !== lane[0] || !visible) return 4;
   return longNote ? 2 : 3;
+}
+
+/** A long note of a recorded play: its lane before the lane options, and its times. */
+export interface RecordedLongNote {
+  channel: string;
+  timeUs: number;
+  endTimeUs: number;
+}
+
+/**
+ * Tells the lanes {@link doubleNanasiChartNotes} gives a copy of a key note at one instant, by the rules above, when `notes`
+ * get key notes on the `added` lanes there first. Which copies of the long notes stay hangs on notes at other instants:
+ * `longNotes` are the ones that a recorded play has, the lanes' own and the copies.
+ */
+export function createDoubledKeyNoteResolver(
+  notes: readonly TimedPlayableNote[],
+  invisible: readonly TimedPlayableNote[],
+  playVariant: ChartPlayVariant,
+  longNotes: readonly RecordedLongNote[],
+): (timeUs: number, added: readonly string[]) => ReadonlySet<string> {
+  const copies = DOUBLE_COPIES[playVariant] ?? [];
+  const objectsAt = new Map<number, TimedPlayableNote[]>();
+  for (const note of [...notes, ...invisible].sort((a, b) => a.seconds - b.seconds)) {
+    const times = [note.seconds, ...(isLongNote(note) ? [note.endSeconds!] : [])].map(toMicroseconds);
+    for (const timeUs of new Set(times)) {
+      const objects = objectsAt.get(timeUs);
+      if (objects) objects.push(note);
+      else objectsAt.set(timeUs, [note]);
+    }
+  }
+  return (timeUs, added) => {
+    const lists = new Map<string, LaneEntry<ObjectKind>[]>();
+    for (const lane of copies.flat()) lists.set(lane, []);
+    for (const source of objectsAt.get(timeUs) ?? [])
+      lists.get(source.channel)?.push({ source, origin: source.channel });
+    for (const lane of added) lists.get(lane)?.push({ source: {}, origin: lane });
+    const owned = new Map([...lists].map(([lane, list]) => [lane, list.length]));
+    for (const [from, to] of copies) lists.get(to)!.push(...lists.get(from)!.slice());
+    const isHeld = (lane: string): boolean =>
+      longNotes.some((note) => note.channel === lane && note.timeUs <= timeUs && note.endTimeUs >= timeUs);
+    const doubled = new Set<string>();
+    for (const [lane, list] of lists) {
+      const ranks = list.map((entry) => entryClass(entry, lane));
+      const winner = ranks.indexOf(Math.min(...ranks));
+      if (winner < owned.get(lane)!) continue;
+      const { source } = list[winner]!;
+      if (source.invisible !== true && !isLongNote(source) && !isHeld(lane)) doubled.add(lane);
+    }
+    return doubled;
+  };
 }
 
 /**

@@ -99,7 +99,7 @@ export function addLongNotes(
       !/^[12][0-9A-Z]$/.test(placement.sourceChannel) ||
       !Number.isSafeInteger(placement.timeUs) ||
       !Number.isSafeInteger(placement.endTimeUs) ||
-      placement.endTimeUs <= placement.timeUs ||
+      placement.endTimeUs < placement.timeUs ||
       ![1, 2, 3].includes(placement.lnMode) ||
       (lr2 === undefined && (!fits || cell !== undefined))
     )
