@@ -730,6 +730,34 @@ describe('engine / simulator equivalence', () => {
     expect(simulated.minePoor ?? 0).toBe(0);
   });
 
+  // Nothing is left to carry the mine over the line past the reversal, whichever side of it the press is judged on.
+  test.each([
+    ['lr2', 2_080_000],
+    ['lr2', 2_350_000],
+    ['dx', 2_080_000],
+    ['dx', 2_370_000],
+    ['plugout', 2_080_000],
+    ['plugout', 2_350_000],
+  ] as const)('%s: a mine behind a note stays there past a reversal, pressed at %i us', async (ruleset, pressUs) => {
+    const json = chart([
+      { measure: 1, channel: '11', position: [4, 5], value: '01' },
+      { measure: 1, channel: 'D1', position: [9, 10], value: '0A' },
+      { measure: 2, channel: '08', position: [0, 1], value: '02' },
+      { measure: 3, channel: '12', position: [0, 1], value: '01' },
+    ]);
+    json.resources.bpm['02'] = -240;
+    const inputs = [down(pressUs, '11'), up(pressUs + 300_000, '11')];
+
+    const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
+    const simulated = simulateReplay(replay, { ruleset });
+
+    expect(summary).toMatchObject({ bad: 1, poor: 0 });
+    expect(summary.minePoor ?? 0).toBe(0);
+    expect(simulated.judge).toMatchObject({ bad: 1, poor: 0 });
+    expect(simulated.minePoor ?? 0).toBe(0);
+    expect(summary.gauge?.current).toBe(simulated.gauge.final);
+  });
+
   // An ESC abort stops judging where the engine stopped; the rest of the chart is neither missed nor failed.
   test.each(RULESETS)('%s: an aborted play stops judging at the abort on both sides', async (ruleset) => {
     const json = chart(

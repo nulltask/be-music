@@ -769,6 +769,7 @@ class ReplaySimulation {
 
   /** A press judged a note of `lane`: it holds the lane, so the mines that crossed the line behind the note go off. */
   private settleMinesBehindPress(lane: SimLane, press: SimPress): void {
+    if (!press.minesLive) return;
     this.settleMinesBehind(
       lane,
       press,

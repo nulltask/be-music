@@ -113,6 +113,34 @@ describe('a live play settles its judgments in the order re-judging does', () =>
   });
 });
 
+describe('a very short long note', () => {
+  test.each([1, 2, 3, 4] as const)('mode %i: a scratch pressed after the tail holds the note', async (lnMode) => {
+    // The long note goes from 1 s to 1.04 s. plugout's scratch notes have no release margin, so the tail settles with
+    // the press, before the host says that the key stays down.
+    const json = chart([event(1, '56'), event(1, '56', [40, 1000]), event(3, '12')], longNotes(lnMode));
+    const native = await playLive(json, [...tap(1060, '16', 300), ...tap(3000, '12')], 'plugout');
+    expect(native.judge).toMatchObject({ bad: 0, poor: 0 });
+  });
+
+  test.each([1, 2, 3, 4] as const)(
+    'one that ends in the microsecond it starts in is a long note of mode %i',
+    async (lnMode) => {
+      // At BPM 1e12 a quarter of a measure takes less than a nanosecond.
+      const json = chart(
+        [event(1, '51', [500, 1000]), event(1, '51', [750, 1000]), event(1, '08'), event(2, '08', [0, 1], '02')],
+        (chart) => {
+          longNotes(lnMode)(chart);
+          chart.resources.bpm = { '01': 1e12, '02': 240 };
+        },
+      );
+      const missed = await playLive(json, []);
+      expect(missed.judge.poor).toBe(lnMode === 1 || lnMode === 4 ? 1 : 2);
+      const pressed = await playLive(json, tap(1000, '11'));
+      expect(pressed.judge.poor).toBe(0);
+    },
+  );
+});
+
 /**
  * A key event that reaches the engine after a frame ran past its instant is judged and recorded there, or right after
  * the last timed judgment the frame settled. The events here come 25 ms late, so a frame always lies in between.

@@ -285,7 +285,8 @@ export function createSimNote(
   entry: SimEntry | undefined,
 ): SimNote {
   const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
-  const isLong = note.type === 'long' && typeof endTimeUs === 'number' && endTimeUs > note.timeUs;
+  // In a very fast tempo one ends in the microsecond it starts in, and is a long note all the same.
+  const isLong = note.type === 'long' && typeof endTimeUs === 'number' && endTimeUs >= note.timeUs;
   const playedMode = isLong ? (note.lnMode ?? chartMode) : undefined;
   // An HLN is judged as an LN; only its gauge ticks set it apart.
   const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;

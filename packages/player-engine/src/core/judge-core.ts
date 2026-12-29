@@ -198,7 +198,11 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
         ...(input.code !== undefined ? { code: input.code } : {}),
       };
       if (state.config.anyKey === true) pressAnyKey(state, press, emit);
-      else handleLanePress(state, press, emit);
+      else {
+        // The key is down from here on: a long note pressed after its tail settles below, before the host's `hold`.
+        for (const channel of input.channels) state.heldChannels.add(channel);
+        handleLanePress(state, press, emit);
+      }
       settleOverdueLongNotes(state, input.nowSec, emit);
       return;
     }
