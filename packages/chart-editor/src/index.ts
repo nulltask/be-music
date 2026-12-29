@@ -171,7 +171,7 @@ export function listNotes(json: BeMusicJSON, measure?: number): BeMusicEvent[] {
 }
 
 export function createBlankJSON(): BeMusicJSON {
-  return createEmptyJSON('json');
+  return createEmptyJSON();
 }
 
 function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
@@ -196,7 +196,7 @@ function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
   cloned.resources.bpm = cloned.resources.bpm ?? {};
   cloned.resources.stop = cloned.resources.stop ?? {};
   cloned.resources.text = cloned.resources.text ?? {};
-  cloned.preservation = cloned.preservation ?? createEmptyJSON('json').preservation;
+  cloned.preservation = cloned.preservation ?? createEmptyJSON().preservation;
   cloned.preservation.bms = cloned.preservation.bms ?? { sourceLines: [], objectLines: [] };
   cloned.preservation.bms.sourceLines = cloned.preservation.bms.sourceLines ?? [];
   cloned.preservation.bms.objectLines = cloned.preservation.bms.objectLines ?? [];

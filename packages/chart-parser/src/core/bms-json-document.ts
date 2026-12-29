@@ -5,6 +5,7 @@ import {
   type BMSSourceLineEntry,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicSourceFormat,
   createEmptyJSON,
   normalizeChannel,
   normalizeObjectKey,
@@ -23,12 +24,20 @@ import { normalizeControlFlowCommand } from './control-flow.ts';
 import { normalizeExtensionHeaders } from './extension-headers.ts';
 import { normalizeLRXExtensions } from './lrx-extensions.ts';
 
+/** `json`, or no value, says that the chart came from no other file: it is written in BMS channels, so it is a BMS chart. */
+function readSourceFormat(value: unknown): BeMusicSourceFormat {
+  if (value === undefined || value === 'json') return 'bms';
+  if (value === 'bms' || value === 'bmson' || value === 'lrx') return value;
+  throw new Error(
+    `Invalid Be-Music JSON: sourceFormat ${JSON.stringify(value)} is not "bms", "bmson", "lrx" or "json".`,
+  );
+}
+
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
-  const json = createEmptyJSON(raw.sourceFormat ?? 'json');
+  const json = createEmptyJSON(readSourceFormat(raw.sourceFormat));
   const structured = raw as Record<string, unknown>;
   const rawBMS = structured.bms;
   const rawBmson = structured.bmson;
-  json.sourceFormat = raw.sourceFormat ?? 'json';
   json.metadata = {
     ...json.metadata,
     ...raw.metadata,
@@ -291,7 +300,7 @@ function normalizePreservation(
   bmsonInput: unknown,
   base: 36 | 62,
 ): BeMusicJSON['preservation'] {
-  const normalized = createEmptyJSON('json').preservation;
+  const normalized = createEmptyJSON().preservation;
 
   const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : undefined;
   const rawBMS =

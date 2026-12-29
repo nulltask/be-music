@@ -331,11 +331,6 @@ function checkStitchStageFormats(
     if (other >= 0) return { ok: false, reason: 'lrx-layout-mismatch', stage: other };
     if (bmsonOutput) return { ok: false, reason: 'id-space' };
   }
-  const unsupported = stages.findIndex(
-    (stage) =>
-      stage.chart.sourceFormat !== 'bms' && stage.chart.sourceFormat !== 'bmson' && stage.chart.sourceFormat !== 'lrx',
-  );
-  if (unsupported >= 0) return { ok: false, reason: 'bmson', stage: unsupported };
   const bmsonStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'bmson');
   if (bmsonStage >= 0 && options.placement === 'lr2') return { ok: false, reason: 'bmson', stage: bmsonStage };
   return { lrxOutput, bmsonStage };
