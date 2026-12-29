@@ -75,9 +75,9 @@ export function addExtraNotes(
   const holds = new Map<string, { untilBeat: number; untilUs: number }>();
   let noteIndex = 0;
   const isUnrecorded = (lane: string): boolean => options.recorded?.unrecordedLanes?.has(lane) === true;
+  const isUnsure = (lane: string): boolean => options.recorded?.unsure === true && isUnrecorded(lane);
   const noteCells = new Set(notes.map(({ beat, channel }) => `${channel}:${beat}`));
   const recordedCells = new Set(options.recorded?.notes.map(({ channel, timeUs }) => `${channel}:${timeUs}`));
-  const knownCells = new Set(notes.map(({ seconds, channel }) => `${channel}:${toMicroseconds(seconds)}`));
   const orderedRows = [...rows].sort((a, b) => a[0] - b[0]);
   // A very fast tempo puts several rows in one microsecond: the recorded notes there do not tell which row they are of.
   const rowTimes = orderedRows.map(([, row]) => toMicroseconds(row[0]!.seconds));
@@ -104,36 +104,19 @@ export function addExtraNotes(
         return !isRecorded(lane);
       return hold.untilBeat >= beat;
     };
-    // A mine that nanasigroove's ADDMINE put less than a microsecond off the row left the cell open, and here it is on the
-    // row: the recorded note that is not one of `notes` tells, unless it can be a copy, which a mine does not keep off.
-    const isBesideMine = (lane: string): boolean =>
-      recordTells &&
-      isIncluded(lane) &&
-      occupied.get(beat)?.has(lane) === true &&
-      isRecorded(lane) &&
-      !knownCells.has(`${lane}:${timeUs}`);
-    const resolveCopies = options.recorded?.resolveCopies;
-    const blank = lanes.map(
-      (lane) =>
-        isIncluded(lane) &&
-        (!occupied.get(beat)?.has(lane) || (resolveCopies === undefined && isBesideMine(lane))) &&
-        !isHeld(lane),
-    );
-    // An unsure cell is tried both ways, first as it seems here. The ways that give the recorded notes go on.
-    const isEither = (lane: string): boolean =>
-      isUnrecorded(lane)
-        ? options.recorded?.unsure === true && isIncluded(lane) && !noteCells.has(`${lane}:${beat}`)
-        : resolveCopies !== undefined && isBesideMine(lane);
+    const blank = lanes.map((lane) => isIncluded(lane) && !occupied.get(beat)?.has(lane) && !isHeld(lane));
+    // An unsure cell without a note is tried both ways, first as it seems here. The ways that give the recorded notes on
+    // the other lanes go on.
     let ways = [blank];
     for (const [key, lane] of lanes.entries()) {
-      if (!isEither(lane)) continue;
+      if (!isUnsure(lane) || !isIncluded(lane) || noteCells.has(`${lane}:${beat}`)) continue;
       ways = [...ways, ...ways.map((cells) => cells.map((open, index) => (index === key ? !open : open)))];
     }
     let next = searches.flatMap((search) => ways.map((cells) => convertRow(search, background, cells, depth, beat)));
     if (next.length > 1) {
-      const told = [...lanes.entries()].filter(([key, lane]) => !isUnrecorded(lane) && (blank[key] || isEither(lane)));
+      const told = [...lanes.entries()].filter(([key, lane]) => blank[key] && !isUnrecorded(lane));
       const givesRecorded = (placed: ConvertedRow['placed']): boolean => {
-        const copies = resolveCopies?.(
+        const copies = options.recorded?.resolveCopies?.(
           timeUs,
           [...placed.keys()].map((key) => lanes[key]!),
         );
