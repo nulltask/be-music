@@ -1,4 +1,4 @@
-[日本語版](./0072-chart-video-headers.ja.md)
+[日本語版](./0073-chart-video-headers.ja.md)
 
 # Play a chart's `#VIDEOFILE` under its images and its `#MOVIE` as its base image
 

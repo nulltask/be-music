@@ -188,6 +188,22 @@ describe('createGhostSource', () => {
     ).toBeUndefined();
   });
 
+  test('skips a replay of the best score it cannot read for the next best one', async () => {
+    const replay = {} as never;
+    const own = createGhostSource('OWN_BEST', TARGET, {
+      replays: {
+        slots: () => [record(0, 100), record(1, 150), record(2, 120)],
+        read: (_target, slot) =>
+          slot === 1 ? Promise.reject(new Error('version 9')) : Promise.resolve({ kind: 'chart', replay }),
+      },
+    });
+    await expect(own?.load()).resolves.toBe(replay);
+    const unreadable = createGhostSource('OWN_BEST', TARGET, {
+      replays: { slots: store.slots, read: () => Promise.reject(new Error('version 9')) },
+    });
+    await expect(unreadable?.load()).resolves.toBeUndefined();
+  });
+
   test('names a rival ghost after the rival who set the run, once it is read', async () => {
     const replay = {} as never;
     const rival = createGhostSource('RIVAL_TOP', TARGET, {

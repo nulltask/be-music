@@ -4,7 +4,7 @@ import { insightsFixture } from '../test-support/insights.ts';
 test('the public chart API and script-free embed ignore cookies and include only listed rankings', async () => {
   const { env, dispose, request, list, fingerprint, cookie, scoreId } = await insightsFixture();
   try {
-    const api = '/api/v1/charts/' + encodeURIComponent(fingerprint);
+    const api = '/api/public/v0/charts/' + encodeURIComponent(fingerprint);
     const embed = '/embed/charts/' + encodeURIComponent(fingerprint);
     for (const url of [api, embed]) {
       expect((await request(url)).status).toBe(404);
@@ -24,7 +24,7 @@ test('the public chart API and script-free embed ignore cookies and include only
     expect(body).not.toContain('<script>');
     expect(body).toContain('/scores/' + scoreId);
     expect(await (await request('/charts/' + fingerprint)).text()).toContain('/embed/charts/');
-    const spec = (await (await request('/api/v1/openapi.json')).json()) as { paths: object };
+    const spec = (await (await request('/api/public/v0/openapi.json')).json()) as { paths: object };
     expect(Object.keys(spec.paths)).toEqual(['/charts/{chartFingerprint}']);
   } finally {
     await dispose();

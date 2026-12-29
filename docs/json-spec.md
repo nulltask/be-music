@@ -4,7 +4,7 @@
 
 This document is the canonical specification for the BMS/bmson intermediate representation provided by `@be-music/chart-source`.
 `@be-music/chart-source` is a format for Be-Music's internal processing only, and is not an external exchange format for distribution or reuse.
-Also, as it is still in the early stages of development, backward compatibility of this intermediate representation cannot be guaranteed.
+Its version, the `0.0.0` in `format`, says that the shape may still change without the number moving. The parser refuses a file of any other version ([Versioning and migration](./versioning.md#3-plays-and-charts)).
 
 ## Purpose
 
@@ -44,20 +44,6 @@ BMS export converts intrinsic gain into a final integer WAVCMD volume only when 
 Abbreviations in code identifiers and Be-Music JSON keys use uppercase, while the first segment of lowerCamelCase stays lowercase: `BeMusicJSON`, `backBMP`, `initBPM`, `poorBGA`, and `bpm`. In consecutive abbreviations, only the last is uppercase (`BmsJSON`, `inferBmsLNTypeWhenMissing`). `Id` / `Ids` and `bmson` / `Bmson` keep their conventional spelling. External BMS and bmson keys, database schemas, and external tool and API contract keys retain their required spelling.
 
 Protected proper names are indivisible and retain their official capitalization ahead of the consecutive-abbreviation rule: `LR2BGAElement`, `LR2JSON`, `FFmpegAPI`, and `WebGLAPI`. The protected names are listed in [Naming Rules](../AGENTS.md#naming-rules). LowerCamelCase starts with the conventional leading form (`ffmpegQueue`, `lr2Skin`, `webGLContext`, `libavFactory`), while `sRGB` keeps its distinctive lowercase prefix (`sRGBChannelToLinear`). Official short names such as `Pixi` may stay abbreviated. Ordinary format abbreviations such as `BMS` and `JSON` remain subject to the consecutive-abbreviation rule (`BmsJSON`).
-
-The parser accepts the former IR keys below on input and emits their canonical spelling. When both spellings occur, the canonical key wins. This input compatibility does not provide aliases for renamed TypeScript exports.
-
-| Former key           | Canonical key        |
-| -------------------- | -------------------- |
-| `metadata.backBmp`   | `metadata.backBMP`   |
-| `bmson.info.initBpm` | `bmson.info.initBPM` |
-| `bms.volWav`         | `bms.volWAV`         |
-| `bms.pathWav`        | `bms.pathWAV`        |
-| `bms.baseBpm`        | `bms.baseBPM`        |
-| `bms.exWav`          | `bms.exWAV`          |
-| `bms.exBmp`          | `bms.exBMP`          |
-| `bms.poorBga`        | `bms.poorBGA`        |
-| `bms.swBga`          | `bms.swBGA`          |
 
 ## Root structure
 
@@ -129,7 +115,7 @@ A full example:
 
 ```json
 {
-  "format": "be-music-json/0.1.0",
+  "format": "be-music-json/0.0.0",
   "sourceFormat": "bms | bmson | lrx | json",
   "metadata": {
     "title": "Example",
@@ -333,7 +319,7 @@ A full example:
 - `options`: optional ordered array of whole `#OPTION` payloads, including vendor arguments with spaces; when present it owns the declarations and an empty array clears the legacy alias
 - `optionHeadersInControlFlow`: optional `true` when `controlFlow` includes every `#OPTION` in whole-file order, including unconditional lines; branch resolution rebuilds `options` from the active program once and removes this marker
 - `changeOption`: Map of `#CHANGEOPTIONxx`
-- `songText`: Map of pomu `#SONGxx`, the obsolete name of `#TEXTxx`. Chart text reads an entry only where `resources.text` leaves the index undefined, and the BMS writer emits it back as `#SONGxx`. Older JSON that kept `#SONGxx` in `metadata.extras` is moved here on load
+- `songText`: Map of pomu `#SONGxx`, the obsolete name of `#TEXTxx`. Chart text reads an entry only where `resources.text` leaves the index undefined, and the BMS writer emits it back as `#SONGxx`.
 - `wavCmd`: first value of `#WAVCMD`, kept for legacy compatibility
 - `wavCmds`: all `#WAVCMD` lines as raw post-directive text in declaration order
 - `exWAV`: Map of `#EXWAVxx`
@@ -343,7 +329,7 @@ A full example:
 - `speed`: Map of `#SPEEDxx`
 - `poorBGA`: value of `#POORBGA`
 - `swBGA`: Map of `#SWBGAxx`
-- `videoFile`: value of `#VIDEOFILE`, a video that repeats under the BGA images ([ADR 0072](./adr/0072-chart-video-headers.md))
+- `videoFile`: value of `#VIDEOFILE`, a video that repeats under the BGA images ([ADR 0073](./adr/0073-chart-video-headers.md))
 - `videoFPS`: value of `#VIDEOf/s`, the frames of `videoFile` that play in a second
 - `videoDelay`: value of `#VIDEODLY`, the frame `videoFile` starts from
 - `videoColors`: value of `#VIDEOCOLORS`, the colour depth of `videoFile` in bits

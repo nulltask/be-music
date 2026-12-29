@@ -751,7 +751,11 @@ describe('createPlayScene with a beatoraja kit', () => {
       ...recorded!,
       chart: {
         ...recorded!.chart,
-        notes: recorded!.chart.notes.map((note) => ({ ...note, channel: note.channel === '11' ? '12' : '11' })),
+        notes: recorded!.chart.notes.map((note) => ({
+          ...note,
+          channel: note.channel === '11' ? '12' : '11',
+          sourceChannel: note.channel,
+        })),
       },
     };
     const { scene, play } = createBeatoraja({

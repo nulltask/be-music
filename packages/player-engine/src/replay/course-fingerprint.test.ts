@@ -34,7 +34,15 @@ function stageLog(chartFingerprint: string | undefined): BeMusicReplay {
       ...(chartFingerprint !== undefined ? { chartFingerprint, playFingerprint: chartFingerprint } : {}),
     },
     inputs: [],
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', course: { kind: 'grade' } },
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
+      gauge: 'GROOVE',
+      course: { kind: 'grade' },
+    },
   };
 }
 

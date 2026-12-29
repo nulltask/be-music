@@ -1,4 +1,4 @@
-[English version](./0072-chart-video-headers.md)
+[English version](./0073-chart-video-headers.md)
 
 # 譜面の `#VIDEOFILE` は画像の下に、`#MOVIE` はベース画像として再生する
 

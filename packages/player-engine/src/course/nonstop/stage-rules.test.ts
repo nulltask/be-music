@@ -26,7 +26,7 @@ function stitch(charts: ReturnType<typeof bms>[], options: Partial<StitchNonstop
   return result;
 }
 
-describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', () => {
+describe('NONSTOP stitching keeps each stage’s own rules', () => {
   // A CN on a BMS stage makes the output bmson.
   const charge = () => plain('#LNTYPE 1', '#LNMODE 2', '#00452:0101');
 
@@ -39,13 +39,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     }
   });
 
-  test('rule version 3 leaves bmson output polyphonic', () => {
-    const { chart, map } = stitch([charge(), plain()], { stitch: 3 });
-    expect(chart.resources.wavSourceFormat).toBeUndefined();
-    expect(chart.resources.bmpSourceFormat).toBeUndefined();
-    expect(usesMonophonicWAVPlayback(chart, map.stages[0]!.wavKeys[0])).toBe(false);
-  });
-
   test('BMS output keeps the slot table empty: the chart format already says BMS', () => {
     const { chart } = stitch([plain(), plain()]);
     expect(chart.sourceFormat).toBe('bms');
@@ -56,9 +49,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     const { chart, map } = stitch([plain('#DEFEXRANK 120'), plain('#DEFEXRANK 80')]);
     expect(chart.bms.defExRank).toBe(120);
     expect(map.stageRanks).toEqual([expect.objectContaining({ rank: 80, table: 'bms-exrank' })]);
-    const legacy = stitch([plain('#DEFEXRANK 120'), plain('#DEFEXRANK 80')], { stitch: 3 });
-    expect(legacy.chart.bms.defExRank).toBeUndefined();
-    expect(legacy.map.stageRanks).toEqual([expect.objectContaining({ rank: 2, table: 'chart' })]);
   });
 
   test('#EXRANKxx changes follow their stage, after its own rank switch', () => {
@@ -71,7 +61,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     // The second stage's change at its measure 1 lies before the stage switch, so it moves there and wins.
     expect(changes[1]!.seconds).toBe(stageRank!.seconds);
     expect(map.stageRanks.indexOf(changes[1]!)).toBeGreaterThan(map.stageRanks.indexOf(stageRank!));
-    expect(stitch([plain('#EXRANK01 50', '#002A0:01')], { stitch: 3 }).map.stageRanks).toEqual([]);
   });
 
   test('LR2 judges with a stage’s #EXRANKxx change as it would the chart alone; beatoraja ignores it', () => {
@@ -118,7 +107,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     ]);
     const resets = resolveChart(chart).volumeChanges.slice(2);
     for (const reset of resets) expect(reset.seconds).toBeCloseTo(map.stages[1]!.windowStart, 3);
-    expect(resolveChart(stitch([plain('#00297:40'), plain()], { stitch: 3 }).chart).volumeChanges).toEqual([]);
   });
 
   test('volume changes survive bmson output', () => {
@@ -141,14 +129,12 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
       [expect.closeTo(start - 0.001, 3), 2],
       [expect.closeTo(start, 3), 1],
     ]);
-    const legacy = resolveChart(stitch([plain('#SCROLL01 0.5', '#002SC:01'), plain()], { stitch: 3 }).chart);
-    expect(legacy.scroll).toEqual([]);
   });
 
-  test('SPEED of a later stage counts from its start, and not in the stages before it (rule version 8)', () => {
+  test('SPEED of a later stage counts from its start, and not in the stages before it', () => {
     const late = plain('#SPEED01 2', '#002SP:01');
-    const speeds = (options: Partial<StitchNonstopOptions> = {}) => {
-      const { chart, map } = stitch([plain(), late, plain()], options);
+    const speeds = () => {
+      const { chart, map } = stitch([plain(), late, plain()]);
       const resolved = resolveChart(chart);
       const [, second, third] = map.stages.map((stage) => stage.windowStart);
       const mapper = createScrollDistanceMapper(resolved.scroll, resolved.speed);
@@ -166,8 +152,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect([0, 1, current.second - 0.01].map(current.at)).toEqual([1, 1, 1]);
     expect([current.second + 0.01, current.third - 0.01].map(current.at)).toEqual([2, 2]);
     expect(current.at(current.third + 0.01)).toBe(1);
-    // The chart of an earlier run stays as it was played, so it still matches its fingerprint.
-    expect(speeds({ stitch: 7 }).points).toEqual([2, 2, 1]);
   });
 
   test('SCROLL survives bmson output', () => {
@@ -184,7 +168,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(map.stages[0]!.wavKeys).toContain(first!.sampleKey);
     expect(second).toEqual({ seconds: map.stages[1]!.windowStart });
     expect(stitch([plain(), plain()]).map.landmineSampleKeys).toBeUndefined();
-    expect(stitch([plain('#WAV00 boom.wav')], { stitch: 3 }).map.landmineSampleKeys).toBeUndefined();
   });
 
   test.each([
@@ -196,7 +179,7 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
       resolveChart(chart, { keepCoveredMines }).mines.map(({ channel, damage }) => [channel, damage]);
     // Of two at one position, the one of the first line stays.
     expect(damageOf(false)).toEqual([['12', 11]]);
-    // A replay from before covered mines were left out holds them all.
+    // The events still hold them all.
     expect(damageOf(true)).toEqual([
       ['11', 10],
       ['12', 10],
@@ -256,10 +239,6 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
       expect(resolveChart(stitch([late, plain()]).chart).reversal).toBeUndefined();
       // The last stage's window never ends.
       expect(resolveChart(stitch([plain(), late]).chart).reversal).toBeDefined();
-    });
-
-    test('rule version 3 stitches past it', () => {
-      expect(resolveChart(stitch([reversing(), plain()], { stitch: 3 }).chart).reversal).toBeUndefined();
     });
   });
 });

@@ -10,14 +10,14 @@ import {
   type Rights,
   type SourceFile,
 } from '@be-music/registry-schema';
-import { UNRECORDED_NOTE_COUNT_ALGORITHM, type ScanReport } from '../scan/analyze.ts';
+import type { ScanReport } from '../scan/analyze.ts';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
  * originals: it converts nothing. It is the profile every browser plays, beside the converted ones
  * (docs/registry-spec.md sections 4.5 and 5.3).
  */
-export const PASSTHROUGH_RECIPE = { recipeId: 'passthrough-1', toolchain: 'none', parameters: {} } as const;
+export const PASSTHROUGH_RECIPE = { recipeId: 'passthrough-0', toolchain: 'none', parameters: {} } as const;
 
 const MEDIA_TYPES: Record<string, string> = {
   bms: 'text/plain',
@@ -216,8 +216,7 @@ export class ManifestProblem extends Error {
 }
 
 /**
- * The numeric selection metadata, shared by preparation and by updates to older releases. A draft can be prepared from a
- * scan made before the note count changed, so the count carries the algorithm its scan recorded.
+ * The numeric selection metadata of a scanned chart.
  */
 export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' | 'stats'>) {
   return {
@@ -234,10 +233,7 @@ export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' |
       ? {}
       : {
           durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
-          noteCount: {
-            value: chart.stats.notes,
-            algorithm: chart.stats.noteCountAlgorithm ?? UNRECORDED_NOTE_COUNT_ALGORITHM,
-          },
+          noteCount: { value: chart.stats.notes, algorithm: chart.stats.noteCountAlgorithm },
         }),
   };
 }

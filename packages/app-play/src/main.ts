@@ -10,7 +10,6 @@ import {
   disposeBrowserWorkers,
 } from '@be-music/player-browser/compute';
 import { configureLoudnessMeasurementStore } from '@be-music/player-browser/audio';
-import { migratePlayerStorage } from './player-storage.ts';
 import { createIndexedDBLoudnessStore } from './services/loudness-database.ts';
 import { readWorkerCount } from './worker-settings.ts';
 import { optionSettingsSync } from './option-settings-sync.ts';
@@ -39,7 +38,6 @@ try {
 } catch {
   /* Storage can be disabled. */
 }
-migratePlayerStorage(workerStorage);
 setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
 configureBrowserWorkers(() => new Worker(new URL('./compute-worker.ts', import.meta.url), { type: 'module' }));
 // A BGA video the browser can't play streams through these while ffmpeg.wasm transcodes it.

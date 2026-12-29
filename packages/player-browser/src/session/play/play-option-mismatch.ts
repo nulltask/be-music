@@ -6,7 +6,6 @@
  */
 
 import {
-  canonicalOptionValue,
   optionValueSources,
   resolveGaugeTypes,
   splitGaugePick,
@@ -18,12 +17,11 @@ import type { PlaySessionOptions } from './play-options.ts';
 
 /**
  * How a source-qualified value reads: `beatoraja:CONVERGE` as `CONVERGE (beatoraja)`, `dx:BATTLE` as `BATTLE (DX Mode)`,
- * a value two sources share with both, `lr2:S-RANDOM` as `S-RANDOM (LR2 / DX Mode)`, and a merged one as its current option.
+ * and a value two sources share with both, `lr2:S-RANDOM` as `S-RANDOM (LR2 / DX Mode)`.
  */
 function optionLabel(value: string): string {
-  const current = canonicalOptionValue(value);
-  const { name } = splitOptionSource(current);
-  const sources = optionValueSources(current);
+  const { name } = splitOptionSource(value);
+  const sources = optionValueSources(value);
   if (sources.length === 0) return name;
   return `${name} (${sources.map(sourceLabel).join(' / ')})`;
 }

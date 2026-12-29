@@ -101,22 +101,28 @@ export const GHOST_UNAVAILABLE_LABELS: Readonly<Record<GhostUnavailableReason, s
   'no-replay': 'No replay kept',
 };
 
-/** The slot keeping the player's best: the highest EX score, the latest save among equals; `undefined` when empty. */
-export function selectOwnBestReplaySlot(slots: ReplaySlotList): ReplaySlotRecord | undefined {
-  let best: ReplaySlotRecord | undefined;
-  for (const record of slots) {
-    if (record === undefined || record.target.kind !== 'chart') continue;
-    if (
-      best === undefined ||
-      record.exScore > best.exScore ||
-      (record.exScore === best.exScore && record.savedAt > best.savedAt)
-    )
-      best = record;
-  }
-  return best;
+/** Whether `record` keeps a better score than `best`: a higher EX score, or a later save of the same one. */
+function isBetterReplaySlot(record: ReplaySlotRecord, best: ReplaySlotRecord): boolean {
+  return record.exScore > best.exScore || (record.exScore === best.exScore && record.savedAt > best.savedAt);
 }
 
-/** The ghost source of the player's own best on the chart `target` names, read from `store` when the play loads. */
+/** The slots of a chart from the player's best down: the highest EX score first, the latest save among equals. */
+function rankOwnReplaySlots(slots: ReplaySlotList): ReplaySlotRecord[] {
+  return slots
+    .filter((record) => record?.target.kind === 'chart')
+    .map((record) => record!)
+    .sort((a, b) => (isBetterReplaySlot(a, b) ? -1 : isBetterReplaySlot(b, a) ? 1 : 0));
+}
+
+/** The slot keeping the player's best: the highest EX score, the latest save among equals; `undefined` when empty. */
+export function selectOwnBestReplaySlot(slots: ReplaySlotList): ReplaySlotRecord | undefined {
+  return rankOwnReplaySlots(slots)[0];
+}
+
+/**
+ * The ghost source of the player's own best on the chart `target` names, read from `store` when the play loads. A replay
+ * this build cannot read is skipped for the next best one.
+ */
 export function createOwnBestGhostSource(
   store: Pick<ReplaySlotStore, 'slots' | 'read'>,
   target: ReplaySlotTarget,
@@ -125,10 +131,11 @@ export function createOwnBestGhostSource(
     kind: 'own-best',
     label: 'MY GHOST',
     async load() {
-      const best = selectOwnBestReplaySlot(store.slots(target));
-      if (best === undefined) return undefined;
-      const payload = await store.read(target, best.slot);
-      return payload?.kind === 'chart' ? payload.replay : undefined;
+      for (const { slot } of rankOwnReplaySlots(store.slots(target))) {
+        const payload = await store.read(target, slot).catch(() => undefined);
+        if (payload?.kind === 'chart') return payload.replay;
+      }
+      return undefined;
     },
   };
 }

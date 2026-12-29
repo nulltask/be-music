@@ -3,8 +3,6 @@ import { describe, expect, test } from 'vite-plus/test';
 import { parseJSONDocument } from './bms-json-document.ts';
 import {
   applyExtensionHeaderLine,
-  hasExtensionHeaderValue,
-  isExtensionHeaderCommand,
   isRepeatableExtensionHeaderCommand,
   EXTENSION_HEADER_COMMANDS,
   END_OBJECT_HEADER_COMMANDS,
@@ -88,16 +86,11 @@ describe('applyExtensionHeaderLine', () => {
     expect(applyExtensionHeaderLine(json, 'READYFILE', '', 36)).toBe(true);
     expect(applyExtensionHeaderLine(json, 'CNOBJ', '', 36)).toBe(true);
     expect(headers(json)).toEqual({});
-    expect(hasExtensionHeaderValue(json, 'READYFILE')).toBe(false);
     expect(applyExtensionHeaderLine(json, 'READYFILE', 'r.wav', 36)).toBe(true);
-    expect(hasExtensionHeaderValue(json, 'READYFILE')).toBe(true);
-    expect(hasExtensionHeaderValue(json, 'TITLE')).toBe(false);
+    expect(headers(json)).toEqual({ readyFile: 'r.wav' });
   });
 
-  test('classifies the commands', () => {
-    expect(isExtensionHeaderCommand('SONGSOUNDMODE')).toBe(true);
-    expect(isExtensionHeaderCommand('HLNOBJ')).toBe(true);
-    expect(isExtensionHeaderCommand('LNOBJ')).toBe(false);
+  test('tells the commands that add up over several lines', () => {
     expect(isRepeatableExtensionHeaderCommand('HLNOBJ')).toBe(true);
     expect(isRepeatableExtensionHeaderCommand('SONGSOUNDMODE')).toBe(false);
   });
@@ -127,16 +120,6 @@ describe('Be-Music JSON with KaleidBeat headers', () => {
       bms: { hlnObjs: ['zz'], targetHash: 'ab' },
     } as never);
     expect(headers(json)).toEqual({ hlnObjs: ['ZZ'], targetHash: 'ab' });
-  });
-
-  test('moves headers an older document left in metadata.extras, field by field', () => {
-    const json = parseJSONDocument({
-      sourceFormat: 'bms',
-      metadata: { extras: { READYFILE: 'old.wav', DECIDEFILE: 'decide.wav', CNOBJ: 'zz', MAKER: 'm' } },
-      bms: { readyFile: 'new.wav' },
-    } as never);
-    expect(headers(json)).toEqual({ readyFile: 'new.wav', decideFile: 'decide.wav', cnObjs: ['ZZ'] });
-    expect(json.metadata.extras).toEqual({ MAKER: 'm' });
   });
 });
 

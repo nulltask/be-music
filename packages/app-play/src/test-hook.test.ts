@@ -121,8 +121,8 @@ describe('TestHookRecorder', () => {
   });
 });
 
-describe('contract v1', () => {
-  test("state() answers v1's fields, the live ones read from the app's scenes and services", () => {
+describe('contract v0', () => {
+  test("state() answers v0's fields, the live ones read from the app's scenes and services", () => {
     const select = {
       identity: { kind: 'select', family: 'built-in' },
       focused: () => ({ kind: 'chart', chart: chartEntry('Fixture A') }),
@@ -144,7 +144,7 @@ describe('contract v1', () => {
     recorder.recordLoad();
     recorder.recordStatus('1 chart loaded');
     expect(target.__beMusicTest!.state()).toEqual({
-      version: 1,
+      version: 0,
       scene: { kind: 'select', family: 'built-in' },
       status: '1 chart loaded',
       statusLog: ['1 chart loaded'],

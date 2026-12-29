@@ -146,10 +146,6 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   with the reason. A play that ended where its gauge emptied is judged under another ruleset only up to that point; if
   that ruleset's gauge would have survived, its figures are stored with `outcome: 'truncated'` and, like an unranked
   play, move no personal best and stay out of the rankings and lists. Courses follow the same rules.
-- **Old long notes** ([ADR 0063](./adr/0063-long-note-kinds.md)): a replay from before long notes kept their kind is
-  judged as it was played. Where its ruleset had changed a note's number of judgments or its gauge ticks
-  (`hasLegacyLongNoteStructure`), the figures are stored with `outcome: 'legacy-long-notes'`, unranked like a truncated
-  result. Migration `0028_legacy_long_notes.sql` marks the results stored before this and rebuilds the bests.
 - **Gauges** map across rulesets as the replay already does (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its
   `HAZARD`, and so on).
 - **Assists** are classified by their option's source (`classifyReplayAssists`, [Assist and record policy](./play-options.md#assist-and-record-policy)) and stored with their flags.
@@ -184,7 +180,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   and only its player can open it.
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
-  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`, `legacy-long-notes`),
+  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`),
   though the play itself still counts. The latest plays and course runs show a player their own hidden ones. Every query
   takes the rule from `src/counted-plays.ts`.
 - **Score rate and DJ LEVEL**: a score is measured against its own result's judgments, two EX points each. A charge note
@@ -253,7 +249,7 @@ with its own rankings per ruleset, and never as single-chart plays.
   [Courses and dan certification](./course.md#nonstop-courses)). Each stage chart must hash to its stage's chart
   fingerprint, is resolved with the `#RANDOM` draws its stage recorded (`nonstop.stages[].randomDraws`), gets the
   course's long-note constraint, and the stages are stitched with the recorded connections, placement and stitching
-  rules (`nonstop.stitch`, version 1 when absent; rules the server does not know are `nonstop-stitch-unsupported`). The
+  rules (`nonstop.stitch`; a run stitched by rules the server does not have is `invalid-replay`). The
   stitched play must have been recorded on that chart — its play fingerprint is the rebuilt chart's
   (`nonstop-chart-mismatch`) — and the stage map must be the rebuilt one (`resolveNonstopRun`): the stage
   placements, the stage of every note, and the number of stages the play reached (`nonstop-stage-mismatch`). The
@@ -465,7 +461,7 @@ An **event** is a ranking over a few charts and a period, joined through its lin
 
 - **Creating**: `POST /events` takes a title, a description, one ruleset the Scoreboard ranks, a period (the end after the start and in the future, 92 days at most) and one to ten charts, as fingerprints or links to chart pages. Each chart needs at least one submitted play. A guest account cannot own an event, and a player owns at most 20. The owner is entered.
 - **Joining**: an event is listed nowhere, and its id (a UUID) is the secret part of its link. Whoever has the link reads the event and, signed in with any account, a guest one included, joins with `PUT /events/{id}/entry` until it ends (up to 500 players). `DELETE` leaves. `GET /me/events` lists the events a player owns or joined.
-- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results with an `outcome` (`truncated`, `legacy-long-notes`) under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
+- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results with an `outcome` (`truncated`) under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
 - **Deleting**: only the owner can (`DELETE /events/{id}`). The plays stay.
 
 ## 10. Pages (`scoreboard.be-music.app`)
@@ -534,7 +530,7 @@ The Scoreboard and Be-Music Registry ask each other over one service binding eac
 
 ### Public chart reads
 
-`GET /api/v1/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/v1/openapi.json` for the schema. Breaking changes require a new API version. This version covers the response contract, independent of beta ranking retention.
+`GET /api/public/v0/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/public/v0/openapi.json` for the schema. Version 0 may change without its path moving. From `/api/public/v1` on, a breaking change gets a new path ([Versioning and migration](./versioning.md#6-services)). The version covers the shape of the response, not how long the beta keeps its rankings.
 
 Copy the iframe from the chart page or use `/embed/charts/{chartFingerprint}?ruleset=lr2&lang=ja`. The script-free ranking defaults to English and LR2.
 

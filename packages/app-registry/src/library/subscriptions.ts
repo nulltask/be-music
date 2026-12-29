@@ -12,12 +12,8 @@ export interface LibraryContext extends CatalogContext {
   origin: string;
 }
 
-/**
- * A subscription's target from the path, or `undefined` when the kind or ID is not one. `compilation`, a Package's
- * kind before it was renamed, still names one, as players that predate the rename send it.
- */
-export function parseSubscriptionTarget(type: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
-  const kind = type === 'compilation' ? 'package' : type;
+/** A subscription's target from the path, or `undefined` when the kind or ID is not one. */
+export function parseSubscriptionTarget(kind: string, id: string): { kind: SubscriptionKind; id: string } | undefined {
   if (!(SUBSCRIPTION_KINDS as readonly string[]).includes(kind) || !UUID.test(id)) return undefined;
   return { kind: kind as SubscriptionKind, id };
 }

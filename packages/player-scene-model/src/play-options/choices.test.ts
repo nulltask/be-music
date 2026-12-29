@@ -74,13 +74,12 @@ describe('resolvePlayOptionValue', () => {
     expect(SORT_CYCLE).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR']);
   });
 
-  test('reads the automatic judge-timing modes, and the boolean stored before them', () => {
+  test('reads the automatic judge-timing modes', () => {
     for (const mode of ['OFF', 'BEATORAJA', 'LR2-ON', 'LR2-SILENT'])
       expect(resolvePlayOptionValue('judgeTimingAutoAdjust', mode)).toBe(mode);
-    expect(resolvePlayOptionValue('judgeTimingAutoAdjust', true)).toBe('BEATORAJA');
-    expect(resolvePlayOptionValue('judgeTimingAutoAdjust', false)).toBe('OFF');
-    expect(resolvePlayOptionValue('judgeTimingAutoAdjust', 'ON')).toBeUndefined();
-    expect(resolvePlayOptions({ judgeTimingAutoAdjust: true }).judgeTimingAutoAdjust).toBe('BEATORAJA');
+    for (const value of ['ON', true, false])
+      expect(resolvePlayOptionValue('judgeTimingAutoAdjust', value)).toBeUndefined();
+    expect(resolvePlayOptions({ judgeTimingAutoAdjust: 'BEATORAJA' }).judgeTimingAutoAdjust).toBe('BEATORAJA');
     expect(resolvePlayOptions().judgeTimingAutoAdjust).toBe('OFF');
   });
 
@@ -474,13 +473,12 @@ test('RANDOM is one option and S-RANDOM is offered once per source, the judge ru
     'lr2:S-RANDOM',
     'beatoraja:S-RANDOM',
   ]);
-  // Values merged since then still validate and read as the option they were merged into.
-  for (const value of ['lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM']) {
-    expect(isRandomModeChoice(value)).toBe(true);
-    expect(resolvePlayOptionValue('random1P', value)).toBe('RANDOM');
+  // A value that qualifies an option its source does not define is none of the choices.
+  for (const value of ['lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM', 'dx:S-RANDOM']) {
+    expect(isRandomModeChoice(value)).toBe(false);
+    expect(resolvePlayOptionValue('random1P', value)).toBeUndefined();
   }
-  expect(resolvePlayOptionValue('random2P', 'dx:S-RANDOM')).toBe('lr2:S-RANDOM');
-  // Bare values from before the qualification still validate; an unknown source does not.
+  // A bare colliding value validates as the judge ruleset's own; an unknown source does not.
   expect(isRandomModeChoice('S-RANDOM')).toBe(true);
   expect(isRandomModeChoice('pms:RANDOM')).toBe(false);
   expect(isRandomModeChoice('SYNCHRONIZE-RANDOM')).toBe(false);

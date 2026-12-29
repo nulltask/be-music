@@ -31,24 +31,6 @@ const SHARED_OPTION_SOURCES: Readonly<Partial<Record<QualifiedOptionName, Partia
   'S-RANDOM': { dx: 'lr2' },
 };
 
-/**
- * Qualified values that are no longer separate options, with the value each now reads as. LR2, beatoraja and AC define
- * RANDOM alike (one chart-wide shuffle of the keys), so it is one bare RANDOM; AC's S-RANDOM is LR2's. Settings and
- * replays that hold the old values keep working.
- */
-const MERGED_OPTION_VALUES: ReadonlyMap<string, string> = new Map([
-  ['lr2:RANDOM', 'RANDOM'],
-  ['beatoraja:RANDOM', 'RANDOM'],
-  ['dx:RANDOM', 'RANDOM'],
-  ['dx:S-RANDOM', 'lr2:S-RANDOM'],
-]);
-
-/** The value `value` reads as now: a merged qualified value becomes its current value; any other stays as it is. */
-export function canonicalOptionValue(value: string): string {
-  // Only a qualified value can be a merged one, and most values are bare.
-  return value.includes(':') ? (MERGED_OPTION_VALUES.get(value) ?? value) : value;
-}
-
 /** A name {@link QUALIFIED_OPTION_SOURCES} lists. */
 export type QualifiedOptionName = keyof typeof QUALIFIED_OPTION_SOURCES;
 
@@ -86,11 +68,11 @@ export function optionValueName(value: string): string {
 
 /**
  * The source whose behavior `value` runs under the judge ruleset `ruleset`: a qualified value keeps its source, and a
- * bare colliding value is the ruleset's own (or the source whose value the ruleset shares). A merged value reads as its
- * current one, so `lr2:RANDOM` is the bare RANDOM. A value no source qualifies keeps `source` undefined.
+ * bare colliding value is the ruleset's own (or the source whose value the ruleset shares). A value no source qualifies
+ * keeps `source` undefined.
  */
 export function resolveOptionSource(value: string, ruleset: RulesetId): OptionSourceParts {
-  const parts = splitOptionSource(canonicalOptionValue(value));
+  const parts = splitOptionSource(value);
   if (parts.source !== undefined || !isQualifiedOptionName(parts.name)) return parts;
   return { source: SHARED_OPTION_SOURCES[parts.name]?.[ruleset] ?? ruleset, name: parts.name };
 }
@@ -107,21 +89,11 @@ export function qualifyOptionValue(source: RulesetId, name: string): string {
 }
 
 /**
- * The qualified form of a stored value, read as `ruleset`'s own when it is bare, and a merged value as its current one:
- * what a settings migration writes (ADR 0019). A qualified value, a name no source qualifies, and a bare name `ruleset` does not define stay as they are.
- */
-export function migrateOptionValue(value: string, ruleset: RulesetId): string {
-  const current = canonicalOptionValue(value);
-  const parts = splitOptionSource(current);
-  return parts.source === undefined ? qualifyOptionValue(ruleset, parts.name) : current;
-}
-
-/**
  * The sources whose option `value` is, its own first: `lr2:S-RANDOM` is LR2's and AC's (`['lr2', 'dx']`),
  * `beatoraja:CONVERGE` beatoraja's. A bare value has none.
  */
 export function optionValueSources(value: string): RulesetId[] {
-  const { source, name } = splitOptionSource(canonicalOptionValue(value));
+  const { source, name } = splitOptionSource(value);
   if (source === undefined) return [];
   const shared = isQualifiedOptionName(name) ? SHARED_OPTION_SOURCES[name] : undefined;
   return [
@@ -134,7 +106,7 @@ export function optionValueSources(value: string): RulesetId[] {
 
 /** Whether `value` names a source that defines it: a bare value, or a qualified one whose source defines the name. */
 export function isKnownOptionSource(value: string): boolean {
-  const parts = splitOptionSource(canonicalOptionValue(value));
+  const parts = splitOptionSource(value);
   if (parts.source === undefined) return true;
   return (
     isQualifiedOptionName(parts.name) &&

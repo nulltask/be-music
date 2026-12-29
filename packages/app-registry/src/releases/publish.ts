@@ -112,7 +112,7 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: await readStoredManifest(object, 'draft') };
+  return { job, prepared: await readStoredManifest(object) };
 }
 
 /**
@@ -355,8 +355,8 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at, catalog_charts_json, catalog_metadata_due_at)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13, null where ${draftReady}
+         state, visibility, rights_json, published_at, catalog_charts_json)
+       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13 where ${draftReady}
          and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
     ).bind(
       draftId,

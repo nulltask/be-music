@@ -8,7 +8,6 @@ import {
   resolveRuleset,
   rulesetChartFactsFromChart,
   toRulesetRankTimeline,
-  type RulesetChartFacts,
   type RulesetConfig,
 } from '../ruleset/index.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -90,10 +89,7 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
     : undefined;
   const ruleset = resolvePlayRuleset(
     chartInPlay,
-    withBeatorajaRules(
-      rulesetChartFactsFromChart(resolvedJSON, factsChart, chartInPlay.judgeRankChanges, options.stageRanks),
-      options,
-    ),
+    rulesetChartFactsFromChart(resolvedJSON, factsChart, chartInPlay.judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
@@ -146,14 +142,6 @@ function resolvePlayRuleset(
       return windowsAt(timeUs);
     },
   };
-}
-
-/** The facts with the beatoraja release a replay was played by, which every ruleset's beatoraja gauges read. */
-function withBeatorajaRules(
-  facts: RulesetChartFacts,
-  { beatorajaRules }: Pick<PlayerOptions, 'beatorajaRules'>,
-): RulesetChartFacts {
-  return beatorajaRules === undefined ? facts : { ...facts, beatorajaRules };
 }
 
 /** The player's options for how a press is judged, which a two-player play uses for both sides. */
@@ -343,7 +331,7 @@ function createSecondPlayer(
   const side = selectPlaybackChartSide(playbackChart, 2);
   const ruleset = resolvePlayRuleset(
     chartInPlay,
-    withBeatorajaRules(rulesetChartFactsFromChart(resolvedJSON, side, chartInPlay.judgeRankChanges), options),
+    rulesetChartFactsFromChart(resolvedJSON, side, chartInPlay.judgeRankChanges),
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, side.scorableNotes, autoScratchChannels, chartLNMode),

@@ -40,8 +40,6 @@ describe('describeChartConvertingOptions', () => {
         battleMode: 'dx:BATTLE',
       }),
     ).toEqual(['Random 1P: CONVERGE (beatoraja)', 'Random 2P: S-RANDOM (LR2 / DX Mode)', 'Battle: BATTLE (DX Mode)']);
-    // A value since merged reads as the option it was merged into.
-    expect(describeChartConvertingOptions({ random1P: 'lr2:RANDOM' as 'RANDOM' })).toEqual(['Random 1P: RANDOM']);
   });
 });
 

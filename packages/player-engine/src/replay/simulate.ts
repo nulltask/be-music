@@ -101,8 +101,6 @@ import {
   type RulesetConfig,
 } from './rulesets.ts';
 
-import { withJudgedLongNotes } from './legacy-long-notes.ts';
-
 export type { RulesetId, BeatorajaJudgeAlgorithm, ResolveRulesetOptions } from './rulesets.ts';
 export {
   resolveRulesetConfig,
@@ -156,7 +154,7 @@ function simulateReplayWithRuleset(
   ruleset: RulesetId,
   options: Omit<SimulateReplayOptions, 'ruleset'>,
 ): ReplayRulesetResult {
-  replay = withJudgedLongNotes(replayForPlayer(replay, options.player), ruleset);
+  replay = replayForPlayer(replay, options.player);
   const config = resolveRulesetConfig(replay, ruleset, options);
   const endOnFailure =
     options.endOnFailure ??
@@ -212,7 +210,7 @@ export function simulateReplayGaugeSamples(
   }));
   const first = configs[0];
   if (first !== undefined) {
-    new ReplaySimulation(withJudgedLongNotes(played, ruleset), first, false, undefined, undefined, {
+    new ReplaySimulation(played, first, false, undefined, undefined, {
       tracks,
       untilUs,
     }).run();
@@ -367,14 +365,14 @@ class ReplaySimulation {
       // Past an LR2 reversal R `advanceTime` stays clamped to R, so nothing past it is ever swept into a miss.
       const timeUs = resolveReplayJudgedAtUs(this.replay.chart, input.timeUs);
       if (input.action === 'down') {
-        // A replay from before `undecided` was recorded does not tell what was ahead of a press.
+        // Only a press shortly before a block has `undecided`. No branch changes what any other press can reach.
         const view = this.viewAt(input.undecided === undefined ? SEES_EVERY_BRANCH : input.timeUs);
         this.handleDown(input, timeUs, view, reversalUs === undefined || input.timeUs <= reversalUs);
       } else {
         this.handleUp({ input, timeUs, clockUs: input.timeUs });
       }
     }
-    // ESC stops at the recorded instant. Older aborted replays did not apply the reversal exit rule.
+    // ESC stops at the recorded instant.
     const abortedAtUs = this.replay.play.aborted === true ? this.replay.play.abortedAtUs : undefined;
     // One that stopped past the reversal ends as a finished play does: a release still in its margin is settled.
     const finished =

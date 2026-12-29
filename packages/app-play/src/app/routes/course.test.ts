@@ -762,7 +762,7 @@ function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): 
   } as ReplayCourseResult;
   return {
     format: 'be-music-course-replay',
-    version: 1,
+    version: 0,
     course: { name: 'Dan', kind: 'grade', constraints: ['grade'], trophies: [] },
     stages: ids.map((_, index) =>
       stages[index] !== undefined

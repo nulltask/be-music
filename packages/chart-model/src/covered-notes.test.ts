@@ -71,16 +71,6 @@ describe('BMS notes a long note covers', () => {
   test('a FREE ZONE covers nothing', () => {
     expect(played(bms('#00116:01', '#00117:AABB0000')).notes).toEqual(['01 4', 'AA 4-5', 'BB 5-6']);
   });
-
-  test('stay with keepCoveredNotes, as before they were left out', () => {
-    const json = bms('#LNTYPE 1', '#00151:AA', '#00251:AA', '#00111:0000BB00', '#00211:CC');
-    expect(played(json)).toEqual({ notes: ['AA 4-8'], lane: ['AA'], background: [] });
-    expect(played(json, { keepCoveredNotes: true })).toEqual({
-      notes: ['AA 4-8', 'BB 6', 'CC 8'],
-      lane: ['AA', 'BB', 'CC'],
-      background: [],
-    });
-  });
 });
 
 describe('bmson notes a long note covers', () => {
@@ -134,15 +124,9 @@ describe('bmson notes a long note covers', () => {
     expect(result.background).toEqual(background);
   });
 
-  test('are listed in coveredBmsonEvents, and stay notes with keepCoveredNotes', () => {
+  test('are listed in coveredBmsonEvents', () => {
     const json = bmson([[4, 4]], [[6, 0]]);
     expect([...resolveChart(json).coveredBmsonEvents].map(({ value }) => value)).toEqual(['02']);
-    expect(resolveChart(json, { keepCoveredNotes: true }).coveredBmsonEvents.size).toBe(0);
-    expect(played(json, { keepCoveredNotes: true })).toEqual({
-      notes: ['01 4-8', '02 6'],
-      lane: ['01', '02'],
-      background: [],
-    });
   });
 
   test('a layered sound at the start stays on the note', () => {

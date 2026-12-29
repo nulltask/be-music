@@ -81,8 +81,7 @@ export function findReplayNotSimulatedReason(
   player: 1 | 2 = 1,
 ): ReplayNotSimulatedReason | undefined {
   const gauge = player === 2 ? (replay.play.gauge2P ?? replay.play.gauge) : replay.play.gauge;
-  // Under the played ruleset too: the engine refuses a bare gauge its ruleset lacks, so only a replay recorded before
-  // that (a bare DEATH under That-Which-Must-Not-Be-Named, once played as EX-HARD) fails here, and it is reported.
+  // Under the played ruleset too, though the engine refuses a bare gauge its ruleset lacks: a replay file may name one.
   if (!definesGauge(ruleset, gauge, replay.play.course !== undefined)) return 'gauge';
   if (ruleset === 'beatoraja') return undefined;
   if (replay.play.customJudge !== undefined) return 'custom-judge';

@@ -2,6 +2,8 @@
 
 # 0035: 譜面指定の NOTES オプションはエンジンで譜面を変換し、フィンガープリントがゲームプレイオプションを持つ
 
+ステータス: [ADR 0072](./0072-versions-start-at-zero.ja.md) が一部を置き換えました。記録するプログラムの版は 0 で、以下に書かれた版 1・2 の読み方はなくなりました。
+
 ## 背景
 
 [ADR 0033](./0033-chart-authored-gameplay-options.ja.md) は `774:NOTES_*` を診断のまま残しました。DOUBLE と COPY はすべてのホストが描くレーンを変え、COPY はシングルプレイの譜面をダブルプレイにします（#932）。記述は [hitkey 氏のカタログ](https://hitkey.nekokan.dyndns.info/option.htm) だけです。DOUBLE は「特殊ライン以外のノーツを倍にする」（特殊ラインはターンテーブルとフットペダル）。COPY はシングルプレイの譜面を特殊ラインを除いて左右反転し、2P 側に写します（DBM）。5 KEY の `[11..15, 16]` は 2P が `[15..11, 16]` の 10 KEY に、9 KEY は 18 KEY になります。10・14・18 KEY と OCT/FP では「何も起きない」。DBLCOPY は DOUBLE と COPY の組み合わせです。`NOTES_OFF` で解除でき、`CRAZY_OFF` では解除されません。いずれも初期指定のみで、旧 ID は `CRA-HYPER` / `CRA-CPDOUBLE` です。DOUBLE の配置規則、コースの規則、記録の規則は書かれていません。

@@ -92,7 +92,7 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 - BGA rect（LR2 の `#DST_BGA`、beatoraja の `bga`、built-in frame）はいずれも 256x256 の BMS キャンバスとして扱います。長辺 256 px 以下の静止画は等倍のまま X 軸中央・上詰めで黒地の上に置き、それより大きい画像と動画は rect いっぱいに描きます（[フォーマット互換性](./format-compat-bms.ja.md#217-bga)）。
 - default family は LR2 skin と同じ chart BGA layer stack を built-in BGA frame 内に描画します。
 - BMS rendering は `#BGAxx` の部分領域、EXBMP 静止画・不透明動画の透過色、面ごとの A1〜A4 ARGB、キー入力連動 A5 SWBGA を反映します。SWBGA は透過色付き動画の切り出しと NONSTOP のリソース変換にも対応します。選択と表示はステージ境界で終了し、アニメーションと動画の時計は FIT に合わせます。[BMS 対応範囲](bms-spec.ja.md)を参照してください。
-- 譜面自身の動画は BGA と一緒に読み込み（`chart/play-bga.ts`）、`placeChartVideo` で重ね順に加えます。`#VIDEOFILE` はすべての画像の下の面に、`#MOVIE` は静止画のベース画像の代わりに置きます。`#VIDEOf/s` と `#VIDEODLY` に必要なフレームレートは `media/video-frame-rate.ts` が調べます。`#VIDEOCOLORS` の減色は透過色付き動画と同じ処理で、フレームごとに行います。WebGL2 が使えれば GPU で、使えなければ CPU で処理します。挙動は [ADR 0072](./adr/0072-chart-video-headers.ja.md) に定義します。
+- 譜面自身の動画は BGA と一緒に読み込み（`chart/play-bga.ts`）、`placeChartVideo` で重ね順に加えます。`#VIDEOFILE` はすべての画像の下の面に、`#MOVIE` は静止画のベース画像の代わりに置きます。`#VIDEOf/s` と `#VIDEODLY` に必要なフレームレートは `media/video-frame-rate.ts` が調べます。`#VIDEOCOLORS` の減色は透過色付き動画と同じ処理で、フレームごとに行います。WebGL2 が使えれば GPU で、使えなければ CPU で処理します。挙動は [ADR 0073](./adr/0073-chart-video-headers.ja.md) に定義します。
 - bmson の BGA は `bga.bga_events`、`bga.layer_events`、`bga.poor_events` を使います。BMS のレイヤーでは黒いピクセルを透明にし、bmson のレイヤーではそのまま描画します。
 - ブラウザが再生できない BGA 動画（`.wmv`、`.avi`、`.mpg` など）は、ffmpeg.wasm と single-threaded の `@ffmpeg/core` で H.264 に transcode し、transcode の途中から再生を始めます（[BGA 動画の transcode](#bga-動画の-transcode)）。現在の 0.12.x の multithreaded core は libx264 でクラッシュするため含めていません。BGA 動画の音声はいずれにしても扱いません。
 

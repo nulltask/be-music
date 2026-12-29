@@ -19,6 +19,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, sequencedProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { readScanReport } from '../scan/stored-report.ts';
 import type { UploadSessionSource } from '../db/schema.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
@@ -457,7 +458,10 @@ async function resolvePrepareInput(runner: JobRunner, job: ClaimedJob, random: (
   if (context.reportKey === null) throw new PermanentJobError('The draft has no scan of its current files.');
   const reportObject = await runner.env.STAGING?.get(context.reportKey);
   if (reportObject === null || reportObject === undefined) throw new Error('The scan report is missing.');
-  const report = (await reportObject.json()) as ScanReport;
+  const report = await readScanReport(reportObject);
+  if (report === undefined) {
+    throw new PermanentJobError('The scan of the draft is of another version. Add or replace a file to scan it again.');
+  }
   const uploaded = uploadedFilesOf(report);
   const rights: Rights = {
     ...context.config.rights,

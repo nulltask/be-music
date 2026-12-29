@@ -75,22 +75,8 @@ function integerSet(value: unknown): number[] | undefined {
 }
 
 /**
- * The key mode of stored conditions: `keyMode`, or for conditions an earlier version kept as a set of `keyModes`, the
- * fallback's when the set holds it and else the set's lowest.
- */
-function storedKeyMode(stored: Record<string, unknown>, fallback: number): number {
-  const { keyMode } = stored;
-  if (typeof keyMode === 'number' && Number.isInteger(keyMode) && keyMode > 0) return keyMode;
-  const legacy = integerSet(stored.keyModes);
-  if (legacy === undefined || legacy.length === 0) return fallback;
-  return legacy.includes(fallback) ? fallback : legacy[0]!;
-}
-
-/**
  * Conditions read back from storage (or `fallback` for each value that is missing or malformed): levels clamped to
- * 0-99, difficulties kept to {@link RANDOM_MIX_DIFFICULTIES} and a count clamped to 1-{@link RANDOM_MIX_MAX_COUNT}. The
- * `loops` an earlier version kept is dropped: each RANDOM MIX is one draw. The `keyModes` set an earlier version kept is
- * read as one key mode.
+ * 0-99, difficulties kept to {@link RANDOM_MIX_DIFFICULTIES} and a count clamped to 1-{@link RANDOM_MIX_MAX_COUNT}.
  */
 export function normalizeRandomMixConditions(
   value: unknown,
@@ -101,7 +87,10 @@ export function normalizeRandomMixConditions(
     RANDOM_MIX_DIFFICULTIES.includes(difficulty),
   );
   return {
-    keyMode: storedKeyMode(stored, fallback.keyMode),
+    keyMode:
+      typeof stored.keyMode === 'number' && Number.isInteger(stored.keyMode) && stored.keyMode > 0
+        ? stored.keyMode
+        : fallback.keyMode,
     by: stored.by === 'difficulty' || stored.by === 'level' ? stored.by : fallback.by,
     minLevel: clampInteger(stored.minLevel, 0, 99, fallback.minLevel),
     maxLevel: clampInteger(stored.maxLevel, 0, 99, fallback.maxLevel),

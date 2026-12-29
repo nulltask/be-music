@@ -187,7 +187,7 @@ test('retries a concurrent write without overwriting its newer version', async (
   expect(await storedJSON(store.values.get(key)!)).toMatchObject({ updatedAt: 100 });
 });
 
-test('reads a plain JSON object written before compression', async () => {
+test('reads an object stored without compression', async () => {
   const store = bucket();
   const id = 'b'.repeat(32);
   const key = `player-settings/device/${id}`;

@@ -24,7 +24,7 @@ export const plainSkin: BeMusicSkin = defineBeMusicSkin({
   apiVersion: BE_MUSIC_SKIN_API_VERSION,
   id: 'plain',
   label: 'Plain',
-  version: '1.0.0',
+  version: '0.0.0',
   author: { name: 'Be-Music', url: 'https://github.com/nulltask/be-music' },
   description: 'A minimal skin drawn with the Canvas 2D API — the skin SDK example.',
   homepage: 'https://github.com/nulltask/be-music',

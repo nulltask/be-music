@@ -17,7 +17,7 @@ export interface NonstopStageReadoutInput {
   headerBPM?: number;
   /** The header `#RANK`, when the chart has one. */
   rank?: number;
-  /** Source units for a mixed-format NONSTOP stage; omitted by the legacy BMS stitch path. */
+  /** Source units for a mixed-format NONSTOP stage; omitted for a course of BMS charts alone. */
   sourceFormat?: 'bms' | 'bmson';
   bmsonJudgeRank?: number;
   exRank?: number;

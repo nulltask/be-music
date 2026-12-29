@@ -228,15 +228,6 @@ describe('parser', () => {
     expect(parseChart('#GENLE B\n#GENRE A\n', 'chart.bms').metadata.genre).toBe('A');
   });
 
-  test('Be-Music JSON: a #GENLE kept in metadata.extras becomes the genre unless there is one', () => {
-    const legacy = parseChart('#BPM 120\n', 'chart.bms');
-    legacy.metadata.extras = { GENLE: 'Trance' };
-    const reparsed = parseChart(JSON.stringify(legacy), 'chart.json');
-    expect(reparsed.metadata).toMatchObject({ genre: 'Trance', extras: {} });
-    legacy.metadata.genre = 'House';
-    expect(parseChart(JSON.stringify(legacy), 'chart.json').metadata.genre).toBe('House');
-  });
-
   test('BMS: accepts CR-only line endings', () => {
     const parsed = parseChart('#TITLE CR Only\r#BPM 150\r#00111:01\r');
 
@@ -1708,90 +1699,6 @@ describe('parser', () => {
     ).toThrow(/position \[numerator, denominator\] is required/);
   });
 
-  test('JSON: migrates legacy metadata.extras extension headers to bms extensions', () => {
-    const parsed = parseChart(
-      JSON.stringify({
-        format: BMS_JSON_FORMAT,
-        sourceFormat: 'json',
-        metadata: {
-          bpm: 120,
-          extras: {
-            PREVIEW: 'preview.ogg',
-            LNTYPE: '1',
-            LNMODE: '2',
-            LNOBJ: 'zz',
-            VOLWAV: '70',
-            DEFEXRANK: '120',
-            PLAYER: '1',
-            PATH_WAV: 'sounds/',
-            BASEBPM: '150',
-            STP: '001.240',
-            OPTION: 'HS',
-            CHANGEOPTION01: 'MIRROR',
-            WAVCMD: 'legacy',
-            EXRANK01: '100,80,60,40',
-            ARGB0A: 'FF000000',
-            EXWAV01: 'extended.wav',
-            EXBMP0A: 'extended.bmp',
-            BGA01: '01',
-            SCROLL01: '1.25',
-            SPEED01: '1.5',
-            POORBGA: '02',
-            SWBGA01: '03',
-            VIDEOFILE: 'movie.mp4',
-            MIDIFILE: 'song.mid',
-            MATERIALS: 'materials.def',
-            DIVIDEPROP: 'lane=2',
-            CHARSET: 'Shift_JIS',
-            CUSTOM: 'ok',
-          },
-        },
-        resources: { wav: {}, bmp: {}, bpm: {}, stop: {}, text: {} },
-        measures: [],
-        events: [],
-        bms: {
-          controlFlow: [],
-        },
-        bmson: {
-          lines: [],
-          info: {},
-        },
-      }),
-      'json',
-    );
-
-    expect(parsed.bms.preview).toBe('preview.ogg');
-    expect(parsed.bms.lnType).toBe(1);
-    expect(parsed.bms.lnMode).toBe(2);
-    expect(parsed.bms.lnObjs).toEqual(['ZZ']);
-    expect(parsed.bms.volWAV).toBe(70);
-    expect(parsed.bms.defExRank).toBe(120);
-    expect(parsed.bms.player).toBe(1);
-    expect(parsed.bms.pathWAV).toBe('sounds/');
-    expect(parsed.bms.baseBPM).toBe(150);
-    expect(parsed.bms.stp).toEqual(['001.240']);
-    expect(parsed.bms.option).toBe('HS');
-    expect(parsed.bms.changeOption['01']).toBe('MIRROR');
-    expect(parsed.bms.wavCmd).toBe('legacy');
-    expect(parsed.bms.exRank['01']).toBe('100,80,60,40');
-    expect(parsed.bms.argb['0A']).toBe('FF000000');
-    expect(parsed.bms.exWAV['01']).toBe('extended.wav');
-    expect(parsed.bms.exBMP['0A']).toBe('extended.bmp');
-    expect(parsed.bms.bga['01']).toBe('01');
-    expect(parsed.bms.scroll['01']).toBe(1.25);
-    expect(parsed.bms.speed['01']).toBe(1.5);
-    expect(parsed.bms.poorBGA).toBe('02');
-    expect(parsed.bms.swBGA['01']).toBe('03');
-    expect(parsed.bms.videoFile).toBe('movie.mp4');
-    expect(parsed.bms.midiFile).toBe('song.mid');
-    expect(parsed.bms.materials).toBe('materials.def');
-    expect(parsed.bms.divideProp).toBe('lane=2');
-    expect(parsed.bms.charset).toBe('Shift_JIS');
-    expect(parsed.metadata.extras.CUSTOM).toBe('ok');
-    expect(parsed.metadata.extras.MIDIFILE).toBeUndefined();
-    expect(parsed.metadata.extras.LNTYPE).toBeUndefined();
-  });
-
   test('JSON: normalizes and imports bmson extensions (info/bga/notes.l/c)', () => {
     const parsed = parseChart(
       JSON.stringify({
@@ -2130,18 +2037,8 @@ describe('#WAV and #EXWAV share a slot, the later line winning as in nanasigroov
     expect(parseChart('#TITLE none\n').bms.charFile).toBeUndefined();
   });
 
-  test('JSON: keeps charFile and moves a legacy CHARFILE extra into it', () => {
+  test('JSON: keeps charFile', () => {
     const json = parseChart('#CHARFILE dancer.chp\n');
     expect(parseChart(JSON.stringify(json), 'json').bms.charFile).toBe('dancer.chp');
-    const legacy = parseChart(
-      JSON.stringify({
-        format: BMS_JSON_FORMAT,
-        sourceFormat: 'json',
-        metadata: { bpm: 120, extras: { CHARFILE: 'old.chp' } },
-      }),
-      'json',
-    );
-    expect(legacy.bms.charFile).toBe('old.chp');
-    expect(legacy.metadata.extras.CHARFILE).toBeUndefined();
   });
 });

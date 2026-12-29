@@ -66,25 +66,3 @@ export function clearPlayerSettings(storage: PlayerStorage | undefined = default
   }
   return removed;
 }
-
-/** Moves the former player namespace once, keeping newer values and removing an old key only after copying it. */
-export function migratePlayerStorage(storage: PlayerStorage | undefined = defaultStorage()): void {
-  if (!storage) return;
-  const previousPrefix = 'be-music-demo.';
-  try {
-    const keys: string[] = [];
-    for (let index = 0; index < storage.length; index++) {
-      const key = storage.key(index);
-      if (key?.startsWith(previousPrefix)) keys.push(key);
-    }
-    for (const key of keys) {
-      const target = `${PLAYER_STORAGE_PREFIX}${key.slice(previousPrefix.length)}`;
-      const value = storage.getItem(key);
-      if (value === null) continue;
-      if (storage.getItem(target) === null) storage.setItem(target, value);
-      storage.removeItem(key);
-    }
-  } catch {
-    // Leave uncopied data in place when storage is blocked or full; retry on the next visit.
-  }
-}
