@@ -530,6 +530,19 @@ describe('evaluation budget (finding A7)', () => {
     expect(JSON.stringify(result.document)).toContain('"opaque"');
   });
 
+  test('an opaque factor does not depend on the #WAV lines outside it', () => {
+    const factor = ['#RANDOM 2', '#IF 1', '#4K', '#WAV02 b.wav', '#ENDIF', '#ENDRANDOM'];
+    const { document, fingerprint } = timed(
+      ['#BPM 120', '#WAV01 a.wav', ...factor, '#WAV03 c.wav', '#00111:0103'].join('\n'),
+    );
+    expect(JSON.stringify(document)).toContain('"opaque"');
+    // The value of this chart since `bmfp0`.
+    expect(fingerprint).toBe('bmfp0:eb8ff9913e294e68cf94b9f8c9795cee6ea8d16a5cbc17470aee56809832c426');
+    // `#WAVZZ` is not played, and moves the place of `#WAV02` among the lines.
+    const moved = ['#BPM 120', '#WAV01 a.wav', '#WAVZZ z.wav', ...factor, '#WAV03 c.wav', '#00111:0103'];
+    expect(timed(moved.join('\n')).fingerprint).toBe(fingerprint);
+  });
+
   test('20 000 #IF blocks under #RANDOM 1000000', () => {
     const lines: string[] = ['#BPM 150', '#RANDOM 1000000'];
     for (let label = 1; label <= 20_000; label += 1) {

@@ -67,6 +67,13 @@ describe('the rank and the TOTAL of a document', () => {
   });
 });
 
+test('the texts of a document are strings, and anything else is left out', () => {
+  const metadata = { title: 'Title', preview: { path: 'preview.ogg' }, stageFile: 1, banner: null };
+  const read = parseJSONDocument({ metadata } as unknown as Partial<BeMusicJSON>).metadata;
+  expect(read.title).toBe('Title');
+  for (const field of ['preview', 'stageFile', 'banner']) expect(read).not.toHaveProperty(field);
+});
+
 describe('the editor section of a document', () => {
   const read = (editor: unknown) => parseJSONDocument({ editor } as Partial<BeMusicJSON>);
 

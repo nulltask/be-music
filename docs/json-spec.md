@@ -317,7 +317,7 @@ The reader rejects a `rank` or `total` that is a bare number, as its unit is not
 - `changeOption`: Map of `#CHANGEOPTIONxx`
 - `songText`: Map of pomu `#SONGxx`, the obsolete name of `#TEXTxx`. Chart text reads an entry only where `resources.text` leaves the index undefined, and the BMS writer emits it back as `#SONGxx`.
 - `wavCmds`: all `#WAVCMD` lines as raw post-directive text in declaration order
-- `wavLines`: optional. The `#WAVxx` lines outside control flow in file order, each `{ "id": "02" }`, with `path` where a later line gives the ID another name. LR2 groups the sounds of a chart by this order (EXTRA MODE and SP TO DP). Omitted when the lines are in ascending order of their IDs, each once, which `resources.wav` tells, and in a base-62 chart, which LR2 does not read. IDs that are not in the list come after it, and one that `resources.wav` no longer has is skipped. A `#WAVxx` header in `controlFlow` has `wavLinesAbove`, the number of these lines above it, unless all of them are
+- `wavLines`: optional. The `#WAVxx` lines outside control flow in file order, each `{ "id": "02" }`, with `path` where a later line gives the ID another name. The last line of an ID always has the name in `resources.wav`. LR2 groups the sounds of a chart by this order (EXTRA MODE and SP TO DP). Omitted when the lines are in ascending order of their IDs, each once, which `resources.wav` tells, and in a base-62 chart, which LR2 does not read. IDs that are not in the list come after it, and one that `resources.wav` no longer has is skipped. A `#WAVxx` header in `controlFlow` has `wavLinesAbove`, the number of these lines above it, unless all of them are
 - `exWAV`: Map of `#EXWAVxx`
 - `exBMP`: Map of `#EXBMPxx`
 - `bga`: Map of `#BGAxx`
@@ -336,6 +336,7 @@ The reader rejects a `rank` or `total` that is a bare number, as its unit is not
 - `controlFlow`: Control syntax (`#RANDOM`/`#IF`/`#SWITCH` series) and the header/object lines inside it (plus unconditional OPTION declarations when marked above)
 - `controlFlow.kind = "object"` is kept in the same `events` format as normal events (with `measureLength` if necessary)
 - `bmsLineOrder` of an event, here and in `events`: optional. The order of its line in the BMS file, set on the note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and SPEED objects of a measure and channel with several lines, inside control flow or not. The one with the greatest order wins a position (of mines the one with the least), so a later line outside the control flow replaces the object of a branch. An object without it counts as before the others
+- `lr2LineOrder` of an event: optional. The order of its line in the BMS file, on the two objects outside control flow that tell LR2's first note, which the LR2 placement of a NONSTOP course uses: a visible note, and an object before the first visible note whose line comes below that note's. It does not decide which object wins a position
 - `bmsLineOrder` of a measure length: optional, on an entry of `measures`, a `controlFlow` object entry with `measureLength`, and an entry of a block's `measureLengths`. Set when several lines (`02`) set the length of the measure, one of them inside control flow. The one with the greatest order wins, and of those without it the one applied last
 - `controlFlow.kind = "header"` has `overriddenByLaterHeader: true` when a top-level line later in the file defines the same nonrepeatable header; replacing headers apply in file order, so resolving the control flow skips it
 - Parser keeps control syntax in this array and branches are executed at playback/render time
@@ -359,7 +360,7 @@ This keeps `0a` and `0A` distinct for base-62 charts while preserving base-36 be
 
 - `version`: bmson version string
 - `info`: the fields of `info` that no other format has: `resolution`, `subartists`, `chartName` and `modeHint`. The others are in `metadata`.
-- `barLines`: the number of `lines` the bmson source has. They stand at the starts of the first measures, whose lengths the parser takes from them, so their `y` values follow from `measures` (`createBmsonLinePulses` in `@be-music/chart-model`). `0` is an explicit `lines: []`, a chart without bar lines; omitted when the source has no `lines`, which means a line at every 4/4 measure
+- `barLines`: the number of `lines` the bmson source has. They stand at the starts of the first measures, whose lengths the parser takes from them, so their `y` values follow from `measures` (`createBmsonLinePulses` in `@be-music/chart-model`). A chart may have at most 100,000. `0` is an explicit `lines: []`, a chart without bar lines; omitted when the source has no `lines`, which means a line at every 4/4 measure
 - `bga`: Keep `header`, `sequences`, `events`, `layerEvents`, `poorEvents`
 - `conditional`: KaleidBeat's `conditional_blocks`: the blocks, the objects of the branches other than `default`, and the WAV keys only branches use
 
