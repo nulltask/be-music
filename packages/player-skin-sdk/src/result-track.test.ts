@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, it } from 'vite-plus/test';
 import type { BeMusicResultData } from './result-data.ts';
 import {
@@ -105,7 +106,14 @@ describe('resolveResultPlayTag', () => {
   ): NonNullable<BeMusicResultData['replay']> =>
     ({
       chart: { notes: [{ channel: '11', type: 'normal', timeUs: 0 }] },
-      play: { mode: 'manual', autoScratch: { p1: false, p2: false }, gauge: { p1: 'GROOVE' }, ...play },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        end: { reason: 'complete' },
+        ...play,
+      },
     }) as unknown as NonNullable<BeMusicResultData['replay']>;
 
   it('tags a full AUTO play, by its flag or by the mode of the replay it recorded', () => {

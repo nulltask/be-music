@@ -60,11 +60,18 @@ describe('lr2RecordAfter under a record policy', () => {
   const policyOf = (option: object) =>
     resolveReplayRecordPolicy({
       chart: { notes: [] },
-      play: { mode: 'manual', rules: createReplayRules('lr2'), gauge: { p1: 'GROOVE' }, ...option },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        end: { reason: 'complete' },
+        ...option,
+      },
     } as unknown as BeMusicReplay);
 
   it('moves no score for an assisted play, only its lamp, counts and options', () => {
-    const after = lr2RecordAfter(BEFORE, play, played(160), policyOf({ autoScratch: true }));
+    const after = lr2RecordAfter(BEFORE, play, played(160), policyOf({ autoScratch: { p1: true, p2: false } }));
     expect(after).toEqual({
       ...BEFORE,
       judgments: { ...judgments, emptyPoor: 0 },
@@ -75,7 +82,7 @@ describe('lr2RecordAfter under a record policy', () => {
   });
 
   it('adds to the counts alone for a play with a lamp of its own', () => {
-    const policy = policyOf({ battleMode: 'D-BATTLE' });
+    const policy = policyOf({ battle: { mode: 'D-BATTLE', sourceVariant: '7', assist: { p1: false, p2: false } } });
     expect(lr2RecordAfter(BEFORE, play, played(160), policy)).toMatchObject({
       lamp: 'HARD',
       exScore: 150,
