@@ -401,7 +401,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.drawNotes = prepared.renderNotes;
   ctx.mineNotes = prepared.renderLandmineNotes;
   ctx.invisibleNotes = prepared.renderInvisibleNotes;
-  const sevenToNine = resolveSevenToNine(ctx.options, arrangement);
+  const sevenToNine = resolveSevenToNine(ctx.options, arrangement, prepared);
   if (arrangement !== undefined) {
     ctx.randomSeeds = resolveRecordedSeeds(arrangement);
     // The recorded replay carries the FINAL note arrangement (post-flip, post-shuffle), so instead of re-rolling the
@@ -580,13 +580,28 @@ function resolveChartPlayEffect(
 function resolveSevenToNine(
   options: PlayChartContext['options'],
   arrangement: RecordedArrangement | undefined,
+  prepared: { readonly notes: readonly unknown[] },
 ): Parameters<typeof applySevenToNine>[1] {
   return {
+    flippedMerge: arrangement !== undefined && prepared.notes.length > 0 && isFlippedMerge(arrangement),
     sevenToNinePattern: arrangement ? (arrangement.play.sevenToNine?.pattern ?? 0) : options.sevenToNinePattern,
     sevenToNineType: arrangement ? (arrangement.play.sevenToNine?.type ?? 0) : options.sevenToNineType,
     hRandomThresholdBPM: arrangement ? arrangement.play.sevenToNine?.thresholdBPM : options.hRandomThresholdBPM,
     laneKeys: options.laneKeys,
   };
+}
+
+/**
+ * Whether DP FLIP moved the notes of the recorded DP-TO-SP merge out of the reach of 7 TO 9, which then dropped them: no
+ * judged note is left. The corrected SP TO DP, recorded under the same name, leaves the merge unflipped and keeps them.
+ */
+function isFlippedMerge({ chart, play }: RecordedArrangement): boolean {
+  return (
+    play.sevenToNine?.applied === true &&
+    play.dpFlip === true &&
+    play.battle?.mode === 'SP-TO-DP' &&
+    chart.notes.every(({ type }) => type === 'mine' || type === 'potion' || type === 'invisible')
+  );
 }
 
 /** Each side's lane random seed a replay recorded. */

@@ -130,3 +130,15 @@ test('ignored seven-key FREE ZONE objects do not become judged ninth-mode keys',
   expect(chart.landmineNotes).toHaveLength(0);
   expect(chart.laneSoundNotes).toHaveLength(1);
 });
+
+test('the notes of a merge that DP FLIP moved to the 2P side are out of reach, and those from there come into it', () => {
+  const chart = prepared([note('11', 0), note('16', 1)]);
+  chart.invisibleNotes = [note('11', 0), note('21', 2)];
+  applySevenToNine(chart, { sevenToNinePattern: 3, flippedMerge: true });
+  expect(chart.notes).toHaveLength(0);
+  expect(chart.scorableNotes).toHaveLength(0);
+  expect(chart.invisibleNotes.map((note) => note.channel)).toEqual(['13']);
+  const left = prepared([note('21', 0)], '14');
+  applySevenToNine(left, { sevenToNinePattern: 3, flippedMerge: true });
+  expect(left.notes.map((note) => note.channel)).toEqual(['21']);
+});

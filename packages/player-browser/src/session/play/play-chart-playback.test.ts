@@ -420,6 +420,20 @@ describe('a recorded play plays back on a chart of', () => {
         );
   });
 
+  // DP FLIP moves the merged notes onto the 2P side, where 7 TO 9 finds none; the corrected merge keeps them.
+  test.each(['SP-TO-DP', 'SP-TO-DP-CORRECTED'] as const)('14 keys merged by %s, flipped, to 9', async (battleMode) => {
+    const entry = chartEntry(
+      'merge.bme',
+      lines(HEADER.replace('#PLAYER 1', '#PLAYER 3'), ...NOTES, '#00118:0100', '#00123:0102', '#00241:0101'),
+    );
+    for (const seed of [1, 2])
+      await expectSamePlay(
+        entry,
+        { judgeRuleset: 'lr2', battleMode, dpFlip: true, sevenToNinePattern: 1, random1P: 'S-RANDOM' },
+        seed,
+      );
+  });
+
   test('`#CONDITIONAL` branches that put a note in the same cell', async () => {
     const branches = chartEntry(
       'branches.bmd',
