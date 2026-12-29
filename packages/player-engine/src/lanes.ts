@@ -127,7 +127,10 @@ export { clampExtraNoteDepth } from './core/extra-note-modifier.ts';
 
 export type { LR2ExtraLevel } from './core/lr2-extra-lanes.ts';
 
+export { removeSessionMines } from './core/play-session-chart.ts';
+
 export {
+  isDuplicatedBattleMode,
   isOnePlayerBattleMode,
   isSPToDPBattleMode,
   resolveEffectiveBattleMode,

@@ -241,3 +241,36 @@ test("nanasigroove's ADDMINE finds the measure of a mine among measures of any l
     }).mines.map((mine) => mine.event.measure);
   expect([1, 2, 9, 10, 14, 14.5, 15, 23].map(measureAt)).toEqual([[0], [1], [1], [2], [3], [3], [4], [6]]);
 });
+
+test("a replay leaves the mines of LR2's ADD MINES to its seed, and the chart's own to the chart", () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#WAV00 m.wav\n#000D1:0A\n#00112:01', 'bms'), {
+    playVariant: '7',
+  });
+  const authored = { channel: '11', timeUs: 0, damage: resolved.mines[0]!.damage };
+  const added = { channel: '13', timeUs: 2_000_000, damage: 10, silent: true };
+  const byLR2 = { channel: '12', timeUs: 1_000_000, damage: 2, silent: true };
+  const restore = (lr2AddMines: boolean) =>
+    prepareMineModifier(resolved, 'ADD_RANDOM', { placements: [authored, byLR2, added], lr2AddMines });
+  // LR2's is between the rows, where beatoraja puts none.
+  expect(() => restore(false)).toThrow(/source timeline/);
+  const { mines, changes } = restore(true);
+  expect(mines.map((mine) => [mine.channel, mine.silent])).toEqual([
+    ['11', undefined],
+    ['13', true],
+  ]);
+  expect(mines[0]!.event).toBe(resolved.mines[0]!.event);
+  expect(changes).toBe(1);
+});
+
+test('a replay may lack the mines of the lanes whose mines went to the background', () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#000D6:0A\n#00119:01\n#00211:01', 'bms'), { playVariant: '7' });
+  const live = prepareMineModifier(resolved, 'ADD_NEAR');
+  const cells = (mines: typeof live.mines) => mines.map((mine) => `${mine.channel}@${mine.seconds}`);
+  expect(cells(live.mines)).toEqual(['19@0', '16@0', '18@2', '16@2', '12@4']);
+  const placements = live.mines
+    .filter((mine) => mine.channel !== '16')
+    .map((mine) => ({ channel: mine.channel, timeUs: mine.seconds * 1e6, damage: 10, silent: true }));
+  expect(() => prepareMineModifier(resolved, 'ADD_NEAR', { placements })).toThrow(/missing authored mines/);
+  const restored = prepareMineModifier(resolved, 'ADD_NEAR', { placements, unrecordedLanes: new Set(['16']) });
+  expect(cells(restored.mines)).toEqual(cells(live.mines));
+});

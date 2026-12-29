@@ -48,13 +48,16 @@ import {
   resolveChartPlayProgram,
   resolveReplayArrangedNotes,
   type BeMusicReplay,
+  type ReplayNote,
 } from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   applySevenToNine,
   arrangeChartLanes,
+  isDuplicatedBattleMode,
   isPlayableInputChannel,
   parseLaneRandomSeed,
+  removeSessionMines,
   resolvePlayVariantLaneChannels,
 } from '@be-music/player-engine/lanes';
 import {
@@ -105,10 +108,6 @@ import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.
 import { isSilentJudgeTimingPlay } from './play-media.ts';
 import { applyUndefinedLongNoteMode } from '@be-music/player-engine/course';
 import { collectTriggerVoicePlayback } from '../../runtime/play-tempo.ts';
-
-/** Whether a battle mode copies one SP chart onto both sides (each copy keeps a 2P source channel). */
-const isDuplicatedBattle = (mode: string): boolean =>
-  isDuplicatedBattleChoice(mode as Parameters<typeof isDuplicatedBattleChoice>[0]);
 
 /** The play state {@link prepareChart} resets and fills for a new chart: the play session's fields of these names. */
 
@@ -299,8 +298,12 @@ function resolvePlayedOpeningSeconds(
   chart: BeMusicJSON,
   chartPath: string | undefined,
 ): number {
-  if (arrangement !== undefined) return (arrangement.play.openingMeasureUs ?? 0) / 1_000_000;
-  return resolveOpeningMeasureSeconds(chart, options.openingMeasure ?? 'lr2', { chartPath }) ?? 0;
+  if (arrangement === undefined)
+    return resolveOpeningMeasureSeconds(chart, options.openingMeasure ?? 'lr2', { chartPath }) ?? 0;
+  // The recording rounds it to a microsecond: LR2's ADD MINES placed its mines from the exact start.
+  const recordedUs = arrangement.play.openingMeasureUs ?? 0;
+  const exact = resolveOpeningMeasureSeconds(chart, 'lr2', { chartPath }) ?? 0;
+  return Math.round(exact * 1_000_000) === recordedUs ? exact : recordedUs / 1_000_000;
 }
 
 export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): void {
@@ -405,6 +408,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     // lane transforms the recorded channels go onto the freshly prepared notes. A mismatch means the loaded chart is
     // not the one the replay was recorded against — a prepare failure rather than replaying garbage.
     applySevenToNine(prepared, sevenToNine);
+    // Mine REMOVE drops LR2's added mines too, once the rest of the chart is laid out: the replay has none of them.
+    removeSessionMines(prepared, { mineModifier: arrangement.play.mines?.modifier });
     const arranged = applyReplayArrangement(resolveReplayArrangedNotes(arrangement.chart), prepared);
     if (!arranged.ok) throw new Error(`replay replay chart mismatch: ${arranged.reason}`);
   } else {
@@ -614,7 +619,9 @@ function resolvePlaybackPreparation(
   // A recorded copy's 2P side (a duplicated BATTLE, a chart NOTES COPY) is rebuilt from the 1P side's placements.
   const modifierNotes =
     arrangement !== undefined &&
-    (isDuplicatedBattle(play!.battle?.mode ?? 'OFF') || chartNotes === 'COPY' || chartNotes === 'DBLCOPY')
+    (isDuplicatedBattleMode(play!.battle?.mode, play!.battle?.sourceVariant) ||
+      chartNotes === 'COPY' ||
+      chartNotes === 'DBLCOPY')
       ? recordedNotes!.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
       : recordedNotes;
   const common = {
@@ -684,6 +691,7 @@ function resolvePlaybackPreparation(
               endTimeUs: note.endTimeUs!,
               // The mode the addition gave the note, before the Long Note Override.
               lnMode: note.sourceLNMode ?? note.lnMode!,
+              conditional: note.conditional,
             })),
         }
       : {}),
@@ -691,20 +699,29 @@ function resolvePlaybackPreparation(
       ? {
           mineModifierPlacements: modifierNotes!
             .filter((note) => note.type === 'mine')
+            // On the lane each had before the lane options: LR2's generators, EXTRA NOTE and 7 TO 9 read the lanes there.
             .map((note) => ({
-              channel: note.channel,
-              sourceChannel: note.sourceChannel,
+              channel: note.sourceChannel ?? note.channel,
               timeUs: note.timeUs,
               damage: note.damage,
               silent: note.silent,
             })),
         }
       : {}),
+    recordedObjects: {
+      notes: modifierNotes!.filter((note) => note.type === 'normal').map(toRecordedObject),
+      mines: modifierNotes!.filter((note) => note.type === 'mine').map(toRecordedObject),
+    },
     // A replay rebuilds its 2P mines only when it recorded them.
     twoPlayerMines: recordedNotes!.some(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** A recorded note on the lane it had before the lane options. */
+function toRecordedObject(note: ReplayNote): { channel: string; timeUs: number } {
+  return { channel: note.sourceChannel ?? note.channel, timeUs: note.timeUs };
 }
 
 /**
