@@ -39,6 +39,14 @@ export function resolveBmsonChartLongNoteMode({ sourceFormat, metadata }: BeMusi
   return sourceFormat === 'bmson' && isLongNoteMode(metadata.lnMode) ? metadata.lnMode : undefined;
 }
 
+/**
+ * The mode of a BMS long note, or of a dummy one, that starts at `event`: the one a stitched NONSTOP chart keeps from
+ * the note's stage (`prepared.lnMode`), else the chart's.
+ */
+export function resolveObjectLongNoteMode({ prepared }: BeMusicEvent, chartLongNoteMode: LongNoteMode): LongNoteMode {
+  return isLongNoteMode(prepared?.lnMode) ? prepared.lnMode : chartLongNoteMode;
+}
+
 /** Gauge damage (a percentage) of a mine whose value carries no usable damage. */
 export const DEFAULT_LANDMINE_DAMAGE = 4;
 const BASE36_OBJECT_KEY_PATTERN = /^[0-9A-Z]{2}$/;

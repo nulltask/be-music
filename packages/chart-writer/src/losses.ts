@@ -191,6 +191,7 @@ const PREPARED_EVENT_FATES: EventFieldFates<PreparedEvent> = {
   conditional: { code: 'control-flow', name: 'in a #CONDITIONAL branch' },
   sampleOffsetSeconds: playback('a slice of a sound'),
   sampleDurationSeconds: playback('the length of a slice'),
+  lnMode: { code: 'long-note-mode', name: 'the mode of a long note' },
 };
 
 const BMSON_OUTPUT_FATES: FormatFates = {

@@ -422,6 +422,7 @@ interface BeMusicEvent {
     conditional?: { block: number; branch: number };
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
+    lnMode?: 1 | 2 | 3 | 4;
   };
 }
 ```
@@ -460,6 +461,10 @@ BMS export converts intrinsic gain into a final integer WAVCMD volume only when 
 ### Sample slices
 
 A stitched bmson chart keeps where each object starts in the sound file and how long it plays in `prepared.sampleOffsetSeconds` and `prepared.sampleDurationSeconds` of the event, whatever its place in the stitched chart. An offset without a duration plays to the end of the sample.
+
+### Long-note modes
+
+In a NONSTOP chart stitched as BMS, `prepared.lnMode` on the first object of a long note is the mode the note's stage names. It wins over `metadata.lnMode`. The stitched chart has it only when its long notes differ in this: a stage that names LN beside one that names no mode, whose notes have no `prepared.lnMode` and take the player's LN MODE. When all of them have the same mode, `metadata.lnMode` holds it, and a chart stitched as bmson has it in `bmson.t`. Dummy long notes follow the same rules.
 
 ### `#CONDITIONAL` branches
 
