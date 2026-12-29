@@ -5,8 +5,9 @@ import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import {
   BE_MUSIC_COURSE_REPLAY_FORMAT,
   parseCourseReplay,
-  type BeMusicCourseReplay,
   type ReplayCourseResult,
+  type StagedCourseReplay,
+  type NonstopCourseReplay,
 } from './course.ts';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -204,22 +205,30 @@ const COURSE_RESULT: EveryField<ReplayCourseResult> = {
   trophy: 'silver',
   stages: [RESULT],
 };
-const COURSE: EveryField<BeMusicCourseReplay> = {
+const COURSE_FILE = {
   format: BE_MUSIC_COURSE_REPLAY_FORMAT,
   version: BE_MUSIC_REPLAY_VERSION,
   createdAt: '2026-08-17T01:02:03.456Z',
   recorder: { name: 'be-music-web' },
   course: {
     name: 'Course',
-    kind: 'nonstop',
+    kind: 'grade',
     constraints: ['no_good'],
     trophies: [{ name: 'silver', missRate: 10, scoreRate: 50 }],
     release: false,
   },
+  results: { native: COURSE_RESULT },
+} satisfies Partial<StagedCourseReplay>;
+const COURSE: EveryField<Omit<StagedCourseReplay, 'nonstop'>> = {
+  ...COURSE_FILE,
   stages: [
     { played: true, replay: REPLAY },
     { played: false, sha256: 'e'.repeat(64), md5: 'f'.repeat(32), chartFingerprint: 'bmfp0:0', facts: FACTS },
   ],
+};
+const NONSTOP_COURSE: EveryField<Omit<NonstopCourseReplay, 'stages'>> = {
+  ...COURSE_FILE,
+  course: { ...COURSE_FILE.course, kind: 'nonstop' },
   nonstop: {
     connections: ['cut'],
     placement: 'intended',
@@ -227,17 +236,28 @@ const COURSE: EveryField<BeMusicCourseReplay> = {
     replay: REPLAY,
     stages: [
       {
+        chart: {
+          title: 'Title',
+          subtitle: '[ANOTHER]',
+          artist: 'Artist',
+          genre: 'Genre',
+          playLevel: '12',
+          difficulty: 4,
+          sha256: 'a'.repeat(64),
+          md5: 'b'.repeat(32),
+          chartFingerprint: 'bmfp0:1',
+          bmd: true,
+        },
         offsetUs: 0,
         windowStartUs: 0,
         windowEndUs: 3_000_000,
         rate: 1,
         randomDraws: [{ command: 'RANDOM', range: 2, value: 1 }],
       },
-      { offsetUs: 3_000_000, windowStartUs: 3_000_000, windowEndUs: 6_000_000, rate: 1 },
+      { chart: {}, offsetUs: 3_000_000, windowStartUs: 3_000_000, windowEndUs: 6_000_000, rate: 1 },
     ],
     noteStages: [0],
   },
-  results: { native: COURSE_RESULT },
 };
 
 type JSONObject = Record<string, unknown>;
@@ -270,6 +290,7 @@ describe('a field the reader does not know', () => {
   test('the replays of these tests are readable as they are', () => {
     expect(copy(parseReplay(copy(REPLAY)))).toEqual(copy(REPLAY));
     expect(copy(parseCourseReplay(copy(COURSE)))).toEqual(copy(COURSE));
+    expect(copy(parseCourseReplay(copy(NONSTOP_COURSE)))).toEqual(copy(NONSTOP_COURSE));
   });
 
   test.each(objectPaths(copy(REPLAY)).filter((path) => !OPEN_NAMES.includes(path)))(
@@ -280,12 +301,14 @@ describe('a field the reader does not know', () => {
   );
 
   test.each(
-    objectPaths(copy(COURSE))
-      // The replays inside are read as a replay of their own is; one path each shows that they are.
-      .filter((path) => !/\breplay\../.test(path))
-      .filter((path) => path !== 'results'),
-  )('refuses the course replay it is in: %j', (path) => {
-    expect(() => parseCourseReplay(withUnknownField(COURSE, path))).toThrow(REFUSED);
+    [COURSE, NONSTOP_COURSE].flatMap((course) =>
+      objectPaths(copy(course))
+        // The replays inside are read as a replay of their own is; one path each shows that they are.
+        .filter((path) => !/\breplay\../.test(path))
+        .map((path) => [course.course.kind, path, course] as const),
+    ),
+  )('refuses the course replay it is in: %s, %j', (_kind, path, course) => {
+    expect(() => parseCourseReplay(withUnknownField(course, path))).toThrow(REFUSED);
   });
 
   test.each([
@@ -306,11 +329,27 @@ describe('a field the reader does not know', () => {
   test.each([
     ['stages[0].replay.play', 'stages[0].replay: play.futureField: unknown field'],
     ['stages[1].facts.judgeRank', 'stages[1].facts.judgeRank.futureField: unknown field'],
-    ['nonstop.stages[0]', 'nonstop.stages[0].futureField: unknown field'],
     ['results.native', 'results.native.futureField: unknown field'],
     ['results.native.stages[0]', 'results.native.stages[0].futureField: unknown field'],
   ])('is named with its path in a course replay: %j', (path, message) => {
     expect(() => parseCourseReplay(withUnknownField(COURSE, path))).toThrow(new ReplayParseError(message));
+  });
+
+  test.each([
+    ['nonstop.stages[0]', 'nonstop.stages[0].futureField: unknown field'],
+    ['nonstop.stages[0].chart', 'nonstop.stages[0].chart.futureField: unknown field'],
+    ['nonstop.replay.play', 'nonstop.replay: play.futureField: unknown field'],
+  ])('is named with its path in a NONSTOP course replay: %j', (path, message) => {
+    expect(() => parseCourseReplay(withUnknownField(NONSTOP_COURSE, path))).toThrow(new ReplayParseError(message));
+  });
+
+  test('a course is played stage by stage or as a NONSTOP run, never both', () => {
+    const { stages } = copy(COURSE);
+    const { nonstop } = copy(NONSTOP_COURSE);
+    expect(() => parseCourseReplay({ ...copy(NONSTOP_COURSE), stages })).toThrow('stages: unknown field');
+    const neither = "course.kind: expected 'nonstop' on a NONSTOP run, and only there";
+    expect(() => parseCourseReplay({ ...copy(COURSE), stages: undefined, nonstop })).toThrow(neither);
+    expect(() => parseCourseReplay({ ...copy(NONSTOP_COURSE), stages, nonstop: undefined })).toThrow(neither);
   });
 
   test('a name the format leaves open is kept', () => {
@@ -338,7 +377,7 @@ describe('a field the reader does not know', () => {
     expect(() => parseReplay(replay)).toThrow('play.longNoteSemantics: unsupported revision 1');
     const future = { ...withUnknownField(REPLAY, ''), version: 1 };
     expect(() => parseReplay(future)).toThrow('version: unsupported version 1');
-    const course = withUnknownField(COURSE, 'nonstop');
+    const course = withUnknownField(NONSTOP_COURSE, 'nonstop');
     (course.nonstop as JSONObject).stitch = NONSTOP_STITCH_VERSION + 1;
     expect(() => parseCourseReplay(course)).toThrow('nonstop.stitch: unsupported version');
   });

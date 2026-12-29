@@ -4,7 +4,7 @@ import {
   aggregateCourseResult,
   createCourseReplay,
   type ReplayCourseResult,
-  type BeMusicCourseReplay,
+  type StagedCourseReplay,
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
 import { resolveCourseCarry } from '../replay/course-carry.ts';
@@ -309,7 +309,7 @@ export class CourseRun<
    * (`resolveChartRulesetFacts`), its file hashes from the course definition and its chart fingerprint (which keys the
    * course on the Scoreboard), all read from the chart as the course plays it.
    */
-  buildReplay(options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {}): BeMusicCourseReplay {
+  buildReplay(options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {}): StagedCourseReplay {
     if (this.practiceMode) throw new Error('A practice course cannot produce a replay');
     const stages = this.stages.map((stage, index): ReplayCourseStageEntry => {
       const replay = this.played[index]?.replay;

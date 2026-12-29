@@ -10,6 +10,8 @@ import {
   type BeMusicCourseReplay,
   type BeMusicReplay,
   type ReplayCourseResult,
+  listCoursePlays,
+  countCourseStages,
 } from '@be-music/player-engine/replay';
 import type { LibraryEntry, PlayResult } from '@be-music/player-scene-model';
 
@@ -299,30 +301,26 @@ export function resultFromCourseLog(
   result: ReplayCourseResult,
   options: { family: TestHookFamily; playSeconds?: number; jingle?: string; fromReplay?: boolean },
 ): TestHookResult {
-  const stages = courseLog.stages.flatMap((entry): TestHookStageResult[] => {
-    if (!entry.played) return [];
-    const { replay } = entry;
+  const stages = listCoursePlays(courseLog).map((replay): TestHookStageResult => {
     const native = replay.results?.native;
     const start = replay.play.course?.carryIn?.gauge;
-    return [
-      {
-        ...(replay.chart.title !== undefined ? { title: replay.chart.title } : {}),
-        aborted: isReplayGivenUp(replay.play),
-        judged: {
-          pgreat: native?.judge.pgreat ?? 0,
-          great: native?.judge.great ?? 0,
-          good: native?.judge.good ?? 0,
-          bad: native?.judge.bad ?? 0,
-          poor: native?.judge.poor ?? 0,
-        },
-        exScore: native?.exScore ?? 0,
-        gauge: {
-          type: native?.gauge.type ?? '',
-          ...(start !== undefined ? { start } : {}),
-          final: native?.gauge.final ?? 0,
-        },
+    return {
+      ...(replay.chart.title !== undefined ? { title: replay.chart.title } : {}),
+      aborted: isReplayGivenUp(replay.play),
+      judged: {
+        pgreat: native?.judge.pgreat ?? 0,
+        great: native?.judge.great ?? 0,
+        good: native?.judge.good ?? 0,
+        bad: native?.judge.bad ?? 0,
+        poor: native?.judge.poor ?? 0,
       },
-    ];
+      exScore: native?.exScore ?? 0,
+      gauge: {
+        type: native?.gauge.type ?? '',
+        ...(start !== undefined ? { start } : {}),
+        final: native?.gauge.final ?? 0,
+      },
+    };
   });
   return {
     run: 'course',
@@ -345,7 +343,7 @@ export function resultFromCourseLog(
     course: {
       name: courseLog.course.name,
       kind: courseLog.course.kind,
-      stageCount: courseLog.stages.length,
+      stageCount: countCourseStages(courseLog),
       stagesPlayed: result.stagesPlayed,
       aborted: stages.some((stage) => stage.aborted),
       ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),

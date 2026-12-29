@@ -444,7 +444,7 @@ describe('course replays', () => {
       notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     };
     const text = serializeCourseReplay(createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] }));
-    expect(parseCourseReplay(text).stages[0]).toMatchObject({ facts });
+    expect(parseCourseReplay(text).stages?.[0]).toMatchObject({ facts });
     expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.totalUnit');
   });
 

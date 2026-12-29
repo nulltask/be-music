@@ -170,7 +170,7 @@ describe('computeCourseReplayFingerprint', () => {
       }),
     );
     // The unreached stage's fingerprint survives a round trip.
-    expect(parseCourseReplay(serializeCourseReplay(log)).stages[1]).toMatchObject({ chartFingerprint: 'bmfp0:b' });
+    expect(parseCourseReplay(serializeCourseReplay(log)).stages?.[1]).toMatchObject({ chartFingerprint: 'bmfp0:b' });
     // The name and trophies do not take part.
     expect(computeCourseReplayFingerprint({ ...log, course: { ...course, name: 'Other' } })).toBe(
       computeCourseReplayFingerprint(log),

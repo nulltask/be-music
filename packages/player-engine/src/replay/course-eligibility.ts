@@ -1,4 +1,4 @@
-import type { BeMusicCourseReplay } from './course.ts';
+import type { BeMusicCourseReplay, NonstopCourseReplay, StagedCourseReplay } from './course.ts';
 import { computeCourseReplayFingerprint } from './course-fingerprint.ts';
 import { checkReplayEligibility, type ReplayAssistFlag } from './eligibility.ts';
 import { resolveAssistClass, type AssistClass } from '../records/assist-policy.ts';
@@ -53,12 +53,10 @@ type Ineligible = Extract<CourseReplayEligibility, { eligible: false }>;
  * the re-simulation applies (`simulateCourseReplay`).
  *
  * A NONSTOP run (`courseLog.nonstop`) was one play of the stitched chart: that play passes the single-play check
- * instead (an ESC abort is a failed run there too), it must cover every stage of the course, and each stage must still
- * name its chart, since the stage charts key the course.
+ * instead (an ESC abort is a failed run there too), and each stage must still name its chart, since the stage charts key
+ * the course.
  */
 export function checkCourseReplayEligibility(courseLog: BeMusicCourseReplay): CourseReplayEligibility {
-  const order = checkStageOrder(courseLog);
-  if (order !== undefined) return order;
   const result =
     courseLog.nonstop !== undefined ? checkNonstopEligibility(courseLog) : checkStagesEligibility(courseLog);
   if (!result.eligible) return result;
@@ -71,7 +69,9 @@ export function checkCourseReplayEligibility(courseLog: BeMusicCourseReplay): Co
   return unranked !== undefined ? { ...result, unranked } : result;
 }
 
-function checkStagesEligibility(courseLog: BeMusicCourseReplay): CourseReplayEligibility {
+function checkStagesEligibility(courseLog: StagedCourseReplay): CourseReplayEligibility {
+  const order = checkStageOrder(courseLog);
+  if (order !== undefined) return order;
   const stages: Array<{ chartFingerprint: string; playFingerprint: string }> = [];
   const assistFlags = new Set<ReplayAssistFlag>();
   const assistClasses: Array<{ assistClass: AssistClass }> = [];
@@ -106,10 +106,10 @@ function checkStagesEligibility(courseLog: BeMusicCourseReplay): CourseReplayEli
 }
 
 /**
- * The checks every course log shares: the first stage was played, no stage was played after an unreached one, and
+ * The checks on the order of the stages: the first stage was played, no stage was played after an unreached one, and
  * every unreached stage names its chart.
  */
-function checkStageOrder(courseLog: BeMusicCourseReplay): Ineligible | undefined {
+function checkStageOrder(courseLog: StagedCourseReplay): Ineligible | undefined {
   let reachedEnd = false;
   for (const [index, entry] of courseLog.stages.entries()) {
     if (entry.played) {
@@ -123,24 +123,17 @@ function checkStageOrder(courseLog: BeMusicCourseReplay): Ineligible | undefined
   return undefined;
 }
 
-function checkNonstopEligibility(courseLog: BeMusicCourseReplay): CourseReplayEligibility {
-  const run = courseLog.nonstop!;
+function checkNonstopEligibility(courseLog: NonstopCourseReplay): CourseReplayEligibility {
+  const run = courseLog.nonstop;
   const { course, ...play } = run.replay.play;
-  if (
-    courseLog.course.kind !== 'nonstop' ||
-    course?.kind !== 'nonstop' ||
-    run.stages.length !== courseLog.stages.length
-  ) {
+  if (courseLog.course.kind !== 'nonstop' || course?.kind !== 'nonstop') {
     return { eligible: false, reason: 'not-a-course-run' };
   }
   // A NONSTOP play given up with ESC is a failed run.
   const single = checkReplayEligibility({ ...run.replay, play });
   if (!single.eligible) return { eligible: false, reason: single.reason };
-  for (const [index, entry] of courseLog.stages.entries()) {
-    if (entry.played && entry.replay.chart.chartFingerprint === undefined) {
-      return { eligible: false, reason: 'missing-fingerprint', stage: index };
-    }
-  }
+  const unnamed = run.stages.findIndex((stage) => stage.chart.chartFingerprint === undefined);
+  if (unnamed >= 0) return { eligible: false, reason: 'missing-fingerprint', stage: unnamed };
   const courseFingerprint = computeCourseReplayFingerprint(courseLog);
   if (courseFingerprint === undefined) return { eligible: false, reason: 'missing-fingerprint' };
   return {

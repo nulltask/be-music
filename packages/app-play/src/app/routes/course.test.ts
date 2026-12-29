@@ -8,7 +8,7 @@ import {
   parseBeatorajaCourseData,
   type RandomMixConditions,
 } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import type { StagedCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import type { PlayResult } from '@be-music/player-scene-model';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -548,7 +548,7 @@ describe('CourseRoute: the stages and the course result', () => {
 
     const courseLog = h.deps.replayAutoSave.saveCourse.mock.calls[0]![0];
     expect(courseLog).toMatchObject({ course: { name: 'Dan', kind: 'grade' }, recorder: { name: 'be-music-web' } });
-    expect(courseLog.stages.map((stage) => stage.played)).toEqual([true, true]);
+    expect(courseLog.stages?.map((stage) => stage.played)).toEqual([true, true]);
     expect(h.deps.records.recordCourseResult.mock.calls[0]![0]?.key).toMatch(/^lr2:course:grade:/);
     // `Dan` names no dan rank, so the run certifies none.
     expect(h.deps.records.recordDanRank).toHaveBeenCalledWith(undefined);
@@ -754,7 +754,7 @@ describe('CourseRoute kept draws', () => {
  * A course replay of the GRADE course `grade(ids)`, its stages played with `stages` (the rest never reached), with the
  * course result it recorded: the last stage's gauge, cleared when every stage was reached.
  */
-function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): BeMusicCourseReplay {
+function gradeReplay(stages: BeMusicReplay[], ids: string[] = ['a', 'b', 'c']): StagedCourseReplay {
   const last = stages.at(-1)!.results!.native!;
   const cleared = stages.length === ids.length && last.gauge.cleared;
   const native = {

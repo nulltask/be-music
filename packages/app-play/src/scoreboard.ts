@@ -25,6 +25,7 @@ import {
   parseReplay,
   type CourseReplayIneligibleReason,
   type RulesetId,
+  listCoursePlays,
 } from '@be-music/player-engine/replay';
 
 /** What the Scoreboard API needs for one play (docs/scoreboard.md section 5.1). */
@@ -339,25 +340,22 @@ export function prepareCourseScoreboardSubmission(
   if (!eligibility.eligible) {
     return { ok: false, reason: eligibility.reason };
   }
-  const nonstop = eligibility.nonstop !== undefined;
   const stages: CourseScoreboardSubmission['stages'] = [];
   const rebuilt: CourseScoreboardSubmission['stageCharts'] = [];
   const chartFingerprints = resolveCourseStageChartFingerprints(courseReplay);
-  for (const [index, entry] of courseReplay.stages.entries()) {
+  // A NONSTOP run has no replay of a stage: the server rebuilds the chart of every one.
+  const replays = courseReplay.nonstop !== undefined ? [] : listCoursePlays(courseReplay);
+  for (const [index, chartFingerprint] of chartFingerprints.entries()) {
     const stageChart = stageCharts[index];
     if (stageChart === undefined) return { ok: false, reason: 'fingerprint-mismatch' };
-    if (entry.played && !nonstop) {
-      const documents = rebuildDocuments(
-        entry.replay,
-        stageChart.chart,
-        stageChart.chartPath,
-        eligibility.stages[index]!,
-      );
+    const replay = replays[index];
+    if (replay !== undefined) {
+      const documents = rebuildDocuments(replay, stageChart.chart, stageChart.chartPath, eligibility.stages[index]!);
       if (documents === undefined) return { ok: false, reason: 'fingerprint-mismatch' };
       stages.push(documents);
       continue;
     }
-    if (courseStageChartFingerprint(stageChart) !== chartFingerprints[index]) {
+    if (courseStageChartFingerprint(stageChart) !== chartFingerprint) {
       return { ok: false, reason: 'fingerprint-mismatch' };
     }
     // The server needs what the path says about the lanes, not the path.

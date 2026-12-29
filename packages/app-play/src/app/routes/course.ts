@@ -36,6 +36,7 @@ import type {
   BeMusicReplay,
   ReplayCourseResult,
   ReplayRecorderInfo,
+  StagedCourseReplay,
 } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -525,7 +526,7 @@ export class CourseRoute {
   public async startCourseReplay(
     navigation: PlayerNavigation,
     course: LibraryCourse,
-    courseLog: BeMusicCourseReplay,
+    courseLog: StagedCourseReplay,
   ): Promise<void> {
     if (!navigation.current) return;
     this.courses.start(undefined);

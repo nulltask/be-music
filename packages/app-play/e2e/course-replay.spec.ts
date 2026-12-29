@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { BeMusicCourseReplay } from '@be-music/player-engine/replay';
+import type { StagedCourseReplay } from '@be-music/player-engine/replay';
 import { COURSES, expect, openWithLibrary, test, type Player } from './support.ts';
 
 /**
@@ -102,7 +102,7 @@ test('a dropped GRADE course replay plays the run back to where it failed, with 
   expect(downloads.count).toBe(0);
 
   // A course replay whose stage chart is not loaded lists it and does not start.
-  const log = JSON.parse(text) as BeMusicCourseReplay;
+  const log = JSON.parse(text) as StagedCourseReplay;
   const stage = log.stages[1]!;
   if (!stage.played) throw new Error('stage 2 was not played');
   stage.replay.chart.sha256 = '0'.repeat(64);

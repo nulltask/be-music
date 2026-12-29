@@ -8,8 +8,15 @@ import {
 } from './format.ts';
 import { splitNonstopReplay, type ReplayNonstopStage } from './nonstop.ts';
 
-const FIRST: ReplayNonstopStage = { offsetUs: 0, windowStartUs: 0, windowEndUs: 5_000_000, rate: 1 };
+const FIRST: ReplayNonstopStage = {
+  chart: { title: 'A' },
+  offsetUs: 0,
+  windowStartUs: 0,
+  windowEndUs: 5_000_000,
+  rate: 1,
+};
 const SECOND: ReplayNonstopStage = {
+  chart: { title: 'B' },
   offsetUs: 4_000_000,
   windowStartUs: 5_000_000,
   rate: 1,
@@ -62,7 +69,6 @@ function stitchedReplay(
 function cut(replay: BeMusicReplay): [BeMusicReplay, BeMusicReplay] {
   const [first, second] = splitNonstopReplay(
     { replay, stages: [FIRST, SECOND], noteStages: [0, 1] },
-    [{ title: 'A' }, { title: 'B' }],
     { ruleset: 'lr2' },
   );
   // Whatever a cut-out stage holds can be read back.

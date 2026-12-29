@@ -9,7 +9,11 @@ import {
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { paneOptions, selectBinding, setDisabled, type PaneBinding } from './pane-controls.ts';
 import { optionLabel } from './ui/options/labels.ts';
-import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
+import {
+  type BeMusicReplay,
+  type ReplayRecorderInfo,
+  resolveCoursePlayedRuleset,
+} from '@be-music/player-engine/replay';
 import type { ChartRanking, LibraryChart } from '@be-music/player-scene-model';
 import type { OptionContainer } from './ui/options-controls.ts';
 
@@ -363,10 +367,8 @@ export class ScoreboardPanel {
       this.host.setStatus(describeSkippedCourseSubmission(prepared.reason));
       return;
     }
-    const firstStage = courseReplay.stages[0];
-    // Every stage of a ranked run is judged under one ruleset (the server refuses mixed ones); a NONSTOP run was one play.
-    const judged = courseReplay.nonstop?.replay ?? (firstStage?.played === true ? firstStage.replay : undefined);
-    const playedRuleset = judged?.play.judgeRuleset ?? 'lr2';
+    // Every stage of a ranked run is judged under one ruleset (the server refuses mixed ones).
+    const playedRuleset = resolveCoursePlayedRuleset(courseReplay) ?? 'lr2';
     void submitCourseToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
       .then((result) => {
         this.host.setStatus(describeCourseScoreboardResult(result, playedRuleset));

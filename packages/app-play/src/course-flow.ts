@@ -20,6 +20,9 @@ import {
   type CourseReplayStagePlayback,
   type ReplayCourseResult,
   isReplayGivenUp,
+  listCoursePlays,
+  type CoursePlays,
+  type StagedCourseReplay,
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
@@ -160,7 +163,7 @@ export function settleEndlessCourse(active: ActiveCourse): void {
 
 /** A course replay being played back as a course run. */
 export interface ActiveCourseReplay {
-  log: BeMusicCourseReplay;
+  log: StagedCourseReplay;
   stages: CourseReplayStagePlayback[];
 }
 
@@ -179,7 +182,7 @@ export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
  */
 export function startCourseRun(
   course: LibraryCourse,
-  replay?: BeMusicCourseReplay,
+  replay?: StagedCourseReplay,
   options: { endless?: EndlessRandomMix; unkept?: boolean } = {},
 ): ActiveCourse {
   const { endless } = options;
@@ -257,7 +260,7 @@ export function courseReplayStageGivenUp(active: ActiveCourse | undefined, resul
  * fingerprint.
  */
 export async function matchCourseReplayCharts(
-  courseLog: Pick<BeMusicCourseReplay, 'stages'>,
+  courseLog: CoursePlays,
   charts: readonly LibraryChart[],
   keysOf: (
     chartEntry: LibraryChart,
@@ -385,15 +388,14 @@ export function describeNonstopPrepareFailure(
  * rulesets.
  */
 export function resolveCourseBestRecordUpdate(
-  courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>,
+  courseLog: CoursePlays,
   result: ReplayCourseResult,
   key: string,
 ): { key: string; play: RecordPlay } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
   if (ruleset === undefined || !courseRunKeepsRecord(courseLog)) return undefined;
   // The options a course was cleared with are its last stage's, as LR2 reads them at the course's result.
-  const lastReplay =
-    courseLog.nonstop?.replay ?? [...courseLog.stages].reverse().find((entry) => entry.played === true)?.replay;
+  const lastReplay = listCoursePlays(courseLog).at(-1);
   return {
     key: rulesetRecordKey(ruleset, key),
     play: {
@@ -411,7 +413,7 @@ export function resolveCourseBestRecordUpdate(
  */
 export function resolveCourseDanRankUpdate(
   course: Pick<LibraryCourse, 'definition' | 'stages'>,
-  courseLog: Pick<BeMusicCourseReplay, 'stages' | 'nonstop'>,
+  courseLog: CoursePlays,
   result: Pick<ReplayCourseResult, 'lamp'>,
 ): { key: string; rank: DanRank } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);

@@ -1,7 +1,9 @@
 import { isCourseStageFailed } from '../ruleset/course.ts';
-import type { BeMusicCourseReplay } from './course.ts';
+import type { StagedCourseReplay } from './course.ts';
+import type { CoursePlays } from './course-plays.ts';
 import { isReplayGivenUp } from './end.ts';
 import type { BeMusicReplay } from './format.ts';
+import { countNonstopStagesReached } from './nonstop.ts';
 
 /*
  * Playing a course replay back as a course: which chart each stage needs, and which stage replays play in order and
@@ -15,7 +17,7 @@ export interface CourseReplayStageChart {
   index: number;
   /** Whether the run reached the stage. */
   played: boolean;
-  /** The chart's title and artist, as a played stage's replay records them. */
+  /** The chart's title and artist, as a played stage's replay or a NONSTOP run records them. */
   title?: string;
   artist?: string;
   /** The chart file's hashes, lower-case hex. */
@@ -32,16 +34,23 @@ export interface CourseReplayChartKeys {
   chartFingerprint?: string;
 }
 
-/** Every stage's chart, in order: a played stage's from its replay, an unreached one's from the course log. */
-export function listCourseReplayStageCharts(courseLog: Pick<BeMusicCourseReplay, 'stages'>): CourseReplayStageChart[] {
-  return courseLog.stages.map((entry, index): CourseReplayStageChart => {
-    const chart = entry.played ? entry.replay.chart : entry;
-    // An unreached stage is listed by its hashes and chart facts only: the course log does not name it.
-    const title = entry.played ? entry.replay.chart.title : undefined;
-    const artist = entry.played ? entry.replay.chart.artist : undefined;
+/**
+ * Every stage's chart, in order: a played stage's from its replay, an unreached one's from the course log, and a NONSTOP
+ * run's from its stages.
+ */
+export function listCourseReplayStageCharts(courseLog: CoursePlays): CourseReplayStageChart[] {
+  const reached = courseLog.nonstop !== undefined ? countNonstopStagesReached(courseLog.nonstop) : 0;
+  const stages =
+    courseLog.nonstop !== undefined
+      ? courseLog.nonstop.stages.map(({ chart }, index) => ({ played: index < reached, chart }))
+      : courseLog.stages.map((entry) => ({ played: entry.played, chart: entry.played ? entry.replay.chart : entry }));
+  return stages.map(({ played, chart }, index): CourseReplayStageChart => {
+    // An unreached stage of a course played stage by stage is listed by its hashes and chart facts only, without a name.
+    const title = 'title' in chart ? chart.title : undefined;
+    const artist = 'artist' in chart ? chart.artist : undefined;
     return {
       index,
-      played: entry.played,
+      played,
       ...(title !== undefined ? { title } : {}),
       ...(artist !== undefined ? { artist } : {}),
       ...(chart.sha256 !== undefined ? { sha256: chart.sha256.toLowerCase() } : {}),
@@ -79,7 +88,7 @@ export interface CourseReplayStagePlayback {
  * last entry says how the run ended; every other one is `next`. A stage without a recorded result (`results` is a
  * regenerable cache) goes on unless it is the last stage played.
  */
-export function planCourseReplayPlayback(courseLog: Pick<BeMusicCourseReplay, 'stages'>): CourseReplayStagePlayback[] {
+export function planCourseReplayPlayback(courseLog: Pick<StagedCourseReplay, 'stages'>): CourseReplayStagePlayback[] {
   const plan: CourseReplayStagePlayback[] = [];
   for (const [index, entry] of courseLog.stages.entries()) {
     if (!entry.played) break;
