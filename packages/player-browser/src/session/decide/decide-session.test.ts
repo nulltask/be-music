@@ -366,7 +366,7 @@ describe('DecideSession', () => {
     const channels = (json: typeof chart | undefined) => json?.events.map((event) => event.channel);
     expect(channels(session.resolved.chart)).toEqual(['12', '14']);
     // Every branch, on the `#RANDOM` branch the screen drew.
-    expect(session.resolved.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(session.resolved.conditionalChart?.prepared?.conditionalBlocks).toHaveLength(1);
     expect(channels(session.resolved.conditionalChart)).toEqual(['12', '13', '14']);
     expect(random).toHaveBeenCalledTimes(1);
     session.enter(0);

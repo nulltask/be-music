@@ -241,7 +241,7 @@ describe('a #CONDITIONAL chart', () => {
   const channelsOf = (play: PlaySession, measure: number) =>
     play.resolvedChart?.events.filter((event) => event.measure === measure).map((event) => event.channel);
   const expectBranchesReady = (play: PlaySession): void => {
-    expect(play.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(play.conditionalChart?.prepared?.conditionalBlocks).toHaveLength(1);
     // The play runs on the `#DEFAULT` content; the engine keeps the other branch's note dormant as the play starts.
     expect(channelsOf(play, 2)).toEqual(['12']);
     const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
@@ -413,7 +413,10 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.hasBGA).toBe(true);
   expect(play.bgaTimeline.base).toEqual([]);
   const all = play.conditionalChart!;
-  const selected = resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) });
+  const selected = resolveChart({
+    ...all,
+    events: all.events.filter((event) => event.prepared?.conditional?.branch !== 1),
+  });
   const mounted = play.bgaTimeline;
   const refresh = play.preparedChart!.onConditionalTimeline!;
   // The engine reports the default path as the play starts: the BGA the branch may still bring keeps its place.
@@ -572,7 +575,7 @@ test('the play is as long as the #CONDITIONAL branches in play, their background
 
   const all = play.conditionalChart!;
   const take = play.preparedChart!.onConditionalTimeline!;
-  take(resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) }), [0]);
+  take(resolveChart({ ...all, events: all.events.filter((event) => event.prepared?.conditional?.branch !== 1) }), [0]);
   expect(sounds()).toEqual([10, 30]);
   expect(play.chartDurationSeconds).toBe(30);
   // A seek back before the block puts the default branch in play again.

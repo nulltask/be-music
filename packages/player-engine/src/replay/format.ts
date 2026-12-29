@@ -223,7 +223,10 @@ export interface ReplayJudgeRank {
    * {@link sourceExRank} (`#DEFEXRANK`) by that value instead, scaling the `#RANK 2` windows (#1190).
    */
   percent: number;
-  /** Raw `#RANK` (`metadata.rank`) when the chart specified one. */
+  /**
+   * Raw `#RANK` when the chart specified one. A bmson replay recorded before ADR 0074 has its `judge_rank` here too,
+   * which only `plugout` reads, as it did in that play.
+   */
   sourceRank?: number;
   /** Raw `#DEFEXRANK` (BMS) / `info.judge_rank` (bmson) when specified (`100 = NORMAL` unit). */
   sourceExRank?: number;

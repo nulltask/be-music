@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { parseBMS, parseBMSBytes, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
+import { parseBMS, parseBMSBytes, parseChart, resolveBMSControlFlowWithDraws } from '@be-music/chart-parser';
 import { resolveLR2SoundFamilies } from './lr2-sound-families.ts';
 
 test('loader families use filename bytes and keep unconfigured slots on the first group', () => {
@@ -21,7 +21,7 @@ test('active branch order controls loader group zero without re-rolling the bran
   ] as const) {
     const draws = [{ command: 'RANDOM', range: 2, value }] as const;
     const resolved = resolveBMSControlFlowWithDraws(chart, draws);
-    expect(resolveLR2SoundFamilies(resolved, draws)[2]).toBe(expected);
+    expect(resolveLR2SoundFamilies(resolved)[2]).toBe(expected);
   }
 });
 
@@ -36,10 +36,25 @@ test('a name that is also a member of every object is read from its text, beside
   expect(resolveLR2SoundFamilies(chart).slice(0, 4)).toEqual([0, 0, 1, 0]);
 });
 
-test('text-only non-ASCII names and stripped declaration order do not receive invented families', () => {
+test('text-only non-ASCII names do not receive invented families', () => {
   expect(() => resolveLR2SoundFamilies(parseBMS('#WAV01 あ.wav'))).toThrow(/original filename bytes/);
-  const chart = parseBMS('#WAV01 aa.wav');
-  chart.preservation.bms.sourceLines = [];
-  expect(() => resolveLR2SoundFamilies(chart)).toThrow(/declaration order/);
   expect(resolveLR2SoundFamilies(parseBMS('#00111:01')).every((group) => group === 0)).toBe(true);
+});
+
+test('the families need the chart alone, not the text it was read from', () => {
+  const texts = [
+    '#WAV01 aa.wav\n#WAV02 bb.wav',
+    '#WAV09 bb-1.wav\n#WAV01 aa-1.wav\n#WAV02 aa-2.ogg',
+    '#WAV01 aa.wav\n#WAV02 bb.wav\n#WAV01 bb-2.wav\n#WAV03 aa-3.wav',
+  ];
+  for (const text of texts) {
+    const chart = parseBMS(text);
+    const saved = parseChart(JSON.stringify({ ...chart, preservation: undefined }), 'json');
+    expect(saved.preservation.bms.sourceLines).toEqual([]);
+    expect(resolveLR2SoundFamilies(saved)).toEqual(resolveLR2SoundFamilies(chart));
+  }
+});
+
+test('a #WAV line without a name declares nothing', () => {
+  expect(resolveLR2SoundFamilies(parseBMS('#WAV03\n#WAV01 aa.wav\n#WAV02 bb.wav')).slice(1, 4)).toEqual([0, 1, 0]);
 });

@@ -9,8 +9,14 @@
       "title": "negative BPM test 2 (#BPMxx 0 via ch08)",
       "artist": "Be-Music Dev Team",
       "playLevel": 1,
-      "rank": 2,
-      "total": 300
+      "rank": {
+        "value": 2,
+        "unit": "index"
+      },
+      "total": {
+        "value": 300,
+        "unit": "absolute"
+      }
     },
     "resources": {
       "wav": {
@@ -24,12 +30,14 @@
         "02": 0
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bms": {
       "lnObjs": [],
-      "exRank": {},
       "argb": {},
       "stp": [],
       "wavCmds": [],
@@ -38,8 +46,6 @@
       "exWAV": {},
       "exBMP": {},
       "bga": {},
-      "scroll": {},
-      "speed": {},
       "swBGA": {},
       "player": 1
     },

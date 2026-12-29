@@ -192,8 +192,8 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.heardEarly?.clear();
   retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
-    if (note.event.conditional === undefined) return;
-    if (isDormantConditionalTag(note.event.conditional, conditional.blocks)) {
+    if (note.event.prepared?.conditional === undefined) return;
+    if (isDormantConditionalTag(note.event.prepared?.conditional, conditional.blocks)) {
       if (judges) note.judged = true;
       note.conditionalHidden = true;
     } else {
@@ -328,7 +328,7 @@ export function awaitsConditionalBlock(
   cursor: number,
   note: Pick<TimedPlayableNote | TimedLandmineNote, 'event' | 'seconds'>,
 ): boolean {
-  const tag = note.event.conditional;
+  const tag = note.event.prepared?.conditional;
   if (conditional === undefined || tag === undefined || !isConditionalBlockAhead(conditional, cursor, tag.block))
     return false;
   const own = conditional.blocks[tag.block];
@@ -482,7 +482,7 @@ function switchConditionalBlocks(
   // A note that leaves play counts as judged, as nothing; the notes drawn only (`judges` false) are not judged.
   const visit = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (!isFromBlockOn(note, seconds)) return;
-    const tag = note.event.conditional;
+    const tag = note.event.prepared?.conditional;
     if (enters(tag)) {
       delete note.conditionalHidden;
       if (judges) note.judged = false;
@@ -499,7 +499,7 @@ function switchConditionalBlocks(
   const judgedEarly = (note: TimedPlayableNote | TimedLandmineNote): boolean => isJudgedEarly(note, seconds);
   for (const note of notes.scorableNotes) {
     if (!judgedEarly(note)) continue;
-    if (leaves(note.event.conditional)) {
+    if (leaves(note.event.prepared?.conditional)) {
       occupied.add(slot(note));
       (conditional.heardEarly ??= new Set()).add(laneObjectKey(note.event));
       (conditional.earlyHeads ??= new Map()).set(note, 'keep');
@@ -513,14 +513,14 @@ function switchConditionalBlocks(
     if (judgedEarly(note)) (conditional.earlyHeads ??= new Map()).set(note, 'hold');
   }
   for (const note of notes.landmineNotes) {
-    const block = note.event.conditional?.block;
+    const block = note.event.prepared?.conditional?.block;
     if (judgedEarly(note) && (block === undefined || !switched.has(block))) {
       (conditional.earlyHeads ??= new Map()).set(note, 'hold');
     }
   }
   for (const note of notes.scorableNotes) {
     if (conditional.earlyHeads?.has(note)) continue;
-    if (enters(note.event.conditional) && occupied.has(slot(note))) {
+    if (enters(note.event.prepared?.conditional) && occupied.has(slot(note))) {
       conditional.earlyHeads!.set(note, 'omit');
       continue;
     }
@@ -547,7 +547,7 @@ export function isConditionalSoundPlayed(
   if (heardEarly !== undefined && heardEarly.size > 0 && heardEarly.has(laneObjectKey(event))) return false;
   const settled = soundsInPlay?.get(event);
   if (settled !== undefined) return settled;
-  const tag = event.conditional;
+  const tag = event.prepared?.conditional;
   if (tag === undefined) return true;
   const block = conditional.blocks[tag.block];
   if (block === undefined) return false;

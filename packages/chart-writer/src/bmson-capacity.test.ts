@@ -32,7 +32,7 @@ test('preserves long keys through JSON, model resolution and canonical bmson ser
   const source = chart();
   const json = parseChart(JSON.stringify(source), 'json');
   expect(json.resources).toEqual(source.resources);
-  expect(json.bms.scroll).toEqual(source.bms.scroll);
+  expect(json.resources.scroll).toEqual(source.resources.scroll);
   expect(json.events).toEqual(source.events);
   const resolved = resolveChart(json);
   expect(resolved.notes.filter((note) => note.kind === 'tap')).toHaveLength(count);

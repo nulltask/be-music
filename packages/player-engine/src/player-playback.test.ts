@@ -1059,7 +1059,7 @@ describe('player', () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
     json.metadata.title = 'Replay Test';
-    json.metadata.total = 300;
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
 
     let replay: BeMusicReplay | undefined;
@@ -1112,7 +1112,7 @@ describe('player', () => {
     // the recorded input stream — the judgments must reproduce exactly, even at a different engine speed.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.total = 300;
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 2], value: '01' },
       { measure: 1, channel: '12', position: [1, 2], value: '01' },
@@ -1241,7 +1241,7 @@ describe('player', () => {
     // GOOD ±116.67 ms) it is a GOOD.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
     const replayInputs = [{ seq: 0, timeUs: 1_035_000, action: 'down' as const, channels: ['11'], source: 0 }];
     const base = { speed: 8, leadInMs: 0, audio: false, tui: false, replayInputs } as const;
@@ -1265,7 +1265,7 @@ describe('player', () => {
     // five-key BAD window is symmetric.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 3;
+    json.metadata.rank = { value: 3, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '19', position: [0, 1], value: '01' },
@@ -1293,7 +1293,7 @@ describe('player', () => {
     const chart = (): ReturnType<typeof createEmptyJSON> => {
       const json = createEmptyJSON('bms');
       json.metadata.bpm = 240;
-      json.metadata.rank = 3;
+      json.metadata.rank = { value: 3, unit: 'index' };
       json.events = [
         { measure: 1, channel: '11', position: [0, 1], value: '01' },
         { measure: 1, channel: '16', position: [0, 1], value: '01' },
@@ -1323,7 +1323,7 @@ describe('player', () => {
     // chart in 7-key mode.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240; // one measure = 1 s
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '11', position: [4, 25], value: '01' }, // +160 ms

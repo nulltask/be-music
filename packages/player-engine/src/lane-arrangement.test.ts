@@ -103,7 +103,7 @@ function prepareBranches(source: string, playVariant: '7' | '9' | '14') {
 
 /** The pairs of notes on one lane at one time that a play taking `branch` shows. */
 function sharedLanes(prepared: ReturnType<typeof prepareBranches>, branch: number, blockSeconds: number): string[] {
-  const shown = prepared.notes.filter(({ event: { conditional: tag }, seconds }) =>
+  const shown = prepared.notes.filter(({ event: { prepared: { conditional: tag } = {} }, seconds }) =>
     tag === undefined ? true : seconds < blockSeconds ? tag.branch === 1 : tag.branch === branch,
   );
   return shown.flatMap((note, index) =>

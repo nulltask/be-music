@@ -9,8 +9,7 @@
       "subtitle": "",
       "artist": "Be-Music Dev Team",
       "genre": "",
-      "playLevel": 0,
-      "total": 100
+      "playLevel": 0
     },
     "resources": {
       "wav": {
@@ -21,18 +20,15 @@
         "01": 100
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bmson": {
       "info": {
-        "title": "Sample",
-        "subtitle": "",
-        "artist": "Be-Music Dev Team",
-        "genre": "",
         "modeHint": "beat-5k",
-        "level": 0,
-        "initBPM": 120,
         "resolution": 240
       },
       "bga": {
@@ -41,7 +37,8 @@
         "layerEvents": [],
         "poorEvents": []
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 4
     },
     "controlFlow": [],
     "events": [

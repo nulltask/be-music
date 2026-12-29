@@ -49,13 +49,12 @@ describe('parseLRX', () => {
       backBMP: 'b.png',
       banner: 'n.png',
       // rank and TOTAL come from the .lrs only.
-      rank: 1,
-      total: 150,
+      rank: { value: 1, unit: 'index' },
+      total: { value: 150, unit: 'absolute' },
     });
     expect(chart.metadata.extras.SUBARTIST).toBe('seq');
     expect(chart.lrx).toMatchObject({
       laneType: 1,
-      level: 7,
       bmsLevel: 9,
       category: 1,
       phase: 3,
@@ -241,7 +240,7 @@ describe('parseLRX', () => {
 
   test('moves to base-62 keys when sound ids pass 1,294', () => {
     const chart = parseLRX({ lrs: lrs('<sound id="1295" filename="last.wav" />', '<n c="100" s="0" p="1295" />') });
-    expect(chart.bms.base).toBe(62);
+    expect(chart.idBase).toBe(62);
     // Key 1,296 in base 62 (`0-9A-Za-z`).
     expect(chart.resources.wav).toEqual({ Ku: 'last.wav' });
   });

@@ -3,6 +3,7 @@ import { type BeMusicJSON } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { defaultTotalUnit } from './bmson-total.ts';
 import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';
 
 /**
@@ -73,7 +74,7 @@ export function rulesetChartFactsFromChart(
   const notes = createEmptyRulesetNoteCounts();
   for (const note of chart.scorableNotes) {
     // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
-    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
+    if (isConditionalAlternative(note.event, json.prepared?.conditionalBlocks)) continue;
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     if (hasTail) {
@@ -102,9 +103,8 @@ export function rulesetChartFactsFromChart(
     judgeRank,
     notes,
   };
-  if (json.bmson.info.totalUnit !== undefined) facts.totalUnit = json.bmson.info.totalUnit;
-  if (resolved.total.value !== undefined) {
-    facts.total = resolved.total.value;
-  }
+  const { value: total, unit: totalUnit } = resolved.total;
+  if (totalUnit !== defaultTotalUnit(json.sourceFormat)) facts.totalUnit = totalUnit;
+  if (total !== undefined) facts.total = total;
   return facts;
 }

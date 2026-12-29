@@ -489,7 +489,7 @@ export class RegistryCatalogCharts {
     };
     if (preview !== undefined) {
       const name = `registry-preview.${preview.mediaType === 'audio/mpeg' ? 'mp3' : 'ogg'}`;
-      row.chart.bms.preview = name;
+      row.chart.metadata.preview = name;
       append(name, preview);
     }
     if (banner !== undefined) {

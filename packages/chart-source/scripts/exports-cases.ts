@@ -16,6 +16,11 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       jsonAPI.cloneJSONFields({ vendor: { values: [null, 1, false] } });
     },
   });
+  define('chart-source.cloneEditorFields', {
+    run: () => {
+      jsonAPI.cloneEditorFields({ sketch: { markers: [{ measure: 4, label: 'Chorus' }], zoom: 1.5 } });
+    },
+  });
   define('chart-source.collectBmsonExtraFields', {
     run: () => {
       jsonAPI.collectBmsonExtraFields({ x: 1, y: 0, vendor: { values: [1] } }, 'note');
@@ -40,13 +45,18 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       });
       jsonAPI.cloneJSON({
         ...fixtures.sampleBmsJSON,
-        resources: { ...fixtures.sampleBmsJSON.resources, wavGain: { '01': 0.77 } },
+        prepared: { wavGain: { '01': 0.77 } },
       });
     },
   });
   define('chart-source.cloneEvents', {
     run: () => {
       jsonAPI.cloneEvents(EVENTS);
+    },
+  });
+  define('chart-source.isPreparedChart', {
+    run: (fixtures) => {
+      jsonAPI.isPreparedChart(fixtures.largeBmsJSON);
     },
   });
   define('chart-source.normalizeObjectKey', {
@@ -66,9 +76,9 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       jsonAPI.parseBmsonSubartist('Anonymous');
     },
   });
-  define('chart-source.resolveBMSBase', {
+  define('chart-source.resolveIdBase', {
     run: (fixtures) => {
-      jsonAPI.resolveBMSBase(fixtures.sampleBmsJSON);
+      jsonAPI.resolveIdBase(fixtures.sampleBmsJSON);
     },
   });
   define('chart-source.intToBase36', {

@@ -55,7 +55,7 @@ const headers = (json: ReturnType<typeof parseBMS>) => [
 /** The chart without the kept source lines, so the writer has to build every line from the fields. */
 function withoutPreservation(source: string, bmd = false) {
   const json = parseBMS(source, { bmd });
-  json.preservation.bms = { sourceLines: [], objectLines: [] };
+  json.preservation.bms = { sourceLines: [] };
   return json;
 }
 

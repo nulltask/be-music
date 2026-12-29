@@ -21,9 +21,11 @@ export function selectNotesInPlay<Note extends TimedPlayableNote | TimedLandmine
   ctx: NotesInPlayContext,
   notes: readonly Note[],
 ): readonly Note[] {
-  const blocks = ctx.conditionalChart?.bms.conditionalBlocks;
+  const blocks = ctx.conditionalChart?.prepared?.conditionalBlocks;
   if (blocks === undefined) return notes;
   if (ctx.activePlayChart !== undefined) return notes.filter((note) => note.conditionalHidden !== true);
   const branches = resolveConditionalBranches(blocks);
-  return notes.filter(({ event: { conditional: tag } }) => tag === undefined || branches[tag.block] === tag.branch);
+  return notes.filter(
+    ({ event: { prepared: { conditional: tag } = {} } }) => tag === undefined || branches[tag.block] === tag.branch,
+  );
 }

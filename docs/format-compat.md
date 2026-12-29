@@ -86,7 +86,7 @@ flowchart LR
 
 - **BMS → bmson** Not written: an absolute `#TOTAL` has no exact percentage, so the bmson default `100` applies
 - **bmson → BMS** Not written: a percentage of the player's default has no exact absolute `#TOTAL`, so the BMS default applies, which is what bmson's default `100` means
-- A bmson chart whose TOTAL Be-Music JSON marks as absolute (`info.totalUnit`, set on a v0.21 chart and on one stitched from a NONSTOP course) follows the unit, not the format: BMS gets it as `#TOTAL`, bmson does not get it
+- A bmson chart whose TOTAL Be-Music JSON marks as absolute (the `unit` of `metadata.total`: a v0.21 chart, or one stitched from a NONSTOP course) follows the unit, not the format: BMS gets it as `#TOTAL`, bmson does not get it
 
 **STOP**
 
@@ -385,6 +385,6 @@ These are the places where an LRX chart under the `plugout` ruleset does not pla
 - **Be-Music** Judging, gauges, chain notes, sounds and BGA follow what was read in `plugout4.exe` and are checked by tests; no play was compared side by side with a running plugout
 - **Why** No recording of plugout's inputs and results is available
 
-Under the `plugout` ruleset, a BMS or bmson chart also gets rules plugout never had: a chart without a rank falls back to the nearest plugout rank, and mines follow LR2 ([ADR 0044](./adr/0044-plugout-ruleset.md)). Under `lr2`, `beatoraja` and `dx`, an LRX chart is judged by that ruleset, not as plugout judges it.
+Under the `plugout` ruleset, a BMS or bmson chart also gets rules plugout never had: a `#DEFEXRANK`, a bmson `judge_rank` and a chart without a rank read as the nearest plugout rank, and mines follow LR2 ([ADR 0044](./adr/0044-plugout-ruleset.md)). Under `lr2`, `beatoraja` and `dx`, an LRX chart is judged by that ruleset, not as plugout judges it.
 
 [bm-lrx]: ../packages/chart-parser/src/core/lrx.ts

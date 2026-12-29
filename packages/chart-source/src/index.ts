@@ -1,5 +1,6 @@
-import { cloneJSONFields, type JSONFields } from './bmson-extra-fields.ts';
+import { cloneEditorFields, cloneJSONFields, type JSONFields } from './bmson-extra-fields.ts';
 export {
+  cloneEditorFields,
   cloneJSONFields,
   collectBmsonExtraFields,
   type JSONValue,
@@ -28,29 +29,57 @@ export type BeMusicSourceFormat = 'bms' | 'bmson' | 'lrx';
 
 export type BeMusicPlayLevel = number | string;
 
+/**
+ * A chart's judge rank. `index` is `#RANK` (LRX `rank` too): 0 is VERY HARD, 2 NORMAL, 4 VERY EASY. `percent` is a width
+ * where 100 is NORMAL: bmson `info.judge_rank`.
+ */
+export interface BeMusicRank {
+  value: number;
+  unit: 'index' | 'percent';
+}
+
+/**
+ * A chart's gauge TOTAL. `absolute` is `#TOTAL` (LRX `total` and a v0.21 bmson `total` too); `percent` is a percentage of
+ * the ruleset's own default: bmson `info.total`.
+ */
+export interface BeMusicTotal {
+  value: number;
+  unit: 'absolute' | 'percent';
+}
+
 export interface BeMusicMetadata {
   title?: string;
   subtitle?: string;
   artist?: string;
   genre?: string;
   comment?: string;
-  /** `#STAGEFILE`: full-size loading screen image. */
+  /** `#STAGEFILE` / bmson `info.eyecatch_image`: full-size loading screen image. */
   stageFile?: string;
   /** bmson `info.title_image`: title artwork shown before play, distinct from the loading image. */
   titleImage?: string;
-  /** `#BACKBMP`: select-screen banner / preview image (typically 256×256). */
+  /** `#BACKBMP` / bmson `info.back_image`: select-screen banner / preview image (typically 256×256). */
   backBMP?: string;
-  /** `#BANNER`: small banner image (typically 300×80). */
+  /** `#BANNER` / bmson `info.banner_image`: small banner image (typically 300×80). */
   banner?: string;
+  /** `#PREVIEW` / bmson `info.preview_music`: the audio file the select screen plays, a path relative to the chart. */
+  preview?: string;
   playLevel?: BeMusicPlayLevel;
-  rank?: number;
-  total?: number;
+  /** Absent when the chart sets none, and then the format's default applies. */
+  rank?: BeMusicRank;
+  /** Absent when the chart sets none, and then the format's default applies. */
+  total?: BeMusicTotal;
+  /**
+   * The kind of the chart's long notes: `1` = LN, `2` = CN, `3` = HCN, `4` = HLN (`#LNMODE`, bmson `info.ln_type`). Absent
+   * when the chart sets none, and then the player's own mode applies. A long note with a kind of its own keeps that
+   * ({@link BmsonEventExtensions.t}).
+   */
+  lnMode?: number;
   difficulty?: number;
   bpm: number;
   extras: Record<string, string>;
 }
 
-/** The synthesizer sound one WAV slot plays ({@link BMSResources.wavSynthesis}). */
+/** The synthesizer sound one WAV slot plays ({@link PreparedChart.wavSynthesis}). */
 export interface WAVSlotSynthesis {
   /** The sound definition, as the `#WAVxx` line of its chart has it. */
   definition: string;
@@ -68,27 +97,15 @@ export interface WAVSlotSynthesis {
 
 export interface BMSResources {
   wav: Record<string, string>;
-  /** Intrinsic per-slot linear gain, e.g. a composed NONSTOP stage's VOLWAV. Omitted slots use unity. */
-  wavGain?: Record<string, number>;
-  /**
-   * The format whose playback rules a WAV slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
-   * stage's slot in a NONSTOP chart stitched as bmson (BMS slots restart on retrigger). Omitted slots follow
-   * `sourceFormat`.
-   */
-  wavSourceFormat?: Record<string, BeMusicSourceFormat>;
-  /**
-   * The synthesizer sound of a WAV slot whose length the chart's own tempo does not give: a `.bmd` stage's slot in a
-   * stitched NONSTOP chart, which runs at one tempo. Slots left out follow the chart (`BMSExtensions.bmd`).
-   */
-  wavSynthesis?: Record<string, WAVSlotSynthesis>;
   bmp: Record<string, string>;
-  /**
-   * The format whose drawing rules a BMP slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
-   * stage's image in a NONSTOP chart stitched as bmson (BMS keys out layer black). Omitted slots follow `sourceFormat`.
-   */
-  bmpSourceFormat?: Record<string, BeMusicSourceFormat>;
   bpm: Record<string, number>;
   stop: Record<string, number>;
+  /** How many times its normal speed the lane scrolls from an object on: `#SCROLLxx`, bmson's `scroll_events`. */
+  scroll: Record<string, number>;
+  /** How far apart the notes are drawn at an object: `#SPEEDxx`. */
+  speed: Record<string, number>;
+  /** The judge rank from an object on, as written: `#EXRANKxx`. */
+  exRank: Record<string, string>;
   text: Record<string, string>;
 }
 
@@ -105,9 +122,6 @@ export interface BeMusicMeasure {
 export type BeMusicPosition = readonly [numerator: number, denominator: number];
 
 export interface BmsonEventExtensions extends BmsonExtraFields {
-  /** Source-audio slice coordinates retained by a stitched NONSTOP chart, independent of FIT placement. */
-  sampleOffsetSeconds?: number;
-  sampleDurationSeconds?: number;
   /** beatoraja extension: the source slice belongs to the LN ending on this lane and pulse. */
   up?: boolean;
   l?: number;
@@ -130,8 +144,8 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
    */
   recovery?: number;
   /**
-   * The KaleidBeat `conditional_blocks` branch the object comes from, set on the objects of each block's `default`
-   * branch, which play like the chart's own until a resolution keeps every branch (`BmsonExtensions.conditional`).
+   * The KaleidBeat `conditional_blocks` branch the object comes from. The objects of each block's `default` branch play
+   * like the chart's own until a resolution keeps every branch ({@link BmsonExtensions.conditional}).
    */
   conditional?: BeMusicConditionalTag;
   /**
@@ -149,17 +163,28 @@ export interface BeMusicEvent {
   /**
    * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and
    * SPEED objects when the file has several lines of their measure and channel, inside control flow or not: the later
-   * line wins a position, among mines the earlier one.
+   * line wins a position, among mines the earlier one. Also set on a visible note and an object before the first one
+   * whose line comes below the note's, which LR2 takes as the first note of the chart.
    */
   bmsLineOrder?: number;
   bmson?: BmsonEventExtensions;
   /** LRX note values (sound parameters, long-note length, chain notes); only on events of an LRX chart. */
   lrx?: LRXEventExtensions;
+  /** What preparing the chart for play worked out for this object. Never in a file. */
+  prepared?: PreparedEvent;
+}
+
+/** The part of a {@link PreparedChart} that belongs to one object. */
+export interface PreparedEvent {
   /**
-   * The KaleidBeat `#CONDITIONAL` branch an object belongs to: `block` indexes `bms.conditionalBlocks`, `branch` that
-   * block's `branches`. Only set on a chart resolved with every branch kept.
+   * The KaleidBeat `#CONDITIONAL` branch the object belongs to: `block` indexes {@link PreparedChart.conditionalBlocks},
+   * `branch` that block's `branches`. Only set on a chart resolved with every branch kept.
    */
   conditional?: BeMusicConditionalTag;
+  /** Where in its sound the object starts, in a stitched NONSTOP chart: the stage's own time, whatever the FIT speed. */
+  sampleOffsetSeconds?: number;
+  /** How much of its sound the object plays from there. Absent for all of the rest. */
+  sampleDurationSeconds?: number;
 }
 
 export interface BeMusicConditionalTag {
@@ -169,8 +194,9 @@ export interface BeMusicConditionalTag {
 
 /**
  * A bmson chart's KaleidBeat `conditional_blocks`: the objects of the branches other than each block's `default`,
- * which a resolution that keeps every branch adds (`event.conditional`), and the WAV keys only they use. The field
- * itself stays in the document's unknown fields, which is how the bmson writer puts it back.
+ * which a resolution that keeps every branch adds (each has its branch in `event.bmson.conditional`), and the WAV
+ * keys only they use. The field itself stays in the document's unknown fields, which is how the bmson writer puts it
+ * back.
  */
 export interface BmsonConditionalBranches {
   blocks: BMSConditionalBlock[];
@@ -194,11 +220,8 @@ export interface BMSConditionalBlock {
   branches: Array<{ when?: string; default?: true }>;
 }
 
+/** The bmson `info` fields that no other format has. The others are in `metadata`. */
 export interface BmsonInfoExtensions extends BmsonExtraFields {
-  title?: string;
-  subtitle?: string;
-  artist?: string;
-  genre?: string;
   /**
    * Contributor list per the bmson 1.0.0 spec — entries are authored as `"key:value"` strings (e.g. `"illust:foo"`,
    * `"obj:bar"`). Stored verbatim; consumers that want the structured `{ role, name }` form can run each entry through
@@ -206,27 +229,8 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
    */
   subartists?: string[];
   chartName?: string;
-  level?: number;
-  initBPM?: number;
   resolution?: number;
   modeHint?: string;
-  judgeRank?: number;
-  /**
-   * The unit of `total`: `percent` when absent. A v0.21 chart has an absolute TOTAL, and a stitched mixed-format course
-   * can retain the last BMS stage's.
-   */
-  totalUnit?: 'absolute' | 'percent';
-  total?: number;
-  /**
-   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN, and
-   * KaleidBeat's `4` = HLN. A per-note `t` overrides this; unspecified charts follow the player's default LN mode.
-   */
-  lnType?: number;
-  backImage?: string;
-  eyecatchImage?: string;
-  titleImage?: string;
-  bannerImage?: string;
-  previewMusic?: string;
 }
 
 export interface BmsonBGAHeaderEntry extends BmsonExtraFields {
@@ -348,14 +352,11 @@ export interface BmsonExtensions extends BmsonExtraFields {
   info: BmsonInfoExtensions;
   bga: BmsonBGAExtensions;
   /**
-   * `true` when the bmson source authored an explicit `lines: []` (intentionally barline-less, the bmson 1.0.0 spec's
-   * "100 % minimoo-G effect"). Distinct from "lines missing" (`undefined` / not present), which the spec treats as
-   * "assume 4/4 and generate a barline every 4 quarter notes".
-   *
-   * Only ever `true` for bmson charts; BMS / json sources leave the field undefined and the renderer falls back to its
-   * derive-from-events default.
+   * How many bar lines the chart writes in `lines`. They are at the starts of the measures from 0 on, whose lengths are in
+   * {@link BeMusicJSON.measures}, so the number is all that is left to say. `0` is `lines: []`, a chart that shows no bar
+   * line. Absent when the chart has no `lines`: it then has one at the start of every measure.
    */
-  barlinesSuppressed?: boolean;
+  barLines?: number;
   /** KaleidBeat `conditional_blocks`, see {@link BmsonConditionalBranches}. */
   conditional?: BmsonConditionalBranches;
 }
@@ -406,6 +407,18 @@ export interface BMSControlFlowHeaderEntry {
    * entry. Never set on repeatable headers (`#STP`, `#WAVCMD`, `#LNOBJ`), which add up instead.
    */
   overriddenByLaterHeader?: true;
+  /**
+   * On a `#WAVxx` line: how many `#WAVxx` lines outside control flow stand above it, whose order
+   * {@link BMSExtensions.wavLines} has. Absent when all of them do.
+   */
+  wavLinesAbove?: number;
+}
+
+/** A `#WAVxx` line outside control flow, in {@link BMSExtensions.wavLines}. */
+export interface BmsWAVLine {
+  id: string;
+  /** The name the line gives the id, where a later line gives it another. */
+  path?: string;
 }
 
 export interface BMSControlFlowObjectEntry {
@@ -420,39 +433,20 @@ export interface BMSControlFlowObjectEntry {
 
 export type BMSControlFlowEntry = BMSControlFlowDirectiveEntry | BMSControlFlowHeaderEntry | BMSControlFlowObjectEntry;
 
-export interface BMSObjectLineEntry {
-  measure: number;
-  channel: string;
-  events: BeMusicEvent[];
-  measureLength?: number;
-}
-
 export type BMSSourceLineEntry = BMSControlFlowEntry;
 
 export interface BMSExtensions {
   controlFlow: BMSControlFlowEntry[];
-  /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
-  conditionalBlocks?: BMSConditionalBlock[];
-  conditionalReversals?: ConditionalReversalPath[];
-  preview?: string;
+  /** `#LNTYPE`: how the objects of channels `5x` / `6x` make long notes. {@link BeMusicMetadata.lnMode} is their kind. */
   lnType?: number;
-  lnMode?: number;
   lnObjs?: string[];
   volWAV?: number;
   defExRank?: number;
-  exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
-  /**
-   * What channel 26 is, when chart preparation settled it: the 2P scratch, or the foot pedal of a chart that is not in
-   * BMS format (a NONSTOP course stitched as bmson). Absent, the lanes of a BMS chart decide.
-   */
-  channel26Role?: 'scratch' | 'pedal';
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];
-  /** Legacy last unconditional #OPTION declaration (last active declaration after resolving branches). */
-  option?: string;
   /** Whole #OPTION declaration payloads in source order, without splitting vendor arguments. */
   options?: string[];
   /** The control-flow program includes every #OPTION, including unconditional declarations, in source order. */
@@ -463,14 +457,17 @@ export interface BMSExtensions {
    * text timeline reads it only for indices `resources.text` leaves undefined.
    */
   songText: Record<string, string>;
-  wavCmd?: string;
   /**
-   * Every `#WAVCMD pp xx vv` line as the raw post-directive text (one entry per source line, in declaration order). The
-   * legacy `wavCmd` field above retains the FIRST value only for backward compatibility — `wavCmds` is the
-   * spec-faithful representation, since real-world charts emit one line per `(parameter, slot)` pair. Consumers should
-   * iterate `wavCmds` and parse via `@be-music/chart-model`'s `parseBmsWAVCmd` helper.
+   * Every `#WAVCMD pp xx vv` line as the raw post-directive text, in declaration order: charts write one line per
+   * `(parameter, slot)` pair. `@be-music/chart-model`'s `parseBmsWAVCmd` reads an entry.
    */
   wavCmds: string[];
+  /**
+   * The `#WAVxx` lines outside control flow in file order, which LR2 groups the sounds of a chart by. Absent when they
+   * come in ascending order of their ids and each id once, as `resources.wav` tells then, and in a `#BASE 62` chart, which
+   * LR2 does not read.
+   */
+  wavLines?: BmsWAVLine[];
   exWAV: Record<string, string>;
   /**
    * Slots whose `#EXWAVxx` a later `#WAVxx` redefines (#1197): nanasigroove keeps one table for both, so the line later
@@ -479,8 +476,6 @@ export interface BMSExtensions {
   exWAVOverridden?: string[];
   exBMP: Record<string, string>;
   bga: Record<string, string>;
-  scroll: Record<string, number>;
-  speed: Record<string, number>;
   poorBGA?: string;
   swBGA: Record<string, string>;
   /** `#VIDEOFILE`: a video played from the start of the chart, over and over, under the BGA images. */
@@ -505,13 +500,6 @@ export interface BMSExtensions {
    * `@be-music/chart-model`), which few charts have.
    */
   wavNameBytePrefixes?: Record<string, string>;
-  /**
-   * `#BASE` directive — the radix used for object IDs (`#WAVxx`, `#BMPxx`, `#BPMxx`, channel object tokens, …). Default
-   * is base 36 (case-insensitive `0-9A-Z`). The value `62` opts into the beatoraja-style base-62 extension where
-   * lowercase `a-z` is a separate ID space (so `#WAV0a` and `#WAV0A` reference different sounds). Only `36` and `62`
-   * are recognized; the field is omitted for the default base-36 case.
-   */
-  base?: 62;
   // The headers only KaleidBeat defines. Paths are relative to the chart, as written. See
   // `docs/research/kaleidbeat-extensions.md`.
   /**
@@ -556,12 +544,11 @@ export interface BMSExtensions {
 }
 
 export interface BMSPreservation {
+  /** The lines of the file in order, those inside control flow included. */
   sourceLines: BMSSourceLineEntry[];
-  objectLines: BMSObjectLineEntry[];
 }
 
 export interface BmsonPreservation {
-  lines: number[];
   bpmEvents: BmsonBPMEventEntry[];
   stopEvents: BmsonStopEventEntry[];
   /** The beatoraja extension `scroll_events`, as authored; left out when the chart has none. */
@@ -598,11 +585,55 @@ export interface ChartDiagnostic {
       };
 }
 
+/**
+ * What preparing a chart for play works out: resolving its branches, settling its lanes, or stitching the stages of a
+ * NONSTOP course into one chart. No file has it: a chart is saved as it was before, and prepared again when it is read
+ * ({@link isPreparedChart}).
+ */
+export interface PreparedChart {
+  /** Intrinsic per-slot linear gain, e.g. a composed NONSTOP stage's VOLWAV. Omitted slots use unity. */
+  wavGain?: Record<string, number>;
+  /**
+   * The format whose playback rules a WAV slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
+   * stage's slot in a NONSTOP chart stitched as bmson (BMS slots restart on retrigger). Omitted slots follow
+   * `sourceFormat`.
+   */
+  wavSourceFormat?: Record<string, BeMusicSourceFormat>;
+  /**
+   * The synthesizer sound of a WAV slot whose length the chart's own tempo does not give: a `.bmd` stage's slot in a
+   * stitched NONSTOP chart, which runs at one tempo. Slots left out follow the chart ({@link BMSExtensions.bmd}).
+   */
+  wavSynthesis?: Record<string, WAVSlotSynthesis>;
+  /**
+   * The format whose drawing rules a BMP slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
+   * stage's image in a NONSTOP chart stitched as bmson (BMS keys out layer black). Omitted slots follow `sourceFormat`.
+   */
+  bmpSourceFormat?: Record<string, BeMusicSourceFormat>;
+  /**
+   * What channel 26 is: the 2P scratch, or the foot pedal of a chart that is not in BMS format (a NONSTOP course
+   * stitched as bmson). Absent, the lanes of a BMS chart decide.
+   */
+  channel26Role?: 'scratch' | 'pedal';
+  /**
+   * The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which {@link PreparedEvent.conditional}
+   * indexes.
+   */
+  conditionalBlocks?: BMSConditionalBlock[];
+  /** The LR2 reversals that the branches of the chart's `#CONDITIONAL` blocks can lead to. */
+  conditionalReversals?: ConditionalReversalPath[];
+}
+
 export interface BeMusicJSON {
   format: typeof BMS_JSON_FORMAT;
   sourceFormat: BeMusicSourceFormat;
   /** Warnings from reading the original input, when available. */
   diagnostics?: readonly ChartDiagnostic[];
+  /**
+   * The radix of the ids that name the chart's resources, in `resources`, `bms` and `events` alike. Base 36 when absent:
+   * `0-9A-Z`, whatever the case. `62` has lowercase `a-z` as ids of their own, so `0a` and `0A` name different sounds: a
+   * chart with `#BASE 62`, a `.bmd` chart, or one of another format with more resources than base 36 has ids for.
+   */
+  idBase?: 62;
   metadata: BeMusicMetadata;
   resources: BMSResources;
   measures: BeMusicMeasure[];
@@ -612,6 +643,14 @@ export interface BeMusicJSON {
   /** The LRX values with no BMS counterpart; only on a chart read from LRX. */
   lrx?: LRXExtensions;
   preservation: BeMusicPreservation;
+  /**
+   * What editing tools keep with the chart, such as markers and view settings, by the name of the tool. It says nothing
+   * of the chart: play, judgment and fingerprints never read it, and only Be-Music JSON has it. A tool leaves the entries
+   * of the others as they are.
+   */
+  editor?: Record<string, JSONFields>;
+  /** What preparing the chart for play worked out. Never in a file. */
+  prepared?: PreparedChart;
 }
 
 export const DEFAULT_BPM = 130;
@@ -638,6 +677,9 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
       bmp: {},
       bpm: {},
       stop: {},
+      scroll: {},
+      speed: {},
+      exRank: {},
       text: {},
     },
     measures: [],
@@ -645,7 +687,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
     bms: {
       controlFlow: [],
       lnObjs: [],
-      exRank: {},
       argb: {},
       stp: [],
       wavCmds: [],
@@ -654,8 +695,6 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
       exWAV: {},
       exBMP: {},
       bga: {},
-      scroll: {},
-      speed: {},
       swBGA: {},
     },
     bmson: {
@@ -670,16 +709,25 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
     preservation: {
       bms: {
         sourceLines: [],
-        objectLines: [],
       },
       bmson: {
-        lines: [],
         bpmEvents: [],
         stopEvents: [],
         soundChannels: [],
       },
     },
   };
+}
+
+/**
+ * Whether the chart, or one of its objects, has something preparing it for play worked out. Such a chart cannot become a
+ * file. Without these values it would be another chart: the objects of every `#CONDITIONAL` branch would play at once.
+ */
+export function isPreparedChart(chart: {
+  readonly prepared?: unknown;
+  readonly events?: ReadonlyArray<{ readonly prepared?: unknown } | null>;
+}): boolean {
+  return chart.prepared !== undefined || chart.events?.some((event) => event?.prepared !== undefined) === true;
 }
 
 /** How to copy the fields of `Source` that are not copied by {@link clonePlain}. */
@@ -697,6 +745,9 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
         bmp: cloneFlatTable,
         bpm: cloneFlatTable,
         stop: cloneFlatTable,
+        scroll: cloneFlatTable,
+        speed: cloneFlatTable,
+        exRank: cloneFlatTable,
         text: cloneFlatTable,
       }),
     events: cloneEvents,
@@ -705,8 +756,9 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       cloneFields(bmson, { channelExtraFields: cloneExtraFieldTable, lineExtraFields: cloneExtraFieldTable }),
     preservation: (preservation) =>
       cloneFields(preservation, {
-        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines, objectLines: cloneBMSLines }),
+        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines }),
       }),
+    editor: cloneEditorFields,
   });
 }
 
@@ -898,11 +950,10 @@ export function normalizeChannel(value: string): string {
  * `json.resources.bpm`, etc. — passing the result through `normalizeObjectKey(value, base)` so the lookup honors the
  * chart's authored case-sensitivity.
  *
- * Accepts a partial (`Pick<...>`) chart so callers that only have a `bms` slice (e.g. preservation walks) can use the
- * same helper without rebuilding the full JSON.
+ * Reads only `idBase`, so a caller with part of a chart can use it too.
  */
-export function resolveBMSBase(json: { bms?: { base?: 36 | 62 } } | undefined): 36 | 62 {
-  return json?.bms?.base === 62 ? 62 : 36;
+export function resolveIdBase(json: { readonly idBase?: 62 } | undefined): 36 | 62 {
+  return json?.idBase ?? 36;
 }
 
 export function intToBase36(value: number, pad = 2): string {
@@ -967,10 +1018,10 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
   if (event.bmson !== undefined) cloned.bmson = clonePlain(event.bmson);
   if (event.lrx !== undefined) cloned.lrx = clonePlain(event.lrx);
-  if (event.conditional !== undefined) cloned.conditional = clonePlain(event.conditional);
+  if (event.prepared !== undefined) cloned.prepared = clonePlain(event.prepared);
   return cloned;
 }
 
-function cloneBMSLines<Line extends BMSControlFlowEntry | BMSObjectLineEntry>(lines: readonly Line[]): Line[] {
+function cloneBMSLines(lines: readonly BMSControlFlowEntry[]): BMSControlFlowEntry[] {
   return lines.map((line) => ('events' in line ? { ...line, events: line.events.map(cloneEvent) } : { ...line }));
 }

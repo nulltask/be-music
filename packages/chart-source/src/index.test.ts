@@ -8,20 +8,36 @@ import {
   intToBase36,
   normalizeChannel,
   normalizeObjectKey,
+  isPreparedChart,
   parseBmsonSubartist,
   type BeMusicEvent,
+  type PreparedChart,
 } from './index.ts';
 
 describe('json', () => {
   test('cloneJSON copies optional intrinsic WAV gains independently without adding them to old charts', () => {
     const source = createEmptyJSON();
-    expect(cloneJSON(source).resources.wavGain).toBeUndefined();
-    source.resources.wavGain = { '01': 0.77, '0a': 0.37 };
+    expect(cloneJSON(source).prepared?.wavGain).toBeUndefined();
+    const wavGain = { '01': 0.77, '0a': 0.37 };
+    source.prepared = { wavGain };
     const cloned = cloneJSON(source);
-    expect(cloned.resources.wavGain).toEqual(source.resources.wavGain);
-    cloned.resources.wavGain!['01'] = 0;
-    expect(source.resources.wavGain['01']).toBe(0.77);
+    expect(cloned.prepared).toEqual({ wavGain });
+    cloned.prepared!.wavGain!['01'] = 0;
+    expect(wavGain['01']).toBe(0.77);
   });
+  test('cloneJSON copies what editing tools keep, and refuses what a JSON file would lose', () => {
+    expect(cloneJSON(createEmptyJSON())).not.toHaveProperty('editor');
+    const source = createEmptyJSON();
+    source.editor = JSON.parse('{"sketch":{"markers":[{"measure":4}],"__proto__":{"label":"kept"}},"empty":{}}');
+    const cloned = cloneJSON(source);
+    expect(JSON.stringify(cloned.editor)).toBe(JSON.stringify(source.editor));
+    expect(cloned.editor!.sketch!.markers).not.toBe(source.editor!.sketch!.markers);
+    for (const zoom of [undefined, Number.NaN, () => 1]) {
+      source.editor = { sketch: { zoom } } as unknown as typeof source.editor;
+      expect(() => cloneJSON(source)).toThrow('Invalid Be-Music JSON: editor["sketch"] must be an object');
+    }
+  });
+
   test('cloneJSON keeps the order of the lines that set a measure length', () => {
     const source = createEmptyJSON('bms');
     source.measures = [
@@ -61,7 +77,7 @@ describe('json', () => {
         value: '02',
         bmson: { l: 240, extraFields: { vendor: { tags: [1, null] } } },
         lrx: { length: 480 },
-        conditional: { block: 0, branch: 1 },
+        prepared: { conditional: { block: 0, branch: 1 } },
       },
     ];
     const before = structuredClone(source);
@@ -71,7 +87,7 @@ describe('json', () => {
     cloned[0]!.value = 'ZZ';
     cloned[1]!.bmson!.l = 1;
     cloned[1]!.lrx!.length = 1;
-    cloned[1]!.conditional!.branch = 0;
+    cloned[1]!.prepared!.conditional!.branch = 0;
     expect(source).toStrictEqual(before);
     expect(cloneEvents([])).toEqual([]);
   });
@@ -112,21 +128,19 @@ describe('json', () => {
   });
   test('cloneJSON copies optional per-slot source formats independently', () => {
     const source = createEmptyJSON('bmson');
-    expect(cloneJSON(source).resources.wavSourceFormat).toBeUndefined();
-    expect(cloneJSON(source).resources.bmpSourceFormat).toBeUndefined();
-    source.resources.wavSourceFormat = { a1: 'bms' };
-    source.resources.bmpSourceFormat = { b1: 'bms' };
-    source.resources.wavSynthesis = { a1: { definition: 'P0 N60', bpm: 120, voice: '0:01' } };
-    const cloned = cloneJSON(source);
-    expect(cloned.resources.wavSynthesis).toEqual(source.resources.wavSynthesis);
-    cloned.resources.wavSynthesis!.a1!.bpm = 60;
-    expect(source.resources.wavSynthesis.a1!.bpm).toBe(120);
-    expect(cloned.resources.wavSourceFormat).toEqual({ a1: 'bms' });
-    expect(cloned.resources.bmpSourceFormat).toEqual({ b1: 'bms' });
-    cloned.resources.wavSourceFormat!.a1 = 'bmson';
-    cloned.resources.bmpSourceFormat!.b1 = 'bmson';
-    expect(source.resources.wavSourceFormat.a1).toBe('bms');
-    expect(source.resources.bmpSourceFormat.b1).toBe('bms');
+    expect(cloneJSON(source).prepared).toBeUndefined();
+    const prepared = (): PreparedChart => ({
+      wavSourceFormat: { a1: 'bms' },
+      bmpSourceFormat: { b1: 'bms' },
+      wavSynthesis: { a1: { definition: 'P0 N60', bpm: 120, voice: '0:01' } },
+    });
+    source.prepared = prepared();
+    const cloned = cloneJSON(source).prepared!;
+    expect(cloned).toEqual(prepared());
+    cloned.wavSynthesis!.a1!.bpm = 60;
+    cloned.wavSourceFormat!.a1 = 'bmson';
+    cloned.bmpSourceFormat!.b1 = 'bmson';
+    expect(source.prepared).toEqual(prepared());
   });
   test('json: createEmptyJSON initializes defaults and preservation layers', () => {
     const json = createEmptyJSON();
@@ -152,32 +166,36 @@ describe('json', () => {
       position: [0, 1],
       value: '01',
     });
-    source.preservation.bms.objectLines.push({
+    source.metadata.total = { value: 300, unit: 'absolute' };
+    const line = () => ({
+      kind: 'object' as const,
       measure: 0,
       channel: '11',
-      events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }],
+      events: [{ measure: 0, channel: '11', position: [0, 1] as [number, number], value: '01' }],
     });
-    source.preservation.bms.sourceLines.push({ kind: 'header', command: 'TITLE', value: 'original' });
+    source.preservation.bms.sourceLines.push({ kind: 'header', command: 'TITLE', value: 'original' }, line());
     source.preservation.bmson.soundChannels.push({
       name: 'sample.wav',
       notes: [{ x: 1, y: 0, l: 120, c: true }],
     });
-    source.bms.speed['01'] = 1.5;
+    source.resources.speed['01'] = 1.5;
 
     const cloned = cloneJSON(source);
     cloned.metadata.title = 'changed';
     cloned.events[0]!.value = '02';
-    cloned.preservation.bms.objectLines[0]!.events[0]!.value = '03';
+    cloned.metadata.total!.value = 200;
+    cloned.preservation.bms.sourceLines[1] = { ...line(), channel: '12' };
     cloned.preservation.bms.sourceLines[0] = { kind: 'header', command: 'TITLE', value: 'changed' };
     cloned.preservation.bmson.soundChannels[0]!.notes[0]!.y = 240;
-    cloned.bms.speed['01'] = 2;
+    cloned.resources.speed['01'] = 2;
 
     expect(source.metadata.title).toBe('original');
     expect(source.events[0]!.value).toBe('01');
-    expect(source.preservation.bms.objectLines[0]!.events[0]!.value).toBe('01');
+    expect(source.metadata.total).toEqual({ value: 300, unit: 'absolute' });
+    expect(source.preservation.bms.sourceLines[1]).toEqual(line());
     expect(source.preservation.bms.sourceLines[0]).toEqual({ kind: 'header', command: 'TITLE', value: 'original' });
     expect(source.preservation.bmson.soundChannels[0]!.notes[0]!.y).toBe(0);
-    expect(source.bms.speed['01']).toBe(1.5);
+    expect(source.resources.speed['01']).toBe(1.5);
   });
 
   test('json: cloneJSON copies every resource table independently', () => {
@@ -187,15 +205,17 @@ describe('json', () => {
       bmp: { '01': 'back.png' },
       bpm: { '01': 150 },
       stop: { '01': 48 },
+      scroll: { '01': 2 },
+      speed: { '01': 1.5 },
+      exRank: { '01': '50' },
       text: { '01': 'hello' },
-      wavSynthesis: {},
     };
 
     const cloned = cloneJSON(source);
 
     expect(cloned.resources).toEqual(source.resources);
     expect(Object.keys(cloned.resources)).toEqual(Object.keys(source.resources));
-    for (const key of ['wav', 'bmp', 'bpm', 'stop', 'text', 'wavSynthesis'] as const) {
+    for (const key of ['wav', 'bmp', 'bpm', 'stop', 'text'] as const) {
       expect(cloned.resources[key]).not.toBe(source.resources[key]);
     }
   });
@@ -320,27 +340,41 @@ test('cloneJSON owns ordered option declarations and does not add optional metad
 
 test('cloneJSON copies #CONDITIONAL blocks and the branch tags of events', () => {
   const json = createEmptyJSON('bms');
-  json.bms.conditionalReversals = [
-    { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 5000000 }], reversalTimeUs: 6000000 },
-  ];
-  json.bms.conditionalBlocks = [
-    { measure: 1, branches: [{ default: true }] },
-    {
-      parent: { block: 0, branch: 0 },
-      measureLengths: [{ branch: 0, index: 3, length: 2 }],
-      measure: 2.5,
-      branches: [{ when: 'MISS>=1' }, { default: true }],
-    },
-  ];
-  json.events = [{ measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } }];
+  const prepared: PreparedChart = {
+    conditionalReversals: [{ blocks: [{ branch: 0, defaultBranch: 1, timeUs: 5000000 }], reversalTimeUs: 6000000 }],
+    conditionalBlocks: [
+      { measure: 1, branches: [{ default: true }] },
+      {
+        parent: { block: 0, branch: 0 },
+        measureLengths: [{ branch: 0, index: 3, length: 2 }],
+        measure: 2.5,
+        branches: [{ when: 'MISS>=1' }, { default: true }],
+      },
+    ],
+  };
+  const tag = { block: 0, branch: 1 };
+  json.prepared = prepared;
+  json.events = [{ measure: 3, channel: '11', position: [0, 1], value: '01', prepared: { conditional: tag } }];
   const copy = cloneJSON(json);
-  expect(copy.bms.conditionalBlocks).toEqual(json.bms.conditionalBlocks);
-  expect(copy.bms.conditionalReversals).toEqual(json.bms.conditionalReversals);
-  expect(copy.bms.conditionalReversals![0]!.blocks).not.toBe(json.bms.conditionalReversals[0]!.blocks);
-  expect(copy.bms.conditionalBlocks![1]!.parent).not.toBe(json.bms.conditionalBlocks[1]!.parent);
-  expect(copy.bms.conditionalBlocks![1]!.measureLengths).not.toBe(json.bms.conditionalBlocks[1]!.measureLengths);
-  expect(copy.bms.conditionalBlocks).not.toBe(json.bms.conditionalBlocks);
-  expect(copy.bms.conditionalBlocks![0]!.branches).not.toBe(json.bms.conditionalBlocks[0]!.branches);
-  expect(copy.events[0]!.conditional).toEqual({ block: 0, branch: 1 });
-  expect(copy.events[0]!.conditional).not.toBe(json.events[0]!.conditional);
+  expect(copy.prepared).toEqual(prepared);
+  const { conditionalReversals: reversals, conditionalBlocks: blocks } = copy.prepared!;
+  expect(reversals![0]!.blocks).not.toBe(prepared.conditionalReversals![0]!.blocks);
+  expect(blocks![1]!.parent).not.toBe(prepared.conditionalBlocks![1]!.parent);
+  expect(blocks![1]!.measureLengths).not.toBe(prepared.conditionalBlocks![1]!.measureLengths);
+  expect(blocks).not.toBe(prepared.conditionalBlocks);
+  expect(blocks![0]!.branches).not.toBe(prepared.conditionalBlocks![0]!.branches);
+  expect(copy.events[0]!.prepared!.conditional).toEqual(tag);
+  expect(copy.events[0]!.prepared!.conditional).not.toBe(tag);
+});
+
+test('isPreparedChart finds what preparing a chart worked out, on the chart and on any of its objects', () => {
+  const chart = createEmptyJSON('bmson');
+  const event: BeMusicEvent = { measure: 0, channel: '11', position: [0, 1], value: '01' };
+  chart.events = [event, { ...event, channel: '12' }];
+  expect(isPreparedChart(chart)).toBe(false);
+  expect(isPreparedChart({ ...chart, prepared: {} })).toBe(true);
+  expect(isPreparedChart({ ...chart, events: [event, { ...event, prepared: { sampleOffsetSeconds: 0 } }] })).toBe(true);
+  // What a document of another shape has instead.
+  expect(isPreparedChart({})).toBe(false);
+  expect(isPreparedChart({ events: [null] })).toBe(false);
 });

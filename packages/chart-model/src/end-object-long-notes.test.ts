@@ -8,9 +8,10 @@ function event(measure: number, channel: string, value: string, bmsLineOrder?: n
   return { measure, channel, position: [0, 1], value, ...(bmsLineOrder === undefined ? {} : { bmsLineOrder }) };
 }
 
-function chart(events: BeMusicEvent[], bms: Partial<BeMusicJSON['bms']> = {}): BeMusicJSON {
+function chart(events: BeMusicEvent[], bms: Partial<BeMusicJSON['bms']> = {}, lnMode?: number): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   Object.assign(json.bms, bms);
   json.events = events;
   return json;
@@ -46,11 +47,11 @@ describe('#CNOBJ, #HCNOBJ and #HLNOBJ', () => {
   });
 
   test('the #LNOBJ notes follow #LNMODE and the others keep their own mode', () => {
-    const json = chart([event(1, '11', '01'), event(2, '11', 'ZZ'), event(1, '12', '01'), event(2, '12', 'ZW')], {
-      lnMode: 3,
-      lnObjs: ['ZZ'],
-      hlnObjs: ['ZW'],
-    });
+    const json = chart(
+      [event(1, '11', '01'), event(2, '11', 'ZZ'), event(1, '12', '01'), event(2, '12', 'ZW')],
+      { lnObjs: ['ZZ'], hlnObjs: ['ZW'] },
+      3,
+    );
     expect(longNotes(json)).toEqual([
       ['11', 4, 8, 3],
       ['12', 4, 8, 4],
@@ -123,11 +124,11 @@ describe('#CNOBJ, #HCNOBJ and #HLNOBJ', () => {
 
 describe('long-note mode 4 (HLN)', () => {
   test('#LNMODE 4 and bmson ln_type 4 are chart modes', () => {
-    expect(resolveChartLongNoteMode(chart([], { lnMode: 4 }))).toBe(4);
+    expect(resolveChartLongNoteMode(chart([], {}, 4))).toBe(4);
     const bmson = createEmptyJSON('bmson');
-    bmson.bmson.info.lnType = 4;
+    bmson.metadata.lnMode = 4;
     expect(resolveChartLongNoteMode(bmson)).toBe(4);
-    expect(resolveChartLongNoteMode(chart([], { lnMode: 5 }))).toBe(1);
+    expect(resolveChartLongNoteMode(chart([], {}, 5))).toBe(1);
   });
 
   test('isLongNoteMode accepts 1 to 4', () => {

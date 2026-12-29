@@ -25,29 +25,15 @@
 - 空行、コメント、空白、改行コード、文字コードなど、IR が明示的に保持しない表層情報はこの原則の対象外です
 - IR を編集した結果、保持していた構造情報と正規化済みの `events` / `measures` / 拡張情報が一致しなくなった場合、chart-writer は整合性を優先して再生成を行います
 
-## スロット固有ゲイン
-
-`resources.wavGain` は WAV スロット ID から有限・非負の線形ゲインへの任意のマップです。省略したスロットは 1 とします。Be-Music JSON の情報であり、BMS や bmson のフィールドではありません。譜面が指定した WAVCMD を丸めずに合成ゲインを保持します。NONSTOP は各ステージの有効な VOLWAV と既存のスロット固有ゲインを掛けて格納し、合成先の全体 VOLWAV は設定しません。clone と JSON パースはマップを独立にコピーし、base-62 の大文字・小文字を保持します。
-
 ## 元形式
 
 `sourceFormat` は、譜面がどの形式の規則で再生されるかを `bms`、`bmson`、`lrx` のいずれかで示します。ファイルから読んだ譜面では、そのファイルの形式になります。
 
 Be-Music JSON として直接書いた譜面は、イベントを BMS のチャンネルに置くので、`bms` の譜面です。ロングノートは `5x` / `6x` チャンネルと `#LNOBJ` から決まり、同じ内容を BMS ファイルから読んだ場合と、フィンガープリントも書き出しの結果も同じになります。文書では `sourceFormat` に `bms` か `json` を書くか、`sourceFormat` を省略します。`parseChart(…, 'json')` はこの 3 通りをどれも `bms` として読み、IR に `json` が入ることはありません。ほかの値は、どの規則で再生するかが決まらないのでエラーにします。
 
-## スロットごとの元形式
-
-`resources.wavSourceFormat` と `resources.bmpSourceFormat` は、WAV / BMP スロット ID から、`sourceFormat` と異なる規則に従うときのその形式（`bms` または `bmson`）への任意のマップです。省略したスロットは `sourceFormat` に従います。Be-Music JSON の情報です。bmson として結合した NONSTOP の譜面は BMS ステージのスロットを `bms` として持ち、そのキーサウンドは単音のまま（`usesMonophonicWAVPlayback(json, key)`）、そのレイヤー画像は黒を透過したままになります（`keysOutBGALayerBlack(json, key)`）。clone はマップを独立にコピーします。
-
-`resources.wavSynthesis` は、WAV スロット ID から、そのスロットが鳴らすシンセサイザー音（`WAVSlotSynthesis`）への任意のマップです。KaleidBeat の音の定義 `definition`、レンダリングに使う `bpm`、ゲートの長さ `gateMs`（ゲートのない音では省略）、鳴らすボイス `voice`、`soundFont`（既定のフォントでは省略）、ステージの再生速度 `rate`（1 のときは省略）を持ちます。結合後の譜面は 1 つのテンポで進み、ステージごとにフォントが違うこともあるため、NONSTOP の譜面は BMD のステージのスロットにこれを持たせます。`.bmd` の譜面には必要ありません。音は `#WAVxx` の定義と譜面自身の時間軸から決まります。ネイティブ形式への出力では、このマップを書き出しません。
-
-`collectBmsWAVVolumeMultipliers` は WAVCMD の百分率音量、EXWAV の減衰、スロット固有ゲインを掛け合わせます。合成先の全体 VOLWAV と動的バス音量はバックエンドで別に適用します。browser・Node・オフラインはこの計算を共用します。影響は音声だけで、時刻・判定・フィンガープリントは変えません。
-
-BMS 出力は、合成ゲインを正確に再現できる場合だけ、末尾の整数 WAVCMD 音量へ変換します。丸めは行わず、BMS 制御構文は先に解決する必要があります。bmson には対応するチャンネル別ゲインのフィールドがないため、1 以外のスロット固有ゲインは出力できません。保存検証を省略してもこれらの検査を行います。表現できないゲインは Be-Music JSON で保持してください。1 のみのマップはネイティブ出力を変えません。
-
 ## 識別子とキーの命名
 
-コードの識別子とBe-Music独自JSONのキーに含まれる略語は大文字にし、lowerCamelCaseの先頭は小文字を保ちます。例は `BeMusicJSON`、`backBMP`、`initBPM`、`poorBGA`、`bpm` です。略語が連続する場合は最後だけ大文字にし、それ以前はUpperCamelCase相当にします（`BmsJSON`、`inferBmsLNTypeWhenMissing`）。`Id` / `Ids` と `bmson` / `Bmson` は慣例表記を維持します。外部のBMS・bmson仕様、DBスキーマ、外部ツール・APIの契約キーは要求される表記を維持します。
+コードの識別子とBe-Music独自JSONのキーに含まれる略語は大文字にし、lowerCamelCaseの先頭は小文字を保ちます。例は `BeMusicJSON`、`backBMP`、`baseBPM`、`poorBGA`、`bpm` です。略語が連続する場合は最後だけ大文字にし、それ以前はUpperCamelCase相当にします（`BmsJSON`、`inferBmsLNTypeWhenMissing`）。`Id` / `Ids` と `bmson` / `Bmson` は慣例表記を維持します。外部のBMS・bmson仕様、DBスキーマ、外部ツール・APIの契約キーは要求される表記を維持します。
 
 保護対象の固有名詞は分解せず、連続略語ルールより公式表記を優先します。例は `LR2BGAElement`、`LR2JSON`、`FFmpegAPI`、`WebGLAPI` です。対象は [Naming Rules](../AGENTS.md#naming-rules) に列挙しています。lowerCamelCaseの先頭では慣例の先頭表記（`ffmpegQueue`、`lr2Skin`、`webGLContext`、`libavFactory`）を使い、`sRGB` は固有の小文字接頭辞を保ちます（`sRGBChannelToLinear`）。公式でも使われる `Pixi` などの略称は展開不要です。通常の形式略語である `BMS` と `JSON` には、引き続き連続略語ルールを適用します（`BmsJSON`）。
 
@@ -61,12 +47,16 @@ classDiagram
   class BeMusicJSON {
     format
     sourceFormat
+    idBase?
+    editor?
+    prepared?
   }
   class BeMusicMetadata {
     title
     bpm
     rank
     total
+    lnMode?
     extras
   }
   class BMSResources {
@@ -75,6 +65,9 @@ classDiagram
     bpm
     stop
     text
+    scroll
+    speed
+    exRank
   }
   class BeMusicMeasure {
     index
@@ -86,6 +79,7 @@ classDiagram
     position
     value
     bmson?
+    prepared?
   }
   class BMSExtensions {
     controlFlow
@@ -94,14 +88,13 @@ classDiagram
   class BmsonExtensions {
     version?
     info
+    barLines?
     bga
   }
   class BMSPreservation {
     sourceLines
-    objectLines
   }
   class BmsonPreservation {
-    lines
     bpmEvents
     stopEvents
     soundChannels
@@ -123,40 +116,46 @@ classDiagram
 {
   "format": "be-music-json/0.0.0",
   "sourceFormat": "bms | bmson | lrx",
+  "idBase": 62,
   "metadata": {
     "title": "Example",
     "bpm": 130,
     "backBMP": "back.png",
     "banner": "banner.png",
+    "lnMode": 1,
     "extras": {}
   },
-  "resources": {},
+  "resources": {
+    "wav": {
+      "01": "kick.wav"
+    },
+    "scroll": {
+      "01": 0.5
+    },
+    "exRank": {
+      "01": "120,90,60,30"
+    }
+  },
   "measures": [],
   "events": [],
   "bms": {
     "lnType": 1,
-    "lnMode": 1,
     "lnObjs": ["AA", "ZZ"],
     "defExRank": 120,
-    "exRank": {
-      "01": "120,90,60,30"
-    },
     "argb": {
       "0A": "FF000000"
     },
     "player": 1,
     "pathWAV": "sounds/",
-    "base": 62,
     "baseBPM": 155,
     "stp": ["001.240"],
-    "option": "HIGH-SPEED",
+    "options": ["HIGH-SPEED"],
     "changeOption": {
       "01": "MIRROR"
     },
     "songText": {
       "01": "\"Old title\""
     },
-    "wavCmd": "legacy",
     "wavCmds": ["01 01 64"],
     "exWAV": {
       "01": "sample_ex.wav"
@@ -166,9 +165,6 @@ classDiagram
     },
     "bga": {
       "01": "01"
-    },
-    "scroll": {
-      "01": 0.5
     },
     "poorBGA": "01",
     "swBGA": {
@@ -216,13 +212,9 @@ classDiagram
       "resolution": 240,
       "chartName": "HYPER",
       "modeHint": "beat-7k",
-      "judgeRank": 100,
-      "total": 100,
-      "backImage": "back.png",
-      "bannerImage": "banner.png",
-      "previewMusic": "preview.ogg"
+      "subartists": ["obj:Someone"]
     },
-    "barlinesSuppressed": false,
+    "barLines": 3,
     "bga": {
       "header": [
         {
@@ -261,24 +253,9 @@ classDiagram
             }
           ]
         }
-      ],
-      "objectLines": [
-        {
-          "measure": 1,
-          "channel": "13",
-          "events": [
-            {
-              "measure": 1,
-              "channel": "13",
-              "position": [1, 4],
-              "value": "22"
-            }
-          ]
-        }
       ]
     },
     "bmson": {
-      "lines": [0, 960, 1920],
       "bpmEvents": [{ "y": 0, "bpm": 120 }],
       "stopEvents": [{ "y": 480, "duration": 96 }],
       "soundChannels": [
@@ -288,51 +265,62 @@ classDiagram
         }
       ]
     }
+  },
+  "editor": {
+    "some-tool": {
+      "markers": [{ "measure": 16, "label": "Chorus" }]
+    }
   }
 }
 ```
 
-`metadata` は、format に依存しない normalized metadata 領域です。
+`metadata` は、どの形式の譜面にもある情報を、元の形式によらず同じ形で持ちます（[ADR 0074](./adr/0074-be-music-json-layout.ja.md)）。値はここだけに置き、`bms` や `bmson` には重ねて持ちません。譜面が省略した値は、フィールドごと省略します。
 
 - `titleImage`: bmson の `info.title_image`。読み込み画像とは別の、演奏前のタイトル画像
-- `stageFile`: BMS `#STAGEFILE`。bmson では `info.eyecatch_image` が存在する場合にここへ mirror します
-- `backBMP`: BMS `#BACKBMP`。bmson では `info.back_image` が存在する場合にここへ mirror します
-- `banner`: BMS `#BANNER`。bmson では `info.banner_image` が存在する場合にここへ mirror します
+- `stageFile`: BMS `#STAGEFILE` または bmson `info.eyecatch_image`
+- `backBMP`: BMS `#BACKBMP` または bmson `info.back_image`
+- `banner`: BMS `#BANNER` または bmson `info.banner_image`
+- `preview`: BMS `#PREVIEW` または bmson `info.preview_music`
 - `playLevel`: BMS `#PLAYLEVEL` または bmson `info.level`。number または string を保持できます
-- `rank`: BMS `#RANK`（`0`〜`4` のランク番号）または bmson `info.judge_rank`（`100` = NORMAL の百分率）。単位が異なるため、chart-writer は bmson 出力時に換算します
-- `total`: BMS `#TOTAL` または bmson `info.total`
+- `rank`: `{ "value": number, "unit": "index" | "percent" }`。BMS `#RANK` は `index`（`0`〜`4`）、bmson `info.judge_rank` は `percent`（`100` = NORMAL）です。chart-writer は、bmson を書き出すときに `index` を換算します
+- `total`: `{ "value": number, "unit": "absolute" | "percent" }`。BMS `#TOTAL` は `absolute`、bmson `info.total` はルールセットの既定 TOTAL に対する百分率で `percent` です。v0.21 の bmson 譜面の TOTAL は `absolute` です。結合した NONSTOP の譜面は、TOTAL を宣言した最後のステージの値と単位を持ちます。形式の既定値を補った TOTAL は `resolveChartTotal`（`@be-music/chart-model`）で得られます。bmson の既定値は 100% です。BMS ではルールセットごとに既定値が違うため、値は付きません
+- `lnMode`: BMS `#LNMODE` または beatoraja の bmson `info.ln_type`。種別を持たないロングノートの種別です（`1` = LN、`2` = CN、`3` = HCN、`4` = KaleidBeat の HLN）。正の値だけを保持します
 - `difficulty`: BMS `#DIFFICULTY`
 - `bpm`: BMS `#BPM` または bmson `info.init_bpm`。BMS は `130` を既定値にしますが、bmson は正の `init_bpm` を必須にします
 - `extras`: normalized field を持たない format 固有 metadata
 
+`rank` と `total` が数値だけの文書は、単位が分からないため読み込みを拒否します。
+
+`idBase` は、譜面が `#BASE 62` を宣言している場合、`.bmd` の譜面、1 つの表に 1,295 を超えるキーが要る bmson / LRX の譜面では `62` です。それ以外は省略し、省略時は `36` です。[object ID の基数](#object-id-の基数)を参照してください。
+
+`resources` は、オブジェクトの値が指す表を持ちます。
+
+- `wav`、`bmp`、`bpm`、`stop`、`text`: `#WAVxx`、`#BMPxx`、`#BPMxx`、`#STOPxx`、`#TEXTxx` と、同じオブジェクトにあたる bmson のフィールドの内容
+- `scroll`: チャンネル `SC` の速度。`#SCROLLxx` または beatoraja の bmson `scroll_events`。`0` や負の値も含めて有限の数を保持します
+- `speed`: チャンネル `SP` の速度。`#SPEEDxx` または KaleidBeat の bmson `speed_events`
+- `exRank`: チャンネル `A0` の判定幅。`#EXRANKxx` または KaleidBeat の bmson `judge_rank_events`
+
 `bms` は BMS 固有の追加情報を保持する拡張領域です。
 
-- `preview`: `#PREVIEW` の値
 - `lnType`: `#LNTYPE` の値
-- `lnMode`: `#LNMODE` の値（`1` = LN、`2` = CN、`3` = HCN、`4` = KaleidBeat の HLN）。正の値だけを保持
 - `lnObjs`: `#LNOBJ` 宣言を宣言順で保持した配列。再生では選択された分岐を解決した後、最後の ID だけを終端として使う。
 - `bmd`、`cnObjs`、`hcnObjs`、`hlnObjs` と以下のフィールド: KaleidBeat だけが定義する命令。譜面が使っていないものは省略。`bmd` は、`.bmd` の方言で読んだ譜面で `true`。`cnObjs`、`hcnObjs`、`hlnObjs` は `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` の ID を宣言順に保持する。有効なのはそれぞれの最後の ID。`loadingFile`、`readyFile`、`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`、`songSoundMode`、`bgaOverflow`、`displayBPM`、`targetHash`、`soundFont` は、同名のヘッダーの値を保持する。`keyMode` は `#4K` / `#6K` / `#8K` に対応する `4`、`6`、`8` のいずれか。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照。
 - `volWAV`: `#VOLWAV` の値
 - `defExRank`: `#DEFEXRANK` の値
-- `exRank`: `#EXRANKxx` のマップ
 - `argb`: `#ARGBxx` のマップ
 - `player`: `#PLAYER` の値
 - `pathWAV`: `#PATH_WAV` の値
-- `base`: 譜面が `#BASE 62` を宣言している場合、`.bmd` の譜面、1 つの表に 1,295 を超えるキーが要る bmson / LRX の譜面では `62`。それ以外は省略し、省略時は `36`
 - `baseBPM`: `#BASEBPM` の値
 - `stp`: `#STP` の値配列
-- `option`: legacy 互換の最後の無条件 `#OPTION` 値。分岐解決後は最後に有効な宣言
-- `options`: `#OPTION` の値全体を宣言順で保持する省略可能な配列。空白を含むベンダー引数も分割しません。存在する場合はこちらが宣言を管理し、空配列は legacy 値を消去します
+- `options`: `#OPTION` の値全体を宣言順で保持する省略可能な配列。空白を含むベンダー引数も分割しません
 - `optionHeadersInControlFlow`: 無条件の行も含め、すべての `#OPTION` をファイル順の `controlFlow` に保持するときだけ `true`。分岐解決は有効なプログラムから `options` を一度だけ再構築し、この印を削除します
 - `changeOption`: `#CHANGEOPTIONxx` のマップ
 - `songText`: pomu の `#SONGxx`（`#TEXTxx` の旧名）のマップ。譜面テキストは `resources.text` に定義がない番号に限ってこれを読み、BMS の書き出しは `#SONGxx` のまま出力します。
-- `wavCmd`: legacy compatibility のために保持する最初の `#WAVCMD` 値
 - `wavCmds`: すべての `#WAVCMD` 行の directive 後テキスト。宣言順で保持します
+- `wavLines`: 省略可。制御構文の外にある `#WAVxx` 行をファイルの順に並べたものです。1 行を `{ "id": "02" }` で表し、後の行が同じ ID に別の名前を付ける場合は、元の名前を `path` に持ちます。LR2 は、この順番で譜面の音をグループに分けます（EXTRA MODE と SP TO DP）。どの ID も 1 行だけで、ID の昇順に並んでいるときは、`resources.wav` から順番が分かるので省略します。LR2 が読まない base-62 の譜面でも省略します。一覧にない ID は一覧の後に続くものとし、`resources.wav` からなくなった ID は読み飛ばします。`controlFlow` にある `#WAVxx` ヘッダーは、自分より上にあるこれらの行の数を `wavLinesAbove` に持ちます。すべての行が上にあるときは省略します
 - `exWAV`: `#EXWAVxx` のマップ
 - `exBMP`: `#EXBMPxx` のマップ
 - `bga`: `#BGAxx` のマップ
-- `scroll`: `#SCROLLxx` のマップ
-- `speed`: `#SPEEDxx` のマップ
 - `poorBGA`: `#POORBGA` の値
 - `swBGA`: `#SWBGAxx` のマップ
 - `videoFile`: `#VIDEOFILE` の値。BGA 画像の下で繰り返す動画（[ADR 0073](./adr/0073-chart-video-headers.ja.md)）
@@ -349,48 +337,48 @@ classDiagram
 - `controlFlow.kind = "object"` は通常イベントと同じ `events` 形式（必要に応じて `measureLength`）で保持
 - イベントの `bmsLineOrder`（ここと `events` の両方）: 任意。BMS ファイルでの行の順序。制御構文の内外を問わず、同じ小節とチャンネルの行が複数あるときに、ノート（`1x` / `2x`）、地雷（`Dx` / `Ex`）、BPM、STOP、SCROLL、SPEED のオブジェクトに付く。同じ位置では最も大きいもの（地雷では最も小さいもの）が勝つので、制御構文の外の後の行は分岐のオブジェクトを置き換える。これを持たないオブジェクトは、ほかより前にあるものとして扱う
 - 小節長の `bmsLineOrder`: 任意。`measures` の要素、`measureLength` を持つ `controlFlow` のオブジェクト、ブロックの `measureLengths` の要素に付く。1 つの小節の長さを複数の行（`02`）が決め、そのうちの行が制御構文の中にあるときに付く。最も大きいものが勝ち、これを持たないものどうしでは最後に適用したものが勝つ
-- `conditionalBlocks`: 省略可。KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`）は、ブロックをここへ並べます。位置の順に並べ、同じ位置のブロックはファイルの順にします。`measure`（ブロックを評価する位置。小数部は小節内の位置）と `branches`（`{ "when": "MISS>=100" }` か `{ "default": true }`）を持ちます。入れ子のブロックは、自分が入っている分岐を `parent`（`{ block, branch }`）に持ち、親のブロックより後に並びます。`measureLengths`（`{ branch, index, length }`）は、分岐が決める小節長の一覧です。分岐のオブジェクトには、この一覧を指す `conditional: { block, branch }` が付きます。
-- `conditionalReversals`: 省略可。解決済みの譜面が分岐によって到達しうる LR2 の逆走です。各経路は `blocks`（`{ branch, defaultBranch, timeUs }`）と `reversalTimeUs`（逆走しなければ `null`）を持ちます。[フィンガープリントの仕様](./fingerprint-spec.ja.md#1-2-種類の-fingerprint)を参照してください。
-- `channel26Role`: 省略可。KaleidBeat 1.0.4 互換設定がチャンネル 26 を 2P 側のスクラッチとするとき `"scratch"`、BMS 形式でない譜面（bmson に結合した NONSTOP コース）で 26 がフットペダルのとき `"pedal"` です。ないときは、BMS 譜面のレーンから 26 がフットペダルかどうかを決めます。
 - `controlFlow.kind = "header"` は、ファイルの後のほうに同じ非反復ヘッダのトップレベル行があるとき `overriddenByLaterHeader: true` を持つ。ヘッダ行はファイル順に適用するため、制御構文の解決ではこれを適用しない
 - パーサは制御構文をこの配列へ保持し、分岐の実行は再生/レンダリング時に行います
-- `scroll` の値は有限数を許可し、`0` および負値も保持対象です
 
-### BMS object ID base
+### object ID の基数
 
 BMS の既定 object ID は base-36 (`0-9A-Z`) で、ASCII 小文字は大文字へ正規化します。
-`bms.base` が `62` の場合は、beatoraja 互換の base-62 (`0-9A-Za-z`) として扱い、大文字小文字を保持します。
+`idBase` が `62` の場合は、beatoraja 互換の base-62 (`0-9A-Za-z`) として扱い、大文字小文字を保持します。
 
 これは IR に保存される次の 2 文字 indexed ID 全体に影響します。
 
-- `resources.wav`, `resources.bmp`, `resources.bpm`, `resources.stop`, `resources.text` などの resource map
-- `bms.exRank`, `bms.argb`, `bms.exWAV`, `bms.exBMP`, `bms.bga`, `bms.scroll`, `bms.speed`, `bms.swBGA` などの BMS extension map
+- `resources` の表
+- `bms.argb`, `bms.exWAV`, `bms.exBMP`, `bms.bga`, `bms.swBGA` などの BMS extension map
 - `preservation.bms.sourceLines` や `bms.controlFlow` に保持される event を含む BMS object event の `value`
 - `bms.lnObjs`
 
-ID を消費する code は手動で upper-case せず、`resolveBMSBase(json)` の結果を ID normalization helper に渡してください。
+ID を消費する code は手動で upper-case せず、`resolveIdBase(json)` の結果を ID normalization helper に渡してください。
 これにより、base-62 譜面では `0a` と `0A` を区別し、通常譜面では従来の base-36 挙動を保てます。
 
 `bmson` は bmson 固有の追加情報を保持する拡張領域です。
 
 - `version`: bmson のバージョン文字列
-- `info`: `resolution` に加え、`subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType`（beatoraja の `info.ln_type`: `1` = LN、`2` = CN、`3` = HCN。KaleidBeat の `4` = HLN）, 画像/preview 系を保持
-- `barlinesSuppressed`: bmson source が明示的に `lines: []` を書いた場合だけ `true` になります。`lines` 欠落とは区別し、欠落時は既定の 4/4 barline model を意味します
+- `info`: `info` のうち、ほかの形式にない項目。`resolution`、`subartists`、`chartName`、`modeHint` を保持します。それ以外の項目は `metadata` にあります
+- `barLines`: 元の bmson にある `lines` の本数です。小節線は、先頭から本数分の小節の始点にあります。パーサは小節の長さをこの小節線から決めるので、`y` の値は `measures` から求められます（`@be-music/chart-model` の `createBmsonLinePulses`）。`0` は明示的な `lines: []`、つまり小節線のない譜面です。元の譜面に `lines` がなければ省略し、4/4 の小節ごとに小節線を引きます
 - `bga`: `header`, `sequences`, `events`, `layerEvents`, `poorEvents` を保持
 - `conditional`: KaleidBeat の `conditional_blocks`。ブロック、`default` 以外の分岐のオブジェクト、分岐だけが使う WAV キーを保持
 
-`preservation` は round-trip のための source-level 情報を保持する補助レイヤーです。
+`preservation` は、譜面を元の形式へ書き戻すために、元のテキストの情報を保持します。ほかの処理はこれを読みません。`preservation` がなくても、再生、判定、フィンガープリントは変わりません。
 
 - `preservation.bms.sourceLines`: 空行/コメントを除く BMS の全行を宣言順で保持するスナップショット
 - `preservation.bms.sourceLines` は BMS の header / object / 制御構文の相対位置を保ったまま `stringifyBMS(parseChart(...))` を再現するための第一選択です
-- `preservation.bms.objectLines`: 制御構文の外側にあるオブジェクト行の宣言順スナップショット
-- `preservation.bms.objectLines` は制御構文外の object 行だけを扱いたい処理向けの部分スナップショットです
-- `preservation.bms.objectLines` が `events` / `measures` と一致しない場合、chart-writer はこの配列を無視して再生成します
-- `preservation.bmson.lines`: 小節線 `y` 値の配列 (昇順・重複なし・`0` 始まり)
+- 制御構文の外側にあるオブジェクト行は、`listObjectLinesOutsideControlFlow`（`@be-music/chart-parser/core`）で `preservation.bms.sourceLines` から取り出せます。`events` / `measures` と一致しない場合、chart-writer はこれらの行を無視して書き直します
 - `preservation.bmson.bpmEvents`: `bpm_events` の配列順スナップショット
 - `preservation.bmson.stopEvents`: `stop_events` の配列順スナップショット
 - `preservation.bmson.scrollEvents`: beatoraja 拡張 `scroll_events` の配列順スナップショット（省略可。譜面にない場合は省く）
 - `preservation.bmson.soundChannels`: `sound_channels` の配列順スナップショット。未使用チャンネルも保持します
+
+`editor` は省略可能な区画で、マーカー、コメント、表示設定など、編集ツールが譜面と一緒に残す内容を持ちます。
+
+- キーはツールの名前で、値は JSON のオブジェクトです。オブジェクトの中身はツールが決めます。`editor` やその値がオブジェクトでない文書は、読み込みを拒否します。
+- Be-Music JSON の読み書きでは、そのまま保持します。`@be-music/chart-editor` の編集でも残ります。ツールは、ほかのツールの項目を変更しません。
+- 譜面の内容ではありません。再生、判定、フィンガープリントはこれを読まず、BMS と bmson への書き出しでは、報告なしに省きます。ブラウザの曲一覧も取り除くため、Scoreboard にも送りません。
+- イベントには ID がありません。イベントを指すときは、小節、チャンネル、位置、値で示します。
 
 ## Event 構造 (正規)
 
@@ -409,19 +397,60 @@ interface BeMusicEvent {
     up?: boolean;
     damage?: number;
     recovery?: number;
+    conditional?: { block: number; branch: number };
+  };
+  prepared?: {
+    conditional?: { block: number; branch: number };
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
-    conditional?: { block: number; branch: number };
   };
 }
 ```
 
 `bmson.damage` は beatoraja の bmson 拡張 `mine_channels` の地雷に使います。
 譜面で authoring された gauge damage を非負数で保持し、それ以外の event（`key_channels`（beatoraja の隠しノート）から読んだ不可視オブジェクトを含む）では省略します。
-`bmson.t` は beatoraja のノート単位のロングノート種別（`notes[].t`: `1` = LN、`2` = CN、`3` = HCN。KaleidBeat の `4` = HLN）です。ロングノート（`l > 0`）のときだけ保持し、`bmson.info.lnType` より優先されます。
+`bmson.t` は beatoraja のノート単位のロングノート種別（`notes[].t`: `1` = LN、`2` = CN、`3` = HCN。KaleidBeat の `4` = HLN）です。ロングノート（`l > 0`）のときだけ保持し、`metadata.lnMode` より優先されます。
 `bmson.freeZoneSound: true` は、KaleidBeat の `free_zone_channels` のエントリの `name` が各ゾーンの開始で鳴らす BGM オブジェクトに付けます。文書が `free_zone_channels` を保持している間は、bmson の書き出しで省きます。
+`bmson.conditional` は、`conditional_blocks` の分岐にある各オブジェクトに付き、ブロックと分岐の番号を示します。`default` の分岐のオブジェクトは `events` に、それ以外の分岐のオブジェクトは `bmson.conditional.events` にあります。後者にこの印がないものは、いつ鳴らすかが決まらないので、読み込みで省きます。
+`prepared` はメモリ上だけにあります。[準備した値](#準備した値)を参照してください。
 
-結合済みの bmson NONSTOP 譜面は、2文字を超えるリソースキーを使えます。`normalizeObjectKey(value, base, true)` はそのキーを保持し、BMS のトークンの正規化は従来どおりです。`bmson.sampleOffsetSeconds` と `bmson.sampleDurationSeconds` は、配置後の譜面時刻とは独立に元の音声座標を保持します。オフセットが明示され長さがない場合はサンプルの末尾まで再生します。`bmson.info.totalUnit` は最後のステージの TOTAL の単位（`absolute` または `percent`）を保持します。v0.21 の譜面にも `absolute` が付きます。これらは Be-Music の IR のフィールドで、外部の bmson のキーではありません。
+結合済みの bmson NONSTOP 譜面は、2文字を超えるリソースキーを使えます。`normalizeObjectKey(value, base, true)` はそのキーを保持し、BMS のトークンの正規化は従来どおりです。
+
+## 準備した値
+
+`prepared` は、譜面を再生する準備で求めた値を持ちます。準備とは、分岐の解決、レーンの確定、NONSTOP コースのステージの結合です。譜面全体の値は譜面に、1 つのオブジェクトの値はイベントに置きます。BMS や bmson には、これに当たるフィールドがありません。`cloneJSON` と `cloneEvents` は、どちらもコピーします。
+
+ファイルには書きません（[ADR 0074](./adr/0074-be-music-json-layout.ja.md)）。譜面かイベントに `prepared` がある文書は、読み込みを拒否します。`saveJSONFile`（`@be-music/chart-editor`）も、そのような譜面（`isPreparedChart`）の保存を拒否します。値を省くと別の譜面になるからです。たとえば、`#CONDITIONAL` の全分岐のオブジェクトが同時に鳴ります。準備する前の譜面を保存し、読み込んだ後にもう一度準備してください。
+
+### スロット固有ゲイン
+
+`wavGain` は WAV スロット ID から有限・非負の線形ゲインへの任意のマップです。省略したスロットは 1 とします。譜面が指定した WAVCMD を丸めずに合成ゲインを保持します。NONSTOP は各ステージの有効な VOLWAV と既存のスロット固有ゲインを掛けて格納し、合成先の全体 VOLWAV は設定しません。
+
+`collectBmsWAVVolumeMultipliers` は WAVCMD の百分率音量、EXWAV の減衰、スロット固有ゲインを掛け合わせます。合成先の全体 VOLWAV と動的バス音量はバックエンドで別に適用します。browser・Node・オフラインはこの計算を共用します。影響は音声だけで、時刻・判定・フィンガープリントは変えません。
+
+BMS 出力は、合成ゲインを正確に再現できる場合だけ、末尾の整数 WAVCMD 音量へ変換します。丸めは行わず、BMS 制御構文は先に解決する必要があります。bmson には対応するチャンネル別ゲインのフィールドがないため、1 以外のスロット固有ゲインは出力できません。保存検証を省略してもこれらの検査を行います。1 のみのマップはネイティブ出力を変えません。
+
+### スロットごとの元形式
+
+`wavSourceFormat` と `bmpSourceFormat` は、WAV / BMP スロット ID から、`sourceFormat` と異なる規則に従うときのその形式（`bms` または `bmson`）への任意のマップです。省略したスロットは `sourceFormat` に従います。bmson として結合した NONSTOP の譜面は BMS ステージのスロットを `bms` として持ち、そのキーサウンドは単音のまま（`usesMonophonicWAVPlayback(json, key)`）、そのレイヤー画像は黒を透過したままになります（`keysOutBGALayerBlack(json, key)`）。
+
+### シンセサイザー音
+
+`wavSynthesis` は、WAV スロット ID から、そのスロットが鳴らすシンセサイザー音（`WAVSlotSynthesis`）への任意のマップです。KaleidBeat の音の定義 `definition`、レンダリングに使う `bpm`、ゲートの長さ `gateMs`（ゲートのない音では省略）、鳴らすボイス `voice`、`soundFont`（既定のフォントでは省略）、ステージの再生速度 `rate`（1 のときは省略）を持ちます。結合後の譜面は 1 つのテンポで進み、ステージごとにフォントが違うこともあるため、NONSTOP の譜面は BMD のステージのスロットにこれを持たせます。`.bmd` の譜面には必要ありません。音は `#WAVxx` の定義と譜面自身の時間軸から決まります。ネイティブ形式への出力では、このマップを書き出しません。
+
+### サンプルの切り出し
+
+結合後の bmson 譜面は、各オブジェクトが音声ファイルのどこから何秒鳴るかを、イベントの `prepared.sampleOffsetSeconds` と `prepared.sampleDurationSeconds` に持ちます。結合後の譜面での位置には左右されません。オフセットだけがあり長さがない場合は、サンプルの末尾まで再生します。
+
+### `#CONDITIONAL` の分岐
+
+KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`）は、ブロックを `conditionalBlocks` に並べます。位置の順に並べ、同じ位置のブロックはファイルの順にします。`measure`（ブロックを評価する位置。小数部は小節内の位置）と `branches`（`{ "when": "MISS>=100" }` か `{ "default": true }`）を持ちます。入れ子のブロックは、自分が入っている分岐を `parent`（`{ block, branch }`）に持ち、親のブロックより後に並びます。`measureLengths`（`{ branch, index, length }`）は、分岐が決める小節長の一覧です。分岐のオブジェクトには、この一覧を指す `prepared.conditional: { block, branch }` が付きます。
+
+`conditionalReversals` は、解決済みの譜面が分岐によって到達しうる LR2 の逆走です。各経路は `blocks`（`{ branch, defaultBranch, timeUs }`）と `reversalTimeUs`（逆走しなければ `null`）を持ちます。[フィンガープリントの仕様](./fingerprint-spec.ja.md#1-2-種類の-fingerprint)を参照してください。
+
+### チャンネル 26
+
+`channel26Role` は、KaleidBeat 1.0.4 互換設定がチャンネル 26 を 2P 側のスクラッチとするとき `"scratch"`、BMS 形式でない譜面（bmson に結合した NONSTOP コース）で 26 がフットペダルのとき `"pedal"` です。ないときは、BMS 譜面のレーンから 26 がフットペダルかどうかを決めます。
 
 ## `position` の意味
 
@@ -491,4 +520,4 @@ LRX から読んだ譜面（[format-compat §7](./format-compat.ja.md#7-lrx)）�
 
 任意の `extraFields: JSONFields` は、bmson ノードの対応済みの意味を持たないソースキーを保持します。ノート・タイミング注釈は `BeMusicEvent.bmson` に付けます。`bmson.channelExtraFields` は WAV スロットごとのチャンネルデータ、`channelKinds` は sound・key・mine の所属、`lineExtraFields` は正規化済み pulse ごとの小節線データです。`JSONValue` は有限の JSON データを表し、`cloneJSONFields` が独立したコピーを作り、`collectBmsonExtraFields` が型ごとに対応済みの予約キーを除外します。parser は JSON 再読込でこれらを保持し、実行・fingerprint には使いません。外部 bmson の `extraFields` というキー自体は、IR 境界ではなく envelope の内側に保持します。[ADR 0029](./adr/0029-opaque-bmson-fields.ja.md) を参照してください。
 
-ノートの `l`・BGA キューの `y`・保存した小節線など、pulse 単位の bmson 拡張は `bmson.info.resolution`、または bmson の既定値240を使います。writer の出力 resolution を変更すると、IR を変更せず、表現可能な beat 位置を保って native pulse 値を変換します。明示的な `lines: []` では `bmson.barlinesSuppressed` を優先します。
+ノートの `l`・BGA キューの `y` など、pulse 単位の bmson 拡張は `bmson.info.resolution`、または bmson の既定値240を使います。writer の出力 resolution を変更すると、IR を変更せず、表現可能な beat 位置を保って native pulse 値を変換します。

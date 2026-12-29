@@ -1,4 +1,4 @@
-import { parseChart } from '@be-music/chart-parser';
+import { parseBMS, parseChart, resolveBMSControlFlow } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { createNonstopStageTiming } from './stage.ts';
 
@@ -38,6 +38,19 @@ describe('createNonstopStageTiming', () => {
     const timing = createNonstopStageTiming(bms('#BPM 120', '#00101:01', '#00311:01', '#00204:01'));
     expect(timing.firstNote).toBe(3);
     expect(timing.lr2FirstNote).toBe(2);
+  });
+
+  test("reads LR2's first note without the text of the file", () => {
+    const text = '#BPM 120\n#00101:01\n#00311:01\n#00204:01';
+    const { preservation: _, ...saved } = parseBMS(text);
+    for (const chart of [parseBMS(text, { preserveObjectLines: false }), parseChart(JSON.stringify(saved), 'json')])
+      expect(createNonstopStageTiming(chart)).toMatchObject({ firstNote: 3, lr2FirstNote: 2 });
+  });
+
+  test('takes the lines outside control flow in a chart with branches', () => {
+    const text = '#RANDOM 1\n#IF 1\n#00501:01\n#ENDIF\n#ENDRANDOM\n#00311:01\n#00204:01';
+    const chart = resolveBMSControlFlow(parseBMS(text), { random: () => 0 });
+    expect(createNonstopStageTiming(chart)).toMatchObject({ firstNote: 3, lr2FirstNote: 2 });
   });
 
   test('reads 17 and 57 as visible lanes in a PMS chart only', () => {
