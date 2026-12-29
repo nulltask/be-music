@@ -30,15 +30,19 @@ import {
   type ReplayRulesetResult,
 } from './format.ts';
 import {
+  expectFields,
   expectFiniteNumber,
   expectRecord,
   expectString,
+  onlyKnownFields,
   optionalString,
+  parseJudgeRank,
   parseRandomDraws,
   parseRecorder,
   parseResults,
   parseRulesetNoteCounts,
   ReplayParseError,
+  type FieldNames,
 } from './parse.ts';
 import { resolveCourseCarry } from './course-carry.ts';
 import { resolveResultPlayedNoteCount } from './played-note-count.ts';
@@ -558,28 +562,87 @@ const COURSE_LAMPS: ReadonlySet<string> = new Set(
   CLEAR_LAMPS.filter((lamp) => lamp !== 'NO_PLAY' && lamp !== 'ASSIST_EASY' && lamp !== 'LIGHT_ASSIST_EASY'),
 );
 
-function parseJudgeRankFacts(judgeRank: Record<string, unknown>, path: string): RulesetChartFacts['judgeRank'] {
-  const parsed: RulesetChartFacts['judgeRank'] = { percent: expectFiniteNumber(judgeRank.percent, `${path}.percent`) };
-  if (judgeRank.sourceRank !== undefined)
-    parsed.sourceRank = expectFiniteNumber(judgeRank.sourceRank, `${path}.sourceRank`);
-  if (judgeRank.sourceExRank !== undefined) {
-    parsed.sourceExRank = expectFiniteNumber(judgeRank.sourceExRank, `${path}.sourceExRank`);
-  }
-  if (judgeRank.timeline !== undefined) {
-    if (!Array.isArray(judgeRank.timeline)) throw new ReplayParseError(`${path}.timeline: expected an array`);
-    parsed.timeline = judgeRank.timeline.map((raw, index) => {
-      const change = expectRecord(raw, `${path}.timeline[${index}]`);
-      return {
-        timeUs: expectFiniteNumber(change.timeUs, `${path}.timeline[${index}].timeUs`),
-        exRankValue: expectFiniteNumber(change.exRankValue, `${path}.timeline[${index}].exRankValue`),
-      };
-    });
-  }
-  return parsed;
-}
+const COURSE_REPLAY_FIELDS: FieldNames<BeMusicCourseReplay> = {
+  format: true,
+  version: true,
+  createdAt: true,
+  recorder: true,
+  course: true,
+  stages: true,
+  nonstop: true,
+  results: true,
+};
+const COURSE_INFO_FIELDS: FieldNames<ReplayCourseInfo> = {
+  name: true,
+  kind: true,
+  constraints: true,
+  trophies: true,
+  release: true,
+};
+type ReplayCourseTrophy = ReplayCourseInfo['trophies'][number];
+const TROPHY_FIELDS: FieldNames<ReplayCourseTrophy> = { name: true, missRate: true, scoreRate: true };
+type PlayedStageEntry = Extract<ReplayCourseStageEntry, { played: true }>;
+type UnreachedStageEntry = Extract<ReplayCourseStageEntry, { played: false }>;
+const PLAYED_STAGE_FIELDS: FieldNames<PlayedStageEntry> = { played: true, replay: true };
+const UNREACHED_STAGE_FIELDS: FieldNames<UnreachedStageEntry> = {
+  played: true,
+  sha256: true,
+  md5: true,
+  chartFingerprint: true,
+  facts: true,
+};
+const FACTS_FIELDS: FieldNames<RulesetChartFacts> = {
+  sourceFormat: true,
+  laneMode: true,
+  total: true,
+  totalUnit: true,
+  lnMode: true,
+  judgeRank: true,
+  notes: true,
+};
+const NONSTOP_FIELDS: FieldNames<ReplayNonstopRun> = {
+  connections: true,
+  placement: true,
+  stitch: true,
+  replay: true,
+  stages: true,
+  noteStages: true,
+};
+const NONSTOP_STAGE_FIELDS: FieldNames<ReplayNonstopRun['stages'][number]> = {
+  offsetUs: true,
+  windowStartUs: true,
+  windowEndUs: true,
+  rate: true,
+  randomDraws: true,
+};
+const COURSE_RESULT_FIELDS: FieldNames<ReplayCourseResult> = {
+  ruleset: true,
+  judge: true,
+  fast: true,
+  slow: true,
+  exScore: true,
+  noteCount: true,
+  missCount: true,
+  maxCombo: true,
+  minePoor: true,
+  judgedNotes: true,
+  fullCombo: true,
+  djLevel: true,
+  gauge: true,
+  stagesPlayed: true,
+  lamp: true,
+  trophy: true,
+  stages: true,
+};
+const COURSE_GAUGE_FIELDS: FieldNames<ReplayCourseResult['gauge']> = {
+  type: true,
+  source: true,
+  final: true,
+  cleared: true,
+};
 
 function parseFacts(value: unknown, path: string): RulesetChartFacts {
-  const facts = expectRecord(value, path);
+  const facts = expectFields<RulesetChartFacts>(value, path, FACTS_FIELDS);
   if (facts.sourceFormat !== 'bms' && facts.sourceFormat !== 'bmson' && facts.sourceFormat !== 'lrx') {
     throw new ReplayParseError(`${path}.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
@@ -587,12 +650,11 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
   if (!isLongNoteMode(lnMode)) {
     throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
   }
-  const judgeRank = expectRecord(facts.judgeRank, `${path}.judgeRank`);
   const parsed: RulesetChartFacts = {
     sourceFormat: facts.sourceFormat,
     laneMode: expectString(facts.laneMode, `${path}.laneMode`),
     lnMode,
-    judgeRank: parseJudgeRankFacts(judgeRank, `${path}.judgeRank`),
+    judgeRank: parseJudgeRank(facts.judgeRank, `${path}.judgeRank`),
     notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
   if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
@@ -607,7 +669,7 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
 
 /**
  * Parses (and validates) a course replay, JSON text or an already-parsed value. Each played stage goes through
- * `parseReplay`; errors name the stage (`stages[1].replay: ...`).
+ * `parseReplay`; errors name the stage (`stages[1].replay: ...`). A field it does not know is refused, as there.
  */
 export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
   let value: unknown = source;
@@ -627,7 +689,8 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
   if (root.version !== BE_MUSIC_REPLAY_VERSION) {
     throw new ReplayParseError(`version: unsupported version ${JSON.stringify(root.version)}`);
   }
-  const course = expectRecord(root.course, 'course');
+  onlyKnownFields<BeMusicCourseReplay>(root, '', COURSE_REPLAY_FIELDS);
+  const course = expectFields<ReplayCourseInfo>(root.course, 'course', COURSE_INFO_FIELDS);
   if (typeof course.kind !== 'string' || !COURSE_KINDS.has(course.kind)) {
     throw new ReplayParseError(`course.kind: expected 'grade' | 'expert' | 'nonstop'`);
   }
@@ -642,7 +705,7 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
     kind: course.kind as RulesetCourseKind,
     constraints: [...(course.constraints as string[])],
     trophies: course.trophies.map((raw, index) => {
-      const trophy = expectRecord(raw, `course.trophies[${index}]`);
+      const trophy = expectFields<ReplayCourseTrophy>(raw, `course.trophies[${index}]`, TROPHY_FIELDS);
       return {
         name: expectString(trophy.name, `course.trophies[${index}].name`),
         missRate: expectFiniteNumber(trophy.missRate, `course.trophies[${index}].missRate`),
@@ -661,6 +724,7 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
     const path = `stages[${index}]`;
     const entry = expectRecord(raw, path);
     if (entry.played === true) {
+      onlyKnownFields<PlayedStageEntry>(entry, path, PLAYED_STAGE_FIELDS);
       try {
         return { played: true, replay: parseReplay(entry.replay) };
       } catch (error) {
@@ -671,6 +735,7 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
     if (entry.played !== false) {
       throw new ReplayParseError(`${path}.played: expected a boolean`);
     }
+    onlyKnownFields<UnreachedStageEntry>(entry, path, UNREACHED_STAGE_FIELDS);
     const unreached: ReplayCourseStageEntry = { played: false, facts: parseFacts(entry.facts, `${path}.facts`) };
     const sha256 = optionalString(entry.sha256, `${path}.sha256`);
     const md5 = optionalString(entry.md5, `${path}.md5`);
@@ -689,7 +754,7 @@ export function parseCourseReplay(source: unknown): BeMusicCourseReplay {
   const createdAt = optionalString(root.createdAt, 'createdAt');
   if (createdAt !== undefined) parsed.createdAt = createdAt;
   if (root.nonstop !== undefined) parsed.nonstop = parseNonstopRun(expectRecord(root.nonstop, 'nonstop'));
-  if (root.recorder !== undefined) parsed.recorder = parseRecorder(expectRecord(root.recorder, 'recorder'));
+  if (root.recorder !== undefined) parsed.recorder = parseRecorder(root.recorder);
   if (root.results !== undefined) {
     parsed.results = parseCourseResults(expectRecord(root.results, 'results'));
   }
@@ -708,6 +773,8 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   if (run.stitch !== NONSTOP_STITCH_VERSION) {
     throw new ReplayParseError(`nonstop.stitch: unsupported version ${JSON.stringify(run.stitch)}`);
   }
+  // After the stitching rules: a run of other rules is refused by their number, not by a field that came with them.
+  onlyKnownFields<ReplayNonstopRun>(run, 'nonstop', NONSTOP_FIELDS);
   let replay: BeMusicReplay;
   try {
     replay = parseReplay(run.replay);
@@ -720,7 +787,7 @@ function parseNonstopRun(run: Record<string, unknown>): ReplayNonstopRun {
   }
   const stages = run.stages.map((raw, index) => {
     const path = `nonstop.stages[${index}]`;
-    const stage = expectRecord(raw, path);
+    const stage = expectFields<ReplayNonstopRun['stages'][number]>(raw, path, NONSTOP_STAGE_FIELDS);
     const parsed: ReplayNonstopRun['stages'][number] = {
       offsetUs: expectFiniteNumber(stage.offsetUs, `${path}.offsetUs`),
       windowStartUs: expectFiniteNumber(stage.windowStartUs, `${path}.windowStartUs`),
@@ -756,9 +823,18 @@ function parseCourseResults(results: Record<string, unknown>): Record<string, Re
   const parsed: Record<string, ReplayCourseResult> = {};
   for (const [key, raw] of Object.entries(results)) {
     const path = `results.${key}`;
-    const record = expectRecord(raw, path);
+    const record = expectFields<ReplayCourseResult>(raw, path, COURSE_RESULT_FIELDS);
+    expectFields<ReplayCourseResult['gauge']>(record.gauge, `${path}.gauge`, COURSE_GAUGE_FIELDS);
     // The per-ruleset fields share the stage result shape; the stage list is parsed like a results map.
-    const [base] = Object.values(parseResults({ [key]: record }));
+    const {
+      missCount: _missCount,
+      stagesPlayed: _played,
+      lamp: _lamp,
+      trophy: _trophy,
+      stages: _stages,
+      ...shared
+    } = record;
+    const [base] = Object.values(parseResults({ [key]: shared }));
     const lamp = expectString(record.lamp, `${path}.lamp`);
     if (!COURSE_LAMPS.has(lamp)) throw new ReplayParseError(`${path}.lamp: unknown lamp ${JSON.stringify(lamp)}`);
     if (!Array.isArray(record.stages)) throw new ReplayParseError(`${path}.stages: expected an array`);

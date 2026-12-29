@@ -1,5 +1,5 @@
 import type { BeMusicReplay } from './format.ts';
-import { expectFiniteNumber, expectRecord, ReplayParseError } from './parse.ts';
+import { expectFields, expectFiniteNumber, ReplayParseError, type FieldNames, type RawFields } from './parse.ts';
 
 /**
  * What the player saw and how fast the play ran, apart from what was judged: the hi-speed, the lane covers (SUDDEN+,
@@ -355,8 +355,23 @@ function parseFraction(value: unknown, path: string): number {
   return fraction;
 }
 
-/** Reads a recorded view state (`play.view`, or a change without its `timeUs`). */
-export function parseReplayViewState(raw: Record<string, unknown>, path: string): ReplayViewState {
+const LANE_COVER_FIELDS: FieldNames<ReplayLaneCover> = { side: true, sudden: true, hidden: true, lift: true };
+const VIEW_FIELDS: FieldNames<ReplayViewState> = {
+  hiSpeed: true,
+  hiSpeedScale: true,
+  hsFix: true,
+  visibleMs: true,
+  covers: true,
+};
+const VIEW_CHANGE_FIELDS: FieldNames<ReplayViewChange> = { ...VIEW_FIELDS, timeUs: true };
+const TEMPO_CHANGE_FIELDS: FieldNames<ReplayTempoChange> = { timeUs: true, tempo: true };
+
+/** Reads the recorded view a play started with (`play.view`). */
+export function parseReplayViewState(raw: unknown, path: string): ReplayViewState {
+  return parseViewFields(expectFields<ReplayViewState>(raw, path, VIEW_FIELDS), path);
+}
+
+function parseViewFields(raw: RawFields<ReplayViewState>, path: string): ReplayViewState {
   const view: ReplayViewState = {};
   if (raw.hiSpeed !== undefined) {
     const hiSpeed = expectFiniteNumber(raw.hiSpeed, `${path}.hiSpeed`);
@@ -380,7 +395,7 @@ export function parseReplayViewState(raw: Record<string, unknown>, path: string)
     if (!Array.isArray(raw.covers)) throw new ReplayParseError(`${path}.covers: expected an array`);
     view.covers = raw.covers.map((entry, index) => {
       const coverPath = `${path}.covers[${index}]`;
-      const cover = expectRecord(entry, coverPath);
+      const cover = expectFields<ReplayLaneCover>(entry, coverPath, LANE_COVER_FIELDS);
       if (typeof cover.side !== 'string' || !SIDES.has(cover.side)) {
         throw new ReplayParseError(`${coverPath}.side: expected '1P' | '2P'`);
       }
@@ -401,11 +416,11 @@ export function parseReplayViewChanges(raw: unknown, path: string): ReplayViewCh
   let last = -Infinity;
   return raw.map((entry, index) => {
     const changePath = `${path}[${index}]`;
-    const record = expectRecord(entry, changePath);
+    const record = expectFields<ReplayViewChange>(entry, changePath, VIEW_CHANGE_FIELDS);
     const timeUs = expectFiniteNumber(record.timeUs, `${changePath}.timeUs`);
     if (timeUs < last) throw new ReplayParseError(`${changePath}.timeUs: expected changes in time order`);
     last = timeUs;
-    return { timeUs, ...parseReplayViewState(record, changePath) };
+    return { timeUs, ...parseViewFields(record, changePath) };
   });
 }
 
@@ -415,7 +430,7 @@ export function parseReplayTempoChanges(raw: unknown, path: string): ReplayTempo
   let last = -Infinity;
   return raw.map((entry, index) => {
     const changePath = `${path}[${index}]`;
-    const record = expectRecord(entry, changePath);
+    const record = expectFields<ReplayTempoChange>(entry, changePath, TEMPO_CHANGE_FIELDS);
     const timeUs = expectFiniteNumber(record.timeUs, `${changePath}.timeUs`);
     if (timeUs < last) throw new ReplayParseError(`${changePath}.timeUs: expected changes in time order`);
     last = timeUs;

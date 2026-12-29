@@ -26,15 +26,20 @@ import { type RulesetId } from '../ruleset/definitions.ts';
 import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import { type ReplayTempoChange, type ReplayViewChange, type ReplayViewState } from './view.ts';
 import {
+  expectFields,
   expectFiniteNumber,
   expectNonNegativeInteger,
   expectRecord,
   expectString,
+  onlyKnownFields,
   optionalFiniteNumber,
   optionalString,
+  parseJudgeRank,
   parseRecorder,
   parseResults,
   ReplayParseError,
+  type FieldNames,
+  type RawFields,
 } from './parse.ts';
 import { type ReplayAnalogScratch, type ReplayInputSource } from './input-sources.ts';
 
@@ -658,8 +663,9 @@ export function resolveReplayFilename(replay: BeMusicReplay, when?: Date): strin
 
 /**
  * Parses (and defensively validates) a serialized replay. Accepts either the JSON text or an already-parsed
- * value. Throws {@link ReplayParseError} with a field-path message on structural problems; unknown extra fields
- * are preserved-by-ignoring so future minor additions stay readable.
+ * value. Throws {@link ReplayParseError} with a field-path message on structural problems, and on a field it does not
+ * know: a newer build may have judged by it (ADR 0075). Only the names in `play.native`, `play.options` and
+ * `play.optionChanges[].values` are free.
  */
 export function parseReplay(source: unknown): BeMusicReplay {
   let value: unknown = source;
@@ -677,12 +683,13 @@ export function parseReplay(source: unknown): BeMusicReplay {
   if (root.version !== BE_MUSIC_REPLAY_VERSION) {
     throw new ReplayParseError(`version: unsupported version ${JSON.stringify(root.version)}`);
   }
-  const clock = expectRecord(root.clock, 'clock');
+  onlyKnownFields<BeMusicReplay>(root, '', REPLAY_FIELDS);
+  const clock = expectFields<BeMusicReplay['clock']>(root.clock, 'clock', CLOCK_FIELDS);
   if (clock.unit !== 'us' || clock.origin !== 'chart-zero') {
     throw new ReplayParseError(`clock: expected { unit: 'us', origin: 'chart-zero' }`);
   }
 
-  const chart = parseChart(expectRecord(root.chart, 'chart'));
+  const chart = parseChart(expectFields<ReplayChart>(root.chart, 'chart', CHART_FIELDS));
   const inputs = parseInputs(root.inputs);
   const play = parseReplayPlay(expectRecord(root.play, 'play'));
   // The player's selections are part of the program the play ran with.
@@ -703,7 +710,7 @@ export function parseReplay(source: unknown): BeMusicReplay {
   )
     throw new ReplayParseError('chart.total: bmson spec mode requires a normalized non-negative percentage.');
   const results = root.results === undefined ? undefined : parseResults(expectRecord(root.results, 'results'));
-  const recorder = root.recorder === undefined ? undefined : parseRecorder(expectRecord(root.recorder, 'recorder'));
+  const recorder = root.recorder === undefined ? undefined : parseRecorder(root.recorder);
 
   return {
     format: BE_MUSIC_REPLAY_FORMAT,
@@ -718,25 +725,58 @@ export function parseReplay(source: unknown): BeMusicReplay {
   };
 }
 
-function parseChart(chart: Record<string, unknown>): ReplayChart {
+const REPLAY_FIELDS: FieldNames<BeMusicReplay> = {
+  format: true,
+  version: true,
+  createdAt: true,
+  recorder: true,
+  clock: true,
+  chart: true,
+  inputs: true,
+  play: true,
+  results: true,
+};
+const CLOCK_FIELDS: FieldNames<BeMusicReplay['clock']> = { unit: true, origin: true };
+const CHART_FIELDS: FieldNames<ReplayChart> = {
+  chartOptions: true,
+  chartPlayOptions: true,
+  headerBPM: true,
+  bpmRange: true,
+  title: true,
+  subtitle: true,
+  artist: true,
+  genre: true,
+  playLevel: true,
+  difficulty: true,
+  sha256: true,
+  md5: true,
+  chartFingerprint: true,
+  playFingerprint: true,
+  sourceFormat: true,
+  bmd: true,
+  totalUnit: true,
+  laneMode: true,
+  total: true,
+  lnMode: true,
+  judgeRank: true,
+  noteCount: true,
+  reversalTimeUs: true,
+  reversalActivationUs: true,
+  conditionalBlocks: true,
+  conditionalLamp: true,
+  notes: true,
+  arrangedNotes: true,
+};
+const BPM_RANGE_FIELDS: FieldNames<NonNullable<ReplayChart['bpmRange']>> = { min: true, max: true };
+
+function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   const sourceFormat = chart.sourceFormat;
   if (chart.totalUnit !== undefined && chart.totalUnit !== 'absolute' && chart.totalUnit !== 'percent')
     throw new ReplayParseError('chart.totalUnit: expected absolute or percent');
   if (sourceFormat !== 'bms' && sourceFormat !== 'bmson' && sourceFormat !== 'lrx') {
     throw new ReplayParseError(`chart.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
-  const judgeRankRaw = expectRecord(chart.judgeRank, 'chart.judgeRank');
-  const judgeRank: ReplayJudgeRank = {
-    percent: expectFiniteNumber(judgeRankRaw.percent, 'chart.judgeRank.percent'),
-    sourceRank: optionalFiniteNumber(judgeRankRaw.sourceRank, 'chart.judgeRank.sourceRank'),
-    sourceExRank: optionalFiniteNumber(judgeRankRaw.sourceExRank, 'chart.judgeRank.sourceExRank'),
-    timeline: parseJudgeRankTimeline(judgeRankRaw.timeline),
-    stageRanks: parseStageRanks(judgeRankRaw.stageRanks),
-  };
-  if (judgeRank.sourceRank === undefined) delete judgeRank.sourceRank;
-  if (judgeRank.sourceExRank === undefined) delete judgeRank.sourceExRank;
-  if (judgeRank.timeline === undefined) delete judgeRank.timeline;
-  if (judgeRank.stageRanks === undefined) delete judgeRank.stageRanks;
+  const judgeRank = parseJudgeRank(chart.judgeRank, 'chart.judgeRank');
 
   const notesRaw = chart.notes;
   if (!Array.isArray(notesRaw)) {
@@ -751,7 +791,11 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
 
   let bpmRange: ReplayChart['bpmRange'];
   if (chart.bpmRange !== undefined) {
-    const range = expectRecord(chart.bpmRange, 'chart.bpmRange');
+    const range = expectFields<NonNullable<ReplayChart['bpmRange']>>(
+      chart.bpmRange,
+      'chart.bpmRange',
+      BPM_RANGE_FIELDS,
+    );
     const min = expectFiniteNumber(range.min, 'chart.bpmRange.min');
     const max = expectFiniteNumber(range.max, 'chart.bpmRange.max');
     if (min > max) throw new ReplayParseError('chart.bpmRange: min must not exceed max');
@@ -816,52 +860,31 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   return parsed;
 }
 
-function parseJudgeRankTimeline(value: unknown): ReplayJudgeRank['timeline'] {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) {
-    throw new ReplayParseError('chart.judgeRank.timeline: expected an array');
-  }
-  return value.map((entry, index) => {
-    const record = expectRecord(entry, `chart.judgeRank.timeline[${index}]`);
-    return {
-      timeUs: expectFiniteNumber(record.timeUs, `chart.judgeRank.timeline[${index}].timeUs`),
-      exRankValue: expectFiniteNumber(record.exRankValue, `chart.judgeRank.timeline[${index}].exRankValue`),
-    };
-  });
-}
-
-function parseStageRanks(value: unknown): ReplayJudgeRank['stageRanks'] {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) {
-    throw new ReplayParseError('chart.judgeRank.stageRanks: expected an array');
-  }
-  return value.map((entry, index) => {
-    const path = `chart.judgeRank.stageRanks[${index}]`;
-    const record = expectRecord(entry, path);
-    const table = record.table;
-    if (
-      table !== 'chart' &&
-      table !== 'lr2-nonstop' &&
-      table !== 'bmson' &&
-      table !== 'bms-exrank' &&
-      table !== 'bms-exrank-change'
-    ) {
-      throw new ReplayParseError(
-        `${path}.table: expected 'chart', 'lr2-nonstop', 'bmson', 'bms-exrank' or 'bms-exrank-change'`,
-      );
-    }
-    return {
-      timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
-      rank: expectFiniteNumber(record.rank, `${path}.rank`),
-      table,
-    };
-  });
-}
-
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
+const NOTE_FIELDS: FieldNames<ReplayNote> = {
+  id: true,
+  channel: true,
+  sourceChannel: true,
+  generatedLongNote: true,
+  type: true,
+  timeUs: true,
+  endTimeUs: true,
+  playedEndTimeUs: true,
+  lnMode: true,
+  sourceLNMode: true,
+  damage: true,
+  recovery: true,
+  silent: true,
+  uncounted: true,
+  zone: true,
+  zoneInner: true,
+  conditional: true,
+  movedAtUs: true,
+};
+
 function parseNote(value: unknown, path: string): ReplayNote {
-  const record = expectRecord(value, path);
+  const record = expectFields<ReplayNote>(value, path, NOTE_FIELDS);
   const type = record.type;
   if (typeof type !== 'string' || !REPLAY_NOTE_TYPES.has(type)) {
     throw new ReplayParseError(`${path}.type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
@@ -953,12 +976,26 @@ function parseNote(value: unknown, path: string): ReplayNote {
   return note;
 }
 
+const INPUT_FIELDS: FieldNames<ReplayInputEvent> = {
+  seq: true,
+  timeUs: true,
+  action: true,
+  channels: true,
+  source: true,
+  code: true,
+  spin: true,
+  inferred: true,
+  undecided: true,
+};
+type UndecidedPress = NonNullable<ReplayInputEvent['undecided']>;
+const UNDECIDED_PRESS_FIELDS: FieldNames<UndecidedPress> = { waited: true, noteTimeUs: true };
+
 function parseInputs(value: unknown): ReplayInputEvent[] {
   if (!Array.isArray(value)) {
     throw new ReplayParseError('inputs: expected an array');
   }
   return value.map((entry, index) => {
-    const record = expectRecord(entry, `inputs[${index}]`);
+    const record = expectFields<ReplayInputEvent>(entry, `inputs[${index}]`, INPUT_FIELDS);
     const action = record.action;
     if (action !== 'down' && action !== 'up') {
       throw new ReplayParseError(`inputs[${index}].action: expected 'down' | 'up'`);
@@ -1000,8 +1037,8 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
   });
 }
 
-function parseUndecidedPress(value: unknown, path: string): NonNullable<ReplayInputEvent['undecided']> {
-  const { waited, noteTimeUs } = expectRecord(value, path);
+function parseUndecidedPress(value: unknown, path: string): UndecidedPress {
+  const { waited, noteTimeUs } = expectFields<UndecidedPress>(value, path, UNDECIDED_PRESS_FIELDS);
   if (waited !== undefined && waited !== true) throw new ReplayParseError(`${path}.waited: expected true`);
   return {
     ...(waited === true ? { waited } : {}),

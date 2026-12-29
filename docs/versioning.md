@@ -15,7 +15,7 @@ This page lists every version Be-Music puts on its own data and APIs, what a rea
 
 ## 2. Choosing a strategy
 
-From the first stable version on, a change that a current reader would misread needs a new version. An added optional field that older readers can ignore does not, except that Be-Music JSON and the Registry manifest, whose versions are [semantic versions](https://semver.org/), raise the minor version for it. The strategy follows from three questions.
+From the first stable version on, a change that a current reader would misread needs a new version. An added optional field that older readers can ignore does not, with two exceptions. Be-Music JSON and the Registry manifest, whose versions are [semantic versions](https://semver.org/), raise the minor version for it. The readers of replays refuse a field they do not know ([ADR 0075](./adr/0075-replay-unknown-fields.md)), so a replay needs a new version for every added field. The strategy follows from three questions.
 
 ```mermaid
 flowchart TD

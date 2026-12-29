@@ -290,7 +290,6 @@ describe('replay format', () => {
         corrupt((value) => {
           const input = (value.inputs as Array<Record<string, unknown>>)[0]!;
           delete input.source;
-          input.tokens = ['z'];
         }),
       ),
     ).toThrow(/^inputs\[0\]\.source: expected a non-negative integer/);
@@ -331,10 +330,10 @@ describe('replay format', () => {
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 'x'.repeat(129) }]))).toThrow(/\.deviceName:/);
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 'pad\n' }]))).toThrow(/\.deviceName:/);
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 1018 }]))).toThrow(/\.deviceName:/);
-    // Fields that are not part of a source are not kept.
-    expect(
-      parseReplay(withSources([{ ...turntable, direction: 'up', gamepadId: 'Vendor 045e' }])).play.inputSources,
-    ).toEqual([{ ...turntable, direction: 'up' }]);
+    // Fields that are not part of a source are refused.
+    expect(() => parseReplay(withSources([{ ...turntable, direction: 'up', gamepadId: 'Vendor 045e' }]))).toThrow(
+      /^play\.inputSources\[0\]\.gamepadId: unknown field$/,
+    );
   });
 
   test('validates play.analogScratch', () => {
@@ -558,21 +557,18 @@ describe('replay format', () => {
     expect(parsed.recorder).toEqual({ engine: '0.8.0' });
   });
 
-  test('ignores unknown fields for forward compatibility', () => {
-    const parsed = parseReplay(
-      corrupt((value) => {
-        value.futureRootField = true;
-        value.chart.futureChartField = 'x';
-        value.chart.notes[0].futureNoteField = 1;
-        value.inputs[0].futureInputField = 1;
-        value.play.futurePlayField = 1;
-        value.results.native.futureResultField = 1;
-        value.recorder.futureRecorderField = 'x';
-      }),
-    );
-    expect(parsed).toEqual(makeReplay());
-    expect(parsed).not.toHaveProperty('futureRootField');
-    expect(parsed.chart.notes[0]).not.toHaveProperty('futureNoteField');
+  test('refuses a field it does not know instead of dropping it (ADR 0075)', () => {
+    // `unknown-fields.test.ts` tries every object of the format.
+    for (const [add, message] of [
+      [(value: any) => (value.futureRootField = true), 'futureRootField: unknown field'],
+      [(value: any) => (value.chart.futureChartField = 'x'), 'chart.futureChartField: unknown field'],
+      [(value: any) => (value.chart.notes[0].futureNoteField = 1), 'chart.notes[0].futureNoteField: unknown field'],
+      [(value: any) => (value.inputs[0].futureInputField = 1), 'inputs[0].futureInputField: unknown field'],
+      [(value: any) => (value.play.futurePlayField = 1), 'play.futurePlayField: unknown field'],
+      [(value: any) => (value.results.native.futureResultField = 1), 'results.native.futureResultField: unknown field'],
+      [(value: any) => (value.recorder.futureRecorderField = 'x'), 'recorder.futureRecorderField: unknown field'],
+    ] as const)
+      expect(() => parseReplay(corrupt(add))).toThrow(new ReplayParseError(message));
   });
 
   test('resolveReplayFilename sanitizes the title and stamps createdAt', () => {
