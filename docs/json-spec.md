@@ -25,25 +25,11 @@ Its version, the `0.0.0` in `format`, says that the shape may still change witho
 - Surface information that is not explicitly maintained by the IR, such as blank lines, comments, white space, line breaks, character codes, etc., is not subject to this principle.
 - As a result of editing the IR, if the retained structural information and the normalized `events` / `measures` / extension information no longer match, the chart-writer will prioritize consistency and regenerate it.
 
-## Intrinsic sample gain
-
-`resources.wavGain` is an optional map from WAV slot ids to finite, nonnegative linear gain. Missing slots use 1. The map belongs to Be-Music JSON and is not a BMS or bmson field. It preserves composition gain without rounding authored WAVCMD parameters. NONSTOP stores each stage's effective VOLWAV multiplied by any existing intrinsic slot gain; its target chart has no global VOLWAV. Cloning and JSON parsing copy the map independently and retain base-62 slot case.
-
 ## Source format
 
 `sourceFormat` names the format whose rules the chart plays by: `bms`, `bmson` or `lrx`. A chart read from a file keeps the format of that file.
 
 A chart written directly as Be-Music JSON has its events on BMS channels, so it is a `bms` chart. Its long notes come from the `5x` / `6x` channels and `#LNOBJ`, and it has the same fingerprint and exports as the same content read from a BMS file. A document can say so with `bms` or `json`, or leave `sourceFormat` out; `parseChart(…, 'json')` reads all three as `bms`, and the IR never holds `json`. Any other value is an error, because the rules to play the chart by would be unknown.
-
-## Per-slot source format
-
-`resources.wavSourceFormat` and `resources.bmpSourceFormat` are optional maps from WAV / BMP slot ids to the format (`bms` or `bmson`) whose rules that slot follows where it differs from `sourceFormat`; missing slots follow `sourceFormat`. They are Be-Music JSON fields. A NONSTOP chart stitched as bmson lists its BMS stages' slots as `bms`, so those keysounds stay monophonic (`usesMonophonicWAVPlayback(json, key)`) and those layer images keep their black keyed out (`keysOutBGALayerBlack(json, key)`). Cloning copies the maps independently.
-
-`resources.wavSynthesis` is an optional map from WAV slot ids to the synthesizer sound the slot plays (`WAVSlotSynthesis`): the KaleidBeat `definition`, the `bpm` it is rendered at, `gateMs` (how long its gate lasts; absent for a sound without one), the `voice` it plays in, its `soundFont` (absent for the default font) and the `rate` its stage plays at (absent for 1). A NONSTOP chart gives its BMD stages' slots one, because the stitched chart runs at one tempo and the stages can have different fonts. A `.bmd` chart does not need it: its sounds come from its `#WAVxx` definitions and its own timeline. Native export does not write the map.
-
-`collectBmsWAVVolumeMultipliers` multiplies WAVCMD percentage volume, EXWAV attenuation and intrinsic gain. The backend applies the target chart's VOLWAV and dynamic bus gain separately. Browser, Node and offline playback share this calculation. Gain affects audio only; timing, scoring and fingerprints are unchanged.
-
-BMS export converts intrinsic gain into a final integer WAVCMD volume only when that volume reproduces the combined gain exactly. It never rounds, and unresolved BMS control flow must be resolved first. bmson has no supported per-channel gain field, so non-unity intrinsic gain cannot be exported to bmson. These checks also apply when preservation validation is skipped; export Be-Music JSON to retain unrepresentable gain. Unity-only maps do not change native output.
 
 ## Identifier and key naming
 
@@ -63,6 +49,7 @@ classDiagram
     sourceFormat
     idBase?
     editor?
+    prepared?
   }
   class BeMusicMetadata {
     title
@@ -92,6 +79,7 @@ classDiagram
     position
     value
     bmson?
+    prepared?
   }
   class BMSExtensions {
     controlFlow
@@ -349,9 +337,6 @@ The reader rejects a `rank` or `total` that is a bare number, as its unit is not
 - `controlFlow.kind = "object"` is kept in the same `events` format as normal events (with `measureLength` if necessary)
 - `bmsLineOrder` of an event, here and in `events`: optional. The order of its line in the BMS file, set on the note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and SPEED objects of a measure and channel with several lines, inside control flow or not. The one with the greatest order wins a position (of mines the one with the least), so a later line outside the control flow replaces the object of a branch. An object without it counts as before the others
 - `bmsLineOrder` of a measure length: optional, on an entry of `measures`, a `controlFlow` object entry with `measureLength`, and an entry of a block's `measureLengths`. Set when several lines (`02`) set the length of the measure, one of them inside control flow. The one with the greatest order wins, and of those without it the one applied last
-- `conditionalBlocks`: optional. A chart resolved with every KaleidBeat `#CONDITIONAL` branch kept (`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`) lists its blocks here, in order of position, those at one position in file order: `measure` (where the block is evaluated; the fraction is the position in the measure) and `branches` (`{ "when": "MISS>=100" }` or `{ "default": true }`). A nested block has `parent` (`{ block, branch }`), the branch it is in, and comes after that block. `measureLengths` (`{ branch, index, length }`) lists the measure lengths its branches set. Each object of a branch carries `conditional: { block, branch }`, indexing this list.
-- `conditionalReversals`: optional. The LR2 reversals that the branches of a resolved chart can lead to: each path has `blocks` (`{ branch, defaultBranch, timeUs }`) and `reversalTimeUs` (`null` for none). See [Fingerprint specification](./fingerprint-spec.md#1-two-fingerprints).
-- `channel26Role`: optional. `"scratch"` when the KaleidBeat 1.0.4 profile assigns channel 26 to the second scratch, and `"pedal"` when 26 is the foot pedal of a chart that is not in BMS format (a NONSTOP course stitched as bmson); absent, the lanes of a BMS chart decide whether 26 is a foot pedal.
 - `controlFlow.kind = "header"` has `overriddenByLaterHeader: true` when a top-level line later in the file defines the same nonrepeatable header; replacing headers apply in file order, so resolving the control flow skips it
 - Parser keeps control syntax in this array and branches are executed at playback/render time
 
@@ -412,9 +397,12 @@ interface BeMusicEvent {
     up?: boolean;
     damage?: number;
     recovery?: number;
+    conditional?: { block: number; branch: number };
+  };
+  prepared?: {
+    conditional?: { block: number; branch: number };
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
-    conditional?: { block: number; branch: number };
   };
 }
 ```
@@ -423,8 +411,46 @@ interface BeMusicEvent {
 It stores the authored gauge damage as a non-negative number and is absent on every other event, including the invisible objects read from `key_channels` (beatoraja's hidden notes).
 `bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN). It is kept only on long notes (`l > 0`) and overrides `metadata.lnMode`.
 `bmson.freeZoneSound: true` marks the BGM object a KaleidBeat `free_zone_channels` entry's `name` plays at the start of each of its zones. The bmson writer leaves it out while the document keeps its `free_zone_channels`.
+`bmson.conditional` is on each object of a branch in `conditional_blocks` and gives its block and branch. The objects of the `default` branch are in `events`, and those of the others in `bmson.conditional.events`. The reader leaves out one of the latter that has no such mark, as nothing says when it plays.
+`prepared` is in memory only. See [Prepared values](#prepared-values).
 
-Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. These are Be-Music IR fields, not external bmson keys.
+Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged.
+
+## Prepared values
+
+`prepared` has what preparing a chart for play works out: resolving its branches, settling its lanes, or stitching the stages of a NONSTOP course into one chart. The chart has the part that belongs to all of it, and an event the part that belongs to that object. BMS and bmson have no such fields. `cloneJSON` and `cloneEvents` copy both parts.
+
+A file never has it ([ADR 0074](./adr/0074-be-music-json-layout.md)). The reader rejects a document with `prepared` on the chart or on an event, and `saveJSONFile` (`@be-music/chart-editor`) rejects such a chart (`isPreparedChart`). Without the values it would be another chart: the objects of every `#CONDITIONAL` branch would play at once, for example. Save the chart it was made from, and prepare that one again.
+
+### Intrinsic sample gain
+
+`wavGain` is an optional map from WAV slot ids to finite, nonnegative linear gain. Missing slots use 1. It preserves composition gain without rounding authored WAVCMD parameters. NONSTOP stores each stage's effective VOLWAV multiplied by any existing intrinsic slot gain; its target chart has no global VOLWAV.
+
+`collectBmsWAVVolumeMultipliers` multiplies WAVCMD percentage volume, EXWAV attenuation and intrinsic gain. The backend applies the target chart's VOLWAV and dynamic bus gain separately. Browser, Node and offline playback share this calculation. Gain affects audio only; timing, scoring and fingerprints are unchanged.
+
+BMS export converts intrinsic gain into a final integer WAVCMD volume only when that volume reproduces the combined gain exactly. It never rounds, and unresolved BMS control flow must be resolved first. bmson has no supported per-channel gain field, so non-unity intrinsic gain cannot be exported to bmson. These checks also apply when preservation validation is skipped. Unity-only maps do not change native output.
+
+### Per-slot source format
+
+`wavSourceFormat` and `bmpSourceFormat` are optional maps from WAV / BMP slot ids to the format (`bms` or `bmson`) whose rules that slot follows where it differs from `sourceFormat`; missing slots follow `sourceFormat`. A NONSTOP chart stitched as bmson lists its BMS stages' slots as `bms`, so those keysounds stay monophonic (`usesMonophonicWAVPlayback(json, key)`) and those layer images keep their black keyed out (`keysOutBGALayerBlack(json, key)`).
+
+### Synthesizer sounds
+
+`wavSynthesis` is an optional map from WAV slot ids to the synthesizer sound the slot plays (`WAVSlotSynthesis`): the KaleidBeat `definition`, the `bpm` it is rendered at, `gateMs` (how long its gate lasts; absent for a sound without one), the `voice` it plays in, its `soundFont` (absent for the default font) and the `rate` its stage plays at (absent for 1). A NONSTOP chart gives its BMD stages' slots one, because the stitched chart runs at one tempo and the stages can have different fonts. A `.bmd` chart does not need it: its sounds come from its `#WAVxx` definitions and its own timeline. Native export does not write the map.
+
+### Sample slices
+
+A stitched bmson chart keeps where each object starts in the sound file and how long it plays in `prepared.sampleOffsetSeconds` and `prepared.sampleDurationSeconds` of the event, whatever its place in the stitched chart. An offset without a duration plays to the end of the sample.
+
+### `#CONDITIONAL` branches
+
+A chart resolved with every KaleidBeat `#CONDITIONAL` branch kept (`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`) lists its blocks in `conditionalBlocks`, in order of position, those at one position in file order: `measure` (where the block is evaluated; the fraction is the position in the measure) and `branches` (`{ "when": "MISS>=100" }` or `{ "default": true }`). A nested block has `parent` (`{ block, branch }`), the branch it is in, and comes after that block. `measureLengths` (`{ branch, index, length }`) lists the measure lengths its branches set. Each object of a branch has `prepared.conditional: { block, branch }`, which indexes this list.
+
+`conditionalReversals` has the LR2 reversals that the branches of a resolved chart can lead to: each path has `blocks` (`{ branch, defaultBranch, timeUs }`) and `reversalTimeUs` (`null` for none). See [Fingerprint specification](./fingerprint-spec.md#1-two-fingerprints).
+
+### Channel 26
+
+`channel26Role` is `"scratch"` when the KaleidBeat 1.0.4 profile assigns channel 26 to the second scratch, and `"pedal"` when 26 is the foot pedal of a chart that is not in BMS format (a NONSTOP course stitched as bmson); absent, the lanes of a BMS chart decide whether 26 is a foot pedal.
 
 ## Meaning of `position`
 
