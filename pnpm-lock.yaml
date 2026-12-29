@@ -414,8 +414,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/orbitron':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@lit-labs/ssr':
         specifier: ^4.1.0
         version: 4.1.0(@types/node@26.6.5)
@@ -1751,8 +1751,8 @@ packages:
   '@fontsource/m-plus-1p@5.3.1':
     resolution: {integrity: sha512-bh4JjW9gGdNgS4cTWmyMRNs8lvnJIp9R1YI9mBKMLVvI+vCT/95iQmx2CeGO4IhrIjnevTeVUyvMhg40HA2M5w==}
 
-  '@fontsource/orbitron@5.3.1':
-    resolution: {integrity: sha512-0dsV3MHJq9rI6MECGxD1h8ls/3U9vVUTcl/u7EhbhGmSe3LxxM472Fpheau7WCrmSvtmKldUgZO7B1yDv5sSGQ==}
+  '@fontsource/orbitron@6.0.0':
+    resolution: {integrity: sha512-qoNugjQwOriIAuvUVwBblw3xaxKCUHbLDGVVubLgc284pJxye74LJDR8dZ6tnIV2jSMDtTUhFT4zDlU37GHizg==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -4943,7 +4943,7 @@ snapshots:
 
   '@fontsource/m-plus-1p@5.3.1': {}
 
-  '@fontsource/orbitron@5.3.1': {}
+  '@fontsource/orbitron@6.0.0': {}
 
   '@hexagon/base64@1.1.28': {}
 
