@@ -137,6 +137,17 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolvePlayChart(fixtures.largeControlFlowJSON, { random: () => 0.42 });
     },
   });
+  define('player-engine.lanes.removeSessionMines', {
+    run: (fixtures) => {
+      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }));
+      lanesAPI.removeSessionMines(prepared, { mineModifier: 'REMOVE' });
+    },
+  });
+  define('player-engine.lanes.isDuplicatedBattleMode', {
+    run() {
+      lanesAPI.isDuplicatedBattleMode('D-BATTLE', '7');
+    },
+  });
   define('player-engine.lanes.isOnePlayerBattleMode', {
     run() {
       lanesAPI.isOnePlayerBattleMode('beatoraja:BATTLE');

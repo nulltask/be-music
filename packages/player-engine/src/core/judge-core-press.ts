@@ -294,7 +294,7 @@ function applyLR2RejudgeChain(
   // Gives the press to the mine before chart second `untilSeconds`, if one is next.
   const pressMineBefore = (untilSeconds: number): boolean => {
     const next = findChainedLandmine(state, consumed, atSeconds);
-    if (next === undefined || next.landmine.seconds >= untilSeconds) return false;
+    if (next === undefined || toJudgeUs(next.landmine.seconds) >= toJudgeUs(untilSeconds)) return false;
     if (!isInRejudgeReach(state, channel, next.landmine.seconds, nowSec)) return true;
     if (next.awaited) waitForBranch();
     else pressChainedLandmine(state, next.landmine, nowSec, emit);

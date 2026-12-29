@@ -1,0 +1,445 @@
+import { parseChart } from '@be-music/chart-parser';
+import type { PlayerSummary } from '@be-music/player-engine';
+import {
+  parseReplay,
+  rejudgeReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  type ReplayInputEvent,
+} from '@be-music/player-engine/replay';
+import type { LibraryChart } from '@be-music/player-scene-model';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { defaultInputSources } from '../../../../player-engine/src/test-support/recorded-play.ts';
+import { manualPlay } from '../../../../player-engine/src/test-support/virtual-player.ts';
+import { prepareChart } from './play-chart.ts';
+import { resolveEngineSetupOptions } from './play-engine-options.ts';
+import { resolveReplayRecording } from './play-engine.ts';
+import type { PlaySessionOptions } from './play-options.ts';
+import { PlaySession } from './play-session.ts';
+
+/**
+ * Every play a player can choose is recorded, read back, played back and re-judged. The options that generate notes and
+ * mines run one after another on one chart, and playback has to tell from the recording which of them made what.
+ */
+
+/** A seeded random (mulberry32), so every draw is the same on every run. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+function chartEntry(chartPath: string, source: string): LibraryChart {
+  return {
+    id: 'chart',
+    sourceId: 'source',
+    sourceKind: 'directory',
+    sourceLabel: 'Source',
+    chartPath,
+    directoryLabel: '',
+    fileLabel: chartPath,
+    title: 'Chart',
+    totalNotes: 0,
+    chart: parseChart(source, chartPath.endsWith('.bmson') ? 'bmson' : 'bms'),
+  };
+}
+
+const HEADER = '#PLAYER 1\n#BPM 187\n#TOTAL 200\n#LNTYPE 1\n#WAV00 m.wav\n#WAV01 a.wav\n#WAV02 b.wav\n#WAV03 c.wav';
+/** Taps, long notes and mines on the keys and the scratch, an invisible note, and sounds for EXTRA NOTE. */
+const NOTES = [
+  '#00111:01000200\n#00113:0102\n#00116:0001\n#001D2:000A\n#001D6:0A00\n#00101:0102030102030102\n#00101:0302',
+  '#00251:01000100\n#00212:010203\n#00219:0001\n#002D6:00000A00\n#002D3:0002\n#00201:01020001',
+  '#00311:0001000200000003\n#00353:0100000000000100\n#00356:0101\n#00318:01\n#00331:00000200\n#00301:0301',
+  '#00411:01\n#00412:0002\n#00416:0200\n#004D1:0000ZZ\n#00401:00010203\n#00401:0102',
+];
+const SEVEN_KEYS = chartEntry('seven.bme', [HEADER, ...NOTES].join('\n'));
+const FIVE_KEYS = chartEntry(
+  'five.bms',
+  [HEADER, ...NOTES]
+    .join('\n')
+    .replaceAll(/(#00\d.)8:/g, '$14:')
+    .replaceAll(/(#00\d.)9:/g, '$15:'),
+);
+
+/** Presses for most of the play's notes, some of them off by up to 30 ms. */
+function pressesFor(play: PlaySession, seed: number): ReplayInputEvent[] {
+  const random = seededRandom(seed);
+  const offset = (): number => Math.round((random() - 0.5) * 60_000);
+  const inputs: ReplayInputEvent[] = [];
+  const freeFrom = new Map<string, number>();
+  for (const note of [...play.notes].sort((left, right) => left.seconds - right.seconds)) {
+    if (random() < 0.12) continue;
+    const downUs = Math.round(note.seconds * 1e6) + offset();
+    if (downUs < (freeFrom.get(note.channel) ?? 0)) continue;
+    const upUs =
+      note.endSeconds === undefined
+        ? downUs + 20_000
+        : Math.max(downUs + 5_000, Math.round(note.endSeconds * 1e6) + offset());
+    const press = { channels: [note.channel], source: inputs.length % 4 };
+    inputs.push({ timeUs: downUs, action: 'down', ...press }, { timeUs: upUs, action: 'up', ...press });
+    freeFrom.set(note.channel, upUs + 1);
+  }
+  return inputs.sort((left, right) => left.timeUs - right.timeUs);
+}
+
+function prepare(entry: LibraryChart, options: PlaySessionOptions, seed: number): PlaySession {
+  const play = new PlaySession(options);
+  play.chart = entry;
+  vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+  prepareChart(play, entry);
+  vi.restoreAllMocks();
+  return play;
+}
+
+const timeUs = (seconds: number | undefined): number | undefined =>
+  seconds === undefined ? undefined : Math.round(seconds * 1e6);
+
+/** What the play judges and draws: each note and mine on its lane, with its time, its mode and its damage. */
+function layout(play: PlaySession): string[] {
+  const chart = play.preparedChart!;
+  return [
+    ...chart.notes.map((note) =>
+      [
+        'note',
+        note.channel,
+        timeUs(note.seconds),
+        timeUs(note.endSeconds),
+        note.endSeconds === undefined ? undefined : (note.longNoteMode ?? chart.resolvedChart.lnMode),
+        note.event.value,
+        note.event.prepared?.conditional?.branch,
+      ].join('|'),
+    ),
+    ...chart.landmineNotes.map((mine) =>
+      [
+        mine.potion ? 'potion' : 'mine',
+        mine.channel,
+        timeUs(mine.seconds),
+        mine.silent,
+        mine.event.value,
+        mine.event.bmson?.damage,
+        mine.event.prepared?.conditional?.branch,
+      ].join('|'),
+    ),
+  ].sort();
+}
+
+const ENGINE = { waitForStart: false, audio: false, tui: false } as const;
+
+/** The play recorded and read back from its file, and what playing it back comes to. */
+async function playAndPlayBack(entry: LibraryChart, options: PlaySessionOptions, seed: number) {
+  const live = prepare(entry, options, seed);
+  const inputs = pressesFor(live, seed);
+  let recorded: BeMusicReplay | undefined;
+  const summary = await manualPlay(live.resolvedChart!, {
+    ...resolveEngineSetupOptions(live),
+    ...ENGINE,
+    replayInputs: inputs,
+    replayInputSources: defaultInputSources(inputs),
+    recordReplay: {
+      ...resolveReplayRecording(
+        { ...live.options, ...live.chartPlay?.selection } as typeof live.options,
+        entry,
+        {},
+        live.randomSeeds,
+      ),
+      ...(live.chartPlay !== undefined && Object.keys(live.chartPlay.player).length > 0
+        ? { playerChartPlayOptions: live.chartPlay.player }
+        : {}),
+    },
+    onReplayRecorded: (replay) => {
+      recorded = replay;
+    },
+  });
+  const replay = parseReplay(serializeReplay(recorded!));
+  // Another seed: playback draws nothing again.
+  const back = prepare(entry, { judgeRuleset: options.judgeRuleset, replay }, seed + 1);
+  const played = await manualPlay(back.resolvedChart!, {
+    ...resolveEngineSetupOptions(back),
+    ...ENGINE,
+    replayInputs: replay.inputs,
+    replayInputSources: replay.play.inputSources,
+    replayReversalActivationUs: replay.chart.reversalActivationUs,
+    replayEnd: replay.play.end,
+  });
+  return { live, summary, replay, back, played };
+}
+
+const score = ({ perfect, great, good, bad, poor, exScore, maxCombo }: PlayerSummary) => ({
+  perfect,
+  great,
+  good,
+  bad,
+  poor,
+  exScore,
+  maxCombo,
+});
+
+async function expectSamePlay(entry: LibraryChart, options: PlaySessionOptions, seed = 1): Promise<BeMusicReplay> {
+  try {
+    const { live, summary, replay, back, played } = await playAndPlayBack(entry, options, seed);
+    expect(layout(back)).toEqual(layout(live));
+    expect(score(played)).toEqual(score(summary));
+    const rejudged = rejudgeReplay(replay, { ruleset: options.judgeRuleset ?? 'lr2' });
+    expect(rejudged).toMatchObject({
+      status: 'simulated',
+      result: { exScore: summary.exScore, maxCombo: summary.maxCombo },
+    });
+    return replay;
+  } catch (error) {
+    throw new Error(`${entry.chartPath} seed ${seed} ${JSON.stringify(options)}: ${String(error)}`, { cause: error });
+  }
+}
+
+// Each test records and plays back dozens of plays.
+vi.setConfig({ testTimeout: 60_000 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const LONG_NOTES: PlaySessionOptions[] = [
+  {},
+  ...(['LEGACY', 'REMOVE', 'ADD_LN', 'ADD_CN', 'ADD_HCN'] as const).map((longNoteModifier) => ({ longNoteModifier })),
+  { longNoteModifier: 'ADD_ALL', longNoteRate: 0.5 },
+];
+const MINES: PlaySessionOptions[] = [
+  {},
+  ...(['REMOVE', 'ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const).map((mineModifier) => ({ mineModifier })),
+  { crazyAddMine: true },
+];
+/** LR2's generators and EXTRA NOTE. Their number shares no factor with the lists above: the rows meet them in turn. */
+const GENERATORS: PlaySessionOptions[] = [
+  { lr2Mania: { addLongNotes: 50, addMines: 50 } },
+  { lr2Mania: { addLongNotes: 100 } },
+  { lr2Mania: { addMines: 100 }, extraNoteDepth: 1, extraNoteScratch: true },
+  { lr2Mania: { addNotes: 50, addLongNotes: 100, addMines: 100 }, extraNoteDepth: 100, extraNoteScratch: true },
+  { extraNoteDepth: 100, extraNoteScratch: true },
+];
+const RULESETS = ['lr2', 'beatoraja', 'dx'] as const;
+
+describe('a recorded play plays back, whichever of the options that change the chart were on', () => {
+  test.each([
+    'OFF',
+    'SP-TO-DP',
+    'D-BATTLE',
+    'beatoraja:BATTLE',
+    'dx:BATTLE',
+    'BATTLE-AS',
+    'TWO-PLAYER',
+    'COUPLE',
+  ] as const)('battle mode %s', async (battleMode) => {
+    let row = 0;
+    for (const longNotes of LONG_NOTES) {
+      for (const mines of MINES) {
+        const options: PlaySessionOptions = {
+          // COUPLE is LR2's alone.
+          judgeRuleset: battleMode === 'COUPLE' ? 'lr2' : RULESETS[row % RULESETS.length]!,
+          battleMode,
+          ...longNotes,
+          ...mines,
+          ...GENERATORS[row % GENERATORS.length],
+        };
+        const entry = row % 2 === 0 ? SEVEN_KEYS : FIVE_KEYS;
+        await expectSamePlay(entry, options, row);
+        row += 1;
+      }
+    }
+  });
+});
+
+const EVERY_LR2_GENERATOR = { addNotes: 50, addLongNotes: 100, addMines: 100 };
+
+describe('a recorded play plays back on a chart of', () => {
+  const lines = (...source: string[]): string => source.join('\n');
+  const bmson = (modeHint: string, lanes: readonly number[]): string =>
+    JSON.stringify({
+      version: '1.0.0',
+      // A blank measure of 1,283,422.46 µs, which a replay rounds.
+      info: { init_bpm: 187, resolution: 240, judge_rank: 100, total: 200, mode_hint: modeHint },
+      lines: [0, 960, 1920, 2880].map((y) => ({ y })),
+      sound_channels: [
+        {
+          name: 'a.wav',
+          notes: lanes.flatMap((x, index) =>
+            [0, 480, 1200, 1680, 2400].map((y, note) => ({
+              x,
+              y: y + index * 120,
+              l: note % 3 === 2 ? 240 : 0,
+              c: false,
+            })),
+          ),
+        },
+        { name: 'b.wav', notes: [0, 480, 960, 1440, 1920, 2400].map((y) => ({ x: 0, y, l: 0, c: false })) },
+      ],
+    });
+
+  test.each<[name: string, entry: LibraryChart, options: PlaySessionOptions]>([
+    ['9 keys', chartEntry('nine.pms', lines(HEADER, ...NOTES.slice(0, 1), '#00122:0100', '#00224:0001')), {}],
+    [
+      '14 keys',
+      chartEntry('fourteen.bme', lines(HEADER.replace('#PLAYER 1', '#PLAYER 3'), ...NOTES, '#00123:0102')),
+      {},
+    ],
+    [
+      'two players',
+      chartEntry('couple.bme', lines(HEADER.replace('#PLAYER 1', '#PLAYER 2'), ...NOTES, '#00121:0102', '#00223:01')),
+      { battleMode: 'COUPLE' },
+    ],
+    ['7 keys arranged to 9', SEVEN_KEYS, { sevenToNinePattern: 2 }],
+    [
+      'bmson, whose opening measure is a fraction of a microsecond long',
+      chartEntry('7k.bmson', bmson('beat-7k', [1, 3, 5, 8])),
+      {},
+    ],
+    [
+      '24 keys, its two wheel lanes in the background',
+      chartEntry('24k.bmson', bmson('keyboard-24k', [1, 2, 13, 25, 26])),
+      { battleMode: 'BATTLE-AS' },
+    ],
+  ])('%s', async (_name, entry, options) => {
+    for (const [seed, longNoteModifier] of (['OFF', 'ADD_LN', 'ADD_ALL'] as const).entries())
+      for (const mineModifier of ['OFF', 'ADD_RANDOM', 'ADD_NEAR'] as const)
+        await expectSamePlay(
+          entry,
+          {
+            judgeRuleset: 'lr2',
+            longNoteModifier,
+            longNoteRate: 0.5,
+            mineModifier,
+            lr2Mania: EVERY_LR2_GENERATOR,
+            extraNoteDepth: 2,
+            extraNoteScratch: true,
+            ...options,
+          },
+          seed,
+        );
+  });
+
+  test('`#CONDITIONAL` branches that put a note in the same cell', async () => {
+    const branches = chartEntry(
+      'branches.bmd',
+      lines(
+        HEADER,
+        '#00111:01010101',
+        '#CONDITIONAL 1',
+        '#WHEN COMBO>=3',
+        '#00211:0102',
+        '#00212:01000200',
+        '#DEFAULT',
+        '#00211:0201',
+        '#00213:0101',
+        '#ENDCONDITIONAL',
+        '#00311:0101',
+        '#00301:01020301',
+      ),
+    );
+    for (const seed of [1, 2, 3, 4])
+      for (const longNoteModifier of ['ADD_LN', 'ADD_ALL'] as const)
+        await expectSamePlay(
+          branches,
+          { judgeRuleset: 'lr2', longNoteModifier, longNoteRate: 0.5, lr2Mania: { addLongNotes: 50 * (seed % 3) } },
+          seed,
+        );
+  });
+});
+
+test("NOTES DOUBLE copies a note whose tail went and came back with LR2's ADD LONGNOTES", async () => {
+  const replay = await expectSamePlay(SEVEN_KEYS, {
+    judgeRuleset: 'lr2',
+    longNoteModifier: 'REMOVE',
+    crazyNotes: 'DOUBLE',
+    lr2Mania: { addLongNotes: 100 },
+  });
+  const marked = replay.chart.notes.filter((note) => note.type === 'long' && note.tailRemoved === true);
+  expect(marked.some((note) => note.generatedLongNote !== true)).toBe(true);
+});
+
+test('the scratch that goes to the background leaves enough to rebuild the keys', async () => {
+  const [generated, mines] = [
+    ['ADD_CN', 'ADD_ALL'],
+    ['OFF', 'REMOVE', 'ADD_NEAR', 'ADD_BLANK', 'ADD_RANDOM'],
+  ] as const;
+  for (const [index, mineModifier] of mines.entries())
+    for (const longNoteModifier of generated)
+      for (const extraNoteDepth of [1, 100])
+        await expectSamePlay(
+          extraNoteDepth === 1 ? SEVEN_KEYS : FIVE_KEYS,
+          {
+            judgeRuleset: 'beatoraja',
+            battleMode: index % 2 === 0 ? 'D-BATTLE' : 'BATTLE-AS',
+            longNoteModifier,
+            longNoteRate: 0.5,
+            mineModifier,
+            extraNoteDepth,
+            extraNoteScratch: true,
+            lr2Mania: EVERY_LR2_GENERATOR,
+          },
+          index + extraNoteDepth,
+        );
+});
+
+describe('NOTES DOUBLE copies what EXTRA NOTE put on the keys while the scratch goes to the background', () => {
+  // With most keys open, the sounds that find the scratch full go to keys that NOTES DOUBLE copies.
+  const entry = chartEntry(
+    'open-keys.bme',
+    [HEADER, '#00111:00010000\n#00112:02030000\n#00158:0002000000000000\n#00119:01000200\n#00101:00030300'].join('\n'),
+  );
+  test.each<[string, PlaySessionOptions]>([
+    ['mine ADD RANDOM', { mineModifier: 'ADD_RANDOM' }],
+    ['mine ADD NEAR', { mineModifier: 'ADD_NEAR' }],
+    ['ADDMINE', { crazyAddMine: true }],
+    ['ADD CN', { longNoteModifier: 'ADD_CN', longNoteRate: 0.5 }],
+    ['ADD ALL and ADD RANDOM', { longNoteModifier: 'ADD_ALL', longNoteRate: 0.5, mineModifier: 'ADD_RANDOM' }],
+  ])('%s', async (_name, options) => {
+    for (const battleMode of ['BATTLE-AS', 'D-BATTLE'] as const)
+      for (const extraNoteDepth of [1, 2])
+        for (let seed = 1; seed <= 12; seed++)
+          await expectSamePlay(
+            entry,
+            {
+              judgeRuleset: 'lr2',
+              battleMode,
+              crazyNotes: 'DOUBLE',
+              extraNoteDepth,
+              extraNoteScratch: true,
+              ...options,
+            },
+            seed,
+          );
+  });
+});
+
+test('a mine on a lane neither side of a copied chart has', async () => {
+  // #17 is no lane of a 7 KEY chart: the battles that copy the chart, and 7 TO 9, drop its mine, so a replay has none.
+  const entry = chartEntry('lane17.bme', [HEADER, ...NOTES, '#001D7:000A0000', '#002D7:0A'].join('\n'));
+  const modes: PlaySessionOptions[] = [
+    { judgeRuleset: 'lr2', battleMode: 'TWO-PLAYER' },
+    { judgeRuleset: 'lr2', battleMode: 'D-BATTLE' },
+    { judgeRuleset: 'beatoraja', battleMode: 'BATTLE-AS' },
+    { judgeRuleset: 'beatoraja', battleMode: 'beatoraja:BATTLE' },
+    { judgeRuleset: 'beatoraja', sevenToNinePattern: 1 },
+    { judgeRuleset: 'beatoraja' },
+  ];
+  for (const mode of modes)
+    for (const added of [{ mineModifier: 'ADD_RANDOM' }, { mineModifier: 'ADD_NEAR' }, { crazyAddMine: true }] as const)
+      await expectSamePlay(entry, { ...mode, ...added });
+});
+
+test('long notes that end in the microsecond they start in', async () => {
+  // Measure 2 passes in a fraction of a microsecond.
+  const entry = chartEntry(
+    'warp.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02', '#00111:0102\n#00211:01\n#00212:0001\n#00311:0101'].join(
+      '\n',
+    ),
+  );
+  for (const options of [{ longNoteModifier: 'ADD_LN' }, { lr2Mania: { addLongNotes: 100 } }] as const) {
+    const replay = await expectSamePlay(entry, { judgeRuleset: 'lr2', ...options });
+    expect(replay.chart.notes.some((note) => note.type === 'long' && note.endTimeUs === note.timeUs)).toBe(true);
+  }
+});

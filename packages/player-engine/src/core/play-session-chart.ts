@@ -127,6 +127,7 @@ export function playbackChartPreparationOptions(
     longNoteOverride: options.longNoteOverride,
     mineModifier: options.mineModifier,
     mineModifierPlacements: options.mineModifierPlacements,
+    recordedObjects: options.recordedObjects,
     scrollModifier: options.scrollModifier,
     scrollSection: options.scrollSection,
     scrollRate: options.scrollRate,

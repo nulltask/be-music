@@ -34,7 +34,7 @@ import { type ReplayRecordingOptions } from '../replay/recorder.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
 import type { ReplayEnd } from '../replay/end.ts';
 import type { ReplayTempoChange } from '../replay/view.ts';
-import { type PreparedPlaybackChartData } from './bootstrap.ts';
+import { type PreparedPlaybackChartData, type RecordedChartObjects } from './bootstrap.ts';
 import type { GuideSound } from './guide-sound.ts';
 
 /**
@@ -347,6 +347,8 @@ export interface PlayerPlayRuntime {
   /** Recorded mine population for deterministic playback of a generated mine option. */
   mineModifierPlacements?: readonly MinePlacement[];
   longNoteModifierPlacements?: readonly LongNotePlacement[];
+  /** The recorded play's notes and mines, which settle what the placements and the seeds do not tell. */
+  recordedObjects?: RecordedChartObjects;
   createUIRuntime?: (context: CreatePlayerUIRuntimeContext) => Promise<PlayerUIRuntime | undefined>;
   createInputRuntime?: (context: CreatePlayerInputRuntimeContext) => PlayerInputRuntime | undefined;
   /** The host's audio backend. Omitted or returning undefined means playback without audio. */

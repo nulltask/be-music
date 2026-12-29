@@ -669,7 +669,7 @@ function checkStitchedNotes(
     if (charted.length === 0)
       return mismatch('notes', `lane ${lane}: no note at ${note.timeUs} us in the stitched chart`);
     // LEGACY takes the tails of the CNs alone, and REMOVE those of every long note, whose mode then changes nothing.
-    const isRemovedCN = note.tailRemoved === true && play.longNotes?.modifier === 'LEGACY';
+    const isRemovedCN = note.type === 'normal' && note.tailRemoved === true && play.longNotes?.modifier === 'LEGACY';
     if (note.type === 'long' ? note.generatedLongNote === true : !isRemovedCN) continue;
     const mode = isRemovedCN ? 2 : (note.sourceLNMode ?? note.lnMode ?? lnMode);
     const longNotes = charted.filter(({ endSeconds }) => endSeconds !== undefined);
@@ -1016,7 +1016,7 @@ function checkNotes(
           note.type !== 'long' ||
           note.generatedLongNote !== true ||
           note.endTimeUs === undefined ||
-          note.endTimeUs <= note.timeUs ||
+          note.endTimeUs < note.timeUs ||
           note.endTimeUs > nextTimeUs ||
           (generatedMode !== undefined && mode !== generatedMode)
         )

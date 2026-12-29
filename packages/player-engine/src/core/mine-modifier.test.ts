@@ -220,6 +220,16 @@ test('restored generated mines retain original lanes after a recorded arrangemen
   ).toThrow(/mine lane/);
 });
 
+test('a recorded ADDMINE mine less than a microsecond off a source row stays off it', () => {
+  // Measure 2 starts 0.2 µs after beat 8, where the mine is. A cell of the row is open for the modifiers after this one.
+  const resolved = resolveChart(parseChart('#BPM 120\n#00102:1.0000001\n#00201:01', 'bms'), { playVariant: '7' });
+  expect(resolved.sampleTriggers[0]!.beat).toBeCloseTo(8.0000004, 9);
+  const { mines } = prepareMineModifier(resolved, 'NANASI_ADD', {
+    placements: [{ channel: '11', timeUs: 4_000_000, damage: 1 }],
+  });
+  expect(mines.map(({ beat, seconds }) => [beat, seconds])).toEqual([[8, 4]]);
+});
+
 test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
   const note = resolved.notes[0]!;
@@ -240,4 +250,43 @@ test("nanasigroove's ADDMINE finds the measure of a mine among measures of any l
       placements: [{ channel: '11', timeUs: beat * 500_000, damage: 1 }],
     }).mines.map((mine) => mine.event.measure);
   expect([1, 2, 9, 10, 14, 14.5, 15, 23].map(measureAt)).toEqual([[0], [1], [1], [2], [3], [3], [4], [6]]);
+});
+
+test("a replay leaves the mines of LR2's ADD MINES to its seed, and the chart's own to the chart", () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#WAV00 m.wav\n#000D1:0A\n#00112:01', 'bms'), {
+    playVariant: '7',
+  });
+  const authored = { channel: '11', timeUs: 0, damage: resolved.mines[0]!.damage };
+  const added = { channel: '13', timeUs: 2_000_000, damage: 10, silent: true };
+  const byLR2 = { channel: '12', timeUs: 1_000_000, damage: 2, silent: true };
+  const restore = (lr2AddMines: boolean) =>
+    prepareMineModifier(resolved, 'ADD_RANDOM', { placements: [authored, byLR2, added], lr2AddMines });
+  // LR2's is between the rows, where beatoraja puts none.
+  expect(() => restore(false)).toThrow(/source timeline/);
+  const { mines, changes } = restore(true);
+  expect(mines.map((mine) => [mine.channel, mine.silent])).toEqual([
+    ['11', undefined],
+    ['13', true],
+  ]);
+  expect(mines[0]!.event).toBe(resolved.mines[0]!.event);
+  expect(changes).toBe(1);
+});
+
+test('a replay may lack the mines of the lanes whose mines went to the background', () => {
+  const resolved = resolveChart(parseChart('#BPM 120\n#000D6:0A\n#00119:01\n#00211:01', 'bms'), { playVariant: '7' });
+  const live = prepareMineModifier(resolved, 'ADD_NEAR');
+  const cells = (mines: typeof live.mines) => mines.map((mine) => `${mine.channel}@${mine.seconds}`);
+  expect(cells(live.mines)).toEqual(['19@0', '16@0', '18@2', '16@2', '12@4']);
+  const placements = live.mines
+    .filter((mine) => mine.channel !== '16')
+    .map((mine) => ({ channel: mine.channel, timeUs: mine.seconds * 1e6, damage: 10, silent: true }));
+  // The chart's own mine stays where it is without a placement: a later conversion can drop it, as the play's did.
+  expect(cells(prepareMineModifier(resolved, 'ADD_NEAR', { placements }).mines)).toEqual([
+    '19@0',
+    '16@0',
+    '18@2',
+    '12@4',
+  ]);
+  const restored = prepareMineModifier(resolved, 'ADD_NEAR', { placements, unrecordedLanes: new Set(['16']) });
+  expect(cells(restored.mines)).toEqual(cells(live.mines));
 });
