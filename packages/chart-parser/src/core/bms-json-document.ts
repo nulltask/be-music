@@ -69,9 +69,23 @@ function readTotal(input: unknown): BeMusicTotal | undefined {
   return total?.unit === 'percent' ? { ...total, value: normalizeBmsonTotal(total.value)! } : total;
 }
 
+const TEXT_METADATA = [
+  'title',
+  'subtitle',
+  'artist',
+  'genre',
+  'comment',
+  'stageFile',
+  'titleImage',
+  'backBMP',
+  'banner',
+  'preview',
+] as const satisfies ReadonlyArray<keyof BeMusicMetadata>;
+
 function readMetadata(input: Partial<BeMusicMetadata> | undefined, empty: BeMusicMetadata): BeMusicMetadata {
   const { rank: rawRank, total: rawTotal, lnMode: rawLNMode, ...fields } = input ?? {};
   const metadata: BeMusicMetadata = { ...empty, ...fields, extras: { ...empty.extras, ...fields.extras } };
+  for (const field of TEXT_METADATA) if (typeof metadata[field] !== 'string') delete metadata[field];
   const rank = readRank(rawRank);
   if (rank !== undefined) metadata.rank = rank;
   const total = readTotal(rawTotal);
