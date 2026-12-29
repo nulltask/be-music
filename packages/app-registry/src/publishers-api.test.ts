@@ -129,6 +129,37 @@ describe('Artists', () => {
     expect(await json(await registry.request(`/v0/artists/${id}`))).toMatchObject({ slug: 'bobby' });
   });
 
+  test('gives a handle to the Account Accounts gave it to, moving the Artist that still shows it', async () => {
+    const artist = async (sub: string) => json(await registry.request('/v0/me/artist', { as: sub }));
+    const shown = async (id: string) => json(await registry.request(`/v0/artists/${id}`));
+    const former = await registry.artistOf('former-owner', 'passed_on', 'Former');
+    // The Account changed its handle and has not opened the Registry since; the handle went to a new Account.
+    registry.profiles.set('former-owner', { handle: 'moved_away', displayName: 'Moved' });
+    const next = await registry.artistOf('next-owner', 'passed_on', 'Next');
+    expect(await shown(next)).toMatchObject({ slug: 'passed_on', displayName: 'Next' });
+    expect(await shown(former)).toMatchObject({ slug: 'moved_away', displayName: 'Moved' });
+
+    // An Account that has an Artist already takes over a handle the same way. The one that had it is gone.
+    registry.profiles.delete('former-owner');
+    registry.profiles.set('next-owner', { handle: 'moved_away', displayName: 'Next' });
+    expect(await artist('next-owner')).toMatchObject({ id: next, slug: 'moved_away' });
+    expect(await shown(former)).toMatchObject({ slug: former, displayName: 'Moved' });
+  });
+
+  test('stands in the ID for a moved Artist whose own handle another one still shows', async () => {
+    const first = await registry.artistOf('chain-1', 'chain_a');
+    const second = await registry.artistOf('chain-2', 'chain_b');
+    registry.profiles.set('chain-1', { handle: 'chain_b', displayName: 'First' });
+    registry.profiles.set('chain-2', { handle: 'chain_c', displayName: 'Second' });
+    const third = await registry.artistOf('chain-3', 'chain_a');
+    const slugOf = async (id: string) => (await json(await registry.request(`/v0/artists/${id}`))).slug;
+    expect(await slugOf(third)).toBe('chain_a');
+    expect(await slugOf(first)).toBe(first);
+    // Back in the Registry, the first Account gets its handle, and the second Artist moves on in turn.
+    expect(await json(await registry.request('/v0/me/artist', { as: 'chain-1' }))).toMatchObject({ slug: 'chain_b' });
+    expect(await slugOf(second)).toBe('chain_c');
+  });
+
   test('edits only the Registry fields and validates them', async () => {
     await registry.artistOf('carol');
     const updated = await registry.request('/v0/me/artist', {

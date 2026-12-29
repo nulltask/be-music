@@ -130,7 +130,7 @@ describe('Welcome after sign-up', () => {
   });
 
   test('checks a handle as it is typed', async () => {
-    const { cookie } = await startGuest();
+    const { cookie, userId } = await startGuest();
     const other = await startGuest();
     // A profile is made on the account's first request.
     await call('/api/profile', { cookie: other.cookie });
@@ -139,6 +139,9 @@ describe('Welcome after sign-up', () => {
       .first<{ handle: string }>())!.handle;
     const check = async (value: string) =>
       (await call(`/api/profile/handle?${new URLSearchParams({ value })}`, { cookie })).json();
+    // A guest chooses a handle once it has a way to sign in again.
+    expect(await check('DJ_Taro')).toEqual({ ok: false, reason: 'guest' });
+    await env.DB.prepare('update user set is_anonymous = 0 where id = ?').bind(userId).run();
     expect(await check('DJ_Taro')).toEqual({ ok: true, handle: 'dj_taro' });
     expect(await check(taken)).toEqual({ ok: false, reason: 'taken' });
     expect(await check('admin')).toEqual({ ok: false, reason: 'reserved' });

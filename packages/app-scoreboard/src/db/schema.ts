@@ -158,7 +158,8 @@ export const rivalBlock = sqliteTable(
 );
 
 /**
- * Handles an account used before. They stay reserved for that account, and their URLs redirect to its current handle.
+ * Handles an account used before. Their URLs redirect to its current handle, and they stay with the account until
+ * Accounts gives one to another account (`followProfile`).
  */
 export const handleHistory = sqliteTable(
   'handle_history',

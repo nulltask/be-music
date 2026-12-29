@@ -2,7 +2,7 @@
 
 # 0009: Accounts owns public profiles and avatars
 
-Accounts owns the user's handle, display name, handle history and avatar, in addition to authentication. Editing takes place at `/account`; its session and an exact Origin protect all mutations. Uploaded images are limited to 128 KiB and recognized by signature. Public profile responses contain only the handle, display name and avatar URL.
+Accounts owns the user's handle, display name, handle history and avatar, in addition to authentication. Editing takes place at `/account`; its session and an exact Origin protect all mutations. Uploaded images are limited to 128 KiB and recognized by signature. Public profile responses contain only the handle, display name and avatar URL. [ADR 0071](./0071-handle-changes.md) sets how often a handle may change and how long a former one stays reserved.
 
 Scoreboard retains a projection for ranking queries and existing player URLs. It pulls the authoritative profile from Accounts when an authenticated identity is synchronized. Dashboard reads the public profile directly from Accounts and combines it with its own OIDC session; opening Dashboard does not create a Scoreboard player. Both consumers use a Service Binding when configured and HTTPS otherwise, so cross-account and self-hosted deployments keep the same dependency direction. Accounts has no binding to its consumers.
 

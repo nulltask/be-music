@@ -224,7 +224,7 @@ describe('OIDC player identities', () => {
     expect(await profileOf(other)).toMatchObject({ handle: 'first_handle', displayName: 'Other' });
     expect(await resolveFormerHandle(db, 'first_handle')).toBeUndefined();
     expect(await profileOf(holder)).toMatchObject({
-      handle: expect.stringMatching(/^player_[a-z0-9]{8}$/),
+      handle: expect.stringMatching(/^[a-z]+_[a-z]+_\d{4}$/),
       displayName: 'Holder',
       avatarKey: null,
     });

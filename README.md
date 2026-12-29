@@ -75,7 +75,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/app-registry`](./packages/app-registry/README.md): Private Be-Music Registry Worker on Cloudflare Workers: publishers, uploads, releases, catalogs, courses and difficulty tables
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.md): Private service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers
 - [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Scoreboard forwarding, and URL/media proxies
-- [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys and generates default images.
+- [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys, and generates default images and handles.
 - [`@be-music/registry-schema`](./packages/registry-schema/README.md): Be-Music Registry manifest and catalog types, validator, JSON Schemas, digest and UUID v7
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.md): Shared OIDC client, service sessions, and API token verification
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
