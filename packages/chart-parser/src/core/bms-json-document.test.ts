@@ -67,6 +67,28 @@ describe('the rank and the TOTAL of a document', () => {
   });
 });
 
+describe('the editor section of a document', () => {
+  const read = (editor: unknown) => parseJSONDocument({ editor } as Partial<BeMusicJSON>);
+
+  test('is kept as it is, for every tool', () => {
+    const editor = { sketch: { markers: [{ measure: 4, label: 'Chorus' }], zoom: 1.5 }, 'other tool': { empty: {} } };
+    const chart = read(editor);
+    expect(chart.editor).toEqual(editor);
+    expect(chart.editor!.sketch).not.toBe(editor.sketch);
+    expect(parseChart(JSON.stringify(chart), 'json').editor).toEqual(editor);
+    expect(read({}).editor).toEqual({});
+    expect(read(undefined)).not.toHaveProperty('editor');
+  });
+
+  test.each([null, [], 'sketch', 1])('%j is refused', (editor) => {
+    expect(() => read(editor)).toThrow('Invalid Be-Music JSON: editor must be an object.');
+  });
+
+  test.each([null, [], 'zoom', 1])('%j is refused as what a tool keeps', (fields) => {
+    expect(() => read({ sketch: fields })).toThrow('Invalid Be-Music JSON: editor["sketch"] must be an object');
+  });
+});
+
 describe('parseJSONDocument', () => {
   test('preserves exact gain values, clones the map and keeps base-62 slot case through JSON', () => {
     const source = createEmptyJSON('bms');

@@ -12,8 +12,8 @@ import { resolveLR2SoundFamilies } from './core/lr2-sound-families.ts';
 import { createNonstopStageTiming } from './course/nonstop/stage.ts';
 
 /**
- * `preservation` is for writing a chart back to its format: a chart without it plays, judges and hashes the same, also
- * one that went through a Be-Music JSON file.
+ * `preservation` is for writing a chart back to its format, and `editor` for editing it: a chart without the one or with
+ * the other plays, judges and hashes the same, also after it went through a Be-Music JSON file.
  */
 
 const FIXTURES = new URL('../../../test/fixtures/', import.meta.url);
@@ -51,7 +51,8 @@ describe('a chart without preservation', () => {
     const whole = factsOf(read(), name);
     expect(factsOf({ ...read(), preservation: createEmptyJSON().preservation }, name)).toEqual(whole);
     const { preservation: _, ...saved } = read();
-    expect(factsOf(parseChart(JSON.stringify(saved), 'json'), name)).toEqual(whole);
+    const edited = { ...saved, editor: { sketch: { bpm: 999, events: [{ measure: 0, channel: '11', value: '01' }] } } };
+    expect(factsOf(parseChart(JSON.stringify(edited), 'json'), name)).toEqual(whole);
     // As the browser reads a chart it lists.
     if (!name.endsWith('.bmson'))
       expect(factsOf(parseBMSBytes(bytes, { preserveObjectLines: false }), name)).toEqual(whole);

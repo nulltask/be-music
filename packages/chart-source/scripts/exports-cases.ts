@@ -16,6 +16,11 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
       jsonAPI.cloneJSONFields({ vendor: { values: [null, 1, false] } });
     },
   });
+  define('chart-source.cloneEditorFields', {
+    run: () => {
+      jsonAPI.cloneEditorFields({ sketch: { markers: [{ measure: 4, label: 'Chorus' }], zoom: 1.5 } });
+    },
+  });
   define('chart-source.collectBmsonExtraFields', {
     run: () => {
       jsonAPI.collectBmsonExtraFields({ x: 1, y: 0, vendor: { values: [1] } }, 'note');

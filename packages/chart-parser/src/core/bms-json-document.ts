@@ -10,6 +10,7 @@ import {
   type BeMusicSourceFormat,
   type BeMusicTotal,
   type BmsWAVLine,
+  cloneEditorFields,
   createEmptyJSON,
   normalizeChannel,
   normalizeObjectKey,
@@ -135,6 +136,7 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
   json.preservation = normalizePreservation(structured.preservation, idBase);
+  if (structured.editor !== undefined) json.editor = cloneEditorFields(structured.editor);
   return json;
 }
 

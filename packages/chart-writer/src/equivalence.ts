@@ -83,6 +83,8 @@ const CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
   sourceFormat: notCompared,
   // Warnings about the file that was read.
   diagnostics: notCompared,
+  // Only Be-Music JSON has it.
+  editor: notCompared,
   measures: areMeasuresEqual,
   events: areEventsEqual,
   bms: areBMSExtensionsEqual,

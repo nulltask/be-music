@@ -328,6 +328,33 @@ describe('editor', () => {
     }
   });
 
+  test('editor: every edit keeps what the tools have in the chart, and an export writes none of it', async () => {
+    const editor = { sketch: { markers: [{ measure: 1, label: 'Intro' }] } };
+    const place = { measure: 1, channel: '11', positionNumerator: 0, positionDenominator: 1 };
+    let chart: BeMusicJSON = { ...createBlankJSON(), editor };
+    chart = addNote(setMetadata(chart, 'title', 'Marked'), { ...place, value: '01' });
+    expect(chart.editor).toEqual(editor);
+    expect(deleteNote(chart, place).editor).toEqual(editor);
+
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-section-'));
+    try {
+      const [json, bms, bmson] = ['chart.json', 'out.bms', 'out.bmson'].map((name) => resolve(tempDir, name)) as [
+        string,
+        string,
+        string,
+      ];
+      await saveJSONFile(json, chart);
+      expect((await loadJSONFile(json)).editor).toEqual(editor);
+      for (const path of [bms, bmson]) {
+        await exportChart(path, chart);
+        expect(await readFile(path, 'utf8')).not.toContain('Intro');
+        expect(await importChart(path)).not.toHaveProperty('editor');
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
   test('editor: listNotes lists the notes of one measure', () => {
     const json = createEmptyJSON('bms');
     json.events.push(

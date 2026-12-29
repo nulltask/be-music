@@ -17,7 +17,7 @@ const unpackedEvents = new Map<BeMusicJSON, BeMusicEvent[]>();
  * Trims a freshly parsed chart down to what the player keeps resident for every song in a collection. Mutates and
  * returns `chart`.
  *
- * - `preservation` is emptied: it is for writing a chart back, which the player never does.
+ * - What only an editor reads is dropped ({@link dropWritingFields}).
  * - `events` is packed into typed-array columns (see {@link packEvents}) and becomes an accessor that rebuilds the
  *   array on demand. The most recently read charts keep their rebuilt array (see {@link UNPACKED_EVENTS_CACHE_SIZE}),
  *   so repeated reads within a frame return the same array. Assigning `events` replaces the accessor with a plain
@@ -29,7 +29,7 @@ const unpackedEvents = new Map<BeMusicJSON, BeMusicEvent[]>();
  * The chart object itself keeps its identity, so caches keyed by the chart keep working.
  */
 export function compactCollectionChart(chart: BeMusicJSON, strings: PackedEventStrings): BeMusicJSON {
-  chart.preservation = createEmptyJSON().preservation;
+  dropWritingFields(chart);
   chart.metadata = structuredClone(chart.metadata);
   chart.resources = structuredClone(chart.resources);
   chart.bms = structuredClone(chart.bms);
@@ -40,6 +40,12 @@ export function compactCollectionChart(chart: BeMusicJSON, strings: PackedEventS
     defineLazyEvents(chart, packed, strings);
   }
   return chart;
+}
+
+/** Drops what a chart keeps for writing it back and for editing it, which the player never does. */
+export function dropWritingFields(chart: BeMusicJSON): void {
+  chart.preservation = createEmptyJSON().preservation;
+  delete chart.editor;
 }
 
 function defineLazyEvents(chart: BeMusicJSON, packed: PackedEvents, strings: PackedEventStrings): void {
