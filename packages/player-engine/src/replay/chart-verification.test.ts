@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { computeFingerprintOfDocument, createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseBMS, parseBmson, parseChartFile, parseLRX } from '@be-music/chart-parser';
-import { prepareNonstopCourse } from '../course/index.ts';
+import { applyUndefinedLongNoteMode, prepareNonstopCourse, type CourseConstraint } from '../course/index.ts';
 import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
@@ -863,14 +863,28 @@ describe('verifyReplayChart of a NONSTOP play', () => {
   });
 
   /** Records a play of `stages` stitched into one chart, with what the server rebuilds of that chart. */
-  async function recordNonstop(stages: readonly BeMusicJSON[], connection: 'cut' | 'fade-fit' = 'cut') {
+  async function recordNonstop(
+    stages: readonly BeMusicJSON[],
+    connection: 'cut' | 'fade-fit' = 'cut',
+    {
+      constraints = [],
+      longNoteMode = 1,
+      ...extra
+    }: Parameters<typeof runRecordedPlay>[3] & { constraints?: CourseConstraint[]; longNoteMode?: 1 | 2 | 3 } = {},
+  ) {
     const prepared = prepareNonstopCourse(
       stages.map((chart) => ({ chart })),
-      { constraints: [], connections: stages.slice(1).map(() => connection), placement: 'intended', random: () => 0 },
+      { constraints, connections: stages.slice(1).map(() => connection), placement: 'intended', random: () => 0 },
     );
     if (!prepared.ok) throw new Error(prepared.reason);
     const { chart, map } = prepared.course;
-    const recorded = await record(chart, undefined, { course: { kind: 'nonstop' }, stageRanks: map.stageRanks });
+    const recorded = await record(
+      chart,
+      undefined,
+      { course: { kind: 'nonstop' }, stageRanks: map.stageRanks, ...extra },
+      'lr2',
+      (played) => applyUndefinedLongNoteMode(played, longNoteMode),
+    );
     return { ...recorded, stitched: { chart, stageRanks: map.stageRanks } };
   }
 
@@ -912,6 +926,71 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     expect(replay.chart.judgeRank.stageRanks!.at(-1)).toMatchObject({ rank: 1, table: 'chart' });
     edit(replay.chart);
     expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason });
+  });
+
+  describe('long-note modes', () => {
+    const longNotes = (...lines: string[]) => bms([...lines, '#LNTYPE 1', '#00111:01', '#00251:0100010001000100']);
+    const open = longNotes();
+    const namesLN = longNotes('#LNMODE 1');
+    const namesCN = longNotes('#LNMODE 2');
+    const courses: Array<[string, BeMusicJSON[], CourseConstraint[]]> = [
+      ['stages that name none', [open, open], []],
+      ['stages that name LN', [namesLN, namesLN], []],
+      ['stages that name LN and none', [namesLN, open], []],
+      ['stages that name CN and none', [namesCN, open], []],
+      ['a bmson stage and one that names none', [bmsonStage, open], []],
+      ['a course that asks for LN', [open, open], ['ln']],
+      ['a course that asks for CN', [open, namesLN], ['cn']],
+    ];
+
+    test.each(courses)('%s verify under every LN MODE', async (_name, stages, constraints) => {
+      for (const longNoteMode of [1, 2, 3] as const) {
+        for (const extra of [
+          {},
+          { longNoteOverride: 'FORCE_HCN' },
+          { longNoteModifier: 'LEGACY' },
+          { longNoteModifier: 'REMOVE' },
+        ] as const) {
+          const played = await recordNonstop(stages, 'cut', { constraints, longNoteMode, ...extra });
+          expect(verifyReplayChart(played.replay, played.playDocument, played.stitched)).toEqual({
+            status: 'verified',
+          });
+        }
+      }
+    });
+
+    /** Claims `mode` for the long notes `where` picks. */
+    const claim = (chart: ReplayChart, mode: 1 | 2 | 3 | 4, where: (index: number) => boolean = () => true) =>
+      chart.notes.filter(({ type }) => type === 'long').forEach((note, index) => where(index) && (note.lnMode = mode));
+
+    test.each<[string, BeMusicJSON[], CourseConstraint[], (chart: ReplayChart) => void]>([
+      ['the LNs of stages that name LN as CNs', [namesLN, namesLN], [], (chart) => claim(chart, 2)],
+      ['the LNs of a course that asks for LN as CNs', [open, open], ['ln'], (chart) => claim(chart, 2)],
+      ['the LNs of one stage that names LN as CNs', [namesLN, open], [], (chart) => claim(chart, 2)],
+      ['notes no stage names in two modes', [open, open], [], (chart) => claim(chart, 2, (index) => index > 1)],
+      ['notes no stage names as HLNs', [open, open], [], (chart) => claim(chart, 4)],
+      ['the CNs of a stage as LNs', [namesCN, open], [], (chart) => claim(chart, 1)],
+      [
+        'LNs as CNs whose tails LEGACY removed',
+        [namesLN, namesLN],
+        [],
+        (chart) => {
+          chart.lnMode = 2;
+          for (const note of chart.notes) {
+            if (note.type !== 'long') continue;
+            note.type = 'normal';
+            note.tailRemoved = true;
+            delete note.endTimeUs;
+            delete note.lnMode;
+          }
+        },
+      ],
+    ])('a claim of %s is a mismatch', async (name, stages, constraints, edit) => {
+      const { replay, playDocument, stitched } = await recordNonstop(stages, 'cut', { constraints });
+      edit(replay.chart);
+      if (name.includes('LEGACY')) replay.play.longNotes = { modifier: 'LEGACY' };
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
   });
 });
 

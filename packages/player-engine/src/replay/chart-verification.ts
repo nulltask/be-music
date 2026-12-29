@@ -4,11 +4,13 @@ import {
   resolveChart,
   type ChartPlayVariant,
   type PlayModeLayout,
+  type ResolvedNote,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerStageRank } from '../core/engine-types.ts';
 import { readChartJudgeRank, resolveExRankValue } from '../core/judge-window.ts';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
+import { isOpenLongNote } from '../course/nonstop/long-note-modes.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import {
   findZoneMismatch,
@@ -165,7 +167,7 @@ export function verifyReplayChart(
     checkBPMRange(replay, document, timing) ??
     checkScrollRemoval(replay, document, timing, branchTimeUs) ??
     checkNotes(defaultReplay, document, timing) ??
-    (stitched === undefined ? undefined : checkStitchedTimes(chart, stitched)) ??
+    (stitched === undefined ? undefined : checkStitchedNotes(replay, stitched)) ??
     checkMines(defaultReplay, document, timing) ??
     checkPlayedEnds(chart) ??
     (reversalUnchecked
@@ -616,22 +618,45 @@ function checkStitchedChart(
 
 const toUs = (seconds: number): number => Math.round(seconds * 1_000_000);
 
-/** Holds the judged notes of a NONSTOP play to the exact times the stitched chart has on their source lanes. */
-function checkStitchedTimes({ notes }: ReplayChart, { chart }: StitchedChart): ReplayChartVerification | undefined {
-  const starts = new Set<string>();
-  const ends = new Set<string>();
+/**
+ * Holds the judged notes of a NONSTOP play to those of the stitched chart: the exact times on their source lanes, and the
+ * mode of each long note. The document has mode 1 both for a stage that names LN and for one that names no mode, but the
+ * stitched chart tells them apart ({@link isOpenLongNote}): only the long notes of the latter take the player's LN MODE,
+ * one for the whole play.
+ */
+function checkStitchedNotes(
+  { chart: { notes, lnMode }, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
+  { chart }: StitchedChart,
+): ReplayChartVerification | undefined {
+  const starts = new Map<string, ResolvedNote[]>();
   for (const note of resolveChart(chart).notes) {
-    const lane = resolveReplaySourceChannel(note);
-    starts.add(`${lane}|${toUs(note.seconds)}`);
-    if (note.endSeconds !== undefined) ends.add(`${lane}|${toUs(note.endSeconds)}`);
+    const start = `${resolveReplaySourceChannel(note)}|${toUs(note.seconds)}`;
+    const sameStart = starts.get(start);
+    if (sameStart) sameStart.push(note);
+    else starts.set(start, [note]);
   }
+  let playedMode: number | undefined;
   for (const note of notes) {
     if (note.type !== 'normal' && note.type !== 'long') continue;
     const lane = sourceLane(note);
-    const isCharted =
-      starts.has(`${lane}|${note.timeUs}`) &&
-      (note.type === 'normal' || note.generatedLongNote === true || ends.has(`${lane}|${note.endTimeUs}`));
-    if (!isCharted) return mismatch('notes', `lane ${lane}: no note at ${note.timeUs} us in the stitched chart`);
+    const charted = (starts.get(`${lane}|${note.timeUs}`) ?? []).filter(
+      ({ endSeconds }) =>
+        note.type === 'normal' ||
+        note.generatedLongNote === true ||
+        (endSeconds !== undefined && toUs(endSeconds) === note.endTimeUs),
+    );
+    if (charted.length === 0)
+      return mismatch('notes', `lane ${lane}: no note at ${note.timeUs} us in the stitched chart`);
+    // LEGACY takes the tails of the CNs alone, and REMOVE those of every long note, whose mode then changes nothing.
+    const isRemovedCN = note.tailRemoved === true && play.longNotes?.modifier === 'LEGACY';
+    if (note.type === 'long' ? note.generatedLongNote === true : !isRemovedCN) continue;
+    const mode = isRemovedCN ? 2 : (note.sourceLNMode ?? note.lnMode ?? lnMode);
+    const longNotes = charted.filter(({ endSeconds }) => endSeconds !== undefined);
+    if (longNotes.some((source) => source.lnMode === mode && !isOpenLongNote(chart, source))) continue;
+    const isPlayerMode = mode >= 1 && mode <= 3 && (playedMode === undefined || playedMode === mode);
+    if (!isPlayerMode || !longNotes.some((source) => isOpenLongNote(chart, source)))
+      return mismatch('notes', `lane ${lane}: a long note of mode ${mode} at ${note.timeUs} us`);
+    playedMode = mode;
   }
   return undefined;
 }
