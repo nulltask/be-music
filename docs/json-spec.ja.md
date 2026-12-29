@@ -183,6 +183,10 @@ classDiagram
       "01": "02"
     },
     "videoFile": "movie.mp4",
+    "videoFPS": 30,
+    "videoDelay": 10,
+    "videoColors": 16,
+    "movie": "opening.avi",
     "charFile": "dancer.chp",
     "midiFile": "song.mid",
     "materials": "materials.def",
@@ -339,7 +343,11 @@ classDiagram
 - `speed`: `#SPEEDxx` のマップ
 - `poorBGA`: `#POORBGA` の値
 - `swBGA`: `#SWBGAxx` のマップ
-- `videoFile`: `#VIDEOFILE` の値
+- `videoFile`: `#VIDEOFILE` の値。BGA 画像の下で繰り返す動画（[ADR 0072](./adr/0072-chart-video-headers.ja.md)）
+- `videoFPS`: `#VIDEOf/s` の値。`videoFile` を 1 秒間に再生するフレーム数
+- `videoDelay`: `#VIDEODLY` の値。`videoFile` の再生を始めるフレーム
+- `videoColors`: `#VIDEOCOLORS` の値。`videoFile` の色深度（ビット数）
+- `movie`: `#MOVIE` の値。静止画のベース画像の代わりに 1 回だけ再生する動画
 - `charFile`: `#CHARFILE` の値。譜面の POMYU キャラクター（`.chp`）
 - `midiFile`: `#MIDIFILE` の値。プレイヤーが BGM として合成する MIDI ファイル（[ADR 0069](./adr/0069-midi-file-background-sound.ja.md)）
 - `materials`: `#MATERIALS` の値

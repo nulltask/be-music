@@ -108,3 +108,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0069: Render a chart's `#MIDIFILE` before play and sound it from the chart's start](./0069-midi-file-background-sound.md)
 - [0070: Play by the newest beatoraja's rules, and record which release's they were](./0070-beatoraja-release-rules.md)
 - [0071: Limit handle changes, and release former handles in time](./0071-handle-changes.md)
+- [0072: Play a chart's `#VIDEOFILE` under its images and its `#MOVIE` as its base image](./0072-chart-video-headers.md)

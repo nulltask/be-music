@@ -143,7 +143,7 @@ terminal resize event、pause state、high-speed change、judge/combo update、d
 
 ## BGA と terminal image
 
-端末版は共通の BGA タイムラインを使い、ベース、レイヤー、レイヤー 2、POOR を描画します。BMP、PNG、JPEG と対応する動画フレームを読み、ANSI の色付きブロックか Kitty graphics の画像に合成します。BMS のレイヤーでは黒を透明として扱い、bmson のレイヤーでは黒をそのまま描きます。
+端末版は共通の BGA タイムラインを使い、ベース、レイヤー、レイヤー 2、POOR を描画します。BMP、PNG、JPEG と対応する動画フレームを読み、ANSI の色付きブロックか Kitty graphics の画像に合成します。BMS のレイヤーでは黒を透明として扱い、bmson のレイヤーでは黒をそのまま描きます。譜面の `#VIDEOFILE` はすべての画像の下で繰り返し再生し、`#MOVIE` は静止画のベース画像の代わりに 1 回だけ再生します（[ADR 0072](./adr/0072-chart-video-headers.ja.md)）。
 
 同梱の LibAV デコーダーは H.264、HEVC、VP9/WebM などに対応します。デコーダーや画素形式が非対応の場合、その素材は表示できません。先頭フレームの読み込みは、変換済みのフレームが 1 枚できた時点で止まります。ファイル末尾で遅延フレームを取り出す場合も同じです。
 

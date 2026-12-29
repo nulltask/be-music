@@ -108,3 +108,4 @@
 - [0069: 譜面の `#MIDIFILE` をプレイ前にレンダリングし、譜面の先頭から鳴らす](./0069-midi-file-background-sound.ja.md)
 - [0070: 最新の beatoraja のルールで遊び、どの版のルールだったかを記録する](./0070-beatoraja-release-rules.ja.md)
 - [0071: ユーザー名の変更回数を制限し、以前のユーザー名の予約に期限を設ける](./0071-handle-changes.ja.md)
+- [0072: 譜面の `#VIDEOFILE` は画像の下に、`#MOVIE` はベース画像として再生する](./0072-chart-video-headers.ja.md)

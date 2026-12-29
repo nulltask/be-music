@@ -183,6 +183,10 @@ A full example:
       "01": "02"
     },
     "videoFile": "movie.mp4",
+    "videoFPS": 30,
+    "videoDelay": 10,
+    "videoColors": 16,
+    "movie": "opening.avi",
     "charFile": "dancer.chp",
     "midiFile": "song.mid",
     "materials": "materials.def",
@@ -339,7 +343,11 @@ A full example:
 - `speed`: Map of `#SPEEDxx`
 - `poorBGA`: value of `#POORBGA`
 - `swBGA`: Map of `#SWBGAxx`
-- `videoFile`: value of `#VIDEOFILE`
+- `videoFile`: value of `#VIDEOFILE`, a video that repeats under the BGA images ([ADR 0072](./adr/0072-chart-video-headers.md))
+- `videoFPS`: value of `#VIDEOf/s`, the frames of `videoFile` that play in a second
+- `videoDelay`: value of `#VIDEODLY`, the frame `videoFile` starts from
+- `videoColors`: value of `#VIDEOCOLORS`, the colour depth of `videoFile` in bits
+- `movie`: value of `#MOVIE`, a video that plays once in the place of the still base images
 - `charFile`: value of `#CHARFILE`, the chart's POMYU character (`.chp`)
 - `midiFile`: value of `#MIDIFILE`, a MIDI file the players synthesize as background music ([ADR 0069](./adr/0069-midi-file-background-sound.md))
 - `materials`: value of `#MATERIALS`
