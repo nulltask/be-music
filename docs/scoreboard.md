@@ -118,7 +118,7 @@ A play that passes is stored as `L5` when it also holds L4. These plays cannot b
 
 A NONSTOP run plays a chart no file holds, so it sends no play document. The server compares it in the same way with the document of the chart it rebuilds from the stage charts (section 6.1). That document leaves out the judge rank of each later stage, so those are compared with the rebuilt chart itself. The run is stored as `L5` when its play passes, and as `L4` when it is one of the plays above.
 
-The document names no format, but only a bmson chart has a `bmson` judge rank in it ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)). A replay of a bmson chart sent for any other chart, or the reverse, is refused: the rulesets choose the judgment windows by the format.
+The document names no format, but only a bmson chart has a `bmson` judge rank in it ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)). A replay of a bmson chart sent for any other chart, or the reverse, is refused, also when the play is one of those above that are not compared further: the rulesets choose the judgment windows by the format.
 
 These gaps remain:
 

@@ -403,11 +403,13 @@ describe('verifyReplayChart', () => {
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'source-format' });
     }
   });
-  test('a chart with a negative STOP has its judge rank and TOTAL compared', async () => {
+
+  test('a chart with a negative STOP has its format, judge rank and TOTAL compared', async () => {
     const source = bms(['#DEFEXRANK 60', '#TOTAL 200', '#STOP01 -48', '#00111:01000100', '#00209:01']);
     const { replay, playDocument } = await record(source, undefined);
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'timing' });
     const edits: Array<[string, (chart: ReplayChart) => void]> = [
+      ['source-format', (chart) => (chart.sourceFormat = 'bmson')],
       ['judge-rank', (chart) => (chart.judgeRank.defExRank = 200)],
       ['judge-rank', (chart) => (chart.judgeRank.stageRanks = [{ timeUs: 0, rank: 4, table: 'chart' }])],
       ['total', (chart) => (chart.total = { value: 900, unit: 'absolute' })],
@@ -417,6 +419,14 @@ describe('verifyReplayChart', () => {
       edit(edited.chart);
       expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason });
     }
+  });
+
+  test('a play whose option builds another chart has its format compared', async () => {
+    const { replay, playDocument } = await record(bms(['#DEFEXRANK 60', '#00111:01000100']), undefined);
+    replay.play.extraNotes = { depth: 1, scratch: false, changed: true };
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'assisted' });
+    replay.chart.sourceFormat = 'bmson';
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'source-format' });
   });
 
   test('notes the engine plays as one on a FREE ZONE column verify', async () => {

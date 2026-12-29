@@ -93,8 +93,8 @@ class DocumentError extends Error {}
  * modifier may convert exactly what it is defined to convert, and each fact that decides the play's assist class must be
  * the one the document gives: which notes the long-note options changed, how many mines were removed, whether scroll
  * REMOVE changed anything and the range of BPMs. An option that builds another chart
- * ({@link CHART_BUILDING_ASSISTS}) leaves the play unchecked; such a play never ranks with unassisted plays. A chart
- * with a negative BPM or STOP has only its judge rank and TOTAL compared.
+ * ({@link CHART_BUILDING_ASSISTS}) leaves all but the format unchecked; such a play never ranks with unassisted plays.
+ * A chart with a negative BPM or STOP has only its format, judge rank and TOTAL compared.
  *
  * A NONSTOP play ran on a chart no file holds, so it is compared only with `stitched`, the chart rebuilt from the course's
  * stages, whose document `playDocument` then is.
@@ -112,8 +112,6 @@ export function verifyReplayChart(
 ): ReplayChartVerification {
   const { chart, play } = replay;
   if (play.course?.kind === 'nonstop' && stitched === undefined) return { status: 'unchecked', reason: 'nonstop' };
-  if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
-  if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
 
   let document: PlayDocument;
   try {
@@ -122,6 +120,11 @@ export function verifyReplayChart(
     if (error instanceof DocumentError) return mismatch('document', error.message);
     throw error;
   }
+  const otherFormat = checkSourceFormat(chart, document);
+  if (otherFormat !== undefined) return otherFormat;
+  if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
+  if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
+
   const untimed =
     (stitched === undefined ? checkNoStageRanks(chart) : checkStitchedChart(chart, stitched)) ??
     checkBaseJudgeRank(chart, document) ??
@@ -508,13 +511,20 @@ function sameValue(left: number, right: number): boolean {
   return Math.abs(left - right) <= VALUE_RELATIVE_TOLERANCE * Math.max(1, Math.abs(right));
 }
 
+/** The rulesets choose the judgment windows by the format, and only a bmson chart has a `bmson` judge rank. */
+function checkSourceFormat(
+  { sourceFormat }: ReplayChart,
+  { judge }: PlayDocument,
+): ReplayChartVerification | undefined {
+  return (sourceFormat === 'bmson') === (judge.kind === 'bmson')
+    ? undefined
+    : mismatch('source-format', `replay ${sourceFormat}, document ${judge.kind}`);
+}
+
 /** The judge rank the fingerprint reads from the facts a replay records (docs/fingerprint-spec.md section 3.5). */
 function checkBaseJudgeRank(chart: ReplayChart, document: PlayDocument): ReplayChartVerification | undefined {
   const { rank } = chart.judgeRank;
   const isBmson = chart.sourceFormat === 'bmson';
-  // The rulesets choose the windows by the format.
-  if (isBmson !== (document.judge.kind === 'bmson'))
-    return mismatch('source-format', `replay ${chart.sourceFormat}, document ${document.judge.kind}`);
   // A bmson chart has no `#RANK`, and the rulesets would judge by one.
   if (isBmson && rank?.unit === 'index') return mismatch('judge-rank', '#RANK on a bmson chart');
   const exRank = resolveExRankValue(chart.judgeRank);
