@@ -47,7 +47,7 @@ import {
  * ticks, mines, auto-scratch, misses, combo, score and gauge — lives in a {@link JudgeCoreState} that only
  * {@link runJudgeCoreStep} changes. A step takes one {@link JudgeCoreInput} stamped with chart time (and the
  * millisecond domain the release margins run in) and reports what happened as {@link JudgeCoreEffect}s, in order.
- * It takes key-state input only: lanes are down exactly between their `hold` and `release`. A driver whose input
+ * It takes key-state input only: lanes are down exactly between their `press` and `release`. A driver whose input
  * reports no key releases infers them before they reach the core (`play-key-inference.ts`).
  * The core never reads a clock, never touches audio, the UI or the log, and never schedules anything: the same
  * state and the same inputs always produce the same effects. Drivers own the rest:
@@ -206,7 +206,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       };
       if (state.config.anyKey === true) pressAnyKey(state, press, emit);
       else {
-        // The key is down from here on: a long note pressed after its tail settles below, before the host's `hold`.
+        // The key is down from here on: a long note pressed after its tail settles below.
         for (const channel of input.channels) state.heldChannels.add(channel);
         handleLanePress(state, press, emit);
       }
@@ -214,8 +214,9 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       return;
     }
     case 'hold':
-      // An ANY KEY press holds the lane it is routed to itself (`pressAnyKey`).
-      if (state.config.anyKey !== true) holdLanes(state, input.channels, input.inferred === true, emit);
+      // An ANY KEY press lights the lane it is routed to itself (`pressAnyKey`).
+      if (state.config.anyKey === true || input.inferred === true) return;
+      for (const channel of input.channels) emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
       return;
     case 'release': {
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
@@ -234,21 +235,6 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       if (isJudgingClosed(state)) abandonConditionalBlocks(state, emit);
       finishJudgeState(state, input.totalSeconds, emit);
       return;
-  }
-}
-
-/** Holds `channels` down until their release; `inferred` holds show no lane cue. */
-function holdLanes(
-  state: JudgeCoreState,
-  channels: ReadonlySet<string>,
-  inferred: boolean,
-  emit: JudgeCoreEffectSink,
-): void {
-  for (const channel of channels) {
-    state.heldChannels.add(channel);
-    if (!inferred) {
-      emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
-    }
   }
 }
 

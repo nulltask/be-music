@@ -92,6 +92,7 @@ Valid values range from `0.5` to `10.0` and snap to `0.5` increments.
 
 The player can handle input events for pause/resume, restart, and high-speed changes.
 During pause, the playback clock and audio session are stopped at the same time, and resume restarts them both.
+A key pressed during a pause judges nothing, and its lane does not count as down until the key is pressed again: the replay has no press to judge it by. A key released during a pause comes up at the paused position. Neither LR2 nor beatoraja pauses a play.
 
 `escape` returns the current `summary` and exits.
 `ctrl-c` and `restart` raise `PlayerInterruptedError` and have exit codes of `130` and `0`, respectively.

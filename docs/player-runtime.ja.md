@@ -93,6 +93,7 @@ runtime は `@be-music/player-engine/signals` の `resolveHighSpeedMultiplier` �
 
 player は pause/resume、restart、high-speed 変更の入力イベントを処理できます。
 pause 中は playback clock と audio session を同時に止め、resume で両方を再開します。
+pause 中に押したキーは何も判定せず、押し直すまでレーンを押した状態として扱いません。リプレイに押下が残らず、再判定で再現できないためです。pause 中に離したキーは、止めた位置で離したことになります。LR2 と beatoraja に、プレイ中の pause はありません。
 
 `escape` はその時点の `summary` を返して終了します。
 `ctrl-c` と `restart` は `PlayerInterruptedError` を送出し、終了コードはそれぞれ `130` と `0` です。

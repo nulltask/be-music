@@ -33,9 +33,7 @@ export function laneHoldHistory(state: JudgeCoreState, channel: string): LaneHol
  */
 function wasLaneDownAtUs(state: JudgeCoreState, channel: string, atUs: number): boolean {
   const history = state.laneHolds.get(channel);
-  // A key-state hold that came without a press is only known to be down now.
-  if (history === undefined || history.spans.length === 0) return state.heldChannels.has(channel);
-  return wasLaneDownAt(history, atUs);
+  return history !== undefined && wasLaneDownAt(history, atUs);
 }
 
 /**

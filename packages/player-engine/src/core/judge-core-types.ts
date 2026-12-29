@@ -162,7 +162,7 @@ export interface JudgeCoreState {
   readonly drainGaugeToZero: () => void;
   combo: number;
   /**
-   * Lanes whose key is down: from a `press` or a `hold` to a `release`. The core takes key-state input only: a driver
+   * Lanes whose key is down: from a `press` to a `release`, the two a replay records. The core takes key-state input only: a driver
    * whose input reports no releases infers them first (`play-key-inference.ts`). Under ANY KEY only the press knows the
    * lane (`pressAnyKey`).
    */
@@ -284,9 +284,9 @@ export type JudgeCoreInput =
       code?: string;
     }
   /**
-   * Keys went down and stay down (key-state input): the lanes count as held until released. `inferred`: the driver
-   * inferred it from input without releases, so no lane cue shows it. A press holds its lanes by itself too, since a
-   * host can tell of it first; under ANY KEY it is the press alone that does.
+   * Keys went down (key-state input): a cue for their lanes, but under ANY KEY, where only the press knows its lane.
+   * `inferred`: the driver inferred it from input without releases, so nothing shows it. It judges nothing: the replay
+   * does not record it, so the `press` is what holds a lane.
    */
   | {
       kind: 'hold';
