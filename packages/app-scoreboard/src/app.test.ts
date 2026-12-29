@@ -18,12 +18,11 @@ import {
   type TestChart,
 } from './test-support/support.ts';
 import { createApp } from './app.ts';
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { openDatabase } from './db/client.ts';
 import { bestScore, score, scoreResult } from './db/schema.ts';
 import { loadChartFiles, loadPlayRanking } from './ranking-plays.ts';
 import { RULESET_IDS } from './rulesets.ts';
-import { backfillPlayedFiles } from './scores/backfill.ts';
 import type { Env } from './env.ts';
 import { clearLampAtRank, clearLampRank } from '@be-music/player-engine/ruleset';
 
@@ -153,49 +152,11 @@ describe('POST /api/v0/scores', () => {
     const db = openDatabase(env.DB);
     const stored0 = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
     expect(stored0?.durationMs).toBe(7_050);
-    // A play stored before lengths were kept gets it back from its replay.
-    await db.update(score).set({ durationMs: null }).where(eq(score.id, body.scoreId));
-    expect(await backfillPlayedFiles(db, env.BLOBS)).toBeGreaterThanOrEqual(1);
-    const backfilled = await db.query.score.findFirst({ where: (row, { eq }) => eq(row.id, body.scoreId) });
-    expect(backfilled?.durationMs).toBe(7_050);
 
     // Sending the same replay again returns the stored play instead of a second one.
     const again = await submitPlay(cookie, chart, 10);
     expect(again.status).toBe(200);
     expect(((await again.json()) as { scoreId: string }).scoreId).toBe(body.scoreId);
-  });
-
-  test('fills in older plays a few at a time, each on its own', async () => {
-    const cookie = await signInAnonymously(fetchApp);
-    const ids: string[] = [];
-    for (let hits = 1; hits <= 8; hits++) {
-      const response = await submitPlay(cookie, chart, hits, true, 2);
-      expect(response.status).toBe(201);
-      ids.push(((await response.json()) as { scoreId: string }).scoreId);
-    }
-    const db = openDatabase(env.DB);
-    const plays = await db.select().from(score).where(inArray(score.id, ids));
-    await db.update(score).set({ durationMs: null }).where(inArray(score.id, ids));
-    const lost = plays.find(({ id }) => id === ids[4])!.replayKey;
-    let open = 0;
-    let most = 0;
-    const blobs = {
-      get: async (key: string) => {
-        most = Math.max(most, (open += 1));
-        try {
-          const object = await env.BLOBS.get(key);
-          if (key === lost) throw new Error('unreachable');
-          return object;
-        } finally {
-          open -= 1;
-        }
-      },
-    } as unknown as R2Bucket;
-    expect(await backfillPlayedFiles(db, blobs)).toBe(8);
-    expect(most).toBe(6);
-    const filled = await db.select().from(score).where(inArray(score.id, ids));
-    const lengths = (rows: typeof plays) => Object.fromEntries(rows.map(({ id, durationMs }) => [id, durationMs]));
-    expect(lengths(filled)).toEqual({ ...lengths(plays), [ids[4]!]: 0 });
   });
 
   test('refuses the same play from a second account (a copied replay)', async () => {

@@ -12,7 +12,7 @@ export interface ReplayConditionalBlock {
   /**
    * In a two-player play, the block as the 2P player played it; `branch` and `timeUs` are then the 1P player's. Its
    * `timeUs` is present when it differs: a nested block closes with the choice that left its branch. Absent in other
-   * plays, and in replays recorded before each player had their own branches, whose `branch` stands for both.
+   * plays.
    */
   secondPlayer?: { branch?: number; timeUs?: number };
 }

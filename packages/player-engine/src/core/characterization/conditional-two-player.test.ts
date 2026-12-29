@@ -177,18 +177,6 @@ test('a replay played back gives each player the branch they took, whatever the 
   expect(observed.summary!.secondPlayer).toMatchObject({ playedNoteCount: 7, poor: 7 });
 });
 
-test('a replay recorded with one branch for both players keeps it for both', async () => {
-  const { replay } = await play('lr2', { script: [...clean(1), ...missed(2)] });
-  const older = structuredClone(replay!);
-  delete older.chart.conditionalBlocks![0]!.secondPlayer;
-  const parsed = parseReplay(serializeReplay(older));
-  expect(parsed.chart.conditionalBlocks).toEqual([{ timeUs: 3_000_000, defaultBranch: 1, branch: 1 }]);
-  expect(rejudge(parsed, 'lr2').map((result) => result.playedNoteCount)).toEqual([4, 4]);
-  const { observed } = await play('lr2', { options: { conditionalSelections: [1], replayInputs: [] } });
-  expect(observed.summary!.playedNoteCount).toBe(4);
-  expect(observed.summary!.secondPlayer!.playedNoteCount).toBe(4);
-});
-
 test('a seek past a block takes it again for both players', async () => {
   const straight = await play('lr2', { driver: 'auto', condition: 'COMBO>=2' });
   const sought = await play('lr2', {

@@ -281,21 +281,12 @@ describe('catalogEntryRoute', () => {
 
   test('keeps a route to the charts a catalog entry names, scoped to its own rows', () => {
     const entry = { publisher, charts: [{ sourcePath: 'a.bms' }], position: 2 } as never;
-    expect(catalogEntryRoute(source, 'https://r:rel', entry, undefined)).toEqual({
+    expect(catalogEntryRoute(source, 'https://r:rel', entry)).toEqual({
       kind: 'package',
       name: 'Pack',
       scope: 'https://r:rel',
       paths: ['a.bms'],
       position: 2,
-    });
-  });
-
-  test('reads the paths of an entry without charts from its release', () => {
-    const entry = { publisher, chartIds: ['c1', 'gone'] } as never;
-    expect(catalogEntryRoute(source, 'k', entry, new Map([['c1', 'x/a.bms']]))).toEqual({
-      kind: 'package',
-      name: 'Pack',
-      paths: ['x/a.bms'],
     });
   });
 });

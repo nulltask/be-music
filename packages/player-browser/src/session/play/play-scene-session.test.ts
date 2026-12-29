@@ -564,11 +564,10 @@ test('replay frames restore selected options at the playhead and after a backwar
 });
 
 test('automatic calibration restores unclamped offsets and rewinds without recalculating samples', () => {
-  // A replay recorded before the modes stores beatoraja's switch as a boolean.
   const replay = {
     play: {
       mode: 'manual',
-      options: { judgeTimingAutoAdjust: true, judgeTimingMs: 500 },
+      options: { judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 500 },
       optionChanges: [{ timeUs: 2000000, values: { judgeTimingMs: 505 } }],
     },
   } as unknown as import('@be-music/player-engine/replay').BeMusicReplay;

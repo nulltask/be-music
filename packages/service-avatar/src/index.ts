@@ -28,7 +28,7 @@ export function detectAvatarType(bytes: Uint8Array): AvatarType | undefined {
  * Marks the address of a generated icon (`?v=`), where an upload has its hash. Caches may keep a versioned address for
  * a year, so change it whenever `generatedAvatarSVG` comes to draw another picture for the same seed.
  */
-export const GENERATED_AVATAR_VERSION = 'g2';
+export const GENERATED_AVATAR_VERSION = 'g0';
 
 /** The ground of a generated icon and the two colours of its rings, which both stand out from the ground. */
 type AvatarPalette = readonly [ground: string, first: string, second: string];

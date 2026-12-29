@@ -68,6 +68,12 @@ async function publicChart(db: Database, chartFingerprint: string, ruleset: Rule
   } satisfies v.InferOutput<typeof response>;
 }
 
+/**
+ * Where the public chart API is mounted: apart from the Scoreboard API (`/api/v0`), whose sessions it never reads. Version 0
+ * is unstable and may change without the number moving (docs/versioning.md).
+ */
+export const PUBLIC_API_PATH = '/api/public/v0';
+
 /** Isolated from viewer and session middleware. No cookies, private filters or user-specific responses. */
 export function mountPublicReads(app: Hono<AppEnv>) {
   const api = new Hono<AppEnv>();
@@ -81,8 +87,8 @@ export function mountPublicReads(app: Hono<AppEnv>) {
     openAPIRouteHandler(api, {
       documentation: {
         openapi: '3.1.0',
-        info: { version: '1', title: 'Be-Music Scoreboard public charts' },
-        servers: [{ url: '/api/v1' }],
+        info: { version: '0', title: 'Be-Music Scoreboard public charts' },
+        servers: [{ url: PUBLIC_API_PATH }],
       },
       exclude: ['/openapi.json'],
     }),
@@ -109,7 +115,7 @@ export function mountPublicReads(app: Hono<AppEnv>) {
       return result ? c.json(result) : c.json({ error: 'not-found' }, 404);
     },
   );
-  app.route('/api/v1', api);
+  app.route(PUBLIC_API_PATH, api);
   app.get('/embed/charts/:chartFingerprint', async (c) => {
     const ruleset = c.req.query('ruleset') ?? 'lr2';
     if (!isRuleset(ruleset)) return c.body(null, 400);

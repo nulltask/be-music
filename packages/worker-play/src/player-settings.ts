@@ -2,9 +2,9 @@
 //
 // `__Host-be-music.device` is set with `Set-Cookie`, so it is not script-writable storage. Safari's seven-day cap
 // deletes `localStorage` and IndexedDB after seven days of Safari use without a visit; this cookie stays, and the
-// next visit reads the document back from R2. New objects are gzip-compressed JSON; a plain JSON object written
-// earlier still reads. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which
-// `/ffmpeg-core/` refuses because that route reaches only the core's own files.
+// next visit reads the document back from R2. The objects are gzip-compressed JSON, and one stored without compression
+// reads as well. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which `/ffmpeg-core/`
+// refuses because that route reaches only the core's own files.
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
@@ -199,7 +199,7 @@ async function storeNewer(
   return undefined;
 }
 
-/** gzip of the JSON stored in R2. Objects written as plain JSON still read. */
+/** gzip of the JSON stored in R2. */
 async function gzipText(text: string): Promise<ArrayBuffer> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return await new Response(stream).arrayBuffer();

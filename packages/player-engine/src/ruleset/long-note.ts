@@ -1,5 +1,5 @@
 import type { JudgeWindowSetUs, RulesetConfig } from './definitions.ts';
-import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from './judge.ts';
+import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE } from './judge.ts';
 
 /**
  * Long-note and multi-note rules that both the live engine (`core/judge-core.ts`) and the replay simulator
@@ -228,30 +228,4 @@ export function addHCNPassing<T extends HCNPassingLink<T>>(
   }
   head.next = addHCNPassing(head.next, passing, startUs);
   return head;
-}
-
-/** The note a press consumed, as the multi-BAD collector sees it. Times are in any one unit, compared only. */
-export interface MultiBadConsumedNote {
-  time: number;
-  isLong: boolean;
-  judge: RulesetJudgeIndex;
-}
-
-/** Another unjudged note inside the BAD window but outside the GOOD window of the same press. */
-export interface MultiBadCandidateNote {
-  time: number;
-  isLong: boolean;
-}
-
-/**
- * @deprecated Legacy lr2oraja predicate; LR2 gameplay uses a forward re-judge chain.
- * lr2oraja `MultiBadCollector` pruning: once a press consumed `consumed`, a note sitting in the BAD-but-not-GOOD band
- * on the pressed lanes also resolves as a BAD — except that notes AFTER the consumed one only fall when the consumed
- * note was itself a BAD and not a long note, and long notes BEFORE the consumed one are always spared.
- */
-export function isMultiBadCollectorTarget(consumed: MultiBadConsumedNote, note: MultiBadCandidateNote): boolean {
-  if ((consumed.judge !== 3 || consumed.isLong) && note.time > consumed.time) {
-    return false;
-  }
-  return !(note.isLong && note.time < consumed.time);
 }

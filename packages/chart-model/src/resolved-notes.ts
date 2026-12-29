@@ -101,8 +101,6 @@ export interface ResolvedNoteContext {
   /** The play variant (only judged notes need it, for FREE ZONE), resolved on demand. */
   resolvePlayVariant: () => ChartPlayVariant;
   inferBmsLNTypeWhenMissing: boolean;
-  /** Keep the notes a long note of their lane covers (see `ResolveChartOptions.keepCoveredNotes`). */
-  keepCoveredNotes?: boolean;
   /**
    * Overrides whether `17` / `27` are FREE ZONE instead of reading it from the play variant. The chart fingerprint
    * resolves with `false` and applies FREE ZONE itself once an outcome's lane mode is known.
@@ -285,10 +283,9 @@ function resolveMutableJudgedNotes(
   const withLNOBJ = applyLNOBJLongNotes(context, normalObjects, bmsLongNoteMode);
   appendLNTypeLongNotes(context, withLNOBJ, bmsLongNoteMode);
   withLNOBJ.sort(compareNotes);
-  const dropsCovered = context.keepCoveredNotes !== true;
-  const covered = dropsCovered && json.sourceFormat === 'bmson' ? takeCoveredBmsonNotes(withLNOBJ) : [];
+  const covered = json.sourceFormat === 'bmson' ? takeCoveredBmsonNotes(withLNOBJ) : [];
   const shadowed = collapseSamePositionNotes(withLNOBJ, json.sourceFormat === 'bmson', droppedStackedNotes);
-  if (dropsCovered && json.sourceFormat === 'bms') dropCoveredBMSNotes(withLNOBJ, shadowed);
+  if (json.sourceFormat === 'bms') dropCoveredBMSNotes(withLNOBJ, shadowed);
   if (json.sourceFormat === 'bmson') {
     const endSounds = new Map<string, BeMusicEvent>();
     const endKey = (channel: string, beat: number): string => `${channel}:${Math.round(beat * bmsonResolution!)}`;

@@ -53,13 +53,6 @@ const largePlayDocument = oncePerFixtures(({ largeBmsJSON }) =>
   createPlayFingerprintDocument(largeBmsJSON, { chartPath: 'bench.bms' }),
 );
 
-/** The large replay as recorded before replays told how their long notes were judged. */
-const largeLegacyReplay = oncePerFixtures((fixtures): BeMusicReplay => {
-  const { play, ...replay } = largeReplay(fixtures);
-  const { longNoteSemantics: _, ...legacyPlay } = play;
-  return { ...replay, play: legacyPlay };
-});
-
 /** Two large charts, their `#RANDOM` undrawn, as one NONSTOP course. */
 function prepareLargeCourse({ largeControlFlowJSON: chart }: BenchFixtures) {
   const stages = ['A', 'B'].map((title) => ({ chart, chartPath: `${title}.bms`, facts: { title } }));
@@ -76,7 +69,7 @@ const largeSplitInput = oncePerFixtures((fixtures) => {
   const replay = largeReplay(fixtures);
   const cutUs = 100_000_000;
   const chartOptions = {
-    version: 1 as const,
+    version: 0 as const,
     initial: { hiSpeed: 0.77 },
     cues: [{ timeUs: 1_000_000, state: { hiSpeed: 100 } }],
   };
@@ -947,7 +940,6 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     return replayAPI.createCourseReplay({ course: benchCourseInfo, stages: [stage, stage] });
   };
   const largeGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeReplay(fixtures)));
-  const largeLegacyGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeLegacyReplay(fixtures)));
   const largeGradeReplayText = oncePerFixtures((fixtures) =>
     replayAPI.serializeCourseReplay(largeGradeReplay(fixtures)),
   );
@@ -1111,7 +1103,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.records.chartProgramCopiesChart', {
     run: () => {
-      recordsAPI.chartProgramCopiesChart({ version: 1, options: { notes: 'DBLCOPY' } }, '7');
+      recordsAPI.chartProgramCopiesChart({ version: 0, options: { notes: 'DBLCOPY' } }, '7');
     },
   });
   define('player-engine.records.isCourseRunAtAnotherTempo', {
@@ -1257,16 +1249,6 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.qualifyOptionValue('lr2', 'CONVERGE');
     },
   });
-  define('player-engine.ruleset.migrateOptionValue', {
-    run() {
-      rulesetAPI.migrateOptionValue('BATTLE', 'beatoraja');
-    },
-  });
-  define('player-engine.ruleset.canonicalOptionValue', {
-    run() {
-      rulesetAPI.canonicalOptionValue('dx:S-RANDOM');
-    },
-  });
   define('player-engine.ruleset.optionValueSources', {
     run() {
       rulesetAPI.optionValueSources('lr2:S-RANDOM');
@@ -1281,7 +1263,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     run() {
       playerAPI.applyChartPlayOptions(
         { random1P: 'S-RANDOM', random2P: 'OFF', mineModifier: 'OFF' },
-        { version: 1, options: { random: 'ALL+', addMine: true } },
+        { version: 0, options: { random: 'ALL+', addMine: true } },
         { doublePlay: true, hasScratch: true },
       );
     },
@@ -1297,7 +1279,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.resolveEffectiveChartPlayOptions', {
     run() {
       playerAPI.resolveEffectiveChartPlayOptions(
-        { version: 1, options: { random: 'MIRROR', notes: 'DBLCOPY' } },
+        { version: 0, options: { random: 'MIRROR', notes: 'DBLCOPY' } },
         { playVariant: '7', course: true },
       );
     },
@@ -1305,7 +1287,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.resolveChartPlayProgram', {
     run() {
       replayAPI.resolveChartPlayProgram(
-        { version: 3, options: { random: 'MIRROR' } },
+        { version: 0, options: { random: 'MIRROR' } },
         { notes: 'DBLCOPY' },
         { playVariant: '7', course: true },
       );
@@ -1696,43 +1678,10 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       lanesAPI.resolvePlayedLongNoteOverride({ longNoteOverride: 'FORCE_CN', replay: BENCH_REPLAY });
     },
   });
-  define('player-engine.replay.hasLegacyCourseLongNoteStructure', {
-    revision: 2,
-    run: (fixtures) => {
-      replayAPI.hasLegacyCourseLongNoteStructure(largeLegacyGradeReplay(fixtures), 'lr2');
-    },
-  });
-  define('player-engine.replay.hasLegacyLongNoteStructure', {
-    revision: 2,
-    run: (fixtures) => {
-      replayAPI.hasLegacyLongNoteStructure(largeLegacyReplay(fixtures), 'lr2');
-    },
-  });
-  define('player-engine.replay.resolveReplayBeatorajaRules', {
-    run: () => {
-      replayAPI.resolveReplayBeatorajaRules(BENCH_REPLAY.play);
-    },
-  });
-  define('player-engine.replay.hasNativeLongNotes', {
-    run: () => {
-      replayAPI.hasNativeLongNotes(BENCH_REPLAY);
-    },
-  });
-  define('player-engine.replay.legacyLongNoteMode', {
-    run: () => {
-      replayAPI.legacyLongNoteMode('dx', 4);
-    },
-  });
   define('player-engine.replay.resolveReplayNoteStatistics', {
     revision: 2,
     run: (fixtures) => {
       replayAPI.resolveReplayNoteStatistics(largeReplay(fixtures));
-    },
-  });
-  define('player-engine.replay.withJudgedLongNotes', {
-    revision: 2,
-    run: (fixtures) => {
-      replayAPI.withJudgedLongNotes(largeLegacyReplay(fixtures), 'dx');
     },
   });
   define('player-engine.replay.createCourseFingerprintDocument', {
@@ -2176,7 +2125,7 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.display.resolveJudgeTimingAutoAdjust', {
     run() {
-      displayAPI.resolveJudgeTimingAutoAdjust(true);
+      displayAPI.resolveJudgeTimingAutoAdjust('BEATORAJA');
     },
   });
   define('player-engine.display.isLR2JudgeTimingAutoAdjust', {
@@ -2630,6 +2579,8 @@ const BENCH_REPLAY: BeMusicReplay = {
     })),
     mode: 'manual',
     autoScratch: false,
+    longNoteSemantics: 0,
+    beatorajaRules: '0.9.0',
     gauge: 'GROOVE',
   },
 };

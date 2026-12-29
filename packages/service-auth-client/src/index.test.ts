@@ -44,7 +44,7 @@ describe('relying-party boundaries', () => {
       new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-out`, { method: 'POST', headers: { origin: env.PUBLIC_ORIGIN } }),
       env,
     );
-    expect(response?.headers.getSetCookie()).toHaveLength(3);
+    expect(response?.headers.getSetCookie()).toHaveLength(2);
     expect(response?.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(await response?.json()).toEqual({ success: true });
   });
@@ -60,7 +60,11 @@ describe('relying-party boundaries', () => {
     const response = await handleAuth(
       new Request(url, {
         method: 'POST',
-        headers: { origin: env.PUBLIC_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+        headers: {
+          origin: env.PUBLIC_ORIGIN,
+          'content-type': 'application/x-www-form-urlencoded',
+          cookie: '__Host-be-music.oidc.a=x',
+        },
       }),
       env,
     );
@@ -68,7 +72,7 @@ describe('relying-party boundaries', () => {
     expect(response?.headers.get('location')).toBe(destination);
     const cookies = response!.headers.getSetCookie();
     expect(cookies).toContainEqual(expect.stringContaining('__Host-be-music.session=;'));
-    expect(cookies).toContainEqual(expect.stringContaining('__Host-be-music.oidc=;'));
+    expect(cookies).toContainEqual(expect.stringContaining('__Host-be-music.oidc.a=;'));
     expect(cookies).toContainEqual(expect.stringContaining('__Host-be-music.sso-check=signed-out;'));
     const cookie = cookies.map((value) => value.split(';')[0]).join('; ');
     const signedOut = new Request(new URL(destination, env.PUBLIC_ORIGIN), {
@@ -301,8 +305,6 @@ describe('sign-ins at once', () => {
       }),
       bound,
     ))!;
-    expect(pairs(response)).toEqual(
-      expect.arrayContaining(['__Host-be-music.oidc=', '__Host-be-music.oidc.a=', '__Host-be-music.oidc.b=']),
-    );
+    expect(pairs(response)).toEqual(expect.arrayContaining(['__Host-be-music.oidc.a=', '__Host-be-music.oidc.b=']));
   });
 });

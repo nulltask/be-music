@@ -4,7 +4,7 @@ import { checkReplayEligibility } from '../replay/eligibility.ts';
 import { parseReplay, serializeReplay } from '../replay/format.ts';
 import { observePlay, tap } from './characterization/harness.ts';
 
-// Profile version 3 (#931): M-SUDDEN, the skin-level CRAZY options and the legacy aliases.
+// #931: M-SUDDEN, the skin-level CRAZY options and the legacy aliases.
 const source = `#BPM 120
 #WAV01 note.wav
 #OPTION 774:HIDDEN_M-SUDDEN
@@ -54,16 +54,16 @@ test('M-SUDDEN and the skin-level CRAZY options reach engine frames and leave ju
   expect(result.simulated).toEqual(baseline.simulated);
   expect(checkReplayEligibility(result.replay!)).toEqual(checkReplayEligibility(baseline.replay!));
   const saved = parseReplay(serializeReplay(result.replay!));
-  expect(saved.chart.chartOptions?.version).toBe(3);
+  expect(saved.chart.chartOptions?.version).toBe(0);
   expect(saved.chart.chartOptions?.initial).toEqual({ hidden: 'M-SUDDEN', crazyColor: 'STAR' });
 });
 
-test('a version-2 recorded program plays without the version-3 families the source now declares', async () => {
+test('a recorded program plays without the options the source declares beyond it', async () => {
   const states: (object | undefined)[] = [];
   await observePlay({
     driver: 'manual',
     chart: parseBMS(source),
-    options: { replayInputs: [], chartOptionProgram: { version: 2, initial: {}, cues: [] } },
+    options: { replayInputs: [], chartOptionProgram: { version: 0, initial: {}, cues: [] } },
     onFrame: (frame) => states.push(frame.chartOptions),
   });
   expect(states.length).toBeGreaterThan(0);
@@ -87,13 +87,13 @@ test('backwards seek reproduces the skin-level state statelessly', async () => {
   expect(frames.find((frame) => frame.generation === 1)?.reverse).toBeUndefined();
 });
 
-test('NONSTOP places a version-3 stage program and releases it at the next stage', async () => {
+test('NONSTOP places a stage program and releases it at the next stage', async () => {
   const { stitchNonstopCourse } = await import('../course/nonstop/compose.ts');
   const first = parseBMS('#BPM 120\n#OPTION 774:CRAZY_REVERSE\n#OPTION 774:HIDDEN_M-SUDDEN\n#00211:01');
   const plain = parseBMS('#BPM 120\n#00211:01');
   const stitched = stitchNonstopCourse([{ chart: first }, { chart: plain }], { connections: ['cut'] });
   if (!stitched.ok) throw new Error(stitched.reason);
-  expect(stitched.map.chartOptions?.version).toBe(3);
+  expect(stitched.map.chartOptions?.version).toBe(0);
   expect(stitched.map.chartOptions?.initial).toEqual({ crazyReverse: 'REVERSE', hidden: 'M-SUDDEN' });
   const next = stitched.map.stages[1]!.windowStart;
   const states: { seconds: number; reverse?: string }[] = [];

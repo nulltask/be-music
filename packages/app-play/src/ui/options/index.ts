@@ -29,7 +29,7 @@ import {
 } from '../options-controls.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
 import {
-  migrateOptionValue,
+  qualifyOptionValue,
   practiceReadsJudgeRank,
   practiceReadsTotal,
   type GaugePick,
@@ -774,13 +774,13 @@ export class OptionsDialog {
     window.location.reload();
   }
   /**
-   * `value` when it is one of `choices`; a bare colliding value from before ADR 0019 as the judge ruleset's own
-   * qualified one; `OFF` otherwise.
+   * `value` when it is one of `choices`; a bare colliding value as the judge ruleset's own qualified one (ADR 0019);
+   * `OFF` otherwise.
    */
   private keepChoice<T extends string>(value: T, choices: readonly T[]): T {
     if (choices.includes(value)) return value;
-    const migrated = migrateOptionValue(value, this.guiState.judgeRuleset) as T;
-    return choices.includes(migrated) ? migrated : ('OFF' as T);
+    const qualified = qualifyOptionValue(this.guiState.judgeRuleset, value) as T;
+    return choices.includes(qualified) ? qualified : ('OFF' as T);
   }
   /** Offers the sorts the select screen has where the player is, with the one in force. */
   public refreshSortChoices(): void {

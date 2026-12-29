@@ -74,14 +74,14 @@ describe('planWebProfiles', () => {
       kind: 'optimized',
       capabilities: ['audio-opus'],
       conversion: {
-        recipeId: 'web-opus-2',
+        recipeId: 'web-opus-0',
         toolchain: WEB_OPUS_RECIPE.toolchain,
         parameters: {
           codec: 'libopus',
           bitrate: 96000,
           monoBitrate: 48000,
-          imageRecipe: 'web-webp-3',
-          videoRecipe: 'web-vp9-1',
+          imageRecipe: 'web-webp-0',
+          videoRecipe: 'web-vp9-0',
         },
       },
     });
@@ -91,9 +91,9 @@ describe('planWebProfiles', () => {
       kind: 'optimized',
       capabilities: ['audio-ogg-vorbis'],
       conversion: {
-        recipeId: 'bemuse-ogg-1',
+        recipeId: 'bemuse-ogg-0',
         toolchain: BEMUSE_OGG_RECIPE.toolchain,
-        parameters: { codec: 'libvorbis', quality: 3, imageRecipe: 'web-png-1' },
+        parameters: { codec: 'libvorbis', quality: 3, imageRecipe: 'web-png-0' },
       },
     });
     expect(plans[1]!.converted).toEqual(new Map([...vorbisSounds, ...pngImages]));
@@ -104,13 +104,13 @@ describe('planWebProfiles', () => {
     expect(plans.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web', 'native-original']);
     expect(plans[0]!.capabilities).toBeUndefined();
     expect(plans[0]!.conversion).toEqual({
-      recipeId: 'web-webp-3',
+      recipeId: 'web-webp-0',
       toolchain: WEB_WEBP_RECIPE.toolchain,
       parameters: { codec: 'libwebp', lossless: true, compressionLevel: 4, quality: 75 },
     });
     expect(plans[1]!.capabilities).toBeUndefined();
     expect(plans[1]!.conversion).toEqual({
-      recipeId: 'web-png-1',
+      recipeId: 'web-png-0',
       toolchain: WEB_PNG_RECIPE.toolchain,
       parameters: { codec: 'png', prediction: 'mixed' },
     });
@@ -120,7 +120,7 @@ describe('planWebProfiles', () => {
     const shared = planWebProfiles({ originalDownload: false }, undefined, videos);
     expect(shared.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
     expect(shared[0]!.conversion).toEqual({
-      recipeId: 'web-vp9-1',
+      recipeId: 'web-vp9-0',
       toolchain: WEB_VP9_RECIPE.toolchain,
       parameters: { codec: 'libvpx-vp9', crf: 32, speed: 5 },
     });
@@ -135,15 +135,15 @@ describe('planWebProfiles', () => {
     const alone = planWebProfiles({ originalDownload: false }, undefined, undefined, soundFonts);
     expect(alone.map((plan) => plan.id)).toEqual(['native-web-opus', 'native-web']);
     expect(alone[0]).toMatchObject({
-      conversion: { recipeId: 'soundfont-sfe-vorbis-2', toolchain: SOUND_FONT_SFE_RECIPE.toolchain },
+      conversion: { recipeId: 'soundfont-sfe-vorbis-0', toolchain: SOUND_FONT_SFE_RECIPE.toolchain },
       converted: soundFonts,
     });
     expect(alone[0]!.capabilities).toBeUndefined();
     expect(alone[1]).toMatchObject({ conversion: PASSTHROUGH_RECIPE, converted: new Map() });
     const mixed = planWebProfiles({ originalDownload: true }, all, videos, soundFonts);
     expect(mixed[0]!.conversion?.parameters).toMatchObject({
-      videoRecipe: 'web-vp9-1',
-      soundFontRecipe: 'soundfont-sfe-vorbis-2',
+      videoRecipe: 'web-vp9-0',
+      soundFontRecipe: 'soundfont-sfe-vorbis-0',
     });
     expect(mixed[0]!.converted?.get(sha(4))).toEqual(file(14, 'application/octet-stream'));
     expect(mixed[1]!.converted?.has(sha(4))).toBe(false);

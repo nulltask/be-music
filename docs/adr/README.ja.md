@@ -107,3 +107,4 @@
 - [0068: 譜面をずらさず、譜面より前からプレイを始める](./0068-play-starts-before-its-chart.ja.md)
 - [0069: 譜面の `#MIDIFILE` をプレイ前にレンダリングし、譜面の先頭から鳴らす](./0069-midi-file-background-sound.ja.md)
 - [0070: 最新の beatoraja のルールで遊び、どの版のルールだったかを記録する](./0070-beatoraja-release-rules.ja.md)
+- [0071: すべてのバージョンを 0 にし、ほかのバージョンのデータは読み飛ばす](./0071-versions-start-at-zero.ja.md)

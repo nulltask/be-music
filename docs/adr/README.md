@@ -107,3 +107,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0068: Start a play before its chart instead of moving the chart](./0068-play-starts-before-its-chart.md)
 - [0069: Render a chart's `#MIDIFILE` before play and sound it from the chart's start](./0069-midi-file-background-sound.md)
 - [0070: Play by the newest beatoraja's rules, and record which release's they were](./0070-beatoraja-release-rules.md)
+- [0071: Set every version to 0, and skip data another version wrote](./0071-versions-start-at-zero.md)

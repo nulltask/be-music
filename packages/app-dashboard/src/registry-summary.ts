@@ -30,8 +30,7 @@ export function parseRegistrySummary(body: unknown): RegistrySummary | undefined
     count(value.drafts?.needsAttention),
     count(value.failedJobs),
     count(value.published?.releases),
-    // `compilations` until the Registry renamed Compilations to Packages; the Dashboard deploys before the Registry.
-    count(value.published?.packages ?? value.published?.compilations),
+    count(value.published?.packages),
     count(value.published?.courses),
     count(value.published?.tables),
     count(value.openReports),

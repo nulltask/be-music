@@ -27,7 +27,14 @@ function makeReplay(
       notes: notes.map((note, id) => ({ ...note, id })),
     },
     inputs: inputs.map((input, seq) => ({ ...input, seq })),
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
+      gauge: 'GROOVE',
+    },
   };
 }
 

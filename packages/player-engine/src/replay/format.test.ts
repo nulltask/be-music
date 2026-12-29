@@ -71,6 +71,8 @@ function makeReplay(): BeMusicReplay {
       analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
       mode: 'manual',
       autoScratch: true,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       controlInputs: [
         { seq: 0, timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
         { seq: 1, timeUs: 350_000, action: 'up', button: '1P-start' },
@@ -188,7 +190,14 @@ describe('replay format', () => {
         notes: [],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'auto', autoScratch: false, gauge: 'GROOVE' },
+      play: {
+        inputSources: [],
+        mode: 'auto',
+        autoScratch: false,
+        longNoteSemantics: 0,
+        beatorajaRules: '0.9.0',
+        gauge: 'GROOVE',
+      },
     };
     const parsed = parseReplay(serializeReplay(minimal));
     expect(parsed).toEqual(minimal);
@@ -647,7 +656,7 @@ test('preserves the ANY KEY switch and rejects a non-boolean one', () => {
 test("round-trips the player's nanasigroove options, which must be part of the chart program (#1243)", () => {
   const replay = makeReplay();
   expect(parseReplay(serializeReplay(replay)).play.playerChartPlayOptions).toBeUndefined();
-  replay.chart.chartPlayOptions = { version: 3, options: { random: 'MIRROR', notes: 'COPY', hellJudge: true } };
+  replay.chart.chartPlayOptions = { version: 0, options: { random: 'MIRROR', notes: 'COPY', hellJudge: true } };
   replay.play.playerChartPlayOptions = { notes: 'COPY', hellJudge: true };
   expect(parseReplay(serializeReplay(replay)).play.playerChartPlayOptions).toEqual({ notes: 'COPY', hellJudge: true });
   const invalid = (mutate: (play: Record<string, unknown>) => void) => {
@@ -1338,9 +1347,8 @@ test('what a press near a block had ahead survives serialization, and bad values
   expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
 });
 
-test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {
+test('the rule markers and the Long Note Override survive serialization, and other values are refused', () => {
   const replay = makeReplay();
-  replay.play.longNoteSemantics = 1;
   replay.play.longNoteOverride = 'FORCE_CN';
   replay.play.longNoteOverrideChangeCount = 1;
   replay.chart.notes = [
@@ -1348,14 +1356,17 @@ test('the long-note semantics and the Long Note Override survive serialization, 
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.play).toMatchObject({
-    longNoteSemantics: 1,
+    longNoteSemantics: 0,
+    beatorajaRules: '0.9.0',
     longNoteOverride: 'FORCE_CN',
     longNoteOverrideChangeCount: 1,
   });
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
   for (const bad of [
-    { longNoteSemantics: 2 },
-    { beatorajaRules: '0.8.8' },
+    { longNoteSemantics: undefined },
+    { longNoteSemantics: 1 },
+    { beatorajaRules: undefined },
+    { beatorajaRules: '0.8.9' },
     { longNoteOverride: 'FORCE_HLN' },
     { longNoteOverrideChangeCount: -1 },
   ])

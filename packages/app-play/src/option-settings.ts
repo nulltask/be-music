@@ -5,7 +5,6 @@ import {
   UNVERIFIED_OWNER,
   OPTION_SETTINGS_STORAGE_KEY,
   mayImportDeviceSources,
-  readSourceSetting,
 } from './services/library-owner.ts';
 // One document for every Options dialog setting. The browser copy lives in `localStorage`. A copy on the player origin
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
@@ -17,7 +16,7 @@ import {
   type CompressorEngine,
   type TunableCompressor,
 } from '@be-music/player-browser/audio';
-import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
+import { isGaugePick, isRulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
   SUPPORTED_KEYS_FILTERS,
@@ -36,19 +35,14 @@ import {
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
   parseStoredCourseTableURLs,
 } from './course-table-import.ts';
-import {
-  BEMUSE_SERVER_URLS_STORAGE_KEY,
-  parseStoredBemuseServerURLs,
-  readStoredBemuseServerURLs,
-} from './bemuse-server.ts';
+import { BEMUSE_SERVER_URLS_STORAGE_KEY, parseStoredBemuseServerURLs } from './bemuse-server.ts';
 import {
   EXTERNAL_SOURCES_STORAGE_KEY,
   parseExternalSources,
-  readStoredExternalSources,
   type ExternalSource,
 } from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
-import { parseStoredHiSpeed, HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
+import { HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
 import { parseStoredPlayTempoSettings, PLAY_TEMPO_STORAGE_KEY, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
@@ -57,18 +51,14 @@ import {
   RECORDING_RESULT_MAX_SECONDS,
 } from './recording-format-choice.ts';
 import type { RecordingQuality } from '@be-music/player-browser/recording';
-import { parseStoredRenderResolution, RENDER_RESOLUTION_STORAGE_KEY } from './render-resolution.ts';
+import { RENDER_RESOLUTION_STORAGE_KEY } from './render-resolution.ts';
 import { parseStoredReplayView, REPLAY_VIEW_STORAGE_KEY } from './replay-view-settings.ts';
 import { parseStoredSkinSettings, serializeStoredSkinSettings, type StoredSkinSettingValue } from './skin-settings.ts';
-import {
-  parseStoredPlayInSilentMode,
-  PLAY_IN_SILENT_MODE_STORAGE_KEY,
-  serializePlayInSilentMode,
-} from './silent-mode-playback.ts';
+import { PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode } from './silent-mode-playback.ts';
 import { SCOREBOARD_SUBMIT_RULES } from './scoreboard-submit-rule.ts';
 import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from './services/replay-slots.ts';
 import { GHOST_MODES, GHOST_SOURCES } from './services/ghost.ts';
-import { FAVORITES_STORAGE_KEY, parseStoredFavorites, readStoredFavorites } from './services/favorites-storage.ts';
+import { FAVORITES_STORAGE_KEY, parseStoredFavorites } from './services/favorites-storage.ts';
 import type { BrowseFavorites } from '@be-music/player-scene-model';
 import type { PlayerGUIState, SkinFamilyOverride } from './types.ts';
 import { WORKER_COUNT_STORAGE_KEY } from './worker-settings.ts';
@@ -81,9 +71,8 @@ import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 export { OPTION_SETTINGS_STORAGE_KEY };
 /**
  * The stored document's revision. `0` while the shape is still being defined: it may change incompatibly without the
- * number moving. Any other stamp is unreadable. The worker copy uses the same number. Values are migrated as they are
- * read instead (`pickSettings`): a bare RANDOM, S-RANDOM, CONVERGE or BATTLE becomes the stored ruleset's qualified one
- * (ADR 0019).
+ * number moving. Any other stamp is unreadable. The worker copy uses the same number. A setting whose value is not one of
+ * its choices is left out as it is read (`pickSettings`), and keeps its default.
  */
 const DOCUMENT_VERSION = 0;
 
@@ -318,23 +307,6 @@ function removeSources(document: OptionSettingsDocument): void {
   delete document.settings.removedDefaultCourseTableURLs;
 }
 
-const LEGACY_KEYS = [
-  VOLUME_KEY,
-  PLAY_IN_SILENT_MODE_STORAGE_KEY,
-  PLAY_TEMPO_STORAGE_KEY,
-  REPLAY_VIEW_STORAGE_KEY,
-  HI_SPEED_STORAGE_KEY,
-  BUILT_IN_SKIN_KEY,
-  SKIN_EFFECTS_KEY,
-  RENDER_RESOLUTION_STORAGE_KEY,
-  PLAY_LAYOUT_KEY,
-  RECORDING_FORMAT_KEY,
-  WORKER_COUNT_STORAGE_KEY,
-  COMPRESSOR_TUNING_KEY,
-  SKIN_SETTINGS_KEY,
-  FAVORITES_STORAGE_KEY,
-] as const;
-
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
 }
@@ -379,22 +351,6 @@ export function optionSettingsDocument(value: unknown): OptionSettingsDocument |
   return { version: DOCUMENT_VERSION, updatedAt, settings: pickSettings(settings as Record<string, unknown>) };
 }
 
-/**
- * A stored lane option or battle mode, valid and source-qualified: a bare colliding value (RANDOM, S-RANDOM, CONVERGE,
- * BATTLE) from before ADR 0019 is the ruleset the document was saved with, as it meant then. The migration runs once in
- * effect: the qualified value is what the next save writes.
- */
-function migrateStoredOption<K extends 'random1P' | 'random2P' | 'battleMode'>(
-  key: K,
-  value: unknown,
-  ruleset: RulesetId,
-): OptionSettings[K] | undefined {
-  const valid = resolvePlayOptionValue(key, value);
-  if (valid === undefined) return undefined;
-  const migrated = migrateOptionValue(valid, ruleset);
-  return (resolvePlayOptionValue(key, migrated) ?? valid) as OptionSettings[K];
-}
-
 /** Picks the app, audio, guide, replay and Scoreboard settings. */
 function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoPlay', booleanOf(raw.autoPlay));
@@ -430,12 +386,7 @@ function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionS
     parseRecordingQuality(raw.bgaTranscodeQuality) === raw.bgaTranscodeQuality
   )
     settings.bgaTranscodeQuality = raw.bgaTranscodeQuality;
-  // Guide: STOP was part of BPM GUIDE before it had its own switch: a document without one keeps STOPs with BPM.
-  assign(
-    settings,
-    'guideStop',
-    booleanOf(raw.guideStop) ?? (raw.guideBPM === undefined ? booleanOf(raw.bpmGuide) : undefined),
-  );
+  assign(settings, 'guideStop', booleanOf(raw.guideStop));
   assign(settings, 'guideScroll', booleanOf(raw.guideScroll));
   assign(settings, 'guideSpeed', booleanOf(raw.guideSpeed));
   assign(settings, 'autoSaveReplay', booleanOf(raw.autoSaveReplay));
@@ -446,24 +397,15 @@ function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionS
   assign(settings, 'replaySlotAutoSave3', oneOf(raw.replaySlotAutoSave3, REPLAY_AUTO_SAVE_RULES));
   assign(settings, 'replaySlotAutoSave4', oneOf(raw.replaySlotAutoSave4, REPLAY_AUTO_SAVE_RULES));
   assign(settings, 'courseAutoAdvance', booleanOf(raw.courseAutoAdvance));
-  // Saved before the Leaderboard became the Scoreboard: read the former keys when the new ones are absent.
-  assign(settings, 'submitToScoreboard', booleanOf(raw.submitToScoreboard ?? raw.submitToLeaderboard));
-  assign(
-    settings,
-    'scoreboardSubmitRule',
-    oneOf(raw.scoreboardSubmitRule ?? raw.leaderboardSubmitRule, SCOREBOARD_SUBMIT_RULES),
-  );
+  assign(settings, 'submitToScoreboard', booleanOf(raw.submitToScoreboard));
+  assign(settings, 'scoreboardSubmitRule', oneOf(raw.scoreboardSubmitRule, SCOREBOARD_SUBMIT_RULES));
   assign(settings, 'dpFlip', booleanOf(raw.dpFlip));
   assign(settings, 'bpmGuide', booleanOf(raw.bpmGuide));
   assign(settings, 'bpmChangeWarning', booleanOf(raw.bpmChangeWarning));
 }
 
 /** Picks the play options: judge display, LR2 modifiers, gauges, practice and custom judge windows. */
-function pickPlayOptionSettings(
-  raw: Record<string, unknown>,
-  settings: Partial<OptionSettings>,
-  storedRuleset: RulesetId,
-): void {
+function pickPlayOptionSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   assign(settings, 'guideSE', resolvePlayOptionValue('guideSE', raw.guideSE));
   assign(settings, 'windowHold', resolvePlayOptionValue('windowHold', raw.windowHold));
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
@@ -495,7 +437,6 @@ function pickPlayOptionSettings(
   assign(settings, 'lr2Acceleration', resolvePlayOptionValue('lr2Acceleration', raw.lr2Acceleration));
   assign(settings, 'autoScratchNotes', resolvePlayOptionValue('autoScratchNotes', raw.autoScratchNotes));
   assign(settings, 'playSide', resolvePlayOptionValue('playSide', raw.playSide));
-  // A boolean from before the modes is beatoraja's switch.
   assign(settings, 'judgeTimingAutoAdjust', resolvePlayOptionValue('judgeTimingAutoAdjust', raw.judgeTimingAutoAdjust));
   assign(settings, 'visualConstant', booleanOf(raw.visualConstant));
   assign(settings, 'lift1P', resolvePlayOptionValue('lift1P', raw.lift1P));
@@ -524,7 +465,7 @@ function pickPlayOptionSettings(
   assign(settings, 'crazyNotes', resolvePlayOptionValue('crazyNotes', raw.crazyNotes));
   assign(settings, 'sevenToNinePattern', resolvePlayOptionValue('sevenToNinePattern', raw.sevenToNinePattern));
   assign(settings, 'sevenToNineType', resolvePlayOptionValue('sevenToNineType', raw.sevenToNineType));
-  assign(settings, 'battleMode', migrateStoredOption('battleMode', raw.battleMode, storedRuleset));
+  assign(settings, 'battleMode', resolvePlayOptionValue('battleMode', raw.battleMode));
   assign(settings, 'dBattleScratch', resolvePlayOptionValue('dBattleScratch', raw.dBattleScratch));
   assign(settings, 'gauge2P', resolvePlayOptionValue('gauge2P', raw.gauge2P));
   assign(settings, 'mRan1P', resolvePlayOptionValue('mRan1P', raw.mRan1P));
@@ -581,11 +522,7 @@ function pickPlayOptionSettings(
 }
 
 /** Picks the key bindings, ghost, ruleset, lane options, select-screen filters, display and volume settings. */
-function pickControlAndDisplaySettings(
-  raw: Record<string, unknown>,
-  settings: Partial<OptionSettings>,
-  storedRuleset: RulesetId,
-): void {
+function pickControlAndDisplaySettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoScratch1P', booleanOf(raw.autoScratch1P));
   assign(settings, 'autoScratch2P', booleanOf(raw.autoScratch2P));
   assign(settings, 'anyKey', booleanOf(raw.anyKey));
@@ -599,8 +536,7 @@ function pickControlAndDisplaySettings(
   assign(settings, 'bgaUseWebCodecs', booleanOf(raw.bgaUseWebCodecs));
   // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored
   // and goes with the next save; a judged note always stays until its time, as in LR2 and beatoraja.
-  // `LEADERBOARD_TOP` is the ghost source's value from before the Leaderboard became the Scoreboard.
-  assign(settings, 'ghost', oneOf(raw.ghost === 'LEADERBOARD_TOP' ? 'SCOREBOARD_TOP' : raw.ghost, GHOST_SOURCES));
+  assign(settings, 'ghost', oneOf(raw.ghost, GHOST_SOURCES));
   assign(settings, 'ghostMode', oneOf(raw.ghostMode, GHOST_MODES));
   assign(settings, 'nonstopPlacement', oneOf(raw.nonstopPlacement, ['intended', 'lr2'] as const));
   assign(settings, 'judgeRuleset', isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : undefined);
@@ -615,8 +551,8 @@ function pickControlAndDisplaySettings(
     'lr2RandomScratch2P',
   ] as const)
     assign(settings, key, resolvePlayOptionValue(key, raw[key]));
-  assign(settings, 'random1P', migrateStoredOption('random1P', raw.random1P, storedRuleset));
-  assign(settings, 'random2P', migrateStoredOption('random2P', raw.random2P, storedRuleset));
+  assign(settings, 'random1P', resolvePlayOptionValue('random1P', raw.random1P));
+  assign(settings, 'random2P', resolvePlayOptionValue('random2P', raw.random2P));
   assign(settings, 'sort', oneOf(raw.sort, SORT_CYCLE));
   assign(settings, 'keysFilter', oneOf(raw.keysFilter, SUPPORTED_KEYS_FILTERS));
   assign(settings, 'difficultyFilter', oneOf(raw.difficultyFilter, DIFFICULTY_FILTER_CYCLE));
@@ -724,10 +660,9 @@ function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<
 function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   const settings: Partial<OptionSettings> = {};
   // The settings this document was saved with default to LR2 rules, as a fresh visit does.
-  const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
   pickAppSettings(raw, settings);
-  pickPlayOptionSettings(raw, settings, storedRuleset);
-  pickControlAndDisplaySettings(raw, settings, storedRuleset);
+  pickPlayOptionSettings(raw, settings);
+  pickControlAndDisplaySettings(raw, settings);
   pickStructuredSettings(raw, settings);
   return settings;
 }
@@ -745,95 +680,6 @@ export function readStoredOptionSettings(
     delete previous.settings.favorites;
     if (!storage || !mayImportDeviceSources(storage)) removeSources(previous);
     return { ...previous, updatedAt: 0 };
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether any of the older per-setting keys is present, so the first visit after this change can upload them. */
-export function hasLegacyOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): boolean {
-  try {
-    return (
-      LEGACY_KEYS.some((key) => storage?.getItem(key) != null) ||
-      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') !== null ||
-      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') !==
-        null ||
-      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') !== null ||
-      readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') !== null
-    );
-  } catch {
-    return false;
-  }
-}
-
-/** A document made from the keys this app used to write one by one. `updatedAt` is the moment of the migration. */
-export function optionSettingsFromLegacy(
-  storage: Pick<Storage, 'getItem'> | undefined,
-  updatedAt: number,
-): OptionSettingsDocument {
-  const settings: Partial<OptionSettings> = {};
-  const volumes = readJSON(storage, VOLUME_KEY);
-  if (typeof volumes === 'object' && volumes !== null) {
-    const raw = volumes as { masterVolume?: unknown; keyVolume?: unknown; bgmVolume?: unknown; muted?: unknown };
-    assign(settings, 'masterVolume', percentOf(raw.masterVolume));
-    assign(settings, 'keyVolume', percentOf(raw.keyVolume));
-    assign(settings, 'bgmVolume', percentOf(raw.bgmVolume));
-    assign(settings, 'muted', booleanOf(raw.muted));
-  }
-  if (storage?.getItem(PLAY_IN_SILENT_MODE_STORAGE_KEY) != null) {
-    settings.playInSilentMode = parseStoredPlayInSilentMode(storage.getItem(PLAY_IN_SILENT_MODE_STORAGE_KEY));
-  }
-  if (storage?.getItem(PLAY_TEMPO_STORAGE_KEY) != null)
-    Object.assign(settings, parseStoredPlayTempoSettings(storage.getItem(PLAY_TEMPO_STORAGE_KEY)));
-  if (storage?.getItem(REPLAY_VIEW_STORAGE_KEY) != null)
-    settings.replayView = parseStoredReplayView(storage.getItem(REPLAY_VIEW_STORAGE_KEY));
-  if (storage?.getItem(HI_SPEED_STORAGE_KEY) != null)
-    settings.hiSpeed = parseStoredHiSpeed(storage.getItem(HI_SPEED_STORAGE_KEY));
-  const skin = storage?.getItem(BUILT_IN_SKIN_KEY);
-  if (skin) settings.builtInSkin = skin;
-  const effects = oneOf(storage?.getItem(SKIN_EFFECTS_KEY), SKIN_EFFECTS);
-  if (effects) settings.skinEffects = effects;
-  const resolution = parseStoredRenderResolution(storage?.getItem(RENDER_RESOLUTION_STORAGE_KEY) ?? null);
-  if (storage?.getItem(RENDER_RESOLUTION_STORAGE_KEY) != null && resolution !== undefined)
-    settings.renderResolution = resolution;
-  const layout = oneOf(storage?.getItem(PLAY_LAYOUT_KEY), PLAY_LAYOUTS);
-  if (layout) settings.playLayout = layout;
-  const recording = storage?.getItem(RECORDING_FORMAT_KEY);
-  if (recording && recordingFormatKey(parseRecordingFormatKey(recording)) === recording)
-    settings.recordingFormat = recording;
-  const workers = Number(storage?.getItem(WORKER_COUNT_STORAGE_KEY));
-  if (Number.isInteger(workers) && workers >= 1) settings.workerCount = workers;
-  const tuning = storage?.getItem(COMPRESSOR_TUNING_KEY);
-  if (tuning != null) settings.compressorTuning = parseCompressorTunings(tuning);
-  const skinSettings = parseStoredSkinSettings(storage?.getItem(SKIN_SETTINGS_KEY));
-  if (skinSettings.size > 0) settings.skinSettings = Object.fromEntries(skinSettings);
-  if (readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') != null) {
-    settings.courseTableURLs = parseStoredCourseTableURLs(
-      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs'),
-    );
-  }
-  if (
-    readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') != null
-  ) {
-    settings.removedDefaultCourseTableURLs = parseStoredCourseTableURLs(
-      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
-    );
-  }
-  if (readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') != null) {
-    settings.bemuseServerURLs = readStoredBemuseServerURLs(storage);
-  }
-  if (readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') != null) {
-    settings.externalSources = readStoredExternalSources(storage);
-  }
-  if (storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)) != null) settings.favorites = readStoredFavorites(storage);
-  return { version: DOCUMENT_VERSION, updatedAt, settings };
-}
-
-function readJSON(storage: Pick<Storage, 'getItem'> | undefined, key: string): unknown {
-  const raw = storage?.getItem(key);
-  if (!raw) return undefined;
-  try {
-    return JSON.parse(raw);
   } catch {
     return undefined;
   }
@@ -1234,7 +1080,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
   return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
 }
 
-/** Writes the document and the older keys the rest of the app still reads at boot. */
+/** Writes the document, and the single keys the rest of the app reads at boot before it opens the document. */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
   if (!storage) return;
   if (currentLibraryOwner() === UNVERIFIED_OWNER) {

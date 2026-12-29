@@ -58,7 +58,7 @@ function inputOf(samples: Record<string, AudioBuffer>, overrides: Partial<Loudne
   };
 }
 
-async function identityOf(input: LoudnessMixInput, analyzer = 'bs1770-js-v1') {
+async function identityOf(input: LoudnessMixInput, analyzer = 'bs1770-js-v0') {
   return resolveLoudnessCacheIdentity(input, planLoudnessMix(input), analyzer);
 }
 
@@ -148,13 +148,13 @@ describe('isValidLoudnessCacheRecord', () => {
 
   it('accepts a record written for the same mix', () => {
     expect(isValidLoudnessCacheRecord(record, identity)).toBe(true);
-    expect(record).toMatchObject({ schemaVersion: 1, sampleRate: 48_000, channels: 2, durationSeconds: 120 });
+    expect(record).toMatchObject({ schemaVersion: 0, sampleRate: 48_000, channels: 2, durationSeconds: 120 });
   });
 
   it.each([
-    ['another schema', { ...record, schemaVersion: 2 }],
+    ['another schema', { ...record, schemaVersion: 1 }],
     ['another meter', { ...record, analyzerVersion: 'b' }],
-    ['another mix version', { ...record, mixVersion: 'web-audio-mix-v0' }],
+    ['another mix version', { ...record, mixVersion: 'web-audio-mix-v1' }],
     ['another chart', { ...record, chartHash: 'x' }],
     ['other samples', { ...record, audioAssetsHash: 'x' }],
     ['another rate', { ...record, sampleRate: 44_100 }],

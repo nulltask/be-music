@@ -29,6 +29,8 @@ function makeGhostReplay(
     play: {
       mode: 'manual',
       autoScratch: false,
+      longNoteSemantics: 0,
+      beatorajaRules: '0.9.0',
       gauge: 'GROOVE',
       ...play,
       inputSources: play?.inputSources ?? [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],

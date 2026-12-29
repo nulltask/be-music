@@ -29,7 +29,7 @@ test('reads a complete offline copy without its source, rejects changed or missi
       source.name + '/Track/kick.wav',
     ]);
     expect(await files[1]!.text()).toBe('audio');
-    const root = await parent.getDirectoryHandle('be-music-local-copies-v1');
+    const root = await parent.getDirectoryHandle('be-music-local-copies-v0');
     const copy = await root.getDirectoryHandle(id);
     await write(copy, '1', 'other');
     await expect(openOfflineFolder(id, signal, () => {})).rejects.toThrow('Offline copy changed');
@@ -41,6 +41,22 @@ test('reads a complete offline copy without its source, rejects changed or missi
     await deleteOfflineFolder(id);
   }
   expect((await offlineFolders()).some((entry) => entry.id === id)).toBe(false);
+});
+test('lists a copy of another version as incomplete, without reading or deleting it by itself', async () => {
+  const { source, parent } = await fixture();
+  await parent.removeEntry(source.name, { recursive: true });
+  const old = await parent.getDirectoryHandle('be-music-local-copies-v1', { create: true });
+  try {
+    await write(await old.getDirectoryHandle('copy', { create: true }), 'index.json', '{}');
+    const id = 'be-music-local-copies-v1/copy';
+    expect(await offlineFolders()).toContainEqual({ id, name: 'copy', count: 0, bytes: 0, incomplete: true });
+    await old.getDirectoryHandle('copy');
+    await expect(deleteOfflineFolder('elsewhere/copy')).rejects.toThrow('Not a copy');
+    await deleteOfflineFolder(id);
+    expect((await offlineFolders()).some((entry) => entry.id === id)).toBe(false);
+  } finally {
+    await parent.removeEntry('be-music-local-copies-v1', { recursive: true });
+  }
 });
 test('cancelling a local copy leaves neither an incomplete copy nor changes to the original folder', async () => {
   const { source, parent } = await fixture();
@@ -65,7 +81,7 @@ test('recovers after quota exhaustion while publishing the index without damagin
   const save = () => saveOfflineFolder(source, signal, () => {});
   const original = await save();
   let retry: string | undefined;
-  const root = await parent.getDirectoryHandle('be-music-local-copies-v1');
+  const root = await parent.getDirectoryHandle('be-music-local-copies-v0');
   const ids = async () => {
     const names = [];
     for await (const item of (root as unknown as { values(): AsyncIterable<FileSystemHandle> }).values())
@@ -110,7 +126,7 @@ test.each(['directory', 'file', 'delete'])('refreshes stale offline rows after e
     const row = () => [...host.querySelectorAll('li')].find((item) => item.textContent?.includes(source.name));
     await vi.waitFor(() => expect(row()).toBeDefined());
     if (scenario === 'file') {
-      const root = await parent.getDirectoryHandle('be-music-local-copies-v1');
+      const root = await parent.getDirectoryHandle('be-music-local-copies-v0');
       await (await root.getDirectoryHandle(id)).removeEntry('1');
     } else await deleteOfflineFolder(id);
     if (scenario === 'delete') {

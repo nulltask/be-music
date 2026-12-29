@@ -521,7 +521,14 @@ describe('judge core', () => {
           notes,
         },
         inputs: toReplayInputs(events),
-        play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+        play: {
+          inputSources: [],
+          mode: 'manual',
+          autoScratch: false,
+          longNoteSemantics: 0,
+          beatorajaRules: '0.9.0',
+          gauge: 'GROOVE',
+        },
       });
       const withMine = simulateReplay(replay([tap, mine]), { ruleset });
       const without = simulateReplay(replay([tap]), { ruleset });

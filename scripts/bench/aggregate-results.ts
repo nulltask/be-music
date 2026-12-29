@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadExportsBenchmarkSnapshot, resolveCLIValue, runCLIMain } from './cli-utils.ts';
+import { loadExportsBenchmarkSnapshot, resolveCLIValue, runCLIMain, UnsupportedSnapshotError } from './cli-utils.ts';
 import type { BenchmarkTaskStats, ExportsBenchmarkSnapshot } from './exports.types.ts';
 import { median, resolveComparisonHz } from './task-stats.ts';
 
@@ -71,11 +71,22 @@ export function aggregateBenchmarkSnapshots(snapshots: readonly ExportsBenchmark
   };
 }
 
+/**
+ * Aggregates the given snapshots into one file. Snapshots of another schema version, as a base commit's tools may write,
+ * are skipped: no file is written, and the report compares nothing.
+ */
 export async function runAggregateBenchmarkSnapshotsCLI(
   args: readonly string[] = process.argv.slice(2),
-): Promise<ExportsBenchmarkSnapshot> {
+): Promise<ExportsBenchmarkSnapshot | undefined> {
   const options = parseArgs([...args], DEFAULTS);
-  const snapshot = await aggregateBenchmarkSnapshotsFromFiles(options.inputPaths);
+  const snapshot = await aggregateBenchmarkSnapshotsFromFiles(options.inputPaths).catch((error: unknown) => {
+    if (error instanceof UnsupportedSnapshotError) return undefined;
+    throw error;
+  });
+  if (snapshot === undefined) {
+    process.stderr.write('The benchmark snapshots are of another schema version; none were aggregated.\n');
+    return undefined;
+  }
 
   await mkdir(dirname(options.outputPath), { recursive: true });
   await writeFile(options.outputPath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');

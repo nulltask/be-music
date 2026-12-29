@@ -71,8 +71,6 @@ test('a play is silent under LR2 SILENT: the selected mode live, the recorded on
     expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: mode })).toBe(false);
   expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: 'OFF', replay: replayWith('LR2-SILENT') })).toBe(true);
   expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: 'LR2-SILENT', replay: replayWith('LR2-ON') })).toBe(false);
-  // A replay recorded before the modes holds a boolean.
-  expect(isSilentJudgeTimingPlay({ judgeTimingAutoAdjust: 'LR2-SILENT', replay: replayWith(true) })).toBe(false);
 });
 
 test('a play opens its audio graph with no normalization until its own analysis settles', () => {

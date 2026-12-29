@@ -123,7 +123,7 @@ describe('convertWebSoundFonts', () => {
       convertedBytes: 40,
     });
     expect(requests[0]).toEqual({
-      recipeId: 'soundfont-sfe-vorbis-2',
+      recipeId: 'soundfont-sfe-vorbis-0',
       inputExtension: 'sf2',
       sourceSha256: sha('a'),
       sourceKey: `blobs/${sha('a')}`,
@@ -133,9 +133,9 @@ describe('convertWebSoundFonts', () => {
     // Recorded by recipe and source: the result, the font that was no smaller and the one that failed.
     expect(written.map((values) => values.slice(0, 5))).toEqual(
       expect.arrayContaining([
-        ['soundfont-sfe-vorbis-2', sha('a'), sha('e'), 40, null],
-        ['soundfont-sfe-vorbis-2', sha('b'), null, null, 'not-smaller'],
-        ['soundfont-sfe-vorbis-2', sha('c'), null, null, 'conversion-failed'],
+        ['soundfont-sfe-vorbis-0', sha('a'), sha('e'), 40, null],
+        ['soundfont-sfe-vorbis-0', sha('b'), null, null, 'not-smaller'],
+        ['soundfont-sfe-vorbis-0', sha('c'), null, null, 'conversion-failed'],
       ]),
     );
     expect(reports.every(([stage]) => stage === 'soundfont')).toBe(true);
@@ -158,7 +158,7 @@ describe('convertWebSoundFonts', () => {
       conversionKey: key,
       soundFontNotes: ['P0 B0 N60 V100'],
     });
-    expect(written.map((values) => values.slice(0, 4))).toEqual([['soundfont-sfe-vorbis-2', key, sha('e'), 40]]);
+    expect(written.map((values) => values.slice(0, 4))).toEqual([['soundfont-sfe-vorbis-0', key, sha('e'), 40]]);
   });
 
   test('converts nothing without the derivatives right or a video Container', async () => {
