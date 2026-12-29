@@ -123,7 +123,7 @@ export function awaitedZoneBlock(
   const awaited = [note, zone.note].find((entry) =>
     awaitsConditionalBlock(conditional, state.conditionalCursor, entry),
   );
-  return awaited?.event.conditional?.block;
+  return awaited?.event.prepared?.conditional?.block;
 }
 
 /** The zone a press on `channels` at `judgeSec` falls in: the first one, by start, that is open and not judged yet. */

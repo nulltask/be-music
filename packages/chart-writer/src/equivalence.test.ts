@@ -116,7 +116,7 @@ describe('areBmsonChartsEquivalent', () => {
     expect(areBmsonChartsEquivalent(parseBmson(bmson(150)), parseBmson(bmson(180)))).toBe(false);
     const source = parseBmson(bmson(150));
     const suppressed = structuredClone(source);
-    suppressed.bmson.barlinesSuppressed = true;
+    suppressed.bmson.barLines = 0;
     expect(areBmsonChartsEquivalent(source, suppressed)).toBe(false);
   });
 });

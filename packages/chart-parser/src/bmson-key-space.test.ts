@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '../../chart-source/src/index.ts';
@@ -16,7 +16,7 @@ function eventPulse(event: BeMusicEvent): number {
 }
 
 function lookup<T>(json: BeMusicJSON, table: Record<string, T>, event: BeMusicEvent): T | undefined {
-  return table[normalizeObjectKey(event.value, resolveBMSBase(json), true)];
+  return table[normalizeObjectKey(event.value, resolveIdBase(json), true)];
 }
 
 function eventsOn(json: BeMusicJSON, channel: string): BeMusicEvent[] {
@@ -46,7 +46,7 @@ describe('bmson key space', () => {
     expect(events).toHaveLength(bpmEvents.length);
     // Two distinct tempos need two keys.
     expect(Object.keys(json.resources.bpm)).toHaveLength(2);
-    expect(json.bms.base).toBeUndefined();
+    expect(json.idBase).toBeUndefined();
     for (const event of events) {
       const authored = bpmEvents[eventPulse(event) / 60]!;
       expect(lookup(json, json.resources.bpm, event)).toBe(authored.bpm);
@@ -102,7 +102,7 @@ describe('bmson key space', () => {
     const bpmEvents = Array.from({ length: 1_400 }, (_, index) => ({ y: index * 60, bpm: 100 + index }));
     const json = parse({ bpm_events: bpmEvents });
 
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     const events = eventsOn(json, '08');
     expect(events).toHaveLength(bpmEvents.length);
     for (const event of events) {
@@ -121,7 +121,7 @@ describe('bmson key space', () => {
       mine_channels: [{ name: 'mine.wav', notes: [{ x: 3, y: 0, damage: 10 }] }],
     });
 
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(Object.keys(json.resources.wav)).toHaveLength(3_846);
     for (const event of eventsOn(json, '11')) {
       expect(lookup(json, json.resources.wav, event)).toBe(`s${eventPulse(event) / RESOLUTION - 1}.wav`);

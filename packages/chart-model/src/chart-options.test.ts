@@ -8,7 +8,6 @@ function chart() {
   const json = createEmptyJSON();
   json.metadata.bpm = 120;
   json.bms.options = ['774:HI-SPEED_x2.00', 'charatbeatHDX:BGAMODE 0', 'unknown:raw argument'];
-  json.bms.option = 'legacy stale alias';
   json.bms.changeOption = { '01': '774:HIDDEN_STEALTH', '02': '774:HIDDEN_OFF' };
   json.events = [
     { measure: 1, channel: 'A6', position: [0, 1] as [number, number], value: '01' },
@@ -31,10 +30,10 @@ test('retains complete ordered declarations without interpreting unknown vendors
   expect(json).toEqual(before);
 });
 
-test('legacy single-option input works and an explicit empty ordered list overrides it', () => {
+test('a chart without declarations starts with none', () => {
   const json = chart();
   delete json.bms.options;
-  expect(buildChartOptionTimeline(json).initial).toEqual(['legacy stale alias']);
+  expect(buildChartOptionTimeline(json).initial).toEqual([]);
   json.bms.options = [];
   expect(buildChartOptionTimeline(json).initial).toEqual([]);
 });
@@ -53,7 +52,7 @@ test('BPM/STOP timing and equal-time normalized IR order survive sorting', () =>
 
 test('normalizes padded channels, preserves base-62 keys, ignores rests and retains missing references', () => {
   const json = chart();
-  json.bms.base = 62;
+  json.idBase = 62;
   json.bms.changeOption['0a'] = '774:HI-SPEED_x0.77';
   json.events = ['0a', '0A', '00', ''].map((value) => ({ measure: 1, channel: ' a6 ', position: [0, 1], value }));
   expect(buildChartOptionTimeline(json).cues).toEqual([

@@ -207,21 +207,12 @@ interface PreviewVoices {
  * Returns the chart-relative path to the preview audio that should play on song-select focus, or `undefined` when the
  * chart didn't declare one.
  *
- * Resolution priority:
- *
- * 1. `#PREVIEW <path>` (BMS) — stored in `chart.bms.preview` by the parser.
- * 2. `info.preview_music` (bmson) — stored in `chart.bmson.info.previewMusic`.
- *
- * Both are chart-relative paths handed to `resolveChartAudioAsset` unchanged; the audio loader walks the codec-fallback
- * chain (`.opus` / `.ogg` / `.mp3` / `.wav`) and case-insensitive lookup so a chart that says `preview.wav` still
- * resolves to a shipped `preview.ogg`.
+ * `#PREVIEW <path>` (BMS) and `info.preview_music` (bmson) are chart-relative paths handed to `resolveChartAudioAsset`
+ * unchanged; the audio loader walks the codec-fallback chain (`.opus` / `.ogg` / `.mp3` / `.wav`) and case-insensitive
+ * lookup so a chart that says `preview.wav` still resolves to a shipped `preview.ogg`.
  */
 export function resolveChartPreviewPath(chart: BeMusicJSON): string | undefined {
-  const bms = chart.bms?.preview;
-  if (typeof bms === 'string' && bms.length > 0) return bms;
-  const bmson = chart.bmson?.info?.previewMusic;
-  if (typeof bmson === 'string' && bmson.length > 0) return bmson;
-  return undefined;
+  return chart.metadata.preview || undefined;
 }
 
 /**

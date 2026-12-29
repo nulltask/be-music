@@ -8,12 +8,12 @@ describe('beatoraja option images on the decide, play and result screens', () =>
   test("shows the chart's own LN mode, else the player's LN MODE", () => {
     const undefinedMode = createEmptyJSON('bms');
     const charge = createEmptyJSON('bms');
-    charge.bms.lnMode = 2;
+    charge.metadata.lnMode = 2;
     expect(chartOwnLongNoteMode(undefinedMode)).toBeUndefined();
     expect(chartOwnLongNoteMode(charge)).toBe(2);
     const bmson = createEmptyJSON('bmson');
     expect(chartOwnLongNoteMode(bmson)).toBeUndefined();
-    bmson.bmson.info.lnType = 3;
+    bmson.metadata.lnMode = 3;
     expect(chartOwnLongNoteMode(bmson)).toBe(3);
     const playOptions = { longNoteMode: 'HCN' as const };
     expect(resolveBeatorajaOptionRef(BEATORAJA_BUTTON.LNMODE, { chart: charge, playOptions })).toBe(1);

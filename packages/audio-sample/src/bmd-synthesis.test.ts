@@ -21,7 +21,7 @@ afterEach(async () => {
 function chart(soundFont?: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 120;
-  json.bms.base = 62;
+  json.idBase = 62;
   json.bms.bmd = true;
   if (soundFont !== undefined) json.bms.soundFont = soundFont;
   json.resources.wav = { '01': 'P0 N69 V100 G48', '02': 'D N38 V127', '03': 'hand.ogg' };

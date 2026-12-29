@@ -1,4 +1,4 @@
-import type { BeMusicEvent, LRXEventExtensions } from '@be-music/chart-source';
+import type { BeMusicEvent, LRXEventExtensions, PreparedEvent } from '@be-music/chart-source';
 
 /** One object of the stitched chart before it is laid on the grid. */
 export interface StitchedObject {
@@ -7,12 +7,25 @@ export interface StitchedObject {
   value: string;
   stage: number;
   bmson?: BeMusicEvent['bmson'];
+  /** Which part of its sound the object plays in its stage, for bmson output. */
+  prepared?: PreparedEvent;
   /** An LRX stage's per-note values, carried into an LRX course (a long note's `length` is set on the grid). */
   lrx?: LRXEventExtensions;
   endSeconds?: number;
   /** The order of a mine's line in its stage: of several at one position, the first one counts. */
   bmsLineOrder?: number;
 }
+
+/** What an object of a stage has beside its time, its channel and its value; the times are in seconds of the stage. */
+export type StageObjectFields = Omit<StitchedObject, 'seconds' | 'channel' | 'value' | 'stage'>;
+
+/** Adds an object of a stage to the stitched ones. Returns false when `value` found no key. */
+export type AddStageObject = (
+  seconds: number,
+  channel: string,
+  value: string | undefined,
+  fields?: StageObjectFields,
+) => boolean;
 
 /** A note of the next stage this close to the previous stage's last note becomes background sound (OpenLR2 L26988). */
 const OVERLAP_SECONDS = 0.1;

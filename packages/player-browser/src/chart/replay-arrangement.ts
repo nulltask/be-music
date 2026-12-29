@@ -1,10 +1,8 @@
+import type { BeMusicEvent } from '@be-music/chart-source';
 import { resolveReplaySourceChannel, type ReplayNote } from '@be-music/player-engine/replay';
 
 /** The source object of a prepared note: its lane in the chart and the `#CONDITIONAL` branch it is in. */
-interface SourceEvent {
-  channel: string;
-  conditional?: { block: number; branch: number };
-}
+type SourceEvent = Pick<BeMusicEvent, 'channel' | 'prepared'>;
 
 /**
  * Re-applies a recorded replay's note arrangement onto a freshly prepared chart for replay playback.
@@ -64,7 +62,7 @@ export function applyReplayArrangement(
     }
     const lane = resolveReplaySourceChannel(note);
     const onLane = (entry: ReplayNote): boolean => (entry.sourceChannel ?? entry.channel) === lane;
-    const tag = note.event?.conditional;
+    const tag = note.event?.prepared?.conditional;
     let index = bucket.findIndex(
       (entry) => onLane(entry) && entry.conditional?.block === tag?.block && entry.conditional?.branch === tag?.branch,
     );

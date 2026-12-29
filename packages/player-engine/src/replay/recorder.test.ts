@@ -32,11 +32,11 @@ function makeJSON(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.title = 'My Song';
   json.metadata.artist = 'composer';
-  json.metadata.total = 300;
-  json.metadata.rank = 2;
+  json.metadata.total = { value: 300, unit: 'absolute' };
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.metadata.playLevel = 12;
   json.metadata.difficulty = 3;
-  json.bms.lnMode = 2;
+  json.metadata.lnMode = 2;
   return json;
 }
 
@@ -113,7 +113,7 @@ describe('replay recorder', () => {
   test("records a .bmd chart's mine damage read in base 62", () => {
     const json = makeJSON();
     json.bms.bmd = true;
-    json.bms.base = 62;
+    json.idBase = 62;
     const chart = { ...makeChartData(), landmineNotes: [landmine('14', 0.75, '1a')] };
     const replay = createReplayRecorder(makeRecorderOptions({ json, chart })).finalize({ summary: makeSummary() });
     expect(replay.chart.notes.find((note) => note.type === 'mine')?.damage).toBe(62 + 36);
@@ -194,7 +194,7 @@ describe('replay recorder', () => {
 
   test('captures #DEFEXRANK and dynamic #EXRANK changes into judgeRank', () => {
     const json = makeJSON();
-    json.metadata.rank = 1;
+    json.metadata.rank = { value: 1, unit: 'index' };
     json.bms.defExRank = 120;
     const recorder = createReplayRecorder(
       makeRecorderOptions({

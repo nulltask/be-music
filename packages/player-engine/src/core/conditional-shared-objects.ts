@@ -90,7 +90,7 @@ export function collectBlockLanes(
     const lane = laneName(event.channel);
     if (hasFreeZone && (lane.startsWith('S') || lane === '17' || lane === '27')) return undefined;
     if (infersLNType && /^[56]/u.test(event.channel)) return undefined;
-    if (event.conditional !== undefined) lanes.get(roots[event.conditional.block]!)?.add(lane);
+    if (event.prepared?.conditional !== undefined) lanes.get(roots[event.prepared.conditional.block]!)?.add(lane);
   }
   return roots.map((root) => lanes.get(root)!);
 }
@@ -127,14 +127,14 @@ export function collectSharedObjects(
     if (others === undefined) decided.get(list)!.set(key, new Set([block]));
     else others.add(block);
     // The tag of its own branch, the choice of another block, or that of a block around or inside this one decides too.
-    if (event.conditional !== undefined || (others?.size ?? 0) > 1 || nested.has(block)) settles = true;
+    if (event.prepared?.conditional !== undefined || (others?.size ?? 0) > 1 || nested.has(block)) settles = true;
     // A note that loses its place still sounds: its sound goes with it.
     if (list === 'shadowedNotes') decide('sampleTriggers', { event } as TimedSampleTrigger, block);
   };
   const compareLane = (block: number, list: LaneObjectList, before: LaneIndex, after: LaneIndex): void => {
     const from = blocks[block]!.measure;
     for (const [key, item] of before) {
-      if (isInTree(item.event.conditional, block)) continue;
+      if (isInTree(item.event.prepared?.conditional, block)) continue;
       const other = after.get(key);
       const movesTail = isLongNote(item) && (other === undefined || tailOf(other) !== tailOf(item));
       if (chartPosition(item.event) < from) {
@@ -147,7 +147,7 @@ export function collectSharedObjects(
       }
     }
     for (const [key, item] of after) {
-      if (before.has(key) || isInTree(item.event.conditional, block)) continue;
+      if (before.has(key) || isInTree(item.event.prepared?.conditional, block)) continue;
       if (chartPosition(item.event) >= from) decide(list, item, block);
     }
   };
@@ -190,7 +190,7 @@ export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, num
   const inPairs = all.bms.lnType === 1;
   const lanes = new Map<string, { places: LanePlace[]; shared: LaneSpot[] }>();
   for (const event of all.events) {
-    const { conditional: tag } = event;
+    const { prepared: { conditional: tag } = {} } = event;
     if (!isLaneObject(event)) continue;
     const channel = normalizeChannel(event.channel);
     const role = readRole(event);
@@ -228,7 +228,7 @@ export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, num
 export function selectContestedObjects(all: BeMusicJSON): BeMusicEvent[] {
   const objects = all.events.filter(isLaneObject);
   const blocks = new Map<string, Set<number>>();
-  for (const { channel, conditional: tag } of objects) {
+  for (const { channel, prepared: { conditional: tag } = {} } of objects) {
     if (tag === undefined) continue;
     const lane = laneName(channel);
     blocks.set(lane, (blocks.get(lane) ?? new Set()).add(tag.block));
@@ -315,7 +315,7 @@ function indexObjects(
 }
 
 function taggedKey(event: BeMusicEvent): string {
-  const { conditional: tag } = event;
+  const { prepared: { conditional: tag } = {} } = event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${laneObjectKey(event)}`;
 }
 

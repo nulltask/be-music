@@ -7,7 +7,7 @@ test.each([2, 3] as const)(
   'CN/HCN mode %i gauge traces agree between engine and simulator with charge tails in TOTAL',
   async (lnMode) => {
     const chart = longNoteChart(lnMode);
-    chart.metadata.total = 10;
+    chart.metadata.total = { value: 10, unit: 'absolute' };
     const checkpoints = [0.76, 1.26, 1.76, 2.26, 2.76, 3.76];
     const play = await observePlay({
       driver: 'auto',

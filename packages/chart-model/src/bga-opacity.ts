@@ -1,4 +1,4 @@
-import { normalizeChannel, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeChannel, normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { BGATimingResolver } from './bga.ts';
 import { parseBmsARGB } from './bmp-directives.ts';
 
@@ -44,7 +44,7 @@ export function buildBGAOpacityTimelines(
     const seconds = resolver.eventToSeconds(event);
     if (!Number.isFinite(seconds)) continue;
     if (channel.startsWith('A')) {
-      const key = normalizeObjectKey(event.value, resolveBMSBase(chart), chart.sourceFormat === 'bmson');
+      const key = normalizeObjectKey(event.value, resolveIdBase(chart), chart.sourceFormat === 'bmson');
       const raw = chart.bms.argb[key];
       // Keep malformed decimal suffixes/clamping in the legacy parser out of the authored control timeline.
       if (typeof raw !== 'string' || !/^(?:\s*\d+\s*,){3}\s*\d+\s*$/u.test(raw)) continue;

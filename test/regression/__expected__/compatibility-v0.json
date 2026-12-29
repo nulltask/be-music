@@ -39,9 +39,11 @@
         1
       ],
       "value": "03",
-      "conditional": {
-        "block": 0,
-        "branch": 0
+      "prepared": {
+        "conditional": {
+          "block": 0,
+          "branch": 0
+        }
       }
     }
   },
@@ -57,9 +59,11 @@
       ],
       "value": "01",
       "bmsLineOrder": 20,
-      "conditional": {
-        "block": 0,
-        "branch": 1
+      "prepared": {
+        "conditional": {
+          "block": 0,
+          "branch": 1
+        }
       }
     }
   },
@@ -75,9 +79,11 @@
       ],
       "value": "02",
       "bmsLineOrder": 15,
-      "conditional": {
-        "block": 0,
-        "branch": 0
+      "prepared": {
+        "conditional": {
+          "block": 0,
+          "branch": 0
+        }
       }
     }
   },
@@ -92,9 +98,11 @@
         1
       ],
       "value": "01",
-      "conditional": {
-        "block": 0,
-        "branch": 0
+      "prepared": {
+        "conditional": {
+          "block": 0,
+          "branch": 0
+        }
       }
     }
   },
@@ -109,9 +117,11 @@
         1
       ],
       "value": "02",
-      "conditional": {
-        "block": 0,
-        "branch": 0
+      "prepared": {
+        "conditional": {
+          "block": 0,
+          "branch": 0
+        }
       }
     }
   },

@@ -84,13 +84,13 @@ const JUDGE_RANK_NAMES = ['VERY HARD', 'HARD', 'NORMAL', 'EASY', 'VERY EASY'] as
  */
 function judgeRankLabel(chart: BeMusicJSON, changes: boolean): string {
   if (changes) return 'RANDOM';
-  const exRank = chart.sourceFormat === 'bmson' ? chart.bmson.info.judgeRank : chart.bms.defExRank;
+  const { rank } = chart.metadata;
+  const exRank = rank?.unit === 'percent' ? rank.value : chart.bms.defExRank;
   if (typeof exRank === 'number' && Number.isFinite(exRank) && exRank > 0) {
     return Number.isInteger(exRank) && exRank <= 4 ? JUDGE_RANK_NAMES[exRank]! : formatRankValue(exRank);
   }
   if (chart.sourceFormat === 'bmson') return '100';
-  const rank = chart.metadata.rank;
-  const truncated = typeof rank === 'number' && Number.isFinite(rank) ? Math.trunc(rank) : Number.NaN;
+  const truncated = Math.trunc(rank?.value ?? Number.NaN);
   return truncated >= 0 && truncated <= 4 ? JUDGE_RANK_NAMES[truncated]! : 'NORMAL';
 }
 

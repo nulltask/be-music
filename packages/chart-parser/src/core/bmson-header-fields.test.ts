@@ -73,7 +73,6 @@ describe('KaleidBeat bmson header fields', () => {
   test('the option words become one #OPTION declaration', () => {
     const json = parse({ options: ['constant', 'Strict_Mine'], enable_forecast: true, display_invisible: false });
     expect(json.bms.options).toEqual(['CONSTANT STRICTMINE FORECAST']);
-    expect(json.bms.option).toBe('CONSTANT STRICTMINE FORECAST');
     expect(parse({}).bms.options).toBeUndefined();
   });
 

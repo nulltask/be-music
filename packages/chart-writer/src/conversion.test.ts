@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createBeatResolver, resolveBMSLongNotes, resolveLNOBJLongNotes } from '../../chart-model/src/index.ts';
-import { resolveBMSBase, type BeMusicJSON } from '../../chart-source/src/index.ts';
+import { resolveIdBase, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import { parseBMS, parseBmson } from '../../chart-parser/src/index.ts';
 import { resolveLandmineGaugeEffect } from '../../player-engine/src/core/landmine.ts';
 import { stringifyBMS, stringifyBmson } from './index.ts';
@@ -64,7 +64,7 @@ function bmsonLongNotes(json: BeMusicJSON): Array<[string, number, number]> {
 function mineDamages(json: BeMusicJSON): Array<[string, number]> {
   return json.events
     .filter((event) => /^[DE]/.test(event.channel))
-    .map((event) => [event.channel, resolveLandmineGaugeEffect(event, resolveBMSBase(json), json.sourceFormat).damage]);
+    .map((event) => [event.channel, resolveLandmineGaugeEffect(event, resolveIdBase(json), json.sourceFormat).damage]);
 }
 
 describe('BMS → bmson conversion', () => {

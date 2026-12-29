@@ -1,7 +1,8 @@
 import { css, html, nothing, svg, type CSSResultGroup, type TemplateResult } from 'lit';
+import { guard } from 'lit/directives/guard.js';
 import { DataElement } from '../base.ts';
 import type { BeMusicPlaybackOptionChange } from '../events.ts';
-import type { BeMusicPlaybackData } from '../models.ts';
+import type { BeMusicPlaybackData, BeMusicPlaylist } from '../models.ts';
 import {
   formatPlaybackTime,
   PLAYBACK_HI_SPEED_MAX,
@@ -9,14 +10,17 @@ import {
   resolveHiSpeedPercent,
   resolvePlaybackSeconds,
 } from '../playback.ts';
+import { resolvePreviewRows } from '../preview-rows.ts';
 import { structureStyles } from '../styles/structure.ts';
 import { renderAutoPlayCheck } from './auto-play-check.ts';
+import { renderPreviewStats } from './preview-stats.ts';
 
 const ICONS = {
   play: svg`<path d="M8 5v14l11-7z" />`,
   pause: svg`<path d="M7 5h4v14H7zM13 5h4v14h-4z" />`,
   volume: svg`<path d="M4 9v6h4l5 4V5L8 9zM15.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2z" />`,
   muted: svg`<path d="M4 9v6h4l5 4V5L8 9zM16 9.4l1.4-1.4 2 2 2-2 1.4 1.4-2 2 2 2-1.4 1.4-2-2-2 2-1.4-1.4 2-2z" />`,
+  playlist: svg`<path d="M4 6h14v2H4zM4 11h14v2H4zM4 16h8v2H4zM15 14.5v7l5.5-3.5z" />`,
   enter: svg`<path d="M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z" />`,
   options: svg`<path fill-rule="evenodd" d="M10.1 5.0L10.4 2.1L13.6 2.1L13.9 5.0L15.6 5.8L17.9 3.9L20.1 6.1L18.2 8.4L19.0 10.1L21.9 10.4L21.9 13.6L19.0 13.9L18.2 15.6L20.1 17.9L17.9 20.1L15.6 18.2L13.9 19.0L13.6 21.9L10.4 21.9L10.1 19.0L8.4 18.2L6.1 20.1L3.9 17.9L5.8 15.6L5.0 13.9L2.1 13.6L2.1 10.4L5.0 10.1L5.8 8.4L3.9 6.1L6.1 3.9L8.4 5.8zM12 8.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4z" />`,
   exit: svg`<path d="M8 5h2v5H5V8h3zM14 5h2v3h3v2h-5zM5 14h5v5H8v-3H5zM14 14h5v2h-3v3h-2z" />`,
@@ -31,7 +35,10 @@ function icon(name: keyof typeof ICONS): TemplateResult {
  * the bar requests `seek-request` as the thumb moves, and again when it is let go. While it is held, the thumb stays
  * where it was dragged instead of being pulled back by the play clock. With `autoPlay` or `options` set, a gear before
  * the full-screen button opens a menu: the AUTO checkbox (`auto-play-change`), and the key sounds, the BGM, the
- * invisible notes and the hi-speed (`playback-option-change`). Escape, the gear or a press outside closes it.
+ * invisible notes and the hi-speed (`playback-option-change`). With `playlist` set, a button before the gear opens the
+ * playlist over the play, which goes on: a row requests its chart or course (`activate-request`, by index), and "Back
+ * to list" requests leaving the play (`quit-request`). One menu is open at a time; Escape, its button or a press
+ * outside closes it.
  */
 export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackData> {
   static override styles: CSSResultGroup = [
@@ -203,10 +210,127 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         padding: 12px;
         border: 1px solid var(--border, #ffffff1a);
         border-radius: var(--radius, 0.625rem);
-        background: #05070bf2;
+        /* The play shows through, blurred, and dark enough for the text over a white BGA. */
+        background: #05070ba6;
+        -webkit-backdrop-filter: blur(16px) saturate(1.4);
+        backdrop-filter: blur(16px) saturate(1.4);
         outline: none;
       }
-      .menu label {
+      @media (prefers-reduced-transparency: reduce) {
+        .menu {
+          background: #05070b;
+        }
+      }
+      .menu.playlist {
+        grid-template-rows: auto minmax(0, 1fr);
+        width: min(24rem, calc(100% - 12px));
+        max-height: min(26rem, calc(100cqh - 60px));
+        padding: 0;
+        gap: 0;
+        /* The rows scroll under the heading. */
+        overflow: hidden;
+      }
+      .playlist header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+        padding: 8px 8px 8px 12px;
+        border-bottom: 1px solid var(--border, #ffffff1a);
+      }
+      .playlist h2,
+      .playlist .title,
+      .playlist .artist {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .playlist h2 {
+        font-size: 1em;
+      }
+      .playlist header button {
+        flex: none;
+        width: auto;
+        padding: 0 10px;
+      }
+      .playlist ul {
+        position: relative;
+        display: grid;
+        align-content: start;
+        gap: 2px;
+        margin: 0;
+        padding: 6px;
+        overflow: auto;
+        list-style: none;
+        overscroll-behavior: contain;
+      }
+      .playlist li {
+        min-width: 0;
+      }
+      .playlist li button {
+        /* The numbers' column is as wide as the last row's number, so every title starts on one line. */
+        grid-template-columns: max(18px, calc(var(--digits) * 1ch)) minmax(0, 1fr) auto;
+        /* The level shares the title's row, and so its baseline, and the difficulty the artist's. */
+        align-items: baseline;
+        justify-items: stretch;
+        gap: 0 10px;
+        width: 100%;
+        height: auto;
+        padding: 6px 8px;
+        text-align: left;
+        white-space: normal;
+      }
+      .playlist li button[aria-current='true'] {
+        background: color-mix(in srgb, currentColor 16%, transparent);
+      }
+      .playlist .number {
+        grid-area: 1 / 1 / 4;
+        align-self: center;
+        text-align: center;
+      }
+      .playlist .number svg {
+        width: 18px;
+        height: 18px;
+        margin: 0 auto;
+      }
+      .playlist .title {
+        grid-area: 1 / 2;
+      }
+      .playlist .artist {
+        grid-area: 2 / 2;
+      }
+      .playlist .level {
+        grid-area: 1 / 3;
+      }
+      .playlist .difficulty {
+        grid-area: 2 / 3;
+      }
+      .playlist .level,
+      .playlist .difficulty {
+        text-align: right;
+        white-space: nowrap;
+      }
+      /* Under the level too: the stats need the panel's whole width. */
+      .playlist .stats {
+        grid-area: 3 / 2 / auto / -1;
+      }
+      .playlist .stats span {
+        white-space: nowrap;
+      }
+      .playlist .number,
+      .playlist .artist,
+      .playlist .stats,
+      .playlist .level,
+      .playlist .difficulty {
+        /* From the text's own colour: the muted one is too dark for what shows through the panel. */
+        color: color-mix(in srgb, currentColor 85%, transparent);
+        font-size: 0.85em;
+        line-height: 1.4;
+      }
+      /* .bar outweighs the theme's muted labels, too dark for what shows through the panel. */
+      .bar .menu label {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -214,7 +338,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         white-space: nowrap;
         cursor: pointer;
       }
-      .menu .hi-speed {
+      .bar .menu .hi-speed {
         display: grid;
         grid-template-columns: 1fr auto;
         gap: 6px 8px;
@@ -236,43 +360,72 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
   private scrubbing = false;
   private scrubSeconds: number | undefined;
 
-  /** The options menu is open. */
-  private menuOpen = false;
+  /** The menu that is open. */
+  private menu: 'options' | 'playlist' | undefined;
 
-  /** Whether the options menu is open, for a host that takes Escape before the menu sees it. */
+  /** Whether the options menu is open. */
   public get optionsOpen(): boolean {
-    return this.menuOpen;
+    return this.menu === 'options';
+  }
+
+  /** Whether the playlist is open. */
+  public get playlistOpen(): boolean {
+    return this.menu === 'playlist';
+  }
+
+  /** Whether the options menu or the playlist is open, for a host that takes Escape before the menu sees it. */
+  public get menuOpen(): boolean {
+    return this.menu !== undefined;
   }
 
   public closeOptions(): void {
-    if (!this.menuOpen) return;
+    if (this.optionsOpen) this.closeMenu();
+  }
+
+  /** Closes the open menu, and gives the focus it held back to its button. */
+  public closeMenu(): void {
+    const menu = this.menu;
+    if (menu === undefined) return;
     const focused = this.renderRoot.querySelector('.menu')?.matches(':focus-within') === true;
-    this.setMenuOpen(false);
-    if (focused) this.renderRoot.querySelector<HTMLElement>('[part=options]')?.focus();
+    this.setMenu(undefined);
+    if (focused) this.renderRoot.querySelector<HTMLElement>(`[part=${menu}]`)?.focus();
   }
 
   public override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.setMenuOpen(false);
+    this.setMenu(undefined);
   }
 
-  private setMenuOpen(open: boolean): void {
-    if (open === this.menuOpen) return;
-    this.menuOpen = open;
-    const document = this.ownerDocument;
-    if (open) {
-      document.addEventListener('pointerdown', this.closeOutside, true);
-      // The menu holds the focus, so a host that hides idle controls keeps them while it is open.
-      void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.menu')?.focus());
-    } else document.removeEventListener('pointerdown', this.closeOutside, true);
+  private setMenu(menu: 'options' | 'playlist' | undefined): void {
+    if (menu === this.menu) return;
+    this.menu = menu;
+    // Before `updateComplete` is read below: it then waits for the menu to be rendered.
     this.requestUpdate();
+    const document = this.ownerDocument;
+    if (menu !== undefined) {
+      document.addEventListener('pointerdown', this.closeOutside, true);
+      void this.updateComplete.then(() => {
+        const opened = this.renderRoot.querySelector<HTMLElement>('.menu');
+        if (opened === null) return;
+        // The menu holds the focus, so a host that hides idle controls keeps them while it is open.
+        opened.focus({ preventScroll: true });
+        // Not `scrollIntoView`, which would scroll the pages around an embedded player too.
+        const row = opened.querySelector<HTMLElement>('[aria-current=true]');
+        const list = row?.closest('ul');
+        if (row && list) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+      });
+    } else document.removeEventListener('pointerdown', this.closeOutside, true);
+  }
+
+  private toggleMenu(menu: 'options' | 'playlist'): void {
+    this.setMenu(this.menu === menu ? undefined : menu);
   }
 
   private readonly closeOutside = (event: Event): void => {
     const inside = event
       .composedPath()
-      .some((target) => target instanceof Element && target.matches('.menu, [part=options]'));
-    if (!inside) this.setMenuOpen(false);
+      .some((target) => target instanceof Element && target.matches('.menu, [part=options], [part=playlist]'));
+    if (!inside) this.setMenu(undefined);
   };
 
   protected override updated(): void {
@@ -392,6 +545,22 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
         <span class="time" part="time">${formatPlaybackTime(current)} / ${formatPlaybackTime(duration)}</span>
         <span class="spacer"></span>
         ${
+          data?.playlist === undefined
+            ? nothing
+            : html`<button
+                class="btn"
+                data-variant="ghost"
+                data-size="icon-sm"
+                part="playlist"
+                aria-label="Playlist"
+                data-tooltip=${this.playlistOpen ? nothing : 'Playlist'}
+                aria-expanded=${this.playlistOpen}
+                @click=${() => this.toggleMenu('playlist')}
+              >
+                ${icon('playlist')}
+              </button>`
+        }
+        ${
           data?.autoPlay === undefined && data?.options === undefined
             ? nothing
             : html`<button
@@ -400,9 +569,9 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
                 data-size="icon-sm"
                 part="options"
                 aria-label="Options"
-                data-tooltip="Options"
-                aria-expanded=${this.menuOpen}
-                @click=${() => this.setMenuOpen(!this.menuOpen)}
+                data-tooltip=${this.optionsOpen ? nothing : 'Options'}
+                aria-expanded=${this.optionsOpen}
+                @click=${() => this.toggleMenu('options')}
               >
                 ${icon('options')}
               </button>`
@@ -420,11 +589,80 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
           ${icon(fullscreen ? 'exit' : 'enter')}
         </button>
       </div>
-      ${this.menuOpen ? this.renderMenu() : nothing}
+      ${this.optionsOpen ? this.renderOptionsMenu() : nothing}
+      ${
+        this.playlistOpen && data?.playlist !== undefined
+          ? // The controls render again with every frame of the play; the rows only with another playlist.
+            guard([data.playlist], () => this.renderPlaylistMenu(data.playlist!))
+          : nothing
+      }
     </div>`;
   }
 
-  private renderMenu(): TemplateResult {
+  /** Escape on an open menu closes it, unless the host took the key first. */
+  private readonly closeOnEscape = (event: KeyboardEvent): void => {
+    if (event.code !== 'Escape') return;
+    event.stopPropagation();
+    this.closeMenu();
+  };
+
+  private renderPlaylistMenu(playlist: BeMusicPlaylist): TemplateResult {
+    const rows = resolvePreviewRows(playlist);
+    const charted = playlist.courses === undefined;
+    return html`<section
+      class="menu playlist"
+      part="playlist-menu"
+      aria-label="Playlist"
+      tabindex="-1"
+      style=${`--digits: ${String(rows.length).length}`}
+      @keydown=${this.closeOnEscape}
+    >
+      <header part="playlist-header">
+        <h2 title=${playlist.heading}>${playlist.heading}</h2>
+        <button
+          class="btn"
+          data-variant="outline"
+          data-size="sm"
+          part="playlist-back"
+          @click=${() => {
+            this.setMenu(undefined);
+            this.emit('quit-request', undefined);
+          }}
+        >
+          Back to list
+        </button>
+      </header>
+      <ul aria-label=${charted ? 'Charts' : 'Courses'}>
+        ${rows.map((row, index) => {
+          const current = index === playlist.current;
+          return html`<li>
+            <button
+              class="btn"
+              data-variant="ghost"
+              part="row playlist-row"
+              aria-current=${current ? 'true' : nothing}
+              ?disabled=${row.disabled}
+              @click=${() => {
+                this.setMenu(undefined);
+                this.emit('activate-request', { index });
+              }}
+            >
+              <span class="number" aria-hidden="true">${current ? icon('play') : index + 1}</span>
+              <span class="title">${row.title}</span>
+              ${row.level === undefined ? nothing : html`<span class="level">${row.level}</span>`}
+              <span class="artist"
+                >${(charted ? [row.artist, row.genre] : [row.artist]).filter(Boolean).join(' · ')}</span
+              >
+              ${row.difficulty === undefined ? nothing : html`<span class="difficulty">${row.difficulty}</span>`}
+              ${renderPreviewStats(charted ? row.stats : [row.genre, ...row.stats])}
+            </button>
+          </li>`;
+        })}
+      </ul>
+    </section>`;
+  }
+
+  private renderOptionsMenu(): TemplateResult {
     const options = this.data?.options;
     const change = (detail: BeMusicPlaybackOptionChange): void => this.emit('playback-option-change', detail);
     const check = (key: 'keySound' | 'bgm' | 'invisibleNotes', label: string, checked: boolean): TemplateResult =>
@@ -443,11 +681,7 @@ export class BeMusicPlaybackControlsElement extends DataElement<BeMusicPlaybackD
       role="group"
       aria-label="Options"
       tabindex="-1"
-      @keydown=${(event: KeyboardEvent) => {
-        if (event.code !== 'Escape') return;
-        event.stopPropagation();
-        this.closeOptions();
-      }}
+      @keydown=${this.closeOnEscape}
     >
       ${renderAutoPlayCheck(this.data?.autoPlay, (autoPlay) => this.emit('auto-play-change', { autoPlay }))}
       ${

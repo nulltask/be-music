@@ -52,7 +52,15 @@ import { placeNonstopBmsonBGA } from './bmson-bga.ts';
 import { placeNonstopKeyBoundBGA } from './key-bound-bga.ts';
 import { createNonstopBMPAllocator } from './bga-resources.ts';
 import { placeNonstopKeyframes } from './scroll-speed.ts';
-import { convertSeamNotes, dropNotesInsideLongNotes, laneOf, stageNoteHeads, type StitchedObject } from './seams.ts';
+import {
+  convertSeamNotes,
+  dropNotesInsideLongNotes,
+  laneOf,
+  stageNoteHeads,
+  type AddStageObject,
+  type StageObjectFields,
+  type StitchedObject,
+} from './seams.ts';
 import { createNonstopWAVAllocator, type StageSampleKey } from './stage-sounds.ts';
 import { carryFirstStageFields, STITCHED_BMS_FIELDS, STITCHED_METADATA_FIELDS } from './stitched-fields.ts';
 import { createScrollClock, lastIndexReached, thawStops, type StitchedStop } from './stops.ts';
@@ -331,11 +339,6 @@ function checkStitchStageFormats(
     if (other >= 0) return { ok: false, reason: 'lrx-layout-mismatch', stage: other };
     if (bmsonOutput) return { ok: false, reason: 'id-space' };
   }
-  const unsupported = stages.findIndex(
-    (stage) =>
-      stage.chart.sourceFormat !== 'bms' && stage.chart.sourceFormat !== 'bmson' && stage.chart.sourceFormat !== 'lrx',
-  );
-  if (unsupported >= 0) return { ok: false, reason: 'bmson', stage: unsupported };
   const bmsonStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'bmson');
   if (bmsonStage >= 0 && options.placement === 'lr2') return { ok: false, reason: 'bmson', stage: bmsonStage };
   return { lrxOutput, bmsonStage };
@@ -411,13 +414,21 @@ function createStitchState(
   // SCROLL (`SC`) and SPEED (`SP`): the channels an earlier stage set, and one key per distinct value.
   const keyframeChannels = new Set<string>();
   const keyframeKeys = {
-    SC: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.scroll },
-    SP: { allocator: new NonstopKeyAllocator(asBmson), byValue: new Map<number, string>(), table: chart.bms.speed },
+    SC: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.scroll,
+    },
+    SP: {
+      allocator: new NonstopKeyAllocator(asBmson),
+      byValue: new Map<number, string>(),
+      table: chart.resources.speed,
+    },
   };
   const landmineSampleKeys: { seconds: number; sampleKey?: string }[] = [];
   const exRankChanges: { seconds: number; exRank: number }[][] = stages.map(() => []);
   let totalStage = stages.length - 1;
-  while (totalStage >= 0 && stages[totalStage]!.chart.metadata.total === undefined) totalStage--;
+  while (totalStage >= 0 && resolved[totalStage]!.total.value === undefined) totalStage--;
   if (asBmson) {
     chart.bmson.info.resolution = 2400;
     const variant = resolved[0]!.playVariant;
@@ -436,11 +447,10 @@ function createStitchState(
         )[variant as '5' | '7' | '9' | '10' | '14' | '24' | '48'];
     // A bmson chart has no foot pedal of its own: keep what channel 26 is in the BMS stages, as BMS output does.
     if (resolved.some((stage) => stage.footPedalChannel === '26')) {
-      chart.bms.channel26Role = 'pedal';
+      (chart.prepared ??= {}).channel26Role = 'pedal';
     }
-    chart.bmson.info.totalUnit = resolved[totalStage < 0 ? stages.length - 1 : totalStage]!.total.unit;
   }
-  chart.bms.base = 62;
+  chart.idBase = 62;
   const objects: StitchedObject[] = [];
   const stops: StitchedStop[] = [];
   const barLines: number[] = [];
@@ -503,25 +513,16 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
     stageKeys: stageBMP[index]!,
     assetPath: (path) => assetPath(index, 'bmp', path),
   });
-  const push = (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-    bmsLineOrder?: number,
-  ): boolean => {
+  const push: AddStageObject = (seconds, channel, value, fields = {}) => {
     if (value === undefined) return false;
+    const { endSeconds, ...rest } = fields;
     objects.push({
+      ...rest,
       seconds: stitchedSeconds(index, seconds),
       channel,
       value,
       stage: index,
-      ...(bmson !== undefined ? { bmson } : {}),
-      ...(lrx !== undefined ? { lrx } : {}),
       ...(endSeconds !== undefined ? { endSeconds: stitchedSeconds(index, endSeconds) } : {}),
-      ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
     });
     return true;
   };
@@ -755,7 +756,7 @@ function placeStitchedControls(state: StitchState): StitchFailure | undefined {
   if (asBmson) {
     stages.forEach((stage, index) => {
       if (stage.chart.sourceFormat !== 'bms') return;
-      for (const key of stageBMP[index]!) (chart.resources.bmpSourceFormat ??= {})[key] = 'bms';
+      for (const key of stageBMP[index]!) ((chart.prepared ??= {}).bmpSourceFormat ??= {})[key] = 'bms';
     });
   }
   return undefined;
@@ -767,7 +768,7 @@ function writeStitchedMetadata(state: StitchState): {
   stageFiles: (string | undefined)[];
   banners: (string | undefined)[];
 } {
-  const { stages, options, chart, asBmson, assetPath, totalStage } = state;
+  const { stages, options, resolved, chart, asBmson, assetPath, totalStage } = state;
   const first = stages[0]!.chart;
   chart.metadata.bpm = STITCHED_BPM;
   if (options.title !== undefined) chart.metadata.title = options.title;
@@ -783,8 +784,8 @@ function writeStitchedMetadata(state: StitchState): {
   carryFirstStageFields(chart.metadata, first.metadata, STITCHED_METADATA_FIELDS, firstImage);
   carryFirstStageFields(chart.bms, first.bms, STITCHED_BMS_FIELDS, firstImage);
   if (!asBmson && first.bms.defExRank !== undefined) chart.bms.defExRank = first.bms.defExRank;
-  const total = stages[totalStage]?.chart.metadata.total;
-  if (total !== undefined) chart.metadata.total = total;
+  const total = resolved[totalStage]?.total;
+  if (total?.value !== undefined) chart.metadata.total = { value: total.value, unit: total.unit };
 
   return { backBMPs, stageFiles, banners };
 }
@@ -794,7 +795,7 @@ function resolveStitchedReadouts(state: StitchState): {
   readouts: Parameters<typeof resolveNonstopTempo>[0];
   stageRanks: NonstopStageRank[];
 } {
-  const { stages, options, resolved, placements, chart, objects, asBmson, exRankChanges } = state;
+  const { stages, options, resolved, placements, objects, asBmson, exRankChanges } = state;
   const readouts = stages.map((stage, index) => ({
     ...stageNoteHeads(objects, index),
     tempo: resolved[index]!.timing.tempoPoints.map((point) => ({
@@ -802,11 +803,12 @@ function resolveStitchedReadouts(state: StitchState): {
       bpm: point.displayBPM ?? point.bpm,
     })),
     headerBPM: stage.chart.metadata.bpm,
-    ...(stage.chart.metadata.rank !== undefined ? { rank: stage.chart.metadata.rank } : {}),
+    ...(stage.chart.metadata.rank !== undefined
+      ? { [stage.chart.metadata.rank.unit === 'index' ? 'rank' : 'bmsonJudgeRank']: stage.chart.metadata.rank.value }
+      : {}),
     exRankChanges: exRankChanges[index]!,
     sourceFormat: stage.chart.sourceFormat === 'bmson' ? ('bmson' as const) : ('bms' as const),
     ...(stage.chart.bms.defExRank !== undefined ? { exRank: stage.chart.bms.defExRank } : {}),
-    ...(stage.chart.bmson.info.judgeRank !== undefined ? { bmsonJudgeRank: stage.chart.bmson.info.judgeRank } : {}),
   }));
 
   const stageRanks = resolveNonstopStageRanks(readouts, placements, options);
@@ -815,13 +817,10 @@ function resolveStitchedReadouts(state: StitchState): {
     const table =
       firstStage.sourceFormat === 'bmson' ? 'bmson' : firstStage.bms.defExRank !== undefined ? 'bms-exrank' : 'chart';
     const rank =
-      table === 'bmson'
-        ? (firstStage.bmson.info.judgeRank ?? 100)
-        : table === 'bms-exrank'
-          ? firstStage.bms.defExRank!
-          : (firstStage.metadata.rank ?? 2);
+      table === 'bms-exrank'
+        ? firstStage.bms.defExRank!
+        : (firstStage.metadata.rank?.value ?? (table === 'bmson' ? 100 : 2));
     stageRanks.unshift({ seconds: 0, rank, table });
-    chart.bmson.info.judgeRank = firstStage.sourceFormat === 'bmson' ? (firstStage.bmson.info.judgeRank ?? 100) : 100;
   }
   return { readouts, stageRanks };
 }
@@ -915,15 +914,7 @@ function buildStitchMap(
  */
 function addStageObjects(
   chart: ResolvedChart,
-  push: (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-    bmsLineOrder?: number,
-  ) => boolean,
+  push: AddStageObject,
   wav: StageSampleKey,
   bmp: (key: string) => string | undefined,
   rules: { asBmson: boolean; zones: ReadonlySet<ResolvedNote> },
@@ -940,20 +931,20 @@ function addStageObjects(
     endSeconds?: number,
     lnMode?: number,
   ): void => {
-    const trigger = event !== undefined ? triggers?.get(event) : undefined;
-    const bmson =
-      asBmson && event !== undefined
-        ? {
-            ...event.bmson,
-            c: event.bmson?.c === true,
-            sampleOffsetSeconds: trigger?.sampleOffsetSeconds ?? 0,
-            ...(trigger?.sampleDurationSeconds !== undefined
-              ? { sampleDurationSeconds: trigger.sampleDurationSeconds }
-              : {}),
-            ...(lnMode !== undefined ? { t: lnMode } : {}),
-          }
-        : undefined;
-    if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
+    const fields: StageObjectFields = { endSeconds };
+    if (asBmson && event !== undefined) {
+      const { sampleOffsetSeconds = 0, sampleDurationSeconds } = triggers?.get(event) ?? {};
+      fields.bmson = {
+        ...event.bmson,
+        c: event.bmson?.c === true,
+        ...(lnMode !== undefined ? { t: lnMode } : {}),
+      };
+      fields.prepared = {
+        sampleOffsetSeconds,
+        ...(sampleDurationSeconds !== undefined ? { sampleDurationSeconds } : {}),
+      };
+    }
+    if (!push(seconds, channel, value, fields)) ok = false;
   };
   for (const note of chart.notes) {
     // A FREE ZONE of `17` / `27` is left out: nobody judges it, and its fixed beat has another length on the course grid.
@@ -992,8 +983,13 @@ function addStageObjects(
       : damage !== undefined
         ? encodeMineDamage(damage)
         : event.value.toUpperCase();
-    const bmson = asBmson ? { damage } : undefined;
-    if (!push(seconds, normalizeChannel(event.channel), value, bmson, undefined, undefined, event.bmsLineOrder))
+    const { bmsLineOrder } = event;
+    if (
+      !push(seconds, normalizeChannel(event.channel), value, {
+        bmsLineOrder,
+        ...(asBmson ? { bmson: { damage } } : {}),
+      })
+    )
       ok = false;
   }
   for (const event of chart.sortedEvents) {
@@ -1027,14 +1023,7 @@ function addStageObjects(
  */
 function addLRXStageObjects(
   chart: ResolvedChart,
-  push: (
-    seconds: number,
-    channel: string,
-    value: string | undefined,
-    bmson?: BeMusicEvent['bmson'],
-    endSeconds?: number,
-    lrx?: LRXEventExtensions,
-  ) => boolean,
+  push: AddStageObject,
   wav: StageSampleKey,
   bmp: (key: string) => string | undefined,
 ): boolean {
@@ -1048,14 +1037,14 @@ function addLRXStageObjects(
     const endSeconds = note.kind === 'ln' ? note.endSeconds : undefined;
     // A long note always carries an LRX block, for the grid to give it its length.
     const lrx = endSeconds !== undefined ? (values(note.event) ?? {}) : values(note.event);
-    if (!push(note.seconds, note.channel, wav(note.sampleKey, note.event), undefined, endSeconds, lrx)) ok = false;
+    if (!push(note.seconds, note.channel, wav(note.sampleKey, note.event), { endSeconds, lrx })) ok = false;
   }
   for (const event of chart.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const value = normalizeObjectKey(event.value, chart.idBase, false);
     const seconds = chart.timing.eventToSeconds(event);
     if (channel === '01') {
-      if (!push(seconds, '01', wav(value, event), undefined, undefined, values(event))) ok = false;
+      if (!push(seconds, '01', wav(value, event), { lrx: values(event) })) ok = false;
     } else if (BGA_CHANNELS.has(channel) && !push(seconds, channel, bmp(value))) ok = false;
   }
   return ok;
@@ -1156,6 +1145,7 @@ function layOnGrid(
       ...(bmson !== undefined ? { bmson } : {}),
       ...(lrx !== undefined ? { lrx } : {}),
       ...(object.bmsLineOrder !== undefined ? { bmsLineOrder: object.bmsLineOrder } : {}),
+      ...(object.prepared !== undefined ? { prepared: object.prepared } : {}),
     });
   }
   for (const stop of stops) {

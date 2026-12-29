@@ -60,7 +60,7 @@ export function resolveConditionalObjectEnd(
  * goes before its tag, which can only say that a block may still bring it in.
  */
 function resolveLaneObjectEnd(player: ConditionalPlay, object: TimedObject, endSeconds: number): number {
-  const tagged = resolveConditionalObjectEnd(player, object.event.conditional, object.seconds, endSeconds);
+  const tagged = resolveConditionalObjectEnd(player, object.event.prepared?.conditional, object.seconds, endSeconds);
   if (player.settleNotes === undefined) return tagged;
   if (object.conditionalHidden !== true) return endSeconds;
   return tagged === endSeconds ? 0 : tagged;
@@ -98,7 +98,7 @@ export function createConditionalPlayEnd(
       if (settled !== false)
         last = Math.max(
           last,
-          settled === true ? seconds : resolveConditionalObjectEnd(conditional, event.conditional, seconds),
+          settled === true ? seconds : resolveConditionalObjectEnd(conditional, event.prepared?.conditional, seconds),
         );
     }
     // `changesEnd` times the changes in play: here, only what a block can still bring in.
@@ -110,7 +110,7 @@ export function createConditionalPlayEnd(
   const resolveSoundChoice = (): number =>
     (content.hostSounds ?? []).reduce(
       (last, { event, seconds }) =>
-        Math.max(last, resolveConditionalObjectEnd(conditional, event.conditional, seconds, 0)),
+        Math.max(last, resolveConditionalObjectEnd(conditional, event.prepared?.conditional, seconds, 0)),
       0,
     );
   return (hostWaitsForSounds) => {

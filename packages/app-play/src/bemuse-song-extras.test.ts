@@ -39,7 +39,7 @@ describe('applyBemuseSongExtras', () => {
       }),
       new Set(['kick.m4a', '__bemuse__/video.webm']),
     );
-    expect(chart.bms.preview).toBe('__bemuse__/preview.mp3');
+    expect(chart.metadata.preview).toBe('__bemuse__/preview.mp3');
     expect(chart.metadata.stageFile).toBe('__bemuse__/eyecatch.png');
     expect(chart.metadata.backBMP).toBe('__bemuse__/back.png');
     expect(chart.bms.volWAV).toBeCloseTo(25);
@@ -55,7 +55,7 @@ describe('applyBemuseSongExtras', () => {
       extras({ previewPath: 'p.mp3', stageFilePath: 's.png', backImagePath: 'b.png' }),
       new Set(),
     );
-    expect(chart.bms.preview).toBe('own.ogg');
+    expect(chart.metadata.preview).toBe('own.ogg');
     expect(chart.metadata.stageFile).toBe('own.png');
     expect(chart.metadata.backBMP).toBe('own_back.png');
   });

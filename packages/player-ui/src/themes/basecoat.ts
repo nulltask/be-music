@@ -17,6 +17,7 @@ export const basecoatTheme: BeMusicTheme = [
     }
     .muted,
     .artist,
+    .stats,
     .facts,
     dt,
     th,
@@ -62,6 +63,10 @@ export const basecoatTheme: BeMusicTheme = [
     }
     .search-error {
       color: var(--destructive, #f87171);
+    }
+    /* The preview's list: the level as bright as the title, beside the muted genre. */
+    :host(be-music-preview-select) .level {
+      color: var(--foreground, #edf2fa);
     }
     /* The chart list: the current row filled, the level in the primary colour. */
     [part~='row'] {

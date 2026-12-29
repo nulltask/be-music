@@ -14,20 +14,17 @@ import { createTimingResolver, isReversingBPMEvent } from './timing.ts';
 export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversalPath[] | undefined {
   const flow = json.bms.controlFlow;
   const bmson = json.bmson.conditional;
-  if (!bmson && !flow.length) return readConditionalReversalPaths(json.bms.conditionalReversals);
+  if (!bmson && !flow.length) return readConditionalReversalPaths(json.prepared?.conditionalReversals);
   if (
     flow.some((entry) => entry.kind === 'header' || (entry.kind === 'directive' && isRandomDrawCommand(entry.command)))
   )
     return undefined;
   const timed = (event: BeMusicEvent) => ['03', '08', '09'].includes(event.channel);
-  // A bmson chart keeps the tag of a `default` branch's object apart until a play asks for every branch.
-  const every = json.events
-    .filter(timed)
-    .map((event) => (event.bmson?.conditional ? { ...event, conditional: event.bmson.conditional } : event));
+  const every = json.events.filter(timed).map(tagBmsonBranch);
   let blocks: BMSConditionalBlock[];
   if (bmson) {
     blocks = bmson.blocks;
-    for (const event of bmson.events) if (timed(event)) every.push(event);
+    for (const event of bmson.events) if (timed(event)) every.push(tagBmsonBranch(event));
   } else {
     const collected = collectConditionalBranches(json, []);
     blocks = collected.blocks;
@@ -41,7 +38,8 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
           ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
         });
       }
-      for (const event of entry.events) if (timed(event)) every.push({ ...event, conditional: { block, branch } });
+      for (const event of entry.events)
+        if (timed(event)) every.push({ ...event, prepared: { conditional: { block, branch } } });
     }
   }
   if (!blocks.length || blocks.length > 64) return undefined;
@@ -83,7 +81,7 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     const active = {
       ...json,
       measures: [...measures.values()],
-      events: events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch),
+      events: events.filter(({ prepared: { conditional: tag } = {} }) => !tag || choices[tag.block] === tag.branch),
     };
     const timing = createTimingResolver(active);
     const beats = createBeatResolver(active);
@@ -105,6 +103,12 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     return true;
   };
   return visit(0) ? readConditionalReversalPaths(rows) : undefined;
+}
+
+/** An object of a bmson chart as a resolution that keeps every branch tags it. */
+function tagBmsonBranch(event: BeMusicEvent): BeMusicEvent {
+  const conditional = event.bmson?.conditional;
+  return conditional === undefined ? event : { ...event, prepared: { conditional } };
 }
 
 /** Read the same bounded reversal table from a chart or fingerprint document. */

@@ -10,15 +10,15 @@ const bms = (...lines: string[]) => parseChart(lines.join('\n'), 'bms');
 
 test('NONSTOP retains exact stage VOLWAV independently of authored slot volume and intrinsic gain', () => {
   const first = bms('#BPM 120', '#VOLWAV 77', '#WAV01 a.wav', '#WAVCMD 01 01 33', '#00111:01');
-  first.resources.wavGain = { '01': 0.37 };
+  (first.prepared ??= {}).wavGain = { '01': 0.37 };
   const second = bms('#BPM 120', '#VOLWAV 141', '#WAV01 a.wav', '#WAVCMD 01 01 50', '#00111:01');
   const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
   if (!result.ok) throw new Error('stitch failed');
   const [a, b] = result.map.stages.map((stage) => stage.wavKeys[0]!);
-  expect(result.chart.resources.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
+  expect(result.chart.prepared?.wavGain).toEqual({ [a!]: 0.77 * 0.37, [b!]: 1.41 });
   expect(result.chart.bms.volWAV).toBeUndefined();
   expect(result.chart.bms.wavCmds).toEqual([`01 ${a} 33`, `01 ${b} 50`]);
-  expect(first.resources.wavGain).toEqual({ '01': 0.37 });
+  expect(first.prepared?.wavGain).toEqual({ '01': 0.37 });
 });
 
 test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s implicit', (volume) => {
@@ -26,7 +26,7 @@ test.each([undefined, 0, 200, -1])('NONSTOP leaves ignored/unity VOLWAV %s impli
   stage.bms.volWAV = volume;
   const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });
   if (!result.ok) throw new Error('stitch failed');
-  expect(result.chart.resources.wavGain).toBeUndefined();
+  expect(result.chart.prepared?.wavGain).toBeUndefined();
 });
 
 test('NONSTOP retains EXWAV-only filenames and stage-owned audio modifiers', () => {
@@ -184,7 +184,7 @@ describe('stitchNonstopCourse', () => {
       assetPath: (stage, kind, path) => `s${stage}/${kind}/${path}`,
     });
     if (!result.ok) throw new Error('stitch failed');
-    expect(result.chart.bms.base).toBe(62);
+    expect(result.chart.idBase).toBe(62);
     const [a, b] = result.map.stages;
     expect(a!.wavKeys.map((key) => result.chart.resources.wav[key])).toEqual(
       expect.arrayContaining(['s0/wav/a1.wav', 's0/wav/a2.wav', 's0/wav/bgm-a.wav']),
@@ -242,7 +242,7 @@ describe('stitchNonstopCourse', () => {
   });
 
   test("maps each stage's BPM readout and judge rank", () => {
-    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: 1 } };
+    const rankedB = { ...stageB, metadata: { ...stageB.metadata, rank: { value: 1, unit: 'index' as const } } };
     const intended = stitchNonstopCourse([{ chart: stageA }, { chart: rankedB }], { connections: ['fade'] });
     if (!intended.ok) throw new Error('stitch failed');
     const [a, b] = intended.map.stages.map((stage) => stage.placement);
@@ -265,18 +265,22 @@ describe('stitchNonstopCourse', () => {
     expect(lr2.map.stageRanks).toEqual([{ seconds: b!.offsetSeconds, rank: 1, table: 'lr2-nonstop' }]);
   });
 
-  test('refuses bmson under LR2 placement, charts of no format and a course without stages', () => {
+  test('refuses bmson under LR2 placement and a course without stages', () => {
     expect(stitchNonstopCourse([{ chart: createEmptyJSON('bmson') }], { connections: [], placement: 'lr2' })).toEqual({
       ok: false,
       reason: 'bmson',
       stage: 0,
     });
-    expect(stitchNonstopCourse([{ chart: createEmptyJSON('json') }], { connections: [] })).toEqual({
-      ok: false,
-      reason: 'bmson',
-      stage: 0,
-    });
     expect(stitchNonstopCourse([], { connections: [] })).toEqual({ ok: false, reason: 'no-stage' });
+  });
+
+  test('stitches a chart written as Be-Music JSON as a BMS stage', () => {
+    const source = bms('#BPM 120', '#WAV01 a.wav', '#00151:0101');
+    const chart = parseChart(JSON.stringify({ ...source, sourceFormat: 'json' }), 'json');
+    const result = stitchNonstopCourse([{ chart }], { connections: [] });
+    if (!result.ok) throw new Error('stitch failed');
+    expect(result).toEqual(stitchNonstopCourse([{ chart: source }], { connections: [] }));
+    expect(resolveChart(result.chart).notes.map(({ kind }) => kind)).toEqual(['ln']);
   });
 });
 
@@ -439,11 +443,8 @@ test('mixed NONSTOP keeps native stage judge windows and TOTAL units through rep
       }
       if (stages[1]!.sourceFormat === 'bms') expect(actual.effectiveTotal).toBe(250);
     }
-    const roundTrip = parseChart(JSON.stringify(result.chart), 'json');
-    expect(roundTrip.bmson.info.totalUnit).toBe(result.chart.bmson.info.totalUnit);
-    expect(resolveChart(roundTrip).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds)).toEqual(
-      resolveChart(result.chart).sampleTriggers.map((trigger) => trigger.sampleOffsetSeconds),
-    );
+    const saved = stages.map((chart) => ({ chart: parseChart(JSON.stringify(chart), 'json') }));
+    expect(stitchNonstopCourse(saved, { connections: ['blank2'] })).toEqual(result);
   }
 });
 
@@ -531,9 +532,10 @@ test('NONSTOP retains the last declared TOTAL', () => {
     if (!result.ok) throw new Error(result.reason);
     return result;
   };
-  expect(build(second).chart.metadata.total).toBe(80);
-  expect(build(bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toBe(300);
-  expect(build(bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toBe(0);
+  const total = (value: number) => ({ value, unit: 'absolute' });
+  expect(build(second).chart.metadata.total).toEqual(total(80));
+  expect(build(bms('#BPM 240', '#TOTAL 300', '#00112:01')).chart.metadata.total).toEqual(total(300));
+  expect(build(bms('#BPM 240', '#TOTAL 0', '#00112:01')).chart.metadata.total).toEqual(total(0));
 });
 
 test('G.ATTACK NONSTOP damage uses all remaining joined notes and the last declared TOTAL, as HARD does', () => {
@@ -598,7 +600,7 @@ test('NONSTOP keeps an up sound on its LN tail with its source slice coordinates
   const note = resolved.notes.find((note) => note.endSoundEvent !== undefined)!;
   expect(note).toBeDefined();
   expect(result.chart.resources.wav[note.endSoundEvent!.value]).toBe('s0/end.wav');
-  expect(note.endSoundEvent!.bmson).toMatchObject({ up: true, sampleOffsetSeconds: 0 });
+  expect(note.endSoundEvent).toMatchObject({ bmson: { up: true }, prepared: { sampleOffsetSeconds: 0 } });
   expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toEqual([]);
 });
 

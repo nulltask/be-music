@@ -10,11 +10,13 @@ import { resolveChart, resolveChartPlayVariant } from '../../chart-model/src/ind
 import { areBMSChartsEquivalent, areBmsonChartsEquivalent } from './equivalence.ts';
 import { stringifyBMS, stringifyBmson, type ChartExportDiagnostic } from './index.ts';
 
-/** `Value` with every optional field present, at every depth but that of unknown bmson fields. */
+/** `Value` with every optional field present, at every depth but that of unknown bmson fields and of `editor`. */
 type EveryField<Value> = Value extends string | number | boolean
   ? Value
   : {
-      [Key in keyof Value]-?: Key extends `${string}xtraFields` ? NonNullable<Value[Key]> : EveryField<Value[Key]>;
+      [Key in keyof Value]-?: Key extends `${string}xtraFields` | 'editor'
+        ? NonNullable<Value[Key]>
+        : EveryField<Value[Key]>;
     };
 
 const event: EveryField<BeMusicEvent> = {
@@ -24,8 +26,6 @@ const event: EveryField<BeMusicEvent> = {
   value: '01',
   bmsLineOrder: 3,
   bmson: {
-    sampleOffsetSeconds: 0.5,
-    sampleDurationSeconds: 0.25,
     up: true,
     l: 240,
     c: true,
@@ -52,7 +52,7 @@ const event: EveryField<BeMusicEvent> = {
     damage: 0,
     recover: 1,
   },
-  conditional: { block: 0, branch: 0 },
+  prepared: { conditional: { block: 0, branch: 0 }, sampleOffsetSeconds: 0.5, sampleDurationSeconds: 0.25 },
 };
 
 /** Two blocks, the second in a branch of the first, since a branch has a `when` or is the default. */
@@ -77,10 +77,21 @@ const bgaEvent = { y: 960, id: 1, idSet: [1, 2], condition: 'miss', interval: 10
  */
 const EVERY_FIELD: EveryField<BeMusicJSON> = {
   format: 'be-music-json/0.0.0',
-  sourceFormat: 'json',
+  sourceFormat: 'bms',
   diagnostics: [
     { code: 'missing-reference', message: 'm', subject: '#WAV01', position: { kind: 'field', path: 'info.title' } },
   ],
+  idBase: 62,
+  editor: { sketch: { markers: [{ measure: 4, label: 'Chorus' }] } },
+  prepared: {
+    wavGain: { '01': 0.5 },
+    wavSourceFormat: { '01': 'bms' },
+    wavSynthesis: { '01': { definition: 'P0 N60', bpm: 120, gateMs: 10, voice: '0:01', soundFont: 'a.sf2', rate: 2 } },
+    bmpSourceFormat: { '01': 'bms' },
+    channel26Role: 'pedal',
+    conditionalBlocks,
+    conditionalReversals: [{ blocks: [{ branch: 0, defaultBranch: 0, timeUs: 1000 }], reversalTimeUs: 2000 }],
+  },
   metadata: {
     title: 'Title',
     subtitle: 'Subtitle',
@@ -91,22 +102,23 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     titleImage: 'title.png',
     backBMP: 'back.png',
     banner: 'banner.png',
+    preview: 'preview.wav',
     playLevel: 7,
-    rank: 2,
-    total: 300,
+    rank: { value: 2, unit: 'index' },
+    total: { value: 300, unit: 'absolute' },
+    lnMode: 2,
     difficulty: 3,
     bpm: 155,
     extras: { MAKER: 'Maker' },
   },
   resources: {
     wav: { '01': 'a.wav', '02': 'b.wav' },
-    wavGain: { '01': 0.5 },
-    wavSourceFormat: { '01': 'bms' },
-    wavSynthesis: { '01': { definition: 'P0 N60', bpm: 120, gateMs: 10, voice: '0:01', soundFont: 'a.sf2', rate: 2 } },
     bmp: { '01': 'a.png' },
-    bmpSourceFormat: { '01': 'bms' },
     bpm: { '01': 180 },
     stop: { '01': 48 },
+    scroll: { '01': 2 },
+    speed: { '01': 1.5 },
+    exRank: { '01': '50' },
     text: { '01': 'Text' },
   },
   measures: [{ index: 2, length: 0.5, bmsLineOrder: 4 }],
@@ -114,37 +126,38 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   bms: {
     controlFlow: [
       { kind: 'directive', command: 'RANDOM', value: '2' },
-      { kind: 'header', command: 'TITLE', value: 'Branch', commandRaw: 'title', overriddenByLaterHeader: true },
+      {
+        kind: 'header',
+        command: 'TITLE',
+        value: 'Branch',
+        commandRaw: 'title',
+        overriddenByLaterHeader: true,
+        wavLinesAbove: 1,
+      },
       { kind: 'object', measure: 1, channel: '11', events: [event], measureLength: 2, bmsLineOrder: 9 },
     ],
-    conditionalBlocks,
-    conditionalReversals: [{ blocks: [{ branch: 0, defaultBranch: 0, timeUs: 1000 }], reversalTimeUs: 2000 }],
-    preview: 'preview.wav',
     lnType: 1,
-    lnMode: 2,
     lnObjs: ['02'],
     volWAV: 80,
     defExRank: 120,
-    exRank: { '01': '50' },
     argb: { '01': '255,0,0,0' },
     player: 1,
-    channel26Role: 'pedal',
     pathWAV: 'sounds',
     baseBPM: 140,
     stp: ['001.500 1000'],
-    option: '774:NAME',
     options: ['774:NAME'],
     optionHeadersInControlFlow: true,
     changeOption: { '01': '774:NAME' },
     songText: { '02': 'Song' },
-    wavCmd: '00 01 48',
     wavCmds: ['00 01 48'],
+    wavLines: [
+      { id: '02', path: 'b.wav' },
+      { id: '01', path: 'first.wav' },
+    ],
     exWAV: { '03': 'p 100 c.wav' },
     exWAVOverridden: ['03'],
     exBMP: { '02': '255,0,0,0 b.png' },
     bga: { '03': '01 0 0 128 128 0 0' },
-    scroll: { '01': 2 },
-    speed: { '01': 1.5 },
     poorBGA: '1',
     swBGA: { '01': '100:400:11:0:255,0,0,0 01' },
     videoFile: 'video.mpg',
@@ -158,7 +171,6 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     divideProp: '192',
     charset: 'UTF-8',
     wavNameBytePrefixes: { 'a.wav': '61' },
-    base: 62,
     bmd: true,
     cnObjs: ['04'],
     hcnObjs: ['05'],
@@ -184,25 +196,10 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
     lineExtraFields: { '960': { vendor: 1 } },
     version: '1.0.0',
     info: {
-      title: 'Info title',
-      subtitle: 'Info subtitle',
-      artist: 'Info artist',
-      genre: 'Info genre',
       subartists: ['obj:Someone'],
       chartName: 'ANOTHER',
-      level: 11,
-      initBPM: 165,
       resolution: 240,
       modeHint: 'beat-14k',
-      judgeRank: 80,
-      totalUnit: 'percent',
-      total: 130,
-      lnType: 2,
-      backImage: 'info-back.png',
-      eyecatchImage: 'info-eyecatch.png',
-      titleImage: 'info-title.png',
-      bannerImage: 'info-banner.png',
-      previewMusic: 'info-preview.wav',
       extraFields: { vendor: 1 },
     },
     bga: {
@@ -213,14 +210,13 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
       poorEvents: [bgaEvent],
       extraFields: { vendor: 1 },
     },
-    barlinesSuppressed: true,
+    barLines: 0,
     conditional: { blocks: conditionalBlocks, events: [event], wavKeys: ['02'] },
     extraFields: { vendor: 1 },
   },
   lrx: {
     laneType: 3,
     category: 1,
-    level: 12,
     bmsLevel: 6,
     sequenceTitle: 'Sequence',
     sequenceArtist: 'Sequencer',
@@ -257,10 +253,8 @@ const EVERY_FIELD: EveryField<BeMusicJSON> = {
   preservation: {
     bms: {
       sourceLines: [{ kind: 'directive', command: 'ENDIF', value: '1' }],
-      objectLines: [{ measure: 1, channel: '11', events: [event], measureLength: 2 }],
     },
     bmson: {
-      lines: [0, 960],
       bpmEvents: [{ y: 960, bpm: 180, extraFields: { vendor: 1 } }],
       stopEvents: [{ y: 960, duration: 240, extraFields: { vendor: 1 } }],
       scrollEvents: [{ y: 960, rate: 2, extraFields: { vendor: 1 } }],
@@ -292,6 +286,13 @@ function everyField(): BeMusicJSON {
   return JSON.parse(JSON.stringify(EVERY_FIELD)) as BeMusicJSON;
 }
 
+/** The fixture as a file has it: without what preparing it for play worked out, here or in a branch. */
+function unprepared(): BeMusicJSON {
+  return JSON.parse(
+    JSON.stringify(EVERY_FIELD, (key, value: unknown) => (key === 'prepared' ? undefined : value)),
+  ) as BeMusicJSON;
+}
+
 /** The fixture with the value at `path` changed to another of its type. */
 function changedAt(path: Path): BeMusicJSON {
   const chart = everyField();
@@ -320,9 +321,16 @@ describe('every field of a chart', () => {
   });
 
   test('is read from Be-Music JSON, except the warnings about the file it was made from', () => {
-    const read = parseChart(JSON.stringify(EVERY_FIELD), 'chart.json');
-    const lost = leavesOf(EVERY_FIELD).filter((path) => valueAt(read, path) !== valueAt(EVERY_FIELD, path));
+    const chart = unprepared();
+    const read = parseChart(JSON.stringify(chart), 'chart.json');
+    const lost = leavesOf(chart).filter((path) => valueAt(read, path) !== valueAt(chart, path));
     expect(grouped(lost, ['diagnostics'])).toEqual(['diagnostics']);
+  });
+
+  test('is refused by Be-Music JSON where preparing the chart for play worked it out', () => {
+    const { prepared, events } = everyField();
+    for (const part of [{ prepared }, { events }])
+      expect(() => parseChart(JSON.stringify({ ...unprepared(), ...part }), 'chart.json')).toThrow('prepared for play');
   });
 
   test.each([
@@ -331,20 +339,19 @@ describe('every field of a chart', () => {
   ])('counts when a chart is compared with the $format text it was read from', ({ isEquivalent, otherText }) => {
     expect(isEquivalent(everyField(), everyField())).toBe(true);
     const unnoticed = leavesOf(EVERY_FIELD).filter((path) => isEquivalent(everyField(), changedAt(path)));
-    expect(grouped(unnoticed, ['diagnostics', otherText]).sort()).toEqual(
+    expect(grouped(unnoticed, ['diagnostics', 'editor', otherText]).sort()).toEqual(
       [
         // What the chart was read as, and the warnings about it.
         'format',
         'sourceFormat',
         'diagnostics',
+        // What a tool keeps for editing.
+        'editor',
         // The numbers of lines.
         'measures.0.bmsLineOrder',
         'events.0.bmsLineOrder',
         'bms.controlFlow.2.bmsLineOrder',
         'bms.controlFlow.2.events.0.bmsLineOrder',
-        ...(otherText === 'preservation.bmson' ? ['preservation.bms.objectLines.0.events.0.bmsLineOrder'] : []),
-        // The last of `bms.options`, which counts.
-        'bms.option',
         // The bytes of the file.
         'bms.wavNameBytePrefixes.a.wav',
         // The text of the other format.
@@ -389,7 +396,6 @@ describe('every field a chart can have', () => {
       });
       const chart = parseChart(text, 'chart.bmson');
       chart.metadata.title = 'Edited';
-      chart.bmson.info.title = 'Edited';
       return chart;
     },
     LRX: () => {
@@ -403,7 +409,11 @@ describe('every field a chart can have', () => {
 
   const noteOf = ({ events }: BeMusicJSON): BeMusicEvent => events.find(({ channel }) => /^1[12]$/u.test(channel))!;
 
+  /** The fields of the chart itself that are no section of their own. */
+  const CHART_FIELDS = ['idBase', 'editor'];
+
   const PARTS: Record<string, (chart: BeMusicJSON) => object> = {
+    chart: (chart) => chart,
     metadata: (chart) => chart.metadata,
     resources: (chart) => chart.resources,
     bms: (chart) => chart.bms,
@@ -414,6 +424,8 @@ describe('every field a chart can have', () => {
     event: (chart) => noteOf(chart),
     'event.bmson': (chart) => (noteOf(chart).bmson ??= {}),
     'event.lrx': (chart) => (noteOf(chart).lrx ??= {}),
+    prepared: (chart) => (chart.prepared ??= {}),
+    'event.prepared': (chart) => (noteOf(chart).prepared ??= {}),
   };
 
   /** The fields that, set in the chart, change neither the text it is written as nor what is reported. */
@@ -437,18 +449,29 @@ describe('every field a chart can have', () => {
           return false;
         }
       };
-      return Object.keys(fields)
-        .filter(isSilent)
-        .map((key) => `${part}.${key}`);
+      const keys = part === 'chart' ? CHART_FIELDS : Object.keys(fields);
+      return keys.filter(isSilent).map((key) => `${part}.${key}`);
     });
   }
 
-  const BMS_FIELDS = ['metadata', 'resources', 'bms', 'event'];
-  const BMSON_FIELDS = ['metadata', 'resources', 'bmson', 'bmson.info', 'bmson.bga', 'event.bmson'];
+  const PREPARED_FIELDS = ['prepared', 'event.prepared'];
+  const BMS_FIELDS = ['chart', 'metadata', 'resources', 'bms', 'event', ...PREPARED_FIELDS];
+  const BMSON_FIELDS = [
+    'chart',
+    'metadata',
+    'resources',
+    'bmson',
+    'bmson.info',
+    'bmson.bga',
+    'event.bmson',
+    ...PREPARED_FIELDS,
+  ];
   const LRX_FIELDS = ['lrx', 'event.lrx'];
   /** What says nothing of the chart itself: worked out from another field, or taken from the file it was read from. */
   const BMS_INTERNAL = [
-    'bms.conditionalReversals',
+    // What a tool keeps for editing.
+    'chart.editor',
+    'prepared.conditionalReversals',
     'bms.optionHeadersInControlFlow',
     'bms.exWAVOverridden',
     'bms.wavNameBytePrefixes',
@@ -478,7 +501,7 @@ describe('every field a chart can have', () => {
       silent: [
         ...BMS_INTERNAL,
         // The name of the file says both: `.pms` and `.bmd`.
-        'bms.channel26Role',
+        'prepared.channel26Role',
         'bms.bmd',
       ],
     },
@@ -490,15 +513,17 @@ describe('every field a chart can have', () => {
         ...BMS_INTERNAL,
         // How the BMS text is written.
         'bms.charset',
-        'bms.base',
+        'chart.idBase',
         // The way `5x` / `6x` objects make long notes; each note has its length. `1` is the default.
         'bms.lnType',
         // The lanes say it, or the report on the play mode where they do not.
         'bms.player',
-        'bms.channel26Role',
+        'prepared.channel26Role',
+        // Only LR2 reads the order of the `#WAVxx` lines.
+        'bms.wavLines',
         // Reported with the objects that use them.
-        'bms.exRank',
-        'bms.speed',
+        'resources.exRank',
+        'resources.speed',
         'bms.argb',
         'bms.poorBGA',
         // Reported with the synthesizer sounds such a chart defines.
@@ -510,19 +535,20 @@ describe('every field a chart can have', () => {
       format: 'BMS',
       parts: BMSON_FIELDS,
       silent: [
+        'chart.editor',
         'bmson.channelKinds',
         'bmson.version',
         // The lanes say it, or the report on the play mode where they do not.
         'bmson.info.modeHint',
-        // The default.
-        'bmson.info.totalUnit',
         // Of a mine, of an object in a branch, and of the sound of a FREE ZONE.
         'event.bmson.damage',
         'event.bmson.conditional',
         'event.bmson.freeZoneSound',
+        'prepared.channel26Role',
+        'prepared.conditionalReversals',
       ],
     },
-    { source: 'bmson', format: 'bmson', parts: BMSON_FIELDS, silent: [] },
+    { source: 'bmson', format: 'bmson', parts: BMSON_FIELDS, silent: ['chart.editor'] },
     { source: 'LRX', format: 'BMS', parts: LRX_FIELDS, silent: LRX_SILENT },
     { source: 'LRX', format: 'bmson', parts: LRX_FIELDS, silent: LRX_SILENT },
   ])('of $source is written as $format or reported', ({ source, format, parts, silent }) => {

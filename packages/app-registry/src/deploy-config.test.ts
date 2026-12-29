@@ -28,18 +28,13 @@ beforeEach(() => {
 });
 
 describe('the conversion Containers', () => {
-  test('production converts in the applications of the default policy, the preview in the new ones', () => {
-    const production = configOf('production').worker.env;
-    expect(production.CONVERTER.exportName).toBe('ConverterContainer');
-    expect(production.VIDEO_CONVERTER.exportName).toBe('VideoConverterContainer');
-    const preview = configOf('preview').worker.env;
-    expect(preview.CONVERTER.exportName).toBe('ConverterObject');
-    expect(preview.VIDEO_CONVERTER.exportName).toBe('VideoConverterObject');
-  });
-
-  test('cf dev converts in the new ones', () => {
-    command.dev = true;
-    const { env } = configOf('production').worker;
+  test.each([
+    ['production', 'production', false],
+    ['the preview', 'preview', false],
+    ['cf dev', 'production', true],
+  ])('%s converts in the applications of the Durable Object policy', (_name, mode, dev) => {
+    command.dev = dev;
+    const { env } = configOf(mode).worker;
     expect(env.CONVERTER.exportName).toBe('ConverterObject');
     expect(env.VIDEO_CONVERTER.exportName).toBe('VideoConverterObject');
   });
