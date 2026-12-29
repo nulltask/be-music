@@ -2,7 +2,7 @@
 
 # 0036: Execute chart-authored M-SUDDEN, the skin-level CRAZY options and the legacy aliases at the playfield level
 
-Status: superseded in part by [ADR 0071](./0071-versions-start-at-zero.md): the display program is version 0, and programs of the profile versions 1 to 3 described below are no longer read.
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the display program is version 0, and programs of the profile versions 1 to 3 described below are no longer read.
 
 ## Context
 

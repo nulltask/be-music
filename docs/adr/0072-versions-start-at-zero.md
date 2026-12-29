@@ -1,6 +1,6 @@
-[Japanese version](./0071-versions-start-at-zero.ja.md)
+[Japanese version](./0072-versions-start-at-zero.ja.md)
 
-# 0071: Set every version to 0, and skip data another version wrote
+# 0072: Set every version to 0, and skip data another version wrote
 
 ## Context
 

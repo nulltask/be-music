@@ -1,6 +1,6 @@
-[English version](./0071-versions-start-at-zero.md)
+[English version](./0072-versions-start-at-zero.md)
 
-# 0071: すべてのバージョンを 0 にし、ほかのバージョンのデータは読み飛ばす
+# 0072: すべてのバージョンを 0 にし、ほかのバージョンのデータは読み飛ばす
 
 ## 背景
 

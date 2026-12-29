@@ -2,7 +2,7 @@
 
 # Versioning and migration
 
-This page lists every version Be-Music puts on its own data and APIs, what a reader does with another version, and how to migrate when a version changes. [ADR 0071](./adr/0071-versions-start-at-zero.md) records why every version is `0` today.
+This page lists every version Be-Music puts on its own data and APIs, what a reader does with another version, and how to migrate when a version changes. [ADR 0072](./adr/0072-versions-start-at-zero.md) records why every version is `0` today.
 
 ## 1. Rules
 
