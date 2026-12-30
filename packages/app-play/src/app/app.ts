@@ -59,6 +59,7 @@ import { fetchScoreboardRankingPage, fetchScoreboardRivalOrder, fetchScoreboardT
 import { GhostReplayFile } from '../services/ghost.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../fullscreen.ts';
 import { bindPlayerHeader, runPlayerHeaderAction, setPlayerHeaderSettingsOpen } from '../player-header.ts';
+import { PlaySettlement } from './play-settlement.ts';
 import { SceneRouter } from './scene-router.ts';
 import { DropTarget } from './drop-target.ts';
 import { CourseRoute } from './routes/course.ts';
@@ -270,6 +271,8 @@ export class PlayApp {
   /** A play, from its start to where it leads (`app/routes/play.ts`). */
   private readonly playRoute: PlayRoute;
   private readonly skinFamily: SkinFamilySwitch;
+  /** What a play that is over leaves: its records, saved replay and Scoreboard entry (`app/play-settlement.ts`). */
+  private readonly settlement: PlaySettlement;
   /** A play's, a course's or a NONSTOP run's result screen, and where it leads (`app/routes/result.ts`). */
   private readonly resultRoute: ResultRoute;
   /** A replay played back from a file (`app/routes/replay.ts`). */
@@ -501,14 +504,13 @@ export class PlayApp {
       loadPickedFiles: (files) => this.library.loadPickedFiles(files),
       recordLoad: () => this.testHook?.recordLoad(),
     });
+    this.settlement = new PlaySettlement(this.settlementDeps());
     this.nonstopRoute = new NonstopRoute({
       courses: this.courses,
       library: this.library,
       records: this.records,
       guiState: this.guiState,
-      replayAutoSave: this.replayAutoSave,
-      scoreboard: this.scoreboard,
-      familyKits: this.familyKits,
+      settlement: this.settlement,
       replayRecorder: REPLAY_RECORDER,
       testHook: this.testHook,
       setStatus: (text) => this.status.set(text),
@@ -518,12 +520,8 @@ export class PlayApp {
       showDecide: (navigation, chartEntry, overrides, then) =>
         this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
       playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
-      showResult: (navigation, data, mode) => this.resultRoute.showResult(navigation, data, mode),
-      showBeatorajaResult: (navigation, data, options) =>
-        this.resultRoute.showBeatorajaResult(navigation, data, options),
-      courseReplaySlots: (courseLog, native, kept, fromReplay) =>
-        this.resultRoute.courseReplaySlots(courseLog, native, kept, fromReplay),
-      unlockReplayOptions: () => this.unlockReplayOptions(),
+      showResult: (navigation, shown) => this.resultRoute.showResult(navigation, shown),
+      showPlayResult: (navigation, data, options) => this.resultRoute.showPlayResult(navigation, data, options),
       onRunResult: (course) => this.courseRoute.noteNonstopResult(course),
     });
     this.courseRoute = new CourseRoute({
@@ -533,10 +531,7 @@ export class PlayApp {
       courseMaker: this.courseMaker,
       promptRandomMix: (request) => promptRandomMixConditions(request),
       promptRandomMixSave: (request) => promptRandomMixSave(request),
-      replayAutoSave: this.replayAutoSave,
-      scoreboard: this.scoreboard,
-      familyKits: this.familyKits,
-      playOptions: this.playOptions,
+      settlement: this.settlement,
       replayRecorder: REPLAY_RECORDER,
       selectNavigation: () => this.selectView?.snapshot() ?? this.lastSelectNavigation,
       setStatus: (text) => this.status.set(text),
@@ -554,12 +549,7 @@ export class PlayApp {
       showDecide: (navigation, chartEntry, overrides, then) =>
         this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
       playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
-      showResult: (navigation, data, mode) => this.resultRoute.showResult(navigation, data, mode),
-      showBeatorajaResult: (navigation, data, options) =>
-        this.resultRoute.showBeatorajaResult(navigation, data, options),
-      courseReplaySlots: (courseLog, native, kept, fromReplay) =>
-        this.resultRoute.courseReplaySlots(courseLog, native, kept, fromReplay),
-      unlockReplayOptions: () => this.unlockReplayOptions(),
+      showResult: (navigation, shown) => this.resultRoute.showResult(navigation, shown),
     });
     this.optionsDialog = new OptionsDialog(this.optionsDialogDeps());
     this.fpsOverlay.setShown(this.guiState.showFPS);
@@ -801,22 +791,44 @@ export class PlayApp {
     };
   }
 
-  /** What the result route works with: the records, the course run, the themes, replay saving and the replay slots. */
+  /** What a play that is over is settled with: the records, the replay slots and the auto-saves, and the Scoreboard. */
+  private settlementDeps(): ConstructorParameters<typeof PlaySettlement>[0] {
+    return {
+      records: this.records,
+      replaySlots: {
+        store: this.replaySlots.store,
+        rules: () => [
+          this.guiState.replaySlotAutoSave1,
+          this.guiState.replaySlotAutoSave2,
+          this.guiState.replaySlotAutoSave3,
+          this.guiState.replaySlotAutoSave4,
+        ],
+      },
+      setStatus: (text) => this.status.set(text),
+      replayAutoSave: this.replayAutoSave,
+      scoreboard: this.scoreboard,
+      chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
+      playedReplay: () => this.playRoute.lastPlay?.overrides.replay,
+      testHook: this.testHook,
+    };
+  }
+
+  /** What the result route works with: what a play leaves, the course run, the themes and where a result leads. */
   private resultRouteDeps(): ConstructorParameters<typeof ResultRoute>[0] {
     return {
-      chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       controls: () => controlSettingsOf(this.guiState),
       sceneSettings: this.sceneSettings,
       router: this.router,
       library: this.library,
-      records: this.records,
+      settlement: this.settlement,
+      replaySlotsPanel: this.replaySlotsPanel,
       courses: this.courses,
       courseRoute: this.courseRoute,
+      playOptions: this.playOptions,
       familyKits: this.familyKits,
       lr2: this.lr2,
       beatoraja: this.beatoraja,
       builtIn: this.builtIn,
-      replayAutoSave: this.replayAutoSave,
       scoreboard: this.scoreboard,
       audio: this.audio,
       testHook: this.testHook,
@@ -826,17 +838,6 @@ export class PlayApp {
       goOn: (navigation) => this.selectRoute.goOn(navigation),
       playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
       unlockReplayOptions: () => this.unlockReplayOptions(),
-      replaySlots: {
-        store: this.replaySlots.store,
-        rules: () => [
-          this.guiState.replaySlotAutoSave1,
-          this.guiState.replaySlotAutoSave2,
-          this.guiState.replaySlotAutoSave3,
-          this.guiState.replaySlotAutoSave4,
-        ],
-        panel: this.replaySlotsPanel,
-      },
-      setStatus: (text) => this.status.set(text),
     };
   }
 
@@ -853,6 +854,7 @@ export class PlayApp {
       elements,
       library: this.library,
       records: this.records,
+      settlement: this.settlement,
       scoreboard: this.scoreboard,
       familyKits: this.familyKits,
       beatoraja: this.beatoraja,
