@@ -62,6 +62,7 @@ test('hands the frame’s best record, course, player and lane option to the ski
       course,
       playerName: 'Taro',
       playOptions: { random1P: 'MIRROR' } as never,
+      autoPlay: true,
     }),
   );
   expect(runtime).toMatchObject({
@@ -69,6 +70,7 @@ test('hands the frame’s best record, course, player and lane option to the ski
     course,
     playerName: 'Taro',
     random1P: 'MIRROR',
+    autoplay: true,
     tempo: 1.25,
     chartBeat: 0,
     keyBeams: { '11': 1 },
@@ -82,6 +84,7 @@ test('paces the target and the judgment’s difference by the notes judged, what
     const ctx = chromeContext({
       scoreTargets: { targetEXScore: 180, targetLabel: 'RIVAL', bestEXScore: 160 },
       playOptions: { random1P: 'OFF', judgeTargetDiff: true } as never,
+      autoPlay: false,
     });
     const hits = { total: 100, score: 0, exScore: 100, perfect: 50, great: 0, good: 0, bad: 0 };
     const score = { ...hits, poor: minePoor, shownPoor: emptyPoor + minePoor, emptyPoor, minePoor };
@@ -118,7 +121,7 @@ test('hands the skin a 9 KEY gauge and its clear border in percent, for either p
 
 test('leaves out a best record of zero and what a frame does not carry', () => {
   const runtime = resolveSkinlessGameplayChromeRuntime(
-    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } as never }),
+    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } as never, autoPlay: false }),
   );
   expect(runtime.bestEXScore).toBeUndefined();
   expect(runtime.course).toBeUndefined();
