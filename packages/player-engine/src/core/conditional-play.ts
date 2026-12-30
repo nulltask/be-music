@@ -269,6 +269,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   for (const note of notes.landmineNotes) reset(note, true);
   for (const note of notes.invisibleNotes) reset(note, true);
   for (const note of notes.dummyNotes ?? []) reset(note, false);
+  for (const note of notes.freeZoneNotes ?? []) reset(note, false);
   for (const note of collectZoneInnerNotes(notes.scorableNotes)) reset(note, false);
 }
 
@@ -679,6 +680,7 @@ function switchConditionalBlocks(
   for (const note of notes.landmineNotes) visit(note, true);
   for (const note of notes.invisibleNotes) visit(note, true);
   for (const note of notes.dummyNotes ?? []) visit(note, false);
+  for (const note of notes.freeZoneNotes ?? []) visit(note, false);
   for (const note of zoneInnerNotes) visit(note, false);
 }
 

@@ -38,6 +38,8 @@ export interface JudgeCoreConfig {
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
   dummyNotes: TimedPlayableNote[] | undefined;
+  /** The FREE ZONE notes of `17` and `27`, which are only drawn: a `#CONDITIONAL` block switches them with the others. */
+  freeZoneNotes: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */

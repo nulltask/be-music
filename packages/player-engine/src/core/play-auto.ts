@@ -79,6 +79,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     landmineNotes: playbackChart.landmineNotes,
     invisibleNotes: playbackChart.invisibleNotes,
     dummyNotes: playbackChart.dummyNotes,
+    freeZoneNotes: playbackChart.freeZoneNotes,
     keyLabels: new Map(playbackChart.laneBindings.map((binding) => [binding.channel, binding.keyLabel])),
     // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
     omitTraceEffects: uiEnabled,
