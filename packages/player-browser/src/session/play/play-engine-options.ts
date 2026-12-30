@@ -9,11 +9,9 @@ import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
 import { CHART_OPTION_PROGRAM_VERSION, CHART_PLAY_OPTION_PROGRAM_VERSION } from '@be-music/chart-model';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
-import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
-import type { ReplayPlay } from '@be-music/player-engine/replay';
-import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
+import type { ChartModifierOption } from '@be-music/player-engine/lanes';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
-import { resolvePlayerMineModifier } from './play-options.ts';
 import { samplePlaybackRate } from './play-media.ts';
 import { followTempoChange } from './play-view-settings.ts';
 
@@ -56,15 +54,15 @@ export function buildEngineAudio(
 
 /**
  * The engine's play settings a browser play decides elsewhere: AUTO or manual is the driver's `mode`; the prepared
- * chart already has the lane mode, the implied long notes, LR2's mania notes and a recorded scroll timeline; the scene
- * seeks by command; and AUTO SCRATCH is set for each side.
+ * chart already has the lane mode, the implied long notes, a recorded scroll timeline and the options that change it
+ * (`PreparedPlaybackChartData.modifiers`); the scene seeks by command; and AUTO SCRATCH is set for each side.
  */
 type DecidedElsewhere =
+  | ChartModifierOption
   | 'auto'
   | 'inferBmsLNTypeWhenMissing'
   | 'laneModeExtension'
   | 'playVariant'
-  | 'lr2Mania'
   | 'scrollModifierTimeline'
   | 'startAtSeconds'
   | 'autoScratch';
@@ -91,12 +89,10 @@ export function resolveEngineSetupOptions(ctx: PlayEngineContext): Partial<Share
   };
 }
 
-/** The judging setup: a replay's recorded options, a fixed arrangement's, or the player's. */
+/** The judging setup: a replay's recorded options, or the player's. */
 export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySettings {
   const { options } = ctx;
   const replay = options.replay?.play;
-  // What a repeated arrangement plays as recorded, as a replay does.
-  const recorded = replay ?? options.fixedArrangement?.play;
   // KaleidBeat `#CONDITIONAL` blocks: the branches to choose from, the LAMP they read, and a replay's recorded picks.
   const conditional: ReturnType<typeof resolveConditionalPlayback> =
     ctx.conditionalChart !== undefined ? resolveConditionalPlayback(options) : {};
@@ -146,68 +142,7 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
         ? undefined
         : { ...options.practiceRange, loop: true },
     openingMeasureSeconds: -ctx.chartStartSeconds,
-    ...resolveEngineModifiers(ctx, recorded),
-    longNoteOverride: resolvePlayedLongNoteOverride(options),
-    sevenToNinePattern: ctx.preparedChart?.sevenToNinePattern,
-    sevenToNineType: ctx.preparedChart?.sevenToNineType,
-    hRandomThresholdBPM: ctx.preparedChart?.sevenToNineThresholdBPM,
   });
-}
-
-/** The engine's settings of the options that change the chart. */
-type EngineModifiers = Pick<
-  EnginePlaySettings,
-  | 'battleMode'
-  | 'dBattleScratch'
-  | 'lr2ExtraMode'
-  | 'lr2ExtraLevel'
-  | 'extraNoteDepth'
-  | 'extraNoteScratch'
-  | 'longNoteModifier'
-  | 'longNoteRate'
-  | 'scrollModifier'
-  | 'scrollSection'
-  | 'scrollRate'
-  | 'mineModifier'
->;
-
-/** The options that change the chart: a recorded play's, off where it recorded none, else the player's. */
-function resolveEngineModifiers(
-  { options, preparedChart, chartPlay }: PlayEngineContext,
-  recorded: ReplayPlay | undefined,
-): EveryField<EngineModifiers> {
-  if (recorded !== undefined) {
-    const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = recorded;
-    const addition = scroll?.modifier === 'ADD' ? scroll : undefined;
-    return {
-      battleMode: battle?.mode ?? 'OFF',
-      dBattleScratch: battle?.scratch ?? false,
-      lr2ExtraMode: lr2Extra !== undefined,
-      lr2ExtraLevel: lr2Extra?.level ?? 0,
-      extraNoteDepth: extraNotes?.depth ?? 0,
-      extraNoteScratch: extraNotes?.scratch ?? false,
-      longNoteModifier: longNotes?.modifier ?? 'OFF',
-      longNoteRate: longNotes !== undefined && 'rate' in longNotes ? longNotes.rate : undefined,
-      scrollModifier: scroll?.modifier ?? 'OFF',
-      scrollSection: addition?.section,
-      scrollRate: addition?.rate,
-      mineModifier: mines?.modifier ?? 'OFF',
-    };
-  }
-  return {
-    battleMode: options.battleMode,
-    dBattleScratch: preparedChart?.dBattleScratch ?? options.dBattleScratch,
-    lr2ExtraMode: options.lr2ExtraMode,
-    lr2ExtraLevel: options.lr2ExtraLevel,
-    extraNoteDepth: options.extraNoteDepth,
-    extraNoteScratch: options.extraNoteScratch,
-    longNoteModifier: options.longNoteModifier,
-    longNoteRate: options.longNoteRate,
-    scrollModifier: options.scrollModifier,
-    scrollSection: options.scrollSection,
-    scrollRate: options.scrollRate,
-    mineModifier: chartPlay?.selection.mineModifier ?? resolvePlayerMineModifier(options),
-  };
 }
 
 /** The prepared chart the renderer reads, its option programs, and a stitched NONSTOP chart's stage data. */

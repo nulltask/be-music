@@ -1408,21 +1408,29 @@ for (const containsMine of [false, true]) {
   });
 }
 
-test('mine REMOVE also clears a host-prepared shared mine array before judging', async () => {
+test('mine REMOVE clears the mines LR2’s generator adds to a host-prepared chart, in the shared array', async () => {
   const json = chart([
     { measure: 1, channel: 'D1', position: [0, 1], value: '0A' },
-    { measure: 2, channel: '12', position: [0, 1], value: '01' },
+    { measure: 2, channel: '11', position: [0, 1], value: '01' },
+    { measure: 3, channel: '11', position: [0, 1], value: '01' },
   ]);
-  const preparedChart = preparePlaybackChart(resolveChart(json));
+  const options = { mineModifier: 'REMOVE', lr2Mania: { addMines: 100 } } as const;
+  const preparedChart = preparePlaybackChart(resolveChart(json), options, 0, () => 0);
   const mines = preparedChart.landmineNotes;
-  const run = await runRecordedPlay(json, [down(500_000, '11')], 'beatoraja', {
-    mineModifier: 'REMOVE',
-    preparedChart,
-  });
+  // The preparation dropped the chart's own mine; the generator then put one half-way between the two notes.
+  expect(mines).toHaveLength(1);
+  const run = await runRecordedPlay(json, [down(500_000, '11')], 'beatoraja', { preparedChart });
   expect(preparedChart.landmineNotes).toBe(mines);
   expect(mines).toEqual([]);
-  expect(run.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
+  expect(run.replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 2 });
   expect(run.summary.minePoor ?? 0).toBe(0);
+  // The engine plays the chart as the host prepared it: one with its mines is not the chart REMOVE asks for.
+  await expect(
+    runRecordedPlay(json, [], 'beatoraja', {
+      mineModifier: 'REMOVE',
+      preparedChart: preparePlaybackChart(resolveChart(json)),
+    }),
+  ).rejects.toThrow(/mineModifier/);
 });
 
 test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(

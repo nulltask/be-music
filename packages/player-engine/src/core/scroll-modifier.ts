@@ -269,10 +269,10 @@ export function applyBranchScroll(
   active: ResolvedChart,
   prepared: Pick<
     import('./chart-in-play.ts').SessionPlaybackChart,
-    'scrollModifierApplied' | 'scrollModifierTimeline' | 'resolvedChart'
+    'modifiers' | 'scrollModifierTimeline' | 'resolvedChart'
   >,
 ): ResolvedChart {
-  if (prepared.scrollModifierApplied === 'REMOVE') return removeScrollChanges(active, true).chart;
+  if (prepared.modifiers.scrollModifier === 'REMOVE') return removeScrollChanges(active, true).chart;
   const timeline = prepared.scrollModifierTimeline;
   if (!timeline) return active;
   const base = prepared.resolvedChart.beatResolver;

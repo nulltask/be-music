@@ -6,6 +6,11 @@
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { BGACameraFeed } from '../media/bga-camera.ts';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
+import {
+  resolveChartModifiers,
+  resolvePracticeChartModifiers,
+  type PickedChartModifiers,
+} from '@be-music/player-engine/lanes';
 import { resolveReplayGaugePick, type BeMusicReplay, type ReplayCourseStage } from '@be-music/player-engine/replay';
 import { gaugePickType, type RulesetId, type ClearLamp } from '@be-music/player-engine/ruleset';
 import {
@@ -23,6 +28,7 @@ import {
   type SystemSound,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { EveryField } from '@be-music/shared-utils/core';
 import type { Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { GameplayRecorderResult } from '../recording/gameplay-recorder.ts';
@@ -812,35 +818,16 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
             },
           }
         : {}),
-      hRandomThresholdBPM: playOptions.hRandomThresholdBPM,
-      mineModifier: playOptions.mineModifier,
+      ...pickChartModifiers(playOptions),
       crazyJudge: playOptions.crazyJudge,
       crazyHellJudge: playOptions.crazyHellJudge,
       crazyAddMine: playOptions.crazyAddMine,
       crazyNotes: playOptions.crazyNotes,
-      scrollModifier: playOptions.scrollModifier,
-      scrollSection: playOptions.scrollSection,
-      scrollRate: playOptions.scrollRate,
-      longNoteRate: playOptions.longNoteRate,
-      sevenToNinePattern: playOptions.sevenToNinePattern,
-      sevenToNineType: playOptions.sevenToNineType,
-      battleMode: playOptions.battleMode,
-      dBattleScratch: playOptions.dBattleScratch,
       // A replay runs the 2P gauge it recorded, so a skin labels that one.
       gauge2P: options.replay !== undefined ? resolveReplayGaugePick(options.replay.play, 2) : playOptions.gauge2P,
       mRan1P: playOptions.mRan1P,
       mRan2P: playOptions.mRan2P,
       longNoteMode: playOptions.longNoteMode,
-      lr2ExtraMode: playOptions.lr2ExtraMode,
-      lr2ExtraLevel: playOptions.lr2ExtraLevel,
-      lr2Mania: {
-        addNotes: playOptions.lr2AddNotes,
-        loudness: playOptions.lr2Loudness,
-        addLongNotes: playOptions.lr2AddLongNotes,
-        addMines: playOptions.lr2AddMines,
-      },
-      extraNoteDepth: playOptions.extraNoteDepth,
-      extraNoteScratch: playOptions.extraNoteScratch,
       gaugeAutoShift: playOptions.gaugeAutoShift,
       bmsonTotalMode: playOptions.bmsonTotalMode,
       openingMeasure: playOptions.openingMeasure,
@@ -976,6 +963,37 @@ function takesCoverKeys(kit: PlaySceneKit): boolean {
 }
 
 /**
+ * The play options that change the chart, by the engine's names. An option added to the engine does not compile until it
+ * is here. The long-note modifier and override come with the play's settings instead, since a course can replace them.
+ */
+function pickChartModifiers(
+  playOptions: Readonly<PlayOptions>,
+): EveryField<Omit<PickedChartModifiers, 'longNoteModifier' | 'longNoteOverride'>> {
+  return {
+    battleMode: playOptions.battleMode,
+    dBattleScratch: playOptions.dBattleScratch,
+    lr2ExtraMode: playOptions.lr2ExtraMode,
+    lr2ExtraLevel: playOptions.lr2ExtraLevel,
+    lr2Mania: {
+      addNotes: playOptions.lr2AddNotes,
+      loudness: playOptions.lr2Loudness,
+      addLongNotes: playOptions.lr2AddLongNotes,
+      addMines: playOptions.lr2AddMines,
+    },
+    extraNoteDepth: playOptions.extraNoteDepth,
+    extraNoteScratch: playOptions.extraNoteScratch,
+    longNoteRate: playOptions.longNoteRate,
+    mineModifier: playOptions.mineModifier,
+    scrollModifier: playOptions.scrollModifier,
+    scrollSection: playOptions.scrollSection,
+    scrollRate: playOptions.scrollRate,
+    sevenToNinePattern: playOptions.sevenToNinePattern,
+    sevenToNineType: playOptions.sevenToNineType,
+    hRandomThresholdBPM: playOptions.hRandomThresholdBPM,
+  };
+}
+
+/**
  * PRACTICE for a single fresh play, under every judge ruleset (#933): the bars picked and the rules read under the ruleset
  * (`resolvePracticeSelection`), a practice play saving nothing, and no chart modifier, as beatoraja applies them only in
  * PLAY / AUTOPLAY.
@@ -990,17 +1008,11 @@ function resolvePracticeSessionOptions(
   return {
     practice: true,
     practiceRange: resolvePracticeSelection(playOptions, ruleset ?? 'lr2', range),
-    battleMode: 'OFF',
-    longNoteModifier: 'OFF',
-    longNoteOverride: 'AUTO',
-    mineModifier: 'OFF',
+    ...resolvePracticeChartModifiers(resolveChartModifiers(pickChartModifiers(playOptions))),
     crazyJudge: 'OFF',
     crazyHellJudge: false,
     crazyAddMine: false,
     crazyNotes: 'OFF',
-    scrollModifier: 'OFF',
-    extraNoteDepth: 0,
-    lr2ExtraMode: false,
   };
 }
 

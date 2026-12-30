@@ -62,13 +62,9 @@ import type {
 } from './engine-types.ts';
 import { createRealtimeAudioCursor, createVolumeChangeCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
 import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
+import { findChartModifierMismatch, resolveChartModifiers, resolvePracticeChartModifiers } from './chart-modifiers.ts';
 import type { JudgeStrategy } from './play-strategy.ts';
-import {
-  prepareSessionChart,
-  resolveTextPlaybackEndSeconds,
-  withPreparedChartCalibration,
-  type SessionChart,
-} from './play-session-chart.ts';
+import { prepareSessionChart, resolveTextPlaybackEndSeconds, type SessionChart } from './play-session-chart.ts';
 import { createSessionReplayRecorder } from './play-session-replay.ts';
 import { createSessionScores, resolveSessionRuleset } from './play-session-ruleset.ts';
 
@@ -215,8 +211,8 @@ export async function createPlaySession(
   callerOptions: PlayerOptions,
   strategy: JudgeStrategy,
 ): Promise<PlaySession> {
-  // Effective calibration is local to this run, even when the caller reuses or freezes its settings.
-  const options = withPreparedChartCalibration(callerOptions);
+  // The run changes its own copy (LR2's automatic judge timing, a chart's ADDMINE), never the caller's.
+  const options = { ...callerOptions };
   const { mode } = strategy;
   if (options.practice !== undefined) assertPracticeOptions(options);
   throwIfAborted(options.signal);
@@ -811,14 +807,11 @@ function createChartPresentation(
  */
 function assertPracticeOptions(options: Readonly<PlayerOptions>): void {
   if (options.course !== undefined) throw new RangeError('PRACTICE plays a single chart.');
-  if (
-    (options.battleMode ?? 'OFF') !== 'OFF' ||
-    (options.scrollModifier ?? 'OFF') !== 'OFF' ||
-    (options.longNoteModifier ?? 'OFF') !== 'OFF' ||
-    (options.longNoteOverride ?? 'AUTO') !== 'AUTO' ||
-    (options.mineModifier ?? 'OFF') !== 'OFF' ||
-    (options.extraNoteDepth ?? 0) > 0 ||
-    options.lr2ExtraMode === true
-  )
-    throw new RangeError('PRACTICE applies no chart modifier.');
+  const modifiers = options.preparedChart?.modifiers ?? resolveChartModifiers(options);
+  // The preparation leaves LR2's generators out of a PRACTICE play itself.
+  const refused = findChartModifierMismatch(resolvePracticeChartModifiers(modifiers), {
+    ...modifiers,
+    lr2Mania: undefined,
+  });
+  if (refused !== undefined) throw new RangeError(`PRACTICE applies no chart modifier (${refused}).`);
 }

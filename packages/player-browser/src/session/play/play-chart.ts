@@ -50,15 +50,18 @@ import {
   type BeMusicReplay,
   type ReplayNote,
 } from '@be-music/player-engine/replay';
-import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   applySevenToNine,
   arrangeChartLanes,
   isDuplicatedBattleMode,
   isPlayableInputChannel,
   parseLaneRandomSeed,
+  readRecordedChartModifiers,
   removeSessionMines,
+  resolveChartModifiers,
   resolvePlayVariantLaneChannels,
+  type ChartModifierOption,
+  type ChartModifiers,
 } from '@be-music/player-engine/lanes';
 import {
   createScrollDistanceMapper,
@@ -116,6 +119,7 @@ export interface PlayChartContext {
   readonly options: Readonly<
     Pick<
       PlaySessionOptions,
+      | ChartModifierOption
       | 'visualConstant'
       | 'judgeTimingAutoAdjust'
       | 'hsFix'
@@ -147,36 +151,19 @@ export interface PlayChartContext {
       | 'randomFixedLane2P'
       | 'lr2RandomScratch1P'
       | 'lr2RandomScratch2P'
-      | 'hRandomThresholdBPM'
       | 'random1P'
       | 'random2P'
       | 'course'
       | 'nonstop'
       | 'judgeRuleset'
-      | 'longNoteModifier'
-      | 'longNoteRate'
-      | 'longNoteOverride'
-      | 'sevenToNinePattern'
-      | 'sevenToNineType'
-      | 'battleMode'
-      | 'dBattleScratch'
       | 'practiceRange'
       | 'openingMeasure'
       | 'mRan1P'
       | 'mRan2P'
       | 'longNoteMode'
-      | 'lr2ExtraMode'
-      | 'lr2ExtraLevel'
-      | 'lr2Mania'
       | 'tempo'
-      | 'extraNoteDepth'
-      | 'extraNoteScratch'
       | 'laneKeys'
       | 'playSide'
-      | 'scrollSection'
-      | 'scrollRate'
-      | 'scrollModifier'
-      | 'mineModifier'
       | 'crazyAddMine'
       | 'crazyJudge'
       | 'crazyHellJudge'
@@ -396,7 +383,10 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   );
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
-  const sevenToNine = resolveSevenToNine(ctx.options, arrangement, prepared);
+  const sevenToNine = {
+    flippedMerge: arrangement !== undefined && prepared.notes.length > 0 && isFlippedMerge(arrangement),
+    laneKeys: ctx.options.laneKeys,
+  };
   if (arrangement !== undefined) {
     ctx.randomSeeds = resolveRecordedSeeds(arrangement);
     // The recorded replay carries the FINAL note arrangement (post-flip, post-shuffle), so instead of re-rolling the
@@ -404,7 +394,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     // not the one the replay was recorded against — a prepare failure rather than replaying garbage.
     applySevenToNine(prepared, sevenToNine);
     // Mine REMOVE drops LR2's added mines too, once the rest of the chart is laid out: the replay has none of them.
-    removeSessionMines(prepared, { mineModifier: arrangement.play.mines?.modifier });
+    removeSessionMines(prepared);
     const arranged = applyReplayArrangement(resolveReplayArrangedNotes(arrangement.chart), prepared);
     if (!arranged.ok) throw new Error(`replay replay chart mismatch: ${arranged.reason}`);
   } else {
@@ -413,7 +403,6 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       crossSide: chartArrangement.crossSide,
       ruleset: ctx.options.judgeRuleset,
       dpFlip: ctx.options.dpFlip,
-      battleMode: ctx.options.battleMode,
       randomSeed1P: ctx.options.randomSeed1P,
       randomSeed2P: ctx.options.randomSeed2P,
       hRandomThresholdBPM: ctx.options.hRandomThresholdBPM,
@@ -572,21 +561,6 @@ function resolveChartPlayEffect(
   );
 }
 
-/** The 7 TO 9 conversion the play runs: a replay's recorded one, else the player's. */
-function resolveSevenToNine(
-  options: PlayChartContext['options'],
-  arrangement: RecordedArrangement | undefined,
-  prepared: { readonly notes: readonly unknown[] },
-): Parameters<typeof applySevenToNine>[1] {
-  return {
-    flippedMerge: arrangement !== undefined && prepared.notes.length > 0 && isFlippedMerge(arrangement),
-    sevenToNinePattern: arrangement ? (arrangement.play.sevenToNine?.pattern ?? 0) : options.sevenToNinePattern,
-    sevenToNineType: arrangement ? (arrangement.play.sevenToNine?.type ?? 0) : options.sevenToNineType,
-    hRandomThresholdBPM: arrangement ? arrangement.play.sevenToNine?.thresholdBPM : options.hRandomThresholdBPM,
-    laneKeys: options.laneKeys,
-  };
-}
-
 /**
  * Whether DP FLIP moved the notes of the recorded DP-TO-SP merge out of the reach of 7 TO 9, which then dropped them: no
  * judged note is left. The corrected SP TO DP, recorded under the same name, leaves the merge unflipped and keeps them.
@@ -614,8 +588,26 @@ function resolveRecordedSeeds(arrangement: RecordedArrangement): { p1?: string; 
 }
 
 /**
- * The engine's chart preparation options: a recorded play's modifiers (a replay or a retry's kept arrangement), else
- * the player's. A recorded play rebuilds its generated objects from the placements it recorded.
+ * The options that change the chart: those a recorded play ran with (a replay, or a retry's kept arrangement), else the
+ * player's, with the mine option and the scratch lanes that `lanes` settled. The chart is prepared with them and carries
+ * them to the engine, which plays and records what the chart says.
+ */
+function resolvePlayedChartModifiers(
+  options: PlayChartContext['options'],
+  arrangement: RecordedArrangement | undefined,
+  lanes: ChartPlaySelection,
+): ChartModifiers {
+  if (arrangement !== undefined) return readRecordedChartModifiers(arrangement.play);
+  return resolveChartModifiers({
+    ...options,
+    dBattleScratch: options.dBattleScratch || lanes.lr2RandomScratch1P || lanes.lr2RandomScratch2P,
+    mineModifier: lanes.mineModifier,
+  });
+}
+
+/**
+ * The engine's chart preparation options. A recorded play (a replay or a retry's kept arrangement) rebuilds its
+ * generated objects from the placements it recorded.
  */
 function resolvePlaybackPreparation(
   ctx: Pick<PlayChartContext, 'options' | 'chart' | 'chartStartSeconds'>,
@@ -636,10 +628,10 @@ function resolvePlaybackPreparation(
       ? recordedNotes!.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
       : recordedNotes;
   const common = {
+    ...resolvePlayedChartModifiers(options, arrangement, lanes),
     laneModeExtension: extractChartExtension(ctx.chart?.chartPath),
     laneKeys: options.laneKeys,
     playSide: options.playSide,
-    longNoteOverride: resolvePlayedLongNoteOverride(options),
     judgeRuleset: play?.rules.ruleset ?? options.judgeRuleset,
     course: options.course,
     openingMeasureSeconds: -ctx.chartStartSeconds,
@@ -648,28 +640,15 @@ function resolvePlaybackPreparation(
   if (play === undefined)
     return {
       ...common,
-      longNoteModifier: options.longNoteModifier,
-      longNoteRate: options.longNoteRate,
-      mineModifier: lanes.mineModifier,
-      scrollModifier: options.scrollModifier,
-      scrollSection: options.scrollSection,
-      scrollRate: options.scrollRate,
-      battleMode: options.battleMode,
-      dBattleScratch: options.dBattleScratch || lanes.lr2RandomScratch1P || lanes.lr2RandomScratch2P,
       // A PRACTICE play loops its range (`play-engine.ts`), which a seamless loop's drawn notes need to know.
       practice: options.practiceRange === undefined ? undefined : { ...options.practiceRange, loop: true },
       autoScratch1P: options.autoScratch1P,
       autoScratch2P: options.autoScratch2P,
-      lr2ExtraMode: options.lr2ExtraMode,
-      lr2ExtraLevel: options.lr2ExtraLevel,
-      lr2Mania: options.lr2Mania,
       speed: options.tempo,
-      extraNoteDepth: options.extraNoteDepth,
-      extraNoteScratch: options.extraNoteScratch,
       // LR2 copies 1P's arranged lanes to 2P, mines included, when both players pick the same lane option (#1086).
       twoPlayerMines: (lanes.random1P ?? 'OFF') === (lanes.random2P ?? 'OFF'),
     };
-  const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
+  const { longNotes, mines, scroll, battle, lr2Extra } = play;
   const { backgroundNotes } = arrangement!.chart;
   const placedNotes = [...modifierNotes!, ...(backgroundNotes ?? [])];
   const places = new Map<string, ReplayNote[]>();
@@ -682,26 +661,13 @@ function resolvePlaybackPreparation(
   const assist = battle?.assist ?? play.autoScratch;
   return {
     ...common,
-    longNoteModifier: longNotes?.modifier ?? 'OFF',
-    mineModifier: mines?.modifier ?? 'OFF',
-    scrollModifier: scroll?.modifier ?? 'OFF',
-    ...(scroll?.modifier === 'ADD' ? { scrollSection: scroll.section, scrollRate: scroll.rate } : {}),
     ...(scroll !== undefined && scroll.modifier !== 'REMOVE' ? { scrollModifierTimeline: scroll.timeline } : {}),
-    battleMode: battle?.mode ?? 'OFF',
-    dBattleScratch: battle?.scratch ?? false,
     practice: undefined,
     autoScratch1P: assist.p1,
     autoScratch2P: assist.p2,
-    lr2ExtraMode: lr2Extra !== undefined,
-    lr2ExtraLevel: lr2Extra?.level ?? 0,
-    // A recorded play rebuilds its generated chart from the recorded rates and seed.
-    lr2Mania: play.lr2Mania,
     speed: battle?.tempo ?? lr2Extra?.tempo ?? play.tempo ?? 1,
-    extraNoteDepth: extraNotes?.depth ?? 0,
-    extraNoteScratch: extraNotes?.scratch ?? false,
     ...(longNotes !== undefined && 'rate' in longNotes
       ? {
-          longNoteRate: longNotes.rate,
           longNoteModifierPlacements: placedNotes
             .filter((note) => note.generatedLongNote)
             .map((note) => ({

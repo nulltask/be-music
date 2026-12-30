@@ -100,10 +100,12 @@ describe('designed entries', () => {
       'randomizePMSPlayableNotes',
       'randomizeSRandomNotes',
       'randomizeSpiralNotes',
+      'readRecordedChartModifiers',
       'releasesScratchHold',
       'removeSessionMines',
       'resolveAutoScratchChannels',
       'resolveAutoScratchSides',
+      'resolveChartModifiers',
       'resolveEffectiveBattleMode',
       'resolveKeyChannel',
       'resolveLR2LaneIndex',
@@ -113,10 +115,12 @@ describe('designed entries', () => {
       'resolveOverriddenLongNoteMode',
       'resolvePlayVariantLaneChannels',
       'resolvePlayedLongNoteOverride',
+      'resolvePracticeChartModifiers',
       'resolveScratchSpin',
       'resolveSideKeySlot',
       'resolveSideRelativeLaneIndex',
       'resolveWheelLaneDirection',
+      'withoutIdleChartSettings',
     ]);
   });
 
