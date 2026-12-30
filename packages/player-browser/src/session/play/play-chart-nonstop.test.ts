@@ -91,6 +91,21 @@ describe('LN MODE in a NONSTOP course', () => {
   });
 });
 
+test('shows the BPM range of the stages, and scrolls at the 150 BPM of the stitched chart', () => {
+  const stage = (bpm: number) => parseBMS(`#PLAYER 1\n#BPM ${bpm}\n#WAV01 a.wav\n#00111:01010101\n#00211:01010101`);
+  const prepared = prepareNonstopCourse(
+    [180, 200, 174].map((bpm) => ({ chart: stage(bpm) })),
+    { constraints: [], connections: ['blank2', 'blank2'] },
+  );
+  if (!prepared.ok) throw new Error(prepared.reason);
+  const { chart, map } = prepared.course;
+  const play = new PlaySession({ nonstop: map });
+  prepareChart(play, entryOf(chart));
+  expect(play.chartBPMRange).toEqual({ minBPM: 150, maxBPM: 150, mainBPM: 150 });
+  expect(play.shownBPMRange).toEqual({ minBPM: 174, maxBPM: 200 });
+  expect(play.displayBPM(0)).toBe(180);
+});
+
 describe('the replay of a NONSTOP course', () => {
   const stitch = (...stages: BeMusicJSON[]): BeMusicJSON => {
     const prepared = prepareNonstopCourse(
