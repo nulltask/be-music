@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from './bootstrap.ts';
+import { resolvePlayChart } from './play-chart.ts';
 import {
   createPracticeLoopPreviewNotes,
   resolvePracticeLoopShift,
@@ -9,6 +10,7 @@ import {
   resolvePracticeRange,
 } from './practice.ts';
 import { resolveRuleset } from '../ruleset/definitions.ts';
+import { rulesetChartFactsFromChart } from '../ruleset/chart-facts.ts';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
 
 // 120 BPM: measure n starts at 2n seconds.
@@ -41,6 +43,51 @@ test('PracticeModifier moves every object outside the range to the background', 
     ['01', 4],
     ['01', 8],
   ]);
+});
+
+/** The whole chart's counts PRACTICE's TOTAL scales against, and the TOTAL of a play of the whole of it. */
+function practiceTotal(lines: readonly string[], conditionalBranches = false) {
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS(lines.join('\n')), { conditionalBranches });
+  const prepared = preparePlaybackChart(resolveChart(chart, { playVariant: '7' }), {
+    practice: { startMs: 0, endMs: 60_000, gauge: 'NORMAL', startGauge: 20 },
+    ...(conditionalChart !== undefined ? { conditionalChart } : {}),
+  });
+  const sourceNotes = prepared.practiceSourceNotes!;
+  const facts = rulesetChartFactsFromChart(chart, prepared);
+  const { effectiveTotal } = resolveRuleset(facts, 'beatoraja', {
+    practice: { sourceNotes, gauge: 'NORMAL', startGauge: 20 },
+  });
+  return { sourceNotes, played: facts.notes, effectiveTotal };
+}
+
+describe('PRACTICE of the whole chart has the whole TOTAL', () => {
+  const HEAD = ['#BPM 240', '#TOTAL 200', '#WAV01 a.wav', '#00111:01010101'];
+
+  test('with a #CONDITIONAL branch besides the default one', () => {
+    const block = ['#CONDITIONAL 2', '#WHEN COMBO<0', '#00212:0101010101010101', '#DEFAULT', '#00211:01010101'];
+    expect(practiceTotal([...HEAD, ...block, '#ENDCONDITIONAL', '#00311:01010101'], true)).toEqual({
+      sourceNotes: { normal: 12, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      played: { normal: 12, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      effectiveTotal: 200,
+    });
+  });
+
+  test('with FREE ZONE notes, which nobody judges', () => {
+    expect(practiceTotal([...HEAD, '#00116:01', '#00118:01', '#00117:0101'])).toEqual({
+      sourceNotes: { normal: 6, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      played: { normal: 6, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      effectiveTotal: 200,
+    });
+  });
+
+  test('with a judged FREE ZONE, which counts once with the taps inside it', () => {
+    const zone = ['#002SG:01', '#00216:01', '#00316:01', '#004SG:01'];
+    expect(practiceTotal([...HEAD, ...zone])).toEqual({
+      sourceNotes: { normal: 5, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      played: { normal: 5, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+      effectiveTotal: 200,
+    });
+  });
 });
 
 test('a long note held into the range from before it stays with carriedLongNotes, played from its head', () => {

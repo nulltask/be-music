@@ -63,7 +63,7 @@ import {
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import { toJudgeUs } from './judge-core-score.ts';
-import { resolvePracticePlayWindow } from './practice.ts';
+import { resolvePracticeChartEndSeconds, resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { isTwoPlayerChart } from './two-player.ts';
@@ -467,6 +467,7 @@ export async function prepareSessionChart(
   const branchSource = all ?? options.conditionalChart;
   const readBranchChart =
     conditional && branchSource && createBranchChartReader(branchSource, conditional, branchOptions);
+  let playedClock = resolvedChart;
   let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
   if (conditional && all)
     beatAtSeconds = followBranchTiming(all, conditional, conditional2P, {
@@ -482,6 +483,7 @@ export async function prepareSessionChart(
         ? { readBranchChart2P: createBranchChartReader(all, conditional2P, branchOptions) }
         : {}),
       onRebuilt: (active, beatAt) => {
+        playedClock = active;
         branchChanges?.moveToClock(active.timing);
         if (!dynamicReversal) return;
         const point = active.timing.reversal;
@@ -501,7 +503,8 @@ export async function prepareSessionChart(
           reversalAnchor.beat = beatAt(reversalAnchor.seconds);
       },
     });
-  if (conditional && !options.practice)
+  // A PRACTICE range with an `END TIME` keeps that end (`conditional.endSeconds`).
+  if (conditional && options.practice?.endMs === undefined)
     conditional.playEndSeconds = createSessionPlayEnd(
       conditional,
       {
@@ -512,6 +515,7 @@ export async function prepareSessionChart(
         chartOptions: compiledOptions.program,
         conditional2P,
         readBranchChart: readBranchChart ?? (() => resolvedChart),
+        readPlayedClock: () => playedClock,
       },
       options,
     );
@@ -718,18 +722,23 @@ function createSessionPlayEnd(
     SessionChart,
     'playbackChart' | 'chartInPlay' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions' | 'conditional2P'
   > &
-    Required<Pick<SessionChart, 'readBranchChart'>>,
+    Required<Pick<SessionChart, 'readBranchChart'>> & {
+      /** The chart whose bars and tempo the play runs on. */
+      readonly readPlayedClock: () => ResolvedChart;
+    },
   options: PlayerOptions,
 ): NonNullable<ConditionalPlay['playEndSeconds']> {
-  const { playbackChart, chartInPlay, chartOptions, readBranchChart } = chart;
+  const { playbackChart, chartInPlay, chartOptions, readBranchChart, readPlayedClock } = chart;
+  const { practice } = options;
   // A play without a host-prepared chart also waits for its sounds (`realtimeAudioEndSeconds`).
   const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
   const content: ConditionalPlayContent = {
     notes: playbackChart.notes,
     // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
     objects: [playbackChart.landmineNotes, playbackChart.invisibleNotes],
-    ...(waitsForSounds
-      ? { sounds: [...chart.backgroundTriggers, ...chart.volumeEvents] }
+    // PRACTICE runs to the chart's last sound whoever plays it (`layOutPlaybackChart`).
+    ...(waitsForSounds || practice
+      ? { sounds: [...chart.backgroundTriggers, ...(waitsForSounds ? chart.volumeEvents : [])] }
       : { hostSounds: chart.backgroundTriggers }),
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
       event.prepared?.conditional && (event.channel === '99' || event.channel === 'A6')
@@ -742,7 +751,15 @@ function createSessionPlayEnd(
         resolveTextPlaybackEndSeconds(chartOptions, { chartInPlay }, options),
       ),
   };
-  return createConditionalPlayEnd(conditional, content, chart.conditional2P);
+  const chartEnd = createConditionalPlayEnd(conditional, content, chart.conditional2P);
+  if (!practice) return chartEnd;
+  let last: { clock: ResolvedChart; chartEndSeconds: number; endSeconds: number } | undefined;
+  return () => {
+    const [clock, chartEndSeconds] = [readPlayedClock(), chartEnd()];
+    if (last?.clock !== clock || last.chartEndSeconds !== chartEndSeconds)
+      last = { clock, chartEndSeconds, endSeconds: resolvePracticeChartEndSeconds(clock, practice, chartEndSeconds) };
+    return last.endSeconds;
+  };
 }
 
 /**

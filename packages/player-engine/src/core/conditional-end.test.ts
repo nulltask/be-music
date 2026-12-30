@@ -38,7 +38,7 @@ const block = (taken: boolean, ...branch: string[]): string[] => [
 
 describe('a play is as long as the chart its branches make', () => {
   const tail = ['#00311:01'];
-  test.each([
+  const BRANCHES: [string, string[]][] = [
     ['a slower branch', ['#00208:01']],
     ['a faster branch', ['#00208:02']],
     ['a branch with a late note', ['#01511:01']],
@@ -48,7 +48,8 @@ describe('a play is as long as the chart its branches make', () => {
     ['a branch with a late sound', ['#01001:01']],
     ['a branch with a late text', ['#01099:01']],
     ['a branch that lengthens a measure', ['#00202:4']],
-  ])('%s', async (_, branch) => {
+  ];
+  test.each(BRANCHES)('%s', async (_, branch) => {
     // One at a time: the plays share the harness's virtual clock.
     const without = await playLength(tail);
     const with_ = await playLength([...branch, ...tail]);
@@ -61,6 +62,26 @@ describe('a play is as long as the chart its branches make', () => {
     expect(left.first).toBe(without.first);
     expect(taken.first).toBe(without.first);
   });
+
+  // Without an `END TIME` a PRACTICE range runs to the chart's end.
+  test.each(BRANCHES.flatMap(([name, branch]) => [1, 3].map((bars) => [name, bars, branch] as const)))(
+    '%s, in a PRACTICE without an END TIME and %i rest bars',
+    async (_, restBarsAfter, branch) => {
+      const options = {
+        judgeRuleset: 'beatoraja',
+        practice: { startMs: 0, gauge: 'NORMAL', startGauge: 20, restBarsAfter },
+      } as const;
+      const without = await playLength(tail, options);
+      const with_ = await playLength([...branch, ...tail], options);
+      const left = await playLength([...block(false, ...branch), ...tail], options);
+      const taken = await playLength([...block(true, ...branch), ...tail], options);
+      expect(with_.endedAtMs).toBeGreaterThan(0);
+      expect(left.last).toBeCloseTo(without.last!, 6);
+      expect(left.endedAtMs).toBeCloseTo(without.endedAtMs!, 3);
+      expect(taken.last).toBeCloseTo(with_.last!, 6);
+      expect(taken.endedAtMs).toBeCloseTo(with_.endedAtMs!, 3);
+    },
+  );
 });
 
 test('a block past the last note keeps the play going until it picks', async () => {
