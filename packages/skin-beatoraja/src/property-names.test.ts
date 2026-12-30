@@ -12,6 +12,11 @@ describe('beatorajaPropertyId', () => {
 
   it("resolves bmz-player's names after beatoraja's", () => {
     expect(beatorajaPropertyId('text', 'bmz_chart_text')).toBe(20100);
+    expect(beatorajaPropertyId('text', 'bmz_difficulty_tables_text')).toBe(20400);
+    expect(beatorajaPropertyId('text', 'bmz_difficulty_table_1')).toBe(20401);
+    expect(beatorajaPropertyId('text', 'bmz_difficulty_table_10')).toBe(20410);
+    expect(beatorajaPropertyId('text', 'bmz_difficulty_table_11')).toBeUndefined();
+    expect(beatorajaPropertyId('option', 'bmz_difficulty_tables_visible')).toBe(20411);
   });
 
   it('knows no other name, an inherited one of the table included', () => {

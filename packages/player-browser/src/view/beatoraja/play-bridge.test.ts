@@ -363,6 +363,13 @@ describe("BeatorajaPlayBridge — bmz-player's ids", () => {
     expect(bridge.getTimerStart(19069)).toBe(-1000);
   });
 
+  it("names the chart's difficulty tables from the host's facts", () => {
+    const { bridge, state } = createHarness({ chart, scroll, bmz: { facts: { sessionMode: 2 } } });
+    bridge.update({ nowMs: 8, state: state(), events: [], hostFacts: { tableLevels: ['★11'] } });
+    expect([bridge.resolveTextContent(20400), bridge.hasOp(20411)]).toEqual(['★11', true]);
+    expect(bridge.resolveNumberValue(1970)).toBe(2);
+  });
+
   it("splits the judgments of the keys and the scratch, and tells the 1P plate's direction", () => {
     const { bridge, judge, seek } = createHarness({ chart, scroll });
     expect(bridge.resolveNumberValue(19170)).toBe(0);

@@ -79,6 +79,8 @@ import { showPlayOptionMismatch } from '../ui/play-option-mismatch.ts';
 import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { openTableChartDialog } from '../ui/table-chart-dialog.ts';
+import { usesBeatorajaIds } from '../family-dispatch.ts';
+import { TableLevels } from '../services/table-levels.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../types.ts';
@@ -366,6 +368,14 @@ export class PlayApp {
     // Read on use: `guiState` is initialized after this field.
     nonstopPlacement: () => this.guiState.nonstopPlacement,
   });
+  /** The level of a chart in each difficulty table, for the skins that name them. */
+  private readonly tableLevels = new TableLevels({
+    tables: () => this.library.tableCharts.installed(readStoredCourseTableURLs()),
+    wanted: () => usesBeatorajaIds(this.familyKits.familyDispatchState()),
+    fetchText: (signal) => this.library.tableFetchText(undefined, signal),
+    run: (work) => this.library.runBackgroundRefresh(work),
+    warn: (message, error) => gamereplay.warn(message, error),
+  });
   /** The replay file picked as a ghost (Options dialog → Replay / ghost → "Ghost replay file…"), for this visit. */
   private readonly ghostReplayFile = new GhostReplayFile();
   /** The replay slots' card, on the skins without a replay-slot UI of their own (`replay-slots-panel.ts`). */
@@ -476,6 +486,7 @@ export class PlayApp {
       guiState: this.guiState,
     });
     this.library = new LibraryService(this.libraryDeps(elements));
+    this.library.onCourseTablesChange(() => void this.tableLevels.refresh());
     this.dropTarget = new DropTarget({
       elements,
       leaveSelect: () => this.leaveSelect(),
@@ -726,6 +737,7 @@ export class PlayApp {
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
       selectShown: () => {
         this.library.selectShown();
+        void this.tableLevels.refresh();
         void this.replayLink?.recheck();
         // A RANDOM MIX run that just ended offers to save its course over the select screen.
         void this.courseRoute.offerRandomMixSave();
@@ -740,10 +752,11 @@ export class PlayApp {
     // A course names no table for its stages.
     const path = this.courses.active === undefined ? (place?.folderPath ?? []) : [];
     const table = pickedTableOf(chart, path, this.library.collection.categories?.tables);
+    const host = this.hostChartFacts(chart);
     return resolveSceneChartFacts(this.library.collection, chart, {
       recordOf: (each) => this.records.peekChartBestRecord(each),
       replayExists: this.replaySlots.exists({ kind: 'chart', chart }).includes(true),
-      host: { ...this.hostChartFacts(chart), ...(table !== undefined ? { table } : {}) },
+      host: { ...host, tableLevels: this.tableLevels.of(host.hashes), ...(table !== undefined ? { table } : {}) },
     });
   }
 
@@ -757,6 +770,7 @@ export class PlayApp {
   private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
     return {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
+      practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
       scoreboard: this.scoreboard,
       controls: () => controlSettingsOf(this.guiState),
       sceneSettings: this.sceneSettings,
