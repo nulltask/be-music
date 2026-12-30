@@ -258,6 +258,27 @@ test('a mine keeps its row where a very fast tempo puts several rows in one micr
   ]);
 });
 
+test('a mine keeps its row under scroll REMOVE, which puts the rows of a very fast tempo at nearly one beat', () => {
+  const text = '#BPM 120\n#BPM01 1e12\n#BPM02 120\n#00108:01\n#00101:01010101\n#00208:02\n#00211:01';
+  const resolved = resolveChart(parseChart(text, 'bms'), { playVariant: '7' });
+  const options = { scrollModifier: 'REMOVE', mineModifier: 'ADD_BLANK', extraNoteDepth: 1 } as const;
+  const played = preparePlaybackChart(resolved, options);
+  const beats = [...new Set(played.landmineNotes.map(({ beat }) => beat))].filter((beat) => Math.abs(beat - 4) < 1e-9);
+  expect(beats).toHaveLength(5);
+  const mineModifierPlacements = played.landmineNotes.map(({ channel, seconds, beat, recordsBeat }) => ({
+    channel,
+    timeUs: Math.round(seconds * 1e6),
+    damage: 10,
+    silent: true,
+    ...(recordsBeat === true ? { beat } : {}),
+  }));
+  const restored = preparePlaybackChart(resolved, { ...options, mineModifierPlacements });
+  const cellsOf = ({ landmineNotes }: typeof played) => landmineNotes.map(({ channel, beat }) => `${channel}:${beat}`);
+  expect(cellsOf(restored)).toEqual(cellsOf(played));
+  // The mines fill every cell of the background sounds' rows, so EXTRA NOTE adds none.
+  expect(restored.notes).toHaveLength(played.notes.length);
+});
+
 test("nanasigroove's ADDMINE takes a chart with more notes than a call takes arguments", () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01\n#00111:01', 'bms'), { playVariant: '7' });
   const note = resolved.notes[0]!;

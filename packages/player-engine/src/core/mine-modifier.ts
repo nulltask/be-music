@@ -87,9 +87,11 @@ export function prepareMineModifier(
   const rowAt = (timeUs: number): ModifierTimeline | undefined =>
     beatAt ? locateNanasiMine(resolved, beatAt, timeUs, rows) : rows.get(timeUs);
   // EXTRA NOTE fills the cells the mines leave open, row by row, so a replay has to tell the row of each mine.
+  // Scroll REMOVE takes the beats from the times, so a very fast tempo puts the rows of one microsecond next to nothing
+  // apart in beats too.
   const markLostRow = (mine: TimedLandmineNote): TimedLandmineNote => {
     const row = rowAt(toMicroseconds(mine.seconds));
-    if (row === undefined || Math.abs(row.beat - mine.beat) > SAME_BEAT) mine.recordsBeat = true;
+    if (row === undefined || Math.abs(row.beat - mine.beat) > (beatAt ? SAME_BEAT : 0)) mine.recordsBeat = true;
     return mine;
   };
   if (options.placements !== undefined) {
@@ -98,7 +100,7 @@ export function prepareMineModifier(
     );
     const rowOf = ({ timeUs, beat }: MinePlacement): ModifierTimeline | undefined => {
       if (beat === undefined || toMicroseconds(resolved.timing.beatToSeconds(beat)) !== timeUs) return rowAt(timeUs);
-      const row = timelines.find((timeline) => Math.abs(timeline.beat - beat) <= SAME_BEAT);
+      const row = findRow(timelines, beat);
       return row ?? (beatAt ? locateRow(resolved, beat) : rowAt(timeUs));
     };
     const added = placements.map((placement) => {
@@ -199,6 +201,21 @@ const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 
 /** Beats nearer than this are one row: positions that mean the same can differ by a rounding error. */
 const SAME_BEAT = 1e-9;
+
+/** The row of `timelines`, which are in beat order, at `beat`: the nearest one of those that count as the same beat. */
+function findRow(timelines: readonly ModifierTimeline[], beat: number): ModifierTimeline | undefined {
+  let low = 0;
+  let high = timelines.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (timelines[middle]!.beat < beat) low = middle + 1;
+    else high = middle;
+  }
+  const distanceTo = (row: ModifierTimeline | undefined): number => (row ? Math.abs(row.beat - beat) : Infinity);
+  const [before, after] = [timelines[low - 1], timelines[low]];
+  const nearest = distanceTo(before) < distanceTo(after) ? before : after;
+  return distanceTo(nearest) <= SAME_BEAT ? nearest : undefined;
+}
 
 /**
  * Takes the chart's own mines out of the recorded ones and puts each on its recorded lane: they come from the chart, with
