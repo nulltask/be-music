@@ -1,16 +1,26 @@
 import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
 import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
-import { mergeFavoriteEdits } from './services/favorites-storage.ts';
+import { sourcesOfUnknownKind, type ExternalSource } from './services/external-sources.ts';
+import { mergeFavoriteEdits, unknownFavorites } from './services/favorites-storage.ts';
 import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
 // retains only a version barrier, so an older request cannot recreate settings that were reset.
 import {
+  checkLibraryLists,
   parseOptionSettingsDocument,
   readStoredOptionSettings,
   writeOptionSettings,
+  type OptionSettings,
   type OptionSettingsDocument,
+  type RawOptionSettings,
 } from './option-settings.ts';
-import { hasOptionEdits, mergeOptionEdits, withoutLists } from './option-settings-merge.ts';
+import {
+  hasOptionEdits,
+  mergeEntries,
+  mergeOptionEdits,
+  withoutLists,
+  type LibraryList,
+} from './option-settings-merge.ts';
 import { clearPlayerSettings, type PlayerStorage } from './player-storage.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
@@ -31,9 +41,10 @@ function sameDocument(left: OptionSettingsDocument | undefined, right: OptionSet
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-type Settings = OptionSettingsDocument['settings'];
+/** The lists of a document as this version reads them. */
+type Lists = Pick<Partial<OptionSettings>, LibraryList>;
 
-function sources(settings: Settings, fallback?: Settings) {
+function sources(settings: Lists, fallback?: Lists) {
   const tables = settings.courseTableURLs ?? fallback?.courseTableURLs;
   const removed =
     settings.removedDefaultCourseTableURLs ?? (settings.courseTableURLs ? [] : fallback?.removedDefaultCourseTableURLs);
@@ -60,13 +71,27 @@ function mergeURLs<T extends string | { url: string }>(base: T[], local: T[], re
   return [...merged.values()];
 }
 
-function mergeSourceEdits(base: Settings, local: Settings, remote: Settings) {
+function mergeSourceEdits(stored: Record<'base' | 'local' | 'remote', RawOptionSettings>): Lists {
+  const [base, local, remote] = [stored.base, stored.local, stored.remote].map(checkLibraryLists) as [
+    Lists,
+    Lists,
+    Lists,
+  ];
   const from = sources(base);
   const here = sources(local, base);
   const there = sources(remote, base);
-  const edits: Settings = {};
+  // A newer version's kinds of source, which it lists here and on the other device.
+  const unread = mergeURLs(
+    sourcesOfUnknownKind(stored.base.externalSources),
+    sourcesOfUnknownKind(stored.local.externalSources),
+    sourcesOfUnknownKind(stored.remote.externalSources),
+  ) as ExternalSource[];
+  const edits: Lists = {};
   if (local.externalSources || remote.externalSources || from.externalSources.length)
-    edits.externalSources = mergeURLs(from.externalSources, here.externalSources, there.externalSources);
+    edits.externalSources = [
+      ...mergeURLs(from.externalSources, here.externalSources, there.externalSources),
+      ...unread,
+    ];
   if (base.bemuseServerURLs || local.bemuseServerURLs || remote.bemuseServerURLs)
     edits.bemuseServerURLs = mergeURLs(from.bemuseServerURLs, here.bemuseServerURLs, there.bemuseServerURLs);
   if ([base, local, remote].some((settings) => settings.courseTableURLs || settings.removedDefaultCourseTableURLs)) {
@@ -103,22 +128,30 @@ function mergeDeviceEdits(
   base: Checkpoint | undefined,
   local: OptionSettingsDocument,
   remote: OptionSettingsDocument,
-): Settings {
+): RawOptionSettings {
   const from = base?.document.settings ?? {};
-  // Without a checkpoint of the options, nothing tells which side changed one: the newer document has them all.
+  // Without a checkpoint of the options, nothing tells which side changed one: the newer document decides those it has.
   const options = base?.complete
     ? mergeOptionEdits(remote.settings, from, local.settings)
     : remote.updatedAt >= local.updatedAt
-      ? remote.settings
-      : local.settings;
+      ? { ...local.settings, ...remote.settings }
+      : { ...remote.settings, ...local.settings };
+  const [before, here, there] = [from, local.settings, remote.settings].map(
+    (settings) => checkLibraryLists(settings).favorites,
+  );
   return {
     ...options,
-    ...(base?.complete || from.externalSources ? mergeSourceEdits(from, local.settings, remote.settings) : {}),
-    favorites: mergeFavoriteEdits(
-      from.favorites ?? emptyFavorites,
-      local.settings.favorites ?? from.favorites ?? emptyFavorites,
-      remote.settings.favorites ?? emptyFavorites,
-    ),
+    ...(base?.complete || from.externalSources
+      ? mergeSourceEdits({ base: from, local: local.settings, remote: remote.settings })
+      : {}),
+    favorites: {
+      ...mergeEntries(
+        unknownFavorites(remote.settings.favorites),
+        unknownFavorites(from.favorites),
+        unknownFavorites(local.settings.favorites),
+      ),
+      ...mergeFavoriteEdits(before ?? emptyFavorites, here ?? before ?? emptyFavorites, there ?? emptyFavorites),
+    },
   };
 }
 
@@ -134,7 +167,7 @@ export class OptionSettingsSync {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<void> = Promise.resolve();
   /** The page's settings at its last save, or as it opened. What it has different now was changed on it since. */
-  private saved: Settings | undefined;
+  private saved: RawOptionSettings | undefined;
   /** Whether this page has seen a stored document. One that is gone since then was reset in another tab. */
   private documentSeen = false;
 
@@ -301,10 +334,9 @@ export class OptionSettingsSync {
 
   public get favoritesPending(): boolean {
     if (!currentLibraryOwner()?.startsWith('account-')) return false;
-    return (
-      JSON.stringify(this.local()?.settings.favorites ?? emptyFavorites) !==
-      JSON.stringify(this.base()?.document.settings.favorites ?? emptyFavorites)
-    );
+    const favorites = (document: OptionSettingsDocument | undefined) =>
+      JSON.stringify(checkLibraryLists(document?.settings ?? {}).favorites ?? emptyFavorites);
+    return favorites(this.local()) !== favorites(this.base()?.document);
   }
 
   /** Whether this browser holds an edit of the account's settings that the server has not acknowledged. */
@@ -326,14 +358,15 @@ export class OptionSettingsSync {
   }
 
   public get folderOnlySourceURLs(): readonly string[] {
-    return this.local()?.settings.folderOnlySourceURLs ?? [];
+    return checkLibraryLists(this.local()?.settings ?? {}).folderOnlySourceURLs ?? [];
   }
 
   public get sourcesPending(): boolean {
-    const base = this.base()?.document.settings;
-    const local = this.local()?.settings;
+    const stored = { base: this.base()?.document.settings, local: this.local()?.settings };
     // Older checkpoints only tracked favorites.
-    return !!base?.externalSources && !!local && JSON.stringify(sources(local, base)) !== JSON.stringify(sources(base));
+    if (!stored.base?.externalSources || !stored.local) return false;
+    const [base, local] = [checkLibraryLists(stored.base), checkLibraryLists(stored.local)];
+    return JSON.stringify(sources(local, base)) !== JSON.stringify(sources(base));
   }
 
   /** Publishes the edits a request failed to, once the browser is online again. */
