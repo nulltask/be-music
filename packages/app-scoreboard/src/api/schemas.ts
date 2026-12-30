@@ -1,6 +1,5 @@
-import { MAX_BINDING_FINGERPRINTS } from '@be-music/registry-schema';
+import { MAX_BINDING_FINGERPRINTS, RIVAL_CHART_VIEWS } from '@be-music/registry-schema';
 import * as v from 'valibot';
-import { RIVAL_CHART_VIEWS } from '../rival-charts.ts';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts';
 
 /**
