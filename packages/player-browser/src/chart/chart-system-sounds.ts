@@ -53,10 +53,3 @@ async function readChartSound(
 
 /** The result screen's slots: the first-play, clear, fail and generic sounds. */
 export const RESULT_CHART_SOUNDS: readonly ChartSystemSoundSlot[] = ['first', 'clear', 'fail', 'result'];
-
-/** `{ chartSounds }` for a session's options, or nothing without any. */
-export function chartSoundsOf(loads: ChartSystemSoundLoads | undefined): {
-  readonly chartSounds?: ChartSystemSoundLoads;
-} {
-  return loads === undefined ? {} : { chartSounds: loads };
-}
