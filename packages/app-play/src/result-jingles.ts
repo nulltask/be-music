@@ -1,9 +1,4 @@
-import {
-  hasResultJingle,
-  resolveResultJingles,
-  type SystemSound,
-  type SystemSoundSet,
-} from '@be-music/player-scene-model';
+import { hasResultJingle, type SystemSound, type SystemSoundSet } from '@be-music/player-scene-model';
 import type { BeatorajaThemeBGM, SkinFamilyId } from '@be-music/player-browser/skin';
 
 /** An LR2 theme's result jingles (`Sound/<theme>/clear.wav` and the rest). */
@@ -13,13 +8,6 @@ export interface LR2ResultJingles {
   result?: Uint8Array | undefined;
   courseClear?: Uint8Array | undefined;
   courseFail?: Uint8Array | undefined;
-}
-
-/** A result's jingles by slot (`clearBGM` / `failBGM` / `resultBGM`), as the test hook names the one played. */
-export interface ResultViewJingles {
-  clearBGM?: Uint8Array;
-  failBGM?: Uint8Array;
-  resultBGM?: Uint8Array;
 }
 
 /** A theme's result jingles as the result slots of a system sound set. */
@@ -48,22 +36,4 @@ export function resolveResultSoundSet(
   if (family !== 'beatoraja') return lr2;
   const beatoraja = resultJingleSet(sets.beatoraja);
   return hasResultJingle(beatoraja) ? beatoraja : lr2;
-}
-
-/**
- * The jingles a result shown on the LR2 or built-in result screen picks from, out of {@link resolveResultSoundSet}'s
- * set, for the test hook to name the one played. `courseJingles` takes the course-result ones, falling back to the
- * clear / fail ones.
- */
-export function resolveResultViewJingles(
-  family: SkinFamilyId,
-  courseJingles: boolean,
-  sets: { lr2: LR2ResultJingles; beatoraja: BeatorajaThemeBGM },
-): ResultViewJingles {
-  const jingles = resolveResultJingles([resolveResultSoundSet(family, sets)], courseJingles);
-  const out: ResultViewJingles = {};
-  if (jingles.clear?.bytes !== undefined) out.clearBGM = jingles.clear.bytes;
-  if (jingles.fail?.bytes !== undefined) out.failBGM = jingles.fail.bytes;
-  if (jingles.result?.bytes !== undefined) out.resultBGM = jingles.result.bytes;
-  return out;
 }
