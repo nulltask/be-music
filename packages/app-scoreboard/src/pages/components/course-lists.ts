@@ -18,7 +18,6 @@ import {
   List,
   PrivacyBadge,
   RankingRivalButton,
-  RivalStatus,
   Row,
   Score,
   wideOnly,
@@ -37,7 +36,7 @@ export function CourseRankingList(
   if (props.entries.length === 0) {
     return Empty({ title: t.lists.nobody, children: html`${t.lists.noMatch}` });
   }
-  return html`${RivalStatus({ rivals: props.rivals })}${List({
+  return html`${List({
     label: t.lists.ranking,
     children: html`${props.entries.map((entry) =>
       Row(
@@ -45,6 +44,7 @@ export function CourseRankingList(
           href: courseRunHref(entry.exScoreId),
           label: t.lists.runOfPlayer(entry.displayName, entry.rank),
           current: props.highlight === entry.handle,
+          rivalAction: props.rivals !== undefined && props.highlight !== entry.handle,
           start: html`<span class="flex items-center gap-3"
             ><span class="w-6 text-end font-semibold">${entry.rank}</span>${LampBar(
               { lamp: entry.clearLamp },

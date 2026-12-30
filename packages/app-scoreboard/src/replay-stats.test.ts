@@ -14,7 +14,19 @@ test('only listed charts expose ranked results and survival failure positions', 
     expect(row.failures.reduce((a, b) => a + b)).toBe(1);
     // The fifth note at 3.0 s misses at 3.2 s. The last note is at 4.5 s, so the failure falls in 70–80%.
     expect(row.failures[7]).toBe(1);
-    expect(await (await request('/charts/' + fingerprint + '?lang=ja')).text()).toContain('リプレイ統計');
+    const ja = await (await request('/charts/' + fingerprint + '?lang=ja')).text();
+    expect(ja).toContain('判定ルール別のプレイ統計');
+    expect(ja).toContain('ゲージが尽きた区間');
+    expect(ja).toContain('プレイヤー数');
+    expect(ja).toContain('プレイ回数');
+    const en = await (await request('/charts/' + fingerprint + '?lang=en')).text();
+    expect(en).toContain('Play statistics by ruleset');
+    expect(en).toContain('Where the gauge ran out');
+    const tips = (markup: string) => markup.match(/role="tooltip"[^>]*>[^]*?<\/div>/g)?.join(' ');
+    expect(tips(ja)).toContain('各判定ルールで最後まで採点できた記録');
+    expect(tips(ja)).toContain('時間で10等分');
+    expect(tips(en)).toContain('including guests');
+    expect(tips(en)).toContain('Each bar covers a tenth');
     await env.DB.prepare("update score_result set judges=?,clear_lamp=4 where ruleset='lr2'")
       .bind(JSON.stringify({ fast: 3, slow: 1 }))
       .run();

@@ -83,12 +83,14 @@ export function Row(
     /** A play's row: the info column, holding the play's info icon when its info was loaded. */
     play?: { info: PlayInfo | undefined };
     current?: boolean;
+    rivalAction?: boolean;
   },
   messages: Messages,
 ) {
   const hasInfo = props.play !== undefined;
   const hasSubtitle = props.subtitle !== undefined;
   return html`<li
+    data-rival-scope=${props.rivalAction ? '' : nothing}
     class=${`hover:bg-muted/50 relative grid items-center gap-x-3 gap-y-1 py-3 ps-4 grid-cols-[auto_minmax(0,1fr)_auto] pe-4 ${hasInfo ? '@xl:grid-cols-[auto_minmax(0,1fr)_auto_2rem] @xl:pe-2' : ''} ${props.current ? 'bg-muted/60' : ''}`}
   >
     ${RowLink({ href: props.href, label: props.label })}
@@ -129,6 +131,7 @@ export function Row(
           >`
         : null
     }
+    ${props.rivalAction ? RivalStatus() : nothing}
   </li>`;
 }
 
@@ -222,7 +225,7 @@ export function ChartLevel(props: { laneMode: string | null; playLevel: string |
 
 /**
  * The rival buttons of a ranking: the handles of the signed-in viewer's rivals. A list given it puts a button on every
- * other player's row and a status line above the rows for a refusal; a signed-out page passes none.
+ * other player's row and a status line in that row for a refusal; a signed-out page passes none.
  */
 export type RankingRivals = ReadonlySet<string>;
 
@@ -249,11 +252,10 @@ export function RivalButton(props: { handle: string; displayName: string; rival:
   </button>`;
 }
 
-/** Where a ranking's rival buttons report a refusal (`[data-rival-status]`); nothing for a list without them. */
-export function RivalStatus(props: { rivals: RankingRivals | undefined }) {
-  if (props.rivals === undefined) return null;
+/** Local feedback for a rival action in a list row or a settings card. */
+export function RivalStatus() {
   return html`<be-music-status
-    class="text-destructive block text-sm"
+    class="text-destructive col-span-full basis-full text-sm"
     data-rival-status
     role="status"
     hidden
@@ -292,7 +294,7 @@ export function RankingList(
   if (props.entries.length === 0) {
     return Empty({ title: t.lists.nobody, children: html`${props.empty ?? t.lists.noMatch}` });
   }
-  return html`${RivalStatus({ rivals: props.rivals })}${List({
+  return html`${List({
     label: t.lists.ranking,
     children: html`${props.entries.map((entry) =>
       Row(
@@ -300,6 +302,7 @@ export function RankingList(
           href: scoreHref(entry.exScoreId),
           label: t.lists.playOfPlayer(entry.displayName, entry.rank),
           current: props.highlight === entry.handle,
+          rivalAction: props.rivals !== undefined && props.highlight !== entry.handle,
           play: { info: props.infos.get(entry.exScoreId) },
           start: html`<span class="flex items-center gap-3"
             ><span class="w-6 text-end font-semibold">${entry.rank}</span>${LampBar(
@@ -539,12 +542,12 @@ export function ResultCards(
   messages: Messages,
 ) {
   const t = messages;
-  const name = (ruleset: string) => t.rules.name(RULESET_LABELS[ruleset] ?? ruleset);
+  const name = (ruleset: string) => RULESET_LABELS[ruleset] ?? ruleset;
   const results = [...props.results].sort(byRulesetOrder);
   return html`<section class="space-y-2" aria-labelledby="scored-with">
     <h2 id="scored-with" class="text-muted-foreground text-sm">
       <span class="inline-flex items-center gap-0.5"
-        ><abbr title=${t.rules.meaning ?? nothing}>${t.score.scoredWith}</abbr> ${t.score.eachSet}${HelpTip(
+        >${t.score.scoredWith}${HelpTip(
           { topic: 'rules', label: t.score.rulesLabel, children: html`${t.score.rulesHelp}` },
           messages,
         )}</span
