@@ -1,4 +1,4 @@
-import { resolveChart } from '@be-music/chart-model';
+import { CHART_PLAY_OPTION_PROGRAM_VERSION, resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, it } from 'vite-plus/test';
 import { preparePlaybackChart, type PreparedPlaybackChartData } from './bootstrap.ts';
@@ -6,6 +6,7 @@ import { resolveChartModifiers, type PickedChartModifiers } from './chart-modifi
 import type { PlayerOptions } from './engine-types.ts';
 import {
   assertPreparedChartModifiers,
+  playbackChartPreparationOptions,
   removeSessionMines,
   resolveSessionStart,
   resolveTextPlaybackEndSeconds,
@@ -115,6 +116,20 @@ describe('assertPreparedChartModifiers', () => {
     const staged = prepare({ battleMode: 'TWO-PLAYER', lr2ExtraMode: true, course });
     expect(staged).toMatchObject({ battleMode: 'OFF', lr2ExtraMode: false });
     expect(() => assertPreparedChartModifiers(staged, { course })).not.toThrow();
+  });
+});
+
+describe('playbackChartPreparationOptions', () => {
+  const mines = (options: PlayerOptions) =>
+    preparePlaybackChart(
+      resolveChart(parseChart('#BPM 120\n#00111:01\n#001D2:01', 'bms'), { playVariant: '7' }),
+      playbackChartPreparationOptions(options, { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: {} }),
+    ).landmineNotes.map(({ channel }) => channel);
+
+  it('gives the 2P player the mines of the 1P, and a replay those it recorded', () => {
+    expect(mines({ battleMode: 'TWO-PLAYER' })).toEqual(['12', '22']);
+    const recordedObjects = { notes: [], longNotes: [], mines: [{ channel: '12', timeUs: 2_000_000, damage: 1 }] };
+    expect(mines({ battleMode: 'TWO-PLAYER', recordedObjects })).toEqual(['12']);
   });
 });
 
