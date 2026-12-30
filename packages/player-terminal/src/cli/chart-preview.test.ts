@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -138,6 +138,19 @@ describe('player chart preview', () => {
     expect(continueKey).toBe(changedKey);
   });
 
+  test('returns shared fallback continue key when only an invisible note, which stays silent, is added', async () => {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 130;
+    chart.resources.wav['01'] = 'same.ogg';
+    chart.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
+    const withInvisible = structuredClone(chart);
+    withInvisible.events.unshift({ measure: 0, channel: '31', position: [0, 1], value: '01' });
+
+    const continueKey = await resolvePreviewContinueKeyFromChart(chart, '/songs/example/base.bms');
+    expect(continueKey).toBeDefined();
+    expect(await resolvePreviewContinueKeyFromChart(withInvisible, '/songs/example/invisible.bms')).toBe(continueKey);
+  });
+
   test('returns different fallback continue key when sounding sample content differs', async () => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 130;
@@ -229,6 +242,21 @@ describe('player chart preview', () => {
 
     const continueKey = await resolvePreviewContinueKeyFromChart(chart, join(dir, 'chart.bmson'));
     expect(continueKey).toBe(previewPath.replaceAll('\\', '/'));
+  });
+
+  test.each([
+    { file: 'preview.ogg', preview: 'Preview.wav', pathWAV: undefined },
+    { file: 'sounds/preview.ogg', preview: 'preview.wav', pathWAV: 'sounds' },
+  ])('finds the preview file $file for $preview, as the rendered preview does', async ({ file, preview, pathWAV }) => {
+    const dir = await mkdtemp(join(tmpdir(), 'be-music-preview-key-'));
+    await mkdir(join(dir, 'sounds'));
+    await writeFile(join(dir, file), Buffer.from([0x00]));
+    const chart = createEmptyJSON('bms');
+    chart.metadata.preview = preview;
+    if (pathWAV !== undefined) chart.bms.pathWAV = pathWAV;
+
+    const continueKey = await resolvePreviewContinueKeyFromChart(chart, join(dir, 'chart.bms'));
+    expect(continueKey).toBe(join(dir, file).replaceAll('\\', '/'));
   });
 
   test('uses fallback signature key when #PREVIEW is specified but unresolved', async () => {

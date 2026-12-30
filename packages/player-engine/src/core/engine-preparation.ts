@@ -1,6 +1,6 @@
 import {
   drawRandomOutcomes,
-  firesBeforeTempoReversal,
+  listPlayedVolumeChanges,
   hasControlFlow,
   type RandomDraws,
   type ResolvedChart,
@@ -367,10 +367,10 @@ interface TimedAudioVolumeEvent {
 export function collectRealtimeAudioVolumeEvents(
   resolved: Pick<ResolvedChart, 'volumeChanges' | 'reversal'>,
 ): TimedAudioVolumeEvent[] {
-  const { reversal } = resolved;
-  return resolved.volumeChanges
-    .filter((change) => firesBeforeTempoReversal(reversal, change.seconds, change.event.channel))
-    .map((change) => ({ event: change.event, seconds: Math.max(0, change.seconds) }));
+  return listPlayedVolumeChanges(resolved).map((change) => ({
+    event: change.event,
+    seconds: Math.max(0, change.seconds),
+  }));
 }
 
 export function resolveAudioBackendLabel(options: PlayerOptions, audioSession: AudioSession | undefined): string {

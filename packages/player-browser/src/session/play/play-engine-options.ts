@@ -39,7 +39,6 @@ export function buildEngineAudio(
     wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
     bmsonSlicePlayback: ctx.bmsonSlicePlayback,
     synthesizedSamples: ctx.synthesizedSamples,
-    synthesizedVoices: ctx.synthesizedVoices,
     midiFiles: ctx.midiFiles,
     // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
     ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),

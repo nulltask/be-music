@@ -1,9 +1,7 @@
 import {
-  firesBeforeTempoReversal,
-  isInvisibleNoteChannel,
+  listAutoPlaySounds,
   resolveChart,
   resolveReferencedBmsWAVResources,
-  usesMonophonicWAVPlayback,
   volWAVToLinearGain,
   type ResolvedChart,
   type TimedSampleTrigger,
@@ -882,16 +880,10 @@ export class ChartPreviewEngine {
     stretching: boolean,
     awaited = false,
   ): Promise<WindowPlan> {
-    const chart = cache.target.chart.chart;
     const synthesized = await this.synthesizeWindows(cache, stretching ? rate : 1, awaited);
     const triggers = selectChartWindowTriggers(cache.triggers, window);
     // What started before the window and may still sound at its start, as a play that seeks there starts it partway.
-    const carried = selectChartWindowCarryOvers(
-      cache.triggers,
-      window,
-      (sampleKey) => usesMonophonicWAVPlayback(chart, sampleKey),
-      (trigger) => previewVoiceKey(trigger, synthesized),
-    );
+    const carried = selectChartWindowCarryOvers(cache.triggers, window, cache.sounds.voiceOf);
     const sources = new Map<string, WindowSlotSample>();
     const byKey = new Map<string, TimedSampleTrigger[]>();
     for (const trigger of [...carried, ...triggers]) {
@@ -958,7 +950,7 @@ export class ChartPreviewEngine {
     };
     const startAt = this.audioContext.currentTime + 0.02;
     const span = Math.max(0, window.endSeconds - window.startSeconds) / rate;
-    const voices = this.createVoices(chart, cache.sounds, synthesized, {
+    const voices = this.createVoices(chart, cache.sounds, {
       tempo: rate,
       ...resolvePreviewFallbackFade(
         startAt,
@@ -979,14 +971,13 @@ export class ChartPreviewEngine {
   }
 
   /**
-   * The voices of one preview of `chart`, started in the chart's order as a play starts them: a slot (or a synthesized
-   * sound's voice) that has one voice cuts the sound before it, and the notes that share one slice of a bmson sample at
-   * the same time sound it once. They fade out from `fadeStartAt` and end at `endAt`.
+   * The voices of one preview of `chart`, started in the chart's order as a play starts them: a sound cuts the one before
+   * it in its voice ({@link PreviewSounds.voiceOf}), and the notes that share one slice of a bmson sample at the same
+   * time sound it once. They fade out from `fadeStartAt` and end at `endAt`.
    */
   private createVoices(
     chart: BeMusicJSON,
     sounds: PreviewSounds,
-    synthesized: BMDSynthSamples | undefined,
     timing: { readonly tempo: number; readonly fadeStartAt: number; readonly endAt: number },
   ): PreviewVoices {
     const level = resolveChartPreviewLevel(chart);
@@ -1014,21 +1005,20 @@ export class ChartPreviewEngine {
           : {}),
       });
       if (!handle) return;
-      const voiceKey = previewVoiceKey(trigger, synthesized);
+      const voiceKey = sounds.voiceOf(trigger);
       source.onended = (): void => {
-        if (activeByVoice.get(voiceKey) === handle) activeByVoice.delete(voiceKey);
+        if (voiceKey !== undefined && activeByVoice.get(voiceKey) === handle) activeByVoice.delete(voiceKey);
         this.finishSource(handle);
       };
       try {
-        const previous = activeByVoice.get(voiceKey);
-        if (previous !== undefined && usesMonophonicWAVPlayback(chart, trigger.sampleKey))
-          this.stopSourceAt(previous, when);
+        const previous = voiceKey === undefined ? undefined : activeByVoice.get(voiceKey);
+        if (previous !== undefined) this.stopSourceAt(previous, when);
         // A cut slice rings on past its end while it fades out.
         if (lengthSeconds !== undefined) source.start(when, offsetSeconds, lengthSeconds + envelope.fadeOut);
         else source.start(when, offsetSeconds);
         this.fadeOutAtWindowEnd(handle, timing.fadeStartAt, timing.endAt);
         started += 1;
-        activeByVoice.set(voiceKey, handle);
+        if (voiceKey !== undefined) activeByVoice.set(voiceKey, handle);
         if (sampleSliceId !== undefined) sliceStarts.set(sampleSliceId, when);
       } catch {
         // `start` rejects on negative offsets / out-of-range values that can sneak in for malformed bmson slice
@@ -1099,7 +1089,7 @@ export class ChartPreviewEngine {
     if (firstAudible !== undefined) leads.push(firstAudible.seconds);
     const leadOffsetSeconds = leads.length === 0 ? 0 : Math.min(...leads);
     const startAt = this.audioContext.currentTime;
-    const voices = this.createVoices(chart, sounds, synthesizedSounds, {
+    const voices = this.createVoices(chart, sounds, {
       tempo: 1,
       ...resolvePreviewFallbackFade(
         startAt,
@@ -1130,11 +1120,6 @@ export class ChartPreviewEngine {
       this.emitPlaybackStart(target);
     }
   }
-}
-
-/** The voice a trigger plays in: its slot, or for a synthesized sound the slot and the gate's length (`bmdVoiceKey`). */
-function previewVoiceKey(trigger: TimedSampleTrigger, synthesized: BMDSynthSamples | undefined): string {
-  return synthesized?.voiceByEvent.get(trigger.event) ?? trigger.sampleKey;
 }
 
 function hasRamps(envelope: SampleSliceEnvelope): boolean {
@@ -1170,17 +1155,8 @@ export function collectChartPreviewTriggers(chart: BeMusicJSON, cutoffSeconds: n
 /** {@link collectChartPreviewTriggers} of a chart already resolved: its triggers keep the resolved chart's events. */
 function collectResolvedPreviewTriggers(resolved: ResolvedChart, cutoffSeconds: number): TimedSampleTrigger[] {
   if (!Number.isFinite(cutoffSeconds) || cutoffSeconds <= 0) return [];
-  // LR2 negative-BPM reversal: the gameplay engine's event pump freezes at the reversal — nothing past it ever
-  // sounds, and on the reversal tick only the BGM LR2 orders before the negative BPM does — so the select-scene
-  // preview drops the same triggers.
-  const { reversal } = resolved;
-  return resolved.sampleTriggers
-    .filter(
-      (trigger) =>
-        !isInvisibleNoteChannel(trigger.channel) &&
-        trigger.seconds < cutoffSeconds &&
-        firesBeforeTempoReversal(reversal, trigger.seconds, trigger.channel),
-    )
+  return listAutoPlaySounds(resolved)
+    .filter((trigger) => trigger.seconds < cutoffSeconds)
     .sort((left, right) => left.seconds - right.seconds);
 }
 
@@ -1200,24 +1176,22 @@ export function selectChartWindowTriggers(
 
 /**
  * Pure helper: the triggers of `triggers` (sorted by time) that start before `window` and may still sound at its start,
- * to be started partway (`resolveChartWindowCarryOver`) as a play that seeks there does. Under monophonic WAV playback
- * (BMS) a voice's later trigger cuts its earlier ones, so only each voice's last trigger before the window counts; a
- * voice is a slot unless `voiceOf` says otherwise. A slice that has ended by the window, as all but the last of a bmson
- * sample cut into notes have, is left out.
+ * to be started partway (`resolveChartWindowCarryOver`) as a play that seeks there does. A voice's later trigger cuts its
+ * earlier ones, so only each voice's last trigger before the window counts; those `voiceOf` gives no voice overlap. A
+ * slice that has ended by the window, as all but the last of a bmson sample cut into notes have, is left out.
  */
 export function selectChartWindowCarryOvers(
   triggers: readonly TimedSampleTrigger[],
   window: Pick<ChartPreviewWindow, 'startSeconds'>,
-  monophonic: boolean | ((sampleKey: string) => boolean),
-  voiceOf: (trigger: TimedSampleTrigger) => string = (trigger) => trigger.sampleKey,
+  voiceOf: (trigger: TimedSampleTrigger) => string | undefined,
 ): TimedSampleTrigger[] {
   const startSeconds = window.startSeconds - 1e-6;
-  const isMonophonic = typeof monophonic === 'boolean' ? () => monophonic : monophonic;
   const lastByVoice = new Map<string, TimedSampleTrigger>();
   const kept: TimedSampleTrigger[] = [];
   for (const trigger of triggers) {
     if (!(trigger.seconds < startSeconds)) continue;
-    if (isMonophonic(trigger.sampleKey)) lastByVoice.set(voiceOf(trigger), trigger);
+    const voice = voiceOf(trigger);
+    if (voice !== undefined) lastByVoice.set(voice, trigger);
     else if (resolveChartWindowCarryOver(trigger, Infinity, window.startSeconds) !== undefined) kept.push(trigger);
   }
   return [...kept, ...lastByVoice.values()].sort((left, right) => left.seconds - right.seconds);

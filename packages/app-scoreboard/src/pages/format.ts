@@ -3,7 +3,7 @@ import { en, type Messages } from './i18n/en.ts';
 
 /** Display name and colour of each clear lamp, LR2 / beatoraja style, by the rank the Scoreboard stores it as. */
 export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string; meaning: string }>> = {
-  [clearLampRank('FAILED')]: { label: 'FAILED', color: '#7a1f2b', meaning: 'Did not clear.' },
+  [clearLampRank('FAILED')]: { label: 'FAILED', color: '#7a1f2b', meaning: en.lampMeanings[1] },
   [clearLampRank('ASSIST_EASY')]: {
     label: 'ASSIST EASY',
     color: '#8a5cf6',
@@ -12,15 +12,15 @@ export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string
   [clearLampRank('LIGHT_ASSIST_EASY')]: {
     label: 'LIGHT ASSIST EASY',
     color: '#d946ef',
-    meaning: 'Cleared on the ASSIST EASY gauge, or with a LIGHT ASSIST option (beatoraja).',
+    meaning: en.lampMeanings[10],
   },
-  [clearLampRank('EASY')]: { label: 'EASY CLEAR', color: '#3fb950', meaning: 'Cleared on the EASY gauge.' },
+  [clearLampRank('EASY')]: { label: 'EASY CLEAR', color: '#3fb950', meaning: en.lampMeanings[3] },
   [clearLampRank('NORMAL')]: {
     label: 'CLEAR',
     color: '#3b82f6',
     meaning: en.lampMeanings[4],
   },
-  [clearLampRank('HARD')]: { label: 'HARD CLEAR', color: '#e5e7eb', meaning: 'Cleared on the HARD gauge.' },
+  [clearLampRank('HARD')]: { label: 'HARD CLEAR', color: '#e5e7eb', meaning: en.lampMeanings[5] },
   [clearLampRank('EX_HARD')]: {
     label: 'EX HARD CLEAR',
     color: '#f5c518',
@@ -34,9 +34,9 @@ export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string
   [clearLampRank('PERFECT')]: {
     label: 'PERFECT',
     color: '#f472b6',
-    meaning: 'A full combo without a GOOD (beatoraja).',
+    meaning: en.lampMeanings[8],
   },
-  [clearLampRank('MAX')]: { label: 'MAX', color: '#ffffff', meaning: 'Every note a PGREAT (beatoraja).' },
+  [clearLampRank('MAX')]: { label: 'MAX', color: '#ffffff', meaning: en.lampMeanings[9] },
 };
 
 export function lampStyle(lamp: number): { label: string; color: string; meaning: string } {

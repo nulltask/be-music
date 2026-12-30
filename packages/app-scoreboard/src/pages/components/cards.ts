@@ -1,3 +1,4 @@
+import { JUDGE_ROWS } from './judge-rows.ts';
 import type { PageContent } from '../template.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
 /** The Scoreboard's cards: detail lists, figure tiles, distributions, links elsewhere and the lamp legend. */
@@ -10,7 +11,7 @@ import { HelpTip } from './help-tip.ts';
 import { type Messages } from '../i18n/index.ts';
 import { Icon } from './icon.ts';
 
-export function Card(props: { title: string; description?: string; children: PageContent }) {
+export function Card(props: { title: PageContent; description?: string; children: PageContent }) {
   return html`<section class="card gap-4" data-size="sm">
     <header>
       <h2>${props.title}</h2>
@@ -21,16 +22,30 @@ export function Card(props: { title: string; description?: string; children: Pag
 }
 
 /** A titled block of details: label / value rows. */
-export function Details(props: { title: string; rows: Array<[PageContent, PageContent]> }) {
-  return html`<section class="card gap-4" data-size="sm">
-    <header><h2>${props.title}</h2></header>
-    <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 px-4 text-sm">
-      ${props.rows.map(
+export function Details(props: {
+  title: string;
+  rows: Array<[PageContent, PageContent]>;
+  extra?: { title: string; rows: Array<[PageContent, PageContent]> };
+}) {
+  const list = (rows: Array<[PageContent, PageContent]>) =>
+    html`<dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 px-4 text-sm">
+      ${rows.map(
         ([label, value]) =>
           html`<dt class="text-muted-foreground">${label}</dt>
-            <dd class="break-all">${value}</dd>`,
+            <dd class="wrap-anywhere">${value}</dd>`,
       )}
-    </dl>
+    </dl>`;
+  return html`<section class="card gap-4" data-size="sm">
+    <header><h2>${props.title}</h2></header>
+    ${list(props.rows)}
+    ${
+      props.extra
+        ? html`<details class="border-t pt-3 text-sm">
+            <summary class="cursor-pointer px-4 font-medium">${props.extra.title}</summary>
+            <div class="pt-3">${list(props.extra.rows)}</div>
+          </details>`
+        : null
+    }
   </section>`;
 }
 
@@ -144,7 +159,6 @@ export function Elsewhere(props: { links: ExternalLink[] }, messages: Messages) 
   return html`<section class="card gap-4" data-size="sm">
     <header>
       <h2>${t.cards.elsewhere}</h2>
-      <p>${t.cards.elsewhereLead}</p>
     </header>
     <div class="space-y-3 px-4">
       ${files.map(
@@ -206,15 +220,6 @@ export function RegistryCard(props: { links: RegistryLink[]; lead: string }, mes
     </ul>
   </section>`;
 }
-
-const JUDGE_ROWS: Array<{ key: keyof JudgeTotals; label: string; name: string; color: string }> = [
-  { key: 'pgreat', label: 'PG', name: 'PGREAT', color: '#38bdf8' },
-  { key: 'great', label: 'GR', name: 'GREAT', color: '#facc15' },
-  { key: 'good', label: 'GD', name: 'GOOD', color: '#4ade80' },
-  { key: 'bad', label: 'BD', name: 'BAD', color: '#c084fc' },
-  { key: 'poor', label: 'PR', name: 'POOR', color: '#f87171' },
-  { key: 'emptyPoor', label: 'EPR', name: 'empty POOR', color: '#94a3b8' },
-];
 
 /**
  * How a player's notes were judged, summed over every play under the display ruleset: one stacked bar and the count

@@ -3,29 +3,27 @@ import { isResolutionDetectCancelled, isStillShowing, wantsFirstRunResolutionDet
 
 describe('wantsFirstRunResolutionDetect', () => {
   it('benchmarks a high-density display before any pick', () => {
-    expect(wantsFirstRunResolutionDetect({ stored: undefined, search: '', devicePixelRatio: 2 })).toBe(true);
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '', devicePixelRatio: 2 })).toBe(true);
   });
 
   it('keeps a resolution picked by hand or by an earlier benchmark', () => {
-    expect(wantsFirstRunResolutionDetect({ stored: 1.5, search: '', devicePixelRatio: 2 })).toBe(false);
+    expect(wantsFirstRunResolutionDetect({ stored: true, search: '', devicePixelRatio: 2 })).toBe(false);
   });
 
   it('leaves a resolution pinned by ?resolution= alone', () => {
-    expect(wantsFirstRunResolutionDetect({ stored: undefined, search: '?resolution=1', devicePixelRatio: 2 })).toBe(
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '?resolution=1', devicePixelRatio: 2 })).toBe(false);
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '?e2e=1&resolution=2', devicePixelRatio: 3 })).toBe(
       false,
     );
-    expect(
-      wantsFirstRunResolutionDetect({ stored: undefined, search: '?e2e=1&resolution=2', devicePixelRatio: 3 }),
-    ).toBe(false);
   });
 
   it('benchmarks a 1× display too, which can drop below 1× for a weak GPU', () => {
-    expect(wantsFirstRunResolutionDetect({ stored: undefined, search: '', devicePixelRatio: 1 })).toBe(true);
-    expect(wantsFirstRunResolutionDetect({ stored: undefined, search: '', devicePixelRatio: 0 })).toBe(true);
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '', devicePixelRatio: 1 })).toBe(true);
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '', devicePixelRatio: 0 })).toBe(true);
   });
 
   it('has nothing to choose on a display at the lowest step', () => {
-    expect(wantsFirstRunResolutionDetect({ stored: undefined, search: '', devicePixelRatio: 0.5 })).toBe(false);
+    expect(wantsFirstRunResolutionDetect({ stored: false, search: '', devicePixelRatio: 0.5 })).toBe(false);
   });
 });
 

@@ -1,9 +1,8 @@
 import { getANSIFrameAlpha } from './bga-alpha.ts';
-import { applyBMSColorKey, type BmsARGB } from '@be-music/chart-model';
+import { applyBMSColorKey, isChartVideoPath, type BmsARGB, type ChartFolder } from '@be-music/chart-model';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { isAbortError, throwIfAborted } from '@be-music/shared-utils/core';
-import { resolveFirstExistingPath } from '@be-music/shared-utils/path';
 import { decodeVideoFramesStream, decodeVideoFramesToSourceFramesInWorker, type DecodedVideo } from './bga-video.ts';
 import { DEFAULT_IMAGE_RESIZE_ALGORITHM, type ImageResizeAlgorithm } from '@be-music/player-engine/display';
 import { decodeImageBuffer, type DecodedImage } from './bga-image.ts';
@@ -21,6 +20,9 @@ import {
   mapFrameSource,
 } from './bga-frame-source.ts';
 
+/** The still images `decodeImageBuffer` reads. A pack's `.webp` or `.gif` is passed over for one of these. */
+const READABLE_IMAGE = /\.(?:bmp|png|jpe?g)$/iu;
+
 async function loadImageAsSpecFrame(
   imagePath: string,
   mode: FrameMode,
@@ -29,10 +31,7 @@ async function loadImageAsSpecFrame(
   colorKey?: BmsARGB,
   swBGAColorKey?: BmsARGB,
 ): Promise<ANSIFrame | undefined> {
-  const extension = extname(imagePath).toLowerCase();
-  if (extension !== '.bmp' && extension !== '.png' && extension !== '.jpg' && extension !== '.jpeg') {
-    return undefined;
-  }
+  if (!READABLE_IMAGE.test(imagePath)) return undefined;
   try {
     throwIfAborted(signal);
     const buffer = await readFile(imagePath, { signal });
@@ -65,10 +64,7 @@ async function loadImageAsSourceFrame(
   colorKey?: BmsARGB,
   swBGAColorKey?: BmsARGB,
 ): Promise<ANSIFrame | undefined> {
-  const extension = extname(imagePath).toLowerCase();
-  if (extension !== '.bmp' && extension !== '.png' && extension !== '.jpg' && extension !== '.jpeg') {
-    return undefined;
-  }
+  if (!READABLE_IMAGE.test(imagePath)) return undefined;
   try {
     throwIfAborted(signal);
     const buffer = await readFile(imagePath, { signal });
@@ -310,12 +306,12 @@ export async function loadVideoAsFrameSource(
 }
 
 export async function loadTerminalImageSourceFrame(
-  baseDir: string,
+  folder: ChartFolder,
   mediaPath: string,
   signal?: AbortSignal,
 ): Promise<FrameSource | undefined> {
   throwIfAborted(signal);
-  const resolved = await resolveMediaPath(baseDir, mediaPath, signal);
+  const resolved = await resolveMediaPath(folder, mediaPath, signal);
   if (!resolved) {
     return undefined;
   }
@@ -326,70 +322,21 @@ export async function loadTerminalImageSourceFrame(
   return loadVideoAsFrameSource(resolved, 'base', true, signal);
 }
 
+/**
+ * The image or video a chart names, found as every host finds it (`resolveChartBGAKey`). When there is none, a video or
+ * image of the same name stands in for it, whatever kind of file the chart names: beatoraja also looks for a missing
+ * image among the videos.
+ */
 export async function resolveMediaPath(
-  baseDir: string,
+  folder: ChartFolder,
   mediaPath: string,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
-  return resolveFirstExistingPath(baseDir, createMediaPathCandidates(mediaPath), signal);
-}
-
-function createMediaPathCandidates(mediaPath: string): string[] {
-  const extCandidates = [
-    '.bmp',
-    '.BMP',
-    '.png',
-    '.PNG',
-    '.jpg',
-    '.JPG',
-    '.jpeg',
-    '.JPEG',
-    '.mpg',
-    '.MPG',
-    '.mpeg',
-    '.MPEG',
-    '.m1v',
-    '.M1V',
-    '.m2v',
-    '.M2V',
-    '.mp4',
-    '.MP4',
-    '.m4v',
-    '.M4V',
-    '.avi',
-    '.AVI',
-    '.wmv',
-    '.WMV',
-    '.mov',
-    '.MOV',
-    '.webm',
-    '.WEBM',
-  ];
-  const candidates: string[] = [];
-  const seen = new Set<string>();
-  const push = (value: string): void => {
-    const normalized = value.trim();
-    if (normalized.length === 0 || seen.has(normalized)) {
-      return;
-    }
-    seen.add(normalized);
-    candidates.push(normalized);
-  };
-
-  const basePaths = [mediaPath];
-  const slashNormalized = mediaPath.replaceAll('\\', '/');
-  if (slashNormalized !== mediaPath) {
-    basePaths.push(slashNormalized);
+  const accepts = (path: string): boolean => READABLE_IMAGE.test(path) || isChartVideoPath(path);
+  const stem = mediaPath.slice(0, mediaPath.length - extname(mediaPath).length);
+  for (const name of new Set([mediaPath, `${stem}.bmp`, `${stem}.mp4`])) {
+    const path = await folder.findBGA(name, { accepts, signal });
+    if (path !== undefined) return path;
   }
-
-  for (const basePath of basePaths) {
-    push(basePath);
-    const extension = extname(basePath);
-    const withoutExtension = extension.length > 0 ? basePath.slice(0, -extension.length) : basePath;
-    for (const candidateExtension of extCandidates) {
-      push(`${withoutExtension}${candidateExtension}`);
-    }
-  }
-
-  return candidates;
+  return undefined;
 }

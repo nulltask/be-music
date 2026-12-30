@@ -113,6 +113,7 @@ const BENCH_VIDEO_FILE = { command: 'VIDEOFILE', path: 'song.avi', framesPerSeco
 const BENCH_VIDEO_PIXELS = Uint8ClampedArray.from({ length: 256 * 256 * 4 }, (_, index) => (index * 7) & 255);
 
 let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
+let BENCH_SOUND_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
 BENCH_TEXT_CHART.events = [
@@ -677,6 +678,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.isFileOrderChannel', {
     run: () => {
       chartAPI.isFileOrderChannel('08');
+    },
+  });
+  define('chart-model.compareLineOrders', {
+    run: () => {
+      chartAPI.compareLineOrders({ bmsLineOrder: 2 }, { bmsLineOrder: 1 }, '11');
+      chartAPI.compareLineOrders({}, { bmsLineOrder: 1 }, 'D1');
     },
   });
   define('chart-model.replacesMeasureLength', {
@@ -1245,6 +1252,21 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
     },
   });
+  define('chart-model.listAutoPlaySounds', {
+    run: (fixtures) => {
+      chartAPI.listAutoPlaySounds((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.listPlayedVolumeChanges', {
+    run: (fixtures) => {
+      chartAPI.listPlayedVolumeChanges((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.createSoundVoiceResolver', {
+    run: () => {
+      chartAPI.createSoundVoiceResolver((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
+    },
+  });
   define('chart-model.isLongNoteMode', {
     run: () => {
       chartAPI.isLongNoteMode(4);
@@ -1385,6 +1407,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.resolveChartBGAKey', {
     run: () => {
       chartAPI.resolveChartBGAKey('songs/a/7key.bms', 'bga.mpg', assetLookup);
+    },
+  });
+  define('chart-model.openChartFolder', {
+    ioBound: true,
+    run: async (fixtures) => {
+      await chartAPI.openChartFolder(fixtures.tmpDir).findSound('missing.wav');
     },
   });
 }

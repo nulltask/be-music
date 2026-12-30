@@ -254,17 +254,14 @@ describe('a .bmd chart in a PRACTICE bar', () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
         if (isCancelled()) return undefined;
         const byEvent = new Map<BeMusicEvent, AudioBuffer>();
-        const voiceByEvent = new Map<BeMusicEvent, string>();
-        for (const trigger of resolved.sampleTriggers) {
-          byEvent.set(trigger.event, makeBuffer(1 / bpmScale));
-          voiceByEvent.set(trigger.event, `${trigger.sampleKey}/${trigger.seconds}`);
-        }
-        return { byEvent, byDefinition: new Map(), voiceByEvent };
+        for (const trigger of resolved.sampleTriggers) byEvent.set(trigger.event, makeBuffer(1 / bpmScale));
+        return { byEvent, byDefinition: new Map() };
       },
     );
     return { scales, cancelled: () => checks.map((check) => check()) };
   }
-  const chart = bms('#WAV01 missing P0 N60 V100', '#00011:0101');
+  // The BPM doubles before the second object, so its gate lasts half as long: another voice of the slot.
+  const chart = parseChart('#BPM 120\n#WAV01 P0 N60 V100 G48\n#00011:0101\n#00003:0000F000', 'bmd');
 
   test('sounds its synthesized sounds, which cut each other in their voice only', async () => {
     synthesize();

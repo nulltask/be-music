@@ -1,3 +1,5 @@
+import { normalizeHandle, normalizeDisplayName } from '../src/profile-validation.ts';
+import { html, render } from 'lit';
 import './references.ts';
 import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
 /**
@@ -25,10 +27,12 @@ const t = clientMessages(document.documentElement.lang);
 const CARD_UPLOAD_LIMIT = 512 * 1024;
 
 /** Shows a message in the element `selector` names (the header status line by default), or clears it. */
-function say(message: string | undefined, selector = '[data-account-status]'): void {
-  const target = document.querySelector<BeMusicStatusElement>(selector);
+function say(message: string | undefined, selector: string | BeMusicStatusElement = '[data-account-status]'): void {
+  const target = typeof selector === 'string' ? document.querySelector<BeMusicStatusElement>(selector) : selector;
   if (target === null) return;
   target.message = message;
+  target.state = undefined;
+  target.detail = undefined;
   target.hidden = message === undefined;
 }
 
@@ -65,12 +69,38 @@ document.addEventListener('htmx:before:request', (event) => {
   if (menu?.matches(':popover-open')) menu.hidePopover();
 });
 
-/** Answers of the account API: the body on success, a message otherwise. */
-async function callAccountAPI(path: string, init: RequestInit): Promise<{ ok: true } | { ok: false; message: string }> {
-  const response = await fetch(path, { credentials: 'same-origin', ...init });
+class RequestFailure extends Error {
+  readonly explanation: string;
+  constructor(explanation: string, diagnostic: string) {
+    super(diagnostic);
+    this.explanation = explanation;
+  }
+}
+
+async function request(path: string, init: RequestInit) {
+  let response: Response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    throw new RequestFailure(t.errors.network, error instanceof Error ? error.message : 'Network error');
+  }
+  if (response.status >= 500) throw new RequestFailure(t.errors.server, `HTTP ${response.status}`);
+  return response;
+}
+
+function unexpected(error: unknown, target: string | BeMusicStatusElement = '[data-account-status]') {
+  renderFeedback(target, error instanceof RequestFailure ? error.explanation : t.errors.unknown, 'error', error);
+}
+
+async function callAccountAPI(
+  path: string,
+  init: RequestInit,
+): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
+  const response = await request(path, { credentials: 'same-origin', ...init });
   if (response.ok) return { ok: true };
   const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
-  return { ok: false, message: describeAccountError(body.error ?? `http-${response.status}`, body.detail, t) };
+  const code = body.error ?? `http-${response.status}`;
+  return { ok: false, code, message: describeAccountError(code, body.detail, t) };
 }
 
 /** This page, so Accounts sends the player back here after sign-in. */
@@ -85,6 +115,38 @@ function openAccountDialog(id: string): void {
   if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
 }
 
+async function confirmBlock(name: string): Promise<boolean> {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'dialog';
+  dialog.setAttribute('aria-labelledby', 'block-title');
+  dialog.setAttribute('aria-describedby', 'block-description');
+  render(
+    html`<div>
+      <header>
+        <h2 id="block-title" class="break-all">${t.blockTitle(name)}</h2>
+        <p id="block-description">${t.blockDescription}</p>
+      </header>
+      <footer>
+        <button class="btn" data-variant="outline" type="button" autofocus @click=${() => dialog.close()}>
+          ${t.blockCancel}
+        </button>
+        <button class="btn" data-variant="destructive" type="button" @click=${() => dialog.close('block')}>
+          ${t.blockConfirm}
+        </button>
+      </footer>
+    </div>`,
+    dialog,
+  );
+  document.body.append(dialog);
+  try {
+    dialog.showModal();
+    await new Promise<void>((resolve) => dialog.addEventListener('close', () => resolve(), { once: true }));
+    return dialog.returnValue === 'block';
+  } finally {
+    dialog.remove();
+  }
+}
+
 const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'sign-in'() {
     location.assign(accountSignInPath(returnHere()));
@@ -95,8 +157,12 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'sign-in-discord'() {
     location.assign(accountSignInPath(returnHere(), 'discord'));
   },
+  async 'open-guest-sign-out'() {
+    openAccountDialog('guest-sign-out');
+  },
   async 'sign-out'() {
-    await fetch('/api/auth/sign-out', { method: 'POST' });
+    const response = await request('/api/auth/sign-out', { method: 'POST' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await refresh();
   },
   async 'open-sign-in'() {
@@ -106,7 +172,7 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     location.assign(accountSignInPath('/settings'));
   },
   async 'open-sign-up'() {
-    location.assign(accountSignInPath('/settings'));
+    openAccountDialog('sign-up');
   },
   async 'sign-up-google'() {
     location.assign(accountSignInPath('/settings', 'google'));
@@ -133,7 +199,8 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
     await changeRival(button, 'rivals', 'DELETE');
   },
   async 'block-player'(button) {
-    await changeRival(button, 'blocks', 'PUT');
+    const name = button.dataset.blockName || button.dataset.playerHandle;
+    if (name && (await confirmBlock(name))) await changeRival(button, 'blocks', 'PUT');
   },
   async 'unblock-player'(button) {
     await changeRival(button, 'blocks', 'DELETE');
@@ -151,18 +218,23 @@ const actions: Record<string, (button: HTMLButtonElement) => Promise<void>> = {
   async 'reorder-rivals'(button) {
     const order = JSON.parse(button.dataset.rivalOrder ?? 'null') as unknown;
     if (!Array.isArray(order)) return;
-    await patchRivals({ order });
+    await patchRivals(button, { order });
   },
-  async 'allow-rivals'() {
-    await setAllowRivals(true);
+  async 'allow-rivals'(button) {
+    await patchRivals(button, { allowRivals: true });
   },
-  async 'disallow-rivals'() {
-    await setAllowRivals(false);
+  async 'open-stop-rivals'() {
+    openAccountDialog('stop-rivals');
   },
-  async 'remove-avatar'() {
-    const result = await callAccountAPI('/api/v0/me/avatar', { method: 'DELETE' });
-    if (!result.ok) return say(result.message, '[data-settings-status]');
-    await refresh();
+  async 'disallow-rivals'(button) {
+    const dialog = button.closest('dialog');
+    if (!dialog?.open) return;
+    dialog.close();
+    const trigger = document.querySelector<HTMLButtonElement>('[data-account-action="open-stop-rivals"]');
+    if (trigger) await patchRivals(trigger, { allowRivals: false });
+  },
+  async 'remove-avatar'(button) {
+    await updateAvatar(button);
   },
 };
 
@@ -176,22 +248,39 @@ async function setScoreHidden(button: HTMLButtonElement, hidden: boolean): Promi
         ? `/api/v0/scores/${encodeURIComponent(scoreId)}`
         : undefined;
   if (path === undefined) return;
-  const result = await callAccountAPI(path, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ hidden }),
-  });
-  if (!result.ok) return say(result.message, '[data-visibility-status]');
-  await refresh();
+  if (button.hasAttribute('aria-busy')) return;
+  const status =
+    button.closest('[data-visibility-controls]')?.querySelector<BeMusicStatusElement>('[data-visibility-status]') ??
+    '[data-visibility-status]';
+  for (const line of document.querySelectorAll<BeMusicStatusElement>('[data-visibility-status]')) say(undefined, line);
+  const peers = document.querySelectorAll<HTMLButtonElement>('[data-visibility-controls] button:enabled');
+  for (const peer of peers) peer.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const result = await callAccountAPI(path, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ hidden }),
+    });
+    if (result.ok) await refresh();
+    else
+      say(
+        result.code === 'not-your-score' || result.code === 'not-found' ? result.message : t.errors.visibilityFailed,
+        status,
+      );
+  } catch (error) {
+    unexpected(error, status);
+  } finally {
+    for (const peer of peers) peer.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
 }
 
 /** Adds or removes the player the button names as a rival or a block, then updates the page. */
 async function changeRival(button: HTMLButtonElement, list: 'rivals' | 'blocks', method: 'PUT' | 'DELETE') {
   const handle = button.dataset.playerHandle;
   if (handle === undefined) return;
-  const result = await callAccountAPI(`/api/v0/me/${list}/${encodeURIComponent(handle)}`, { method });
-  if (!result.ok) return say(result.message, '[data-rival-status]');
-  await refresh();
+  await saveRivalChange(button, `/api/v0/me/${list}/${encodeURIComponent(handle)}`, { method });
 }
 
 /** Joins or leaves the event the button names, or deletes it, then updates the page unless told not to. */
@@ -205,27 +294,55 @@ async function changeEvent(
   if (eventId === undefined) return false;
   const result = await callAccountAPI(`/api/v0/events/${encodeURIComponent(eventId)}${suffix}`, { method });
   if (!result.ok) {
-    say(result.message, '[data-event-status]');
+    if (result.message === t.errors.unknown) unexpected(result.code, '[data-event-status]');
+    else say(result.message, '[data-event-status]');
     return false;
   }
   if (update) await refresh();
   return true;
 }
 
-/** Lets other players add this one as a rival, or stops it, then updates the page. */
-async function setAllowRivals(allowRivals: boolean): Promise<void> {
-  await patchRivals({ allowRivals });
-}
-
-/** Changes the rival settings (who may add this player, the order of their rivals), then updates the page. */
-async function patchRivals(body: { allowRivals?: boolean; order?: unknown[] }): Promise<void> {
-  const result = await callAccountAPI('/api/v0/me/rivals', {
+async function patchRivals(
+  button: HTMLButtonElement,
+  body: { allowRivals?: boolean; order?: unknown[] },
+): Promise<void> {
+  await saveRivalChange(button, '/api/v0/me/rivals', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!result.ok) return say(result.message, '[data-rival-status]');
-  await refresh();
+}
+
+/** Rival changes share one ordered list. Serialize changes until the fresh order is on screen. */
+let savingRivals = false;
+async function saveRivalChange(button: HTMLButtonElement, path: string, init: RequestInit) {
+  if (savingRivals) return;
+  savingRivals = true;
+  const scope = button.closest('[data-rival-scope]');
+  const line = scope?.querySelector<BeMusicStatusElement>('[data-rival-status]');
+  const controls = document.querySelectorAll<HTMLButtonElement>(
+    '[data-rival-scope] button[data-account-action]:enabled',
+  );
+  for (const control of controls) control.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  let error: string | undefined;
+  try {
+    const result = await callAccountAPI(path, init);
+    if (result.ok) await refresh();
+    else if (result.code === 'not-found') error = t.errors.rivalFailed;
+    else if (result.message === t.errors.unknown) throw new Error(result.code);
+    else error = result.message;
+  } catch (cause) {
+    if (line) unexpected(cause, line);
+  } finally {
+    if (error && line) say(error, line);
+    for (const control of controls) {
+      if (control.dataset.accountAction !== 'reorder-rivals' || control.hasAttribute('data-rival-order'))
+        control.disabled = false;
+    }
+    button.removeAttribute('aria-busy');
+    savingRivals = false;
+  }
 }
 
 document.addEventListener('click', (event) => {
@@ -237,35 +354,75 @@ document.addEventListener('click', (event) => {
   const action = intent === 'close' ? 'close-dialogs' : intent;
   if (button === null || button === undefined || action === undefined || actions[action] === undefined) return;
   event.preventDefault();
+  if (button.disabled) return;
+  if (button.closest('[data-rival-scope]')) {
+    if (savingRivals) return;
+    for (const line of document.querySelectorAll<BeMusicStatusElement>('[data-rival-status]:not([hidden])')) {
+      say(undefined, line);
+    }
+  }
   const dialog = button.closest('dialog');
   const statusSelector = dialog === null ? undefined : `#${dialog.id} [data-auth-status]`;
   say(undefined, statusSelector);
   button.disabled = true;
   actions[action](button)
-    .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), statusSelector))
+    .catch((error: unknown) => unexpected(error, statusSelector))
     .finally(() => {
-      button.disabled = false;
+      button.disabled = action === 'reorder-rivals' && !button.hasAttribute('data-rival-order');
     });
 });
 
-/** The profile form: handle and display name, saved with PATCH /api/v0/me. */
+function profileError(input: HTMLInputElement, message?: string) {
+  if (message) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+  say(message, `#${input.id}-error`);
+}
+
+document.addEventListener('input', ({ target }) => {
+  if (target instanceof HTMLInputElement && target.matches('[data-profile-form] input[aria-invalid]'))
+    profileError(target);
+});
+
+/** Show all local errors together. Only the server knows whether another player owns a handle. */
 document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.matches('[data-profile-form]')) return;
   event.preventDefault();
-  const data = new FormData(form);
+  const handle = form.querySelector<HTMLInputElement>('input[name="handle"]')!;
+  const name = form.querySelector<HTMLInputElement>('input[name="displayName"]')!;
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-  if (submit !== null) submit.disabled = true;
+  if (submit?.disabled) return;
   say(undefined, '[data-settings-status]');
+  const checkedHandle = normalizeHandle(handle.value);
+  const checkedName = normalizeDisplayName(name.value);
+  profileError(handle, checkedHandle.ok ? undefined : describeAccountError('invalid-handle', checkedHandle.reason, t));
+  profileError(name, checkedName.ok ? undefined : describeAccountError('invalid-display-name', checkedName.reason, t));
+  if (!checkedHandle.ok || !checkedName.ok) {
+    (checkedHandle.ok ? name : handle).focus();
+    return;
+  }
+  const values = { handle: handle.value, displayName: name.value };
+  if (submit !== null) submit.disabled = true;
   void callAccountAPI('/api/v0/me', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      handle: formText(data, 'handle'),
-      displayName: formText(data, 'displayName'),
-    }),
+    body: JSON.stringify(values),
   })
-    .then((result) => (result.ok ? refresh() : say(result.message, '[data-settings-status]')))
+    .then((result) => {
+      if (result.ok) return refresh();
+      const field =
+        result.code === 'invalid-display-name'
+          ? name
+          : result.code === 'invalid-handle' || result.code === 'handle-taken'
+            ? handle
+            : null;
+      if (result.message === t.errors.unknown) throw new Error(result.code);
+      if (!field) return say(result.message, '[data-settings-status]');
+      if (field.value !== (field === handle ? values.handle : values.displayName)) return;
+      profileError(field, result.message);
+      field.focus();
+    })
+    .catch((error: unknown) => unexpected(error, '[data-settings-status]'))
     .finally(() => {
       if (submit !== null) submit.disabled = false;
     });
@@ -283,7 +440,7 @@ document.addEventListener('submit', (event) => {
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   if (submit !== null) submit.disabled = true;
   say(undefined, '[data-event-status]');
-  void fetch('/api/v0/events', {
+  void request('/api/v0/events', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
@@ -299,9 +456,12 @@ document.addEventListener('submit', (event) => {
     .then(async (response) => {
       const body = (await response.json().catch(() => ({}))) as { id?: string; error?: string; detail?: string };
       if (response.ok && body.id !== undefined) return location.assign(`/events/${encodeURIComponent(body.id)}`);
-      say(describeAccountError(body.error ?? `http-${response.status}`, body.detail, t), '[data-event-status]');
+      const code = body.error ?? `http-${response.status}`;
+      const message = describeAccountError(code, body.detail, t);
+      if (message === t.errors.unknown) throw new Error(code);
+      say(message, '[data-event-status]');
     })
-    .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), '[data-event-status]'))
+    .catch((error: unknown) => unexpected(error, '[data-event-status]'))
     .finally(() => {
       if (submit !== null) submit.disabled = false;
     });
@@ -314,17 +474,15 @@ function formText(data: FormData, name: string): string {
 }
 
 /** Shrinks an image to the icon size: the centred square, as WebP (JPEG where the browser cannot write WebP). */
-async function toAvatar(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+async function toAvatar(bitmap: ImageBitmap): Promise<Blob> {
   const crop = centerSquare(bitmap.width, bitmap.height);
   const canvas = document.createElement('canvas');
   canvas.width = AVATAR_SIZE;
   canvas.height = AVATAR_SIZE;
   const context = canvas.getContext('2d');
-  if (context === null) throw new Error(t.cannotDrawImage);
+  if (context === null) throw new Error(t.cannotEncodeImage);
   context.imageSmoothingQuality = 'high';
   context.drawImage(bitmap, crop.x, crop.y, crop.size, crop.size, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  bitmap.close();
   const encode = (type: string, quality: number) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   const webp = await encode('image/webp', 0.9);
@@ -334,24 +492,47 @@ async function toAvatar(file: File): Promise<Blob> {
   return jpeg;
 }
 
-/** The icon picker: shrink, upload with PUT /api/v0/me/avatar, update the page. */
+/** Lock both actions until the request and the subsequent page refresh finish. */
+async function updateAvatar(source: HTMLInputElement | HTMLButtonElement, file?: File) {
+  const controls = source.closest('[data-avatar-controls]');
+  const fieldset = controls?.querySelector('fieldset');
+  if (!fieldset || fieldset.disabled) return;
+  const active = source.closest('[data-avatar-action]');
+  fieldset.disabled = true;
+  active?.setAttribute('aria-busy', 'true');
+  say(undefined, '#avatar-error');
+  let failure = file ? t.avatarUploadFailed : t.avatarResetFailed;
+  try {
+    let request: RequestInit = { method: 'DELETE' };
+    if (file) {
+      failure = t.cannotReadImage;
+      const bitmap = await createImageBitmap(file);
+      failure = t.cannotEncodeImage;
+      const blob = await toAvatar(bitmap).finally(() => bitmap.close());
+      request = { method: 'PUT', headers: { 'content-type': blob.type }, body: blob };
+      failure = t.avatarUploadFailed;
+    }
+    const result = await callAccountAPI('/api/v0/me/avatar', request);
+    if (!result.ok) {
+      const known = ['avatar-too-large', 'unsupported-image', 'sign-in-required'].includes(result.code);
+      return say(known ? result.message : failure, '#avatar-error');
+    }
+    await refresh();
+  } catch (error) {
+    if (error instanceof RequestFailure) unexpected(error, '#avatar-error');
+    else say(failure, '#avatar-error');
+  } finally {
+    if (source instanceof HTMLInputElement) source.value = '';
+    active?.removeAttribute('aria-busy');
+    fieldset.disabled = false;
+  }
+}
+
 document.addEventListener('change', (event) => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || !input.matches('[data-avatar-input]')) return;
   const file = input.files?.[0];
-  if (file === undefined) return;
-  say(undefined, '[data-settings-status]');
-  input.disabled = true;
-  void toAvatar(file)
-    .then((blob) =>
-      callAccountAPI('/api/v0/me/avatar', { method: 'PUT', headers: { 'content-type': blob.type }, body: blob }),
-    )
-    .then((result) => (result.ok ? refresh() : say(result.message, '[data-settings-status]')))
-    .catch((error: unknown) => say(error instanceof Error ? error.message : String(error), '[data-settings-status]'))
-    .finally(() => {
-      input.disabled = false;
-      input.value = '';
-    });
+  if (file) void updateAvatar(input, file);
 });
 
 /** What a share card is of: a play, or a course run (`data-card-kind="course"`). */
@@ -409,23 +590,43 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Card uploads started on this page: an update in place sets up sharing again, and must not upload twice. */
-const cardUploads = new Set<string>();
+/**
+ * Shows a message with its icon and folded technical details. The status element draws them in its shadow root: an
+ * update in place morphs the page around it, and would remove nodes rendered straight into the page.
+ */
+function renderFeedback(
+  target: string | BeMusicStatusElement,
+  message: string,
+  state: 'pending' | 'success' | 'error',
+  error?: unknown,
+) {
+  const line = typeof target === 'string' ? document.querySelector<BeMusicStatusElement>(target) : target;
+  if (!line) return;
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  line.message = message;
+  line.state = state === 'pending' ? undefined : state;
+  line.detail = text ? { label: t.errorDetails, text } : undefined;
+  line.hidden = false;
+}
 
-/** The play's or the run's own player: draw the card and upload it when there is none yet. */
-async function ensureShareCard(source: HTMLScriptElement): Promise<void> {
-  const upload = source.dataset.upload;
-  if (upload === undefined || source.dataset.hasCard === 'true' || cardUploads.has(upload)) return;
-  cardUploads.add(upload);
+async function copyShareLink() {
   try {
-    await uploadShareCard(source, upload);
+    await navigator.clipboard.writeText(location.href);
+    renderFeedback('[data-share-status]', t.linkCopied, 'success');
   } catch (error) {
-    cardUploads.delete(upload);
-    throw error;
+    renderFeedback('[data-share-status]', t.copyNotAllowed, 'error', error);
   }
 }
 
-async function uploadShareCard(source: HTMLScriptElement, upload: string): Promise<void> {
+/** Card uploads started on this page: an update in place sets up sharing again, and must not upload twice. */
+const cardUploads = new Set<string>();
+
+let previewURL: string | undefined;
+
+/** Draw a missing card locally for download. Only the owner receives an upload URL. */
+async function ensureShareCard(source: HTMLScriptElement): Promise<void> {
+  if (source.dataset.hasCard === 'true') return;
+  renderFeedback('[data-share-status]', t.cardDrawing, 'pending');
   const data: unknown = JSON.parse(source.textContent ?? '{}');
   const card: CardSource =
     source.dataset.cardKind === 'course'
@@ -434,33 +635,148 @@ async function uploadShareCard(source: HTMLScriptElement, upload: string): Promi
   const { fontFamily, fontUrl: fontURL } = source.dataset;
   const font = fontFamily !== undefined && fontURL !== undefined ? { family: fontFamily, url: fontURL } : undefined;
   const blob = await renderShareCard(card, font);
-  const response = await fetch(upload, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'content-type': blob.type },
-    body: blob,
-  });
-  if (!response.ok) throw new Error(`the card upload answered ${response.status}`);
-  const { cardUrl: cardURL } = (await response.json()) as { cardUrl: string };
-  source.dataset.hasCard = 'true';
+  if (!source.isConnected) return;
+  const save = document.querySelector<HTMLAnchorElement>('[data-share-save]');
   const preview = document.querySelector<HTMLImageElement>('[data-card-preview]');
-  if (preview !== null) preview.src = cardURL;
-  say(t.cardReady, '[data-share-status]');
+  if (!save || !preview) return;
+  if (previewURL) URL.revokeObjectURL(previewURL);
+  previewURL = URL.createObjectURL(blob);
+  preview.src = previewURL;
+  save.href = previewURL;
+  save.hidden = false;
+  renderFeedback('[data-share-status]', t.cardReady, 'success');
+
+  const upload = source.dataset.upload;
+  if (!upload || cardUploads.has(upload)) return;
+  cardUploads.add(upload);
+  try {
+    const response = await fetch(upload, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'content-type': blob.type },
+      body: blob,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    source.dataset.hasCard = 'true';
+  } catch (error) {
+    cardUploads.delete(upload);
+    if (source.isConnected) renderFeedback('[data-share-status]', t.cardUploadFailed, 'error', error);
+  }
+}
+
+async function copyEmbedHTML(): Promise<void> {
+  const code = document.querySelector<HTMLTextAreaElement>('[data-embed-html]');
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code.value);
+    renderFeedback('[data-embed-status]', t.embedCopied, 'success');
+  } catch {
+    code.select();
+    renderFeedback('[data-embed-status]', t.embedCopyFailed, 'error');
+  }
+}
+
+function updateReport(field: HTMLTextAreaElement, submit = false) {
+  const form = field.form!;
+  const length = field.value.trim().length;
+  const count = form.querySelector<HTMLElement>('[data-report-count]')!;
+  count.textContent = String(length);
+  const line = form.querySelector<BeMusicStatusElement>('#report-error')!;
+  const message = length > 500 ? form.dataset.long : submit && !length ? form.dataset.required : undefined;
+  if (message) {
+    field.setAttribute('aria-invalid', 'true');
+    renderFeedback(line, message, 'error');
+    if (submit) field.focus();
+    return false;
+  }
+  field.removeAttribute('aria-invalid');
+  line.hidden = true;
+  return true;
+}
+
+document.addEventListener('input', (event) => {
+  const field = event.target;
+  if (field instanceof HTMLTextAreaElement && field.form?.matches('[data-report-form]')) updateReport(field);
+});
+
+/** The reports this page has sent or is sending, by the form's address: an update in place redraws the form as new. */
+const reports = new Map<string, 'sending' | 'sent'>();
+
+function showReportState() {
+  const form = document.querySelector<HTMLFormElement>('[data-report-form]');
+  if (!form) return;
+  const state = reports.get(form.action);
+  const button = form.querySelector('button')!;
+  button.disabled = state === 'sending';
+  if (state === 'sending') button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+  form.querySelector('textarea')!.readOnly = state === 'sending';
+  const root = form.closest('[data-report]')!;
+  root.querySelector('details')!.hidden = state === 'sent';
+  root.querySelector<HTMLElement>('[data-report-receipt]')!.hidden = state !== 'sent';
+}
+
+/** An update in place keeps the typed reason but resets the counter and the form's state to the server's. */
+document.addEventListener('htmx:after:settle', () => {
+  const field = document.querySelector<HTMLTextAreaElement>('[data-report-form] textarea');
+  if (!field) return;
+  updateReport(field);
+  showReportState();
+});
+
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches('[data-report-form]')) return;
+  event.preventDefault();
+  const { action } = form;
+  const field = form.querySelector('textarea')!;
+  if (reports.has(action) || !updateReport(field, true)) return;
+  reports.set(action, 'sending');
+  showReportState();
+  void request(action, {
+    method: 'POST',
+    headers: { accept: 'application/json' },
+    body: new URLSearchParams({ reason: field.value.trim() }),
+  })
+    .then((response) => {
+      if (response.status !== 204) throw new Error(`HTTP ${response.status}`);
+      reports.set(action, 'sent');
+      showReportState();
+    })
+    .catch((error: unknown) => {
+      reports.delete(action);
+      showReportState();
+      const line = form.querySelector<BeMusicStatusElement>('#report-error')!;
+      renderFeedback(line, form.dataset.failed!, 'error', error);
+    });
+});
+
+async function shareWithDevice(button: HTMLButtonElement) {
+  if (button.disabled) return;
+  button.disabled = true;
+  const line = document.querySelector<HTMLElement>('[data-share-status]');
+  if (line) line.hidden = true;
+  const source = document.querySelector<HTMLScriptElement>('script[data-score-card]');
+  try {
+    await navigator.share({ title: document.title, text: source?.dataset.shareText, url: location.href });
+  } catch (error) {
+    if (!button.isConnected || (error instanceof Error && error.name === 'AbortError')) return;
+    renderFeedback('[data-share-status]', t.nativeShareFailed, 'error', error);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /** The share buttons, listened for on the document so they keep working when the page is updated in place. */
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('[data-share-native]') != null) {
-    const source = document.querySelector<HTMLScriptElement>('script[data-score-card]');
-    void navigator
-      .share({ title: document.title, text: source?.dataset.shareText, url: location.href })
-      .catch(() => undefined);
+  const native = target?.closest<HTMLButtonElement>('[data-share-native]');
+  if (target?.closest('[data-embed-copy]') != null) {
+    void copyEmbedHTML();
+  } else if (native) {
+    void shareWithDevice(native);
   } else if (target?.closest('[data-share-copy]') != null) {
-    void navigator.clipboard
-      .writeText(location.href)
-      .then(() => say(t.linkCopied, '[data-share-status]'))
-      .catch(() => say(t.copyNotAllowed, '[data-share-status]'));
+    void copyShareLink();
   }
 });
 
@@ -470,9 +786,9 @@ function setUpSharing(): void {
   if (source === null) return;
   const native = document.querySelector<HTMLButtonElement>('[data-share-native]');
   if (native !== null && typeof navigator.share === 'function') native.hidden = false;
-  void ensureShareCard(source).catch((error: unknown) =>
-    say(t.cardFailed(error instanceof Error ? error.message : String(error)), '[data-share-status]'),
-  );
+  void ensureShareCard(source).catch((error: unknown) => {
+    if (source.isConnected) renderFeedback('[data-share-status]', t.cardFailed, 'error', error);
+  });
 }
 
 /**
