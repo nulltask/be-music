@@ -1,10 +1,11 @@
+import type { RankedRulesetId } from '@be-music/registry-schema';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { ChartSummaries, SUMMARIES_FRESH_MS, SUMMARY_REST_MS, type FolderOpponent } from './chart-summaries.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
-import type { ChartSummary, RankedRulesetId } from './scoreboard-lists.ts';
+import type { ChartSummary } from './scoreboard-lists.ts';
 
 const chart = (id: string): LibraryChart => ({ id, title: id, chart: createEmptyJSON('bms') }) as LibraryChart;
 const HARD = clearLampRank('HARD');
