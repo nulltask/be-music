@@ -18,13 +18,20 @@ const inListsTurn: ExclusiveRun = (_key, save) => withPageLock(libraryKey(OPTION
 const waiting = new Set<SharedStore>();
 
 /**
- * Runs `action` once the edits made so far are stored, in the same turn; at once when none waits. For what stores copies
- * of the lists: done before the turn, it would write them over an edit another tab stores in the same instant.
+ * Runs `action` once every edit made so far is stored, in the turn of the one stored last; at once when none waits. For
+ * what stores copies of the lists: done before the turn, it would write them over an edit another tab stores in the same
+ * instant, and done after the first of two edits, it would miss what another tab stores before the second.
  */
 export function afterListsStored(action: () => void): void {
-  const [store] = waiting;
-  if (store === undefined) action();
-  else store.whenSaved(action);
+  if (waiting.size === 0) return action();
+  // Which one is last is not known yet: a page that was hidden stored its edits early, with their turns still to come.
+  const unstored = new Set(waiting);
+  for (const store of waiting) {
+    store.whenSaved(() => {
+      unstored.delete(store);
+      if (unstored.size === 0) action();
+    });
+  }
 }
 
 export interface StoredValueOptions<T> {
@@ -70,9 +77,10 @@ export class StoredValue<T> {
     kept.store.change(() => {
       kept.value = this.options.clean(edit(kept.value));
     });
+    const alreadyWaits = waiting.has(kept.store);
     waiting.add(kept.store);
     kept.store.save();
-    kept.store.whenSaved(() => waiting.delete(kept.store));
+    if (!alreadyWaits) kept.store.whenSaved(() => waiting.delete(kept.store));
     for (const listener of this.listeners) listener();
     return kept.value;
   }
