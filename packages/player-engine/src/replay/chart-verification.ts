@@ -1134,17 +1134,22 @@ function listNotes({ notes }: PlayDocument, stitched: ResolvedChart | undefined)
 }
 
 /**
- * The mines a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The document leaves one
- * out where its rounding puts the mine under a note, such as right behind the end of a long note.
+ * The mines and potions a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The
+ * document leaves one out where its rounding puts the mine under a note, such as right behind the end of a long note.
  */
 function listMines({ mines }: PlayDocument, stitched: ResolvedChart | undefined): PlayDocument['mines'] {
   if (stitched === undefined) return mines;
-  return stitched.mines.map(({ event, channel, damage = 0 }) => ({
+  const toMine = ({ event, channel }: ResolvedNote, damage: number): PlayDocument['mines'][number] => ({
     measure: event.measure,
     position: event.position[0] / event.position[1],
     lane: channel,
     damage,
-  }));
+  });
+  return [
+    ...stitched.mines.map((mine) => toMine(mine, mine.damage ?? 0)),
+    // As in the document, a potion is a mine with a negative damage.
+    ...stitched.potions.map((potion) => toMine(potion, -(potion.recovery ?? 0))),
+  ];
 }
 
 function checkMines(
