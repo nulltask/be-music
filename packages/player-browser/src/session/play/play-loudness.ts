@@ -325,8 +325,6 @@ export function startPlayLoudnessAnalysis(
   ctx: Pick<
     PlayMediaContext,
     | 'options'
-    | 'chart'
-    | 'resolvedChart'
     | 'preparedChart'
     | 'disposed'
     | 'audioBus'
@@ -334,7 +332,6 @@ export function startPlayLoudnessAnalysis(
     | 'wavCmdVolumeMultipliers'
     | 'bmsonSlicePlayback'
     | 'synthesizedSamples'
-    | 'synthesizedVoices'
     | 'midiFiles'
     | 'tempo'
     | 'playbackTempo'
@@ -343,8 +340,7 @@ export function startPlayLoudnessAnalysis(
 ): PlayLoudnessAnalysis | undefined {
   const { options } = ctx;
   if (options.loudnessNormalization !== true || ctx.disposed) return undefined;
-  const chart = ctx.resolvedChart ?? ctx.chart?.chart;
-  if (chart === undefined || ctx.audioBus === undefined || ctx.preparedChart === undefined) return undefined;
+  if (ctx.audioBus === undefined || ctx.preparedChart === undefined) return undefined;
   const unsupported = isSilentJudgeTimingPlay(options)
     ? 'LR2 SILENT'
     : options.nonstop !== undefined
@@ -358,13 +354,11 @@ export function startPlayLoudnessAnalysis(
   }
   return analyzePlayLoudness(
     {
-      chart,
       resolved: ctx.preparedChart.resolvedChart,
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       ...(ctx.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: ctx.bmsonSlicePlayback } : {}),
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
       midiFiles: ctx.midiFiles,
       playbackRate: samplePlaybackRate(ctx),
       tempo: ctx.playbackTempo,

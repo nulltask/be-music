@@ -172,7 +172,7 @@ export async function resolveLoudnessCacheIdentity(
   plan: LoudnessMixPlan,
   analyzerVersion: string,
 ): Promise<LoudnessCacheIdentity> {
-  const wavResources = resolveBmsWAVResources(input.chart);
+  const wavResources = resolveBmsWAVResources(input.resolved.source);
   const midiFiles = new Map((input.midiFiles ?? []).map(({ event, buffer }) => [event.value, buffer]));
   const keys = [
     ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),
