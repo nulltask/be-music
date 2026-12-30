@@ -18,7 +18,6 @@ import {
   resolveChartCrazyTint,
   resolveChartCrazyWaveScale,
   resolveChartCrazyYProgress,
-  type ChartCrazyOptionField,
   type ChartCrazyOptionFields,
   type ChartNoteClone,
 } from './chart-option-crazy.ts';
@@ -133,8 +132,14 @@ export function isChartVisualOptionValue(field: ChartVisualOptionField, value: u
       return includes(CHART_CRAZY_SIZE_OPTIONS, value);
     case 'crazyWave':
       return includes(CHART_CRAZY_WAVE_OPTIONS, value);
-    default:
-      return CHART_CRAZY_FIELD_VALUES[field as ChartCrazyOptionField].includes(value);
+    case 'crazyJudge':
+    case 'crazyClone':
+    case 'crazyColor':
+    case 'crazyDark':
+    case 'crazyLine':
+    case 'crazyReverse':
+    case 'crazySpin':
+      return CHART_CRAZY_FIELD_VALUES[field].includes(value);
   }
 }
 /** Every visual field a program may hold. */

@@ -72,7 +72,7 @@ export function resolvePracticeGaugeTypes(ruleset: RulesetId): readonly Practice
       return BEATORAJA_PRACTICE_GAUGE_TYPES;
     case 'plugout':
       return PLUGOUT_PRACTICE_GAUGE_TYPES;
-    default:
+    case 'dx':
       return DX_PRACTICE_GAUGE_TYPES;
   }
 }
@@ -158,7 +158,7 @@ export function isPracticeGaugePick(value: unknown, ruleset?: RulesetId): value 
       return PRACTICE_GAUGE_PICKS_BY_RULESET.beatoraja.has(value);
     case 'plugout':
       return PRACTICE_GAUGE_PICKS_BY_RULESET.plugout.has(value);
-    default:
+    case 'dx':
       return PRACTICE_GAUGE_PICKS_BY_RULESET.dx.has(value);
   }
 }

@@ -154,6 +154,8 @@ document.addEventListener('click', (event) => {
       case 'sign-out':
         await auth.signOut();
         location.assign('/sign-in');
+        return;
+      case undefined:
     }
   })()
     .catch((error: unknown) => {

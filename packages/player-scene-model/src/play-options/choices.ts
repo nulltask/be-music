@@ -116,9 +116,11 @@ export function formatGaugeLabel(pick: string | undefined): string | undefined {
       return 'G.ATTACK';
     case 'DEATH-CORRECTED':
       return 'DEATH corrected';
+    case undefined:
+      return undefined;
   }
   // Only a source-qualified pick needs splitting; a bare one reads as it is.
-  if (pick === undefined || !pick.includes(':')) return pick;
+  if (!pick.includes(':')) return pick;
   const type = splitGaugePick(pick)?.type;
   return type === undefined ? pick : formatGaugeLabel(type);
 }
