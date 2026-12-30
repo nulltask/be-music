@@ -62,6 +62,70 @@ describe('ScoreboardPanel', () => {
     }
   });
 
+  /** A panel over `settings`, whose account reads are answered by `session`. */
+  function panelReading(settings: { submitToScoreboard: boolean; scoreboardSubmitRule: 'improved' }) {
+    vi.stubGlobal('document', { querySelector: () => null, documentElement: { lang: 'en' } });
+    const session = vi.spyOn(accountAPI, 'readScoreboardAccount');
+    const accountRead = vi.fn();
+    const panel = new ScoreboardPanel({
+      settings: () => settings,
+      saveSettings: () => {},
+      bestEXScore: () => undefined,
+      setStatus: () => {},
+      warn: () => {},
+      recorder: { name: 'be-music-web', version: '0', platform: 'web' },
+      accountRead,
+    });
+    return { panel, session, accountRead };
+  }
+  const answer = (handle: string) => ({
+    account: { handle, displayName: handle.toUpperCase(), anonymous: false, passkeys: 1 },
+    reached: true,
+  });
+
+  test('a read that fails leaves the account as it was, and Submit as the player set it', async () => {
+    const settings = { submitToScoreboard: false, scoreboardSubmitRule: 'improved' as const };
+    const { panel, session, accountRead } = panelReading(settings);
+    session.mockResolvedValue(answer('ann'));
+    await panel.refreshAccount();
+    expect(settings.submitToScoreboard).toBe(true);
+    settings.submitToScoreboard = false;
+    session.mockResolvedValue({ account: undefined, reached: false });
+    await panel.refreshAccount();
+    expect(panel.playerName).toBe('@ann');
+    session.mockResolvedValue(answer('ann'));
+    await panel.refreshAccount();
+    expect(settings.submitToScoreboard).toBe(false);
+    expect(accountRead.mock.calls.map(([account]) => account?.handle)).toEqual(['ann', 'ann']);
+  });
+
+  test('shows the account asked for last, whichever answer comes last', async () => {
+    const { panel, session } = panelReading({ submitToScoreboard: false, scoreboardSubmitRule: 'improved' });
+    const answers: ((read: ReturnType<typeof answer>) => void)[] = [];
+    session.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reads = [panel.refreshAccount(), panel.refreshAccount()];
+    answers[1]!(answer('bob'));
+    await reads[1];
+    answers[0]!(answer('ann'));
+    await reads[0];
+    expect(panel.playerName).toBe('@bob');
+  });
+
+  test('is signed out once the player signed out, though the account cannot be read after it', async () => {
+    const { panel, session, accountRead } = panelReading({
+      submitToScoreboard: false,
+      scoreboardSubmitRule: 'improved',
+    });
+    session.mockResolvedValue(answer('ann'));
+    await panel.refreshAccount();
+    session.mockResolvedValue({ account: undefined, reached: false });
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 200 }));
+    panel.signOut();
+    await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(2));
+    expect(panel.playerName).toBeUndefined();
+    expect(accountRead).toHaveBeenLastCalledWith(undefined);
+  });
+
   test("remembers the start card's Submit checkbox, and saves nothing on its own", () => {
     const listeners: (() => void)[] = [];
     const checkbox = {
