@@ -142,9 +142,9 @@ describe('two tabs that edit in the same instant', () => {
         storedFavorites.change((latest) => mergeFavoriteEdits(none, { music: [], charts: [id] }, latest), storage);
         saveSettings();
       },
-      addServer(url: string) {
+      addServer(url: string, { save = true } = {}) {
         bemuseServerList.change((servers) => [...servers, url], storage);
-        saveSettings();
+        if (save) saveSettings();
       },
     };
   }
@@ -182,6 +182,49 @@ describe('two tabs that edit in the same instant', () => {
       expect(tab.settings()?.bemuseServerURLs).toContain('https://added.example.org/index.json');
     }
   }, 30_000);
+
+  test('the settings saved with edits of two lists have what another tab stored between the two', async () => {
+    vi.unstubAllGlobals();
+    const stored = new Map<string, string>();
+    const [first, second] = [await openTab(stored), await openTab(stored)];
+    first.addServer('https://first.example.org/index.json', { save: false });
+    second.addServer('https://second.example.org/index.json', { save: false });
+    first.mark('a');
+    await vi.waitFor(() => {
+      for (const tab of [first, second]) {
+        expect(tab.settings()?.favorites?.charts).toEqual(['a']);
+        expect(tab.settings()?.bemuseServerURLs).toEqual(tab.servers());
+        expect(tab.servers()).toContain('https://second.example.org/index.json');
+      }
+    });
+  }, 30_000);
+
+  test('what follows the edits waits for all of them, in whichever order their turns come', async () => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    const { afterListsStored, StoredList: List } = await import('./stored-list.ts');
+    const { flushSharedStores } = await import('../shared-store.ts');
+    const storage = memoryStorage();
+    const [one, two] = ['one', 'two'].map(
+      (key) =>
+        new List<string>({
+          read: (from) => JSON.parse(from?.getItem(key) ?? '[]') as string[],
+          clean: (items) => [...items],
+          keys: { [key]: (items) => items },
+        }),
+    );
+    one!.change((items) => [...items, 'a'], storage);
+    two!.change((items) => [...items, 'a'], storage);
+    // The page is hidden, which stores both early, and comes back before their turns do.
+    flushSharedStores();
+    two!.change((items) => [...items, 'b'], storage);
+    one!.change((items) => [...items, 'b'], storage);
+    const action = vi.fn(() => [...storage.values.values()]);
+    afterListsStored(action);
+    expect(action).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(action).toHaveBeenCalled());
+    expect(action.mock.results).toEqual([{ type: 'return', value: ['["a","b"]', '["a","b"]'] }]);
+  });
 
   test('the Options dialog saves the settings so', () => {
     const dialog = readFileSync(`${import.meta.dirname}/../ui/options/index.ts`, 'utf8');
