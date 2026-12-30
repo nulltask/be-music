@@ -19,6 +19,12 @@ const RESULT: PlayResult = {
   score: { total: 10, perfect: 10, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 20, score: 20 },
   maxCombo: 10,
   gauge: 100,
+  missCount: 0,
+  finalGauge: { current: 100, max: 100, border: 80 },
+  lamp: 'MAX',
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   cleared: true,
   playSeconds: 30,
   chart: {
