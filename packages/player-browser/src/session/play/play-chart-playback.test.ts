@@ -713,6 +713,37 @@ test.each([
   expect(recorded).toBeGreaterThan(0);
 });
 
+test('each long note of one microsecond keeps its mode when options make all of them long', async () => {
+  // Measure 2 passes in a fraction of a microsecond, with the notes of key 1 and key 2 taking turns. ADD CN makes some of
+  // them long, and LR2 the others.
+  const lines = [
+    '#BPM01 1e12',
+    '#BPM02 187',
+    '#00208:01',
+    '#00308:02',
+    '#00211:01000200',
+    '#00212:00010001',
+    '#00313:01',
+  ];
+  const entry = chartEntry('warp-all-long.bme', [HEADER, ...lines].join('\n'));
+  let mixed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      {
+        judgeRuleset: 'lr2',
+        longNoteModifier: 'ADD_CN',
+        longNoteRate: 0.4,
+        lr2Mania: { addNotes: 0, loudness: 0, addLongNotes: 100, addMines: 0 },
+      },
+      seed,
+    );
+    const modes = new Set(chart.notes.filter(({ channel }) => channel === '11').map(({ lnMode }) => lnMode));
+    if (modes.size > 1 && chart.notes.every(({ alternate }) => alternate === undefined)) mixed += 1;
+  }
+  expect(mixed).toBeGreaterThan(0);
+});
+
 test('a lane option keeps the sound that LR2 EXTRA MODE put where a note is on its lane', async () => {
   // EXTRA MODE makes the 2P scratch a sound for a key again. Sound 01 belongs to key 1, which has a note in measure 3.
   const lines = ['#00111:01', '#00211:0002', '#00226:0001', '#00311:0002', '#00326:0001', '#00421:03', '#00528:03'];

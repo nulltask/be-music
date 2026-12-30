@@ -676,7 +676,12 @@ function resolvePlaybackPreparation(
   const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
   const { backgroundNotes } = arrangement!.chart;
   const placedNotes = [...modifierNotes!, ...(backgroundNotes ?? [])];
-  const numberedPlaces = new Set(placedNotes.filter(({ alternate }) => alternate !== undefined).map(placeOf));
+  const places = new Map<string, ReplayNote[]>();
+  for (const note of placedNotes) {
+    const place = places.get(placeOf(note));
+    if (place) place.push(note);
+    else places.set(placeOf(note), [note]);
+  }
   // The sides a battle took as assisted when it built the chart, else those AUTO SCRATCH plays.
   const assist = battle?.assist ?? play.autoScratch;
   return {
@@ -710,7 +715,7 @@ function resolvePlaybackPreparation(
               // The mode the addition gave the note, before the Long Note Override.
               lnMode: note.sourceLNMode ?? note.lnMode!,
               conditional: note.conditional,
-              alternate: note.alternate ?? (numberedPlaces.has(placeOf(note)) ? 0 : undefined),
+              alternate: numberAtPlace(note, places.get(placeOf(note))!),
             })),
         }
       : {}),
@@ -748,6 +753,17 @@ function resolvePlaybackPreparation(
 /** What the notes that `ReplayNote.alternate` numbers share: the first has no number of its own. */
 function placeOf({ type, channel, sourceChannel, timeUs, doubled }: ReplayNote): string {
   return [type === 'long' ? 'normal' : type, sourceChannel ?? channel, timeUs, doubled].join(':');
+}
+
+/**
+ * The number of `note` among the `notes` of its place, 0 for the first, or `undefined` where the replay does not tell. A
+ * replay leaves the numbers out where all of them are long notes: they are in order then.
+ */
+function numberAtPlace(note: ReplayNote, notes: readonly ReplayNote[]): number | undefined {
+  if (notes.some(({ alternate }) => alternate !== undefined)) return note.alternate ?? 0;
+  const areInOrder =
+    notes.length > 1 && notes.every((other) => other.type === 'long' && other.conditional === undefined);
+  return areInOrder ? notes.indexOf(note) : undefined;
 }
 
 /** A recorded note on the lane it had before the lane options. */
