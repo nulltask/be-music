@@ -174,8 +174,8 @@ test('explains why the visibility change was refused and leaves the current page
   expect(line.hidden).toBe(true);
   respond(new Response(null, { status: 500 }));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
-  expect(line.textContent).toContain('The service is temporarily unavailable.');
-  expect(line.querySelector('details')?.textContent).toContain('HTTP 500');
+  expect(line.shadowRoot!.textContent).toContain('The service is temporarily unavailable.');
+  expect(line.shadowRoot!.querySelector('details')?.textContent).toContain('HTTP 500');
   button.click();
   respond(new Response(null, { status: 400 }));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
@@ -191,27 +191,25 @@ test('copies the embed HTML and selects it for manual copying if clipboard acces
   const button = document.createElement('button');
   button.setAttribute('data-embed-copy', '');
   document.body.append(code, button);
-  const line = document.createElement('div');
-  line.setAttribute('data-embed-status', '');
+  const line = status('data-embed-status');
   line.hidden = true;
-  document.body.append(line);
   const write = vi
     .spyOn(navigator.clipboard, 'writeText')
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('Denied'));
   try {
     button.click();
-    await vi.waitFor(() => expect(line.textContent).toContain('Embed code copied.'));
+    await vi.waitFor(() => expect(line.shadowRoot!.textContent).toContain('Embed code copied.'));
     expect(line.hidden).toBe(false);
-    const check = line.querySelector('svg path')?.getAttribute('d');
+    const check = line.shadowRoot!.querySelector('svg path')?.getAttribute('d');
     expect(check).toBeTruthy();
     expect(write).toHaveBeenCalledExactlyOnceWith(code.value);
     button.click();
     await vi.waitFor(() =>
-      expect(line.textContent).toContain('Couldn’t copy the embed code. Copy the selected HTML manually.'),
+      expect(line.shadowRoot!.textContent).toContain('Couldn’t copy the embed code. Copy the selected HTML manually.'),
     );
-    expect(line.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
-    expect(line.querySelector('svg path')?.getAttribute('d')).not.toBe(check);
+    expect(line.shadowRoot!.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
+    expect(line.shadowRoot!.querySelector('svg path')?.getAttribute('d')).not.toBe(check);
     expect(code.selectionStart).toBe(0);
     expect(code.selectionEnd).toBe(code.value.length);
   } finally {
@@ -256,7 +254,7 @@ test('locks both avatar actions while resetting and allows a retry after failure
   respond(Response.json({ error: 'unknown' }, { status: 500 }));
   await vi.waitFor(() => expect(fieldset.disabled).toBe(false));
   expect(reset.hasAttribute('aria-busy')).toBe(false);
-  expect(line.textContent).toContain('The service is temporarily unavailable.');
+  expect(line.shadowRoot!.textContent).toContain('The service is temporarily unavailable.');
   reset.click();
   respond(Response.json({ error: 'unknown' }, { status: 400 }));
   await vi.waitFor(() => expect(fieldset.disabled).toBe(false));
@@ -327,27 +325,26 @@ test('rival changes lock other rows and show errors only beside the affected pla
 });
 
 test('link feedback folds technical errors and clears them after a successful copy', async () => {
-  const line = document.createElement('div');
-  line.setAttribute('data-share-status', '');
+  const line = status('data-share-status');
   line.hidden = true;
   const button = document.createElement('button');
   button.setAttribute('data-share-copy', '');
-  document.body.append(button, line);
+  document.body.append(button);
   const write = vi
     .spyOn(navigator.clipboard, 'writeText')
     .mockRejectedValueOnce(new Error('Permission denied'))
     .mockResolvedValueOnce(undefined);
   try {
     button.click();
-    await vi.waitFor(() => expect(line.textContent).toContain('Couldn’t copy the link.'));
+    await vi.waitFor(() => expect(line.shadowRoot!.textContent).toContain('Couldn’t copy the link.'));
     expect(line.hidden).toBe(false);
-    expect(line.querySelector('details')?.open).toBe(false);
-    expect(line.querySelector('details')?.textContent).toContain('Permission denied');
-    expect(line.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
+    expect(line.shadowRoot!.querySelector('details')?.open).toBe(false);
+    expect(line.shadowRoot!.querySelector('details')?.textContent).toContain('Permission denied');
+    expect(line.shadowRoot!.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
     button.click();
-    await vi.waitFor(() => expect(line.textContent).toContain('Link copied.'));
-    expect(line.querySelector('details')).toBeNull();
-    expect(line.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
+    await vi.waitFor(() => expect(line.shadowRoot!.textContent).toContain('Link copied.'));
+    expect(line.shadowRoot!.querySelector('details')).toBeNull();
+    expect(line.shadowRoot!.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
   } finally {
     write.mockRestore();
   }
@@ -356,9 +353,8 @@ test('link feedback folds technical errors and clears them after a successful co
 test('device sharing ignores repeated clicks, explains failures and stays silent on cancellation', async () => {
   const button = document.createElement('button');
   button.setAttribute('data-share-native', '');
-  const line = document.createElement('div');
-  line.setAttribute('data-share-status', '');
-  document.body.append(button, line);
+  const line = status('data-share-status');
+  document.body.append(button);
   let fail!: (reason: unknown) => void;
   const share = vi.fn(
     () =>
@@ -375,10 +371,12 @@ test('device sharing ignores repeated clicks, explains failures and stays silent
   fail(new DOMException('Access denied', 'NotAllowedError'));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
   expect(line.hidden).toBe(false);
-  expect(line.textContent).toContain('Couldn’t share this play. Use “Copy link” to share the link instead.');
-  expect(line.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
-  expect(line.querySelector('details')?.open).toBe(false);
-  expect(line.querySelector('details')?.textContent).toContain('Access denied');
+  expect(line.shadowRoot!.textContent).toContain(
+    'Couldn’t share this play. Use “Copy link” to share the link instead.',
+  );
+  expect(line.shadowRoot!.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
+  expect(line.shadowRoot!.querySelector('details')?.open).toBe(false);
+  expect(line.shadowRoot!.querySelector('details')?.textContent).toContain('Access denied');
   button.click();
   fail(new DOMException('Cancelled', 'AbortError'));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
@@ -408,31 +406,31 @@ test('profile failures keep diagnostics folded and distinguish network, server a
     form.requestSubmit(button);
     await vi.waitFor(() => expect(button.disabled).toBe(false));
     expect(line.hidden).toBe(false);
-    expect(line.querySelector('span')?.textContent).toBe(message);
-    expect(line.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
-    expect(line.querySelector('details')?.open).toBe(false);
-    expect(line.querySelector('details')?.textContent).toContain(detail);
-    line.querySelector('details')!.open = true;
+    expect(line.message).toBe(message);
+    expect(line.shadowRoot!.querySelector('svg path')).toBeInstanceOf(SVGPathElement);
+    expect(line.shadowRoot!.querySelector('details')?.open).toBe(false);
+    expect(line.shadowRoot!.querySelector('details')?.textContent).toContain(detail);
+    line.shadowRoot!.querySelector('details')!.open = true;
   }
 });
 
 test('reports validate inline, retain the reason after failure and submit once per attempt', async () => {
   const root = document.createElement('div');
   root.setAttribute('data-report', '');
-  root.innerHTML = `<details open><form novalidate data-report-form data-required="Required" data-long="Too long" data-failed="Try again"><textarea name="reason"></textarea><div id="report-error" hidden></div><span data-report-count></span><button>Send</button></form></details><div data-report-receipt hidden></div>`;
+  root.innerHTML = `<details open><form novalidate data-report-form data-required="Required" data-long="Too long" data-failed="Try again"><textarea name="reason"></textarea><be-music-status id="report-error" hidden></be-music-status><span data-report-count></span><button>Send</button></form></details><div data-report-receipt hidden></div>`;
   document.body.append(root);
   const form = root.querySelector('form')!;
   const field = root.querySelector('textarea')!;
-  const line = root.querySelector('#report-error')!;
+  const line = root.querySelector<BeMusicStatusElement>('#report-error')!;
   const button = root.querySelector('button')!;
   const { fetch, respond } = startRequest();
   field.value = '  ';
   form.requestSubmit();
-  expect(line.textContent).toContain('Required');
+  expect(line.message).toContain('Required');
   expect(document.activeElement).toBe(field);
   field.value = 'a'.repeat(501);
   field.dispatchEvent(new Event('input', { bubbles: true }));
-  expect(line.textContent).toContain('Too long');
+  expect(line.message).toContain('Too long');
   expect(root.querySelector('[data-report-count]')?.textContent).toBe('501');
   form.requestSubmit();
   expect(fetch).not.toHaveBeenCalled();
@@ -444,7 +442,7 @@ test('reports validate inline, retain the reason after failure and submit once p
   expect(field.readOnly).toBe(true);
   respond(new Response(null, { status: 503 }));
   await vi.waitFor(() => expect(button.disabled).toBe(false));
-  expect(line.textContent).toContain('Try again');
+  expect(line.message).toContain('Try again');
   expect(field.value).toBe('a'.repeat(500));
   expect(field.readOnly).toBe(false);
   form.requestSubmit();
@@ -482,4 +480,23 @@ test('both restore buttons lock together and failures follow the active one', as
   await vi.waitFor(() => expect(bottom!.button.disabled).toBe(false));
   expect(bottom!.line.hidden).toBe(false);
   expect(top!.button.disabled).toBe(false);
+});
+
+test('a failed guest sign-out is explained inside its dialog', async () => {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'guest-sign-out';
+  const button = document.createElement('button');
+  button.dataset.accountAction = 'sign-out';
+  const line = status('data-auth-status');
+  line.hidden = true;
+  dialog.append(button, line);
+  document.body.append(dialog);
+  dialog.showModal();
+  const { respond } = startRequest();
+  button.click();
+  respond(new Response(null, { status: 503 }));
+  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  expect(dialog.open).toBe(true);
+  expect(line.hidden).toBe(false);
+  expect(line.message).toBe('The service is temporarily unavailable. Please try again later.');
 });

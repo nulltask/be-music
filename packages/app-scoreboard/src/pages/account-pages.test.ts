@@ -89,7 +89,7 @@ describe('signing in on the site', () => {
     expect(top).toContain(`@${me.handle}`);
     expect(top).toContain('href="/settings"');
     expect(top).toMatch(
-      /data-account-action="open-guest-sign-out".*?id="guest-sign-out".*?Want to keep your play history.*?data-account-action="create-passkey".*?data-account-action="sign-out".*?Sign out without adding a sign-in method.*?Cancel.*?<\/dialog>/s,
+      /data-account-action="open-guest-sign-out".*?id="guest-sign-out".*?Want to keep your play history.*?data-account-action="create-passkey".*?data-account-action="sign-out".*?Sign out without adding a sign-in method.*?Cancel.*?data-auth-status.*?<\/dialog>/s,
     );
     expect(await html('/?lang=ja', cookie)).toMatch(
       /プレイ記録を引き継ぎませんか？.*?アクセスできなくなる可能性.*?ログイン方法を追加.*?引き継がずにログアウト.*?キャンセル/s,

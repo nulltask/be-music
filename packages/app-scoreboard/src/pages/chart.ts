@@ -229,7 +229,7 @@ ${renderHTML(frame)}</textarea>
           <button type="button" class="btn" data-embed-copy>${t.copy}</button>
           ${jsonURL ? html`<a class="underline underline-offset-4" href=${jsonURL}>${t.json}</a>` : null}
         </div>
-        <div class="text-muted-foreground text-sm" role="status" hidden data-embed-status></div>
+        <be-music-status class="text-muted-foreground text-sm" role="status" hidden data-embed-status></be-music-status>
       </div>
       <div class="min-w-0 space-y-2">
         <h3 class="font-medium">${t.preview}</h3>

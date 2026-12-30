@@ -68,7 +68,7 @@ export function ShareCard(
         ><button type="button" class="btn" data-variant="outline" data-share-native hidden>${t.shareNative}</button
         ><button type="button" class="btn" data-variant="outline" data-share-copy>${t.copyLink}</button>
       </div>
-      <div class="text-muted-foreground text-sm" data-share-status role="status" hidden></div>
+      <be-music-status class="text-muted-foreground text-sm" data-share-status role="status" hidden></be-music-status>
     </div>
     ${unsafeHTML(script.replace('</script>', () => serialized + '</script>'))}
   </section>`;

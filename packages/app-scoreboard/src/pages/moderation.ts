@@ -43,7 +43,7 @@ export function ReportForm(id: string, messages: Messages, sent: boolean) {
             required
           ></textarea>
           <div class="flex items-start justify-between gap-3 text-sm">
-            <div id="report-error" role="alert" hidden></div>
+            <be-music-status id="report-error" role="alert" hidden></be-music-status>
             <span class="text-muted-foreground ms-auto shrink-0 tabular-nums" id="report-count"
               ><span data-report-count></span> / 500</span
             >
