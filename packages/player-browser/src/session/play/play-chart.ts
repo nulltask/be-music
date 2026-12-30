@@ -19,7 +19,7 @@ import {
  */
 
 import { isDuplicatedBattleChoice, isRandomModeChoice, normalizeFloatingLaneCover } from '@be-music/player-scene-model';
-import type { PlaySide } from '@be-music/player-scene-model';
+import type { HSFix, PlaySide } from '@be-music/player-scene-model';
 import {
   resolveChartLongNoteMode,
   resolvePoorBGAMode,
@@ -88,7 +88,12 @@ import {
 import { resolvePlayTempoRange, type PlayTempoRange } from './tempo-range.ts';
 import { resolvePlayerMineModifier, type PlaySessionOptions } from './play-options.ts';
 import type { LongNoteTracker } from './long-note-tracker.ts';
-import { changesScrollRate, collectResolvedLaneTimelineBeats } from '../../chart/note-draw-window.ts';
+import {
+  changesScrollRate,
+  collectResolvedLaneTimelineBeats,
+  resolveNoteDrawRules,
+  type NoteDrawRules,
+} from '../../chart/note-draw-window.ts';
 import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import {
   createHiSpeedState,
@@ -204,6 +209,7 @@ export interface PlayChartContext {
   chartStartSeconds: number;
   beatAtSeconds: ((seconds: number) => number) | undefined;
   scrollMapper: ScrollDistanceMapperLike | undefined;
+  noteDrawRules: NoteDrawRules;
   laneTimelineBeats: Float64Array;
   preparedChart: PreparedPlaybackChartData | undefined;
   notes: NoteInPlay[];
@@ -833,8 +839,10 @@ function adoptChartTimelines(
   ctx.bpmGuideEvents = collectBPMGuideEvents(timing, path.scroll, path.speed);
   // A STOP-aware seconds→beat resolver for `currentBeat`.
   ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(timing, ctx.chartStartSeconds);
-  ctx.scrollMapper = resolveScrollMapper(ctx.options, path);
-  ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(path);
+  const scroll = resolveChartScroll(ctx.options, path);
+  ctx.scrollMapper = scroll.scrollMapper;
+  ctx.noteDrawRules = scroll.noteDrawRules;
+  ctx.laneTimelineBeats = scroll.laneTimelineBeats;
   ctx.autoSampleTriggers = collectAutoSampleTriggers(prepared, branches, timing);
 }
 
@@ -859,31 +867,51 @@ function resolveSlicePlayback(
   );
 }
 
+/** The HS-FIX in force: none under a hi-speed that sets the speed itself (FLOATING, CLASSIC or a NORMAL level). */
+function resolveHSFixInForce(
+  options: Pick<PlaySessionOptions, 'hsFix' | 'floatingHiSpeed' | 'classicHiSpeed' | 'normalHiSpeedLevel'>,
+): HSFix {
+  return options.floatingHiSpeed || options.classicHiSpeed || (options.normalHiSpeedLevel ?? 0) > 0
+    ? 'OFF'
+    : (options.hsFix ?? 'OFF');
+}
+
+/** How a play scrolls its chart, whatever skin draws it. */
+export type ChartScroll = Pick<PlayChartContext, 'scrollMapper' | 'noteDrawRules' | 'laneTimelineBeats'>;
+
 /**
- * The #SCROLL / #SPEED distance integrator, or LR2's CONSTANT one. None when the chart has no such events, or only ones
- * at 1, so the common case stays on the plain beat-diff path with no extra cost (and on its ruleset's drawing rules).
+ * How a play with `options` scrolls `path`. Every skin family draws by this one answer, so an option that changes the
+ * scroll is read here and nowhere else.
+ *
+ * The mapper is the `#SCROLL` / `#SPEED` distance integrator, or LR2's CONSTANT one. There is none when the chart has no
+ * such events, or only ones at 1, so the common case stays on the plain beat-diff path with no extra cost. The chart
+ * draws by beatoraja's rules when those events scroll it, and by LR2's otherwise, LR2's CONSTANT included.
  */
-function resolveScrollMapper(
-  options: PlayChartContext['options'],
-  resolvedPlay: ResolvedChart,
-): ScrollDistanceMapperLike | undefined {
+export function resolveChartScroll(
+  options: Pick<
+    PlaySessionOptions,
+    'visualConstant' | 'hiSpeedLocked' | 'hsFix' | 'floatingHiSpeed' | 'classicHiSpeed' | 'normalHiSpeedLevel'
+  >,
+  path: ResolvedChart,
+): ChartScroll {
+  const laneTimelineBeats = collectResolvedLaneTimelineBeats(path);
+  if (resolveHSFixInForce(options) === 'CONSTANT') {
+    const scrollMapper = createLR2ConstantScrollMapper(path.timing.tempoPoints, path.timing.openingBPM);
+    return { scrollMapper, noteDrawRules: resolveNoteDrawRules(false), laneTimelineBeats };
+  }
   // CONSTANT ignores `#SPEED`, unless a NO_SPEED course turns it off.
   // A chart that declares KaleidBeat's CONSTANT is drawn with it whatever the player's option says.
   const constant = resolveConstantVisibility({
-    enabled: options.visualConstant === true || chartDeclaredOptions(resolvedPlay.source).constant,
+    enabled: options.visualConstant === true || chartDeclaredOptions(path.source).constant,
     noSpeed: options.hiSpeedLocked,
   });
-  const speedTimeline = constant.enabled ? [] : resolvedPlay.speed;
-  const lr2Constant =
-    options.hsFix === 'CONSTANT' &&
-    !options.floatingHiSpeed &&
-    !options.classicHiSpeed &&
-    !((options.normalHiSpeedLevel ?? 0) > 0);
-  if (lr2Constant)
-    return createLR2ConstantScrollMapper(resolvedPlay.timing.tempoPoints, resolvedPlay.timing.openingBPM);
-  return changesScrollRate(resolvedPlay.scroll, speedTimeline)
-    ? createScrollDistanceMapper(resolvedPlay.scroll, speedTimeline, { invalidDistance: 0 })
-    : undefined;
+  const speed = constant.enabled ? [] : path.speed;
+  const scrolls = changesScrollRate(path.scroll, speed);
+  return {
+    scrollMapper: scrolls ? createScrollDistanceMapper(path.scroll, speed, { invalidDistance: 0 }) : undefined,
+    noteDrawRules: resolveNoteDrawRules(scrolls),
+    laneTimelineBeats,
+  };
 }
 
 /**
@@ -957,10 +985,7 @@ function createChartPlayState(
   resolver: TimingResolver,
   referenceBPM: number | undefined,
 ): PlayState {
-  const hsFix =
-    ctx.options.floatingHiSpeed || ctx.options.classicHiSpeed || (ctx.options.normalHiSpeedLevel ?? 0) > 0
-      ? 'OFF'
-      : (ctx.options.hsFix ?? 'OFF');
+  const hsFix = resolveHSFixInForce(ctx.options);
   const mainBPM = ctx.chartBPMRange?.mainBPM;
   const covers = resolveStartingCovers(ctx);
   const firstCover = covers[0];

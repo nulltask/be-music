@@ -1,6 +1,6 @@
 import type { BeMusicConditionalTag, BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import type { ConditionalChoices, ConditionalPlay } from './conditional-play.ts';
 import { isSideChannel } from './two-player.ts';
 
 /*
@@ -36,7 +36,7 @@ export interface ConditionalPlayContent {
  * the second of the block that can still bring it in, or 0 once another branch was taken.
  */
 export function resolveConditionalObjectEnd(
-  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'>,
+  conditional: ConditionalChoices,
   tag: BeMusicConditionalTag | undefined,
   startSeconds: number,
   endSeconds = startSeconds,
@@ -45,7 +45,7 @@ export function resolveConditionalObjectEnd(
   for (let owner = tag; owner !== undefined; owner = conditional.blocks[owner.block]?.parent) {
     const block = conditional.blocks[owner.block];
     if (block === undefined) return 0;
-    const selected = conditional.selections[owner.block];
+    const selected = conditional.run.selections[owner.block];
     // A choice leaves what comes before it to the default branch.
     const branch = startSeconds < block.seconds ? block.defaultBranch : (selected ?? block.defaultBranch);
     if (branch === owner.branch) continue;
@@ -87,14 +87,14 @@ export function createConditionalPlayEnd(
       const player = playerOf(note.channel);
       const noteEnd = note.endSeconds ?? note.seconds;
       // A default note judged before its block switched stays in play, its tail too.
-      const kept = player.earlyHeads?.get(note) === 'keep';
+      const kept = player.run.earlyHeads.get(note) === 'keep';
       last = Math.max(last, kept ? noteEnd : resolveLaneObjectEnd(player, note, noteEnd));
     }
     for (const objects of content.objects)
       for (const object of objects)
         last = Math.max(last, resolveLaneObjectEnd(playerOf(object.channel), object, object.seconds));
     for (const { event, seconds } of content.sounds ?? []) {
-      const settled = conditional.soundsInPlay?.get(event);
+      const settled = conditional.run.soundsInPlay.get(event);
       if (settled !== false)
         last = Math.max(
           last,
@@ -115,7 +115,7 @@ export function createConditionalPlayEnd(
     );
   return (hostWaitsForSounds) => {
     const now = players
-      .map(({ revision, selections }) => `${revision}:${selections.filter((branch) => branch !== undefined).length}`)
+      .map(({ revision, run }) => `${revision}:${run.selections.filter((branch) => branch !== undefined).length}`)
       .join();
     if (now !== choices) {
       choices = now;
