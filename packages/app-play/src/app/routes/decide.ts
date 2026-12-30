@@ -13,12 +13,19 @@ import {
   createBeatorajaDecideLoadState,
   createDecideScene,
   type ControlSettings,
+  type DecideSceneOptions,
   type PlayScene,
   type SelectScene,
 } from '@be-music/player-browser/host';
 import { resolveLR2GradeCoursePlaySettings, type CourseDefinition } from '@be-music/player-engine/course';
 import { resolvePlayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
-import { systemSoundSetFromBeatoraja, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
+import {
+  systemSoundSetFromBeatoraja,
+  type CourseView,
+  type LibraryChart,
+  type PlayOptions,
+} from '@be-music/player-scene-model';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
@@ -58,6 +65,12 @@ interface Launch {
     readonly preload: DecidePreload<PlayScene, DecidePlayOverrides>;
   };
 }
+
+/** What a decide screen shows of the play about to start: a beatoraja skin loads with it, too. */
+type DecideShownPlay = Pick<
+  DecideSceneOptions,
+  'chart' | 'savesScore' | 'judgeRuleset' | 'chartFacts' | 'playerName' | 'course' | 'replay'
+> & { readonly playOptions: PlayOptions };
 
 /** What a decide screen leads to instead of playing its song: a course's first stage, and what backing out undoes. */
 export interface DecideContinuation {
@@ -106,9 +119,9 @@ export interface DecideRouteDeps {
     'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'
   >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
-  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
   /** The signed-in player's name, which a classic skin shows. */
-  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'playerName'>;
   readonly audio: AudioService;
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
@@ -322,7 +335,7 @@ export class DecideRoute {
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
     const practice = overrides.practice ?? this.playOptions.current.practice;
     /** What the screen shows of the play about to start. */
-    const shownPlay = {
+    const shownPlay = withoutUndefined<DecideShownPlay>({
       chart: chartEntry,
       playOptions: {
         ...(then?.definition === undefined
@@ -333,11 +346,11 @@ export class DecideRoute {
       },
       savesScore: this.sceneSettings.savesScore({ practice }),
       judgeRuleset: this.guiState.judgeRuleset,
-      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
-      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
-      ...(then?.course !== undefined ? { course: then.course } : {}),
-      ...(then?.replay === true ? { replay: true } : {}),
-    };
+      chartFacts: this.chartFacts(chartEntry),
+      playerName: this.scoreboard.playerName,
+      course: then?.course,
+      replay: then?.replay,
+    });
     // A beatoraja skin loads with the play at hand, as beatoraja's does: its script may make a text of the chart's level.
     // The branches are drawn before it then, so that the skin, the screen and the play have the same.
     const drawn =
@@ -401,8 +414,12 @@ export class DecideRoute {
         }),
     };
     const resolved = launch?.resolved ?? drawn;
-    const decide = createDecideScene(kit, {
-      ...shownPlay,
+    const options = withoutUndefined<Omit<DecideSceneOptions, keyof DecideShownPlay>>({
+      // The scene's own: the window's keys, the page's clock and the pads.
+      keyTarget: undefined,
+      now: undefined,
+      gamepad: undefined,
+      shouldSkipGamepad: undefined,
       controls: this.controls(),
       volumes: this.sceneSettings.volumes,
       source: resolveChartSource(this.library.collection, chartEntry),
@@ -411,8 +428,13 @@ export class DecideRoute {
       sounds: kit.family === 'beatoraja' ? systemSoundSetFromBeatoraja({ bgm: this.beatoraja.beatorajaThemeBGM }) : {},
       audio: this.audio,
       on: { continue: callbacks.onContinue, cancel: callbacks.onCancel },
-      ...(resolved !== undefined ? { resolved } : {}),
+      resolved,
+      // The branches drawn here, or `Math.random`.
+      random: undefined,
+      // The screen shows how much of its auto advance has gone by.
+      progress: undefined,
     });
+    const decide = createDecideScene(kit, { ...shownPlay, ...options });
     if (launch !== undefined) {
       preload = launch.preload;
     } else if (then === undefined) {

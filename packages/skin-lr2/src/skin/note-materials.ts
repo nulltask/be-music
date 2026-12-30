@@ -58,7 +58,7 @@ function bodyKinds(family: LR2LongNoteFamily, state: LR2LongNoteBodyState | unde
       return charge ? [`${family}reactive` as LR2NoteSourceKind, held, body] : [held, body];
     case 'damage':
       return charge ? [`${family}damage` as LR2NoteSourceKind, free, body] : [free, body];
-    default:
+    case undefined:
       return [body];
   }
 }

@@ -400,7 +400,6 @@ beatoraja's guide sounds (`guidePG` … `guideMS`).
 | `CourseComboState`, `createCourseCombo`, `advanceCourseCombo`                       | `player-browser` `scene/core/course-combo.ts` | Same names, but `advanceCourseCombo` is replaced by the pure `reduceCourseCombo`       |
 | `ReplayViewCursor`, `resolveBeatorajaReplayView`                                    | `player-browser` `scene/replay-view.ts`       | `ReplayViewCursor`; every play view resolves its view with `captureReplayView`         |
 | `buildCourseResultData`, `joinCourseStageHistories`, `resolveResultPresentation`    | `app-play` `course-result.ts`                 | `playResultFromCourseRun`, … (re-exported under the old names)                         |
-| `resolveResultViewJingles`                                                          | `app-play` `result-jingles.ts`                | Stays, over `resolveResultJingles`                                                     |
 
 Every family's select screen browses with these models (`reduceBrowse`, `browseEntries`, `captureBrowse` /
 `restoreBrowse`, `browseSystemSound`). Every play screen keeps one `PlayState` and reads its result off it

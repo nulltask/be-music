@@ -1106,7 +1106,15 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   };
   const benchRecordSummary = {
     ...benchRecordResult.score,
-    gauge: { type: 'HARD', current: 40, max: 100, clearThreshold: 0, initial: 100, effectiveTotal: 300, cleared: true },
+    gauge: {
+      type: 'HARD' as const,
+      current: 40,
+      max: 100,
+      clearThreshold: 0,
+      initial: 100,
+      effectiveTotal: 300,
+      cleared: true,
+    },
   };
   const benchRecordKind = { autoPlay: false, replay: false, course: false, tempo: 1 };
   define('player-engine.records.mergeBestRecord', {
@@ -1585,6 +1593,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.isGaugePick', {
     run() {
       rulesetAPI.isGaugePick('beatoraja:EX-HARD');
+    },
+  });
+  define('player-engine.ruleset.describeGauge', {
+    run() {
+      rulesetAPI.describeGauge('COURSE-HARD');
     },
   });
   define('player-engine.ruleset.gaugePickType', {

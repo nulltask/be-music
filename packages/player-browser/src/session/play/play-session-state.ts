@@ -34,6 +34,7 @@ import {
   type ReplayViewCursor,
   type PlayState,
 } from '@be-music/player-scene-model';
+import type { NoteDrawRules } from '../../chart/note-draw-window.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type {
   AudioBusChannel,
@@ -132,6 +133,8 @@ export class PlaySessionState extends PlayPresentation {
    * points. Falls back to plain beat-difference math when no scroll/speed events are present.
    */
   scrollMapper: ScrollDistanceMapperLike | undefined;
+  /** Whose rules say which notes and lines draw: beatoraja's when `#SCROLL` / `#SPEED` scroll the chart, else LR2's. */
+  noteDrawRules: NoteDrawRules = 'lr2';
   /** Beats of the chart's lane timelines, for the last timeline beatoraja's rules draw past the lane top. */
   laneTimelineBeats: Float64Array = new Float64Array(0);
   /**
