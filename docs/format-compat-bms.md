@@ -341,28 +341,28 @@ No specification fixes how a player searches. cmds ([`#WAVXX-ALTERNATIVE-SEARCH`
 - **De jure** Undefined. cmds notes that LR2 looks in other directories when a relative path is not found.
 - **LR2** The chart's folder, then its parent (`..\`) with the same rules [R] ([LR2f.cpp L14607-L14726][olr2-find-alt])
 - **beatoraja** The chart's folder only; a `..\` in the name itself works [V] ([SongResources L107-L108][b-song-resources])
-- **Be-Music** As LR2 (the terminal player looks for BGA files in the chart's folder only): the chart's folder (and the top of what was dropped), then its parent with the same rules, every extension in the chart's folder first. A 差分 chart in a sub-folder finds the files beside its parent ([`collection.ts`][bm-collection] `resolveChartAsset`, [`sample-path.ts`][bm-sample-path] `resolveSamplePath`)
+- **Be-Music** As LR2: the chart's folder (and, in the browser, the top of what was dropped), then its parent with the same rules, every extension in the chart's folder first. A 差分 chart in a sub-folder finds the files beside its parent. Every host follows the one set of rules in [`asset-resolution.ts`][bm-asset-resolution] and brings its own index of file names: the web player ([`collection.ts`][bm-collection]), the Registry, and the terminal player and offline renderer, which read the folders on disk ([`node-chart-folder.ts`][bm-node-chart-folder])
 
 **Keysounds (`#WAV`, bmson sound names)**
 
 - **De jure** cmds: the name as written first, then same-named files of other types ([`#WAVXX-ALTERNATIVE-SEARCH`][cmds-wav-alt]). bmson: an extension may be omitted, and a named file that is missing or unplayable is treated as if it had none (L576-L581).
 - **LR2** As written, `.ogg`, `.wav`; in the parent as written, `.wav`, `.ogg`. The last three characters are replaced, so the name is assumed to carry a three-letter extension [R] ([LR2f.cpp L14676-L14726][olr2-find-wav])
 - **beatoraja** As written, then `.wav`, `.flac`, `.ogg`, `.mp3` (the written extension skipped); a file that fails to decode moves on to the next [V] ([AudioDriver L207-L229][b-audio-ext], [AbstractAudioDriver L691-L750][b-audio-load])
-- **Be-Music** Web player: the authored filename first, then `.opus`, `.ogg`, `.mp3`, `.wav`, `.m4a` without repeating the authored extension. Missing or undecodable candidates fall through. All candidates in the chart folder precede those in its parent ([`collection.ts`][bm-collection] `resolveChartAudioAsset`). Terminal player and offline renderer, reading local files: as written first, then by the written extension, e.g. `.wav` → `.mp3` → `.ogg` → `.opus` → `.m4a` ([`sample-path.ts`][bm-sample-path])
+- **Be-Music** The authored filename first, then `.opus`, `.ogg`, `.oga`, `.mp3`, `.wav`, `.m4a` without repeating the authored extension. Missing or undecodable candidates fall through. All candidates in the chart folder precede those in its parent ([`asset-resolution.ts`][bm-asset-resolution] `resolveChartAudioKey`)
 
 **Images in `#BMP`**
 
 - **De jure** cmds: LR2 also searches PNG and JPG with the same base name ([`#BMPXX-IMAGE-FILE-FORMATS`][cmds-bmp-image]).
 - **LR2** As written, `.png`, `.jpg`, `.bmp`, then the same in the parent [R] ([LR2f.cpp L14607-L14673][olr2-find-image])
 - **beatoraja** The written name is not tried first: `.jpg`, `.jpeg`, `.gif`, `.bmp`, `.png`, `.tga`, first found wins. A missing image is searched as a video first, then as an image [V] ([BGAProcessor L135-L192][b-bga-lookup])
-- **Be-Music** Terminal player: as written, then `.bmp`, `.png`, `.jpg`, `.jpeg`, `.mpg`, `.mpeg`, `.m1v`, `.m2v`, `.mp4`, `.m4v`, `.avi`, `.wmv`, `.mov`, `.webm`, for images and videos alike ([`bga-media.ts`](../packages/player-terminal/src/bga-media.ts) `resolveMediaPath`). Web player: as written first, as in LR2; then `.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` without repeating the written extension, an order that is a Be-Music policy (`.webp` first for packs re-encoded to save space). The same lookup serves `#STAGEFILE`, `#BANNER` and `#BACKBMP`. Never a video ([`collection.ts`][bm-collection] `resolveChartBGAAsset`)
+- **Be-Music** As written first, as in LR2; then `.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp` without repeating the written extension, an order that is a Be-Music policy (`.webp` first for packs re-encoded to save space). The same lookup serves `#STAGEFILE`, `#BANNER` and `#BACKBMP`. Never a video ([`asset-resolution.ts`][bm-asset-resolution] `resolveChartBGAKey`). The terminal player passes over the `.webp` and `.gif` files it cannot decode, and looks for a missing image among the videos, as beatoraja does ([`bga-media.ts`](../packages/player-terminal/src/bga-media.ts) `resolveMediaPath`)
 
 **Videos in `#BMP`**
 
 - **De jure** cmds lists the containers each player plays ([`#BMPXX-VIDEO-FILE-DEFINING-TO-BMP`][cmds-video]); nothing on substitution.
 - **LR2** No other video extension is tried; a missing video is searched as `.png` / `.jpg` / `.bmp` [R] ([LR2f.cpp L14607-L14673][olr2-find-image])
 - **beatoraja** The written name is not tried first: `.mp4`, `.m4v`, `.wmv`, `.webm`, `.mpg`, `.mpeg`, `.m1v`, `.m2v`, `.avi`, first found wins; a missing video falls back to the images [V] ([BGAProcessor L135-L192][b-bga-lookup], [VideoFormat L7-L13][b-video])
-- **Be-Music** Terminal player: as for images. Web player: as written, then `.mp4`, `.webm`, `.m4v`, `.mov`, `.mpg`, `.mpeg`, `.m1v`, `.m2v`, `.wmv`, `.avi`, `.mkv` (browser-native containers first). When the written container is not browser-native (anything but `.mp4`, `.webm`, `.m4v`), a `.mp4`, `.webm` or `.m4v` of the same name is tried before it, so a pack's re-encode plays without an ffmpeg.wasm transcode: a Be-Music policy, close to beatoraja, which also tries `.mp4` before the written name. Then, when no video is found in the chart's folder or its parent, the same name as a still image (`.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`) ([`collection.ts`][bm-collection] `resolveChartBGAAsset`)
+- **Be-Music** As written, then `.mp4`, `.webm`, `.m4v`, `.mov`, `.mpg`, `.mpeg`, `.m1v`, `.m2v`, `.wmv`, `.avi`, `.mkv` (browser-native containers first). When the written container is not browser-native (anything but `.mp4`, `.webm`, `.m4v`), a `.mp4`, `.webm` or `.m4v` of the same name is tried before it, so a pack's re-encode plays without an ffmpeg.wasm transcode: a Be-Music policy, close to beatoraja, which also tries `.mp4` before the written name. Then, when no video is found in the chart's folder or its parent, the same name as a still image (`.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`) ([`asset-resolution.ts`][bm-asset-resolution] `resolveChartBGAKey`)
 
 **`#STAGEFILE`, `#BANNER`, `#BACKBMP`**
 
@@ -376,14 +376,14 @@ No specification fixes how a player searches. cmds ([`#WAVXX-ALTERNATIVE-SEARCH`
 - **De jure** bmson: search for a compatible file (L576-L578).
 - **LR2** The last three characters are still replaced, so the name is mangled [R]
 - **beatoraja** Keysounds: `name.wav`, `name.flac`, …; images and videos go to the missing-file search [V]
-- **Be-Music** Keysounds: the extensions above are added; images and videos: only the name as written in the web player; the terminal player adds its extensions
+- **Be-Music** Keysounds: the extensions above are added; images and videos: only the name as written, to which the terminal player adds the image and then the video extensions
 
 **Letter case**
 
 - **De jure** Undefined.
 - **LR2** Case-insensitive (Windows `FindFirstFileA`) [R] ([LR2f.cpp L14345-L14372][olr2-exists])
 - **beatoraja** Up to the file system [V]
-- **Be-Music** Web player: always case-insensitive, whatever the system ([`file-lookup.ts`][bm-file-lookup]). Terminal player and offline renderer: up to the file system; only the extension is tried in lower and upper case
+- **Be-Music** Always case-insensitive, whatever the system. The web player ([`file-lookup.ts`][bm-file-lookup]) and the hosts that read from disk ([`node-chart-folder.ts`][bm-node-chart-folder]) index the names themselves, and the latter prefer a file whose name matches exactly
 
 **`#PATH_WAV`**
 
@@ -559,4 +559,5 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [b-song-resources]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/song/SongResources.java#L107-L108
 [bm-collection]: ../packages/player-browser/src/collection/collection.ts
 [bm-file-lookup]: ../packages/player-browser/src/collection/file-lookup.ts
-[bm-sample-path]: ../packages/audio-sample/src/sample-path.ts
+[bm-asset-resolution]: ../packages/chart-model/src/asset-resolution.ts
+[bm-node-chart-folder]: ../packages/chart-model/src/node-chart-folder.ts
