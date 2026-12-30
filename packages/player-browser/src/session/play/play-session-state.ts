@@ -10,7 +10,7 @@ import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 import type { BGACameraFeed } from '../../media/bga-camera.ts';
 import type { LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { Texture } from 'pixi.js';
-import type { PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
+import type { GuideSound, PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
 import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.ts';
 import type {
   PlayerInputSignalBus,
@@ -51,11 +51,7 @@ import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
-import type {
-  WebAudioMIDIFile,
-  WebAudioSession,
-  WebAudioSessionSlicePlayback,
-} from '../../runtime/web-audio-session.ts';
+import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import type { PlayAudioHandle } from '../../runtime/audio-service.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type {
@@ -266,15 +262,6 @@ export class PlaySessionState extends PlayPresentation {
    */
   recorder: GameplayRecorder | undefined;
   /**
-   * Web Audio session built in {@link prepareAudio} once `decodedSamples` and `wavCmdVolumeMultipliers` are
-   * populated. Owns every sample-playback path the view used to manage in-tree (player keysound triggers, BGM
-   * scheduled triggers, landmine explosion, bmson `c=true` continuation, `#WAVCMD` per-slot gain, dynamic
-   * `#xxx97` / `#xxx98` volume changes). The view simply forwards `event` payloads to it; the session decides
-   * routing (`keyMixer` / `bgmMixer`), gain splicing, and lifecycle (`stopChannel` for engine-driven LN early
-   * release in Phase 4b-ii). Stays `undefined` until `prepareAudio` finishes — every call site guards.
-   */
-  webAudioSession: WebAudioSession | undefined;
-  /**
    * Promise returned by {@link runEngineDriver} once the shared-engine play loop is in flight. `undefined` while
    * the driver hasn't started yet (engine launches at the same chart-start moment the LR2 PLAYSTART gate fires)
    * and after `dispose` triggers a clean abort. Used here only as a "have we already launched" guard so a
@@ -372,6 +359,8 @@ export class PlaySessionState extends PlayPresentation {
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
   /** The chart's `#MIDIFILE`, or one for each NONSTOP stage that has one, rendered while the samples decode. */
   midiFiles: readonly WebAudioMIDIFile[] = [];
+  /** beatoraja's GUIDE SE: the sound of each judgment, decoded with the samples. */
+  guideSounds: ReadonlyMap<GuideSound, AudioBuffer> = new Map();
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
    * The engine's judgment counts and scores, with the POOR the readouts show beside them: under LR2 it folds the empty
