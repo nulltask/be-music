@@ -52,6 +52,7 @@ async function rivalFilter(handle: string) {
     .bind(handle)
     .first<{ user_id: string }>();
   return {
+    viewerId: viewer!.user_id,
     rivalsOf: viewer!.user_id,
     includeAnonymous: true,
     playedHereOnly: false,
@@ -237,7 +238,19 @@ describe('rivals', () => {
       [...html.matchAll(/data-account-action="([^"]+)"\s+data-player-handle="([^"]+)"/g)].map(
         ([, action, handle]) => `${action} ${handle}`,
       );
-    const mine = buttons(await page(me.cookie));
+    const english = await page(me.cookie);
+    expect(english).toMatch(/Players who added you as a rival.*?2 players.*?Mutual rivals/s);
+    const japanese = await (await fetchApp('/rivals?lang=ja', { headers: { cookie: me.cookie } })).text();
+    expect(japanese).toMatch(/あなたをライバルに登録した人.*?2 人.*?相互ライバル/s);
+    expect(japanese).toContain('ライバルに追加');
+    expect(japanese).toContain('ブロック');
+    expect(english).toMatch(
+      /open-stop-rivals.*?<dialog\b.*?2 players’ rival lists.*?Cancel.*?data-account-action="disallow-rivals".*?<\/dialog>/s,
+    );
+    expect(japanese).toMatch(/ライバル登録の受付.*?受付を停止.*?登録している2人.*?キャンセル.*?受付を停止/s);
+    expect(english).toMatch(/data-account-action="block-player"[^>]*data-block-name=/);
+    expect(japanese).toMatch(/ブロックしたプレイヤー.*?0 人.*?ブロックしているプレイヤーはいません。/s);
+    const mine = buttons(english);
     expect(mine).toContain(`add-rival ${fan.handle}`);
     expect(mine).toContain(`block-player ${fan.handle}`);
     expect(mine).not.toContain(`add-rival ${friend.handle}`);
@@ -248,8 +261,15 @@ describe('rivals', () => {
     // A block takes the follower off; so does turning rivals off.
     await call(me.cookie, 'PUT', `/me/blocks/${fan.handle}`);
     expect((await followers()).map(({ handle }) => handle)).toEqual([friend.handle]);
+    expect(await page(me.cookie)).toContain('1 player’s rival list');
+    expect(await page(me.cookie)).toMatch(/Blocked players.*?1 player.*?Unblock/s);
+    const blockedPage = await (await fetchApp('/rivals?lang=ja', { headers: { cookie: me.cookie } })).text();
+    expect(blockedPage).toMatch(/ブロックしたプレイヤー.*?1 人.*?ブロックを解除/s);
     await call(me.cookie, 'PATCH', '/me/rivals', { allowRivals: false });
     expect(await followers()).toEqual([]);
+    const stopped = await page(me.cookie);
+    expect(stopped).toMatch(/0 players.*?You’re not currently allowing other players.*?Resume registration/s);
+    expect(stopped).not.toContain('id="stop-rivals"');
   });
 
   test('stops at the limit', async () => {
@@ -307,6 +327,22 @@ describe('rivals', () => {
     ]);
   });
 
+  test('the ranking of rivals tells of a chart not listed yet once the player has a record on it', async () => {
+    const chart = makeChart(['#00111:0101010101010101', '#00213:01010000']);
+    const [me, rival, stranger] = [await signIn(), await signIn(), await signIn()];
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    await submitPlay(rival.cookie, chart, 8);
+    await submitPlay(stranger.cookie, chart, 10);
+    const path = `/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2&rivals=1`;
+    const ranked = async () => {
+      const { entries } = (await (await call(me.cookie, 'GET', path)).json()) as { entries: { handle: string }[] };
+      return entries.map(({ handle }) => handle);
+    };
+    expect(await ranked()).toEqual([]);
+    await submitPlay(me.cookie, chart, 5);
+    expect(await ranked()).toEqual([rival.handle]);
+  });
+
   test('the pages offer the buttons: another player’s page, and the rivals page', async () => {
     const me = await signIn();
     const other = await signIn();
@@ -318,18 +354,40 @@ describe('rivals', () => {
     expect(await page()).not.toContain('data-account-action="add-rival"');
     expect(await page(other.cookie)).not.toContain('data-account-action="add-rival"');
     expect(await page(me.cookie)).toContain('data-account-action="add-rival"');
+    expect(await page(me.cookie)).toMatch(/data-account-action="block-player"[^>]*data-block-name=/);
 
+    const empty = await (await fetchApp('/rivals', { headers: { cookie: me.cookie } })).text();
+    expect(empty).toMatch(/0 \/ 100.*?<details(?![^>]* open)[^>]*>.*?<\/details>.*?You haven’t added any rivals yet/s);
+    const emptyJapanese = await (await fetchApp('/rivals?lang=ja', { headers: { cookie: me.cookie } })).text();
+    expect(emptyJapanese).toContain('まだライバルを登録していません。');
+    expect(emptyJapanese).toContain('受付を再開するまで');
+    expect(empty).toContain('until you resume registration');
+    expect(emptyJapanese).toContain('あなたをライバルに登録しているプレイヤーはまだいません。');
     await call(me.cookie, 'PUT', `/me/rivals/${other.handle}`);
     expect(await page(me.cookie)).toContain('data-account-action="remove-rival"');
 
     const rivals = await (await fetchApp('/rivals', { headers: { cookie: me.cookie } })).text();
     expect(rivals).toContain(`data-player-handle="${other.handle}"`);
+    expect(rivals).toMatch(
+      /Add rivals to compare scores.*?Your rivals.*?1 \/ 100.*?<details .*?Managing and using rivals.*?Rival order.*?Select RIVAL as your score target or ghost.*?What your rivals can see.*?<\/details>/s,
+    );
+    const japanese = await (await fetchApp('/rivals?lang=ja', { headers: { cookie: me.cookie } })).text();
+    expect(japanese).toMatch(
+      /ランキングでスコアを比較.*?自分のライバル.*?1 \/ 100 人.*?ライバルの設定と使い方.*?並び順.*?ゴーストで「RIVAL」を選んでください.*?相手からの見え方/s,
+    );
     // One rival: both move buttons are there, and neither has an order to send.
     expect(rivals).toContain('data-account-action="reorder-rivals"');
     expect(rivals).not.toContain('data-rival-order=');
     expect(rivals).toContain('data-account-action="disallow-rivals"');
     const signedOut = await (await fetchApp('/rivals')).text();
     expect(signedOut).not.toContain('data-account-action="disallow-rivals"');
+    expect(signedOut).toMatch(
+      /Add rivals to compare scores.*?Add your first rival.*?You need an account.*?data-account-action="open-sign-in".*?Sign up or sign in/s,
+    );
+    const signedOutJapanese = await (await fetchApp('/rivals?lang=ja')).text();
+    expect(signedOutJapanese).toMatch(
+      /ランキングでスコアを比較.*?ライバルを登録しよう.*?アカウントが必要です。.*?data-account-action="open-sign-in".*?新規登録・ログイン/s,
+    );
   });
 
   test("a chart ranking offers a rival button on every other player's row", async () => {

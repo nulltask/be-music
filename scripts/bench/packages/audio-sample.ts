@@ -1,5 +1,5 @@
 import * as api from '@be-music/audio-sample';
-import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { openChartFolder, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import type { BenchmarkPackageDefinition } from '../exports.types.ts';
 
 export const audioSampleBenchmarkPackage: BenchmarkPackageDefinition = {
@@ -14,7 +14,7 @@ export const audioSampleBenchmarkPackage: BenchmarkPackageDefinition = {
     });
     define('audio-sample.createSampleLoader', {
       run: () => {
-        api.createSampleLoader({ baseDir: '.', sampleRate: 44100, fallbackToneSeconds: 0 });
+        api.createSampleLoader({ chartFolder: openChartFolder('.'), sampleRate: 44100, fallbackToneSeconds: 0 });
       },
     });
     define('audio-sample.resolveBeMusicCacheDir', {

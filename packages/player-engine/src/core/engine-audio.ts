@@ -1,7 +1,8 @@
 import {
+  createSoundVoiceResolver,
   firesBeforeTempoReversal,
   isPlayLaneSoundChannel,
-  usesMonophonicWAVPlayback,
+  listAutoPlaySounds,
   type ResolvedChart,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
@@ -45,7 +46,8 @@ export async function createAudioSessionIfEnabled(
 }
 
 interface DebugSampleWindow {
-  sampleKey: string;
+  /** The voice the sound plays in; absent when it overlaps every other sound. */
+  voiceKey: string | undefined;
   startSeconds: number;
   endSeconds: number;
   label: string;
@@ -69,12 +71,11 @@ export async function createDebugActiveAudioEstimator(
   } = {},
 ): Promise<DebugActiveAudioEstimator> {
   throwIfAborted(options.signal);
-  const json = resolved.source;
-  const triggers = resolved.sampleTriggers;
+  const voiceOf = createSoundVoiceResolver(resolved);
   const sampleDurationSecondsByKey =
     (await options.loadSampleDurations?.(resolved, options)) ?? new Map<string, number>();
   throwIfAborted(options.signal);
-  const windows: DebugSampleWindow[] = triggers
+  const windows: DebugSampleWindow[] = listAutoPlaySounds(resolved)
     .map((trigger) => {
       const startSeconds = Math.max(0, trigger.seconds);
       const sampleSeconds =
@@ -90,7 +91,7 @@ export async function createDebugActiveAudioEstimator(
         trigger.samplePlaybackRate !== undefined && trigger.samplePlaybackRate > 0 ? trigger.samplePlaybackRate : 1;
       const durationSeconds = sampleSeconds / rate;
       return {
-        sampleKey: trigger.sampleKey,
+        voiceKey: voiceOf(trigger.event, trigger.sampleKey),
         startSeconds,
         endSeconds: startSeconds + durationSeconds,
         label: trigger.samplePath ?? trigger.sampleKey,
@@ -99,18 +100,18 @@ export async function createDebugActiveAudioEstimator(
     .filter((window) => window.endSeconds > window.startSeconds)
     .sort((left, right) => left.startSeconds - right.startSeconds);
 
-  const latestBySampleKey = new Map<string, number>();
+  const latestByVoice = new Map<string, number>();
   for (let index = 0; index < windows.length; index += 1) {
     const window = windows[index]!;
-    if (!usesMonophonicWAVPlayback(json, window.sampleKey)) continue;
-    const previousIndex = latestBySampleKey.get(window.sampleKey);
+    if (window.voiceKey === undefined) continue;
+    const previousIndex = latestByVoice.get(window.voiceKey);
     if (previousIndex !== undefined) {
       const previousWindow = windows[previousIndex]!;
       if (window.startSeconds < previousWindow.endSeconds) {
         previousWindow.endSeconds = window.startSeconds;
       }
     }
-    latestBySampleKey.set(window.sampleKey, index);
+    latestByVoice.set(window.voiceKey, index);
   }
 
   let active: DebugSampleWindow[] = [];

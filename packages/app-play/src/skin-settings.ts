@@ -1,10 +1,8 @@
-// The player's values for Be-Music Skins' `settings`: persistence per skin id across reloads, and the Options dialog
+// The player's values for Be-Music Skins' `settings` by skin id, which the Options document stores, and the Options dialog
 // controllers built from a skin's settings schema.
 
 import type { BeMusicSkinSetting } from '@be-music/player-skin-sdk';
-import { SharedMap, type SharedStorage } from './shared-store.ts';
 
-const STORAGE_KEY = 'be-music.skin-settings';
 /**
  * The stored map's revision. `0` while the shape is still being defined: it may change incompatibly without the
  * number moving. Any other stamp is unreadable.
@@ -51,13 +49,6 @@ export function parseStoredSkinSettings(raw: string | null | undefined): StoredS
   return settings;
 }
 
-/** Serializes skin settings as `{ version: 0, skins: { [skinId]: { [settingId]: value } } }`. */
-export function serializeStoredSkinSettings(
-  settings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>,
-): string {
-  return JSON.stringify({ version: STORAGE_VERSION, skins: Object.fromEntries(settings) });
-}
-
 /**
  * Records `value` for setting `id` of skin `skinId`, keeping the skin's other values, and returns the skin's values. A
  * new object replaces the skin's entry, so values already handed to a scene are never mutated.
@@ -73,18 +64,29 @@ export function setStoredSkinSetting(
   return values;
 }
 
-/** Every skin's values as this browser keeps them, for all its tabs. */
-export type SkinSettingsStore = SharedMap<Record<string, StoredSkinSettingValue>>;
+/**
+ * Every skin's values on this page. The Options document is their only stored copy, so whoever changes one saves the
+ * settings (`OptionsDialog.scheduleSettingsSave`).
+ */
+export class SkinSettingsStore {
+  private readonly entries: StoredSkinSettings;
 
-export function storedSkinSettings(
-  storage: () => SharedStorage | undefined = () => window.localStorage,
-): SkinSettingsStore {
-  return new SharedMap({
-    key: STORAGE_KEY,
-    storage,
-    parse: parseStoredSkinSettings,
-    serialize: serializeStoredSkinSettings,
-  });
+  public constructor(saved: Readonly<Record<string, Record<string, StoredSkinSettingValue>>> = {}) {
+    this.entries = new Map(Object.entries(saved));
+  }
+
+  /** The values of the skin `skinId`; nothing before one is changed. */
+  public get(skinId: string): Record<string, StoredSkinSettingValue> | undefined {
+    return this.entries.get(skinId);
+  }
+
+  public get current(): ReadonlyMap<string, Record<string, StoredSkinSettingValue>> {
+    return this.entries;
+  }
+
+  public change(edit: (entries: StoredSkinSettings) => void): void {
+    edit(this.entries);
+  }
 }
 
 /** An Options dialog controller for one skin setting. */

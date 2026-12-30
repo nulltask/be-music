@@ -1273,6 +1273,16 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, 'dx');
     },
   });
+  define('player-engine.ruleset.gaugePercent', {
+    run() {
+      rulesetAPI.gaugePercent({ current: 100, max: 120 });
+    },
+  });
+  define('player-engine.ruleset.gaugeBorderPercent', {
+    run() {
+      rulesetAPI.gaugeBorderPercent({ clearThreshold: 85, max: 120 });
+    },
+  });
   define('player-engine.ruleset.resolveGaugeClearPercent', {
     run() {
       rulesetAPI.resolveGaugeClearPercent('beatoraja', 'NORMAL', '7K');
@@ -1420,6 +1430,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.isFullCombo', {
     run: () => {
       rulesetAPI.isFullCombo(benchLampScore);
+    },
+  });
+  define('player-engine.ruleset.reachesFullCombo', {
+    run: () => {
+      rulesetAPI.reachesFullCombo({ total: 1000, combo: 1000 });
     },
   });
   define('player-engine.ruleset.resolveClearLamp', {
@@ -1615,6 +1630,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.resolveResultJudgments', {
     run: () => {
       rulesetAPI.resolveResultJudgments({ score: { poor: 9, emptyPoor: 4 }, judgedPoor: 5 });
+    },
+  });
+  define('player-engine.ruleset.poorCountsEmptyPoors', {
+    run: () => {
+      rulesetAPI.poorCountsEmptyPoors('lr2');
     },
   });
   define('player-engine.ruleset.resolveDisplayedPoor', {

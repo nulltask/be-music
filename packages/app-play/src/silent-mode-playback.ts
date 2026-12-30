@@ -1,4 +1,3 @@
-import { optionDefault } from './option-defaults.ts';
 import { html, nothing, render } from 'lit';
 // The player's "Play in silent mode" setting: whether the page asks the platform audio session (`navigator.audioSession`,
 // Safari / iOS) for `'playback'`, so sound plays with the Ring / Silent switch on — at the cost of pausing music
@@ -9,17 +8,7 @@ import { html, nothing, render } from 'lit';
 import type { PlayerLang } from './player-copy.ts';
 import { applySilentModePlayback, type SystemAudioSessionHost } from '@be-music/player-browser/audio';
 
-export const PLAY_IN_SILENT_MODE_STORAGE_KEY = 'be-music.play-in-silent-mode';
 export const SILENT_MODE_HINT_SEEN_STORAGE_KEY = 'be-music.silent-mode-hint-seen';
-
-/** Parses the stored setting: only `'off'` turns it off, anything else (nothing stored, junk) keeps the default on. */
-export function parseStoredPlayInSilentMode(raw: string | null | undefined): boolean {
-  return raw === 'off' ? false : raw === 'on' ? true : optionDefault('playInSilentMode');
-}
-
-export function serializePlayInSilentMode(enabled: boolean): string {
-  return enabled ? 'on' : 'off';
-}
 
 /** Storage the player reads settings from: `localStorage`, or a stand-in in tests. */
 export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -29,23 +18,6 @@ function defaultStorage(): SettingStorage | undefined {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {
     return undefined;
-  }
-}
-
-/** The stored setting; on when nothing is stored or storage is blocked. */
-export function readPlayInSilentMode(storage: SettingStorage | undefined = defaultStorage()): boolean {
-  try {
-    return parseStoredPlayInSilentMode(storage?.getItem(PLAY_IN_SILENT_MODE_STORAGE_KEY));
-  } catch {
-    return optionDefault('playInSilentMode');
-  }
-}
-
-export function storePlayInSilentMode(enabled: boolean, storage: SettingStorage | undefined = defaultStorage()): void {
-  try {
-    storage?.setItem(PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode(enabled));
-  } catch {
-    // Private windows / blocked storage: the choice still applies for this session.
   }
 }
 

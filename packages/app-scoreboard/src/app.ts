@@ -1,6 +1,6 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { claimAccount } from './accounts.ts';
-import { mountPublicReads } from './api/public.ts';
+import { mountPublicReads, PUBLIC_API_PATH } from './api/public.ts';
 import { createV0API } from './api/v0.ts';
 import { createAuth, oidcAuth } from './auth.ts';
 import { bmsSearchLookup, type ChartsetLookup } from './chartsets/refresh.ts';
@@ -32,6 +32,13 @@ export function createApp(options: { now?: () => number; newId?: () => string; c
   // Every response says how long it took and how much of that the database did.
   app.use('*', serverTiming<AppEnv>());
 
+  const publicAPI: MiddlewareHandler<AppEnv> = async (c, next) => {
+    if (c.env.ENABLE_PUBLIC_API !== 'true') return c.json({ error: 'not-found' }, 404);
+    await next();
+  };
+  app.use(PUBLIC_API_PATH + '/*', publicAPI);
+  app.use('/api/v0/openapi.json', publicAPI);
+  app.use('/api-reference', publicAPI);
   mountPublicReads(app);
 
   app.use('*', async (c, next) => {

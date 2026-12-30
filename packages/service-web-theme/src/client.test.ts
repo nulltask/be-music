@@ -32,6 +32,20 @@ test('a server notice remains fallback content and client messages are escaped',
   );
   expect(message).toContain('&lt;img src=x&gt;');
   expect(message).not.toContain('<img src=x>');
+  expect(message).not.toContain('<svg');
+  const failure = collectResultSync(
+    render(
+      html`<be-music-status
+        .message=${'Failed'}
+        .state=${'error'}
+        .detail=${{ label: 'Details', text: '<b>HTTP 503</b>' }}
+      ></be-music-status>`,
+    ),
+  );
+  expect(failure).toContain('<svg');
+  expect(failure).toContain('line error');
+  expect(failure).toContain('Details');
+  expect(failure).toContain('&lt;b&gt;HTTP 503&lt;/b&gt;');
 });
 
 test('a local time keeps its UTC text as the server fallback and tooltip', () => {
