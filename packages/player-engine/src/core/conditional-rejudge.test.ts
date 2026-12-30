@@ -794,6 +794,72 @@ describe('a press between a block that moves an object and the one that decides 
       expect.objectContaining({ decidingBlock: 1, absence: { fromUs: 1_041_667, untilUs: 1_291_667 } }),
     );
   });
+
+  test('waits for the last block to bring back a long note that moved', async () => {
+    // The block at 0.875 keeps the tempo and moves the objects behind it. Its long note at 1.25 has the two objects outside
+    // the blocks and one of each of the later two. Without that of the block at 1.1875, the lane has two taps and a mine
+    // until the last block, which leaves the long note. The press is a GOOD on its head, whose release waits for the tail.
+    const lines = [
+      '#BPM01 480',
+      '#00161:0000010000000001',
+      '#CONDITIONAL 0.875',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00008:0000000000000001',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 1.1875',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00161:00010000',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 1.25',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#001E1:00000000000100000000000000000000',
+      '#00161:00010000',
+      '#ENDCONDITIONAL',
+    ];
+    const { counts, replay } = await play(lines, tap(1170, '21', 3), 'lr2');
+    expect(counts).toEqual({ ...NONE, good: 1 });
+    expect(replay.chart.notes.filter(({ absence }) => absence !== undefined)).toMatchObject([
+      { type: 'long', timeUs: 1_250_000, decidingBlock: 2, absence: { fromUs: 1_187_500, untilUs: 1_250_000 } },
+    ]);
+  });
+
+  test('ends the chain of its BAD at a charge note that only the last block takes away', async () => {
+    // The charge note is on the lane until the block at 2.5, which brings a tap to its place.
+    const lines = [
+      '#BPM 180',
+      '#RANK 0',
+      '#LNMODE 2',
+      '#BPM06 240',
+      '#BPM09 480',
+      '#STOP01 48',
+      '#00109:0000000001000000',
+      '#00216:0000000100000000',
+      '#00256:00000100',
+      '#CONDITIONAL 1.75',
+      '#WHEN COMBO>=0',
+      '#00109:0000000000000100',
+      '#DEFAULT',
+      '#00108:09',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=3',
+      '#DEFAULT',
+      '#00256:0100000000000000',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2.5',
+      '#WHEN COMBO>=0',
+      '#00256:00010000',
+      '#DEFAULT',
+      '#00208:0600',
+      '#00256:00000000000100000000000000000001',
+      '#ENDCONDITIONAL',
+    ];
+    const { counts } = await play(lines, tap(2535, '16', 5), 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1, poor: 3 });
+  });
 });
 
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {

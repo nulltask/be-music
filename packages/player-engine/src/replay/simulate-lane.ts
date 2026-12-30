@@ -116,7 +116,11 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     if (note.conditional?.clock === true && !taken) continue;
     let entry = readEntry(note);
     if (note.movedAtUs === undefined) standing.add(keyOf(note));
-    else if (entry !== undefined && arrangedNotes.length > 0) entry = { ...entry, awaitedFromUs: note.movedAtUs };
+    else if (entry !== undefined && arrangedNotes.length > 0) {
+      // The last of its earlier places can be the one it is at, until the block that took it away.
+      const awaitedFromUs = Math.max(note.movedAtUs, note.movedFrom?.at(-1)?.untilUs ?? -Infinity);
+      entry = { ...entry, awaitedFromUs };
+    }
     const played = keepPlayedPlaces(note, blocks);
     if (taken) placed.push({ note: played, taken, ...(entry !== undefined ? { entry } : {}) });
     else if (entry?.blockUs !== undefined) placed.push({ note: played, taken, entry: leaveAt(entry) });

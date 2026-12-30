@@ -178,7 +178,7 @@ export interface ReplayNote {
   /**
    * The last block of `chart.conditionalBlocks` that had a say in whether the note is in play, where it is not the block
    * of {@link conditional}: its branches can share the note's place or pair the long-note objects of the lane
-   * differently. A press before the block could wait for it.
+   * differently, and a moved note is tagged with the block that moved it. A press before the block could wait for it.
    */
   decidingBlock?: number;
   /**

@@ -960,6 +960,9 @@ function recordSelectedNotes(
           }
           chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
           entry.conditional = onClock(anchor.branch!);
+          // Its tag named the block that decided it until now.
+          if (tag !== undefined && timeUs >= secondsToMicroseconds(player.blocks[tag.block]!.seconds))
+            entry.decidingBlock ??= tag.block;
         }
         recordMoves(entry);
         entry.timeUs = timeUs;
@@ -1026,8 +1029,10 @@ function recordSettledNotes(
       continue;
     }
     if (settledAt === undefined) continue;
-    if (inPlay && isDefault) {
-      const leftAt = player.leftAt?.get(note) ?? entry.conditional?.block;
+    // The tag of a note on the clock of a branch names the branch that moved it, not one that took it away.
+    const isMoved = entry.conditional?.clock === true;
+    if (inPlay && (isDefault || isMoved)) {
+      const leftAt = player.leftAt?.get(note) ?? (isMoved ? undefined : entry.conditional?.block);
       recordAbsence(entry, player, { leftAt, settledAt });
     }
     if (isReplayNotePlayed(entry, blocks) === inPlay) {
