@@ -82,7 +82,7 @@ export function applyBMSHeader(json: BeMusicJSON, header: string, value: string)
   if (command === 'OPTION' && value.length > 0 && json.bms.optionHeadersInControlFlow) {
     const { controlFlow } = json.bms;
     // A line after a branch that is never closed would be in that branch, so the new one goes before it.
-    const end = outsideBranches(controlFlow).lastIndexOf(true);
+    const end = listPlacesOutsideControlFlow(controlFlow).lastIndexOf(true);
     controlFlow.splice(end, 0, { kind: 'header', command, value });
   }
 }
@@ -92,12 +92,15 @@ export function applyBMSHeader(json: BeMusicJSON, header: string, value: string)
  * branches too, which `resolveControlFlow` and the play take from `bms.controlFlow`.
  */
 export function listObjectLinesOutsideControlFlow(lines: readonly BMSSourceLineEntry[]): BMSControlFlowObjectEntry[] {
-  const outside = outsideBranches(lines);
+  const outside = listPlacesOutsideControlFlow(lines);
   return lines.filter((line, index): line is BMSControlFlowObjectEntry => line.kind === 'object' && outside[index]!);
 }
 
-/** Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. */
-function outsideBranches(controlFlow: readonly BMSControlFlowEntry[]): boolean[] {
+/**
+ * Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. A branch that is
+ * never closed runs to the end.
+ */
+export function listPlacesOutsideControlFlow(controlFlow: readonly BMSControlFlowEntry[]): boolean[] {
   const stack: ControlFlowCaptureFrameType[] = [];
   const outside = [true];
   for (const entry of controlFlow) {
@@ -128,7 +131,7 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   delete json.metadata.extras[command];
 
   if (command === 'OPTION' && json.bms.optionHeadersInControlFlow) {
-    const outside = outsideBranches(json.bms.controlFlow);
+    const outside = listPlacesOutsideControlFlow(json.bms.controlFlow);
     const isOption = (entry: BMSControlFlowEntry) => entry.kind === 'header' && entry.command === command;
     json.bms.controlFlow = json.bms.controlFlow.filter((entry, index) => !isOption(entry) || !outside[index]);
     if (!json.bms.controlFlow.some(isOption)) delete json.bms.optionHeadersInControlFlow;
