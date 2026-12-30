@@ -17,6 +17,8 @@ interface Variables {
   account: { sub: string; anonymous: boolean } | undefined;
   /** The signed-in player on the pages (src/pages/viewer.ts); null when signed out. */
   viewer: Viewer | null;
+  /** On the pages, whether `viewer` is null because Accounts could not confirm the sign-in the request brings. */
+  accountsUnavailable: boolean | undefined;
 }
 
 export type AppEnv = { Bindings: Env; Variables: Variables };

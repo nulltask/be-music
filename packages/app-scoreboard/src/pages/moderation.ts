@@ -11,7 +11,7 @@ import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { meta, notFound, pageMessages, withQuery, type PageContext } from './page.ts';
+import { accountsUnavailablePage, meta, notFound, pageMessages, withQuery, type PageContext } from './page.ts';
 
 /** Whether the viewer has reported the play. A play takes one report from each viewer, so they get no second form. */
 export async function hasReported(db: Database, scoreId: string, reporterId: string): Promise<boolean> {
@@ -92,6 +92,7 @@ export function mountModeration(app: Hono<AppEnv>) {
   });
   app.get('/moderation', async (c) => {
     c.header('cache-control', 'private, no-store');
+    if (c.get('accountsUnavailable')) return accountsUnavailablePage(c);
     if (!c.get('viewer')?.moderator) return notFound(c, 'page');
     const held = c.req.query('held') === '1';
     const page = Number(c.req.query('page') ?? 1);

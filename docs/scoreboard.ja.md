@@ -55,6 +55,8 @@ Accounts が認証、プロフィール、アバターを所有します。Score
 
 Accounts はゲスト、パスキー、設定済みの Discord / Google を提供します。送信前にログインが必要です（ゲストアカウントで足ります）。ゲストは、パスキーを登録するか Discord / Google でログイン・連携すると通常のアカウントになります。ゲストを既存アカウントへ結合すると、署名されたリンク情報に基づき、次の認証済みリクエストでスコアを移します。変更前の handle の URL は現在の URL へ転送します。handle の持ち主と、以前の handle を予約する期間を決めるのは Accounts です（[サービス仕様](./services.ja.md#ユーザー名)）。予約の期限が切れたあとや、元の所有者の結合・削除のあとに Accounts が別のアカウントへ handle を渡すと、Scoreboard もそのアカウントの次の認証済みリクエストで handle を渡します。Scoreboard に残っている元の所有者には、生成した handle を割り当てます。
 
+Scoreboard は、ログイン中のリクエストのたびに Accounts からプロフィールを読み、アクセストークンを Accounts の鍵で検証します。Accounts が 5 秒以内に応答しないとき、またはエラーや使えない内容を返したときは、誰もログインしていないものとして扱います。アカウントの要らないページと API の読み取りには、未ログインのときと同じ内容を返します。書き込みと、本人のデータを出すものには `503`（API では `accounts-unavailable`）を返すので、クライアントは未ログインと区別できます。その間、本人が非公開にしたプレイは、ほかの人に対するのと同じく `404` です。
+
 ## 4. 譜面の識別
 
 [Be-Music Fingerprint](./fingerprint-spec.ja.md) の `chartFingerprint` は全分岐を含む譜面を識別し、ランキングのキーになります。`playFingerprint` は実際に選ばれた分岐を識別します。譜面ファイルの SHA-256 と MD5 は、確認が取れてから譜面に結び付けます（7 節「譜面ファイル」）。
@@ -407,7 +409,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 `PATCH /me` と `/me/avatar` でプロフィールを編集できるのは、単独でのローカル開発だけです。Accounts を設定した環境では `409` `managed-by-accounts` を返し、編集先のアドレス（`manageURL`）を添えます。`/library/*` は、アカウントの Registry のサブスクリプションを Registry に取り次ぎます（パッケージの README）。
 
-`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/me/near`、`/me/overtaken`、`/charts/{chartFingerprint}/opponents`、`/charts/offers`、`/charts/summaries`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
+`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。セッションの要るルートは、セッションがなければ `401` `sign-in-required` を、送られたセッションを Accounts に確認できない間は `503` `accounts-unavailable` を返します（[3 節](#3-認証とアカウント)）。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/me/near`、`/me/overtaken`、`/charts/{chartFingerprint}/opponents`、`/charts/offers`、`/charts/summaries`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
 
 ## 9. ライバル、ターゲット、ゴースト
 

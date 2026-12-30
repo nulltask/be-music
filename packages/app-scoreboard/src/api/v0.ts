@@ -48,6 +48,9 @@ const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   content: { 'application/json': { schema: resolver(schema) } },
 });
 
+/** The answer to a request that needs the player while Accounts cannot confirm them. */
+const ACCOUNTS_UNAVAILABLE = { error: 'accounts-unavailable' } as const;
+
 const signInRequired = json('No session: sign in first (anonymously is enough).', errorResponse(['sign-in-required']));
 const notFound = (what: string) => json(`${what} does not exist.`, errorResponse(['not-found']));
 
@@ -60,7 +63,8 @@ export const OPENAPI_DOCUMENTATION = {
     description:
       'Version 0 is a Public Beta: it may still change incompatibly (docs/scoreboard.md section 8). Data may be ' +
       'deleted without notice. Requests are authenticated with a host-only OIDC app session or a resource-bound ' +
-      'Accounts access token; reads are public.',
+      'Accounts access token; reads are public. While Accounts cannot confirm a session or token, public reads answer ' +
+      'as they do signed out, and what needs a session answers 503 `accounts-unavailable` instead of 401.',
   },
   servers: [{ url: '/api/v0' }],
 };
@@ -77,10 +81,13 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   v0.use('*', async (c, next) => {
     c.set('db', openDatabase(c.env.DB));
     // Signed-out reads (most of the API's traffic) carry no session cookie and skip the session lookup altogether.
-    const { session, setCookies } = await loadSession(c.env, c.req.raw);
+    const { session, setCookies, accountsUnavailable } = await loadSession(c.env, c.req.raw);
     c.set('userId', session?.user.id);
     c.set('account', session !== null && 'account' in session ? session.account : undefined);
     await next();
+    // To the routes nobody is signed in, so each one that needs the player refused with a 401. The sign-in may be fine:
+    // say that it could not be checked, so that no client signs the player in again or takes them for signed out.
+    if (accountsUnavailable && c.res.status === 401) c.res = Response.json(ACCOUNTS_UNAVAILABLE, { status: 503 });
     passOnSetCookies(c.res, setCookies);
   });
 
