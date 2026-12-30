@@ -771,15 +771,9 @@ export class OptionsDialog {
   public unlockAfterPlay(): void {
     this.playLock.unlock();
   }
-  /** Clears the local document and the server copy, then reloads. Best records stay. */
+  /** Returns every option to its default, here and in the server's copy, then reloads. What is not an option stays. */
   public async resetSettings(): Promise<void> {
-    if (
-      !window.confirm(
-        'Reset every Options dialog setting to its default and reload? This includes the copy kept for this browser. Best records are kept.',
-      )
-    ) {
-      return;
-    }
+    if (!window.confirm(playerText().shell.confirmResetSettings)) return;
     await optionSettingsSync.reset();
     window.location.reload();
   }

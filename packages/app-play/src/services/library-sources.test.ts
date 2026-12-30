@@ -7,8 +7,12 @@ import {
   COURSE_TABLE_URLS_STORAGE_KEY,
   DEFAULT_COURSE_TABLE_URLS,
 } from '../course-table-import.ts';
-import { OPTION_SETTINGS_STORAGE_KEY, readStoredOptionSettings, writeOptionSettings } from '../option-settings.ts';
-import { clearPlayerSettings } from '../player-storage.ts';
+import {
+  OPTION_SETTINGS_STORAGE_KEY,
+  readStoredOptionSettings,
+  resetStoredOptions,
+  writeOptionSettings,
+} from '../option-settings.ts';
 import { EXTERNAL_SOURCES_STORAGE_KEY, externalSourceList, readStoredExternalSources } from './external-sources.ts';
 import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 
@@ -61,7 +65,7 @@ test('switching profiles and resetting a guest cannot expose or remove other sub
   bemuseServerList.change(() => [], storage);
   courseTableList.change(() => [], storage);
   expect(read(storage)).toEqual({ externalSources: [], bemuseServerURLs: [], courseTableURLs: [] });
-  clearPlayerSettings(storage);
+  resetStoredOptions(20, storage);
   setLibraryOwner('account-a');
   expect(read(storage)).toEqual(settings);
 });

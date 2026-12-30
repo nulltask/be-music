@@ -112,7 +112,8 @@ describe('two tabs that edit in the same instant', () => {
     const { afterListsStored } = await import('./stored-list.ts');
     const { mergeFavoriteEdits, storedFavorites } = await import('./favorites-storage.ts');
     const { bemuseServerList } = await import('../bemuse-server.ts');
-    const { readStoredOptionSettings, writeOptionSettings } = await import('../option-settings.ts');
+    const { checkOptionSettings, readStoredOptionSettings, writeOptionSettings } =
+      await import('../option-settings.ts');
     signIn('guest');
     const own = new Map<string, { value: string; until: number }>();
     const storage = {
@@ -136,7 +137,7 @@ describe('two tabs that edit in the same instant', () => {
     return {
       favorites: () => storedFavorites.current(storage).charts,
       servers: () => bemuseServerList.current(storage),
-      settings: () => readStoredOptionSettings(storage)?.settings,
+      settings: () => checkOptionSettings(readStoredOptionSettings(storage)?.settings ?? {}),
       mark(id: string) {
         const none = { music: [], charts: [] };
         storedFavorites.change((latest) => mergeFavoriteEdits(none, { music: [], charts: [id] }, latest), storage);
@@ -163,8 +164,8 @@ describe('two tabs that edit in the same instant', () => {
       for (const tab of [first, second]) {
         expect(tab.favorites()).toEqual(['a', 'b']);
         expect(tab.servers()).toContain('https://added.example.org/index.json');
-        expect(tab.settings()?.favorites?.charts).toEqual(['a', 'b']);
-        expect(tab.settings()?.bemuseServerURLs).toContain('https://added.example.org/index.json');
+        expect(tab.settings().favorites?.charts).toEqual(['a', 'b']);
+        expect(tab.settings().bemuseServerURLs).toContain('https://added.example.org/index.json');
       }
     });
     // Each tab reads the modules anew, which takes a busy machine a while.
@@ -176,10 +177,10 @@ describe('two tabs that edit in the same instant', () => {
     const [first, second] = [await openTab(stored), await openTab(stored)];
     first.addServer('https://added.example.org/index.json');
     second.mark('b');
-    await vi.waitFor(() => expect(first.settings()?.favorites?.charts).toEqual(['b']));
+    await vi.waitFor(() => expect(first.settings().favorites?.charts).toEqual(['b']));
     for (const tab of [first, second]) {
       expect(tab.servers()).toContain('https://added.example.org/index.json');
-      expect(tab.settings()?.bemuseServerURLs).toContain('https://added.example.org/index.json');
+      expect(tab.settings().bemuseServerURLs).toContain('https://added.example.org/index.json');
     }
   }, 30_000);
 
@@ -192,8 +193,8 @@ describe('two tabs that edit in the same instant', () => {
     first.mark('a');
     await vi.waitFor(() => {
       for (const tab of [first, second]) {
-        expect(tab.settings()?.favorites?.charts).toEqual(['a']);
-        expect(tab.settings()?.bemuseServerURLs).toEqual(tab.servers());
+        expect(tab.settings().favorites?.charts).toEqual(['a']);
+        expect(tab.settings().bemuseServerURLs).toEqual(tab.servers());
         expect(tab.servers()).toContain('https://second.example.org/index.json');
       }
     });
