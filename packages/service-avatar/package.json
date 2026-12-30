@@ -4,6 +4,7 @@
   "private": true,
   "description": "Shared avatar validation, storage keys, and generated images and handles for Be-Music services",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
