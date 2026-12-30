@@ -54,7 +54,19 @@ The official deployment uses **Workers Paid**. Self-hosted installations must st
 
 Accounts owns authentication, profiles and avatars. Scoreboard acts as an OIDC client and API resource server, mapping `(issuer, sub)` to a local player ID. Email does not link accounts. Public profiles are projected for ranking display. [Services](./services.md#3-sign-in) defines the authentication contract.
 
-Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account transfers scores idempotently on the next authenticated request using signed link claims. Former handles redirect to the current handle. Accounts decides who holds a handle and how long a former one stays reserved ([Services](./services.md#handles)): when it gives one to another account, after the reservation ends or the earlier owner is merged or deleted, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account merges it into that account on the next authenticated request, using signed link claims. Former handles redirect to the current handle. Accounts decides who holds a handle and how long a former one stays reserved ([Services](./services.md#handles)): when it gives one to another account, after the reservation ends or the earlier owner is merged or deleted, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+
+A merge (`src/merge-account.ts`) moves what the guest has in one transaction and deletes the guest in the same one, so a merge that fails changes nothing and the next request does it whole:
+
+- its scores, course runs, reports and chart-file claims;
+- its rivals, after the account's own and up to the limit, and its followers, if the account allows rivals;
+- its blocks, which then hold for the account, so a rival on either side of one is dropped;
+- its event entries, the earlier entry where both joined;
+- its handle and former handles, which become former handles of the account.
+
+Its display name, icon and sign-in methods go with it. Every column that refers to an account has its place in the module, and a test fails for a new one that has none.
+
+Every signed-in request reads the player's profile from Accounts, and an access token is verified with Accounts' keys. When Accounts does not answer within five seconds, or answers with an error or something unusable, the Scoreboard signs nobody in. Pages and API reads that need no account answer as they do signed out. Whatever writes or shows the player's own data answers `503`, `accounts-unavailable` from the API, so a client can tell it from a missing sign-in. A play the player hid answers `404` meanwhile, as it does to anyone else.
 
 ## 4. Chart identity
 
@@ -141,7 +153,7 @@ A match does not prove reuse. It leaves the API response, verification level, pe
 
 ## 6. Scoring rules
 
-**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). The player's **Submit when** option narrows this: by default a single play is sent only when it is the chart's first or its EX-SCORE beats the player's local best, and **Always** sends every play. Course runs are always sent ([Scoreboard submissions](./player-browser-media.md#scoreboard-submissions)). Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
+**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). The player's **Submit when** option narrows this: by default a single play is sent only when it is the chart's first or its EX-SCORE beats the player's local best, and **Always** sends every play. Course runs are always sent ([Scoreboard submissions](./player-browser-media.md#scoreboard-submissions)). A play that cannot be delivered, one made offline for example, is kept in the browser and sent later, so that a best the player already holds locally is not missing here. Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
 
 A manual play that seeks is practice (`PlayResult.practice`). Its first seek discards the replay recorder, and beatoraja PRACTICE records none, so neither has a replay to send: the web app skips best-record writes, Scoreboard submission and replay auto-save for that result, even if a host supplies replay data alongside it. Seeking a course stage or NONSTOP run also excludes the entire course and every later stage; course results remain available without a replay. Sending practice plays needs their range in the replay, and is left to a later change.
 
@@ -345,9 +357,11 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
   so they do not count), or once it appears in a difficulty table the Scoreboard follows. Until then nobody learns that
-  someone else played it: its ranking, its player and play counts and the ranks the API answers, the answer to a
-  submission among them, tell each player of their own plays alone (`toldTo` in `src/ranking.ts`). Only a player with a
-  record on it learns of their rivals' (section 9).
+  someone else played it: its ranking, its player and play counts, the place of a play in the lists of latest plays and
+  the ranks the API answers, the answer to a submission among them, tell each player of their own plays alone. Only a
+  player with a record on it learns of their rivals' (section 9). Every query that counts or names a chart's players
+  takes its condition from `src/told-plays.ts`, and `src/unlisted-charts.test.ts` asks every route before and after
+  another player plays such a chart: a new route has to be added to it.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
   progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
   tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`
@@ -433,7 +447,7 @@ The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_
 
 `PATCH /me` and `/me/avatar` edit the profile in standalone local development only: with Accounts configured, they answer `409` `managed-by-accounts` with the address to edit it at (`manageURL`). The `/library/*` routes forward the account's Registry subscriptions to the Registry (package README).
 
-`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/me/near`, `/me/overtaken`, `/charts/{chartFingerprint}/opponents`, `/charts/offers`, `/charts/summaries`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
+`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. A route that needs a session answers `401` `sign-in-required` without one, and `503` `accounts-unavailable` while Accounts cannot confirm the one it was sent ([section 3](#3-authentication-and-accounts)). `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/me/near`, `/me/overtaken`, `/charts/{chartFingerprint}/opponents`, `/charts/offers`, `/charts/summaries`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
 
 ## 9. Rivals, targets and ghosts
 

@@ -78,6 +78,12 @@ export {
 } from './profile-resolve.ts';
 export { REGISTRY_LIMITS } from './schema-primitives.ts';
 export {
+  RANKED_RULESET_IDS,
+  RIVAL_CHART_VIEWS,
+  type RankedRulesetId,
+  type RivalChartView,
+} from './scoreboard-lists.ts';
+export {
   STRICT_JSON_MAX_DEPTH,
   isWellFormedUTF16,
   parseStrictJSON,

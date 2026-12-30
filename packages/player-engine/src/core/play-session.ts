@@ -589,8 +589,8 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       input.presentation.follow(readBranchChart());
       playbackChart.onConditionalTimeline?.(
         applyBranchScroll(readBranchChart(), playbackChart),
-        resolveConditionalBranches(blocks, conditional.selections),
-        second && resolveConditionalBranches(blocks, second.selections),
+        resolveConditionalBranches(blocks, conditional.run.selections),
+        second && resolveConditionalBranches(blocks, second.run.selections),
       );
     }
     publish(seconds, beat);

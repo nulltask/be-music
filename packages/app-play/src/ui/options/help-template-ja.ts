@@ -791,7 +791,10 @@ export const OPTIONS_HELP_JA = html`
       <h4 class="help-menu-folder-title">Scoreboard</h4>
       <dl class="help-menu-items">
         <dt>Submit to Scoreboard</dt>
-        <dd>プレイが終わるたびに Scoreboard へ送ります (既定はオフ)。</dd>
+        <dd>
+          プレイが終わるたびに Scoreboard へ送ります
+          (既定はオフ)。オフラインで遊んだプレイはこのブラウザーに保存し、オンラインに戻ると送ります。
+        </dd>
         <dt>Submit when</dt>
         <dd>
           その譜面の自己ベスト EX-SCORE を超えたプレイだけ (初回は必ず、既定)

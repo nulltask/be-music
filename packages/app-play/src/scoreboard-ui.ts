@@ -49,9 +49,9 @@ import {
   describeSkippedSubmission,
   prepareCourseScoreboardSubmission,
   prepareScoreboardSubmission,
-  submitCourseToScoreboard,
-  submitToScoreboard,
 } from './scoreboard.ts';
+import { ScoreboardOutbox } from './scoreboard-outbox.ts';
+import { createIndexedDBOutboxStore } from './services/scoreboard-outbox-database.ts';
 import {
   answeredPlayRanking,
   failedPlayRanking,
@@ -195,9 +195,32 @@ export class ScoreboardPanel {
   private submitRuleThisPlay: ScoreboardSubmitRule = 'improved';
   /** The player's best EX-SCORE on the current play's chart as it started, before its result updates the record. */
   private previousBestEXScore: number | undefined;
+  private playing = false;
+  /** The plays on their way to the Scoreboard, kept while it cannot be reached. */
+  private readonly outbox: ScoreboardOutbox;
   private readonly host: ScoreboardPanelHost;
   constructor(host: ScoreboardPanelHost) {
     this.host = host;
+    this.outbox = new ScoreboardOutbox({
+      store: createIndexedDBOutboxStore(),
+      owner: currentLibraryOwner,
+      client: describeSubmittingClient(host.recorder),
+      maySendKept: () => !localOnly && !this.playing && host.settings().submitToScoreboard,
+      settledKept: (sent, refused) => {
+        const copy = playerText().lb;
+        host.setStatus(
+          [
+            ...(sent > 0 ? [copy.sentKept(sent)] : []),
+            ...(refused.length > 0 ? [copy.notSubmitted(refused.join(', '))] : []),
+          ].join(' · '),
+        );
+        if (sent === 0) return;
+        host.submitted?.();
+        // Not in a play that has started meanwhile: a changed account reloads the page.
+        if (!this.playing) void this.refreshAccount();
+      },
+      warn: (message, error) => host.warn(message, error),
+    });
     renderStartAccountLoading();
     onPlayerLangChange(() => {
       if (!this.accountReady) {
@@ -260,6 +283,7 @@ export class ScoreboardPanel {
     addEventListener('pageshow', (event) => {
       if (event.persisted) void this.refreshAccount({ signInSilently: true });
     });
+    addEventListener('online', () => void this.outbox.flush());
   }
   /** Runs an account action, reporting it in the status line and under the start card's account row. */
   private async runAccountAction(
@@ -290,6 +314,7 @@ export class ScoreboardPanel {
    * chart (`chartEntry`, absent for a course stage or a replay), and locks both until {@link unlock}.
    */
   lockForPlay(chartEntry?: LibraryChart): void {
+    this.playing = true;
     const settings = this.host.settings();
     this.submitThisPlay = !localOnly && settings.submitToScoreboard;
     this.submitRuleThisPlay = settings.scoreboardSubmitRule;
@@ -298,15 +323,18 @@ export class ScoreboardPanel {
     setDisabled(this.submitRuleController, true);
   }
   unlock(): void {
+    this.playing = false;
     setDisabled(this.submitController, false);
     setDisabled(this.submitRuleController, false);
+    void this.outbox.flush();
   }
   /**
    * Sends the play to the Scoreboard when "Submit to Scoreboard" was on at song start and the "Submit when" rule
    * latched with it lets the play through (`shouldSubmitPlay`, against `exScore`, the play's own EX-SCORE). Runs in the
    * background: the result screen never waits for it, and its outcome (rank, or why it was not sent) goes to the status
-   * line. Returns the ranking the play was sent to as it stands whenever it is asked, for the result skins; `undefined`
-   * when plays are not submitted.
+   * line. A play the Scoreboard does not answer for is kept and sent later ({@link ScoreboardOutbox}). Returns the
+   * ranking the play was sent to as it stands whenever it is asked, for the result skins; `undefined` when plays are
+   * not submitted.
    */
   maybeSubmit(
     replay: BeMusicReplay | undefined,
@@ -327,27 +355,26 @@ export class ScoreboardPanel {
     const playedRuleset = replay.play.rules.ruleset;
     const board = resolveReplayRecordPolicy(replay).scoreboard;
     let sent = sendingPlayRanking(this.host.chartRanking?.(chartEntry), board, performance.now());
-    void submitToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
-      .then((result) => {
+    void this.outbox.send('play', prepared.submission).then(({ result, error, kept }) => {
+      const now = performance.now();
+      if (result === undefined || result.status === 'failed') {
+        if (result === undefined) this.host.warn('scoreboard submission failed', error);
+        const copy = playerText().lb;
+        const reason = result?.error ?? copy.networkError;
+        const message = kept ? copy.kept(reason) : copy.notSubmitted(reason);
+        this.host.setStatus(message);
+        sent = failedPlayRanking(sent, now, message);
+      } else {
         const outcome = describeScoreboardResult(result, playedRuleset, board);
         this.host.setStatus(outcome);
-        const now = performance.now();
-        if (result.status === 'failed') {
-          sent = failedPlayRanking(sent, now, outcome);
-        } else {
-          // A ranked play's place has readouts of its own: the message says only that it was sent.
-          const message = result.unranked === undefined ? playerText().lb.submitted : outcome;
-          sent = answeredPlayRanking(sent, result, playedRuleset, now, message);
-          this.host.submitted?.();
-        }
-        // Refresh the account row; the submission may have changed what it shows.
-        void this.refreshAccount();
-      })
-      .catch((error: unknown) => {
-        this.host.warn('scoreboard submission failed', error);
-        this.host.setStatus(playerText().lb.network);
-        if (sent.state === 'loading') sent = failedPlayRanking(sent, performance.now(), playerText().lb.network);
-      });
+        // A ranked play's place has readouts of its own: the message says only that it was sent.
+        const message = result.unranked === undefined ? playerText().lb.submitted : outcome;
+        sent = answeredPlayRanking(sent, result, playedRuleset, now, message);
+        this.host.submitted?.();
+      }
+      // Refresh the account row; the submission may have changed what it shows.
+      if (result !== undefined) void this.refreshAccount();
+    });
     return () => withSummaryCounts(sent, this.host.chartRanking?.(chartEntry));
   }
   /**
@@ -369,15 +396,14 @@ export class ScoreboardPanel {
     }
     // Every stage of a ranked run is judged under one ruleset (the server refuses mixed ones).
     const playedRuleset = resolveCoursePlayedRuleset(courseReplay) ?? 'lr2';
-    void submitCourseToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
-      .then((result) => {
-        this.host.setStatus(describeCourseScoreboardResult(result, playedRuleset));
-        void this.refreshAccount();
-      })
-      .catch((error: unknown) => {
-        this.host.warn('scoreboard course submission failed', error);
-        this.host.setStatus(playerText().lb.courseNetwork);
-      });
+    void this.outbox.send('course', prepared.submission).then(({ result, error, kept }) => {
+      const copy = playerText().lb;
+      if (kept) this.host.setStatus(copy.courseKept(result?.status === 'failed' ? result.error : copy.networkError));
+      else if (result === undefined) this.host.setStatus(copy.courseNotSubmitted(copy.networkError));
+      else this.host.setStatus(describeCourseScoreboardResult(result, playedRuleset));
+      if (result === undefined) this.host.warn('scoreboard course submission failed', error);
+      else void this.refreshAccount();
+    });
   }
   /**
    * Re-reads the account into the Options dialog's "Account" row and the shared header. With `signInSilently`, a page
@@ -412,6 +438,8 @@ export class ScoreboardPanel {
     // Only an answer shapes the next visit's placeholder: a failed request (offline, a reload mid-request) says nothing.
     if (reached) rememberStartAccountState(state, defaultStorage());
     if (reached) this.host.accountRead?.(account);
+    // The Scoreboard answers, and someone is signed in to it: what is kept from before can go.
+    if (account !== undefined) void this.outbox.flush();
     this.renderAccountForm();
     this.renderStartAccount(account);
     setPlayerHeaderAccount(

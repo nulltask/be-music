@@ -3,6 +3,7 @@
 // the Scoreboard's part of Almost there, those on which they are near a clear or the place above. A list is read as its
 // folder is opened, a page at a time, and kept for a few minutes. Nothing of it is stored: signing out forgets it all.
 
+import { RIVAL_CHART_VIEWS, type RankedRulesetId, type RivalChartView } from '@be-music/registry-schema';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { clearLampAtRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
@@ -22,12 +23,9 @@ import {
   fetchRivals,
   NotARivalError,
   rankedRuleset,
-  RIVAL_VIEWS,
   type NearChart,
-  type RankedRulesetId,
   type Rival,
   type RivalChart,
-  type RivalView,
 } from './scoreboard-lists.ts';
 
 /** The prefix of the `moreId` of a rival's list, before its key. */
@@ -66,7 +64,7 @@ export interface RivalChartsDeps {
 }
 
 /** What a list lists: a view of one rival's charts, where any rival passed the player, or where a goal is near. */
-type ListView = RivalView | 'overtaken' | 'near';
+type ListView = RivalChartView | 'overtaken' | 'near';
 
 type ListItem = RivalChart | NearChart;
 
@@ -266,7 +264,7 @@ export class RivalCharts {
       label: labels[index]!,
       kind: 'rivals',
       charts: [],
-      folders: RIVAL_VIEWS.map((view) => this.folderOf(listKey(ruleset, view, handle), view, byId)),
+      folders: RIVAL_CHART_VIEWS.map((view) => this.folderOf(listKey(ruleset, view, handle), view, byId)),
     }));
   }
 
@@ -372,7 +370,7 @@ export class RivalCharts {
     if (key === listKey(ruleset, 'near')) return { view: 'near' };
     const rival = this.rivals.find(({ handle }) => key.endsWith(`:${handle}`));
     if (rival === undefined) return undefined;
-    const view = RIVAL_VIEWS.find((candidate) => key === listKey(ruleset, candidate, rival.handle));
+    const view = RIVAL_CHART_VIEWS.find((candidate) => key === listKey(ruleset, candidate, rival.handle));
     return view === undefined ? undefined : { view, handle: rival.handle };
   }
 

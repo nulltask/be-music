@@ -116,6 +116,15 @@ Course runs bypass this filter because they rank on more than EX-SCORE and produ
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
+The browser writes each play or course run to IndexedDB (`be-music-scoreboard-outbox`, `scoreboard-outbox.ts`) before it sends it, and removes it once the Scoreboard has accepted it or refused it for good. A play stays there when the connection fails, when the session has ended, or when the Scoreboard answers `429` or a `5xx`; the status line then says that it was kept.
+
+Kept plays are sent, the oldest first:
+
+- when the browser comes online, a play ends, or the page opens with the player signed in, and after a wait that starts at one minute and doubles up to 16 minutes;
+- never during a play, and not while **Submit to Scoreboard** is off;
+- once, even with several tabs open: a tab that sends a play holds a Web Lock for it. If an answer was lost, the play is sent again and the Scoreboard recognises it;
+- only for the account that made them. A page opened offline cannot tell whose it is, so its plays go to the account that is signed in once the player is online.
+
 The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
 To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.

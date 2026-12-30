@@ -1,4 +1,3 @@
-import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 /**
  * The engine side of a play on the built-in and LR2 play screens (`PlaySession`): launches the shared engine
  * (`runEngineDriver`) on the prepared chart, drains its UI signals each frame into the score, gauge, judgement, combo
@@ -9,9 +8,10 @@ import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runti
  */
 
 import type { ChartPlayVariant, RandomDraws, TimedSampleTrigger, TimingResolver } from '@be-music/chart-model';
-import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
+  type GuideSound,
   type PlayerRulesetInfo,
   type PlayerSummary,
   type PreparedPlaybackChartData,
@@ -53,7 +53,6 @@ import { resolveScratchAngle } from '@be-music/player-skin-sdk';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { runEngineDriver } from '../../runtime/engine-driver.ts';
-import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { ReplayTempo } from '../../runtime/play-tempo.ts';
 import { drainWebUISignals, type WebUIRuntimeCallbacks } from '../../runtime/web-ui-runtime.ts';
 import type { PlayChartContext } from './play-chart.ts';
@@ -72,6 +71,7 @@ import { applyPlayEvent } from './play-state.ts';
 import { resolveLaneInputTokens } from './play-cover-keys.ts';
 import { shouldSkipPlayKey } from './play-keys.ts';
 import { samplePlaybackRate } from './play-media.ts';
+import { playChartSounds, type PlaySoundsState } from './play-sounds.ts';
 import { resolveAudioEndSeconds } from './result-delay.ts';
 import {
   flushReplayView,
@@ -84,7 +84,11 @@ const log = logger('gameplay');
 
 /** The scene's members the engine side reads and writes: the play session's members of these names. */
 export interface PlayEngineContext
-  extends PlayViewSettingsContext, PlayEndingContext, Omit<PlayPresentation, 'longNotes' | 'playMoments'> {
+  extends
+    PlayViewSettingsContext,
+    PlayEndingContext,
+    PlaySoundsState,
+    Omit<PlayPresentation, 'longNotes' | 'playMoments'> {
   readonly options: Readonly<
     Pick<
       PlaySessionOptions,
@@ -167,12 +171,8 @@ export interface PlayEngineContext
   readonly footPedalChannel?: string;
   readonly audioContext: AudioContext | undefined;
   readonly audioBus: AudioBusHandle | undefined;
-  readonly decodedSamples: Map<string, AudioBuffer>;
-  readonly wavCmdVolumeMultipliers: Map<string, number>;
-  readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
-  readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  readonly midiFiles: readonly WebAudioMIDIFile[];
-  readonly nonstopMixer: NonstopStageMixer | undefined;
+  /** beatoraja's GUIDE SE: the sound of each judgment, which the engine's audio session plays as it judges. */
+  readonly guideSounds: ReadonlyMap<GuideSound, AudioBuffer>;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
   readonly outputDelaySeconds: number;
   readonly replayTempo: ReplayTempo | undefined;
@@ -562,11 +562,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       chart,
       notes: ctx.notes,
       autoSampleTriggers: ctx.autoSampleTriggers,
-      decodedSamples: ctx.decodedSamples,
-      bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      midiFiles: ctx.midiFiles,
-      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
+      ...playChartSounds(ctx),
     },
     ctx.playbackTempo / samplePlaybackRate(ctx),
   );

@@ -6,6 +6,7 @@
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type { EngineDriverAudioContext, EngineDriverOptions } from '../../runtime/engine-driver.ts';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
+import type { ChartSounds } from '../../runtime/web-audio-session.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
 import { CHART_OPTION_PROGRAM_VERSION, CHART_PLAY_OPTION_PROGRAM_VERSION } from '@be-music/chart-model';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
@@ -13,6 +14,7 @@ import type { ChartModifierOption } from '@be-music/player-engine/lanes';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
 import { samplePlaybackRate } from './play-media.ts';
+import { playChartSounds } from './play-sounds.ts';
 import { followTempoChange } from './play-view-settings.ts';
 
 /** The options `runEngineDriver` forwards to the engine. */
@@ -24,31 +26,38 @@ export type SharedEngineOptions = NonNullable<EngineDriverOptions['engineOptions
  */
 const PRACTICE_LOOP_CROSSFADE_SECONDS = 0.5;
 
-/** The audio backend the engine's session plays the chart through. */
+/**
+ * What the engine's audio session is told besides the chart's sounds. A setting added to the session does not compile
+ * until {@link buildEngineAudio} names it, or it is listed here among those a play has no use for: its samples are
+ * decoded slot by slot (`loadPlaySamples`), the engine waits for its start command and keeps the clock, and the
+ * session's label is the default.
+ */
+type PlayAudioSettings = Omit<
+  EngineDriverAudioContext,
+  keyof ChartSounds | 'nativeSampleRates' | 'chartStartDelayMs' | 'getChartStartContextTime' | 'backendLabel'
+>;
+
+/** The audio backend the engine's session plays the chart through: the play has no other session. */
 export function buildEngineAudio(
   ctx: PlayEngineContext,
   audioContext: AudioContext,
   audioBus: AudioBusHandle,
 ): EngineDriverAudioContext {
   return {
-    audioContext,
-    audioBus,
-    decodedSamples: ctx.decodedSamples,
-    wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-    bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-    synthesizedSamples: ctx.synthesizedSamples,
-    midiFiles: ctx.midiFiles,
-    // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
-    ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
-    playbackRate: samplePlaybackRate(ctx),
-    playbackRateFollowsTempo: supportsLiveTempoChange(ctx.options.tempoPitchMode ?? 'pitch'),
-    tempo: ctx.playbackTempo,
-    // A looping PRACTICE play fades in and crossfades back to its start each time round (#949).
-    ...(!ctx.options.replay && ctx.options.practiceRange !== undefined
-      ? { seekCrossfadeSeconds: PRACTICE_LOOP_CROSSFADE_SECONDS }
-      : {}),
-    // Read as the engine's session starts, after the play-start gate has measured it.
-    getOutputDelaySeconds: () => ctx.outputDelaySeconds,
+    ...playChartSounds(ctx),
+    ...withoutUndefined<PlayAudioSettings>({
+      audioContext,
+      audioBus,
+      guideSounds: ctx.guideSounds,
+      playbackRate: samplePlaybackRate(ctx),
+      playbackRateFollowsTempo: supportsLiveTempoChange(ctx.options.tempoPitchMode ?? 'pitch'),
+      tempo: ctx.playbackTempo,
+      // A looping PRACTICE play fades in and crossfades back to its start each time round (#949).
+      seekCrossfadeSeconds:
+        !ctx.options.replay && ctx.options.practiceRange !== undefined ? PRACTICE_LOOP_CROSSFADE_SECONDS : undefined,
+      // Read as the engine's session starts, after the play-start gate has measured it.
+      getOutputDelaySeconds: () => ctx.outputDelaySeconds,
+    }),
   };
 }
 
