@@ -1,7 +1,12 @@
 import { normalizeHandle, normalizeDisplayName } from '../src/profile-validation.ts';
 import { html, render } from 'lit';
 import './references.ts';
-import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
+import {
+  defineServiceUI,
+  holdControls,
+  watchInPlaceUpdates,
+  type BeMusicStatusElement,
+} from '@be-music/service-web-theme/client';
 /**
  * The Scoreboard pages' client script, bundled by scripts/build-client.ts into src/pages/client.generated.ts. It wires
  * what needs the browser: passkey sign-in and sign-out in the header, the settings page (profile form, icon upload,
@@ -38,7 +43,7 @@ function say(message: string | undefined, selector: string | BeMusicStatusElemen
 
 /**
  * Loads the page in view again and updates it in place, as a filter switch does: after an action that changes what the
- * page shows (signing out, hiding a play, saving the profile). A full reload is the fallback (the htmx:error listener).
+ * page shows (signing out, hiding a play, saving the profile). A page load is the fallback (`watchInPlaceUpdates` below).
  */
 async function refresh(): Promise<void> {
   await htmx.ajax('GET', location.pathname + location.search, {
@@ -49,24 +54,16 @@ async function refresh(): Promise<void> {
   });
 }
 
-/**
- * A partial update that fails (the network, a swap error) falls back to opening the page the plain way. A request that
- * a newer one replaced (`hx-sync`) is aborted on purpose and left alone.
- */
-document.addEventListener('htmx:error', (event) => {
-  const { ctx, error } = (
-    event as CustomEvent<{ ctx?: { request?: { method?: string; action?: string } }; error?: unknown }>
-  ).detail;
-  if (error instanceof DOMException && error.name === 'AbortError') return;
-  const request = ctx?.request;
-  if (request?.method !== 'GET' || request.action === undefined) return;
-  location.assign(request.action);
-});
-
-/** A choice in a header menu (the ruleset) closes the menu as its update starts; the morph would keep it open. */
-document.addEventListener('htmx:before:request', (event) => {
-  const menu = event.target instanceof Element ? event.target.closest<HTMLElement>('[popover]') : null;
+watchInPlaceUpdates(document, ({ source, method, action }) => {
+  // A choice in a header menu (the ruleset) closes the menu as its update starts; the morph would keep it open.
+  const menu = source?.closest<HTMLElement>('[popover]');
   if (menu?.matches(':popover-open')) menu.hidePopover();
+  return {
+    // An update that does not arrive (the network, a server that fails) opens the page the plain way.
+    failed() {
+      if (method === 'GET' && action !== '') location.assign(action);
+    },
+  };
 });
 
 class RequestFailure extends Error {
@@ -253,8 +250,7 @@ async function setScoreHidden(button: HTMLButtonElement, hidden: boolean): Promi
     button.closest('[data-visibility-controls]')?.querySelector<BeMusicStatusElement>('[data-visibility-status]') ??
     '[data-visibility-status]';
   for (const line of document.querySelectorAll<BeMusicStatusElement>('[data-visibility-status]')) say(undefined, line);
-  const peers = document.querySelectorAll<HTMLButtonElement>('[data-visibility-controls] button:enabled');
-  for (const peer of peers) peer.disabled = true;
+  const release = holdControls(document.querySelectorAll<HTMLButtonElement>('[data-visibility-controls] button'));
   button.setAttribute('aria-busy', 'true');
   try {
     const result = await callAccountAPI(path, {
@@ -271,7 +267,7 @@ async function setScoreHidden(button: HTMLButtonElement, hidden: boolean): Promi
   } catch (error) {
     unexpected(error, status);
   } finally {
-    for (const peer of peers) peer.disabled = false;
+    release();
     button.removeAttribute('aria-busy');
   }
 }
@@ -320,10 +316,9 @@ async function saveRivalChange(button: HTMLButtonElement, path: string, init: Re
   savingRivals = true;
   const scope = button.closest('[data-rival-scope]');
   const line = scope?.querySelector<BeMusicStatusElement>('[data-rival-status]');
-  const controls = document.querySelectorAll<HTMLButtonElement>(
-    '[data-rival-scope] button[data-account-action]:enabled',
+  const release = holdControls(
+    document.querySelectorAll<HTMLButtonElement>('[data-rival-scope] button[data-account-action]'),
   );
-  for (const control of controls) control.disabled = true;
   button.setAttribute('aria-busy', 'true');
   let error: string | undefined;
   try {
@@ -336,10 +331,7 @@ async function saveRivalChange(button: HTMLButtonElement, path: string, init: Re
     if (line) unexpected(cause, line);
   } finally {
     if (error && line) say(error, line);
-    for (const control of controls) {
-      if (control.dataset.accountAction !== 'reorder-rivals' || control.hasAttribute('data-rival-order'))
-        control.disabled = false;
-    }
+    release();
     button.removeAttribute('aria-busy');
     savingRivals = false;
   }
@@ -364,12 +356,10 @@ document.addEventListener('click', (event) => {
   const dialog = button.closest('dialog');
   const statusSelector = dialog === null ? undefined : `#${dialog.id} [data-auth-status]`;
   say(undefined, statusSelector);
-  button.disabled = true;
-  actions[action](button)
+  const release = holdControls([button]);
+  void actions[action](button)
     .catch((error: unknown) => unexpected(error, statusSelector))
-    .finally(() => {
-      button.disabled = action === 'reorder-rivals' && !button.hasAttribute('data-rival-order');
-    });
+    .finally(release);
 });
 
 function profileError(input: HTMLInputElement, message?: string) {
@@ -402,7 +392,7 @@ document.addEventListener('submit', (event) => {
     return;
   }
   const values = { handle: handle.value, displayName: name.value };
-  if (submit !== null) submit.disabled = true;
+  const release = holdControls(submit === null ? [] : [submit]);
   void callAccountAPI('/api/v0/me', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
@@ -423,9 +413,7 @@ document.addEventListener('submit', (event) => {
       field.focus();
     })
     .catch((error: unknown) => unexpected(error, '[data-settings-status]'))
-    .finally(() => {
-      if (submit !== null) submit.disabled = false;
-    });
+    .finally(release);
 });
 
 /**
@@ -438,7 +426,7 @@ document.addEventListener('submit', (event) => {
   event.preventDefault();
   const data = new FormData(form);
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-  if (submit !== null) submit.disabled = true;
+  const release = holdControls(submit === null ? [] : [submit]);
   say(undefined, '[data-event-status]');
   void request('/api/v0/events', {
     method: 'POST',
@@ -462,9 +450,7 @@ document.addEventListener('submit', (event) => {
       say(message, '[data-event-status]');
     })
     .catch((error: unknown) => unexpected(error, '[data-event-status]'))
-    .finally(() => {
-      if (submit !== null) submit.disabled = false;
-    });
+    .finally(release);
 });
 
 /** A form field's text, or empty. */
@@ -498,7 +484,7 @@ async function updateAvatar(source: HTMLInputElement | HTMLButtonElement, file?:
   const fieldset = controls?.querySelector('fieldset');
   if (!fieldset || fieldset.disabled) return;
   const active = source.closest('[data-avatar-action]');
-  fieldset.disabled = true;
+  const release = holdControls([fieldset]);
   active?.setAttribute('aria-busy', 'true');
   say(undefined, '#avatar-error');
   let failure = file ? t.avatarUploadFailed : t.avatarResetFailed;
@@ -524,7 +510,7 @@ async function updateAvatar(source: HTMLInputElement | HTMLButtonElement, file?:
   } finally {
     if (source instanceof HTMLInputElement) source.value = '';
     active?.removeAttribute('aria-busy');
-    fieldset.disabled = false;
+    release();
   }
 }
 
@@ -753,7 +739,7 @@ document.addEventListener('submit', (event) => {
 
 async function shareWithDevice(button: HTMLButtonElement) {
   if (button.disabled) return;
-  button.disabled = true;
+  const release = holdControls([button]);
   const line = document.querySelector<HTMLElement>('[data-share-status]');
   if (line) line.hidden = true;
   const source = document.querySelector<HTMLScriptElement>('script[data-score-card]');
@@ -763,7 +749,7 @@ async function shareWithDevice(button: HTMLButtonElement) {
     if (!button.isConnected || (error instanceof Error && error.name === 'AbortError')) return;
     renderFeedback('[data-share-status]', t.nativeShareFailed, 'error', error);
   } finally {
-    button.disabled = false;
+    release();
   }
 }
 
