@@ -127,6 +127,7 @@ export interface PlayRouteDeps {
     RecordsService,
     | 'resolveChartHashes'
     | 'lookupChartBestRecord'
+    | 'peekCourseRecord'
     | 'activePlayRecordKey'
     | 'activeStageRecordKey'
     | 'takeActivePlayRecordKey'
@@ -553,7 +554,16 @@ export class PlayRoute {
     const { onExit, onChartFinished, onRestart, onHiSpeedChange, onTempoChange } = callbacks;
     const source = resolveChartSource(this.library.collection, chartEntry);
     const practiceRange = practicing ? this.practiceRange?.(chartEntry) : undefined;
-    const bestEXScore = this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0;
+    // A NONSTOP run is paced by its course's record, the one its result compares it with: the stitched chart has none.
+    const bestRecord =
+      nonstop === undefined
+        ? this.records.lookupChartBestRecord(chartEntry)
+        : this.records.peekCourseRecord(
+            nonstop.course,
+            replay?.play.rules.ruleset ?? this.guiState.judgeRuleset,
+            nonstop.prepared.stitched.placement,
+          );
+    const bestEXScore = bestRecord?.exScore ?? 0;
     const options = withoutUndefined<PlaySceneOptions>({
       // The scene's own: the play listens for its keys and pads itself.
       keyTarget: undefined,
