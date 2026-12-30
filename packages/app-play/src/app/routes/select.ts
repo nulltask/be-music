@@ -38,7 +38,7 @@ import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { mergeFavoriteEdits, readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
-import { playerLang } from '../../player-copy.ts';
+import { playerLang, playerText } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
@@ -298,6 +298,17 @@ export class SelectRoute {
     else await this.showSelect(navigation);
   }
 
+  /** Sends the favourites just marked, and says so when they stay on this browser. */
+  private async syncFavorites(): Promise<void> {
+    if (!optionSettingsSync.favoritesPending) return;
+    await optionSettingsSync.flush();
+    if (optionSettingsSync.tooLarge) this.setStatus(playerText().shell.settingsTooLarge);
+    else if (optionSettingsSync.favoritesPending)
+      this.setStatus(
+        playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
+      );
+  }
+
   /**
    * Shows the select screen: the one the router keeps, brought up to date, or a new one when none is kept or another
    * family draws it now. The cursor comes back where it was, or to the course bar a course was started from. The run
@@ -417,13 +428,7 @@ export class SelectRoute {
           storeFavorites(merged);
           this.library.kept.noteFavorites(merged);
           this.optionsDialog.scheduleSettingsSave();
-          if (optionSettingsSync.favoritesPending)
-            void optionSettingsSync.flush().then(() => {
-              if (optionSettingsSync.favoritesPending)
-                this.setStatus(
-                  playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
-                );
-            });
+          void this.syncFavorites();
         },
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined

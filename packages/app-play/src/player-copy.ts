@@ -208,6 +208,8 @@ const en = {
     },
     sourceFolderOnly: 'Show only in source folders',
     librarySourcesPending: 'Library source changes are waiting to sync with your account.',
+    settingsTooLarge:
+      'Your settings are too large for the server, so changes stay in this browser only. Remove some favorites or library sources to sync them again.',
     externalSourceUnreadable: (reason: string) => `Could not read the URL: ${reason}`,
     externalSourceFull: (max: number) => `At most ${max} catalogs can be added. Remove one first.`,
     externalURLProblems: {
@@ -858,6 +860,8 @@ const ja: typeof en = {
     },
     sourceFolderOnly: '選曲元のフォルダだけに表示',
     librarySourcesPending: '選曲元の変更はまだアカウントに同期されていません。',
+    settingsTooLarge:
+      '設定が大きすぎてサーバーに保存できないため、変更はこのブラウザにだけ残ります。お気に入りか選曲元を減らすと、また同期されます。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,
     externalSourceFull: (max: number) => `追加できるカタログは ${max} 件までです。先にどれかを削除してください。`,
     externalURLProblems: {

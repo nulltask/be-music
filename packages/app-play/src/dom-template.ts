@@ -2,6 +2,7 @@ import { playerLang, playerText } from './player-copy.ts';
 import { localized } from './ui/localized.ts';
 import { PLAYER_HELP_TEMPLATE } from './ui/help-template.ts';
 import { OPTIONS_HELP_TEMPLATE } from './ui/options/help-template.ts';
+import { settingsSizeNotice } from './ui/options/source-sync-status.ts';
 import { PLAYER_BUILD_INFO } from './ui/shell-build-info.ts';
 import { html } from 'lit';
 import { dialogShortcutAria, dialogShortcutHint } from './ui/dialog-shortcuts.ts';
@@ -645,6 +646,7 @@ export const PLAYER_APP_TEMPLATE = html`
               spellcheck="false"
             />
           </header>
+          ${settingsSizeNotice()}
           <div id="options-search-results" class="options-search-results" hidden></div>
           <div data-remembered-folder-actions></div>
           <section id="options-modal-body" class="options-body"></section>

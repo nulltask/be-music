@@ -27,7 +27,20 @@ export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const RESET_PENDING_KEY = 'be-music.settings-reset-pending';
 const BASE_KEY = 'be-music.settings-acknowledged';
 const emptyFavorites = { music: [], charts: [] };
+/** How long a request that carries next to nothing may take. A document has {@link requestTimeout}. */
 const REQUEST_TIMEOUT_MS = 2500;
+/** The slowest connection a document is given the time for, in bytes per millisecond: 256 kbps. */
+const SLOWEST_TRANSFER = 32;
+/** How long a page's start waits for {@link OptionSettingsSync.reconcile}: two reads and two writes. */
+const START_WAIT_MS = 4 * REQUEST_TIMEOUT_MS;
+/** A browser fails a `keepalive` request at once when the bodies of those in flight come to more than this. */
+const KEEPALIVE_MAX_BYTES = 64 * 1024;
+
+const bytesOf = (text: string): number => new TextEncoder().encode(text).byteLength;
+
+/** Time enough for a document of `bytes` to get through. */
+const requestTimeout = (bytes: number): AbortSignal =>
+  AbortSignal.timeout(REQUEST_TIMEOUT_MS + Math.ceil(bytes / SLOWEST_TRANSFER));
 
 function defaultStorage(): Storage | undefined {
   try {
@@ -170,6 +183,7 @@ export class OptionSettingsSync {
   private saved: RawOptionSettings | undefined;
   /** Whether this page has seen a stored document. One that is gone since then was reset in another tab. */
   private documentSeen = false;
+  private refusedForSize = false;
 
   public constructor(options: { storage?: PlayerStorage; fetch?: typeof fetch; now?: () => number } = {}) {
     this.storage = options.storage ?? defaultStorage();
@@ -231,10 +245,24 @@ export class OptionSettingsSync {
     return this.queue;
   }
 
-  /** Reconciles before constructing the UI. A request never overwrites an edit made while it was in flight. */
+  /**
+   * Reconciles before constructing the UI. A request never overwrites an edit made while it was in flight. The page does
+   * not wait for more than {@link START_WAIT_MS}: what a large document still has to send or fetch then comes in behind
+   * it, as another tab's changes do.
+   */
   public async reconcile(): Promise<void> {
     if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return;
-    await this.enqueue(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, START_WAIT_MS);
+    });
+    await Promise.race([this.exchange(), waited]);
+    clearTimeout(timer);
+  }
+
+  /** Takes over the server's document, or sends this browser's when that one is newer or holds edits. */
+  private exchange(): Promise<void> {
+    return this.enqueue(async () => {
       if (this.resetting) return;
       if (!(await this.retryReset()) || this.resetting) return;
       const local = this.local();
@@ -244,7 +272,8 @@ export class OptionSettingsSync {
         response = await this.doFetch(PLAYER_SETTINGS_PATH, {
           headers: this.ownerHeaders(),
           credentials: 'same-origin',
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          // The server's document is about as large as the one this browser holds of it.
+          signal: requestTimeout(local ? bytesOf(JSON.stringify(local)) : 0),
         });
         if (!response.ok) return;
         const remote = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
@@ -352,6 +381,15 @@ export class OptionSettingsSync {
 
   private readonly sourceListeners = new Set<(pending: boolean) => void>();
 
+  /**
+   * Whether the server refused the document because it is too large, so nothing this browser changes is synced until it
+   * is smaller: unlike a request that failed, sending it again does not help, and the player is told.
+   */
+  public get tooLarge(): boolean {
+    return this.refusedForSize;
+  }
+
+  /** Calls `listener` after each exchange with the server, with whether the library's sources still wait for one. */
   public onSourceSyncChange(listener: (pending: boolean) => void): () => void {
     this.sourceListeners.add(listener);
     return () => this.sourceListeners.delete(listener);
@@ -502,6 +540,8 @@ export class OptionSettingsSync {
     try {
       const owner = currentLibraryOwner();
       const conditional = method === 'PUT' && owner?.startsWith('account-');
+      const body = JSON.stringify(document);
+      const bytes = bytesOf(body);
       const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
         method,
         credentials: 'same-origin',
@@ -510,17 +550,19 @@ export class OptionSettingsSync {
           ...this.ownerHeaders(),
           ...(conditional ? { 'be-music-settings-base': String(base?.document.updatedAt ?? -1) } : {}),
         },
-        body: JSON.stringify(document),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        keepalive: true,
+        body,
+        signal: requestTimeout(bytes),
+        // A page that closes takes a larger document's request with it, and the next visit sends what is stored here.
+        keepalive: bytes <= KEEPALIVE_MAX_BYTES,
       });
       if (owner !== currentLibraryOwner()) return undefined;
+      if (response.ok || response.status === 413) this.refusedForSize = !response.ok;
       if (conditional && response.status === 409 && retry && !this.resetting) {
         const read = await this.doFetch(PLAYER_SETTINGS_PATH, {
           headers: this.ownerHeaders(),
           credentials: 'same-origin',
           cache: 'no-store',
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: requestTimeout(bytes),
         });
         if (!read.ok) return undefined;
         const remote = parseOptionSettingsDocument(await read.text());
