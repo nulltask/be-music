@@ -230,7 +230,7 @@ async function playChart(
     // Only defer activation if a choice on this tick can replace the reversal.
     const pending =
       session.conditional && anchor && !Number.isFinite(anchor.seconds)
-        ? session.conditional.selections.indexOf(undefined)
+        ? session.conditional.run.selections.indexOf(undefined)
         : -1;
     const deferred =
       pending >= 0 &&
