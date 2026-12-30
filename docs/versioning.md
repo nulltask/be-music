@@ -117,7 +117,7 @@ A benchmark case's `revision` says which work the case measures. It rises as [AG
 1. Name the data, its strategy from section 2, and who still holds data of the old version.
 2. Change the constant, the writer and the reader in one pull request. For services, deploy a reader for both versions first and the new writer after it, so that a rollback can still read what was written.
 3. Add tests: the new version is written; the old version is converted, judged by its own rules or skipped, whichever the strategy says; a version above the newest is skipped; and one unreadable record leaves its neighbours alone.
-4. Keep an example file of every stable version that is still read, and never edit it.
+4. Keep an example file of every stable version that is still read, and never edit it. For replays, the judge rulesets and NONSTOP stitching, these are the [golden replays](../test/regression/README.md#golden-replays): their test fails when judging or stitching changes under the same version, and says whether to record them again or to raise the version.
 5. Update this page, the format's specification and the changeset. The changeset says what users lose or have to do again.
 6. When old support ends, first check that no data of that version is left, or announce its end. Then remove the reader, its example file and its row here.
 

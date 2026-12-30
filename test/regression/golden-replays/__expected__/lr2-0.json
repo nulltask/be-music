@@ -1,0 +1,659 @@
+{
+  "versions": {
+    "ruleset": "lr2/0",
+    "play.rules.versions": "beta3 100201",
+    "play.rules.longNotes": 0
+  },
+  "rules": {
+    "selection": "lowest",
+    "multiBad": true,
+    "ignoreLateBadOnLNHead": true,
+    "lnEarlyRelease": "head-unless-beyond-good",
+    "pressDuringLongNote": "rejudge-head-or-empty-poor",
+    "longNoteReleaseMarginUs": {
+      "note": 0,
+      "scratch": 0
+    },
+    "headBadSkipsTail": false,
+    "scratchHoldsBySource": false,
+    "comboBreaksOnEmptyPoor": false,
+    "emptyPoorOnNextNoteOnly": true,
+    "mineTrigger": "press-ahead-or-hold",
+    "hcnTick": {
+      "heldJudge": 1,
+      "heldRate": 0.5,
+      "releasedJudge": 3,
+      "releasedRate": 0.5
+    },
+    "gaugeSource": "lr2",
+    "effectiveTotal": 300,
+    "noteCount": 63,
+    "moneyScore": true,
+    "windows": {
+      "#RANK 0": {
+        "note": "{judges:[[-8000,8000],[-24000,24000],[-40000,40000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-8000,8000],[-24000,24000],[-40000,40000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-40000,40000],[-40000,40000],[-40000,40000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-40000,40000],[-40000,40000],[-40000,40000],[-200000,200000]]}"
+      },
+      "#RANK 1": {
+        "note": "{judges:[[-15000,15000],[-30000,30000],[-60000,60000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-15000,15000],[-30000,30000],[-60000,60000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-60000,60000],[-60000,60000],[-60000,60000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-60000,60000],[-60000,60000],[-60000,60000],[-200000,200000]]}"
+      },
+      "#RANK 2": {
+        "note": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}"
+      },
+      "#RANK 3": {
+        "note": "{judges:[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-120000,120000],[-120000,120000],[-120000,120000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-120000,120000],[-120000,120000],[-120000,120000],[-200000,200000]]}"
+      },
+      "5 KEY SP": {
+        "note": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}"
+      },
+      "7 KEY SP": {
+        "note": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}"
+      },
+      "9 KEY (PMS-STD)": {
+        "note": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}"
+      },
+      "24 KEY SP": {
+        "note": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "scratch": "{judges:[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],ms:[0,999999]}",
+        "longNoteEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}",
+        "longScratchEnd": "{judges:[[-100000,100000],[-100000,100000],[-100000,100000],[-200000,200000]]}"
+      }
+    },
+    "gauges": {
+      "5 KEY SP": {
+        "GROOVE": "{id:GROOVE,min:2,max:100,initial:20,border:80,survival:false,values:[4.761904716491699,4.761904716491699,2.3809523582458496,-4,-6,-2],guts:[]}",
+        "HARD": "{id:HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[],clearBorder:80}",
+        "EASY": "{id:EASY,min:2,max:100,initial:20,border:80,survival:false,values:[5.714285659790039,5.714285659790039,2.8571428298950194,-3.2,-4.800000000000001,-1.6],guts:[]}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:DEATH-CORRECTED,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[]}"
+      },
+      "7 KEY SP": {
+        "GROOVE": "{id:GROOVE,min:2,max:100,initial:20,border:80,survival:false,values:[4.761904716491699,4.761904716491699,2.3809523582458496,-4,-6,-2],guts:[]}",
+        "HARD": "{id:HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[],clearBorder:80}",
+        "EASY": "{id:EASY,min:2,max:100,initial:20,border:80,survival:false,values:[5.714285659790039,5.714285659790039,2.8571428298950194,-3.2,-4.800000000000001,-1.6],guts:[]}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:DEATH-CORRECTED,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[]}"
+      },
+      "9 KEY (PMS-STD)": {
+        "GROOVE": "{id:GROOVE,min:2,max:100,initial:20,border:80,survival:false,values:[4.761904716491699,4.761904716491699,2.3809523582458496,-4,-6,-2],guts:[]}",
+        "HARD": "{id:HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[],clearBorder:80}",
+        "EASY": "{id:EASY,min:2,max:100,initial:20,border:80,survival:false,values:[5.714285659790039,5.714285659790039,2.8571428298950194,-3.2,-4.800000000000001,-1.6],guts:[]}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:DEATH-CORRECTED,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[]}"
+      },
+      "24 KEY SP": {
+        "GROOVE": "{id:GROOVE,min:2,max:100,initial:20,border:80,survival:false,values:[4.761904716491699,4.761904716491699,2.3809523582458496,-4,-6,-2],guts:[]}",
+        "HARD": "{id:HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[],clearBorder:80}",
+        "EASY": "{id:EASY,min:2,max:100,initial:20,border:80,survival:false,values:[5.714285659790039,5.714285659790039,2.8571428298950194,-3.2,-4.800000000000001,-1.6],guts:[]}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:DEATH-CORRECTED,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[]}"
+      },
+      "grade course": {
+        "GROOVE": "{id:GRADE,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-2,-3,-2],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "HARD": "{id:GRADE-HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:GRADE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}",
+        "EASY": "{id:GRADE,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-2,-3,-2],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:GRADE,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-2,-3,-2],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH-CORRECTED": "{id:GRADE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}"
+      },
+      "expert course": {
+        "GROOVE": "{id:COURSE,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-1.5,-2,-1.5],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "HARD": "{id:COURSE-HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:COURSE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}",
+        "EASY": "{id:COURSE-EASY,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.12,0.12,0.048,-1.2,-1.6,-1.2],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:COURSE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}"
+      },
+      "nonstop course": {
+        "GROOVE": "{id:COURSE,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.04,-1.5,-2,-1.5],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "HARD": "{id:COURSE-HARD,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,0.1,0.05,-29.723076923076924,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6}]}",
+        "DEATH": "{id:COURSE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}",
+        "EASY": "{id:COURSE-EASY,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.12,0.12,0.048,-1.2,-1.6,-1.2],guts:[{threshold:32,multiplier:0.6}],mineFloor:2}",
+        "P-ATTACK": "{id:P-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0.1,-1,-100,-100,-100,-100],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "G-ATTACK": "{id:G-ATTACK,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[-49.53846153846154,-1,0.1,-6,-49.53846153846154,-9.907692307692308],guts:[{threshold:32,multiplier:0.6,judges:[3,4,5]}]}",
+        "DEATH-CORRECTED": "{id:COURSE-DEATH,min:0,max:100,initial:100,border:0,survival:true,death:2,values:[0,0,0,-100,-100,0],guts:[{threshold:32,multiplier:0.6}]}"
+      }
+    }
+  },
+  "plays": {
+    "normal-play": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 38,
+          "great": 18,
+          "good": 5,
+          "bad": 1,
+          "poor": 1,
+          "emptyPoor": 0
+        },
+        "fast": 11,
+        "slow": 12,
+        "exScore": 94,
+        "noteCount": 63,
+        "maxCombo": 32,
+        "djLevel": "A",
+        "gauge": {
+          "type": "GROOVE",
+          "final": 100,
+          "cleared": true
+        },
+        "score": 153174
+      },
+      "gauges": {
+        "GROOVE": "{type:GROOVE,final:100,cleared:true}",
+        "HARD": "{type:HARD,final:24.68846153846154,cleared:true}",
+        "DEATH": "{type:DEATH,final:0,cleared:false,failedMidPlay:true}",
+        "EASY": "{type:EASY,final:100,cleared:true}",
+        "P-ATTACK": "{type:P-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "G-ATTACK": "{type:G-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH-CORRECTED": "{type:DEATH-CORRECTED,final:0,cleared:false,failedMidPlay:true}"
+      }
+    },
+    "press-timing": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 11,
+          "great": 8,
+          "good": 8,
+          "bad": 20,
+          "poor": 18,
+          "emptyPoor": 8
+        },
+        "fast": 8,
+        "slow": 8,
+        "exScore": 30,
+        "noteCount": 65,
+        "maxCombo": 27,
+        "djLevel": "E",
+        "gauge": {
+          "type": "GROOVE",
+          "final": 2,
+          "cleared": false
+        },
+        "score": 52307
+      },
+      "gauges": {
+        "GROOVE": "{type:GROOVE,final:2,cleared:false}",
+        "HARD": "{type:HARD,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH": "{type:DEATH,final:0,cleared:false,failedMidPlay:true}",
+        "EASY": "{type:EASY,final:2,cleared:false}",
+        "P-ATTACK": "{type:P-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "G-ATTACK": "{type:G-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH-CORRECTED": "{type:DEATH-CORRECTED,final:0,cleared:false,failedMidPlay:true}"
+      }
+    },
+    "long-notes": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 205,
+          "great": 0,
+          "good": 0,
+          "bad": 56,
+          "poor": 91,
+          "emptyPoor": 1
+        },
+        "fast": 0,
+        "slow": 0,
+        "exScore": 410,
+        "noteCount": 352,
+        "maxCombo": 13,
+        "djLevel": "B",
+        "gauge": {
+          "type": "GROOVE",
+          "final": 2,
+          "cleared": false
+        },
+        "score": 116477
+      },
+      "gauges": {
+        "GROOVE": "{type:GROOVE,final:2,cleared:false}",
+        "HARD": "{type:HARD,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH": "{type:DEATH,final:0,cleared:false,failedMidPlay:true}",
+        "EASY": "{type:EASY,final:9.077273273468013,cleared:false}",
+        "P-ATTACK": "{type:P-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "G-ATTACK": "{type:G-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH-CORRECTED": "{type:DEATH-CORRECTED,final:0,cleared:false,failedMidPlay:true}"
+      }
+    },
+    "mines-and-empty-poors": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 13,
+          "great": 5,
+          "good": 1,
+          "bad": 2,
+          "poor": 4,
+          "emptyPoor": 2
+        },
+        "fast": 1,
+        "slow": 5,
+        "exScore": 31,
+        "noteCount": 22,
+        "maxCombo": 13,
+        "djLevel": "A",
+        "gauge": {
+          "type": "GROOVE",
+          "final": 66.09090828895569,
+          "cleared": false
+        },
+        "minePoor": 3,
+        "score": 143181
+      },
+      "gauges": {
+        "GROOVE": "{type:GROOVE,final:66.09090828895569,cleared:false}",
+        "HARD": "{type:HARD,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH": "{type:DEATH,final:0,cleared:false,failedMidPlay:true}",
+        "EASY": "{type:EASY,final:86.50908994674684,cleared:true}",
+        "P-ATTACK": "{type:P-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "G-ATTACK": "{type:G-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH-CORRECTED": "{type:DEATH-CORRECTED,final:0,cleared:false,failedMidPlay:true}"
+      }
+    },
+    "gauge-failure": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 4,
+          "great": 0,
+          "good": 0,
+          "bad": 0,
+          "poor": 2,
+          "emptyPoor": 0
+        },
+        "fast": 0,
+        "slow": 0,
+        "exScore": 8,
+        "noteCount": 40,
+        "maxCombo": 4,
+        "djLevel": "F",
+        "gauge": {
+          "type": "HARD",
+          "final": 0,
+          "cleared": false,
+          "failedMidPlay": true
+        },
+        "score": 20000
+      },
+      "gauges": {
+        "GROOVE": "{type:GROOVE,final:2,cleared:false}",
+        "HARD": "{type:HARD,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH": "{type:DEATH,final:0,cleared:false,failedMidPlay:true}",
+        "EASY": "{type:EASY,final:2,cleared:false}",
+        "P-ATTACK": "{type:P-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "G-ATTACK": "{type:G-ATTACK,final:0,cleared:false,failedMidPlay:true}",
+        "DEATH-CORRECTED": "{type:DEATH-CORRECTED,final:0,cleared:false,failedMidPlay:true}"
+      }
+    }
+  },
+  "courses": {
+    "nonstop-course": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 9,
+          "great": 4,
+          "good": 5,
+          "bad": 0,
+          "poor": 4,
+          "emptyPoor": 0
+        },
+        "fast": 5,
+        "slow": 4,
+        "exScore": 22,
+        "noteCount": 22,
+        "missCount": 4,
+        "maxCombo": 5,
+        "djLevel": "C",
+        "gauge": {
+          "type": "COURSE",
+          "final": 93.29999999999997,
+          "cleared": true
+        },
+        "stagesPlayed": 5,
+        "lamp": "NORMAL",
+        "stages": [
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 3,
+              "great": 2,
+              "good": 0,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 2,
+            "slow": 0,
+            "exScore": 8,
+            "noteCount": 6,
+            "maxCombo": 4,
+            "djLevel": "A",
+            "gauge": {
+              "type": "COURSE",
+              "final": 98.1,
+              "cleared": true
+            },
+            "score": 133333,
+            "course": {
+              "combo": 1,
+              "maxCombo": 4
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 0,
+              "great": 0,
+              "good": 2,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 1,
+            "exScore": 0,
+            "noteCount": 2,
+            "maxCombo": 2,
+            "djLevel": "F",
+            "gauge": {
+              "type": "COURSE",
+              "final": 98.08000000000001,
+              "cleared": true
+            },
+            "score": 50000,
+            "course": {
+              "combo": 2,
+              "maxCombo": 4
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 3,
+              "great": 0,
+              "good": 1,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 0,
+            "exScore": 6,
+            "noteCount": 5,
+            "maxCombo": 2,
+            "djLevel": "B",
+            "gauge": {
+              "type": "COURSE",
+              "final": 96.75999999999999,
+              "cleared": true
+            },
+            "score": 130000,
+            "course": {
+              "combo": 2,
+              "maxCombo": 6
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 0,
+              "great": 1,
+              "good": 2,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 2,
+            "exScore": 1,
+            "noteCount": 4,
+            "maxCombo": 2,
+            "djLevel": "F",
+            "gauge": {
+              "type": "COURSE",
+              "final": 94.8,
+              "cleared": true
+            },
+            "score": 50000,
+            "course": {
+              "combo": 1,
+              "maxCombo": 5
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 3,
+              "great": 1,
+              "good": 0,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 0,
+            "slow": 1,
+            "exScore": 7,
+            "noteCount": 5,
+            "maxCombo": 3,
+            "djLevel": "A",
+            "gauge": {
+              "type": "COURSE",
+              "final": 93.29999999999997,
+              "cleared": true
+            },
+            "score": 140000,
+            "course": {
+              "combo": 1,
+              "maxCombo": 5
+            }
+          }
+        ]
+      }
+    },
+    "nonstop-course-lr2": {
+      "status": "simulated",
+      "result": {
+        "ruleset": "lr2/0",
+        "judge": {
+          "pgreat": 7,
+          "great": 8,
+          "good": 3,
+          "bad": 0,
+          "poor": 4,
+          "emptyPoor": 0
+        },
+        "fast": 6,
+        "slow": 5,
+        "exScore": 22,
+        "noteCount": 22,
+        "missCount": 4,
+        "maxCombo": 5,
+        "djLevel": "C",
+        "gauge": {
+          "type": "COURSE",
+          "final": 93.41999999999994,
+          "cleared": true
+        },
+        "stagesPlayed": 5,
+        "lamp": "NORMAL",
+        "stages": [
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 1,
+              "great": 4,
+              "good": 0,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 3,
+            "slow": 1,
+            "exScore": 6,
+            "noteCount": 6,
+            "maxCombo": 4,
+            "djLevel": "C",
+            "gauge": {
+              "type": "COURSE",
+              "final": 98.1,
+              "cleared": true
+            },
+            "score": 100000,
+            "course": {
+              "combo": 1,
+              "maxCombo": 4
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 0,
+              "great": 2,
+              "good": 0,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 1,
+            "exScore": 2,
+            "noteCount": 2,
+            "maxCombo": 2,
+            "djLevel": "C",
+            "gauge": {
+              "type": "COURSE",
+              "final": 98.19999999999999,
+              "cleared": true
+            },
+            "score": 100000,
+            "course": {
+              "combo": 2,
+              "maxCombo": 4
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 3,
+              "great": 0,
+              "good": 1,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 0,
+            "exScore": 6,
+            "noteCount": 5,
+            "maxCombo": 2,
+            "djLevel": "B",
+            "gauge": {
+              "type": "COURSE",
+              "final": 96.87999999999997,
+              "cleared": true
+            },
+            "score": 130000,
+            "course": {
+              "combo": 2,
+              "maxCombo": 6
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 0,
+              "great": 1,
+              "good": 2,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 1,
+            "slow": 2,
+            "exScore": 1,
+            "noteCount": 4,
+            "maxCombo": 2,
+            "djLevel": "F",
+            "gauge": {
+              "type": "COURSE",
+              "final": 94.91999999999997,
+              "cleared": true
+            },
+            "score": 50000,
+            "course": {
+              "combo": 1,
+              "maxCombo": 5
+            }
+          },
+          {
+            "ruleset": "lr2/0",
+            "judge": {
+              "pgreat": 3,
+              "great": 1,
+              "good": 0,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0
+            },
+            "fast": 0,
+            "slow": 1,
+            "exScore": 7,
+            "noteCount": 5,
+            "maxCombo": 3,
+            "djLevel": "A",
+            "gauge": {
+              "type": "COURSE",
+              "final": 93.41999999999994,
+              "cleared": true
+            },
+            "score": 140000,
+            "course": {
+              "combo": 1,
+              "maxCombo": 5
+            }
+          }
+        ]
+      }
+    }
+  }
+}
