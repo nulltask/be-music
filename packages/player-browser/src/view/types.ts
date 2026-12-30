@@ -48,7 +48,7 @@ import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
 import type { NoteInPlay } from '@be-music/player-engine/display';
-import type { BPMGuideKind } from '../chart/bpm-guide.ts';
+import type { BPMGuideKind, BPMGuideKinds } from '../chart/bpm-guide.ts';
 import type { PlayfieldRuntime } from './shared/playfield/context.ts';
 
 /** Where an intent goes: the session the view belongs to. */
@@ -484,6 +484,14 @@ export type PlayViewEvent =
  */
 export type PlayViewSetting = 'hi-speed' | 'sudden' | 'lift' | 'hidden' | 'hidden-toggle';
 
+/** How the player looks at a play beside the play options: it changes no record and no replay. */
+export interface PlayViewPreferences {
+  /** Draws the chart's invisible notes (channels 3x / 4x) as markers. */
+  readonly showInvisibleNotes: boolean;
+  /** Which of the STOP, `#SCROLL` and `#SPEED` guide labels show; the BPM labels follow the option `bpmGuide`. */
+  readonly bpmGuideKinds: BPMGuideKinds | undefined;
+}
+
 /**
  * What the play screen draws. What does not change during a play (the prepared chart, its measure lines and scroll
  * timeline, the BGA) goes to the view when the scene is made, not in every frame.
@@ -495,7 +503,13 @@ export interface PlayFrame {
   readonly chart: LibraryChart;
   /** The course and the stage being played, for a course stage. */
   readonly course?: CourseView;
+  /**
+   * The play options as they stand now: a view draws by these and keeps no copy, so a change during the play reaches
+   * every family's view, and one that takes the play over draws as the one before it did.
+   */
   readonly playOptions: PlayOptions;
+  /** What the player chose to see beside the play options, as it stands now. */
+  readonly viewPreferences: PlayViewPreferences;
   /** The running play: gauge, score, combo, judgments, hi-speed and lane covers. */
   readonly state: PlayState;
   /** The 2P player of a two-player play (LR2 BATTLE): its gauge, score, combo and judgments. */

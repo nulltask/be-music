@@ -127,13 +127,12 @@ export function resolveLR2PlayTiming(skin: Pick<LR2Skin, 'timing' | 'dialectElem
   };
 }
 
-/** What the LR2 play view draws with besides its kit: the options of the play that change what is drawn. */
+/**
+ * What the LR2 play view draws with besides its kit and the frames: options that stay as the play started. One that can
+ * change during the play is read from the frame.
+ */
 export type LR2PlayViewOptions = Pick<
   PlaySessionOptions,
-  | 'judgeTimingMs'
-  | 'judgeTimingAutoAdjust'
-  | 'bpmGuide'
-  | 'bpmGuideKinds'
   | 'bga'
   | 'bgaSize'
   | 'autoPlay'
@@ -141,7 +140,6 @@ export type LR2PlayViewOptions = Pick<
   | 'autoScratch2P'
   | 'scoreGraph'
   | 'nonstop'
-  | 'showInvisibleNotes'
   | 'battleMode'
   | 'lr2ExtraMode'
   | 'gauge2P'
@@ -165,7 +163,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   private readonly chartText = new ChartTextOverlay();
   public readonly family = 'lr2' as const;
   public readonly timing: PlayViewTiming;
-  /** The play options the view draws with; the setters change them during the play. */
   public readonly options: LR2PlayViewOptions;
   public readonly skin: LR2Skin;
   public readonly invisibleNoteSkin: LR2Skin | undefined;
@@ -198,7 +195,9 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** What stays the same for the play: the LR2 state's setup. */
   private lr2Setup: LR2PlaySetup | undefined;
   /** The frame's facts the setup was made of; it is made again when one changes. */
-  private setupSource: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes'> | undefined;
+  private setupSource:
+    | Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes' | 'autoPlay'>
+    | undefined;
   /** Whether the chart has loaded (LR2 op 81; op 80 before): off from the scene start until READY. */
   private loaded = true;
   /** The stage a stitched NONSTOP play shows. */
@@ -387,9 +386,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 
   public draw(frame: PlayFrame): void {
     this.play = frame.playfield;
-    this.playOptions = frame.playOptions;
-    this.options.judgeTimingMs = frame.playOptions.judgeTimingMs;
-    this.options.judgeTimingAutoAdjust = frame.playOptions.judgeTimingAutoAdjust;
+    this.playFrame = frame;
     for (const event of frame.events) this.handleEvent(event);
     this.root.visible = frame.shown;
     if (!frame.shown) this.displayInfo.hide();
@@ -613,7 +610,22 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
           this.turntable.impulse(event.channel, this.play.playClock());
         }
         return;
-      default:
+      // These change nothing but the timers.
+      case 'input-start':
+      case 'play-start':
+      case 'music-end':
+      case 'exit-fade-out':
+      case 'exit-close':
+      case 'full-combo':
+      case 'gauge':
+      case 'bomb':
+      case 'bomb-retired':
+      case 'lane-hold':
+      case 'long-note-start':
+      case 'long-note-end':
+      case 'hell-charge':
+      case 'poor-bga':
+      case 'view-setting':
         return;
     }
   }
@@ -663,12 +675,13 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 
   /** Makes the setup again when the frame's options, facts on the chart, player or volumes are other ones. */
   private refreshSetup(frame: PlayFrame): void {
-    const { playOptions, chartFacts, playerName, volumes } = frame;
+    const { playOptions, chartFacts, playerName, volumes, autoPlay } = frame;
     const source = this.setupSource;
     if (
       source !== undefined &&
       source.chartFacts === chartFacts &&
       source.playerName === playerName &&
+      source.autoPlay === autoPlay &&
       hasSameValues(source.playOptions, playOptions) &&
       hasSameValues(source.volumes ?? {}, volumes ?? {})
     ) {
@@ -676,6 +689,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     }
     this.setupSource = {
       playOptions,
+      autoPlay,
       ...(chartFacts !== undefined ? { chartFacts } : {}),
       ...(playerName !== undefined ? { playerName } : {}),
       ...(volumes !== undefined ? { volumes: { ...volumes } } : {}),
@@ -711,7 +725,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       },
       options: {
         ...source?.playOptions,
-        autoPlay: options.autoPlay === true,
+        autoPlay: source?.autoPlay ?? options.autoPlay === true,
         autoScratch1P: options.autoScratch1P === true,
         autoScratch2P: options.autoScratch2P === true,
         scoreGraph: options.scoreGraph === true,
@@ -808,7 +822,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
             },
           }
         : {}),
-      judgeTimingMs: this.options.judgeTimingMs ?? 0,
+      judgeTimingMs: this.playFrame?.playOptions.judgeTimingMs ?? 0,
       judgments: {
         '1P': lr2JudgmentOf(this.judgeStateOf('1P')),
         '2P': lr2JudgmentOf(this.judgeStateOf('2P')),

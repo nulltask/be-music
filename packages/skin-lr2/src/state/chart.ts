@@ -82,6 +82,7 @@ export function resolveLR2DifficultyOp(difficulty: number | undefined): number {
       return LR2_OP.DIFFICULTY_ANOTHER;
     case 5:
       return LR2_OP.DIFFICULTY_INSANE;
+    case undefined:
     default:
       return LR2_OP.DIFFICULTY_UNDEFINED;
   }

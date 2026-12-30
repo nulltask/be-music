@@ -22,6 +22,20 @@ export function kaleidBeatChart(source: BeMusicJSON): BeMusicJSON {
         case 'ELSEWHEN':
         case 'DEFAULT':
           return inside;
+        case 'RANDOM':
+        case 'SETRANDOM':
+        case 'IF':
+        case 'ELSEIF':
+        case 'ELSE':
+        case 'ENDIF':
+        case 'ENDRANDOM':
+        case 'SWITCH':
+        case 'SETSWITCH':
+        case 'CASE':
+        case 'SKIP':
+        case 'DEF':
+        case 'ENDSW':
+          break;
       }
     }
     if (entry.kind === 'header' && ['4K', '6K', '8K'].includes(entry.command)) return false;
