@@ -22,7 +22,7 @@ import {
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant, PlaySide } from '@be-music/chart-model';
-import type { JudgmentKind } from '@be-music/player-engine/ruleset';
+import { gaugePercent, type JudgmentKind } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
@@ -327,8 +327,9 @@ export class LR2PlayTimers {
   private stopFullGaugeBelowTop(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
     const second = this.play.secondPlayer;
     const side = second !== undefined ? event.side : '1P';
-    const gauge = (side === '2P' ? second?.gauge : this.play.gaugeState)?.current;
-    if (gauge === undefined) return;
+    const gaugeState = side === '2P' ? second?.gauge : this.play.gaugeState;
+    if (gaugeState === undefined) return;
+    const gauge = gaugePercent(gaugeState);
     this.apply(resolveLR2PlayTimers({ kind: 'gauge', side, previous: gauge, next: gauge, at: event.atMs }));
   }
 

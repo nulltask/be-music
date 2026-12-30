@@ -34,7 +34,7 @@ import {
   type LR2PlayState,
   type LR2PlayFrame,
 } from '@be-music/skin-lr2/state';
-import { gaugePickType, type GaugeType } from '@be-music/player-engine/ruleset';
+import { gaugePickType, reachesFullCombo, type GaugeType } from '@be-music/player-engine/ruleset';
 import { countJudgmentTotals, type CourseView, type PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
@@ -1001,7 +1001,7 @@ function timerPlayerOf(
   const notesDone = score.total > 0 && countJudgmentTotals(score).judgedNotes >= score.total;
   return {
     notesDone,
-    fullCombo: notesDone && (score.fullCombo ?? state.maxCombo >= score.total),
+    fullCombo: notesDone && reachesFullCombo({ total: score.total, combo: state.maxCombo, fullCombo: score.fullCombo }),
     ...(hasGauge ? { gauge: state.gauge } : {}),
   };
 }
