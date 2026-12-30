@@ -148,18 +148,24 @@ describe('a very short long note', () => {
 describe('a long note let go around a negative-BPM reversal', () => {
   // BPM 240: a long note on 11 from 1 s to 2 s, the reversal at 1.5 s, and taps behind it. A nine-key lane has
   // beatoraja's release margin (0.2 s), which runs on the running clock where presses are judged on the mirrored one.
-  const reversed = (lnMode: LNMode): BeMusicJSON =>
+  const reversed = (lnMode: LNMode, tail = event(2, '51')): BeMusicJSON =>
     chart(
-      [event(1, '51'), event(2, '51'), event(1, '08', [500, 1000], '02'), event(3, '11'), event(3, '12', [500, 1000])],
+      [event(1, '51'), tail, event(1, '08', [500, 1000], '02'), event(3, '11'), event(3, '12', [500, 1000])],
       (json) => {
         longNotes(lnMode)(json);
         json.resources.bpm['02'] = -240;
       },
     );
-  const play = async (ruleset: RulesetId, lnMode: LNMode, script: ScriptStep[], endMs = 3000) => {
+  const play = async (
+    ruleset: RulesetId,
+    lnMode: LNMode,
+    script: ScriptStep[],
+    endMs = 3000,
+    tail = event(2, '51'),
+  ) => {
     const { replay, simulated } = await observePlay({
       driver: 'manual',
-      chart: reversed(lnMode),
+      chart: reversed(lnMode, tail),
       script: [...script, { atMs: endMs, command: { kind: 'interrupt', reason: 'escape' } }],
       ui: false,
       options: { judgeRuleset: ruleset, gauge: 'GROOVE', laneModeExtension: '.pms' },
@@ -184,6 +190,19 @@ describe('a long note let go around a negative-BPM reversal', () => {
         }
       }
     });
+  });
+
+  test.each([2, 3] as const)('LNMODE %i let go long after a tail just before the reversal is early', async (lnMode) => {
+    // The tail is at 1.35 s. At 1.9 s the mirrored clock is back at 1.1 s, 250 ms before it. Its late window would have
+    // closed past the reversal, at a time the mirrored clock has gone back from.
+    const release: ScriptStep[] = [
+      { atMs: 1001, down: ['11'] },
+      { atMs: 1900, up: ['11'] },
+    ];
+    const tail = event(1, '51', [350, 1000]);
+    // plugout judges an early release a BAD.
+    expect((await play('plugout', lnMode, release, 3000, tail)).judge).toMatchObject({ pgreat: 1, bad: 1, poor: 0 });
+    expect((await play('lr2', lnMode, release, 3000, tail)).judge).toMatchObject({ pgreat: 1, bad: 0, poor: 1 });
   });
 
   test('beatoraja: a press within the margin resumes the hold, and one after it does not', async () => {

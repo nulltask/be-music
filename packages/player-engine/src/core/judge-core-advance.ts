@@ -615,6 +615,28 @@ function stopLongNoteSound(
   hold.audioStopped = true;
 }
 
+/** The judgment of a charge tail let go at `releasedSeconds` on the judge clock. */
+function judgeReleasedTail(
+  config: JudgeCoreState['config'],
+  channel: string,
+  hold: ActiveLongNoteState,
+  releasedSeconds: number,
+): TimedManualJudge {
+  const released = resolveManualTimedJudge(
+    judgeDeltaMs(hold.endSeconds, releasedSeconds),
+    judgeWindowsFor(config, channel, releasedSeconds, true),
+  );
+  // plugout: a release before the tail's windows is a BAD ("RELASE TOO FAST"), not a missed POOR. One past an LR2
+  // reversal is early on the mirrored clock, though the tail's own time has passed.
+  const earlyRelease = config.ruleset.heldChargeTail?.earlyRelease;
+  return resolveLongNoteTailJudge(
+    hold,
+    earlyRelease !== undefined && released.kind === 'POOR' && released.signedDeltaMs < 0
+      ? { ...released, kind: earlyRelease }
+      : released,
+  );
+}
+
 const NO_ACTIVE_LONG_NOTES: readonly (readonly [string, ActiveLongNoteState])[] = [];
 
 /**
@@ -752,13 +774,7 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
             kind: heldTail !== undefined ? heldTail.note : 'POOR',
             signedDeltaMs: judgeDeltaMs(hold.endSeconds, judgeSec),
           })
-        : resolveLongNoteTailJudge(
-            hold,
-            resolveManualTimedJudge(
-              judgeDeltaMs(hold.endSeconds, tailJudgeSeconds),
-              judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-            ),
-          );
+        : judgeReleasedTail(config, channel, hold, tailJudgeSeconds);
       finalizeActiveLongNote(state, channel, finalJudge, isMissed ? nowSec : tailAtSeconds, emit);
       continue;
     }
@@ -773,21 +789,10 @@ function settleHeldLongNotes(state: JudgeCoreState, nowSec: number, nowMs: numbe
       if (!hold.audioStopped) {
         stopLongNoteSound(hold, channel, nowSec, 'release', emit);
       }
-      const released = resolveManualTimedJudge(
-        judgeDeltaMs(hold.endSeconds, tailJudgeSeconds),
-        judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-      );
-      // plugout: a release before the tail's windows is a BAD ("RELASE TOO FAST"), not a missed POOR.
-      const earlyRelease = config.ruleset.heldChargeTail?.earlyRelease;
       finalizeActiveLongNote(
         state,
         channel,
-        resolveLongNoteTailJudge(
-          hold,
-          earlyRelease !== undefined && released.kind === 'POOR' && released.signedDeltaMs < 0
-            ? { ...released, kind: earlyRelease }
-            : released,
-        ),
+        judgeReleasedTail(config, channel, hold, tailJudgeSeconds),
         tailAtSeconds,
         emit,
       );
