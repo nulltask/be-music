@@ -4,6 +4,7 @@ import { holdReportedScore } from '../scores/hold.ts';
 import { reassignScores } from '../scores/reassign.ts';
 import { rebuildBestScores } from '../scores/bests.ts';
 import { insightsFixture } from '../test-support/insights.ts';
+import { ja } from './i18n/ja.ts';
 import { signInAnonymously, ORIGIN } from '../test-support/support.ts';
 
 test('reporting, dismissal, moderator hold and owner-controlled republication', async () => {
@@ -35,7 +36,6 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     expect((await post(reporter, report, { reason: 'a'.repeat(8200) })).status).toBe(413);
     expect((await post(reporter, report, { reason: ' ' })).status).toBe(400);
     expect((await post(reporter, report, reason, 'https://other.example')).status).toBe(403);
-    expect((await post(reporter, report, reason)).status).toBe(303);
     const form = await (await request(path + '?lang=ja', { headers: { cookie: reporter } })).text();
     expect(form).toContain('このプレイ記録を通報');
     expect(form).toContain('運営が内容を確認します。');
@@ -48,6 +48,14 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     expect(english).toContain('Submit report');
     expect(form).toContain('通報理由を入力してください。');
     expect(form).toContain('通報理由は500文字以内で入力してください。');
+    const sent = await post(reporter, report, reason);
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get('location')).toBe(path);
+    // One report per viewer and play: the reporter reads that it was sent, and everyone else still gets the form.
+    const reported = await (await request(path + '?lang=ja', { headers: { cookie: reporter } })).text();
+    expect(reported).not.toContain('data-report-form');
+    expect(reported).toContain(ja.moderation.sent);
+    expect(await (await request(path, { headers: { cookie: moderator } })).text()).toContain('data-report-form');
     expect((await post(reporter, report, { reason: 'a'.repeat(501) })).status).toBe(400);
     expect(
       (

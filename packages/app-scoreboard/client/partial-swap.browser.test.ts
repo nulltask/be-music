@@ -55,9 +55,13 @@ test('copying a link reports its result again after an update in place', async (
   await vi.waitFor(shown);
 });
 
+const reportForm = (action: string) =>
+  `<div data-report><details open><form action="${action}" data-report-form data-required="Required" data-long="Too long" data-failed="Try again"><textarea name="reason"></textarea><be-music-status id="report-error" hidden></be-music-status><span data-report-count></span><button>Send</button></form></details><div data-report-receipt hidden></div></div>`;
+const receipt = () => document.querySelector<HTMLElement>('[data-report-receipt]')!;
+const send = () => document.querySelector('form')!.requestSubmit();
+
 test('a report started before an update in place keeps its count and can be sent', async () => {
-  const content =
-    '<div data-report><details open><form data-report-form data-required="Required" data-long="Too long" data-failed="Try again"><textarea name="reason"></textarea><be-music-status id="report-error" hidden></be-music-status><span data-report-count></span><button>Send</button></form></details><div data-report-receipt hidden></div></div>';
+  const content = reportForm('/scores/started/report');
   document.body.innerHTML = page(content);
   const field = document.querySelector('textarea')!;
   field.value = 'abc';
@@ -67,7 +71,48 @@ test('a report started before an update in place keeps its count and can be sent
   await vi.waitFor(() => expect(document.querySelector('[data-report-count]')!.textContent).toBe('3'));
   const fetch = vi.fn(async () => new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetch);
-  document.querySelector('form')!.requestSubmit();
-  await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[data-report-receipt]')!.hidden).toBe(false));
+  send();
+  await vi.waitFor(() => expect(receipt().hidden).toBe(false));
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a report is sent once and stays sent across updates in place', async () => {
+  const content = reportForm('/scores/sent/report');
+  document.body.innerHTML = page(content);
+  document.querySelector('textarea')!.value = 'abc';
+  let respond!: (response: Response) => void;
+  const fetch = vi.fn(() => new Promise<Response>((resolve) => (respond = resolve)));
+  vi.stubGlobal('fetch', fetch);
+  send();
+  await updateInPlace(content);
+  vi.stubGlobal('fetch', fetch);
+  const button = () => document.querySelector<HTMLButtonElement>('form button')!;
+  await vi.waitFor(() => expect(button().disabled).toBe(true));
+  send();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  respond(new Response(null, { status: 204 }));
+  await vi.waitFor(() => expect(receipt().hidden).toBe(false));
+  await updateInPlace(content);
+  await vi.waitFor(() => expect(receipt().hidden).toBe(false));
+  expect(document.querySelector('details')!.hidden).toBe(true);
+});
+
+test('a report that fails after an update in place says so and can be sent again', async () => {
+  const content = reportForm('/scores/failed/report');
+  document.body.innerHTML = page(content);
+  document.querySelector('textarea')!.value = 'abc';
+  let respond!: (response: Response) => void;
+  vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (respond = resolve)));
+  send();
+  await updateInPlace(content);
+  respond(new Response(null, { status: 503 }));
+  await vi.waitFor(() => expect(line('#report-error').hidden).toBe(false));
+  expect(line('#report-error').message).toBe('Try again');
+  expect(document.querySelector<HTMLButtonElement>('form button')!.disabled).toBe(false);
+  expect(document.querySelector('textarea')!.value).toBe('abc');
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+  send();
+  await vi.waitFor(() => expect(receipt().hidden).toBe(false));
   expect(fetch).toHaveBeenCalledTimes(1);
 });

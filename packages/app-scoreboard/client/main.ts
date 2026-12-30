@@ -699,40 +699,55 @@ document.addEventListener('input', (event) => {
   if (field instanceof HTMLTextAreaElement && field.form?.matches('[data-report-form]')) updateReport(field);
 });
 
-/** An update in place keeps the typed reason but resets the counter to the server's. */
+/** The reports this page has sent or is sending, by the form's address: an update in place redraws the form as new. */
+const reports = new Map<string, 'sending' | 'sent'>();
+
+function showReportState() {
+  const form = document.querySelector<HTMLFormElement>('[data-report-form]');
+  if (!form) return;
+  const state = reports.get(form.action);
+  const button = form.querySelector('button')!;
+  button.disabled = state === 'sending';
+  if (state === 'sending') button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+  form.querySelector('textarea')!.readOnly = state === 'sending';
+  const root = form.closest('[data-report]')!;
+  root.querySelector('details')!.hidden = state === 'sent';
+  root.querySelector<HTMLElement>('[data-report-receipt]')!.hidden = state !== 'sent';
+}
+
+/** An update in place keeps the typed reason but resets the counter and the form's state to the server's. */
 document.addEventListener('htmx:after:settle', () => {
   const field = document.querySelector<HTMLTextAreaElement>('[data-report-form] textarea');
-  if (field) updateReport(field);
+  if (!field) return;
+  updateReport(field);
+  showReportState();
 });
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.matches('[data-report-form]')) return;
   event.preventDefault();
+  const { action } = form;
   const field = form.querySelector('textarea')!;
-  const button = form.querySelector('button')!;
-  if (button.disabled || !updateReport(field, true)) return;
-  button.disabled = true;
-  field.readOnly = true;
-  button.setAttribute('aria-busy', 'true');
-  void request(form.action, {
+  if (reports.has(action) || !updateReport(field, true)) return;
+  reports.set(action, 'sending');
+  showReportState();
+  void request(action, {
     method: 'POST',
     headers: { accept: 'application/json' },
     body: new URLSearchParams({ reason: field.value.trim() }),
   })
     .then((response) => {
       if (response.status !== 204) throw new Error(`HTTP ${response.status}`);
-      const root = form.closest('[data-report]')!;
-      root.querySelector('details')!.hidden = true;
-      root.querySelector<HTMLElement>('[data-report-receipt]')!.hidden = false;
+      reports.set(action, 'sent');
+      showReportState();
     })
-    .catch((error: unknown) =>
-      renderFeedback(form.querySelector<BeMusicStatusElement>('#report-error')!, form.dataset.failed!, 'error', error),
-    )
-    .finally(() => {
-      button.disabled = false;
-      field.readOnly = false;
-      button.removeAttribute('aria-busy');
+    .catch((error: unknown) => {
+      reports.delete(action);
+      showReportState();
+      const line = form.querySelector<BeMusicStatusElement>('#report-error')!;
+      renderFeedback(line, form.dataset.failed!, 'error', error);
     });
 });
 
