@@ -39,7 +39,7 @@ test('COUPLE preserves authored banks and an empty second side rather than copyi
 
 test('AUTO ignores bmson metadata and preserves explicit OFF', () => {
   const chart = resolveChart(parseBMS(`#PLAYER 2\n${source}`));
-  expect(preparePlaybackChart(chart).battleMode).toBeUndefined();
+  expect(preparePlaybackChart(chart).battleMode).toBe('OFF');
   expect(preparePlaybackChart(chart, { battleMode: 'OFF' }).battleMode).toBe('OFF');
   chart.source.sourceFormat = 'bmson';
   expect(preparePlaybackChart(resolveChart(chart.source), { battleMode: 'AUTO' }).battleMode).toBe('OFF');

@@ -3,6 +3,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
+import { resolveChartModifiers } from './chart-modifiers.ts';
 import { retireDummyNotes } from './dummy-notes.ts';
 import { removeSessionMines } from './play-session-chart.ts';
 import { resetPlayNotes } from './play-seek.ts';
@@ -70,7 +71,8 @@ describe('KaleidBeat dummy notes and potions in a prepared chart', () => {
     ]);
     const atSession = prepare();
     const mines = atSession.landmineNotes;
-    removeSessionMines(atSession, { mineModifier: 'REMOVE' });
+    atSession.modifiers = resolveChartModifiers({ mineModifier: 'REMOVE' });
+    removeSessionMines(atSession);
     expect(atSession.landmineNotes).toBe(mines);
     expect(mines.map((mine) => [mine.channel, mine.potion, mine.dummy])).toEqual([
       ['13', true, undefined],

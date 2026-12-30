@@ -10,9 +10,7 @@ import type { PlayerOptions } from './engine-types.ts';
 import type { SessionChart } from './play-session-chart.ts';
 import type { SessionRuleset } from './play-session-ruleset.ts';
 import type { SecondPlayer } from './two-player.ts';
-import type { LongNoteModifier } from './long-note-modifier.ts';
-import type { MineModifier } from './mine-modifier.ts';
-import { recordScrollTimeline, type ScrollModifier } from './scroll-modifier.ts';
+import { recordScrollTimeline } from './scroll-modifier.ts';
 
 /** The replay half of a play session (`play-session.ts`): what the recorder writes down about the play. */
 
@@ -108,7 +106,7 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
  */
 export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySettings): ReplayRecorderPlaySettings {
   const { options, mode, playbackChart: chart } = input;
-  const { longNoteOverride = 'AUTO' } = options;
+  const { longNoteOverride } = chart.modifiers;
   return withoutUndefined<ReplayRecorderPlaySettings>({
     mode,
     judgeRuleset: options.judgeRuleset,
@@ -135,14 +133,16 @@ export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySetting
           }
         : host.options,
     openingMeasureSeconds: options.openingMeasureSeconds,
-    longNotes: recordedLongNoteModifier(options.longNoteModifier, chart),
+    longNotes: recordedLongNoteModifier(chart),
     longNoteOverride: longNoteOverride === 'AUTO' ? undefined : longNoteOverride,
-    mines: recordedMineModifier(options.mineModifier, chart),
-    scroll: recordedScrollModifier(options.scrollModifier, chart),
+    mines: recordedMineModifier(chart),
+    scroll: recordedScrollModifier(chart),
     battle: recordedBattle(chart),
     sevenToNine: recordedSevenToNine(chart),
     extraNotes: recordedExtraNotes(chart),
-    lr2Extra: chart.lr2ExtraMode ? { level: chart.lr2ExtraLevel ?? 0, tempo: chart.lr2ExtraTempo ?? 1 } : undefined,
+    lr2Extra: chart.lr2ExtraMode
+      ? { level: chart.modifiers.lr2ExtraLevel, tempo: chart.lr2ExtraTempo ?? 1 }
+      : undefined,
     lr2Mania: recordedLR2Mania(chart),
     gaugeAutoShift: options.gaugeAutoShift,
     bottomShiftableGauge: options.bottomShiftableGauge,
@@ -154,27 +154,26 @@ export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySetting
   });
 }
 
-function recordedLongNoteModifier(
-  modifier: LongNoteModifier = 'OFF',
-  chart: SessionPlaybackChart,
-): ReplayPlay['longNotes'] {
+function recordedLongNoteModifier({ modifiers }: SessionPlaybackChart): ReplayPlay['longNotes'] {
+  const { longNoteModifier: modifier, longNoteRate: rate } = modifiers;
   if (modifier === 'OFF') return undefined;
   if (modifier === 'LEGACY' || modifier === 'REMOVE') return { modifier };
-  return { modifier, rate: chart.longNoteModifierRate ?? 1 };
+  return { modifier, rate };
 }
 
-function recordedMineModifier(modifier: MineModifier = 'OFF', chart: SessionPlaybackChart): ReplayPlay['mines'] {
+function recordedMineModifier(chart: SessionPlaybackChart): ReplayPlay['mines'] {
+  const { mineModifier: modifier } = chart.modifiers;
   if (modifier === 'OFF') return undefined;
   return modifier === 'REMOVE' ? { modifier, removed: chart.mineModifierChangeCount ?? 0 } : { modifier };
 }
 
 /** The scroll modifier, with the speeds it drew in chart time: a replay plays them back instead of drawing again. */
-function recordedScrollModifier(modifier: ScrollModifier = 'OFF', chart: SessionPlaybackChart): ReplayPlay['scroll'] {
+function recordedScrollModifier(chart: SessionPlaybackChart): ReplayPlay['scroll'] {
+  const { scrollModifier: modifier, scrollSection: section, scrollRate: rate } = chart.modifiers;
   if (modifier === 'OFF') return undefined;
   if (modifier === 'REMOVE') return { modifier, changed: chart.scrollModifierChanged ?? false };
   const timeline = recordScrollTimeline(chart.scrollModifierTimeline ?? [], chart.resolvedChart.timing);
   if (modifier !== 'ADD') return { modifier, timeline };
-  const { scrollSection: section = 4, scrollRate: rate = 0.5 } = chart;
   return { modifier, section, rate, timeline };
 }
 
@@ -191,14 +190,14 @@ function recordedBattle(chart: SessionPlaybackChart): ReplayPlay['battle'] {
 }
 
 function recordedSevenToNine(chart: SessionPlaybackChart): ReplayPlay['sevenToNine'] {
-  const { sevenToNinePattern: pattern = 0, sevenToNineType: type = 0, sevenToNineThresholdBPM: thresholdBPM } = chart;
+  const { sevenToNinePattern: pattern, sevenToNineType: type, hRandomThresholdBPM: thresholdBPM } = chart.modifiers;
   if (pattern === 0) return undefined;
-  return { pattern, type, thresholdBPM: thresholdBPM ?? 120, applied: chart.sevenToNineApplied ?? false };
+  return { pattern, type, thresholdBPM, applied: chart.sevenToNineApplied ?? false };
 }
 
 function recordedExtraNotes(chart: SessionPlaybackChart): ReplayPlay['extraNotes'] {
-  const { extraNoteDepth: depth = 0, extraNoteScratch: scratch = false, extraNoteChangeCount = 0 } = chart;
-  return depth === 0 ? undefined : { depth, scratch, changed: extraNoteChangeCount > 0 };
+  const { extraNoteDepth: depth, extraNoteScratch: scratch } = chart.modifiers;
+  return depth === 0 ? undefined : { depth, scratch, changed: (chart.extraNoteChangeCount ?? 0) > 0 };
 }
 
 function recordedLR2Mania({ lr2Mania }: SessionPlaybackChart): ReplayPlay['lr2Mania'] {

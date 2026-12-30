@@ -112,8 +112,7 @@ test('scroll ADD restores the exact generated curve and parameters without rerol
         ...options,
       });
       expect(restored.preparedChart).toMatchObject({
-        scrollSection: 4,
-        scrollRate: 0.5,
+        modifiers: { scrollSection: 4, scrollRate: 0.5 },
         scrollModifierTimeline: timeline,
       });
       expect(restored.resolvedPlayChart!.scroll).toEqual(timeline);
@@ -122,7 +121,7 @@ test('scroll ADD restores the exact generated curve and parameters without rerol
       );
     }
     expect(random).not.toHaveBeenCalled();
-    expect(prepare({ judgeRuleset: 'lr2', scrollModifier: 'ADD' }).preparedChart!.scrollModifierApplied).toBe('ADD');
+    expect(prepare({ judgeRuleset: 'lr2', scrollModifier: 'ADD' }).preparedChart!.modifiers.scrollModifier).toBe('ADD');
   } finally {
     random.mockRestore();
   }

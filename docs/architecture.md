@@ -166,6 +166,7 @@ Borderline fields:
 
 - `auto`, `tui`, `audioTailSeconds` and `showInvisibleNotes` are not read by the engine. Hosts pick `autoPlay` or `manualPlay` themselves, and the replay takes `play.mode` from the judge strategy.
 - `preparedChart` carries the chart after lane options. It is the chart, not a setting, and belongs to the `chart` argument of the future API. Until then it sits in the runtime group.
+- The options that change the chart (battle, LR2 EXTRA, LR2's generators, EXTRA NOTE, 7 TO 9, and the long-note, mine and scroll modifiers) are play settings, but the prepared chart answers for them: `PreparedPlaybackChartData.modifiers` holds each with the value the chart was prepared with, and the engine, the replay and the views read it there. A host that hands over a prepared chart need not repeat them; the engine refuses a play that names another value. [`core/chart-modifiers.ts`](../packages/player-engine/src/core/chart-modifiers.ts) has the one list of them. An option added to it does not compile until it has a default, a place in the replay and a decision about PRACTICE.
 - `audioBaseDir` is a plain string, but it locates the host's files, so it counts as runtime.
 - `audioOffsetMs` shifts the judge clock against live key presses, so it can move live judgments. Recorded inputs are already on chart time, so a replay does not need it.
 - `highSpeed` only changes scrolling. A host records the speed its lanes drew at in the replay's `play.view`.

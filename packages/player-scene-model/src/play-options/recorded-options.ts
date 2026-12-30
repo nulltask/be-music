@@ -1,3 +1,4 @@
+import { readRecordedChartModifiers, withoutIdleChartSettings } from '@be-music/player-engine/lanes';
 import type { ReplayPlay } from '@be-music/player-engine/replay';
 import type { PlayOptions } from './options.ts';
 
@@ -49,34 +50,23 @@ function readCustomJudge(customJudge: ReplayPlay['customJudge']): RecordedPlayOp
 
 /** The options that change the chart. */
 function readChartModifiers(play: ReplayPlay): RecordedPlayOptions {
-  const { longNotes, mines, scroll, battle, sevenToNine, extraNotes, lr2Extra, lr2Mania } = play;
+  const modifiers = readRecordedChartModifiers(play);
+  const { lr2Mania, mineModifier, ...recorded } = withoutIdleChartSettings(modifiers);
   const { judge = 'OFF', hellJudge = false, notes = 'OFF' } = play.playerChartPlayOptions ?? {};
   // nanasigroove's ADDMINE is an option of its own, beside the mine modifier.
-  const nanasiMines = mines?.modifier === 'NANASI_ADD';
+  const nanasiMines = mineModifier === 'NANASI_ADD';
   return {
     crazyJudge: judge,
     crazyHellJudge: hellJudge,
     crazyNotes: notes,
     crazyAddMine: nanasiMines,
-    mineModifier: nanasiMines ? 'OFF' : (mines?.modifier ?? 'OFF'),
-    longNoteModifier: longNotes?.modifier ?? 'OFF',
-    ...(longNotes !== undefined && 'rate' in longNotes ? { longNoteRate: longNotes.rate } : {}),
-    longNoteOverride: play.longNoteOverride ?? 'AUTO',
-    scrollModifier: scroll?.modifier ?? 'OFF',
-    ...(scroll?.modifier === 'ADD' ? { scrollSection: scroll.section, scrollRate: scroll.rate } : {}),
-    battleMode: battle?.mode ?? 'OFF',
-    dBattleScratch: battle?.scratch ?? false,
-    sevenToNinePattern: sevenToNine?.pattern ?? 0,
-    ...(sevenToNine !== undefined
-      ? { sevenToNineType: sevenToNine.type, hRandomThresholdBPM: sevenToNine.thresholdBPM }
-      : {}),
-    extraNoteDepth: extraNotes?.depth ?? 0,
-    ...(extraNotes !== undefined ? { extraNoteScratch: extraNotes.scratch } : {}),
-    lr2ExtraMode: lr2Extra !== undefined,
-    ...(lr2Extra !== undefined ? { lr2ExtraLevel: lr2Extra.level } : {}),
-    lr2AddNotes: lr2Mania?.addNotes ?? 0,
-    lr2Loudness: lr2Mania?.loudness ?? 0,
-    lr2AddLongNotes: lr2Mania?.addLongNotes ?? 0,
-    lr2AddMines: lr2Mania?.addMines ?? 0,
+    mineModifier: nanasiMines ? 'OFF' : mineModifier,
+    ...recorded,
+    // A battle without its scratches is recorded as any other: the option was off.
+    dBattleScratch: modifiers.dBattleScratch,
+    lr2AddNotes: lr2Mania?.addNotes,
+    lr2Loudness: lr2Mania?.loudness,
+    lr2AddLongNotes: lr2Mania?.addLongNotes,
+    lr2AddMines: lr2Mania?.addMines,
   };
 }
