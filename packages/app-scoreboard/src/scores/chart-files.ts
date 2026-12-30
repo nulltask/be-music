@@ -107,14 +107,14 @@ export function recountChartFileStatements(db: Database, userId: string, now: nu
   return [confirmByPlayers(db, { userId }, now), listTableCharts(db, claimsOf({ userId }))];
 }
 
-/** Moves one account's claims to another (a guest merged into it), whose own claims come first. */
-export async function reassignChartFiles(
+/** The statements that move one account's claims to another (a guest merged into it), whose own claims come first. */
+export function reassignChartFileStatements(
   db: Database,
   fromUserId: string,
   toUserId: string,
   now: number,
-): Promise<void> {
-  await db.batch([
+): BatchItem<'sqlite'>[] {
+  return [
     db
       .insert(chartFileClaim)
       .select(
@@ -124,7 +124,7 @@ export async function reassignChartFiles(
       .onConflictDoNothing(),
     db.delete(chartFileClaim).where(eq(chartFileClaim.userId, fromUserId)),
     ...recountChartFileStatements(db, toUserId, now),
-  ]);
+  ];
 }
 
 /**

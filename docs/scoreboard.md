@@ -54,7 +54,17 @@ The official deployment uses **Workers Paid**. Self-hosted installations must st
 
 Accounts owns authentication, profiles and avatars. Scoreboard acts as an OIDC client and API resource server, mapping `(issuer, sub)` to a local player ID. Email does not link accounts. Public profiles are projected for ranking display. [Services](./services.md#3-sign-in) defines the authentication contract.
 
-Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account transfers scores idempotently on the next authenticated request using signed link claims. Former handles redirect to the current handle. Accounts decides who holds a handle and how long a former one stays reserved ([Services](./services.md#handles)): when it gives one to another account, after the reservation ends or the earlier owner is merged or deleted, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account merges it into that account on the next authenticated request, using signed link claims. Former handles redirect to the current handle. Accounts decides who holds a handle and how long a former one stays reserved ([Services](./services.md#handles)): when it gives one to another account, after the reservation ends or the earlier owner is merged or deleted, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+
+A merge (`src/merge-account.ts`) moves what the guest has in one transaction and deletes the guest in the same one, so a merge that fails changes nothing and the next request does it whole:
+
+- its scores, course runs, reports and chart-file claims;
+- its rivals, after the account's own and up to the limit, and its followers, if the account allows rivals;
+- its blocks, which then hold for the account, so a rival on either side of one is dropped;
+- its event entries, the earlier entry where both joined;
+- its handle and former handles, which become former handles of the account.
+
+Its display name, icon and sign-in methods go with it. Every column that refers to an account has its place in the module, and a test fails for a new one that has none.
 
 Every signed-in request reads the player's profile from Accounts, and an access token is verified with Accounts' keys. When Accounts does not answer within five seconds, or answers with an error or something unusable, the Scoreboard signs nobody in. Pages and API reads that need no account answer as they do signed out. Whatever writes or shows the player's own data answers `503`, `accounts-unavailable` from the API, so a client can tell it from a missing sign-in. A play the player hid answers `404` meanwhile, as it does to anyone else.
 
