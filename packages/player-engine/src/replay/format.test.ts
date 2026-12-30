@@ -1236,6 +1236,14 @@ test('what a press near a block had ahead survives serialization, and bad values
   });
   expect(parseReplay(serializeReplay(parseReplay(moved(500)))).chart.notes[0]!.movedAtUs).toBe(500);
   expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
+  const from = (movedFrom: unknown) => ({
+    ...replay,
+    chart: { ...replay.chart, notes: [{ channel: '11', type: 'normal', timeUs: 1_000, movedFrom }] },
+  });
+  const places = [{ timeUs: 1_200, untilUs: 500 }];
+  expect(parseReplay(serializeReplay(parseReplay(from(places)))).chart.notes[0]!.movedFrom).toEqual(places);
+  expect(() => parseReplay(from({}))).toThrow(/movedFrom: expected an array/);
+  expect(() => parseReplay(from([{ timeUs: 1_200 }]))).toThrow(/movedFrom\[0\]\.untilUs/);
 });
 
 test('the rules and the Long Note Override survive serialization, and other values are refused', () => {

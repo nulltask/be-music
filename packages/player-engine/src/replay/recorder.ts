@@ -901,11 +901,19 @@ function recordSelectedNotes(
           'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
             ? secondsToMicroseconds(note.endSeconds)
             : entry.endTimeUs;
-        const movedAtSeconds = conditional.movedAtSeconds?.get(note);
-        const movedAtUs = movedAtSeconds === undefined ? undefined : secondsToMicroseconds(movedAtSeconds);
+        const recordMoves = (target: ReplayNote): void => {
+          const movedAtSeconds = conditional.movedAtSeconds?.get(note);
+          if (movedAtSeconds !== undefined) target.movedAtUs = secondsToMicroseconds(movedAtSeconds);
+          const places = 'endBeat' in note ? conditional.movedFrom?.get(note) : undefined;
+          if (places === undefined) return;
+          target.movedFrom = places.map(({ seconds, untilSeconds }) => ({
+            timeUs: secondsToMicroseconds(seconds),
+            untilUs: secondsToMicroseconds(untilSeconds),
+          }));
+        };
         if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) {
           // A later branch can bring the note back to where it started.
-          if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+          recordMoves(entry);
           continue;
         }
         changed = true;
@@ -920,7 +928,7 @@ function recordSelectedNotes(
           if (timeUs === entry.timeUs) {
             // Only the tail lies behind the choice: the note is played either way, its head possibly before it.
             entry.playedEndTimeUs = endTimeUs;
-            if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+            recordMoves(entry);
             continue;
           }
           const taken = tag && player.selections[tag.block];
@@ -938,7 +946,7 @@ function recordSelectedNotes(
           chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
           entry.conditional = onClock(anchor.branch!);
         }
-        if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+        recordMoves(entry);
         entry.timeUs = timeUs;
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
       }

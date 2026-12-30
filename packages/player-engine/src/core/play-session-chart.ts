@@ -11,6 +11,7 @@ import {
   isConditionalChangeInPlay,
   keepsJudgedHead,
   keepsJudgedTail,
+  rememberPlace,
   timeConditionalBlocks,
   type ConditionalPlay,
 } from './conditional-play.ts';
@@ -935,8 +936,10 @@ function moveNotesToClock(
     if (beat >= from && !headJudged) {
       note.beat = beat;
       const seconds = secondsOnClock(timing, beat, start.timing, laidOut);
-      if (seconds !== note.seconds)
+      if (seconds !== note.seconds) {
         (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
+        if ('endBeat' in note) rememberPlace(conditional, note, index);
+      }
       note.seconds = seconds;
     }
     // A long note can start before the block and end after it.

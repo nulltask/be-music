@@ -18,6 +18,7 @@ import {
   firstNoteInReach,
   isAwaited,
   isInView,
+  notesToBeMoved,
   SEES_EVERY_BRANCH,
   type SimLane,
   type SimNote,
@@ -389,19 +390,28 @@ function findUnchargedNote(
     if (ms === undefined) continue;
     const ahead = aheadOf(lane.channel);
     const { firstUs = Infinity, unjudgedUs = Infinity } = ahead ?? {};
+    const consider = (note: SimNote, noteUs: number): void => {
+      if (note.judged || note.holding || note.missCharged === true) return;
+      // One before the first that the press recorded ahead came into play later.
+      if (ahead !== undefined && noteUs >= timeUs && noteUs < firstUs) return;
+      const dmUs = noteUs - timeUs;
+      const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
+      if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { lane, note, dmUs };
+    };
+    const moving = notesToBeMoved(lane, viewUs);
+    for (const { note, timeUs: noteUs } of moving)
+      if (noteUs - timeUs >= ms[0] && noteUs - timeUs <= ms[1]) consider(note, noteUs);
+    // The lane can have one of those at the place it is moved from, too, and the press names it as one ahead.
+    const isMoving = (noteUs: number): boolean => moving.some((moved) => moved.timeUs === noteUs);
     const passing = [firstUs, unjudgedUs].flatMap((noteUs) =>
-      noteUs === Infinity ? [] : (findPassingNote(lane, noteUs, viewUs) ?? []),
+      noteUs === Infinity || isMoving(noteUs) ? [] : (findPassingNote(lane, noteUs, viewUs) ?? []),
     );
     for (const notes of [lane.notes, lane.untaken?.notes ?? [], passing]) {
       for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
         const note = notes[index]!;
-        const dmUs = note.timeUs - timeUs;
-        if (dmUs > ms[1]) break;
-        if (note.judged || note.holding || note.missCharged === true || !isInView(note, viewUs)) continue;
-        // One before the first that the press recorded ahead came into play later.
-        if (ahead !== undefined && note.timeUs >= timeUs && note.timeUs < firstUs) continue;
-        const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
-        if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { lane, note, dmUs };
+        if (note.timeUs - timeUs > ms[1]) break;
+        if (!isInView(note, viewUs) || (notes !== lane.notes && isMoving(note.timeUs))) continue;
+        consider(note, note.timeUs);
       }
     }
   }

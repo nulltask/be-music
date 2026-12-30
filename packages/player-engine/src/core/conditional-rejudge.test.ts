@@ -683,6 +683,39 @@ describe('a 9 KEY press before a block under beatoraja, which leaves a note on t
     expect(replay.chart.notes.filter(({ channel }) => channel === '14')).toMatchObject([{ timeUs: 3_500_000 }]);
   });
 
+  describe('draws no second miss from a note that drew an empty POOR before', () => {
+    const placesOf = (replay: Awaited<ReturnType<typeof play>>['replay'], channel: string) =>
+      replay.chart.notes.filter((note) => note.channel === channel).map(({ timeUs, movedFrom }) => [timeUs, movedFrom]);
+
+    test('a block moved it', async () => {
+      // The block brings the note from 3250 ms to 3125 ms. The next one starts before it, so the note is moved in the play.
+      const next = ['#CONDITIONAL 3.125', '#WHEN COMBO>=0', '#00315:0001', '#ENDCONDITIONAL'];
+      const lines = [...nine, '#00314:00010000', ...block(['#00308:01'], []), ...next];
+      const { counts, replay } = await play(lines, tap(2970, '14', 5), 'beatoraja');
+      expect(counts).toEqual({ ...NONE, poor: 4, emptyPoor: 1 });
+      expect(placesOf(replay, '14')).toEqual([
+        [3_125_000, [{ timeUs: 3_250_000, untilUs: 3_000_000 }]],
+        [3_250_000, undefined],
+      ]);
+      // A press before the block does not reach the last note, and saw no note of the next one.
+      for (const channel of ['11', '15'])
+        expect(placesOf(replay, channel).every(([, places]) => places === undefined)).toBe(true);
+    });
+
+    test('two blocks moved it, and the press was between them', async () => {
+      // The note goes from 3500 ms to 3250 ms, and from 3031.25 ms on to 3906.25 ms.
+      const second = ['#CONDITIONAL 3.0625', '#WHEN COMBO>=0', `#00308:0002${'00'.repeat(14)}`, '#ENDCONDITIONAL'];
+      const lines = [...nine, '#BPM02 120', '#00314:0001', ...block(['#00308:01'], []), ...second];
+      const { counts, replay } = await play(lines, [...tap(3005, '14', 5), ...tap(3015, '14', 5)], 'beatoraja');
+      expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
+      const from = [
+        { timeUs: 3_500_000, untilUs: 3_000_000 },
+        { timeUs: 3_250_000, untilUs: 3_031_250 },
+      ];
+      expect(placesOf(replay, '14')).toContainEqual([3_906_250, from]);
+    });
+  });
+
   test('draws no empty POOR from a note that only the next block brings back', async () => {
     // The block at 2 s ends a long note at 3 s, so the lane has no note of its own there. The one at 3 s adds an object
     // before it, and the object at 3 s is a note again, 195 ms after the press.

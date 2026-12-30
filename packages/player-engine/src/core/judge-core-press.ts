@@ -21,6 +21,7 @@ import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/s
 import {
   awaitedConditionalBlock,
   awaitsConditionalBlock,
+  EMPTY_POOR_REACH_US,
   keepJudgedTail,
   nextConditionalSeconds,
 } from './conditional-play.ts';
@@ -441,9 +442,6 @@ function findUnchargedPoorPress(
   }
   return nearest && { channel: nearest.note.channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
 }
-
-/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart time. */
-const EMPTY_POOR_REACH_US = 1_000_000;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could

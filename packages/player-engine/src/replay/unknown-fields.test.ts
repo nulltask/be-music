@@ -41,6 +41,7 @@ const NOTE: EveryField<ReplayNote> = {
   uncounted: true,
   conditional: { block: 0, branch: 1, clock: true, alternate: 1 },
   movedAtUs: 500_000,
+  movedFrom: [{ timeUs: 900_000, untilUs: 500_000 }],
   decidingBlock: 0,
   // Another type's: a potion's, a mine's, that of a note a modifier shortened and those of a FREE ZONE.
   recovery: undefined,

@@ -14,7 +14,7 @@ import {
   resolveReplayNoteEntry,
   type ReplayNoteEntry,
 } from './conditional-blocks.ts';
-import type { ReplayChart, ReplayNote } from './format.ts';
+import type { ReplayChart, ReplayNote, ReplayNotePlace } from './format.ts';
 import type { RulesetConfig } from './rulesets.ts';
 import type { SimZone, SimZoneLane } from './simulate-zone.ts';
 
@@ -59,6 +59,8 @@ export interface SimNote {
   innerOf?: SimZone<SimNote>;
   /** What `#CONDITIONAL` blocks have to do with the note; absent when they have nothing to. */
   entry?: SimEntry;
+  /** Where the note was before blocks moved it ({@link ReplayNote.movedFrom}). */
+  movedFrom?: readonly ReplayNotePlace[];
 }
 
 /** When a note or mine is at a place on its lane. */
@@ -87,7 +89,11 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   const { conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
   if (blocks === undefined) return notes.map((note) => ({ note, taken: true }));
   const arrangedNotes = chart.arrangedNotes === undefined ? [] : resolveReplayArrangedNotes(chart);
-  const movedUs = notes.reduce((firstUs, { movedAtUs = Infinity }) => Math.min(firstUs, movedAtUs), Infinity);
+  // `movedAtUs` is of the last move of a note, which can be its second.
+  const movedUs = notes.reduce(
+    (firstUs, { movedAtUs = Infinity, movedFrom }) => Math.min(firstUs, movedFrom?.[0]?.untilUs ?? movedAtUs),
+    Infinity,
+  );
   const readEntry = (note: ReplayNote): SimEntry | undefined => {
     const entry = resolveReplayNoteEntry(note, blocks);
     // The judge never gets to a block past an LR2 negative-BPM reversal.
@@ -252,6 +258,20 @@ export interface SimLane extends SimZoneLane<SimNote> {
   untaken?: { readonly notes: SimNote[]; readonly mines: SimMine[] };
   /** The notes only a press tells of (`ReplayInputEvent.undecided`), by chart µs: those that drew a miss are kept here. */
   passingNotes?: Map<number, SimNote>;
+  /** The notes of the lane with a {@link SimNote.movedFrom}, once {@link notesToBeMoved} asked for them. */
+  movedNotes?: readonly SimNote[];
+}
+
+/**
+ * The notes of `lane` that a block moves after chart µs `viewUs`, with the chart µs they are at until then. A note that
+ * draws its miss there has drawn it at its last place, where it is judged. Older replays do not tell them.
+ */
+export function notesToBeMoved(lane: SimLane, viewUs: number): { readonly note: SimNote; readonly timeUs: number }[] {
+  lane.movedNotes ??= [...lane.notes, ...(lane.untaken?.notes ?? [])].filter((note) => note.movedFrom !== undefined);
+  return lane.movedNotes.flatMap((note) => {
+    const place = note.movedFrom!.find(({ untilUs }) => viewUs < untilUs);
+    return place === undefined ? [] : [{ note, timeUs: place.timeUs }];
+  });
 }
 
 /** The order the play's judge has the notes of a lane in: by time and, at one instant, a long note before a tap. */
@@ -325,6 +345,7 @@ export function createSimNote(
     holding: false,
     missDeadlineUs: note.timeUs + noteLateReachUs(config, windows, longStyle),
   };
+  if (note.movedFrom !== undefined) simNote.movedFrom = note.movedFrom;
   if (entry !== undefined) {
     simNote.entry = entry;
     // A block that stood back behind a later one brings its notes in after their time: they are missed right then.

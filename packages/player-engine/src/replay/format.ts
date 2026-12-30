@@ -192,6 +192,17 @@ export interface ReplayNote {
    * A press before it saw the note somewhere else.
    */
   movedAtUs?: number;
+  /**
+   * The places the `#CONDITIONAL` blocks moved the note from, the oldest first: the chart µs it was at, until the chart
+   * µs of the block. Only those within the reach of a press before the block, which can have drawn the note's miss there.
+   */
+  movedFrom?: ReplayNotePlace[];
+}
+
+/** Where a note was until a `#CONDITIONAL` block moved it. */
+export interface ReplayNotePlace {
+  timeUs: number;
+  untilUs: number;
 }
 
 /**
@@ -914,8 +925,21 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   conditional: true,
   alternate: true,
   movedAtUs: true,
+  movedFrom: true,
   decidingBlock: true,
 };
+const NOTE_PLACE_FIELDS: FieldNames<ReplayNotePlace> = { timeUs: true, untilUs: true };
+
+function parseNotePlaces(value: unknown, path: string): ReplayNotePlace[] {
+  if (!Array.isArray(value)) throw new ReplayParseError(`${path}: expected an array`);
+  return value.map((entry, index) => {
+    const { timeUs, untilUs } = expectFields<ReplayNotePlace>(entry, `${path}[${index}]`, NOTE_PLACE_FIELDS);
+    return {
+      timeUs: expectFiniteNumber(timeUs, `${path}[${index}].timeUs`),
+      untilUs: expectFiniteNumber(untilUs, `${path}[${index}].untilUs`),
+    };
+  });
+}
 
 function parseNote(value: unknown, path: string): ReplayNote {
   const record = expectFields<ReplayNote>(value, path, NOTE_FIELDS);
@@ -1028,6 +1052,7 @@ function parseNote(value: unknown, path: string): ReplayNote {
   if (record.decidingBlock !== undefined)
     note.decidingBlock = expectNonNegativeInteger(record.decidingBlock, `${path}.decidingBlock`);
   if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
+  if (record.movedFrom !== undefined) note.movedFrom = parseNotePlaces(record.movedFrom, `${path}.movedFrom`);
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
       throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
