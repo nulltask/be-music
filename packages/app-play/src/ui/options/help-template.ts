@@ -832,8 +832,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Submit when</dt>
           <dd>
-            Sends a play only when it beats your best EX-SCORE on the chart, its first play always (default), or every
-            play. Course runs are always sent.
+            Sends a play only when it beats the best EX-SCORE this browser has sent to the Scoreboard for the chart, its
+            first play always (default), or every play. Course runs are always sent.
           </dd>
           <dt>Account</dt>
           <dd>

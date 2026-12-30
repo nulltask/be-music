@@ -552,7 +552,7 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(h.deps.familyKits.resolvePlayKit).toHaveBeenCalledWith(chartEntry('a'), {});
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Playing: a');
     // Pitch follows tempo at the slider's tempo: the tempo slider stays live during the play.
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true, chartEntry('a'));
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true);
     expect(play.kit).toEqual({ family: 'built-in' });
     expect(play.options).toMatchObject({
       chart: chartEntry('a'),
@@ -579,7 +579,7 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     const play = await playing(h, chartEntry('a'), { autoPlay: true, replay: REPLAY });
     expect(h.deps.records.resolveChartHashes).not.toHaveBeenCalled();
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith(describePlayingStatus('a', { tempoPercent: 20, replay: true }));
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(false, chartEntry('a'));
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(false);
     expect(play.options.replay).toBe(REPLAY);
     expect(play.options.settings).not.toHaveProperty('chartSHA256');
   });

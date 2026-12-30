@@ -109,10 +109,10 @@ Enable **Submit to Scoreboard** under Options → Scoreboard to submit completed
 
 **Submit when** controls which plays the browser sends. It also takes effect at chart start.
 
-- **EX-SCORE improves (first play always)** is the default. The player uses the chart’s local best for the active ruleset from `be-music.chart-best-records` at chart start. It sends the first play and any play that exceeds that score.
+- **EX-SCORE improves (first play always)** is the default. It sends a play unless the Scoreboard is known to have one at least as good: for each account, chart, ruleset played under and ranking (without assists, with assists, unranked), the browser records the best EX-SCORE the Scoreboard has accepted, and a better play still waiting to be sent counts too. The local best does not count, because the Scoreboard may never have received it: it may date from before the player signed in or turned submissions on. Where nothing is recorded, such as in another browser, the play is sent; one the Scoreboard did not need does no harm.
 - **Always** sends every eligible play.
 
-Course runs bypass this filter because they rank on more than EX-SCORE and produce few requests. The filter (`shouldSubmitPlay` in `scoreboard-submit-rule.ts`) controls submissions. The Scoreboard decides how to list and rank each play. The status line reports when the browser skips submission.
+Course runs bypass this filter because they rank on more than EX-SCORE and produce few requests. The filter (`shouldSubmitPlay` in `scoreboard-submit-rule.ts`, with the bests kept by `scoreboard-outbox.ts`) controls submissions. The Scoreboard decides how to list and rank each play. The status line reports when the browser skips submission.
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
