@@ -1,4 +1,5 @@
 import type { RulesetId } from './definitions.ts';
+import type { GaugeId } from './gauge-id.ts';
 
 /**
  * PRACTICE's `GAUGE TYPE` per judge ruleset (#933). PRACTICE is beatoraja's mode (`PracticeConfiguration`), usable under
@@ -44,11 +45,13 @@ const PLUGOUT_PRACTICE_GAUGE_TYPES = [
 ] as const;
 
 /** A PRACTICE `GAUGE TYPE` of any ruleset: a gauge id, read under the judge ruleset it belongs to. */
-export type PracticeGaugeType =
+export type PracticeGaugeType = Extract<
+  GaugeId,
   | (typeof BEATORAJA_PRACTICE_GAUGE_TYPES)[number]
   | (typeof LR2_PRACTICE_GAUGE_TYPES)[number]
   | (typeof DX_PRACTICE_GAUGE_TYPES)[number]
-  | (typeof PLUGOUT_PRACTICE_GAUGE_TYPES)[number];
+  | (typeof PLUGOUT_PRACTICE_GAUGE_TYPES)[number]
+>;
 
 /** Every ruleset's PRACTICE gauge types, each once: what a stored PRACTICE gauge may hold. */
 export const PRACTICE_GAUGE_TYPES: readonly PracticeGaugeType[] = [

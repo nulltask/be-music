@@ -155,6 +155,10 @@ describe('beatoraja option buttons', () => {
     }
     expect(seen).toEqual(order);
     expect(resolveBeatorajaOptionButton(41, { gauge2P: 'HARD' }, true)).toEqual({ gauge2P: 'GROOVE' });
+    // A gauge beatoraja does not have steps on from the nearest one.
+    expect(resolveBeatorajaOptionButton(40, { gauge1P: 'lr2:P-ATTACK' }, false)).toEqual({
+      gauge1P: 'beatoraja:EX-HARD',
+    });
     // Without a pick the label shows NORMAL, beatoraja's third gauge.
     expect(resolveBeatorajaPlayOptionIndex(40, {})).toBe(2);
   });
