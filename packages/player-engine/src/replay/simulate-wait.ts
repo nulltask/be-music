@@ -1,8 +1,4 @@
-import {
-  resolveReplayBlockTimes,
-  resolveReplayConditionalBranch,
-  type ReplayConditionalBlock,
-} from './conditional-blocks.ts';
+import { resolveReplayBlockTimes, resolveReplayConditionalBranch } from './conditional-blocks.ts';
 import type { ReplayChart } from './format.ts';
 import type { SimLane, SimMine } from './simulate-lane.ts';
 
