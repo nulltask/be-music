@@ -1,4 +1,4 @@
-import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import type { PlacedNote } from '../core/note-state.ts';
 import { isReplayNotePlayed } from './conditional-blocks.ts';
 import type { BeMusicReplay } from './format.ts';
 import { isTwoPlayerReplay } from './modifiers.ts';
@@ -35,16 +35,13 @@ export function findNoteTheBlocksDoNotGive(replay: BeMusicReplay): string | unde
 }
 
 /** What a judgment depends on in each note in play. */
-function listInPlay({ noteOf, scorableNotes }: ReplayJudgeNotes): string[] {
-  /** A judged FREE ZONE is in play as the note it is judged as, not as its column's. */
-  const zoneNotes = new Map<TimedPlayableNote | TimedLandmineNote, TimedPlayableNote>();
-  for (const note of scorableNotes) if (note.zone !== undefined) zoneNotes.set(note.zone.column, note);
+function listInPlay({ noteOf }: ReplayJudgeNotes): string[] {
   return [...noteOf.values()]
-    .filter((note) => (zoneNotes.get(note) ?? note).conditionalHidden !== true)
-    .map((note) => describeNote(note));
+    .filter(({ state }) => state.conditionalHidden !== true)
+    .map(({ note }) => describeNote(note));
 }
 
-function describeNote(note: TimedPlayableNote | TimedLandmineNote): string {
+function describeNote(note: PlacedNote): string {
   const at = `lane ${note.channel} at ${toMicroseconds(note.seconds)} us`;
   if ('mine' in note)
     return note.potion === true ? `a potion of ${note.recovery}, ${at}` : `a mine of ${note.damage}, ${at}`;

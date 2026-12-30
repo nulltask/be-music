@@ -114,7 +114,7 @@ export interface ConditionalRun {
    */
   readonly earlyHeads: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
   /** The long notes that have settled, let go or held to their tail: no later block moves the tail they were judged at. */
-  readonly judgedTails: Set<TimedPlayableNote>;
+  readonly judgedTails: Set<TimedPlayableNote | TimedLandmineNote>;
   /** The objects of the notes judged before their block replaced them. They have sounded. */
   readonly heardEarly: Set<string>;
   /**
@@ -308,7 +308,7 @@ export function keepJudgedTail(conditional: ConditionalPlay | undefined, note: T
 }
 
 /** Whether the clock of `conditional` leaves the tail of `note` where it was judged ({@link ConditionalRun.judgedTails}). */
-export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote): boolean {
+export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote | TimedLandmineNote): boolean {
   return conditional.run.judgedTails.has(note) || conditional.shared?.second.run.judgedTails.has(note) === true;
 }
 
@@ -319,7 +319,11 @@ const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
  * The tail of `note`, which a block moved to chart second `end`. A clock can bring it to the head or before: the note is
  * then a tap, also when only a rounding error keeps the two apart, or still a long one when its head was judged as such.
  */
-export function endBehindHead({ seconds }: TimedPlayableNote, end: number, headJudged: boolean): number {
+export function endBehindHead(
+  { seconds }: Pick<TimedPlayableNote, 'seconds'>,
+  end: number,
+  headJudged: boolean,
+): number {
   if (toJudgeUs(end) > toJudgeUs(seconds)) return end;
   return headJudged ? seconds + SHORTEST_LONG_NOTE_SECONDS : seconds;
 }

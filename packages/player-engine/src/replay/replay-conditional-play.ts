@@ -9,6 +9,7 @@ import {
 } from '../core/conditional-play.ts';
 import { collectZoneInnerNotes, moveJudgedZoneNotes } from '../core/judged-zones.ts';
 import { orderNotesByTime } from '../core/note-order.ts';
+import type { NoteWithState } from '../core/note-state.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { resolveReplayArrangedNotes } from './arranged-notes.ts';
 import {
@@ -31,10 +32,7 @@ export interface ReplayConditionalPlay {
 }
 
 /** What a choice did to a note of the replay. */
-interface RecordedChange {
-  readonly note: Note;
-  /** The note that has its state: the one a judged FREE ZONE is judged as, for its column. */
-  readonly state: Note;
+interface RecordedChange extends NoteWithState {
   readonly change: ReplayNoteChange;
 }
 
@@ -153,15 +151,13 @@ function changeKey(block: number, byClock: boolean): string {
 }
 
 /** The changes of the notes by the choice that made them. */
-function indexChanges({ noteOf, scorableNotes }: ReplayJudgeNotes): ReadonlyMap<string, readonly RecordedChange[]> {
-  const zoneNotes = new Map<Note, Note>();
-  for (const note of scorableNotes) if (note.zone !== undefined) zoneNotes.set(note.zone.column, note);
+function indexChanges({ noteOf }: ReplayJudgeNotes): ReadonlyMap<string, readonly RecordedChange[]> {
   const byChoice = new Map<string, RecordedChange[]>();
-  for (const [{ changes }, note] of noteOf) {
+  for (const [{ changes }, pair] of noteOf) {
     for (const change of changes ?? []) {
       const key = changeKey(change.block, change.clock === true);
       const made = byChoice.get(key) ?? [];
-      made.push({ note, state: zoneNotes.get(note) ?? note, change });
+      made.push({ ...pair, change });
       byChoice.set(key, made);
     }
   }
@@ -173,7 +169,7 @@ function applyChanges(
   made: readonly RecordedChange[],
   innerNotes: ReadonlySet<Note>,
 ): void {
-  for (const { note, state, change } of made) moveNote(conditional, note, state, change);
+  for (const change of made) moveNote(conditional, change);
   /** The places of the notes that stay, judged by now, though the play took them out here: no other comes in there. */
   const occupied = new Set<string>();
   for (const { state, change } of made) {
@@ -192,17 +188,12 @@ function applyChanges(
 }
 
 /** Puts `note` where it was from the choice on. A head or tail judged by now stays where it was judged. */
-function moveNote(
-  conditional: ConditionalPlay,
-  note: Note,
-  state: Note,
-  { timeUs, endTimeUs }: ReplayNoteChange,
-): void {
+function moveNote(conditional: ConditionalPlay, { note, state, change: { timeUs, endTimeUs } }: RecordedChange): void {
   if (timeUs === undefined) return;
   const headJudged = isJudgedInPlay(state);
   if (!headJudged) note.seconds = timeUs / 1e6;
   if (endTimeUs === undefined || !('endSeconds' in note) || note.endSeconds === undefined) return;
-  if (keepsJudgedTail(conditional, note) || (headJudged && note.endSeconds <= note.seconds)) return;
+  if (keepsJudgedTail(conditional, state) || (headJudged && note.endSeconds <= note.seconds)) return;
   note.endSeconds = endBehindHead(note, endTimeUs / 1e6, headJudged);
 }
 
@@ -216,7 +207,7 @@ function createDecidingBlocksReader(
   conditional: ConditionalPlay,
 ): NonNullable<ConditionalPlay['readDecidingBlocks']> {
   const recorded = new Map<BeMusicEvent, NonNullable<ReplayNote['deciding']>>();
-  for (const [{ deciding }, { event }] of noteOf) if (deciding !== undefined) recorded.set(event, deciding);
+  for (const [{ deciding }, { note }] of noteOf) if (deciding !== undefined) recorded.set(note.event, deciding);
   return ({ event }) => {
     const deciding = recorded.get(event);
     if (deciding === undefined) return undefined;
