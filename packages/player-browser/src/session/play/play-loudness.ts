@@ -39,6 +39,7 @@ import {
   samplePlaybackRate,
   type PlayMediaContext,
 } from './play-media.ts';
+import { playChartSounds, type PlaySoundsState } from './play-sounds.ts';
 
 const log = logger('loudness');
 
@@ -322,20 +323,8 @@ export function analyzePlayLoudness(input: LoudnessMixInput, options: PlayLoudne
  * ({@link PlayLoudnessOptions.onProgress}).
  */
 export function startPlayLoudnessAnalysis(
-  ctx: Pick<
-    PlayMediaContext,
-    | 'options'
-    | 'preparedChart'
-    | 'disposed'
-    | 'audioBus'
-    | 'decodedSamples'
-    | 'wavCmdVolumeMultipliers'
-    | 'bmsonSlicePlayback'
-    | 'synthesizedSamples'
-    | 'midiFiles'
-    | 'tempo'
-    | 'playbackTempo'
-  >,
+  ctx: PlaySoundsState &
+    Pick<PlayMediaContext, 'options' | 'preparedChart' | 'disposed' | 'audioBus' | 'tempo' | 'playbackTempo'>,
   onProgress?: (fraction: number) => void,
 ): PlayLoudnessAnalysis | undefined {
   const { options } = ctx;
@@ -355,11 +344,7 @@ export function startPlayLoudnessAnalysis(
   return analyzePlayLoudness(
     {
       resolved: ctx.preparedChart.resolvedChart,
-      decodedSamples: ctx.decodedSamples,
-      wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-      ...(ctx.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: ctx.bmsonSlicePlayback } : {}),
-      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      midiFiles: ctx.midiFiles,
+      ...playChartSounds(ctx),
       playbackRate: samplePlaybackRate(ctx),
       tempo: ctx.playbackTempo,
       bus: snapshotAudioBusSettings(ctx.audioBus),

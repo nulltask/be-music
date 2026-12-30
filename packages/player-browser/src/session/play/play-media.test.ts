@@ -9,7 +9,8 @@ import { loadPlaySamples } from '../../chart/play-audio.ts';
 import { loadPlayBGA } from '../../chart/play-bga.ts';
 import { DeferredDroppedFile } from '../../collection/dropped-file.ts';
 import { createChartSampleCache, type ChartSampleCache } from '../../runtime/chart-sample-cache.ts';
-import { createWebAudioSession } from '../../runtime/web-audio-session.ts';
+import { buildEngineAudio } from './play-engine-options.ts';
+import type { PlayEngineContext } from './play-engine.ts';
 import {
   decodeGuideSounds,
   hasLoadedBGA,
@@ -30,7 +31,6 @@ vi.mock('../../chart/play-bga.ts', () => ({
   loadPlayBGA: vi.fn(async () => undefined),
   releaseVideo: vi.fn(),
 }));
-vi.mock('../../runtime/web-audio-session.ts', () => ({ createWebAudioSession: vi.fn(() => ({})) }));
 vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
   ...(await importOriginal()),
   loadMIDIFiles: vi.fn(async () => []),
@@ -47,6 +47,11 @@ function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
       options: { judgeTimingAutoAdjust },
     },
   } as unknown as BeMusicReplay;
+}
+
+/** What the engine's audio session, the one that sounds the play, gets of `media`. */
+function engineAudio(media: PlayMediaContext) {
+  return buildEngineAudio(media as unknown as PlayEngineContext, media.audioContext!, media.audioBus!);
 }
 
 /** A media context whose audio graph comes from a fake audio service. */
@@ -81,7 +86,6 @@ function context(
 beforeEach(() => {
   vi.mocked(loadPlaySamples).mockClear();
   vi.mocked(loadMIDIFiles).mockClear();
-  vi.mocked(createWebAudioSession).mockClear();
 });
 
 test('a play is silent under LR2 SILENT: the selected mode live, the recorded one in a replay', () => {
@@ -98,11 +102,11 @@ test('a play opens its audio graph with no normalization until its own analysis 
   expect((ctx.audioBus as unknown as { normalizationGain: number }).normalizationGain).toBe(1);
 });
 
-test('LR2 SILENT loads none of the chart’s samples, and still builds the audio session', async () => {
-  const silent = context({ judgeTimingAutoAdjust: 'LR2-SILENT' });
+test('LR2 SILENT loads none of the chart’s samples, nor the guide sounds', async () => {
+  const silent = context({ judgeTimingAutoAdjust: 'LR2-SILENT', guideSounds: { PG: { path: 'guide-pg.wav' } } });
   await prepareAudio(silent);
   expect(loadPlaySamples).not.toHaveBeenCalled();
-  expect(silent.webAudioSession).toBeDefined();
+  expect(engineAudio(silent)).toMatchObject({ decodedSamples: new Map(), guideSounds: new Map() });
   await prepareAudio(context({ judgeTimingAutoAdjust: 'LR2-ON' }));
   expect(loadPlaySamples).toHaveBeenCalledTimes(1);
 });
@@ -132,7 +136,7 @@ test('keep-pitch decodes at the effective chart and player rate', async () => {
   });
 });
 
-test('the chart’s #MIDIFILE reaches the audio session, rendered at the play tempo when the pitch is kept', async () => {
+test('the chart’s #MIDIFILE reaches the engine’s audio session, rendered at the play tempo when the pitch is kept', async () => {
   const chart = createEmptyJSON('bms');
   chart.bms.midiFile = 'song.mid';
   const file = { event: planMIDIFiles(chart)[0]!.event, seconds: 0, buffer: {} as AudioBuffer };
@@ -141,7 +145,7 @@ test('the chart’s #MIDIFILE reaches the audio session, rendered at the play te
   await prepareAudio(media);
   expect(vi.mocked(loadMIDIFiles).mock.calls[0]![0]).toEqual(planMIDIFiles(chart, { keepPitchTempo: 1.5 }));
   expect(media.midiFiles).toEqual([file]);
-  expect(vi.mocked(createWebAudioSession).mock.calls[0]![0].midiFiles).toEqual([file]);
+  expect(engineAudio(media).midiFiles).toEqual([file]);
 
   // The playback rate follows the tempo otherwise, and LR2 SILENT plays nothing of the chart.
   await prepareAudio({ ...media, options: context({ tempoPitchMode: 'pitch' }).options });
@@ -167,6 +171,14 @@ test('the guide sounds are decoded through the audio service: the ones the set h
   expect((await decodeGuideSounds(failing, { PG: { path: 'guide-pg.wav' } })).size).toBe(0);
   expect((await decodeGuideSounds(undefined, { PG: { path: 'guide-pg.wav' } })).size).toBe(0);
   expect((await decodeGuideSounds({ decodeSound }, undefined)).size).toBe(0);
+});
+
+test('the guide sounds reach the engine’s audio session, which plays them as the engine judges', async () => {
+  const great = {} as AudioBuffer;
+  const media = context({ guideSounds: { GR: { path: 'guide-gr.wav' } } });
+  (media.options.audio as unknown as { decodeSound: unknown }).decodeSound = async () => great;
+  await prepareAudio(media);
+  expect(engineAudio(media).guideSounds).toEqual(new Map([['GR', great]]));
 });
 
 test('a BGA counts as loaded once any image, layer image or video is in', () => {
