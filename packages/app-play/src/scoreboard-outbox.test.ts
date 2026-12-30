@@ -1,0 +1,255 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { ScoreboardOutbox, type OutboxStore, type ScoreboardOutboxOptions } from './scoreboard-outbox.ts';
+import type { CourseScoreboardSubmission, ScoreboardSubmission } from './scoreboard.ts';
+import { UNVERIFIED_OWNER } from './services/library-owner.ts';
+
+const play = (name: string) =>
+  ({ replay: { name }, playDocument: {}, chartDocument: {} }) as unknown as ScoreboardSubmission;
+const course = {
+  courseReplay: { name: 'course' },
+  stages: [],
+  stageCharts: [],
+} as unknown as CourseScoreboardSubmission;
+
+function memoryStore(): OutboxStore & { readonly kept: Map<string, unknown> } {
+  const kept = new Map<string, unknown>();
+  return {
+    kept,
+    ids: async () => [...kept.keys()].sort(),
+    read: async (id) => kept.get(id),
+    write: async (id, entry) => void kept.set(id, structuredClone(entry)),
+    remove: async (id) => void kept.delete(id),
+  };
+}
+
+/** Who is signed in; `undefined` for nobody. */
+let user: string | undefined;
+/** The answers of the Scoreboard, in order; the last one goes on. A status, or no connection. */
+let answers: (number | 'unreachable')[];
+/** Whether the account service fails. */
+let accountsDown: boolean;
+/** What the Scoreboard took, and for whom. */
+let taken: string[];
+let requests: number;
+
+const received = async (init: RequestInit | undefined): Promise<string> => {
+  const body = await new Response((init!.body as Blob).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  return (body.replay ?? body.courseReplay).name;
+};
+
+beforeEach(() => {
+  user = 'a';
+  answers = [201];
+  accountsDown = false;
+  taken = [];
+  requests = 0;
+  // Each play ends at a time of its own.
+  let clock = 1_800_000_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => clock++);
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/auth/get-session') {
+      if (answers[0] === 'unreachable') throw new TypeError('Failed to fetch');
+      if (accountsDown) return new Response(null, { status: 503 });
+      return Response.json(user === undefined ? null : { user: { id: user } });
+    }
+    requests++;
+    const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
+    if (answer === 'unreachable') throw new TypeError('Failed to fetch');
+    if (answer === 201) taken.push(`${user}:${await received(init)}`);
+    return Response.json(answer === 201 ? { scoreId: 's', results: [] } : { error: `error-${answer}` }, {
+      status: answer,
+    });
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function outbox(changes: Partial<ScoreboardOutboxOptions> = {}) {
+  const store = memoryStore();
+  const settledKept = vi.fn<ScoreboardOutboxOptions['settledKept']>();
+  const warn = vi.fn<ScoreboardOutboxOptions['warn']>();
+  const options = {
+    store,
+    owner: () => 'account-a',
+    client: 'test/0',
+    maySendKept: () => true,
+    settledKept,
+    warn,
+    ...changes,
+  };
+  return { outbox: new ScoreboardOutbox(options), options, store, settledKept, warn };
+}
+
+describe('a play the Scoreboard answers for', () => {
+  test('is not kept', async () => {
+    const { outbox: box, store } = outbox();
+    expect(await box.send('play', play('one'))).toMatchObject({ result: { status: 'accepted' }, kept: false });
+    expect(store.kept.size).toBe(0);
+  });
+
+  test('is not kept when it is refused for good', async () => {
+    answers = [422];
+    const { outbox: box, store } = outbox();
+    expect(await box.send('play', play('one'))).toMatchObject({ result: { error: 'error-422' }, kept: false });
+    expect(store.kept.size).toBe(0);
+  });
+});
+
+describe('a play it does not answer for', () => {
+  test.each(['unreachable', 401, 429, 500, 503] as const)('is kept (%s) and sent once', async (answer) => {
+    answers = [answer];
+    const { outbox: box, store, settledKept } = outbox();
+    expect(await box.send('play', play('one'))).toMatchObject({ kept: true });
+    expect(await box.send('course', course)).toMatchObject({ kept: true });
+    expect(store.kept.size).toBe(2);
+    answers = [201];
+    await Promise.all([box.flush(), box.flush()]);
+    await box.flush();
+    expect(taken).toEqual(['a:one', 'a:course']);
+    expect(settledKept.mock.calls).toEqual([[2, []]]);
+    expect(store.kept.size).toBe(0);
+  });
+
+  test('is kept while the account service fails, which does not mean signed out', async () => {
+    accountsDown = true;
+    const { outbox: box } = outbox();
+    const delivery = await box.send('play', play('one'));
+    expect(delivery).toMatchObject({ kept: true });
+    expect(delivery.result).toBeUndefined();
+    await box.flush();
+    expect(taken).toEqual([]);
+    accountsDown = false;
+    await box.flush();
+    expect(taken).toEqual(['a:one']);
+  });
+
+  test('is sent by one of two tabs', async () => {
+    answers = ['unreachable'];
+    const first = outbox();
+    await first.outbox.send('play', play('one'));
+    answers = [201];
+    const second = new ScoreboardOutbox(first.options);
+    await Promise.all([first.outbox.flush(), second.flush()]);
+    expect(taken).toEqual(['a:one']);
+  });
+
+  test('is struck off, and named, when the Scoreboard then refuses it', async () => {
+    answers = ['unreachable'];
+    const { outbox: box, store, settledKept } = outbox();
+    await box.send('play', play('one'));
+    answers = [422];
+    await box.flush();
+    expect(settledKept.mock.calls).toEqual([[0, ['error-422']]]);
+    expect(store.kept.size).toBe(0);
+  });
+
+  test('does not hold up the others', async () => {
+    answers = ['unreachable'];
+    const { outbox: box, store } = outbox();
+    for (const name of ['one', 'two']) await box.send('play', play(name));
+    answers = [500, 201];
+    await box.flush();
+    expect(taken).toEqual(['a:two']);
+    expect(store.kept.size).toBe(1);
+  });
+
+  test('waits a minute when the Scoreboard has taken enough for now', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    answers = ['unreachable'];
+    const { outbox: box, store } = outbox();
+    for (const name of ['one', 'two', 'three']) await box.send('play', play(name));
+    answers = [201, 429, 201];
+    requests = 0;
+    await box.flush();
+    expect(requests).toBe(2);
+    expect(store.kept.size).toBe(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(store.kept.size).toBe(0));
+    expect(taken).toEqual(['a:one', 'a:two', 'a:three']);
+  });
+
+  test('is only reported where nothing can be stored', async () => {
+    answers = ['unreachable'];
+    const { outbox: box, warn } = outbox({
+      store: { ...memoryStore(), write: async () => Promise.reject(new Error('blocked')) },
+    });
+    expect(await box.send('play', play('one'))).toMatchObject({ kept: false });
+    expect(warn).toHaveBeenCalledOnce();
+    answers = [201];
+    expect(await box.send('play', play('two'))).toMatchObject({ result: { status: 'accepted' }, kept: false });
+  });
+});
+
+describe('the player of a kept play', () => {
+  test('is the only one it is sent for', async () => {
+    answers = ['unreachable'];
+    const { outbox: box, store } = outbox();
+    await box.send('play', play('one'));
+    answers = [201];
+    for (const other of ['b', undefined]) {
+      user = other;
+      await box.flush();
+    }
+    expect(taken).toEqual([]);
+    expect(store.kept.size).toBe(1);
+    user = 'a';
+    await box.flush();
+    expect(taken).toEqual(['a:one']);
+  });
+
+  test('is whoever is signed in next, for a page that could not tell', async () => {
+    answers = ['unreachable'];
+    const { outbox: box } = outbox({ owner: () => UNVERIFIED_OWNER });
+    await box.send('play', play('one'));
+    answers = [201];
+    user = undefined;
+    await box.flush();
+    expect(taken).toEqual([]);
+    user = 'b';
+    await box.flush();
+    expect(taken).toEqual(['b:one']);
+  });
+
+  test('has to be signed in: a guest’s play is not kept', async () => {
+    user = undefined;
+    const { outbox: box, store } = outbox({ owner: () => 'guest' });
+    expect(await box.send('play', play('one'))).toMatchObject({ result: { error: 'sign-in-required' }, kept: false });
+    expect(store.kept.size).toBe(0);
+  });
+
+  test('is not another account that signed in elsewhere', async () => {
+    user = 'b';
+    const { outbox: box } = outbox();
+    expect(await box.send('play', play('one'))).toMatchObject({ kept: true });
+    expect(taken).toEqual([]);
+  });
+});
+
+test('kept plays wait while they may not be sent', async () => {
+  answers = ['unreachable'];
+  let may = false;
+  const { outbox: box } = outbox({ maySendKept: () => may });
+  await box.send('play', play('one'));
+  answers = [201];
+  await box.flush();
+  expect(taken).toEqual([]);
+  may = true;
+  await box.flush();
+  expect(taken).toEqual(['a:one']);
+});
+
+test('leaves alone what another version of the player wrote', async () => {
+  const { outbox: box, store } = outbox();
+  const later = { version: 1, kind: 'play', owner: 'account-a', submission: play('one') };
+  store.kept.set('1', later);
+  store.kept.set('2', { ...later, version: 0, kind: 'medley' });
+  store.kept.set('3', { ...later, version: 0 });
+  await box.flush();
+  expect(taken).toEqual(['a:one']);
+  expect([...store.kept.keys()]).toEqual(['1', '2']);
+});
