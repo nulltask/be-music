@@ -43,6 +43,8 @@ import {
 } from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { readDeviceSettings, readFormerSharedSettings, writeDeviceSettings } from './device-settings.ts';
+import { LIBRARY_LISTS, withoutLists, withoutOptions, type LibraryList } from './option-settings-merge.ts';
+import { clearOptionKeys, type PlayerStorage } from './player-storage.ts';
 import { parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
@@ -64,12 +66,12 @@ import { CONTROL_SCHEMES, parseActionKeys, parseControlKeys } from './control-ke
 import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from '@be-music/player-browser/host';
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 
-/** `localStorage` key of the whole Options dialog document. Reset deletes it with the other `be-music.*` settings. */
+/** `localStorage` key of the whole Options dialog document. */
 export { OPTION_SETTINGS_STORAGE_KEY };
 /**
  * The stored document's revision. `0` while the shape is still being defined: it may change incompatibly without the
  * number moving. Any other stamp is unreadable. The worker copy uses the same number. A setting whose value is not one of
- * its choices is left out as it is read (`pickSettings`), and keeps its default.
+ * its choices is left out as a page reads it ({@link checkOptionSettings}), and keeps its default there.
  */
 const DOCUMENT_VERSION = 0;
 
@@ -272,11 +274,18 @@ export interface OptionSettings {
   favorites: BrowseFavorites;
 }
 
+/**
+ * Settings as they are stored, before {@link checkOptionSettings}. A newer version may have written them, with options
+ * and choices that this one does not know, so whatever stores, merges or sends a document keeps every entry it finds:
+ * leaving one out here takes it from the player's other devices.
+ */
+export type RawOptionSettings = Partial<Record<keyof OptionSettings, unknown>>;
+
 /** The document in `localStorage` and on the player origin. `settings` holds only the fields that were saved. */
 export interface OptionSettingsDocument {
   version: 0;
   updatedAt: number;
-  settings: Partial<OptionSettings>;
+  settings: RawOptionSettings;
   /** Reset barrier kept remotely without retaining any settings values. */
   deleted?: true;
 }
@@ -287,14 +296,6 @@ const SKIN_FAMILIES: readonly SkinFamilyOverride[] = ['auto', 'default', 'lr2', 
 const SKIN_EFFECTS: readonly SkinEffects[] = ['full', 'reduced', 'off'];
 const PLAY_LAYOUTS: readonly PlayLayout[] = ['auto', 'standard', 'touch'];
 const RENDERERS: readonly PlayerGUIState['renderer'][] = ['webgl', 'webgpu'];
-
-function removeSources(document: OptionSettingsDocument): void {
-  delete document.settings.folderOnlySourceURLs;
-  delete document.settings.externalSources;
-  delete document.settings.bemuseServerURLs;
-  delete document.settings.courseTableURLs;
-  delete document.settings.removedDefaultCourseTableURLs;
-}
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
@@ -337,11 +338,11 @@ export function optionSettingsDocument(value: unknown): OptionSettingsDocument |
   if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return undefined;
   if ((value as { deleted?: unknown }).deleted === true)
     return { version: DOCUMENT_VERSION, updatedAt, settings: {}, deleted: true };
-  return { version: DOCUMENT_VERSION, updatedAt, settings: pickSettings(settings as Record<string, unknown>) };
+  return { version: DOCUMENT_VERSION, updatedAt, settings: settings as RawOptionSettings };
 }
 
 /** Picks the app, audio, guide, replay and Scoreboard settings. */
-function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
+function pickAppSettings(raw: RawOptionSettings, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoPlay', booleanOf(raw.autoPlay));
   assign(settings, 'recordGameplay', booleanOf(raw.recordGameplay));
   if (
@@ -394,7 +395,7 @@ function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionS
 }
 
 /** Picks the play options: judge display, LR2 modifiers, gauges, practice and custom judge windows. */
-function pickPlayOptionSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
+function pickPlayOptionSettings(raw: RawOptionSettings, settings: Partial<OptionSettings>): void {
   assign(settings, 'guideSE', resolvePlayOptionValue('guideSE', raw.guideSE));
   assign(settings, 'windowHold', resolvePlayOptionValue('windowHold', raw.windowHold));
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
@@ -511,7 +512,7 @@ function pickPlayOptionSettings(raw: Record<string, unknown>, settings: Partial<
 }
 
 /** Picks the key bindings, ghost, ruleset, lane options, select-screen filters, display and volume settings. */
-function pickControlAndDisplaySettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
+function pickControlAndDisplaySettings(raw: RawOptionSettings, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoScratch1P', booleanOf(raw.autoScratch1P));
   assign(settings, 'autoScratch2P', booleanOf(raw.autoScratch2P));
   assign(settings, 'anyKey', booleanOf(raw.anyKey));
@@ -523,8 +524,8 @@ function pickControlAndDisplaySettings(raw: Record<string, unknown>, settings: P
   assign(settings, 'muted', booleanOf(raw.muted));
   assign(settings, 'tempoEnabled', booleanOf(raw.tempoEnabled));
   assign(settings, 'bgaUseWebCodecs', booleanOf(raw.bgaUseWebCodecs));
-  // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored
-  // and goes with the next save; a judged note always stays until its time, as in LR2 and beatoraja.
+  // `judgedNoteDisplay` (Judged notes: keep until its time, or hide on judge) was removed: a stored value is ignored; a
+  // judged note always stays until its time, as in LR2 and beatoraja.
   assign(settings, 'ghost', oneOf(raw.ghost, GHOST_SOURCES));
   assign(settings, 'ghostMode', oneOf(raw.ghostMode, GHOST_MODES));
   assign(settings, 'nonstopPlacement', oneOf(raw.nonstopPlacement, ['intended', 'lr2'] as const));
@@ -567,8 +568,8 @@ function pickControlAndDisplaySettings(raw: Record<string, unknown>, settings: P
   assign(settings, 'bgmVolume', percentOf(raw.bgmVolume));
 }
 
-/** Picks the settings stored as numbers, strings, lists and nested objects that need their own checks. */
-function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
+/** Picks the settings stored as numbers, strings and nested objects that need their own checks. */
+function pickStructuredSettings(raw: RawOptionSettings, settings: Partial<OptionSettings>): void {
   if (typeof raw.tempoPercent === 'number' && Number.isFinite(raw.tempoPercent)) {
     settings.tempoPercent = parseStoredPlayTempoSettings(
       JSON.stringify({ tempoPercent: raw.tempoPercent }),
@@ -619,6 +620,10 @@ function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<
       parseStoredSkinSettings(JSON.stringify({ version: 0, skins: raw.skinSettings })),
     );
   }
+}
+
+/** Picks the lists of the owner's library and their favourites. */
+function pickLibraryLists(raw: RawOptionSettings, settings: Pick<Partial<OptionSettings>, LibraryList>): void {
   if (Array.isArray(raw.courseTableURLs)) {
     settings.courseTableURLs = parseStoredCourseTableURLs(JSON.stringify(raw.courseTableURLs));
   }
@@ -646,14 +651,23 @@ function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<
   }
 }
 
-function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
+/** The stored settings a page can use: every option of this version whose value it can read. */
+export function checkOptionSettings(raw: RawOptionSettings): Partial<OptionSettings> {
   const settings: Partial<OptionSettings> = {};
   // The settings this document was saved with default to LR2 rules, as a fresh visit does.
   pickAppSettings(raw, settings);
   pickPlayOptionSettings(raw, settings);
   pickControlAndDisplaySettings(raw, settings);
   pickStructuredSettings(raw, settings);
+  pickLibraryLists(raw, settings);
   return settings;
+}
+
+/** The lists of {@link checkOptionSettings} alone. */
+export function checkLibraryLists(raw: RawOptionSettings): Pick<Partial<OptionSettings>, LibraryList> {
+  const lists: Pick<Partial<OptionSettings>, LibraryList> = {};
+  pickLibraryLists(raw, lists);
+  return lists;
 }
 
 /** The saved document, or nothing when this browser has never written one. */
@@ -666,9 +680,11 @@ export function readStoredOptionSettings(
     // Retain the device's controls on first use. Unattributed favourites stay in the original document.
     const previous = parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
     if (!previous || previous.deleted) return undefined;
-    delete previous.settings.favorites;
-    if (!storage || !mayImportDeviceSources(storage)) removeSources(previous);
-    return { ...previous, updatedAt: 0 };
+    const settings = withoutLists(previous.settings);
+    if (storage && mayImportDeviceSources(storage))
+      for (const key of LIBRARY_LISTS)
+        if (key !== 'favorites' && previous.settings[key] !== undefined) settings[key] = previous.settings[key];
+    return { ...previous, settings, updatedAt: 0 };
   } catch {
     return undefined;
   }
@@ -681,12 +697,13 @@ export function readStoredOptionSettings(
  * versions kept there. Later owners do not: those values may be another account's.
  */
 export function readPageOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): Partial<OptionSettings> {
-  const saved = readStoredOptionSettings(storage)?.settings ?? {};
+  const saved = checkOptionSettings(readStoredOptionSettings(storage)?.settings ?? {});
   try {
     // Every save writes the shared keys, so they are at least as new as the document of such a page.
-    if (currentLibraryOwner() === UNVERIFIED_OWNER) return { ...saved, ...pickSettings(readDeviceSettings(storage)) };
+    if (currentLibraryOwner() === UNVERIFIED_OWNER)
+      return { ...saved, ...checkOptionSettings(readDeviceSettings(storage)) };
     if (storage && mayImportDeviceSources(storage))
-      return { ...pickSettings(readFormerSharedSettings(storage)), ...saved };
+      return { ...checkOptionSettings(readFormerSharedSettings(storage)), ...saved };
   } catch {
     // Blocked storage holds nothing to read.
   }
@@ -888,7 +905,7 @@ export interface OptionSettingsExtras {
   bemuseServerURLs: readonly string[];
   externalSources: readonly ExternalSource[];
   folderOnlySourceURLs?: readonly string[];
-  /** The select screen's favourites; `pickSettings` copies them, and leaves them out when there are none. */
+  /** The select screen's favourites; the check copies them, and leaves them out when there are none. */
   favorites?: BrowseFavorites;
   workerCount: number;
   updatedAt?: number;
@@ -1085,18 +1102,18 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     externalSources: extras.externalSources.map((source) => ({ ...source })),
     favorites: extras.favorites,
   };
-  return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
+  return {
+    version: DOCUMENT_VERSION,
+    updatedAt: extras.updatedAt ?? Date.now(),
+    settings: checkOptionSettings(settings),
+  };
 }
 
 /** Writes the document, the lists its owner's library reads, and the device settings (`DEVICE_SETTINGS`). */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
   if (!storage) return;
-  if (currentLibraryOwner() === UNVERIFIED_OWNER) {
-    document = { ...document, settings: { ...document.settings } };
-    delete document.settings.favorites;
-    removeSources(document);
-  }
-  const { settings } = document;
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) document = { ...document, settings: withoutLists(document.settings) };
+  const settings = checkOptionSettings(document.settings);
   try {
     storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
     writeDeviceSettings(settings, storage);
@@ -1118,5 +1135,24 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
+  }
+}
+
+/**
+ * Returns the options kept in this browser to their defaults, and leaves everything else a player has: the lists of the
+ * library and the favourites, which the document holds as well, and every key that is not an option's. The document of
+ * earlier versions, which any owner may still start from, loses its options too.
+ */
+export function resetStoredOptions(updatedAt: number, storage: PlayerStorage | undefined): void {
+  const own = readStoredOptionSettings(storage);
+  clearOptionKeys(storage);
+  const reset = (key: string, document: OptionSettingsDocument | undefined): void => {
+    if (document) storage?.setItem(key, JSON.stringify({ ...document, settings: withoutOptions(document.settings) }));
+  };
+  try {
+    reset(OPTION_SETTINGS_STORAGE_KEY, parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY)));
+    reset(libraryKey(OPTION_SETTINGS_STORAGE_KEY), own && { ...own, updatedAt });
+  } catch {
+    // Blocked storage holds nothing to reset.
   }
 }

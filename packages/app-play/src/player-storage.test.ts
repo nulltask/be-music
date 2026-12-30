@@ -1,31 +1,44 @@
 import { expect, test } from 'vite-plus/test';
-import { clearPlayerSettings } from './player-storage.ts';
+import { DEVICE_SETTINGS, FORMER_SHARED_KEYS } from './device-settings.ts';
+import { clearOptionKeys, DATA_STORAGE_KEYS, OPTION_STORAGE_KEYS, type PlayerStorage } from './player-storage.ts';
 
-function storage(entries: Record<string, string>) {
-  const values = new Map(Object.entries(entries));
+function storage(keys: readonly string[]): PlayerStorage & { values: Map<string, string> } {
+  const values = new Map(keys.map((key) => [key, 'x']));
   return {
     values,
     get length() {
       return values.size;
     },
-    key: (index: number) => [...values.keys()][index] ?? null,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      values.set(key, value);
-    },
-    removeItem: (key: string) => {
-      values.delete(key);
-    },
+    key: (index) => [...values.keys()][index] ?? null,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
   };
 }
 
-test('a settings reset keeps what was played: the best records, the dan ranks and the totals', () => {
-  const kept = {
-    'be-music.chart-best-records': 'records',
-    'be-music.dan-ranks': 'ranks',
-    'be-music.player-totals': 'totals',
+test('clears the keys that hold options, and no other', () => {
+  const kept = [...Object.keys(DATA_STORAGE_KEYS), 'be-music.a-key-added-later', 'other-app.key'];
+  const source = storage([...Object.keys(OPTION_STORAGE_KEYS), ...kept]);
+  expect(clearOptionKeys(source)).toBe(Object.keys(OPTION_STORAGE_KEYS).length);
+  expect([...source.values.keys()]).toEqual(kept);
+});
+
+test('no key is on both lists', () => {
+  expect(Object.keys(OPTION_STORAGE_KEYS).filter((key) => key in DATA_STORAGE_KEYS)).toEqual([]);
+});
+
+test('clears every option kept beside the document', () => {
+  const source = storage([...DEVICE_SETTINGS, ...FORMER_SHARED_KEYS].map(({ key }) => key));
+  clearOptionKeys(source);
+  expect(source.length).toBe(0);
+});
+
+test('does nothing on blocked storage', () => {
+  const blocked = {
+    ...storage([]),
+    getItem: () => {
+      throw new Error('blocked');
+    },
   };
-  const source = storage({ 'be-music.option-settings': 'options', 'be-music.volumes': 'volumes', ...kept });
-  expect(clearPlayerSettings(source)).toBe(2);
-  expect(Object.fromEntries(source.values)).toEqual(kept);
+  expect(clearOptionKeys(blocked)).toBe(0);
 });

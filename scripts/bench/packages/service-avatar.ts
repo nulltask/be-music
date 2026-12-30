@@ -28,6 +28,16 @@ export const serviceAvatarBenchmarkPackage: BenchmarkPackageDefinition = {
         api.generateHandle(random);
       },
     });
+    define('service-avatar.normalizeDisplayName', {
+      run: () => {
+        api.normalizeDisplayName('  ビートを刻むたろう 🎹 ');
+      },
+    });
+    define('service-avatar.normalizeHandle', {
+      run: () => {
+        api.normalizeHandle('  DJ_Taro ');
+      },
+    });
     define('service-avatar.prepareAvatarUpload', {
       run: async () => {
         await api.prepareAvatarUpload('user', bytes);

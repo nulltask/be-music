@@ -532,7 +532,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',
-        'Sends a play only when it beats your best EX-SCORE on the chart; a first play is always sent (default).',
+        'Sends a play only when it beats the best EX-SCORE this browser has sent for the chart; a first play is always sent (default).',
       ],
       ['Always', 'Sends every play.'],
     ],

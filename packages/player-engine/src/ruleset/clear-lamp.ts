@@ -1,3 +1,4 @@
+import type { CourseGaugeId, GaugeId, SingleGaugeId } from './gauge-id.ts';
 import type { GaugeType } from './gauge-type.ts';
 
 /**
@@ -101,25 +102,12 @@ export function topClearLamp(ruleset: string | undefined): ClearLamp {
 }
 
 /**
- * plugout's gauge lamps (0x43a7d0): NORMAL CLEAR, EASY CLEAR, HARD CLEAR, and FULLCOMBO for a HAZARD clear (PERFECT for
- * EXHAZARD); an EX gauge clears on its type's lamp. It has no EX HARD lamp. Its course gauges are named for the type
- * they come from (`COURSE-HARD`, `GRADE`).
- */
-function plugoutGaugeLamp(gauge: string | undefined): ClearLamp {
-  const id = (gauge ?? 'NORMAL').toUpperCase().replace(/^(COURSE|GRADE)(-|$)/, '');
-  if (id === 'EASY' || id === 'EX-EASY') return 'EASY';
-  if (id === 'HARD' || id === 'EX-HARD') return 'HARD';
-  if (id === 'HAZARD') return 'FULL_COMBO';
-  if (id === 'EX-HAZARD') return 'PERFECT';
-  return 'NORMAL';
-}
-
-/**
  * The lamp a cleared single play earns from its gauge, by the gauge ids the rulesets use (`GROOVE` / `EASY` / `HARD` /
  * `DEATH` under LR2, `ASSIST-EASY` / `EASY` / `NORMAL` / `HARD` / `EX-HARD` / `HAZARD` under beatoraja,
- * `ASSISTED-EASY` … under That-Which-Must-Not-Be-Named). Ruleset-specific exceptions are below.
+ * `ASSISTED-EASY` … under That-Which-Must-Not-Be-Named, the EX variants under plugout). Ruleset-specific exceptions are
+ * below.
  */
-const GAUGE_LAMPS: Readonly<Record<string, ClearLamp>> = {
+const GAUGE_LAMPS: Readonly<Record<SingleGaugeId, ClearLamp>> = {
   // beatoraja 0.8.9 `ClearType`: the ASSIST EASY gauge (gauge type 0) clears on LightAssistEasy.
   'ASSIST-EASY': 'LIGHT_ASSIST_EASY',
   // That-Which-Must-Not-Be-Named's ASSISTED EASY gauge clears on its own lamp below EASY.
@@ -134,7 +122,51 @@ const GAUGE_LAMPS: Readonly<Record<string, ClearLamp>> = {
   DEATH: 'EX_HARD',
   'DEATH-CORRECTED': 'EX_HARD',
   HAZARD: 'EX_HARD',
+  'EX-NORMAL': 'NORMAL',
+  'EX-EASY': 'EASY',
+  'EX-HAZARD': 'PERFECT',
 };
+
+/**
+ * Course gauges → the lamp a course run's clear earns, before the full-combo lamps: beatoraja's class gauges (CLASS
+ * NORMAL, EXCLASS HARD, EXHARDCLASS EX HARD), LR2's course gauges for a ruleset the course rule does not know, and
+ * plugout's, which are lamped as the single-play gauges they come from.
+ */
+const COURSE_GAUGE_LAMPS: Readonly<Record<CourseGaugeId, ClearLamp>> = {
+  CLASS: 'NORMAL',
+  EXCLASS: 'HARD',
+  EXHARDCLASS: 'EX_HARD',
+  GRADE: 'NORMAL',
+  'GRADE-EASY': 'EASY',
+  'GRADE-HARD': 'HARD',
+  'GRADE-DEATH': 'HARD',
+  'GRADE-HAZARD': 'FULL_COMBO',
+  'GRADE-EX-HARD': 'HARD',
+  'GRADE-EX-HAZARD': 'PERFECT',
+  COURSE: 'NORMAL',
+  'COURSE-EASY': 'EASY',
+  'COURSE-HARD': 'HARD',
+  'COURSE-DEATH': 'HARD',
+  'COURSE-HAZARD': 'FULL_COMBO',
+  'COURSE-EX-HARD': 'HARD',
+  'COURSE-EX-HAZARD': 'PERFECT',
+};
+
+/**
+ * plugout's gauge lamps (0x43a7d0): NORMAL CLEAR, EASY CLEAR, HARD CLEAR, and FULLCOMBO for a HAZARD clear (PERFECT for
+ * EXHAZARD); an EX gauge clears on its type's lamp. It has no EX HARD lamp.
+ */
+const PLUGOUT_GAUGE_LAMPS: Readonly<Record<GaugeId, ClearLamp>> = {
+  ...GAUGE_LAMPS,
+  ...COURSE_GAUGE_LAMPS,
+  'EX-HARD': 'HARD',
+  HAZARD: 'FULL_COMBO',
+};
+
+/** The lamp `lamps` gives a gauge id (any case), or `undefined` for a gauge it does not have. */
+function lampOfGauge(lamps: Readonly<Partial<Record<GaugeId, ClearLamp>>>, id: string | undefined) {
+  return id === undefined ? undefined : lamps[id.toUpperCase() as GaugeId];
+}
 
 /**
  * The lamp a cleared single play earns from its gauge (a ruleset gauge id, any case), before the full-combo lamps:
@@ -143,27 +175,12 @@ const GAUGE_LAMPS: Readonly<Record<string, ClearLamp>> = {
  * @0x405da0). beatoraja maps HAZARD (gauge type 5) to FULL COMBO in `ClearType`.
  */
 function gaugeClearLamp(gauge: string | undefined, ruleset: string | undefined): ClearLamp {
-  if (ruleset === 'plugout') return plugoutGaugeLamp(gauge);
+  if (ruleset === 'plugout') return lampOfGauge(PLUGOUT_GAUGE_LAMPS, gauge) ?? 'NORMAL';
   const id = gauge?.toUpperCase();
   if (ruleset === 'lr2' && (id === 'DEATH' || id === 'DEATH-CORRECTED')) return 'NORMAL';
   if (ruleset === 'beatoraja' && id === 'HAZARD') return 'FULL_COMBO';
-  return (id !== undefined ? GAUGE_LAMPS[id] : undefined) ?? 'NORMAL';
+  return lampOfGauge(GAUGE_LAMPS, id) ?? 'NORMAL';
 }
-
-/**
- * Course gauges → the lamp a course run's clear earns, before the full-combo lamps: beatoraja's class gauges (CLASS
- * NORMAL, EXCLASS HARD, EXHARDCLASS EX HARD), and LR2's course gauges for a ruleset the course rule does not know.
- */
-const COURSE_GAUGE_LAMPS: Readonly<Record<string, ClearLamp>> = {
-  CLASS: 'NORMAL',
-  EXCLASS: 'HARD',
-  EXHARDCLASS: 'EX_HARD',
-  'GRADE-HARD': 'HARD',
-  'GRADE-DEATH': 'HARD',
-  'COURSE-HARD': 'HARD',
-  'COURSE-DEATH': 'HARD',
-  'COURSE-EASY': 'EASY',
-};
 
 /**
  * The lamp a cleared course run earns from its gauge. LR2's follows the player's gauge pick (option 3 EASY → EASY, HARD
@@ -171,7 +188,7 @@ const COURSE_GAUGE_LAMPS: Readonly<Record<string, ClearLamp>> = {
  * LR2body.exe CheckCourseClear @0x4086d0); beatoraja's follows the class gauge the run played on.
  */
 function courseGaugeClearLamp(gauge: string, ruleset: string, gaugeType: GaugeType): ClearLamp {
-  if (ruleset === 'plugout') return plugoutGaugeLamp(gauge);
+  if (ruleset === 'plugout') return lampOfGauge(PLUGOUT_GAUGE_LAMPS, gauge) ?? 'NORMAL';
   // LR2 resets EASY and G.ATTACK to GROOVE when a grade course starts.
   if (ruleset === 'lr2' && gauge === 'GRADE' && (gaugeType === 'EASY' || gaugeType === 'G-ATTACK')) return 'NORMAL';
   if (ruleset === 'lr2')
@@ -180,7 +197,7 @@ function courseGaugeClearLamp(gauge: string, ruleset: string, gaugeType: GaugeTy
       : gaugeType === 'HARD' || gaugeType === 'P-ATTACK' || gaugeType === 'G-ATTACK'
         ? 'HARD'
         : 'NORMAL';
-  return COURSE_GAUGE_LAMPS[gauge] ?? 'NORMAL';
+  return lampOfGauge(COURSE_GAUGE_LAMPS, gauge) ?? 'NORMAL';
 }
 
 /**

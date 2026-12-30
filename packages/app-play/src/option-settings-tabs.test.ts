@@ -137,7 +137,7 @@ describe.each([
     await second.sync.flush();
     const first = openTab(storage, doFetch);
     await first.sync.reset();
-    expect(stored(storage)).toBeUndefined();
+    for (const option of ['gauge', 'hiSpeed', 'autoPlay']) expect(stored(storage)).not.toHaveProperty(option);
     second.change({ autoPlay: true });
     await second.sync.flush();
     expect(stored(storage)).toMatchObject({ autoPlay: true });
@@ -298,6 +298,98 @@ describe('two devices of one account', () => {
     page.change({ gauge: 'HARD' });
     await page.sync.flush();
     expect(server.stored?.settings).toMatchObject({ gauge: 'HARD', hiSpeed: 2, autoPlay: true });
+  });
+});
+
+// A device that still runs the version before an option, a choice or a kind of source came.
+describe('an older version, beside a device with a newer one', () => {
+  const newer = {
+    newOption: { level: 3 },
+    gauge: 'NEW-GAUGE',
+    hiSpeed: 2,
+    replayView: { tempo: true, newPart: true },
+    actionKeys: { 'new.action': ['KeyE'] },
+    externalSources: [
+      { url: 'https://a.example.com/catalog.json', kind: 'catalog' },
+      { url: 'https://b.example.com/new.json', kind: 'new' },
+    ],
+    folderOnlySourceURLs: ['https://b.example.com/new.json'],
+    favorites: { music: ['m'], charts: [], courses: ['c'], tables: ['t'] },
+  };
+
+  /** What this version changes on a page, with the lists as it reads them. */
+  async function older() {
+    setLibraryOwner('account-a');
+    const { server, doFetch } = accountServer();
+    const put = (updatedAt: number, settings: object) => {
+      server.stored = { version: 0, updatedAt, settings } as never;
+    };
+    put(5, newer);
+    const storage = memory();
+    return { server, put, doFetch, storage, page: await visit(storage, doFetch) };
+  }
+
+  test('reads its own options only', async () => {
+    const { page } = await older();
+    expect(page.settings).toMatchObject({ gauge: 'GROOVE', hiSpeed: 2, favorites: { music: ['m'], courses: ['c'] } });
+    expect(page.settings.externalSources).toEqual([newer.externalSources[0]]);
+    expect(page.settings).not.toHaveProperty('newOption');
+  });
+
+  test('keeps what it cannot read when it changes another option', async () => {
+    const { server, page, storage } = await older();
+    page.change({ hiSpeed: 3 });
+    await page.sync.flush();
+    expect(server.stored?.settings).toMatchObject({ ...newer, hiSpeed: 3 });
+    expect(stored(storage)).toMatchObject({ ...newer, hiSpeed: 3 });
+  });
+
+  test('keeps the parts it cannot read of an option it changes', async () => {
+    const { server, page } = await older();
+    page.change({
+      replayView: { ...page.settings.replayView!, tempo: false },
+      favorites: { music: [], charts: ['new'], courses: ['c'] },
+      externalSources: [],
+      folderOnlySourceURLs: [],
+    });
+    await page.sync.flush();
+    expect(server.stored?.settings).toMatchObject({
+      replayView: { tempo: false, newPart: true },
+      favorites: { music: [], charts: ['new'], courses: ['c'], tables: ['t'] },
+      externalSources: [newer.externalSources[1]],
+      folderOnlySourceURLs: newer.folderOnlySourceURLs,
+    });
+  });
+
+  test('replaces a choice it cannot read once the player picks another', async () => {
+    const { server, page } = await older();
+    page.change({ gauge: 'HARD' });
+    await page.sync.flush();
+    expect(server.stored?.settings).toMatchObject({ ...newer, gauge: 'HARD' });
+  });
+
+  test('keeps what the newer device changed while both were being edited', async () => {
+    const { server, put, page } = await older();
+    const settings = {
+      ...newer,
+      newOption: { level: 4 },
+      externalSources: [newer.externalSources[1], { url: 'https://c.example.com/new.json', kind: 'new' }],
+      favorites: { ...newer.favorites, tables: ['t', 'u'] },
+    };
+    put(30, settings);
+    page.change({ hiSpeed: 3 });
+    await page.sync.flush();
+    expect(server.stored?.settings).toMatchObject({ ...settings, hiSpeed: 3 });
+  });
+
+  test('keeps them where nothing tells which side changed an option', async () => {
+    const { server, doFetch } = await older();
+    const storage = memory();
+    const checkpoint = { version: 0, updatedAt: 1, settings: { externalSources: [] } };
+    storage.setItem(libraryKey('be-music.settings-acknowledged'), JSON.stringify(checkpoint));
+    writeOptionSettings({ version: 0, updatedAt: 9, settings: { hiSpeed: 3 } }, storage);
+    await visit(storage, doFetch);
+    expect(server.stored?.settings).toMatchObject({ newOption: { level: 3 }, gauge: 'NEW-GAUGE', hiSpeed: 3 });
   });
 });
 

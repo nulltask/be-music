@@ -45,8 +45,6 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
       limit: RECENT_LIMIT,
       ruleset,
       includeAnonymous: true,
-      // Plays of charts not listed yet show only on the player's own page, to them.
-      includeUnlisted: false,
       ...owner,
       handle: player.handle,
     }),

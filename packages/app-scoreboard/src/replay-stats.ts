@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { isRuleset, RULESET_IDS, type RulesetId } from './rulesets.ts';
+import { listedChart } from './told-plays.ts';
 
 const clears = CLEAR_LAMPS.filter((lamp) => compareClearLamps(lamp, 'FAILED') > 0).map(clearLampRank);
 
@@ -31,7 +32,7 @@ export async function loadReplayStats(
  from chart c join score s on s.chart_fingerprint=c.chart_fingerprint
  join score_result r on r.score_id=s.id
  where c.chart_fingerprint in (select value from json_each(${JSON.stringify(fingerprints)}))
- and c.status='listed' and s.assisted=0 and ${countedResult('s', 'r')}
+ and ${listedChart('c')} and s.assisted=0 and ${countedResult('s', 'r')}
  group by c.chart_fingerprint,r.ruleset`);
   for (const { fingerprint, bins, ...row } of rows) {
     if (!isRuleset(row.ruleset)) continue;

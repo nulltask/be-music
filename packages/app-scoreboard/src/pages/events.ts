@@ -25,7 +25,7 @@ import {
 import { RULESET_LABELS } from './format.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { displayRuleset, meta, notFound, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
+import { displayRuleset, meta, notFound, PAGE_CACHE, pageMessages, signInPage, type PageContext } from './page.ts';
 
 export const eventHref = (eventId: string): string => `/events/${encodeURIComponent(eventId)}`;
 
@@ -111,18 +111,15 @@ export async function eventsPage(c: PageContext<'/events'>) {
   const t = messages.events;
   const pageMeta = { ...meta(c, t.title, t.description, [{ label: t.title, kind: 'event' as const }]), noindex: true };
   if (viewer === null) {
-    return c.html(
-      renderHTML(
-        Layout({
-          meta: pageMeta,
-          children: html`${PageHeader({ title: t.title, kind: 'event', children: html`${t.signedOutLead}` })}${Card({
-            title: messages.settings.signIn,
-            children: html`<button type="button" class="btn" data-account-action="open-sign-in">
-              ${messages.account.signIn}
-            </button>`,
-          })}`,
-        }),
-      ),
+    return signInPage(
+      c,
+      pageMeta,
+      html`${PageHeader({ title: t.title, kind: 'event', children: html`${t.signedOutLead}` })}${Card({
+        title: messages.settings.signIn,
+        children: html`<button type="button" class="btn" data-account-action="open-sign-in">
+          ${messages.account.signIn}
+        </button>`,
+      })}`,
     );
   }
   const events = await listEventsOf(openDatabase(c.env.DB), viewer.userId);

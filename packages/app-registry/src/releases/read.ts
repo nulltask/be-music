@@ -1,8 +1,8 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { LISTED_RELEASE, listedRelease } from '../catalogs/build.ts';
 import * as v from 'valibot';
 import { currentActor, type AppContext } from '../context.ts';
 import { distributions, releases, tracks } from '../db/schema.ts';
@@ -339,7 +339,7 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
 }
 
 /**
- * A public track (section 7): its Distributions whose latest Release is public, and the charts each delivers. An add-on
+ * A public track (section 7): its Distributions whose latest Release is listed, and the charts each delivers. An add-on
  * is left out while its main BMS is not available, as its manifest and files do not answer then.
  */
 export async function trackView(c: AppContext, trackId: string) {
@@ -350,15 +350,7 @@ export async function trackView(c: AppContext, trackId: string) {
     .select({ distribution: distributions, release: releases })
     .from(distributions)
     .innerJoin(releases, eq(releases.id, distributions.currentReleaseId))
-    .where(
-      and(
-        eq(distributions.trackId, trackId),
-        eq(releases.state, 'published'),
-        eq(releases.visibility, 'public'),
-        isNull(releases.heldAt),
-        sql.raw(addOnSourceAvailable('releases')),
-      ),
-    );
+    .where(and(eq(distributions.trackId, trackId), sql.raw(listedRelease('releases'))));
   if (current.length === 0) throw notFound('The track');
   // The charts of every Distribution's Release in one round trip.
   const rows = await c.env.DB.prepare(

@@ -208,6 +208,8 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     showSelect: vi.fn<DecideRouteDeps['showSelect']>(async () => {}),
     showChartLoadFailure: vi.fn<DecideRouteDeps['showChartLoadFailure']>(),
     playChart: vi.fn<DecideRouteDeps['playChart']>(async () => {}),
+    chartFacts: () => ({ siblings: [], readme: false, replayExists: false }),
+    scoreboard: { playerName: undefined },
     buildPlayScene: vi.fn<DecideRouteDeps['buildPlayScene']>((_song, { kit }) => {
       const play = fakePlay(kit.family);
       plays.push(play);
@@ -328,7 +330,7 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
       h.deps.setPlayStatus.mock.invocationCallOrder[0]!,
     );
     // Pitch follows tempo at the slider's tempo: the tempo slider stays live during the play.
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true, chartEntry('a'));
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true);
     // Automatic recording starts with the play.
     expect(startAutomaticRecording).toHaveBeenLastCalledWith(h.recording);
     expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(
