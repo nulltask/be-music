@@ -28,6 +28,8 @@ const KINDS: ReadonlyArray<[name: string, plays: number, player: RandomPlayer, p
   ['a FREE ZONE across blocks', 4, 'manual', ['blocks', 'zone-across-blocks']],
   ['a FREE ZONE across blocks no key is pressed ahead of', 6, 'manual-off-blocks', ['blocks', 'zone-across-blocks']],
   ['a FREE ZONE across blocks played by AUTO', 3, 'auto', ['blocks', 'zone-across-blocks', 'long-notes']],
+  ['FREE ZONEs of blocks nobody judges', 3, 'auto', ['blocks', 'plain-zones', 'zones-of-blocks']],
+  ['FREE ZONEs nobody judges beside one across blocks', 3, 'auto', ['blocks', 'plain-zones', 'zone-across-blocks']],
 ];
 
 /** The seeds of a ruleset's plays. Each ruleset has its own, for more charts in the same time. */

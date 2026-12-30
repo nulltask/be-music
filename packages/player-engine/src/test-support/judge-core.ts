@@ -25,6 +25,7 @@ export function createTestJudgeCore(
       landmineNotes: prepared.landmineNotes,
       invisibleNotes: prepared.invisibleNotes,
       dummyNotes: prepared.dummyNotes,
+      freeZoneNotes: prepared.freeZoneNotes,
       laneSoundNotes: prepared.laneSoundNotes,
       scratchChannels: new Set(
         prepared.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),

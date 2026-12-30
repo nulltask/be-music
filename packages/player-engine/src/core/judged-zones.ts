@@ -17,8 +17,9 @@ export interface JudgedZoneChart {
  * Each zone drawn on a FREE ZONE column becomes one note of `scorableNotes`: a silent note of the scratch lane beside
  * the column, at the zone's end, carrying the zone (`TimedPlayableNote.zone`). The taps resolved inside a zone that
  * still sit on that lane within the zone's time are its inner notes and leave `scorableNotes`: a tap inside two zones
- * belongs to the one that starts first. Times compare in whole microseconds, as a replay records them. A chart without
- * such zones is left untouched.
+ * belongs to the one that starts first. A tap of a branch not in play, which is in no zone yet, waits for the one the
+ * branches make ({@link JudgedZoneLink.waiting}). Times compare in whole microseconds, as a replay records them. A chart
+ * without such zones is left untouched.
  */
 export function linkJudgedZones(chart: JudgedZoneChart): void {
   const columns: TimedPlayableNote[] = [];
@@ -61,8 +62,12 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
   for (const note of chart.notes) {
     if (note.zoneInner !== true || note.endSeconds !== undefined || note.endBeat !== undefined) continue;
     const zone = zoneAt.get(note.channel)?.(toUs(note.seconds), ({ link }) => !inOtherBranch(link.column, note));
-    if (zone === undefined) continue;
-    zone.link.inner.push(note);
+    if (zone !== undefined) zone.link.inner.push(note);
+    else {
+      const other = note.conditionalHidden && zones.find((candidate) => candidate.note.channel === note.channel);
+      if (!other) continue;
+      (other.link.waiting ??= []).push(note);
+    }
     inner.add(note);
   }
 
@@ -92,8 +97,9 @@ export function moveJudgedZoneNotes(scorableNotes: readonly TimedPlayableNote[])
 
 /**
  * Links the inner notes again, to the zones in play: {@link linkJudgedZones} links each to a zone of the whole chart, and
- * a `#CONDITIONAL` block can put another zone in its place. As in a chart without blocks, a tap inside two zones belongs
- * to the one that starts first. One that is judged, not in play or in no zone in play stays where it is.
+ * a `#CONDITIONAL` block can put another zone in its place, or make the one a tap waits for. As in a chart without
+ * blocks, a tap inside two zones belongs to the one that starts first. One that is judged, not in play or in no zone in
+ * play stays where it is.
  */
 export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]): void {
   const zones = scorableNotes.flatMap((note) =>
@@ -111,12 +117,16 @@ export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]
     ]),
   );
   const linked = new Map<JudgedZoneLink, TimedPlayableNote[]>(zones.map(({ link }) => [link, []]));
+  const findLink = (tap: TimedPlayableNote): JudgedZoneLink | undefined =>
+    tap.judged || tap.conditionalHidden === true ? undefined : zoneAt.get(tap.channel)?.(toUs(tap.seconds))?.link;
   for (const { link } of zones) {
-    for (const tap of link.inner) {
-      const isWaiting = !tap.judged && tap.conditionalHidden !== true;
-      const zone = isWaiting ? zoneAt.get(tap.channel)?.(toUs(tap.seconds)) : undefined;
-      linked.get(zone?.link ?? link)!.push(tap);
-    }
+    for (const tap of link.inner) linked.get(findLink(tap) ?? link)!.push(tap);
+    if (link.waiting === undefined) continue;
+    link.waiting = link.waiting.filter((tap) => {
+      const found = findLink(tap);
+      if (found !== undefined) linked.get(found)!.push(tap);
+      return found === undefined;
+    });
   }
   for (const [link, inner] of linked) {
     inner.sort((left, right) => left.seconds - right.seconds);
@@ -124,11 +134,13 @@ export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]
   }
 }
 
-/** The inner notes of every judged zone among `scorableNotes`, by time. */
+/** The inner notes of every judged zone among `scorableNotes` and those that wait for their zone, by time. */
 export function collectZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]): TimedPlayableNote[] {
   let inner: TimedPlayableNote[] | undefined;
-  for (const note of scorableNotes) {
-    if (note.zone !== undefined && note.zone.inner.length > 0) (inner ??= []).push(...note.zone.inner);
+  for (const { zone } of scorableNotes) {
+    if (zone === undefined) continue;
+    if (zone.inner.length > 0) (inner ??= []).push(...zone.inner);
+    if (zone.waiting !== undefined) (inner ??= []).push(...zone.waiting);
   }
   return inner === undefined ? [] : inner.sort((left, right) => left.seconds - right.seconds);
 }
@@ -156,6 +168,7 @@ function createZoneNote(column: TimedPlayableNote, link: JudgedZoneLink): TimedP
     seconds: column.seconds,
     judged: false,
     invisible: undefined,
+    ...(column.conditionalHidden === true ? { conditionalHidden: true as const } : {}),
     zone: link,
   };
 }

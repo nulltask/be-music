@@ -8,23 +8,19 @@ import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from
 import type { PlayerOptions } from '../engine-types.ts';
 import { resolvePlayChart } from '../play-chart.ts';
 import { writeOutBranches, type ConditionalRuleset } from './conditional.ts';
-import { observePlay, type CharacterizationDriver, type ScriptStep } from './harness.ts';
+import { observePlay, type CharacterizationDriver, type CharacterizationPlay, type ScriptStep } from './harness.ts';
 
 /**
  * Random plays from fixed seeds, and what every replay has to agree with: the result of the play it records, its own
  * file and the chart it was played on. A play that takes `#CONDITIONAL` branches is compared with the plain chart of
- * those branches as well.
+ * those branches as well, in what it judges and in the notes it draws.
  *
  * The charts leave out what is known to differ from that plain chart:
  *
- * - No scratch tap outside the blocks stands where two blocks decide together how far a FREE ZONE goes. The taps inside a
- *   zone are linked to it for the chart of every branch (`linkJudgedZones`), so such a tap can count for the wrong zone.
  * - No FREE ZONE is over before a block that would give it another end. What a play has judged stays judged, while the
  *   plain chart has the longer zone from the start.
  * - No branch changes the tempo. It moves the blocks after it, and with them the time in which a press waits for a block
  *   (`keepOffBlocks` reckons it from the opening tempo).
- * - No branch holds a plain FREE ZONE object (`17`). Nothing judges one, but the play draws those of the `#DEFAULT` branch
- *   whichever branch is taken.
  */
 
 /** What a random chart holds besides its taps. */
@@ -35,6 +31,8 @@ export type RandomChartPart =
   | 'stops'
   | 'negative-bpm'
   | 'zones'
+  /** FREE ZONE notes that nothing judges (`17`), in the branches of the blocks too. */
+  | 'plain-zones'
   /** `#CONDITIONAL` blocks, whose branches hold the taps, long notes and mines of lanes 14 and 15. */
   | 'blocks'
   /** FREE ZONEs with both ends in a branch, in one block or in both. */
@@ -70,8 +68,6 @@ const CELLS = CELLS_PER_MEASURE * MEASURES;
 /** The cells of a FREE ZONE with both ends in a branch, and of one without an end, which lasts a beat. */
 const ZONE_LENGTH = 6;
 const BEAT = 5;
-/** No FREE ZONE of the blocks goes on for longer than this after the last of them. */
-const ZONE_REACH = 18;
 const HEADERS = ['#PLAYER 1', '#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#BPM02 -240', '#STOP01 48', '#STOP02 12'];
 const CONDITIONS = ['COMBO>=0', 'COMBO>=2', 'MISS>0', 'MISS<1', 'GAUGE>=50', 'GREAT>0', 'MAXCOMBO<4', 'POOR>=1'];
 
@@ -109,7 +105,8 @@ export function createRandomPlay(
       if (random() >= density) continue;
       const roll = random();
       const length = 1 + below(12);
-      if (has('long-notes') && key !== '6' && roll < 0.35 && cell + length < to) {
+      if (key === '7') objects.add(cell, '17');
+      else if (has('long-notes') && key !== '6' && roll < 0.35 && cell + length < to) {
         objects.add(cell, `5${key}`);
         objects.add(cell + length, `5${key}`);
         cell += length;
@@ -126,12 +123,8 @@ export function createRandomPlay(
 
   const common = createObjects();
   for (const key of ['1', '2', '8']) fillLane(common, key, pick([0.1, 0.2, 0.4]));
-  if (blocksWithZones.length < 2) fillLane(common, '6', pick([0.1, 0.2, 0.4]));
-  else {
-    // Before the zones that two blocks decide, and after them.
-    fillLane(common, '6', 0.2, 0, blockCells[0]);
-    fillLane(common, '6', 0.3, blockCells[1]! + ZONE_REACH);
-  }
+  fillLane(common, '6', pick([0.1, 0.2, 0.4]));
+  if (has('plain-zones')) fillLane(common, '7', 0.1);
   if (has('zones')) {
     const start = below(CELLS * 0.7);
     common.add(start, 'SG');
@@ -163,6 +156,7 @@ export function createRandomPlay(
     const branches = [0, 1].map((branch) => {
       const objects = createObjects();
       for (const key of blockKeys[block]!) fillLane(objects, key, 0.35, cell);
+      if (has('plain-zones')) fillLane(objects, '7', 0.1, cell);
       const start = cell + 1 + below(6);
       if (has('zone-across-blocks')) {
         // The zone still goes on when the second block comes, which holds its end.
@@ -269,6 +263,7 @@ export interface ReplayAgreementRequest {
   readonly options: PlayerOptions & { judgeRuleset: ConditionalRuleset };
   /** The stitched chart, for a NONSTOP play. */
   readonly stitched?: StitchedChart;
+  readonly onFrame?: CharacterizationPlay['onFrame'];
 }
 
 /**
@@ -276,8 +271,8 @@ export interface ReplayAgreementRequest {
  * of the live result, and it verifies against the chart.
  */
 export async function expectReplayAgrees(request: ReplayAgreementRequest): Promise<BeMusicReplay> {
-  const { driver, chart, script, options, stitched } = request;
-  const { outcome, replay } = await observePlay({ driver, chart, script: inTimeOrder(script), options });
+  const { driver, chart, script, options, stitched, onFrame } = request;
+  const { outcome, replay } = await observePlay({ driver, chart, script: inTimeOrder(script), options, onFrame });
   expect(outcome).toMatch(/^(?:completed|interrupted: escape)$/u);
   const native = replay!.results!.native!;
 
@@ -307,16 +302,21 @@ export async function expectRandomPlayAgrees(
   judgeRuleset: ConditionalRuleset,
 ): Promise<BeMusicReplay> {
   const { lines, script, driver, comparesWithPlainChart } = play;
-  const run = (source: readonly string[]) => {
+  const run = async (source: readonly string[]) => {
     const { chart, conditionalChart } = resolvePlayChart(parseBMS(source.join('\n')), { conditionalBranches: true });
-    return expectReplayAgrees({
+    let drawn: string[] = [];
+    const replay = await expectReplayAgrees({
       driver,
       chart,
       script,
       options: { judgeRuleset, endOnFailure: false, conditionalChart },
+      onFrame: ({ notes }) => {
+        drawn = notes.map(({ channel, beat, endBeat }) => `${channel}@${beat}-${endBeat ?? ''}`).sort();
+      },
     });
+    return { replay, drawn };
   };
-  const replay = await run(lines);
+  const { replay, drawn } = await run(lines);
   if (comparesWithPlainChart) {
     const taken = replay.chart.conditionalBlocks!.map(({ branch, defaultBranch }) => branch ?? defaultBranch);
     const plain = await run(writeOutBranches(lines, taken));
@@ -324,7 +324,8 @@ export async function expectRandomPlayAgrees(
       judge: results!.native!.judge,
       maxCombo: results!.native!.maxCombo,
     });
-    expect(judged(replay), 'the plain chart of the branches taken').toEqual(judged(plain));
+    expect(judged(replay), 'the plain chart of the branches taken').toEqual(judged(plain.replay));
+    expect(drawn, 'the notes the plain chart draws').toEqual(plain.drawn);
   }
   return replay;
 }

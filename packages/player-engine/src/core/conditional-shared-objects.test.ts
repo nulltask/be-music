@@ -9,6 +9,8 @@ import {
   collectSharedObjects,
   createDecidingBlockReader,
   findDecidingBranch,
+  findMeetingBlocks,
+  selectContestedObjects,
 } from './conditional-shared-objects.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
 import { resolvePlayChart } from './play-chart.ts';
@@ -156,6 +158,56 @@ describe('createDecidingBlockReader', () => {
     expect(deciding([...zones, ...block(2, ['#002SG:0101'])])).toMatchObject({ 'SG@3': [0], 'SG@4': [] });
     // Whether two `SF` objects join depends on how near they are: any of the lane can.
     expect(deciding(['#003SF:01', '#004SF:01', ...block(2, ['#002SF:0101'])])).toMatchObject({ 'SF@4': [0] });
+  });
+});
+
+describe('findMeetingBlocks', () => {
+  const meeting = (...lines: ReadonlyArray<readonly string[]>) => findMeetingBlocks(play(lines.flat()).all);
+
+  test('finds the blocks with objects at one position of a lane', () => {
+    expect(meeting(block(1, ['#00311:01']), block(2, ['#00311:02']))).toEqual([[0, 1]]);
+    expect(meeting(block(1, ['#00311:01']), block(2, ['#00312:02']))).toEqual([]);
+  });
+
+  test('finds the blocks whose FREE ZONEs can hold one tap', () => {
+    // From measure 2 to 4, and from 3 on to the end of measure 5.
+    const zones = [block(1, ['#002SG:01', '#004SG:01']), block(2, ['#003SF:01'])];
+    expect(meeting(...zones, ['#00316:01'])).toEqual([[0, 1]]);
+    expect(meeting(...zones)).toEqual([]);
+    // On the scratch of the other side.
+    expect(meeting(...zones, ['#00326:01'])).toEqual([]);
+  });
+
+  test('finds the block of a tap and the one whose FREE ZONE can hold it', () => {
+    const tap = block(2, ['#00316:01']);
+    expect(meeting(block(1, ['#002SG:01', '#004SG:01']), tap)).toEqual([[0, 1]]);
+    expect(meeting(block(1, ['#004SG:01', '#005SG:01']), tap)).toEqual([]);
+  });
+
+  test('finds the blocks that start FREE ZONEs of a column at one position', () => {
+    for (const channel of ['SG', '17'])
+      expect(meeting(block(1, ['#003SF:01']), block(2, [`#003${channel}:01`]))).toEqual([[0, 1]]);
+    expect(meeting(block(1, ['#003SF:01']), block(2, ['#003SH:01']))).toEqual([]);
+  });
+});
+
+describe('selectContestedObjects', () => {
+  const channels = (...lines: ReadonlyArray<readonly string[]>) =>
+    selectContestedObjects(play(lines.flat()).all).map(({ channel }) => channel);
+
+  test('is the objects of the lanes that two blocks have objects on', () => {
+    expect(channels(['#00111:01', '#00112:01'], block(1, ['#00211:01']), block(2, ['#00311:01']))).toEqual([
+      '11',
+      '11',
+      '11',
+    ]);
+  });
+
+  test('is every one when a scratch and the FREE ZONEs beside it are of two blocks', () => {
+    const [zone, tap] = [block(1, ['#002SG:01']), block(2, ['#00316:01'])];
+    expect(channels(['#00111:01'], zone, tap)).toHaveLength(3);
+    expect(channels(['#00111:01'], zone, block(2, ['#00326:01']))).toEqual([]);
+    expect(channels(['#00111:01'], block(1, ['#00216:01']), tap)).toEqual(['16', '16']);
   });
 });
 

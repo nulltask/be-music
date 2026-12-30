@@ -168,6 +168,38 @@ describe('the frames of a play', () => {
     ]);
   });
 
+  test.each([
+    ['17', 'the first side', '11'],
+    ['27', 'the second side', '21'],
+  ])('show the FREE ZONE of the branch a block takes: %s, %s', async (zone, _, key) => {
+    const lines = [
+      '#PLAYER 3',
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#00116:01',
+      '#00126:01',
+      `#001${key}:01`,
+      '#CONDITIONAL 2',
+      // The scratches at measure 1, which make a FREE ZONE of the objects beside them, are missed.
+      '#WHEN MAXCOMBO>=1',
+      `#002${zone}:01`,
+      '#DEFAULT',
+      `#002${zone}:0001`,
+      '#ENDCONDITIONAL',
+      `#003${zone}:01`,
+    ];
+    const zones = async (script: Parameters<typeof shown>[0]) =>
+      (await shown(script, lines)).map(({ drawNotes }) => drawNotes.filter((note) => note.startsWith(zone)));
+    const [onDefault, onWhen] = [
+      [`${zone}@10`, `${zone}@12`],
+      [`${zone}@8`, `${zone}@12`],
+    ];
+    expect(await zones(tap(1000, key))).toEqual([onDefault, onWhen]);
+    expect(await zones([])).toEqual([onDefault]);
+    const back = command(2500, { kind: 'seek', seconds: 0 });
+    expect(await zones([...tap(1000, key), back])).toEqual([onDefault, onWhen, onDefault]);
+  });
+
   test('show the default branch again once a seek goes back before the block', async () => {
     const script = [...tap(1000, '11'), command(2500, { kind: 'seek', seconds: 0 })];
     expect(await shown(script)).toEqual([DEFAULT_PATH, WHEN_PATH, DEFAULT_PATH]);

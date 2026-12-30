@@ -52,6 +52,7 @@ export function createPlayJudgeCore(
       landmineNotes: playbackChart.landmineNotes,
       invisibleNotes: playbackChart.invisibleNotes,
       dummyNotes: playbackChart.dummyNotes,
+      freeZoneNotes: playbackChart.freeZoneNotes,
       laneSoundNotes: playbackChart.laneSoundNotes,
       scratchChannels: new Set(
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
