@@ -1,6 +1,7 @@
 import { Container } from 'pixi.js';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlaySide } from '@be-music/player-scene-model';
+import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '../../skins/built-in-features.ts';
 import { addHUDNumber, measureHUDNumber, type HUDTextOptions } from '../../skins/pixi-kit/hud-text.ts';
 import { ChildPool } from '../../skins/pixi-kit/pools.ts';
 import { textResolution } from '../../skins/pixi-kit/resolution.ts';
@@ -19,36 +20,6 @@ export const BPM_CHANGE_WARNING_LEAD_SECONDS = 2;
 const FADE_SECONDS = 0.1;
 /** How long the warning takes to fade out after its change. */
 export const BPM_CHANGE_WARNING_FADE_OUT_SECONDS = 0.3;
-
-/**
- * The warning's look. The source's blue for a rising tempo and red for a falling one stay; a skin gives its own blue
- * and red, type and frame so the box reads as part of it. Lengths are in units of the text size.
- */
-export interface BPMChangeWarningStyle {
-  /** A CSS font family list, used by Canvas and DOM skins alike. */
-  readonly fontFamily: string;
-  readonly fontWeight: '500' | '600' | '700' | '800' | '900';
-  readonly letterSpacing: number;
-  readonly rising: number;
-  readonly falling: number;
-  readonly background: number;
-  readonly backgroundAlpha: number;
-  readonly borderWidth: number;
-  readonly radius: number;
-}
-
-/** The look on a skin that names none: the framed monospace box of the introduction. */
-export const DEFAULT_BPM_CHANGE_WARNING_STYLE: BPMChangeWarningStyle = {
-  fontFamily: 'monospace',
-  fontWeight: '700',
-  letterSpacing: 0,
-  rising: 0x4aa8ff,
-  falling: 0xff5a5a,
-  background: 0x000000,
-  backgroundAlpha: 0.65,
-  borderWidth: 0.125,
-  radius: 0.15,
-};
 
 /** The box's padding around the text, in units of the text size. */
 const PADDING_X = 0.6;

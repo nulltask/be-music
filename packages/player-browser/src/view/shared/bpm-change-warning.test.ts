@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BPM_CHANGE_WARNING_FADE_OUT_SECONDS,
-  DEFAULT_BPM_CHANGE_WARNING_STYLE,
   collectBPMChanges,
   formatBPMChangeWarning,
   resolveBPMChangeWarning,
@@ -10,6 +9,7 @@ import {
   resolveBPMChangeWarningTextScale,
   type BPMChange,
 } from './bpm-change-warning.ts';
+import { DEFAULT_BPM_CHANGE_WARNING_STYLE } from '../../skins/built-in-features.ts';
 import type { DisplayAreaLane } from './display-area-info.ts';
 
 /** A resolver whose beat N falls at N seconds, so the changes' times read as their beats. */
