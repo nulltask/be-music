@@ -292,14 +292,6 @@ export async function readAccess(request: Request, env: OIDCEnv): Promise<Identi
     return null;
   }
 }
-/** {@link readAccess} for a caller to whom a token that cannot be verified is the same as one that is not valid. */
-export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Identity | null> {
-  try {
-    return await readAccess(request, env);
-  } catch {
-    return null;
-  }
-}
 /**
  * Start a silent sign-in for a page navigation that has no session but could pick one up, or decline a speculative
  * load of such a page. Anything else returns null and is served as it is.
@@ -497,7 +489,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       const accessRequest = new Request(`${env.API_AUDIENCE}/`, {
         headers: { authorization: `Bearer ${tokens.access_token}` },
       });
-      const access = await verifyAccess(accessRequest, env);
+      const access = await readAccess(accessRequest, env);
       if (!access || access.sub !== identity.sub) throw new Error('Invalid resource token');
       headers.append(
         'set-cookie',
