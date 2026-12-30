@@ -4,10 +4,33 @@ import { parseBMS } from '../index.ts';
 import {
   applyBMSHeader,
   listObjectLinesOutsideControlFlow,
+  listPlacesOutsideControlFlow,
   pushHeaderLine,
   removeBMSHeader,
   resolveHeaderDefinitionKey,
 } from './bms-headers.ts';
+
+describe('listPlacesOutsideControlFlow', () => {
+  const places = (...lines: string[]): boolean[] =>
+    listPlacesOutsideControlFlow(parseBMS(lines.join('\n')).bms.controlFlow);
+
+  test('tells the places above, between and below the branches', () => {
+    expect(places()).toEqual([true]);
+    expect(places('#RANDOM 2', '#IF 1', '#ENDIF', '#ENDRANDOM', '#SWITCH 1', '#ENDSW')).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  test('has none below a branch that is never closed', () => {
+    expect(places('#RANDOM 2', '#IF 1', '#ENDIF')).toEqual([true, false, false, false]);
+  });
+});
 
 describe('resolveHeaderDefinitionKey', () => {
   test('keys a plain header by its command and an indexed header by its normalized object key', () => {

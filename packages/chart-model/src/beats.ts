@@ -1,5 +1,5 @@
 import type { BeMusicEvent, BeMusicJSON, BeMusicMeasure } from '@be-music/chart-source';
-import { isFileOrderChannel } from './channels.ts';
+import { isFileOrderChannel, isLandmineChannel } from './channels.ts';
 
 export interface BeatResolver {
   measureToBeat: (measure: number, position?: number) => number;
@@ -11,6 +11,21 @@ export function getMeasureBeats(length: number): number {
 }
 
 /**
+ * Compares where two lines of one channel stand in their file, which tells which of their objects at one place counts:
+ * the one of the last line, of mines that of the first. A line whose order is not known (`bmsLineOrder`) stands where it
+ * does not count against one whose order is.
+ */
+export function compareLineOrders(
+  left: Pick<BeMusicEvent, 'bmsLineOrder'>,
+  right: Pick<BeMusicEvent, 'bmsLineOrder'>,
+  channel: string,
+): number {
+  if (left.bmsLineOrder === right.bmsLineOrder) return 0;
+  const unknown = isLandmineChannel(channel) ? Number.POSITIVE_INFINITY : -1;
+  return (left.bmsLineOrder ?? unknown) < (right.bmsLineOrder ?? unknown) ? -1 : 1;
+}
+
+/**
  * Whether a measure length takes the place of the one its measure has, `current`: the later line of the file counts, as
  * in LR2 and beatoraja, and of two whose order is not known (`bmsLineOrder`) the one applied last.
  */
@@ -18,7 +33,7 @@ export function replacesMeasureLength(
   next: Pick<BeMusicMeasure, 'bmsLineOrder'>,
   current: Pick<BeMusicMeasure, 'bmsLineOrder'> | undefined,
 ): boolean {
-  return (next.bmsLineOrder ?? -1) >= (current?.bmsLineOrder ?? -1);
+  return compareLineOrders(next, current ?? {}, '02') >= 0;
 }
 
 export function measureToBeat(json: BeMusicJSON, measure: number, position = 0): number {
@@ -229,7 +244,7 @@ export function compareEvents(left: BeMusicEvent, right: BeMusicEvent): number {
   // chart's own in the input, wherever their lines stand. Without it the input order is the file order. Other channels
   // stay sorted by value.
   if (isFileOrderChannel(left.channel)) {
-    return (left.bmsLineOrder ?? -1) - (right.bmsLineOrder ?? -1);
+    return compareLineOrders(left, right, left.channel);
   }
   if (left.value !== right.value) {
     return left.value < right.value ? -1 : 1;

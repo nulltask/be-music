@@ -184,6 +184,7 @@ export { sha256Hex } from '@be-music/shared-utils/hash';
 
 export {
   compareEvents,
+  compareLineOrders,
   sortEventsInPlace,
   createBeatResolver,
   eventToBeat,

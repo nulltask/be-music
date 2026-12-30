@@ -679,6 +679,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFileOrderChannel('08');
     },
   });
+  define('chart-model.compareLineOrders', {
+    run: () => {
+      chartAPI.compareLineOrders({ bmsLineOrder: 2 }, { bmsLineOrder: 1 }, '11');
+      chartAPI.compareLineOrders({}, { bmsLineOrder: 1 }, 'D1');
+    },
+  });
   define('chart-model.replacesMeasureLength', {
     run: () => {
       chartAPI.replacesMeasureLength({ bmsLineOrder: 2 }, { bmsLineOrder: 1 });
