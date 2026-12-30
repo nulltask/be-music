@@ -2,7 +2,7 @@ import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { toTimedPlayableNote, type TimedPlayableNote } from '../playable-notes.ts';
-import { collectZoneInnerNotes, linkJudgedZones } from './judged-zones.ts';
+import { collectZoneInnerNotes, linkJudgedZones, relinkZoneInnerNotes } from './judged-zones.ts';
 
 function event(measure: number, channel: string, position: [number, number] = [0, 1]): BeMusicEvent {
   return { measure, channel, position, value: '01' };
@@ -84,5 +84,46 @@ describe('linkJudgedZones', () => {
   test('a lane mode without a FREE ZONE column has no zone', () => {
     const chart = prepare([event(1, 'SF'), event(1, '16')], []);
     expect(chart.scorableNotes.some((note) => note.zone !== undefined)).toBe(false);
+  });
+});
+
+describe('relinkZoneInnerNotes', () => {
+  // A zone from 1 s to 2 s and one from 1.125 s to 1.625 s, with taps at 1 s, 1.1875 s and 1.5 s.
+  const prepareTwoZones = () => {
+    const chart = prepare([
+      event(1, 'SG'),
+      event(2, 'SG'),
+      event(1, 'SF', [1, 8]),
+      event(1, '16'),
+      event(1, '16', [3, 16]),
+      event(1, '16', [1, 2]),
+    ]);
+    const zones = chart.scorableNotes.filter((note) => note.zone !== undefined);
+    const [first, second] = zones.sort((left, right) => left.zone!.column.seconds - right.zone!.column.seconds);
+    return { ...chart, first: first!, second: second! };
+  };
+  const innerSeconds = (zone: TimedPlayableNote) => zone.zone!.inner.map(({ seconds }) => seconds);
+
+  test('leaves the taps where they are while the zones they are in are in play', () => {
+    const { scorableNotes, first, second } = prepareTwoZones();
+    const inner = first.zone!.inner;
+    relinkZoneInnerNotes(scorableNotes);
+    expect(first.zone!.inner).toBe(inner);
+    expect(innerSeconds(first)).toEqual([1, 1.1875, 1.5]);
+    expect(innerSeconds(second)).toEqual([]);
+  });
+
+  test('gives the taps of a zone that left the play to the one in play they are in', () => {
+    const { scorableNotes, first, second } = prepareTwoZones();
+    first.conditionalHidden = true;
+    first.zone!.inner[2]!.judged = true;
+    relinkZoneInnerNotes(scorableNotes);
+    // The tap at 1 s is in no other zone, and the one at 1.5 s is judged.
+    expect(innerSeconds(first)).toEqual([1, 1.5]);
+    expect(innerSeconds(second)).toEqual([1.1875]);
+    // They go back once the zone that starts first is in play again.
+    delete first.conditionalHidden;
+    relinkZoneInnerNotes(scorableNotes);
+    expect(innerSeconds(first)).toEqual([1, 1.1875, 1.5]);
   });
 });

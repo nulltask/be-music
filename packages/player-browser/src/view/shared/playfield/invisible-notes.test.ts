@@ -56,6 +56,7 @@ test('draws the invisible notes in play, not those of a #CONDITIONAL branch that
   const event = { measure: 0, position: [0, 1], channel: '31', value: '01' } as const;
   const note = (beat: number) => ({ channel: '11', beat, seconds: beat, judged: true, event });
   const { invisibleNotes } = listNotesInPlay({
+    scorableNotes: [],
     notes: [],
     renderNotes: [],
     renderLandmineNotes: [],

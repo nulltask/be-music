@@ -8,6 +8,7 @@ import type { GaugeJudgeIndex } from '../ruleset/gauge.ts';
 import type { HCNTickCounter } from '../ruleset/long-note.ts';
 import type { GrooveGaugeJudgmentKind } from './groove-gauge.ts';
 import type { AnyKeyRoutes } from './any-key.ts';
+import type { createNoteStateReader } from './note-state.ts';
 import type { LaneHoldHistory } from './lane-hold.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { PlugoutLaneSoundState } from './plugout-lane-sound.ts';
@@ -228,6 +229,8 @@ export interface JudgeCoreState {
   remainingScorableNotes: number;
   remainingLandmineNotes: number;
   remainingInvisibleNotes: number;
+  /** Finds the note that has the state of one a chart lists: the note a judged FREE ZONE is judged as, for its column. */
+  readonly withState: ReturnType<typeof createNoteStateReader>;
   /** Each lane's sound cursor under a ruleset that picks lane sounds as plugout does (`RulesetConfig.laneSound`). */
   readonly plugoutLaneSounds?: PlugoutLaneSoundState;
   /** The judged FREE ZONEs of the play, by start; absent for a chart without any (`judge-core-zone.ts`). */
@@ -266,7 +269,8 @@ export interface WaitingLaneInput {
 export interface JudgedZoneState {
   /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
   readonly note: TimedPlayableNote;
-  readonly inner: readonly TimedPlayableNote[];
+  /** Its inner notes ({@link JudgedZoneLink.inner}); a `#CONDITIONAL` block can link others. */
+  inner: readonly TimedPlayableNote[];
   startUs: number;
   endUs: number;
   /** The last microsecond a press still falls in the zone. */
@@ -274,7 +278,7 @@ export interface JudgedZoneState {
   /** The miss deadline of each inner note. */
   innerDeadlinesUs: readonly number[];
   /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
-  readonly pendingInnerDeadlinesUs: number[];
+  pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */
   pressed: boolean;
   /** Inner notes hit GOOD or better. */

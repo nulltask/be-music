@@ -6,6 +6,7 @@ import {
 } from './judge-core-conditional.ts';
 import { createJudgedZoneStates, skipZoneInnerNotes } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
+import { createNoteStateReader } from './note-state.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
 import {
@@ -112,6 +113,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     invisibleExpireCursor: 0,
     // The notes not judged yet: all of them, but for a core that takes the lanes over partway (`PlayJudge.setAutoPlay`).
     ...countRemainingNotes(config),
+    withState: createNoteStateReader(config.scorableNotes),
     ...(config.ruleset.laneSound === 'plugout' ? { plugoutLaneSounds: createPlugoutLaneSoundState() } : {}),
     ...(judgedZones !== undefined
       ? { judgedZones, judgedZoneByNote: new Map(judgedZones.map((zone) => [zone.note, zone])) }

@@ -314,6 +314,7 @@ describe('BeatorajaNoteLayer invisible objects', () => {
     expect(marker!.visible).toBe(true);
     // Nor does a note of a `#CONDITIONAL` branch that is not in play.
     const { invisibleNotes } = listNotesInPlay({
+      scorableNotes: [],
       notes: [],
       renderNotes: [],
       renderLandmineNotes: [],
