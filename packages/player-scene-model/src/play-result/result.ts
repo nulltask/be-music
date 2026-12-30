@@ -23,6 +23,7 @@ import type {
   ScoreHistorySample,
 } from '../play-state/types.ts';
 import type { CourseStageHistory } from './course.ts';
+import { resultScoreOf } from './shown-score.ts';
 
 /**
  * Which play a result is of: a single play, one stage of an EXPERT / GRADE course, a whole EXPERT / GRADE course run,
@@ -249,8 +250,7 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
   const { shownPoor, ...score } = facts.score;
   const time = resolvePlayTime(facts.seconds, state.totalSeconds, facts.tempo);
   return {
-    score: { ...score, poor: shownPoor },
-    ...(shownPoor !== score.poor ? { judgedPoor: score.poor } : {}),
+    ...resultScoreOf(score, shownPoor),
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
     gauge: state.gauge,

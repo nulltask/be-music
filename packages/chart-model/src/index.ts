@@ -184,6 +184,7 @@ export { sha256Hex } from '@be-music/shared-utils/hash';
 
 export {
   compareEvents,
+  compareLineOrders,
   sortEventsInPlace,
   createBeatResolver,
   eventToBeat,
@@ -230,6 +231,12 @@ export {
   type BMDSoundRender,
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
+export {
+  createSoundVoiceResolver,
+  listAutoPlaySounds,
+  listPlayedVolumeChanges,
+  type SoundVoiceResolver,
+} from './sound-playback.ts';
 export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
 export {
   chartVideoFileKey,
@@ -459,3 +466,9 @@ export {
   resolveChartBGAKey,
   type ChartAssetLookup,
 } from './asset-resolution.ts';
+export {
+  openChartFolder,
+  type ChartFolder,
+  type FindChartFileOptions,
+  type FindChartSoundOptions,
+} from './node-chart-folder.ts';

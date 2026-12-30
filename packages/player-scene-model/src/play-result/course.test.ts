@@ -128,6 +128,18 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), failed, courseLog()).courseRun?.missCount).toBe(28);
   });
 
+  test("shows the POORs as a stage's result does: LR2's with the empty POORs, the engine's count beside them", () => {
+    const judge = { ...result.judge, pgreat: 34, poor: 2, emptyPoor: 5 };
+    const run = { ...result, judge };
+    expect(playResultFromCourseRun(course(), run, courseLog())).toMatchObject({
+      score: { poor: 7, emptyPoor: 5 },
+      judgedPoor: 2,
+    });
+    const apart = playResultFromCourseRun(course(), run, courseLog('beatoraja'));
+    expect(apart.score).toMatchObject({ poor: 2, emptyPoor: 5 });
+    expect(apart).not.toHaveProperty('judgedPoor');
+  });
+
   test('tells the mine POORs apart, which judge no note', () => {
     const judge = { ...result.judge, pgreat: 34, poor: 5 };
     expect(playResultFromCourseRun(course(), { ...result, judge, minePoor: 3 }, courseLog()).score).toMatchObject({

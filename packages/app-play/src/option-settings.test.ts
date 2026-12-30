@@ -1,15 +1,18 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
   captureOptionSettings,
   readStoredOptionSettings,
   type OptionSettings,
   overlayOptionSettings,
+  readPageOptionSettings,
   parseOptionSettingsDocument,
   writeOptionSettings,
 } from './option-settings.ts';
 import { defaultCompressorTunings } from './compressor-tuning.ts';
-import { createPlayerGUIState, VOLUME_STORAGE_KEY } from './services/settings.ts';
+import { DEVICE_SETTINGS } from './device-settings.ts';
+import { setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { createPlayerGUIState } from './services/settings.ts';
 import type { PlayerGUIState } from './types.ts';
 
 function memory(): Storage {
@@ -137,7 +140,7 @@ describe('parseOptionSettingsDocument', () => {
 });
 
 describe('writeOptionSettings', () => {
-  test('writes the document and the volume key a boot still reads', () => {
+  test('writes the document and the volume key an offline boot reads', () => {
     const storage = memory();
     writeOptionSettings(
       {
@@ -148,7 +151,7 @@ describe('writeOptionSettings', () => {
       storage,
     );
     expect(parseOptionSettingsDocument(storage.getItem(OPTION_SETTINGS_STORAGE_KEY))?.settings.gauge).toBe('EASY');
-    expect(JSON.parse(storage.getItem(VOLUME_STORAGE_KEY)!)).toMatchObject({ masterVolume: 12, bgmVolume: 80 });
+    expect(JSON.parse(storage.getItem('be-music.volumes')!)).toMatchObject({ masterVolume: 12, bgmVolume: 80 });
   });
 });
 
@@ -184,12 +187,275 @@ describe('overlayOptionSettings', () => {
   });
 });
 
+/** A value other than the default for every option. A new option fails the type check until it is added here. */
+function everyOption() {
+  const settings = {
+    autoPlay: true,
+    autoPauseOnBlur: true,
+    showFPS: true,
+    loudnessNormalization: true,
+    loudnessOffsetDb: 6,
+    outputBuffer: 'small',
+    outputLatencyCompensation: 'off',
+    compressor: false,
+    compressorEngine: 'native',
+    compressorKey: false,
+    compressorBGM: false,
+    compressorMaster: false,
+    bgaResizeMaxEdgePx: 720,
+    bgaUseWebCodecs: false,
+    bgaTranscodeQuality: 'high',
+    showInvisibleNotes: true,
+    guideStop: true,
+    guideScroll: true,
+    guideSpeed: false,
+    ghost: 'SCOREBOARD_TOP',
+    ghostMode: 'LANE_OVERLAY',
+    autoSaveReplay: true,
+    replayDeviceNames: true,
+    bemuseReplayGain: false,
+    courseAutoAdvance: true,
+    nonstopPlacement: 'lr2',
+    submitToScoreboard: true,
+    scoreboardSubmitRule: 'always',
+    judgeRuleset: 'beatoraja',
+    gauge: 'HARD',
+    random1P: 'SCATTER',
+    hRandomThresholdBPM: 120,
+    randomSeed1P: '-1',
+    randomSeed2P: '-1',
+    randomFixedLane1P: 0,
+    randomFixedLane2P: 0,
+    lr2RandomScratch1P: false,
+    lr2RandomScratch2P: false,
+    random2P: 'MIRROR',
+    dpFlip: true,
+    bpmGuide: true,
+    bpmChangeWarning: true,
+    guideSE: true,
+    windowHold: true,
+    judgeCounts: false,
+    judgeDetailSplit: true,
+    judgeDetail: 'MS',
+    judgeTargetDiff: true,
+    scoreTargetRate: 85.5,
+    judgePosition: 15,
+    judgeDisplay: 'OFF',
+    laneBrightness: 40,
+    scoreTarget: 'MAX',
+    markProcessedNotes: true,
+    showJudgeArea: true,
+    lr2AddMines: 40,
+    lr2AddLongNotes: 40,
+    lr2Loudness: 40,
+    lr2AddNotes: 40,
+    lr2Gambol: 2,
+    lr2SideJump: 40,
+    lr2SpiralEffect: 40,
+    lr2Wave: 40,
+    lr2SinCurve: 40,
+    lr2Nabeatsu: 40,
+    lr2Heartbeat: 40,
+    lr2Char: 40,
+    lr2SuperLoop: 40,
+    lr2Tornado: 40,
+    lr2Earthquake: 40,
+    lr2Acceleration: 'RANDOM',
+    autoScratchNotes: 'HIDE',
+    playSide: '2P',
+    judgeTimingMs: 0,
+    judgeTimingAutoAdjust: 'OFF',
+    visualConstant: false,
+    noteDurationMs: 500,
+    lift1P: 0.1,
+    lift2P: 0.1,
+    liftOn1P: false,
+    liftOn2P: false,
+
+    constantFadeMs: 100,
+    normalHiSpeedLevel: 0,
+    classicHiSpeed: true,
+    floatingHiSpeed: false,
+    fixedDisplayArea: false,
+    judgeAlgorithm: 'duration',
+    longNoteModifier: 'REMOVE',
+    longNoteRate: 1,
+    extraNoteDepth: 0,
+    extraNoteScratch: false,
+    sevenToNinePattern: 0,
+    sevenToNineType: 0,
+    battleMode: 'OFF',
+    dBattleScratch: false,
+    gauge2P: 'GROOVE',
+    mRan1P: false,
+    mRan2P: false,
+    longNoteMode: 'LN',
+    longNoteOverride: 'AUTO',
+    customJudge: false,
+    practice: false,
+    practiceGauge: 'NORMAL',
+    practiceGaugeCategory: 'MODE',
+    practiceStartGauge: 20,
+    practiceJudgeRank: 0,
+    practiceTotal: 0,
+    practiceRestBefore: 1,
+    practiceRestAfter: 1,
+    practiceCarriedLongNotes: true,
+    customJudgeKeyPerfectGreat: 400,
+    customJudgeKeyGreat: 400,
+    customJudgeKeyGood: 100,
+    customJudgeScratchPerfectGreat: 400,
+    customJudgeScratchGreat: 400,
+    customJudgeScratchGood: 100,
+    customJudgeLongNoteMargin: 100,
+    lr2ExtraMode: false,
+    lr2ExtraLevel: 0,
+    mineModifier: 'OFF',
+    crazyJudge: 'OFF',
+    crazyHellJudge: false,
+    crazyAddMine: false,
+    crazyNotes: 'OFF',
+    scrollModifier: 'REMOVE',
+    scrollSection: 8,
+    scrollRate: 0.25,
+    gaugeAutoShift: 'NONE',
+    bmsonTotalMode: 'beatoraja',
+    openingMeasure: 'OFF',
+    bottomShiftableGauge: 'ASSIST-EASY',
+    autoScratch1P: true,
+    autoScratch2P: true,
+    anyKey: true,
+    laneKeys: { beat: { '11': ['a'] } },
+    controlKeys: { '1P-start': ['tab'] },
+    builtInControlScheme: 'beatoraja',
+    actionKeys: { 'select.activate': ['KeyE'] },
+    sort: 'OFF',
+    keysFilter: 'ALL',
+    difficultyFilter: 'ALL',
+    skinFamilyOverride: 'lr2',
+    masterVolume: 21,
+    muted: true,
+    keyVolume: 32,
+    bgmVolume: 43,
+    playInSilentMode: false,
+    tempoEnabled: true,
+    tempoPercent: 15,
+    tempoPitchMode: 'keep-pitch',
+    tempoStretchAlgorithm: 'signalsmith',
+    replayView: { tempo: false, hiSpeed: false, covers: false, lift: false },
+    hiSpeed: 2.5,
+    hsFix: 'STARTBPM',
+    displayAreaInfo: 'ON',
+    bga: 'AUTOPLAY_ONLY',
+    bgaSize: 'NORMAL',
+    scoreGraph: false,
+    hiddenSudden1P: 'SUDDEN',
+    hiddenSudden2P: 'HID+SUD',
+    laneCover: true,
+    shutter: 0.4,
+    builtInSkin: 'plain',
+    confirmDroppedSkin: false,
+    skipDroppedSkin: true,
+    skinEffects: 'off',
+    renderResolution: 1,
+    playLayout: 'touch',
+    renderer: 'webgpu',
+    recordingFormat: 'mp4/avc',
+    recordGameplay: true,
+    recordingResultSeconds: 8,
+    recordingQuality: 'very-high',
+    workerCount: 3,
+    compressorTuning: defaultCompressorTunings(),
+    skinSettings: { test: { glow: false, offset: 5, theme: 'light' } },
+    courseTableURLs: ['https://example.com/courses.json'],
+    removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
+    bemuseServerURLs: ['https://example.com/server/index.json'],
+    folderOnlySourceURLs: ['https://example.com/catalog.json'],
+    externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
+    favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
+    replaySlotAutoSave1: 'always',
+    replaySlotAutoSave2: 'never',
+    replaySlotAutoSave3: 'score-update',
+    replaySlotAutoSave4: 'clear-update-or-equal',
+  } satisfies OptionSettings;
+  settings.compressorTuning.master.thresholdDb = -12;
+  return settings;
+}
+
+describe('where the settings are stored', () => {
+  afterEach(() => setLibraryOwner(undefined));
+
+  const save = (storage: Storage, settings: Partial<OptionSettings>) =>
+    writeOptionSettings({ version: 0, updatedAt: 1, settings }, storage);
+  const keysOf = (storage: Storage) => Array.from({ length: storage.length }, (_, index) => storage.key(index)!);
+
+  test('every option goes under the key of its owner, and only the device settings beside it', () => {
+    setLibraryOwner('account-a');
+    const storage = memory();
+    save(storage, everyOption());
+    // A setting stored under another shared key reaches the next account. See `DEVICE_SETTINGS` before adding one.
+    const shared = keysOf(storage).filter((key) => !key.startsWith('be-music.owner:account-a:'));
+    expect(shared.sort()).toEqual(DEVICE_SETTINGS.map(({ key }) => key).sort());
+  });
+
+  test('a page whose owner is not verified starts from the device settings alone', () => {
+    const storage = memory();
+    setLibraryOwner('account-a');
+    save(storage, everyOption());
+    setLibraryOwner(UNVERIFIED_OWNER);
+    expect(readPageOptionSettings(storage)).toEqual({
+      masterVolume: 21,
+      muted: true,
+      keyVolume: 32,
+      bgmVolume: 43,
+      playInSilentMode: false,
+      renderer: 'webgpu',
+      renderResolution: 1,
+      skinEffects: 'off',
+      playLayout: 'touch',
+      workerCount: 3,
+    });
+  });
+
+  test('what an unverified page changes stays out of the documents of the accounts', () => {
+    const storage = memory();
+    setLibraryOwner('account-a');
+    save(storage, { gauge: 'HARD', masterVolume: 80 });
+    setLibraryOwner(UNVERIFIED_OWNER);
+    save(storage, { gauge: 'EASY', masterVolume: 10 });
+    // The next page without an owner has them.
+    expect(readPageOptionSettings(storage)).toMatchObject({ gauge: 'EASY', masterVolume: 10 });
+    setLibraryOwner('account-a');
+    expect(readPageOptionSettings(storage)).toEqual({ gauge: 'HARD', masterVolume: 80 });
+  });
+
+  test("an account does not start from another account's settings", () => {
+    const storage = memory();
+    setLibraryOwner('account-a');
+    save(storage, everyOption());
+    setLibraryOwner('account-b');
+    expect(readPageOptionSettings(storage)).toEqual({});
+  });
+
+  test('blocked storage reads as no settings', () => {
+    const blocked = {
+      getItem: (): string | null => {
+        throw new Error('blocked');
+      },
+    };
+    expect(readPageOptionSettings(blocked)).toEqual({});
+    expect(readPageOptionSettings(undefined)).toEqual({});
+    setLibraryOwner(UNVERIFIED_OWNER);
+    expect(readPageOptionSettings(blocked)).toEqual({});
+  });
+});
+
 describe('captureOptionSettings', () => {
-  test('round-trips every setting through the document and the keys read at boot', () => {
+  test('round-trips every setting through the document', () => {
     const storage = memory();
     const create = () =>
       createPlayerGUIState({
-        storage,
+        settings: readPageOptionSettings(storage),
         signals: {
           coarsePointer: false,
           anyCoarsePointer: false,
@@ -201,196 +467,7 @@ describe('captureOptionSettings', () => {
         builtInSkinId: (stored) => stored ?? 'native',
         actions: { openFolder() {}, openFiles() {}, screenshot() {} },
       });
-    const expected = {
-      autoPlay: true,
-      autoPauseOnBlur: true,
-      showFPS: true,
-      loudnessNormalization: true,
-      loudnessOffsetDb: 6,
-      outputBuffer: 'small',
-      outputLatencyCompensation: 'off',
-      compressor: false,
-      compressorEngine: 'native',
-      compressorKey: false,
-      compressorBGM: false,
-      compressorMaster: false,
-      bgaResizeMaxEdgePx: 720,
-      bgaUseWebCodecs: false,
-      bgaTranscodeQuality: 'high',
-      showInvisibleNotes: true,
-      guideStop: true,
-      guideScroll: true,
-      guideSpeed: false,
-      ghost: 'SCOREBOARD_TOP',
-      ghostMode: 'LANE_OVERLAY',
-      autoSaveReplay: true,
-      replayDeviceNames: true,
-      bemuseReplayGain: false,
-      courseAutoAdvance: true,
-      nonstopPlacement: 'lr2',
-      submitToScoreboard: true,
-      scoreboardSubmitRule: 'always',
-      judgeRuleset: 'beatoraja',
-      gauge: 'HARD',
-      random1P: 'SCATTER',
-      hRandomThresholdBPM: 120,
-      randomSeed1P: '-1',
-      randomSeed2P: '-1',
-      randomFixedLane1P: 0,
-      randomFixedLane2P: 0,
-      lr2RandomScratch1P: false,
-      lr2RandomScratch2P: false,
-      random2P: 'MIRROR',
-      dpFlip: true,
-      bpmGuide: true,
-      bpmChangeWarning: true,
-      guideSE: true,
-      windowHold: true,
-      judgeCounts: false,
-      judgeDetailSplit: true,
-      judgeDetail: 'MS',
-      judgeTargetDiff: true,
-      scoreTargetRate: 85.5,
-      judgePosition: 15,
-      judgeDisplay: 'OFF',
-      laneBrightness: 40,
-      scoreTarget: 'MAX',
-      markProcessedNotes: true,
-      showJudgeArea: true,
-      lr2AddMines: 40,
-      lr2AddLongNotes: 40,
-      lr2Loudness: 40,
-      lr2AddNotes: 40,
-      lr2Gambol: 2,
-      lr2SideJump: 40,
-      lr2SpiralEffect: 40,
-      lr2Wave: 40,
-      lr2SinCurve: 40,
-      lr2Nabeatsu: 40,
-      lr2Heartbeat: 40,
-      lr2Char: 40,
-      lr2SuperLoop: 40,
-      lr2Tornado: 40,
-      lr2Earthquake: 40,
-      lr2Acceleration: 'RANDOM',
-      autoScratchNotes: 'HIDE',
-      playSide: '2P',
-      judgeTimingMs: 0,
-      judgeTimingAutoAdjust: 'OFF',
-      visualConstant: false,
-      noteDurationMs: 500,
-      lift1P: 0.1,
-      lift2P: 0.1,
-      liftOn1P: false,
-      liftOn2P: false,
-
-      constantFadeMs: 100,
-      normalHiSpeedLevel: 0,
-      classicHiSpeed: true,
-      floatingHiSpeed: false,
-      fixedDisplayArea: false,
-      judgeAlgorithm: 'duration',
-      longNoteModifier: 'REMOVE',
-      longNoteRate: 1,
-      extraNoteDepth: 0,
-      extraNoteScratch: false,
-      sevenToNinePattern: 0,
-      sevenToNineType: 0,
-      battleMode: 'OFF',
-      dBattleScratch: false,
-      gauge2P: 'GROOVE',
-      mRan1P: false,
-      mRan2P: false,
-      longNoteMode: 'LN',
-      longNoteOverride: 'AUTO',
-      customJudge: false,
-      practice: false,
-      practiceGauge: 'NORMAL',
-      practiceGaugeCategory: 'MODE',
-      practiceStartGauge: 20,
-      practiceJudgeRank: 0,
-      practiceTotal: 0,
-      practiceRestBefore: 1,
-      practiceRestAfter: 1,
-      practiceCarriedLongNotes: true,
-      customJudgeKeyPerfectGreat: 400,
-      customJudgeKeyGreat: 400,
-      customJudgeKeyGood: 100,
-      customJudgeScratchPerfectGreat: 400,
-      customJudgeScratchGreat: 400,
-      customJudgeScratchGood: 100,
-      customJudgeLongNoteMargin: 100,
-      lr2ExtraMode: false,
-      lr2ExtraLevel: 0,
-      mineModifier: 'OFF',
-      crazyJudge: 'OFF',
-      crazyHellJudge: false,
-      crazyAddMine: false,
-      crazyNotes: 'OFF',
-      scrollModifier: 'REMOVE',
-      scrollSection: 8,
-      scrollRate: 0.25,
-      gaugeAutoShift: 'NONE',
-      bmsonTotalMode: 'beatoraja',
-      openingMeasure: 'OFF',
-      bottomShiftableGauge: 'ASSIST-EASY',
-      autoScratch1P: true,
-      autoScratch2P: true,
-      anyKey: true,
-      laneKeys: { beat: { '11': ['a'] } },
-      controlKeys: { '1P-start': ['tab'] },
-      builtInControlScheme: 'beatoraja',
-      actionKeys: { 'select.activate': ['KeyE'] },
-      sort: 'OFF',
-      keysFilter: 'ALL',
-      difficultyFilter: 'ALL',
-      skinFamilyOverride: 'lr2',
-      masterVolume: 21,
-      muted: true,
-      keyVolume: 32,
-      bgmVolume: 43,
-      playInSilentMode: false,
-      tempoEnabled: true,
-      tempoPercent: 15,
-      tempoPitchMode: 'keep-pitch',
-      tempoStretchAlgorithm: 'signalsmith',
-      replayView: { tempo: false, hiSpeed: false, covers: false, lift: false },
-      hiSpeed: 2.5,
-      hsFix: 'STARTBPM',
-      displayAreaInfo: 'ON',
-      bga: 'AUTOPLAY_ONLY',
-      bgaSize: 'NORMAL',
-      scoreGraph: false,
-      hiddenSudden1P: 'SUDDEN',
-      hiddenSudden2P: 'HID+SUD',
-      laneCover: true,
-      shutter: 0.4,
-      builtInSkin: 'plain',
-      confirmDroppedSkin: false,
-      skipDroppedSkin: true,
-      skinEffects: 'off',
-      renderResolution: 1,
-      playLayout: 'touch',
-      renderer: 'webgpu',
-      recordingFormat: 'mp4/avc',
-      recordGameplay: true,
-      recordingResultSeconds: 8,
-      recordingQuality: 'very-high',
-      workerCount: 3,
-      compressorTuning: defaultCompressorTunings(),
-      skinSettings: { test: { glow: false, offset: 5, theme: 'light' } },
-      courseTableURLs: ['https://example.com/courses.json'],
-      removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
-      bemuseServerURLs: ['https://example.com/server/index.json'],
-      folderOnlySourceURLs: ['https://example.com/catalog.json'],
-      externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
-      favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
-      replaySlotAutoSave1: 'always',
-      replaySlotAutoSave2: 'never',
-      replaySlotAutoSave3: 'score-update',
-      replaySlotAutoSave4: 'clear-update-or-equal',
-    } satisfies OptionSettings;
-    expected.compressorTuning.master.thresholdDb = -12;
+    const expected = everyOption();
     const state = Object.assign(create(), expected);
     const captured = captureOptionSettings(state, {
       ...expected,

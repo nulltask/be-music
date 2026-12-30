@@ -4,7 +4,10 @@ import type { RegistryLibraryBinding } from './library.ts';
 export interface Env {
   /** These switches affect HTML pages only. The APIs remain available. */
   SHOW_EVENTS?: string;
+  SHOW_COURSE_RUNS?: string;
   SHOW_TABLE_PROGRESS?: string;
+  /** Opt in to the external chart API and the hosted API documentation. */
+  ENABLE_PUBLIC_API?: string;
   BUILD_TIMESTAMP?: string;
   BUILD_REVISION?: string;
   AUTH_ISSUER?: string;

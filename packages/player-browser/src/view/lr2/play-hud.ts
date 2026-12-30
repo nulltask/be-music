@@ -13,6 +13,8 @@ import type {
   LR2NumberAlignment,
   LR2Skin,
 } from '@be-music/skin-lr2';
+import { gaugePercent } from '@be-music/player-engine/ruleset';
+import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { LR2_LANE_TIMER_BANK_SIZE, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
   applyDestinationToSprite,
@@ -170,7 +172,8 @@ function beadLabel(unitIndex: number, frameIndex: number, cellIndex: number): st
 export function renderGrooveGaugeElement(
   sink: SpriteSink,
   gauge: LR2GrooveGaugeElement,
-  percent: number,
+  /** The gauge as the engine gives it: the beads show its percentage of its maximum. */
+  gaugeState: Pick<PlayerGaugeSummary, 'current' | 'max'>,
   textures: ReadonlyMap<string, Texture>,
   dst: LR2DestinationRect,
   options: { survivalGauge?: boolean; flicker?: number; elapsedMs?: number } = {},
@@ -190,7 +193,7 @@ export function renderGrooveGaugeElement(
   const { cycle } = gauge.source;
   const elapsed = Math.max(0, Math.trunc(options.elapsedMs ?? 0));
   const frameIndex = cycle > 0 ? Math.trunc((frames * (elapsed % cycle)) / cycle) : 0;
-  const beads = resolveGrooveGaugeBeads(percent, options);
+  const beads = resolveGrooveGaugeBeads(gaugePercent(gaugeState), options);
   const size = normalizeRect(dst);
   let previousCell = -1;
   let cellTexture: Texture | undefined;

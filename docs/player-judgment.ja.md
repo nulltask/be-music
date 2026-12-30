@@ -321,7 +321,7 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 
 スコアの定義はルールセットのもので、`@be-music/player-engine/ruleset` が公開します。`ScoreSummary`、`JudgmentKind`、
 `createEmptyScore`、`computeScoreRate`、DJ ランク（`resolveDXRankIndexFromScore`、`resolveDXRankLabel`、
-`DX_RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor` です。
+`DX_RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor`、`poorCountsEmptyPoors` です。
 
 ### 空 POOR
 
@@ -329,10 +329,10 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 そのため EX-SCORE には入らず、`summary.poor` ではなく `summary.emptyPoor` に数えます。LR2 の miss 窓は早い側だけ（`{0, 1 s}`）で、ノートの 1 秒前までの押下は空 POOR になり、ノートを過ぎた後の押下はなりません。beatoraja の miss 窓は早い側 500 ms、遅い側 150 ms（9 KEY は 175 ms）です。
 コンボが切れるかどうかはルールセットが決めます。beatoraja の 5 鍵と PMS では切れ、LR2、DX Mode、plugout では切れません。
 
-POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、ルールセットが
-`emptyPoorCountsInPoorDisplay` として持ちます。LR2 のカウンタは合算します（OpenLR2 `ApplyJudgeNote` が
-空POOR 分岐でも `playerstat.poor` を加算し、LR2 に独立した統計は無いため）。そのため Web のプレイのセッションは `lr2` では
-表示用コピーで合算し、POOR 行・BP・判定別レートがすべて追従します。beatoraja は独自の空POOR 表示を持ち、
+POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、
+`poorCountsEmptyPoors` がルールセットごとに決めます。LR2 のカウンタは合算します（OpenLR2 `ApplyJudgeNote` が
+空POOR 分岐でも `playerstat.poor` を加算し、LR2 に独立した統計は無いため）。そのため `lr2` では、プレイ中の POOR 行と判定別レート、
+1 曲とコースのリザルト、ターミナル版のすべてが合計を表示します。リザルトは、エンジンが数えた値も `judgedPoor` として持ちます。beatoraja は独自の空POOR 表示を持ち、
 名前を言ってはいけないあのゲームは未測定で、`plugout` も合算しないため、この 3 つは分けたままです。`PlayerSummary` は常に分けて報告します。
 
 ## Groove Gauge

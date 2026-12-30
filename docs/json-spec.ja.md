@@ -353,7 +353,7 @@ classDiagram
 - `charset`: `#CHARSET` の値
 - `controlFlow`: 制御構文 (`#RANDOM`/`#IF`/`#SWITCH` 系) と、その内側のヘッダ/オブジェクト行（上記の印がある場合は無条件の OPTION 宣言も含む）
 - `controlFlow.kind = "object"` は通常イベントと同じ `events` 形式（必要に応じて `measureLength`）で保持
-- イベントの `bmsLineOrder`（ここと `events` の両方）: 任意。BMS ファイルでの行の順序。制御構文の内外を問わず、同じ小節とチャンネルの行が複数あるときに、ノート（`1x` / `2x`）、地雷（`Dx` / `Ex`）、BPM、STOP、SCROLL、SPEED のオブジェクトに付く。同じ位置では最も大きいもの（地雷では最も小さいもの）が勝つので、制御構文の外の後の行は分岐のオブジェクトを置き換える。これを持たないオブジェクトは、ほかより前にあるものとして扱う
+- イベントの `bmsLineOrder`（ここと `events` の両方）: 任意。BMS ファイルでの行の順序。制御構文の内外を問わず、同じ小節とチャンネルの行が複数あるときに、ノート（`1x` / `2x`）、地雷（`Dx` / `Ex`）、BPM、STOP、SCROLL、SPEED のオブジェクトに付く。同じ位置では最も大きいもの（地雷では最も小さいもの）が勝つので、制御構文の外の後の行は分岐のオブジェクトを置き換える。同じ位置にこれを持つオブジェクトがあるとき、これを持たないオブジェクトは負ける
 - イベントの `lr2LineOrder`: 任意。BMS ファイルでの行の順序。制御構文の外にあり、LR2 が最初のノーツとみなす位置を決める 2 つのオブジェクトに付く。1 つは可視ノート、もう 1 つは、最初の可視ノートより前の位置にありながら、その可視ノートより下の行に書かれたオブジェクトである。NONSTOP コースの LR2 準拠の配置で使う。同じ位置のどのオブジェクトが勝つかには関係しない
 - 小節長の `bmsLineOrder`: 任意。`measures` の要素、`measureLength` を持つ `controlFlow` のオブジェクト、ブロックの `measureLengths` の要素に付く。1 つの小節の長さを複数の行（`02`）が決め、そのうちの行が制御構文の中にあるときに付く。最も大きいものが勝ち、これを持たないものどうしでは最後に適用したものが勝つ
 - `controlFlow.kind = "header"` は、ファイルの後のほうに同じ非反復ヘッダのトップレベル行があるとき `overriddenByLaterHeader: true` を持つ。ヘッダ行はファイル順に適用するため、制御構文の解決ではこれを適用しない
@@ -387,6 +387,7 @@ ID を消費する code は手動で upper-case せず、`resolveIdBase(json)` �
 - `preservation.bms.sourceLines`: 空行/コメントを除く BMS の全行を宣言順で保持するスナップショット
 - `preservation.bms.sourceLines` は BMS の header / object / 制御構文の相対位置を保ったまま `stringifyBMS(parseChart(...))` を再現するための第一選択です
 - 制御構文の外側にあるオブジェクト行は、`listObjectLinesOutsideControlFlow`（`@be-music/chart-parser/core`）で `preservation.bms.sourceLines` から取り出せます。`events` / `measures` と一致しない場合、chart-writer はこれらの行を無視して書き直します
+- 編集した譜面のヘッダーやオブジェクトを書き直すとき、制御構文の外の行はすべての分岐より上に置きます。ただし、同じ小節とチャンネルの行が分岐の中で先に書かれている場合は、その分岐の下に置きます。`#WAVxx` の行は、分岐の中に先に書かれた `#WAVxx` の行がある場合に、その分岐の下に置きます。これにより、行の順序（`bmsLineOrder`、`wavLinesAbove`）が編集前と変わりません
 - `preservation.bmson.bpmEvents`: `bpm_events` の配列順スナップショット
 - `preservation.bmson.stopEvents`: `stop_events` の配列順スナップショット
 - `preservation.bmson.scrollEvents`: beatoraja 拡張 `scroll_events` の配列順スナップショット（省略可。譜面にない場合は省く）

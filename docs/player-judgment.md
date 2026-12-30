@@ -325,7 +325,7 @@ EX-SCORE is That-Which-Must-Not-Be-Named compatible.
 
 Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `ScoreSummary`, `JudgmentKind`,
 `createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolveDXRankIndexFromScore`, `resolveDXRankLabel`,
-`DX_RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
+`DX_RANK_LABELS`), `resolveLR2MoneyScore`, `resolveDisplayedPoor` and `poorCountsEmptyPoors`.
 
 ### Empty POOR
 
@@ -335,10 +335,10 @@ and fires the POOR cue without consuming a note, so it never reaches EX-SCORE an
 second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
 Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes; LR2, DX Mode and plugout say no.
 
-Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice, carried by the
-ruleset as `emptyPoorCountsInPoorDisplay`. LR2's counter does sum them (OpenLR2 `ApplyJudgeNote` increments
-`playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so the web play session folds
-them into its display copy under `lr2` — the POOR row, BP, and the per-judge rates all follow. beatoraja shows an empty-POOR
+Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice that
+`poorCountsEmptyPoors` makes by the ruleset. LR2's counter does sum them (OpenLR2 `ApplyJudgeNote` increments
+`playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so under `lr2` every readout shows
+the sum: a play's POOR row and per-judge rates, the results of a play and of a course run, and the terminal player. A result keeps the engine's count beside it as `judgedPoor`. beatoraja shows an empty-POOR
 figure of its own, That-Which-Must-Not-Be-Named's counter is unmeasured, and `plugout` does not sum them either, so these three keep them apart. `PlayerSummary` always reports the
 split.
 

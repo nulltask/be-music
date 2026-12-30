@@ -298,7 +298,7 @@ Bemuse が扱うのは `#RANDOM` / `#IF` / `#ENDIF` だけです（ドキュメ�
 | `#EXWAVxx`             | nanasi（[`#EXWAVXX`][cmds-exwav]）。nanasigroove 1.552 は `#WAV` とスロットを共有して後の行を優先し、`r` の倍率も読む [P] | 非対応 [C]             | 非対応 [V]                                                                                              | 保持する。ファイル名と `p`・`v`・`f`・`r` を browser・Node・オフライン再生で反映し、同じスロットの `#WAV` と `#EXWAV` は後の行を優先する（[ADR 0024](./adr/0024-extended-bms-audio.ja.md)）                                 |
 | `#PATH_WAV`            | GDAC2 / BMEV。テストプレイ用（[`#PATH-WAV`][cmds-pathwav]）                                                               | 非対応 [I]             | 非対応 [V]                                                                                              | web プレイヤー、オフラインレンダラー、選曲画面のプレビュー、ターミナルプレイヤーでディレクトリの接頭辞として試す                                                                                                            |
 | `#MIDIFILE`            | BM98：MIDI の BGM。非推奨                                                                                                 | 非対応 [C]             | 非対応 [V]                                                                                              | **実装済み**：SoundFont で合成し、譜面の 0 秒から 1 回だけ、ファイル自身のテンポで BGM として鳴らす。細部は参照実装が定義していない [I]（[ADR 0069](./adr/0069-midi-file-background-sound.ja.md)）                          |
-| 同じ `#WAVxx` の再発音 | 未定義                                                                                                                    | スロットごとに単音 [C] | 確認できなかった                                                                                        | BMS はスロットごとに 1 声で、再発音すると頭から鳴らし直す（LR2 互換）。bmson のスライスは複数同時に鳴る（[`chart-model/src/wav-directives.ts`][bm-wav-directives] `usesMonophonicWAVPlayback`）                             |
+| 同じ `#WAVxx` の再発音 | 未定義                                                                                                                    | スロットごとに単音 [C] | 確認できなかった                                                                                        | BMS はスロットごとに 1 声で、再発音すると頭から鳴らし直す（LR2 互換）。bmson のスライスは複数同時に鳴る（[`chart-model/src/sound-playback.ts`][bm-sound-playback] `createSoundVoiceResolver`）                              |
 
 ### 2.16 `#OPTION`、`#CHANGEOPTION`、`#PREVIEW`
 
@@ -341,28 +341,28 @@ KaleidBeat は `#OPTION` の後ろの接頭辞なしの語（`CONSTANT`、`FOREC
 - **de jure** 未定義。cmds は、LR2 が相対パスで見つからないとき別のディレクトリも探すと記す
 - **LR2** 譜面のフォルダ、次にその親（`..\`）を同じ規則で [R]（[LR2f.cpp L14607-L14726][olr2-find-alt]）
 - **beatoraja** 譜面のフォルダのみ。名前自体に書かれた `..\` は効く [V]（[SongResources L107-L108][b-song-resources]）
-- **Be-Music** LR2 と同じ（ターミナルプレイヤーが BGA のファイルを探すのは譜面のフォルダだけ）：譜面のフォルダ（とドロップしたものの最上位）、次にその親を同じ規則で。譜面のフォルダですべての拡張子を試してから親へ進む。サブフォルダにある差分も、親フォルダのファイルを見つけられる（[`collection.ts`][bm-collection] `resolveChartAsset`、[`sample-path.ts`][bm-sample-path] `resolveSamplePath`）
+- **Be-Music** LR2 と同じ：譜面のフォルダ（ブラウザではドロップしたものの最上位も）、次にその親を同じ規則で。譜面のフォルダですべての拡張子を試してから親へ進む。サブフォルダにある差分も、親フォルダのファイルを見つけられる。規則は [`asset-resolution.ts`][bm-asset-resolution] の 1 か所にあり、どのホストもこれに従って、ファイル名の索引だけをそれぞれ用意する。Web プレイヤー（[`collection.ts`][bm-collection]）、Registry、そしてディスク上のフォルダを読むターミナルプレイヤーとオフラインレンダラー（[`node-chart-folder.ts`][bm-node-chart-folder]）である
 
 **キー音（`#WAV`、bmson の音声名）**
 
 - **de jure** cmds：書かれた名前を最初に、次に同じ名前で種類の違うファイル（[`#WAVXX-ALTERNATIVE-SEARCH`][cmds-wav-alt]）。bmson：拡張子は省略してよく、指定したファイルがない・再生できないときは拡張子がないものとして扱う（L576-L581）
 - **LR2** 書かれた名前、`.ogg`、`.wav`。親フォルダでは書かれた名前、`.wav`、`.ogg`。末尾 3 文字を置き換えるので、3 文字の拡張子が付いている前提 [R]（[LR2f.cpp L14676-L14726][olr2-find-wav]）
 - **beatoraja** 書かれた名前、次に `.wav`、`.flac`、`.ogg`、`.mp3`（書かれた拡張子は飛ばす）。デコードに失敗したら次へ進む [V]（[AudioDriver L207-L229][b-audio-ext]、[AbstractAudioDriver L691-L750][b-audio-load]）
-- **Be-Music** Web プレイヤー：書かれた名前を最初に、次に `.opus`、`.ogg`、`.mp3`、`.wav`、`.m4a`（指定済みの拡張子は飛ばす）。見つからない場合やデコードに失敗した場合は次の候補を試す。譜面のフォルダの候補をすべて試してから親フォルダを探す（[`collection.ts`][bm-collection] `resolveChartAudioAsset`）。ローカルのファイルを読むターミナル版プレイヤーとオフラインレンダラー：書かれた名前を最初に、次に書かれた拡張子に応じて（例：`.wav` → `.mp3` → `.ogg` → `.opus` → `.m4a`）（[`sample-path.ts`][bm-sample-path]）
+- **Be-Music** 書かれた名前を最初に、次に `.opus`、`.ogg`、`.oga`、`.mp3`、`.wav`、`.m4a`（指定済みの拡張子は飛ばす）。見つからない場合やデコードに失敗した場合は次の候補を試す。譜面のフォルダの候補をすべて試してから親フォルダを探す（[`asset-resolution.ts`][bm-asset-resolution] `resolveChartAudioKey`）
 
 **`#BMP` の画像**
 
 - **de jure** cmds：LR2 は同じ名前の PNG と JPG も探す（[`#BMPXX-IMAGE-FILE-FORMATS`][cmds-bmp-image]）
 - **LR2** 書かれた名前、`.png`、`.jpg`、`.bmp`、次に親フォルダで同じ [R]（[LR2f.cpp L14607-L14673][olr2-find-image]）
 - **beatoraja** 書かれた名前を最初には試さない：`.jpg`、`.jpeg`、`.gif`、`.bmp`、`.png`、`.tga` の順で最初に見つかったもの。見つからない画像は、まず動画として、次に画像として探す [V]（[BGAProcessor L135-L192][b-bga-lookup]）
-- **Be-Music** ターミナルプレイヤー：書かれた名前、次に `.bmp`、`.png`、`.jpg`、`.jpeg`、`.mpg`、`.mpeg`、`.m1v`、`.m2v`、`.mp4`、`.m4v`、`.avi`、`.wmv`、`.mov`、`.webm`。画像と動画で同じ（[`bga-media.ts`](../packages/player-terminal/src/bga-media.ts) `resolveMediaPath`）。Web プレイヤー：LR2 と同じく書かれた名前を最初に試す。次に `.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`（書かれた拡張子は飛ばす）。この順番は Be-Music の方針で、容量を減らすために再エンコードしたパック向けに `.webp` を先にする。`#STAGEFILE`、`#BANNER`、`#BACKBMP` も同じ探し方。動画にはしない（[`collection.ts`][bm-collection] `resolveChartBGAAsset`）
+- **Be-Music** LR2 と同じく書かれた名前を最初に試す。次に `.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`（書かれた拡張子は飛ばす）。この順番は Be-Music の方針で、容量を減らすために再エンコードしたパック向けに `.webp` を先にする。`#STAGEFILE`、`#BANNER`、`#BACKBMP` も同じ探し方。動画にはしない（[`asset-resolution.ts`][bm-asset-resolution] `resolveChartBGAKey`）。ターミナルプレイヤーは、デコードできない `.webp` と `.gif` を飛ばし、見つからない画像を beatoraja と同じく動画からも探す（[`bga-media.ts`](../packages/player-terminal/src/bga-media.ts) `resolveMediaPath`）
 
 **`#BMP` の動画**
 
 - **de jure** cmds はプレイヤーごとに再生できるコンテナを挙げる（[`#BMPXX-VIDEO-FILE-DEFINING-TO-BMP`][cmds-video]）。差し替えについては記述なし
 - **LR2** ほかの動画の拡張子は試さない。見つからない動画は `.png` / `.jpg` / `.bmp` として探す [R]（[LR2f.cpp L14607-L14673][olr2-find-image]）
 - **beatoraja** 書かれた名前を最初には試さない：`.mp4`、`.m4v`、`.wmv`、`.webm`、`.mpg`、`.mpeg`、`.m1v`、`.m2v`、`.avi` の順で最初に見つかったもの。見つからない動画は画像にも置き換わる [V]（[BGAProcessor L135-L192][b-bga-lookup]、[VideoFormat L7-L13][b-video]）
-- **Be-Music** ターミナルプレイヤー：画像と同じ。Web プレイヤー：書かれた名前、次に `.mp4`、`.webm`、`.m4v`、`.mov`、`.mpg`、`.mpeg`、`.m1v`、`.m2v`、`.wmv`、`.avi`、`.mkv`（ブラウザがそのまま再生できるコンテナが先）。書かれたコンテナがブラウザでそのまま再生できない（`.mp4`、`.webm`、`.m4v` 以外の）ときは、同じ名前の `.mp4`、`.webm`、`.m4v` を書かれた名前より先に試し、パックの再エンコード版を ffmpeg.wasm で変換せずに再生する。これは Be-Music の方針で、書かれた名前より先に `.mp4` を探す beatoraja に近い。譜面のフォルダと親フォルダのどちらにも動画がなければ、同じ名前の静止画（`.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`）を探す（[`collection.ts`][bm-collection] `resolveChartBGAAsset`）
+- **Be-Music** 書かれた名前、次に `.mp4`、`.webm`、`.m4v`、`.mov`、`.mpg`、`.mpeg`、`.m1v`、`.m2v`、`.wmv`、`.avi`、`.mkv`（ブラウザがそのまま再生できるコンテナが先）。書かれたコンテナがブラウザでそのまま再生できない（`.mp4`、`.webm`、`.m4v` 以外の）ときは、同じ名前の `.mp4`、`.webm`、`.m4v` を書かれた名前より先に試し、パックの再エンコード版を ffmpeg.wasm で変換せずに再生する。これは Be-Music の方針で、書かれた名前より先に `.mp4` を探す beatoraja に近い。譜面のフォルダと親フォルダのどちらにも動画がなければ、同じ名前の静止画（`.webp`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.bmp`）を探す（[`asset-resolution.ts`][bm-asset-resolution] `resolveChartBGAKey`）
 
 **`#STAGEFILE`、`#BANNER`、`#BACKBMP`**
 
@@ -376,14 +376,14 @@ KaleidBeat は `#OPTION` の後ろの接頭辞なしの語（`CONSTANT`、`FOREC
 - **de jure** bmson：互換のあるファイルを探す（L576-L578）
 - **LR2** それでも末尾 3 文字を置き換えるので、名前が壊れる [R]
 - **beatoraja** キー音：`名前.wav`、`名前.flac`、…。画像と動画は「見つからない」場合の探し方へ [V]
-- **Be-Music** キー音：上の拡張子を補う。画像と動画：Web プレイヤーは書かれた名前のみ、ターミナルプレイヤーは拡張子を補う
+- **Be-Music** キー音：上の拡張子を補う。画像と動画：書かれた名前のみ。ターミナルプレイヤーは、画像、動画の順に拡張子も補う
 
 **大文字・小文字**
 
 - **de jure** 未定義
 - **LR2** 区別しない（Windows の `FindFirstFileA`）[R]（[LR2f.cpp L14345-L14372][olr2-exists]）
 - **beatoraja** ファイルシステム次第 [V]
-- **Be-Music** Web プレイヤーは、システムによらず常に区別しない（[`file-lookup.ts`][bm-file-lookup]）。ターミナルプレイヤーとオフラインレンダラーはファイルシステムに従い、拡張子だけは小文字と大文字の両方を試す
+- **Be-Music** システムによらず常に区別しない。Web プレイヤー（[`file-lookup.ts`][bm-file-lookup]）も、ディスクから読むホスト（[`node-chart-folder.ts`][bm-node-chart-folder]）も、ファイル名の索引を自前で持つ。後者は、名前が完全に一致するファイルを優先する
 
 **`#PATH_WAV`**
 
@@ -422,6 +422,7 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [bm-play-variant]: ../packages/chart-model/src/play-variant.ts
 [bm-channels]: ../packages/chart-model/src/channels.ts
 [bm-reference-bpm]: ../packages/chart-model/src/reference-bpm.ts
+[bm-sound-playback]: ../packages/chart-model/src/sound-playback.ts
 [bm-wav-directives]: ../packages/chart-model/src/wav-directives.ts
 [bm-long-notes]: ../packages/chart-model/src/long-notes.ts
 [bm-timing]: ../packages/chart-model/src/timing.ts
@@ -558,4 +559,5 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [b-song-resources]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/song/SongResources.java#L107-L108
 [bm-collection]: ../packages/player-browser/src/collection/collection.ts
 [bm-file-lookup]: ../packages/player-browser/src/collection/file-lookup.ts
-[bm-sample-path]: ../packages/audio-sample/src/sample-path.ts
+[bm-asset-resolution]: ../packages/chart-model/src/asset-resolution.ts
+[bm-node-chart-folder]: ../packages/chart-model/src/node-chart-folder.ts

@@ -3,7 +3,7 @@ import { createCourseCombo, reduceCourseCombo, type CourseComboState } from '../
 import type { HSFix } from '../play-options/options.ts';
 import { createHiSpeedState, reduceHiSpeed, type HiSpeedCommand, type HiSpeedState } from './hi-speed.ts';
 import { appendPlayHistory, playHistoryArray, type PlayHistory } from './history.ts';
-import { countJudgmentTotals } from './judgment-totals.ts';
+import { isFullCombo } from '@be-music/player-engine/ruleset';
 import { reduceLaneCovers, type LaneCoverCommand, type LaneCoverState } from './lane-cover.ts';
 import {
   gaugePercent,
@@ -277,11 +277,10 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
 }
 
 function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
-  // Every note judged GOOD or better and none BAD or POOR: the combo never broke, so it reached every note, even where
-  // the engine published no combo for some of them (an autoplayed chord).
+  // The verdict of the clear lamp: the combo reached every note, even where the engine published no combo for some of
+  // them (an autoplayed chord).
   const hits = summary.perfect + summary.great + summary.good;
-  const fullCombo =
-    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && countJudgmentTotals(summary).comboBreaks === 0);
+  const fullCombo = isFullCombo(summary);
   // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
   // more or fewer than its total.
   const notes = summary.fullCombo === true ? hits : summary.total;

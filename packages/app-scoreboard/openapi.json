@@ -1856,7 +1856,7 @@
           "Rankings"
         ],
         "summary": "A chart’s ranking",
-        "description": "Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.",
+        "description": "Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included. A chart not listed yet has nobody but me on it, or my rivals once I have a record on it.",
         "responses": {
           "200": {
             "description": "A page of the ranking.",
@@ -2124,7 +2124,7 @@
           "Rankings"
         ],
         "summary": "My rank on a chart",
-        "description": "My best on the chart and my rank among every player, anonymous ones included.",
+        "description": "My best on the chart and my rank among every player, anonymous ones included; alone on a chart not listed yet.",
         "responses": {
           "200": {
             "description": "My rank.",

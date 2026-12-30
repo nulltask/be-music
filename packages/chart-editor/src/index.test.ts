@@ -320,6 +320,44 @@ describe('editor', () => {
     expect(removedByPosition.events.some((event) => event.channel === '12' && event.value === '09')).toBe(true);
   });
 
+  test.each([
+    ['of two lines', ['#00111:01', '#00111:02']],
+    ['of a branch', ['#RANDOM 1', '#IF 1', '#00111:01', '#ENDIF', '#ENDRANDOM']],
+  ])(
+    'editor: a note added at the place of one %s is the one that plays, also from the written BMS',
+    (_where, lines) => {
+      const json = addNote(
+        parseBMS(['#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav', '#WAV03 c.wav', ...lines].join('\n')),
+        {
+          measure: 1,
+          channel: '11',
+          positionNumerator: 0,
+          positionDenominator: 1,
+          value: '03',
+        },
+      );
+      for (const chart of [json, parseBMS(stringifyBMS(json))]) {
+        const { notes } = resolveChart(resolveBMSControlFlow(chart, { random: () => 0 }));
+        expect(notes.map(({ event }) => event.value)).toEqual(['03']);
+      }
+    },
+  );
+
+  test('editor: a mine added at the place of another leaves the first one, and a lone note gets no line order', () => {
+    const place = { measure: 1, positionNumerator: 0, positionDenominator: 1 };
+    const json = parseBMS(['#BPM 120', '#001D1:05', '#001D1:06', '#00112:01'].join('\n'));
+    const added = addNote(addNote(json, { ...place, channel: 'D1', value: '07' }), {
+      ...place,
+      channel: '12',
+      value: '02',
+    });
+    expect(resolveChart(added).mines.map(({ event }) => event.value)).toEqual(['05']);
+    expect(added.events.filter(({ value }) => value === '07' || value === '02')).toEqual([
+      expect.not.objectContaining({ bmsLineOrder: expect.anything() }),
+      expect.not.objectContaining({ bmsLineOrder: expect.anything() }),
+    ]);
+  });
+
   test('editor: normalizes incomplete JSON to defaults during operations', () => {
     const broken = {
       ...createEmptyJSON('bms'),

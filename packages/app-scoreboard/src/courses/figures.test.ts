@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { ReplayRulesetResult } from '@be-music/player-engine/replay';
-import { courseTrophyRank, mergeCourseTrophy, NO_TROPHY, toCourseStageFigures } from './figures.ts';
+import { courseTrophyRank, toCourseStageFigures } from './figures.ts';
 
 const TROPHIES = [
   { name: 'bronzemedal', missRate: 7.5, scoreRate: 55 },
@@ -59,28 +59,5 @@ describe('courseTrophyRank', () => {
     expect(courseTrophyRank([...TROPHIES, { name: 'bronzemedal', missRate: 0, scoreRate: 100 }], 'bronzemedal')).toBe(
       4,
     );
-  });
-});
-
-describe('mergeCourseTrophy', () => {
-  test('a higher trophy replaces the best; a tie or a lower one keeps the earlier run', () => {
-    const first = mergeCourseTrophy(undefined, { scoreId: 'a', trophy: 'silvermedal', rank: 2 });
-    expect(first).toEqual({ next: { trophy: 'silvermedal', rank: 2, scoreId: 'a' }, improved: true });
-    expect(mergeCourseTrophy(first.next, { scoreId: 'b', trophy: 'silvermedal', rank: 2 })).toEqual({
-      next: first.next,
-      improved: false,
-    });
-    expect(mergeCourseTrophy(first.next, { scoreId: 'c', trophy: 'bronzemedal', rank: 1 }).next).toBe(first.next);
-    expect(mergeCourseTrophy(first.next, { scoreId: 'd', trophy: 'goldmedal', rank: 3 })).toEqual({
-      next: { trophy: 'goldmedal', rank: 3, scoreId: 'd' },
-      improved: true,
-    });
-  });
-
-  test('a run without a trophy keeps none', () => {
-    expect(mergeCourseTrophy(undefined, { scoreId: 'a', trophy: null, rank: 0 })).toEqual({
-      next: NO_TROPHY,
-      improved: false,
-    });
   });
 });
