@@ -91,6 +91,22 @@ export function shiftChartOptionProgram(
   return { version: program.version, initial: startUs === 0 ? seed : {}, cues };
 }
 
+/**
+ * The values of each gameplay option a replay may hold. A replay holds the options of its play whole, so an option added
+ * to `ChartPlayOptions` does not compile until this table reads it.
+ */
+const CHART_PLAY_OPTION_VALUES: {
+  readonly [Option in keyof Required<ChartPlayOptions>]: ReadonlyArray<NonNullable<ChartPlayOptions[Option]>>;
+} = {
+  random: CHART_RANDOM_OPTIONS,
+  judge: CHART_JUDGE_MODIFIERS,
+  hellJudge: [true],
+  addMine: [true],
+  notes: CHART_NOTES_OPTIONS,
+  baseSpeed: [1.2, 1.5, 2],
+  strictMine: [true],
+};
+
 /** Parse a recorded chart gameplay program strictly. A program of another version is rejected. */
 export function parseChartPlayOptionProgram(raw: unknown): ChartPlayOptionProgram {
   const program = expectRecord(raw, 'chart.chartPlayOptions');
@@ -101,19 +117,11 @@ export function parseChartPlayOptionProgram(raw: unknown): ChartPlayOptionProgra
       `chart.chartPlayOptions.version: unsupported version ${JSON.stringify(program.version)}`,
     );
   const options = expectRecord(program.options, 'chart.chartPlayOptions.options');
-  const parsed: ChartPlayOptions = {};
   for (const [key, value] of Object.entries(options)) {
-    if (key === 'random' && (CHART_RANDOM_OPTIONS as readonly unknown[]).includes(value))
-      parsed.random = value as ChartPlayOptions['random'];
-    else if (key === 'judge' && (CHART_JUDGE_MODIFIERS as readonly unknown[]).includes(value))
-      parsed.judge = value as ChartPlayOptions['judge'];
-    else if (key === 'hellJudge' && value === true) parsed.hellJudge = true;
-    else if (key === 'addMine' && value === true) parsed.addMine = true;
-    else if (key === 'strictMine' && value === true) parsed.strictMine = true;
-    else if (key === 'baseSpeed' && (value === 1.2 || value === 1.5 || value === 2)) parsed.baseSpeed = value;
-    else if (key === 'notes' && (CHART_NOTES_OPTIONS as readonly unknown[]).includes(value))
-      parsed.notes = value as ChartPlayOptions['notes'];
-    else throw new ReplayParseError(`chart.chartPlayOptions.options.${key}: unsupported value`);
+    const values: readonly unknown[] = Object.hasOwn(CHART_PLAY_OPTION_VALUES, key)
+      ? CHART_PLAY_OPTION_VALUES[key as keyof ChartPlayOptions]
+      : [];
+    if (!values.includes(value)) throw new ReplayParseError(`chart.chartPlayOptions.options.${key}: unsupported value`);
   }
-  return { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: parsed };
+  return { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: { ...options } as ChartPlayOptions };
 }

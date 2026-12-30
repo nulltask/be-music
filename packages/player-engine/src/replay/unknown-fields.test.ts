@@ -1,4 +1,5 @@
 import { createReplayRules } from './rules.ts';
+import type { ChartPlayOptions } from '@be-music/chart-model';
 import type { EveryField } from '@be-music/shared-utils/core';
 import { describe, expect, test } from 'vite-plus/test';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
@@ -60,9 +61,18 @@ const JUDGE_RANK: EveryField<ReplayChart['judgeRank']> = {
   timeline: [{ timeUs: 4_000_000, exRankValue: 48 }],
   stageRanks: [{ timeUs: 0, rank: 2, table: 'chart' }],
 };
+const CHART_PLAY_OPTIONS: EveryField<ChartPlayOptions> = {
+  random: 'MIRROR',
+  judge: 'GOOD2BAD',
+  hellJudge: true,
+  addMine: true,
+  notes: 'DOUBLE',
+  baseSpeed: 1.5,
+  strictMine: true,
+};
 const CHART: EveryField<ReplayChart> = {
   chartOptions: { version: 0, initial: { hiSpeed: 2 }, cues: [{ timeUs: 1, state: { hiSpeed: 3 } }] },
-  chartPlayOptions: { version: 0, options: { random: 'MIRROR', judge: 'GOOD2BAD' } },
+  chartPlayOptions: { version: 0, options: CHART_PLAY_OPTIONS },
   headerBPM: 130,
   bpmRange: { min: 100, max: 200 },
   title: 'title',
