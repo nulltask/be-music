@@ -11,6 +11,7 @@ import { resolveChartPlayfieldVisual } from '@be-music/chart-model';
 import type { Application, Container, Graphics, Text } from 'pixi.js';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
 import type { PlaySessionOptions } from '../../session/play/play-options.ts';
+import type { PlayFrame } from '../types.ts';
 import {
   resolveDesignTextResolution,
   resolveScaledViewport,
@@ -35,9 +36,9 @@ const BE_MUSIC_ENTER_FADE_MS = 400;
 
 /** The view's members the frame passes use: a play view's members of these names. */
 export interface PlayFrameContext extends PlayfieldContext, BGARendererContext {
-  readonly options: Readonly<
-    Pick<PlaySessionOptions, 'beMusicEffects' | 'showInvisibleNotes' | 'bga' | 'autoPlay' | 'nonstop'>
-  >;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects' | 'bga' | 'nonstop'>>;
+  /** The frame being drawn. */
+  readonly playFrame: PlayFrame | undefined;
   host: PixiSceneHost | undefined;
   readonly app: Application;
   readonly root: Container;
