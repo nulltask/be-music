@@ -466,3 +466,9 @@ export {
   resolveChartBGAKey,
   type ChartAssetLookup,
 } from './asset-resolution.ts';
+export {
+  openChartFolder,
+  type ChartFolder,
+  type FindChartFileOptions,
+  type FindChartSoundOptions,
+} from './node-chart-folder.ts';

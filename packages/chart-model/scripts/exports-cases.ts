@@ -1409,4 +1409,10 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveChartBGAKey('songs/a/7key.bms', 'bga.mpg', assetLookup);
     },
   });
+  define('chart-model.openChartFolder', {
+    ioBound: true,
+    run: async (fixtures) => {
+      await chartAPI.openChartFolder(fixtures.tmpDir).findSound('missing.wav');
+    },
+  });
 }

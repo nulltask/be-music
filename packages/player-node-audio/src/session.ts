@@ -7,6 +7,7 @@ import {
   isBmsBGMVolumeChangeChannel,
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
+  openChartFolder,
   playsAtKeysoundVolume,
   parseBMSDynamicVolumeGain,
   resolveBmsWAVResources,
@@ -574,10 +575,11 @@ export async function loadNodeAudioSampleDurations(
 
   const durations = new Map<string, number>();
   const playbackModifiers = collectBmsWAVPlaybackModifiers(resolved.source);
+  const chartFolder = openChartFolder(baseDir ?? resolveDefaultBaseDir());
   for (const trigger of uniqueTriggers.values()) {
     throwIfAborted(signal);
     const rendered = await renderSingleSample(trigger.sampleKey, trigger.samplePath, {
-      baseDir: baseDir ?? resolveDefaultBaseDir(),
+      chartFolder,
       pathPrefix: resolved.source.bms.pathWAV,
       sampleRate: DEBUG_ACTIVE_AUDIO_SAMPLE_RATE,
       gain: 1,
@@ -922,12 +924,13 @@ async function buildRuntimeSampleMap(
   const wavResources = resolveBmsWAVResources(json);
   const volumeMultipliers = collectBmsWAVVolumeMultipliers(json);
   const playbackModifiers = collectBmsWAVPlaybackModifiers(json);
+  const chartFolder = openChartFolder(options.audioBaseDir ?? resolveDefaultBaseDir());
   for (let index = 0; index < keys.length; index += 1) {
     throwIfAborted(signal);
     const key = keys[index];
     const sourcePath = wavResources[key];
     const rendered = await renderSingleSample(key, sourcePath, {
-      baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+      chartFolder,
       pathPrefix: json.bms.pathWAV,
       sampleRate,
       gain: chartWAVGain * (volumeMultipliers.get(key) ?? 1),
