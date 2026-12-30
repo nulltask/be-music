@@ -29,8 +29,6 @@ export async function topPage(c: PageContext) {
       limit: RECENT_LIMIT,
       ruleset,
       includeAnonymous,
-      // Charts not listed yet stay out, except the viewer's own plays of them.
-      includeUnlisted: false,
       ...owner,
     }),
     c.env.SHOW_COURSE_RUNS === 'true'
