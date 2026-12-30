@@ -354,7 +354,8 @@ export function startPlayLoudnessAnalysis(
   }
   return analyzePlayLoudness(
     {
-      resolved: ctx.preparedChart.resolvedChart,
+      // The mix of the `#DEFAULT` branches: which ones the play takes is not known before it starts.
+      resolved: ctx.preparedChart.defaultChart,
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       ...(ctx.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: ctx.bmsonSlicePlayback } : {}),
