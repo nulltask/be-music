@@ -4,12 +4,13 @@ import {
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayNote,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveResultGaugeGraphs, type GaugeGraphResult } from './gauge-graphs.ts';
 
-const tap = (timeUs: number): ReplayNote => ({ id: 0, channel: '11', type: 'normal', timeUs });
-const press = (timeUs: number): Array<Omit<ReplayInputEvent, 'seq'>> => [
+const tap = (timeUs: number): ReplayNote => ({ channel: '11', type: 'normal', timeUs });
+const press = (timeUs: number): Array<ReplayInputEvent> => [
   { timeUs, action: 'down', channels: ['11'], source: 0 },
   { timeUs: timeUs + 50_000, action: 'up', channels: ['11'], source: 0 },
 ];
@@ -24,14 +25,21 @@ function replay(play: Partial<BeMusicReplay['play']> = {}): BeMusicReplay {
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75, sourceRank: 2 },
-      noteCount: notes.length,
-      notes: notes.map((note, id) => ({ ...note, id })),
+      judgeRank: { rank: { value: 2, unit: 'index' } },
+      notes,
     },
-    inputs: inputs.map((input, seq) => ({ ...input, seq })),
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE', judgeRuleset: 'beatoraja', ...play },
+    inputs: inputs,
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('beatoraja'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
+      ...play,
+    },
   };
 }
 
@@ -69,6 +77,21 @@ describe('resolveResultGaugeGraphs', () => {
       expect(graph.history.at(-1)!.progress).toBe(0.5);
     }
     expect(graphs[0]!.history.length).toBeLessThan(resolveResultGaugeGraphs(result())[0]!.history.length);
+  });
+
+  test.each([
+    ['the end of its chart', { reason: 'complete' }, 1],
+    ['the reversal', { reason: 'complete-at-reversal' }, 0.375],
+    ['ESC after the reversal', { reason: 'quit-after-reversal', timeUs: 6_000_000 }, 0.5],
+  ] as const)('a play that left notes behind an LR2 reversal ends every graph at 0: at %s', (_, end, progress) => {
+    const reversed = replay({ rules: createReplayRules('lr2'), end });
+    Object.assign(reversed.chart, { reversalTimeUs: 4_500_000, reversalActivationUs: 4_500_000 });
+    const graphs = resolveResultGaugeGraphs(result({ replay: reversed, gaugeHistory: [{ progress, value: 0 }] }));
+    expect(graphs.map(({ history }) => history.at(-1))).toEqual(graphs.map(() => ({ progress, value: 0 })));
+    // It keeps the gauge of its last judgment until the play ends.
+    const groove = graphs.find(({ type }) => type === 'GROOVE')!.history;
+    expect(groove.at(-2)!.progress).toBe(progress);
+    expect(groove.at(-2)!.value).toBeGreaterThan(20);
   });
 
   test('has none without a replay or a chart length, and for a course', () => {

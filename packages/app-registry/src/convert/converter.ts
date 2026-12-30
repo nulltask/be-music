@@ -178,11 +178,15 @@ export const CONVERTER_WAIT_MS = 3 * 60 * 1000;
 
 /**
  * Whether a conversion failed because its instance was not ready for it: the platform had no Container to give it
- * and says to try again, or the instance still runs the code of before a deployment and does not know a recipe that
- * the deployment added (seen a minute after one; the instances are replaced within minutes).
+ * and says to try again, its Container did not start (`CONTAINER_NOT_STARTED`), or the instance still runs the code
+ * of before a deployment and does not know a recipe that the deployment added (seen a minute after one; the instances
+ * are replaced within minutes).
  */
 export function isConverterUnavailable(error: unknown): boolean {
-  return error instanceof Error && /no container instance|^No such recipe: /i.test(error.message);
+  return (
+    error instanceof Error &&
+    /no container instance|^The Container did not start|^No such recipe: /i.test(error.message)
+  );
 }
 
 /**

@@ -1,5 +1,7 @@
+import { diffArrangedNotes, resolveReplayArrangedNotes } from './arranged-notes.ts';
 import { shiftChartOptionProgram } from './chart-options.ts';
 import type { ReplayConditionalBlock } from './conditional-blocks.ts';
+import type { ReplayEnd } from './end.ts';
 import { applyFieldRules, applyFieldRulesToAll, type FieldRules } from './field-rules.ts';
 import type {
   BeMusicReplay,
@@ -27,7 +29,7 @@ export interface NonstopStageCut {
   /** The stage's place in the course. */
   course: ReplayCourseStage;
   /** When the play was given up, if it was before the stage ended. */
-  abortedAtUs?: number;
+  quitUs?: number;
 }
 
 interface CutContext extends NonstopStageCut {
@@ -78,15 +80,15 @@ function cutControlInputs(
     else held.delete(key);
     return here;
   });
-  return own.length > 0 ? allToStageClock(own, cut).map((input, seq) => ({ ...input, seq })) : undefined;
+  return own.length > 0 ? allToStageClock(own, cut) : undefined;
 }
 
 const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
-  // Numbered again within the stage.
-  id: 'given',
   channel: 'keep',
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
+  tailRemoved: 'keep',
+  doubled: 'keep',
   type: 'keep',
   timeUs: 'shift',
   endTimeUs: 'shift',
@@ -100,12 +102,21 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   zone: 'keep',
   zoneInner: 'keep',
   conditional: 'keep',
+  alternate: 'keep',
   movedAtUs: 'shift',
+  defaultTimeUs: 'shift',
+  deciding: 'keep',
+  changes: (changes, cut) =>
+    changes?.map((change) => ({
+      ...change,
+      ...(change.timeUs !== undefined ? { timeUs: toStageClock(change.timeUs, cut) } : {}),
+      ...(change.endTimeUs !== undefined ? { endTimeUs: toStageClock(change.endTimeUs, cut) } : {}),
+    })),
+  // A beat of the stitched chart, and a run does not hold the one the stage starts at.
+  beat: 'drop',
 };
 
 const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
-  // Numbered again within the stage.
-  seq: 'given',
   timeUs: 'shift',
   action: 'keep',
   channels: 'keep',
@@ -114,13 +125,14 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
   spin: 'keep',
   inferred: 'keep',
   undecided: (undecided, cut) =>
-    undecided?.noteTimeUs === undefined
-      ? undecided
-      : { ...undecided, noteTimeUs: toStageClock(undecided.noteTimeUs, cut) },
+    undecided && {
+      ...undecided,
+      ...(undecided.noteTimeUs !== undefined ? { noteTimeUs: toStageClock(undecided.noteTimeUs, cut) } : {}),
+    },
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
-  const copies = cut.inputs.map((input, seq) => ({ ...input, seq }));
+  const copies = cut.inputs.map((input) => ({ ...input }));
   return applyFieldRulesToAll(copies, INPUT_RULES, cut.stage.offsetUs, cut);
 }
 
@@ -129,23 +141,30 @@ const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCu
   defaultBranch: 'keep',
   branch: 'keep',
   secondPlayer: (player, cut) =>
-    player?.timeUs === undefined ? player : { ...player, timeUs: toStageClock(player.timeUs, cut) },
+    player && {
+      ...player,
+      ...(player.timeUs !== undefined ? { timeUs: toStageClock(player.timeUs, cut) } : {}),
+      ...(player.earlierTimes !== undefined ? { earlierTimes: allToStageClock(player.earlierTimes, cut) } : {}),
+    },
+  parent: 'keep',
+  earlierTimes: (times, cut) => times && allToStageClock(times, cut),
+  previousReversal: (reversal, cut) =>
+    reversal?.timeUs === undefined ? reversal : { timeUs: toStageClock(reversal.timeUs, cut) },
 };
 
 const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
-  percent: 'keep',
-  sourceRank: 'keep',
-  sourceExRank: 'keep',
+  rank: 'keep',
+  defExRank: 'keep',
   timeline: (timeline, cut) => timeline && allToStageClock(timeline, cut),
   stageRanks: (ranks, cut) => ranks && allToStageClock(ranks, cut),
 };
 
 function cutNotes(notes: readonly ReplayNote[], cut: NonstopStageCut): ReplayNote[] {
-  const copies = notes.map((note, id) => ({ ...note, id }));
+  const copies = notes.map((note) => ({ ...note }));
   return applyFieldRulesToAll(copies, NOTE_RULES, cut.stage.offsetUs, cut);
 }
 
-const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
+const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut & { chart: ReplayChart }> = {
   // The stage's own chart, which the stitched one is not.
   title: (_title, { facts }) => facts.title,
   subtitle: (_subtitle, { facts }) => facts.subtitle,
@@ -162,7 +181,6 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   headerBPM: 'drop',
   bpmRange: 'drop',
   sourceFormat: 'keep',
-  totalUnit: 'keep',
   laneMode: 'keep',
   total: 'keep',
   lnMode: 'keep',
@@ -176,16 +194,40 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   conditionalBlocks: (blocks, cut) =>
     blocks?.map((block) => applyFieldRules({ ...block }, CONDITIONAL_BLOCK_RULES, cut.stage.offsetUs, cut)),
   conditionalLamp: 'keep',
-  noteCount: (_count, { notes }) => notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
   notes: (_notes, cut) => cutNotes(cut.notes, cut),
-  // A run names no stage for these. Only a play with `#CONDITIONAL` blocks has them.
-  arrangedNotes: (notes, cut) =>
+  // A run names no stage for the notes as the play laid them out. Only a play with `#CONDITIONAL` blocks has them.
+  arrangedNotes: (change, cut) => {
+    if (change === undefined) return undefined;
+    const arranged = resolveReplayArrangedNotes(cut.chart).filter((note) => isInWindow(note.timeUs, cut));
+    return {
+      ...diffArrangedNotes(cutNotes(cut.notes, cut), cutNotes(arranged, cut)),
+      ...(change.changesRecorded === true ? { changesRecorded: true } : {}),
+    };
+  },
+  backgroundNotes: (notes, cut) =>
     notes &&
     cutNotes(
       notes.filter((note) => isInWindow(note.timeUs, cut)),
       cut,
     ),
 };
+
+/** The end of the whole play for the stage it was given up in; the stages before it were played to their end. */
+function cutEnd(end: ReplayEnd, cut: CutContext): ReplayEnd {
+  if (!('timeUs' in end)) return { ...end };
+  return cut.quitUs === undefined
+    ? { reason: 'complete' }
+    : { reason: end.reason, timeUs: toStageClock(cut.quitUs, cut) };
+}
+
+/** The scroll modifier with the speeds of the stage: the one its window opened at, and those drawn in its window. */
+function cutScroll(scroll: ReplayPlay['scroll'], cut: CutContext): ReplayPlay['scroll'] {
+  if (scroll === undefined || scroll.modifier === 'REMOVE') return scroll;
+  const startUs = Math.max(cut.stage.offsetUs, windowStartOf(cut));
+  const first = scroll.timeline.filter(({ timeUs }) => timeUs <= startUs).at(-1);
+  const later = scroll.timeline.filter(({ timeUs }) => timeUs > startUs && isInWindow(timeUs, cut));
+  return { ...scroll, timeline: [{ timeUs: 0, speed: first?.speed ?? 1 }, ...allToStageClock(later, cut)] };
+}
 
 const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   inputSources: 'keep',
@@ -209,71 +251,36 @@ const PLAY_RULES: FieldRules<ReplayPlay, CutContext> = {
   tempoChanges: changesInWindow,
   controlInputs: cutControlInputs,
   mode: 'keep',
-  longNoteSemantics: 'keep',
-  beatorajaRules: 'keep',
+  rules: 'keep',
   autoScratch: 'keep',
   judgeAlgorithm: 'keep',
   lr2Gambol: 'keep',
   customJudge: 'keep',
-  longNoteModifier: 'keep',
-  longNoteRate: 'keep',
-  sevenToNinePattern: 'keep',
-  sevenToNineType: 'keep',
-  sevenToNineThresholdBPM: 'keep',
-  sevenToNineApplied: 'keep',
-  battleMode: 'keep',
-  battleSourceVariant: 'keep',
-  battleTempo: 'keep',
-  battleAssist1P: 'keep',
-  battleAssist2P: 'keep',
-  dBattleScratch: 'keep',
-  lr2ExtraMode: 'keep',
-  lr2ExtraLevel: 'keep',
-  lr2ExtraEffectiveLevel: 'keep',
-  lr2ExtraTempo: 'keep',
-  extraNoteDepth: 'keep',
-  extraNoteScratch: 'keep',
-  longNoteOverride: 'keep',
-  mineModifier: 'keep',
-  // What the modifiers changed in the whole play: a run does not hold it stage by stage.
-  battleChangedObjectCount: 'keep',
-  battleDroppedObjectCount: 'keep',
-  lr2Mania: 'keep',
-  lr2ExtraConvertedObjectCount: 'keep',
-  extraNoteChangeCount: 'keep',
-  longNoteModifierChangeCount: 'keep',
-  longNoteOverrideChangeCount: 'keep',
-  mineModifierChangeCount: 'keep',
-  scrollModifier: 'keep',
-  scrollSection: 'keep',
-  scrollRate: 'keep',
-  // In beats of the stitched chart, of which a run holds no stage's first. A replay whose modifier has no timeline is
-  // refused, so it stays.
-  scrollModifierTimeline: 'keep',
-  scrollModifierChanged: 'keep',
-  autoScratch1P: 'keep',
-  autoScratch2P: 'keep',
   anyKey: 'keep',
   gauge: 'keep',
-  gauge2P: 'keep',
+  longNoteOverride: 'keep',
+  longNotes: 'keep',
+  // What these changed is recorded for the whole play: a run does not hold it stage by stage.
+  mines: 'keep',
+  extraNotes: 'keep',
+  battle: 'keep',
+  sevenToNine: 'keep',
+  lr2Extra: 'keep',
+  lr2Mania: 'keep',
+  scroll: cutScroll,
   randomLane: 'keep',
   playerChartPlayOptions: 'keep',
   dpFlip: 'keep',
   judgeWindowOverrideMs: 'keep',
-  judgeRuleset: 'keep',
   // The stitched chart has no control flow left. The stage's chart was resolved before, with these draws.
   randomDraws: (_draws, { stage }) => stage.randomDraws?.map((draw) => ({ ...draw })),
-  aborted: (_aborted, { abortedAtUs }) => (abortedAtUs !== undefined ? true : undefined),
-  abortedAtUs: (_abortedAtUs, cut) => toStageClock(cut.abortedAtUs, cut),
-  exitedReversal: (exited, { abortedAtUs }) => (abortedAtUs !== undefined ? exited : undefined),
-  completedAtReversal: 'keep',
+  end: cutEnd,
   endOnFailure: 'keep',
   gaugeAutoShift: 'keep',
   bottomShiftableGauge: 'keep',
   course: (_course, { course }) => course,
   // Only the first stage's own chart started the play: the later stages begin inside it.
   openingMeasureUs: (openingMeasureUs, { index }) => (index === 0 ? openingMeasureUs : undefined),
-  native: 'keep',
 };
 
 const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
@@ -282,7 +289,7 @@ const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
   createdAt: 'keep',
   recorder: 'keep',
   clock: 'keep',
-  chart: (chart, cut) => applyFieldRules({ ...chart }, CHART_RULES, cut.stage.offsetUs, cut),
+  chart: (chart, cut) => applyFieldRules({ ...chart }, CHART_RULES, cut.stage.offsetUs, { ...cut, chart }),
   inputs: (_inputs, cut) => cutInputs(cut),
   play: (play, cut) => applyFieldRules({ ...play }, PLAY_RULES, cut.stage.offsetUs, { ...cut, play }),
   // The results of the whole play.

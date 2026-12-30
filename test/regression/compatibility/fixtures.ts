@@ -4,7 +4,7 @@ import { createRandom } from '../fuzz-scenarios.ts';
 import evidence from '../../../docs/research/kaleidbeat-1.0.4-auto.json';
 import type { Observation } from './compare.ts';
 
-export const semanticsVersion = 1;
+export const semanticsVersion = 0;
 export const seed = 774;
 export const reference = evidence;
 

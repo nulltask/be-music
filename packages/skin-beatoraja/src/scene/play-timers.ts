@@ -1,3 +1,4 @@
+import { reachesFullCombo } from '@be-music/player-engine/ruleset';
 import {
   bombTimerId,
   comboTimerId,
@@ -226,7 +227,7 @@ export function resolveBeatorajaJudgeEffect(
   if (placement !== undefined && options.bombs !== false && judgeIndex >= 0 && judgeIndex <= (options.bombJudge ?? 1))
     start.push(...laneTimer(bombTimerId, placement));
   if (isBeatorajaCleanHit(kind)) start.push(side === 2 ? TIMER_GAUGE_INCREASE_2P : TIMER_GAUGE_INCREASE_1P);
-  const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
+  const fullCombo = reachesFullCombo({ total, combo: judge.combo, fullCombo: options.fullCombo });
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
   const judgeOp = judgeOpForKind(plate, kind);
   const timing = judgeTiming(plate, judge);

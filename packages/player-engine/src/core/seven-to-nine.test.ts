@@ -58,6 +58,16 @@ test('the six source mappings place all keys and scratch on nine-key inputs with
   }
 });
 
+test('the judge takes the notes by time where a STOP takes time back', () => {
+  // The STOP after key 1 puts key 2, a 1/384 of a measure behind it, ahead of it.
+  const bms = '#BPM 120\n#STOP01 0\n#00109:01\n#00111:01\n#00112:0001' + '0'.repeat(764);
+  const chart = preparePlaybackChart(resolveChart(parseBMS(bms), { playVariant: '7' }));
+  applySevenToNine(chart, { sevenToNinePattern: 4 });
+  const sourcesOf = (notes: readonly TimedPlayableNote[]) => notes.map(({ event }) => event.channel);
+  expect(sourcesOf(chart.notes)).toEqual(['11', '12']);
+  expect(sourcesOf(chart.scorableNotes)).toEqual(['12', '11']);
+});
+
 test('fixed, anti-repeat and alternating scratch use source last-hit times and strict threshold', () => {
   for (const [type, expected] of [
     [0, ['12', '12', '12']],
@@ -129,4 +139,16 @@ test('ignored seven-key FREE ZONE objects do not become judged ninth-mode keys',
   expect(chart.invisibleNotes).toHaveLength(0);
   expect(chart.landmineNotes).toHaveLength(0);
   expect(chart.laneSoundNotes).toHaveLength(1);
+});
+
+test('the notes of a merge that DP FLIP moved to the 2P side are out of reach, and those from there come into it', () => {
+  const chart = prepared([note('11', 0), note('16', 1)]);
+  chart.invisibleNotes = [note('11', 0), note('21', 2)];
+  applySevenToNine(chart, { sevenToNinePattern: 3, flippedMerge: true });
+  expect(chart.notes).toHaveLength(0);
+  expect(chart.scorableNotes).toHaveLength(0);
+  expect(chart.invisibleNotes.map((note) => note.channel)).toEqual(['13']);
+  const left = prepared([note('21', 0)], '14');
+  applySevenToNine(left, { sevenToNinePattern: 3, flippedMerge: true });
+  expect(left.notes.map((note) => note.channel)).toEqual(['21']);
 });

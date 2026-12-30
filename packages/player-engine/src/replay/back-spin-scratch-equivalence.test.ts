@@ -17,9 +17,9 @@ import { simulateReplay } from './simulate.ts';
 function longNoteChart(lnMode: 1 | 2 | 3, channel: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
-  json.bms.lnMode = lnMode;
+  json.metadata.lnMode = lnMode;
   json.events = [
     { measure: 1, channel, position: [0, 1], value: '01' },
     { measure: 2, channel, position: [0, 1], value: 'AA' },
@@ -44,8 +44,7 @@ const sourceId = (name: SourceName): number => Object.keys(SOURCES).indexOf(name
 type Step = readonly [timeUs: number, action: 'down' | 'up', source: SourceName];
 
 function toInputs(steps: readonly Step[], channel: string): ReplayInputEvent[] {
-  return steps.map(([timeUs, action, source], seq) => ({
-    seq,
+  return steps.map(([timeUs, action, source]) => ({
     timeUs,
     action,
     channels: [channel],

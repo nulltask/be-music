@@ -120,3 +120,10 @@ body {
 be-music-preview-select::part(header) {
   padding-left: 3rem;
 }
+
+/* In a frame this small the playlist reaches the badge's corner: its heading starts past the badge too. */
+@media (max-width: 27.5rem) and (max-height: 31rem) {
+  be-music-preview-hud::part(playlist-header) {
+    padding-left: 3.625rem;
+  }
+}

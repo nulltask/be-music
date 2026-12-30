@@ -88,7 +88,11 @@ function resolveConvertImageToSpecFrameWorker(): WorkerizedSpecFrameConverter {
   return convertImageToSpecFrameWorker;
 }
 
-function createConvertImageToSpecFrameWorker(): WorkerizedSpecFrameConverter {
+/**
+ * The conversion in a worker of its own. The worker knows no function but the ones listed here, and a caller falls back
+ * to converting on its own thread when one is missing, so `bga-frame-worker.test.ts` runs every mode through it.
+ */
+export function createConvertImageToSpecFrameWorker(): WorkerizedSpecFrameConverter {
   return workerize(
     (image: DecodedImage, mode: FrameMode, resizeAlgorithm: ImageResizeAlgorithm) =>
       convertImageToSpecFrame(image, mode, resizeAlgorithm),

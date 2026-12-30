@@ -2,9 +2,11 @@ import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/di
 import { keyBoundBGAResourceKey } from '../../../chart/key-bound-bga.ts';
 import {
   resolveChartOptionsAt,
+  resolveVideoFilePosition,
   type BGAOverflow,
   type ChartOptionProgram,
   type BGAOpacityTimelines,
+  type VideoFilePlayback,
 } from '@be-music/chart-model';
 // BGA (background animation) rendering layer for a beatoraja play skin.
 //
@@ -18,7 +20,8 @@ import {
 // them to the layer alongside the decoded BMP textures keyed by `#BMPxx` slot.
 //
 // Layering rules, as beatoraja's `BGAProcessor.drawBGA` draws them:
-//   - `base` (chart channel `04`) is the always-active BGA.
+//   - a chart's `#VIDEOFILE`, which beatoraja does not play, is under all of them.
+//   - `base` (chart channel `04`) is the always-active BGA. A chart's `#MOVIE` takes the place of its still images.
 //   - `layer` (channel `07`) and `layer2` (channel `0A`) independently draw above base, black keyed out.
 //   - `poor` (channel `06`) replaces both while the miss layer shows (`misslayerDuration` from the last miss).
 //
@@ -37,6 +40,7 @@ import {
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
 import {
+  placeChartVideo,
   resolveBGAStacks,
   type BGACue,
   type NonstopBGAStage,
@@ -67,6 +71,7 @@ export interface BeatorajaBGALayerOptions {
    */
   cues: {
     opacity?: BGAOpacityTimelines;
+    videoFile?: BGACue;
     base: ReadonlyArray<BGACue>;
     layer: ReadonlyArray<BGACue>;
     layer2?: ReadonlyArray<BGACue>;
@@ -78,6 +83,8 @@ export interface BeatorajaBGALayerOptions {
    * Sparse (only video keys present); empty / undefined = no video BGAs in the chart.
    */
   videoElements?: ReadonlyMap<string, HTMLVideoElement>;
+  /** How the chart's own videos (`#VIDEOFILE`, `#MOVIE`) among `videoElements` run against the chart. */
+  videoFiles?: ReadonlyMap<string, VideoFilePlayback>;
   /**
    * Skin-config-level op set (selected layout / option ops). Used to resolve INNER if-gated
    * keyframe alternatives — beatoraja's BGA destinations stash variant rects per layout option
@@ -104,6 +111,7 @@ export class BeatorajaBGALayer {
   private readonly subRegionOrigins: ReadonlyMap<string, { x: number; y: number }>;
   private readonly layerTextures: ReadonlyMap<string, Texture>;
   private readonly videoElements: ReadonlyMap<string, HTMLVideoElement>;
+  private readonly videoFiles: ReadonlyMap<string, VideoFilePlayback>;
   private readonly cues: BeatorajaBGALayerOptions['cues'];
   private readonly nonstop: BeatorajaBGALayerOptions['nonstop'];
   /** The keys the stacks show now, whose videos play. */
@@ -118,6 +126,7 @@ export class BeatorajaBGALayer {
     this.subRegionOrigins = options.subRegionOrigins ?? new Map();
     this.layerTextures = options.layerTextures ?? new Map();
     this.videoElements = options.videoElements ?? new Map();
+    this.videoFiles = options.videoFiles ?? new Map();
     this.cues = options.cues;
     this.nonstop = options.nonstop;
     // The skin's canvas height (`skin.h`), against which the destinations' y-up rects flip.
@@ -195,7 +204,12 @@ export class BeatorajaBGALayer {
       seconds,
       inPoorWindow: poorBGAActive,
       bmsonBGA: playback.bmsonBGA,
-    });
+    }).map((stack) =>
+      placeChartVideo(stack, {
+        playbackOf: (key) => this.videoFiles.get(key),
+        has: (key) => this.videoElements.has(key),
+      }),
+    );
     const image = (
       slot: BGAImageSlot,
       key: string,
@@ -219,11 +233,17 @@ export class BeatorajaBGALayer {
         bgaMode: stack.bgaMode,
       });
       const poorKey = this.videoKey(stack.poorKey, 'poor');
+      const images: BGASurfaceImage[] = [];
+      const videoFile = stack.videoFileCue;
+      if (videoFile?.bmpKey !== undefined) {
+        const own = { alpha: stack.alpha, bgaMode: stack.bgaMode };
+        images.push(image('videoFile', videoFile.bmpKey, videoFile.seconds, own));
+      }
       // The miss layer replaces both the base and the layer; outside it the layer draws over the base.
       if (poorKey !== undefined && !stack.poorOverlays) {
-        return [image('sprite', poorKey, this.poorCueSeconds(stack, seconds), look('poor'))];
+        images.push(image('sprite', poorKey, this.poorCueSeconds(stack, seconds), look('poor')));
+        return images;
       }
-      const images: BGASurfaceImage[] = [];
       const baseKey = stack.baseCue?.bmpKey;
       if (baseKey !== undefined) images.push(image('sprite', baseKey, stack.baseCue!.seconds, look('base')));
       const layerKey = this.videoKey(stack.layerCue?.bmpKey, 'layer');
@@ -325,12 +345,16 @@ export class BeatorajaBGALayer {
               key === this.videoKey(playback.bmsonBGA.key, playback.bmsonBGA.plane === 'poor' ? 'poor' : 'layer')
             ? (playback.bmsonBGA.playbackRate ?? 1)
             : 1;
-      video.playbackRate = (playback.tempo ?? 1) * rate;
-      const expected = Math.max(0, (seconds - cueSeconds) * rate);
+      const file = this.videoFiles.get(key);
+      video.playbackRate = (playback.tempo ?? 1) * (file?.rate ?? rate);
+      const expected =
+        file !== undefined
+          ? resolveVideoFilePosition(file, seconds - cueSeconds, video.duration)
+          : Math.max(0, (seconds - cueSeconds) * rate);
       const changedCue = this.currentKeys.get(key) !== cueSeconds;
       const offset = changedCue
         ? Math.min(expected, Math.max(0, video.duration - 0.05) || expected)
-        : resolveBGAVideoResync(video.currentTime, expected, video.duration);
+        : resolveBGAVideoResync(video.currentTime, expected, video.duration, video.loop);
       if (offset !== undefined && !video.seeking) {
         try {
           video.currentTime = offset;

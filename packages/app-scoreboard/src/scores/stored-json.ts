@@ -10,11 +10,15 @@ export interface StoredJSONObject {
  * gzip or the body starts with the gzip magic bytes (`1f 8b`), and parse anything else as text.
  */
 export async function readStoredJSON(object: StoredJSONObject): Promise<unknown> {
+  return JSON.parse(await readStoredText(object));
+}
+
+/** The text of a stored object, gunzipped as {@link readStoredJSON} does. */
+export async function readStoredText(object: StoredJSONObject): Promise<string> {
   const bytes = new Uint8Array(await object.arrayBuffer());
   const gzip =
     object.httpMetadata?.contentEncoding === 'gzip' || (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b);
-  const text = gzip
+  return gzip
     ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
     : new TextDecoder().decode(bytes);
-  return JSON.parse(text);
 }

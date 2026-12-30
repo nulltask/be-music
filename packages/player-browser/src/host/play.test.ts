@@ -10,7 +10,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
@@ -188,6 +188,36 @@ describe('createPlayScene', () => {
     await scene.replaceFamily({ family: 'lr2', skin: lr2 });
     expect(scene.identity.family).toBe('lr2');
     expect(scene.progress()?.chart.title).toBe(title);
+    scene.dispose();
+  });
+
+  it('keeps the invisible notes and the BPM guide set during a play when another family draws it', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host }, plainSkin);
+    await scene.prepare();
+    await scene.enter(fake.host);
+    const { playSession } = scene as unknown as { playSession: PlaySceneSession };
+    const kinds = { bpm: true, stop: false, scroll: true, speed: false };
+    expect(playSession.frame(0).viewPreferences).toEqual({ showInvisibleNotes: false, bpmGuideKinds: undefined });
+    scene.setShowInvisibleNotes(true);
+    scene.setBPMGuideKinds(kinds);
+    const set = { showInvisibleNotes: true, bpmGuideKinds: kinds };
+    expect(playSession.frame(1).viewPreferences).toEqual(set);
+    for (const kit of [
+      { family: 'lr2' as const, skin: lr2PlaySkin() },
+      { family: 'built-in' as const, skin: synesthesiaSkin },
+    ]) {
+      await scene.replaceFamily(kit);
+      expect(playSession.frame(2).viewPreferences).toEqual(set);
+    }
+    scene.dispose();
+  });
+
+  it('plays by the play options, a setting of the host first', () => {
+    const playOptions = { ...DEFAULT_PLAY_OPTIONS, hsFix: 'CONSTANT', noteDurationMs: 700, mRan1P: true } as const;
+    const { scene } = create({ playOptions, settings: { noteDurationMs: 900 } });
+    const { options } = (scene as unknown as { playSession: PlaySceneSession }).playSession.play;
+    expect(options).toMatchObject({ hsFix: 'CONSTANT', noteDurationMs: 900, mRan1P: true });
     scene.dispose();
   });
 
@@ -751,7 +781,11 @@ describe('createPlayScene with a beatoraja kit', () => {
       ...recorded!,
       chart: {
         ...recorded!.chart,
-        notes: recorded!.chart.notes.map((note) => ({ ...note, channel: note.channel === '11' ? '12' : '11' })),
+        notes: recorded!.chart.notes.map((note) => ({
+          ...note,
+          channel: note.channel === '11' ? '12' : '11',
+          sourceChannel: note.channel,
+        })),
       },
     };
     const { scene, play } = createBeatoraja({
@@ -767,18 +801,43 @@ describe('createPlayScene with a beatoraja kit', () => {
   });
 
   it.each([
-    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
-    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+    ['its own', { gauge: { p1: 'GROOVE', p2: 'HARD' } }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: { p1: 'GROOVE' } }, 'GROOVE'],
   ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
     const { scene, play } = createBeatoraja({
       playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
-      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+      replay: {
+        chart: { notes: [] },
+        play: {
+          autoScratch: { p1: false, p2: false },
+          mode: 'manual',
+          rules: createReplayRules('lr2'),
+          end: { reason: 'complete' },
+          ...recorded,
+        },
+        inputs: [],
+      } as unknown as BeMusicReplay,
     });
     expect(play.options.gauge2P).toBe(shown);
     scene.dispose();
     const live = createBeatoraja({ playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' } });
     expect(live.play.options.gauge2P).toBe('EASY');
     live.scene.dispose();
+  });
+
+  it.each([
+    [
+      'the play option, which the beatoraja view draws by',
+      { playOptions: { ...DEFAULT_PLAY_OPTIONS, bpmGuide: true } },
+    ],
+    ['the setting', { settings: { initialHiSpeed: 2, bpmGuide: true } }],
+  ])('records BPM GUIDE as on when %s turns it on', (_name, options) => {
+    const { scene, play } = createBeatoraja(options);
+    expect(startReplayView(play).bpmGuide).toBe(true);
+    scene.dispose();
+    const without = createBeatoraja();
+    expect(startReplayView(without.play).bpmGuide).toBe(false);
+    without.scene.dispose();
   });
 
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {

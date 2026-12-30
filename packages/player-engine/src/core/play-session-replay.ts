@@ -3,12 +3,14 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import type { RulesetConfig } from '../ruleset/index.ts';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { createReplayRecorder, type ReplayRecorder, type ReplayRecorderPlaySettings } from '../replay/recorder.ts';
-import type { resolveAutoScratchSides } from './auto-scratch.ts';
+import type { ReplayPlay } from '../replay/format.ts';
+import type { AutoScratchSides } from './auto-scratch.ts';
 import type { SessionPlaybackChart } from './chart-in-play.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import type { SessionChart } from './play-session-chart.ts';
 import type { SessionRuleset } from './play-session-ruleset.ts';
-import { isSoftLanding } from './scroll-modifier.ts';
+import type { SecondPlayer } from './two-player.ts';
+import { recordScrollTimeline } from './scroll-modifier.ts';
 
 /** The replay half of a play session (`play-session.ts`): what the recorder writes down about the play. */
 
@@ -25,8 +27,10 @@ export interface SessionReplayInput {
   readonly options: PlayerOptions;
   readonly mode: 'auto' | 'manual';
   readonly ruleset: SessionRuleset;
-  readonly autoScratch: boolean;
-  readonly scratchSides: ReturnType<typeof resolveAutoScratchSides>;
+  /** The 2P player of a two-player play. */
+  readonly secondPlayer?: Pick<SecondPlayer, 'endOnFailure'> | undefined;
+  /** The sides AUTO SCRATCH plays; none in an AUTO play. */
+  readonly autoScratch: Readonly<AutoScratchSides>;
   readonly anyKey: boolean;
   /** The player's tempo (`PlayerOptions.speed`). */
   readonly playerSpeed: number;
@@ -40,8 +44,8 @@ export interface ReplayPlayFacts {
   readonly playbackChart: SessionPlaybackChart;
   readonly playerChartPlayOptions: PlayerChartPlayOptions | undefined;
   readonly ruleset: Pick<RulesetConfig, 'rulesetId'>;
-  readonly autoScratch: boolean;
-  readonly scratchSides: ReturnType<typeof resolveAutoScratchSides>;
+  /** The sides AUTO SCRATCH plays; none in an AUTO play. */
+  readonly autoScratch: Readonly<AutoScratchSides>;
   readonly anyKey: boolean;
   readonly endOnFailure: boolean;
   readonly selectedGauge: PlayerOptions['gauge'];
@@ -87,7 +91,8 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
         playbackChart,
         playerChartPlayOptions: chart.chartPlay.playerOptions,
         ruleset,
-        endOnFailure,
+        // Each player's gauge decides whether it ends their judging, and one can play on where the other does not.
+        endOnFailure: endOnFailure || input.secondPlayer?.endOnFailure === true,
         selectedGauge,
       },
       hostPlaySettings,
@@ -97,40 +102,27 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
 
 /**
  * The play settings a replay records: the host's own, and what the engine played. A setting added to the replay does not
- * compile until it is given a value here.
+ * compile until it is given a value here. An option that was off is left out.
  */
 export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySettings): ReplayRecorderPlaySettings {
-  const { options, mode, playbackChart: chart, scratchSides } = input;
-  const hasSideScratch = options.autoScratch1P !== undefined || options.autoScratch2P !== undefined;
-  const isScrollAdded = options.scrollModifier === 'ADD';
-  const hasSevenToNine = chart.sevenToNinePattern !== undefined;
-  const hasBattle = options.battleMode !== undefined || chart.battleMode !== undefined;
-  const hasLR2Extra = options.lr2ExtraMode !== undefined || chart.lr2ExtraMode !== undefined;
-  const hasExtraNotes =
-    options.extraNoteDepth !== undefined ||
-    options.extraNoteScratch !== undefined ||
-    chart.extraNoteDepth !== undefined;
-  const { longNoteModifier, longNoteOverride = 'AUTO' } = options;
+  const { options, mode, playbackChart: chart } = input;
+  const { longNoteOverride } = chart.modifiers;
   return withoutUndefined<ReplayRecorderPlaySettings>({
     mode,
-    autoScratch: input.autoScratch,
+    judgeRuleset: options.judgeRuleset,
+    autoScratch: { ...input.autoScratch },
     judgeAlgorithm: input.ruleset.rulesetId === 'beatoraja' ? (options.judgeAlgorithm ?? 'combo') : undefined,
     bmsonTotalMode: options.bmsonTotalMode,
     customJudge: options.customJudge && { ...options.customJudge },
-    beatorajaRules: options.beatorajaRules,
     lr2Gambol: options.lr2Gambol === 1 || options.lr2Gambol === 2 ? options.lr2Gambol : undefined,
-    autoScratch1P: hasSideScratch ? mode === 'manual' && scratchSides.autoScratch1P : undefined,
-    autoScratch2P: hasSideScratch ? mode === 'manual' && scratchSides.autoScratch2P : undefined,
     anyKey: input.anyKey ? true : undefined,
     judgeWindowOverrideMs: options.judgeWindowMs,
-    judgeRuleset: options.judgeRuleset,
     randomDraws: options.randomDraws,
     course: options.course,
     playerChartPlayOptions: host.playerChartPlayOptions ?? input.playerChartPlayOptions,
     randomLane: host.randomLane,
     dpFlip: host.dpFlip,
     view: host.view,
-    native: host.native,
     analogScratch: host.analogScratch,
     options:
       options.judgeTimingMs !== undefined || options.judgeTimingAutoAdjust !== undefined
@@ -141,46 +133,17 @@ export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySetting
           }
         : host.options,
     openingMeasureSeconds: options.openingMeasureSeconds,
-    scrollModifier: options.scrollModifier,
-    scrollModifierChanged: options.scrollModifier !== undefined ? (chart.scrollModifierChanged ?? false) : undefined,
-    scrollSection: isScrollAdded ? chart.scrollSection : undefined,
-    scrollRate: isScrollAdded ? chart.scrollRate : undefined,
-    // SOFTLANDING's holds the drawn factors, which a replay plays back instead of drawing again.
-    scrollModifierTimeline:
-      isScrollAdded || isSoftLanding(options.scrollModifier) ? chart.scrollModifierTimeline : undefined,
-    mineModifier: options.mineModifier,
-    mineModifierChangeCount: options.mineModifier !== undefined ? (chart.mineModifierChangeCount ?? 0) : undefined,
-    sevenToNinePattern: chart.sevenToNinePattern,
-    sevenToNineType: hasSevenToNine ? chart.sevenToNineType : undefined,
-    sevenToNineThresholdBPM: hasSevenToNine ? chart.sevenToNineThresholdBPM : undefined,
-    sevenToNineApplied: hasSevenToNine ? chart.sevenToNineApplied : undefined,
-    battleMode: hasBattle ? (chart.battleMode ?? 'OFF') : undefined,
-    battleSourceVariant: hasBattle ? (chart.battleSourceVariant ?? chart.resolvedChart.playVariant) : undefined,
-    battleTempo: hasBattle ? (chart.battleTempo ?? 1) : undefined,
-    battleAssist1P: hasBattle ? (chart.battleAssist1P ?? false) : undefined,
-    battleAssist2P: hasBattle ? (chart.battleAssist2P ?? false) : undefined,
-    battleChangedObjectCount: hasBattle ? (chart.battleChangedObjectCount ?? 0) : undefined,
-    battleDroppedObjectCount: hasBattle ? (chart.battleDroppedObjectCount ?? 0) : undefined,
-    dBattleScratch: hasBattle ? chart.dBattleScratch : undefined,
-    lr2Mania: chart.lr2Mania,
-    lr2ExtraMode: hasLR2Extra ? (chart.lr2ExtraMode ?? false) : undefined,
-    lr2ExtraLevel: hasLR2Extra ? (chart.lr2ExtraLevel ?? 0) : undefined,
-    lr2ExtraEffectiveLevel: hasLR2Extra ? (chart.lr2ExtraEffectiveLevel ?? 0) : undefined,
-    lr2ExtraConvertedObjectCount: hasLR2Extra ? (chart.lr2ExtraConvertedObjectCount ?? 0) : undefined,
-    lr2ExtraTempo: hasLR2Extra ? (chart.lr2ExtraTempo ?? 1) : undefined,
-    extraNoteDepth: hasExtraNotes ? (chart.extraNoteDepth ?? 0) : undefined,
-    extraNoteScratch: hasExtraNotes ? (chart.extraNoteScratch ?? false) : undefined,
-    extraNoteChangeCount: hasExtraNotes ? (chart.extraNoteChangeCount ?? 0) : undefined,
-    longNoteModifier,
-    longNoteRate: longNoteModifier?.startsWith('ADD_') ? (chart.longNoteModifierRate ?? 1) : undefined,
-    // The count tells a chart the modifier changed from one it left alone: LEGACY NOTE and LN REMOVE assist only an
-    // actual conversion, as the additions do.
-    longNoteModifierChangeCount:
-      longNoteModifier !== undefined && longNoteModifier !== 'OFF'
-        ? (chart.longNoteModifierChangeCount ?? 0)
-        : undefined,
+    longNotes: recordedLongNoteModifier(chart),
     longNoteOverride: longNoteOverride === 'AUTO' ? undefined : longNoteOverride,
-    longNoteOverrideChangeCount: longNoteOverride === 'AUTO' ? undefined : (chart.longNoteOverrideChangeCount ?? 0),
+    mines: recordedMineModifier(chart),
+    scroll: recordedScrollModifier(chart),
+    battle: recordedBattle(chart),
+    sevenToNine: recordedSevenToNine(chart),
+    extraNotes: recordedExtraNotes(chart),
+    lr2Extra: chart.lr2ExtraMode
+      ? { level: chart.modifiers.lr2ExtraLevel, tempo: chart.lr2ExtraTempo ?? 1 }
+      : undefined,
+    lr2Mania: recordedLR2Mania(chart),
     gaugeAutoShift: options.gaugeAutoShift,
     bottomShiftableGauge: options.bottomShiftableGauge,
     endOnFailure: input.endOnFailure ? true : undefined,
@@ -189,4 +152,56 @@ export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySetting
     // is re-driven, so it records none.
     tempo: input.playerSpeed !== 1 && !input.replay ? input.playerSpeed : undefined,
   });
+}
+
+function recordedLongNoteModifier({ modifiers }: SessionPlaybackChart): ReplayPlay['longNotes'] {
+  const { longNoteModifier: modifier, longNoteRate: rate } = modifiers;
+  if (modifier === 'OFF') return undefined;
+  if (modifier === 'LEGACY' || modifier === 'REMOVE') return { modifier };
+  return { modifier, rate };
+}
+
+function recordedMineModifier(chart: SessionPlaybackChart): ReplayPlay['mines'] {
+  const { mineModifier: modifier } = chart.modifiers;
+  if (modifier === 'OFF') return undefined;
+  return modifier === 'REMOVE' ? { modifier, removed: chart.mineModifierChangeCount ?? 0 } : { modifier };
+}
+
+/** The scroll modifier, with the speeds it drew in chart time: a replay plays them back instead of drawing again. */
+function recordedScrollModifier(chart: SessionPlaybackChart): ReplayPlay['scroll'] {
+  const { scrollModifier: modifier, scrollSection: section, scrollRate: rate } = chart.modifiers;
+  if (modifier === 'OFF') return undefined;
+  if (modifier === 'REMOVE') return { modifier, changed: chart.scrollModifierChanged ?? false };
+  const timeline = recordScrollTimeline(chart.scrollModifierTimeline ?? [], chart.resolvedChart.timing);
+  if (modifier !== 'ADD') return { modifier, timeline };
+  return { modifier, section, rate, timeline };
+}
+
+function recordedBattle(chart: SessionPlaybackChart): ReplayPlay['battle'] {
+  const mode = chart.battleMode ?? 'OFF';
+  if (mode === 'OFF') return undefined;
+  return {
+    mode,
+    sourceVariant: chart.battleSourceVariant ?? chart.resolvedChart.playVariant,
+    tempo: chart.battleTempo ?? 1,
+    assist: { p1: chart.battleAssist1P ?? false, p2: chart.battleAssist2P ?? false },
+    ...(chart.dBattleScratch === true ? { scratch: true } : {}),
+  };
+}
+
+function recordedSevenToNine(chart: SessionPlaybackChart): ReplayPlay['sevenToNine'] {
+  const { sevenToNinePattern: pattern, sevenToNineType: type, hRandomThresholdBPM: thresholdBPM } = chart.modifiers;
+  if (pattern === 0) return undefined;
+  return { pattern, type, thresholdBPM, applied: chart.sevenToNineApplied ?? false };
+}
+
+function recordedExtraNotes(chart: SessionPlaybackChart): ReplayPlay['extraNotes'] {
+  const { extraNoteDepth: depth, extraNoteScratch: scratch } = chart.modifiers;
+  return depth === 0 ? undefined : { depth, scratch, changed: (chart.extraNoteChangeCount ?? 0) > 0 };
+}
+
+function recordedLR2Mania({ lr2Mania }: SessionPlaybackChart): ReplayPlay['lr2Mania'] {
+  if (lr2Mania === undefined) return undefined;
+  const { addNotes, loudness, addLongNotes, addMines, seed } = lr2Mania;
+  return { addNotes, loudness, addLongNotes, addMines, seed };
 }

@@ -5,10 +5,10 @@ import { gaugePickType, isGaugePick, qualifyGaugePick, resolveGaugePickSource, s
 
 const facts: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7K',
+  laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75, sourceRank: 2 },
-  total: 300,
+  judgeRank: { rank: { value: 2, unit: 'index' } },
+  total: { value: 300, unit: 'absolute' },
   notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
@@ -119,6 +119,32 @@ describe('resolveRuleset with a source-qualified gauge', () => {
       expect(ladder('beatoraja', 'dx:HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
       // A bare pick still shifts along the judge ruleset's own.
       expect(ladder('dx', 'HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+    });
+
+    test.each([
+      ['lr2', ['GROOVE', 'HARD', 'DEATH', 'EASY', 'P-ATTACK', 'G-ATTACK']],
+      ['beatoraja', ['GROOVE', 'HARD', 'EX-HARD', 'DEATH', 'EASY', 'ASSIST-EASY']],
+      ['dx', ['GROOVE', 'HARD', 'EX-HARD', 'EASY', 'ASSIST-EASY']],
+      ['plugout', ['GROOVE', 'HARD', 'DEATH', 'EASY', 'EX-GROOVE', 'EX-HARD', 'EX-DEATH', 'EX-EASY']],
+    ] as const)('takes no gauge of the judge ruleset beside one of %s', (source, picks) => {
+      for (const judge of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
+        for (const pick of picks) {
+          for (const gaugeAutoShift of ['BEST_CLEAR', 'SELECT_TO_UNDER', 'SURVIVAL_TO_GROOVE'] as const) {
+            const own = resolveRuleset(facts, source, { selectedGauge: pick, gaugeAutoShift });
+            const crossed = resolveRuleset(facts, judge, { selectedGauge: `${source}:${pick}`, gaugeAutoShift });
+            const ids = ({ gaugeBank, gaugeFallback }: typeof own) => [
+              gaugeBank?.specs.map(({ id }) => id),
+              gaugeFallback?.id,
+            ];
+            expect(ids(crossed), `${judge} ${source}:${pick} ${gaugeAutoShift}`).toEqual(ids(own));
+          }
+        }
+      }
+    });
+
+    test('a gauge off its source’s ladder plays alone', () => {
+      expect(ladder('beatoraja', 'plugout:EX-EASY')).toBeUndefined();
+      expect(ladder('beatoraja', 'lr2:P-ATTACK')).toBeUndefined();
     });
 
     test('reads the lowest gauge on that source’s ladder', () => {

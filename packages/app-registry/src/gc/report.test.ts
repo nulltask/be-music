@@ -120,7 +120,7 @@ test('follows a prepared ZIP, a legacy ZIP and a backfill even after publication
   await bucket.put(blobKey(hash), 'extra');
   await bucket.put(
     archiveIndexKey(zip),
-    JSON.stringify({ version: 1, entries: [{ path: 'extra', sha256: hash, crc32: 0, size: 5 }] }),
+    JSON.stringify({ version: 0, entries: [{ path: 'extra', sha256: hash, crc32: 0, size: 5 }] }),
   );
   await env.DB.prepare('insert into blobs(sha256,size,r2_key,created_at) values(?,100,?,1)')
     .bind(zip, archiveIndexKey(zip))

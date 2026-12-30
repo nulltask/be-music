@@ -25,6 +25,15 @@ describe('rulesets', () => {
     expect(rankedResults(stored)).toEqual([{ ruleset: 'lr2' }, { ruleset: 'dx' }]);
     expect(stored).toHaveLength(3);
   });
+
+  test('rankedResults leaves out a stored result whose outcome this version does not read', () => {
+    const stored = [
+      { ruleset: 'lr2', outcome: null },
+      { ruleset: 'beatoraja', outcome: 'truncated' },
+      { ruleset: 'dx', outcome: 'from-another-version' },
+    ];
+    expect(rankedResults(stored).map(({ ruleset }) => ruleset)).toEqual(['lr2', 'beatoraja']);
+  });
 });
 
 describe('isOn', () => {

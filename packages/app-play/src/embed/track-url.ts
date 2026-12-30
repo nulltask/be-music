@@ -102,12 +102,12 @@ export function resolveEmbedReleaseURL(value: string, href: string, registry: st
 
 /**
  * The catalog URL an embed reads: `?catalog=` names one (HTTPS or on the page's origin), and `?package=` names a
- * Package by its ID on `registry` (`?compilation=`, its name before, still does). `undefined` without either, or for a value the embed cannot read.
+ * Package by its ID on `registry`. `undefined` without either, or for a value the embed cannot read.
  */
 export function resolveEmbedCatalogURL(params: URLSearchParams, href: string, registry: string): string | undefined {
   const catalog = params.get('catalog');
   if (catalog) return fetchableURL(catalog, href);
-  const pkg = (params.get('package') ?? params.get('compilation'))?.trim() ?? '';
+  const pkg = params.get('package')?.trim() ?? '';
   return RELEASE_ID.test(pkg) ? new URL(`/v0/catalogs/package/${pkg.toLowerCase()}`, registry).href : undefined;
 }
 

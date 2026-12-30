@@ -46,7 +46,8 @@ export function normalizeConditionalBlocks(raw: unknown): BMSConditionalBlock[] 
 
 /**
  * `bmson.conditional` as written: the blocks, the objects of the branches other than their `default` in the order they were
- * read, and the WAV keys only the branches use. The `default` branches' objects are in the chart's events.
+ * read, and the WAV keys only the branches use. The `default` branches' objects are in the chart's events. An object that
+ * does not say its branch is left out: it would play whatever branch the block takes.
  */
 export function normalizeBmsonConditionalBranches(raw: unknown, idBase: 36 | 62): BmsonConditionalBranches | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
@@ -55,7 +56,9 @@ export function normalizeBmsonConditionalBranches(raw: unknown, idBase: 36 | 62)
   if (blocks === undefined) return undefined;
   return {
     blocks,
-    events: Array.isArray(events) ? normalizeEvents(events, idBase, true) : [],
+    events: Array.isArray(events)
+      ? normalizeEvents(events, idBase, true).filter((event) => event.bmson?.conditional !== undefined)
+      : [],
     wavKeys: Array.isArray(wavKeys) ? wavKeys.filter((key): key is string => typeof key === 'string') : [],
   };
 }

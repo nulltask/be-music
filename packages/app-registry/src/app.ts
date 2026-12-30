@@ -19,7 +19,6 @@ import { servePackagePreviewCatalog } from './packages/preview.ts';
 import { createBemuseCatalogRoutes } from './catalogs/serve.ts';
 import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
-import { renamedPackagePath } from './http/legacy-paths.ts';
 import { rateLimit } from './http/rate-limit.ts';
 import { INERT_HEADERS } from './http/inert-headers.ts';
 
@@ -111,15 +110,6 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
       throw new Problem(404, 'not-found', 'No such resource.');
     }
     await next();
-  });
-
-  // Packages were Compilations: their old URLs move to the new ones, keeping the method (308) and the query. A
-  // cross-origin reader follows the redirect only when it carries CORS; a preflight is answered where it stands.
-  app.use('*', async (c, next) => {
-    const renamed = c.req.method === 'OPTIONS' ? undefined : renamedPackagePath(c.req.path);
-    if (renamed === undefined) return next();
-    c.header('access-control-allow-origin', '*');
-    return c.redirect(`${renamed}${new URL(c.req.url).search}`, 308);
   });
 
   const answer = (c: AppContext, problem: Problem) => {

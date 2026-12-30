@@ -574,12 +574,12 @@ describe('chart', () => {
   test('usesMonophonicWAVPlayback is true only for BMS-sourced charts', () => {
     expect(usesMonophonicWAVPlayback({ sourceFormat: 'bms' })).toBe(true);
     expect(usesMonophonicWAVPlayback({ sourceFormat: 'bmson' })).toBe(false);
-    expect(usesMonophonicWAVPlayback({ sourceFormat: 'json' })).toBe(false);
+    expect(usesMonophonicWAVPlayback({ sourceFormat: 'lrx' })).toBe(false);
   });
 
   test("usesMonophonicWAVPlayback follows a slot's own format when the chart lists one", () => {
     const stitched = createEmptyJSON('bmson');
-    stitched.resources.wavSourceFormat = { a1: 'bms' };
+    (stitched.prepared ??= {}).wavSourceFormat = { a1: 'bms' };
     expect(usesMonophonicWAVPlayback(stitched, 'a1')).toBe(true);
     expect(usesMonophonicWAVPlayback(stitched, 'a2')).toBe(false);
     expect(usesMonophonicWAVPlayback(stitched)).toBe(false);
@@ -603,6 +603,13 @@ describe('chart', () => {
     expect(isPMSChartPath(undefined)).toBe(false);
     expect(resolveLaneModeExtension('music/song/01_song_n.n2s')).toBe('.pms');
     expect(resolveLaneModeExtension('main.bme')).toBeNull();
+  });
+
+  test('resolveChartPlayVariant leaves out the end sound of a long note', () => {
+    // The bmson `up` on `19` has no long note to end: it is neither judged nor heard.
+    const events = [{ channel: '11' }, { channel: '19', bmson: { up: true } }];
+    expect(resolveChartPlayVariant({ events })).toBe('5');
+    expect(resolveChartPlayVariant({ events: [...events, { channel: '19', bmson: { up: false } }] })).toBe('7');
   });
 
   test('resolveChartPlayVariant classifies That-Which-Must-Not-Be-Named and PMS chart families', () => {
@@ -785,7 +792,7 @@ describe('chart', () => {
   });
 
   test('resolve long note helpers return empty results for non-BMS charts and missing LNOBJ markers', () => {
-    const nonBMS = createEmptyJSON('json');
+    const nonBMS = createEmptyJSON('bmson');
     const nonBMSLongNotes = resolveBMSLongNotes(nonBMS);
     const nonBmsLNOBJ = resolveLNOBJLongNotes(nonBMS);
     expect(nonBMSLongNotes.notes).toEqual([]);
@@ -842,7 +849,7 @@ describe('chart', () => {
 
   test('resolveLNOBJLongNotes treats `#BASE 62` LN-end IDs case-sensitively', () => {
     const json = createEmptyJSON('bms');
-    json.bms.base = 62;
+    json.idBase = 62;
     // Lowercase `aa` is a distinct ID from uppercase `AA` once the chart opts into base-62. The resolver must match
     // case-sensitively so events tagged `aa` only mark the LN end when the chart actually authored `#LNOBJ aa`.
     json.bms.lnObjs = ['aa'];

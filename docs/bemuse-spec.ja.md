@@ -35,9 +35,9 @@ Options → Library & records → Bemuse music servers でサーバー URL を�
 
 - 各サーバーは遅延ファイルで組んだライブラリのフォルダ `Bemuse <host/path>/<曲フォルダ>/…` になる（`services/bemuse-servers.ts`）。一覧化で取得するのは `index.json`、各曲の `assets/metadata.json` と譜面ファイル。
 - サーバーへのリクエストをできるだけ減らし、サーバーに届かない間も一覧に出せるよう、サーバーから読んだものをこのブラウザに保存する。
-  - index は Cache Storage（`be-music-remote-v1`、`services/remote-cache.ts`）に保存し、1 日のあいだ使う（`BEMUSE_INDEX_MAX_AGE_MS`）。フォルダの再読み込み（F8 / F2、または Options → Library & records → Reload folders）では期限を待たずに取り直す。期限が来た index は再検証（`cache: 'no-cache'`）として取りに行くので、検証子を返すサーバーは変わっていなければ 304 で答える。サーバーに届かないときは前回保存した index で一覧に出す。
+  - index は Cache Storage（`be-music-remote-v0`、`services/remote-cache.ts`）に保存し、1 日のあいだ使う（`BEMUSE_INDEX_MAX_AGE_MS`）。フォルダの再読み込み（F8 / F2、または Options → Library & records → Reload folders）では期限を待たずに取り直す。期限が来た index は再検証（`cache: 'no-cache'`）として取りに行くので、検証子を返すサーバーは変わっていなければ 304 で答える。サーバーに届かないときは前回保存した index で一覧に出す。
   - 曲の `assets/metadata.json`、譜面ファイル、既定のプレビューの有無は、曲のバージョン（index がその曲について書いている内容のハッシュ）と一緒に保存する。取り直すのは index の曲の記述が変わったときだけである（既定のプレビューがなかった場合は 1 週間後に確かめ直す）。index の記述が同じまま曲を詰め直すと、保存した資産インデックスがサーバーにもうないチャンクを指す。その場合、最初に読めなかったパッケージ内のファイルで資産インデックスを 1 回だけ取り直し、新しいほうから読む。
-  - 譜面の `charts[].md5` は曲のバージョンに含まれるので、index の譜面の記述が変われば取り直す。譜面のバイト列は MD5 と照合しない。ファイルと違う MD5 を載せているサーバーがあり、照合するとその譜面を毎回取りに行ってしまうからである。以前のビルドは MD5 をキーに `be-music-bemuse-charts` に譜面を保存していたが、今はこのキャッシュを削除する。
+  - 譜面の `charts[].md5` は曲のバージョンに含まれるので、index の譜面の記述が変われば取り直す。譜面のバイト列は MD5 と照合しない。ファイルと違う MD5 を載せているサーバーがあり、照合するとその譜面を毎回取りに行ってしまうからである。
   - このため、1 日以内にプレイヤーを開き直したときは、曲を試聴するか遊ぶまでサーバーに 1 件もリクエストを送らない。
 - パッケージ内の音声ファイルは、プレイが開いたときに `*.bemuse` チャンクから切り出す。最近のチャンクの payload はメモリに保持する（32 チャンク）が、切り出したファイルのバイト列は保持しない。チャンクは Cache Storage（`be-music-bemuse-chunks`、`services/bemuse-chunk-store.ts`）にも URL をキーに保存する。チャンクの名前は payload のハッシュを含むので、保存したチャンクを取り直すことはない。保存するのは `refs[].hash` があり、payload の MD5 が一致したチャンクだけである。保存するチャンクは合計 1 GiB まで（`BEMUSE_CHUNK_BUDGET_BYTES`）で、超えた分は最後に使ったのが古いものから消す。サイズと使った時刻は `localStorage`（`be-music.bemuse-chunk-cache`）の一覧で管理する。
 - パッケージ外のファイルは Bemuse に従う。パッケージのある曲は `fallbackPattern`（`/\.(?:png|jpg|webm|mp4|m4v)/`）に一致する名前だけをパッケージの横から読み、`bemusepack_url: null` の曲はすべてのファイルを読む。音声は `SamplesLoader` が試す名前（`.ogg`、`.m4a`、`.flac`、`.mp3`、元の名前）で読む。サーバーはファイル一覧を出せないので、譜面が名指すファイルは譜面テキストから読む（`scanChartFileReferences`）。

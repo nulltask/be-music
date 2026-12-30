@@ -1,4 +1,4 @@
-import type { BattleMode, LaneKeyOverrides, LongNoteOverride, LR2ExtraLevel } from '@be-music/player-engine/lanes';
+import type { LaneKeyOverrides, PickedChartModifiers } from '@be-music/player-engine/lanes';
 /**
  * The options of a play session (`PlaySession`) and of its disposal: everything a host sets for a play, whichever family
  * draws it. `createPlayScene` takes them as its `settings`, `course`, `replay`, `preResolved`, `audio` and `on`.
@@ -13,7 +13,7 @@ import type {
   ReplayRecordingOptions,
   ReplayPlaybackOptions,
 } from '@be-music/player-engine/replay';
-import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
+import type { GaugePick, RulesetId, ClearLamp } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { GuideSound, OpeningMeasure, ResolvedPlayChart } from '@be-music/player-engine';
 import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
@@ -51,9 +51,9 @@ import type { BeMusicEffectLevel } from '../../skin/be-music/types.ts';
 /**
  * The options of a play: the play options it judges and scrolls with, the tempo, the audio mix, the BGA, the drawing
  * options its view reads, and the host's callbacks. Everything here reaches the same engine / audio / BGA pipeline
- * whichever family draws the play.
+ * whichever family draws the play. The options that change the chart are the engine's own (`PickedChartModifiers`).
  */
-export interface PlaySessionOptions {
+export interface PlaySessionOptions extends PickedChartModifiers {
   /** Selected source options to preserve in the replay, independently of score handling. */
   recordingOptionState?: import('@be-music/player-engine/replay').ReplayOptionState;
   /** Showmanship level for the Be-Music Skin (count-ins, shakes, particles). Defaults to `'full'`. */
@@ -222,25 +222,10 @@ export interface PlaySessionOptions {
   lr2Gambol?: 0 | 1 | 2;
   /** beatoraja CUSTOM JUDGE rates; absent while the option is off. */
   customJudge?: import('@be-music/player-engine/ruleset').BeatorajaCustomJudge;
-  longNoteModifier?: import('@be-music/player-scene-model').PlayOptions['longNoteModifier'];
-  longNoteRate?: number;
-  /** Long Note Override: every long note as one kind, under every ruleset; `'AUTO'` (default) keeps the chart's. */
-  longNoteOverride?: LongNoteOverride;
-  sevenToNinePattern?: import('@be-music/player-engine/lanes').SevenToNinePattern;
-  sevenToNineType?: import('@be-music/player-engine/lanes').SevenToNineType;
-  battleMode?: BattleMode;
-  dBattleScratch?: boolean;
   /** PRACTICE range and rules (`PlayerOptions.practice`), under every ruleset; set with `practice` so nothing is saved. */
   practiceRange?: import('@be-music/player-engine').PlayerOptions['practice'];
   /** beatoraja LN MODE for charts whose long-note mode is undefined, under every ruleset. */
   longNoteMode?: 'LN' | 'CN' | 'HCN';
-  lr2ExtraMode?: boolean;
-  lr2ExtraLevel?: LR2ExtraLevel;
-  /** LR2's mania chart generators: each rate is 0 (off) or 10–100. A replay plays back its recorded rates and seed. */
-  lr2Mania?: import('@be-music/player-engine/lanes').LR2ManiaChartRates;
-  extraNoteDepth?: number;
-  extraNoteScratch?: boolean;
-  mineModifier?: import('@be-music/player-scene-model').PlayOptions['mineModifier'];
   /** nanasigroove's GOOD2BAD / GREAT2BAD the player picked; a chart's own wins. */
   crazyJudge?: import('@be-music/player-scene-model').PlayOptions['crazyJudge'];
   /** nanasigroove's HELLJUDGE the player picked; a chart's own wins. */
@@ -249,9 +234,6 @@ export interface PlaySessionOptions {
   crazyAddMine?: boolean;
   /** nanasigroove's NOTES conversion the player picked; a chart's own wins. */
   crazyNotes?: import('@be-music/player-scene-model').PlayOptions['crazyNotes'];
-  scrollModifier?: import('@be-music/player-scene-model').PlayOptions['scrollModifier'];
-  scrollSection?: number;
-  scrollRate?: number;
   gaugeAutoShift?: import('@be-music/player-scene-model').PlayOptions['gaugeAutoShift'];
   bottomShiftableGauge?: import('@be-music/player-scene-model').PlayOptions['bottomShiftableGauge'];
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
@@ -303,7 +285,6 @@ export interface PlaySessionOptions {
    * shuffle is consistent across the play session — pressing F5 (restart) reuses the same `random1P` value but draws a
    * fresh permutation. LR2 SCATTER avoids preceding-row destinations while respecting active long notes.
    */
-  hRandomThresholdBPM?: number;
   randomSeed1P?: string;
   randomSeed2P?: string;
   randomFixedLane1P?: number;
@@ -534,9 +515,9 @@ export interface PlaySessionOptions {
   preResolved?: ResolvedPlayChart;
   /**
    * The `LAMP` a KaleidBeat `#CONDITIONAL` condition reads: the clear lamp of the player's best on the chart when the
-   * play starts, as its index in `CLEAR_LAMPS` (`PlayerOptions.conditionalLamp`). 0 when absent.
+   * play starts (`PlayerOptions.conditionalLamp`). NO PLAY when absent.
    */
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   /**
    * The host's audio service: the play opens its own context and bus through it (`openPlayGraph`). Without one the play
    * makes them itself.

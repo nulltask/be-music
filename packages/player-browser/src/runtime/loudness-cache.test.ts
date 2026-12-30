@@ -38,10 +38,11 @@ function chart(): BeMusicJSON {
   return json;
 }
 
-function inputOf(samples: Record<string, AudioBuffer>, overrides: Partial<LoudnessMixInput> = {}): LoudnessMixInput {
-  const json = overrides.chart ?? chart();
+function inputOf(
+  samples: Record<string, AudioBuffer>,
+  { json = chart(), ...overrides }: Partial<LoudnessMixInput> & { json?: BeMusicJSON } = {},
+): LoudnessMixInput {
   return {
-    chart: json,
     resolved: resolveChart(json, { inferBmsLNTypeWhenMissing: false }),
     decodedSamples: new Map(Object.entries(samples).map(([path, buffer]) => [decodedSampleKey(path), buffer])),
     wavCmdVolumeMultipliers: new Map(),
@@ -58,7 +59,7 @@ function inputOf(samples: Record<string, AudioBuffer>, overrides: Partial<Loudne
   };
 }
 
-async function identityOf(input: LoudnessMixInput, analyzer = 'bs1770-js-v1') {
+async function identityOf(input: LoudnessMixInput, analyzer = 'bs1770-js-v0') {
   return resolveLoudnessCacheIdentity(input, planLoudnessMix(input), analyzer);
 }
 
@@ -95,7 +96,7 @@ describe('resolveLoudnessCacheIdentity', () => {
     const first = await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }));
     const json = chart();
     json.resources.wav = { AA: 'bgm.wav', BB: 'other.wav' };
-    const renamed = await identityOf(inputOf({ 'bgm.wav': bgm, 'other.wav': key }, { chart: json }));
+    const renamed = await identityOf(inputOf({ 'bgm.wav': bgm, 'other.wav': key }, { json }));
     expect(renamed.key).not.toBe(first.key);
   });
 
@@ -118,7 +119,7 @@ describe('resolveLoudnessCacheIdentity', () => {
     expect((await identityOf(input, 'bs1770-js-v2')).key).not.toBe(first.key);
     const json = chart();
     json.events[1] = { ...json.events[1]!, position: [3, 4] };
-    expect((await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }, { chart: json }))).key).not.toBe(first.key);
+    expect((await identityOf(inputOf({ 'bgm.wav': bgm, 'key.wav': key }, { json }))).key).not.toBe(first.key);
   });
 
   it('ignores the master volume and the policy: they are not part of the mix', async () => {
@@ -148,13 +149,13 @@ describe('isValidLoudnessCacheRecord', () => {
 
   it('accepts a record written for the same mix', () => {
     expect(isValidLoudnessCacheRecord(record, identity)).toBe(true);
-    expect(record).toMatchObject({ schemaVersion: 1, sampleRate: 48_000, channels: 2, durationSeconds: 120 });
+    expect(record).toMatchObject({ schemaVersion: 0, sampleRate: 48_000, channels: 2, durationSeconds: 120 });
   });
 
   it.each([
-    ['another schema', { ...record, schemaVersion: 2 }],
+    ['another schema', { ...record, schemaVersion: 1 }],
     ['another meter', { ...record, analyzerVersion: 'b' }],
-    ['another mix version', { ...record, mixVersion: 'web-audio-mix-v0' }],
+    ['another mix version', { ...record, mixVersion: 'web-audio-mix-v1' }],
     ['another chart', { ...record, chartHash: 'x' }],
     ['other samples', { ...record, audioAssetsHash: 'x' }],
     ['another rate', { ...record, sampleRate: 44_100 }],

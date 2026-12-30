@@ -7,7 +7,9 @@ test('Synesthesia keeps the judgment particle setting after a reload', async ({ 
   await player.setOption(folder, 'Judgment particles', 'マシマシ');
   const readDensity = () =>
     player.page.evaluate(
-      () => JSON.parse(localStorage.getItem('be-music.skin-settings') ?? '{}').skins?.synesthesia?.judgmentParticles,
+      () =>
+        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.skinSettings
+          ?.synesthesia?.judgmentParticles,
     );
   expect(await readDensity()).toBe('most');
   await player.page.reload();

@@ -20,7 +20,13 @@ import {
 import { emitPlayerLog, writeRuntimeEventLog } from './engine-trace.ts';
 import type { PlayerInterruptReason } from './engine-types.ts';
 import type { PlayControls } from './play-controls.ts';
-import { applySeek, clampSeekSeconds, isPracticeLoopDue, restartPractice } from './play-seek.ts';
+import {
+  applySeek,
+  clampSeekSeconds,
+  isPracticeLoopDue,
+  resolveReplayStopSeconds,
+  restartPractice,
+} from './play-seek.ts';
 import { applyAutoPlay } from './play-takeover.ts';
 import { isSeamlessPracticeLoop } from './practice.ts';
 import { activateReversal } from './play-reversal.ts';
@@ -154,15 +160,13 @@ async function playChart(
   const loopsPractice = options.practice?.loop === true && judge.seek !== undefined;
   // A loop of picked bars is seamless: back at the play's end, the time past it carried over.
   const seamlessPractice = loopsPractice && isSeamlessPracticeLoop(options.practice);
-  // A replay of an ESC-aborted log stops where the play was aborted, as the replay simulators do.
-  const replayStopSeconds =
-    session.replay && options.replayAbortedAtUs !== undefined ? options.replayAbortedAtUs / 1_000_000 : undefined;
+  // A replay of a play given up stops where the play did, as re-judging it does.
+  const replayStopSeconds = resolveReplayStopSeconds(session);
   const recordedCompletion =
-    session.replay && options.replayCompletedAtReversal && replayStopSeconds === undefined
+    session.replay && options.replayEnd?.reason === 'complete-at-reversal'
       ? session.reversalAnchor?.seconds
       : undefined;
-  // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
-  // play has its own end: legacy completed recordings still finish at their original horizon.
+  // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded play has its own end.
   const waitsForExit = () =>
     session.chartInPlay.reversal !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&
@@ -226,7 +230,7 @@ async function playChart(
     // Only defer activation if a choice on this tick can replace the reversal.
     const pending =
       session.conditional && anchor && !Number.isFinite(anchor.seconds)
-        ? session.conditional.selections.indexOf(undefined)
+        ? session.conditional.run.selections.indexOf(undefined)
         : -1;
     const deferred =
       pending >= 0 &&

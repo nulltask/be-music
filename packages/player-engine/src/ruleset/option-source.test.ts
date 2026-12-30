@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
-  canonicalOptionValue,
   isKnownOptionSource,
   optionValueSources,
   isQualifiedOptionName,
-  migrateOptionValue,
   optionValueName,
   qualifyOptionValue,
   resolveOptionSource,
@@ -34,17 +32,11 @@ describe('source-qualified option values (ADR 0019)', () => {
   });
 
   test('RANDOM is one option for every source, and AC shares LR2 S-RANDOM', () => {
-    for (const value of ['RANDOM', 'lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM'])
-      expect(resolveOptionSource(value, 'beatoraja')).toEqual({ source: undefined, name: 'RANDOM' });
+    for (const ruleset of ['lr2', 'beatoraja', 'dx'] as const)
+      expect(resolveOptionSource('RANDOM', ruleset)).toEqual({ source: undefined, name: 'RANDOM' });
     expect(resolveOptionSource('S-RANDOM', 'dx')).toEqual({ source: 'lr2', name: 'S-RANDOM' });
-    expect(resolveOptionSource('dx:S-RANDOM', 'beatoraja')).toEqual({ source: 'lr2', name: 'S-RANDOM' });
-    expect(canonicalOptionValue('beatoraja:RANDOM')).toBe('RANDOM');
-    expect(canonicalOptionValue('dx:S-RANDOM')).toBe('lr2:S-RANDOM');
-    expect(canonicalOptionValue('beatoraja:S-RANDOM')).toBe('beatoraja:S-RANDOM');
     expect(optionValueSources('lr2:S-RANDOM')).toEqual(['lr2', 'dx']);
-    expect(optionValueSources('dx:S-RANDOM')).toEqual(['lr2', 'dx']);
     expect(optionValueSources('beatoraja:S-RANDOM')).toEqual(['beatoraja']);
-    expect(optionValueSources('lr2:RANDOM')).toEqual([]);
     expect(optionValueSources('SPIRAL')).toEqual([]);
   });
 
@@ -57,22 +49,12 @@ describe('source-qualified option values (ADR 0019)', () => {
     expect(qualifyOptionValue('beatoraja', 'H-RANDOM')).toBe('H-RANDOM');
   });
 
-  test('migrates a stored bare value to the ruleset selected at migration time, once', () => {
-    expect(migrateOptionValue('S-RANDOM', 'beatoraja')).toBe('beatoraja:S-RANDOM');
-    expect(migrateOptionValue('S-RANDOM', 'dx')).toBe('lr2:S-RANDOM');
-    expect(migrateOptionValue('RANDOM', 'dx')).toBe('RANDOM');
-    expect(migrateOptionValue('BATTLE', 'beatoraja')).toBe('beatoraja:BATTLE');
-    expect(migrateOptionValue('lr2:S-RANDOM', 'beatoraja')).toBe('lr2:S-RANDOM');
-    expect(migrateOptionValue('lr2:RANDOM', 'beatoraja')).toBe('RANDOM');
-    expect(migrateOptionValue('dx:S-RANDOM', 'lr2')).toBe('lr2:S-RANDOM');
-    expect(migrateOptionValue('OFF', 'lr2')).toBe('OFF');
-  });
-
   test('knows which qualified values a source defines', () => {
     expect(isKnownOptionSource('beatoraja:CONVERGE')).toBe(true);
     expect(isKnownOptionSource('dx:CONVERGE')).toBe(false);
-    expect(isKnownOptionSource('dx:S-RANDOM')).toBe(true);
-    expect(isKnownOptionSource('lr2:RANDOM')).toBe(true);
+    // LR2's S-RANDOM is DX Mode's too, and RANDOM is one option: neither value names an option.
+    expect(isKnownOptionSource('dx:S-RANDOM')).toBe(false);
+    expect(isKnownOptionSource('lr2:RANDOM')).toBe(false);
     expect(isKnownOptionSource('lr2:BATTLE')).toBe(false);
     expect(isKnownOptionSource('lr2:SPIRAL')).toBe(false);
     expect(isKnownOptionSource('SPIRAL')).toBe(true);

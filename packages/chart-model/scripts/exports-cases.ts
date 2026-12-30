@@ -19,6 +19,21 @@ const eventsInFileOrder = oncePerFixtures(({ largeBmsJSON }) => {
   return [...lines.values()].flat();
 });
 
+/** The large chart with its `#WAVxx` lines from the last id to the first. */
+const reversedWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
+  const wavLines = Object.keys(largeBmsJSON.resources.wav)
+    .sort()
+    .reverse()
+    .map((id) => ({ id }));
+  return { ...largeBmsJSON, bms: { ...largeBmsJSON.bms, wavLines } };
+});
+
+/** Two `#WAVxx` lines of a branch, one in the middle of those outside it. */
+const BENCH_BRANCH_WAV_LINES: Parameters<typeof chartAPI.mergeBranchWAVDeclarations>[1] = [
+  { kind: 'header', command: 'WAV01', value: 'branch.wav', wavLinesAbove: 20 },
+  { kind: 'header', command: 'WAV02', value: 'last.wav' },
+];
+
 /** The large chart with an `#EXWAV`, a `#WAVCMD` and a gain on every seventh of its 700 samples. */
 const largeWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
   const keys = Object.keys(largeBmsJSON.resources.wav).filter((_, index) => index % 7 === 0);
@@ -30,7 +45,7 @@ const largeWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
       exWAVOverridden: keys.slice(0, 10),
       wavCmds: keys.flatMap((key) => [`00 ${key} 62`, `01 ${key} 64`]),
     },
-    resources: { ...largeBmsJSON.resources, wavGain: Object.fromEntries(keys.map((key) => [key, 0.77])) },
+    prepared: { wavGain: Object.fromEntries(keys.map((key) => [key, 0.77])) },
   };
 });
 
@@ -92,8 +107,13 @@ BENCH_BMD_CHART.events = Array.from({ length: 2000 }, (_, index) => ({
 const BENCH_MIDI_CHART = createEmptyJSON('bms');
 BENCH_MIDI_CHART.bms.midiFile = 'song.mid';
 BENCH_MIDI_CHART.bms.soundFont = 'own.sf2';
+const BENCH_VIDEO_CHART = createEmptyJSON('bms');
+Object.assign(BENCH_VIDEO_CHART.bms, { videoFile: 'song.avi', videoFPS: 30, videoDelay: 15, videoColors: 16 });
+const BENCH_VIDEO_FILE = { command: 'VIDEOFILE', path: 'song.avi', framesPerSecond: 30, startFrame: 15 } as const;
+const BENCH_VIDEO_PIXELS = Uint8ClampedArray.from({ length: 256 * 256 * 4 }, (_, index) => (index * 7) & 255);
 
 let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
+let BENCH_SOUND_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
 BENCH_TEXT_CHART.events = [
@@ -166,6 +186,27 @@ const BENCH_BMSON_BGA_SEQUENCE = chartAPI.buildBmsonBGAEventTimeline(BENCH_BMSON
   .sequences[0]!;
 
 export function registerChartExportsCases(define: DefineBenchmarkCase): void {
+  define('chart-model.readLR2ObjectKind', {
+    run: () => {
+      for (const channel of ['01', '11', '17', '59', 'D7', 'SC']) chartAPI.readLR2ObjectKind(channel, false);
+    },
+  });
+  define('chart-model.listWAVDeclarations', {
+    run: (fixtures) => {
+      chartAPI.listWAVDeclarations(reversedWAVChart(fixtures));
+    },
+  });
+  define('chart-model.keepWAVDeclarations', {
+    run: (fixtures) => {
+      const chart = reversedWAVChart(fixtures);
+      chartAPI.keepWAVDeclarations(chart, chartAPI.listWAVDeclarations(chart));
+    },
+  });
+  define('chart-model.mergeBranchWAVDeclarations', {
+    run: (fixtures) => {
+      chartAPI.mergeBranchWAVDeclarations(reversedWAVChart(fixtures), BENCH_BRANCH_WAV_LINES);
+    },
+  });
   define('chart-model.wavNameBytePrefixOfText', {
     run: () => {
       chartAPI.wavNameBytePrefixOfText('kick_01.wav');
@@ -201,7 +242,7 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   });
   define('chart-model.withPlayerChartPlayOptions', {
     run: () => {
-      chartAPI.withPlayerChartPlayOptions({ version: 1, options: { random: 'RANDOM' } }, { hellJudge: true });
+      chartAPI.withPlayerChartPlayOptions({ version: 0, options: { random: 'RANDOM' } }, { hellJudge: true });
     },
   });
   define('chart-model.playerChartPlayOptionsOf', {
@@ -209,14 +250,9 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.playerChartPlayOptionsOf({ judge: 'GREAT2BAD' }, { judge: 'GREAT2BAD', notes: 'COPY' });
     },
   });
-  define('chart-model.isLegacyChartPlayOptionProgram', {
-    run: () => {
-      chartAPI.isLegacyChartPlayOptionProgram({ version: 1, options: { judge: 'GOOD2BAD' } });
-    },
-  });
   define('chart-model.hasChartPlayOptions', {
     run: () => {
-      chartAPI.hasChartPlayOptions({ version: 1, options: { random: 'RANDOM' } });
+      chartAPI.hasChartPlayOptions({ version: 0, options: { random: 'RANDOM' } });
     },
   });
   const visualInput = { progress: 0.5, channel: '11', beat: 12.5, seconds: 3.25, combo: 120 };
@@ -268,11 +304,6 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   });
   const crazyNote = { channel: '11', beat: 12.5, seconds: 3.25 };
   const playfieldState = { hidden: 'M-SUDDEN', crazyLine: 'LINEMOVE2', crazyDark: 'DARK2' } as const;
-  define('chart-model.chartVisualOptionFieldsOf', {
-    run: () => {
-      chartAPI.chartVisualOptionFieldsOf(2);
-    },
-  });
   define('chart-model.resolveChartCrazyYProgress', {
     run: () => {
       chartAPI.resolveChartCrazyYProgress('YWAVE2', 0.5);
@@ -649,6 +680,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFileOrderChannel('08');
     },
   });
+  define('chart-model.compareLineOrders', {
+    run: () => {
+      chartAPI.compareLineOrders({ bmsLineOrder: 2 }, { bmsLineOrder: 1 }, '11');
+      chartAPI.compareLineOrders({}, { bmsLineOrder: 1 }, 'D1');
+    },
+  });
   define('chart-model.replacesMeasureLength', {
     run: () => {
       chartAPI.replacesMeasureLength({ bmsLineOrder: 2 }, { bmsLineOrder: 1 });
@@ -899,7 +936,7 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     channel: '08',
     position: [index % 8, 8] as const,
     value: '01',
-    conditional: { block: 0, branch: index % 3 },
+    prepared: { conditional: { block: 0, branch: index % 3 } },
   }));
   define('chart-model.settleConditionalTiming', {
     run: () => {
@@ -1036,6 +1073,17 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.createBeatAtSecondsResolverFromTimingResolver(chartAPI.createTimingResolver(fixtures.largeBmsJSON))(150);
     },
   });
+  define('chart-model.countBmsonBarLines', {
+    run: (fixtures) => {
+      chartAPI.countBmsonBarLines(fixtures.largeBmsJSON);
+    },
+  });
+  define('chart-model.createBmsonLinePulses', {
+    run: (fixtures) => {
+      const { bmson, measures } = fixtures.largeBmsJSON;
+      chartAPI.createBmsonLinePulses({ bmson: { ...bmson, barLines: 1000 }, measures }, 240);
+    },
+  });
   define('chart-model.createMeasureBoundariesBeats', {
     revision: 2,
     run: (fixtures) => {
@@ -1059,6 +1107,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     run: (fixtures) => {
       chartAPI.resolveChartLongNoteMode(fixtures.sampleBmsJSON);
       chartAPI.resolveChartLongNoteMode(BENCH_HDX_CHART);
+    },
+  });
+  define('chart-model.resolveChartTotal', {
+    run: (fixtures) => {
+      chartAPI.resolveChartTotal(fixtures.sampleBmsJSON);
+      chartAPI.resolveChartTotal(fixtures.sampleBmsonJSON);
     },
   });
   define('chart-model.resolvePotionRecovery', {
@@ -1137,6 +1191,41 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.createMIDIFileEvent(3);
     },
   });
+  define('chart-model.resolveChartVideoFile', {
+    run: () => {
+      chartAPI.resolveChartVideoFile(BENCH_VIDEO_CHART);
+    },
+  });
+  define('chart-model.chartVideoFileKey', {
+    run: () => {
+      chartAPI.chartVideoFileKey(3);
+    },
+  });
+  define('chart-model.needsVideoFrameRate', {
+    run: () => {
+      chartAPI.needsVideoFrameRate(BENCH_VIDEO_FILE);
+    },
+  });
+  define('chart-model.resolveVideoFilePlayback', {
+    run: () => {
+      chartAPI.resolveVideoFilePlayback(BENCH_VIDEO_FILE, 29.97, 1.1);
+    },
+  });
+  define('chart-model.resolveVideoFilePosition', {
+    run: () => {
+      chartAPI.resolveVideoFilePosition({ command: 'VIDEOFILE', rate: 2, startSeconds: 0.5 }, 95.25, 30);
+    },
+  });
+  define('chart-model.resolveVideoColorDepth', {
+    run: () => {
+      chartAPI.resolveVideoColorDepth(16);
+    },
+  });
+  define('chart-model.reduceVideoColors', {
+    run: () => {
+      chartAPI.reduceVideoColors(BENCH_VIDEO_PIXELS, [5, 6, 5]);
+    },
+  });
   define('chart-model.parseBMDSoundDefinition', {
     run: () => {
       chartAPI.parseBMDSoundDefinition('P0 N60 V100 G48');
@@ -1161,6 +1250,21 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     revision: 2,
     run: () => {
       chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
+    },
+  });
+  define('chart-model.listAutoPlaySounds', {
+    run: (fixtures) => {
+      chartAPI.listAutoPlaySounds((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.listPlayedVolumeChanges', {
+    run: (fixtures) => {
+      chartAPI.listPlayedVolumeChanges((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.createSoundVoiceResolver', {
+    run: () => {
+      chartAPI.createSoundVoiceResolver((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
     },
   });
   define('chart-model.isLongNoteMode', {
@@ -1303,6 +1407,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.resolveChartBGAKey', {
     run: () => {
       chartAPI.resolveChartBGAKey('songs/a/7key.bms', 'bga.mpg', assetLookup);
+    },
+  });
+  define('chart-model.openChartFolder', {
+    ioBound: true,
+    run: async (fixtures) => {
+      await chartAPI.openChartFolder(fixtures.tmpDir).findSound('missing.wav');
     },
   });
 }

@@ -35,7 +35,7 @@ import {
 import { resolveBeatorajaGaugeState } from '@be-music/skin-beatoraja/scene';
 import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { isLR2AutoLane, resolveLR2JudgeCombo, type LR2PlayState } from '@be-music/skin-lr2/state';
-import type { CourseView } from '@be-music/player-scene-model';
+import type { CourseView, PlayOptions } from '@be-music/player-scene-model';
 import { PLAYFIELD } from '@be-music/player-skin-sdk';
 import { TextStyle, type Container, type Texture } from 'pixi.js';
 import { drawLabel } from '../../stage/draw-label.ts';
@@ -85,7 +85,6 @@ import {
   resolveLR2GaugeFlicker,
 } from './play-hud.ts';
 import type { LR2JudgeRegionState } from './judge-regions.ts';
-import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { LR2PlayTimers } from './play-timers.ts';
 import type { LR2Turntable } from './play-turntable.ts';
 import { resolveLoadScreenImage } from '../../chart/load-screen-images.ts';
@@ -96,10 +95,10 @@ export interface LR2PlayElementsContext {
   /** The 9-keys play skin whose `notes.note[3]` draws invisible notes. */
   readonly invisibleNoteSkin: LR2Skin | undefined;
   readonly play: PlayfieldRuntime;
-  /** The play's automatic judge timing: LR2's SILENT draws no NOWJUDGE / NOWCOMBO. */
-  readonly options: { readonly judgeTimingAutoAdjust?: JudgeTimingAutoAdjust };
-  /** The frame's play options: `judgeDisplay` OFF draws no NOWJUDGE / NOWCOMBO either. */
-  readonly playOptions?: Pick<import('@be-music/player-scene-model').PlayOptions, 'judgeDisplay'> | undefined;
+  /** The frame being drawn: with LR2's SILENT judge timing or `judgeDisplay` OFF, no NOWJUDGE / NOWCOMBO draws. */
+  readonly playFrame?:
+    | { readonly playOptions: Pick<PlayOptions, 'judgeDisplay' | 'judgeTimingAutoAdjust'> }
+    | undefined;
   /** The skin's images by path, and the chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER` under LR2's special paths. */
   readonly textures: ReadonlyMap<string, Texture>;
   readonly timers: LR2PlayTimers;
@@ -503,11 +502,11 @@ export function drawLR2PlaySkin(ctx: LR2PlayElementsContext, width: number, heig
 }
 
 /** LR2's SILENT automatic judge timing, a chart's HIDJUDGE (#931) and the player's own switch draw no judgment or combo. */
-export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'options' | 'play' | 'playOptions'>): boolean {
+export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'play' | 'playFrame'>): boolean {
   return (
-    ctx.options.judgeTimingAutoAdjust === 'LR2-SILENT' ||
+    ctx.playFrame?.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
-    ctx.playOptions?.judgeDisplay === 'OFF'
+    ctx.playFrame?.playOptions.judgeDisplay === 'OFF'
   );
 }
 
@@ -666,7 +665,7 @@ function drawGrooveGauge(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, gauge
     });
     return;
   }
-  renderGrooveGaugeElement(slice, gauge, gaugeState.current, ctx.textures, dst, {
+  renderGrooveGaugeElement(slice, gauge, gaugeState, ctx.textures, dst, {
     // Survival gauges (HARD / DEATH) and a course's have no 80 % clear border in LR2: the whole bar is red.
     survivalGauge: gaugeState.survival === true || ctx.courseKind !== undefined,
     flicker: resolveLR2GaugeFlicker(ctx.play.playClock()),

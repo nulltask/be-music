@@ -22,7 +22,7 @@ export function orderNotesByTime(notes: TimeOrderedNotes): void {
   notes.laneSoundNotes?.sort(compareLaneSoundNotes);
 }
 
-/** Time order and, at one instant, the order a replay lists the notes in: by lane, a long note before a tap. */
+/** Time order and, at one instant, the order of `compareReplayNotes`: by lane, a long note before a tap. */
 export function compareJudgedNotes(
   left: TimedPlayableNote | TimedLandmineNote,
   right: TimedPlayableNote | TimedLandmineNote,
@@ -50,6 +50,19 @@ export function compareLaneSoundNotes(left: TimedPlayableNote, right: TimedPlaya
     return left.event.value < right.event.value ? -1 : 1;
   }
   return 0;
+}
+
+/**
+ * Puts notes in chart order into time order, in place, those of one instant as they were. The two part where a `#STOP`
+ * without a positive length takes back 1/192 of a measure: LR2 takes its objects by their time.
+ */
+export function orderBySeconds(notes: { readonly seconds: number }[]): void {
+  for (let index = 1; index < notes.length; index += 1) {
+    if (notes[index]!.seconds < notes[index - 1]!.seconds) {
+      notes.sort((left, right) => left.seconds - right.seconds);
+      return;
+    }
+  }
 }
 
 /** `notes` in beat order, the order the playfield draws in: the array itself when it already is. */

@@ -22,6 +22,7 @@ import {
   resolvePreviewPortrait,
   resolvePlayfieldParts,
   type BeMusicPlaybackOptionChange,
+  type BeMusicPlaylist,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
@@ -99,6 +100,10 @@ export interface PreviewSkinOptions {
   /** The sounds and invisible notes the options menu shows; the hi-speed it shows is the play's own. */
   readonly playbackOptions?: () => EmbedPlaybackOptions;
   readonly onPlaybackOptionChange?: (change: BeMusicPlaybackOptionChange) => void;
+  /** The list the play was picked from, for the controls' playlist; unset, the controls have no playlist button. */
+  readonly playlist?: BeMusicPlaylist | undefined;
+  /** The viewer picked the playlist's chart or course at `index`. */
+  readonly onPlaylistPick?: (index: number) => void;
 }
 
 /** The embed's Be-Music Skin: a DOM playfield and preview HUD, no Canvas of its own. */
@@ -109,7 +114,7 @@ export function createPreviewSkin(chrome: PreviewChrome, options: PreviewSkinOpt
     label: 'Preview',
     description:
       'The embed preview: lanes on the left and the BGA on the right, or the BGA above the lanes on a tall screen, and video controls.',
-    version: '1.0.0',
+    version: '0.0.0',
     author: { name: 'Be-Music' },
     license: 'MIT',
     fontLoads: [],
@@ -167,6 +172,7 @@ function mountPreviewGameplay(
   const hud = document.createElement('be-music-preview-hud');
   hud.stageTapPauses = options.stageTapPauses ?? true;
   hud.autoPlay = options.onAutoPlayChange === undefined ? undefined : options.autoPlay;
+  hud.playlist = options.playlist;
   const showChrome = (): void => {
     const state = chrome.state();
     hud.volume = state.volume;
@@ -190,6 +196,7 @@ function mountPreviewGameplay(
       options.onAutoPlayChange?.((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay),
     'playback-option-change': (event) =>
       options.onPlaybackOptionChange?.((event as BeMusicUIEvent<'playback-option-change'>).detail),
+    'activate-request': (event) => options.onPlaylistPick?.((event as BeMusicUIEvent<'activate-request'>).detail.index),
   };
   for (const [name, listener] of Object.entries(listeners)) hud.addEventListener(name, listener);
   container.append(playfield, hud);

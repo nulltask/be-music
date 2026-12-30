@@ -17,11 +17,11 @@ describe('classifyPlannedAssists', () => {
   });
 
   test('an option that assists any chart is certain', () => {
-    expect(options({ autoScratch1P: true })).toEqual(['auto-scratch']);
+    expect(options({ autoScratch: { p1: true } })).toEqual(['auto-scratch']);
     expect(options({ anyKey: true })).toEqual(['any-key']);
     expect(options({ randomLane: { p1: 'H-RANDOM' } })).toEqual(['H-RANDOM']);
-    expect(options({ options: { hsFix: 'CONSTANT' } })).toEqual(['hs-fix-constant']);
-    expect(options({ options: { practice: true } })).toEqual(['practice']);
+    expect(options({ view: { hsFix: 'CONSTANT' } })).toEqual(['hs-fix-constant']);
+    expect(options({ practice: true })).toEqual(['practice']);
     expect(options({ lr2Mania: { addNotes: 10, loudness: 0, addLongNotes: 0, addMines: 30 } as never })).toEqual([
       'lr2-add-notes',
       'lr2-add-mines',
@@ -30,7 +30,7 @@ describe('classifyPlannedAssists', () => {
   });
 
   test('an option that assists only a chart it changes is conditional', () => {
-    expect(classifyPlannedAssists({ options: { bpmGuide: true } })).toMatchObject({
+    expect(classifyPlannedAssists({ view: { bpmGuide: true } })).toMatchObject({
       findings: [],
       conditionalFindings: [{ option: 'bpm-guide', assistClass: 'light' }],
     });
@@ -46,7 +46,7 @@ describe('classifyPlannedAssists', () => {
     expect(conditional({ extraNotes: true })).toEqual(['extra-notes']);
     expect(conditional({ sevenToNine: true })).toEqual(['seven-to-nine']);
     // The 2P side: its AUTO SCRATCH and a beatoraja lane option count on a chart with one; LR2's lane option always.
-    expect(conditional({ autoScratch2P: true })).toEqual(['auto-scratch']);
+    expect(conditional({ autoScratch: { p2: true } })).toEqual(['auto-scratch']);
     expect(conditional({ randomLane: { p2: 'H-RANDOM' } })).toEqual(['H-RANDOM']);
     expect(options({ randomLane: { p2: 'SCATTER' } })).toEqual(['SCATTER']);
     // The player's NOTES COPY keeps no record only on a 5 / 7 KEY chart outside a course, which it copies (#1243).
@@ -62,7 +62,7 @@ describe('classifyPlannedAssists', () => {
   });
 
   test('a conditional finding is not repeated when it is already certain', () => {
-    expect(classifyPlannedAssists({ autoScratch1P: true, autoScratch2P: true })).toMatchObject({
+    expect(classifyPlannedAssists({ autoScratch: { p1: true, p2: true } })).toMatchObject({
       findings: [{ option: 'auto-scratch' }],
       conditionalFindings: [],
     });
@@ -77,7 +77,7 @@ describe('resolvePlannedRecordPolicy', () => {
   });
 
   test.each(RULESETS)('a light assist keeps the lamp and play count only under %s', (ruleset) => {
-    const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, autoScratch1P: true });
+    const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, autoScratch: { p1: true } });
     expect(policy).toMatchObject({ assistClass: 'light', keepsRecord: true, updatesScore: false });
     expect(policy.scoreboard).toBe('assisted');
     expect(policy.lamp).toEqual(
@@ -88,7 +88,7 @@ describe('resolvePlannedRecordPolicy', () => {
   });
 
   test.each(RULESETS)('a no-save option keeps nothing under %s', (ruleset) => {
-    const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, options: { practice: true } });
+    const { policy } = resolvePlannedRecordPolicy({ judgeRuleset: ruleset, practice: true });
     expect(policy).toMatchObject({ assistClass: 'no-save', keepsRecord: false, scoreboard: 'unranked' });
   });
 
@@ -109,7 +109,7 @@ describe('resolvePlannedRecordPolicy', () => {
       lamp: { rule: 'replace', lamp: 'ASSIST_EASY' },
     });
     // The ruleset can be named apart from the plan's.
-    expect(resolvePlannedRecordPolicy({ options: { bpmGuide: true } }, 'lr2').conditionalPolicy.lamp).toEqual({
+    expect(resolvePlannedRecordPolicy({ view: { bpmGuide: true } }, 'lr2').conditionalPolicy.lamp).toEqual({
       rule: 'cap',
       lamp: 'EASY',
     });

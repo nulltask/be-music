@@ -70,11 +70,11 @@ type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 
 const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
 
 /** The {@link scoreProfile} of a chart not read yet, which {@link BestRecordKeyIndex} matches with any other. */
-export const UNREAD_SCORE_PROFILE = 'v1:?:';
+export const UNREAD_SCORE_PROFILE = 'v0:?:';
 
 /**
- * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart scored as it always
- * was. Legacy records contain no layout or timing evidence, so they stay under the key without a profile.
+ * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart with nothing special
+ * about its layout or scoring. `v0` is the version of the profile; a record kept under another version is not found again.
  */
 export function scoreProfile({ chart, chartPath }: RecordChart): string {
   if (chart === undefined) return '';
@@ -87,7 +87,7 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
   // As the variant, the pedal is the one the song list shows: a `#DEFAULT` branch can bring it in.
   const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath);
   const conditional =
-    chart.bms.conditionalBlocks?.length ||
+    chart.prepared?.conditionalBlocks?.length ||
     chart.bmson?.conditional?.blocks.length ||
     chart.bms.controlFlow?.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
   const changed =
@@ -96,7 +96,7 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
     chart.bms.keyMode ||
     resolveOptionWordFlags(chart).strictMine ||
     chart.events.some(({ channel }) => ['SF', 'SG', 'SH', 'SI'].includes(channel));
-  const prefix = changed ? 'v1:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
+  const prefix = changed ? 'v0:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
   recordProfiles.set(chart, { path: chartPath, prefix });
   return prefix;
 }
@@ -138,7 +138,7 @@ export function courseStageRecordKey(
  */
 export function chartCopiesItself(chartEntry: LibraryChart): boolean {
   const { bms } = chartEntry.chart;
-  const program = compileChartPlayOptions({ initial: bms.options ?? (bms.option ? [bms.option] : []) });
+  const program = compileChartPlayOptions({ initial: bms.options ?? [] });
   return (
     program.options.notes !== undefined && chartProgramCopiesChart(program, resolveLibraryChartPlayVariant(chartEntry))
   );
@@ -164,9 +164,9 @@ function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
   const name = key
     .split(',')
     .map((part) => {
-      const found = /(?:^|:)v1:([^:]+):/.exec(part);
+      const found = /(?:^|:)v0:([^:]+):/.exec(part);
       profiles.push(found?.[1] ?? '');
-      return part.replace(/(^|:)v1:[^:]+:/, '$1');
+      return part.replace(/(^|:)v0:[^:]+:/, '$1');
     })
     .join(',');
   return { name, profiles };
@@ -176,7 +176,7 @@ function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
 function chartRecordName(key: string): string {
   const path = key.indexOf(':path:');
   // The text of a path may look like a profile, so only what stands before it is read.
-  if (path >= 0) return key.slice(0, path).replace(/:v1:[^:]+$/, '') + key.slice(path);
+  if (path >= 0) return key.slice(0, path).replace(/:v0:[^:]+$/, '') + key.slice(path);
   return splitScoreProfiles(key).name;
 }
 
@@ -233,7 +233,7 @@ export class BestRecordKeyIndex {
         continue;
       const unread = countUnread(stored.profiles);
       const known = stored.profiles.filter((profile) => profile !== '').length - unread;
-      // A stored profile shows that the chart is scored in a revised way, so its record goes before a legacy one.
+      // A stored profile shows that the chart is scored in a revised way, so its record goes before one without a profile.
       if (best === undefined || known > best.known || (known === best.known && unread < best.unread))
         best = { key: stored.key, known, unread };
     }

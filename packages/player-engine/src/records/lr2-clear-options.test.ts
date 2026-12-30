@@ -6,7 +6,10 @@ const LR2_OP_BASE = 118;
 
 /** The LR2 ops the bits light. */
 function ops(play: Partial<LR2ClearOptionsReplay['play']>, lamp: ClearLamp): number[] {
-  const bits = resolveLR2ClearOptions({ play: { gauge: 'GROOVE', autoScratch: false, ...play } }, lamp);
+  const bits = resolveLR2ClearOptions(
+    { play: { gauge: { p1: 'GROOVE' }, autoScratch: { p1: false, p2: false }, ...play } },
+    lamp,
+  );
   return Array.from({ length: 28 }, (_, bit) => bit)
     .filter((bit) => (bits & (1 << bit)) !== 0)
     .map((bit) => LR2_OP_BASE + bit);
@@ -17,12 +20,12 @@ const cover = (hidden: number, sudden: number) => ({ covers: [{ side: '1P' as co
 describe('resolveLR2ClearOptions', () => {
   it('keeps the gauge, lane arrangement and lane cover of a clear better than EASY', () => {
     expect(ops({}, 'NORMAL')).toEqual([118, 126, 134]);
-    expect(ops({ gauge: 'lr2:HARD', randomLane: { p1: 'MIRROR' }, view: cover(0.2, 0) }, 'HARD')).toEqual([
+    expect(ops({ gauge: { p1: 'lr2:HARD' }, randomLane: { p1: 'MIRROR' }, view: cover(0.2, 0) }, 'HARD')).toEqual([
       119, 127, 135,
     ]);
-    expect(ops({ gauge: 'P-ATTACK', randomLane: { p1: 'lr2:S-RANDOM' }, view: cover(0, 0.3) }, 'FULL_COMBO')).toEqual([
-      122, 129, 136,
-    ]);
+    expect(
+      ops({ gauge: { p1: 'P-ATTACK' }, randomLane: { p1: 'lr2:S-RANDOM' }, view: cover(0, 0.3) }, 'FULL_COMBO'),
+    ).toEqual([122, 129, 136]);
     expect(ops({ randomLane: { p1: 'RANDOM' }, view: cover(0.2, 0.3) }, 'FULL_COMBO')).toEqual([118, 128, 137]);
   });
 
@@ -32,21 +35,24 @@ describe('resolveLR2ClearOptions', () => {
   });
 
   it('keeps only the EASY gauge of an EASY clear, and only when the play ran on it', () => {
-    expect(ops({ gauge: 'EASY', randomLane: { p1: 'MIRROR' } }, 'EASY')).toEqual([121]);
+    expect(ops({ gauge: { p1: 'EASY' }, randomLane: { p1: 'MIRROR' } }, 'EASY')).toEqual([121]);
     expect(ops({ randomLane: { p1: 'SCATTER' } }, 'EASY')).toEqual([]);
   });
 
   it('keeps only AUTO SCRATCH of a clear with it, on either side', () => {
-    expect(ops({ autoScratch1P: true }, 'EASY')).toEqual([142]);
-    expect(ops({ autoScratch2P: true, gauge: 'HARD' }, 'HARD')).toEqual([142]);
-    expect(ops({ autoScratch: true }, 'FAILED')).toEqual([]);
+    expect(ops({ autoScratch: { p1: true, p2: false } }, 'EASY')).toEqual([142]);
+    expect(ops({ autoScratch: { p1: false, p2: true }, gauge: { p1: 'HARD' } }, 'HARD')).toEqual([142]);
+    expect(ops({ autoScratch: { p1: true, p2: true } }, 'FAILED')).toEqual([]);
   });
 
   it('keeps nothing of a failed play', () => {
-    expect(ops({ gauge: 'HARD' }, 'FAILED')).toEqual([]);
+    expect(ops({ gauge: { p1: 'HARD' } }, 'FAILED')).toEqual([]);
   });
 
   it('reads another source’s gauge as the nearest one and no bit for an arrangement LR2 does not have', () => {
-    expect(ops({ gauge: 'beatoraja:EX-HARD', randomLane: { p1: 'R-RANDOM' } }, 'EX_HARD')).toEqual([119, 134]);
+    expect(ops({ gauge: { p1: 'beatoraja:EX-HARD' }, randomLane: { p1: 'R-RANDOM' } }, 'EX_HARD')).toEqual([119, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-DEATH' } }, 'PERFECT')).toEqual([120, 126, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-GROOVE' } }, 'NORMAL')).toEqual([118, 126, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-EASY' } }, 'EASY')).toEqual([121]);
   });
 });

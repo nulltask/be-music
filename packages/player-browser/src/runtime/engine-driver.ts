@@ -1,6 +1,5 @@
 import { resolveBmsWAVResources } from '@be-music/chart-model';
-import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
-import type { WebAudioStageMixer } from './nonstop-audio.ts';
+import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerInputSignalBus } from '@be-music/player-engine/signals';
 import {
   autoPlay as engineAutoPlay,
@@ -12,48 +11,18 @@ import {
 } from '@be-music/player-engine';
 import { IIDX_GAMEPAD_SCRATCH } from './arcade-gamepad.ts';
 import { logger } from '../logger.ts';
-import { type AudioBusHandle } from './audio-bus.ts';
-import {
-  decodedSampleKey,
-  createWebAudioSession,
-  type WebAudioMIDIFile,
-  type WebAudioSessionSlicePlayback,
-} from './web-audio-session.ts';
+import { decodedSampleKey, createWebAudioSession, type WebAudioSessionContext } from './web-audio-session.ts';
 import { createWebInputRuntimeFactory } from './web-input-runtime.ts';
 import { createWebUIRuntimeFactory, type WebUIRuntimeCallbacks, type WebUIRuntimeOptions } from './web-ui-runtime.ts';
 
 const log = logger('engine-driver');
 
 /**
- * Shape the engine driver expects from the host's preloaded sample cache. Decoupled from `BeMusicJSON` so the host
- * can decode `#WAVxx` slots once during the prepare phase and reuse the same `AudioBuffer` set across pause /
- * resume / restart cycles without re-decoding.
+ * What the play's audio session is made of besides the chart the engine plays, which the engine brings itself. The
+ * driver hands all of it on. The host decodes the `#WAVxx` slots once during the prepare phase and keeps the
+ * `AudioBuffer`s across pause / resume / restart cycles.
  */
-export interface EngineDriverAudioContext {
-  audioContext: AudioContext;
-  audioBus: AudioBusHandle;
-  decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
-  bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
-  /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
-  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer> | undefined;
-  /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
-  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
-  /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
-  midiFiles?: readonly WebAudioMIDIFile[] | undefined;
-  /** A stitched NONSTOP chart's per-stage rates and fades (`createNonstopStageMixer`). */
-  stageMixer?: WebAudioStageMixer;
-  /** Every sample's playback rate (`WebAudioSessionContext.playbackRate`): the play tempo when its pitch moves. */
-  playbackRate?: number;
-  /** {@link playbackRate} is the play tempo and follows a live tempo change (`pitch` mode). */
-  playbackRateFollowsTempo?: boolean;
-  /** The play tempo the chart starts at (`WebAudioSessionContext.tempo`). */
-  tempo?: number;
-  /** Fades the play in and crossfades its seeks (a PRACTICE play's loop), as `WebAudioSessionContext` takes it. */
-  seekCrossfadeSeconds?: number;
-  /** The output latency to compensate, read as the play starts (`WebAudioSessionContext.getOutputDelaySeconds`). */
-  getOutputDelaySeconds?: () => number;
-}
+export type EngineDriverAudioContext = Omit<WebAudioSessionContext, 'resolvedChart'>;
 
 /**
  * Tunables surfaced to the host. Mirrors the `PlayerOptions` fields the web view actually sets — full passthrough
@@ -135,23 +104,7 @@ export async function runEngineDriver(options: EngineDriverOptions): Promise<Eng
   const { chart, audio, mode, ui, inputTarget, shouldSkipKey, onInputSignalsReady, engineOptions } = options;
   const createAudioSession = async (context: CreateAudioSessionContext): Promise<AudioSession> => {
     log.debug('audio session factory invoked', { mode: context.mode });
-    return createWebAudioSession({
-      audioContext: audio.audioContext,
-      audioBus: audio.audioBus,
-      chart: context.json,
-      decodedSamples: audio.decodedSamples,
-      wavCmdVolumeMultipliers: audio.wavCmdVolumeMultipliers,
-      bmsonSlicePlayback: audio.bmsonSlicePlayback,
-      ...(audio.synthesizedSamples !== undefined ? { synthesizedSamples: audio.synthesizedSamples } : {}),
-      ...(audio.synthesizedVoices !== undefined ? { synthesizedVoices: audio.synthesizedVoices } : {}),
-      ...(audio.midiFiles !== undefined ? { midiFiles: audio.midiFiles } : {}),
-      ...(audio.stageMixer !== undefined ? { stageMixer: audio.stageMixer } : {}),
-      ...(audio.playbackRate !== undefined ? { playbackRate: audio.playbackRate } : {}),
-      ...(audio.playbackRateFollowsTempo === true ? { playbackRateFollowsTempo: true } : {}),
-      ...(audio.tempo !== undefined ? { tempo: audio.tempo } : {}),
-      ...(audio.seekCrossfadeSeconds !== undefined ? { seekCrossfadeSeconds: audio.seekCrossfadeSeconds } : {}),
-      ...(audio.getOutputDelaySeconds !== undefined ? { getOutputDelaySeconds: audio.getOutputDelaySeconds } : {}),
-    });
+    return createWebAudioSession({ ...audio, resolvedChart: context.resolvedChart });
   };
   const createInputRuntime = createWebInputRuntimeFactory({
     target: inputTarget,

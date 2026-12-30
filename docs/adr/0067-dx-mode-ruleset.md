@@ -2,6 +2,8 @@
 
 # 0067: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the Scoreboard no longer fills in older plays from their replays.
+
 ## Context
 
 The judge ruleset that follows That-Which-Must-Not-Be-Named had an id and a label made of punctuation only. Neither could be read aloud, searched for or told from a placeholder, and in the Options dialog the label looked like a missing translation. The code used the id in the names of lane layouts and DJ LEVEL ninths too.
@@ -18,7 +20,7 @@ The earlier id and label are gone: from the code, the interface and the document
 
 The Scoreboard's rows are renamed instead. The migration `0029_dx_mode.sql` rewrites the ruleset, the revision, the gauge and the lane option of every play, course run, best and event. No figure, best or rank changes. It and `0028_legacy_long_notes.sql`, which runs before it and reads the same rows, are the only files besides their tests that spell the earlier id.
 
-Migrations run before the deploy, so for the minutes in between, the running Worker looks DX Mode up by an id that no row has any more, and stores new plays under it. Its DX Mode rankings are empty until the new Worker is up. The migration can run again, and the Deploy workflow runs it once more as its last step (`db:rerun-0029:*`): that renames what was stored in between and folds the bests of those plays again. The step comes last so that its failure holds no service back. Remove it, its script `scripts/cloudflare/d1-rerun.ts` and the package commands once production has deployed with the migration.
+Migrations run before the deploy, so for the minutes in between, the running Worker looked DX Mode up by an id that no row had any more, and stored new plays under it. Its DX Mode rankings were empty until the new Worker was up. The migration can run again, so the Deploy workflow ran it once more as its last step: that renamed what was stored in between and folded the bests of those plays again. The step came last so that its failure would hold no service back. Production deployed with the migration on 2026-12-29 and the step succeeded, so it was removed, together with its script `scripts/cloudflare/d1-rerun.ts` and the package commands `db:rerun-0029:*`.
 
 ## Consequences
 

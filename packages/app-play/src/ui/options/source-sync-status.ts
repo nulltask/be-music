@@ -6,18 +6,17 @@ import { playerText } from '../../player-copy.ts';
 import type { StoredList } from '../../services/stored-list.ts';
 import { localized } from '../localized.ts';
 
-function notice(pending: boolean) {
-  return pending ? html`<p role="status">${localized('librarySourcesPending')}</p>` : nothing;
-}
-
 // Update just the notice so a completed retry never replaces a focused URL field.
-class SourceSyncStatus extends AsyncDirective {
+abstract class SyncNotice extends AsyncDirective {
   private unsubscribe?: () => void;
+
+  /** The notice for the sync as it stands. */
+  protected abstract notice(sourcesPending: boolean): unknown;
 
   override render() {
     if (this.isConnected)
-      this.unsubscribe ??= optionSettingsSync.onSourceSyncChange((pending) => this.setValue(notice(pending)));
-    return notice(optionSettingsSync.sourcesPending);
+      this.unsubscribe ??= optionSettingsSync.onSourceSyncChange((pending) => this.setValue(this.notice(pending)));
+    return this.notice(optionSettingsSync.sourcesPending);
   }
 
   protected override disconnected() {
@@ -30,7 +29,27 @@ class SourceSyncStatus extends AsyncDirective {
   }
 }
 
+class SourceSyncStatus extends SyncNotice {
+  protected override notice(sourcesPending: boolean) {
+    return sourcesPending ? html`<p role="status">${localized('librarySourcesPending')}</p>` : nothing;
+  }
+}
+
+/** Says that the library's sources changed here have not reached the account yet. */
 export const sourceSyncStatus = directive(SourceSyncStatus);
+
+class SettingsSizeNotice extends SyncNotice {
+  protected override notice() {
+    return optionSettingsSync.tooLarge
+      ? html`<p role="alert" class="text-destructive rounded-md border border-current p-3 text-sm">
+          ${localized('settingsTooLarge')}
+        </p>`
+      : nothing;
+  }
+}
+
+/** Says that the server takes no more of the player's settings, and what to do about it. */
+export const settingsSizeNotice = directive(SettingsSizeNotice);
 
 /** Calls `redraw` when `list` changes: in this page, in another tab, or by what the account's other browsers stored. */
 export function onSourceListChange<T>(list: StoredList<T>, redraw: () => void): void {

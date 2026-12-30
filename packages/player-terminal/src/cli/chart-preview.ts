@@ -1,14 +1,15 @@
 import {
+  listAutoPlaySounds,
+  openChartFolder,
   playsAtKeysoundVolume,
   resolveChart,
   resolveChartMIDIFile,
   volWAVToLinearGain,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbortError, throwIfAborted } from '@be-music/shared-utils/core';
-import { resolveFirstExistingPath } from '@be-music/shared-utils/path';
 import { writeStereoPCM16LE } from '@be-music/shared-utils/pcm';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseChartFile, resolveBMSControlFlow } from '@be-music/chart-parser';
@@ -289,18 +290,16 @@ export async function resolvePreviewContinueKeyFromChart(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   throwIfAborted(signal);
-  const previewPath = chart.bms.preview;
+  const previewPath = chart.metadata.preview;
   if (typeof previewPath !== 'string' || previewPath.trim().length === 0) {
     return (await resolveFallbackPreviewIdentity(chart, signal))?.continueKey;
   }
-  const candidates = createPreviewPathCandidates(chart, previewPath);
-  if (candidates.length === 0) {
-    return (await resolveFallbackPreviewIdentity(chart, signal))?.continueKey;
-  }
-  const baseDir = dirname(chartPath);
-  const resolvedCandidate = await resolveFirstExistingPath(baseDir, candidates, signal);
-  if (resolvedCandidate) {
-    return normalizePreviewContinueKey(resolvedCandidate);
+  const previewFile = await openChartFolder(dirname(chartPath)).findSound(previewPath.trim(), {
+    pathPrefix: chart.bms.pathWAV,
+    signal,
+  });
+  if (previewFile !== undefined) {
+    return normalizePreviewContinueKey(previewFile);
   }
   return (await resolveFallbackPreviewIdentity(chart, signal))?.continueKey;
 }
@@ -326,7 +325,7 @@ async function renderChartPreview(
   const resolved = resolveBMSControlFlow(chart, { random: () => 0 });
   const chartWAVGain = volWAVToLinearGain(resolved.bms.volWAV);
   const gains = resolvePreviewAudioGains(options);
-  const previewPath = resolved.bms.preview;
+  const previewPath = resolved.metadata.preview;
   if (typeof previewPath === 'string' && previewPath.trim().length > 0) {
     const previewSample = await renderPreviewSampleFile(resolved, filePath, previewPath, chartWAVGain, gains, signal);
     if (previewSample) {
@@ -354,45 +353,27 @@ async function renderPreviewSampleFile(
   gains: PreviewAudioGains,
   signal?: AbortSignal,
 ): Promise<RenderedPreviewSample | undefined> {
-  const candidates = createPreviewPathCandidates(chart, previewPath);
-  const baseDir = dirname(chartPath);
-  for (const candidate of candidates) {
-    throwIfAborted(signal);
-    let fellBack = false;
-    let loadedPreviewPath: string | undefined;
-    const sampleJSON = createEmptyJSON('json');
-    sampleJSON.metadata.bpm = chart.metadata.bpm;
-    sampleJSON.resources.wav['01'] = candidate;
-    sampleJSON.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];
+  let previewFile: string | undefined;
+  let fellBack = false;
+  const sampleJSON = createEmptyJSON();
+  sampleJSON.metadata.bpm = chart.metadata.bpm;
+  sampleJSON.bms.pathWAV = chart.bms.pathWAV;
+  sampleJSON.resources.wav['01'] = previewPath.trim();
+  sampleJSON.events = [{ measure: 0, channel: '01', position: [0, 1], value: '01' }];
 
-    const rendered = await renderJSON(sampleJSON, {
-      baseDir,
-      tailSeconds: 0,
-      gain: gain * gains.effectiveBGM,
-      fallbackToneSeconds: 0.05,
-      signal,
-      onSampleLoadProgress: (progress) => {
-        if (
-          progress.stage === 'reading' &&
-          typeof progress.resolvedPath === 'string' &&
-          progress.resolvedPath.length > 0
-        ) {
-          loadedPreviewPath = progress.resolvedPath;
-        }
-        if (progress.stage === 'fallback') {
-          fellBack = true;
-        }
-      },
-    });
-    if (!fellBack) {
-      const resolvedCandidatePath = loadedPreviewPath ?? resolvePreviewCandidatePath(baseDir, candidate);
-      return {
-        rendered,
-        continueKey: normalizePreviewContinueKey(resolvedCandidatePath),
-      };
-    }
-  }
-  return undefined;
+  const rendered = await renderJSON(sampleJSON, {
+    baseDir: dirname(chartPath),
+    tailSeconds: 0,
+    gain: gain * gains.effectiveBGM,
+    fallbackToneSeconds: 0.05,
+    signal,
+    onSampleLoadProgress: (progress) => {
+      if (progress.stage === 'reading') previewFile = progress.resolvedPath;
+      if (progress.stage === 'fallback') fellBack = true;
+    },
+  });
+  if (fellBack || previewFile === undefined) return undefined;
+  return { rendered, continueKey: normalizePreviewContinueKey(previewFile) };
 }
 
 async function renderFallbackChartPreview(
@@ -418,13 +399,6 @@ async function renderFallbackChartPreview(
     continueKey: fallbackIdentity.continueKey,
     rendered,
   };
-}
-
-function resolvePreviewCandidatePath(baseDir: string, candidate: string): string {
-  if (isAbsolute(candidate)) {
-    return candidate;
-  }
-  return resolve(baseDir, candidate);
 }
 
 function normalizePreviewContinueKey(value: string): string {
@@ -471,7 +445,7 @@ async function resolveFallbackPreviewIdentity(
   throwIfAborted(signal);
   const resolved = resolveChart(chart);
   const resolver = resolved.timing;
-  const triggers = resolved.sampleTriggers;
+  const triggers = listAutoPlaySounds(resolved);
   const midiFile = resolveChartMIDIFile(chart);
   if (triggers.length === 0 && midiFile === undefined) {
     return undefined;
@@ -544,7 +518,7 @@ function computeFallbackContinueKey(payload: FallbackSignaturePayload): string {
   };
 
   const lines: string[] = [];
-  lines.push('fallback-preview-signature-v4');
+  lines.push('fallback-preview-signature-v0');
   lines.push(`source:${payload.sourceFormat}`);
   lines.push(`baseBPM:${encodeSignatureNumber(payload.baseBPM)}`);
   for (const [beat, bpm, seconds] of payload.tempoPoints) {
@@ -567,21 +541,6 @@ function computeFallbackContinueKey(payload: FallbackSignaturePayload): string {
   const primary = fnv1a64Hex(serialized, 0xcbf29ce484222325n);
   const secondary = fnv1a64Hex(serialized, 0xaf63dc4c8601ec8cn);
   return `fallback:${`${primary}${secondary}`.slice(0, 24)}`;
-}
-
-function createPreviewPathCandidates(chart: BeMusicJSON, previewPath: string): string[] {
-  const normalizedPreview = previewPath.trim();
-  if (normalizedPreview.length === 0) {
-    return [];
-  }
-
-  const normalizedPathWAV = typeof chart.bms.pathWAV === 'string' ? chart.bms.pathWAV.trim() : '';
-  const candidates = new Set<string>([normalizedPreview]);
-  if (!isAbsolute(normalizedPreview) && normalizedPathWAV.length > 0) {
-    const joined = `${normalizedPathWAV.replace(/[\\/]+$/, '')}/${normalizedPreview.replace(/^[\\/]+/, '')}`;
-    candidates.add(joined);
-  }
-  return [...candidates];
 }
 
 function trimPreviewLeadingSilence(rendered: RenderResult): RenderResult {

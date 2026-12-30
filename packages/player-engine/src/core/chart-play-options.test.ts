@@ -12,17 +12,17 @@ const player = {
 };
 const dp = { doublePlay: true, hasScratch: true };
 const sp = { doublePlay: false, hasScratch: true };
-const program = (options: object) => ({ version: 1 as const, options });
+const program = (options: object) => ({ version: 0 as const, options });
 
 test('records only effective player options when chart declarations take precedence', () => {
   expect(
     resolveChartPlayProgram(
-      { version: 1, options: { judge: 'GOOD2BAD' } },
+      { version: 0, options: { judge: 'GOOD2BAD' } },
       { judge: 'GREAT2BAD', hellJudge: true, notes: 'DBLCOPY' },
       { playVariant: '7', course: true },
     ),
   ).toEqual({
-    program: { version: 3, options: { judge: 'GOOD2BAD', hellJudge: true, notes: 'DOUBLE' } },
+    program: { version: 0, options: { judge: 'GOOD2BAD', hellJudge: true, notes: 'DOUBLE' } },
     diagnostics: [{ code: 'unsupported-option', declaration: '774:NOTES_DBLCOPY' }],
     playerOptions: { hellJudge: true, notes: 'DOUBLE' },
   });
@@ -30,17 +30,17 @@ test('records only effective player options when chart declarations take precede
 
 test('omits a player selection that has no effect', () => {
   expect(
-    resolveChartPlayProgram({ version: 3, options: {} }, { notes: 'COPY' }, { playVariant: '7', course: true }),
+    resolveChartPlayProgram({ version: 0, options: {} }, { notes: 'COPY' }, { playVariant: '7', course: true }),
   ).toEqual({
-    program: { version: 3, options: {} },
+    program: { version: 0, options: {} },
     diagnostics: [{ code: 'unsupported-option', declaration: '774:NOTES_COPY' }],
     playerOptions: {},
   });
 });
 
-test('keeps the recorded program version when the chart supplies all options', () => {
-  const declared = { version: 1, options: { notes: 'DOUBLE' } } as const;
-  expect(resolveChartPlayProgram(declared, undefined, { playVariant: '24', course: false })).toEqual({
+test('keeps the program when the chart supplies all options', () => {
+  const declared = { version: 0, options: { notes: 'DOUBLE' } } as const;
+  expect(resolveChartPlayProgram(declared, undefined, { playVariant: '7', course: false })).toEqual({
     program: declared,
     diagnostics: [],
     playerOptions: {},
@@ -76,7 +76,7 @@ test.each([
 test('ADDMINE replaces the mine option and leaves the arrangement', () => {
   expect(applyChartPlayOptions(player, program({ addMine: true }), dp).selection).toEqual({
     ...player,
-    mineModifier: 'ADD_RANDOM',
+    mineModifier: 'NANASI_ADD',
   });
   // Judge modifiers belong to the engine's ruleset, not to the host's arrangement.
   expect(applyChartPlayOptions(player, program({ judge: 'GOOD2BAD' }), dp).selection).toEqual(player);

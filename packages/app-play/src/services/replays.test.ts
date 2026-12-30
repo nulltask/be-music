@@ -1,4 +1,4 @@
-import type { BeMusicCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import playerPackageJSON from '../../package.json' with { type: 'json' };
 import { REPLAY_RECORDER, ReplayAutoSave } from './replays.ts';
@@ -35,25 +35,25 @@ describe('REPLAY_RECORDER', () => {
 function replay(title = 'Fixture A'): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: CREATED_AT,
     chart: {
       title,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
     },
   };
 }
@@ -61,7 +61,7 @@ function replay(title = 'Fixture A'): BeMusicReplay {
 function courseLog(): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: CREATED_AT,
     course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
     stages: [{ played: true, replay: replay() }],

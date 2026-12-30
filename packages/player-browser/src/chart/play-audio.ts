@@ -11,7 +11,7 @@ import {
   collectBmsWAVPlaybackModifiers,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
-import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
 import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
@@ -50,7 +50,10 @@ export function collectChartVolumeMultipliers(chart: BeMusicJSON): Map<string, n
 
 export interface LoadPlaySamplesOptions {
   audioContext: BaseAudioContext;
-  /** The resolved chart (after `#RANDOM` / `#IF`), so `#IF`-gated `#WAV`s match the chosen branches. */
+  /**
+   * The resolved chart (after `#RANDOM` / `#IF`), so `#IF`-gated `#WAV`s match the chosen branches. A `#CONDITIONAL`
+   * play gives the chart with every branch: it picks them as it runs, after the samples are loaded.
+   */
   chart: BeMusicJSON;
   source: BrowserAssetSource;
   chartPath: string;
@@ -298,7 +301,7 @@ function resolveWindowSamplePaths(
   chart: BeMusicJSON,
   samples: ReturnType<typeof resolvePlayWindowSamples>,
 ): Map<string, number | undefined> {
-  const base = resolveBMSBase(chart);
+  const base = resolveIdBase(chart);
   const longKeys = chart.sourceFormat === 'bmson';
   const always = new Set<string>();
   const before = new Map<string, number>();

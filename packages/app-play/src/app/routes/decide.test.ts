@@ -209,6 +209,8 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     showSelect: vi.fn<DecideRouteDeps['showSelect']>(async () => {}),
     showChartLoadFailure: vi.fn<DecideRouteDeps['showChartLoadFailure']>(),
     playChart: vi.fn<DecideRouteDeps['playChart']>(async () => {}),
+    chartFacts: () => ({ siblings: [], readme: false, replayExists: false }),
+    scoreboard: { playerName: undefined },
     buildPlayScene: vi.fn<DecideRouteDeps['buildPlayScene']>((_song, { kit }) => {
       const play = fakePlay(kit.family);
       plays.push(play);

@@ -1,11 +1,12 @@
 import { mapGaugeValues, type GaugeValues } from './gauge-tables.ts';
 import { createLR2GoodAttackGauge, createLR2PerfectAttackGauge } from './lr2-attack.ts';
 import type { GaugeGutsStep, GaugeSpec, JudgeWindowSetUs, RulesetId, RulesetWindowTables } from './definitions.ts';
+import type { CourseGaugeId, GaugeId } from './gauge-id.ts';
 import { resolvePlugoutCourseGauge, resolvePlugoutGaugeId, resolvePlugoutGradeStageStart } from './plugout.ts';
 
 /**
  * Course play (LR2 grade / expert / nonstop courses and beatoraja courses): which gauge a stage runs on and how a
- * course's judge constraint narrows the windows. Shared by the engine and the replay simulator through
+ * course's judge constraint narrows the windows. A play and the re-judging of its replay read it through
  * `resolveRuleset`, like every other ruleset rule.
  */
 
@@ -91,7 +92,7 @@ export interface RulesetCourseOptions {
 /** LR2's low-HP damage reduction on course gauges: BAD / POOR / empty POOR × 0.6 below 32 % (OpenLR2 L1955-L1961). */
 const LR2_COURSE_GUTS: readonly GaugeGutsStep[] = [{ threshold: 32, multiplier: 0.6 }];
 
-function lr2CourseGauge(id: string, values: GaugeValues): GaugeSpec {
+function lr2CourseGauge(id: CourseGaugeId, values: GaugeValues): GaugeSpec {
   // Course HP starts at 100 with no 2 % floor (L24532-L24535, L1964) and is pinned at 0 once it falls below 2
   // (L1971-L1975): a survival gauge with LR2's death border, whatever gauge the player picked.
   return { id, min: 0, max: 100, initial: 100, border: 0, survival: true, death: 2, values, guts: LR2_COURSE_GUTS };
@@ -171,7 +172,7 @@ const CLASS_GAUGES: Readonly<Record<CourseGaugeSet, readonly [ClassGaugeRow, Cla
   ],
 };
 
-const CLASS_GAUGE_IDS = ['CLASS', 'EXCLASS', 'EXHARDCLASS'] as const;
+const CLASS_GAUGE_IDS = ['CLASS', 'EXCLASS', 'EXHARDCLASS'] as const satisfies readonly CourseGaugeId[];
 
 /**
  * beatoraja's class gauges (`GaugeProperty`): min 0, max 100, start 100, border 0, no TOTAL modifier. A course plays
@@ -230,7 +231,7 @@ export function resolveDefaultCourseGaugeSet(laneMode: string): CourseGaugeSet {
  * - beatoraja and That-Which-Must-Not-Be-Named: GROOVE / EASY play `CLASS`, HARD `EXCLASS`, DEATH `EXHARDCLASS` (`GrooveGauge.create`: types up
  *   to NORMAL → CLASS, HARD → EXCLASS, EX-HARD / HAZARD → EXHARDCLASS).
  */
-export function resolveCourseGaugeId(rulesetId: RulesetId, kind: RulesetCourseKind, selectedGauge: string): string {
+export function resolveCourseGaugeId(rulesetId: RulesetId, kind: RulesetCourseKind, selectedGauge: string): GaugeId {
   if (rulesetId !== 'lr2' && ['P-ATTACK', 'G-ATTACK'].includes(selectedGauge))
     throw new RangeError('Attack gauges are available only for LR2.');
   // plugout's course gauge follows the single-play gauge picked (`resolvePlugoutCourseGauge`).

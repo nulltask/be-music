@@ -25,7 +25,10 @@ export const JUDGE_TIME_EPSILON_SECONDS = 1e-6;
 /** `#WAV00` — the sample a mine explosion plays, when the chart defines one. */
 export const LANDMINE_EXPLOSION_SAMPLE_KEY = '00';
 
-/** Everything about the play that stays fixed while it runs. */
+/**
+ * Everything about the play that stays fixed while it runs. No field is optional: live play and re-judging a replay each
+ * build one, and a field added here does not compile until both have decided on it (`undefined` where it has none).
+ */
 export interface JudgeCoreConfig {
   ruleset: RulesetConfig;
   /** Judged notes, sorted by time. The core marks them `judged` (and sets `visibleUntilBeat` on long notes). */
@@ -33,20 +36,20 @@ export interface JudgeCoreConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: TimedPlayableNote[] | undefined;
+  dummyNotes: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
   scratchChannels: ReadonlySet<string>;
   /** AUTO SCRATCH: the core plays the scratch lanes itself and ignores input on them. */
   autoScratch: boolean;
-  /** The assisted subset of scratchChannels; absent means the legacy combined switch. */
-  autoScratchChannels?: ReadonlySet<string>;
+  /** The assisted subset of scratchChannels; `undefined` means all of them. */
+  autoScratchChannels: ReadonlySet<string> | undefined;
   /**
    * ANY KEY (#751): a press takes the nearest unjudged note in reach on any lane and holds that lane until its key comes
    * up (`any-key.ts`). Inputs keep naming the keys' own lanes; the core routes them.
    */
-  anyKey?: boolean;
+  anyKey: boolean;
   /**
    * Scale of the millisecond domain (`nowMs`, release-margin deadlines, lane press / release stamps) per chart second.
    * Live play runs it on the playback clock (`1000 / speed`, wall-clock milliseconds); a replay runs it on chart time
@@ -55,27 +58,27 @@ export interface JudgeCoreConfig {
   judgeMsPerChartSecond: number;
   /**
    * Skip building `trace` effects. Live play with a UI discards them (only the terminal log writes them), so it sets
-   * this to keep their objects off the judge path. Absent means they are emitted.
+   * this to keep their objects off the judge path.
    */
-  omitTraceEffects?: boolean;
+  omitTraceEffects: boolean;
   /** `#WAVxx` table, for the mine explosion sample. */
   wavResources: Readonly<Record<string, string>>;
   /**
    * The explosion slot by chart time in place of `#WAV00` (`PlayerPlayRuntime.landmineSampleKeys`), in time order: a
    * mine uses the last cue at or before its own time; a cue without `sampleKey` is silent.
    */
-  landmineSampleKeys?: ReadonlyArray<{ seconds: number; sampleKey?: string }>;
+  landmineSampleKeys: ReadonlyArray<{ seconds: number; sampleKey?: string }> | undefined;
   /** Object-id radix, for reading mine damage values. */
   idBase: 36 | 62;
   sourceFormat: BeMusicSourceFormat;
-  /** The base mine damage values are read in (`resolveLandmineDamageBase`): 62 for a `.bmd` chart; 36 when left out. */
-  mineDamageBase?: 36 | 62;
+  /** The base mine damage values are read in (`resolveLandmineDamageBase`): 62 for a `.bmd` chart. */
+  mineDamageBase: 36 | 62;
   /**
    * Authored time of the negative BPM that freezes chart events, autoplay, mines and miss sweeps.
    */
-  reversalSeconds?: number;
-  /** Observed activation tick used to mirror input times. A legacy replay mirrors at the authored time. */
-  reversalAnchor?: { readonly seconds: number };
+  reversalSeconds: number | undefined;
+  /** Observed activation tick used to mirror input times. */
+  reversalAnchor: { readonly seconds: number } | undefined;
   /**
    * The play ends the moment a survival gauge empties (`PlayerOptions.endOnFailure`): from the judgment that emptied
    * it on, nothing is scored (see `isJudgingClosed`).
@@ -85,11 +88,11 @@ export interface JudgeCoreConfig {
    * Practice starts here: earlier note heads (including their tails) are consumed without scoring, those of the branches
    * the `#CONDITIONAL` blocks passed take included.
    */
-  practiceFromSeconds?: number;
-  /** The chart second the play starts at: 0 when absent, below it for a play that starts before its chart. */
-  startSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
-  conditional?: ConditionalPlay;
+  practiceFromSeconds: number | undefined;
+  /** The chart second the play starts at: 0, or below it for a play that starts before its chart. */
+  startSeconds: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); `undefined` for a chart without any. */
+  conditional: ConditionalPlay | undefined;
 }
 
 /** The play's running result — the same shape as the engine's public `PlayerSummary`. */
@@ -109,6 +112,22 @@ export interface JudgeCoreScore {
   applyGaugeTick: (judge: GaugeJudgeIndex, rate: number) => void;
   /** Empties the gauge for good (LR2's `HP = 0` when a reversed play ends with notes outstanding). */
   drainGaugeToZero: () => void;
+  /** Hears every judgment right after it is scored. Hearing them changes nothing the core derives. */
+  onJudgment?: (judgment: ScoredJudgment) => void;
+}
+
+/** A judgment the core scored, as a replay's judgment timeline needs it. */
+export interface ScoredJudgment {
+  readonly kind: GrooveGaugeJudgmentKind;
+  /** The chart second it was made at. */
+  readonly seconds: number;
+  readonly channel: string;
+  /** The note judged; absent for an empty POOR, which takes no note. */
+  readonly note?: TimedPlayableNote;
+  /** The note is done with this judgment: not so for the head of a charge note, or a BAD that keeps its note. */
+  readonly settlesNote: boolean;
+  /** How late (ms, < 0 early) the key was; absent for a judgment no key was timed for. */
+  readonly signedDeltaMs?: number;
 }
 
 /** A Hell Charge note passing the judge line: its gauge ticks run from its judged head until its tail passes. */
@@ -160,10 +179,12 @@ export interface JudgeCoreState {
   readonly applyGaugeDelta: (delta: number) => void;
   readonly applyGaugeTick: (judge: GaugeJudgeIndex, rate: number) => void;
   readonly drainGaugeToZero: () => void;
+  readonly onJudgment: JudgeCoreScore['onJudgment'];
   combo: number;
   /**
-   * Lanes whose key is down: between a `hold` and a `release`. The core takes key-state input only — a driver whose
-   * input reports no releases infers them first (`play-key-inference.ts`) — so a press never holds a lane by itself.
+   * Lanes whose key is down: from a `press` to a `release`, the two a replay records. The core takes key-state input only: a driver
+   * whose input reports no releases infers them first (`play-key-inference.ts`). Under ANY KEY only the press knows the
+   * lane (`pressAnyKey`).
    */
   readonly heldChannels: Set<string>;
   readonly activeLongNotes: Map<string, ActiveLongNoteState>;
@@ -283,16 +304,14 @@ export type JudgeCoreInput =
       code?: string;
     }
   /**
-   * Keys went down and stay down (key-state input): the lanes count as held until released. `inferred`: the driver
-   * inferred it from input without releases, so no lane cue shows it. `tokens` name the keys, which ANY KEY routes by.
+   * Keys went down (key-state input): a cue for their lanes, but under ANY KEY, where only the press knows its lane.
+   * `inferred`: the driver inferred it from input without releases, so nothing shows it. It judges nothing: the replay
+   * does not record it, so the `press` is what holds a lane.
    */
   | {
       kind: 'hold';
       channels: ReadonlySet<string>;
-      tokens?: readonly string[];
       inferred?: boolean;
-      /** The physical input holding the lanes (see `press`). */
-      source?: InputSource;
     }
   /**
    * Keys came up at `nowSec`, where the release is judged and recorded. `inferred`: the driver inferred it from input
@@ -342,11 +361,7 @@ export type JudgeCoreEffect =
       spin?: ScratchSpin;
       /** The physical input (`ReplayInputEvent.code`). */
       code?: string;
-      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`), in chart seconds. */
-      undecided?: { noteSeconds?: number };
     }
-  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
-  | { kind: 'record-wait' }
   /** Count an empty POOR in the replay's native result. */
   | { kind: 'record-empty-poor' }
   /** An input is about to be judged at `seconds` (replay): flush time-scheduled trace output up to it first. */

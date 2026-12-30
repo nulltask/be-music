@@ -1,14 +1,22 @@
+import { countReplayNotes } from './rulesets.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
-import { stitchNonstopCourse } from '../course/nonstop/compose.ts';
+import { stitchNonstopCourse, type NonstopStitchMap } from '../course/nonstop/compose.ts';
 import { preparePlaybackChart, type PlayerOptions } from '../index.ts';
 import { manualPlay } from '../test-support/virtual-player.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
-import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
+import { parseCourseReplay, serializeCourseReplay, simulateCourseReplay, createNonstopCourseReplay } from './course.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayInputEvent } from './format.ts';
-import { resolveNonstopNoteStages, resolveNonstopReplayStages, splitNonstopReplay } from './nonstop.ts';
+import {
+  resolveNonstopNoteStages,
+  resolveNonstopReplayStages,
+  splitNonstopReplay,
+  type NonstopStageChartFacts,
+  type ReplayNonstopStage,
+  countNonstopStagesReached,
+} from './nonstop.ts';
 import { simulateReplay } from './simulate.ts';
 
 const bms = (...lines: string[]) => parseChart(lines.join('\n'), 'bms');
@@ -46,16 +54,15 @@ function pressesOf(
     .sort((left, right) => left.timeUs - right.timeUs)
     .forEach((note, index) => {
       if (miss(index)) return;
-      events.push({ seq: events.length, timeUs: note.timeUs, action: 'down', channels: [note.channel], source: 0 });
+      events.push({ timeUs: note.timeUs, action: 'down', channels: [note.channel], source: 0 });
       events.push({
-        seq: events.length,
         timeUs: note.timeUs + 40_000,
         action: 'up',
         channels: [note.channel],
         source: 0,
       });
     });
-  return events.sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 async function playStitched(
@@ -81,23 +88,29 @@ async function playStitched(
   return { stitched, replay: replay! };
 }
 
+/** The stages of a stitched play, each with its chart. */
+const stagesOf = (
+  map: NonstopStitchMap,
+  charts: readonly NonstopStageChartFacts[] = [],
+  draws?: Parameters<typeof resolveNonstopReplayStages>[1],
+): ReplayNonstopStage[] =>
+  resolveNonstopReplayStages(map, draws).map((placement, index) => ({ chart: charts[index] ?? {}, ...placement }));
+
 describe('NONSTOP replays', () => {
   test('cuts each stage out of the stitched play with its own notes, inputs and carried state', async () => {
     const { stitched, replay } = await playStitched((index) => index === 1);
     const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
     expect(noteStages.filter((stage) => stage === 0)).toHaveLength(3);
     expect(noteStages.filter((stage) => stage === 1)).toHaveLength(4);
-    const stages = resolveNonstopReplayStages(stitched.map);
-    const [first, second] = splitNonstopReplay(
-      { replay, stages, noteStages },
-      [
-        { title: 'A', md5: 'a'.repeat(32) },
-        { title: 'B', md5: 'b'.repeat(32) },
-      ],
-      { ruleset: 'lr2' },
-    );
-    expect(first!.chart).toMatchObject({ title: 'A', noteCount: 3 });
-    expect(second!.chart).toMatchObject({ title: 'B', noteCount: 4 });
+    const stages = stagesOf(stitched.map, [
+      { title: 'A', md5: 'a'.repeat(32) },
+      { title: 'B', md5: 'b'.repeat(32) },
+    ]);
+    const [first, second] = splitNonstopReplay({ replay, stages, noteStages }, { ruleset: 'lr2' });
+    expect([first!, second!].map(({ chart }) => [chart.title, countReplayNotes(chart)])).toEqual([
+      ['A', 3],
+      ['B', 4],
+    ]);
     // Stage 2's notes are timed from its own zero: its first note is a quarter into its measure 2 (2.25 s).
     expect(second!.chart.notes[0]!.timeUs).toBe(2_250_000);
     expect(first!.inputs).toHaveLength(4);
@@ -110,7 +123,7 @@ describe('NONSTOP replays', () => {
       {
         ...replay,
         inputs: replay.inputs.filter((input) => input.timeUs < stages[1]!.windowStartUs),
-        play: { ...replay.play, aborted: true, abortedAtUs: stages[1]!.windowStartUs },
+        play: { ...replay.play, end: { reason: 'quit', timeUs: stages[1]!.windowStartUs } },
       },
       { ruleset: 'lr2' },
     );
@@ -144,8 +157,7 @@ describe('NONSTOP replays', () => {
       expect(notes[1]!.timeUs).toBe(notes[2]!.timeUs);
       const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, notes);
       const [first, second] = splitNonstopReplay(
-        { replay, stages: resolveNonstopReplayStages(stitched.map), noteStages },
-        [{ title: 'A' }, { title: 'B' }],
+        { replay, stages: stagesOf(stitched.map), noteStages },
         { ruleset: 'lr2' },
       );
       const chartLanes = (log: BeMusicReplay) => log.chart.notes.map((note) => note.sourceChannel ?? note.channel);
@@ -155,32 +167,22 @@ describe('NONSTOP replays', () => {
       expect(simulateReplay(first!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
       expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
     });
-
-    test('keep the list a run of an earlier stitching rule version recorded', async () => {
-      const { stitched, replay } = await playStitched(undefined, {}, seam());
-      const { notes } = replay.chart;
-      const stagesOf = (stitch?: number) => resolveNonstopNoteStages(stitched.chart, stitched.map, notes, { stitch });
-      // The replay lists key 2 before key 4: matched by time alone, the first of them went to the first stage.
-      expect(notes.map((note) => note.channel)).toEqual(['11', '12', '14', '13']);
-      expect(stagesOf(5)).toEqual([0, 0, 1, 1]);
-      expect(stagesOf()).toEqual([0, 1, 0, 1]);
-    });
   });
 
   test('gives a judged FREE ZONE to the stage whose window it is in', async () => {
     const zoned = bms('#BPM 240', '#WAV01 b.wav', '#00111:01', '#002SG:01010000', '#00311:01');
     const { stitched, replay } = await playStitched(undefined, {}, stitch([STAGES[0]!, zoned]));
     const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
-    const zone = replay.chart.notes.find((note) => note.zone === true)!;
-    expect(zone.type).toBe('freezone');
-    expect(noteStages[zone.id]).toBe(1);
+    const zone = replay.chart.notes.findIndex((note) => note.zone === true);
+    expect(replay.chart.notes[zone]?.type).toBe('freezone');
+    expect(noteStages[zone]).toBe(1);
   });
 
   test('hands a cut-out stage every gauge of the auto-shift ladder', async () => {
     const { stitched, replay } = await playStitched((index) => index === 1, { gaugeAutoShift: 'BEST_CLEAR' });
     const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
-    const stages = resolveNonstopReplayStages(stitched.map);
-    const [, second] = splitNonstopReplay({ replay, stages, noteStages }, [], { ruleset: 'lr2' });
+    const stages = stagesOf(stitched.map);
+    const [, second] = splitNonstopReplay({ replay, stages, noteStages }, { ruleset: 'lr2' });
     const { gauges } = second!.play.course!.carryIn!;
     expect(Object.keys(gauges!)).toEqual(['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH']);
     // The missed note cost each gauge its own damage, and no gauge took another's value.
@@ -192,10 +194,9 @@ describe('NONSTOP replays', () => {
       splitNonstopReplay(
         {
           replay,
-          stages: resolveNonstopReplayStages(stitched.map),
+          stages: stagesOf(stitched.map),
           noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
         },
-        [],
         { ruleset: 'lr2' },
       );
     const plain = await playStitched();
@@ -212,14 +213,13 @@ describe('NONSTOP replays', () => {
     const { stitched, replay } = await playStitched();
     const last = replay.chart.notes.at(-1)!;
     Object.assign(last, { type: 'long', endTimeUs: last.timeUs + 500_000, playedEndTimeUs: last.timeUs + 250_000 });
-    const [firstStage, secondStage] = resolveNonstopReplayStages(stitched.map);
+    const [firstStage, secondStage] = stagesOf(stitched.map);
     const [, second] = splitNonstopReplay(
       {
         replay,
         stages: [firstStage!, { ...secondStage!, offsetUs: 1_000_000 }],
         noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
       },
-      [{ title: 'A' }, { title: 'B' }],
       { ruleset: 'lr2' },
     );
     expect(second!.chart.notes.at(-1)).toMatchObject({
@@ -232,29 +232,27 @@ describe('NONSTOP replays', () => {
   test('keeps input routing stable when notes are out of order or tied', async () => {
     const { replay } = await playStitched();
     replay.chart.notes = [
-      { id: 0, timeUs: 200_000, channel: '11', type: 'normal' },
-      { id: 1, timeUs: 100_000, channel: '11', type: 'normal' },
-      { id: 2, timeUs: 200_000, channel: '11', type: 'normal' },
-      { id: 3, timeUs: 150_000, channel: '12', type: 'normal' },
-      { id: 4, timeUs: 150_000, channel: '11', type: 'mine', damage: 1 },
+      { timeUs: 200_000, channel: '11', type: 'normal' },
+      { timeUs: 100_000, channel: '11', type: 'normal' },
+      { timeUs: 200_000, channel: '11', type: 'normal' },
+      { timeUs: 150_000, channel: '12', type: 'normal' },
+      { timeUs: 150_000, channel: '11', type: 'mine', damage: 1 },
     ];
-    replay.chart.noteCount = 4;
     replay.inputs = [
-      { seq: 0, timeUs: 150_000, action: 'down', channels: ['11'], source: 0 },
-      { seq: 1, timeUs: 160_000, action: 'up', channels: ['11'], source: 0 },
-      { seq: 2, timeUs: 175_000, action: 'down', channels: ['12', '11'], source: 0 },
-      { seq: 3, timeUs: 200_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 150_000, action: 'down', channels: ['11'], source: 0 },
+      { timeUs: 160_000, action: 'up', channels: ['11'], source: 0 },
+      { timeUs: 175_000, action: 'down', channels: ['12', '11'], source: 0 },
+      { timeUs: 200_000, action: 'down', channels: ['11'], source: 0 },
     ];
     const [first, second] = splitNonstopReplay(
       {
         replay,
         stages: [
-          { offsetUs: 0, windowStartUs: 0, windowEndUs: 170_000, rate: 1 },
-          { offsetUs: 0, windowStartUs: 170_000, rate: 1 },
+          { chart: {}, offsetUs: 0, windowStartUs: 0, windowEndUs: 170_000, rate: 1 },
+          { chart: {}, offsetUs: 0, windowStartUs: 170_000, rate: 1 },
         ],
         noteStages: [1, 0, 0, 0, 0],
       },
-      [],
       { ruleset: 'lr2' },
     );
     expect(first!.inputs.map((input) => input.timeUs)).toEqual([175_000]);
@@ -299,10 +297,9 @@ describe('NONSTOP replays', () => {
       const [, second] = splitNonstopReplay(
         {
           replay: replay!,
-          stages: resolveNonstopReplayStages(stitched.map),
+          stages: stagesOf(stitched.map),
           noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay!.chart.notes),
         },
-        [{}, {}],
         { ruleset },
       );
       expect(simulateReplay(second!, { ruleset }).judge).toMatchObject({ pgreat: 0, great: 4 });
@@ -320,10 +317,9 @@ describe('NONSTOP replays', () => {
     const logs = splitNonstopReplay(
       {
         replay,
-        stages: resolveNonstopReplayStages(stitched.map),
+        stages: stagesOf(stitched.map),
         noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
       },
-      [],
       { ruleset: 'lr2' },
     );
     const run = simulateReplay(replay, { ruleset: 'lr2' });
@@ -352,10 +348,9 @@ describe('NONSTOP replays', () => {
     const logs = splitNonstopReplay(
       {
         replay,
-        stages: resolveNonstopReplayStages(stitched.map),
+        stages: stagesOf(stitched.map),
         noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
       },
-      [],
       { ruleset: 'lr2' },
     ).map((log) => parseReplay(serializeReplay(log)));
     const run = simulateReplay(replay, { ruleset: 'lr2' });
@@ -370,20 +365,24 @@ describe('NONSTOP replays', () => {
     const { stitched, replay } = await playStitched();
     const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
     // The first stage was resolved with a `#RANDOM` draw; the second had no control flow.
-    const stages = resolveNonstopReplayStages(stitched.map, [[{ command: 'RANDOM', range: 2, value: 1 }], []]);
-    expect(stages.map((stage) => stage.randomDraws)).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], undefined]);
-    const split = splitNonstopReplay(
-      { replay, stages, noteStages },
+    const stages = stagesOf(
+      stitched.map,
       [{ chartFingerprint: 'bmfp0:a' }, { chartFingerprint: 'bmfp0:b' }],
-      { ruleset: 'lr2' },
+      [[{ command: 'RANDOM', range: 2, value: 1 }], []],
     );
-    const log = createCourseReplay({
+    expect(stages.map((stage) => stage.randomDraws)).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], undefined]);
+    const log = createNonstopCourseReplay({
       course: { name: 'Nonstop', kind: 'nonstop', constraints: [], trophies: [] },
-      stages: split.map((stageLog) => ({ played: true as const, replay: stageLog })),
-      nonstop: { connections: ['cut'], placement: 'intended', replay, stages, noteStages },
+      nonstop: { connections: ['cut'], placement: 'intended', stitch: 0, replay, stages, noteStages },
     });
     const run = simulateReplay(replay, { ruleset: 'lr2' });
     const course = simulateCourseReplay(log, { ruleset: 'lr2' });
+    // The stages come out of the one play recorded, so a change to it reaches them as well.
+    const silent = { ...log, nonstop: { ...log.nonstop, replay: { ...replay, inputs: [] } } };
+    expect(simulateCourseReplay(silent, { ruleset: 'lr2' })).toMatchObject({
+      exScore: 0,
+      stages: [{ exScore: 0 }, { exScore: 0 }],
+    });
     expect(course).toMatchObject({
       judge: run.judge,
       exScore: run.exScore,
@@ -399,10 +398,11 @@ describe('NONSTOP replays', () => {
     expect(() =>
       parseCourseReplay({ ...JSON.parse(serializeCourseReplay(log)), nonstop: { ...log.nonstop, noteStages: [0] } }),
     ).toThrow(/noteStages/);
-    // The stitching rule version round-trips and must be a positive integer.
+    // A run stitched by another version of the rules, or by one it does not name, is not read.
     const json = JSON.parse(serializeCourseReplay(log));
-    expect(parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch: 2 } }).nonstop?.stitch).toBe(2);
-    expect(() => parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch: 0 } })).toThrow(/nonstop\.stitch/);
+    expect(json.nonstop.stitch).toBe(0);
+    for (const stitch of [1, 9, undefined])
+      expect(() => parseCourseReplay({ ...json, nonstop: { ...json.nonstop, stitch } })).toThrow(/nonstop\.stitch/);
     // Ranked on its stitched play, keyed by the stage charts the cut-out stages name.
     expect(checkCourseReplayEligibility(log)).toMatchObject({
       eligible: true,
@@ -427,12 +427,32 @@ describe('NONSTOP replays', () => {
   });
 });
 
+describe('countNonstopStagesReached', () => {
+  const run = (end: BeMusicReplay['play']['end'], noteTimesUs: number[], inputTimesUs: number[] = []) => ({
+    replay: {
+      chart: { notes: noteTimesUs.map((timeUs) => ({ timeUs })) },
+      inputs: inputTimesUs.map((timeUs) => ({ timeUs })),
+      play: { end },
+    } as unknown as BeMusicReplay,
+    stages: [0, 1_000_000, 2_000_000].map((windowStartUs) => ({ chart: {}, offsetUs: 0, windowStartUs, rate: 1 })),
+  });
+
+  test.each([
+    ['its last note', run({ reason: 'complete' }, [500_000, 2_500_000]), 3],
+    ['its last input, past the notes', run({ reason: 'complete' }, [500_000], [1_200_000]), 2],
+    ['the quit, notes left over or not', run({ reason: 'quit', timeUs: 999_999 }, [500_000, 2_500_000]), 1],
+    ['the quit at a seam', run({ reason: 'quit', timeUs: 1_000_000 }, [500_000, 2_500_000]), 2],
+  ])('counts the stages up to %s', (_name, nonstop, reached) => {
+    expect(countNonstopStagesReached(nonstop)).toBe(reached);
+  });
+});
+
 test('split NONSTOP replay preserves each stage display program on its local clock', async () => {
   const { stitched, replay } = await playStitched();
-  const stages = resolveNonstopReplayStages(stitched.map);
+  const stages = stagesOf(stitched.map);
   const second = stages[1]!;
   replay.chart.chartOptions = {
-    version: 1,
+    version: 0,
     initial: { hiSpeed: 0.77 },
     cues: [
       { timeUs: second.windowStartUs, state: { hiSpeed: 100 } },
@@ -441,7 +461,6 @@ test('split NONSTOP replay preserves each stage display program on its local clo
   };
   const stageLogs = splitNonstopReplay(
     { replay, stages, noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes) },
-    [{}, {}],
     { ruleset: 'lr2' },
   );
   const program = stageLogs[1]!.chart.chartOptions!;

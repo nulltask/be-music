@@ -29,14 +29,14 @@ function chartOf(objects: readonly LaneObject[], lnMode?: 1 | 2 | 3): BeMusicJSO
   const json = createEmptyJSON('bms');
   // One measure per second.
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['ZZ'];
-  if (lnMode !== undefined) json.bms.lnMode = lnMode;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   const place = (channel: string, ms: number, value: string): void => {
     json.events.push({
       measure: Math.floor(ms / 1000),
       channel,
-      position: [Math.round((ms % 1000) * 1000), 1_000_000],
+      position: [Math.round((ms % 1000) * 10_000), 10_000_000],
       value,
     });
   };
@@ -51,9 +51,9 @@ function chartOf(objects: readonly LaneObject[], lnMode?: 1 | 2 | 3): BeMusicJSO
 }
 
 function inputsOf(presses: LanePlay['presses']): ReplayInputEvent[] {
-  return presses.flatMap(([down, up], index) => [
-    { seq: index * 2, timeUs: Math.round(down * 1000), action: 'down' as const, channels: ['11'], source: 0 },
-    { seq: index * 2 + 1, timeUs: Math.round(up * 1000), action: 'up' as const, channels: ['11'], source: 0 },
+  return presses.flatMap(([down, up]) => [
+    { timeUs: Math.round(down * 1000), action: 'down' as const, channels: ['11'], source: 0 },
+    { timeUs: Math.round(up * 1000), action: 'up' as const, channels: ['11'], source: 0 },
   ]);
 }
 
@@ -121,6 +121,17 @@ describe('a mine behind a note still to be judged under LR2', () => {
     { name: 'no press', presses: [], expected: { poor: 1 } },
   ] as const)('$name', async ({ presses, expected }) => {
     expect(await judgeLane({ objects, presses })).toEqual({ ...NONE, ...expected });
+  });
+});
+
+describe('a mine and a note less than a microsecond apart under LR2', () => {
+  // The note before them takes the press as a BAD, and the press goes on to the next object. A replay holds the two at
+  // one time: `play` checks that the live play takes them so too.
+  test.each([
+    { name: 'the mine first', objects: [note(2000), mine(2119.9999), note(2120)] },
+    { name: 'the note first', objects: [note(2000), note(2120), mine(2120.0001)] },
+  ])('$name', async ({ objects }) => {
+    for (const at of [2101, 2110, 2120, 2150]) await play({ objects, presses: [tapAt(at)] });
   });
 });
 

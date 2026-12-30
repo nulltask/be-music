@@ -373,7 +373,7 @@ export const BEATORAJA_NUM = {
   /**
    * Community-extended `total = 368` — the chart's `#TOTAL` header value (gauge total per
    * BMS spec). Not in beatoraja's stock public prop.lua but ModernChic / GdbG_Skin both
-   * surface it through `value[]` ref 368. Sourced from `chart.metadata.total`.
+   * surface it through `value[]` ref 368. Sourced from `resolveChartTotal`.
    */
   BMS_TOTAL: 368,
   /** `judgerank = 400`: the chart's judge rank, in beatoraja's percent. */

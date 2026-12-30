@@ -12,24 +12,24 @@ function event(measure: number, channel: string, value = '01'): BeMusicEvent {
 function chart(extra: BeMusicEvent | BeMusicEvent[], options: string[]): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 4;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 4, unit: 'absolute' };
   json.bms.options = options;
   json.events = [event(1, '11'), ...[extra].flat(), event(6, '11')];
   return json;
 }
 
-function input(seq: number, timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
-  return { seq, timeUs, action, channels: [channel], source: 0 };
+function input(timeUs: number, action: 'down' | 'up', channel: string): ReplayInputEvent {
+  return { timeUs, action, channels: [channel], source: 0 };
 }
 
 /** Both taps, and a press on lane 12 10 ms ahead of 3 s that lets go before it. */
 const PRESSED_AHEAD = [
-  input(0, 1_000_000, 'down', '11'),
-  input(1, 1_100_000, 'up', '11'),
-  input(2, 2_990_000, 'down', '12'),
-  input(3, 2_995_000, 'up', '12'),
-  input(4, 6_000_000, 'down', '11'),
+  input(1_000_000, 'down', '11'),
+  input(1_100_000, 'up', '11'),
+  input(2_990_000, 'down', '12'),
+  input(2_995_000, 'up', '12'),
+  input(6_000_000, 'down', '11'),
 ];
 
 async function play(
@@ -56,7 +56,7 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     const plain = await play(MINE, [], 'beatoraja');
     const strict = await play(MINE, ['STRICTMINE'], 'beatoraja');
     expect(plain.replay.chart.chartPlayOptions).toBeUndefined();
-    expect(strict.replay.chart.chartPlayOptions).toEqual({ version: 1, options: { strictMine: true } });
+    expect(strict.replay.chart.chartPlayOptions).toEqual({ version: 0, options: { strictMine: true } });
     expect(strict.gauge).toBeLessThan(plain.gauge);
   });
 
@@ -104,11 +104,11 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     'a mine further ahead than GREAT takes the press under %s',
     async (ruleset) => {
       const early = [
-        input(0, 1_000_000, 'down', '11'),
-        input(1, 1_100_000, 'up', '11'),
-        input(2, 2_600_000, 'down', '12'),
-        input(3, 2_700_000, 'up', '12'),
-        input(4, 6_000_000, 'down', '11'),
+        input(1_000_000, 'down', '11'),
+        input(1_100_000, 'up', '11'),
+        input(2_600_000, 'down', '12'),
+        input(2_700_000, 'up', '12'),
+        input(6_000_000, 'down', '11'),
       ];
       const events = [MINE, { ...AFTER, channel: '12' }];
       const plain = await play(events, [], ruleset, early);

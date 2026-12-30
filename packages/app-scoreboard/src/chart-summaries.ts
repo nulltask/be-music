@@ -3,6 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { isCleared, type ChartBest } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
+import { listedChart, toldTo } from './told-plays.ts';
 
 /** How many rivals a summary names, the best EX score first. */
 export const SUMMARY_RIVALS = 3;
@@ -51,7 +52,7 @@ export async function loadChartSummaries(
       sum(${isFullCombo(sql`b.best_lamp`)}) as full_combo, max(m.best_ex) as my_ex, sum(b.best_ex > m.best_ex) as above
     from chart c
       join best_score b on b.chart_fingerprint = c.chart_fingerprint and b.ruleset = ${query.ruleset} and b.assisted = 0
-        and (c.status = 'listed' or b.user_id = ${me})
+        and ${toldTo(userId, listedChart('c'), sql`b.user_id`)}
       left join best_score m on m.user_id = ${me} and m.chart_fingerprint = c.chart_fingerprint
         and m.ruleset = ${query.ruleset} and m.assisted = 0
     where c.chart_fingerprint in ${wanted}
@@ -74,7 +75,7 @@ export async function loadChartSummaries(
         join profile p on p.user_id = r.rival_user_id
         join best_score b on b.user_id = r.rival_user_id and b.ruleset = ${query.ruleset} and b.assisted = 0
           and b.chart_fingerprint in ${wanted}
-        join chart c on c.chart_fingerprint = b.chart_fingerprint and c.status = 'listed'
+        join chart c on c.chart_fingerprint = b.chart_fingerprint and ${listedChart('c')}
       where r.user_id = ${userId}
     ) where place <= ${SUMMARY_RIVALS} order by chart_fingerprint, place`);
   const [counts, rivals] = await Promise.all([countsQuery, rivalsQuery]);

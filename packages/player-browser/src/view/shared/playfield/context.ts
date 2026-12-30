@@ -1,4 +1,4 @@
-import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow, VideoFilePlayback } from '@be-music/chart-model';
 /**
  * What the shared playfield's passes (`view/shared/playfield/*`) read and write: the layers and pools they draw into,
  * the skin's answers ({@link PlayfieldSkin}), the view's own drawing around them ({@link PlayChrome}) and its caches,
@@ -10,7 +10,7 @@ import type { BGAFeed } from '../../../media/bga-camera.ts';
 import type { ChartConstantLatch } from '../../../chart/chart-constant.ts';
 import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { MineInPlay, NoteInPlay, ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { PlayedTempo } from '@be-music/player-engine/replay';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
@@ -28,34 +28,33 @@ import type { BGACue, NonstopStageBGATimeline } from '../../../chart/bga-timelin
 import type { PlayTempoRange } from '../../../session/play/tempo-range.ts';
 import type { PlaySessionOptions } from '../../../session/play/play-options.ts';
 import type { LongNoteTracker } from '../../../session/play/long-note-tracker.ts';
-import type { GoneDrawObjects } from '../../../chart/note-draw-window.ts';
+import type { GoneDrawObjects, NoteDrawRules } from '../../../chart/note-draw-window.ts';
 import type { ChildPool } from '../../../stage/pixi-utils.ts';
 import type { BeMusicGameplayBinding } from '../../../skin/be-music/binding.ts';
 import type { BeMusicJudgmentKind, BeMusicLaneCover } from '../../../skin/be-music/types.ts';
 import type { LaneGeometryContext } from '../../built-in/play-chrome.ts';
-import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin } from '../../types.ts';
+import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin, PlayFrame } from '../../types.ts';
 import type { SideLaneRun } from './measure-line-runs.ts';
 import type { GhostLaneOverlay } from './ghost-lanes.ts';
 
 /**
- * View-side runtime note alias. Used to keep `this.notes` typed even though the view no longer extends
- * `TimedPlayableNote` with extra renderer state — judge status is now tracked through the same `judged` flag
- * the engine mutates on the **shared** instance handed in via `engineOptions.preparedChart`. See
- * `PlayerOptions.preparedChart` for the design rationale; the alias stays in case future renderer-only state
- * needs to attach back here.
+ * View-side runtime note alias. The view adds no state to the engine's note: judge status is tracked through the same
+ * `judged` flag the engine mutates on the **shared** instance handed in via `engineOptions.preparedChart`. See
+ * `PlayerOptions.preparedChart` for the design rationale. A view is only given notes in play, never those of a
+ * `#CONDITIONAL` branch the play is not taking.
  */
-export type RuntimeNote = TimedPlayableNote;
+export type RuntimeNote = NoteInPlay;
 
 /**
  * Mine / landmine note (BMS channels D1-D9 / E1-E9 for the 1P / 2P sides). Same shared-instance treatment as
- * `RuntimeNote`: the engine mutates `judged` on the same `TimedLandmineNote` instance the renderer's
+ * `RuntimeNote`: the engine mutates `judged` on the same mine object the renderer's
  * `this.mineNotes` array already references, so there is no separate `hit` flag for the view to keep in sync.
  *
  * The engine decides when a mine detonates (by the judge ruleset, see docs/player-spec.md#landmines): it plays the
  * explosion sample (`#WAV00`) and drains the gauge by the mine's damage, without a verdict or a combo change. The
  * playable notes are untouched, so a regular note near the mine is judged as usual.
  */
-export type RuntimeMineNote = TimedLandmineNote;
+export type RuntimeMineNote = MineInPlay;
 
 /**
  * What the shared playfield and the built-in chrome read of the running play (`ctx.play`): the chart and its notes and
@@ -97,19 +96,24 @@ export interface PlayfieldRuntime {
   /** The play variant of the chart a battle mode converted (`chartPlayVariant` is the converted one's). */
   readonly battleSourceVariant?: ChartPlayVariant;
   readonly laneX: Map<string, PlayfieldLaneRect>;
+  /**
+   * The notes in play, by time. This and the three lists after it are the engine's `listNotesInPlay`: a `#CONDITIONAL`
+   * branch or a seek that changes what is in play replaces the arrays, and nothing changes an array otherwise.
+   */
   readonly notes: RuntimeNote[];
   /**
-   * The notes the lanes draw: `notes`, and past a seamless PRACTICE loop's end the next round's (the engine's
-   * `renderNotes`), which nobody judges.
+   * The notes the lanes draw, by beat: `notes`, the dummy notes, and past a seamless PRACTICE loop's end the next
+   * round's, which nobody judges.
    */
   readonly drawNotes: RuntimeNote[];
   readonly mineNotes: RuntimeMineNote[];
-  readonly invisibleNotes: TimedPlayableNote[];
+  readonly invisibleNotes: RuntimeNote[];
   readonly maxLongNoteBeatSpan: number;
   readonly timingResolver: TimingResolver | undefined;
   /** The chart's BPM GUIDE labels, BPM changes to `#SPEED` changes. */
   readonly bpmGuideEvents: readonly import('../../../chart/bpm-guide.ts').BPMGuideEvent[];
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
+  readonly noteDrawRules: NoteDrawRules;
   readonly laneTimelineBeats: Float64Array;
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly tempo: number;
@@ -203,6 +207,7 @@ export interface PlayfieldRuntime {
   /** An LRX chart's composited BGA (`media/lrx-bga-compositor.ts`), shown when no camera is. */
   readonly lrxBGA?: BGAFeed | undefined;
   readonly bgaTimeline: {
+    videoFile?: BGACue;
     base: BGACue[];
     layer: BGACue[];
     layer2?: BGACue[];
@@ -230,7 +235,7 @@ export interface PlayfieldRuntime {
   >;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
-  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }>;
+  readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; file?: VideoFilePlayback }>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
   /** KaleidBeat's BGA overflow: a large still image spills out of the BGA rect, over the skin. */
   readonly bgaOverflow?: BGAOverflow;
@@ -287,22 +292,10 @@ export interface PlayChrome {
 
 /** The view's members the playfield passes use (a play view's members of these names), with the running play as `play`. */
 export interface PlayfieldContext extends LaneGeometryContext {
-  /** The frame's play options, for the options that only change what the playfield draws. */
-  playOptions?: import('@be-music/player-scene-model').PlayOptions;
+  /** The frame being drawn, for the options that only change what the playfield draws. */
+  readonly playFrame?: Pick<PlayFrame, 'playOptions' | 'viewPreferences' | 'autoPlay'> | undefined;
   readonly drawsLift?: boolean;
-  readonly options: Readonly<
-    Pick<
-      PlaySessionOptions,
-      | 'beMusicEffects'
-      | 'showInvisibleNotes'
-      | 'bpmGuide'
-      | 'bpmGuideKinds'
-      | 'judgeTimingMs'
-      | 'visualConstant'
-      | 'noteDurationMs'
-      | 'constantFadeMs'
-    >
-  >;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects'>>;
   /** How the family's skin answers the playfield: the stage, the lanes, the note and bomb cells, the effect lengths. */
   readonly playfieldSkin: PlayfieldSkin;
   readonly chrome: PlayChrome;
@@ -319,7 +312,7 @@ export interface PlayfieldContext extends LaneGeometryContext {
   drawCursor:
     | {
         notes: readonly RuntimeNote[];
-        mines: readonly TimedLandmineNote[];
+        mines: readonly RuntimeMineNote[];
         seconds: number;
         note: number;
         mine: number;

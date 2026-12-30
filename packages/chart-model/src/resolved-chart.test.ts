@@ -8,6 +8,7 @@ import {
   isHeldLongNote,
   isInvisibleNoteChannel,
   resolveChart,
+  resolveChartTotal,
 } from './index.ts';
 
 function event(measure: number, channel: string, value: string, position: [number, number] = [0, 1]): BeMusicEvent {
@@ -31,7 +32,7 @@ describe('resolveChart', () => {
       event(1, '34', '03'),
     ]);
     json.bms.lnObjs = ['ZZ'];
-    json.bms.lnMode = 2;
+    json.metadata.lnMode = 2;
     const resolved = resolveChart(json);
     expect(resolved.notes).toEqual([
       expect.objectContaining({ kind: 'tap', channel: '11', beat: 4, seconds: 2, sampleKey: '01' }),
@@ -166,7 +167,7 @@ describe('resolveChart', () => {
     const json = createEmptyJSON('bmson');
     json.metadata.bpm = 120;
     json.bmson.info.resolution = 240;
-    json.bmson.info.lnType = 2;
+    json.metadata.lnMode = 2;
     json.events = [
       { measure: 0, channel: '11', position: [0, 1], value: '01', bmson: { l: 480 } },
       { measure: 0, channel: '12', position: [0, 1], value: '01', bmson: { l: 240, t: 3 } },
@@ -176,15 +177,16 @@ describe('resolveChart', () => {
       ['11', 2, 2],
       ['12', 1, 3],
     ]);
-    expect(resolved.total).toEqual({ unit: 'percent' });
+    // The bmson default.
+    expect(resolved.total).toEqual({ value: 100, unit: 'percent' });
   });
 
   test('collects the judge-rank inputs and TOTAL as authored', () => {
     const json = bmsChart([event(1, 'A0', '01')]);
-    json.metadata.rank = 3;
-    json.metadata.total = 300;
+    json.metadata.rank = { value: 3, unit: 'index' };
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.bms.defExRank = 120;
-    json.bms.exRank['01'] = '50';
+    json.resources.exRank['01'] = '50';
     const resolved = resolveChart(json);
     expect(resolved.judgeRank).toEqual({
       rank: 3,
@@ -194,12 +196,34 @@ describe('resolveChart', () => {
     expect(resolved.total).toEqual({ value: 300, unit: 'absolute' });
   });
 
+  test('reads a rank and a TOTAL by their units, in a chart of either format', () => {
+    for (const sourceFormat of ['bms', 'bmson'] as const) {
+      const json = createEmptyJSON(sourceFormat);
+      json.metadata.rank = { value: 80, unit: 'percent' };
+      json.metadata.total = { value: 150, unit: 'percent' };
+      expect(resolveChart(json).judgeRank).toEqual({ exRank: 80, changes: [] });
+      expect(resolveChart(json).total).toEqual({ value: 150, unit: 'percent' });
+      json.metadata.rank = { value: 1, unit: 'index' };
+      json.metadata.total = { value: 260, unit: 'absolute' };
+      expect(resolveChart(json).judgeRank).toEqual({ rank: 1, changes: [] });
+      expect(resolveChart(json).total).toEqual({ value: 260, unit: 'absolute' });
+    }
+  });
+
+  test('a chart without a TOTAL has the default of its format', () => {
+    expect(resolveChartTotal(createEmptyJSON('bms'))).toEqual({ unit: 'absolute' });
+    expect(resolveChartTotal(createEmptyJSON('bmson'))).toEqual({ value: 100, unit: 'percent' });
+    const invalid = createEmptyJSON('bmson');
+    invalid.metadata.total = { value: Number.NaN, unit: 'percent' };
+    expect(resolveChartTotal(invalid)).toEqual({ value: 100, unit: 'percent' });
+  });
+
   test('lists bar lines unless the chart suppresses them', () => {
     const json = bmsChart([event(1, '11', '01')]);
     json.measures = [{ index: 0, length: 0.5 }];
     // One line per measure start, 0..1 — none after the last measure.
     expect(resolveChart(json).barLines).toEqual([0, 2]);
-    json.bmson.barlinesSuppressed = true;
+    json.bmson.barLines = 0;
     const suppressed = resolveChart(json);
     expect(suppressed.barLinesSuppressed).toBe(true);
     expect(suppressed.barLines).toEqual([]);
@@ -208,8 +232,8 @@ describe('resolveChart', () => {
   test('collects sample triggers, SCROLL / SPEED keyframes and BGA cues', () => {
     const json = bmsChart([event(0, '01', '01'), event(0, '04', '02'), event(1, 'SC', '01'), event(1, 'SP', '01')]);
     json.resources.wav['01'] = 'bgm.wav';
-    json.bms.scroll['01'] = 0.5;
-    json.bms.speed['01'] = 2;
+    json.resources.scroll['01'] = 0.5;
+    json.resources.speed['01'] = 2;
     const resolved = resolveChart(json);
     expect(resolved.sampleTriggers.map((trigger) => [trigger.channel, trigger.samplePath])).toEqual([
       ['01', 'bgm.wav'],
@@ -386,7 +410,7 @@ test('identifies pedal lanes without reinterpreting PMS or double play', () => {
 test('recorded pedal and scratch modes take priority over live channel 26 detection', () => {
   const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
   expect(resolveChart(chart, { recordedLaneMode: '5 KEY DP' }).footPedalChannel).toBeUndefined();
-  chart.bms.channel26Role = 'scratch';
+  (chart.prepared ??= {}).channel26Role = 'scratch';
   expect(detectFootPedal(chart, '10', 'pedal.bms')).toBeUndefined();
   expect(resolveChart(chart).footPedalChannel).toBeUndefined();
   expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
@@ -396,7 +420,7 @@ test('a bmson chart has a foot pedal only where its preparation says channel 26 
   const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01'), event(2, '17', '01')]);
   chart.sourceFormat = 'bmson';
   expect(detectFootPedal(chart, '14', 'FP.bmson')).toBeUndefined();
-  chart.bms.channel26Role = 'pedal';
+  (chart.prepared ??= {}).channel26Role = 'pedal';
   expect(detectFootPedal(chart, '14')).toBe('26');
   expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
   chart.events = chart.events.filter(({ channel }) => channel !== '26');

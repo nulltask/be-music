@@ -6,7 +6,12 @@ import type { RulesetId } from '@be-music/player-engine/ruleset';
 // changed on a select screen, and live here between screens, so a select screen made again (another skin system or
 // theme) starts from them.
 
-import { ARRANGEMENT_PLAY_OPTIONS, resolvePlayOptions, type PlayOptions } from '@be-music/player-scene-model';
+import {
+  ARRANGEMENT_PLAY_OPTIONS,
+  readRecordedPlayOptions,
+  resolvePlayOptions,
+  type PlayOptions,
+} from '@be-music/player-scene-model';
 import type { NoneLeftOut } from '@be-music/shared-utils/core';
 import type { PlayerGUIState } from '../types.ts';
 
@@ -186,38 +191,18 @@ export class PlayOptionsService {
    */
   public reusePreviousArrangement(ruleset: RulesetId): Partial<PlayOptions> | undefined {
     const previous = this.previousArrangement;
-    if (!previous || (previous.replay.play.judgeRuleset ?? 'lr2') !== ruleset) return undefined;
+    if (!previous || previous.replay.play.rules.ruleset !== ruleset) return undefined;
     const play = previous.replay.play;
     const source = resolvePlayOptions({
-      ...play.options,
-      random1P: play.randomLane?.p1 ?? play.options?.random1P,
-      random2P: play.randomLane?.p2 ?? play.options?.random2P,
-      dpFlip: play.dpFlip ?? play.options?.dpFlip,
-      longNoteModifier: play.longNoteModifier ?? play.options?.longNoteModifier,
-      longNoteRate: play.longNoteRate ?? play.options?.longNoteRate,
-      longNoteOverride: play.longNoteOverride ?? play.options?.longNoteOverride,
-      sevenToNinePattern: play.sevenToNinePattern ?? 0,
-      sevenToNineType: play.sevenToNineType ?? 0,
-      hRandomThresholdBPM: play.sevenToNineThresholdBPM ?? play.options?.hRandomThresholdBPM,
-      battleMode: play.battleMode ?? 'OFF',
-      dBattleScratch: play.dBattleScratch ?? false,
-      lr2AddNotes: play.lr2Mania?.addNotes ?? 0,
-      lr2Loudness: play.lr2Mania?.loudness ?? 0,
-      lr2AddLongNotes: play.lr2Mania?.addLongNotes ?? 0,
-      lr2AddMines: play.lr2Mania?.addMines ?? 0,
-      lr2ExtraMode: play.lr2ExtraMode ?? false,
-      lr2ExtraLevel: play.lr2ExtraLevel ?? 0,
-      extraNoteDepth: play.extraNoteDepth ?? 0,
-      extraNoteScratch: play.extraNoteScratch ?? false,
-      // A play recorded with nanasigroove's ADDMINE (`NANASI_ADD`) restores it as its own option, beside the Mines choice.
-      mineModifier:
-        play.mineModifier === 'NANASI_ADD'
-          ? play.options?.mineModifier
-          : (play.mineModifier ?? play.options?.mineModifier),
-      crazyAddMine: play.mineModifier === undefined ? play.options?.crazyAddMine : play.mineModifier === 'NANASI_ADD',
-      scrollModifier: play.scrollModifier ?? play.options?.scrollModifier,
-      scrollSection: play.scrollSection ?? play.options?.scrollSection,
-      scrollRate: play.scrollRate ?? play.options?.scrollRate,
+      ...this.options,
+      ...readRecordedPlayOptions(play),
+      // nanasigroove's ADDMINE played in place of the Mines choice, which stays the player's.
+      ...(play.mines?.modifier === 'NANASI_ADD' ? { mineModifier: this.options.mineModifier } : {}),
+      // A replay names nanasigroove's judge and note options as they took effect on its chart (no COPY on a double-play
+      // chart). The pinned layout brings them along; the player's own choices stay for the other charts.
+      crazyJudge: this.options.crazyJudge,
+      crazyHellJudge: this.options.crazyHellJudge,
+      crazyNotes: this.options.crazyNotes,
     });
     const changes: Partial<PlayOptions> = {};
     for (const key of ARRANGEMENT_PLAY_OPTIONS) Object.assign(changes, { [key]: source[key] });

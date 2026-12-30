@@ -1,11 +1,8 @@
-import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveRuleset, rulesetChartFactsFromChart } from '../ruleset/index.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
-import { createJudgeCoreState, runJudgeCoreStep, type JudgeCoreInput, type JudgeCoreState } from './judge-core.ts';
+import { runJudgeCoreStep, type JudgeCoreInput, type JudgeCoreState } from './judge-core.ts';
+import { createTestJudgeCore } from '../test-support/judge-core.ts';
 import { createKeyStateInference } from './play-key-inference.ts';
-import { createScoreTracker } from './scoring.ts';
 
 /**
  * BPM 240 → one measure per second: a tap on `11` at 1.0 s, a long note on `12` from 1.0 s to 2.0 s (`#LNOBJ`) and a
@@ -14,7 +11,7 @@ import { createScoreTracker } from './scoring.ts';
 function chart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.bms.lnObjs = ['AA'];
   json.events = [
     { measure: 1, channel: '11', position: [0, 1], value: '01' },
@@ -26,30 +23,7 @@ function chart(): BeMusicJSON {
 }
 
 function createCore(judgeMsPerChartSecond = 1000): JudgeCoreState {
-  const source = chart();
-  const resolved = resolveChart(source);
-  const prepared = preparePlaybackChart(resolved);
-  const ruleset = resolveRuleset(rulesetChartFactsFromChart(source, prepared), 'lr2');
-  return createJudgeCoreState(
-    {
-      ruleset,
-      scorableNotes: prepared.scorableNotes,
-      landmineNotes: prepared.landmineNotes,
-      invisibleNotes: prepared.invisibleNotes,
-      laneSoundNotes: prepared.laneSoundNotes,
-      scratchChannels: new Set(),
-      autoScratch: false,
-      judgeMsPerChartSecond,
-      endOnFailure: false,
-      wavResources: source.resources.wav,
-      idBase: resolveBMSBase(source),
-      sourceFormat: source.sourceFormat,
-    },
-    {
-      ...createInitialPlayerSummary(ruleset, ruleset.noteCount),
-      scoreTracker: createScoreTracker({ moneyScore: ruleset.moneyScore }),
-    },
-  );
+  return createTestJudgeCore(chart(), 'lr2', { scratchChannels: new Set(), judgeMsPerChartSecond });
 }
 
 /** Drives an inference over a fresh core, logging the key inputs it sends (`advance` steps left out). */
@@ -164,35 +138,14 @@ describe('createKeyStateInference: back-spin scratch', () => {
   function createScratchCore(): JudgeCoreState {
     const source = createEmptyJSON('bms');
     source.metadata.bpm = 240;
-    source.metadata.rank = 2;
+    source.metadata.rank = { value: 2, unit: 'index' };
     source.bms.lnObjs = ['AA'];
-    source.bms.lnMode = 2;
+    source.metadata.lnMode = 2;
     source.events = [
       { measure: 1, channel: '16', position: [0, 1], value: '01' },
       { measure: 2, channel: '16', position: [0, 1], value: 'AA' },
     ];
-    const prepared = preparePlaybackChart(resolveChart(source));
-    const ruleset = resolveRuleset(rulesetChartFactsFromChart(source, prepared), 'beatoraja');
-    return createJudgeCoreState(
-      {
-        ruleset,
-        scorableNotes: prepared.scorableNotes,
-        landmineNotes: prepared.landmineNotes,
-        invisibleNotes: prepared.invisibleNotes,
-        laneSoundNotes: prepared.laneSoundNotes,
-        scratchChannels: new Set(['16']),
-        autoScratch: false,
-        judgeMsPerChartSecond: 1000,
-        endOnFailure: false,
-        wavResources: source.resources.wav,
-        idBase: resolveBMSBase(source),
-        sourceFormat: source.sourceFormat,
-      },
-      {
-        ...createInitialPlayerSummary(ruleset, ruleset.noteCount),
-        scoreTracker: createScoreTracker({ moneyScore: ruleset.moneyScore }),
-      },
-    );
+    return createTestJudgeCore(source, 'beatoraja', { scratchChannels: new Set(['16']) });
   }
 
   test('the other scratch key is a press of its own while the first one repeats', () => {

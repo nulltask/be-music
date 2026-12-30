@@ -13,12 +13,11 @@ import {
   type SelectScene,
 } from '@be-music/player-browser/host';
 import type { CourseDefinition } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
+import { type StagedCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { nextCourseStagePlay, type CourseStagePlay } from '../../course-flow.ts';
 import type { DeviceProfile } from '../../device-profile.ts';
-import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import type { PreparedNonstopPlay } from '../../nonstop-course.ts';
 import { describePlayingStatus } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
@@ -30,6 +29,7 @@ import type { PlayerGUIState, PlayerNavigation, PlayerScene, PlayAppElements } f
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { ResolvedPlayKit } from '../family-kits.ts';
 import { SceneRouter } from '../scene-router.ts';
+import { settlementHarness } from '../test-support.ts';
 import type { NonstopPlay } from './nonstop.ts';
 import { PlayRoute, type LastPlay, type PlayRouteDeps } from './play.ts';
 
@@ -44,7 +44,6 @@ vi.mock('@be-music/player-browser/host', () => ({
   },
 }));
 vi.mock('../../recording-controller.ts', () => ({ startAutomaticRecording: vi.fn() }));
-vi.mock('../../hi-speed-storage.ts', () => ({ storeHiSpeed: vi.fn() }));
 
 type Family = PlaySceneKit['family'];
 
@@ -95,7 +94,16 @@ const ENTRY_14: BeatorajaPlayEntry = { entryPath: 'skin/play14.luaskin', header:
 const kitOf = (family: Family): PlaySceneKit => ({ family }) as unknown as PlaySceneKit;
 
 /** A replay of an AUTO play. */
-const REPLAY = { play: { mode: 'auto', autoScratch: false, gauge: 'GROOVE', tempo: 1.2 } } as unknown as BeMusicReplay;
+const REPLAY = {
+  play: {
+    mode: 'auto',
+    rules: createReplayRules('lr2'),
+    end: { reason: 'complete' },
+    autoScratch: { p1: false, p2: false },
+    gauge: { p1: 'GROOVE' },
+    tempo: 1.2,
+  },
+} as unknown as BeMusicReplay;
 
 /** A promise settled from outside: a play's load. */
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (error: unknown) => void } {
@@ -169,6 +177,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
   const shell = { classList: { add: (name: string) => void classes.add(name) } } as unknown as HTMLDivElement;
   const family = options.family ?? 'built-in';
   const recording = {} as RecordingDeps;
+  const settling = settlementHarness();
   const deps = {
     router,
     selectRoute: {
@@ -186,8 +195,6 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       resolveChartHashes: vi.fn<PlayRouteDeps['records']['resolveChartHashes']>(async () => HASHES),
       activePlayRecordKey: undefined as string | undefined,
       activeStageRecordKey: undefined as string | undefined,
-      recordActivePlay: vi.fn<PlayRouteDeps['records']['recordActivePlay']>(),
-      recordActiveCourseStage: vi.fn<PlayRouteDeps['records']['recordActiveCourseStage']>(),
       takeActivePlayRecordKey: vi.fn<PlayRouteDeps['records']['takeActivePlayRecordKey']>(function (this: {
         activePlayRecordKey: string | undefined;
       }) {
@@ -198,7 +205,10 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
       countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
-    scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
+    // A stage passed over is settled as one shown is.
+    settlement: settling.settlement,
+    chartFacts: () => ({ siblings: [], readme: false, replayExists: false }),
+    scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>(), playerName: undefined },
     sceneSettings: {
       volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
       savesScore: vi.fn<PlayRouteDeps['sceneSettings']['savesScore']>(() => true),
@@ -257,13 +267,14 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     optionsDialog: {
       resolveCompressorParamOverrides: vi.fn(() => ({})),
       refreshHiSpeed: vi.fn(),
+      scheduleSettingsSave: vi.fn(),
     },
     compressorMode: 'split' as const,
     deviceProfile: { touchFirst: false, phone: false } as DeviceProfile,
     audio: {} as AudioService,
     sceneHost: {} as PixiSceneHost,
     replayRecorder: { name: 'be-music-web', version: '0.0.0', platform: 'web' as const },
-    testHook: { recordReplay: vi.fn() },
+    testHook: settling.testHook,
     recordingDeps: () => recording,
     setRecordingFilenameBase: vi.fn<PlayRouteDeps['setRecordingFilenameBase']>(),
     setStatus: vi.fn<PlayRouteDeps['setStatus']>(),
@@ -276,7 +287,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     setPlayOptions: vi.fn<PlayRouteDeps['setPlayOptions']>(),
   };
   const route = new PlayRoute({ ...deps, optionsDialog: deps.optionsDialog as unknown as OptionsDialog });
-  return { route, router, deps, select, plays, stage, classes, onInterrupt, recording };
+  return { route, router, deps, settling, select, plays, stage, classes, onInterrupt, recording };
 }
 
 type Harness = Awaited<ReturnType<typeof harness>>;
@@ -337,7 +348,7 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     async (judgeRuleset) => {
       const recorded = {
         chart: { notes: [] },
-        play: { ...REPLAY.play, mode: 'manual', judgeRuleset },
+        play: { ...REPLAY.play, mode: 'manual', rules: createReplayRules(judgeRuleset) },
       } as unknown as BeMusicReplay;
       const pinned = { chart: recorded.chart, play: recorded.play };
       const settingsOf = async (id: string, ruleset: typeof judgeRuleset) => {
@@ -497,7 +508,15 @@ function resultOf(chart: LibraryChart): PlayResult {
     playSeconds: 30,
     gaugeHistory: [],
     scoreHistory: [],
-    replay: { play: { mode: 'manual' } } as unknown as BeMusicReplay,
+    replay: {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay,
   } as unknown as PlayResult;
 }
 
@@ -773,7 +792,15 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.exit();
     h.router.begin();
     h.deps.courses.endRun();
-    record({ play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay);
+    record({
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay);
     await settle();
     expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'course-stage');
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
@@ -826,7 +853,7 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.finish(result, undefined);
     await vi.waitFor(() => expect(h.deps.courseRoute.continueCourse).toHaveBeenCalledOnce());
     expect(h.deps.testHook.recordReplay).toHaveBeenCalledWith(result.replay);
-    expect(h.deps.records.recordActiveCourseStage).toHaveBeenCalledOnce();
+    expect(h.settling.records.recordActiveCourseStage).toHaveBeenCalledOnce();
     expect(h.stage.at(-1)).toBeUndefined();
     expect(play.dispose).toHaveBeenCalledWith({ preserveAudioTail: true });
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
@@ -864,7 +891,15 @@ describe('PlayRoute: where a play leads', () => {
       cleared: false,
     } as PlayResult;
     play.progress.mockReturnValue(progress);
-    const replay = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     const key = h.deps.records.activePlayRecordKey;
     expect(key).toBeDefined();
@@ -897,13 +932,21 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const play = await started(h, chartEntry('a'));
     play.progress.mockReturnValue(resultOf(chartEntry('a')));
-    const replay = { play: { mode: 'manual', aborted: true, tempo: 0.8 } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+        tempo: 0.8,
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     // A live tempo change drops the record key (`followLiveTempo`).
     h.deps.records.activePlayRecordKey = undefined;
     play.options.on.exit();
     await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 18));
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
   });
 
@@ -914,7 +957,6 @@ describe('PlayRoute: where a play leads', () => {
     play.waitForReplay.mockResolvedValue(REPLAY);
     play.options.on.exit();
     await settle();
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
@@ -931,7 +973,6 @@ describe('PlayRoute: where a play leads', () => {
     play.progress.mockReturnValue({ ...resultOf(chartEntry('a')), practice: true } as PlayResult);
     play.options.on.exit();
     await settle();
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
   });
@@ -940,7 +981,15 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const active = h.deps.courses.beginRun(course());
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)! });
-    const replay = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     // The course route plays the next stage or shows the course result, as the run says.
@@ -957,7 +1006,15 @@ describe('PlayRoute: where a play leads', () => {
     const h = await harness();
     const nonstop = nonstopPlay();
     const play = await started(h, nonstop.prepared.chart, { nonstop });
-    const replay = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const replay = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     play.waitForReplay.mockResolvedValueOnce(replay);
     play.options.on.exit();
     await vi.waitFor(() => expect(h.deps.nonstopRoute.showNonstopCourseResult).toHaveBeenCalledOnce());
@@ -1000,7 +1057,7 @@ describe('PlayRoute: where a play leads', () => {
 
   test('F5 in a NONSTOP replay plays the recorded run again', async () => {
     const h = await harness();
-    const courseLog = { format: 'be-music-course-replay' } as unknown as BeMusicCourseReplay;
+    const courseLog = { format: 'be-music-course-replay' } as unknown as StagedCourseReplay;
     const nonstop = { ...nonstopPlay(), replay: courseLog };
     const play = await started(h, nonstop.prepared.chart, { nonstop });
     play.options.on.restart();
@@ -1010,18 +1067,26 @@ describe('PlayRoute: where a play leads', () => {
 
 describe('PlayRoute: a course replay', () => {
   /** A course replay of `course()` whose stages were played with `stages`. */
-  function courseReplay(stages: BeMusicReplay[]): BeMusicCourseReplay {
+  function courseReplay(stages: BeMusicReplay[]): StagedCourseReplay {
     return {
       format: 'be-music-course-replay',
-      version: 1,
+      version: '0.0.0',
       course: { name: 'Dan', kind: 'grade', constraints: [], trophies: [] },
       stages: stages.map((replay) => ({ played: true, replay })),
-    } as BeMusicCourseReplay;
+    } as StagedCourseReplay;
   }
 
   test('Escape stops a course replay where it is: back to the select screen, with no course result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const recorded = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.exit();
@@ -1041,7 +1106,19 @@ describe('PlayRoute: a course replay', () => {
 
   test('the stage the recorded run gave up goes straight on to the course result, as the run did', async () => {
     const h = await harness();
-    const givenUp = { play: { mode: 'manual', aborted: true } } as unknown as BeMusicReplay;
+    // Left before a note was hit, which shows no result under LR2's gauge either. The file holds no results.
+    const givenUp = {
+      chart: { sourceFormat: 'bms', laneMode: '7 KEY SP', lnMode: 1, judgeRank: {}, notes: [] },
+      inputs: [],
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+        inputSources: [],
+      },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([givenUp]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: givenUp });
     play.options.on.finish({ ...resultOf(chartEntry('a')), replay: undefined, fromReplay: true }, undefined);
@@ -1053,7 +1130,13 @@ describe('PlayRoute: a course replay', () => {
   test('the stage the recorded run gave up under the LR2 gauge shows its result as FAILED, as the run did', async () => {
     const h = await harness();
     const givenUp = {
-      play: { mode: 'manual', judgeRuleset: 'lr2', aborted: true },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'quit', timeUs: 1_000_000 },
+      },
       results: {
         native: {
           ruleset: 'lr2',
@@ -1075,7 +1158,15 @@ describe('PlayRoute: a course replay', () => {
 
   test('a stage the recorded run went on after shows its result', async () => {
     const h = await harness();
-    const recorded = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    const recorded = {
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
     const active = h.deps.courses.beginRun(course(), courseReplay([recorded, recorded]));
     const play = await started(h, chartEntry('a'), { courseStage: nextCourseStagePlay(active)!, replay: recorded });
     play.options.on.finish({ ...resultOf(chartEntry('a')), replay: undefined, fromReplay: true }, undefined);
@@ -1129,7 +1220,7 @@ describe('PlayRoute: the hi-speed and the tempo', () => {
     const play = await started(h, chartEntry('a'));
     play.options.on.hiSpeed?.(3.25);
     expect(h.deps.guiState.hiSpeed).toBe(3.25);
-    expect(storeHiSpeed).toHaveBeenLastCalledWith(3.25);
+    expect(h.deps.optionsDialog.scheduleSettingsSave).toHaveBeenCalledOnce();
     expect(h.deps.optionsDialog.refreshHiSpeed).toHaveBeenCalledOnce();
     expect(h.deps.setPlayOptions).toHaveBeenCalledWith({ hiSpeed: 3.25 });
     // The play took it already.
@@ -1267,12 +1358,20 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   h.deps.playOptions.update({ bmsonTotalMode: 'spec' });
   const play = await started(h, chartEntry('zero'));
   play.resolved.chart.sourceFormat = 'bmson';
-  play.resolved.chart.metadata.total = 0;
+  play.resolved.chart.metadata.total = { value: 0, unit: 'percent' };
   play.progress.mockReturnValue(resultOf(chartEntry('zero')));
-  const replay = { play: { mode: 'manual', aborted: true, bmsonTotalMode: 'spec' } } as unknown as BeMusicReplay;
+  const replay = {
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'quit', timeUs: 1_000_000 },
+      bmsonTotalMode: 'spec',
+    },
+  } as unknown as BeMusicReplay;
   play.waitForReplay.mockResolvedValue(replay);
   play.options.on.exit();
   await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('zero'), 18));
-  expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
   expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
 });

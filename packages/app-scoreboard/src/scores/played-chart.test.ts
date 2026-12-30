@@ -14,9 +14,13 @@ describe('checkReplayChart', () => {
 
   test('keeps the layer of a play it cannot compare', () => {
     // EXTRA NOTE builds another chart; an assist that leaves the notes alone is still compared.
-    const rebuilt = makeReplay(chart, { noteCount: 4, hits: 4, play: { extraNoteChangeCount: 1 } });
+    const rebuilt = makeReplay(chart, {
+      noteCount: 4,
+      hits: 4,
+      play: { extraNotes: { depth: 1, scratch: false, changed: true } },
+    });
     expect(checkReplayChart(rebuilt, chart.playDocument, 'L4')).toEqual({ ok: true, verification: 'L4' });
-    const assisted = makeReplay(chart, { noteCount: 4, hits: 4, play: { autoScratch: true } });
+    const assisted = makeReplay(chart, { noteCount: 4, hits: 4, play: { autoScratch: { p1: true, p2: true } } });
     expect(checkReplayChart(assisted, chart.playDocument, 'L4')).toEqual({ ok: true, verification: 'L5' });
   });
 

@@ -10,10 +10,10 @@ import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
 import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay';
+import { gaugeBorderPercent } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
   countJudgmentTotals,
-  gaugePercent,
   playResultFromPlayState,
   type DisplayedScore,
   type LibraryChart,
@@ -152,9 +152,7 @@ export interface PlayEndingContext {
   /** The tempo the play ran at, which turns its chart time into the time played. */
   readonly playedTempo: PlayedTempo;
   /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
-  readonly preparedChart?:
-    | Pick<PreparedPlaybackChartData, 'scrollModifierApplied' | 'scrollModifierTimeline'>
-    | undefined;
+  readonly preparedChart?: Pick<PreparedPlaybackChartData, 'modifiers' | 'scrollModifierTimeline'> | undefined;
   /** The ruleset's judge windows for the chart, once the engine told them. */
   readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
   playClock(): number;
@@ -284,11 +282,9 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     fast: ctx.fastCount,
     slow: ctx.slowCount,
     ...(ctx.replay !== undefined ? { replay: ctx.replay } : {}),
-    ...(ctx.options.replay !== undefined ? { fromReplay: true } : {}),
+    ...(ctx.options.replay !== undefined ? { playedReplay: ctx.options.replay } : {}),
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
-    ...(ctx.preparedChart?.scrollModifierApplied !== undefined
-      ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
-      : {}),
+    ...(ctx.preparedChart !== undefined ? { scrollModifier: ctx.preparedChart.modifiers.scrollModifier } : {}),
     ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
       ? { scrollModifierTimeline: ctx.preparedChart.scrollModifierTimeline }
       : {}),
@@ -342,7 +338,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
           },
         }
       : {}),
-    ...(gauge.max > 0 ? { gaugeBorder: gaugePercent({ current: gauge.clearThreshold, max: gauge.max }) } : {}),
+    ...(gauge.max > 0 ? { gaugeBorder: gaugeBorderPercent(gauge) } : {}),
     // The TOTAL the engine reports; the placeholder gauge before its first frame has none.
     ...(gauge.effectiveTotal > 0 ? { gaugeTotal: gauge.effectiveTotal } : {}),
   };

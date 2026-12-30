@@ -17,7 +17,7 @@ test.each([
   check(chart);
   check(parseChart(JSON.stringify(chart), 'chart.json'));
   check(parseBMS(stringifyBMS(chart)));
-  chart.preservation.bms.objectLines = [];
+  chart.preservation.bms.sourceLines = [];
   expect(
     resolveChart(parseBMS(stringifyBMS(chart, { maxResolution: 16 }))).notes.map((note) => note.sampleKey),
   ).toEqual([winner, '03']);

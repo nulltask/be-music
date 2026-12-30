@@ -304,7 +304,7 @@ export function createCourseChartRecord(
     // The chart's own `#DIFFICULTY`, else the one estimated from its names, as beatoraja's song database fills it.
     difficulty: resolveLibraryChartDifficultyValue(chartEntry) ?? 0,
     notes: chartEntry.totalNotes,
-    judge: Math.trunc(resolveListedChart(chart).metadata.rank ?? 0) || 0,
+    judge: Math.trunc(resolveListedChart(chart).metadata.rank?.value ?? 0) || 0,
     ...(hashes.md5 !== undefined ? { md5: hashes.md5.toLowerCase() } : {}),
     ...(hashes.sha256 !== undefined ? { sha256: hashes.sha256.toLowerCase() } : {}),
     ...(chartEntry.subtitle !== undefined ? { subtitle: chartEntry.subtitle } : {}),
@@ -375,7 +375,7 @@ function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): Cou
 function songFeatureBits(chart: BeMusicJSON, resolved: ResolvedChart): number {
   let feature = 0;
   if (resolved.notes.some(isHeldLongNote)) {
-    const named = chart.sourceFormat === 'bms' ? chart.bms.lnMode : chart.bmson.info.lnType || undefined;
+    const named = chart.metadata.lnMode;
     feature |= named === 2 ? 16 : named === 3 ? 32 : named === 1 ? 8 : 1;
   }
   if (resolved.mines.length > 0) feature |= 2;

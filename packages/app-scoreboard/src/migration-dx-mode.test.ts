@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 const chart = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0101']);
-const DX_PLAY: Partial<BeMusicReplay['play']> = { judgeRuleset: 'dx', gauge: 'dx:HARD' };
+const DX_PLAY: Partial<BeMusicReplay['play']> = { rules: createReplayRules('dx'), gauge: { p1: 'dx:HARD' } };
 
 /** Submits a play that hits `hits` of the chart's ten notes; its id. */
 async function submit(cookie: string, hits: number, play: Partial<BeMusicReplay['play']> = DX_PLAY): Promise<string> {
@@ -63,7 +63,7 @@ async function rows(): Promise<unknown> {
 test('renames DX Mode in every row that names it, and nothing else', async () => {
   const cookie = await signInAnonymously(fetchApp);
   const flipped = await submit(cookie, 9);
-  await submit(cookie, 8, { judgeRuleset: 'lr2', gauge: 'GROOVE' });
+  await submit(cookie, 8, { rules: createReplayRules('lr2'), gauge: { p1: 'GROOVE' } });
   await submitRun(cookie, [10, 9]);
   await env.DB.batch([
     env.DB.prepare("update score set lane_option = 'DX:M-RAN / DX:RANDOM FLIP' where id = ?").bind(flipped),

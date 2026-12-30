@@ -146,6 +146,7 @@ The renderer draws long-note heads and tails above their bodies, and mines below
 The terminal BGA renderer uses the shared BGA timeline helper and supports base, layer, layer2, and POOR tracks.
 It loads BMP, PNG, JPEG, and supported video frames, then composites the active frame into ANSI color blocks or a Kitty graphics image.
 BMS layer channels treat black pixels as transparent; bmson layer images preserve black pixels as image data.
+A chart's `#VIDEOFILE` repeats under every image, and its `#MOVIE` plays once in the place of the still base images ([ADR 0073](./adr/0073-chart-video-headers.md)).
 Video codecs are handled by the bundled LibAV decoder, including H.264, HEVC and VP9/WebM; an unavailable decoder or unsupported pixel layout leaves the asset unavailable. The first-frame loading pass stops after one converted frame, including delayed frames flushed at end of file.
 
 `#BANNER` and bmson `info.banner_image` are shown in Music Select when the terminal has enough space.

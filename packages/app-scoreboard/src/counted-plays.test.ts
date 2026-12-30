@@ -29,7 +29,6 @@ const recentOf = ({ handle }: Player, limit: number) =>
     limit,
     ruleset: 'lr2',
     includeAnonymous: true,
-    includeUnlisted: true,
     handle,
   });
 
@@ -47,7 +46,7 @@ describe('recent plays', () => {
     const older = await addPlay(me, chart, { ex: 20, at: 2 });
     await addPlay(me, chart, { ex: 30, at: 3, outcome: 'truncated' });
     await addPlay(me, chart, { ex: 40, at: 4, unranked: 'tempo' });
-    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'legacy-long-notes' });
+    await addPlay(me, chart, { ex: 50, at: 5, outcome: 'from-another-version' });
 
     expect((await recentOf(me, 2)).map(({ scoreId }) => scoreId)).toEqual([older, oldest]);
   });
@@ -63,6 +62,23 @@ describe('recent plays', () => {
     expect(newest!.previous?.exScore).toBe(50);
     expect(first).toMatchObject({ exScore: 50 });
     expect(first!.previous).toBeUndefined();
+  });
+
+  test('count the viewer in the place of their own play while guests are left out', async () => {
+    const [me, guest, named] = [await signIn(), await signIn(), await signIn()];
+    await env.DB.prepare('update user set is_anonymous = 0 where id = ?').bind(named.userId).run();
+    const chart = await addChart('recent-place', 100);
+    const mine = await addPlay(me, chart, { ex: 50, at: 1 });
+    await addPlay(guest, chart, { ex: 90, at: 2 });
+    await addPlay(named, chart, { ex: 70, at: 3 });
+    const plays = await loadRecentScores(openDatabase(env.DB), {
+      limit: 5,
+      ruleset: 'lr2',
+      includeAnonymous: false,
+      ownerUserId: me.userId,
+      handle: me.handle,
+    });
+    expect(plays).toMatchObject([{ scoreId: mine, rank: 2, players: 2 }]);
   });
 
   test('fill the page of course runs the same way', async () => {

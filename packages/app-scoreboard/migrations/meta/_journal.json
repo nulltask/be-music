@@ -211,6 +211,20 @@
       "when": 1798425500537,
       "tag": "0030_chart_file_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798494809272,
+      "tag": "0031_drop_chart_alias",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798609261472,
+      "tag": "0032_repair_personal_bests",
+      "breakpoints": true
     }
   ]
 }

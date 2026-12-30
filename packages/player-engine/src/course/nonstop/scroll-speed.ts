@@ -19,30 +19,26 @@ const SPEED_HOLD_SECONDS = 0.001;
  *
  * SPEED holds its first keyframe's value before it. So the first stage to set it also gets the value at its window's
  * start, and a 1 just before, which keeps the stages in front of it at 1.
- *
- * `rampOrigin` follows the stitching rules up to version 7, which ramped SPEED from 1 at the stage's own time zero (the
- * stitched time given here) to its first keyframe.
  */
 export function placeNonstopKeyframes(
   own: readonly NonstopKeyframe[],
   window: { start: number; end: number },
-  options: { interpolate: boolean; carried: boolean; rampOrigin?: number },
+  options: { interpolate: boolean; carried: boolean },
 ): NonstopKeyframe[] {
-  const { interpolate, carried, rampOrigin } = options;
-  const points = interpolate && rampOrigin !== undefined ? [{ seconds: rampOrigin, value: 1 }, ...own] : own;
+  const { interpolate, carried } = options;
   const valueAt = (seconds: number): number => {
     let index = -1;
-    for (let next = 0; next < points.length && points[next]!.seconds <= seconds; next += 1) index = next;
-    const current = points[index];
-    if (current === undefined) return interpolate ? (points[0]?.value ?? 1) : 1;
-    const following = points[index + 1];
+    for (let next = 0; next < own.length && own[next]!.seconds <= seconds; next += 1) index = next;
+    const current = own[index];
+    if (current === undefined) return interpolate ? (own[0]?.value ?? 1) : 1;
+    const following = own[index + 1];
     if (!interpolate || following === undefined || following.seconds <= current.seconds) return current.value;
     const ratio = (seconds - current.seconds) / (following.seconds - current.seconds);
     return current.value + (following.value - current.value) * ratio;
   };
   const placed: NonstopKeyframe[] = [];
   const hasStart = Number.isFinite(window.start);
-  const opensSpeed = interpolate && rampOrigin === undefined && !carried && own.length > 0;
+  const opensSpeed = interpolate && !carried && own.length > 0;
   if (hasStart && (carried || opensSpeed || own.some((keyframe) => keyframe.seconds <= window.start))) {
     const value = valueAt(window.start);
     const before = window.start - SPEED_HOLD_SECONDS;

@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は、プレビューにだけデプロイしています。Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Registry・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の本番は 2026-12-29 に、受け付けを停止した状態で公開しました（[Registry の運用](./registry-operations.ja.md) §4）。Editor は未実装です。
 
 ## 1. サービス
 
@@ -182,7 +182,7 @@ sequenceDiagram
 
 アカウントを作成すると、Accounts の `/welcome` に次の 2 つの画面が表示されます。
 
-1. **プロフィール**：表示名を入力します。仮の名前 `Anonymous` / `Player` は入力欄に入れません。詳細を開くと、ユーザー名（入力中に `GET /api/profile/handle` で確認）とアバターも変更できます。設定はあとに回せます。
+1. **プロフィール**：表示名を入力します。仮の名前 `Anonymous` / `Player` は入力欄に入れません。詳細を開くと、ユーザー名（入力中に `GET /api/profile/handle` で確認）とアバターも変更できます。ゲストの場合はアバターだけを表示します。設定はあとに回せます。
 2. **完了**：ログインを求めたアプリに戻ります。直接登録した場合は Play、Scoreboard、Registry、ダッシュボードから行き先を選べます。ゲストはここでパスキー、Google、Discord を追加できます。トップページからゲスト登録した場合は、そのまま Play に進めます。
 
 ```mermaid
@@ -200,6 +200,17 @@ flowchart LR
 - **ゲストアカウントを保存すると**もう一度迎えます。仮の名前 `Anonymous` は Scoreboard と同じく `Player` に変え、`onboarded_at` を空に戻して、保存したアカウントに名前を付けられるようにします（`onAccountKept`）。
 - **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と `/dashboard` もウェルカムへリダイレクトします。トップページはリダイレクトしません。`next` はこのホスト上のパスだけを受け付けます。
 - **パスキーで始める**（ログインページ）は、ゲストアカウントを作ってすぐにパスキーを登録します。プレイヤーにゲストの段階を見せずに、パスキーでアカウントを始められます。パスキーを作成できなかったときは、いまはゲストアカウントであることをウェルカムで知らせます。
+
+### ユーザー名
+
+新しいアカウントには、`happy_note_0427` のように形容詞・名詞・4 桁の数字を並べたユーザー名を自動で割り当てます（`@be-music/service-avatar` の `generateHandle`）。変更のルールは `packages/app-dashboard/src/accounts/profiles.ts` で適用します。理由は [ADR 0071](./adr/0071-handle-changes.ja.md) にあります。
+
+- **ゲスト**は自動生成のユーザー名を使います。パスキー、Google、Discord のどれかを追加すると、ユーザー名を選べます。
+- **変更**できるのは 30 日に 1 回です。最初に選ぶときと、直前のユーザー名に戻すときは、待たずに変更できます。
+- **直前のユーザー名**は、そのアカウントのために無期限で予約します。それより前のユーザー名は、使わなくなってから 180 日間予約します。
+- **以前のユーザー名の URL** は、別のアカウントがそのユーザー名を使い始めるまで、現在のユーザー名に転送します。
+
+変更できないとき、`PATCH /api/profile` は `403` を返します。エラーは `guest-handle` か `handle-change-too-soon` で、後者には `nextChangeAt` を付けます。
 
 ### 3.1 ユーザーの所有と移行
 
@@ -257,7 +268,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
-| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。プレビューのみ             |
+| Registry   | `registry` / `registry-preview`（`packages/app-registry`）                             |
 | Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、

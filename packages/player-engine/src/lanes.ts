@@ -66,7 +66,12 @@ export {
   type SRandomOptions,
 } from './lane-random.ts';
 
-export { resolveAutoScratchSides, resolveAutoScratchChannels, type AutoScratchOptions } from './core/auto-scratch.ts';
+export {
+  resolveAutoScratchSides,
+  resolveAutoScratchChannels,
+  type AutoScratchOptions,
+  type AutoScratchSides,
+} from './core/auto-scratch.ts';
 
 export { randomizeLR2ConvergeNotes } from './lane-converge.ts';
 
@@ -122,7 +127,20 @@ export { clampExtraNoteDepth } from './core/extra-note-modifier.ts';
 
 export type { LR2ExtraLevel } from './core/lr2-extra-lanes.ts';
 
+export { removeSessionMines } from './core/play-session-chart.ts';
+
 export {
+  readRecordedChartModifiers,
+  resolveChartModifiers,
+  resolvePracticeChartModifiers,
+  withoutIdleChartSettings,
+  type ChartModifierOption,
+  type ChartModifiers,
+  type PickedChartModifiers,
+} from './core/chart-modifiers.ts';
+
+export {
+  isDuplicatedBattleMode,
   isOnePlayerBattleMode,
   isSPToDPBattleMode,
   resolveEffectiveBattleMode,

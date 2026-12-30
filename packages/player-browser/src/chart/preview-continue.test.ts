@@ -54,6 +54,20 @@ describe('fallbackPreviewKey', () => {
     expect(keyOf(entry('hyper', { bgmVolume: '80' }))).not.toBe(base);
   });
 
+  it('differs for a synthesized sound whose gate lasts another time, though its definition is the same', () => {
+    const synthesized = (bpm: number) => {
+      const chartEntry = entry('bmd');
+      const { chart } = chartEntry;
+      chart.bms = { ...chart.bms, bmd: true };
+      chart.metadata.bpm = bpm;
+      chart.resources.wav = { '01': 'P0 N60 V100 G48' };
+      chart.events = [{ measure: 0, channel: '11', position: [0, 1], value: '01' }];
+      return keyOf(chartEntry);
+    };
+    expect(synthesized(120)).toBe(synthesized(120));
+    expect(synthesized(240)).not.toBe(synthesized(120));
+  });
+
   it('differs for another MIDI file or font, and is there for a chart of a MIDI file alone', () => {
     const withMIDI = (midiFile: string, soundFont?: string) => {
       const chartEntry = entry('midi');

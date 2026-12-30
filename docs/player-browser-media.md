@@ -93,6 +93,7 @@ BGA events can reference still images and video.
 - Every BGA rect (LR2 `#DST_BGA`, beatoraja `bga`, the built-in frames) stands for the 256x256 BMS canvas: a still image whose long edge is at most 256 px keeps its pixel size on it, centered horizontally and top-aligned over black, while larger images and videos fill the rect ([format compatibility](./format-compat-bms.md#217-bga)).
 - The default family renders the same chart BGA layer stack as LR2 skins inside its built-in BGA frame.
 - BMS rendering applies `#BGAxx` sub-regions, EXBMP still-image/opaque-video transparent-color keys, channel-scoped A1–A4 ARGB and input-bound A5 SWBGA. SWBGA includes keyed video crops and remapped NONSTOP resources, with selection/animation ending at the stage boundary and FIT-adjusted animation/movie clocks. See [BMS support](bms-spec.md).
+- A chart's own video is loaded with the BGA (`chart/play-bga.ts`) and placed on the stack by `placeChartVideo`: a `#VIDEOFILE` on a plane under every image, a `#MOVIE` in the place of the still base image. For `#VIDEOf/s` and `#VIDEODLY`, `media/video-frame-rate.ts` finds the frame rate of the file; for `#VIDEOCOLORS`, the colour-key video path reduces each frame, on the GPU where WebGL2 is available and on the CPU elsewhere. [ADR 0073](./adr/0073-chart-video-headers.md) defines the behavior.
 - bmson rendering uses `bga.bga_events`, `bga.layer_events`, and `bga.poor_events`; unlike BMS layer channels, bmson layer images preserve black pixels instead of treating black as transparent.
 - A BGA video the browser can't play (`.wmv`, `.avi`, `.mpg`, …) is transcoded to H.264 with ffmpeg.wasm and its single-threaded `@ffmpeg/core`, and starts playing while the transcode is still running ([BGA video transcode](#bga-video-transcode)). The multithreaded core is not installed because its current 0.12.x build crashes in libx264. BGA video has no sound in any case.
 
@@ -114,6 +115,15 @@ Enable **Submit to Scoreboard** under Options → Scoreboard to submit completed
 Course runs bypass this filter because they rank on more than EX-SCORE and produce few requests. The filter (`shouldSubmitPlay` in `scoreboard-submit-rule.ts`) controls submissions. The Scoreboard decides how to list and rank each play. The status line reports when the browser skips submission.
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
+
+The browser writes each play or course run to IndexedDB (`be-music-scoreboard-outbox`, `scoreboard-outbox.ts`) before it sends it, and removes it once the Scoreboard has accepted it or refused it for good. A play stays there when the connection fails, when the session has ended, or when the Scoreboard answers `429` or a `5xx`; the status line then says that it was kept.
+
+Kept plays are sent, the oldest first:
+
+- when the browser comes online, a play ends, or the page opens with the player signed in, and after a wait that starts at one minute and doubles up to 16 minutes;
+- never during a play, and not while **Submit to Scoreboard** is off;
+- once, even with several tabs open: a tab that sends a play holds a Web Lock for it. If an answer was lost, the play is sent again and the Scoreboard recognises it;
+- only for the account that made them. A page opened offline cannot tell whose it is, so its plays go to the account that is signed in once the player is online.
 
 The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 

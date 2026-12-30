@@ -68,6 +68,33 @@ describe('playfield painters', () => {
       'drawImage crop 148,58,64,32',
     ]);
   });
+  it("draws a chart's #VIDEOFILE under the base and under a POOR, with no black canvas over it", () => {
+    const ctx = recorder();
+    const image = (id: string) => ({ id, width: 128, height: 64 }) as unknown as CanvasImageSource;
+    const [videoFile, base, poor] = [image('own'), image('base'), image('poor')];
+    paintBGA(
+      ctx,
+      {
+        shown: true,
+        frame: {
+          poorActive: false,
+          stacks: [
+            { videoFile, base, poorActive: false, alpha: 1 },
+            { videoFile, base, poor, poorActive: true, alpha: 1 },
+          ],
+        },
+      },
+      { x: 0, y: 0, w: 256, h: 256 },
+    );
+    expect(ctx.calls.slice(1)).toEqual([
+      'fillRect 0,0,256,256 #000000 1',
+      'drawImage own 64,0,128,64',
+      'drawImage base 64,0,128,64',
+      'fillRect 0,0,256,256 #000000 1',
+      'drawImage own 64,0,128,64',
+      'drawImage poor 64,0,128,64',
+    ]);
+  });
   it('keeps each NONSTOP base canvas black outside a small image at its stage opacity', () => {
     const ctx = recorder();
     const image = { id: 'small', width: 128, height: 64 } as unknown as CanvasImageSource;

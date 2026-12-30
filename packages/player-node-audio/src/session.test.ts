@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
@@ -29,7 +32,7 @@ test.each([0, 50, 100, 127, 200])(
     json.bms.volWAV = 80;
     json.bms.wavCmds = [`01 01 ${volume}`];
     json.bms.exWAV = { '01': 'pvf 0 -600 44100 sample.wav' };
-    json.resources.wavGain = { '01': 0.77 };
+    (json.prepared ??= {}).wavGain = { '01': 0.77 };
     json.events = [0, 1].flatMap((measure) =>
       ['01', '02'].map((value) => ({ measure, channel: '01', position: [0, 1] as const, value })),
     );
@@ -46,20 +49,25 @@ test.each([0, 50, 100, 127, 200])(
   },
 );
 
-test('duration loading decodes each referenced sample once with its chart radix', async () => {
+test('duration loading decodes each referenced sample once with its chart radix', async ({ onTestFinished }) => {
   vi.mocked(renderSingleSample).mockClear();
   const json = createEmptyJSON('bms');
   json.resources.wav = { '01': 'sample.wav' };
   json.bms.pathWAV = 'audio/';
   json.events = [0, 1].map((measure) => ({ measure, channel: '01', position: [0, 1] as const, value: '01' }));
-  const durations = await loadNodeAudioSampleDurations(resolveChart(json), { baseDir: '/charts' });
+  const baseDir = await mkdtemp(join(tmpdir(), 'be-music-durations-'));
+  onTestFinished(() => rm(baseDir, { recursive: true, force: true }));
+  await writeFile(join(baseDir, 'sample.wav'), '');
+  const durations = await loadNodeAudioSampleDurations(resolveChart(json), { baseDir });
   expect(durations.get('01')).toBe(2);
   expect(renderSingleSample).toHaveBeenCalledTimes(1);
   expect(renderSingleSample).toHaveBeenCalledWith(
     '01',
     'sample.wav',
-    expect.objectContaining({ baseDir: '/charts', base: 36, pathPrefix: 'audio/' }),
+    expect.objectContaining({ base: 36, pathPrefix: 'audio/' }),
   );
+  const { chartFolder } = vi.mocked(renderSingleSample).mock.calls[0]![2]!;
+  expect(await chartFolder?.findSound('sample.wav')).toBe(join(baseDir, 'sample.wav'));
 });
 
 test('Node runtime and duration diagnostics resolve EXWAV-only filenames identically', async () => {
@@ -336,6 +344,39 @@ test('an object of a .bmd chart plays its synthesized sound, not the slot’s fi
   expect(session!.getActiveAudioVoiceCount?.()).toBe(0);
   session!.triggerEvent?.(json.events[0]!);
   expect(session!.getActiveAudioVoiceCount?.()).toBe(1);
+  await session!.dispose();
+});
+
+test('a synthesized sound is cut by a later one of its voice, not by its whole slot', async () => {
+  vi.mocked(renderSingleSample).mockReset();
+  const json = createEmptyJSON('bms');
+  json.metadata.bpm = 120;
+  json.bms.bmd = true;
+  json.resources.wav = { '01': 'P0 N60 V100 G48' };
+  json.events = [
+    { measure: 0, channel: '11', position: [0, 1], value: '01' },
+    // 240 BPM: the same gate lasts half as long, so the slot plays in another voice.
+    { measure: 1, channel: '03', position: [0, 1], value: 'F0' },
+    { measure: 1, channel: '11', position: [0, 1], value: '01' },
+    { measure: 1, channel: '11', position: [1, 2], value: '01' },
+  ];
+  const [slow, , fast, fastAgain] = json.events;
+  const sound = { sampleRate: 44_100, left: new Float32Array(1000).fill(0.25), right: new Float32Array(1000) };
+  vi.mocked(synthesizeChartBMDSounds).mockResolvedValueOnce(
+    new Map([slow!, fast!, fastAgain!].map((event) => [event, sound])),
+  );
+  vi.mocked(createNodeAudioSink).mockResolvedValueOnce(silentSink());
+  const session = await createNodeAudioSession({
+    json,
+    resolvedChart: resolveChart(json),
+    options: { audioBaseDir: '/charts', writeOutput: () => undefined },
+    mode: 'manual',
+  });
+  session!.triggerEvent?.(slow!);
+  session!.triggerEvent?.(fast!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(2);
+  session!.triggerEvent?.(fastAgain!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(2);
   await session!.dispose();
 });
 

@@ -1,5 +1,5 @@
 {
-  "format": "be-music-json/0.1.0",
+  "format": "be-music-json/0.0.0",
   "sourceFormat": "bms",
   "metadata": {
     "bpm": 120,
@@ -14,6 +14,9 @@
     "bmp": {},
     "bpm": {},
     "stop": {},
+    "scroll": {},
+    "speed": {},
+    "exRank": {},
     "text": {}
   },
   "measures": [
@@ -153,16 +156,14 @@
   "bms": {
     "controlFlow": [],
     "lnObjs": [],
-    "exRank": {},
     "argb": {},
     "stp": [],
     "wavCmds": [],
     "changeOption": {},
+    "songText": {},
     "exWAV": {},
     "exBMP": {},
     "bga": {},
-    "scroll": {},
-    "speed": {},
     "swBGA": {}
   },
   "bmson": {
@@ -342,153 +343,9 @@
             }
           ]
         }
-      ],
-      "objectLines": [
-        {
-          "measure": 0,
-          "channel": "11",
-          "events": [
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                0,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                1,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                2,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                3,
-                4
-              ],
-              "value": "01"
-            }
-          ]
-        },
-        {
-          "measure": 1,
-          "channel": "11",
-          "events": [
-            {
-              "measure": 1,
-              "channel": "11",
-              "position": [
-                0,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 1,
-              "channel": "11",
-              "position": [
-                1,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 1,
-              "channel": "11",
-              "position": [
-                2,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 1,
-              "channel": "11",
-              "position": [
-                3,
-                4
-              ],
-              "value": "01"
-            }
-          ]
-        },
-        {
-          "measure": 2,
-          "channel": "03",
-          "events": [
-            {
-              "measure": 2,
-              "channel": "03",
-              "position": [
-                0,
-                1
-              ],
-              "value": "64"
-            }
-          ]
-        },
-        {
-          "measure": 2,
-          "channel": "11",
-          "events": [
-            {
-              "measure": 2,
-              "channel": "11",
-              "position": [
-                0,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 2,
-              "channel": "11",
-              "position": [
-                1,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 2,
-              "channel": "11",
-              "position": [
-                2,
-                4
-              ],
-              "value": "01"
-            },
-            {
-              "measure": 2,
-              "channel": "11",
-              "position": [
-                3,
-                4
-              ],
-              "value": "01"
-            }
-          ]
-        }
       ]
     },
     "bmson": {
-      "lines": [],
       "bpmEvents": [],
       "stopEvents": [],
       "soundChannels": []

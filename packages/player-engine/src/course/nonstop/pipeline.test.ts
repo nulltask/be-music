@@ -1,3 +1,4 @@
+import { listCourseReplayStageCharts } from '../../replay/course-playback.ts';
 import { computeChartFingerprint, computePlayFingerprint, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseBMS, parseChart } from '@be-music/chart-parser';
@@ -11,6 +12,7 @@ import {
   parseCourseReplay,
   serializeCourseReplay,
   simulateCourseReplay,
+  listCourseStageReplays,
 } from '../../replay/course.ts';
 import { simulateReplay } from '../../replay/simulate.ts';
 import { parseBeatorajaCourseData } from '../beatoraja.ts';
@@ -75,10 +77,10 @@ function presses(chart: BeMusicJSON, untilUs = Number.POSITIVE_INFINITY): Replay
     const timeUs = Math.round(note.seconds * 1_000_000);
     if (timeUs >= untilUs) continue;
     const upUs = note.endSeconds !== undefined ? Math.round(note.endSeconds * 1_000_000) : timeUs + 40_000;
-    events.push({ seq: 0, timeUs, action: 'down', channels: [note.channel], source: 0 });
-    events.push({ seq: 0, timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
+    events.push({ timeUs, action: 'down', channels: [note.channel], source: 0 });
+    events.push({ timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
   }
-  return events.sort((left, right) => left.timeUs - right.timeUs).map((event, seq) => ({ ...event, seq }));
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 async function play(course: PreparedNonstopCourse, untilUs?: number): Promise<BeMusicReplay> {
@@ -97,8 +99,7 @@ async function play(course: PreparedNonstopCourse, untilUs?: number): Promise<Be
     },
   });
   if (untilUs !== undefined) {
-    recorded!.play.aborted = true;
-    recorded!.play.abortedAtUs = untilUs;
+    recorded!.play.end = { reason: 'quit', timeUs: untilUs };
   }
   return recorded!;
 }
@@ -113,10 +114,10 @@ describe('prepareNonstopCourse', () => {
         return (stage, _kind, path) => `s${stage}/${path}`;
       },
     });
-    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 9 });
+    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended' });
     expect(course.stageDraws).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], []]);
     // The stage charts as played: control flow resolved and HCN applied.
-    expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.bms.lnMode)).toEqual([3, 3]);
+    expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.metadata.lnMode)).toEqual([3, 3]);
     expect(course.stageCharts[0]!.bms.controlFlow).toEqual([]);
     expect(seen).toEqual(course.stageCharts);
     expect(Object.values(course.chart.resources.wav).sort()).toEqual(['s0/a.wav', 's1/b.wav']);
@@ -148,10 +149,6 @@ describe('prepareNonstopCourse', () => {
       ok: false,
       reason: 'bmson',
       stage: 1,
-    });
-    expect(prepareNonstopCourse(STAGES, { constraints: [], connections: [], stitch: 99 })).toEqual({
-      ok: false,
-      reason: 'stitch-version',
     });
     expect(prepareNonstopCourse([], { constraints: [], connections: [] })).toEqual({ ok: false, reason: 'no-stage' });
     const broken = { chart: { sourceFormat: 'bms' } as unknown as BeMusicJSON };
@@ -205,7 +202,7 @@ describe('a course of more objects than a call takes arguments', () => {
 });
 
 describe('buildNonstopCourseReplay', () => {
-  test('records the stitched play with each stage cut out of it, named by its chart', async () => {
+  test('records the stitched play once, with its stages named by their charts', async () => {
     const course = prepare();
     const replay = await play(course);
     const log = buildNonstopCourseReplay(DEFINITION, course, replay, {
@@ -217,20 +214,36 @@ describe('buildNonstopCourseReplay', () => {
       recorder: { name: 'test' },
       course: { name: 'Nonstop', kind: 'nonstop', constraints: [] },
     });
-    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 9 });
-    expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
-    expect(log.stages.map((entry) => entry.played)).toEqual([true, true]);
-    const [first, second] = log.stages;
-    // Each stage names its chart as loaded, which keys the course on the Scoreboard.
-    expect(first!.played && first!.replay.chart).toMatchObject({
+    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 0 });
+    expect(log.nonstop.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
+    expect(log).not.toHaveProperty('stages');
+    // Each stage names its chart as loaded, which keys the course on the Scoreboard; a stage cut out is named by it.
+    const first = {
       title: 'A',
       sha256: 'a'.repeat(64),
       chartFingerprint: computeChartFingerprint(STAGES[0]!.chart, { chartPath: 'a/a.bms' }),
-    });
-    expect(second!.played && second!.replay.chart).toMatchObject({ title: 'B', subtitle: '[ANOTHER]' });
+    };
+    const second = { title: 'B', subtitle: '[ANOTHER]' };
+    expect(log.nonstop.stages.map((stage) => stage.chart)).toMatchObject([first, second]);
+    expect(listCourseStageReplays(log).map((stage) => stage.chart)).toMatchObject([first, second]);
     // The second stage's charge note counts twice.
     expect(log.results?.native).toMatchObject({ noteCount: 7, stagesPlayed: 2 });
     expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: 7, missCount: 0 });
+  });
+
+  test('fails a run LR2 leaves at 2 %, also in the result the play recorded', async () => {
+    const course = prepare();
+    const replay = await play(course);
+    const { native } = replay.results!;
+    // LR2 clears a course at exactly 2 % by a full combo alone.
+    const below = {
+      ...replay,
+      results: { native: { ...native!, maxCombo: 1, gauge: { ...native!.gauge, final: 2, cleared: true } } },
+    };
+    const trophies = [{ name: 'gold', missRate: 100, scoreRate: 0 }];
+    const { results } = buildNonstopCourseReplay({ ...DEFINITION, trophies }, course, below);
+    expect(results?.native).toMatchObject({ lamp: 'FAILED', gauge: { final: 2, cleared: false } });
+    expect(results?.native).not.toHaveProperty('trophy');
   });
 
   test('marks the replay of a BMD stage as one of a BMD chart', async () => {
@@ -242,16 +255,17 @@ describe('buildNonstopCourseReplay', () => {
     });
     if (!prepared.ok) throw new Error(prepared.reason);
     const log = buildNonstopCourseReplay(DEFINITION, prepared.course, await play(prepared.course));
-    expect(log.stages.map((stage) => stage.played && stage.replay.chart.bmd)).toEqual([undefined, true]);
+    expect(listCourseStageReplays(log).map((stage) => stage.chart.bmd)).toEqual([undefined, true]);
   });
 
-  test('lists a stage the run never reached with its facts, hashes and chart fingerprint', async () => {
+  test('lists a stage the run never reached with its hashes and chart fingerprint', async () => {
     const course = prepare();
     const log = buildNonstopCourseReplay(DEFINITION, course, await play(course, 1_500_000));
-    expect(log.stages[0]).toMatchObject({ played: true });
-    expect(log.stages[1]).toEqual({
+    expect(listCourseStageReplays(log)).toHaveLength(1);
+    expect(listCourseReplayStageCharts(log)[1]).toEqual({
+      index: 1,
       played: false,
-      facts: expect.objectContaining({ sourceFormat: 'bms', lnMode: 3 }),
+      title: 'B',
       md5: 'b'.repeat(32),
       chartFingerprint: computeChartFingerprint(STAGES[1]!.chart, { chartPath: 'b/b.bms' }),
     });
@@ -271,9 +285,8 @@ describe('buildNonstopCourseReplay', () => {
     if (!prepared.ok) throw new Error(prepared.reason);
     const { course } = prepared;
     const total = resolveChartRulesetFacts(course.chart).notes.normal;
-    const [first] = course.stageCharts.map((chart) => resolveChartRulesetFacts(chart).notes.normal);
     const log = buildNonstopCourseReplay(DEFINITION, course, await play(course, 1_500_000));
-    expect(log.stages[1]).toMatchObject({ played: false, facts: { notes: { normal: total - first! } } });
+    expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: total, stagesPlayed: 1 });
   });
 });
 
@@ -285,12 +298,17 @@ describe('resolveNonstopRun', () => {
     const rebuilt = prepareNonstopCourse(
       STAGES.map((stage, index) => ({
         chart: stage.chart,
-        randomDraws: log.nonstop!.stages[index]!.randomDraws ?? [],
+        randomDraws: log.nonstop.stages[index]!.randomDraws ?? [],
       })),
-      { constraints: ['hcn'], connections: log.nonstop!.connections, placement: log.nonstop!.placement },
+      { constraints: ['hcn'], connections: log.nonstop.connections, placement: log.nonstop.placement },
     );
     if (!rebuilt.ok) throw new Error(rebuilt.reason);
-    expect(resolveNonstopRun(rebuilt.course, replay)).toEqual(log.nonstop);
+    // The charts alone name each stage by its fingerprint; its title and file hashes are the host's.
+    const stages = log.nonstop.stages.map(({ chart: { chartFingerprint }, ...placement }) => ({
+      chart: { chartFingerprint },
+      ...placement,
+    }));
+    expect(resolveNonstopRun(rebuilt.course, replay)).toEqual({ ...log.nonstop, stages });
   });
 });
 
@@ -339,7 +357,7 @@ describe('the gauge of a stage cut out of a NONSTOP play', () => {
       {
         ...run.replay,
         inputs: run.replay.inputs.filter((input) => input.timeUs < stageEndUs),
-        play: { ...run.replay.play, aborted: true, abortedAtUs: stageEndUs },
+        play: { ...run.replay.play, end: { reason: 'quit', timeUs: stageEndUs } },
       },
       { ruleset },
     );
@@ -358,14 +376,21 @@ describe('the gauge of a stage cut out of a NONSTOP play', () => {
     // The stage still counts its own notes.
     expect(alone.noteCount).toBe(96);
     const parsed = parseCourseReplay(serializeCourseReplay(log));
-    expect(parsed.stages).toEqual(log.stages);
+    expect(extractCourseStage(parsed, 0)).toEqual(stageLog);
+    expect(simulateCourseReplay(parsed, { ruleset }).stages[0]!.gauge.final).toBe(alone.gauge.final);
   });
+});
 
-  test('is the play’s for a log from before the stage recorded the play’s note counts', async () => {
-    const { log, atStageEnd } = await playMissingOne('lr2');
-    for (const entry of log.stages) if (entry.played) delete entry.replay.play.course!.gaugeNotes;
-    const [first] = simulateCourseReplay(log, { ruleset: 'lr2' }).stages;
-    expect(first!.gauge.final).toBeCloseTo(atStageEnd.gauge.final, 6);
-    expect(simulateReplay(extractCourseStage(log, 0)!, { ruleset: 'lr2' }).gauge.final).toBe(first!.gauge.final);
-  });
+test('a chart no player could finish is refused, not stitched without end', () => {
+  const options = { constraints: [], connections: ['cut'], placement: 'intended' } as const;
+  const edits: Array<(chart: BeMusicJSON) => void> = [
+    (chart) => (chart.metadata.bpm = 0),
+    (chart) => (chart.measures = [{ index: 0, length: 1e308 }]),
+    (chart) => (chart.measures = [{ index: 0, length: 1e9 }]),
+  ];
+  for (const edit of edits) {
+    const chart = bms('#BPM 240', '#WAV01 a.wav', '#00111:0101');
+    edit(chart);
+    expect(() => prepareNonstopCourse([{ chart }, { chart }], options)).toThrow('too long to stitch');
+  }
 });

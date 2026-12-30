@@ -98,10 +98,10 @@ describe('resolveConditionalObjectEnd', () => {
     tag: { block: number; branch: number },
     start: number,
     to?: number,
-  ) => resolveConditionalObjectEnd({ blocks, selections }, tag, start, to);
+  ) => resolveConditionalObjectEnd({ blocks, run: { selections } }, tag, start, to);
 
   test('counts an untagged object and one of the branch in play whole', () => {
-    expect(resolveConditionalObjectEnd({ blocks, selections: [] }, undefined, 5, 7)).toBe(7);
+    expect(resolveConditionalObjectEnd({ blocks, run: { selections: [] } }, undefined, 5, 7)).toBe(7);
     expect(end([undefined, undefined], { block: 0, branch: 1 }, 5, 7)).toBe(7);
     expect(end([0, undefined], { block: 0, branch: 0 }, 5, 7)).toBe(7);
     expect(end([0, 0], { block: 1, branch: 0 }, 5, 7)).toBe(7);
@@ -139,7 +139,7 @@ test('the end is worked out once for each choice', () => {
       reads += 1;
       return seconds;
     },
-    event: { conditional: { block: 0, branch } },
+    event: { prepared: { conditional: { block: 0, branch } } },
   });
   const notes = [note(9, 0), note(5, 1)] as unknown as Parameters<typeof createConditionalPlayEnd>[1]['notes'];
   let changes = 0;
@@ -153,7 +153,7 @@ test('the end is worked out once for each choice', () => {
   const once = reads;
   expect(read()).toBe(5);
   expect(reads).toBe(once);
-  conditional.selections[0] = 0;
+  conditional.run.selections[0] = 0;
   expect(read()).toBe(9);
   changes = 12;
   expect(read()).toBe(12);
@@ -174,7 +174,7 @@ test('in a two-player play the notes, mines and invisible objects end with the b
   const object = (channel: string, seconds: number, branch: number) => ({
     channel,
     seconds,
-    event: { conditional: { block: 0, branch } },
+    event: { prepared: { conditional: { block: 0, branch } } },
   });
   type Content = Parameters<typeof createConditionalPlayEnd>[1];
   const read = (content: { notes?: object[]; objects?: object[][]; sounds?: object[] }) =>
@@ -183,8 +183,8 @@ test('in a two-player play the notes, mines and invisible objects end with the b
       { notes: [], objects: [], changeTags: [], changesEnd: () => 0, ...content } as unknown as Content,
       second,
     )();
-  first.selections[0] = 1;
-  second.selections[0] = 0;
+  first.run.selections[0] = 1;
+  second.run.selections[0] = 0;
   for (const place of [(item: object) => ({ notes: [item] }), (item: object) => ({ objects: [[item]] })]) {
     expect(read(place(object('11', 9, 0)))).toBe(0);
     expect(read(place(object('21', 9, 0)))).toBe(9);

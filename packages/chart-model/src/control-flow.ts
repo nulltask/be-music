@@ -524,7 +524,11 @@ export function applyBranchCommand(
     case 'ENDCONDITIONAL':
       removeCurrentFrame(stack, 'conditional');
       return;
-    default:
+    // These open a frame of their own, by the value drawn (`pushValueFrame`).
+    case 'RANDOM':
+    case 'SETRANDOM':
+    case 'SWITCH':
+    case 'SETSWITCH':
       return;
   }
 }

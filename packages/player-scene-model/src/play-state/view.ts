@@ -62,13 +62,13 @@ export function resolveGreenNumber(whiteNumberMs: number): number {
 
 /**
  * What the player sees in the replay's units (`ReplayViewState`): the drawn hi-speed on the scene's hi-speed
- * `scale`, the HS-FIX, each side's covers as fractions of the lane, and the visible time at the chart's main BPM without
- * `#SCROLL` ({@link resolveWhiteNumber} on the first side's cover, for a lane `laneBeats` beats long at hi-speed 1), so
- * a replay on another scale can match it. Rounded to the replay's precision.
+ * `scale`, the HS-FIX, BPM GUIDE, each side's covers as fractions of the lane, and the visible time at the chart's main
+ * BPM without `#SCROLL` ({@link resolveWhiteNumber} on the first side's cover, for a lane `laneBeats` beats long at
+ * hi-speed 1), so a replay on another scale can match it. Rounded to the replay's precision.
  */
 export function captureReplayView(
   view: PlayViewState,
-  options: { scale: string; laneBeats?: number; mainBPM?: number },
+  options: { scale: string; laneBeats?: number; mainBPM?: number; bpmGuide?: boolean },
 ): ReplayViewState {
   // Authored display operations are stored separately; preserve the underlying user view for later clears.
   const hiSpeed = view.hiSpeed.chartBase ?? view.hiSpeed;
@@ -77,6 +77,7 @@ export function captureReplayView(
     hiSpeed: hiSpeed.drawn,
     hiSpeedScale: options.scale,
     ...(view.hsFix !== undefined ? { hsFix: view.hsFix } : {}),
+    ...(options.bpmGuide !== undefined ? { bpmGuide: options.bpmGuide } : {}),
     covers,
   };
   const { laneBeats, mainBPM } = options;

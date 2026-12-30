@@ -3,7 +3,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { manualPlay } from '@be-music/player-engine';
 import { buildNonstopCourseReplay, parseLR2CourseFile } from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayInputEvent } from '@be-music/player-engine/replay';
-import { simulateReplay } from '@be-music/player-engine/replay';
+import { simulateReplay, listCourseStageReplays } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { BrowserAssetSource } from '@be-music/player-browser/collection';
 import { describe, expect, test } from 'vite-plus/test';
@@ -58,10 +58,10 @@ function presses(chart: LibraryChart['chart']): ReplayInputEvent[] {
   const events: ReplayInputEvent[] = [];
   for (const note of resolveChart(chart).notes) {
     const timeUs = Math.round(note.seconds * 1_000_000);
-    events.push({ seq: 0, timeUs, action: 'down', channels: [note.channel], source: 0 });
-    events.push({ seq: 0, timeUs: timeUs + 40_000, action: 'up', channels: [note.channel], source: 0 });
+    events.push({ timeUs, action: 'down', channels: [note.channel], source: 0 });
+    events.push({ timeUs: timeUs + 40_000, action: 'up', channels: [note.channel], source: 0 });
   }
-  return events.sort((left, right) => left.timeUs - right.timeUs).map((event, seq) => ({ ...event, seq }));
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 const sourceOf = (entry: LibraryChart) => [STAGE_A, STAGE_B].find((stage) => stage.chart.id === entry.id)?.source;
@@ -111,15 +111,14 @@ describe('a NONSTOP run in the player', () => {
     const log = buildNonstopCourseReplay(course().definition, prepared.prepared.stitched, replay!, {
       createdAt: '2026-10-15T00:00:00.000Z',
     });
-    expect(log.nonstop?.connections).toEqual(['cut']);
-    expect(log.stages.map((entry) => entry.played)).toEqual([true, true]);
-    const [first, second] = log.stages;
-    expect(first!.played && first!.replay.chart).toMatchObject({ title: 'A', md5: 'a'.repeat(32) });
-    expect(second!.played && second!.replay.chart.notes).toHaveLength(3);
+    expect(log.nonstop.connections).toEqual(['cut']);
+    const [first, second] = listCourseStageReplays(log);
+    expect(first!.chart).toMatchObject({ title: 'A', md5: 'a'.repeat(32) });
+    expect(second!.chart.notes).toHaveLength(3);
     expect(log.results?.native).toMatchObject({ noteCount: 6, stagesPlayed: 2 });
-    expect(simulateReplay(log.nonstop!.replay, { ruleset: 'lr2' }).noteCount).toBe(6);
+    expect(simulateReplay(log.nonstop.replay, { ruleset: 'lr2' }).noteCount).toBe(6);
     // Each stage names its chart, which keys the course on the Scoreboard.
-    expect(log.stages.map((entry) => entry.played && entry.replay.chart.chartFingerprint)).toEqual(
+    expect(log.nonstop.stages.map((stage) => stage.chart.chartFingerprint)).toEqual(
       [STAGE_A, STAGE_B].map(({ chart: entry }) => courseStageChartFingerprint(entry)),
     );
 

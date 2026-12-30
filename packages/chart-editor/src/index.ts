@@ -1,4 +1,4 @@
-import { compareEvents, sortEvents } from '@be-music/chart-model';
+import { compareEvents, isLandmineChannel, sortEvents } from '@be-music/chart-model';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import {
@@ -8,12 +8,12 @@ import {
   cloneJSON,
   createEmptyJSON,
   ensureMeasure,
+  isPreparedChart,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
-  type BmsonInfoExtensions,
 } from '@be-music/chart-source';
 import { applyBMSHeader, parseChart, parseChartFile, removeBMSHeader } from '@be-music/chart-parser';
 import { stringifyBmson, stringifyBMS, type ChartExportDiagnosticHandler } from '@be-music/chart-writer';
@@ -27,7 +27,10 @@ export async function loadJSONFile(filePath: string): Promise<BeMusicJSON> {
   return parseChart(content, 'json');
 }
 
+/** Writes a chart as Be-Music JSON. Throws for one prepared for play, which has to be saved as it was before. */
 export async function saveJSONFile(filePath: string, json: BeMusicJSON): Promise<void> {
+  if (isPreparedChart(json))
+    throw new TypeError('A chart prepared for play cannot be saved as Be-Music JSON: save the chart it was made from.');
   const normalized = canSerializeJSONAsIs(json) ? json : normalizeJSON(json);
   await writeFile(resolve(filePath), `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
 }
@@ -52,45 +55,26 @@ export async function exportChart(
 }
 
 /**
- * The headers a bmson chart keeps in `bmson.info` too, which the bmson writer and the players read first: what each one's
- * field there becomes once the header is set.
- */
-const BMSON_INFO_BY_HEADER: Readonly<Record<string, (json: BeMusicJSON) => Partial<BmsonInfoExtensions>>> = {
-  title: ({ metadata }) => ({ title: metadata.title }),
-  subtitle: ({ metadata }) => ({ subtitle: metadata.subtitle }),
-  artist: ({ metadata }) => ({ artist: metadata.artist }),
-  genre: ({ metadata }) => ({ genre: metadata.genre }),
-  stagefile: ({ metadata }) => ({ eyecatchImage: metadata.stageFile }),
-  backbmp: ({ metadata }) => ({ backImage: metadata.backBMP }),
-  banner: ({ metadata }) => ({ bannerImage: metadata.banner }),
-  preview: ({ bms }) => ({ previewMusic: bms.preview }),
-  playlevel: ({ metadata }) => ({ level: finiteNumber(metadata.playLevel) }),
-  rank: ({ metadata }) => ({ judgeRank: finiteNumber(metadata.rank) }),
-  total: ({ metadata }) => ({ total: finiteNumber(metadata.total) }),
-  bpm: ({ metadata }) => ({ initBPM: metadata.bpm }),
-  lnmode: ({ bms }) => ({ lnType: bms.lnMode }),
-};
-
-/**
  * Sets a BMS header (`title`, `volwav`, …; any case) of a chart of any format. A header whose lines add up (`#STP`,
  * `#WAVCMD`, `#OPTION`, `#LNOBJ`) gets one more. An empty value takes the header out, and one that the parser would ignore
- * changes nothing.
+ * changes nothing. `rank` and `total` of a bmson chart are its `judge_rank` and `total`, in their units.
  */
 export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
-  const normalized = setHeader(json, key, value);
-  const info = BMSON_INFO_BY_HEADER[key.toLowerCase()]?.(normalized);
-  if (info !== undefined && normalized.sourceFormat === 'bmson') {
-    normalized.bmson.info = { ...normalized.bmson.info, ...info };
-  }
+  const normalized = normalizeJSON(json);
+  const { metadata } = normalized;
+  const { rank, total } = metadata;
+  setHeader(normalized, key, value);
+  if (normalized.sourceFormat !== 'bmson') return normalized;
+  // The parser reads the value as that of a BMS header. One it ignored has left the chart's own in place.
+  if (metadata.rank !== undefined && metadata.rank !== rank)
+    metadata.rank = { value: metadata.rank.value, unit: 'percent' };
+  // The `total` of a v0.21 chart is absolute, and stays so until it is taken out.
+  if (metadata.total !== undefined && metadata.total !== total)
+    metadata.total = { value: metadata.total.value, unit: total?.unit ?? 'percent' };
   return normalized;
 }
 
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
-  const normalized = normalizeJSON(json);
+function setHeader(normalized: BeMusicJSON, key: string, value: string): void {
   const header = key.toUpperCase();
   if (value.trim().length === 0) {
     removeBMSHeader(normalized, key);
@@ -101,7 +85,6 @@ function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
     // A bmson chart's `init_bpm` has to be positive.
     applyBMSHeader(normalized, key, value);
   }
-  return normalized;
 }
 
 /** Whether a chart can start at `bpm`: a negative one runs its time backwards, and the parser takes 0 as no BPM. */
@@ -120,10 +103,30 @@ export function addNote(
   },
 ): BeMusicJSON {
   const normalized = normalizeJSON(json);
-  const event = createNormalizedNoteEvent(params, resolveBMSBase(normalized));
+  const event = createNormalizedNoteEvent(params, resolveIdBase(normalized));
+  const bmsLineOrder = nextLineOrder(normalized, event);
+  if (bmsLineOrder !== undefined) event.bmsLineOrder = bmsLineOrder;
   ensureMeasure(normalized, event.measure);
   insertSortedEvent(normalized.events, event);
   return normalized;
+}
+
+/**
+ * The order of a line that adds `event` at the end of the file. The later line counts where a chart keeps the order of
+ * its lines or a branch sets the same place, so an object without an order would be lost there. `undefined` where nothing
+ * tells the order of the lines.
+ */
+function nextLineOrder(json: BeMusicJSON, event: BeMusicEvent): number | undefined {
+  // Of mines, the first line counts.
+  if (isLandmineChannel(event.channel)) return undefined;
+  let last: number | undefined;
+  for (const { measure, channel, bmsLineOrder } of json.events)
+    if (bmsLineOrder !== undefined && measure === event.measure && normalizeChannel(channel) === event.channel)
+      last = Math.max(bmsLineOrder, last ?? 0);
+  for (const entry of json.bms.controlFlow)
+    if (entry.kind === 'object' && entry.measure === event.measure && normalizeChannel(entry.channel) === event.channel)
+      for (const { bmsLineOrder = 0 } of entry.events) last = Math.max(bmsLineOrder, last ?? 0);
+  return last === undefined ? undefined : last + 1;
 }
 
 export function deleteNote(
@@ -139,7 +142,7 @@ export function deleteNote(
   const normalized = normalizeJSON(json);
   // Honor `#BASE 62` so a delete keyed on `value: '0a'` doesn't accidentally match a `'0A'` event (or vice versa) by
   // way of an implicit case-fold during target / event comparison.
-  const idBase = resolveBMSBase(normalized);
+  const idBase = resolveIdBase(normalized);
   const target = createNormalizedNoteTarget(params, idBase);
 
   normalized.events = normalized.events.filter((event) => {
@@ -171,7 +174,7 @@ export function listNotes(json: BeMusicJSON, measure?: number): BeMusicEvent[] {
 }
 
 export function createBlankJSON(): BeMusicJSON {
-  return createEmptyJSON('json');
+  return createEmptyJSON();
 }
 
 function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
@@ -184,29 +187,15 @@ function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
   }
   cloned.metadata.extras = cloned.metadata.extras ?? {};
   cloned.metadata.bpm = isInitialBPM(cloned.metadata.bpm) ? cloned.metadata.bpm : DEFAULT_BPM;
-  cloned.resources = cloned.resources ?? {
-    wav: {},
-    bmp: {},
-    bpm: {},
-    stop: {},
-    text: {},
-  };
-  cloned.resources.wav = cloned.resources.wav ?? {};
-  cloned.resources.bmp = cloned.resources.bmp ?? {};
-  cloned.resources.bpm = cloned.resources.bpm ?? {};
-  cloned.resources.stop = cloned.resources.stop ?? {};
-  cloned.resources.text = cloned.resources.text ?? {};
-  cloned.preservation = cloned.preservation ?? createEmptyJSON('json').preservation;
-  cloned.preservation.bms = cloned.preservation.bms ?? { sourceLines: [], objectLines: [] };
+  cloned.resources = { ...createEmptyJSON().resources, ...cloned.resources };
+  cloned.preservation = cloned.preservation ?? createEmptyJSON().preservation;
+  cloned.preservation.bms = cloned.preservation.bms ?? { sourceLines: [] };
   cloned.preservation.bms.sourceLines = cloned.preservation.bms.sourceLines ?? [];
-  cloned.preservation.bms.objectLines = cloned.preservation.bms.objectLines ?? [];
   cloned.preservation.bmson = cloned.preservation.bmson ?? {
-    lines: [],
     bpmEvents: [],
     stopEvents: [],
     soundChannels: [],
   };
-  cloned.preservation.bmson.lines = cloned.preservation.bmson.lines ?? [];
   cloned.preservation.bmson.bpmEvents = cloned.preservation.bmson.bpmEvents ?? [];
   cloned.preservation.bmson.stopEvents = cloned.preservation.bmson.stopEvents ?? [];
   cloned.preservation.bmson.soundChannels = cloned.preservation.bmson.soundChannels ?? [];
@@ -237,13 +226,19 @@ function canSerializeJSONAsIs(json: BeMusicJSON): boolean {
 }
 
 function hasCompleteResources(json: BeMusicJSON): boolean {
+  const { resources } = json;
   return (
-    json.resources !== undefined &&
-    json.resources.wav !== undefined &&
-    json.resources.bmp !== undefined &&
-    json.resources.bpm !== undefined &&
-    json.resources.stop !== undefined &&
-    json.resources.text !== undefined
+    resources !== undefined &&
+    [
+      resources.wav,
+      resources.bmp,
+      resources.bpm,
+      resources.stop,
+      resources.scroll,
+      resources.speed,
+      resources.exRank,
+      resources.text,
+    ].every((table) => table !== undefined)
   );
 }
 
@@ -253,8 +248,6 @@ function hasCompletePreservation(json: BeMusicJSON): boolean {
     json.preservation.bms !== undefined &&
     json.preservation.bmson !== undefined &&
     Array.isArray(json.preservation.bms.sourceLines) &&
-    Array.isArray(json.preservation.bms.objectLines) &&
-    Array.isArray(json.preservation.bmson.lines) &&
     Array.isArray(json.preservation.bmson.bpmEvents) &&
     Array.isArray(json.preservation.bmson.stopEvents) &&
     Array.isArray(json.preservation.bmson.soundChannels)

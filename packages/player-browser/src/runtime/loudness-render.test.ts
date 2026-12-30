@@ -37,7 +37,6 @@ const buffer = (duration: number) => ({ duration }) as AudioBuffer;
 
 function inputOf(chart: BeMusicJSON, samples: Record<string, number>, overrides: Partial<LoudnessMixInput> = {}) {
   return {
-    chart,
     resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
     decodedSamples: new Map(
       Object.entries(samples).map(([path, duration]) => [decodedSampleKey(path), buffer(duration)]),

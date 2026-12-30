@@ -2,10 +2,11 @@ import { findFirstIndexAtOrAfter, findLastIndexAtOrBefore } from '@be-music/shar
 import {
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
+import { countBmsonBarLines } from './bmson-bar-lines.ts';
 import { isScrollChannel, sortEvents, type BeatResolver } from './index.ts';
 import { createTimingResolver, type TimingResolver } from './timing.ts';
 
@@ -89,14 +90,14 @@ export function createBPMTimeline(json: BeMusicJSON, resolver: TimingResolver): 
 }
 
 export function createScrollTimeline(json: BeMusicJSON, beatResolver: BeatResolver): ScrollTimelinePoint[] {
-  if (Object.keys(json.bms.scroll).length === 0) {
+  if (Object.keys(json.resources.scroll).length === 0) {
     return [];
   }
   return toBeatTimeline(collectScrollChanges(json, sortEvents(json.events)), beatResolver);
 }
 
 export function createSpeedTimeline(json: BeMusicJSON, beatResolver: BeatResolver): SpeedTimelinePoint[] {
-  if (Object.keys(json.bms.speed).length === 0) {
+  if (Object.keys(json.resources.speed).length === 0) {
     return [];
   }
   return toBeatTimeline(collectSpeedChanges(json, sortEvents(json.events)), beatResolver);
@@ -114,8 +115,8 @@ export interface KeyframeChange {
  */
 export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
-    json.bms.scroll,
-    resolveBMSBase(json),
+    json.resources.scroll,
+    resolveIdBase(json),
     sortedEvents,
     isScrollChannel,
     json.sourceFormat === 'bmson',
@@ -129,8 +130,8 @@ export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyAr
  */
 export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
-    json.bms.speed,
-    resolveBMSBase(json),
+    json.resources.speed,
+    resolveIdBase(json),
     sortedEvents,
     (channel) => normalizeChannel(channel) === 'SP',
     json.sourceFormat === 'bmson',
@@ -292,8 +293,8 @@ export function createStopBeatWindows(resolver: TimingResolver): StopBeatWindow[
  * `BMSONDecoder` draws them; without `lines` the spec's line every 4 beats applies over the chart's measures.
  */
 export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: BeatResolver): number[] {
-  const bmsonLines = json.sourceFormat === 'bmson' ? json.preservation.bmson.lines : [];
-  const lastMeasure = bmsonLines.length > 0 ? bmsonLines.length - 1 : resolveMaxMeasureIndex(json);
+  const authored = json.sourceFormat === 'bmson' ? countBmsonBarLines(json) : 0;
+  const lastMeasure = authored > 0 ? authored - 1 : resolveMaxMeasureIndex(json);
   const boundaries: number[] = [];
   let previous = Number.NaN;
 

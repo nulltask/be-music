@@ -6,6 +6,7 @@ import {
   simulateReplay,
   type BeMusicReplay,
   type ReplayRulesetResult,
+  countReplayNotes,
 } from '../../replay/index.ts';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from '../bootstrap.ts';
@@ -108,7 +109,7 @@ describe.each(['lr2', 'beatoraja', 'plugout'] as const)('two players on differen
       { timeUs: 3_000_000, defaultBranch: 1, branch: branches[0], secondPlayer: { branch: branches[1] } },
     ]);
     // The chart is counted with its #DEFAULT branches, both sides.
-    expect(replay!.chart.noteCount).toBe(8);
+    expect(countReplayNotes(replay!.chart)).toBe(8);
   });
 });
 
@@ -117,7 +118,7 @@ test.each(['TWO-PLAYER', 'COUPLE'] as const)(
   async (mode) => {
     const script = [...missed(1), ...clean(2)];
     const { replay } = await play('lr2', { sides: [1, 2], script, options: { battleMode: mode } });
-    expect(replay!.play.battleMode).toBe(mode);
+    expect(replay!.play.battle?.mode).toBe(mode);
     const live = liveResults(replay!);
     expect(live[0]).toMatchObject(MISSED);
     expect(live[1]).toMatchObject(CLEAN);
@@ -175,18 +176,6 @@ test('a replay played back gives each player the branch they took, whatever the 
   // Nobody hits anything, so both would take the #WHEN branch by their values.
   expect(observed.summary).toMatchObject({ playedNoteCount: 4, poor: 4 });
   expect(observed.summary!.secondPlayer).toMatchObject({ playedNoteCount: 7, poor: 7 });
-});
-
-test('a replay recorded with one branch for both players keeps it for both', async () => {
-  const { replay } = await play('lr2', { script: [...clean(1), ...missed(2)] });
-  const older = structuredClone(replay!);
-  delete older.chart.conditionalBlocks![0]!.secondPlayer;
-  const parsed = parseReplay(serializeReplay(older));
-  expect(parsed.chart.conditionalBlocks).toEqual([{ timeUs: 3_000_000, defaultBranch: 1, branch: 1 }]);
-  expect(rejudge(parsed, 'lr2').map((result) => result.playedNoteCount)).toEqual([4, 4]);
-  const { observed } = await play('lr2', { options: { conditionalSelections: [1], replayInputs: [] } });
-  expect(observed.summary!.playedNoteCount).toBe(4);
-  expect(observed.summary!.secondPlayer!.playedNoteCount).toBe(4);
 });
 
 test('a seek past a block takes it again for both players', async () => {

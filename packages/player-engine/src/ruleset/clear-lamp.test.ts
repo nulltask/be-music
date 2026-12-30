@@ -9,6 +9,7 @@ import {
   compareClearLamps,
   isClearLamp,
   isFullCombo,
+  reachesFullCombo,
   resolveClearLamp,
   resolveCourseClearLamp,
   resolveMissCount,
@@ -87,6 +88,20 @@ describe('isFullCombo', () => {
 
   it('does not call an empty chart a full combo', () => {
     expect(isFullCombo(score(0, 0, 0, 0))).toBe(false);
+  });
+});
+
+describe('reachesFullCombo', () => {
+  it('needs the combo to cover every note', () => {
+    expect(reachesFullCombo({ total: 100, combo: 99 })).toBe(false);
+    expect(reachesFullCombo({ total: 100, combo: 100 })).toBe(true);
+    expect(reachesFullCombo({ total: 0, combo: 0 })).toBe(false);
+  });
+
+  it("follows the play's own verdict where it gives one", () => {
+    expect(reachesFullCombo({ total: 100, combo: 100, fullCombo: false })).toBe(false);
+    expect(reachesFullCombo({ total: 100, combo: 90, fullCombo: true })).toBe(true);
+    expect(reachesFullCombo({ total: 100, combo: 100, fullCombo: undefined })).toBe(true);
   });
 });
 

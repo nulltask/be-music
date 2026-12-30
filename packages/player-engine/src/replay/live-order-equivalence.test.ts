@@ -1,4 +1,5 @@
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { isReplayGivenUp } from './end.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { observePlay, tap, type ScriptStep } from '../core/characterization/harness.ts';
 import type { ReplayRulesetResult } from './format.ts';
@@ -19,8 +20,8 @@ function event(measure: number, channel: string, position: [number, number] = [0
 function chart(events: BeMusicEvent[], edit?: (json: BeMusicJSON) => void): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
-  json.metadata.total = 400;
+  json.metadata.rank = { value: 2, unit: 'index' };
+  json.metadata.total = { value: 400, unit: 'absolute' };
   json.events = events;
   edit?.(json);
   return json;
@@ -32,7 +33,7 @@ const longNotes =
   (lnMode: LNMode) =>
   (json: BeMusicJSON): void => {
     json.bms.lnType = 1;
-    json.bms.lnMode = lnMode;
+    json.metadata.lnMode = lnMode;
   };
 
 const hellCharge = longNotes(3);
@@ -112,6 +113,34 @@ describe('a live play settles its judgments in the order re-judging does', () =>
   });
 });
 
+describe('a very short long note', () => {
+  test.each([1, 2, 3, 4] as const)('mode %i: a scratch pressed after the tail holds the note', async (lnMode) => {
+    // The long note goes from 1 s to 1.04 s. plugout's scratch notes have no release margin, so the tail settles with
+    // the press, before the host says that the key stays down.
+    const json = chart([event(1, '56'), event(1, '56', [40, 1000]), event(3, '12')], longNotes(lnMode));
+    const native = await playLive(json, [...tap(1060, '16', 300), ...tap(3000, '12')], 'plugout');
+    expect(native.judge).toMatchObject({ bad: 0, poor: 0 });
+  });
+
+  test.each([1, 2, 3, 4] as const)(
+    'one that ends in the microsecond it starts in is a long note of mode %i',
+    async (lnMode) => {
+      // At BPM 1e12 a quarter of a measure takes less than a nanosecond.
+      const json = chart(
+        [event(1, '51', [500, 1000]), event(1, '51', [750, 1000]), event(1, '08'), event(2, '08', [0, 1], '02')],
+        (chart) => {
+          longNotes(lnMode)(chart);
+          chart.resources.bpm = { '01': 1e12, '02': 240 };
+        },
+      );
+      const missed = await playLive(json, []);
+      expect(missed.judge.poor).toBe(lnMode === 1 || lnMode === 4 ? 1 : 2);
+      const pressed = await playLive(json, tap(1000, '11'));
+      expect(pressed.judge.poor).toBe(0);
+    },
+  );
+});
+
 /**
  * A key event that reaches the engine after a frame ran past its instant is judged and recorded there, or right after
  * the last timed judgment the frame settled. The events here come 25 ms late, so a frame always lies in between.
@@ -119,23 +148,29 @@ describe('a live play settles its judgments in the order re-judging does', () =>
 describe('a long note let go around a negative-BPM reversal', () => {
   // BPM 240: a long note on 11 from 1 s to 2 s, the reversal at 1.5 s, and taps behind it. A nine-key lane has
   // beatoraja's release margin (0.2 s), which runs on the running clock where presses are judged on the mirrored one.
-  const reversed = (lnMode: LNMode): BeMusicJSON =>
+  const reversed = (lnMode: LNMode, tail = event(2, '51')): BeMusicJSON =>
     chart(
-      [event(1, '51'), event(2, '51'), event(1, '08', [500, 1000], '02'), event(3, '11'), event(3, '12', [500, 1000])],
+      [event(1, '51'), tail, event(1, '08', [500, 1000], '02'), event(3, '11'), event(3, '12', [500, 1000])],
       (json) => {
         longNotes(lnMode)(json);
         json.resources.bpm['02'] = -240;
       },
     );
-  const play = async (ruleset: RulesetId, lnMode: LNMode, script: ScriptStep[], endMs = 3000) => {
+  const play = async (
+    ruleset: RulesetId,
+    lnMode: LNMode,
+    script: ScriptStep[],
+    endMs = 3000,
+    tail = event(2, '51'),
+  ) => {
     const { replay, simulated } = await observePlay({
       driver: 'manual',
-      chart: reversed(lnMode),
+      chart: reversed(lnMode, tail),
       script: [...script, { atMs: endMs, command: { kind: 'interrupt', reason: 'escape' } }],
       ui: false,
       options: { judgeRuleset: ruleset, gauge: 'GROOVE', laneModeExtension: '.pms' },
     });
-    expect(replay!.play.aborted).toBe(true);
+    expect(isReplayGivenUp(replay!.play)).toBe(true);
     const native = replay!.results!.native!;
     expect(comparable(simulated![ruleset]!)).toEqual(comparable(native));
     return native;
@@ -155,6 +190,19 @@ describe('a long note let go around a negative-BPM reversal', () => {
         }
       }
     });
+  });
+
+  test.each([2, 3] as const)('LNMODE %i let go long after a tail just before the reversal is early', async (lnMode) => {
+    // The tail is at 1.35 s. At 1.9 s the mirrored clock is back at 1.1 s, 250 ms before it. Its late window would have
+    // closed past the reversal, at a time the mirrored clock has gone back from.
+    const release: ScriptStep[] = [
+      { atMs: 1001, down: ['11'] },
+      { atMs: 1900, up: ['11'] },
+    ];
+    const tail = event(1, '51', [350, 1000]);
+    // plugout judges an early release a BAD.
+    expect((await play('plugout', lnMode, release, 3000, tail)).judge).toMatchObject({ pgreat: 1, bad: 1, poor: 0 });
+    expect((await play('lr2', lnMode, release, 3000, tail)).judge).toMatchObject({ pgreat: 1, bad: 0, poor: 1 });
   });
 
   test('beatoraja: a press within the margin resumes the hold, and one after it does not', async () => {

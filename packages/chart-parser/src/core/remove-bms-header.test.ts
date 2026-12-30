@@ -8,7 +8,7 @@ describe('removeBMSHeader', () => {
   const headers = [
     'TITLE SUBTITLE ARTIST GENRE COMMENT STAGEFILE BACKBMP BANNER PREVIEW PLAYLEVEL RANK TOTAL DIFFICULTY',
     'BPM LNTYPE LNMODE LNOBJ VOLWAV DEFEXRANK 4K 6K 8K PLAYER PATH_WAV BASEBPM STP OPTION WAVCMD POORBGA',
-    'VIDEOFILE CHARFILE MIDIFILE MATERIALS DIVIDEPROP CHARSET MAKER WAV02 BMP02 BPM02 EXBPM02 STOP02',
+    'VIDEOFILE VIDEOF/S VIDEODLY VIDEOCOLORS MOVIE CHARFILE MIDIFILE MATERIALS DIVIDEPROP CHARSET MAKER WAV02 BMP02 BPM02 EXBPM02 STOP02',
     'TEXT02 SONG02 EXRANK02 ARGB02 CHANGEOPTION02 EXWAV02 EXBMP02 BGA02 SCROLL02 SPEED02 SWBGA02',
     ...EXTENSION_HEADER_COMMANDS.map(([command]) => command),
     ...END_OBJECT_HEADER_COMMANDS.map(([command]) => command),
@@ -34,7 +34,7 @@ describe('removeBMSHeader', () => {
 
   test('keeps the slots and the key mode that other headers set', () => {
     const json = createEmptyJSON('bms');
-    json.bms.base = 62;
+    json.idBase = 62;
     for (const [header, value] of [
       ['WAV0a', 'kick.wav'],
       ['WAV0A', 'snare.wav'],
@@ -44,7 +44,7 @@ describe('removeBMSHeader', () => {
     }
     for (const header of ['wav0a', '4K', 'BASE', 'BANNER']) removeBMSHeader(json, header);
     expect(json.resources.wav).toEqual({ '0A': 'snare.wav' });
-    expect(json.bms).toMatchObject({ base: 62, keyMode: 8 });
+    expect(json).toMatchObject({ idBase: 62, bms: { keyMode: 8 } });
   });
 
   test('lets an #EXWAVxx sound again once the #WAVxx that replaced it is gone', () => {

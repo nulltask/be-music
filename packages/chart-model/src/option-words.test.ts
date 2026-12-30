@@ -9,7 +9,6 @@ import { resolveChart } from './resolved-chart.ts';
 function chart(...options: string[]) {
   const json = createEmptyJSON('bms');
   json.bms.options = options;
-  json.bms.option = options.at(-1);
   return json;
 }
 
@@ -61,10 +60,10 @@ describe('KaleidBeat #OPTION words', () => {
   });
 
   test('STRICTMINE is a gameplay option of the chart and leaves the nanasigroove ones alone', () => {
-    expect(compileChartPlayOptions({ initial: ['STRICTMINE'] })).toEqual({ version: 1, options: { strictMine: true } });
+    expect(compileChartPlayOptions({ initial: ['STRICTMINE'] })).toEqual({ version: 0, options: { strictMine: true } });
     expect(compileChartPlayOptions({ initial: ['774:RANDOM_MIRROR', 'constant StrictMine', '774:CRAZY_OFF'] })).toEqual(
       {
-        version: 1,
+        version: 0,
         options: { random: 'MIRROR', strictMine: true },
       },
     );

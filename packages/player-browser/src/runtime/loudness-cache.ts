@@ -16,12 +16,12 @@ import {
 import { decodedSampleKey } from './web-audio-session.ts';
 
 /** Version of {@link LoudnessCacheRecord}'s shape. */
-export const LOUDNESS_CACHE_SCHEMA_VERSION = 1;
+export const LOUDNESS_CACHE_SCHEMA_VERSION = 0;
 
 /** One kept measurement. */
 export interface LoudnessCacheRecord {
   readonly schemaVersion: typeof LOUDNESS_CACHE_SCHEMA_VERSION;
-  /** The meter that measured it (`LOUDNESS_ANALYZER_VERSION`, such as `bs1770-js-v1`). */
+  /** The meter that measured it (`LOUDNESS_ANALYZER_VERSION`, such as `bs1770-js-v0`). */
   readonly analyzerVersion: string;
   /** The rules the mix was made by (`LOUDNESS_MIX_VERSION`). */
   readonly mixVersion: string;
@@ -172,7 +172,7 @@ export async function resolveLoudnessCacheIdentity(
   plan: LoudnessMixPlan,
   analyzerVersion: string,
 ): Promise<LoudnessCacheIdentity> {
-  const wavResources = resolveBmsWAVResources(input.chart);
+  const wavResources = resolveBmsWAVResources(input.resolved.source);
   const midiFiles = new Map((input.midiFiles ?? []).map(({ event, buffer }) => [event.value, buffer]));
   const keys = [
     ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),

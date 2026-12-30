@@ -83,7 +83,7 @@ test('previous arrangement reproduces exact channels while retaining fresh live 
     chart: original.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
       options: { randomSeed1P: '42', randomSeed2P: '7' },
     },
@@ -128,7 +128,7 @@ test('previous arrangement keeps recorded BMS branch draws instead of a newly pr
     chart: first.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
       randomDraws: first.randomDraws,
     },
@@ -167,14 +167,24 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
     ),
   };
   const lanes = (play: PlaySession) =>
-    play.notes.map((note) => [note.seconds, note.event.conditional?.branch, note.event.channel, note.channel]);
+    play.notes.map((note) => [
+      note.seconds,
+      note.event.prepared?.conditional?.branch,
+      note.event.channel,
+      note.channel,
+    ]);
   const original = prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry);
   const replay = parseReplay(
     serializeReplay(
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', options: { randomSeed1P: '7' } },
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'lr2',
+          options: { randomSeed1P: '7' },
+        },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -187,7 +197,7 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
 test('mine REMOVE removes the same mines from the browser judgment and view bundle', () => {
   const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D2:01', 'bms') };
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
-  expect(play.mineNotes).toBe(play.preparedChart!.landmineNotes);
+  expect(play.preparedChart!.landmineNotes).toEqual([]);
   expect(play.mineNotes).toEqual([]);
   expect(play.preparedChart!.mineModifierChangeCount).toBe(1);
   // Removing mines changes the chart only, so LR2 rules take it too (#774); LR2 still decides when a mine goes off.
@@ -209,10 +219,9 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
             chart: original.preparedChart!,
             play: {
               mode: 'manual',
-              autoScratch: false,
+              autoScratch: { p1: false, p2: false },
               judgeRuleset: 'beatoraja',
-              mineModifier,
-              mineModifierChangeCount: original.preparedChart!.mineModifierChangeCount,
+              mines: { modifier: mineModifier },
             },
           }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
         ),
@@ -255,7 +264,7 @@ test('fresh reuse preserves simultaneous keysounds and mine damage after source-
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja' },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'beatoraja' },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -281,7 +290,12 @@ test('added-mine replay restores original mine lanes before source-aware arrange
       createReplayRecorder({
         json: entry.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja', mineModifier: 'ADD_NEAR' },
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'beatoraja',
+          mines: { modifier: 'ADD_NEAR' },
+        },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
@@ -312,10 +326,9 @@ test.each(['ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'] as const)(
             chart: original.preparedChart!,
             play: {
               mode: 'manual',
-              autoScratch: false,
+              autoScratch: { p1: false, p2: false },
               judgeRuleset: 'beatoraja',
-              longNoteModifier,
-              longNoteRate: 0.5,
+              longNotes: { modifier: longNoteModifier, rate: 0.5 },
             },
           }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
         ),
@@ -364,11 +377,9 @@ test('mixed LN/CN/HCN types stay attached to their original keysounds through a 
           chart: original.preparedChart!,
           play: {
             mode: 'manual',
-            autoScratch: false,
+            autoScratch: { p1: false, p2: false },
             judgeRuleset: 'beatoraja',
-            longNoteModifier: 'ADD_ALL',
-            longNoteRate: 1,
-            longNoteModifierChangeCount: 3,
+            longNotes: { modifier: 'ADD_ALL', rate: 1 },
           },
         }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
       ),
@@ -400,11 +411,9 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
         chart: original.preparedChart!,
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'beatoraja',
-          extraNoteDepth: 2,
-          extraNoteScratch: true,
-          extraNoteChangeCount: 3,
+          extraNotes: { depth: 2, scratch: true, changed: true },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -418,8 +427,7 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
       original.notes.map((note) => [note.channel, note.event.value, note.seconds]),
     );
     expect(restored.preparedChart).toMatchObject({
-      extraNoteDepth: 2,
-      extraNoteScratch: true,
+      modifiers: { extraNoteDepth: 2, extraNoteScratch: true },
       extraNoteChangeCount: 3,
     });
     expect(
@@ -429,8 +437,95 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
     );
   }
   const lr2 = prepare({ judgeRuleset: 'lr2', extraNoteDepth: 1 }, entry);
-  expect(lr2.preparedChart).toMatchObject({ extraNoteDepth: 1 });
+  expect(lr2.preparedChart).toMatchObject({ modifiers: { extraNoteDepth: 1 } });
   expect(lr2.preparedChart!.extraNoteChangeCount).toBeGreaterThan(0);
+});
+
+/** The notes and the background sounds of a play, by what they sound. */
+const soundsOf = ({ notes, preparedChart }: PlaySession) => ({
+  notes: notes.map(({ channel, event, seconds }) => [channel, event.value, seconds]),
+  background: preparedChart!.resolvedChart.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
+});
+
+/** The replay of `play`, a 5 KEY play of `battle` under LR2. */
+function recordBattle(
+  play: PlaySession,
+  battle: 'BATTLE-AS' | 'D-BATTLE',
+  settings: Partial<Parameters<typeof createReplayRecorder>[0]['play']>,
+) {
+  return parseReplay(
+    serializeReplay(
+      createReplayRecorder({
+        json: play.chart!.chart!,
+        chart: play.preparedChart!,
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'lr2',
+          battle: { mode: battle, sourceVariant: '5', tempo: 1, assist: { p1: false, p2: false } },
+          ...settings,
+        },
+      }).finalize({ summary: { ...createEmptyScore(play.notes.length), fast: 0, slow: 0 } }),
+    ),
+  );
+}
+
+test('EXTRA NOTE replays the sounds of a play whose background scratch was held by an added long note', () => {
+  // The long note on the scratch ends where the two sounds of measure 1 are. Without room on the scratch, the second takes
+  // the first one's place on 1.
+  const body = '#BPM 240\n#00016:01\n#00001:03\n#00101:03\n#00101:04';
+  const entry = { ...chart, chartPath: 'extra-scratch.bms', chart: parseChart(body, 'bms') };
+  const original = prepare(
+    {
+      judgeRuleset: 'lr2',
+      battleMode: 'BATTLE-AS',
+      longNoteModifier: 'ADD_LN',
+      longNoteRate: 1,
+      extraNoteDepth: 2,
+      extraNoteScratch: true,
+    },
+    entry,
+  );
+  expect(soundsOf(original).notes).toContainEqual(['11', '04', 1]);
+  const replay = recordBattle(original, 'BATTLE-AS', {
+    longNotes: { modifier: 'ADD_LN', rate: 1 },
+    extraNotes: { depth: 2, scratch: true, changed: true },
+  });
+  expect(replay.chart.backgroundNotes).toHaveLength(1);
+  for (const options of [{ replay }, { fixedArrangement: replay, autoPlay: false }]) {
+    const restored = prepare({ judgeRuleset: 'lr2', ...options }, entry);
+    expect(soundsOf(restored)).toEqual(soundsOf(original));
+    // A retry records them again.
+    expect(restored.preparedChart!.backgroundNotes!.longNotes).toHaveLength(1);
+  }
+  // An older replay does not have them. It still opens, on the lanes of the play, and claims nothing about them.
+  delete replay.chart.backgroundNotes;
+  const older = prepare({ judgeRuleset: 'lr2', replay }, entry);
+  expect(older.notes.map(({ channel, seconds }) => [channel, seconds])).toEqual(
+    original.notes.map(({ channel, seconds }) => [channel, seconds]),
+  );
+  expect(older.preparedChart!.backgroundNotes).toBeUndefined();
+});
+
+test('D-BATTLE replays the sounds of the mines added to its background scratch', () => {
+  // LR2 plays WAV00 for each of them.
+  const body = '#BPM 120\n#WAV00 mine.wav\n#00011:01\n#00012:01\n#00116:01\n#00211:01\n#00312:01';
+  const entry = { ...chart, chartPath: 'mine-scratch.bms', chart: parseChart(body, 'bms') };
+  const random = vi.spyOn(Math, 'random');
+  try {
+    let draws = 0;
+    random.mockImplementation(() => (draws++ * 0.37) % 1);
+    const original = prepare({ judgeRuleset: 'lr2', battleMode: 'D-BATTLE', crazyAddMine: true }, entry);
+    const mineSounds = (play: PlaySession) => soundsOf(play).background.filter(([, sampleKey]) => sampleKey === '00');
+    expect(mineSounds(original).length).toBeGreaterThan(0);
+    const replay = recordBattle(original, 'D-BATTLE', { mines: { modifier: 'NANASI_ADD' } });
+    for (const options of [{ replay }, { fixedArrangement: replay, autoPlay: false }]) {
+      const restored = prepare({ judgeRuleset: 'lr2', ...options }, entry);
+      expect(soundsOf(restored)).toEqual(soundsOf(original));
+    }
+  } finally {
+    random.mockRestore();
+  }
 });
 
 test('LR2 EXTRA replay reconstructs the recorded source tempo before restoring shuffled channels', () => {
@@ -457,18 +552,20 @@ test('LR2 EXTRA replay reconstructs the recorded source tempo before restoring s
         chart: original.preparedChart!,
         play: {
           mode: 'manual',
-          autoScratch: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'lr2',
-          lr2ExtraMode: true,
-          lr2ExtraLevel: 0,
-          lr2ExtraTempo: 2,
+          lr2Extra: { level: 0, tempo: 2 },
           tempo: 2,
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
   );
   const restored = prepare({ judgeRuleset: 'lr2', replay, lr2ExtraMode: false, lr2ExtraLevel: 2, tempo: 0.5 }, entry);
-  expect(restored.preparedChart).toMatchObject({ lr2ExtraMode: true, lr2ExtraLevel: 0, lr2ExtraTempo: 2 });
+  expect(restored.preparedChart).toMatchObject({
+    modifiers: { lr2ExtraLevel: 0 },
+    lr2ExtraMode: true,
+    lr2ExtraTempo: 2,
+  });
   expect(restored.notes.map((note) => [note.channel, note.seconds, note.event.value])).toEqual(
     original.notes.map((note) => [note.channel, note.seconds, note.event.value]),
   );
@@ -506,15 +603,9 @@ test('SP TO DP replay restores source variant and source assists before DP FLIP 
         chart: original.preparedChart!,
         play: {
           mode: 'auto',
-          autoScratch: false,
-          autoScratch1P: false,
-          autoScratch2P: false,
+          autoScratch: { p1: false, p2: false },
           judgeRuleset: 'lr2',
-          battleMode: 'SP-TO-DP',
-          battleSourceVariant: '7',
-          battleTempo: 1,
-          battleAssist1P: false,
-          battleAssist2P: true,
+          battle: { mode: 'SP-TO-DP', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: true } },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -552,12 +643,9 @@ test('7-to-9 runs after SP RANDOM and restores canonical conversion while curren
     chart: original.preparedChart!,
     play: {
       mode: 'manual',
-      autoScratch: false,
+      autoScratch: { p1: false, p2: false },
       judgeRuleset: 'beatoraja',
-      sevenToNinePattern: 3,
-      sevenToNineType: 2,
-      sevenToNineThresholdBPM: 180,
-      sevenToNineApplied: true,
+      sevenToNine: { pattern: 3, type: 2, thresholdBPM: 180, applied: true },
     },
   }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } });
   const replay = parseReplay(serializeReplay(recorded));
@@ -577,9 +665,7 @@ test('7-to-9 runs after SP RANDOM and restores canonical conversion while curren
   ).toEqual(original.notes.map(({ channel, endSeconds, event }) => ({ channel, endSeconds, source: event.channel })));
   expect(restored.chartPlayVariant).toBe('9');
   expect(restored.preparedChart).toMatchObject({
-    sevenToNinePattern: 3,
-    sevenToNineType: 2,
-    sevenToNineThresholdBPM: 180,
+    modifiers: { sevenToNinePattern: 3, sevenToNineType: 2, hRandomThresholdBPM: 180 },
     sevenToNineApplied: true,
   });
   const fresh = prepare({ judgeRuleset: 'beatoraja', fixedArrangement: replay }, entry);
@@ -706,7 +792,7 @@ test('a previous arrangement is reused only under the judge rules it was played 
   const replay = createReplayRecorder({
     json: sp7.chart,
     chart: original.preparedChart!,
-    play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2' },
+    play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'lr2' },
   }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } });
   const fresh = prepare({ judgeRuleset: 'lr2', fixedArrangement: replay }, sp7);
   expect(fresh.notes.map((note) => note.channel)).toEqual(original.notes.map((note) => note.channel));
@@ -745,7 +831,7 @@ test('recorded LN mode retains old replay and previous-arrangement semantics aft
       createReplayRecorder({
         json: plain.chart,
         chart: original.preparedChart!,
-        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja' },
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false }, judgeRuleset: 'beatoraja' },
       }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
     ),
   );
@@ -779,9 +865,14 @@ test('header COUPLE follows branch draws while old replay and explicit OFF keep 
   const replay = createReplayRecorder({
     json: entry.chart,
     chart: off.preparedChart!,
-    play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', randomDraws: off.randomDraws },
+    play: {
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      judgeRuleset: 'lr2',
+      randomDraws: off.randomDraws,
+    },
   }).finalize({ summary: { ...createEmptyScore(3), fast: 0, slow: 0 } });
-  delete replay.play.battleMode;
+  expect(replay.play.battle).toBeUndefined();
   for (const options of [{ replay }, { fixedArrangement: replay }]) {
     const restored = prepare({ judgeRuleset: 'lr2', battleMode: 'AUTO', ...options }, entry);
     expect(restored.preparedChart!.battleMode).toBe('OFF');
@@ -850,130 +941,28 @@ test('the Long Note Override and LN MODE read the same under every judge ruleset
   }
 });
 
-test('a replay from before the mines on a note were left out plays with them, and a new one without', () => {
-  const source = parseChart('#BPM 120\n#LNTYPE 1\n#00111:01\n#001D1:0A\n#00252:0101\n#002D2:0A0A\n#003D3:0A', 'bms');
-  const entry: LibraryChart = {
-    ...chart,
-    chartPath: 'mines.bms',
-    fileLabel: 'mines.bms',
-    totalNotes: 2,
-    chart: source,
-  };
-  const record = (keepCoveredMines: boolean) =>
-    parseReplay(
-      serializeReplay(
-        createReplayRecorder({
-          json: source,
-          chart: preparePlaybackChart(resolveChart(source, { keepCoveredMines })),
-          play: { mode: 'manual', autoScratch: false },
-        }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
-      ),
-    );
-  const placesOf = (replay: ReturnType<typeof record>) =>
-    prepare({ replay }, entry).mineNotes.map(({ channel, beat }) => [channel, beat]);
-  expect(placesOf(record(true))).toEqual([
-    ['11', 4],
-    ['12', 8],
-    ['12', 10],
-    ['13', 12],
-  ]);
-  expect(placesOf(record(false))).toEqual([['13', 12]]);
-  expect(prepare({}, entry).mineNotes).toHaveLength(1);
-});
-
-test.each([
-  {
-    format: 'bms',
-    // A tap inside a long note and one at its end; the mine at the first one is in either replay.
-    text: '#BPM 120\n#LNTYPE 1\n#WAV01 a.wav\n#00151:01000100\n#00111:00010100\n#001D1:000A0000\n#00211:01\n#003D1:0A',
-    former: [
-      [4, 6],
-      [5, undefined],
-      [6, undefined],
-      [8, undefined],
-    ],
-    mines: [12],
-  },
-  {
-    format: 'bmson',
-    text: JSON.stringify({
-      version: '1.0.0',
-      info: { init_bpm: 120, resolution: 240 },
-      sound_channels: [
-        { name: 'a.wav', notes: [{ x: 1, y: 960, l: 480 }] },
-        {
-          name: 'b.wav',
-          notes: [
-            { x: 1, y: 1200, l: 0 },
-            { x: 1, y: 1920, l: 0 },
-          ],
-        },
-      ],
-    }),
-    former: [
-      [4, 6],
-      [5, undefined],
-      [8, undefined],
-    ],
-    mines: [],
-  },
-] as const)(
-  'a replay from before the notes inside a long note were left out plays with them, and a new one without ($format)',
-  ({ format, text, former, mines }) => {
-    const source = parseChart(text, format);
-    const name = `covered.${format}`;
-    const entry: LibraryChart = { ...chart, chartPath: name, fileLabel: name, totalNotes: 2, chart: source };
-    const record = (keepCoveredNotes: boolean) => {
-      const recorded = preparePlaybackChart(resolveChart(source, { keepCoveredNotes }));
-      return parseReplay(
-        serializeReplay(
-          createReplayRecorder({
-            json: source,
-            chart: recorded,
-            play: { mode: 'manual', autoScratch: false },
-          }).finalize({ summary: { ...createEmptyScore(recorded.notes.length), fast: 0, slow: 0 } }),
-        ),
-      );
-    };
-    const played = (replay?: ReturnType<typeof record>) => {
-      const { notes, mineNotes } = prepare(replay === undefined ? {} : { replay }, entry);
-      return [notes.map(({ beat, endBeat }) => [beat, endBeat]), mineNotes.map(({ beat }) => beat)];
-    };
-    const current = former.filter(([beat]) => beat === 4 || beat === 8);
-    expect(played(record(true))).toEqual([former, mines]);
-    expect(played(record(false))).toEqual([current, mines]);
-    expect(played()).toEqual([current, mines]);
-  },
-);
-
 test.each([
   ['invisible notes', '#00138:01\n#00241:01'],
   ['mines', '#001D8:0A\n#002E1:0A'],
-])('a replay from before %s told the lane mode plays in the mode it was recorded in', (_objects, lines) => {
+])('%s count for the lane mode of a play and of its replay', (_objects, lines) => {
   const source = parseChart(`#BPM 120\n#WAV01 a.wav\n#00111:01\n${lines}`, 'bms');
   const entry: LibraryChart = {
     ...chart,
-    chartPath: 'former.bms',
-    fileLabel: 'former.bms',
+    chartPath: 'sparse.bms',
+    fileLabel: 'sparse.bms',
     totalNotes: 1,
     chart: source,
   };
-  const record = (playVariant?: '5') =>
-    parseReplay(
-      serializeReplay(
-        createReplayRecorder({
-          json: source,
-          chart: preparePlaybackChart(resolveChart(source, { playVariant })),
-          play: { mode: 'manual', autoScratch: false },
-        }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
-      ),
-    );
+  const replay = parseReplay(
+    serializeReplay(
+      createReplayRecorder({
+        json: source,
+        chart: preparePlaybackChart(resolveChart(source)),
+        play: { mode: 'manual', autoScratch: { p1: false, p2: false } },
+      }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
+    ),
+  );
+  expect(replay.chart.laneMode).toBe('14 KEY DP');
   expect(prepare({}, entry).chartPlayVariant).toBe('14');
-  expect(record().chart.laneMode).toBe('14 KEY DP');
-  expect(prepare({ replay: record() }, entry).chartPlayVariant).toBe('14');
-  const former = record('5');
-  expect(former.chart.laneMode).toBe('5 KEY SP');
-  const replayed = prepare({ replay: former }, entry);
-  expect(replayed.chartPlayVariant).toBe('5');
-  expect(replayed.preparedChart?.laneDisplayMode).toBe('5 KEY SP');
+  expect(prepare({ replay }, entry).chartPlayVariant).toBe('14');
 });

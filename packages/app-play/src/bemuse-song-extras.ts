@@ -2,7 +2,12 @@
 // loading and back images and its ReplayGain — laid onto the song's parsed charts, the way Bemuse's own player uses them.
 // None of it reaches the chart fingerprint (docs/fingerprint-spec.md: BGA, video, preview and volume are excluded), and
 // the chart files stay as served, so file hashes and records are those of the same chart read from disk.
-import { createTimingResolver, isChartVideoPath, volWAVToLinearGain } from '@be-music/chart-model';
+import {
+  createTimingResolver,
+  isChartVideoPath,
+  resolveChartVideoFile,
+  volWAVToLinearGain,
+} from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 
 /** Where the files Be-Music adds for a song live, inside its folder. */
@@ -49,9 +54,11 @@ function bgaFileServed(path: string, songFiles: ReadonlySet<string>): boolean {
 
 /** Whether the chart has a BGA of its own that the song serves: Be-Music then shows it instead of Bemuse's video. */
 export function chartHasServedBGA(chart: BeMusicJSON, songFiles: ReadonlySet<string>): boolean {
-  const named = [...Object.values(chart.resources.bmp), ...chart.bmson.bga.header.map((entry) => entry.name)].filter(
-    (path): path is string => typeof path === 'string' && path.length > 0,
-  );
+  const named = [
+    ...Object.values(chart.resources.bmp),
+    ...chart.bmson.bga.header.map((entry) => entry.name),
+    resolveChartVideoFile(chart)?.path,
+  ].filter((path): path is string => typeof path === 'string' && path.length > 0);
   return named.some((path) => bgaFileServed(path, songFiles));
 }
 
@@ -89,9 +96,7 @@ export function applyBemuseSongExtras(
   extras: BemuseSongExtras,
   songFiles: ReadonlySet<string>,
 ): void {
-  if (extras.previewPath !== undefined && !chart.bms.preview && !chart.bmson.info?.previewMusic) {
-    chart.bms.preview = extras.previewPath;
-  }
+  if (extras.previewPath !== undefined && !chart.metadata.preview) chart.metadata.preview = extras.previewPath;
   if (extras.stageFilePath !== undefined && !chart.metadata.stageFile) chart.metadata.stageFile = extras.stageFilePath;
   if (extras.backImagePath !== undefined && !chart.metadata.backBMP) chart.metadata.backBMP = extras.backImagePath;
   if (extras.video !== undefined && !chartHasServedBGA(chart, songFiles)) {

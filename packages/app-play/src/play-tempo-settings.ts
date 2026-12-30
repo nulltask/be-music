@@ -6,9 +6,6 @@ import { clamp } from '@be-music/shared-utils/core';
  * pitch following the tempo, the slider also changes the running play's tempo ({@link allowsLiveTempo}).
  */
 
-/** `localStorage` key of the play tempo settings. */
-export const PLAY_TEMPO_STORAGE_KEY = 'be-music.play-tempo';
-
 /** The slider's range, in percent off the chart's own tempo. */
 export const TEMPO_PERCENT_MIN = -50;
 export const TEMPO_PERCENT_MAX = 50;
@@ -110,43 +107,4 @@ export function parseStoredPlayTempoSettings(raw: string | null | undefined): Pl
         ? tempoStretchAlgorithm
         : defaults.tempoStretchAlgorithm,
   };
-}
-
-/** The remembered settings, or the defaults when none are stored or storage is blocked. */
-export function readStoredPlayTempoSettings(
-  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
-): PlayTempoSettings {
-  try {
-    return parseStoredPlayTempoSettings(storage?.getItem(PLAY_TEMPO_STORAGE_KEY));
-  } catch {
-    return { ...DEFAULT_PLAY_TEMPO_SETTINGS };
-  }
-}
-
-/** Remembers the settings for the next visit. */
-export function storePlayTempoSettings(
-  settings: PlayTempoSettings,
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): void {
-  try {
-    storage?.setItem(
-      PLAY_TEMPO_STORAGE_KEY,
-      JSON.stringify({
-        tempoEnabled: settings.tempoEnabled,
-        tempoPercent: clampTempoPercent(settings.tempoPercent),
-        tempoPitchMode: settings.tempoPitchMode,
-        tempoStretchAlgorithm: settings.tempoStretchAlgorithm,
-      }),
-    );
-  } catch {
-    // Private windows / blocked storage: the settings still apply for this session.
-  }
-}
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
 }

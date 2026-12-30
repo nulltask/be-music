@@ -1,3 +1,4 @@
+import { lowerBoundBySeconds, type JudgeCandidate } from '../judging.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeWindowSetUs, RulesetConfig, RulesetWindowTables } from '../ruleset/definitions.ts';
 import { judgeWindowEarlyReachUs, judgeWindowLateReachUs, selectJudgeWindowSet } from '../ruleset/judge.ts';
@@ -35,7 +36,9 @@ export function toJudgeClock(
   seconds: number,
 ): number {
   const reversal = config.reversalAnchor?.seconds ?? config.reversalSeconds;
-  return reversal !== undefined && seconds > reversal ? 2 * reversal - seconds : seconds;
+  if (reversal === undefined || toJudgeUs(seconds) <= toJudgeUs(reversal)) return seconds;
+  // Mirrored in whole microseconds, as the replay mirrors its inputs.
+  return (2 * toJudgeUs(reversal) - toJudgeUs(seconds)) / 1e6;
 }
 
 /**
@@ -106,14 +109,10 @@ export function badWindowSeconds(config: JudgeCoreConfig): number {
 }
 
 /**
- * How long past its own time a note stays reachable, in seconds. Resolved from the window set active at THAT NOTE's
+ * How long past its own time a note stays reachable, in microseconds. Resolved from the window set active at THAT NOTE's
  * time and on THAT NOTE's lane: a mid-chart `#EXRANKxx` must not retroactively move the deadline of notes that had
- * already scrolled past under the old rank. The replay simulator freezes the same per-note deadline.
+ * already scrolled past under the old rank.
  */
-export function resolveMissDeadlineSeconds(config: JudgeCoreConfig, note: TimedPlayableNote): number {
-  return resolveNoteLateReachUs(config, note) / 1e6;
-}
-
 function resolveNoteLateReachUs(config: JudgeCoreConfig, note: TimedPlayableNote): number {
   const { ruleset } = config;
   return noteLateReachUs(
@@ -125,15 +124,36 @@ function resolveNoteLateReachUs(config: JudgeCoreConfig, note: TimedPlayableNote
 
 /**
  * A chart instant in whole microseconds, the replay's clock. Timed judgments (tails, misses, auto notes, mines) are
- * scheduled on it, so the engine and the replay simulator see the same instants and the same ties.
+ * scheduled on it, so a play and the re-judging of its replay see the same instants and the same ties.
  */
 export function toJudgeUs(seconds: number): number {
   return Math.round(seconds * 1e6);
 }
 
+/**
+ * Whether what is due at `atUs` lies at or past the LR2 reversal, where the frozen event pump never comes. Compared in
+ * whole microseconds, as the replay has both instants: in seconds a rounding error can put them the other way round.
+ */
+export function isFrozenByReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, atUs: number): boolean {
+  return config.reversalSeconds !== undefined && atUs >= toJudgeUs(config.reversalSeconds);
+}
+
+/** Whether `seconds` is past the LR2 reversal, by at least a microsecond: a press at the reversal itself still counts. */
+export function isPastReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, seconds: number): boolean {
+  return config.reversalSeconds !== undefined && toJudgeUs(seconds) > toJudgeUs(config.reversalSeconds);
+}
+
 /** The microsecond past which a note can no longer be pressed: it is missed once time has moved beyond it. */
 export function resolveMissDeadlineUs(config: JudgeCoreConfig, note: TimedPlayableNote): number {
   return toJudgeUs(note.seconds) + resolveNoteLateReachUs(config, note);
+}
+
+/** The first of `notes`, which are in time order, that is due at the microsecond of `seconds` or later. */
+export function lowerBoundByJudgeUs(notes: readonly JudgeCandidate[], seconds: number): number {
+  const atUs = toJudgeUs(seconds);
+  let index = lowerBoundBySeconds(notes, seconds - 1e-6);
+  while (index < notes.length && toJudgeUs(notes[index]!.seconds) < atUs) index += 1;
+  return index;
 }
 
 /** Channel order, the tie-break for timed judgments that fall on the same microsecond. */
@@ -170,9 +190,11 @@ export function applyGaugeDelta(
   emit: JudgeCoreEffectSink,
 ): void {
   const previousGauge = state.summary.gauge?.current;
+  const failedBefore = state.summary.gauge?.failedMidPlay;
   state.applyGaugeDelta(delta);
   const nextGauge = state.summary.gauge?.current;
-  if (previousGauge === nextGauge) {
+  // Even a delta of nothing settles a gauge that sits on its floor.
+  if (previousGauge === nextGauge && state.summary.gauge?.failedMidPlay === failedBefore) {
     return;
   }
   emit({
@@ -198,12 +220,13 @@ export function applyHCNGaugeTick(
   }
   const tick = state.config.ruleset.hcnTick;
   const previousGauge = state.summary.gauge?.current;
+  const failedBefore = state.summary.gauge?.failedMidPlay;
   state.applyGaugeTick(
     (gain ? tick.heldJudge : tick.releasedJudge) as GaugeJudgeIndex,
     gain ? tick.heldRate : tick.releasedRate,
   );
   const nextGauge = state.summary.gauge?.current;
-  if (previousGauge === nextGauge) {
+  if (previousGauge === nextGauge && state.summary.gauge?.failedMidPlay === failedBefore) {
     return;
   }
   emit({
@@ -276,7 +299,7 @@ export function noteOwesTailMiss(ruleset: RulesetConfig, note: TimedPlayableNote
 /**
  * True once judging has stopped: the survival gauge emptied in a play that ends on failure
  * (`JudgeCoreConfig.endOnFailure`). Nothing after the judgment that emptied it counts — no tally, combo, gauge or
- * fast / slow — as in the replay simulator, which checks the same at the same points.
+ * fast / slow.
  */
 export function isJudgingClosed(state: JudgeCoreState): boolean {
   return !state.judgesWaitingInput && state.config.endOnFailure && state.summary.gauge?.failedMidPlay === true;
@@ -287,15 +310,25 @@ export function waitForBlock(state: JudgeCoreState, input: WaitingLaneInput): vo
   state.waitingInputs.push(isJudgingClosed(state) ? { ...input, closed: true } : input);
 }
 
-/** Applies `judge`. `keepsNote`: a BAD that leaves its note to be judged again (`RulesetConfig.oneMissPerNote`). */
+/** What a judgment does to its note (see {@link applyResolvedManualJudge}). */
+export interface JudgedNote {
+  readonly note: TimedPlayableNote;
+  /** The head of a charge note, whose tail is judged on its own. */
+  readonly isHead?: boolean;
+  /** A judgment of a long note: its head in a charge mode, or the whole note. */
+  readonly longNote?: boolean;
+  /** A BAD that leaves its note to be judged again (`RulesetConfig.oneMissPerNote`). */
+  readonly keepsNote?: boolean;
+}
+
+/** Applies `judge` to a note of the lane `channel`. */
 export function applyResolvedManualJudge(
   state: JudgeCoreState,
   channel: string,
   judge: TimedManualJudge,
   atSeconds: number,
   emit: JudgeCoreEffectSink,
-  longNote = false,
-  keepsNote = false,
+  { note, isHead = false, longNote = false, keepsNote = false }: JudgedNote,
 ): void {
   if (isJudgingClosed(state)) {
     return;
@@ -304,6 +337,14 @@ export function applyResolvedManualJudge(
   const deltaMs = Math.abs(judge.signedDeltaMs);
   applyJudgeToSummary(summary, judge.kind, state.scoreTracker, keepsNote);
   applyGaugeJudge(state, atSeconds, judge.kind, emit);
+  state.onJudgment?.({
+    kind: judge.kind,
+    seconds: atSeconds,
+    channel,
+    note,
+    settlesNote: !isHead && !keepsNote,
+    ...(judge.untimed === true ? {} : { signedDeltaMs: judge.signedDeltaMs }),
+  });
   if (judge.kind === 'PERFECT' || judge.kind === 'GREAT' || judge.kind === 'GOOD') {
     applyFastSlow(summary, judge.kind, judge.signedDeltaMs);
     emit({ kind: 'poor-bga', action: 'clear', seconds: atSeconds });
@@ -400,10 +441,16 @@ export function describePassedNote({ channel, seconds, missDeltaMs = 0 }: TimedP
 }
 
 /** Charges a POOR (gauge + tally) with no other cue — the second judgment a missed charge note owes. */
-export function applyTailMissPoor(state: JudgeCoreState, seconds: number, emit: JudgeCoreEffectSink): void {
+export function applyTailMissPoor(
+  state: JudgeCoreState,
+  note: TimedPlayableNote,
+  seconds: number,
+  emit: JudgeCoreEffectSink,
+): void {
   if (isJudgingClosed(state)) {
     return;
   }
   applyJudgeToSummary(state.summary, 'POOR', state.scoreTracker);
   applyGaugeJudge(state, seconds, 'POOR', emit, 'miss');
+  state.onJudgment?.({ kind: 'POOR', seconds, channel: note.channel, note, settlesNote: true });
 }

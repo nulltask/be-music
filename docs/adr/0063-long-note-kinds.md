@@ -2,6 +2,8 @@
 
 # A judge ruleset never changes a long note's kind
 
+Status: superseded in part by [ADR 0076](./0076-replay-one-place.md): the field is `play.rules.longNotes` now. Also superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): a replay records `play.longNoteSemantics: 0`. One without the field is refused, so the conversion for older replays and the Scoreboard's `legacy-long-notes` outcome are gone.
+
 ## Context
 
 The judge ruleset decided how a chart's long notes played. `lr2` played every one as an LN, and `dx` and `plugout` played every one as a CN or HCN. The same chart therefore asked for other inputs, yielded another number of judgments and scored out of another total under each ruleset, and an explicit `#LNMODE` or `#HLNOBJ` was dropped without notice. A player who wanted another kind could only get it by changing every other judge rule too.
@@ -46,6 +48,14 @@ flowchart TD
 - **Long Note Override** is a play option: AUTO (the default) keeps the chart's kinds, and FORCE LN, FORCE CN and FORCE HCN play every judged long note as that kind. It works on the effective chart after the other modifiers, gives the same notes under every ruleset, and leaves the chart and its hashes alone. A play it changed keeps no record, as it is no longer the chart's own.
 - **LN MODE** fills in the kind of a chart that names none under every ruleset, not only beatoraja's.
 - **TOTAL and the note count** follow the judgments the effective chart yields.
+
+### NONSTOP courses
+
+A NONSTOP course is played as one stitched chart, but the order above holds for each of its stages: the chart, then the course's `ln` / `cn` / `hcn` constraint, then LN MODE. The stitched chart therefore says which of its long notes have a kind and leaves the others without one, and LN MODE fills in only those.
+
+It did not at first. A course stitched as BMS named no kind at all, so LN MODE turned the LNs that `#LNMODE 1` or the `ln` constraint asked for into charge notes. Each charge note counts twice, so the course had a higher EX-SCORE total than its charts allow. A course stitched as bmson named LN for every note its stages left open, and LN MODE did nothing.
+
+The kinds are part of the stitched chart, not of the replay format, and the play fingerprint does not tell an LN the chart names from one it does not. A replay keeps recording the kind each note was played in. The Scoreboard holds those to the chart it rebuilds, so it refuses a NONSTOP replay recorded while LN MODE changed notes that have a kind. Results already stored stay. Such a replay still opens in the player, which stitches the course again: where its stages differ in the kind they have, or the course is stitched as bmson, its notes play in the corrected kinds, and the result can differ from the recorded one. There is no conversion while versions are 0 ([ADR 0072](./0072-versions-start-at-zero.md)).
 
 ### Replays
 

@@ -1,4 +1,5 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
+import type { RulesetJudgeRankFacts } from '../ruleset/facts.ts';
 
 /**
  * LR2 judge windows.
@@ -42,9 +43,6 @@ const LR2_BMS_RANK_JUDGERANK_PERCENTS = [25, 50, 75, 100, 75] as const;
 const LR2_NORMAL_JUDGERANK_PERCENT = LR2_BMS_RANK_JUDGERANK_PERCENTS[2];
 /** The `#RANK 2` windows `[PGREAT, GREAT, GOOD]`, which `#DEFEXRANK` and `#EXRANKxx` scale. */
 const LR2_NORMAL_WINDOWS_MS = [LR2_PGREAT_ANCHORS_MS[3], LR2_GREAT_ANCHORS_MS[3], LR2_GOOD_ANCHORS_MS[3]] as const;
-/** bmson `judge_rank` default per the 1.0.0 spec (100 = the player's default width, i.e. NORMAL here). */
-const BMSON_DEFAULT_JUDGERANK = 100;
-
 /** LR2's judge windows in milliseconds: each judgment's half-width, the same early and late. */
 export interface JudgeWindowsMs {
   pgreat: number;
@@ -66,25 +64,33 @@ export function bmsExRankValueToJudgeRankPercent(value: number): number {
   return (value * LR2_NORMAL_JUDGERANK_PERCENT) / 100;
 }
 
-function resolveBMSJudgeRankPercent(json: BeMusicJSON): number {
-  const defExRank = json.bms.defExRank;
-  if (typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0) {
-    return bmsExRankValueToJudgeRankPercent(defExRank);
-  }
+/** The rank a chart opens with, as it wrote it. */
+type ChartJudgeRank = Pick<RulesetJudgeRankFacts, 'rank' | 'defExRank'>;
 
-  return resolveBMSRankJudgeRankPercent(json.metadata.rank ?? Number.NaN);
+/**
+ * The {@link ChartJudgeRank} of a chart, as `RulesetChartFacts` / `ReplayChart` record it: its finite values only. A
+ * bmson chart has a `judge_rank` alone, so a `#RANK` or `#DEFEXRANK` in one names none.
+ */
+export function readChartJudgeRank({
+  bms,
+  metadata: { rank },
+  sourceFormat,
+}: Pick<BeMusicJSON, 'bms' | 'metadata' | 'sourceFormat'>): ChartJudgeRank {
+  const { defExRank } = bms;
+  const isBmson = sourceFormat === 'bmson';
+  const hasRank = rank !== undefined && Number.isFinite(rank.value) && !(isBmson && rank.unit === 'index');
+  return {
+    ...(hasRank ? { rank: { value: rank.value, unit: rank.unit } } : {}),
+    ...(!isBmson && defExRank !== undefined && Number.isFinite(defExRank) ? { defExRank } : {}),
+  };
 }
 
-function resolveBmsonJudgeRankPercent(json: BeMusicJSON): number {
-  const judgeRank = json.bmson.info.judgeRank;
-  if (Number.isFinite(judgeRank) && (judgeRank ?? 0) > 0) {
-    return bmsExRankValueToJudgeRankPercent(judgeRank!);
+/** The chart's judge rank in that unit, when it has a positive one: `#DEFEXRANK`, or bmson's `judge_rank`. */
+export function resolveExRankValue({ rank, defExRank }: ChartJudgeRank): number | undefined {
+  for (const value of [defExRank, rank?.unit === 'percent' ? rank.value : undefined]) {
+    if (value !== undefined && Number.isFinite(value) && value > 0) return value;
   }
-  const metadataRank = json.metadata.rank;
-  if (Number.isFinite(metadataRank) && (metadataRank ?? 0) > 0) {
-    return bmsExRankValueToJudgeRankPercent(metadataRank!);
-  }
-  return bmsExRankValueToJudgeRankPercent(BMSON_DEFAULT_JUDGERANK);
+  return undefined;
 }
 
 /** A BMS `#RANK` on the internal judgerank percent axis; `#RANK 4` and anything outside 0-4 read as NORMAL, as in LR2. */
@@ -204,20 +210,16 @@ export function resolveBMSJudgeWindowsMsForExRankValue(exRankValue: number, debu
   };
 }
 
-/** A chart's positive `#DEFEXRANK`, or `undefined` for bmson and for a BMS chart without one. */
-function resolveBMSDefExRank(json: BeMusicJSON): number | undefined {
-  const defExRank = json.sourceFormat === 'bmson' ? undefined : json.bms.defExRank;
-  return typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0 ? defExRank : undefined;
-}
-
 /**
- * Resolves the chart's initial judgerank on the internal percent axis (VERY HARD = 25 / HARD = 50 / NORMAL = 75 /
- * EASY = 100) — the same value {@link resolveJudgeWindowsMs} scales its windows from. Exposed so consumers that
- * persist the resolved rank (e.g. the replay recorder) share the exact resolution chain (`#DEFEXRANK` →
- * `metadata.rank` → default for BMS; `info.judge_rank` → `metadata.rank` → default for bmson).
+ * The judgerank a chart opens with on the internal percent axis (VERY HARD = 25 / HARD = 50 / NORMAL = 75 / EASY = 100),
+ * the value {@link resolveJudgeWindowsMs} scales its windows from: `#DEFEXRANK` or bmson `judge_rank`, then `#RANK`, then
+ * NORMAL, the default of every format.
  */
-export function resolveJudgeRankPercent(json: BeMusicJSON): number {
-  return json.sourceFormat === 'bmson' ? resolveBmsonJudgeRankPercent(json) : resolveBMSJudgeRankPercent(json);
+export function resolveJudgeRankPercent(judgeRank: ChartJudgeRank): number {
+  const exRank = resolveExRankValue(judgeRank);
+  if (exRank !== undefined) return bmsExRankValueToJudgeRankPercent(exRank);
+  const { rank } = judgeRank;
+  return resolveBMSRankJudgeRankPercent(rank?.unit === 'index' ? rank.value : Number.NaN);
 }
 
 /**
@@ -227,13 +229,11 @@ export function resolveJudgeRankPercent(json: BeMusicJSON): number {
  * grows past it.
  */
 export function resolveJudgeWindowsMs(json: BeMusicJSON, debugBadWindowMs?: number): JudgeWindowsMs {
-  if (json.sourceFormat === 'bmson') {
-    return scaleJudgeWindowsMs(resolveBmsonJudgeRankPercent(json), debugBadWindowMs);
-  }
-  const defExRank = resolveBMSDefExRank(json);
-  return defExRank !== undefined
-    ? resolveBMSJudgeWindowsMsForExRankValue(defExRank, debugBadWindowMs)
-    : scaleJudgeWindowsMs(resolveBMSRankJudgeRankPercent(json.metadata.rank ?? Number.NaN), debugBadWindowMs);
+  const judgeRank = readChartJudgeRank(json);
+  const exRank = json.sourceFormat === 'bmson' ? undefined : resolveExRankValue(judgeRank);
+  return exRank !== undefined
+    ? resolveBMSJudgeWindowsMsForExRankValue(exRank, debugBadWindowMs)
+    : scaleJudgeWindowsMs(resolveJudgeRankPercent(judgeRank), debugBadWindowMs);
 }
 
 function scaleJudgeWindowsMs(judgeRankPercent: number, debugBadWindowMs?: number): JudgeWindowsMs {

@@ -89,7 +89,6 @@ test('unsupported-only and option-free courses do not invent effective display o
   if (!result.ok) throw new Error(result.reason);
   expect(result.map.chartOptions).toBeUndefined();
   expect(result.map.chartOptionDiagnostics).toMatchObject([{ code: 'unsupported-option', stage: 0 }]);
-  delete source.bms.option;
   delete source.bms.options;
   const plain = stitchNonstopCourse([{ chart: source }], { connections: [] });
   if (!plain.ok) throw new Error(plain.reason);
@@ -124,7 +123,7 @@ test('HDX BGA placement changes with stage ownership, including a stage without 
   );
   if (!result.ok) throw new Error(result.reason);
   const program = result.map.chartOptions!;
-  expect(program.version).toBe(4);
+  expect(program.version).toBe(0);
   expect(
     result.map.stages.map(({ windowStart }) => resolveChartOptionsAt(program, Math.round(windowStart * 1e6)).bgaMode),
   ).toEqual([2, undefined, 0]);

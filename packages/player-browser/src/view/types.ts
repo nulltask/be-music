@@ -47,8 +47,8 @@ import type { HostChartFacts, SceneChartFacts } from '../collection/chart-facts.
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
-import type { BPMGuideKind } from '../chart/bpm-guide.ts';
+import type { NoteInPlay } from '@be-music/player-engine/display';
+import type { BPMGuideKind, BPMGuideKinds } from '../chart/bpm-guide.ts';
 import type { PlayfieldRuntime } from './shared/playfield/context.ts';
 
 /** Where an intent goes: the session the view belongs to. */
@@ -430,6 +430,7 @@ export type PlayViewEvent =
       readonly atMs: number;
     }
   | { readonly kind: 'full-combo'; readonly atMs: number }
+  /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly atMs: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly atMs: number }
   | { readonly kind: 'bomb-retired'; readonly channel: string }
@@ -483,6 +484,14 @@ export type PlayViewEvent =
  */
 export type PlayViewSetting = 'hi-speed' | 'sudden' | 'lift' | 'hidden' | 'hidden-toggle';
 
+/** How the player looks at a play beside the play options: it changes no record and no replay. */
+export interface PlayViewPreferences {
+  /** Draws the chart's invisible notes (channels 3x / 4x) as markers. */
+  readonly showInvisibleNotes: boolean;
+  /** Which of the STOP, `#SCROLL` and `#SPEED` guide labels show; the BPM labels follow the option `bpmGuide`. */
+  readonly bpmGuideKinds: BPMGuideKinds | undefined;
+}
+
 /**
  * What the play screen draws. What does not change during a play (the prepared chart, its measure lines and scroll
  * timeline, the BGA) goes to the view when the scene is made, not in every frame.
@@ -494,7 +503,13 @@ export interface PlayFrame {
   readonly chart: LibraryChart;
   /** The course and the stage being played, for a course stage. */
   readonly course?: CourseView;
+  /**
+   * The play options as they stand now: a view draws by these and keeps no copy, so a change during the play reaches
+   * every family's view, and one that takes the play over draws as the one before it did.
+   */
   readonly playOptions: PlayOptions;
+  /** What the player chose to see beside the play options, as it stands now. */
+  readonly viewPreferences: PlayViewPreferences;
   /** The running play: gauge, score, combo, judgments, hi-speed and lane covers. */
   readonly state: PlayState;
   /** The 2P player of a two-player play (LR2 BATTLE): its gauge, score, combo and judgments. */
@@ -783,7 +798,7 @@ export type PlayfieldCoverKind = 'sudden' | 'hidden' | 'lift';
 /** The notes a play missed, for a skin that lets them fall below the judgement line (beatoraja's `#DST_NOTE2`). */
 export interface PlayfieldMissedNotes {
   /** Whether `note` was judged a BAD or a POOR. */
-  has(note: TimedPlayableNote): boolean;
+  has(note: NoteInPlay): boolean;
   /**
    * How far below the judgement line of `lane` a note due at `seconds` is at `nowSeconds`, or `undefined` once it has
    * fallen as far as it goes.

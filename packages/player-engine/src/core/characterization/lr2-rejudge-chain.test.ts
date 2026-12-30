@@ -11,7 +11,7 @@ test.each([
 ] as const)('LR2 one-press chain classifies the next tap at %d ms', async (nextMs, perfect, great, good, bad, poor) => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
+  chart.metadata.rank = { value: 2, unit: 'index' };
   chart.events = [0, nextMs, nextMs + 5].map((ms, index) => ({
     measure: 1,
     channel: '11',
@@ -33,7 +33,7 @@ test.each([
 test('LR2 chains multiple BADs, then stops after the first PGREAT', async () => {
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 240;
-  chart.metadata.rank = 2;
+  chart.metadata.rank = { value: 2, unit: 'index' };
   chart.events = [0, 20, 150, 155].map((ms) => ({ measure: 1, channel: '11', position: [ms, 1000], value: '01' }));
   const play = await observePlay({
     driver: 'manual',
@@ -59,9 +59,9 @@ test.each([
   async (judgeRuleset, lnMode, expected) => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 240;
-    chart.metadata.rank = 2;
+    chart.metadata.rank = { value: 2, unit: 'index' };
     chart.bms.lnObjs = ['AA'];
-    chart.bms.lnMode = lnMode;
+    chart.metadata.lnMode = lnMode;
     chart.events = [
       { measure: 1, channel: '11', position: [0, 1000], value: '01' },
       { measure: 1, channel: '11', position: [100, 1000], value: '01' },

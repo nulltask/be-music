@@ -228,7 +228,7 @@ describe.each(RULESETS)('a press waiting for a block when the play is aborted un
     ];
     const escape = command(1990, { kind: 'interrupt', reason: 'escape' });
     const { counts, replay } = await play(lines, [{ atMs: 1975, down: ['11'] }, escape], ruleset);
-    expect(replay.play.aborted).toBe(true);
+    expect(replay.play.end.reason).toBe('quit');
     // 150 ms early.
     expect(counts).toEqual({ ...NONE, bad: 1 });
     // Watching the replay ends the same way.
@@ -242,7 +242,7 @@ describe.each(RULESETS)('a press waiting for a block when the play is aborted un
         conditionalChart,
         judgeRuleset: ruleset,
         replayInputs: replay.inputs,
-        replayAbortedAtUs: replay.play.abortedAtUs,
+        replayEnd: replay.play.end,
       },
     });
     expect(watched.summary).toMatchObject({ bad: 1, poor: 0 });

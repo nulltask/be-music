@@ -117,6 +117,8 @@ function makeNote(row: { seconds: number; beat: number; event: BeMusicEvent }, c
     endSeconds: undefined,
     longNoteMode: undefined,
     generatedLongNote: undefined,
+    tailRemoved: undefined,
+    doubled: undefined,
     visibleUntilBeat: undefined,
     seconds: row.seconds,
     judged: false,
@@ -261,8 +263,9 @@ export function addLR2LongNotes(
  */
 const MINE_GAP_SECONDS = 0.2;
 const NO_LONG_NOTE_END_SECONDS = -0.001;
-/** LR2 gives an added mine the value 4 and no sound. */
+/** LR2 gives an added mine the value 4, which takes 4 % of the gauge, and no sound. */
 const ADDED_MINE_VALUE = '04';
+const ADDED_MINE_DAMAGE = 4;
 
 /**
  * ADD MINES (`m_addmine`): on each key lane, one draw per object but the last. When `GetRand(100) < rate` and the gap
@@ -271,6 +274,13 @@ const ADDED_MINE_VALUE = '04';
  * anything but a long note, so the mine lands at half the next object's time. That time counts from the start of the play
  * (`playStartSeconds`, below 0 for one that starts before its chart), where LR2 has the blank measure it puts in front.
  * Scratch lanes are left alone. Returns the mines added.
+ *
+ * The damage stands apart from the value, which names a sound on a bmson chart.
+ *
+ * A recorded play gives the mines this added to it (`recorded`: the damage of each, by `lane:timeUs`). They settle the
+ * gaps of 200 ms sharp: there the last bit of a long note's end decides, and the end can come from another generator than
+ * the one that made it in the play. Each mine keeps its recorded damage, since older replays hold plays in which one on a
+ * bmson chart dealt none.
  */
 export function addLR2Mines(
   notes: readonly TimedPlayableNote[],
@@ -280,6 +290,7 @@ export function addLR2Mines(
   random: LaneRandomSource,
   locate: (seconds: number) => { beat: number; measure: number; position: [number, number] },
   playStartSeconds = 0,
+  recorded?: ReadonlyMap<string, number | undefined>,
 ): number {
   const added: TimedLandmineNote[] = [];
   for (const side of sides) {
@@ -295,8 +306,14 @@ export function addLR2Mines(
             ? current.endSeconds
             : playStartSeconds + NO_LONG_NOTE_END_SECONDS
           : current.seconds;
-        if (!(next.seconds - from > MINE_GAP_SECONDS)) continue;
+        const gap = next.seconds - from;
         const seconds = (next.seconds + from) / 2;
+        const cell = `${lane}:${Math.round(seconds * 1e6)}`;
+        const wide =
+          recorded !== undefined && Math.abs(gap - MINE_GAP_SECONDS) < 1e-6
+            ? recorded.has(cell)
+            : gap > MINE_GAP_SECONDS;
+        if (!wide) continue;
         const place = locate(seconds);
         added.push({
           event: {
@@ -304,6 +321,7 @@ export function addLR2Mines(
             position: place.position,
             channel: `${lane[0] === '1' ? 'D' : 'E'}${lane[1]}`,
             value: ADDED_MINE_VALUE,
+            bmson: { damage: recorded?.get(cell) ?? ADDED_MINE_DAMAGE },
           },
           channel: lane,
           beat: place.beat,
@@ -342,9 +360,41 @@ export function createLR2ManiaLocator(
   };
 }
 
+/** How long after a note's end LR2 has the chart end. */
+const LR2_CHART_END_MARGIN_SECONDS = 2;
+
 /** The end of the chart as LR2 holds a last note to it: two seconds after the last note, or the last sound if later. */
-export function resolveLR2ManiaEndSeconds(resolved: ResolvedChart, notes: readonly TimedPlayableNote[]): number {
+export function resolveLR2ManiaEndSeconds(
+  resolved: ResolvedChart,
+  notes: readonly Pick<TimedPlayableNote, 'seconds' | 'endSeconds'>[],
+): number {
   let end = resolved.sampleTriggers.at(-1)?.seconds ?? 0;
-  for (const note of notes) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
+  for (const note of notes) end = Math.max(end, (note.endSeconds ?? note.seconds) + LR2_CHART_END_MARGIN_SECONDS);
   return end;
+}
+
+/** Where a recorded long note is and ends, as {@link resolveRecordedLR2ManiaEndSeconds} reads it. */
+interface RecordedLongNote {
+  readonly sourceChannel: string;
+  readonly endTimeUs: number;
+}
+
+/**
+ * The end of the chart that a recorded play's ADD LONGNOTES at 100 held the last notes to, given that its `known` notes
+ * and long-note ends are not all of them. `undefined` when it held none. On a key lane nothing but such a hold reaches
+ * the end the known notes give, and each reaches the end of the play's chart.
+ */
+export function resolveRecordedLR2ManiaEndSeconds(
+  resolved: ResolvedChart,
+  known: readonly Pick<TimedPlayableNote, 'seconds' | 'endSeconds'>[],
+  recorded: readonly RecordedLongNote[],
+  keyLanes: ReadonlySet<string>,
+): number | undefined {
+  const end = resolveLR2ManiaEndSeconds(resolved, known);
+  const endUs = Math.round(end * 1e6);
+  let lastUs = -Infinity;
+  for (const { sourceChannel, endTimeUs } of recorded)
+    if (keyLanes.has(sourceChannel)) lastUs = Math.max(lastUs, endTimeUs);
+  if (lastUs < endUs) return undefined;
+  return lastUs === endUs ? end : lastUs / 1e6;
 }

@@ -1,8 +1,9 @@
+import { createReplayRules } from './rules.ts';
+import { resolveReplayArrangedNotes } from './arranged-notes.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
-  resolveReplayArrangedNotes,
   resolveReplayNotesEndUs,
   resolveReplayConditionalBranch,
   BE_MUSIC_REPLAY_FORMAT,
@@ -16,7 +17,6 @@ import {
   type ReplayConditionalBlock,
   type ReplayNote,
 } from './format.ts';
-import { resolveReplayBlockTimes, resolveReplayNoteEntry } from './conditional-blocks.ts';
 
 function makeReplay(): BeMusicReplay {
   return {
@@ -37,29 +37,27 @@ function makeReplay(): BeMusicReplay {
       chartFingerprint: `bmfp0:${'a'.repeat(64)}`,
       playFingerprint: `bmfp0:${'b'.repeat(64)}`,
       sourceFormat: 'bms',
-      laneMode: '7keys',
-      total: 300,
+      laneMode: '7 KEY SP',
+      total: { value: 300, unit: 'absolute' },
       lnMode: 2,
       judgeRank: {
-        percent: 75,
-        sourceRank: 2,
-        sourceExRank: 100,
+        rank: { value: 2, unit: 'index' },
+        defExRank: 100,
         timeline: [{ timeUs: 4_000_000, exRankValue: 48 }],
       },
-      noteCount: 3,
       notes: [
-        { id: 0, channel: '11', type: 'normal', timeUs: 500_000 },
-        { id: 1, channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
-        { id: 2, channel: '13', type: 'mine', timeUs: 1_500_000, damage: 10 },
-        { id: 3, channel: '14', type: 'invisible', timeUs: 1_600_000 },
-        { id: 4, channel: '17', type: 'freezone', timeUs: 1_700_000, endTimeUs: 1_900_000 },
+        { channel: '11', type: 'normal', timeUs: 500_000 },
+        { channel: '12', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 2 },
+        { channel: '13', type: 'mine', timeUs: 1_500_000, damage: 10 },
+        { channel: '14', type: 'invisible', timeUs: 1_600_000 },
+        { channel: '17', type: 'freezone', timeUs: 1_700_000, endTimeUs: 1_900_000 },
       ],
     },
     inputs: [
-      { seq: 0, timeUs: 499_000, action: 'down', channels: ['11'], source: 0, code: 'KeyZ' },
-      { seq: 1, timeUs: 520_000, action: 'up', channels: ['11', '12'], source: 3, code: 'touch' },
-      { seq: 3, timeUs: 600_000, action: 'down', channels: ['16'], source: 1, spin: 'ccw' },
-      { seq: 2, timeUs: 640_000, action: 'up', channels: ['13'], source: 2, inferred: true },
+      { timeUs: 499_000, action: 'down', channels: ['11'], source: 0, code: 'KeyZ' },
+      { timeUs: 520_000, action: 'up', channels: ['11', '12'], source: 3, code: 'touch' },
+      { timeUs: 600_000, action: 'down', channels: ['16'], source: 1, spin: 'ccw' },
+      { timeUs: 640_000, action: 'up', channels: ['13'], source: 2, inferred: true },
     ],
     play: {
       inputSources: [
@@ -70,12 +68,13 @@ function makeReplay(): BeMusicReplay {
       ],
       analogScratch: { algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 },
       mode: 'manual',
-      autoScratch: true,
+      autoScratch: { p1: true, p2: true },
+      rules: createReplayRules('lr2'),
       controlInputs: [
-        { seq: 0, timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
-        { seq: 1, timeUs: 350_000, action: 'up', button: '1P-start' },
+        { timeUs: 300_000, action: 'down', button: '1P-start', code: 'KeyQ' },
+        { timeUs: 350_000, action: 'up', button: '1P-start' },
       ],
-      gauge: 'HARD',
+      gauge: { p1: 'HARD' },
       randomLane: { p1: 'MIRROR', p2: 'RANDOM' },
       dpFlip: true,
       judgeWindowOverrideMs: 500,
@@ -84,11 +83,9 @@ function makeReplay(): BeMusicReplay {
         { command: 'SETRANDOM', range: 1, value: 4 },
         { command: 'SWITCH', range: 2, value: 1 },
       ],
-      aborted: true,
-      abortedAtUs: 1_234_567,
+      end: { reason: 'quit', timeUs: 1_234_567 },
       endOnFailure: true,
       course: { kind: 'grade', gaugeSet: 'lr2', judge: 'no-good', carryIn: { gauge: 62.4, combo: 31, maxCombo: 120 } },
-      native: { hiSpeed: 2.5, skin: 'default', assist: false, memo: null },
     },
     results: {
       native: {
@@ -155,7 +152,7 @@ describe('replay format', () => {
     expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('fullCombo');
   });
 
-  test('preserves playedNoteCount, leaves an older result without it, and rejects anything but a count', () => {
+  test('preserves playedNoteCount, leaves a result without it, and rejects anything but a count', () => {
     const replay = makeReplay();
     replay.results!.native!.playedNoteCount = 7;
     expect(parseReplay(serializeReplay(replay)).results!.native!.playedNoteCount).toBe(7);
@@ -181,14 +178,20 @@ describe('replay format', () => {
       clock: { unit: 'us', origin: 'chart-zero' },
       chart: {
         sourceFormat: 'bmson',
-        laneMode: '7keys',
+        laneMode: '7 KEY SP',
         lnMode: 1,
-        judgeRank: { percent: 75 },
-        noteCount: 0,
+        judgeRank: {},
         notes: [],
       },
       inputs: [],
-      play: { inputSources: [], mode: 'auto', autoScratch: false, gauge: 'GROOVE' },
+      play: {
+        inputSources: [],
+        mode: 'auto',
+        autoScratch: { p1: false, p2: false },
+        rules: createReplayRules('lr2'),
+        end: { reason: 'complete' },
+        gauge: { p1: 'GROOVE' },
+      },
     };
     const parsed = parseReplay(serializeReplay(minimal));
     expect(parsed).toEqual(minimal);
@@ -237,7 +240,7 @@ describe('replay format', () => {
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play.tempo).toBe(0.75);
     expect(parsed).toEqual(replay);
-    // Logs without the field (every log before it existed) played at tempo 1.
+    // A play at the chart's own tempo writes no `tempo`.
     expect(parseReplay(serializeReplay(makeReplay())).play).not.toHaveProperty('tempo');
     const unit = makeReplay() as unknown as { play: Record<string, unknown> };
     unit.play.tempo = 1;
@@ -249,15 +252,17 @@ describe('replay format', () => {
     }
   });
 
-  test('writes the unstable revision 0 and rejects logs stamped 1', () => {
-    expect(BE_MUSIC_REPLAY_VERSION).toBe(0);
-    expect(() =>
-      parseReplay(
-        corrupt((value) => {
-          value.version = 1;
-        }),
-      ),
-    ).toThrow(/^version:/);
+  test('writes the unstable version 0.0.0 and rejects a replay of any other', () => {
+    expect(BE_MUSIC_REPLAY_VERSION).toBe('0.0.0');
+    // Replays had the number 0 before.
+    for (const version of [0, 1, '1.0.0', undefined])
+      expect(() =>
+        parseReplay(
+          corrupt((value) => {
+            value.version = version;
+          }),
+        ),
+      ).toThrow(/^version:/);
   });
 
   test('round-trips the input-source table and the analog scratch algorithm', () => {
@@ -281,7 +286,6 @@ describe('replay format', () => {
         corrupt((value) => {
           const input = (value.inputs as Array<Record<string, unknown>>)[0]!;
           delete input.source;
-          input.tokens = ['z'];
         }),
       ),
     ).toThrow(/^inputs\[0\]\.source: expected a non-negative integer/);
@@ -322,10 +326,10 @@ describe('replay format', () => {
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 'x'.repeat(129) }]))).toThrow(/\.deviceName:/);
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 'pad\n' }]))).toThrow(/\.deviceName:/);
     expect(() => parseReplay(withSources([{ ...pad, deviceName: 1018 }]))).toThrow(/\.deviceName:/);
-    // Fields that are not part of a source are not kept.
-    expect(
-      parseReplay(withSources([{ ...turntable, direction: 'up', gamepadId: 'Vendor 045e' }])).play.inputSources,
-    ).toEqual([{ ...turntable, direction: 'up' }]);
+    // Fields that are not part of a source are refused.
+    expect(() => parseReplay(withSources([{ ...turntable, direction: 'up', gamepadId: 'Vendor 045e' }]))).toThrow(
+      /^play\.inputSources\[0\]\.gamepadId: unknown field$/,
+    );
   });
 
   test('validates play.analogScratch', () => {
@@ -467,7 +471,7 @@ describe('replay format', () => {
           value.inputs[0].channels = [11];
         }),
       ),
-    ).toThrow('inputs[0].channels: expected string[]');
+    ).toThrow('inputs[0].channels[0]: expected a normalized playable lane');
     expect(() =>
       parseReplay(
         corrupt((value) => {
@@ -485,10 +489,17 @@ describe('replay format', () => {
     expect(() =>
       parseReplay(
         corrupt((value) => {
-          delete value.chart.judgeRank.percent;
+          value.chart.judgeRank.rank = 2;
         }),
       ),
-    ).toThrow('chart.judgeRank.percent: expected a finite number');
+    ).toThrow('chart.judgeRank.rank: expected an object');
+    expect(() =>
+      parseReplay(
+        corrupt((value) => {
+          value.chart.judgeRank.rank = { value: 2, unit: 'rank' };
+        }),
+      ),
+    ).toThrow('chart.judgeRank.rank.unit: expected index or percent');
     expect(() =>
       parseReplay(
         corrupt((value) => {
@@ -513,7 +524,7 @@ describe('replay format', () => {
     expect(() =>
       parseReplay(
         corrupt((value) => {
-          value.play.gauge = 'SUPER';
+          value.play.gauge = { p1: 'SUPER' };
         }),
       ),
     ).toThrow(/play\.gauge/);
@@ -549,21 +560,18 @@ describe('replay format', () => {
     expect(parsed.recorder).toEqual({ engine: '0.8.0' });
   });
 
-  test('ignores unknown fields for forward compatibility', () => {
-    const parsed = parseReplay(
-      corrupt((value) => {
-        value.futureRootField = true;
-        value.chart.futureChartField = 'x';
-        value.chart.notes[0].futureNoteField = 1;
-        value.inputs[0].futureInputField = 1;
-        value.play.futurePlayField = 1;
-        value.results.native.futureResultField = 1;
-        value.recorder.futureRecorderField = 'x';
-      }),
-    );
-    expect(parsed).toEqual(makeReplay());
-    expect(parsed).not.toHaveProperty('futureRootField');
-    expect(parsed.chart.notes[0]).not.toHaveProperty('futureNoteField');
+  test('refuses a field it does not know instead of dropping it (ADR 0075)', () => {
+    // `unknown-fields.test.ts` tries every object of the format.
+    for (const [add, message] of [
+      [(value: any) => (value.futureRootField = true), 'futureRootField: unknown field'],
+      [(value: any) => (value.chart.futureChartField = 'x'), 'chart.futureChartField: unknown field'],
+      [(value: any) => (value.chart.notes[0].futureNoteField = 1), 'chart.notes[0].futureNoteField: unknown field'],
+      [(value: any) => (value.inputs[0].futureInputField = 1), 'inputs[0].futureInputField: unknown field'],
+      [(value: any) => (value.play.futurePlayField = 1), 'play.futurePlayField: unknown field'],
+      [(value: any) => (value.results.native.futureResultField = 1), 'results.native.futureResultField: unknown field'],
+      [(value: any) => (value.recorder.futureRecorderField = 'x'), 'recorder.futureRecorderField: unknown field'],
+    ] as const)
+      expect(() => parseReplay(corrupt(add))).toThrow(new ReplayParseError(message));
   });
 
   test('resolveReplayFilename sanitizes the title and stamps createdAt', () => {
@@ -597,16 +605,17 @@ describe('replay format', () => {
 test('replay round-trip preserves mixed NONSTOP rank units and absolute TOTAL', () => {
   const replay = makeReplay();
   replay.chart.sourceFormat = 'bmson';
-  replay.chart.totalUnit = 'absolute';
+  replay.chart.total = { value: 300, unit: 'absolute' };
   replay.chart.judgeRank.stageRanks = [
     { timeUs: 0, rank: 125, table: 'bmson' },
     { timeUs: 1e6, rank: 150, table: 'bms-exrank' },
     { timeUs: 2e6, rank: 50, table: 'bms-exrank-change' },
   ];
   const parsed = parseReplay(serializeReplay(replay));
-  expect(parsed.chart.totalUnit).toBe('absolute');
+  expect(parsed.chart.total).toEqual({ value: 300, unit: 'absolute' });
   expect(parsed.chart.judgeRank.stageRanks).toEqual(replay.chart.judgeRank.stageRanks);
-  expect(() => parseReplay({ ...replay, chart: { ...replay.chart, totalUnit: 'bad' } })).toThrow(/totalUnit/);
+  for (const total of [{ value: 300, unit: 'bad' }, { value: 300 }, 300])
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, total } })).toThrow(/chart\.total/);
   expect(() =>
     parseReplay({
       ...replay,
@@ -620,17 +629,14 @@ test('replay round-trip preserves mixed NONSTOP rank units and absolute TOTAL', 
 
 test('preserves independent AUTO SCRATCH sides and rejects non-boolean switches', () => {
   const replay = makeReplay();
-  replay.play.autoScratch1P = false;
-  replay.play.autoScratch2P = true;
+  replay.play.autoScratch = { p1: false, p2: true };
   expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    autoScratch: true,
-    autoScratch1P: false,
-    autoScratch2P: true,
+    autoScratch: { p1: false, p2: true },
   });
-  for (const key of ['autoScratch1P', 'autoScratch2P']) {
+  for (const side of ['p1', 'p2']) {
     const invalid = JSON.parse(serializeReplay(replay));
-    invalid.play[key] = 1;
-    expect(() => parseReplay(invalid)).toThrow(ReplayParseError);
+    invalid.play.autoScratch[side] = 1;
+    expect(() => parseReplay(invalid)).toThrow(`play.autoScratch.${side}: expected a boolean`);
   }
 });
 
@@ -647,7 +653,7 @@ test('preserves the ANY KEY switch and rejects a non-boolean one', () => {
 test("round-trips the player's nanasigroove options, which must be part of the chart program (#1243)", () => {
   const replay = makeReplay();
   expect(parseReplay(serializeReplay(replay)).play.playerChartPlayOptions).toBeUndefined();
-  replay.chart.chartPlayOptions = { version: 3, options: { random: 'MIRROR', notes: 'COPY', hellJudge: true } };
+  replay.chart.chartPlayOptions = { version: 0, options: { random: 'MIRROR', notes: 'COPY', hellJudge: true } };
   replay.play.playerChartPlayOptions = { notes: 'COPY', hellJudge: true };
   expect(parseReplay(serializeReplay(replay)).play.playerChartPlayOptions).toEqual({ notes: 'COPY', hellJudge: true });
   const invalid = (mutate: (play: Record<string, unknown>) => void) => {
@@ -661,30 +667,22 @@ test("round-trips the player's nanasigroove options, which must be part of the c
   expect(() => parseReplay(invalid((options) => (options.judge = 'GOOD2BAD')))).toThrow(ReplayParseError);
 });
 
-test('round-trips source long-note modifiers and rejects unknown variants', () => {
-  for (const longNoteModifier of ['OFF', 'LEGACY', 'REMOVE'] as const) {
-    const replay = makeReplay();
-    replay.play.longNoteModifier = longNoteModifier;
-    expect(parseReplay(serializeReplay(replay)).play.longNoteModifier).toBe(longNoteModifier);
-  }
-  const invalid = JSON.parse(serializeReplay(makeReplay()));
-  invalid.play.longNoteModifier = 'CUSTOM';
-  expect(() => parseReplay(invalid)).toThrow(ReplayParseError);
-});
-
 test('records EX-HARD independently of DEATH', () => {
   for (const gauge of ['EX-HARD', 'DEATH'] as const) {
     const replay = makeReplay();
-    replay.play.gauge = gauge;
-    expect(parseReplay(serializeReplay(replay)).play.gauge).toBe(gauge);
+    replay.play.gauge = { p1: gauge };
+    expect(parseReplay(serializeReplay(replay)).play.gauge.p1).toBe(gauge);
   }
 });
 
 test('round-trips the ASSIST EASY gauge without an AUTO SCRATCH flag', () => {
   const replay = makeReplay();
-  replay.play.gauge = 'ASSIST-EASY';
-  replay.play.autoScratch = false;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({ gauge: 'ASSIST-EASY', autoScratch: false });
+  replay.play.gauge = { p1: 'ASSIST-EASY' };
+  replay.play.autoScratch = { p1: false, p2: false };
+  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
+    gauge: { p1: 'ASSIST-EASY' },
+    autoScratch: { p1: false, p2: false },
+  });
 });
 
 test('round-trips confirmed beatoraja algorithms and rejects the internal Score variant', () => {
@@ -723,38 +721,21 @@ test('round-trips resolved BPM extrema and rejects invalid ranges', () => {
   }
 });
 
-test('mine modifiers and actual change counts round-trip with strict validation', () => {
-  const replay = makeReplay();
-  replay.play.mineModifier = 'REMOVE';
-  replay.play.mineModifierChangeCount = 0;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    mineModifier: 'REMOVE',
-    mineModifierChangeCount: 0,
-  });
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, mineModifier: 'HIDE' } }))).toThrow(
-    ReplayParseError,
-  );
-  for (const mineModifierChangeCount of [-1, 0.5, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, mineModifierChangeCount } }))).toThrow(
-      ReplayParseError,
-    );
-});
-
 test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
   '%s and silent mine flags round-trip with type validation',
   (mode) => {
     const replay = makeReplay();
-    replay.play.mineModifier = mode;
-    replay.chart.notes.push({ id: 999, channel: '16', type: 'mine', timeUs: 0, damage: 10, silent: true });
+    replay.play.mines = { modifier: mode };
+    replay.chart.notes.push({ channel: '16', type: 'mine', timeUs: 0, damage: 10, silent: true });
     const parsed = parseReplay(serializeReplay(replay));
-    expect(parsed.play.mineModifier).toBe(mode);
+    expect(parsed.play.mines?.modifier).toBe(mode);
     expect(parsed.chart.notes.at(-1)?.silent).toBe(true);
     replay.chart.notes.at(-1)!.type = 'normal';
     expect(() => parseReplay(serializeReplay(replay))).toThrow(ReplayParseError);
   },
 );
 
-test.each(['NONE', 'CONTINUE', 'SURVIVAL_TO_GROOVE', 'BEST_CLEAR', 'SELECT_TO_UNDER'] as const)(
+test.each(['CONTINUE', 'SURVIVAL_TO_GROOVE', 'BEST_CLEAR', 'SELECT_TO_UNDER'] as const)(
   'gauge policy %s round-trips and rejects unknown policies',
   (gaugeAutoShift) => {
     const replay = makeReplay();
@@ -783,14 +764,11 @@ test.each([
   ['ADD_CN', 2],
   ['ADD_HCN', 3],
   ['ADD_ALL', 1],
-] as const)('%s endpoints and effective modifier rate/count survive serialization', (longNoteModifier, lnMode) => {
+] as const)('the endpoints of a long note %s made survive serialization', (modifier, lnMode) => {
   const replay = makeReplay();
-  replay.play.longNoteModifier = longNoteModifier;
-  replay.play.longNoteRate = 0.375;
-  replay.play.longNoteModifierChangeCount = 1;
+  replay.play.longNotes = { modifier, rate: 0.375 };
   replay.chart.notes = [
     {
-      id: 0,
       channel: '15',
       sourceChannel: '11',
       timeUs: 1_000_000,
@@ -802,16 +780,44 @@ test.each([
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
-  expect(parsed.play).toMatchObject({
-    longNoteModifier,
-    longNoteRate: 0.375,
-    longNoteModifierChangeCount: 1,
-  });
-  for (const longNoteRate of [-0.1, 1.1, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, longNoteRate } }))).toThrow(
-      ReplayParseError,
-    );
-  for (const bad of [{ type: 'normal' }, { endTimeUs: 1_000_000 }, { lnMode: undefined }, { generatedLongNote: false }])
+  expect(parsed.play.longNotes).toEqual({ modifier, rate: 0.375 });
+  // Its end is half-way to the next object, or on the next row, which can be less than a microsecond away.
+  replay.chart.notes[0]!.endTimeUs = 1_000_000;
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ type: 'normal' }, { endTimeUs: 999_999 }, { lnMode: undefined }, { generatedLongNote: false }])
+    expect(() =>
+      parseReplay(
+        JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[0], ...bad }] } }),
+      ),
+    ).toThrow(ReplayParseError);
+});
+
+test("a long note that lost its tail and got LR2's keeps the mark, its NOTES DOUBLE copy too", () => {
+  const replay = makeReplay();
+  const long = { type: 'long' as const, endTimeUs: 1_500_000, lnMode: 1 as const, tailRemoved: true as const };
+  // The copy is not marked as generated.
+  replay.chart.notes = [
+    { timeUs: 1_000_000, channel: '11', ...long, generatedLongNote: true },
+    { timeUs: 1_000_000, channel: '12', ...long },
+  ];
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ tailRemoved: false }, { type: 'mine', endTimeUs: undefined, lnMode: undefined }])
+    expect(() =>
+      parseReplay(
+        JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[1], ...bad }] } }),
+      ),
+    ).toThrow(ReplayParseError);
+});
+
+test('the mark of a NOTES DOUBLE copy survives the file, on the notes it can copy', () => {
+  const replay = makeReplay();
+  replay.chart.notes = [
+    { timeUs: 1_000_000, channel: '11', type: 'normal', doubled: true },
+    { timeUs: 1_000_000, channel: '12', type: 'long', endTimeUs: 1_500_000, lnMode: 1, doubled: true },
+    { timeUs: 1_000_000, channel: '13', type: 'invisible', doubled: true },
+  ];
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ doubled: false }, { type: 'mine', damage: 10 }, { type: 'freezone' }])
     expect(() =>
       parseReplay(
         JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[0], ...bad }] } }),
@@ -847,7 +853,7 @@ test('BEST CLEAR round-trips independent class gauges and the configured lower b
 
 test('auto-shift gauge values take any ruleset’s ladder, and a course carry one course ladder whole (#933)', () => {
   const replay = makeReplay();
-  replay.play.judgeRuleset = 'lr2';
+  replay.play.rules = createReplayRules('lr2');
   replay.play.gaugeAutoShift = 'BEST_CLEAR';
   replay.play.course = {
     kind: 'expert',
@@ -872,217 +878,7 @@ test('auto-shift gauge values take any ruleset’s ladder, and a course carry on
   }
 });
 
-test('scroll modifier selection and actual-change fact round trip independently', () => {
-  for (const changed of [false, true]) {
-    const replay = makeReplay();
-    replay.play.scrollModifier = 'REMOVE';
-    replay.play.scrollModifierChanged = changed;
-    expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-      scrollModifier: 'REMOVE',
-      scrollModifierChanged: changed,
-    });
-  }
-  const replay = makeReplay();
-  expect(() => parseReplay({ ...replay, play: { ...replay.play, scrollModifier: 'HIDE' } })).toThrow(/scrollModifier/);
-  expect(() => parseReplay({ ...replay, play: { ...replay.play, scrollModifierChanged: 1 } })).toThrow(
-    /scrollModifierChanged/,
-  );
-});
-
-test("LR2's mania chart generators round-trip and reject malformed records", () => {
-  const lr2Mania = {
-    addNotes: 30,
-    loudness: 0,
-    addLongNotes: 100,
-    addMines: 10,
-    seed: '16777215',
-    changes: { addNotes: 4, loudness: 0, addLongNotes: 9, addMines: 1 },
-  };
-  const replay = makeReplay();
-  replay.play.lr2Mania = lr2Mania;
-  expect(parseReplay(serializeReplay(replay)).play.lr2Mania).toEqual(lr2Mania);
-  const broken = (change: (mania: Record<string, unknown>) => void) => {
-    const raw = JSON.parse(serializeReplay(replay));
-    change(raw.play.lr2Mania);
-    return () => parseReplay(raw);
-  };
-  expect(broken((mania) => (mania.addNotes = 110))).toThrow(/0\.\.100/);
-  expect(broken((mania) => (mania.seed = -1))).toThrow(/seed/);
-  expect(broken((mania) => delete mania.changes)).toThrow(ReplayParseError);
-  expect(broken((mania) => Object.assign(mania, { addNotes: 0, loudness: 0, addLongNotes: 0, addMines: 0 }))).toThrow(
-    /at least one/,
-  );
-});
-
-test('SOFTLANDING round-trips its level and drawn factors, and needs its timeline', () => {
-  for (const scrollModifier of ['SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
-    const replay = makeReplay();
-    const scrollModifierTimeline = [
-      { beat: 0, speed: 1.5 },
-      { beat: 4, speed: 0.5 },
-    ];
-    Object.assign(replay.play, { scrollModifier, scrollModifierChanged: true, scrollModifierTimeline });
-    expect(parseReplay(serializeReplay(replay)).play).toMatchObject({ scrollModifier, scrollModifierTimeline });
-    const missing = JSON.parse(serializeReplay(replay));
-    delete missing.play.scrollModifierTimeline;
-    expect(() => parseReplay(missing)).toThrow(/SOFTLANDING requires/);
-    const late = JSON.parse(serializeReplay(replay));
-    late.play.scrollModifierTimeline[0].beat = 1;
-    expect(() => parseReplay(late)).toThrow(/initial beat zero/);
-  }
-});
-
-test('scroll ADD preserves its parameters and effective curve, rejecting incomplete or malformed replay data', () => {
-  const replay = makeReplay();
-  Object.assign(replay.play, {
-    scrollModifier: 'ADD',
-    scrollSection: 4,
-    scrollRate: 0.5,
-    scrollModifierTimeline: [
-      { beat: 0, speed: 1 },
-      { beat: 12, speed: 0.75 },
-    ],
-  });
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    scrollModifier: 'ADD',
-    scrollSection: 4,
-    scrollRate: 0.5,
-    scrollModifierTimeline: replay.play.scrollModifierTimeline,
-  });
-  for (const changes of [
-    { scrollSection: 0 },
-    { scrollSection: 1025 },
-    { scrollSection: 1.5 },
-    { scrollRate: -0.1 },
-    { scrollRate: 1.1 },
-    { scrollModifierTimeline: undefined },
-    { scrollModifierTimeline: [] },
-    { scrollModifierTimeline: [{ beat: 1, speed: 1 }] },
-    { scrollModifierTimeline: [{ beat: -1, speed: 1 }] },
-    { scrollModifierTimeline: [{ beat: 0, speed: 'fast' }] },
-    {
-      scrollModifierTimeline: [
-        { beat: 0, speed: 1 },
-        { beat: 12, speed: 1 },
-        { beat: 4, speed: 1 },
-      ],
-    },
-  ])
-    expect(() => parseReplay({ ...replay, play: { ...replay.play, ...changes } })).toThrow();
-});
-
-test('LR2 EXTRA records source and effective levels separately from conversion count and source tempo', () => {
-  const replay = makeReplay();
-  Object.assign(replay.play, {
-    lr2ExtraMode: true,
-    lr2ExtraLevel: 0,
-    lr2ExtraEffectiveLevel: 2,
-    lr2ExtraConvertedObjectCount: 12,
-    lr2ExtraTempo: 0.75,
-  });
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    lr2ExtraMode: true,
-    lr2ExtraLevel: 0,
-    lr2ExtraEffectiveLevel: 2,
-    lr2ExtraConvertedObjectCount: 12,
-    lr2ExtraTempo: 0.75,
-  });
-  for (const field of ['lr2ExtraLevel', 'lr2ExtraEffectiveLevel'])
-    for (const value of [-1, 1.5, 3, '1'])
-      expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [field]: value } }))).toThrow(
-        ReplayParseError,
-      );
-  for (const lr2ExtraTempo of [0, -1, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraTempo } }))).toThrow(
-      ReplayParseError,
-    );
-  for (const lr2ExtraConvertedObjectCount of [-1, 1.5, '1'])
-    expect(() =>
-      parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraConvertedObjectCount } })),
-    ).toThrow(ReplayParseError);
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, lr2ExtraMode: 1 } }))).toThrow(
-    ReplayParseError,
-  );
-});
-
-test('EXTRA records depth, scratch and actual conversions with strict validation', () => {
-  const replay = makeReplay();
-  replay.play.extraNoteDepth = 2;
-  replay.play.extraNoteScratch = true;
-  replay.play.extraNoteChangeCount = 8;
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject({
-    extraNoteDepth: 2,
-    extraNoteScratch: true,
-    extraNoteChangeCount: 8,
-  });
-  for (const extraNoteDepth of [-1, 1.5, 101, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteDepth } }))).toThrow(
-      ReplayParseError,
-    );
-  for (const extraNoteChangeCount of [-1, 1.5, '1'])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteChangeCount } }))).toThrow(
-      ReplayParseError,
-    );
-  expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, extraNoteScratch: 1 } }))).toThrow(
-    ReplayParseError,
-  );
-});
-
-test('battle reconstruction fields retain source variant, tempo and layout assists with strict parsing', () => {
-  const replay = makeReplay();
-  const descriptor = {
-    battleMode: 'SP-TO-DP',
-    battleSourceVariant: '7',
-    battleTempo: 0.75,
-    battleAssist1P: false,
-    battleAssist2P: true,
-    battleChangedObjectCount: 4,
-    battleDroppedObjectCount: 1,
-  };
-  Object.assign(replay.play, descriptor);
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject(descriptor);
-  for (const [field, value] of [
-    ['battleMode', 'DUPLICATE'],
-    ['battleSourceVariant', '8'],
-    ['battleSourceVariant', 7],
-    ['battleTempo', 0],
-    ['battleTempo', -1],
-    ['battleAssist1P', 1],
-    ['battleAssist2P', 'true'],
-    ['battleChangedObjectCount', -1],
-    ['battleDroppedObjectCount', 1.5],
-  ])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [String(field)]: value } }))).toThrow(
-      ReplayParseError,
-    );
-});
-
-test('7-to-9 descriptors round-trip and reject invalid source settings', () => {
-  const replay = makeReplay();
-  const descriptor = {
-    sevenToNinePattern: 6,
-    sevenToNineType: 2,
-    sevenToNineThresholdBPM: 120,
-    sevenToNineApplied: true,
-  };
-  Object.assign(replay.play, descriptor);
-  expect(parseReplay(serializeReplay(replay)).play).toMatchObject(descriptor);
-  for (const [field, value] of [
-    ['sevenToNinePattern', 7],
-    ['sevenToNinePattern', -1],
-    ['sevenToNinePattern', 1.5],
-    ['sevenToNinePattern', '1'],
-    ['sevenToNineType', 3],
-    ['sevenToNineType', -1],
-    ['sevenToNineThresholdBPM', '120'],
-    ['sevenToNineApplied', 1],
-  ])
-    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, [String(field)]: value } }))).toThrow(
-      ReplayParseError,
-    );
-});
-
-test('bmson zero-total policy round-trips, preserves legacy absence and rejects invalid modes', () => {
+test('bmson zero-total policy round-trips, stays absent when it was not chosen and rejects invalid modes', () => {
   for (const bmsonTotalMode of ['beatoraja', 'spec'] as const) {
     const replay = makeReplay();
     replay.play.bmsonTotalMode = bmsonTotalMode;
@@ -1099,7 +895,7 @@ test('strict replay facts require normalized percentage TOTAL', () => {
   const replay = makeReplay();
   replay.play.bmsonTotalMode = 'spec';
   replay.chart.sourceFormat = 'bmson';
-  replay.chart.total = -100;
+  replay.chart.total = { value: -100, unit: 'percent' };
   expect(() => parseReplay(serializeReplay(replay))).toThrow(/chart.total.*normalized/);
   delete replay.play.bmsonTotalMode;
   expect(() => parseReplay(serializeReplay(replay))).not.toThrow();
@@ -1112,20 +908,32 @@ test('an LRX chart is recorded as LRX and read back', () => {
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, sourceFormat: 'lrs' } })).toThrow(/sourceFormat/);
 });
 
+test('replay chart: the reversal a #CONDITIONAL block changed round-trips, with and without a time', () => {
+  const parse = (previousReversal: unknown) => {
+    const replay = makeReplay();
+    const block = { timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal };
+    return parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [block] } }).chart.conditionalBlocks;
+  };
+  for (const previousReversal of [{}, { timeUs: 2_500_000 }])
+    expect(parse(previousReversal)).toEqual([{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal }]);
+  expect(() => parse({ timeUs: 'late' })).toThrow(/previousReversal\.timeUs/);
+  expect(() => parse({ time: 1 })).toThrow(/previousReversal/);
+});
+
 test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide which notes were played', () => {
   const replay = makeReplay();
   const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
   replay.chart.conditionalBlocks = blocks;
-  replay.chart.conditionalLamp = 5;
+  replay.chart.conditionalLamp = 'HARD';
   replay.chart.notes = [
-    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
-    { id: 1, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
-    { id: 2, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } },
-    { id: 3, channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 1 } },
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
+    { channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } },
+    { channel: '11', type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch: 1 } },
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.conditionalBlocks).toEqual(blocks);
-  expect(parsed.chart.conditionalLamp).toBe(5);
+  expect(parsed.chart.conditionalLamp).toBe('HARD');
   expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, blocks))).toEqual([true, false, true, false]);
   expect(parsed.chart.notes.map((note) => isReplayDefaultNote(note, blocks))).toEqual([true, false, false, true]);
   // A block the play never evaluated keeps its default.
@@ -1134,13 +942,14 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(() =>
     parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
   ).toThrow(/defaultBranch/);
-  expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
+  for (const conditionalLamp of [5, 'hard'])
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp } })).toThrow(/conditionalLamp/);
 });
 
 test('a note tagged with a #CONDITIONAL block the chart does not have is rejected', () => {
   // The simulation would leave the note out, and a play that missed it would pass for a full combo.
   const replay = makeReplay();
-  const tagged = { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } };
+  const tagged = { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } };
   const parse = (chart: object) => () => parseReplay({ ...replay, chart: { ...replay.chart, ...chart } });
   const blocks = [{ timeUs: 0, defaultBranch: 0 }];
   expect(parse({ notes: [tagged] })).toThrow(/chart\.notes\[0\]\.conditional\.block/);
@@ -1148,44 +957,71 @@ test('a note tagged with a #CONDITIONAL block the chart does not have is rejecte
   expect(parse({ notes: [tagged], conditionalBlocks: blocks })).not.toThrow();
   const beyond = { ...tagged, conditional: { block: 1, branch: 0 } };
   expect(parse({ notes: [tagged, beyond], conditionalBlocks: blocks })).toThrow(/chart\.notes\[1\]/);
-  expect(parse({ arrangedNotes: [beyond], conditionalBlocks: blocks })).toThrow(/chart\.arrangedNotes\[0\]/);
+  expect(parse({ arrangedNotes: { removed: [], added: [beyond] }, conditionalBlocks: blocks })).toThrow(
+    /chart\.arrangedNotes\.added\[0\]/,
+  );
 });
 
 test('the notes as the play laid them out round-trip beside those a #CONDITIONAL branch moved', () => {
   const replay = makeReplay();
   expect(resolveReplayArrangedNotes(replay.chart)).toBe(replay.chart.notes);
   replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
-  replay.chart.notes = [{ id: 0, channel: '11', type: 'normal', timeUs: 2_500_000 }];
-  replay.chart.arrangedNotes = [
-    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+  replay.chart.notes = [{ channel: '11', type: 'normal', timeUs: 2_500_000 }];
+  const added: ReplayNote[] = [
+    { channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
   ];
+  replay.chart.arrangedNotes = { removed: [0], added };
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart).toMatchObject({ notes: replay.chart.notes, arrangedNotes: replay.chart.arrangedNotes });
-  expect(resolveReplayArrangedNotes(parsed.chart)).toEqual(replay.chart.arrangedNotes);
+  expect(resolveReplayArrangedNotes(parsed.chart)).toEqual(added);
   for (const [arrangedNotes, error] of [
-    [{}, /chart\.arrangedNotes: expected an array/],
-    [[{ id: 0, channel: '11', type: 'tap', timeUs: 0 }], /chart\.arrangedNotes\[0\]\.type/],
+    [added, /chart\.arrangedNotes/],
+    [{}, /chart\.arrangedNotes: expected the lists/],
+    [{ removed: [], added: [{ channel: '11', type: 'tap', timeUs: 0 }] }, /chart\.arrangedNotes\.added\[0\]\.type/],
+    [{ removed: [1], added: [] }, /chart\.arrangedNotes\.removed\[0\]/],
+    [{ removed: [0, 0], added: [] }, /chart\.arrangedNotes\.removed\[1\]/],
   ] as const)
     expect(() => parseReplay({ ...replay, chart: { ...replay.chart, arrangedNotes } })).toThrow(error);
 });
 
+test('the long notes and mines added to a background scratch round-trip apart from the notes', () => {
+  const replay = makeReplay();
+  const backgroundNotes: ReplayNote[] = [
+    { channel: '16', type: 'long', timeUs: 0, endTimeUs: 1_000_000, lnMode: 1, generatedLongNote: true, alternate: 1 },
+    { channel: '16', type: 'mine', timeUs: 2_000_000, damage: 10, silent: true },
+  ];
+  replay.chart.backgroundNotes = backgroundNotes;
+  expect(parseReplay(serializeReplay(replay)).chart).toEqual({ ...makeReplay().chart, backgroundNotes });
+  // An empty list says that the options put none there.
+  replay.chart.backgroundNotes = [];
+  expect(parseReplay(serializeReplay(replay)).chart.backgroundNotes).toEqual([]);
+  const mine = backgroundNotes[1]!;
+  for (const [value, error] of [
+    [mine, /chart\.backgroundNotes: expected an array/],
+    [[mine, { ...mine, channel: '' }], /chart\.backgroundNotes\[1\]\.channel/],
+    [[{ channel: '16', type: 'normal', timeUs: 0 }], /chart\.backgroundNotes\[0\]\.type: expected 'long' \| 'mine'/],
+    [[{ ...mine, conditional: { block: 0, branch: 0 } }], /chart\.backgroundNotes\[0\]\.conditional\.block/],
+  ] as const)
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, backgroundNotes: value } })).toThrow(error);
+});
+
 test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {
   const replay = makeReplay();
-  const note = { id: 0, channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };
+  const note = { channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };
   replay.chart.notes = [{ ...note, playedEndTimeUs: 4_000_000 }];
   expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
   const withNote = (value: object) => ({ ...replay, chart: { ...replay.chart, notes: [value] } });
   for (const bad of [
     { ...note, playedEndTimeUs: 1.5 },
     { ...note, playedEndTimeUs: '4' },
-    { ...note, endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
+    { ...note, type: 'normal', endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
     { ...note, playedEndTimeUs: 999_999 },
   ])
     expect(() => parseReplay(withNote(bad))).toThrow(/playedEndTimeUs/);
 });
 
 test('the notes of a replay end where the last note played does', () => {
-  const tap = { id: 0, channel: '11', type: 'normal' as const };
+  const tap = { channel: '11', type: 'normal' as const };
   const long = { ...tap, type: 'long' as const, timeUs: 1_000_000, endTimeUs: 3_000_000 };
   const branches = [0, 1].map((branch) => ({
     ...tap,
@@ -1203,7 +1039,6 @@ test('the notes of a replay end where the last note played does', () => {
 test('replay chart: a two-player play keeps the branches of each player', () => {
   const replay = makeReplay();
   const note = (id: number, channel: string, branch: number): ReplayNote => ({
-    id,
     channel,
     type: 'normal',
     timeUs: 2_500_000,
@@ -1221,7 +1056,7 @@ test('replay chart: a two-player play keeps the branches of each player', () => 
   expect(played({ ...block, branch: 1, secondPlayer: { branch: 0 } })).toEqual([false, true, true, false]);
   // The 2P player never reached the block: their side keeps the default, whatever the 1P player took.
   expect(played({ ...block, branch: 0, secondPlayer: {} })).toEqual([true, false, false, true]);
-  // Without the 2P player's own branch, one branch stands for every lane (an older replay, or a double-play one).
+  // Without the 2P player's own branch, one branch stands for every lane, as in a double play.
   expect(played({ ...block, branch: 0 })).toEqual([true, false, true, false]);
   expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '16')).toBe(0);
   expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '26')).toBe(1);
@@ -1251,7 +1086,7 @@ test("replay chart: the 1P player's branch decides the notes its tempo moved, on
     ...replay,
     chart: {
       ...replay.chart,
-      notes: [{ id: 0, channel, type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch, clock } }],
+      notes: [{ channel, type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch, clock } }],
     },
   });
   const played = (channel: string, branch: number): boolean => {
@@ -1266,58 +1101,110 @@ test("replay chart: the 1P player's branch decides the notes its tempo moved, on
   expect(() => parseReplay(withNote('21', 0, 1))).toThrow(/conditional\.clock/);
 });
 
-test('replay chart: when a branch put a note where it is recorded', () => {
-  const blocks = [
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },
-    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
-  ];
-  const entry = (note: Partial<ReplayNote>) => resolveReplayNoteEntry({ channel: '11', timeUs: 0, ...note }, blocks);
-  expect(entry({})).toBeUndefined();
-  expect(entry({ conditional: { block: 0, branch: 1 } })).toBeUndefined();
-  // A `#DEFAULT` note was there from the start. At or after its block, the branch taken decides whether it stays.
-  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 1_999_999 })).toBeUndefined();
-  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 2_000_000 })).toEqual({
-    fromUs: -Infinity,
-    blockUs: 2_000_000,
-  });
-  expect(entry({ conditional: { block: 1, branch: 1 }, timeUs: 5_000_000, movedAtUs: 2_000_000 })).toEqual({
-    fromUs: 2_000_000,
-    blockUs: 4_000_000,
-  });
-  expect(entry({ conditional: { block: 0, branch: 0 } })).toEqual({ fromUs: 2_000_000, blockUs: 2_000_000 });
-  // The 2P player reached the block of their own at another time.
-  expect(entry({ channel: '21', conditional: { block: 0, branch: 0 } })).toEqual({
-    fromUs: 3_000_000,
-    blockUs: 3_000_000,
-  });
-  // A later block moved the note its branch had brought in, or one that belongs to no branch.
-  expect(entry({ conditional: { block: 0, branch: 0 }, movedAtUs: 4_000_000 })).toEqual({
-    fromUs: 4_000_000,
-    blockUs: 2_000_000,
-  });
-  expect(entry({ conditional: { block: 0, branch: 0, clock: true }, movedAtUs: 4_000_000 })).toEqual({
-    fromUs: 4_000_000,
-  });
-  // The blocks are taken in the order of the chart, so one stands back until those before it are past.
-  const outOfOrder = [
-    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
-    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
-  ];
-  expect(resolveReplayBlockTimes(outOfOrder, '11')).toEqual([4_000_000, 4_000_000]);
-  expect(resolveReplayBlockTimes(blocks, '21')).toEqual([3_000_000, 4_000_000]);
-  // A nested block closes with the outer one, whose branch it is not in, at once.
-  const closed = [
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 1 },
-    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 2 },
-  ];
-  expect(resolveReplayBlockTimes(closed, '11')).toEqual([2_000_000, 3_000_000, 2_000_000]);
-  expect(
-    resolveReplayNoteEntry({ channel: '11', timeUs: 3_000_000, conditional: { block: 1, branch: 0 } }, outOfOrder),
-  ).toEqual({ fromUs: 4_000_000, blockUs: 4_000_000 });
+test('replay chart: the number of a note among those that share its place and its tag', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withAlternate = (alternate: unknown) => {
+    const note = { channel: '11', type: 'normal', timeUs: 0, conditional: { block: 0, branch: 3, alternate } };
+    return parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  };
+  const { chart } = parseReplay(serializeReplay(withAlternate(2)));
+  expect(chart.notes[0]!.conditional).toEqual({ block: 0, branch: 3, alternate: 2 });
+  for (const alternate of [0, -1, 1.5, true])
+    expect(() => withAlternate(alternate)).toThrow(/chart\.notes\[0\]\.conditional\.alternate/);
 });
 
-test('what a press near a block had ahead survives serialization, and bad values are refused', () => {
+test('replay chart: the number of a note without a tag among those that share its place', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const note = { channel: '11', type: 'normal', timeUs: 0 };
+  expect(parseReplay(serializeReplay(withNote({ ...note, alternate: 2 }))).chart.notes[0]).toEqual({
+    ...note,
+    alternate: 2,
+  });
+  for (const wrong of [0, -1, 1.5, true])
+    expect(() => withNote({ ...note, alternate: wrong })).toThrow(/chart\.notes\[0\]\.alternate/);
+  const conditional = { block: 0, branch: 3 };
+  expect(() => withNote({ ...note, conditional, alternate: 2 })).toThrow(/chart\.notes\[0\]\.alternate/);
+});
+
+test("replay chart: the beat of an added mine's row", () => {
+  const replay = makeReplay();
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const mine = { channel: '11', type: 'mine', timeUs: 0, damage: 10, silent: true };
+  const { chart } = parseReplay(serializeReplay(withNote({ ...mine, beat: 4.25 })));
+  expect(chart.notes[0]).toEqual({ ...mine, beat: 4.25 });
+  for (const beat of [-1, '4', null]) expect(() => withNote({ ...mine, beat })).toThrow(/chart\.notes\[0\]\.beat/);
+  expect(() => withNote({ channel: '11', type: 'normal', timeUs: 0, beat: 4 })).toThrow(/chart\.notes\[0\]\.beat/);
+});
+
+test('replay chart: what the blocks have to do with a note names blocks of the chart', () => {
+  const replay = makeReplay();
+  const conditionalBlocks = [
+    { timeUs: 0, defaultBranch: 1 },
+    { timeUs: 1, defaultBranch: 1 },
+  ];
+  const withNote = (facts: object) =>
+    parseReplay({
+      ...replay,
+      chart: { ...replay.chart, conditionalBlocks, notes: [{ channel: '11', type: 'normal', timeUs: 0, ...facts }] },
+    });
+  for (const facts of [
+    { deciding: { blocks: [] } },
+    { deciding: { blocks: [0, 1], leaves: 0 } },
+    {
+      changes: [
+        { block: 0, timeUs: 5, endTimeUs: 6 },
+        { block: 1, clock: true, inPlay: false },
+      ],
+    },
+    { conditional: { block: 0, branch: 0 }, defaultTimeUs: 5 },
+  ] satisfies Partial<ReplayNote>[])
+    expect(parseReplay(serializeReplay(withNote(facts))).chart.notes[0]).toMatchObject(facts);
+  expect(() => withNote({ defaultTimeUs: 5 })).toThrow(/defaultTimeUs: expected a note of a branch/);
+  for (const block of [-1, 0.5, '0', 2]) {
+    expect(() => withNote({ deciding: { blocks: [block] } })).toThrow(/chart\.notes\[0\]\.deciding/);
+    expect(() => withNote({ deciding: { blocks: [], leaves: block } })).toThrow(/chart\.notes\[0\]\.deciding/);
+    expect(() => withNote({ changes: [{ block }] })).toThrow(/chart\.notes\[0\]\.changes/);
+  }
+  expect(() => withNote({ deciding: {} })).toThrow(/deciding\.blocks: expected an array/);
+  expect(() => withNote({ changes: {} })).toThrow(/changes: expected an array/);
+  expect(() => withNote({ changes: [{ block: 0, clock: false }] })).toThrow(/changes\[0\]\.clock/);
+  expect(() => withNote({ changes: [{ block: 0, inPlay: 1 }] })).toThrow(/changes\[0\]\.inPlay/);
+  expect(() => withNote({ changes: [{ block: 0, timeUs: 'soon' }] })).toThrow(/changes\[0\]\.timeUs/);
+});
+
+test('replay chart: the block a block is nested in and its earlier times', () => {
+  const replay = makeReplay();
+  const withBlock = (facts: object) =>
+    parseReplay({
+      ...replay,
+      chart: {
+        ...replay.chart,
+        conditionalBlocks: [
+          { timeUs: 0, defaultBranch: 1 },
+          { timeUs: 9, defaultBranch: 1, ...facts },
+        ],
+      },
+    });
+  const facts = {
+    parent: { block: 0, branch: 1 },
+    earlierTimes: [{ timeUs: 7, until: 0 }],
+    secondPlayer: { branch: 1, earlierTimes: [{ timeUs: 8, until: 1 }] },
+  };
+  expect(parseReplay(serializeReplay(withBlock(facts))).chart.conditionalBlocks![1]).toMatchObject(facts);
+  // A block comes after the one it is nested in.
+  expect(() => withBlock({ parent: { block: 1, branch: 1 } })).toThrow(/conditionalBlocks\[1\]\.parent\.block/);
+  expect(() => withBlock({ parent: { block: 0 } })).toThrow(/conditionalBlocks\[1\]\.parent\.branch/);
+  expect(() => withBlock({ earlierTimes: {} })).toThrow(/earlierTimes: expected an array/);
+  expect(() => withBlock({ earlierTimes: [{ timeUs: 7, until: 2 }] })).toThrow(/earlierTimes\[0\]\.until/);
+  expect(() => withBlock({ secondPlayer: { earlierTimes: [{ until: 0 }] } })).toThrow(
+    /secondPlayer\.earlierTimes\[0\]\.timeUs/,
+  );
+});
+
+test('the facts of older replays about blocks survive serialization, and bad values are refused', () => {
   const replay = makeReplay();
   const down = (undecided: unknown, action = 'down') => ({
     ...replay,
@@ -1332,33 +1219,22 @@ test('what a press near a block had ahead survives serialization, and bad values
   expect(() => parseReplay(down({ noteTimeUs: 'soon' }))).toThrow(/undecided\.noteTimeUs/);
   const moved = (movedAtUs: unknown) => ({
     ...replay,
-    chart: { ...replay.chart, notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },
+    chart: { ...replay.chart, notes: [{ channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },
   });
   expect(parseReplay(serializeReplay(parseReplay(moved(500)))).chart.notes[0]!.movedAtUs).toBe(500);
   expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
 });
 
-test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {
+test('the rules and the Long Note Override survive serialization, and other values are refused', () => {
   const replay = makeReplay();
-  replay.play.longNoteSemantics = 1;
   replay.play.longNoteOverride = 'FORCE_CN';
-  replay.play.longNoteOverrideChangeCount = 1;
   replay.chart.notes = [
-    { id: 0, channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
+    { channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
   ];
   const parsed = parseReplay(serializeReplay(replay));
-  expect(parsed.play).toMatchObject({
-    longNoteSemantics: 1,
-    longNoteOverride: 'FORCE_CN',
-    longNoteOverrideChangeCount: 1,
-  });
+  expect(parsed.play).toMatchObject({ rules: createReplayRules('lr2'), longNoteOverride: 'FORCE_CN' });
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
-  for (const bad of [
-    { longNoteSemantics: 2 },
-    { beatorajaRules: '0.8.8' },
-    { longNoteOverride: 'FORCE_HLN' },
-    { longNoteOverrideChangeCount: -1 },
-  ])
+  for (const bad of [{ rules: undefined }, { longNoteOverride: 'FORCE_HLN' }, { longNoteOverride: 'AUTO' }])
     expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, ...bad } }))).toThrow(
       ReplayParseError,
     );
@@ -1367,16 +1243,13 @@ test('the long-note semantics and the Long Note Override survive serialization, 
 test('keeps DX Mode wherever a replay names the ruleset', () => {
   const replay = makeReplay();
   Object.assign(replay.play, {
-    judgeRuleset: 'dx',
-    gauge: 'dx:EX-HARD',
-    gauge2P: 'dx:HARD',
-    battleMode: 'dx:BATTLE',
-    randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
-    options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
-    optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
+    rules: createReplayRules('dx'),
+    gauge: { p1: 'dx:EX-HARD' },
+    battle: { mode: 'dx:BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
+    randomLane: { p1: 'SYNCHRONIZE-RANDOM', p2: 'SYNCHRONIZE-RANDOM' },
   });
   const { native } = replay.results!;
-  replay.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
+  replay.results = { native: { ...native!, gauge: { ...native!.gauge, source: 'dx' } } };
   expect(parseReplay(serializeReplay(replay))).toEqual(replay);
 });
 
@@ -1384,13 +1257,13 @@ describe('play.openingMeasureUs', () => {
   test('round-trips with the negative times recorded before the chart', () => {
     const replay = makeReplay();
     replay.play.openingMeasureUs = 2_000_000;
-    replay.play.abortedAtUs = -250_000;
-    replay.inputs = [{ seq: 0, timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
-    replay.play.optionChanges = [{ timeUs: -1_000_000, values: { hiSpeed: 2 } }];
+    replay.play.end = { reason: 'quit', timeUs: -250_000 };
+    replay.inputs = [{ timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
+    replay.play.optionChanges = [{ timeUs: -1_000_000, values: { lift1P: 2 } }];
     const parsed = parseReplay(serializeReplay(replay));
     expect(parsed.play).toMatchObject({
       openingMeasureUs: 2_000_000,
-      abortedAtUs: -250_000,
+      end: { reason: 'quit', timeUs: -250_000 },
       optionChanges: replay.play.optionChanges,
     });
     expect(parsed.inputs).toEqual(replay.inputs);

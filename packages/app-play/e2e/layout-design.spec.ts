@@ -71,7 +71,8 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
         await hud.locator('.play-menu > summary').click();
       }
       await player.key('Pause');
-      const header = player.page.locator('#player-service-header');
+      // The whole header row leaves during play: the site header and the start actions and ranking link beside it.
+      const header = player.page.locator('.player-service-header');
       await expect(header).toHaveAttribute('inert', '');
       if (skin === 'plain' && !portrait) {
         expect(await header.evaluate((element) => getComputedStyle(element).transitionDuration)).toBe('0s');

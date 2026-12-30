@@ -118,18 +118,18 @@ export function pushBmsonExtensionEvents(
   const judgeRankKeys = createBmsonValueKeyTable(
     judgeRanks.map((event) => event.value),
     keyBase,
-    Object.keys(json.bms.exRank).length,
+    Object.keys(json.resources.exRank).length,
   );
-  for (const [key, value] of Object.entries(judgeRankKeys.table)) json.bms.exRank[key] = String(value);
+  for (const [key, value] of Object.entries(judgeRankKeys.table)) json.resources.exRank[key] = String(value);
   judgeRanks.forEach((event, index) => push(event.y, 'A0', judgeRankKeys.keys[index]!));
 
   const speeds = lastPerPulse(readPulseValues(document.speed_events, 'rate', readFinite));
   const speedKeys = createBmsonValueKeyTable(
     speeds.map((event) => event.value),
     keyBase,
-    Object.keys(json.bms.speed).length,
+    Object.keys(json.resources.speed).length,
   );
-  Object.assign(json.bms.speed, speedKeys.table);
+  Object.assign(json.resources.speed, speedKeys.table);
   speeds.forEach((event, index) => push(event.y, 'SP', speedKeys.keys[index]!));
 
   // A potion's value is its recovery in the key base, as in BMS, so a BMS file written from the chart keeps it; the

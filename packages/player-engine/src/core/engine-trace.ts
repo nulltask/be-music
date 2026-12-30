@@ -14,7 +14,7 @@ import {
   type BeMusicJSON,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
 } from '@be-music/chart-source';
 import { type LaneBinding } from './lane-layout.ts';
 import { formatSeconds } from '../utils.ts';
@@ -646,7 +646,7 @@ export function createNoTUIPlaybackEventTracer(params: {
   const order = { next: 0 };
   const timingEventGroups = scheduleChartTimingTraceEvents(resolved, judgeWindowMs, order);
 
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const baseBGATimeline = buildLoggedBGACueTimeline(
     sortedEvents,
     resolver,

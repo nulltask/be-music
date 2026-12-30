@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（0.0-draft.4、2026-12-10）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みで、プレビューにだけデプロイしています。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Release Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
+> ステータス: 草案（0.0-draft.4、2026-12-10）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みで、プレビューと本番にデプロイしています。[Registry の運用](./registry-operations.ja.md)を参照してください。本番（`registry.be-music.app`、公開ファイルの配信は `usercontent.be-music.app`）は 2026-12-29 に、受け付けを停止した状態で公開しました。利用規約とプライバシーポリシーの確認が済むまで、アップロードを受け付けないためです（§10.1）。BMS Release Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
@@ -179,15 +179,15 @@ flowchart LR
 
 ### 3.4 登録主体・Package・共同管理（規範）
 
-| 用語                            | 定義                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Be-Music Account                | 認証主体。Accounts（OIDC issuer）が管理し、Registry は OIDC の `sub` で参照する。購読・プレイ履歴を所有する                                                                                                                                                                                                                                  |
-| アーティスト                    | Accountと1:1の作家名義。アカウントには不変IDのアーティストを1つだけ割り当てる（初回作成時に自動作成または冪等に遅延作成）。表示名・handle・avatar は Accounts の公開プロフィールの射影であり、Registry は編集しない（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。Registry が持つのは作家紹介文・外部リンク等の Registry 固有の項目だけ |
-| チーム                          | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                           |
-| Publisher                       | アーティストまたはチームの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                                  |
-| Track / Distribution / リリース | 楽曲（音楽作品） / 個別BMSの配布単位 / その不変配信版                                                                                                                                                                                                                                                                                        |
-| Package                         | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。アーティストまたはチームが管理する。BMSのファイル配布単位（Distribution）ではない。アップロードする1作品分のファイルは「BMS」と呼び、npmパッケージやBemuseのasset packageは必ずそう修飾して区別する                                                                                |
-| Subscription                    | Playerに追加した購読対象。発行権限や購入権限とは無関係                                                                                                                                                                                                                                                                                       |
+| 用語                            | 定義                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Be-Music Account                | 認証主体。Accounts（OIDC issuer）が管理し、Registry は OIDC の `sub` で参照する。購読・プレイ履歴を所有する                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| アーティスト                    | Accountと1:1の作家名義。アカウントには不変IDのアーティストを1つだけ割り当てる（初回作成時に自動作成または冪等に遅延作成）。表示名・handle・avatar は Accounts の公開プロフィールの射影であり、Registry は編集しない（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。Accounts が handle を別のアカウントに渡したときは、その handle が残っているアーティストを、元のアカウントの現在の handle か、アーティスト自身のIDに書き換える（[ADR 0071](./adr/0071-handle-changes.ja.md)）。Registry が持つのは作家紹介文・外部リンク等の Registry 固有の項目だけ |
+| チーム                          | 複数Accountが共同管理するチーム。独立した公開名義で直接BMSを登録できる。名前・スラッグ・アイコンは Registry が持つ                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Publisher                       | アーティストまたはチームの共通発行主体。Accountとは区別する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Track / Distribution / リリース | 楽曲（音楽作品） / 個別BMSの配布単位 / その不変配信版                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Package                         | GroundbreakinGやBMS Starter Packのような複数楽曲の作品集。アーティストまたはチームが管理する。BMSのファイル配布単位（Distribution）ではない。アップロードする1作品分のファイルは「BMS」と呼び、npmパッケージやBemuseのasset packageは必ずそう修飾して区別する                                                                                                                                                                                                                                                                                              |
+| Subscription                    | Playerに追加した購読対象。発行権限や購入権限とは無関係                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ```mermaid
 erDiagram
@@ -227,8 +227,6 @@ Registryの作者画面に発行主体の切替（個人のアーティスト / 
 最後のownerの脱退・降格は拒否。招待は期限付き・対象Account限定・本人承認。権限は全APIで現在の所属を照合し、退会・降格後は発行済み操作権を取り消す。チーム所有のBMS/Packageは登録担当者の退会で消えない。個人アーティストの所有物はチーム加入だけでは移管されない。v0は所有主体の移管を管理者審査の対象とし、自動移管しない。操作主体Account（`sub`）と発行主体Publisherを監査に保存。Package共同管理はチームの権限を利用し、個人所有Packageに直接コラボレーターを招待する機能はv0対象外。Accountsでアカウントが削除・統合された場合（guestの統合を含む）の扱いはAccountsの通知方式に合わせてADRで決める。
 
 Package Editionは公開時の順序付きリリース参照と選択譜面を固定する。編集はdraft、新版公開は新しいEdition。Packageの購読は最新公開Editionを追従し、個々のリリースの更新は自動置換しない（作品集の再現性）。旧版の公開停止・許諾撤回は固定Editionより優先し、該当曲は利用不可表示にする。収録許可を得ていないunlisted/private曲はv0では公開Packageに追加できない。Packageの停止・削除は個々のリリースの公開権に影響しない。Packageは入れ子にしない。
-
-PackageはCompilationと呼んでいた（0.0-draft.4まで）。Registryは、パスに`compilations`・`compilation`・`compilation-grant(s)`のセグメントを含むURLを、`package`の形へ308でリダイレクトする。ただし公開済み・プレビュー中のファイルのパスは対象外とする。プレイヤーは`?compilation=`の埋め込み、`type=compilation`の追加リンク、`target.type`が`compilation`のカタログページを引き続き読み、Library APIは購読種別`compilation`を受け付ける。D1マイグレーション`0009_rename_compilation_to_package`がテーブル・カラム・保存値の名前を変え、Packageのカタログスナップショットを消す。次の読み取りで新しいR2キーに作り直される。
 
 ### 3.5 Playerのライブラリ登録と購読（規範）
 
@@ -308,7 +306,7 @@ interface BMSLibraryCatalogV0 {
 }
 ```
 
-`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。Registry は、旧リリースの配信対象譜面をバックグラウンドで再解析し、欠けているノート数、長さ、BPM、難易度情報を補う。アーティスト、チーム、楽曲、Package のうち、該当するカタログを更新する。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v1` は、無条件の譜面内容に KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐を加えてノートを数え、FREE ZONE の終端は除く。`#IF` や `#SWITCH` の中にあるブロックは含めない。`be-music-unconditional-v0` は、`#CONDITIONAL` ブロックをすべて除いて数えた値を表す。古いマニフェストと、古い走査結果から準備したリリースに付く。ブロックのない譜面では、どちらも同じ値になる。走査結果はノートを数えたアルゴリズムを記録し、マニフェストはその名前を載せる。`durationMs` は、同じ内容の最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
+`charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v0` は、無条件の譜面内容に KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐を加えてノートを数え、FREE ZONE の終端は除く。`#IF` や `#SWITCH` の中にあるブロックは含めない。2026 年 12 月 29 日より前に公開したマニフェストには、同じ名前で別の規則の値が入っていることがある。走査結果はノートを数えたアルゴリズムを記録し、マニフェストはその名前を載せる。`durationMs` は、同じ内容の最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
 
 カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/`catalog-changed`。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Packageでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 
@@ -325,7 +323,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 | Difficulty table | 譜面にレベルを付けた一覧と、それに付属するコース                                                     | 難易度表の事実上の標準形式（HTML の `<meta name="bmstable">`、`header.json`、`data.json`）。beatoraja と Be-Music Play が URL から読める       |
 
 - **所有と編集:** Publisher（アーティストまたはチーム）が所有し、§3.4 の権限表の Package の行に従う。難易度表は多人数で保守することが多いため、チームの editor が下書きを編集し、admin 以上が公開する。
-- **識別:** Course の stage は chart fingerprint を必須とし、外部ツール向けに sha256 / md5 も持つ。外部の譜面の chart fingerprint は、Registry の chart_revisions と chart_identities、次に Scoreboard の確認済みの譜面ファイル（`confirmedChartFile`）から引く。Registry にない譜面は、作者が譜面ファイルで特定できる。サーバーはアップロードされた譜面ファイルを解析し、sha256、md5、chart fingerprint を chart_identities に記録する。ファイルそのものやほかの内容は残さない。編集ページでは、こうした譜面をステージや表の項目として追加できる。公開時に course fingerprint（`bmcourse0:…`、Scoreboard と同じ `computeCourseFingerprint`）を計算して保持し、Scoreboard と同じランキングを共有する。chart fingerprint を引けない stage があるコースは下書きのまま公開できない。
+- **識別:** Course の stage は chart fingerprint を必須とし、外部ツール向けに sha256 / md5 も持つ。外部の譜面の chart fingerprint は、Registry の chart_revisions と chart_identities、次に Scoreboard の確認済みの譜面ファイル（`confirmedChartFile`）から引く。Registry にない譜面は、作者が譜面ファイルで特定できる。サーバーはアップロードされた譜面ファイルを解析し、sha256、md5、chart fingerprint を chart_identities に記録する。ファイルそのものやほかの内容は残さない。編集ページでは、こうした譜面をステージや表の項目として追加できる。フィンガープリントの変更でこの記録が古くなると、ファイルを特定し直すまで検索では見つからない。公開時に course fingerprint（`bmcourse0:…`、Scoreboard と同じ `computeCourseFingerprint`）を計算して保持し、Scoreboard と同じランキングを共有する。chart fingerprint を引けない stage があるコースは下書きのまま公開できない。
 - **版:** Course は公開ごとに不変の revision を作る。譜面や制約が変わると course fingerprint も変わる。難易度表は継続的に更新されるため、公開URL は最新版を返し、各公開を revision として履歴に残して差分を表示できるようにする。
 - **段位:** Player の段位（dan rank）は従来どおりコース名から判定するローカルの記録である（[コースと段位認定](./course.ja.md)）。Registry に登録された段位認定コースであることは、公式な認定を意味しない。公式な認定の扱いは将来の ADR とする。
 - **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開リリースを参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みのリリースは掲載しない。データを読むたびに、掲載できなくなったリリースの entry を除く。
@@ -502,9 +500,9 @@ interface BMSReleaseManifestV0 {
 - `sourceFiles`には当該公開プロファイルから参照可能な原本を載せる。公開されない原本（変換前の素材等）は別の内部source inventoryに保持する。最適化プロファイルだけを公開する場合でも、チャート原本は配信用に公開し、そのMD5/SHA-256とchart fingerprintを保持する。
 - `SourceFile.url` は原本アクセスを許諾したときだけ含める。`Chart.sourcePath` が指すエントリには常に必須。アセット論理パスはURLなしのsource entryも参照可。非公開原本のパス・ダイジェスト自体も秘匿が必要な場合は登録を拒否するか別の将来仕様で扱う。
 - `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
-- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8 にする。各エントリーには、アップロードが記録したファイル自身の日時（§5.1）を入れる。DOS フィールドに現地時刻を、Info-ZIP の拡張タイムスタンプに時点を書く。日時のないファイルは DOS で表せる最も古い 1980-01-01 00:00 とし、拡張フィールドを付けない。同じファイルと同じ日時からは常に同じバイト列ができる。Registry は ZIP そのものを保存しない。この ZIP の全バイトは、各ファイルのパス・サイズ・日時・CRC-32 から決まる。そこで準備の段階ではこの一覧を ZIP の目録（`archives/{sha256}.json`、ZIP の SHA-256 で引く）として保存し、Delivery Worker が読まれるときに各ファイルの blob から ZIP 全体、またはその任意のバイト範囲を組み立てる。`originalArchive` はほかの blob と同じく SHA-256・サイズ・URL で表し、`Range` と `ETag` も保存されたファイルと同じに扱う。公開時には、目録と、目録が指すファイルの blob があることを確かめる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。目録を持つようになる前に丸ごと保存された ZIP には目録がなく、保存された blob をそのまま配信する。アーカイブができる前に公開されたリリースには、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブはリリースの blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
+- `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8 にする。各エントリーには、アップロードが記録したファイル自身の日時（§5.1）を入れる。DOS フィールドに現地時刻を、Info-ZIP の拡張タイムスタンプに時点を書く。日時のないファイルは DOS で表せる最も古い 1980-01-01 00:00 とし、拡張フィールドを付けない。同じファイルと同じ日時からは常に同じバイト列ができる。Registry は ZIP そのものを保存しない。この ZIP の全バイトは、各ファイルのパス・サイズ・日時・CRC-32 から決まる。そこで準備の段階ではこの一覧を ZIP の目録（`archives/{sha256}.json`、ZIP の SHA-256 で引く）として保存し、Delivery Worker が読まれるときに各ファイルの blob から ZIP 全体、またはその任意のバイト範囲を組み立てる。`originalArchive` はほかの blob と同じく SHA-256・サイズ・URL で表し、`Range` と `ETag` も保存されたファイルと同じに扱う。公開時には、目録と、目録が指すファイルの blob があることを確かめる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。目録が別のバージョンのものか、目録がないリリースでは、目録を書き直すまで ZIP を配信しない。
 - `originalDownload=true` かつ `derivatives=true` では、準備の段階で圧縮版 `compactArchive` も作る。同じ作り方の ZIP で、アップロードされた全ファイルのうち、ダウンロード用プロファイル（`native-web`）が変換したものを変換後のファイルに置き換え、拡張子を中身に合わせる（`kick.wav` は `kick.ogg`、`bg.bmp` は `bg.png`）。譜面は書き換えない。譜面が指す名前のファイルがないとき、LR2 と beatoraja は音声を Ogg、画像を PNG として探すからだ（[アセットファイルの探し方](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。新しい名前のファイルが（大文字小文字を問わず）すでにアップロードされていれば、そのファイルはアップロードされたままにする。変換したファイルがなければ圧縮版は作らない。Delivery Worker は楽曲名に ` (compact)` を付けたファイル名で配信し、楽曲ページは原本の隣にリンクする。ダウンロードできるのは、リリースの権利が今も両方の許諾を持つ間だけ。圧縮版ができる前に公開されたリリースには作らない。
-- `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材はそのまま配信する。`originalDownload=true` なら `native-original`、そうでなければ素材をそのまま渡す `native-web` プロファイル（`passthrough-1`）を使う。準備を止めるのは `webPlayback=false` だけとする。
+- `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材はそのまま配信する。`originalDownload=true` なら `native-original`、そうでなければ素材をそのまま渡す `native-web` プロファイル（`passthrough-0`）を使う。準備を止めるのは `webPlayback=false` だけとする。
 - `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
 - `sourceFiles.path` はUTF-8 NFC、`/` 区切り、相対パス。空要素、`.`、`..`、バックスラッシュ、NUL/制御文字、絶対パス、ドライブレター、URL形式を拒否。パス長はUTF-8 1024 bytes以下。ZIPのファイル名はブラウザが展開時にデコードし、デコード後のパスを送る。元のバイト列は保存しない。原本アーカイブは変更しない。
 - パスはケースセンシティブ。一意であること。NFCまたはcase-foldで衝突する場合は自動上書きせずユーザーに修正を求める。大文字小文字・拡張子の代替解決は既存プレイヤーの規則（§5.2）を共有し、結果を確定記録する。
@@ -522,7 +520,7 @@ interface BMSReleaseManifestV0 {
 `native-original` は許諾時のみ提供。2つの `native-web` は最適化profileで、一方はブラウザ再生向け、もう一方はLR2・beatoraja・ブラウザのどれでも読める小さいダウンロード向けである。Registryは、プレイヤーに試してほしい順でprofileを並べる。
 
 - `native-web-opus`（ブラウザ向け）: このprofile向けに変換したファイルがあるときに作る。losslessの音声をOgg Opusに、BMP画像を可逆WebPに（§5.3.1）、BGA動画をWebMにしたもの（§5.3.2）。Opusの音声を含むときは `audio-opus` を要求する。
-- `native-web`（ダウンロード向け）: このprofile向けに変換したファイルがあるとき、または原本をダウンロードさせないときに作る。losslessの音声をOgg Vorbisに、BMP画像を劣化のないPNGにし、動画はLR2とbeatorajaが再生できるようアップロードされたまま渡す。Vorbisの音声を含むときは `audio-ogg-vorbis` を要求する。何も変換しなかったとき、または `derivatives` の許諾がないときは、すべての素材をそのまま渡す（`passthrough-1`）。
+- `native-web`（ダウンロード向け）: このprofile向けに変換したファイルがあるとき、または原本をダウンロードさせないときに作る。losslessの音声をOgg Vorbisに、BMP画像を劣化のないPNGにし、動画はLR2とbeatorajaが再生できるようアップロードされたまま渡す。Vorbisの音声を含むときは `audio-ogg-vorbis` を要求する。何も変換しなかったとき、または `derivatives` の許諾がないときは、すべての素材をそのまま渡す（`passthrough-0`）。
 - `native-original`: 原本をダウンロードさせてよいときに作る。すべてのファイルをアップロードされたまま渡す。
 
 プレイヤーは、必要なcapabilityをすべて持つ最初の最適化profileを選び、なければ最初の原本profileを選ぶ（`selectManifestProfile`）。Be-Music Playは短いOgg Opusを `decodeAudioData` でデコードして、ブラウザが `audio-opus` を持つかを確かめる。持たないブラウザはダウンロード向けprofileを再生する。そのVorbisでは、音の先頭か末尾のサンプルがわずかに欠けることがある（§5.3.1）。各profileは、変換の有無にかかわらず、自分が配信するファイルをバンドルにまとめる。
@@ -556,6 +554,8 @@ https://{USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/bemuse-song.json
 `{USER_CONTENT_ORIGIN}` は公式の環境では `usercontent.be-music.app`（preview は `usercontent.preview.be-music.app`）。セルフホストでは設定で変えられる（[サービスと環境](./services.ja.md) §5）。公開ポインタ（latest）は可変、revision manifestは不変。ただし公開停止時はアクセス拒否。永続的にアクセス可能という意味でのimmutableではない。
 
 再解析した譜面情報がある場合、カタログとリリース詳細は `?metadata={digest}` 付きのマニフェスト URL と、それに対応するダイジェストを返す。この URL では、同じリリースの補完版マニフェストを取得できる。クエリのない URL は、公開時のマニフェストとダイジェストを引き続き返す。どちらにもリリースの公開範囲と公開停止が適用される。クライアントは Registry が返す `manifestURL` をそのまま使う。
+
+フィンガープリントの計算方法を変えたあとは、モデレーターが `POST /v0/admin/fingerprints/recompute` で保存済みの値を計算し直せる。既定は読み取り専用。各リリースの譜面ファイルから計算して上記の写しを作り、続いて各コースの最新の revision を更新する。[運用手順 §5.3](./registry-operations.ja.md#53-フィンガープリントの再計算)を参照。
 
 ## 5. 登録・変換パイプライン
 
@@ -675,18 +675,18 @@ flowchart TD
 - BMS/BME/BML/PMS/BMC/BMD/bmson/`.n2s` の原本MD5/SHA-256と chart fingerprint を計算する。LRX（`.lrs`、`.lrh`）はまだ解析しない。ファイルは保管し、未対応の形式として報告する。`.bmc` は BMS として、`.bmd` は Player と同じくオブジェクト ID を 62 進で読む（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
 - 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。1 時間ごとの処理で公開中の Track の chartset を記録し（`tracks.chartset_id`）、ドラフトのページには、譜面が分類されている作品と、Registry にある同じ作品のほかの Track を表示する（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。共通フォルダprefixを除く場合はパス参照を検証する。
 - BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`。Worker か Workflow の中で動かす）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
-- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。`#MIDIFILE` のファイルも、その譜面の `#SOUNDFONT` とともに譜面のアセットに含める。ドラフトに MIDI ファイルがなければ警告（`missing-midi`）にとどめる。Player は MIDI なしで譜面を再生するからである。
+- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Web プレイヤー、Container、ディスクから読むプレイヤーは、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA（`#VIDEOFILE` と `#MOVIE` の動画を含む）、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。`#MIDIFILE` のファイルも、その譜面の `#SOUNDFONT` とともに譜面のアセットに含める。ドラフトに MIDI ファイルがなければ警告（`missing-midi`）にとどめる。Player は MIDI なしで譜面を再生するからである。
 
 ### 5.3 メディア変換
 
 | 対象         | 初期方針（測定後に調整可）                                                                                                                                                       |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nativeキー音 | 原本許諾時は原本。ブラウザ向けprofileはOgg Opus（`web-opus-2`）、ダウンロード向けprofileはOgg Vorbis（`bemuse-ogg-1`）（§5.3.1）                                                 |
+| Nativeキー音 | 原本許諾時は原本。ブラウザ向けprofileはOgg Opus（`web-opus-0`）、ダウンロード向けprofileはOgg Vorbis（`bemuse-ogg-0`）（§5.3.1）                                                 |
 | Bemuseキー音 | Ogg Vorbis。ダウンロード向けprofileの変換を使う。オリジナル参照名と`.ogg`代替解決の挙動をBemuseで確認                                                                            |
-| 画像         | アルファのないBMPを、ブラウザ向けは可逆WebP（`web-webp-3`）に、ダウンロード向けはPNG（`web-png-1`）にする。画素は変えない。ほかの画像はそのまま                                  |
-| 動画         | ブラウザ向けは、動画の複数の形式のうち最大のもの、またはブラウザが再生できない形式をWebMのVP9にする（`web-vp9-1`）。ダウンロード向けは元のまま（§5.3.2）                         |
-| SoundFont    | `.bmd` 譜面が指定する音源を、譜面が鳴らす部分だけに削り、ブラウザ向けは Ogg Vorbis サンプルの SFe バンクにする（`soundfont-sfe-vorbis-2`）。ダウンロード向けは元のまま（§5.3.3） |
-| Preview      | 譜面の `#PREVIEW` が指定するファイル。どの譜面にも指定がなければ、譜面の最も音量の大きい30秒をOgg Vorbisにする（`preview-ogg-1`）（§5.3.4）                                      |
+| 画像         | アルファのないBMPを、ブラウザ向けは可逆WebP（`web-webp-0`）に、ダウンロード向けはPNG（`web-png-0`）にする。画素は変えない。ほかの画像はそのまま                                  |
+| 動画         | ブラウザ向けは、動画の複数の形式のうち最大のもの、またはブラウザが再生できない形式をWebMのVP9にする（`web-vp9-0`）。ダウンロード向けは元のまま（§5.3.2）                         |
+| SoundFont    | `.bmd` 譜面が指定する音源を、譜面が鳴らす部分だけに削り、ブラウザ向けは Ogg Vorbis サンプルの SFe バンクにする（`soundfont-sfe-vorbis-0`）。ダウンロード向けは元のまま（§5.3.3） |
+| Preview      | 譜面の `#PREVIEW` が指定するファイル。どの譜面にも指定がなければ、譜面の最も音量の大きい30秒をOgg Vorbisにする（`preview-ogg-0`）（§5.3.4）                                      |
 | ラウドネス   | 任意。Player と同じ測定器・ミックスで測れる場合だけ `presentation.loudness` に載せる（下記）                                                                                     |
 
 音声素材を個別に正規化しない。キー音の音量バランス、先頭無音、長さ、サンプル位置、BMSONの音声切り出し、ループ等を維持する。codec delay/paddingやサンプルレート変換によるズレをfixtureで測定する。素材の最適化で再現性が失われる場合は原本profileまたはlossless fallbackを用意し、無理に変換しない。
@@ -697,14 +697,14 @@ flowchart TD
 
 | レシピ         | 入力                                 | 出力       | パラメーター                                                                                          |
 | -------------- | ------------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `web-opus-2`   | WAVまたはFLAC、50 ms以上、32 MiB以下 | Ogg Opus   | libopus、96 kbit/s VBR（モノラルは48 kbit/s）、フィルターなし。FFmpegが最も近いOpusのレートに変換する |
-| `web-webp-3`   | 1・4・8・24 bit/pixelのBMP           | WebP       | 可逆、`-compression_level 4 -quality 75`、拡大縮小なし                                                |
-| `bemuse-ogg-1` | WAVまたはFLAC、32 MiB以下            | Ogg Vorbis | libvorbis、quality 3、フィルターなし。サンプルレートは変えない                                        |
-| `web-png-1`    | 1・4・8・24 bit/pixelのBMP           | PNG        | 可逆、`-pred mixed`、拡大縮小なし                                                                     |
+| `web-opus-0`   | WAVまたはFLAC、50 ms以上、32 MiB以下 | Ogg Opus   | libopus、96 kbit/s VBR（モノラルは48 kbit/s）、フィルターなし。FFmpegが最も近いOpusのレートに変換する |
+| `web-webp-0`   | 1・4・8・24 bit/pixelのBMP           | WebP       | 可逆、`-compression_level 4 -quality 75`、拡大縮小なし                                                |
+| `bemuse-ogg-0` | WAVまたはFLAC、32 MiB以下            | Ogg Vorbis | libvorbis、quality 3、フィルターなし。サンプルレートは変えない                                        |
+| `web-png-0`    | 1・4・8・24 bit/pixelのBMP           | PNG        | 可逆、`-pred mixed`、拡大縮小なし                                                                     |
 
-ブラウザ向けprofileは前の2つを、ダウンロード向けprofileは後ろの2つを使う。どの設定でも画素は同じで、設定が変えるのはエンコードにかかる時間とファイルの大きさである。`web-webp-1`（`-compression_level 6 -quality 100`）はあらゆる符号化方法を試すため、640×480の画像4種類では`web-webp-2`（`-quality 90`）の6〜18倍の時間がかかり、ファイルは最大でも1.5%しか小さくならなかった。`web-webp-3`はmethodも下げた。生成した画像8枚（arm64、FFmpegを1スレッドで実行）では、かかる時間が`web-webp-2`の63〜64%になり、ファイルは1.0〜1.7%大きくなった。
+ブラウザ向けprofileは前の2つを、ダウンロード向けprofileは後ろの2つを使う。どの設定でも画素は同じで、設定が変えるのはエンコードにかかる時間とファイルの大きさである。以前のレシピ（`-compression_level 6 -quality 100`）はあらゆる符号化方法を試すため、640×480の画像4種類ではその次のレシピ（`-quality 90`）の6〜18倍の時間がかかり、ファイルは最大でも1.5%しか小さくならなかった。`web-webp-0`はmethodも下げた。生成した画像8枚（arm64、FFmpegを1スレッドで実行）では、かかる時間が一つ前のレシピの63〜64%になり、ファイルは1.0〜1.7%大きくなった。
 
-- Opusはステレオの音を96 kbit/sにする。Xiphが保存用の音楽に勧める96〜128 kbit/sの下限である。2014年7月の公開マルチフォーマットリスニングテスト（listening-test.coresv.net）では、96 kbit/sのOpus 1.1が5点満点で4.65となり、AAC（4.40）、Ogg Vorbis（4.24）、128 kbit/sのMP3（4.24）を上回った。モノラルの音はその半分の48 kbit/sにする。チャンネル数はWAVやFLACのヘッダーから読み、読めない音はステレオのレートにする。`web-opus-1` はどの音も128 kbit/sにしていた。
+- Opusはステレオの音を96 kbit/sにする。Xiphが保存用の音楽に勧める96〜128 kbit/sの下限である。2014年7月の公開マルチフォーマットリスニングテスト（listening-test.coresv.net）では、96 kbit/sのOpus 1.1が5点満点で4.65となり、AAC（4.40）、Ogg Vorbis（4.24）、128 kbit/sのMP3（4.24）を上回った。モノラルの音はその半分の48 kbit/sにする。チャンネル数はWAVやFLACのヘッダーから読み、読めない音はステレオのレートにする。以前のレシピはどの音も128 kbit/sにしていた。
 - すでに非可逆の音声（Ogg、MP3、AACなど）は変換しない。再変換しても劣化が増えるだけである。
 - ヘッダーがレシピに合わないファイル、FFmpegが読めないファイル、変換しても小さくならないファイルは、そのまま渡す。つまりprofileは、各パスを変換後のファイルか原本のどちらかに対応づける。
 - 譜面のどれかが `#EXWAV` の周波数指定（`f`）で音を鳴らすドラフトでは、音声を1つもOpusに変換しない。プレイヤーはその音の高さをファイルのサンプルレートを基準に決めるが、Opusはそのレートを保たないからである。Vorbisはレートを保つので、ダウンロード向けprofileではこれらも変換する。
@@ -723,9 +723,9 @@ flowchart TD
 
 - Opusにはpre-skipがあり、レートも48 kHzになるが、長さは保たれる。デコーダーがpre-skipを捨て、granule positionに合わせて末尾を切るからである。30秒の音のクリックは、0・9・19・29秒のどれも同じフレームに来る。
 - 音量の差は0.1 dB以内で、左右のバランスも変わらない。これはどちらのコーデックでも同じである。フルスケールの矩形波は浮動小数点で1.3のピークにデコードされ、クリップしない。
-- Firefoxは、パケットが1つだけのOpusストリームをpre-skipの分だけ長くする。`web-opus-2` が50 ms未満の音を変換しないのはこのためで、そうした音は変換しても得が小さい。
+- Firefoxは、パケットが1つだけのOpusストリームをpre-skipの分だけ長くする。`web-opus-0` が50 ms未満の音を変換しないのはこのためで、そうした音は変換しても得が小さい。
 - SafariはOgg Vorbisの音の先頭を落とす。先頭サンプルのクリックは7 dB小さくなった。Chromeは末尾を落とす。作者がアップロードしたOgg Vorbisの音でも同じことが起きるが、Registryはそれらを変えない。
-- fixtureは128 kbit/s（`web-opus-1`）でエンコードした。長さを保つpre-skipとgranule positionはビットレートに左右されないので、96 kbit/sと48 kbit/sでも長さは保たれるはずである（推測で、測り直していない）。
+- fixtureは以前のレシピと同じ128 kbit/sでエンコードした。長さを保つpre-skipとgranule positionはビットレートに左右されないので、96 kbit/sと48 kbit/sでも長さは保たれるはずである（推測で、測り直していない）。
 - サイズ: 0.5秒・44.1 kHz・ステレオのWAV 88,244バイトは、128 kbit/sのOpusで8,716バイトになる。30秒のものは5,292,044バイトから406,129バイトになる。
 - 画像: どのfixture（24 bit、アルファマスクあり・なしの32 bit）でも、PNGの画素はBMPと一致した。256×256・24 bitのBGAフレームは196,662バイトから2,005バイトになる。
 - **2026-12-10に測定**した、1つのパッケージの8 bit BGA BMP 60枚: BMPで3,468,238バイト、PNGで1,067,803バイト、固定したFFmpegの可逆WebPで749,632バイト。どの画素もBMPと一致した。quality 80の非可逆WebPは383,524バイトだったが、レイヤーBGAが抜き色にする真っ黒な画素の4.4%が別の色になったので使わない。libwebpは透明な画素の下の色を変えることがあるので、アルファのないBMPだけを変換する。不透明な画像はアルファなしで書き出されるため、Be-Music PlayはBMPのときと同じく `#EXBMP` の抜き色を当てる。LR2とbeatorajaはWebPを読めないので、ダウンロード向けprofileはPNGにする。
@@ -738,7 +738,7 @@ flowchart TD
 
 | レシピ      | 入力                                                                                                     | 出力      | パラメーター                                                                                              |
 | ----------- | -------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| `web-vp9-1` | MPEG-1/2（`.mpg`、`.mpeg`、`.m1v`、`.m2v`）、AVI、WMV、または動画の複数の形式のうち最大のもの。1 GiB以下 | WebMのVP9 | libvpx-vp9、`-crf 32 -b:v 0`、`-deadline good -cpu-used 5`、4:2:0、最初の映像ストリームのみ、拡大縮小なし |
+| `web-vp9-0` | MPEG-1/2（`.mpg`、`.mpeg`、`.m1v`、`.m2v`）、AVI、WMV、または動画の複数の形式のうち最大のもの。1 GiB以下 | WebMのVP9 | libvpx-vp9、`-crf 32 -b:v 0`、`-deadline good -cpu-used 5`、4:2:0、最初の映像ストリームのみ、拡大縮小なし |
 
 - 各フレームのタイムスタンプを保つ（`-fps_mode passthrough`）。可変フレームレートは可変のまま残り、BGAの同期は変わらない。フレームの追加・間引き・リサイズはせず、音声は含めない。
 - 1つの動画が、同じフォルダーに同じ名前の複数の形式（`bga.mpg`、`bga.wmv`、`BGA.mp4`）でアップロードされることがある。その場合、動画用のContainerが各ファイルのフレームサイズを測り（FFmpegがファイルを開くときに表示するものを読む。イメージに `ffprobe` はない）、幅×高さが最大のものを形式に関係なく変換する。同じ大きさなら譜面が解決するファイルを選ぶ。測れないファイルは候補から外す。1つの形式でしかアップロードされていない動画は測らない。
@@ -748,7 +748,7 @@ flowchart TD
 - 変換後のほうが大きくなっても、変換した動画を配信する。再生できるようにするための変換だからである。FFmpegが変換できない動画と、45分で終わらない動画は、そのまま渡す。
 - H.264でも同じブラウザで再生できるが、libopenh264が必要になる。固定しているLGPLビルドが持つH.264エンコーダーはこれだけである。
 
-動画はRPCで渡すには大きく（32 MiBまで。`MAX_CONVERSION_INPUT_BYTES`）、1回の呼び出しで待てる時間より長くかかる。そこで専用のContainer、`standard-2`（1 vCPU、6 GiB、ディスク12 GB）の `registry-video-converter` で動かし、変換を一歩ずつ進める短い呼び出しで操作する（§5.4）。
+動画はRPCで渡すには大きく（32 MiBまで。`MAX_CONVERSION_INPUT_BYTES`）、1回の呼び出しで待てる時間より長くかかる。そこで専用のContainer、`standard-2`（1 vCPU、6 GiB、ディスク12 GB）の `registry-video-converter-object` で動かし、変換を一歩ずつ進める短い呼び出しで操作する（§5.4）。
 
 ```mermaid
 sequenceDiagram
@@ -807,11 +807,11 @@ sequenceDiagram
 
 #### 5.3.3 SoundFont
 
-`.bmd` 譜面のシンセ音は、`#SOUNDFONT` が指定する SoundFont で合成する。Player はそのファイルを譜面のフォルダーで探し、なければ既定の音源を使う（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。`derivatives` の許諾があれば、prepare ジョブは配信する譜面が指定する音源を、譜面が鳴らす部分だけを残して、Be-Music の既定の音源と同じ方法で圧縮する。`soundfont-sfe-vorbis-2` は、サンプルを libvorbis の quality 5 で Ogg Vorbis にした SFe バンクに書き換える。どちらも `@be-music/audio-synth/ffmpeg` の `compressSoundBankWithFFmpeg` を、`soundFontVorbisFFmpegArgs` の FFmpeg 引数で実行する。
+`.bmd` 譜面のシンセ音は、`#SOUNDFONT` が指定する SoundFont で合成する。Player はそのファイルを譜面のフォルダーで探し、なければ既定の音源を使う（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。`derivatives` の許諾があれば、prepare ジョブは配信する譜面が指定する音源を、譜面が鳴らす部分だけを残して、Be-Music の既定の音源と同じ方法で圧縮する。`soundfont-sfe-vorbis-0` は、サンプルを libvorbis の quality 5 で Ogg Vorbis にした SFe バンクに書き換える。どちらも `@be-music/audio-synth/ffmpeg` の `compressSoundBankWithFFmpeg` を、`soundFontVorbisFFmpegArgs` の FFmpeg 引数で実行する。
 
 - scan は、`.bmd` 譜面の音色定義がそれぞれ音源で何を鳴らすかを記録する（`ScanChart.soundFontNotes`）。記録するのは音色、音の高さ、ベロシティで、`P48 B16 N65 V70` のように音色定義の形で書く。ゲート、パン、カーブ、CC は鳴り方を変えるだけで、どのサンプルが鳴るかは変えない。変換では、その音源を指定するすべての譜面が鳴らす部分を残す。中身が同じ別のパスを指定する譜面の分も含める。
 - 変換では、サンプルを圧縮する前に、どの音も鳴らさないプリセット、インストゥルメントのゾーン、サンプルを取り除く。音のプリセットは、シンセがその音に選ぶプリセットとする。音源にないバンクやプログラムを指定した音では、シンセが代わりに選ぶプリセットになる。プリセットには、そのプリセットで鳴らす音の高さとベロシティを範囲に含むゾーンを残す。取り除いた結果、どれかの音が選ぶプリセットが変わる場合は、音源を削らずにそのまま使う。GeneralUser GS（32 MB）を 9 音分に削ると PCM で 0.75 MB になり、どの音も削る前と同じサンプル列で鳴る。
-- scan の結果にこの記録がない譜面が指定する音源は、削らずにそのまま使う。`#MIDIFILE` を持つ譜面と、記録を始める前に scan した譜面がこれにあたる。MIDI ファイルは、音源のどの音色も使う可能性がある。
+- scan の結果にこの記録がない譜面が指定する音源は、削らずにそのまま使う。`#MIDIFILE` を持つ譜面がこれにあたる。MIDI ファイルは、音源のどの音色も使う可能性がある。
 - すでに圧縮されたサンプル（SF3 や SFe の Vorbis ストリーム）は再圧縮しない。サンプルレートのないサンプル、2 フレーム未満のサンプル、libvorbis が受け付けないサンプルもそのまま残す。INFO チャンク（著作権表示やコメントを含む）など、バンクのほかのチャンクは読んだとおりに書き出す。
 - 変換は動画用の Container で動かす。Node が `container/compress-soundfont.ts` の bundle（`pnpm run build:container`）を実行し、サンプルごとに FFmpeg を起動する。Durable Object は動画と同じく音源を R2 から Container へ、できたバンクを R2 へストリームで送るので、音源が Worker のメモリに載ることはない。
 - ブラウザ向け profile は、できたバンクを譜面が指定するパスで配信する。Player はそれを譜面自身の音源として読む。シンセは拡張子ではなく中身で SFe と判断する。ダウンロード向け profile はアップロードされたファイルのままにする。KaleidBeat が SFe を読めるかはわかっていないからである。
@@ -820,7 +820,7 @@ sequenceDiagram
 
 #### 5.3.4 プレビュー
 
-譜面の `presentation.preview` は、`#PREVIEW`（bmson では `preview_music`）が指定するファイルである。ドラフトにそのファイルがある場合に限る。配信する譜面にこれがないものがあれば、manifest 自体に `presentation.preview` を載せ、カタログではその譜面のプレビューとして扱う。中身は、配信するほかの譜面が指定するプレビューのうち最初のものとする。どの譜面にも指定がなく、`derivatives` の許諾があれば、prepare ジョブが生成する。`preview-ogg-1` は、譜面を音声ごとレンダリングし、そのうち30秒をOgg Vorbis（libvorbis の quality 4、44.1 kHz ステレオ）にする。
+譜面の `presentation.preview` は、`#PREVIEW`（bmson では `preview_music`）が指定するファイルである。ドラフトにそのファイルがある場合に限る。配信する譜面にこれがないものがあれば、manifest 自体に `presentation.preview` を載せ、カタログではその譜面のプレビューとして扱う。中身は、配信するほかの譜面が指定するプレビューのうち最初のものとする。どの譜面にも指定がなく、`derivatives` の許諾があれば、prepare ジョブが生成する。`preview-ogg-0` は、譜面を音声ごとレンダリングし、そのうち30秒をOgg Vorbis（libvorbis の quality 4、44.1 kHz ステレオ）にする。
 
 - レンダリングする譜面は、音声がすべて解決できたものから1つ選ぶ（`previewSource`）。`#RANDOM` のない譜面を優先し、その中でノーツ数が最も多い譜面を選ぶ。同数ならパスの順で決める。ドラフト内の SoundFont を指定しない `.bmd` 譜面は最後に回す。Container は Player の既定の音源を持たず、取得するためのネットワークもないからである。同じ理由で、プレビューには `#MIDIFILE` を入れない。
 - `@be-music/chart-audio-renderer` が、すべてのノーツを叩いたものとして譜面全体をレンダリングする。`#RANDOM` と `#SWITCH` は最初の分岐を選ぶので、同じファイルからは同じ曲になる。レンダラーがデコードできない形式の音声は、先に FFmpeg でデコードする。FFmpeg でも読めない音声は無音にする。
@@ -860,7 +860,7 @@ flowchart TD
 - ツールチェーンとrecipeIdを固定する。成果物はSHA-256で識別し、同一job内で再試行しても二重公開しない。再エンコードがバイト単位で決定的であることは仮定しない。
 - D1とWorkflow開始の間の障害はoutbox/reconcilerで回復する。Queueを使用する場合はat-least-onceを前提とする。
 - jobは時間の大半をR2の応答待ちに使うので、R2の呼び出しは複数同時に進め、回数を減らす。job自身が同時に進めるR2の呼び出しは、1回の呼び出し（invocation）が応答ヘッダーを待てる接続数と同じ6件までとする（`R2_CONCURRENCY`）。WebとBemuseの変換では入力を先読みする。読んでから結果が出るまでの入力を、`CONVERSIONS_IN_FLIGHT`件、合計`CONVERSION_BYTES_IN_FLIGHT`までメモリに持ち、変換インスタンスが空いたときに次のバッチがそろっているようにする。
-- 音声と画像はまとめて変換する。FFmpegはキー音1個を数ミリ秒で変換するが、起動にはその何倍もかかる。そこで1つのプロセスに最大`BATCH_SOURCES`個（合計`BATCH_BYTES`まで）のファイルを渡し、各ファイルに必要なrecipeをすべて適用する。処理量はバイト数に比例するので、`BATCH_BYTES`は2 MiBとする。短いキー音は16個ずつまとまり、1 MBほどのBMPは、ロスレスWebPへの変換に1/4 vCPUで何秒もかかるため、ほぼ1枚ずつになる。FFmpegの1回の実行に許す時間は、ファイル1つにつき`CONVERSION_TIMEOUT_MS`で、それを超えた実行は止める。インスタンスがContainerを要求したとき、割り当てられるContainerがない（no container instance）というエラーが返ることがある。Containerはそのあとで起動してくる。プレビュー環境では、デプロイから10分間、16台の半分が待機中と表示されているあいだもこのエラーが出た。そのバッチはContainerのあるインスタンスに回し、割り当てられなかったインスタンスは`CONVERTER_REST_MS`だけ休ませてから再び使う。休む時間は失敗のたびに倍にし、上限は`CONVERTER_REST_MAX_MS`とする。どのバッチも`CONVERTER_WAIT_MS`のあいだ終わらなかったときにだけ、変換を失敗にする。デプロイ前のコードで動いていて新しいrecipeを知らないインスタンス（`No such recipe`というエラーになる。デプロイの1分後に見られた）も、同じように休ませる。デプロイでrecipeがなくなると、その前に始まったjobは失敗し、prepareをやり直す必要がある。入力は1つのtarにまとめてContainerに送り、出力も1つのtarで受け取るので、コマンドはファイルとrecipeの組ごとの5回から、バッチごとの3回に減る。インスタンスは一度に1バッチを変換し、その間に届いた呼び出しが次のバッチになる。バッチが埋まるのを待つことはない。FFmpegが失敗したときは、バッチを半分に分けてやり直し、FFmpegが受け付けない出力1つまで絞り込む。そのファイルだけを変換せずに残す（`conversion-failed`）。
+- 音声と画像はまとめて変換する。FFmpegはキー音1個を数ミリ秒で変換するが、起動にはその何倍もかかる。そこで1つのプロセスに最大`BATCH_SOURCES`個（合計`BATCH_BYTES`まで）のファイルを渡し、各ファイルに必要なrecipeをすべて適用する。処理量はバイト数に比例するので、`BATCH_BYTES`は2 MiBとする。短いキー音は16個ずつまとまり、1 MBほどのBMPは、ロスレスWebPへの変換に1/4 vCPUで何秒もかかるため、ほぼ1枚ずつになる。FFmpegの1回の実行に許す時間は、ファイル1つにつき`CONVERSION_TIMEOUT_MS`で、それを超えた実行は止める。インスタンスがContainerを要求したとき、割り当てられるContainerがない（no container instance）というエラーが返ることがある。Containerはそのあとで起動してくる。プレビュー環境では、デプロイから10分間、16台の半分が待機中と表示されているあいだもこのエラーが出た。そのバッチはContainerのあるインスタンスに回し、割り当てられなかったインスタンスは`CONVERTER_REST_MS`だけ休ませてから再び使う。休む時間は失敗のたびに倍にし、上限は`CONVERTER_REST_MAX_MS`とする。どのバッチも`CONVERTER_WAIT_MS`のあいだ終わらなかったときにだけ、変換を失敗にする。デプロイ前のコードで動いていて新しいrecipeを知らないインスタンス（`No such recipe`というエラーになる。デプロイの1分後に見られた）も、Containerが起動しなかったインスタンス（`The Container did not start`というエラーになる。後述のDurable Objectスケジューリングポリシーで使う）も、同じように休ませる。デプロイでrecipeがなくなると、その前に始まったjobは失敗し、prepareをやり直す必要がある。入力は1つのtarにまとめてContainerに送り、出力も1つのtarで受け取るので、コマンドはファイルとrecipeの組ごとの5回から、バッチごとの3回に減る。インスタンスは一度に1バッチを変換し、その間に届いた呼び出しが次のバッチになる。バッチが埋まるのを待つことはない。FFmpegが失敗したときは、バッチを半分に分けてやり直し、FFmpegが受け付けない出力1つまで絞り込む。そのファイルだけを変換せずに残す（`conversion-failed`）。
 - prepareが保存したファイルは、1ファイルずつ取りに行かず、メモリかbundleから読む。ZIPとBemuse向けの書き出しはdraftの全ファイルをもう一度使うが、BMSのファイルは大半が小さい。動画を含まないprofileのbundleを先に作り、小さいファイルはメモリか、それを収めたbundleから取り出す。bundleなら1回のリクエストで数百ファイルが手に入る。原本のZIP、圧縮版のZIP、Bemuse向けの書き出しは、動画の変換中に同時に作る。変換結果のCRC-32は変換時に計算しておくので、圧縮版のZIPはそのためにファイルを読み直さない。
 - scanがprepareをキューに入れたときは、同じWorkflowインスタンスが次のステップとしてprepareを実行する（連続で最大`MAX_CHAINED_JOBS`件）。prepareは新しいインスタンスの起動を待たない。試行が失敗したjobも同じように再実行し、Cronのsweepを待たない。再実行の前には10秒待ち、失敗のたびに待ち時間を倍にする。scanは、アップロード時にSHA-256がわかっているファイルではその値を使い、譜面だけを読む。upload bundleは中のファイルのハッシュを計算し（§5.1）、1パートで届くアップロードはR2に渡すときに計算する。複数パートのファイルはscanが計算する。
 - 小さいR2の呼び出しは中継（`BlobRelayObject`、`src/storage/relay.ts`）に分散する。Durable Objectの呼び出しは別のinvocationで、それぞれが6本の接続を持つ。そこでjobは、`RELAY_INSTANCES`個の中継にバッチを渡す。中継は、アップロードされたファイルを最大`RELAY_BATCH_ITEMS`個までblobにコピーしてそのバイト列を返すか、同じ数の変換結果を保存するか、保存済みオブジェクト`RELAY_BATCH_KEYS`個のサイズを返す。`RELAY_FILE_MAX_BYTES`を超えるファイル、bundle、ZIPはjob自身が扱う。バインディングがなければ、jobがすべての呼び出しを自分で行う。
@@ -872,7 +872,9 @@ flowchart TD
 - デプロイしても、実行中のWorkflowインスタンスは開始時のバージョンのまま動く。Cloudflareの文書に記載がないので、2026-12-28に、Containerを使わない別のWorkerで試した:
   - 12個のインスタンスを開始し、約35秒後に新しいバージョンをデプロイした。内訳は、2分と8分のステップ、2分のsleep、Durable Objectの呼び出しである。12個ともエラーなしで終わり、デプロイ後に始まったステップも古いバージョンで動いた。したがって、マイグレーションはこうしたjobでも成り立つようにする。
   - Durable Objectは、短い呼び出しの合間に新しいバージョンへ切り替わった。実行中だった呼び出しは、8分間、古いバージョンのまま動いた。ただし、これを前提にしない。Cloudflareは、[デプロイから5分たっても](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)処理中のオブジェクトをリセットすることがある。
-  - Containerが入れ替わるのは、イメージかインスタンスの設定を変えたときだけである。そのときはSIGTERMを受け取り、停止まで[最長15分](https://developers.cloudflare.com/containers/configuration/rollouts/)の猶予がある。これは試していない。
+  - デプロイでContainerがいつ入れ替わるかは、applicationの[スケジューリングポリシー](https://developers.cloudflare.com/containers/configuration/scheduling-policy/)で決まる。どの環境も、変換にはDurable Objectポリシーのapplicationを使う。Cloudflareの既定のポリシーは非推奨になった。そのapplicationは、切り替えを戻せるように、削除するまで残す（[運用手順](./registry-operations.ja.md) §2.4）。
+    - 既定のポリシー: イメージかインスタンスの設定が変わると、CloudflareがContainerを入れ替える。イメージはデプロイのたびにビルドし直し、Dockerfileを変えていなくてもdigestが変わったことがあるので、どのデプロイでも入れ替わる可能性がある。入れ替わるContainerはSIGTERMを受け取り、停止まで[最長15分](https://developers.cloudflare.com/containers/configuration/rollouts/)の猶予がある。これは試していない。
+    - Durable Objectポリシー: Durable ObjectがContainerを起動するときにイメージとインスタンスの大きさを指定し、実行中のContainerをCloudflareが入れ替えることはない。起動時には、recipeが指定するtoolchainのハッシュもラベルとして付ける。Durable Objectは、ラベルの違うContainerを見つけると破棄し、現在のイメージで起動し直す。そのため、新しいjobが記録するtoolchainは、実際に変換に使うものと一致する。破棄で途切れた変換は、原本を送り直してやり直す。イメージのそれ以外の変更は、仕事がなくなってContainerが停止し、次に起動したときに反映される（`src/convert/scheduled-container.ts`）。2026-12-29に試した。プレビューでは、動画用の実行中のContainer 2つが、イメージの変わるデプロイのあとも動き続け、仕事のない時間が上限に達すると停止した。ラベルの違うContainerの入れ替えは、`cf dev`でだけ試した。
 - prepareは1回のWorker呼び出し（Workflowの1ステップ）で動き、1,000ファイルのBMSならR2、D1、変換インスタンスの呼び出しが数千回になる。既定のサブリクエスト上限ではこうしたprepareが途中で止まったので、Workerの上限を引き上げる（`limits.subrequests`）。
 - 2026-12-10にMiniflareでR2の呼び出しごとに20 msの遅延を加えて測った結果:
   - upload bundleで送ったキー音600個とBMP 20枚のdraftは、scanが17.4秒から0.8秒に縮んだ。並行読み込みで3.2秒になり、残りはアップロード時に計算したSHA-256による（§5.1）。prepareは82秒から18秒に縮んだ。
@@ -884,7 +886,7 @@ flowchart TD
   - 変換用のイメージ（amd64、エミュレーション）で、265 KBのキー音40個をOpusとVorbisに変換する時間は、ファイルとrecipeの組ごとにプロセスを起動すると27.6秒、8個ずつのバッチでは8.1秒だった。出力のサイズは同じで、違いはOggのストリームのシリアル番号だけである。
   - ローカルの開発サーバー（`cf dev`: workerd、中継のDurable Object、変換用のContainer、amd64はエミュレーション）では、0.4秒のキー音600個のdraft（すべての利用を許可）のprepareが116秒から25秒に縮み、公開は0.1秒だった。バッチが8個だと30秒、16個だと25秒、32個だと24秒だったので、`BATCH_SOURCES`は16とした。同時に進んだR2の呼び出しは、1回のinvocationの中では6件まで、中継全体では31件だった。1パートのアップロードが`DigestStream`で計算したSHA-256は、ファイルのSHA-256と一致した。この環境では25秒のうち23秒が変換で、マシンの6コアを使い切っているため、残りはインスタンス数で決まる。そこで変換は最大16インスタンスで動かす。`basic`インスタンスは1つあたり1/4 vCPUで、CPUは使った分だけ課金される。各Containerを`basic`と同じ1/4コアに制限すると、同じdraftのprepareは16インスタンスで36秒、8インスタンスで55秒だった。
   - プレビュー環境（デプロイ済み、2026-12-11）では、同じ種類のキー音600個のdraftで、scanが2.4〜2.8秒、prepareが17.8〜22.0秒、限定公開での公開が1.4〜1.6秒だった。どれもリクエストからdraftの状態が変わるまでの時間である。scanとprepareのうち約1秒は、Workflowインスタンスの起動にかかる。
-  - 画像を含むdraft（キー音300個とBMP 192枚。640×480が12枚、残りは256×256。54 MiB。`web-webp-2`）では、プレビュー環境でscanが1.6秒、prepareが27.3秒（うち変換が18秒）、公開が1.0秒だった。生成した画像での1回の計測である。より重いdraft（ファイル数は同じで、BMPの半分が640×480、すべて粒状ノイズ入り。113 MiB）では、scanが2.6秒と4.5秒、prepareが58.6秒と68.8秒（うち変換が46秒）、公開が1.6秒と1.4秒だった。`web-webp-3`では、同じdraftでscanが2.2秒、prepareが43.4秒（うち変換が25秒、bundleが4秒、archiveが12秒）、公開が1.1秒だった（1回の計測）。`web-webp-3`を入れたデプロイの1分後に始めた計測では、1回目の試行が27秒で失敗し、2回目の試行で成功した。全体で64.6秒かかった。`web-webp-1`では、BMP 192枚とキー音312個のdraft（50 MiB）のprepareに4分50秒かかった。
+  - 画像を含むdraft（キー音300個とBMP 192枚。640×480が12枚、残りは256×256。54 MiB。`-quality 90` だった以前のWebPレシピ）では、プレビュー環境でscanが1.6秒、prepareが27.3秒（うち変換が18秒）、公開が1.0秒だった。生成した画像での1回の計測である。より重いdraft（ファイル数は同じで、BMPの半分が640×480、すべて粒状ノイズ入り。113 MiB）では、scanが2.6秒と4.5秒、prepareが58.6秒と68.8秒（うち変換が46秒）、公開が1.6秒と1.4秒だった。`web-webp-0`では、同じdraftでscanが2.2秒、prepareが43.4秒（うち変換が25秒、bundleが4秒、archiveが12秒）、公開が1.1秒だった（1回の計測）。`web-webp-0`を入れたデプロイの1分後に始めた計測では、1回目の試行が27秒で失敗し、2回目の試行で成功した。全体で64.6秒かかった。`web-webp-0`では、BMP 192枚とキー音312個のdraft（50 MiB）のprepareに4分50秒かかった。
 
 ## 6. Bemuse Music Server互換
 
@@ -1179,7 +1181,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 | distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                                                              |
 | charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                                                            |
 | chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                                                               |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                                                                |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at, outdated; INDEX(md5)                                                                      |
 | drafts                         | id, publisher_id, distribution_id, package_id, add_on_release_id, add_on_review_generation, add_on_review, created_by_account_sub, generation, state, config_json, updated_at, archived_at |
 | rights_declarations            | id, draft_id, publisher_id, account_sub, role, uses_json, source_url, terms_version, declared_at                                                                                           |
 | releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)                                               |
@@ -1209,7 +1211,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 外部ソースのテーブルは持たない（§3.5）。
 
-追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体の停止時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、停止中のPublisherのリリースをどの一覧にも出さないこと（どの一覧も`catalogs/build.ts`の`listedRelease`だけを条件に使う）、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体の停止時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
 
 インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。各公開一覧は正規化した検索列（`search_text`）を持ち、trigram トークナイザの FTS5 テーブル（`tracks_search`、`packages_search`、`courses_search`、`difficulty_tables_search`）で索引する。索引はトリガーで同期する。3 文字以上の検索は索引を引き、それより短い検索は列に LIKE をかける。どちらも文中のどこにでも一致する（[ADR 0056](./adr/0056-registry-fts5-trigram-search.ja.md)）。これらのテーブルを作り直すマイグレーションはトリガーも作り直す。D1 の `export` は仮想テーブルに対応しない（バックアップは Time Travel を使う）。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 
@@ -1263,7 +1265,7 @@ stateDiagram-v2
 - 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
 - Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
 - 配信用のホスト（`USER_CONTENT_ORIGIN`）: Registry の Worker が配信のルートだけで応答する（§4.6）。公開状態とrelease/blob関連はリクエストごとに D1 で確認し、サーバー側のキャッシュは持たない。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie はこのホストに届かない。テストプレイセッションは Registry が発行した短命トークンで検査する。
-- Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大16インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
+- Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。Durable Objectスケジューリングポリシー（§5.4）では、Cloudflareがユーザーに関係なくすべてのプロセスに[rootのcapability](https://developers.cloudflare.com/containers/api/durable-object-container/)を与えるので、非rootにしても権限は制限されない。隔離はContainerそのものによるもので、ネットワークも認証情報も持たせない。`registry-converter-object`（`basic`、最大16インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter-object`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。`registry-converter`と`registry-video-converter`は、同じ2つを既定のポリシーで作ったもので、変換には使わない。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
 - preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションの発行には Registry のセッションかアクセストークンが要り、それを得られるのは Access を通れる人だけである。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。Be-Music Play が読むパスも含め、Access から外すパスの一覧は [サービスと環境](./services.ja.md) §2.1 にある。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開リリースのファイル。Delivery Worker が公開状態を検査する）
@@ -1312,7 +1314,7 @@ flowchart TD
 
 モデレーターが `GET /v0/admin/gc/report` を呼ぶと、D1 と R2 を読み取り専用で集計する。定期実行の GC とは独立しており、削除処理も削除を有効にする引数もない。[運用手順](./registry-operations.ja.md#51-回収候補の集計)を参照。
 
-プレビュー、公開、集計、移行で準備済みの下書きを読む際、旧形式の `1.0.0` をメモリ上で `0.0.0` として検証する。公開済みのリリースには適用せず、保存済みのマニフェストも書き換えない。現行の形式に適合しない場合は処理を止める。
+準備済みの manifest は、現在の `schemaVersion` のものだけを読み、全体の形も検証する。別のバージョンで準備したドラフトは、準備をやり直すまでプレビューも公開もできない。集計と移行は、そうした manifest があると処理を止める。何を参照しているか分からないためである。
 
 モデレーター用の `POST /v0/admin/storage/migrate` は、旧 ZIP とバンドルに含まれる個別ファイルを SHA-256 で照合する。既定は読み取り専用。受付停止中に `apply: true` を指定すると、検証済みの ZIP を目録に、個別ファイルをバンドル内の範囲参照に置き換える。[運用手順 §5.2](./registry-operations.ja.md#52-既存データの移行)を参照。
 
@@ -1331,7 +1333,7 @@ flowchart TD
   F --> B[参照先のバンドル]
 ```
 
-- 非公開、保留中、取り下げ済みを含む全リリースについて、公開時とメタデータ更新後のマニフェストを読む。URL のない原本も残す。後から作った ZIP は `release_blobs` からもたどる。旧形式の ZIP と目録が両方あるときは両方残す。
+- 非公開、保留中、取り下げ済みを含む全リリースについて、公開時とメタデータ更新後のマニフェストを読む。URL のない原本も残す。不変の manifest に書かれていない ZIP は `release_blobs` からたどる。旧形式の ZIP と目録が両方あるときは両方残す。
 - アーカイブした登録も含め、未公開の各下書きについて現世代で最後に成功した準備のマニフェストと、完了済みの `source='blob'` セッションを保護する。変換キャッシュの記録だけでは保持しない。
 - ZIP 目録の各ファイルと、個別ファイルが参照するバンドルも残す。先に `blobs/` のメタデータから参照先を集め、もう一度一覧を取得して各オブジェクトを 1 回ずつ数える。これで参照元より前に並ぶバンドルも保護できる。
 

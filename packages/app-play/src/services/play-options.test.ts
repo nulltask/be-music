@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { DEFAULT_PLAY_OPTIONS, type PlayOptions } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { copyPlayOptionsToGUI, playOptionsFromGUI, PlayOptionsService, type GUIPlayOptions } from './play-options.ts';
@@ -463,16 +463,14 @@ describe('previous arrangement selection', () => {
     ({
       chart: { notes: [{ type: 'normal', channel: '12', timeUs: 0, wav: '01' }] },
       play: {
-        judgeRuleset: 'beatoraja',
+        mode: 'auto',
+        rules: createReplayRules('beatoraja'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'HARD' },
         randomLane: { p1: 'RANDOM' },
         dpFlip: true,
-        options: {
-          random1P: 'RANDOM',
-          randomSeed1P: '9223372036854775807',
-          hiSpeed: 4,
-          gauge1P: 'HARD',
-          autoPlay: true,
-        },
+        view: { hiSpeed: 4 },
+        options: { randomSeed1P: '9223372036854775807' },
       },
       inputs: [{ kind: 'press', channel: '12', timeUs: 0 }],
     }) as unknown as BeMusicReplay;
@@ -511,8 +509,7 @@ describe('previous arrangement selection', () => {
   test('restores EXTRA parameters and clears previous layout on a parameter change', () => {
     const service = new PlayOptionsService();
     const replay = previous();
-    replay.play.extraNoteDepth = 2;
-    replay.play.extraNoteScratch = true;
+    replay.play.extraNotes = { depth: 2, scratch: true, changed: true };
     service.rememberArrangement('chart', replay);
     expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({ extraNoteDepth: 2, extraNoteScratch: true });
     expect(service.arrangementFor('chart')).toBeDefined();
@@ -525,19 +522,18 @@ describe('previous arrangement selection', () => {
   test('retains a play under any judge rules and reuses it only under the same rules', () => {
     const service = new PlayOptionsService();
     const replay = previous();
-    replay.play.judgeRuleset = 'lr2';
+    replay.play.rules = createReplayRules('lr2');
     replay.play.randomLane = { p1: 'SPIRAL' };
     service.rememberArrangement('chart', replay);
     expect(service.reusePreviousArrangement('beatoraja')).toBeUndefined();
     expect(service.arrangementFor('chart')).toBeUndefined();
     expect(service.reusePreviousArrangement('lr2')).toMatchObject({ random1P: 'SPIRAL' });
-    expect(service.arrangementFor('chart')?.play.judgeRuleset).toBe('lr2');
+    expect(service.arrangementFor('chart')?.play.rules.ruleset).toBe('lr2');
   });
   test('restores the source addition rate and clears the pinned layout when that rate changes', () => {
     const service = new PlayOptionsService();
     const replay = previous();
-    replay.play.longNoteModifier = 'ADD_LN';
-    replay.play.longNoteRate = 0.375;
+    replay.play.longNotes = { modifier: 'ADD_LN', rate: 0.375 };
     service.rememberArrangement('chart', replay);
     expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({
       longNoteModifier: 'ADD_LN',
@@ -564,17 +560,29 @@ describe('previous arrangement selection', () => {
       expect(service.arrangementFor('chart')).toBeUndefined();
     },
   );
-  test("restores nanasigroove's ADDMINE as its own option, keeping the Mines choice beside it", () => {
-    const service = new PlayOptionsService();
+  test("keeps the player's nanasigroove judge and note options, which a chart can leave without effect", () => {
+    // NOTES COPY does nothing on a double-play chart, so the replay names none.
+    const service = new PlayOptionsService({ crazyNotes: 'COPY', crazyJudge: 'GOOD2BAD', crazyHellJudge: true });
     const replay = previous();
-    replay.play.mineModifier = 'NANASI_ADD';
-    replay.play.options = { ...replay.play.options, mineModifier: 'ADD_NEAR', crazyAddMine: true };
+    service.rememberArrangement('chart', replay);
+    service.reusePreviousArrangement('beatoraja');
+    expect(service.current).toMatchObject({ crazyNotes: 'COPY', crazyJudge: 'GOOD2BAD', crazyHellJudge: true });
+    replay.play.playerChartPlayOptions = { notes: 'DOUBLE' };
+    service.rememberArrangement('chart', replay);
+    service.reusePreviousArrangement('beatoraja');
+    expect(service.current.crazyNotes).toBe('COPY');
+    expect(service.arrangementFor('chart')?.play.playerChartPlayOptions).toEqual({ notes: 'DOUBLE' });
+  });
+  test("restores nanasigroove's ADDMINE as its own option, keeping the player's Mines choice beside it", () => {
+    const service = new PlayOptionsService({ mineModifier: 'ADD_NEAR' });
+    const replay = previous();
+    replay.play.mines = { modifier: 'NANASI_ADD' };
     service.rememberArrangement('chart', replay);
     expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({
       mineModifier: 'ADD_NEAR',
       crazyAddMine: true,
     });
-    replay.play.mineModifier = 'REMOVE';
+    replay.play.mines = { modifier: 'REMOVE', removed: 0 };
     service.rememberArrangement('chart', replay);
     expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({
       mineModifier: 'REMOVE',
@@ -594,7 +602,13 @@ test('scroll REMOVE transfers between GUI and play options independently of visu
 test('previous arrangement restores scroll ADD parameters, and editing either parameter unpins it', () => {
   const replay = {
     chart: { notes: [] },
-    play: { judgeRuleset: 'beatoraja', scrollModifier: 'ADD', scrollSection: 8, scrollRate: 0.25 },
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('beatoraja'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      scroll: { modifier: 'ADD', section: 8, rate: 0.25, timeline: [] },
+    },
   } as unknown as BeMusicReplay;
   for (const change of [{ scrollSection: 4 }, { scrollRate: 0.5 }]) {
     const service = new PlayOptionsService();

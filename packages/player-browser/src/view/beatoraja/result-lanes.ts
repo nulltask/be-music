@@ -18,24 +18,21 @@ function replayPlayVariant({ laneMode }: BeMusicReplay['chart']): (typeof PLAY_V
   return PLAY_VARIANTS.find((variant) => getPlayModeLayouts(variant).some(({ label }) => label === laneMode));
 }
 
-/**
- * Where the lane options of a recorded play took the chart's lanes. None after 7 TO 9, whose keys are not the chart's,
- * and none for an older replay played back, which did not record the lanes the notes came from.
- */
+/** Where the lane options of a recorded play took the chart's lanes. None after 7 TO 9, whose keys are not the chart's. */
 function replayLaneMoves(
   replay: BeMusicReplay,
   playVariant: (typeof PLAY_VARIANTS)[number],
-  playedBack: boolean,
 ): readonly BeatorajaLaneMove[] {
   const kept = REPLAY_MOVES.get(replay);
   if (kept !== undefined) return kept;
-  const notes = resolveReplayArrangedNotes(replay.chart);
-  const recorded = !playedBack || notes.some(({ sourceChannel }) => sourceChannel !== undefined);
   const moves =
-    replay.play.sevenToNineApplied === true || !recorded
+    replay.play.sevenToNine?.applied === true
       ? []
       : resolveLaneMoves(
-          notes.map(({ channel, sourceChannel }) => ({ channel, event: { channel: sourceChannel ?? channel } })),
+          resolveReplayArrangedNotes(replay.chart).map(({ channel, sourceChannel }) => ({
+            channel,
+            event: { channel: sourceChannel ?? channel },
+          })),
           playVariant,
           replay.play.dpFlip === true,
         );
@@ -60,6 +57,6 @@ export function resolveResultAssignedLane(id: number, result: PlayResult): numbe
       ...(p1 !== undefined ? { random1P: p1 as NonNullable<PlayResult['playOptions']>['random1P'] } : {}),
       ...(p2 !== undefined ? { random2P: p2 as NonNullable<PlayResult['playOptions']>['random2P'] } : {}),
     },
-    moves: () => replayLaneMoves(replay, playVariant, result.fromReplay === true),
+    moves: () => replayLaneMoves(replay, playVariant),
   });
 }

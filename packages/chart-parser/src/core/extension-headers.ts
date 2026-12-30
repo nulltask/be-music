@@ -51,20 +51,9 @@ export const EXTENSION_HEADER_COMMANDS: ReadonlyArray<readonly [command: string,
 export const END_OBJECT_HEADER_COMMANDS: ReadonlyArray<readonly [command: string, field: ObjectListField]> =
   Object.entries(OBJECT_LIST_HEADER_FIELDS);
 
-/** Whether `command` (uppercased) is a header only KaleidBeat defines. */
-export function isExtensionHeaderCommand(command: string): boolean {
-  return command in STRING_HEADER_FIELDS || command in OBJECT_LIST_HEADER_FIELDS;
-}
-
 /** Whether `command` adds up over several lines instead of replacing the earlier line. */
 export function isRepeatableExtensionHeaderCommand(command: string): boolean {
   return command in OBJECT_LIST_HEADER_FIELDS;
-}
-
-/** Whether `json` already holds a value for the KaleidBeat header `command` (uppercased). */
-export function hasExtensionHeaderValue(json: BeMusicJSON, command: string): boolean {
-  const field = STRING_HEADER_FIELDS[command] ?? OBJECT_LIST_HEADER_FIELDS[command];
-  return field !== undefined && json.bms[field] !== undefined;
 }
 
 /**

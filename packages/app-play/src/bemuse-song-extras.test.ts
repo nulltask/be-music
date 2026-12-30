@@ -39,7 +39,7 @@ describe('applyBemuseSongExtras', () => {
       }),
       new Set(['kick.m4a', '__bemuse__/video.webm']),
     );
-    expect(chart.bms.preview).toBe('__bemuse__/preview.mp3');
+    expect(chart.metadata.preview).toBe('__bemuse__/preview.mp3');
     expect(chart.metadata.stageFile).toBe('__bemuse__/eyecatch.png');
     expect(chart.metadata.backBMP).toBe('__bemuse__/back.png');
     expect(chart.bms.volWAV).toBeCloseTo(25);
@@ -55,7 +55,7 @@ describe('applyBemuseSongExtras', () => {
       extras({ previewPath: 'p.mp3', stageFilePath: 's.png', backImagePath: 'b.png' }),
       new Set(),
     );
-    expect(chart.bms.preview).toBe('own.ogg');
+    expect(chart.metadata.preview).toBe('own.ogg');
     expect(chart.metadata.stageFile).toBe('own.png');
     expect(chart.metadata.backBMP).toBe('own_back.png');
   });
@@ -78,6 +78,12 @@ describe('applyBemuseSongExtras', () => {
       expect(chartHasServedBGA(chart, new Set([file]))).toBe(true);
     },
   );
+
+  test.each(['#VIDEOFILE', '#MOVIE'])('takes the video a %s names as the BGA of the chart', (command) => {
+    const chart = parseBMS(`${BPM120}${command} opening.avi\n`);
+    expect(chartHasServedBGA(chart, new Set(['opening.mp4']))).toBe(true);
+    expect(chartHasServedBGA(chart, new Set(['kick.m4a']))).toBe(false);
+  });
 
   test('does not take a sound of the same name as the BGA', () => {
     const chart = parseBMS(`${BPM120}#BMP01 bg.bmp\n#00104:01\n`);

@@ -27,7 +27,6 @@ test('authored display changes reach engine frames exactly and preserve judging,
   });
   const plain = chart();
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.bms.changeOption = {};
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   // A silent text clear holds the baseline open through the same presentation horizon.
@@ -47,7 +46,7 @@ test('authored display changes reach engine frames exactly and preserve judging,
   expect(checkReplayEligibility(result.replay!)).toEqual(checkReplayEligibility(baseline.replay!));
   const saved = parseReplay(serializeReplay(result.replay!));
   expect(saved.chart.chartOptions).toEqual({
-    version: 3,
+    version: 0,
     initial: { hiSpeed: 0.77 },
     cues: [
       { timeUs: 2000000, state: { hiSpeed: 100 } },
@@ -95,7 +94,7 @@ test('recorded effective programs override later source changes and can restore 
     options: {
       replayInputs: [],
       chartOptionProgram: {
-        version: 1,
+        version: 0,
         initial: { hiSpeed: 0.25 },
         cues: [{ timeUs: 2000000, state: {} }],
       },
@@ -124,14 +123,13 @@ test('compulsory chart speed blocks user high-speed commands without changing th
   expect(forced.host.some((entry) => entry.includes('high-speed'))).toBe(false);
   const plain = chart();
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   const ordinary = await observePlay({ driver: 'auto', chart: plain, script: [command] });
   expect(ordinary.host.some((entry) => entry.includes('high-speed'))).toBe(true);
 });
 
 test('a play owns its effective override program independently of later host edits', async () => {
-  const program = { version: 1 as const, initial: { hiSpeed: 0.25 }, cues: [] };
+  const program = { version: 0 as const, initial: { hiSpeed: 0.25 }, cues: [] };
   const values: (number | undefined)[] = [];
   await observePlay({
     driver: 'auto',

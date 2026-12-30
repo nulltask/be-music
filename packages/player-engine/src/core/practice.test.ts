@@ -76,11 +76,11 @@ test('the source limits keep the end at least 1000 ms after the start', () => {
 
 const FACTS: RulesetChartFacts = {
   sourceFormat: 'bms',
-  laneMode: '7',
+  laneMode: '7 KEY SP',
   lnMode: 1,
-  judgeRank: { percent: 75, sourceRank: 2 },
+  judgeRank: { rank: { value: 2, unit: 'index' } },
   notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
-  total: 300,
+  total: { value: 300, unit: 'absolute' },
 };
 
 test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gauge and judgerank', () => {
@@ -148,7 +148,7 @@ test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s 
   expect(hard.effectiveTotal).toBe(200);
   expect(hard.gauge).toMatchObject({ id: 'HARD', initial: 60 });
   // JUDGERANK 25 is #RANK 0 (VERY HARD), for the whole play.
-  const veryHard = resolveRuleset({ ...FACTS, judgeRank: { percent: 25, sourceRank: 0 } }, 'lr2');
+  const veryHard = resolveRuleset({ ...FACTS, judgeRank: { rank: { value: 0, unit: 'index' } } }, 'lr2');
   expect(hard.windows).toEqual(veryHard.windows);
   expect(hard.windowsAt(5_000_000)).toEqual(veryHard.windows);
   expect(resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'P-ATTACK', startGauge: 20 } }).gauge.id).toBe(

@@ -129,13 +129,7 @@ describe('parseEmbedTrack', () => {
     expect(parseEmbedTrack(`${PAGE}?package=not-an-id`)).toBeUndefined();
   });
 
-  it('reads a Package from ?compilation=, its name before', () => {
-    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
-    expect(parseEmbedTrack(`${PAGE}?compilation=${id}`, 'https://registry.example')).toEqual({
-      kind: 'catalog',
-      catalogURL: `https://registry.example/v0/catalogs/package/${id}`,
-      mode: 'preview',
-    });
+  it('refuses a catalog that is not on HTTPS', () => {
     expect(parseEmbedTrack(`${PAGE}?catalog=http://example.com/catalog.json`)).toBeUndefined();
   });
 

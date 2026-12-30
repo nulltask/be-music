@@ -432,18 +432,3 @@ describe('chart subscriptions', () => {
     );
   });
 });
-
-describe('URLs from before Packages were renamed from Compilations', () => {
-  test('redirect to their Package URLs with the method and query, and readable across origins', async () => {
-    const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';
-    const catalog = await registry.request(`/v0/catalogs/compilation/${id}?page=2`);
-    expect(catalog.status).toBe(308);
-    expect(catalog.headers.get('location')).toBe(`/v0/catalogs/package/${id}?page=2`);
-    expect(catalog.headers.get('access-control-allow-origin')).toBe('*');
-    const bemuse = await registry.request(`/bemuse/compilations/${id}/index.json`);
-    expect(bemuse.headers.get('location')).toBe(`/bemuse/packages/${id}/index.json`);
-    const page = await registry.request('/compilations');
-    expect(page.status).toBe(308);
-    expect(page.headers.get('location')).toBe('/packages');
-  });
-});

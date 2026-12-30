@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { OPTIONS_LAYOUT } from '../../option-defaults.ts';
 import { playOptionsFromGUI, PlayOptionsService } from '../../services/play-options.ts';
@@ -8,7 +8,7 @@ import { OptionFolder } from '../options-controls.ts';
 import { OptionsDialog, type OptionsDialogDeps } from './index.ts';
 import { OptionLayout } from './layout.ts';
 import { buildPlayOptionsFolder } from './play-options.ts';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -18,6 +18,7 @@ afterEach(() => {
 /** The dialog's Play options, wired to the app's play options service as `app.ts` wires them. */
 function build(settings: Partial<PlayerGUIState>) {
   const guiState = createPlayerGUIState({
+    settings: {},
     signals: {} as never,
     devicePixelRatio: 1,
     builtInSkinId: () => 'default',
@@ -27,7 +28,8 @@ function build(settings: Partial<PlayerGUIState>) {
   const service = new PlayOptionsService(playOptionsFromGUI(guiState), guiState);
   const menu = new OptionsDialog({
     settings: guiState,
-    skinSettings: storedSkinSettings(),
+    startSettings: {},
+    skinSettings: new SkinSettingsStore(),
     beatorajaSkinOverridesByType: new Map(),
     audioContext: () => undefined,
     gameplayView: () => undefined,
@@ -68,9 +70,12 @@ test('the lane options and seeds "Reuse previous arrangement" selects show in th
   service.rememberArrangement('chart-a', {
     chart: { notes: [] },
     play: {
-      judgeRuleset: 'beatoraja',
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      rules: createReplayRules('beatoraja'),
       randomLane: { p1: 'MIRROR' },
-      options: { random1P: 'MIRROR', randomSeed1P: '1234567' },
+      options: { randomSeed1P: '1234567' },
     },
   } as unknown as BeMusicReplay);
   const reuse = [...dialog.querySelectorAll('button')].find((button) =>

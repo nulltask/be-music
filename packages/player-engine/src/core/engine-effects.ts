@@ -109,11 +109,7 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.inferred,
           effect.spin,
           effect.code,
-          effect.undecided,
         );
-        return;
-      case 'record-wait':
-        replayRecorder?.recordWait();
         return;
       case 'record-empty-poor':
         replayRecorder?.recordEmptyPoor();

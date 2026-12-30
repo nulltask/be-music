@@ -6,7 +6,7 @@ import {
   isTurntableDirection,
   type IdentifiedInputSource,
 } from '../core/input-source.ts';
-import { expectNonNegativeInteger, expectRecord, ReplayParseError } from './parse.ts';
+import { expectFields, expectNonNegativeInteger, ReplayParseError, type FieldNames } from './parse.ts';
 
 /**
  * One entry of a replay's input-source table (`play.inputSources`, #605): a physical input the play used, which every
@@ -17,7 +17,7 @@ export type ReplayInputSource = IdentifiedInputSource;
 /**
  * How the host turned an analog turntable axis into the presses and releases the replay records: a named, versioned
  * algorithm and its parameters, for audit and display. The replay records the resulting events, never raw axis
- * samples, and simulators never re-run the algorithm.
+ * samples, and re-judging never re-runs the algorithm.
  */
 export interface ReplayAnalogScratch {
   /** The algorithm's versioned name (`'be-music/1'`). */
@@ -28,6 +28,16 @@ export interface ReplayAnalogScratch {
   stopMs?: number;
 }
 
+const INPUT_SOURCE_FIELDS: FieldNames<ReplayInputSource> = {
+  id: true,
+  kind: true,
+  device: true,
+  label: true,
+  direction: true,
+  deviceName: true,
+};
+const ANALOG_SCRATCH_FIELDS: FieldNames<ReplayAnalogScratch> = { algorithm: true, thresholdTicks: true, stopMs: true };
+
 /**
  * Validates `play.inputSources`: well-formed entries, unique ids, a `direction` exactly on turntable sources, and a
  * `deviceName` (present only when the player opted in to recording it) that is a kept device name.
@@ -37,7 +47,7 @@ export function parseReplayInputSources(value: unknown, path = 'play.inputSource
   const ids = new Set<number>();
   return value.map((entry, index) => {
     const at = `${path}[${index}]`;
-    const record = expectRecord(entry, at);
+    const record = expectFields<ReplayInputSource>(entry, at, INPUT_SOURCE_FIELDS);
     const id = expectNonNegativeInteger(record.id, `${at}.id`);
     if (ids.has(id)) throw new ReplayParseError(`${at}.id: duplicate id ${id}`);
     ids.add(id);
@@ -73,7 +83,7 @@ export function parseReplayInputSources(value: unknown, path = 'play.inputSource
 
 /** Validates `play.analogScratch`. */
 export function parseReplayAnalogScratch(value: unknown, path = 'play.analogScratch'): ReplayAnalogScratch {
-  const record = expectRecord(value, path);
+  const record = expectFields<ReplayAnalogScratch>(value, path, ANALOG_SCRATCH_FIELDS);
   if (typeof record.algorithm !== 'string' || record.algorithm.length === 0 || record.algorithm.length > 64) {
     throw new ReplayParseError(`${path}.algorithm: expected a non-empty string of at most 64 characters`);
   }

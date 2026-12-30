@@ -1,5 +1,4 @@
 import {
-  isLegacyChartPlayOptionProgram,
   playerChartPlayOptionsOf,
   withPlayerChartPlayOptions,
   type ChartOptionDiagnostic,
@@ -50,10 +49,8 @@ export interface ChartPlayArrangement<T extends ChartPlaySelection> {
   crossSide?: { scratch: boolean };
 }
 
-/** The mine modifier a chart's ADDMINE runs as: nanasigroove's, or beatoraja's ADD RANDOM for a program before version 3. */
-export function resolveChartAddMineModifier(program: ChartPlayOptionProgram): MineModifier {
-  return isLegacyChartPlayOptionProgram(program) ? 'ADD_RANDOM' : 'NANASI_ADD';
-}
+/** The mine modifier a chart's ADDMINE runs as: nanasigroove's. */
+export const CHART_ADD_MINE_MODIFIER: MineModifier = 'NANASI_ADD';
 
 /**
  * Puts a chart's forced arrangement and ADDMINE in place of the player's own options (#844; the chart wins, as the
@@ -65,8 +62,7 @@ export function resolveChartAddMineModifier(program: ChartPlayOptionProgram): Mi
  *   the variant has no scratch, where the two are the same shuffle.
  * - `ALL` / `ALL+` → one shuffle across both sides (`crossSide`), keys only or with scratch; on a one-sided chart they are
  *   `RANDOM` / `RANDOM+`.
- * - `addMine` → nanasigroove's ADDMINE (`NANASI_ADD`); a program recorded before version 3 keeps the ADD_RANDOM mine
- *   modifier it was played with (mines at random blank cells).
+ * - `addMine` → nanasigroove's ADDMINE (`NANASI_ADD`).
  *
  * Without a program, or for a replay (whose recorded notes already hold the result), the selection is unchanged.
  */
@@ -79,7 +75,7 @@ export function applyChartPlayOptions<T extends ChartPlaySelection>(
   if (options === undefined) return { selection };
   const next: T = { ...selection };
   const writable: ChartPlaySelection = next;
-  if (options.addMine === true) writable.mineModifier = resolveChartAddMineModifier(program!);
+  if (options.addMine === true) writable.mineModifier = CHART_ADD_MINE_MODIFIER;
   const random = options.random;
   if (random === undefined) return { selection: next };
   const crossSide = layout.doublePlay && (random === 'ALL' || random === 'ALL+');

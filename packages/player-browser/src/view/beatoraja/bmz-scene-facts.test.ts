@@ -50,7 +50,7 @@ describe('readBMZResultFacts', () => {
   const result = { chart, score, playOptions: DEFAULT_PLAY_OPTIONS, judgeRuleset: 'beatoraja' } as PlayResult;
 
   it('reads the key mode and the long notes the replay recorded', () => {
-    const replay = { chart: { laneMode: '9 KEY' }, play: { longNoteOverride: 'FORCE_CN' } };
+    const replay = { chart: { laneMode: '9 KEY (PMS-STD)' }, play: { longNoteOverride: 'FORCE_CN' } };
     const facts = readBMZResultFacts({ ...result, replay } as unknown as PlayResult, { playChart: json });
     expect(facts).toMatchObject({ sourceKeyMode: 7, longNotes: { longNoteOverride: 'FORCE_CN' }, firstPlay: false });
     expect(facts.score).toBe(score);

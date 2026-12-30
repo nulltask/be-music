@@ -114,6 +114,13 @@ describe('resolveReplayView on the beatoraja scale', () => {
   });
 });
 
+test('captureReplayView tells whether BPM GUIDE was on where the scene has it', () => {
+  const view = { hiSpeed: createHiSpeedState(), covers: [] };
+  expect(captureReplayView(view, { scale: 'beatoraja', bpmGuide: true }).bpmGuide).toBe(true);
+  expect(captureReplayView(view, { scale: 'beatoraja', bpmGuide: false }).bpmGuide).toBe(false);
+  expect(captureReplayView(view, { scale: 'beatoraja' })).not.toHaveProperty('bpmGuide');
+});
+
 describe('resolveWhiteNumber / resolveGreenNumber', () => {
   test("is beatoraja's white number for a lane four beats long", () => {
     // 240000 / 150 / 2 × (1 - 0.25)

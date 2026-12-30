@@ -36,6 +36,7 @@ export * from './browse/state.ts';
 export * from './browse/snapshot.ts';
 
 export * from './play-options/options.ts';
+export * from './play-options/recorded-options.ts';
 export * from './play-options/option-roles.ts';
 export * from './play-options/choices.ts';
 export * from './play-options/score-target.ts';

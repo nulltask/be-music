@@ -38,7 +38,7 @@ function chromeContext(playFrame?: PlayChromeContext['playFrame']): PlayChromeCo
     displayBPM: () => 150,
     resolveLaneCovers: () => [],
     resolveVisibleMs: () => undefined,
-    gaugeState: { current: 20, clearThreshold: 80, type: 'GROOVE' },
+    gaugeState: { current: 20, max: 100, clearThreshold: 80, type: 'GROOVE' },
     lastJudgeUntil: -1,
     playClock: () => 0,
     resolveJudgeRuleset: () => 'lr2',
@@ -62,6 +62,7 @@ test('hands the frame’s best record, course, player and lane option to the ski
       course,
       playerName: 'Taro',
       playOptions: { random1P: 'MIRROR' } as never,
+      autoPlay: true,
     }),
   );
   expect(runtime).toMatchObject({
@@ -69,6 +70,7 @@ test('hands the frame’s best record, course, player and lane option to the ski
     course,
     playerName: 'Taro',
     random1P: 'MIRROR',
+    autoplay: true,
     tempo: 1.25,
     chartBeat: 0,
     keyBeams: { '11': 1 },
@@ -82,6 +84,7 @@ test('paces the target and the judgment’s difference by the notes judged, what
     const ctx = chromeContext({
       scoreTargets: { targetEXScore: 180, targetLabel: 'RIVAL', bestEXScore: 160 },
       playOptions: { random1P: 'OFF', judgeTargetDiff: true } as never,
+      autoPlay: false,
     });
     const hits = { total: 100, score: 0, exScore: 100, perfect: 50, great: 0, good: 0, bad: 0 };
     const score = { ...hits, poor: minePoor, shownPoor: emptyPoor + minePoor, emptyPoor, minePoor };
@@ -103,9 +106,22 @@ test('paces the target and the judgment’s difference by the notes judged, what
   expect(stray.secondPlayer).toMatchObject({ poor: 25, judgmentTotals: { judgedNotes: 50, missCount: 25 } });
 });
 
+test('hands the skin a 9 KEY gauge and its clear border in percent, for either player', () => {
+  const ctx = chromeContext();
+  const gauge = { current: 102, max: 120, clearThreshold: 84, type: 'NORMAL' };
+  const { score, playState } = ctx.play;
+  Object.assign(ctx.play, {
+    gaugeState: gauge,
+    secondPlayer: { score, playState: { ...playState, gauge: 85 }, gauge },
+  });
+  const runtime = resolveSkinlessGameplayChromeRuntime(ctx);
+  expect(runtime).toMatchObject({ gauge: 85, clearThreshold: 70 });
+  expect(runtime.secondPlayer).toMatchObject({ gauge: 85, clearThreshold: 70 });
+});
+
 test('leaves out a best record of zero and what a frame does not carry', () => {
   const runtime = resolveSkinlessGameplayChromeRuntime(
-    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } as never }),
+    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } as never, autoPlay: false }),
   );
   expect(runtime.bestEXScore).toBeUndefined();
   expect(runtime.course).toBeUndefined();
@@ -355,4 +371,21 @@ test('lays the lanes out again when the foot pedal changes', () => {
   Object.assign(play, { footPedalChannel: '17' });
   const pedal = resolveLaneGeometry(context);
   expect(pedal.lanes.find((lane) => lane.channel === '17')).toMatchObject({ isPedal: true, side: '1P' });
+});
+
+test('takes the size of the video the chart starts by itself when no base video is loaded', () => {
+  const own = { video: { videoWidth: 640, videoHeight: 480 } };
+  const base = { video: { videoWidth: 1280, videoHeight: 720 } };
+  const size = (videos: Record<string, unknown>, nonstop?: unknown) =>
+    firstBGAVideoSize({
+      bgaTimeline: { videoFile: { seconds: 0, bmpKey: 'videofile:0' }, base: [{ seconds: 0, bmpKey: '01' }] },
+      bgaVideos: new Map(Object.entries(videos)),
+      nonstopBGATimelines: nonstop,
+    } as unknown as Parameters<typeof firstBGAVideoSize>[0]);
+  expect(size({ 'videofile:0': own })).toEqual({ width: 640, height: 480 });
+  expect(size({ 'videofile:0': own, '01': base })).toEqual({ width: 1280, height: 720 });
+  expect(size({ 'videofile:1': own }, [{}, { videoFile: { seconds: 5, bmpKey: 'videofile:1' } }])).toEqual({
+    width: 640,
+    height: 480,
+  });
 });

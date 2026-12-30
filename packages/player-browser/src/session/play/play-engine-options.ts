@@ -3,16 +3,18 @@
  * backend, the chart it plays and the judging setup, a replay's recorded one or the player's.
  */
 
+import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type { EngineDriverAudioContext, EngineDriverOptions } from '../../runtime/engine-driver.ts';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
+import type { ChartSounds } from '../../runtime/web-audio-session.ts';
 import { supportsLiveTempoChange } from '../../runtime/play-tempo.ts';
+import { CHART_OPTION_PROGRAM_VERSION, CHART_PLAY_OPTION_PROGRAM_VERSION } from '@be-music/chart-model';
 import type { PlayerPlaySettings } from '@be-music/player-engine';
-import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
-import { resolveReplayBeatorajaRules } from '@be-music/player-engine/replay';
+import type { ChartModifierOption } from '@be-music/player-engine/lanes';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { PlayEngineContext } from './play-engine.ts';
-import { resolvePlayerMineModifier } from './play-options.ts';
 import { samplePlaybackRate } from './play-media.ts';
+import { playChartSounds } from './play-sounds.ts';
 import { followTempoChange } from './play-view-settings.ts';
 
 /** The options `runEngineDriver` forwards to the engine. */
@@ -24,48 +26,55 @@ export type SharedEngineOptions = NonNullable<EngineDriverOptions['engineOptions
  */
 const PRACTICE_LOOP_CROSSFADE_SECONDS = 0.5;
 
-/** The audio backend the engine's session plays the chart through. */
+/**
+ * What the engine's audio session is told besides the chart's sounds. A setting added to the session does not compile
+ * until {@link buildEngineAudio} names it, or it is listed here among those a play has no use for: its samples are
+ * decoded slot by slot (`loadPlaySamples`), the engine waits for its start command and keeps the clock, and the
+ * session's label is the default.
+ */
+type PlayAudioSettings = Omit<
+  EngineDriverAudioContext,
+  keyof ChartSounds | 'nativeSampleRates' | 'chartStartDelayMs' | 'getChartStartContextTime' | 'backendLabel'
+>;
+
+/** The audio backend the engine's session plays the chart through: the play has no other session. */
 export function buildEngineAudio(
   ctx: PlayEngineContext,
   audioContext: AudioContext,
   audioBus: AudioBusHandle,
 ): EngineDriverAudioContext {
   return {
-    audioContext,
-    audioBus,
-    decodedSamples: ctx.decodedSamples,
-    wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-    bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-    synthesizedSamples: ctx.synthesizedSamples,
-    synthesizedVoices: ctx.synthesizedVoices,
-    midiFiles: ctx.midiFiles,
-    // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
-    ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
-    playbackRate: samplePlaybackRate(ctx),
-    playbackRateFollowsTempo: supportsLiveTempoChange(ctx.options.tempoPitchMode ?? 'pitch'),
-    tempo: ctx.playbackTempo,
-    // A looping PRACTICE play fades in and crossfades back to its start each time round (#949).
-    ...(!ctx.options.replay && ctx.options.practiceRange !== undefined
-      ? { seekCrossfadeSeconds: PRACTICE_LOOP_CROSSFADE_SECONDS }
-      : {}),
-    // Read as the engine's session starts, after the play-start gate has measured it.
-    getOutputDelaySeconds: () => ctx.outputDelaySeconds,
+    ...playChartSounds(ctx),
+    ...withoutUndefined<PlayAudioSettings>({
+      audioContext,
+      audioBus,
+      guideSounds: ctx.guideSounds,
+      playbackRate: samplePlaybackRate(ctx),
+      playbackRateFollowsTempo: supportsLiveTempoChange(ctx.options.tempoPitchMode ?? 'pitch'),
+      tempo: ctx.playbackTempo,
+      // A looping PRACTICE play fades in and crossfades back to its start each time round (#949).
+      seekCrossfadeSeconds:
+        !ctx.options.replay && ctx.options.practiceRange !== undefined ? PRACTICE_LOOP_CROSSFADE_SECONDS : undefined,
+      // Read as the engine's session starts, after the play-start gate has measured it.
+      getOutputDelaySeconds: () => ctx.outputDelaySeconds,
+    }),
   };
 }
 
 /**
  * The engine's play settings a browser play decides elsewhere: AUTO or manual is the driver's `mode`; the prepared
- * chart already has the lane mode, the implied long notes, LR2's mania notes and a recorded scroll timeline; and the
- * scene seeks by command.
+ * chart already has the lane mode, the implied long notes, a recorded scroll timeline and the options that change it
+ * (`PreparedPlaybackChartData.modifiers`); the scene seeks by command; and AUTO SCRATCH is set for each side.
  */
 type DecidedElsewhere =
+  | ChartModifierOption
   | 'auto'
   | 'inferBmsLNTypeWhenMissing'
   | 'laneModeExtension'
   | 'playVariant'
-  | 'lr2Mania'
   | 'scrollModifierTimeline'
-  | 'startAtSeconds';
+  | 'startAtSeconds'
+  | 'autoScratch';
 
 /**
  * The play settings a browser play hands the engine. A setting added to `PlayerPlaySettings` does not compile until
@@ -89,12 +98,10 @@ export function resolveEngineSetupOptions(ctx: PlayEngineContext): Partial<Share
   };
 }
 
-/** The judging setup: a replay's recorded options, a fixed arrangement's, or the player's. */
+/** The judging setup: a replay's recorded options, or the player's. */
 export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySettings {
   const { options } = ctx;
   const replay = options.replay?.play;
-  // What a repeated arrangement plays as recorded, as a replay does.
-  const recorded = replay ?? options.fixedArrangement?.play;
   // KaleidBeat `#CONDITIONAL` blocks: the branches to choose from, the LAMP they read, and a replay's recorded picks.
   const conditional: ReturnType<typeof resolveConditionalPlayback> =
     ctx.conditionalChart !== undefined ? resolveConditionalPlayback(options) : {};
@@ -108,27 +115,23 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
     // The play tempo: the engine's clock runs `tempo` times as fast and judges in chart time. A change during the
     // play comes back through `onTempoChange`, at the chart second the engine took it.
     speed: ctx.tempo,
-    judgeRuleset: replay !== undefined ? (replay.judgeRuleset ?? 'lr2') : options.judgeRuleset,
-    // Logs from before plays ended on failure kept judging to the end; replay them that way.
+    judgeRuleset: replay !== undefined ? replay.rules.ruleset : options.judgeRuleset,
+    // A replay ends on failure only when its play did.
     endOnFailure: replay !== undefined ? replay.endOnFailure === true : undefined,
     // Only the selected side's scratch lanes are assisted by the engine.
-    autoScratch:
-      replay !== undefined ? replay.autoScratch : options.autoScratch1P === true || options.autoScratch2P === true,
-    autoScratch1P: replay !== undefined ? replay.autoScratch1P : options.autoScratch1P === true,
-    autoScratch2P: replay !== undefined ? replay.autoScratch2P : options.autoScratch2P === true,
+    autoScratch1P: replay !== undefined ? replay.autoScratch.p1 : options.autoScratch1P === true,
+    autoScratch2P: replay !== undefined ? replay.autoScratch.p2 : options.autoScratch2P === true,
     anyKey: replay !== undefined ? replay.anyKey === true : options.anyKey === true,
     // The gauge is part of the judging setup, not just a skin colour: the engine resolves it against the active
     // ruleset's gauge line-up and runs its curve, so HARD really drains and DEATH really ends the run.
     // `resolveSelectedGauge` prefers the replay's recorded pick, so a played-back log runs its original gauge.
     gauge: ctx.resolveSelectedGauge(),
-    gauge2P: replay !== undefined ? replay.gauge2P : options.gauge2P,
-    bottomShiftableGauge: replay?.bottomShiftableGauge ?? options.bottomShiftableGauge,
+    gauge2P: replay !== undefined ? replay.gauge.p2 : options.gauge2P,
+    bottomShiftableGauge: replay !== undefined ? replay.bottomShiftableGauge : options.bottomShiftableGauge,
     gaugeAutoShift: replay !== undefined ? replay.gaugeAutoShift : options.gaugeAutoShift,
-    judgeAlgorithm: replay?.judgeAlgorithm ?? options.judgeAlgorithm,
+    judgeAlgorithm: replay !== undefined ? replay.judgeAlgorithm : options.judgeAlgorithm,
     bmsonTotalMode: replay !== undefined ? (replay.bmsonTotalMode ?? 'beatoraja') : options.bmsonTotalMode,
     customJudge: replay !== undefined ? replay.customJudge : options.customJudge,
-    // A replay plays by the rules of the beatoraja release it was recorded under, a new play by the current ones.
-    beatorajaRules: replay !== undefined ? resolveReplayBeatorajaRules(replay) : undefined,
     lr2Gambol: replay !== undefined ? replay.lr2Gambol : options.lr2Gambol,
     judgeTimingAutoAdjust: replay === undefined ? (options.judgeTimingAutoAdjust ?? 'OFF') : 'OFF',
     judgeTimingMs: options.judgeTimingMs,
@@ -148,25 +151,6 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
         ? undefined
         : { ...options.practiceRange, loop: true },
     openingMeasureSeconds: -ctx.chartStartSeconds,
-    battleMode: recorded !== undefined ? (recorded.battleMode ?? 'OFF') : options.battleMode,
-    dBattleScratch:
-      recorded !== undefined
-        ? (recorded.dBattleScratch ?? false)
-        : (ctx.preparedChart?.dBattleScratch ?? options.dBattleScratch),
-    lr2ExtraMode: recorded !== undefined ? (recorded.lr2ExtraMode ?? false) : options.lr2ExtraMode,
-    lr2ExtraLevel: recorded !== undefined ? (recorded.lr2ExtraLevel ?? 0) : options.lr2ExtraLevel,
-    extraNoteDepth: recorded !== undefined ? (recorded.extraNoteDepth ?? 0) : options.extraNoteDepth,
-    extraNoteScratch: recorded !== undefined ? (recorded.extraNoteScratch ?? false) : options.extraNoteScratch,
-    sevenToNinePattern: ctx.preparedChart?.sevenToNinePattern,
-    sevenToNineType: ctx.preparedChart?.sevenToNineType,
-    hRandomThresholdBPM: ctx.preparedChart?.sevenToNineThresholdBPM,
-    longNoteRate: recorded?.longNoteRate ?? options.longNoteRate,
-    longNoteModifier: recorded?.longNoteModifier ?? options.longNoteModifier,
-    longNoteOverride: resolvePlayedLongNoteOverride(options),
-    scrollSection: recorded?.scrollSection ?? options.scrollSection,
-    scrollRate: recorded?.scrollRate ?? options.scrollRate,
-    scrollModifier: recorded?.scrollModifier ?? options.scrollModifier,
-    mineModifier: recorded?.mineModifier ?? ctx.chartPlay?.selection.mineModifier ?? resolvePlayerMineModifier(options),
   });
 }
 
@@ -174,24 +158,28 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
 function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngineOptions> {
   return {
     // Hand the engine the same `PreparedPlaybackChartData` instance the renderer is already pointing at
-    // (`this.notes` / `this.mineNotes` / `this.invisibleNotes` are references into this bundle). The
+    // (`this.notes` / `this.mineNotes` / `this.invisibleNotes` list the notes in play of this bundle). The
     // engine's `autoPlay` / `manualPlay` use it verbatim instead of running their own
-    // `preparePlaybackChartData` pass, so the renderer's parallel arrays and the engine's playable note
-    // arrays are guaranteed to be the same instances — no `inferBmsLNTypeWhenMissing` flag to keep in
+    // `preparePlaybackChartData` pass, so the notes the renderer draws and the notes the engine
+    // judges are guaranteed to be the same objects — no `inferBmsLNTypeWhenMissing` flag to keep in
     // sync, no `laneModeExtension` to forward separately (the bundle already encodes the lane bindings
     // computed under the right extension), no `bms.controlFlow` re-resolve to deduplicate, no
     // `random1P: 'OFF'` truthy-check to fix. Every "view extracted differently than engine" bug is
     // structurally impossible because there is only one extract.
     preparedChart: ctx.preparedChart,
-    // The chart's gameplay program (#844): a replay's recorded one, or none for an older replay without it.
+    // The chart's gameplay program (#844): a replay's recorded one, or an empty one when it recorded none.
     chartPlayOptionProgram: ctx.options.replay
-      ? (ctx.options.replay.chart.chartPlayOptions ?? { version: 1 as const, options: {} })
+      ? (ctx.options.replay.chart.chartPlayOptions ?? { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: {} })
       : ctx.chartPlay?.program,
     keyBoundBGACues: ctx.options.nonstop?.keyBoundBGA,
     bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
     ...(ctx.options.replay
       ? {
-          chartOptionProgram: ctx.options.replay.chart.chartOptions ?? { version: 1 as const, initial: {}, cues: [] },
+          chartOptionProgram: ctx.options.replay.chart.chartOptions ?? {
+            version: CHART_OPTION_PROGRAM_VERSION,
+            initial: {},
+            cues: [],
+          },
         }
       : {
           chartOptionProgram: ctx.options.nonstop?.chartOptions,
@@ -211,7 +199,7 @@ function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngine
  * branches with its recorded LAMP, each player of a two-player play their own; a new play reads the host's.
  */
 export function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 'conditionalLamp' | 'replay'>): {
-  conditionalLamp?: number;
+  conditionalLamp?: ClearLamp;
   conditionalSelections?: Array<number | undefined>;
   conditionalSelections2P?: Array<number | undefined>;
 } {

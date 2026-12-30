@@ -92,6 +92,7 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 - BGA rect（LR2 の `#DST_BGA`、beatoraja の `bga`、built-in frame）はいずれも 256x256 の BMS キャンバスとして扱います。長辺 256 px 以下の静止画は等倍のまま X 軸中央・上詰めで黒地の上に置き、それより大きい画像と動画は rect いっぱいに描きます（[フォーマット互換性](./format-compat-bms.ja.md#217-bga)）。
 - default family は LR2 skin と同じ chart BGA layer stack を built-in BGA frame 内に描画します。
 - BMS rendering は `#BGAxx` の部分領域、EXBMP 静止画・不透明動画の透過色、面ごとの A1〜A4 ARGB、キー入力連動 A5 SWBGA を反映します。SWBGA は透過色付き動画の切り出しと NONSTOP のリソース変換にも対応します。選択と表示はステージ境界で終了し、アニメーションと動画の時計は FIT に合わせます。[BMS 対応範囲](bms-spec.ja.md)を参照してください。
+- 譜面自身の動画は BGA と一緒に読み込み（`chart/play-bga.ts`）、`placeChartVideo` で重ね順に加えます。`#VIDEOFILE` はすべての画像の下の面に、`#MOVIE` は静止画のベース画像の代わりに置きます。`#VIDEOf/s` と `#VIDEODLY` に必要なフレームレートは `media/video-frame-rate.ts` が調べます。`#VIDEOCOLORS` の減色は透過色付き動画と同じ処理で、フレームごとに行います。WebGL2 が使えれば GPU で、使えなければ CPU で処理します。挙動は [ADR 0073](./adr/0073-chart-video-headers.ja.md) に定義します。
 - bmson の BGA は `bga.bga_events`、`bga.layer_events`、`bga.poor_events` を使います。BMS のレイヤーでは黒いピクセルを透明にし、bmson のレイヤーではそのまま描画します。
 - ブラウザが再生できない BGA 動画（`.wmv`、`.avi`、`.mpg` など）は、ffmpeg.wasm と single-threaded の `@ffmpeg/core` で H.264 に transcode し、transcode の途中から再生を始めます（[BGA 動画の transcode](#bga-動画の-transcode)）。現在の 0.12.x の multithreaded core は libx264 でクラッシュするため含めていません。BGA 動画の音声はいずれにしても扱いません。
 
@@ -113,6 +114,15 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 コースは EX-SCORE 以外の指標も順位に使い、送信回数も少ないため、この設定による絞り込みの対象外です。`scoreboard-submit-rule.ts` の `shouldSubmitPlay` が送信の要否を決め、送った結果の表示は Scoreboard が決めます。送信を見送った場合はステータス行に表示します。
 
 リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Scoreboard 仕様](./scoreboard.ja.md)
+
+プレイとコースは、送る前に IndexedDB（`be-music-scoreboard-outbox`、`scoreboard-outbox.ts`）に書き込みます。Scoreboard が受け付けるか、受け付けられないと答えたら消します。通信に失敗したとき、セッションが切れていたとき、Scoreboard が `429` か `5xx` を返したときは残しておき、ステータス行にそのことを表示します。
+
+残っているプレイは、古いものから順に送ります。
+
+- 送るのは、ブラウザーがオンラインに戻ったとき、プレイが終わったとき、ログインした状態でページを開いたときです。送れなかったときは 1 分後にも試し、間隔を 16 分まで倍に延ばします。
+- プレイ中は送りません。**Submit to Scoreboard** がオフの間も送りません。
+- タブを複数開いていても、送るのは一度だけです。送るタブがプレイごとに Web Lock を取ります。応答を受け取れなかったプレイは送り直しますが、Scoreboard は同じプレイだと判別します。
+- 送り先は、そのプレイをしたアカウントだけです。オフラインで開いたページは誰のものか確認できないので、そのプレイはオンラインに戻ったときにログインしているアカウントに送ります。
 
 デプロイ先の Worker は `/api/*` を Service Binding 経由で Scoreboard の Worker に転送します。プレイヤーの設定とライブラリの設定だけは、自分で応答します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 

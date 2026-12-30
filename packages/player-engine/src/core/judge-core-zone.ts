@@ -2,7 +2,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
 import { countsAsZoneHit, isJudgedZoneOpen, judgedZoneDueUs, judgedZoneJudge } from '../ruleset/judged-zone.ts';
 import type { JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock } from './conditional-play.ts';
+import { awaitedConditionalBlock } from './conditional-play.ts';
 import {
   applyResolvedManualJudge,
   judgeWindowsFor,
@@ -17,7 +17,7 @@ import { judgeDeltaUs } from './judge-rules.ts';
 /**
  * The judge core's side of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
  * press can hit, and the one judgment each zone gets when it ends. The rules themselves are in
- * `ruleset/judged-zone.ts`, shared with the replay simulator.
+ * `ruleset/judged-zone.ts`.
  */
 
 /** The zones among `config.scorableNotes`, by start, or `undefined` for a chart without any. */
@@ -120,10 +120,10 @@ export function awaitedZoneBlock(
 ): number | undefined {
   const { conditional } = state.config;
   if (conditional === undefined) return undefined;
-  const awaited = [note, zone.note].find((entry) =>
-    awaitsConditionalBlock(conditional, state.conditionalCursor, entry),
+  return (
+    awaitedConditionalBlock(conditional, state.conditionalCursor, note) ??
+    awaitedConditionalBlock(conditional, state.conditionalCursor, zone.note)
   );
-  return awaited?.event.conditional?.block;
 }
 
 /** The zone a press on `channels` at `judgeSec` falls in: the first one, by start, that is open and not judged yet. */
@@ -188,6 +188,7 @@ export function settlePressedJudgedZone(
     { kind: judge === 0 ? 'PERFECT' : 'GREAT', signedDeltaMs: 0 },
     atSeconds,
     emit,
+    { note },
   );
   return true;
 }

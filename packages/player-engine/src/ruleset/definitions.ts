@@ -1,7 +1,6 @@
 import { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 import { applyChartGaugeModifiers, applyChartJudgeModifiers, type ChartJudgeModifiers } from './chart-judge.ts';
 import { applyCustomJudgeTables, type BeatorajaCustomJudge } from './custom-judge.ts';
-import { hasBeatorajaRulesSince } from './beatoraja-rules.ts';
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import {
   mapGaugeValues,
@@ -34,6 +33,8 @@ import {
   resolveLR2NonstopRankWindowsMs,
   type LR2GambolLevel,
   type JudgeWindowsMs,
+  resolveExRankValue,
+  resolveJudgeRankPercent,
 } from '../core/judge-window.ts';
 import {
   applyCourseJudgeConstraint,
@@ -49,12 +50,13 @@ import {
   type RulesetChartFacts,
   type RulesetNoteCounts,
 } from './facts.ts';
+import type { GaugeId } from './gauge-id.ts';
 import { DEFAULT_LONG_NOTE_TICK, type LongNoteTickRule } from './long-note.ts';
 import { resolvePlugoutDefaultTotal, resolvePlugoutGauge, resolvePlugoutGaugeId } from './plugout.ts';
 import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
 
 /**
- * Ruleset tables for the replay simulators.
+ * The tables of the judge rulesets.
  *
  * Every numeric constant here was read from primary sources (2026-08 HEAD):
  * - beatoraja: `exch-bms2/beatoraja` — `play/JudgeProperty.java`, `play/JudgeAlgorithm.java`,
@@ -260,16 +262,6 @@ export interface RulesetConfig {
   laneSound?: 'plugout';
   /** plugout: AUTO SCRATCH notes only sound; they are neither judged nor counted (0x43fa2e, 0x43e1a4). */
   autoScratchUnjudged?: boolean;
-  /**
-   * Whether the ruleset's own result screen folds empty POORs into its POOR counter. LR2 does — OpenLR2's
-   * `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch and LR2 exposes no separate stat —
-   * so a run judged under LR2 must display the sum to match the real thing. Purely a PRESENTATION rule: the
-   * counts stay separate in `PlayerSummary`, and EX-SCORE and combo are never affected either way.
-   *
-   * beatoraja and That-Which-Must-Not-Be-Named are left `false`: beatoraja shows an empty-POOR figure of its own, and no first-party
-   * measurement of That-Which-Must-Not-Be-Named's counter was found. Flip either one when a source turns up.
-   */
-  emptyPoorCountsInPoorDisplay: boolean;
 }
 
 export interface ResolveRulesetOptions {
@@ -349,22 +341,13 @@ const BMSON_DEFAULT_JUDGE_RANK = 100;
 
 /** beatoraja judgerank percent per `BMSPlayerRule.validate` (NORMAL window rule). */
 function resolveBeatorajaJudgeRank(chart: RulesetChartFacts, rankTable: readonly number[]): number {
-  const exRank = chart.judgeRank.sourceExRank;
-  if (chart.sourceFormat === 'bmson') {
-    // bmson's judge_rank is the judgerank itself; a chart that omits it gets the format default, not BMS #RANK 2.
-    // Decided here rather than in the chart facts so a replay, which records `sourceExRank` only when the chart sets
-    // it, resolves the same windows on replay.
-    return typeof exRank === 'number' && exRank > 0 ? exRank : BMSON_DEFAULT_JUDGE_RANK;
-  }
-  if (typeof exRank === 'number' && exRank > 0) {
-    // BMS #DEFEXRANK: value × (NORMAL-rule rank-2 percent) / 100.
-    return (exRank * rankTable[2]!) / 100;
-  }
-  const rank = chart.judgeRank.sourceRank;
-  if (typeof rank === 'number' && Number.isInteger(rank) && rank >= 0 && rank < rankTable.length) {
-    return rankTable[rank]!;
-  }
-  return rankTable[2]!;
+  const exRank = resolveExRankValue(chart.judgeRank);
+  // bmson's judge_rank is the judgerank itself; a chart that omits it gets the format default, not BMS #RANK 2.
+  if (chart.sourceFormat === 'bmson') return exRank ?? BMSON_DEFAULT_JUDGE_RANK;
+  // BMS #DEFEXRANK: value × (NORMAL-rule rank-2 percent) / 100.
+  if (exRank !== undefined) return (exRank * rankTable[2]!) / 100;
+  const { rank } = chart.judgeRank;
+  return (rank?.unit === 'index' ? rankTable[rank.value] : undefined) ?? rankTable[2]!;
 }
 
 /**
@@ -482,7 +465,7 @@ export interface PracticeRules {
 }
 
 /** Maps the replay's LR2-family gauge pick onto each ruleset's own gauge id. */
-function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string {
+function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): GaugeId {
   if (rulesetId === 'plugout') return resolvePlugoutGaugeId(playGauge);
   switch (playGauge) {
     case 'P-ATTACK':
@@ -506,7 +489,7 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string 
 
 /** beatoraja's gauge `id` of a chart, by the tables the play is judged with. */
 function resolveChartBeatorajaGauge(id: string, total: number, noteCount: number, chart: RulesetChartFacts): GaugeSpec {
-  return resolveBeatorajaGauge(id, total, noteCount, chart.laneMode, { rules: chart.beatorajaRules });
+  return resolveBeatorajaGauge(id, total, noteCount, chart.laneMode);
 }
 
 /**
@@ -677,21 +660,20 @@ function resolveEffectiveTotal(rulesetId: RulesetId, chart: RulesetChartFacts, b
   const fallback = lr2
     ? Math.trunc(resolveDefaultTotal(rulesetId, baseNoteCount, chart.laneMode))
     : resolveDefaultTotal(rulesetId, baseNoteCount, chart.laneMode);
-  const raw = chart.total;
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+  const { total } = chart;
+  if (total === undefined || !Number.isFinite(total.value) || total.value <= 0) {
     return fallback;
   }
-  if ((chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent')
-    return (raw / 100) * fallback;
-  if (!lr2) return raw;
-  const truncated = Math.trunc(raw);
+  if (total.unit === 'percent') return (total.value / 100) * fallback;
+  if (!lr2) return total.value;
+  const truncated = Math.trunc(total.value);
   return truncated < 1 ? fallback : truncated;
 }
 
 /**
  * Builds the ruleset a play runs under, from chart facts plus the per-play choices.
  *
- * This is the single source of truth shared by the live engine and the replay simulator: both produce a
+ * This is the single source of truth shared by the live engine and replay re-judging: both produce a
  * {@link RulesetChartFacts} from their own chart representation and get back the same tables.
  */
 export function resolveRuleset(
@@ -699,12 +681,7 @@ export function resolveRuleset(
   rulesetId: RulesetId,
   options: ResolveRulesetOptions = {},
 ): RulesetConfig {
-  if (
-    options.bmsonTotalMode === 'spec' &&
-    chart.total !== undefined &&
-    chart.total < 0 &&
-    (chart.totalUnit ?? (chart.sourceFormat === 'bmson' ? 'percent' : 'absolute')) === 'percent'
-  )
+  if (options.bmsonTotalMode === 'spec' && chart.total?.unit === 'percent' && chart.total.value < 0)
     throw new RangeError('bmson spec TOTAL must be normalized to a non-negative percentage.');
   const tables = withChartGaugeModifiers(resolveRulesetTables(chart, rulesetId, options), options.chartJudge);
   const config: RulesetConfig = options.strictMine === true ? { ...tables, strictMine: true } : tables;
@@ -843,7 +820,8 @@ function resolveRulesetTables(
       course === undefined ? singleGaugeOf(id) : courseGaugeOf(id, total, course, notes),
     );
   // Another source's gauges under this ruleset's judging: the source's own tables and TOTAL reading, over the number of
-  // judgments this ruleset issues (`notes`), so a play of PGREATs still recovers the source's TOTAL.
+  // judgments this ruleset issues (`notes`), so a play of PGREATs still recovers the source's TOTAL. They replace the
+  // ruleset's own as a whole: a gauge off its source's ladder has no parallel gauges.
   const borrowedGauges = (
     notes: number,
   ):
@@ -963,7 +941,7 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
           table === 'bmson' ? bmsExRankValueToJudgeRankPercent(rank) : resolveBMSRankJudgeRankPercent(rank),
           overrideBadMs,
         );
-  const defExRank = chart.sourceFormat === 'bmson' ? undefined : chart.judgeRank.sourceExRank;
+  const exRank = chart.sourceFormat === 'bmson' ? undefined : resolveExRankValue(chart.judgeRank);
   // GAMBOL fixes the windows whatever the chart's rank: LR2 sets them after the rank's own, as the chart opens and at
   // each NONSTOP rank object. LR2 has no `#EXRANKxx`, so a fixed window ignores those changes too.
   const gambolTables = (table: 'opening' | 'nonstop'): RulesetWindowTables =>
@@ -976,9 +954,9 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
             ? resolveLR2WindowTables(practiceRank, overrideBadMs)
             : initialStage !== undefined
               ? stageTablesOf(initialStage.rank, initialStage.table)
-              : typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0
-                ? exRankTables(defExRank)
-                : resolveLR2WindowTables(chart.judgeRank.percent, overrideBadMs),
+              : exRank !== undefined
+                ? exRankTables(exRank)
+                : resolveLR2WindowTables(resolveJudgeRankPercent(chart.judgeRank), overrideBadMs),
         );
   const timelineTables = [
     ...(gambol !== undefined ? [] : timeline).map((change) => ({
@@ -1028,14 +1006,14 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     emptyPoorOnNextNoteOnly: true,
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: true,
-    emptyPoorCountsInPoorDisplay: true,
   };
 }
 
@@ -1062,12 +1040,10 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
                 resolveBeatorajaWindowTables({
                   ...chart,
                   sourceFormat: change.table === 'bmson' ? 'bmson' : 'bms',
-                  judgeRank: {
-                    percent: chart.judgeRank.percent,
-                    ...(change.table === 'bmson' || change.table === 'bms-exrank'
-                      ? { sourceExRank: change.rank }
-                      : { sourceRank: change.rank }),
-                  },
+                  judgeRank:
+                    change.table === 'bms-exrank'
+                      ? { defExRank: change.rank }
+                      : { rank: { value: change.rank, unit: change.table === 'bmson' ? 'percent' : 'index' } },
                 }),
               ),
             ),
@@ -1105,23 +1081,23 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
       ),
       scratch: 0,
     },
-    ...(hasBeatorajaRulesSince(chart.beatorajaRules, '0.9.0') ? { lnReleaseWaitsForTail: true as const } : {}),
+    lnReleaseWaitsForTail: true,
     headBadSkipsTail: false,
     scratchHoldsBySource: true,
     comboBreaksOnEmptyPoor,
     ...(mode === BEATORAJA_MODES.PMS ? { oneMissPerNote: true as const } : {}),
     mineTrigger: 'hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) =>
-      resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
-    ),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) =>
+        resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
+      ),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: false,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }
 
@@ -1153,13 +1129,13 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     // AC has no mines: import LR2's policy, trigger and POOR accounting together (#1169).
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveDXGauge(id, noteCount)),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveDXGauge(id, noteCount)),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: false,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }

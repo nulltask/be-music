@@ -6,7 +6,7 @@ const BASE62_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstu
 
 /**
  * The radix the chart's keys need: base 36 while every resource fits in 1,295 keys, else base 62. The radix is
- * chart-wide (`bms.base`), so one oversized resource moves every key to base 62.
+ * chart-wide (`idBase`), so one oversized resource moves every key to base 62.
  */
 export function resolveBmsonKeyBase(slotCounts: readonly number[]): 36 | 62 {
   for (const count of slotCounts) {

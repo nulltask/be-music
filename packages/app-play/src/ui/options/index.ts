@@ -29,17 +29,17 @@ import {
 } from '../options-controls.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
 import {
-  migrateOptionValue,
+  qualifyOptionValue,
   practiceReadsJudgeRank,
   practiceReadsTotal,
   type GaugePick,
 } from '@be-music/player-engine/ruleset';
-import { readStoredCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
+import { defaultCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
 import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
 import { readStoredExternalSources } from '../../services/external-sources.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
-import { captureOptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
+import { captureOptionSettings, type OptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -153,7 +153,9 @@ export interface OptionsDialogDeps {
   readonly records: Pick<RecordsService, 'chartBestRecords'>;
   /** The course-maker service, whose card "My courses…" opens. */
   readonly courseMaker: Pick<CourseMakerService, 'panel'>;
-  /** Each Be-Music Skin's stored settings by skin id, which the "Skin settings" folder edits. */
+  /** The stored settings the page started from: what `settings` does not hold is read from here. */
+  readonly startSettings: Pick<Partial<OptionSettings>, 'compressorTuning' | 'renderResolution'>;
+  /** Each Be-Music Skin's settings by skin id, which the "Skin settings" folder edits. */
   readonly skinSettings: SkinSettingsStore;
   /** The beatoraja skin entry picked for each scene type (`SkinType`), which the "Beatoraja skins" pickers write. */
   readonly beatorajaSkinOverridesByType: Map<number, string>;
@@ -289,6 +291,8 @@ export class OptionsDialog {
   public autoDetectResolutionControl: OptionButton | undefined;
   /** Whether a render resolution benchmark is running. */
   public detectingResolution = false;
+  /** Whether the stored settings hold a render resolution, which every save writes. The first-run benchmark leaves it. */
+  public renderResolutionStored: boolean;
   /** Whether this visit already scheduled the first-run benchmark. */
   public firstRunResolutionScheduled = false;
   /**
@@ -300,7 +304,7 @@ export class OptionsDialog {
   /** The loudness offset, shown only while loudness normalization is on. */
   public loudnessOffsetController: OptionRow | undefined;
   /** Compressor tuning in slider units, restored from the last visit; seeds every gameplay mount. */
-  public readonly compressorTunings: Record<TunableCompressor, CompressorTuning> = readStoredCompressorTunings();
+  public readonly compressorTunings: Record<TunableCompressor, CompressorTuning>;
   /** The Capture folder's Video format and Video quality, locked while a recording runs. */
   public recordingSettingControllers: PaneBinding[] = [];
   /**
@@ -467,6 +471,8 @@ export class OptionsDialog {
     this.records = deps.records;
     this.courseMaker = deps.courseMaker;
     this.skinSettings = deps.skinSettings;
+    this.compressorTunings = structuredClone(deps.startSettings.compressorTuning ?? defaultCompressorTunings());
+    this.renderResolutionStored = deps.startSettings.renderResolution !== undefined;
     this.beatorajaSkinOverridesByType = deps.beatorajaSkinOverridesByType;
     this.compressorMode = deps.compressorMode;
     this.outputLatencyMonitor = createOutputLatencyMonitor({
@@ -649,6 +655,7 @@ export class OptionsDialog {
    */
   public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
     optionSettingsSync.save(this.captureSettings(mode));
+    this.renderResolutionStored = true;
     if (mode) this.library.membership.refreshSourceModes();
   }
   /** Every setting as it is now, with `mode` as where the songs of one source are listed. */
@@ -774,13 +781,13 @@ export class OptionsDialog {
     window.location.reload();
   }
   /**
-   * `value` when it is one of `choices`; a bare colliding value from before ADR 0019 as the judge ruleset's own
-   * qualified one; `OFF` otherwise.
+   * `value` when it is one of `choices`; a bare colliding value as the judge ruleset's own qualified one (ADR 0019);
+   * `OFF` otherwise.
    */
   private keepChoice<T extends string>(value: T, choices: readonly T[]): T {
     if (choices.includes(value)) return value;
-    const migrated = migrateOptionValue(value, this.guiState.judgeRuleset) as T;
-    return choices.includes(migrated) ? migrated : ('OFF' as T);
+    const qualified = qualifyOptionValue(this.guiState.judgeRuleset, value) as T;
+    return choices.includes(qualified) ? qualified : ('OFF' as T);
   }
   /** Offers the sorts the select screen has where the player is, with the one in force. */
   public refreshSortChoices(): void {

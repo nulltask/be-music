@@ -19,11 +19,21 @@ export interface OfflineFolder {
   incomplete?: true;
 }
 
-const ROOT = 'be-music-local-copies-v1';
+/** What the name of the copies' directory starts with, before the version of their layout. */
+const ROOT_PREFIX = 'be-music-local-copies-v';
+const ROOT = `${ROOT_PREFIX}0`;
 const INDEX = 'index.json';
 
 async function directory() {
   return (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });
+}
+
+/** The directories inside `parent`. */
+async function directoryNames(parent: FileSystemDirectoryHandle): Promise<string[]> {
+  const names: string[] = [];
+  for await (const item of (parent as unknown as FolderDirectoryLike).values())
+    if (item.kind === 'directory') names.push(item.name);
+  return names;
 }
 
 async function readIndex(folder: FileSystemDirectoryHandle): Promise<Index> {
@@ -97,18 +107,26 @@ export async function saveOfflineFolder(
   }
 }
 
+/**
+ * The copies on this device. Those kept under another version of the layout are listed as incomplete, under
+ * `<directory>/<copy>`: they are not read, and only the player deletes them.
+ */
 export async function offlineFolders(): Promise<OfflineFolder[]> {
   const parent = await directory();
   const list: OfflineFolder[] = [];
-  for await (const item of (parent as unknown as FolderDirectoryLike).values()) {
-    if (item.kind !== 'directory') continue;
-    const id = item.name;
+  for (const id of await directoryNames(parent)) {
     try {
       const { name, files } = await readIndex(await parent.getDirectoryHandle(id));
       list.push({ id, name, count: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) });
     } catch {
       list.push({ id, name: id, count: 0, bytes: 0, incomplete: true });
     }
+  }
+  const origin = await navigator.storage.getDirectory();
+  for (const root of await directoryNames(origin)) {
+    if (!root.startsWith(ROOT_PREFIX) || root === ROOT) continue;
+    for (const name of await directoryNames(await origin.getDirectoryHandle(root)))
+      list.push({ id: `${root}/${name}`, name, count: 0, bytes: 0, incomplete: true });
   }
   return list;
 }
@@ -137,5 +155,10 @@ export async function openOfflineFolder(
 }
 
 export async function deleteOfflineFolder(id: string): Promise<void> {
-  await (await directory()).removeEntry(id, { recursive: true });
+  const [root, name] = id.split('/');
+  if (name === undefined) return (await directory()).removeEntry(id, { recursive: true });
+  // One listed from another version's directory. An id naming any other directory is not a copy's.
+  if (!root!.startsWith(ROOT_PREFIX)) throw new Error('Not a copy');
+  const parent = await (await navigator.storage.getDirectory()).getDirectoryHandle(root!);
+  await parent.removeEntry(name, { recursive: true });
 }

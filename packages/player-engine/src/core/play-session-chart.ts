@@ -8,6 +8,7 @@ import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditi
 import {
   conditionalClock,
   createConditionalPlay,
+  endBehindHead,
   isConditionalChangeInPlay,
   keepsJudgedHead,
   keepsJudgedTail,
@@ -15,7 +16,6 @@ import {
   type ConditionalPlay,
 } from './conditional-play.ts';
 import {
-  SHORTEST_LONG_NOTE_SECONDS,
   createNoteSettler,
   type NoteSettlerInput,
   type SettledCharts,
@@ -29,10 +29,9 @@ import {
   createBeatResolver,
   createTimingResolver,
   createBeatAtSecondsResolverFromTimingResolver,
-  isInvisibleNoteChannel,
-  isLegacyChartPlayOptionProgram,
   isPlayLaneSoundChannel,
   isReversingBPMEvent,
+  listAutoPlaySounds,
   type ChartOptionDiagnostic,
   type ChartOptionProgram,
   type ChartPlayOptionProgram,
@@ -41,11 +40,18 @@ import {
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { resolveEffectiveBattleMode } from './battle-mode.ts';
-import { preparePlaybackChart, resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
+import {
+  preparePlaybackChart,
+  resolveChartTextEndSeconds,
+  type PreparedPlaybackChartData,
+  type PreparePlaybackChartOptions,
+} from './bootstrap.ts';
+import { findChartModifierMismatch, resolveChartModifiers } from './chart-modifiers.ts';
 import { chartNotesCopies } from './chart-notes-options.ts';
 import { arrangeChartPlayLanes } from './chart-play-lanes.ts';
-import { resolveChartAddMineModifier, resolveChartPlayProgram } from './chart-play-options.ts';
+import { CHART_ADD_MINE_MODIFIER, resolveChartPlayProgram } from './chart-play-options.ts';
 import { appendShadowedNoteTriggers, collectRealtimeAudioTriggers } from './engine-audio.ts';
 import {
   collectRealtimeAudioVolumeEvents,
@@ -56,30 +62,16 @@ import {
 } from './engine-preparation.ts';
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
-import { clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
+import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { isTwoPlayerChart } from './two-player.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
  * that a host-prepared chart carries the options the player picked.
  */
-
-/**
- * A copy of the options for one run, with the calibration a host-prepared chart was built with filled in where the
- * player left it unset. The run may change its copy (LR2's automatic judge timing does), never the caller's.
- */
-export function withPreparedChartCalibration(options: PlayerOptions): PlayerOptions {
-  const run = { ...options };
-  run.scrollModifier ??= run.preparedChart?.scrollModifierApplied;
-  run.scrollSection ??= run.preparedChart?.scrollSection;
-  run.scrollRate ??= run.preparedChart?.scrollRate;
-  run.sevenToNinePattern ??= run.preparedChart?.sevenToNinePattern;
-  run.sevenToNineType ??= run.preparedChart?.sevenToNineType;
-  run.hRandomThresholdBPM ??= run.preparedChart?.sevenToNineThresholdBPM;
-  return run;
-}
 
 export interface SessionChartPlay {
   readonly program: ChartPlayOptionProgram;
@@ -100,43 +92,38 @@ export function resolveSessionChartPlay(resolvedChart: ResolvedChart, options: P
   );
 }
 
-/** The options {@link preparePlaybackChart} builds a play's notes with. */
+/**
+ * The options {@link preparePlaybackChart} builds a play's notes with. An option added to it does not compile until this
+ * names it.
+ */
 export function playbackChartPreparationOptions(
   options: PlayerOptions,
   chartPlayOptions: ChartPlayOptionProgram,
-): Parameters<typeof preparePlaybackChart>[1] {
-  return {
+): PreparePlaybackChartOptions {
+  return withoutUndefined<PreparePlaybackChartOptions>({
+    ...resolveChartModifiers(options),
     laneModeExtension: options.laneModeExtension,
-    longNoteModifier: options.longNoteModifier,
-    longNoteRate: options.longNoteRate,
-    battleMode: options.battleMode,
-    dBattleScratch: options.dBattleScratch,
     practice: options.practice,
     judgeRuleset: options.judgeRuleset,
     autoScratch: options.autoScratch,
     autoScratch1P: options.autoScratch1P,
     autoScratch2P: options.autoScratch2P,
-    lr2ExtraMode: options.lr2ExtraMode,
-    lr2ExtraLevel: options.lr2ExtraLevel,
-    lr2Mania: options.lr2Mania,
     speed: options.speed,
     course: options.course,
-    extraNoteDepth: options.extraNoteDepth,
-    extraNoteScratch: options.extraNoteScratch,
     openingMeasureSeconds: options.openingMeasureSeconds,
     longNoteModifierPlacements: options.longNoteModifierPlacements,
-    longNoteOverride: options.longNoteOverride,
-    legacyLongNotes: options.legacyLongNotes,
-    mineModifier: options.mineModifier,
     mineModifierPlacements: options.mineModifierPlacements,
-    scrollModifier: options.scrollModifier,
-    scrollSection: options.scrollSection,
-    scrollRate: options.scrollRate,
+    recordedObjects: options.recordedObjects,
     scrollModifierTimeline: options.scrollModifierTimeline,
     conditionalChart: options.conditionalChart,
     chartNotes: chartPlayOptions.options.notes,
-    chartNotesLegacy: isLegacyChartPlayOptionProgram(chartPlayOptions),
-  };
+    // The host's own keys and side: a play it leaves to the engine has the default ones.
+    laneKeys: undefined,
+    playSide: undefined,
+    // LR2 copies the 1P's mines to the 2P player where both picked one lane option, and a play left to the engine has none
+    // to pick. A replay's 2P player has the mines it recorded.
+    twoPlayerMines: options.recordedObjects?.mines.some(({ channel }) => channel.startsWith('2')) ?? true,
+  });
 }
 
 /**
@@ -221,81 +208,39 @@ export function collectBackgroundTriggers(
   return chained.size > 0 ? triggers.filter((trigger) => !chained.has(trigger.event)) : triggers;
 }
 
-/** Throws unless the chart carries the battle mode and LR2 EXTRA mode the player picked. */
-export function assertPreparedBattleOptions(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
-  const resolvedChart = playbackChart.resolvedChart;
-  const battleRequested = options.battleMode ?? playbackChart.battleMode ?? 'OFF';
+/**
+ * Throws unless the chart is the one the play asks for: prepared with the options that change it as the player picked
+ * them, where the host names any beside a chart of its own, and under the judge rules and the course of the play, which
+ * decide the battle and EXTRA modes that take effect.
+ */
+export function assertPreparedChartModifiers(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
+  const { modifiers, resolvedChart } = playbackChart;
+  const mismatch = findChartModifierMismatch(modifiers, options);
+  if (mismatch !== undefined)
+    throw new RangeError(`The shared prepared chart must be prepared with the selected ${mismatch}.`);
   // A chart that copies itself onto the 2P side replaced the player's battle conversion (#932).
-  const expectedBattle = chartNotesCopies(playbackChart.chartNotes)
+  const battleMode = chartNotesCopies(playbackChart.chartNotes)
     ? 'OFF'
     : resolveEffectiveBattleMode(
-        battleRequested,
+        modifiers.battleMode,
         options.judgeRuleset ?? 'lr2',
         playbackChart.battleSourceVariant ?? resolvedChart.playVariant,
         options.course !== undefined,
         resolvedChart.sourceFormat === 'bms' ? resolvedChart.source.bms.player : undefined,
       );
-  if ((playbackChart.battleMode ?? 'OFF') !== expectedBattle)
-    throw new RangeError('The shared prepared chart must include the selected battle mode.');
-  const lr2ExtraRequested = options.lr2ExtraMode ?? playbackChart.lr2ExtraMode ?? false;
-  if ((playbackChart.lr2ExtraMode ?? false) !== (lr2ExtraRequested && options.course === undefined))
-    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA mode.');
-  if (lr2ExtraRequested && options.lr2ExtraLevel !== undefined && playbackChart.lr2ExtraLevel !== options.lr2ExtraLevel)
-    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA level.');
+  if ((playbackChart.battleMode ?? 'OFF') !== battleMode)
+    throw new RangeError("The shared prepared chart must have the battle mode of the play's judge rules and course.");
+  if ((playbackChart.lr2ExtraMode ?? false) !== (modifiers.lr2ExtraMode && options.course === undefined))
+    throw new RangeError("The shared prepared chart must have the LR2 EXTRA mode of the play's course.");
 }
 
-/** Applies beatoraja's 7-to-9 conversion to a chart prepared here, or checks that a host-prepared chart has it. */
-export function applySessionSevenToNine(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
-  if (!options.preparedChart) {
-    if (options.sevenToNinePattern !== undefined || options.sevenToNineType !== undefined)
-      applySevenToNine(playbackChart, options);
-    return;
-  }
-  if (
-    (options.sevenToNinePattern !== undefined &&
-      options.sevenToNinePattern !== (playbackChart.sevenToNinePattern ?? 0)) ||
-    (options.sevenToNineType !== undefined && options.sevenToNineType !== (playbackChart.sevenToNineType ?? 0)) ||
-    (options.hRandomThresholdBPM !== undefined &&
-      options.hRandomThresholdBPM !== (playbackChart.sevenToNineThresholdBPM ?? 120))
-  )
-    throw new RangeError('Prepared 7-to-9 conversion does not match selected options.');
-}
-
-/** Throws unless the chart carries the EXTRA note, scroll, long-note and mine modifiers the player picked. */
-export function assertPreparedChartModifiers(
-  playbackChart: PreparedPlaybackChartData,
-  options: Pick<
-    PlayerOptions,
-    'extraNoteDepth' | 'extraNoteScratch' | 'scrollModifier' | 'longNoteModifier' | 'longNoteOverride' | 'mineModifier'
-  >,
-): void {
-  const extraDepth = clampExtraNoteDepth(options.extraNoteDepth ?? playbackChart.extraNoteDepth ?? 0);
-  const extraScratch = options.extraNoteScratch ?? playbackChart.extraNoteScratch ?? false;
-  if ((playbackChart.extraNoteDepth ?? 0) !== extraDepth || (playbackChart.extraNoteScratch ?? false) !== extraScratch)
-    throw new RangeError('The shared prepared chart must include the selected EXTRA note options.');
-  if ((options.scrollModifier ?? 'OFF') !== (playbackChart.scrollModifierApplied ?? 'OFF'))
-    throw new RangeError('The shared prepared chart must include the selected scroll modifier.');
-  if (
-    options.longNoteModifier?.startsWith('ADD_') &&
-    playbackChart.longNoteModifierApplied !== options.longNoteModifier
-  )
-    throw new RangeError('The shared prepared chart must include the selected long-note modifier.');
-  if ((options.longNoteOverride ?? 'AUTO') !== (playbackChart.longNoteOverrideApplied ?? 'AUTO'))
-    throw new RangeError('The shared prepared chart must include the selected Long Note Override.');
-  if (options.mineModifier?.startsWith('ADD_') && playbackChart.mineModifierApplied !== options.mineModifier)
-    throw new RangeError('The shared prepared chart must include the selected mine modifier.');
-}
-
-/** Mine REMOVE: drops the chart's mines and counts them as the modifier's changes. */
-export function removeSessionMines(
-  playbackChart: PreparedPlaybackChartData,
-  options: Pick<PlayerOptions, 'mineModifier'>,
-): void {
-  if (options.mineModifier !== 'REMOVE') return;
+/** Mine REMOVE: drops the mines of a chart prepared with it and counts them as the modifier's changes. */
+export function removeSessionMines(playbackChart: PreparedPlaybackChartData): void {
+  if (playbackChart.modifiers.mineModifier !== 'REMOVE') return;
   // KaleidBeat potions stay, with the dummy potions; a dummy mine leaves with the mines without counting as one.
   const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true).length;
   playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
-  // Keep the shared array identity when the host prepared the chart before choosing REMOVE.
+  // The host shows the same arrays.
   for (const mines of new Set([playbackChart.landmineNotes, playbackChart.renderLandmineNotes])) {
     const kept = mines.filter((mine) => mine.potion === true);
     mines.length = 0;
@@ -333,10 +278,10 @@ function reversalSongEnd(
   for (const note of playback.notes)
     if (note.conditionalHidden !== true) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
   for (const mine of playback.landmineNotes) if (mine.conditionalHidden !== true) end = Math.max(end, mine.seconds + 2);
-  for (const trigger of chart.sampleTriggers) {
-    if (trigger.channel === '01' || (auto && !isInvisibleNoteChannel(trigger.channel))) {
+  // The sounds past the reversal count too, though the play never reaches them.
+  for (const trigger of listAutoPlaySounds({ sampleTriggers: chart.sampleTriggers, reversal: undefined })) {
+    if (auto || trigger.channel === '01')
       end = Math.max(end, trigger.seconds + (durations?.get(trigger.sampleKey) ?? 0));
-    }
   }
   if (auto) for (const cues of [chart.bga.base, chart.bga.layer]) end = Math.max(end, cues.at(-1)?.seconds ?? 0);
   return end;
@@ -454,7 +399,7 @@ export async function prepareSessionChart(
   // A replay's recorded notes already hold the chart's ADDMINE and arrangement.
   const preparesChartPlayOptions = options.preparedChart === undefined && !replay;
   if (preparesChartPlayOptions && chartPlay.program.options.addMine === true)
-    options.mineModifier = resolveChartAddMineModifier(chartPlay.program);
+    options.mineModifier = CHART_ADD_MINE_MODIFIER;
   const defaultVolumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
   const realtimeAudioEndSeconds =
     options.audio === false
@@ -477,9 +422,9 @@ export async function prepareSessionChart(
   const withoutSoundCut = (chart: ResolvedChart): ResolvedChart =>
     dynamicReversal ? withChartOverrides(chart, { reversal: undefined }) : chart;
   const backgroundTriggers = collectBackgroundTriggers(withoutSoundCut(playbackChart.resolvedChart), mode);
-  assertPreparedBattleOptions(playbackChart, options);
-  applySessionSevenToNine(playbackChart, options);
   assertPreparedChartModifiers(playbackChart, options);
+  // beatoraja's 7 TO 9 comes after the lane options, which a host that prepared the chart has applied itself.
+  if (playbackChart.sevenToNineApplied === undefined) applySevenToNine(playbackChart);
   // From here on the chart is the one played: arranged, converted and with its modifiers applied.
   const resolvedChart = playbackChart.resolvedChart;
   const compiledOptions =
@@ -500,7 +445,7 @@ export async function prepareSessionChart(
     dynamicReversal && !options.practice && mode === 'auto' && !replay
       ? await loadReversalDurations(resolvedChart, options)
       : undefined;
-  removeSessionMines(playbackChart, options);
+  removeSessionMines(playbackChart);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   const shadowedTriggers = appendShadowedNoteTriggers(
     backgroundTriggers,
@@ -616,12 +561,12 @@ function followBranchTiming(
   const { playbackChart, options, defaultBeat, backgroundTriggers, shadowedTriggers, readBranchChart2P } = input;
   const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds } = input.start;
   const { resolvedChart } = playbackChart;
-  const blocks = all.bms.conditionalBlocks!;
+  const blocks = all.prepared!.conditionalBlocks!;
   const rebuildOptions =
     options.chartOptionProgram === undefined &&
     options.replayInputs === undefined &&
     all.events.some((event) => event.channel === 'A6');
-  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const remove = playbackChart.modifiers.scrollModifier === 'REMOVE';
   const resize = remove || blocks.some((block) => block.measureLengths);
   const defaultStart = { play: startAtSeconds, loop: practiceLoopStartSeconds };
   const practiceBeats = options.practice && {
@@ -634,6 +579,7 @@ function followBranchTiming(
     resize,
     Object.values(practiceBeats ?? {}).filter((beat) => beat >= 0),
   );
+  const laidOut = readNotePlaces(playbackChart);
   let currentBeat = defaultBeat;
   let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
   settleSessionNotes(
@@ -653,6 +599,7 @@ function followBranchTiming(
     const selected = index === undefined ? resolvedChart : input.readBranchChart();
     const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
     const active = removed?.chart ?? selected;
+    if (index !== undefined) rememberReversal(conditional, index, taken.clock, active);
     taken = { chart: selected, clock: active };
     conditional.scrollModifierChanged = removed?.changed;
     const resolver = active.beatResolver;
@@ -666,8 +613,15 @@ function followBranchTiming(
     conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
     for (const play of [conditional, conditional2P])
       if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
-    const from = index === undefined ? -Infinity : beats[index]!;
-    moveNotesToClock(playbackChart, conditional, index, { active, from, resize, tails });
+    if (index === undefined) putNotesBack(laidOut);
+    else
+      moveNotesToClock(laidOut, conditional, {
+        active,
+        start: resolvedChart,
+        from: beats[index]!,
+        resize,
+        tails,
+      });
     moveJudgedZoneNotes(playbackChart.scorableNotes);
     if (resize) {
       // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
@@ -706,6 +660,18 @@ function followBranchTiming(
   return (seconds) => currentBeat(seconds);
 }
 
+/** Keeps the reversal that block `index` changes, for the replay: an input before the block was judged by it. */
+function rememberReversal(
+  conditional: ConditionalPlay,
+  index: number,
+  { timing: { reversal: before } }: ResolvedChart,
+  { timing: { reversal: after } }: ResolvedChart,
+): void {
+  if (before === undefined ? after === undefined : after && toJudgeUs(before.seconds) === toJudgeUs(after.seconds))
+    return;
+  conditional.run.previousReversals.set(index, before?.seconds);
+}
+
 /**
  * The volume and `#EXRANKxx` changes of every branch, for a play that takes its branches in `conditional`. `reversal` is
  * the chart's own, where no branch can change it. `undefined` when the chart has no such change or the play evaluates no
@@ -732,7 +698,9 @@ function followBranchChanges(
       ? {
           readJudgeRankChanges: () =>
             judgeRank
-              .filter(({ event, seconds }) => isConditionalChangeInPlay(conditional, event.conditional, seconds))
+              .filter(({ event, seconds }) =>
+                isConditionalChangeInPlay(conditional, event.prepared?.conditional, seconds),
+              )
               .sort((left, right) => left.seconds - right.seconds),
         }
       : {}),
@@ -764,7 +732,9 @@ function createSessionPlayEnd(
       ? { sounds: [...chart.backgroundTriggers, ...chart.volumeEvents] }
       : { hostSounds: chart.backgroundTriggers }),
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
-      event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
+      event.prepared?.conditional && (event.channel === '99' || event.channel === 'A6')
+        ? [event.prepared?.conditional]
+        : [],
     ),
     changesEnd: () =>
       Math.max(
@@ -788,11 +758,11 @@ function resolveBranchChart(
   return resolveChart(
     {
       ...all,
-      measures: conditionalMeasures(all, clock.selections),
-      events: all.events.filter(({ channel, conditional: tag }) => {
+      measures: conditionalMeasures(all, clock.run.selections),
+      events: all.events.filter(({ channel, prepared: { conditional: tag } = {} }) => {
         if (tag === undefined) return true;
-        const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
-        return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
+        const { run, blocks } = isTempoChannel(channel) ? clock : conditional;
+        return tag.branch === (run.selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
       }),
     },
     options,
@@ -850,28 +820,13 @@ function settleSessionNotes(
   }
 }
 
-/**
- * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index` (with
- * the `#DEFAULT` ones before any block). With `resize`, where measure lengths change, `tails` places the long notes' ends
- * again.
- */
-function moveNotesToClock(
-  playbackChart: PreparedPlaybackChartData,
-  conditional: ConditionalPlay,
-  index: number | undefined,
-  {
-    active,
-    from,
-    resize,
-    tails,
-  }: {
-    active: ResolvedChart;
-    from: number;
-    resize: boolean;
-    tails: ReadonlyMap<object, TailPlace>;
-  },
-): void {
-  const { beatResolver: resolver, timing } = active;
+type ClockedNote = TimedPlayableNote | TimedLandmineNote;
+
+/** The beats and seconds a note was laid out at, before any branch moved it. */
+type NotePlace = Pick<TimedPlayableNote, 'beat' | 'seconds' | 'endBeat' | 'endSeconds' | 'visibleUntilBeat'>;
+
+function readNotePlaces(playbackChart: PreparedPlaybackChartData): Map<ClockedNote, NotePlace> {
+  const places = new Map<ClockedNote, NotePlace>();
   for (const notes of [
     playbackChart.notes,
     playbackChart.landmineNotes,
@@ -879,32 +834,109 @@ function moveNotesToClock(
     playbackChart.dummyNotes ?? [],
   ]) {
     for (const note of notes) {
-      // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
-      const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
-      const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
-      if (beat >= from && !headJudged) {
-        note.beat = beat;
-        const seconds = timing.beatToSeconds(beat);
-        if (index !== undefined && seconds !== note.seconds)
-          (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-        note.seconds = seconds;
-      }
-      // A long note can start before the block and end after it.
-      if ('endBeat' in note && note.endBeat !== undefined) {
-        const place = tails.get(note);
-        const endBeat = place ? resolver.measureToBeat(...place) : note.endBeat;
-        if (endBeat >= from) {
-          if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
-          note.endBeat = endBeat;
-          if (index === undefined || !keepsJudgedTail(conditional, note)) {
-            const endSeconds = timing.beatToSeconds(endBeat);
-            // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
-            note.endSeconds = headJudged ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS) : endSeconds;
-          }
-        }
-      }
+      const { beat, seconds } = note;
+      const { endBeat, endSeconds, visibleUntilBeat }: Partial<NotePlace> = 'endBeat' in note ? note : {};
+      places.set(note, { beat, seconds, endBeat, endSeconds, visibleUntilBeat });
     }
   }
+  return places;
+}
+
+/**
+ * Puts the notes back where they were laid out. Their beats alone do not tell: a generator that works in time, as LR2's
+ * ADD LONGNOTES and ADD MINES do, can end or place one during a STOP, which is a single beat, or before the chart.
+ */
+function putNotesBack(places: ReadonlyMap<ClockedNote, NotePlace>): void {
+  for (const [note, { beat, seconds, endBeat, endSeconds, visibleUntilBeat }] of places) {
+    note.beat = beat;
+    note.seconds = seconds;
+    if (!('endBeat' in note)) continue;
+    note.endBeat = endBeat;
+    note.endSeconds = endSeconds;
+    note.visibleUntilBeat = visibleUntilBeat;
+  }
+}
+
+/**
+ * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at a block. With
+ * `resize`, where measure lengths change, `tails` places the long notes' ends again. `start` is the chart the notes were
+ * laid out on.
+ */
+function moveNotesToClock(
+  places: ReadonlyMap<ClockedNote, NotePlace>,
+  conditional: ConditionalPlay,
+  {
+    active,
+    start,
+    from,
+    resize,
+    tails,
+  }: {
+    active: ResolvedChart;
+    start: ResolvedChart;
+    from: number;
+    resize: boolean;
+    tails: ReadonlyMap<object, TailPlace>;
+  },
+): void {
+  const { beatResolver: resolver, timing } = active;
+  const placeHead = (note: ClockedNote, laidOut: NotePlace): number => {
+    if (!resize) return note.beat;
+    const beat = resolver.eventToBeat(note.event);
+    // The event of a note placed by time has a rounded position.
+    return beat === start.beatResolver.eventToBeat(note.event) ? laidOut.beat : beat;
+  };
+  for (const [note, laidOut] of places) {
+    // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
+    const headJudged = keepsJudgedHead(conditional, note);
+    const beat = placeHead(note, laidOut);
+    if (beat >= from && !headJudged) {
+      note.beat = beat;
+      note.seconds = secondsOnClock(timing, beat, start.timing, laidOut);
+    }
+    // A long note can start before the block and end after it.
+    if (!('endBeat' in note) || note.endBeat === undefined) continue;
+    const place = tails.get(note);
+    const endBeat = place ? resolver.measureToBeat(...place) : note.endBeat;
+    if (endBeat < from) continue;
+    if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
+    note.endBeat = endBeat;
+    if (keepsJudgedTail(conditional, note)) continue;
+    // One that ended where it starts was judged as a tap, and stays one.
+    if (headJudged && note.endSeconds! <= note.seconds) continue;
+    const endSeconds = secondsOnClock(timing, endBeat, start.timing, {
+      beat: laidOut.endBeat!,
+      seconds: laidOut.endSeconds!,
+    });
+    note.endSeconds = endBehindHead(note, endSeconds, headJudged);
+  }
+}
+
+/** How far from a STOP's beat an object placed by time can be read, its position rounded to a millionth of a measure. */
+const STOP_BEAT_TOLERANCE = 1e-5;
+/** The rounding between a second and the second of its beat. */
+const ON_BEAT_TOLERANCE_SECONDS = 1e-9;
+
+/**
+ * The second of `beat` on the clock of `timing`, for an object laid out at `laidOut` on the clock of `start`. One laid out
+ * during a STOP stays as far into the STOP of the new clock, or at its end when that is shorter.
+ */
+function secondsOnClock(
+  timing: ResolvedChart['timing'],
+  beat: number,
+  start: ResolvedChart['timing'],
+  laidOut: Pick<NotePlace, 'beat' | 'seconds'>,
+): number {
+  const seconds = timing.beatToSeconds(beat);
+  const laidOutBeatSeconds = start.beatToSeconds(laidOut.beat);
+  const intoStop = laidOut.seconds - laidOutBeatSeconds;
+  if (!(intoStop > ON_BEAT_TOLERANCE_SECONDS)) return seconds === laidOutBeatSeconds ? laidOut.seconds : seconds;
+  const stop = timing.stopPoints.find((point) => Math.abs(point.beat - beat) < STOP_BEAT_TOLERANCE);
+  if (stop === undefined) return seconds;
+  const stopStart = timing.beatToSeconds(stop.beat);
+  // Not the sum on a clock that did not move it: its last bit can differ.
+  if (stopStart === laidOutBeatSeconds && stop.seconds >= intoStop) return laidOut.seconds;
+  return stopStart + Math.max(0, Math.min(intoStop, stop.seconds));
 }
 
 function conditionalTailPositions(
@@ -914,7 +946,7 @@ function conditionalTailPositions(
 ) {
   const resolvedChart = playbackChart.resolvedChart;
   // REMOVE stores display beats. Recover the original LN endpoint before changing clocks.
-  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const remove = playbackChart.modifiers.scrollModifier === 'REMOVE';
   const base = remove ? createBeatResolver(resolvedChart.source) : resolvedChart.beatResolver;
   const originalBeat = remove
     ? createBeatAtSecondsResolverFromTimingResolver(createTimingResolver(resolvedChart.source))
@@ -941,8 +973,10 @@ function conditionalReversal(
   replay: boolean,
   beatAtSeconds: (seconds: number) => number,
 ): SessionReversal {
-  const seconds =
-    replay && options.replayReversalActivationUs !== undefined ? options.replayReversalActivationUs / 1e6 : Infinity;
+  const activationUs = replay ? options.replayReversalActivationUs : Infinity;
+  // A replay without the activation mirrors its inputs around the reversal in play, as its re-judging does.
+  if (activationUs === undefined) return {};
+  const seconds = activationUs / 1e6;
   return { reversalAnchor: { seconds, beat: Number.isFinite(seconds) ? beatAtSeconds(seconds) : 0 } };
 }
 
@@ -969,7 +1003,7 @@ function resolveBranchBeatClock(
     : (seconds: number) => {
         if (conditional)
           for (const { block, choices } of branchBeats) {
-            const selected = conditional.selections[block];
+            const selected = conditional.run.selections[block];
             if (
               selected === undefined ||
               seconds < conditional.blocks[block]!.seconds ||
@@ -989,7 +1023,7 @@ function createSessionConditionalPlays(
   mode: 'auto' | 'manual',
 ): Pick<SessionChart, 'conditional' | 'conditional2P'> {
   const create = (selections: PlayerOptions['conditionalSelections']): ConditionalPlay | undefined =>
-    createConditionalPlay(options.conditionalChart?.bms.conditionalBlocks, playbackChart.resolvedChart, {
+    createConditionalPlay(options.conditionalChart?.prepared?.conditionalBlocks, playbackChart.resolvedChart, {
       auto: mode === 'auto',
       ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
       ...(selections !== undefined ? { forcedSelections: selections } : {}),
@@ -998,7 +1032,6 @@ function createSessionConditionalPlays(
   const conditional = create(options.conditionalSelections);
   if (conditional === undefined) return {};
   if (!twoPlayer) return { conditional };
-  // A replay recorded before each player had their own branches gives one list for both.
-  const conditional2P = create(options.conditionalSelections2P ?? options.conditionalSelections);
+  const conditional2P = create(options.conditionalSelections2P);
   return { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) };
 }

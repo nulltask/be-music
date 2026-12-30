@@ -2,15 +2,20 @@
 //
 // `__Host-be-music.device` is set with `Set-Cookie`, so it is not script-writable storage. Safari's seven-day cap
 // deletes `localStorage` and IndexedDB after seven days of Safari use without a visit; this cookie stays, and the
-// next visit reads the document back from R2. New objects are gzip-compressed JSON; a plain JSON object written
-// earlier still reads. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which
-// `/ffmpeg-core/` refuses because that route reaches only the core's own files.
+// next visit reads the document back from R2. The objects are gzip-compressed JSON, and one stored without compression
+// reads as well. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which `/ffmpeg-core/`
+// refuses because that route reaches only the core's own files.
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
 const DEVICE_COOKIE = '__Host-be-music.device';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
-const MAX_BODY_BYTES = 64 * 1024;
+/**
+ * The largest document a player may store: some 9,000 favourites, at the 115 bytes a Registry chart's id takes, which are
+ * most of a large one. It keeps a browser that sends something else from filling the bucket. A refusal is final until the
+ * player removes something, so Play tells them (`OptionSettingsSync.tooLarge`).
+ */
+const MAX_BODY_BYTES = 1024 * 1024;
 const KEY_PREFIX = 'player-settings';
 
 /**
@@ -95,8 +100,8 @@ export async function handlePlayerSettings(
   const origin = request.headers.get('origin');
   const target = new URL(request.url).origin;
   if (origin !== target) return json({ error: 'origin' }, 403, device.id);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return json({ error: 'too-large' }, 413, device.id);
+  const text = await bodyText(request);
+  if (text === undefined) return json({ error: 'too-large' }, 413, device.id);
   let body: unknown;
   try {
     body =
@@ -115,6 +120,12 @@ export async function handlePlayerSettings(
   if (stored === 'stale') return json({ error: 'stale-settings' }, 409, device.id);
   if (!stored) return json({ error: 'conflict' }, 409, device.id);
   return json(stored, 200, device.id);
+}
+
+/** The body of a write, or `undefined` when it is larger than {@link MAX_BODY_BYTES}. */
+async function bodyText(request: Request): Promise<string | undefined> {
+  const bytes = await request.arrayBuffer();
+  return bytes.byteLength > MAX_BODY_BYTES ? undefined : new TextDecoder().decode(bytes);
 }
 
 interface Snapshot {
@@ -199,7 +210,7 @@ async function storeNewer(
   return undefined;
 }
 
-/** gzip of the JSON stored in R2. Objects written as plain JSON still read. */
+/** gzip of the JSON stored in R2. */
 async function gzipText(text: string): Promise<ArrayBuffer> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return await new Response(stream).arrayBuffer();
@@ -259,8 +270,8 @@ async function libraryPreferences(
   const object = await bucket.get(key);
   const current = object ? JSON.parse(await storedText(object)) : { revision: 0, folders: [], excluded: [] };
   if (request.method === 'GET') return json(current, 200, device);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return json({ error: 'too-large' }, 413, device);
+  const text = await bodyText(request);
+  if (text === undefined) return json({ error: 'too-large' }, 413, device);
   let body: unknown;
   try {
     body = JSON.parse(text);

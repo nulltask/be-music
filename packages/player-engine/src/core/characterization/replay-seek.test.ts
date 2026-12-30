@@ -63,8 +63,8 @@ describe('a replay that seeks', () => {
     }
   }
 
-  test('a replay aborted early clamps a seek to its recorded end', async () => {
-    const options: PlayerOptions = { replayInputs: [], replayAbortedAtUs: 1_200_000 };
+  test('the replay of a play given up clamps a seek to its recorded end', async () => {
+    const options: PlayerOptions = { replayInputs: [], replayEnd: { reason: 'quit', timeUs: 1_200_000 } };
     const fromStart = await observePlay({ driver: 'manual', chart: basicChart(), options, captureAt: [1.2] });
     const sought = await observePlay({
       driver: 'manual',
@@ -81,8 +81,8 @@ describe('a replay that seeks', () => {
   test('rebuilds held long notes and resumes their keysounds partway without replaying old effects', async () => {
     const options: PlayerOptions = {
       replayInputs: [
-        { timeUs: 500_000, seq: 0, action: 'down', channels: ['11'], source: 0 },
-        { timeUs: 1_500_000, seq: 1, action: 'up', channels: ['11'], source: 0 },
+        { timeUs: 500_000, action: 'down', channels: ['11'], source: 0 },
+        { timeUs: 1_500_000, action: 'up', channels: ['11'], source: 0 },
       ],
     };
     const held = await observePlay({

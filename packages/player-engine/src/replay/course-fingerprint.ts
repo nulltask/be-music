@@ -75,9 +75,11 @@ export function computeCourseFingerprint(input: CourseFingerprintInput): string 
 
 /**
  * Each stage's chart fingerprint as a course replay records it: a played stage's `chart.chartFingerprint`, an
- * unreached stage's own `chartFingerprint`. `undefined` where the log does not say.
+ * unreached stage's own `chartFingerprint`, and the one a NONSTOP run names each stage's chart by. `undefined` where the
+ * log does not say.
  */
 export function resolveCourseStageChartFingerprints(courseLog: BeMusicCourseReplay): Array<string | undefined> {
+  if (courseLog.nonstop !== undefined) return courseLog.nonstop.stages.map((stage) => stage.chart.chartFingerprint);
   return courseLog.stages.map((entry) => (entry.played ? entry.replay.chart.chartFingerprint : entry.chartFingerprint));
 }
 

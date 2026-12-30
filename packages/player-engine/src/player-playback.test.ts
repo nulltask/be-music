@@ -1059,7 +1059,7 @@ describe('player', () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
     json.metadata.title = 'Replay Test';
-    json.metadata.total = 300;
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
 
     let replay: BeMusicReplay | undefined;
@@ -1079,20 +1079,23 @@ describe('player', () => {
 
     expect(replay).toBeDefined();
     expect(replay!.format).toBe('be-music-replay');
-    expect(replay!.version).toBe(0);
+    expect(replay!.version).toBe('0.0.0');
     expect(replay!.clock).toEqual({ unit: 'us', origin: 'chart-zero' });
     expect(replay!.chart.title).toBe('Replay Test');
-    expect(replay!.chart.total).toBe(300);
-    expect(replay!.chart.noteCount).toBe(1);
+    expect(replay!.chart.total).toEqual({ value: 300, unit: 'absolute' });
     expect(replay!.chart.notes).toHaveLength(1);
-    expect(replay!.chart.notes[0]).toMatchObject({ id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 });
-    expect(replay!.play).toMatchObject({ mode: 'manual', autoScratch: false, gauge: 'GROOVE' });
+    expect(replay!.chart.notes[0]).toMatchObject({ channel: '11', type: 'normal', timeUs: 1_000_000 });
+    expect(replay!.play).toMatchObject({
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+    });
     expect(replay!.play.randomLane).toEqual({ p1: 'MIRROR' });
     expect(replay!.play.randomDraws).toBeUndefined();
-    expect(replay!.play.aborted).toBeUndefined();
+    expect(replay!.play.end).toEqual({ reason: 'complete' });
     // The single scheduled press resolves against lane channel 11 with a chart-relative µs timestamp near the note.
     expect(replay!.inputs).toHaveLength(1);
-    expect(replay!.inputs[0]).toMatchObject({ seq: 0, action: 'down', channels: ['11'] });
+    expect(replay!.inputs[0]).toMatchObject({ action: 'down', channels: ['11'] });
     expect(Math.abs(replay!.inputs[0]!.timeUs - 1_000_000)).toBeLessThan(250_000);
     // The native cache mirrors the engine's own summary.
     const native = replay!.results?.native;
@@ -1112,7 +1115,7 @@ describe('player', () => {
     // the recorded input stream — the judgments must reproduce exactly, even at a different engine speed.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.total = 300;
+    json.metadata.total = { value: 300, unit: 'absolute' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 2], value: '01' },
       { measure: 1, channel: '12', position: [1, 2], value: '01' },
@@ -1241,9 +1244,9 @@ describe('player', () => {
     // GOOD ±116.67 ms) it is a GOOD.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
-    const replayInputs = [{ seq: 0, timeUs: 1_035_000, action: 'down' as const, channels: ['11'], source: 0 }];
+    const replayInputs = [{ timeUs: 1_035_000, action: 'down' as const, channels: ['11'], source: 0 }];
     const base = { speed: 8, leadInMs: 0, audio: false, tui: false, replayInputs } as const;
 
     const lr2 = await manualPlay(json, { ...base });
@@ -1265,7 +1268,7 @@ describe('player', () => {
     // five-key BAD window is symmetric.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 3;
+    json.metadata.rank = { value: 3, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '19', position: [0, 1], value: '01' },
@@ -1274,11 +1277,11 @@ describe('player', () => {
 
     const late = await manualPlay(json, {
       ...base,
-      replayInputs: [{ seq: 0, timeUs: 1_250_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 1_250_000, action: 'down' as const, channels: ['11'], source: 0 }],
     });
     const early = await manualPlay(json, {
       ...base,
-      replayInputs: [{ seq: 0, timeUs: 750_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 750_000, action: 'down' as const, channels: ['11'], source: 0 }],
     });
 
     expect(late.bad).toBe(1);
@@ -1293,7 +1296,7 @@ describe('player', () => {
     const chart = (): ReturnType<typeof createEmptyJSON> => {
       const json = createEmptyJSON('bms');
       json.metadata.bpm = 240;
-      json.metadata.rank = 3;
+      json.metadata.rank = { value: 3, unit: 'index' };
       json.events = [
         { measure: 1, channel: '11', position: [0, 1], value: '01' },
         { measure: 1, channel: '16', position: [0, 1], value: '01' },
@@ -1303,7 +1306,7 @@ describe('player', () => {
     };
     const base = { speed: 8, leadInMs: 0, audio: false, tui: false, judgeRuleset: 'beatoraja' } as const;
     const pressAt = (channel: string) => [
-      { seq: 0, timeUs: 1_065_000, action: 'down' as const, channels: [channel], source: 0 },
+      { timeUs: 1_065_000, action: 'down' as const, channels: [channel], source: 0 },
     ];
 
     const key = await manualPlay(chart(), { ...base, replayInputs: pressAt('11') });
@@ -1323,7 +1326,7 @@ describe('player', () => {
     // chart in 7-key mode.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240; // one measure = 1 s
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '11', position: [4, 25], value: '01' }, // +160 ms
@@ -1334,7 +1337,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      replayInputs: [{ seq: 0, timeUs: 1_130_000, action: 'down' as const, channels: ['11'], source: 0 }],
+      replayInputs: [{ timeUs: 1_130_000, action: 'down' as const, channels: ['11'], source: 0 }],
     };
 
     const lr2 = await manualPlay(json, { ...base });

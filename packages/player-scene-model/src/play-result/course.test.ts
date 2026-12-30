@@ -1,6 +1,11 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  createReplayRules,
+} from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
 import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
@@ -49,9 +54,14 @@ describe('playResultFromCourseRun', () => {
     trophy: 'goldmedal',
     stages: [],
   };
-  const courseLog = (judgeRuleset?: 'lr2' | 'beatoraja', mode: 'manual' | 'auto' = 'manual'): BeMusicCourseReplay => {
+  const courseLog = (ruleset: 'lr2' | 'beatoraja' = 'lr2', mode: 'manual' | 'auto' = 'manual'): BeMusicCourseReplay => {
     const replay = {
-      play: { mode, autoScratch: false, gauge: 'GROOVE', ...(judgeRuleset ? { judgeRuleset } : {}) },
+      play: {
+        rules: createReplayRules(ruleset),
+        mode,
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
     } as unknown as BeMusicReplay;
     return { stages: [{ played: true, replay }] } as unknown as BeMusicCourseReplay;
   };
@@ -118,6 +128,18 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), failed, courseLog()).courseRun?.missCount).toBe(28);
   });
 
+  test("shows the POORs as a stage's result does: LR2's with the empty POORs, the engine's count beside them", () => {
+    const judge = { ...result.judge, pgreat: 34, poor: 2, emptyPoor: 5 };
+    const run = { ...result, judge };
+    expect(playResultFromCourseRun(course(), run, courseLog())).toMatchObject({
+      score: { poor: 7, emptyPoor: 5 },
+      judgedPoor: 2,
+    });
+    const apart = playResultFromCourseRun(course(), run, courseLog('beatoraja'));
+    expect(apart.score).toMatchObject({ poor: 2, emptyPoor: 5 });
+    expect(apart).not.toHaveProperty('judgedPoor');
+  });
+
   test('tells the mine POORs apart, which judge no note', () => {
     const judge = { ...result.judge, pgreat: 34, poor: 5 };
     expect(playResultFromCourseRun(course(), { ...result, judge, minePoor: 3 }, courseLog()).score).toMatchObject({
@@ -139,7 +161,21 @@ describe('playResultFromCourseRun', () => {
 
   test('shows a plugout course on its 100000-point scale, whether or not a stage was played', () => {
     const plugout = { ...result, ruleset: 'plugout/0', judge: { ...result.judge, pgreat: 30, great: 6 } };
-    const log = { stages: [{ played: true, replay: { play: { mode: 'manual', judgeRuleset: 'plugout' } } }] };
+    const log = {
+      stages: [
+        {
+          played: true,
+          replay: {
+            play: {
+              autoScratch: { p1: false, p2: false },
+              gauge: { p1: 'GROOVE' },
+              mode: 'manual',
+              rules: createReplayRules('plugout'),
+            },
+          },
+        },
+      ],
+    };
     // 100000·30/36 + 50000·6/36, each term truncated.
     const expected = 83333 + 8333;
     expect(playResultFromCourseRun(course(), plugout, log as unknown as BeMusicCourseReplay).score.score).toBe(

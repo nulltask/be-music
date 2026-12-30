@@ -48,6 +48,6 @@ test('a malformed condition falls through and duplicate defaults keep the first 
 test('static draws preserve the dynamic block and the conflicting A6 cues', () => {
   const { conditionalChart, randomDraws } = prepare('boundary.bms', boundary);
   expect(randomDraws).toHaveLength(1);
-  expect(conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+  expect(conditionalChart?.prepared?.conditionalBlocks).toHaveLength(1);
   expect(conditionalChart?.events.filter((e) => e.channel === 'A6').map((e) => e.value)).toEqual(['01', '02', '02']);
 });

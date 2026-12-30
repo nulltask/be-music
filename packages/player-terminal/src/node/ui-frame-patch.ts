@@ -4,10 +4,13 @@ export interface PlayerUIFrameNoteStateUpdate {
   index: number;
   judged: boolean;
   visibleUntilBeat?: number;
-  /** Whether the note belongs to a `#CONDITIONAL` branch the play is not taking. */
-  conditionalHidden?: true;
 }
 
+/**
+ * A frame as it goes to the UI worker. The three collections go together and only when one of them is another array than
+ * in the last frame: the first frame, and after a `#CONDITIONAL` branch or a seek changed what is in play. In between, a
+ * patch holds what changed of the notes.
+ */
 export interface PlayerUIFramePatch extends Omit<PlayerUIFramePayload, 'notes' | 'landmineNotes' | 'invisibleNotes'> {
   notes?: PlayerUIFrameNote[];
   landmineNotes?: PlayerUIFrameNote[];
@@ -18,23 +21,22 @@ export interface PlayerUIFramePatch extends Omit<PlayerUIFramePayload, 'notes' |
 interface NoteStateSnapshot {
   judged: boolean;
   visibleUntilBeat?: number;
-  conditionalHidden?: true;
 }
 
 export function createUIFramePatchBuilder(): (frame: Readonly<PlayerUIFramePayload>) => PlayerUIFramePatch {
-  let staticCollectionsSent = false;
-  let lastNotes: ReadonlyArray<PlayerUIFrameNote> | undefined;
+  let sent: Pick<PlayerUIFramePayload, 'notes' | 'landmineNotes' | 'invisibleNotes'> | undefined;
   let noteStateSnapshots: NoteStateSnapshot[] = [];
 
   return (frame) => {
-    const notesChanged = lastNotes !== frame.notes;
-    if (!staticCollectionsSent || notesChanged) {
-      staticCollectionsSent = true;
-      lastNotes = frame.notes;
+    if (
+      sent?.notes !== frame.notes ||
+      sent.landmineNotes !== frame.landmineNotes ||
+      sent.invisibleNotes !== frame.invisibleNotes
+    ) {
+      sent = { notes: frame.notes, landmineNotes: frame.landmineNotes, invisibleNotes: frame.invisibleNotes };
       noteStateSnapshots = frame.notes.map((note) => ({
         judged: note.judged,
         visibleUntilBeat: note.visibleUntilBeat,
-        ...(note.conditionalHidden === true ? { conditionalHidden: true } : {}),
       }));
       return frame;
     }
@@ -44,23 +46,15 @@ export function createUIFramePatchBuilder(): (frame: Readonly<PlayerUIFramePaylo
       const note = frame.notes[index]!;
       const previous = noteStateSnapshots[index];
       const nextVisibleUntilBeat = note.visibleUntilBeat;
-      const hidden = note.conditionalHidden === true ? ({ conditionalHidden: true } as const) : {};
-      if (
-        !previous ||
-        previous.judged !== note.judged ||
-        previous.visibleUntilBeat !== nextVisibleUntilBeat ||
-        previous.conditionalHidden !== note.conditionalHidden
-      ) {
+      if (!previous || previous.judged !== note.judged || previous.visibleUntilBeat !== nextVisibleUntilBeat) {
         noteStateSnapshots[index] = {
           judged: note.judged,
           visibleUntilBeat: nextVisibleUntilBeat,
-          ...hidden,
         };
         noteStateUpdates.push({
           index,
           judged: note.judged,
           visibleUntilBeat: nextVisibleUntilBeat,
-          ...hidden,
         });
       }
     }

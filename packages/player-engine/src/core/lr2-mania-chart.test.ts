@@ -14,6 +14,7 @@ import {
   hasLR2ManiaChart,
   resolveLR2ManiaEndSeconds,
   resolveLR2ManiaSides,
+  resolveRecordedLR2ManiaEndSeconds,
 } from './lr2-mania-chart.ts';
 
 /** BPM 120: a beat is half a second and a measure two seconds. */
@@ -173,7 +174,13 @@ test('ADD MINES puts a mine half-way across a gap over 200 ms', () => {
   expect(added).toBe(1);
   expect(lane.mines).toHaveLength(1);
   expect(lane.mines[0]).toMatchObject({ channel: '11', seconds: 2.5, beat: 5, mine: true, silent: true });
-  expect(lane.mines[0]?.event).toEqual({ measure: 1, position: [250000, 1000000], channel: 'D1', value: '04' });
+  expect(lane.mines[0]?.event).toEqual({
+    measure: 1,
+    position: [250000, 1000000],
+    channel: 'D1',
+    value: '04',
+    bmson: { damage: 4 },
+  });
 });
 
 test('ADD MINES measures from a long note end when the next object is a long note', () => {
@@ -212,6 +219,76 @@ test('ADD MINES skips a failed draw and the scratch lane', () => {
   const { resolved, notes, mines, sides } = load('#00111:01', '#00211:01', '#00116:01', '#00216:01');
   expect(addLR2Mines(notes, mines, sides, 50, script(50), createLR2ManiaLocator(resolved))).toBe(0);
   expect(mines).toHaveLength(0);
+});
+
+test('ADD MINES settles a gap of 200 ms sharp by the mines of a recorded play', () => {
+  const add = (recorded?: ReadonlyMap<string, number>) => {
+    // 2 s and 2.2 s, whose difference is a bit over 0.2.
+    const { resolved, notes, mines, sides } = load('#00111:01010000000000000000');
+    return addLR2Mines(notes, mines, sides, 100, script(0), createLR2ManiaLocator(resolved), 0, recorded);
+  };
+  expect(add()).toBe(1);
+  expect(add(new Map([['11:2100000', 4]]))).toBe(1);
+  expect(add(new Map())).toBe(0);
+});
+
+test('ADD MINES gives each mine of a recorded play the damage it was recorded with', () => {
+  const damages = (recorded?: ReadonlyMap<string, number>) => {
+    // Mines at 2.5 s and 3.5 s.
+    const { resolved, notes, mines, sides } = load('#00111:01000100', '#00211:01');
+    addLR2Mines(notes, mines, sides, 100, script(0, 0), createLR2ManiaLocator(resolved), 0, recorded);
+    return mines.map((mine) => mine.event.bmson?.damage);
+  };
+  expect(damages()).toEqual([4, 4]);
+  expect(damages(new Map([['11:2500000', 0]]))).toEqual([0, 4]);
+});
+
+test('a recorded play tells the end of the chart its last notes were held to', () => {
+  const { resolved, notes } = load('#00111:01', '#00112:01');
+  const end = (recorded: Record<string, number>) =>
+    resolveRecordedLR2ManiaEndSeconds(
+      resolved,
+      notes,
+      Object.entries(recorded).map(([sourceChannel, seconds]) => ({ sourceChannel, endTimeUs: seconds * 1e6 })),
+      new Set(['11', '12']),
+    );
+  // The notes at 2 s have the chart end at 4 s, and a note of the scratch the replay lacks can have moved it.
+  expect(end({ 11: 4, 12: 3 })).toBe(4);
+  expect(end({ 11: 5 })).toBe(5);
+  expect(end({ 11: 3 })).toBeUndefined();
+  expect(end({ 16: 5 })).toBeUndefined();
+});
+
+test("a recorded play tells beatoraja's long notes from those LR2 made after them", () => {
+  const body = '#00111:0100010001\n#00112:00010001\n#00116:01000100\n#00213:01\n#00218:000100\n#00201:0001';
+  const resolved = resolveChart(parseChart(`#BPM 120\n${body}`, 'bms'));
+  const shape = (chart: ReturnType<typeof preparePlaybackChart>) =>
+    chart.notes.map((note) => [note.channel, note.seconds, note.endSeconds, note.longNoteMode]);
+  for (const longNoteModifier of ['ADD_LN', 'ADD_CN', 'ADD_ALL'] as const) {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const options = {
+        longNoteModifier,
+        longNoteRate: 0.5,
+        lr2Mania: {
+          addLongNotes: seed % 2 === 0 ? 100 : 50,
+          seed: `${seed}`,
+        },
+      };
+      let state = seed;
+      const random = () => (state = (state * 16_807) % 2_147_483_647) / 2_147_483_647;
+      const live = preparePlaybackChart(resolved, options, 0, random);
+      const longNoteModifierPlacements = live.notes
+        .filter((note) => note.generatedLongNote)
+        .map((note) => ({
+          sourceChannel: note.channel,
+          timeUs: Math.round(note.seconds * 1e6),
+          endTimeUs: Math.round(note.endSeconds! * 1e6),
+          lnMode: note.longNoteMode!,
+        }));
+      const back = preparePlaybackChart(resolved, { ...options, longNoteModifierPlacements });
+      expect(shape(back), `${longNoteModifier} seed ${seed}`).toEqual(shape(live));
+    }
+  }
 });
 
 test('a prepared chart applies the generators from one seed and records it', () => {

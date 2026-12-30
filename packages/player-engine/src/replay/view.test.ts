@@ -1,3 +1,4 @@
+import { createReplayRules } from './rules.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicReplay } from './format.ts';
 import { ReplayParseError } from './parse.ts';
@@ -23,7 +24,7 @@ import {
 const cover = (side: '1P' | '2P', sudden: number, hidden = 0, lift = 0) => ({ side, sudden, hidden, lift });
 
 describe('resolveReplayViewAt', () => {
-  const initial: ReplayViewState = { hiSpeed: 2, hsFix: 'MAIN', covers: [cover('1P', 0.2), cover('2P', 0.1)] };
+  const initial: ReplayViewState = { hiSpeed: 2, hsFix: 'MAXBPM', covers: [cover('1P', 0.2), cover('2P', 0.1)] };
   const changes = [
     { timeUs: 1_000_000, hiSpeed: 2.5 },
     { timeUs: 2_000_000, covers: [cover('1P', 0.3, 0, 0.1)] },
@@ -35,7 +36,7 @@ describe('resolveReplayViewAt', () => {
     // A cover change replaces that side only.
     expect(resolveReplayViewAt(initial, changes, 5_000_000)).toEqual({
       hiSpeed: 2.5,
-      hsFix: 'MAIN',
+      hsFix: 'MAXBPM',
       covers: [cover('1P', 0.3, 0, 0.1), cover('2P', 0.1)],
     });
   });
@@ -94,8 +95,14 @@ describe('tempo', () => {
   test("a replay says the tempo it was played at, the chart's own speed included", () => {
     expect(resolvePlayedTempo({})).toEqual({});
     const replay = {
-      play: { mode: 'manual', autoScratch: false, tempo: 0.8, tempoChanges: changes },
-      chart: { chartPlayOptions: { version: 2, options: { baseSpeed: 1.5 } } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        tempo: 0.8,
+        tempoChanges: changes,
+      },
+      chart: { chartPlayOptions: { version: 0, options: { baseSpeed: 1.5 } } },
     } as unknown as BeMusicReplay;
     expect(resolvePlayedTempo(replay)).toEqual({ tempo: 0.8, changes, baseSpeed: 1.5 });
   });
@@ -111,7 +118,7 @@ describe('tempo', () => {
 describe('resolveReplayView', () => {
   const recorded: ReplayViewState = {
     hiSpeed: 3,
-    hsFix: 'MAIN',
+    hsFix: 'MAXBPM',
     visibleMs: 500,
     covers: [cover('1P', 0.3, 0.1, 0.2)],
   };
@@ -126,7 +133,7 @@ describe('resolveReplayView', () => {
     expect(view).toEqual({ hiSpeed: 1.5, hsFix: 'OFF', covers: [cover('1P', 0.3, 0.1, 0)] });
     expect(resolveReplayView(recorded, own, { tempo: true, hiSpeed: true, covers: false, lift: false })).toEqual({
       hiSpeed: 3,
-      hsFix: 'MAIN',
+      hsFix: 'MAXBPM',
       visibleMs: 500,
       covers: [cover('1P', 0.05, 0, 0)],
     });
@@ -205,14 +212,14 @@ describe('roundReplayView', () => {
     const view: ReplayViewState = {
       hiSpeed: 2.0670000000000006,
       hiSpeedScale: 'be-music',
-      hsFix: 'MAX',
+      hsFix: 'MINBPM',
       visibleMs: 812.4999,
       covers: [{ side: '1P', sudden: 0.30000000000000004, hidden: 0.09999999999999999, lift: 0.123456 }],
     };
     expect(roundReplayView(view)).toEqual({
       hiSpeed: 2.067,
       hiSpeedScale: 'be-music',
-      hsFix: 'MAX',
+      hsFix: 'MINBPM',
       visibleMs: 812,
       covers: [{ side: '1P', sudden: 0.3, hidden: 0.1, lift: 0.1235 }],
     });

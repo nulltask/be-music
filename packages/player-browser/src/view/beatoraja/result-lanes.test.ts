@@ -28,12 +28,21 @@ describe('resolveResultAssignedLane', () => {
     const none = [0, 0, 0, 0, 0, 0];
     const lanes = [3, 1, 2, 4, 5, 6, 7];
     expect(assigned(result(lanes, {}))).toEqual(none);
-    expect(assigned(result(lanes, { randomLane: { p1: 'RANDOM' }, sevenToNineApplied: true }))).toEqual(none);
+    expect(
+      assigned(
+        result(lanes, {
+          randomLane: { p1: 'RANDOM' },
+          sevenToNine: { pattern: 1, type: 0, thresholdBPM: 120, applied: true },
+        }),
+      ),
+    ).toEqual(none);
     expect(assigned({} as PlayResult)).toEqual(none);
   });
 
-  it('shows none of an older replay, which does not tell where its notes came from', () => {
-    const untold = result([1, 2, 3, 4, 5, 6, 7], { randomLane: { p1: 'RANDOM' } }, { fromReplay: true });
-    expect(assigned(untold)).toEqual([0, 0, 0, 0, 0, 0]);
+  it('shows each lane under its own key for a draw that moved none, played back or not', () => {
+    for (const more of [{}, { fromReplay: true }]) {
+      const drawn = result([1, 2, 3, 4, 5, 6, 7], { randomLane: { p1: 'RANDOM' } }, more);
+      expect(assigned(drawn)).toEqual([1, 2, 3, 7, 0, 0]);
+    }
   });
 });

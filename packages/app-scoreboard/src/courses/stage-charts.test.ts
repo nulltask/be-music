@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
-import { createCourseReplay, resolveChartRulesetFacts, type BeMusicCourseReplay } from '@be-music/player-engine/replay';
+import { createCourseReplay, resolveChartRulesetFacts, type StagedCourseReplay } from '@be-music/player-engine/replay';
 import { TEST_COURSE } from '../test-support/courses.ts';
 import { checkUnreachedStageCharts, type StageChartInput } from './stage-charts.ts';
 
@@ -9,7 +9,7 @@ import { checkUnreachedStageCharts, type StageChartInput } from './stage-charts.
 const CHART = parseBMS(['#BPM 150', '#WAV01 a.wav', '#00111:0101', '#00217:0101'].join('\n'));
 
 /** A course run that never reached its one stage, whose chart the client loaded from `chartPath`. */
-function unreachedRun(chartPath: string): BeMusicCourseReplay {
+function unreachedRun(chartPath: string): StagedCourseReplay {
   return createCourseReplay({
     course: TEST_COURSE,
     stages: [
@@ -23,7 +23,7 @@ function unreachedRun(chartPath: string): BeMusicCourseReplay {
 }
 
 describe('checkUnreachedStageCharts', () => {
-  const check = (chartPath: string, flags: Pick<StageChartInput, 'pms' | 'pedal'>) =>
+  const check = (chartPath: string, flags: Partial<StageChartInput>) =>
     checkUnreachedStageCharts(unreachedRun(chartPath), [{ stage: 0, chart: CHART, ...flags }]);
 
   test('rebuilds a stage from what its path says about its lanes', () => {
@@ -38,5 +38,12 @@ describe('checkUnreachedStageCharts', () => {
     const mismatch = { ok: false, reason: 'stage-chart-fingerprint-mismatch', stage: 0 };
     expect(check('songs/FP/song.bms', {})).toEqual(mismatch);
     expect(check('songs/song.bms', { pedal: true })).toEqual(mismatch);
+  });
+
+  test('refuses a chart that the client prepared for play', () => {
+    const invalid = { ok: false, reason: 'stage-chart-invalid', stage: 0 };
+    const events = CHART.events.map((event) => ({ ...event, prepared: { conditional: { block: 0, branch: 0 } } }));
+    expect(check('songs/song.bms', { chart: { ...CHART, prepared: { channel26Role: 'pedal' } } })).toEqual(invalid);
+    expect(check('songs/song.bms', { chart: { ...CHART, events } })).toEqual(invalid);
   });
 });

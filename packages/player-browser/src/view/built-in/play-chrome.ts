@@ -9,7 +9,7 @@ import { fitVideoBGARect, resizeVideoBGARect } from './bga-layout.ts';
  */
 
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import { resolveDXRankLabel } from '@be-music/player-engine/ruleset';
+import { gaugeBorderPercent, gaugePercent, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { resolveNonstopSongInfoState, type NonstopSongInfo } from '@be-music/player-engine/course';
 import {
   formatJudgeDetail,
@@ -119,12 +119,12 @@ export interface LaneGeometryContext {
 /** What the skinless chrome's runtime is made from each frame: a play view's members of these names. */
 export interface PlayChromeContext {
   readonly play: PlayfieldRuntime;
-  readonly options: Readonly<
-    Pick<PlaySessionOptions, 'autoPlay' | 'beMusicEffects' | 'judgeTimingAutoAdjust' | 'nonstop' | 'practiceRange'>
-  >;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects' | 'nonstop' | 'practiceRange'>>;
   readonly audioFrame: AudioFeatures | undefined;
   /** The frame being drawn, for what it carries beside the play: the best record, the course and the player. */
-  readonly playFrame?: Pick<PlayFrame, 'scoreTargets' | 'course' | 'playerName' | 'playOptions' | 'progress'>;
+  readonly playFrame?:
+    | Pick<PlayFrame, 'scoreTargets' | 'course' | 'playerName' | 'playOptions' | 'progress' | 'autoPlay'>
+    | undefined;
 }
 
 type SongInfoRuntime = Pick<
@@ -206,7 +206,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const judgeSides: SkinlessGameplayJudgeState[] = [];
   // A chart's HIDJUDGE (#931) hides the judgment display as LR2's SILENT does.
   const hidesJudge =
-    ctx.options.judgeTimingAutoAdjust === 'LR2-SILENT' ||
+    ctx.playFrame?.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
     // The player's own switch (AC 34's 判定文字の表示位置, OFF).
     ctx.playFrame?.playOptions.judgeDisplay === 'OFF';
@@ -285,8 +285,8 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     bad: ctx.play.score.bad,
     poor: ctx.play.score.shownPoor,
     judgmentTotals,
-    gauge: ctx.play.gaugeState.current,
-    clearThreshold: ctx.play.gaugeState.clearThreshold,
+    gauge: gaugePercent(ctx.play.gaugeState),
+    clearThreshold: gaugeBorderPercent(ctx.play.gaugeState),
     laneCount: ctx.play.laneChannels.length,
     laneChannels: ctx.play.laneChannels,
     playVariant: resolveLanePlayVariant(ctx.play.chartPlayVariant, ctx.play.footPedalChannel),
@@ -294,7 +294,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     judgeSides,
     rank: total <= 0 ? undefined : resolveDXRankLabel(ctx.play.score.exScore, total),
     secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
-    autoplay: ctx.options.autoPlay === true,
+    autoplay: ctx.playFrame?.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
     // The camera fills the BGA frame even on a chart without a BGA; a BGA none of whose files loaded shows as none.
     hasBGA:
@@ -452,12 +452,16 @@ export interface BeMusicLayoutContext extends LaneGeometryContext {
     | undefined;
 }
 
-/** Picks a base video that was loaded, even when a still image or an empty cue comes first. */
+/**
+ * Picks a base video that was loaded, even when a still image or an empty cue comes first, else the video the chart
+ * starts by itself.
+ */
 export function firstBGAVideoSize(
-  play: Pick<PlayfieldRuntime, 'bgaTimeline' | 'bgaVideos'>,
+  play: Pick<PlayfieldRuntime, 'bgaTimeline' | 'bgaVideos'> & Partial<Pick<PlayfieldRuntime, 'nonstopBGATimelines'>>,
 ): { width: number; height: number } | undefined {
   if (!play.bgaVideos?.size) return;
-  for (const { bmpKey } of play.bgaTimeline.base) {
+  const own = (play.nonstopBGATimelines ?? [play.bgaTimeline]).map((timeline) => timeline.videoFile?.bmpKey);
+  for (const bmpKey of [...play.bgaTimeline.base.map((cue) => cue.bmpKey), ...own]) {
     if (bmpKey === undefined) continue;
     const video = (play.bgaVideos.get(`\0base:${bmpKey}`) ?? play.bgaVideos.get(bmpKey))?.video;
     if (video && video.videoWidth > 0 && video.videoHeight > 0) {
@@ -645,9 +649,7 @@ function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer'
     poor: second.score.shownPoor,
     judgmentTotals: countJudgmentTotals(second.score),
     gauge: second.playState.gauge,
-    ...(second.gauge !== undefined && second.gauge.max > 0
-      ? { clearThreshold: (second.gauge.clearThreshold / second.gauge.max) * 100 }
-      : {}),
+    ...(second.gauge !== undefined && second.gauge.max > 0 ? { clearThreshold: gaugeBorderPercent(second.gauge) } : {}),
     gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.playState.gaugeType) ?? 'GROOVE',
     gaugeSurvival: second.gauge?.survival === true,
     ...(second.name !== undefined ? { name: second.name } : {}),

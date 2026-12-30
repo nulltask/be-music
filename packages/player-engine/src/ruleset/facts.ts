@@ -1,9 +1,9 @@
 import type { LongNoteMode } from '@be-music/chart-model';
-import type { BeatorajaRules } from './beatoraja-rules.ts';
+import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
 import { longNoteJudgmentUnits } from './long-note.ts';
 
 /**
- * The chart-side inputs a ruleset needs, in a form both the live engine and the replay simulator can produce.
+ * The chart-side inputs a ruleset needs, in a form both the live engine and the re-judging of a replay can produce.
  *
  * The rulesets used to read a `ReplayChart` directly, which tied them to the offline replay path. The live engine
  * has the same facts available (a resolved `BeMusicJSON` plus its prepared note arrays) but in a different shape,
@@ -12,33 +12,30 @@ import { longNoteJudgmentUnits } from './long-note.ts';
  * `ResolveRulesetOptions`.
  */
 export interface RulesetChartFacts {
-  /** An LRX chart's rank and TOTAL read as a BMS chart's: only bmson differs. */
+  /** Decides the defaults of a chart that names no rank or TOTAL. An LRX chart takes a BMS chart's: only bmson differs. */
   sourceFormat: 'bms' | 'bmson' | 'lrx';
   /** Engine lane display mode (`resolveLaneDisplayMode` output) — picks beatoraja's per-mode window tables. */
   laneMode: string;
-  /**
-   * Raw `#TOTAL` (absolute) / bmson `info.total` (a percentage of the ruleset's default TOTAL). Absent when the chart
-   * specified none; each ruleset applies its own default.
-   */
-  total?: number;
-  /** Override for a v0.21 bmson or a mixed-format stitched chart; absent on other charts. */
-  totalUnit?: 'absolute' | 'percent';
+  /** The TOTAL the chart names, as it wrote it. Absent when it names none; each ruleset applies its own default. */
+  total?: BeMusicTotal;
   /** Chart-level long-note mode after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
   judgeRank: RulesetJudgeRankFacts;
   notes: RulesetNoteCounts;
-  /** The beatoraja release a replay was played by, when it is not the current one (`play.beatorajaRules`). */
-  beatorajaRules?: BeatorajaRules;
 }
 
 export interface RulesetJudgeRankFacts {
-  /** Initial judgerank on the internal LR2 percent axis (VERY HARD 25 / HARD 50 / NORMAL 75 / EASY 100). */
-  percent: number;
-  /** Raw `#RANK` when the chart specified one. */
-  sourceRank?: number;
-  /** Raw `#DEFEXRANK` (BMS) / `info.judge_rank` (bmson), in the `100 = NORMAL` unit. */
-  sourceExRank?: number;
-  /** Dynamic `#EXRANKxx` changes (channel `A0`) in chart order, in the same unit as `sourceExRank`. */
+  /**
+   * The rank the chart opens with, as it wrote it: `#RANK` (`index`) or bmson `info.judge_rank` (`percent`). Absent when
+   * it names none; each ruleset applies its own default.
+   */
+  rank?: BeMusicRank;
+  /**
+   * `#DEFEXRANK` of a BMS chart (100 = NORMAL), which can stand beside a `#RANK`. LR2 and beatoraja judge by a positive
+   * one before {@link rank}, plugout by the `#RANK` first.
+   */
+  defExRank?: number;
+  /** Dynamic `#EXRANKxx` changes (channel `A0`) in chart order, in the same unit as `defExRank`. */
   timeline?: ReadonlyArray<{ timeUs: number; exRankValue: number }>;
   /** A stitched NONSTOP chart's later stages taking over the judge rank with their `#RANK`, in time order. */
   stageRanks?: ReadonlyArray<RulesetStageRank>;

@@ -13,6 +13,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseChartFile } from '@be-music/chart-parser';
 import { resolvePlayChart } from '@be-music/player-engine';
 import { extractTimedNotes, type TimedLandmineNote, type TimedPlayableNote } from '@be-music/player-engine/display';
+import type { ReplayChart } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 
 /**
@@ -41,15 +42,7 @@ interface ExpectedVariant {
   playVariant: string;
   timing: { tempo: string[]; stops: string[] };
   sampleTriggers: string[];
-  replayChart: {
-    judgeRank: {
-      sourceRank?: number;
-      sourceExRank?: number;
-      timeline?: Array<{ timeUs: number; exRankValue: number }>;
-    };
-    total?: number;
-    lnMode: number;
-  };
+  replayChart: Pick<ReplayChart, 'judgeRank' | 'total' | 'lnMode'>;
   notes: string[];
 }
 
@@ -153,13 +146,15 @@ function expectPinnedEquivalence(resolved: ResolvedChart, expected: ExpectedVari
   expect(lines.sort()).toEqual([...expected.notes].sort());
 
   const { judgeRank, total, lnMode } = expected.replayChart;
+  const { rank, defExRank } = judgeRank;
   expect(resolved.lnMode).toBe(lnMode);
-  expect(resolved.judgeRank.rank).toBe(judgeRank.sourceRank);
-  expect(resolved.judgeRank.exRank).toBe(judgeRank.sourceExRank);
+  expect(resolved.judgeRank.rank).toBe(rank?.unit === 'index' ? rank.value : undefined);
+  expect(resolved.judgeRank.exRank).toBe(defExRank ?? (rank?.unit === 'percent' ? rank.value : undefined));
   expect(
     resolved.judgeRank.changes.map((change) => ({ timeUs: roundUs(change.seconds), exRankValue: change.exRankValue })),
   ).toEqual(judgeRank.timeline ?? []);
-  expect(resolved.total.value).toBe(total);
+  expect(resolved.total.value).toBe(total?.value);
+  if (total !== undefined) expect(resolved.total.unit).toBe(total.unit);
 }
 
 function describeResolved(note: ResolvedNote): string {

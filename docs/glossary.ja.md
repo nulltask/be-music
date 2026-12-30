@@ -84,7 +84,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **ロングノート (long note / LN)**: 始点と終点を持つノートです。保持、離し、終点到達の扱いは `LNMODE` に依存します。
 - **LNOBJ**: BMS の `#LNOBJ` で宣言する long note 終端オブジェクトです。
 - **LNMODE**: 譜面のロングノートの種別を指定する BMS のヘッダーです。`1` が LN、`2` が CN、`3` が HCN、`4` が HLN です。どのルールセットでも譜面の指定した種別で演奏します。
-- **判定単位 (judgment unit)**: 譜面が持つ判定 1 回分です。タップ、LN、HLN は 1 単位、CN と HCN は 2 単位です。ルールセットと結果の `noteCount` は判定単位の数、リプレイの譜面の `noteCount` はノートの数です。コード: `longNoteJudgmentUnits`、`countJudgmentUnits`。
+- **判定単位 (judgment unit)**: 譜面が持つ判定 1 回分です。タップ、LN、HLN は 1 単位、CN と HCN は 2 単位です。ルールセットと結果の `noteCount` は判定単位の数、`countReplayNotes` はリプレイの譜面のノートの数です。コード: `longNoteJudgmentUnits`、`countJudgmentUnits`。
 - **Long Note Override**: 判定するすべてのロングノートを 1 つの種別で演奏する（FORCE LN / CN / HCN）か、譜面の種別を保つ（AUTO）プレイオプションです。コード: `LongNoteOverride`。
 - **正規譜面 (canonical chart) / 実効譜面 (effective chart)**: 原典が定めるとおりの譜面と、プレイオプションを適用してプレイに使う譜面です。ルールセットは実効譜面を判定し、どちらも変えません。
 - **チャージノート (CN) / ヘルチャージノート (HCN)**: 終点も判定するロングノートです（`#LNMODE 2` / `3`）。HCN は押していない間ゲージが減ります。判定ラインを通過している間、HCN は **gaining**（レーンのキーが押されている、または終点を GOOD 以上で離した）か **draining**（レーンが離されている。押せば再び増える）のどちらかです。コード: `hell-charge` UI コマンド、ロングノートの状態 `'draining'`。狭義の **LN**（`#LNMODE 1`）の判定は 1 つで、始点の判定です。離すのが早すぎると、それより悪くなります。
@@ -124,11 +124,11 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 
 - **IR (`@be-music/chart-source`)**: BMS/bmson/JSON chart を共通表現として扱う内部中間表現です。外部交換フォーマットではありません。
 - **pure IR**: `@be-music/chart-source` が譜面意味論を持たず、正規化済みデータ構造と preservation data の保持に徹する設計方針です。
-- **sourceFormat**: その IR がもともと `bms`、`bmson`、`lrx`、`json` のどれから来たかを示す属性です。
+- **sourceFormat**: 譜面がどの形式の規則で再生されるかを `bms`、`bmson`、`lrx` のいずれかで示す、IR の属性です。譜面を読んだファイルの形式と同じで、Be-Music JSON として書いた譜面は `bms` になります。
 - **round-trip**: `parse -> IR -> stringify` の往復で、元の譜面構造をできるだけ再現することです。
-- **preservation**: round-trip のために source-level 情報を保持する補助レイヤーです。正規化済みの `events` / `measures` とは分けて管理します。
+- **preservation**: 譜面を元の形式へ書き戻すためだけに残す、元のテキストの情報です。再生、判定、フィンガープリントには使いません。
+- **editor section**: 編集ツールが Be-Music JSON の譜面と一緒に残す内容（`editor`）です。ツールの名前ごとに分けて持ちます。譜面の内容ではなく、ほかの形式にはありません。
 - **sourceLines**: BMS の header、object、control-flow 行を宣言順で保持する preservation 情報です。
-- **objectLines**: 制御構文の外側にある object 行だけを保持する preservation 情報です。
 - **event**: 正規化後の譜面イベントです。`measure`、`channel`、`position`、`value` を持ちます。
 - **position**: IR のイベント位置です。`[numerator, denominator]` で小節内相対位置を表します。
 - **chart semantics (`@be-music/chart-model`)**: IR の上にある譜面意味論です。beat 解決、イベント順序、long note 解決、sample trigger、BGA timeline、reference BPM などを含みます。
@@ -183,7 +183,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **結合したプレイ（stitched play）**: NONSTOP のコースを遊ぶ 1 本の譜面。ステージをつなぎ方と配置に従って結合して作ります。
 - **IR フラグ（IR flag）**: コースの実行をランキングに入れるかどうか。LR2 の `ir` 列（ここでの IR は LR2 のインターネットランキングで、譜面の IR ではありません）、beatoraja の `release` にあたり、コードでは `release` と呼びます。プレイヤーが作ったコースは未登録で始まり、登録は一方向で、登録したコースは読み取り専用になります。
 - **判定ルールセット（judge ruleset）**: プレイを判定し順位付けする基準のゲーム。判定幅・ゲージ・ランプが決まります。`lr2`・`beatoraja`・`dx`（DX Mode）・`plugout`。
-- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ（`GaugeType`）。`GROOVE`・`HARD`・`DEATH`・`EASY`・`EX-HARD` などがあり、選べるものは判定ルールセットごとに違います（`resolveGaugeTypes`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。
+- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ（`GaugeType`）。`GROOVE`・`HARD`・`DEATH`・`EASY`・`EX-HARD` などがあり、選べるものは判定ルールセットごとに違います（`resolveGaugeTypes`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。ID や選んだ名前がどんなゲージか、LR2 と beatoraja のどのゲージに最も近いかは `describeGauge` で調べます。
 - **クリアランプ（clear lamp）**: プレイで得たクリアの区分（FAILED〜MAX、`ClearLamp`）。保存する番号は追加専用で、順序ではありません（ASSIST EASY と EASY の間の LIGHT ASSIST EASY は 10）。判定ルールセットごとに付く範囲が違います。どのプレイも 1 つの規則で決めます（`@be-music/player-engine/ruleset` の `resolveClearLamp`、`resolveCourseClearLamp`）。
 - **アシスト区分（assist class）**: プレイがどれだけアシストを受けたかを、各オプションの参照元の規則で表したもの。`none`・`light`・`assist`・`no-save`（`@be-music/player-engine/records` の `AssistClass`、`classifyReplayAssists`）。その結果どうなるかは判定ルールセットが決めます（`resolveRecordPolicy`）。
 - **BP**: ミスの数。BAD・POOR・空 POOR に、途中で落ちたり ESC で投げたりして判定されなかったノート（コースでは到達しなかったノートも）を加えたもの（`resolveMissCount`）。

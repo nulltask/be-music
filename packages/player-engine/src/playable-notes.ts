@@ -28,6 +28,15 @@ export interface TimedPlayableNote {
   sourceLongNoteMode?: LongNoteMode;
   /** Added by the source long-note modifier; its effective endpoint is recorded for replay. */
   generatedLongNote?: true;
+  /** A long note whose tail the long-note modifier took: it is played as a tap, and a replay records that it was not. */
+  tailRemoved?: true;
+  /** A copy that NOTES DOUBLE made (`doubleNanasiChartNotes`): a replay tells it from the note it shares a lane with. */
+  doubled?: true;
+  /**
+   * Which note this is of those at one microsecond on one lane of the chart, with the same `#CONDITIONAL` tag or none, on
+   * all but the first (`numberAlternates`): a lane option can part them, and a replay tells them apart by it.
+   */
+  alternate?: number;
   visibleUntilBeat?: number;
   seconds: number;
   judged: boolean;
@@ -36,6 +45,8 @@ export interface TimedPlayableNote {
    * waits on the lane, or went by. Absent once a press took the note.
    */
   missDeltaMs?: number;
+  /** That miss was a BAD, which judged the note, and not an empty POOR. */
+  missIsBad?: true;
   invisible?: true;
   /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
   dummy?: true;
@@ -81,8 +92,14 @@ export interface TimedLandmineNote {
   potion?: true;
   /** `potion` only: the gauge recovery in percent, as the chart resolved it. */
   recovery?: number;
+  /** A mine of a replay: its gauge damage in percent, which the replay holds resolved. Else {@link event} tells it. */
+  damage?: number;
   /** A KaleidBeat dummy mine or dummy potion: drawn with the mines, with no effect. */
   dummy?: true;
+  /** A mine the mine option added on a row that its microsecond does not tell: a replay records its beat. */
+  recordsBeat?: true;
+  /** See {@link TimedPlayableNote.alternate}. */
+  alternate?: number;
   /** See {@link TimedPlayableNote.conditionalHidden}. */
   conditionalHidden?: true;
 }
@@ -177,6 +194,8 @@ function createTimedPlayableNote(
     longNoteMode,
     sourceLongNoteMode: undefined,
     generatedLongNote: undefined,
+    tailRemoved: undefined,
+    doubled: undefined,
     visibleUntilBeat: undefined,
     seconds: note.seconds,
     judged: false,

@@ -3,16 +3,18 @@ import {
   collectBmsWAVPlaybackModifiers,
   collectLNOBJEndEvents,
   createMIDIFileEvent,
+  createSoundVoiceResolver,
   isBmsBGMVolumeChangeChannel,
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
+  openChartFolder,
   playsAtKeysoundVolume,
   parseBMSDynamicVolumeGain,
   resolveBmsWAVResources,
   resolveChartMIDIFile,
-  usesMonophonicWAVPlayback,
   volWAVToLinearGain,
   type ResolvedChart,
+  type SoundVoiceResolver,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import {
@@ -25,7 +27,7 @@ import {
   throwIfAborted,
   type SampleSliceEnvelope,
 } from '@be-music/shared-utils/core';
-import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
+import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveIdBase } from '@be-music/chart-source';
 import {
   measurePeak,
   renderChartMIDIFile,
@@ -160,7 +162,7 @@ export async function createNodeAudioSession({
   const midiFile = await renderMIDIFileSample(json, options, runtimeSampleRate, chartWAVGain, writeOutput);
   // Cache the chart's object-ID radix so the per-event runtime lookup below uses the same case-sensitivity as the keys
   // in `samplesByKey` (which were extracted from `json.resources.wav` and therefore mirror the chart's authored case).
-  const runtimeSampleIdBase = resolveBMSBase(json);
+  const runtimeSampleIdBase = resolveIdBase(json);
   throwIfAborted(options.signal);
   onLoadProgress?.({
     ratio: 0.82,
@@ -210,6 +212,7 @@ export async function createNodeAudioSession({
     synthesizedByEvent,
     midiFile,
     eventPlaybackMap,
+    voiceOf: createSoundVoiceResolver(resolved),
     activeVoices,
     output,
     playVolume,
@@ -319,6 +322,7 @@ interface NodeAudioVoiceContext {
   readonly synthesizedByEvent: Map<BeMusicEvent, RenderResult> | undefined;
   readonly midiFile: MIDIFileSample | undefined;
   readonly eventPlaybackMap: Map<BeMusicEvent, PlayableNotePlayback>;
+  readonly voiceOf: SoundVoiceResolver;
   readonly activeVoices: ActiveVoice[];
   readonly output: AudioSink;
   readonly playVolume: number;
@@ -337,6 +341,7 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
     synthesizedByEvent,
     midiFile,
     eventPlaybackMap,
+    voiceOf,
     activeVoices,
     output,
     playVolume,
@@ -375,8 +380,9 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
   if (!window) {
     return;
   }
-  if (usesMonophonicWAVPlayback(json, normalized)) {
-    removeActiveVoicesInPlace(activeVoices, (voice) => voice.sampleKey === normalized);
+  const voiceKey = voiceOf(event, normalized);
+  if (voiceKey !== undefined) {
+    removeActiveVoicesInPlace(activeVoices, (voice) => voice.voiceKey === voiceKey);
   }
   const startSeconds = output.getClockState().outputSeconds;
   if (playback?.sliceId) {
@@ -399,6 +405,7 @@ function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEve
     ...window,
     channel: normalizeChannel(event.channel),
     sampleKey: normalized,
+    voiceKey,
     samplePath: playsMIDIFile ? midiFile.path : wavResources[normalized],
     sliceId: playback?.sliceId,
     startSeconds,
@@ -417,6 +424,8 @@ export interface ActiveVoice {
   slice?: VoiceSlice;
   channel?: string;
   sampleKey?: string;
+  /** The voice it plays in, where the next sound of the voice cuts it; absent when it overlaps every other sound. */
+  voiceKey?: string | undefined;
   samplePath?: string;
   sliceId?: string;
   startSeconds?: number;
@@ -555,7 +564,7 @@ export async function loadNodeAudioSampleDurations(
 ): Promise<Map<string, number>> {
   const { baseDir, signal } = options;
   const triggers = resolved.sampleTriggers;
-  const base = resolveBMSBase(resolved.source);
+  const base = resolveIdBase(resolved.source);
   throwIfAborted(signal);
   const uniqueTriggers = new Map<string, TimedSampleTrigger>();
   for (const trigger of triggers) {
@@ -566,10 +575,11 @@ export async function loadNodeAudioSampleDurations(
 
   const durations = new Map<string, number>();
   const playbackModifiers = collectBmsWAVPlaybackModifiers(resolved.source);
+  const chartFolder = openChartFolder(baseDir ?? resolveDefaultBaseDir());
   for (const trigger of uniqueTriggers.values()) {
     throwIfAborted(signal);
     const rendered = await renderSingleSample(trigger.sampleKey, trigger.samplePath, {
-      baseDir: baseDir ?? resolveDefaultBaseDir(),
+      chartFolder,
       pathPrefix: resolved.source.bms.pathWAV,
       sampleRate: DEBUG_ACTIVE_AUDIO_SAMPLE_RATE,
       gain: 1,
@@ -910,16 +920,17 @@ async function buildRuntimeSampleMap(
     });
   }
 
-  const idBase = resolveBMSBase(json);
+  const idBase = resolveIdBase(json);
   const wavResources = resolveBmsWAVResources(json);
   const volumeMultipliers = collectBmsWAVVolumeMultipliers(json);
   const playbackModifiers = collectBmsWAVPlaybackModifiers(json);
+  const chartFolder = openChartFolder(options.audioBaseDir ?? resolveDefaultBaseDir());
   for (let index = 0; index < keys.length; index += 1) {
     throwIfAborted(signal);
     const key = keys[index];
     const sourcePath = wavResources[key];
     const rendered = await renderSingleSample(key, sourcePath, {
-      baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+      chartFolder,
       pathPrefix: json.bms.pathWAV,
       sampleRate,
       gain: chartWAVGain * (volumeMultipliers.get(key) ?? 1),
