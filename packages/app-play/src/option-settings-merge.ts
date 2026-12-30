@@ -135,6 +135,18 @@ export function hasOptionEdits(before: RawOptionSettings, after: RawOptionSettin
   return editedOptions(before, after).length > 0;
 }
 
+/**
+ * `settings` without the options, which is what a reset leaves: the lists, and an entry with parts that this version does
+ * not know, since it may be a newer version's list.
+ */
+export function withoutOptions(settings: RawOptionSettings): RawOptionSettings {
+  return Object.fromEntries(
+    Object.entries(settings).filter(([key, value]) =>
+      Object.hasOwn(MERGE_RULES, key) ? ruleOf(key) === 'list' : typeof value === 'object' && value !== null,
+    ),
+  );
+}
+
 /** `settings` without the lists. */
 export function withoutLists(settings: RawOptionSettings): RawOptionSettings {
   return Object.fromEntries(Object.entries(settings).filter(([key]) => ruleOf(key) !== 'list'));

@@ -1,7 +1,6 @@
 import { fetchSubscriptions } from './registry-library.ts';
 import { readStoredFavorites, storeFavorites } from './favorites-storage.ts';
-import { readStoredOptionSettings, writeOptionSettings } from '../option-settings.ts';
-import { clearPlayerSettings } from '../player-storage.ts';
+import { readStoredOptionSettings, resetStoredOptions, writeOptionSettings } from '../option-settings.ts';
 import { expect, test } from 'vite-plus/test';
 import {
   currentLibraryOwner,
@@ -38,7 +37,7 @@ test('switching profiles and resetting the guest leaves another player’s marks
     setLibraryOwner('guest');
     expect(readStoredFavorites(storage).charts).toEqual([]);
     expect(readStoredOptionSettings(storage)).toBeUndefined();
-    clearPlayerSettings(storage);
+    resetStoredOptions(20, storage);
     setLibraryOwner('account-a');
     expect(readStoredFavorites(storage)).toEqual(favorites);
     expect(readStoredOptionSettings(storage)?.settings.favorites).toEqual(favorites);
