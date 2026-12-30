@@ -23,14 +23,13 @@ import {
   systemSoundSetFromBeatoraja,
   type CourseView,
   type LibraryChart,
-  type PlayOptions,
   type PlayResult,
   type PlayRunKind,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { activeCourseInfo, resolveResultRetry } from '../../course-flow.ts';
-import { resolveCourseTarget, resolveResultPresentation } from '../../course-result.ts';
+import { resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { resolveResultSoundSet } from '../../result-jingles.ts';
@@ -97,8 +96,6 @@ export interface ResultRouteDeps {
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
   readonly courseRoute: Pick<CourseRoute, 'continueCourse'>;
-  /** The play options in force, whose target a beatoraja skin's course result is compared with. */
-  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** The family the result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** The LR2 theme's result and course-result skins, and its jingles. */
@@ -257,11 +254,10 @@ export class ResultRoute {
     const { courseResultSkin } = resolveResultPresentation(shown.run);
     const family = pickActiveFamilyForScene(this.deps.familyKits.familyDispatchState(), 'result');
     if (family === 'beatoraja') {
-      const result = this.withCourseTarget(shown, resultOf(shown, 'beatoraja'));
-      const facts = this.factsOf(shown, result, 'beatoraja');
+      const facts = this.factsOf(shown, resultOf(shown, 'beatoraja'), 'beatoraja');
       // The skin loads with the result at hand, as beatoraja's does: its script may lay the screen out by the score.
       const kit = await this.deps.beatoraja.loadBeatorajaResultKit(
-        result.chart,
+        facts.result.chart,
         courseResultSkin,
         createBeatorajaResultLoadState(facts),
       );
@@ -291,8 +287,9 @@ export class ResultRoute {
   }
 
   /**
-   * What the skin shows of the play, by whose rules it reads: beatoraja's (its own skins, and LR2 CSV skins written for
-   * it), LR2's, or the Be-Music Skin's.
+   * What the skin is handed of the play. The record from before it and its target are the settled ones on every family,
+   * and the family's view decides what it shows of them. The library's facts of the chart are told by whose rules the
+   * skin reads: beatoraja's (its own skins, and LR2 CSV skins written for it), LR2's, or the Be-Music Skin's.
    */
   private factsOf(
     { run, playChart, settled }: ShownResult,
@@ -315,22 +312,9 @@ export class ResultRoute {
               readsAs === 'lr2' && playerTotals !== undefined
               ? { ...chartFacts, playerTotals }
               : chartFacts,
-      previousBest: comparesWithOldScore ? previousBest : undefined,
+      previousBest,
       playerName,
     });
-  }
-
-  /**
-   * The target a beatoraja skin compares a course's or a NONSTOP run's result with (`resolveCourseTarget`); a play
-   * carries the one it was paced against.
-   */
-  private withCourseTarget({ run, settled }: ShownResult, result: PlayResult): PlayResult {
-    if (run !== 'course' && run !== 'nonstop') return result;
-    const target = resolveCourseTarget(this.deps.playOptions.current, {
-      totalNotes: result.score.total,
-      ...(settled.previousBest?.exScore !== undefined ? { bestEXScore: settled.previousBest.exScore } : {}),
-    });
-    return { ...result, target };
   }
 
   /**
@@ -407,10 +391,14 @@ export class ResultRoute {
   }
 }
 
-/** The result as a skin of `family` shows it, with the course it is of. */
-function resultOf({ data, course }: ShownResult, family: 'beatoraja' | 'classic'): PlayResult {
-  const result = data(family);
-  return course !== undefined && result.course === undefined ? { ...result, course } : result;
+/** The result as a skin of `family` shows it, with the course it is of and the target it was settled with. */
+function resultOf({ data, course, settled }: ShownResult, family: 'beatoraja' | 'classic'): PlayResult {
+  const { target: _own, ...result } = data(family);
+  return {
+    ...result,
+    ...(course !== undefined && result.course === undefined ? { course } : {}),
+    ...(settled.target !== undefined ? { target: settled.target } : {}),
+  };
 }
 
 /** The library's facts of a chart with `record` as the player's: a stage or a replay may be compared with another one. */

@@ -226,7 +226,6 @@ async function harness(
     settlement: settling.settlement,
     replayAutoSave: settling.replayAutoSave,
     scoreboard: { ...settling.scoreboard, setFirstResult: vi.fn(), playerName: options.playerName },
-    playOptions: { current: { scoreTarget: 'MAX', scoreTargetRate: 100 } as ResultRouteDeps['playOptions']['current'] },
     audio: {} as AudioService,
     testHook: { ...settling.testHook, recordResult: vi.fn() },
     lastPlay: vi.fn<ResultRouteDeps['lastPlay']>(() => options.lastPlay),
@@ -276,6 +275,7 @@ function settled(left: Partial<SettledPlay> = {}): SettledPlay {
     chartFacts: undefined,
     playerTotals: undefined,
     previousBest: undefined,
+    target: undefined,
     firstPlay: undefined,
     firstResult: false,
     record: undefined,
@@ -619,10 +619,14 @@ describe('ResultRoute: the beatoraja result', () => {
     const h = await harness({ family: 'beatoraja' });
     const joined = { ...resultOf(chartEntry('a')), maxCombo: 12 };
     const data = vi.fn<ShownResult['data']>((family) => (family === 'beatoraja' ? joined : resultOf(chartEntry('a'))));
-    await h.route.showResult(h.over(), runResult('course', { data, playChart: PLAYED.chart }));
+    const target = { name: 'MAX', exScore: 20 };
+    await h.route.showResult(
+      h.over(),
+      runResult('course', { data, playChart: PLAYED.chart, settled: settled({ target }) }),
+    );
     const info = resolveCourseView(course());
     expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledWith(chartEntry('a'), true, {
-      load: { result: { ...joined, course: info, target: { name: 'MAX', exScore: 20 } }, playChart: PLAYED.chart },
+      load: { result: { ...joined, course: info, target }, playChart: PLAYED.chart },
     });
     // The stage last played, which beatoraja's course result still holds.
     expect(shown(h).options.playChart).toBe(PLAYED.chart);
@@ -630,23 +634,6 @@ describe('ResultRoute: the beatoraja result', () => {
     shown(h).options.on.continue();
     await vi.waitFor(() => expect(h.deps.goOn).toHaveBeenCalledOnce());
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
-  });
-
-  test('a course’s and a NONSTOP run’s result are compared with the target over the run’s notes and record', async () => {
-    const previousBest = { lamp: 'EASY' as const, exScore: 12 };
-    // The next rank above the run's record, over its 10 notes.
-    const target = { name: 'NEXT RANK', exScore: 13 };
-    for (const run of ['course', 'nonstop'] as const) {
-      const h = await harness({ family: 'beatoraja' });
-      Object.assign(h.deps.playOptions.current, { scoreTarget: 'RANK_NEXT' });
-      await h.route.showResult(h.over(), runResult(run, { settled: settled({ previousBest }) }));
-      expect(shown(h).options.result.target).toEqual(target);
-      expect(shown(h).options.previousBest).toBe(previousBest);
-    }
-    // A play carries the target it was paced against.
-    const h = await harness({ family: 'beatoraja' });
-    await showPlay(h, resultOf(chartEntry('a')));
-    expect(shown(h).options.result).not.toHaveProperty('target');
   });
 
   test('a play shows on the theme’s result skin whichever family drew it, with the chart as it played it', async () => {
@@ -741,6 +728,35 @@ describe('ResultRoute: what every family is told of a play', () => {
   });
 });
 
+describe('ResultRoute: what a result is compared with', () => {
+  const previousBest = { lamp: 'EASY' as const, exScore: 12, maxCombo: 6, missCount: 4 };
+  const target = { name: 'NEXT RANK', exScore: 13 };
+
+  test.each(['none', 'lr2', 'beatoraja'] as const)(
+    'a result on the %s family has the record and the target the run was settled with, whatever the run',
+    async (family) => {
+      for (const run of ['single', 'course', 'nonstop'] as const) {
+        const h = await harness({ family });
+        const left = { settled: settled({ previousBest, target }) };
+        await h.route.showResult(
+          h.over(),
+          run === 'single' ? { ...runResult('nonstop', left), run } : runResult(run, left),
+        );
+        expect(shown(h).options.result.target).toBe(target);
+        expect(shown(h).options.previousBest).toBe(previousBest);
+      }
+    },
+  );
+
+  test('a play is compared with the target it paced against, and with none when it had none', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    await showPlay(h, { ...resultOf(chartEntry('a')), target });
+    expect(shown(h).options.result.target).toBe(target);
+    await showPlay(h, resultOf(chartEntry('a')));
+    expect(shown(h).options.result).not.toHaveProperty('target');
+  });
+});
+
 describe('ResultRoute: the record a beatoraja result is compared with', () => {
   const PREVIOUS = { lamp: 'EASY' as const, exScore: 12, maxCombo: 6, missCount: 4 };
   const STORED = { lamp: 'HARD' as const, exScore: 16, maxCombo: 9, missCount: 1 };
@@ -813,11 +829,11 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
     expect(shown(h).options.chartFacts?.record).toBe(PREVIOUS);
   });
 
-  test('an LR2 result is handed no previous record', async () => {
-    const h = await harness({ family: 'lr2' });
+  test('the library’s facts of the chart on an LR2 result keep the record LR2 reads', async () => {
+    const h = await harness({ family: 'lr2', chartFacts: { ...FACTS, record: STORED } });
     h.deps.records.recordActivePlay.mockReturnValueOnce({ previous: PREVIOUS });
     await showPlay(h, resultOf(chartEntry('a')));
-    expect(shown(h).options).not.toHaveProperty('previousBest');
+    expect(shown(h).options.chartFacts?.record).toBe(STORED);
     expect(h.deps.records.peekPlayRecord).not.toHaveBeenCalled();
   });
 
