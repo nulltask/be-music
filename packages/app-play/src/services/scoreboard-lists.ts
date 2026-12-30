@@ -2,22 +2,20 @@
 // Registry delivers the charts the library does not hold (docs/scoreboard.md section 9). Requests are same-origin, so
 // the session cookie rides along.
 
-import { validateCatalogEntries } from '@be-music/registry-schema';
+import {
+  RANKED_RULESET_IDS,
+  validateCatalogEntries,
+  type RankedRulesetId,
+  type RivalChartView,
+} from '@be-music/registry-schema';
 import { ensureSession, renewSession } from '../session-renewal.ts';
 import { RetryLaterError, type ListPage } from './paged-list.ts';
 import { absoluteCatalogEntry } from './registry-library.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 
-/** The rulesets the Scoreboard ranks plays under; under another, its lists are not shown. */
-const RANKED_RULESETS = ['lr2', 'beatoraja', 'dx'] as const;
-export type RankedRulesetId = (typeof RANKED_RULESETS)[number];
-
+/** `ruleset` if the Scoreboard ranks plays under it; under another, its lists are not shown. */
 export const rankedRuleset = (ruleset: string): RankedRulesetId | undefined =>
-  RANKED_RULESETS.find((ranked) => ranked === ruleset);
-
-/** The lists of the charts a player and a rival are compared on, in the order their folders are listed. */
-export const RIVAL_VIEWS = ['behind', 'close', 'rival-cleared', 'recent'] as const;
-export type RivalView = (typeof RIVAL_VIEWS)[number];
+  RANKED_RULESET_IDS.find((ranked) => ranked === ruleset);
 
 export interface Rival {
   readonly handle: string;
@@ -112,7 +110,7 @@ function bestOf(value: unknown): ScoreboardBest | null {
 
 /** A page of a rival's list (`GET /me/rivals/{handle}/charts`); an item that says too little is left out. */
 export async function fetchRivalCharts(
-  query: { handle: string; view: RivalView; ruleset: RankedRulesetId; cursor: string | undefined },
+  query: { handle: string; view: RivalChartView; ruleset: RankedRulesetId; cursor: string | undefined },
   options: ScoreboardListsOptions = {},
 ): Promise<ListPage<RivalChart>> {
   const params = new URLSearchParams({

@@ -1,4 +1,5 @@
 import { RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
+import { RANKED_RULESET_IDS, type RankedRulesetId } from '@be-music/registry-schema';
 
 /**
  * Why a stored result is kept but takes no place in a ranking and moves no personal best. `truncated`: the play stopped
@@ -10,11 +11,12 @@ export type ResultOutcome = (typeof RESULT_OUTCOMES)[number];
 
 /**
  * The rulesets the Scoreboard scores and ranks every play under, in display order: the one list the API schemas and
- * pages read. A play can be played under any ruleset of the engine ({@link PLAYED_RULESET_IDS}).
+ * pages read, which Be-Music Play reads too. A play can be played under any ruleset of the engine
+ * ({@link PLAYED_RULESET_IDS}).
  */
-export const RULESET_IDS = ['lr2', 'beatoraja', 'dx'] as const satisfies readonly PlayedRulesetId[];
+export const RULESET_IDS = RANKED_RULESET_IDS satisfies readonly PlayedRulesetId[];
 
-export type RulesetId = (typeof RULESET_IDS)[number];
+export type RulesetId = RankedRulesetId;
 
 /**
  * The rulesets a play can have been played under. The database enums read this list: results stored under a ruleset the

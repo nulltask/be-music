@@ -1,25 +1,12 @@
 import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
+import type { RivalChartView } from '@be-music/registry-schema';
 import { sql, type SQL } from 'drizzle-orm';
 import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { chartJudgmentCount } from './judgment-count.ts';
 import type { RulesetId } from './rulesets.ts';
 
-/**
- * The charts on which a player and one of their rivals are compared, for the web player's Rivals folders
- * (docs/scoreboard.md section 9):
- *
- * - `behind`: both have a record and the rival's EX score is the higher, the smallest gap first;
- * - `close`: both have a record and the gap is within {@link CLOSE_GAP_PERCENT} of the maximum EX score, whoever leads,
- *   the smallest gap first and, at the same gap, the charts the player is behind on first;
- * - `rival-cleared`: the rival has cleared the chart and the player has not, the rival's newest lamp first;
- * - `recent`: the charts the rival played, the newest play first, each chart once.
- */
-export const RIVAL_CHART_VIEWS = ['behind', 'close', 'rival-cleared', 'recent'] as const;
-
-export type RivalChartView = (typeof RIVAL_CHART_VIEWS)[number];
-
-/** How close two EX scores are for `close`, in percent of the chart's maximum (two per judgment). */
+/** How close two EX scores are for the `close` view (`RIVAL_CHART_VIEWS`), in percent of the chart's maximum (two per judgment). */
 export const CLOSE_GAP_PERCENT = 1;
 
 /** A player's personal bests on a chart, each metric from its own best play. */
