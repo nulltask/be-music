@@ -87,7 +87,6 @@ describe('disposePlayAudio after the chart ended', () => {
     const chart = createEmptyJSON('bms');
     chart.resources.wav = { '01': 'tail.wav' };
     const close = vi.fn<(options: CloseOptions) => void>();
-    const session = { dispose: vi.fn(async () => undefined) };
     const ctx = {
       options,
       chart: { chart },
@@ -100,11 +99,10 @@ describe('disposePlayAudio after the chart ended', () => {
       decodedSamples: new Map([['tail.wav', { duration: bufferSeconds } as AudioBuffer]]),
       currentSeconds: () => 10,
       playAudio: { close },
-      webAudioSession: session,
       ...extra,
     } as unknown as PlayMediaTeardownContext;
     disposePlayAudio(ctx, { preserveAudioTail: true });
-    return { closed: () => close.mock.calls[0]![0], session };
+    return { closed: () => close.mock.calls[0]![0] };
   }
 
   /** The stage gains of a NONSTOP play whose one stage FIT plays at `rate`, on a context that only makes gains. */
@@ -140,13 +138,12 @@ describe('disposePlayAudio after the chart ended', () => {
     expect(ended({ tempoPitchMode: 'keep-pitch' }, 12.5, stretched).closed().delayMs).toBeLessThanOrEqual(13_000);
   });
 
-  test('keeps a NONSTOP play’s stage gains connected until the graph closes, after its sources', async () => {
+  test('keeps a NONSTOP play’s stage gains connected until the graph closes', async () => {
     const { mixer, disconnect } = stageGains();
-    const { closed, session } = ended({}, 10, { nonstopMixer: mixer });
+    const { closed } = ended({}, 10, { nonstopMixer: mixer });
     expect(closed().delayMs).toBeGreaterThanOrEqual(10_000);
     expect(disconnect).not.toHaveBeenCalled();
     await closed().beforeClose?.();
-    expect(session.dispose).toHaveBeenCalledOnce();
     expect(disconnect).toHaveBeenCalledOnce();
   });
 

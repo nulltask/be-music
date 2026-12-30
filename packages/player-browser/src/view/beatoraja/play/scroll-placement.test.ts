@@ -4,10 +4,9 @@ import { parseBMS } from '@be-music/chart-parser';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
-import { prepareChart } from '../../../session/play/play-chart.ts';
+import { prepareChart, resolveChartScroll } from '../../../session/play/play-chart.ts';
 import { PlaySession } from '../../../session/play/play-session.ts';
 import {
-  mapBeatorajaScroll,
   resolveBeatorajaPlayedChart,
   resolveBeatorajaPlayScroll,
   resolveBeatorajaScrollPlacement,
@@ -17,28 +16,11 @@ const SCROLL_CHART = parseBMS(
   ['#BPM 120', '#WAV01 a.wav', '#SCROLL01 0.5', '#00111:01', '#001SC:01', '#00211:01'].join('\n'),
 );
 
-const NOT_PREPARED = { resolvedPlayChart: undefined };
-
-describe('mapBeatorajaScroll', () => {
-  it('builds a distance mapper from the chart #SCROLL', () => {
-    const mapper = mapBeatorajaScroll(resolveChart(SCROLL_CHART));
-    expect(mapper).toBeDefined();
-    // Measure 1 (beats 4..8) scrolls at half speed.
-    expect(mapper!.distanceBetween(0, 4)).toBeCloseTo(4, 9);
-    expect(mapper!.distanceBetween(4, 8)).toBeCloseTo(2, 9);
-  });
-
-  it('is undefined for a chart without #SCROLL or #SPEED, so plain charts keep the beat-difference path', () => {
-    expect(mapBeatorajaScroll(resolveChart(parseBMS(['#BPM 120', '#00111:01'].join('\n'))))).toBeUndefined();
-  });
-
-  it('is undefined when every #SCROLL / #SPEED point is 1, so the chart keeps LR2 drawing rules', () => {
-    const chart = parseBMS(
-      ['#BPM 120', '#WAV01 a.wav', '#SCROLL01 1', '#SPEED01 1', '#00111:01', '#001SC:01', '#001SP:01'].join('\n'),
-    );
-    expect(mapBeatorajaScroll(resolveChart(chart))).toBeUndefined();
-  });
-});
+/** A play of `chart` as the player set it, without a lane option or a scroll modifier. */
+function playOf(chart: ReturnType<typeof parseBMS>, options: Parameters<typeof resolveChartScroll>[0] = {}) {
+  const resolvedPlayChart = resolveChart(chart);
+  return { resolvedPlayChart, ...resolveChartScroll(options, resolvedPlayChart) };
+}
 
 describe('resolveBeatorajaPlayedChart', () => {
   const source = parseBMS(['#BPM 120', '#00111:01', '#00116:01', '#00222:01'].join('\n'));
@@ -107,8 +89,8 @@ describe('resolveBeatorajaPlayScroll', () => {
     vi.restoreAllMocks();
   });
 
-  it("scrolls by the chart's own values without a modifier, prepared or not", () => {
-    for (const play of [prepare({}), prepare({ scrollModifier: 'OFF' }), NOT_PREPARED]) {
+  it("scrolls by the chart's own values without a modifier", () => {
+    for (const play of [prepare({}), prepare({ scrollModifier: 'OFF' }), playOf(chart)]) {
       const scroll = resolveBeatorajaPlayScroll(chart, play);
       expect(scroll.barLines).toEqual([0, 4, 8, 12, 16]);
       expect(ratesOf(scroll)).toEqual([1, 0.5, 2, 2, 2]);
@@ -187,10 +169,16 @@ describe('resolveBeatorajaPlayScroll', () => {
     expect(ratesOf(restored)).toEqual(ratesOf(drawn));
   });
 
-  it('scrolls as the shared playfield of the LR2 and built-in skins does', () => {
-    for (const scrollModifier of ['OFF', 'REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
-      const play = prepare({ scrollModifier, scrollSection: 1 });
+  it('scrolls as the shared playfield of the LR2 and built-in skins does, whatever changes the scroll', () => {
+    const modifiers = ['OFF', 'REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const;
+    for (const options of [
+      ...modifiers.map((scrollModifier) => ({ scrollModifier, scrollSection: 1 })),
+      { hsFix: 'CONSTANT' as const },
+      { visualConstant: true },
+    ]) {
+      const play = prepare(options);
       const scroll = resolveBeatorajaPlayScroll(chart, play);
+      expect(scroll.noteDrawRules).toBe(play.noteDrawRules);
       expect(ratesOf(scroll)).toEqual(scroll.barLines.map((beat) => play.scrollMapper?.rateAt?.(beat) ?? 1));
       if (scroll.timelineBeats !== undefined) expect([...scroll.timelineBeats]).toEqual([...play.laneTimelineBeats]);
     }
@@ -207,35 +195,60 @@ describe('resolveBeatorajaPlayScroll', () => {
     expect([1, 2.5, 3, 3.5, 4.5].map(off.rateAtSeconds!)).toEqual([1, 0.5, 2, 2, 2]);
     // The time before the chart scrolls at 1, as beatoraja's margin does.
     const early = parseBMS(['#BPM 120', '#SCROLL01 2', '#000SC:01', '#00011:01', '#00111:01'].join('\n'));
-    const led = { resolvedPlayChart: resolveChart(early), chartStartSeconds: -2 };
+    const led = { ...playOf(early), chartStartSeconds: -2 };
     expect([-2, -0.5, 0, 1].map(resolveBeatorajaPlayScroll(early, led).rateAtSeconds!)).toEqual([1, 1, 2, 2]);
     // REMOVE leaves this chart nothing to scroll by.
     expect(resolveBeatorajaPlayScroll(chart, prepare({ scrollModifier: 'REMOVE' })).rateAtSeconds).toBeUndefined();
   });
 
-  it('leaves #SPEED out under Visual CONSTANT, and never takes HS-FIX in', () => {
+  it('leaves #SPEED out under Visual CONSTANT', () => {
     const speed = parseBMS(['#BPM 120', '#SPEED01 2', '#SPEED02 3', '#000SP:01', '#001SP:02', '#00211:01'].join('\n'));
-    const play = new PlaySession({ judgeRuleset: 'beatoraja', hsFix: 'CONSTANT' });
-    play.chart = { ...entry, chart: speed };
-    prepareChart(play, play.chart);
-    expect(resolveBeatorajaPlayScroll(speed, play).scrollMapper).toBeDefined();
-    expect(resolveBeatorajaPlayScroll(speed, play, { ignoreSpeed: true }).scrollMapper).toBeUndefined();
-    // HS-FIX CONSTANT gives the shared playfield its own mapper; this skin does not apply it.
-    expect(play.scrollMapper).toBeDefined();
-    expect(
-      resolveBeatorajaPlayScroll(chart, prepare({ hsFix: 'CONSTANT', scrollModifier: 'REMOVE' })).scrollMapper,
-    ).toBe(undefined);
+    expect(resolveBeatorajaPlayScroll(speed, playOf(speed)).scrollMapper).toBeDefined();
+    expect(resolveBeatorajaPlayScroll(speed, playOf(speed, { visualConstant: true })).scrollMapper).toBeUndefined();
+  });
+
+  it('scrolls at 150 BPM under HS-FIX CONSTANT, by the rules of a chart that does not scroll', () => {
+    const play = prepare({ hsFix: 'CONSTANT' });
+    const scroll = resolveBeatorajaPlayScroll(chart, play);
+    // Four beats at 120 BPM take 2 s, and at 240 BPM 1 s: 5 and 2.5 beats of a 150-BPM lane.
+    expect(scroll.scrollMapper!.distanceBetween(0, 4)).toBeCloseTo(5, 9);
+    expect(scroll.scrollMapper!.distanceBetween(4, 8)).toBeCloseTo(2.5, 9);
+    expect(scroll.noteDrawRules).toBe('lr2');
+    // The BPM the skin times its green number by, tempo × rate, stays 150.
+    expect([1, 2.5].map((seconds) => scroll.rateAtSeconds!(seconds) * (seconds < 2 ? 120 : 240))).toEqual([150, 150]);
+    const placement = resolveBeatorajaScrollPlacement({
+      ...scroll,
+      currentBeat: 4,
+      nowSeconds: 2,
+      laneBeats: 2.5,
+      overscanBeats: 0,
+      stageBottomY: 720,
+    });
+    expect(placement.window).toMatchObject({ rules: 'lr2', lastBeat: 8 });
+    expect(placement.distance(8)).toBeCloseTo(2.5, 9);
+  });
+
+  it('scrolls the path a `#CONDITIONAL` play takes once it has taken one', () => {
+    const plain = resolveChart(parseBMS(['#BPM 120', '#00111:01'].join('\n')));
+    const path = resolveChart(SCROLL_CHART);
+    const play = { resolvedPlayChart: plain, activePlayChart: path, ...resolveChartScroll({}, path) };
+    const scroll = resolveBeatorajaPlayScroll(SCROLL_CHART, play);
+    expect(scroll.source).toBe(path);
+    expect(ratesOf(scroll)).toEqual([1, 0.5, 0.5]);
   });
 });
 
 describe('resolveBeatorajaScrollPlacement', () => {
-  const SCROLL = resolveBeatorajaPlayScroll(SCROLL_CHART, NOT_PREPARED);
+  const SCROLL = resolveBeatorajaPlayScroll(SCROLL_CHART, playOf(SCROLL_CHART));
+  const { scrollMapper, noteDrawRules, timelineBeats } = SCROLL;
 
   it('without a mapper places objects by beat difference and draws by LR2 rules', () => {
     const placement = resolveBeatorajaScrollPlacement({
       currentBeat: 2,
       nowSeconds: 1,
-      mapper: undefined,
+      scrollMapper: undefined,
+      noteDrawRules: 'lr2',
+      timelineBeats: undefined,
       laneBeats: 4,
       stageBottomY: 720,
     });
@@ -248,7 +261,9 @@ describe('resolveBeatorajaScrollPlacement', () => {
     const placement = resolveBeatorajaScrollPlacement({
       currentBeat: 4,
       nowSeconds: 2,
-      mapper: SCROLL.scrollMapper,
+      scrollMapper,
+      noteDrawRules,
+      timelineBeats: undefined,
       laneBeats: 2,
       stageBottomY: 720,
     });
@@ -262,9 +277,10 @@ describe('resolveBeatorajaScrollPlacement', () => {
     const placement = resolveBeatorajaScrollPlacement({
       currentBeat: 0,
       nowSeconds: 0,
-      mapper: SCROLL.scrollMapper,
+      scrollMapper,
+      noteDrawRules,
+      timelineBeats,
       laneBeats: 2,
-      timelineBeats: SCROLL.timelineBeats,
       stageBottomY: 720,
     });
     // The lane is overrun at beat 2; the next timeline is the measure-1 note and #SCROLL point at beat 4.
@@ -278,7 +294,9 @@ describe('resolveBeatorajaScrollPlacement past an LR2 negative-BPM reversal', ()
       currentBeat: 14,
       nowSeconds: 9,
       reversal: { beat: 16, seconds: 8 },
-      mapper: undefined,
+      scrollMapper: undefined,
+      noteDrawRules: 'lr2',
+      timelineBeats: undefined,
       laneBeats: 4,
       stageBottomY: 720,
     });

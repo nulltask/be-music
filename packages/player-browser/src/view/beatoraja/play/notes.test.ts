@@ -2,14 +2,19 @@ import { DUMMY_NOTE_ALPHA } from '../../shared/playfield/dummy-note.ts';
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, test } from 'vite-plus/test';
-import { listNotesInPlay } from '@be-music/player-engine/display';
+import {
+  createLR2ConstantScrollMapper,
+  listNotesInPlay,
+  type ScrollDistanceMapperLike,
+} from '@be-music/player-engine/display';
 import { BEATORAJA_OP, normalizeBeatorajaNote, normalizeBeatorajaImages } from '@be-music/skin-beatoraja';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
+import { resolveBeatorajaScrollPlacement } from './scroll-placement.ts';
 import {
   BeatorajaNoteLayer,
   beatorajaDisplayScrollBeat,
   beatorajaPixelsPerBeat,
-  lr2LastWalkedBeat,
+  noteLeadInBeats,
   resolveBeatorajaNoteLane,
 } from './notes.ts';
 
@@ -69,19 +74,42 @@ describe('beatorajaDisplayScrollBeat (LR2 negative-BPM reversal display clock)',
   });
 });
 
-describe('lr2LastWalkedBeat (where the note walk stops under LR2 rules)', () => {
+describe('noteLeadInBeats (how far above the lane top the note walk goes under LR2 rules)', () => {
+  /** The last beat walked on a lane that ends 10 beats up. */
+  const lastBeat = (
+    noteDrawRules: 'lr2' | 'beatoraja',
+    pixelsPerBeat: number,
+    scrollMapper?: ScrollDistanceMapperLike,
+  ) =>
+    resolveBeatorajaScrollPlacement({
+      scrollMapper,
+      noteDrawRules,
+      timelineBeats: undefined,
+      currentBeat: 0,
+      nowSeconds: 0,
+      laneBeats: 10,
+      overscanBeats: noteLeadInBeats(pixelsPerBeat),
+      stageBottomY: 720,
+    }).window.lastBeat;
+
   it('stops one pixel past the lead-in band above the lane top', () => {
     // 100 px per beat: the 24 px band and one more pixel are 0.25 beats past the window's last beat.
-    expect(lr2LastWalkedBeat({ rules: 'lr2', lastBeat: 10 }, 100)).toBeCloseTo(10.25, 10);
+    expect(lastBeat('lr2', 100)).toBeCloseTo(10.25, 10);
   });
 
-  it('does not stop under beatoraja rules, which end at their own window', () => {
-    expect(lr2LastWalkedBeat({ rules: 'beatoraja', lastBeat: 10 }, 100)).toBe(Number.POSITIVE_INFINITY);
+  it('measures the band by the distance the lanes scroll, under HS-FIX CONSTANT too', () => {
+    // At 300 BPM a beat is half a beat of a 150-BPM lane, so twice as many fit it and the band.
+    const constant = createLR2ConstantScrollMapper([{ beat: 0, bpm: 300 }], 300);
+    expect(lastBeat('lr2', 100, constant)).toBeCloseTo(20.5, 10);
+  });
+
+  it('does not reach past the window of beatoraja rules, which end at their own', () => {
+    expect(lastBeat('beatoraja', 100)).toBe(10);
   });
 
   it('does not stop when notes do not scroll (no speed, or a NaN one)', () => {
-    expect(lr2LastWalkedBeat({ rules: 'lr2', lastBeat: 10 }, 0)).toBe(Number.POSITIVE_INFINITY);
-    expect(lr2LastWalkedBeat({ rules: 'lr2', lastBeat: 10 }, Number.NaN)).toBe(Number.POSITIVE_INFINITY);
+    expect(lastBeat('lr2', 0)).toBeGreaterThan(1e9);
+    expect(lastBeat('lr2', Number.NaN)).toBeGreaterThan(1e9);
   });
 });
 

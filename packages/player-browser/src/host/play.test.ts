@@ -191,6 +191,36 @@ describe('createPlayScene', () => {
     scene.dispose();
   });
 
+  it('keeps the invisible notes and the BPM guide set during a play when another family draws it', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host }, plainSkin);
+    await scene.prepare();
+    await scene.enter(fake.host);
+    const { playSession } = scene as unknown as { playSession: PlaySceneSession };
+    const kinds = { bpm: true, stop: false, scroll: true, speed: false };
+    expect(playSession.frame(0).viewPreferences).toEqual({ showInvisibleNotes: false, bpmGuideKinds: undefined });
+    scene.setShowInvisibleNotes(true);
+    scene.setBPMGuideKinds(kinds);
+    const set = { showInvisibleNotes: true, bpmGuideKinds: kinds };
+    expect(playSession.frame(1).viewPreferences).toEqual(set);
+    for (const kit of [
+      { family: 'lr2' as const, skin: lr2PlaySkin() },
+      { family: 'built-in' as const, skin: synesthesiaSkin },
+    ]) {
+      await scene.replaceFamily(kit);
+      expect(playSession.frame(2).viewPreferences).toEqual(set);
+    }
+    scene.dispose();
+  });
+
+  it('plays by the play options, a setting of the host first', () => {
+    const playOptions = { ...DEFAULT_PLAY_OPTIONS, hsFix: 'CONSTANT', noteDurationMs: 700, mRan1P: true } as const;
+    const { scene } = create({ playOptions, settings: { noteDurationMs: 900 } });
+    const { options } = (scene as unknown as { playSession: PlaySceneSession }).playSession.play;
+    expect(options).toMatchObject({ hsFix: 'CONSTANT', noteDurationMs: 900, mRan1P: true });
+    scene.dispose();
+  });
+
   it('takes the cover keys by the family that draws the play now', async () => {
     const fake = createFakeHost();
     const { scene } = create({ host: fake.host }, plainSkin);
