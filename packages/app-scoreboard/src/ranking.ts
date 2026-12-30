@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
@@ -14,8 +14,11 @@ export interface RankingFilter {
   includeAnonymous: boolean;
   /** Only players who played the chart under this ruleset at least once. */
   playedHereOnly: boolean;
-  /** Only this player (a chart not listed yet shows a signed-in player their own place, and nobody else's). */
-  onlyUserId?: string;
+  /**
+   * Who is told, undefined for someone without a session. A chart not listed yet tells most of its plays to nobody else
+   * ({@link toldTo}), so whoever counts a chart's players has to say for whom.
+   */
+  viewerId: string | undefined;
   /** Only the rivals of this player, ranked among themselves; the player is left out. */
   rivalsOf?: string;
 }
@@ -37,15 +40,32 @@ export interface RankingEntry {
   achievedAt: number;
 }
 
+/**
+ * Whether `viewerId` may learn of a play of the chart by the player in `userId`: of anyone's on a listed chart, and of
+ * their own alone on one not listed yet, since nobody else may learn that it was played (docs/scoreboard.md section 7).
+ * A ranking of their rivals tells of those too once they have a record on the chart, as `listOpponents` does. Every query
+ * that counts or names a chart's players has this condition.
+ */
+export function toldTo(filter: RankingFilter, userId: SQLWrapper): SQL {
+  const { chartFingerprint, ruleset, viewerId, rivalsOf } = filter;
+  const listed = sql`exists (select 1 from chart where chart_fingerprint = ${chartFingerprint} and status = 'listed')`;
+  if (viewerId === undefined) return listed;
+  if (rivalsOf === undefined) return sql`(${listed} or ${userId} = ${viewerId})`;
+  return sql`(${listed} or ${userId} = ${viewerId} or (
+    ${userId} in (select rival_user_id from rival where user_id = ${rivalsOf})
+    and exists (select 1 from best_score mine where mine.user_id = ${viewerId}
+      and mine.chart_fingerprint = ${chartFingerprint} and mine.ruleset = ${ruleset} and mine.assisted = 0)))`;
+}
+
 export function filterConditions(db: Database, filter: RankingFilter): SQL[] {
   const conditions: SQL[] = [
     eq(bestScore.chartFingerprint, filter.chartFingerprint),
     eq(bestScore.ruleset, filter.ruleset),
     eq(bestScore.assisted, filter.assisted),
+    toldTo(filter, bestScore.userId),
   ];
   if (!filter.includeAnonymous) conditions.push(eq(user.isAnonymous, false));
   if (filter.playedHereOnly) conditions.push(eq(bestScore.playedHere, true));
-  if (filter.onlyUserId !== undefined) conditions.push(eq(bestScore.userId, filter.onlyUserId));
   if (filter.rivalsOf !== undefined) conditions.push(inArray(bestScore.userId, rivalIdsOf(db, filter.rivalsOf)));
   return conditions;
 }
@@ -158,7 +178,10 @@ export async function countPlayers(db: Database, filter: RankingFilter): Promise
   return players ?? 0;
 }
 
-/** The viewer's best on a chart and their rank among every player, anonymous ones included. */
+/**
+ * The viewer's best on a chart and their rank among every player, anonymous ones included; alone on a chart not listed
+ * yet.
+ */
 export async function loadMyRank(
   db: Database,
   query: { userId: string; chartFingerprint: string; ruleset: RulesetId; assisted: boolean },
@@ -179,6 +202,7 @@ export async function loadMyRank(
     assisted: query.assisted,
     includeAnonymous: true,
     playedHereOnly: false,
+    viewerId: query.userId,
   };
   return {
     rank: await rankOfExScore(db, filter, mine.bestEx, query.userId),

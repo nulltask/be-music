@@ -52,6 +52,7 @@ async function rivalFilter(handle: string) {
     .bind(handle)
     .first<{ user_id: string }>();
   return {
+    viewerId: viewer!.user_id,
     rivalsOf: viewer!.user_id,
     includeAnonymous: true,
     playedHereOnly: false,
@@ -324,6 +325,22 @@ describe('rivals', () => {
       [strong.handle, 1, 16],
       [weak.handle, 2, 6],
     ]);
+  });
+
+  test('the ranking of rivals tells of a chart not listed yet once the player has a record on it', async () => {
+    const chart = makeChart(['#00111:0101010101010101', '#00213:01010000']);
+    const [me, rival, stranger] = [await signIn(), await signIn(), await signIn()];
+    await call(me.cookie, 'PUT', `/me/rivals/${rival.handle}`);
+    await submitPlay(rival.cookie, chart, 8);
+    await submitPlay(stranger.cookie, chart, 10);
+    const path = `/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2&rivals=1`;
+    const ranked = async () => {
+      const { entries } = (await (await call(me.cookie, 'GET', path)).json()) as { entries: { handle: string }[] };
+      return entries.map(({ handle }) => handle);
+    };
+    expect(await ranked()).toEqual([]);
+    await submitPlay(me.cookie, chart, 5);
+    expect(await ranked()).toEqual([rival.handle]);
   });
 
   test('the pages offer the buttons: another player’s page, and the rivals page', async () => {

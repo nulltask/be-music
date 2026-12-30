@@ -22,6 +22,7 @@ test('device rankings choose plays from that class alone', async () => {
       ruleset: 'lr2',
       includeAnonymous: true,
       playedHereOnly: false,
+      viewerId: undefined,
     } as const;
     const rank = (device: 'keyboard' | 'touch') =>
       loadPlayRanking(db, filter, { device, everyPlay: false }, { offset: 0, limit: 10 });

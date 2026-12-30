@@ -47,7 +47,14 @@ async function publicChart(db: Database, chartFingerprint: string, ruleset: Rule
   const [ranking, stats] = await Promise.all([
     loadRanking(
       db,
-      { chartFingerprint, ruleset, assisted: false, includeAnonymous: false, playedHereOnly: false },
+      {
+        chartFingerprint,
+        ruleset,
+        assisted: false,
+        includeAnonymous: false,
+        playedHereOnly: false,
+        viewerId: undefined,
+      },
       { offset: 0, limit: 10 },
     ),
     loadReplayStats(db, [chartFingerprint]),

@@ -57,7 +57,8 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
   const everyPlay = isOn(c.req.query('every'));
   const fileQuery = c.req.query('file')?.toLowerCase();
   const fileSha256 = fileQuery !== undefined && /^[0-9a-f]{64}$/.test(fileQuery) ? fileQuery : undefined;
-  // A chart not listed yet shows each signed-in player their own record (anonymous or not) and nobody else's.
+  // A chart not listed yet shows each signed-in player their own record (anonymous or not) and nobody else's: the queries
+  // see to it for the viewer they are given.
   const listed = found.status === 'listed';
   const viewer = c.get('viewer');
   // Only the viewer's rivals, guests among them included; signed out, the switch is not there and the query does nothing.
@@ -68,7 +69,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
     assisted,
     includeAnonymous: includeAnonymous || !listed || rivalsOnly,
     playedHereOnly: false,
-    ...(listed ? {} : { onlyUserId: viewer?.userId ?? '' }),
+    viewerId: viewer?.userId,
     ...(rivalsOnly && viewer !== null ? { rivalsOf: viewer.userId } : {}),
   };
   // The page header counts every player, whatever the rivals switch says.
@@ -83,18 +84,13 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
         ? loadPlayRanking(db, filter, { everyPlay, fileSha256, device }, page, { playInfo: true })
         : loadRanking(db, filter, page, { playInfo: true }),
       // Every player, anonymous ones included: the kept-bests ranking's own count already is that when it includes them.
-      !everyPlay &&
-      device === undefined &&
-      fileSha256 === undefined &&
-      filter.includeAnonymous &&
-      filter.onlyUserId === undefined &&
-      !rivalsOnly
+      !everyPlay && device === undefined && fileSha256 === undefined && filter.includeAnonymous && !rivalsOnly
         ? undefined
         : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
       loadChartAliases(db, chartFingerprint, viewer?.userId),
       loadChartStats(db, filter),
       loadChartsetOf(db, found.chartsetId),
-      loadChartFiles(db, chartFingerprint, filter.onlyUserId),
+      loadChartFiles(db, filter),
       listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
       // The viewer's rivals, for the rival buttons on the other players' rows of a listed chart.
       viewer !== null && listed ? loadRivalHandles(db, viewer.userId) : undefined,
