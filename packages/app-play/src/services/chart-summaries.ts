@@ -1,3 +1,4 @@
+import type { RankedRulesetId } from '@be-music/registry-schema';
 import { localOnly } from '../local-only.ts';
 // What the Scoreboard knows of the charts around the select screen's cursor (docs/scoreboard.md section 9): how many
 // play and clear each, the player's place, and a rival to compare with. Asked for once the cursor rests, kept for a few
@@ -18,7 +19,6 @@ import {
   fetchChartSummaries,
   rankedRuleset,
   type ChartSummary,
-  type RankedRulesetId,
   type Rival,
   type ScoreboardBest,
 } from './scoreboard-lists.ts';

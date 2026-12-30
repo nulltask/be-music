@@ -10,7 +10,7 @@ import { countedPlay } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { courseFilterConditions, type CourseRankingFilter } from '../courses/ranking.ts';
 import { bestScore, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
-import { filterConditions, toldTo, type RankingFilter } from '../ranking.ts';
+import { filterConditions, toldOfRanking, type RankingFilter } from '../ranking.ts';
 import { rivalIdsOf } from '../rivals.ts';
 import { PLAYED_RULESET_IDS } from '../rulesets.ts';
 import { djLevel, LAMP_STYLES } from './format.ts';
@@ -78,7 +78,7 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
     eq(score.chartFingerprint, filter.chartFingerprint),
     eq(score.assisted, filter.assisted),
     countedPlay('score'),
-    toldTo(filter, score.userId),
+    toldOfRanking(filter, score.userId),
   ];
   if (!filter.includeAnonymous) playConditions.push(eq(user.isAnonymous, false));
   if (filter.rivalsOf !== undefined) playConditions.push(inArray(score.userId, rivalIdsOf(db, filter.rivalsOf)));

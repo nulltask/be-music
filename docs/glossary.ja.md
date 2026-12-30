@@ -183,7 +183,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **結合したプレイ（stitched play）**: NONSTOP のコースを遊ぶ 1 本の譜面。ステージをつなぎ方と配置に従って結合して作ります。
 - **IR フラグ（IR flag）**: コースの実行をランキングに入れるかどうか。LR2 の `ir` 列（ここでの IR は LR2 のインターネットランキングで、譜面の IR ではありません）、beatoraja の `release` にあたり、コードでは `release` と呼びます。プレイヤーが作ったコースは未登録で始まり、登録は一方向で、登録したコースは読み取り専用になります。
 - **判定ルールセット（judge ruleset）**: プレイを判定し順位付けする基準のゲーム。判定幅・ゲージ・ランプが決まります。`lr2`・`beatoraja`・`dx`（DX Mode）・`plugout`。
-- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ（`GaugeType`）。`GROOVE`・`HARD`・`DEATH`・`EASY`・`EX-HARD` などがあり、選べるものは判定ルールセットごとに違います（`resolveGaugeTypes`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。
+- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ（`GaugeType`）。`GROOVE`・`HARD`・`DEATH`・`EASY`・`EX-HARD` などがあり、選べるものは判定ルールセットごとに違います（`resolveGaugeTypes`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。ID や選んだ名前がどんなゲージか、LR2 と beatoraja のどのゲージに最も近いかは `describeGauge` で調べます。
 - **クリアランプ（clear lamp）**: プレイで得たクリアの区分（FAILED〜MAX、`ClearLamp`）。保存する番号は追加専用で、順序ではありません（ASSIST EASY と EASY の間の LIGHT ASSIST EASY は 10）。判定ルールセットごとに付く範囲が違います。どのプレイも 1 つの規則で決めます（`@be-music/player-engine/ruleset` の `resolveClearLamp`、`resolveCourseClearLamp`）。
 - **アシスト区分（assist class）**: プレイがどれだけアシストを受けたかを、各オプションの参照元の規則で表したもの。`none`・`light`・`assist`・`no-save`（`@be-music/player-engine/records` の `AssistClass`、`classifyReplayAssists`）。その結果どうなるかは判定ルールセットが決めます（`resolveRecordPolicy`）。
 - **BP**: ミスの数。BAD・POOR・空 POOR に、途中で落ちたり ESC で投げたりして判定されなかったノート（コースでは到達しなかったノートも）を加えたもの（`resolveMissCount`）。

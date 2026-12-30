@@ -1,3 +1,5 @@
+import { libraryOwner } from './services/library-owner.ts';
+
 /**
  * Keeping the player signed in while it stays open. A service session ends after at most ten minutes and has no
  * refresh token (docs/services.md section 3); a page load signs in again on its own, but the player is one page that
@@ -13,22 +15,41 @@ export const RENEW_PATH = `/api/auth/sign-in?automatic=1&returnTo=${encodeURICom
 export const SILENT_SIGN_IN_HEADER = 'be-music-sign-in';
 const RENEW_TIMEOUT_MS = 20_000;
 
-/** What `GET /api/auth/get-session` says: a session, or none and whether a silent sign-in would bring one. */
-export async function readSession(doFetch: typeof fetch): Promise<{ signedIn: boolean; renewable: boolean }> {
-  const response = await doFetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
-  const signedIn = response.ok && (await response.json().catch(() => null)) !== null;
-  return { signedIn, renewable: !signedIn && response.headers.get(SILENT_SIGN_IN_HEADER) === 'available' };
+/** What `GET /api/auth/get-session` says. */
+export interface SessionState {
+  /** Whether the service said anything. It has no session to tell of when it fails, which is not a signed-out player. */
+  readonly answered: boolean;
+  readonly signedIn: boolean;
+  /** Whose session it is (`libraryOwner`). */
+  readonly owner?: string;
+  /** Without a session: whether a silent sign-in would bring one. */
+  readonly renewable: boolean;
 }
 
-/**
- * Whether the player has a session, renewing it with `renew` when it has ended and someone is still signed in to
- * Accounts.
- */
-export async function ensureSession(doFetch: typeof fetch, renew: () => Promise<void>): Promise<boolean> {
+export async function readSession(doFetch: typeof fetch): Promise<SessionState> {
+  const response = await doFetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
+  const session: unknown = response.ok ? await response.json().catch(() => null) : null;
+  const signedIn = session !== null;
+  const owner = signedIn ? libraryOwner(session) : undefined;
+  return {
+    answered: response.ok,
+    signedIn,
+    ...(owner === undefined ? {} : { owner }),
+    renewable: !signedIn && response.headers.get(SILENT_SIGN_IN_HEADER) === 'available',
+  };
+}
+
+/** The player's session, renewed with `renew` when it has ended and someone is still signed in to Accounts. */
+export async function readRenewedSession(doFetch: typeof fetch, renew: () => Promise<void>): Promise<SessionState> {
   const first = await readSession(doFetch);
-  if (first.signedIn || !first.renewable) return first.signedIn;
+  if (first.signedIn || !first.renewable) return first;
   await renew().catch(() => undefined);
-  return (await readSession(doFetch)).signedIn;
+  return readSession(doFetch);
+}
+
+/** Whether the player has a session, renewed if need be ({@link readRenewedSession}). */
+export async function ensureSession(doFetch: typeof fetch, renew: () => Promise<void>): Promise<boolean> {
+  return (await readRenewedSession(doFetch, renew)).signedIn;
 }
 
 /** `renew` shared by every caller while one runs: a play and a course run that both find the session ended renew once. */

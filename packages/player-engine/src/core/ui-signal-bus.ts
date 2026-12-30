@@ -1,3 +1,4 @@
+import type { GaugeName } from '../ruleset/gauge-id.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
@@ -71,9 +72,9 @@ export interface PlayerGaugeSummary {
   /**
    * Ruleset-scoped gauge id — `'GROOVE'` / `'EASY'` / `'HARD'` / `'DEATH'` under LR2, `'NORMAL'` /
    * `'ASSIST-EASY'` / `'EX-HARD'` / `'HAZARD'` under beatoraja, `'ASSISTED-EASY'` / `'EX-HARD'` under That-Which-Must-Not-Be-Named.
-   * Free-form because each ruleset has its own line-up.
+   * A host's placeholder names the player's pick. `describeGauge` tells what kind of gauge the name is.
    */
-  type?: string;
+  type?: GaugeName;
   /**
    * The source whose gauge {@link type} names, when the play runs another source's gauge than the judge ruleset's own
    * (`'lr2:HARD'` under beatoraja judging, #1171). Absent: the judge ruleset's own.

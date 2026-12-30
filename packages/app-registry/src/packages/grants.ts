@@ -1,3 +1,4 @@
+import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
@@ -42,14 +43,6 @@ export async function listPackageGrants(c: AppContext, actor: Actor, releaseId: 
 }
 
 const packageIdOf = (target: GrantTarget) => (target.scope === 'specific_package' ? target.packageId : '');
-
-/** An event that makes the outbox rebuild the catalogs of the Packages listing the Release. */
-function grantsChangedStatement(c: AppContext, releaseId: string, now: number) {
-  return c.env.DB.prepare(
-    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-     select ?, 'release.grants-changed', ?, 'pending', 0, ?, ? where changes() > 0`,
-  ).bind(newId(c), JSON.stringify({ releaseId }), now, now);
-}
 
 function auditStatement(
   c: AppContext,
@@ -101,7 +94,7 @@ export async function grantPackage(
          granted_by_account_sub = excluded.granted_by_account_sub, created_at = excluded.created_at
        where revoked_at is not null`,
     ).bind(releaseId, target.scope, packageId, actor.sub, now),
-    grantsChangedStatement(c, releaseId, now),
+    outboxStatement(c, 'release.grants-changed', { releaseId }, IF_CHANGED),
     auditStatement(c, actor, publisherId, 'release.package-grant', releaseId, target),
   ]);
   const row = await DB.prepare(
@@ -134,7 +127,7 @@ export async function revokePackageGrant(
       `update release_package_grants set revoked_at = ?4
        where release_id = ?1 and scope = ?2 and package_id = ?3 and revoked_at is null`,
     ).bind(releaseId, target.scope, packageIdOf(target), now),
-    grantsChangedStatement(c, releaseId, now),
+    outboxStatement(c, 'release.grants-changed', { releaseId }, IF_CHANGED),
     auditStatement(c, actor, publisherId, 'release.package-revoke', releaseId, target),
   ]);
 }

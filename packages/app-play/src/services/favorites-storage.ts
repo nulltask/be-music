@@ -25,6 +25,13 @@ export function parseStoredFavorites(raw: string | null | undefined): BrowseFavo
   }
 }
 
+/** The lists of stored favourites that this version does not know, which {@link parseStoredFavorites} leaves out. */
+export function unknownFavorites(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const { music: _music, charts: _charts, courses: _courses, ...unknown } = value as Record<string, unknown>;
+  return unknown;
+}
+
 /** The favourites kept, or none when storage is blocked. */
 export function readStoredFavorites(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): BrowseFavorites {
   if (currentLibraryOwner() === UNVERIFIED_OWNER) return sessionFavorites;
