@@ -3,10 +3,10 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import { resolveChartGaugeType } from '../ruleset/chart-gauge.ts';
 import type { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
-import { countRulesetNotesOf } from '../ruleset/facts.ts';
 import {
   resolveGaugeEndOnFailure,
   resolveRuleset,
+  countChartNotes,
   rulesetChartFactsFromChart,
   toRulesetRankTimeline,
   type ResolveRulesetOptions,
@@ -273,15 +273,15 @@ function countLeftOutNotes(
   { scorableNotes, resolvedChart: { lnMode } }: Pick<SessionPlaybackChart, 'scorableNotes' | 'resolvedChart'>,
   autoScratchChannels: ReadonlySet<string> | undefined,
 ): Pick<EveryField<ResolveRulesetOptions>, 'autoScratchNotes' | 'uncountedNotes'> {
+  const conditionalBlocks = json.prepared?.conditionalBlocks;
   const autoScratch: TimedPlayableNote[] = [];
   const uncounted: TimedPlayableNote[] = [];
   for (const note of scorableNotes) {
-    if (isConditionalAlternative(note.event, json.prepared?.conditionalBlocks)) continue;
+    if (isConditionalAlternative(note.event, conditionalBlocks)) continue;
     if (autoScratchChannels?.has(note.channel) === true) autoScratch.push(note);
     else if (note.event.lrx?.chain === true) uncounted.push(note);
   }
-  return {
-    autoScratchNotes: autoScratch.length > 0 ? countRulesetNotesOf(autoScratch, lnMode) : undefined,
-    uncountedNotes: uncounted.length > 0 ? countRulesetNotesOf(uncounted, lnMode) : undefined,
-  };
+  const count = (notes: readonly TimedPlayableNote[]) =>
+    notes.length > 0 ? countChartNotes({ scorableNotes: notes, conditionalBlocks, lnMode }) : undefined;
+  return { autoScratchNotes: count(autoScratch), uncountedNotes: count(uncounted) };
 }
