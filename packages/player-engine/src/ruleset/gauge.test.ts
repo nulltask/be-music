@@ -45,14 +45,14 @@ describe('RulesetGauge', () => {
 });
 
 test('SURVIVAL TO GROOVE keeps NORMAL running from chart start, including the fatal judgment', () => {
-  const hazard = {
+  const hazard: GaugeSpec = {
     ...GROOVE,
     id: 'HAZARD',
     min: 0,
     initial: 100,
     border: 0,
     survival: true,
-    values: [0, 0, 0, -100, -100, 0] as const,
+    values: [0, 0, 0, -100, -100, 0],
   };
   const gauge = new RulesetGauge(hazard, { ...GROOVE, id: 'NORMAL' });
   for (let i = 0; i < 8; i++) gauge.applyJudge(0);
@@ -70,7 +70,7 @@ test('SURVIVAL TO GROOVE keeps NORMAL running from chart start, including the fa
 });
 
 test('parallel NORMAL receives HCN fractions and raw mine damage before the switch', () => {
-  const hard = { ...GROOVE, id: 'HARD', min: 0, initial: 3, border: 0, survival: true };
+  const hard: GaugeSpec = { ...GROOVE, id: 'HARD', min: 0, initial: 3, border: 0, survival: true };
   const gauge = new RulesetGauge(hard, { ...GROOVE, id: 'NORMAL' });
   gauge.applyJudge(1, 0.5);
   gauge.applyJudge(3, 0.5);

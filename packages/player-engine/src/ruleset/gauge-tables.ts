@@ -3,6 +3,7 @@
 
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import type { GaugeJudgeIndex } from './gauge.ts';
+import type { BeatorajaGaugeId, GaugeId } from './gauge-id.ts';
 import { createLR2GoodAttackGauge, createLR2PerfectAttackGauge } from './lr2-attack.ts';
 
 export interface GaugeGutsStep {
@@ -17,8 +18,8 @@ export interface GaugeGutsStep {
 export interface GaugeSpec {
   /** Suppress every positive delta, including HCN and raw deltas; damage and initial values are unchanged. */
   recoveryDisabled?: boolean;
-  /** Ruleset-scoped gauge label reported in the result. */
-  id: string;
+  /** The gauge's name in its ruleset, reported in the result. What it names is described in `gauge-id.ts`. */
+  id: GaugeId;
   min: number;
   max: number;
   initial: number;
@@ -343,7 +344,17 @@ const BEATORAJA_SINGLE_GAUGES: Record<BeatorajaGaugeCategory, readonly Beatoraja
     [undefined, 0, 100, 100, 0, [0.2, 0.1, 0, -100, -100, -100]],
   ],
 };
-const BEATORAJA_SINGLE_GAUGE_IDS = ['ASSIST-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD', 'HAZARD'];
+/** The gauge of each row above. */
+const BEATORAJA_SINGLE_GAUGE_IDS: readonly BeatorajaGaugeId[] = [
+  'ASSIST-EASY',
+  'EASY',
+  'NORMAL',
+  'HARD',
+  'EX-HARD',
+  'HAZARD',
+];
+/** The row a gauge id without one plays: NORMAL. */
+const BEATORAJA_NORMAL_ROW = 2;
 
 export function resolveBeatorajaGaugeCategory(laneMode: string): BeatorajaGaugeCategory {
   const mode = resolveBeatorajaMode(laneMode);
@@ -369,13 +380,14 @@ export function resolveBeatorajaGauge(
   laneMode: string,
   { category = resolveBeatorajaGaugeCategory(laneMode) }: BeatorajaGaugeOptions = {},
 ): GaugeSpec {
-  const index = BEATORAJA_SINGLE_GAUGE_IDS.indexOf(gaugeId);
-  const row = BEATORAJA_SINGLE_GAUGES[category][index >= 0 ? index : 2]!;
+  const known = (BEATORAJA_SINGLE_GAUGE_IDS as readonly string[]).indexOf(gaugeId);
+  const index = known >= 0 ? known : BEATORAJA_NORMAL_ROW;
+  const row = BEATORAJA_SINGLE_GAUGES[category][index]!;
   const [modifier, min, max, initial, border, base, guts = []] = row;
   const values = beatorajaGaugeValues(modifier, base, total, noteCount);
   const f32Guts = guts.map((step) => ({ ...step, multiplier: Math.fround(step.multiplier) }));
   return {
-    id: index >= 0 ? gaugeId : 'NORMAL',
+    id: BEATORAJA_SINGLE_GAUGE_IDS[index]!,
     min,
     max,
     initial,

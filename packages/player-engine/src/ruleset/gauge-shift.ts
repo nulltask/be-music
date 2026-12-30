@@ -1,5 +1,6 @@
 import type { RulesetCourseKind } from './course.ts';
 import type { RulesetId } from './definitions.ts';
+import type { CourseGaugeId, GaugeId, SingleGaugeId } from './gauge-id.ts';
 import type { GaugeShiftBottom } from './gauge-type.ts';
 
 /**
@@ -17,20 +18,20 @@ import type { GaugeShiftBottom } from './gauge-type.ts';
  * - plugout has no auto-shift; its ladder takes LR2's shape: EASY, NORMAL, HARD, HAZARD, and on a course its course
  *   gauges in the same order. The EX gauges are off the ladder, as LR2's attack gauges are.
  */
-const SINGLE_LADDERS: Readonly<Record<RulesetId, readonly string[]>> = {
+const SINGLE_LADDERS: Readonly<Record<RulesetId, readonly SingleGaugeId[]>> = {
   lr2: ['EASY', 'GROOVE', 'HARD', 'DEATH'],
   beatoraja: ['ASSIST-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD', 'HAZARD'],
   dx: ['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD'],
   plugout: ['EASY', 'NORMAL', 'HARD', 'HAZARD'],
 };
 
-const CLASS_LADDER: readonly string[] = ['CLASS', 'EXCLASS', 'EXHARDCLASS'];
+const CLASS_LADDER: readonly CourseGaugeId[] = ['CLASS', 'EXCLASS', 'EXHARDCLASS'];
 
 /**
  * The gauge ids `ruleset`'s auto-shift chooses among, gentlest first: a single play's line-up, or the course gauges of
  * a course of `courseKind`.
  */
-export function resolveGaugeShiftLadder(ruleset: RulesetId, courseKind?: RulesetCourseKind): readonly string[] {
+export function resolveGaugeShiftLadder(ruleset: RulesetId, courseKind?: RulesetCourseKind): readonly GaugeId[] {
   if (courseKind === undefined) return SINGLE_LADDERS[ruleset];
   if (ruleset === 'plugout') {
     const prefix = courseKind === 'grade' ? 'GRADE' : 'COURSE';
@@ -43,7 +44,7 @@ export function resolveGaugeShiftLadder(ruleset: RulesetId, courseKind?: Ruleset
 }
 
 /** The lowest auto-shift gauge pick, spelled in each ruleset's own gauge ids. */
-const BOTTOM_GAUGE_IDS: Readonly<Record<RulesetId, Readonly<Record<GaugeShiftBottom, string>>>> = {
+const BOTTOM_GAUGE_IDS: Readonly<Record<RulesetId, Readonly<Record<GaugeShiftBottom, SingleGaugeId>>>> = {
   // LR2 has no ASSIST EASY: its gentlest gauge, EASY, is the lowest it can go.
   lr2: { 'ASSIST-EASY': 'EASY', EASY: 'EASY', GROOVE: 'GROOVE' },
   beatoraja: { 'ASSIST-EASY': 'ASSIST-EASY', EASY: 'EASY', GROOVE: 'NORMAL' },
@@ -67,6 +68,6 @@ export function resolveGaugeShiftBottomIndex(
 }
 
 /** The gauge SURVIVAL TO GROOVE falls back to: the ruleset's own default recovery gauge (LR2 GROOVE, else NORMAL). */
-export function resolveGaugeShiftFallbackId(ruleset: RulesetId): string {
+export function resolveGaugeShiftFallbackId(ruleset: RulesetId): SingleGaugeId {
   return ruleset === 'lr2' ? 'GROOVE' : 'NORMAL';
 }
