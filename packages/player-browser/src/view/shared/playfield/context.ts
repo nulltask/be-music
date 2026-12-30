@@ -76,6 +76,7 @@ export interface PlayfieldRuntime {
   readonly skinAdjust?: { readonly x: number; readonly y: number; readonly scale: number };
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
+  /** The chart the play starts on, with the `#DEFAULT` branches of its `#CONDITIONAL` blocks. */
   readonly resolvedPlayChart: ResolvedChart | undefined;
   /**
    * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
