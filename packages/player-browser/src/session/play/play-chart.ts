@@ -85,7 +85,7 @@ import {
   type BGACue,
   type NonstopStageBGATimeline,
 } from '../../chart/bga-timeline.ts';
-import { resolvePlayTempoRange, type PlayTempoRange } from './tempo-range.ts';
+import { resolvePlayTempoRange, resolveShownBPMRange, type PlayTempoRange, type ShownBPMRange } from './tempo-range.ts';
 import { resolvePlayerMineModifier, type PlaySessionOptions } from './play-options.ts';
 import type { LongNoteTracker } from './long-note-tracker.ts';
 import { changesScrollRate, collectResolvedLaneTimelineBeats } from '../../chart/note-draw-window.ts';
@@ -227,6 +227,7 @@ export interface PlayChartContext {
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly longNotes: LongNoteTracker;
   chartBPMRange: PlayTempoRange | undefined;
+  shownBPMRange: ShownBPMRange | undefined;
   autoScratchChannels: ReadonlySet<string>;
   playMoments: {
     failedAtMs?: number;
@@ -431,6 +432,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     resolvedPlay,
     resolved.metadata.bpm > 0 ? resolved.metadata.bpm : ctx.chart?.bpm,
   );
+  ctx.shownBPMRange = resolveShownBPMRange(ctx.chartBPMRange, ctx.options.nonstop?.tempo);
   ctx.playState = createChartPlayState(ctx, resolvedPlay.timing, resolveChartReferenceBPM(resolved, ctx.chart?.bpm));
   // A two-player play's 2P player starts from the same clean slate; the engine's frames fill its gauge in.
   ctx.secondPlayer =

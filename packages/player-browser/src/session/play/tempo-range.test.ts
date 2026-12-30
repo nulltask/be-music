@@ -1,7 +1,7 @@
 import { resolveChart, type TempoPoint } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, it } from 'vite-plus/test';
-import { resolvePlayTempoRange, type PlayTempoChart } from './tempo-range.ts';
+import { resolvePlayTempoRange, resolveShownBPMRange, type PlayTempoChart } from './tempo-range.ts';
 
 function bms(lines: string[]) {
   return resolveChart(parseChart(lines.join('\n'), 'song.bms'));
@@ -62,5 +62,35 @@ describe('resolvePlayTempoRange', () => {
     expect(resolvePlayTempoRange(tempoOnly([{ beat: 0, bpm: 0, seconds: 0 }]), 130)?.mainBPM).toBe(130);
     expect(resolvePlayTempoRange(tempoOnly([]))).toBeUndefined();
     expect(resolvePlayTempoRange(tempoOnly([]), 0)).toBeUndefined();
+  });
+});
+
+describe('resolveShownBPMRange', () => {
+  const scrolled = { minBPM: 150, maxBPM: 150, mainBPM: 150 };
+
+  it('is the range the chart scrolls at when the readout has none of its own', () => {
+    expect(resolveShownBPMRange({ minBPM: 60, maxBPM: 120 }, undefined)).toEqual({ minBPM: 60, maxBPM: 120 });
+    expect(resolveShownBPMRange(scrolled, [])).toEqual({ minBPM: 150, maxBPM: 150 });
+    expect(resolveShownBPMRange(undefined, undefined)).toBeUndefined();
+  });
+
+  it('is the range of the stages of a NONSTOP course, not the 150 BPM it scrolls at', () => {
+    const tempo = [
+      { seconds: Number.NEGATIVE_INFINITY, bpm: 180 },
+      { seconds: 10, bpm: 200 },
+      { seconds: 20, bpm: 174 },
+    ];
+    expect(resolveShownBPMRange(scrolled, tempo)).toEqual({ minBPM: 174, maxBPM: 200 });
+  });
+
+  it('leaves out a BPM that never shows, and one that is no tempo', () => {
+    const tempo = [
+      { seconds: 0, bpm: 180 },
+      { seconds: 10, bpm: 90 },
+      { seconds: 10, bpm: 200 },
+      { seconds: 20, bpm: 0 },
+      { seconds: 30, bpm: Number.NaN },
+    ];
+    expect(resolveShownBPMRange(scrolled, tempo)).toEqual({ minBPM: 180, maxBPM: 200 });
   });
 });
