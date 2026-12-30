@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
 import { createBackgroundSoundCursor, createRealtimeAudioCursor } from './play-audio-cursor.ts';
 
 const items = [{ seconds: 0 }, { seconds: 0.5 }, { seconds: 0.5 }, { seconds: 1 }, { seconds: 2 }];
@@ -143,7 +143,7 @@ describe('createBackgroundSoundCursor', () => {
   test('neither fires nor passes in a seek the sounds of a branch not taken', () => {
     const conditional = {
       blocks: [{ seconds: 1, defaultBranch: 0, closed: true }],
-      selections: [1],
+      run: { ...createConditionalRun(1), selections: [1] },
     } as unknown as ConditionalPlay;
     const sounds = [sound(1, 0.5, 0), sound(2, 0.5, 1), sound(3, 2, 0), sound(4, 2, 1), sound(5, 3)];
     // Ahead of its block the default branch plays, from it on the one taken.

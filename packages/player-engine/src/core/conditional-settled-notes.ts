@@ -118,7 +118,6 @@ export function createNoteSettler(
       if (place !== undefined) tails.set(note, place);
     }
     moved.clear();
-    conditional.soundsInPlay?.clear();
     for (const { note } of collectCandidates(notes))
       if (!note.event.prepared?.conditional) delete note.conditionalHidden;
     followed ??= new Set(
@@ -150,7 +149,7 @@ export function createNoteSettler(
         if (chartPosition(event) < from) continue;
         const key = objectKeyOf(candidate.note);
         // One judged ahead of the block keeps its place, also when a play option made another object of it.
-        const keepsPlace = key !== undefined || conditional.earlyHeads?.get(candidate.note) === 'keep';
+        const keepsPlace = key !== undefined || conditional.run.earlyHeads.get(candidate.note) === 'keep';
         if (keepsPlace && isJudgedCandidate(candidate)) occupied.add(placeOf(candidate));
         if (key === undefined) continue;
         const object = `${channel[0]}/${key}`;
@@ -169,7 +168,7 @@ export function createNoteSettler(
     const block = blocks[index]!;
     const { seconds } = conditional.blocks[index]!;
     for (const note of notes.scorableNotes) {
-      if (followed?.has(note) !== true || note.conditionalHidden || conditional.judgedTails?.has(note)) continue;
+      if (followed?.has(note) !== true || note.conditionalHidden || conditional.run.judgedTails.has(note)) continue;
       // One that ended where it starts was judged as a tap, and stays one.
       if (keepsJudgedHead(conditional, note) && note.endSeconds! <= note.seconds) continue;
       // One that ended before the block stays as it was played, also when the branch has an object it could end at.
@@ -198,7 +197,7 @@ export function createNoteSettler(
 
   /** A lane object without a note sounds in the background, once however many blocks changed it. */
   function settleSounds(chart: ResolvedChart, from: number): void {
-    const inPlay = (conditional.soundsInPlay ??= new Map());
+    const inPlay = conditional.run.soundsInPlay;
     const heard = new Set<string>();
     const keys = (notes: readonly ResolvedNote[]): Set<string> =>
       new Set(notes.map(({ event }) => laneObjectKey(event)));
@@ -221,7 +220,7 @@ export function createNoteSettler(
  */
 function createDecidingBlocksReader(
   all: BeMusicJSON,
-  { selections }: ConditionalPlay,
+  conditional: ConditionalPlay,
   objectsOf: (note: Pick<Note, 'event'>) => readonly BeMusicEvent[] | undefined,
 ): NonNullable<ConditionalPlay['readDecidingBlocks']> {
   const blocks = all.prepared!.conditionalBlocks!;
@@ -258,7 +257,7 @@ function createDecidingBlocksReader(
       let left: number | undefined;
       // A block nested in a branch that was not taken closes with it.
       for (let tag: typeof branch | undefined = branch; tag !== undefined; tag = blocks[tag.block]?.parent) {
-        const taken = selections[tag.block];
+        const taken = conditional.run.selections[tag.block];
         if (taken !== undefined && taken !== tag.branch) left = tag.block;
       }
       if (left === undefined) return undefined;
