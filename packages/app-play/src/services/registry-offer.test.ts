@@ -1,5 +1,5 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
 import {
@@ -17,6 +17,10 @@ import {
   type OfferedPackage,
 } from './registry-offer.ts';
 import { LIST_RETRY_MS, type ListPage } from './paged-list.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const origin = 'https://registry.example';
 const summary: CatalogChart = {

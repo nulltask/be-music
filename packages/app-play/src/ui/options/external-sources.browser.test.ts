@@ -54,7 +54,7 @@ test.each(['artist', 'team', 'package', 'course', 'table'])("adds the %s of a pa
   expect(answer.mock.calls.map(([url]) => url)).toEqual([`${registry}/v0/pages/resolve?path=%2F${type}s%2Fann`]);
   expect(field().disabled).toBe(false);
   expect(field().value).toBe('');
-  expect(readStoredExternalSources()).toEqual([]);
+  expect(readStoredExternalSources(localStorage)).toEqual([]);
 });
 
 test("adds the track of a Track page's URL without asking the Registry", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   BEMUSE_SERVER_URLS_STORAGE_KEY,
   DEFAULT_BEMUSE_SERVER_URLS,
@@ -18,6 +18,10 @@ import {
   readStoredBemuseServerURLs,
   bemuseServerList,
 } from './bemuse-server.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map<string, string>();

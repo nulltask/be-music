@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { LibraryMembership } from './library-membership.ts';
 import { libraryKey, setLibraryOwner } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
 
 const uuid = '12345678-1234-1234-1234-123456789abc';
 const row = 'registry:' + registryOrigin(globalThis.location?.hostname ?? 'localhost') + ':' + uuid + ':' + uuid;

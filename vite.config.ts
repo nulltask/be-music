@@ -242,6 +242,32 @@ const webAudioProperties = ['globalThis', 'window', 'self'].flatMap((object) =>
   audioContextNames.map((property) => ({ object, property, message: webAudioMessage })),
 );
 /**
+ * Every open tab of the web player writes the same `localStorage`. A value that is read, changed and written back goes
+ * through a store of `shared-store.ts` (`SharedStore`, `SharedMap`, `StoredList`), which makes the change on top of what
+ * the other tabs stored and has them take turns: written directly, it undoes what another tab changed since. Only the
+ * files here write directly, each for the reason given.
+ */
+const directStorageSources: Readonly<Record<string, string>> = {
+  'shared-store.ts': 'The store itself.',
+  'account.ts': 'The account state the start card last showed.',
+  'device-settings.ts': 'The device settings, one value per key.',
+  'local-only.ts': 'Whether this browser stays local.',
+  'option-settings.ts':
+    'The options document, whose edits `option-settings-merge.ts` merges, and its copies of the lists.',
+  'option-settings-sync.ts': 'The document the server last acknowledged, and the mark of a reset to send.',
+  'player-language.ts': 'The language picked last.',
+  'select-position-storage.ts': 'The place on the select screen the last tab closed left.',
+  'services/source-additions.ts': 'When a source was added, one key per source.',
+  'services/stored-list.ts': 'The storage of a `SharedStore` whose value takes several keys.',
+  'silent-mode-playback.ts': 'Whether the hint was shown.',
+};
+const directStorageProperty = {
+  property: 'setItem',
+  message:
+    'Every tab writes this storage: keep the value in a SharedStore, SharedMap or StoredList (shared-store.ts), or list the file in directStorageSources with its reason.',
+};
+
+/**
  * The web player's layers (docs/player-browser.md, "How the player is built"): `main.ts` boots the app, `app/` composes it (the
  * scene router, the routes, the shell), `ui/` is the Options dialog and the panels, and `services/` hold the state and rules
  * the others share. A service knows neither the UI nor the wiring: it imports no Tweakpane, `ui/` or `app/` module, not
@@ -670,6 +696,16 @@ export default defineConfig({
         rules: {
           'no-restricted-imports': ['error', webPlayerImports],
           'no-restricted-globals': ['error', ...webAudioGlobals],
+          'no-restricted-properties': ['error', ...webAudioProperties, directStorageProperty],
+        },
+      },
+      {
+        // A test's own storage holds what it likes.
+        files: [
+          'packages/app-play/src/**/*.test.ts',
+          ...Object.keys(directStorageSources).map((file) => `packages/app-play/src/${file}`),
+        ],
+        rules: {
           'no-restricted-properties': ['error', ...webAudioProperties],
         },
       },

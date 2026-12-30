@@ -1,6 +1,7 @@
 // "Reset settings" returns the options to their defaults, here and in the account's copy. The favourites, the lists of
 // the library, the level edits, the picks and the records are the player's data, not options, and stay everywhere.
-import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { DEFAULT_BGA_CAMERA_SETTINGS } from './bga-camera-settings.ts';
 import { OptionSettingsSync } from './option-settings-sync.ts';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
@@ -11,8 +12,10 @@ import {
   type RawOptionSettings,
 } from './option-settings.ts';
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from './course-table-import.ts';
-import { readStoredFavorites } from './services/favorites-storage.ts';
+import { BGACameraService } from './services/bga-camera.ts';
+import { readStoredFavorites, storedFavorites } from './services/favorites-storage.ts';
 import { LOCAL_OWNER, libraryKey, setLibraryOwner } from './services/library-owner.ts';
+import { afterListsStored } from './services/stored-list.ts';
 
 function memory(): Storage {
   const values = new Map<string, string>();
@@ -157,6 +160,31 @@ describe.each([LOCAL_OWNER, 'guest', 'account-a'])('a reset as %s', (owner) => {
     for (const key of ['volumes', 'renderer', 'hi-speed', 'bga-camera', 'lr2-skin-config'])
       expect(storage.getItem('be-music.' + key), key).toBeNull();
   });
+});
+
+test('a reset keeps a favourite that still waits to be stored, and no option that does', async () => {
+  const { storage, page } = await usedBrowser(LOCAL_OWNER);
+  // Another tab has the turn, so what is changed here waits.
+  const turns: (() => unknown)[] = [];
+  const request = (_name: string, _options: unknown, turn: () => unknown) =>
+    new Promise<void>((resolve) => turns.push(() => resolve(turn() as undefined)));
+  vi.stubGlobal('navigator', { locks: { request } });
+  try {
+    const camera = new BGACameraService({ mediaDevices: undefined, storage });
+    camera.setMirror(!camera.settings.mirror);
+    const marked = storedFavorites.change(() => favorites('mine', 'new'), storage);
+    afterListsStored(() => page.save(document({ ...OPTIONS, ...LISTS, favorites: marked })));
+    expect(turns).toHaveLength(2);
+    expect(readStoredFavorites(storage)).toEqual(LISTS.favorites);
+    await page.reset();
+    for (const turn of turns) turn();
+    expect(readPageOptionSettings(storage).favorites).toEqual(favorites('mine', 'new'));
+    expect(readStoredFavorites(storage)).toEqual(favorites('mine', 'new'));
+    expect(optionsOf(readPageOptionSettings(storage))).toEqual([]);
+    expect(new BGACameraService({ mediaDevices: undefined, storage }).settings).toEqual(DEFAULT_BGA_CAMERA_SETTINGS);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe('the other devices of an account', () => {
