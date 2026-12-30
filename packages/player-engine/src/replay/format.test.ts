@@ -1,5 +1,6 @@
 import { createReplayRules } from './rules.ts';
 import { resolveReplayArrangedNotes } from './arranged-notes.ts';
+import { listReplayNotesPlayed } from './conditional-blocks.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   isReplayDefaultNote,
@@ -935,6 +936,8 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(parsed.chart.conditionalBlocks).toEqual(blocks);
   expect(parsed.chart.conditionalLamp).toBe('HARD');
   expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, blocks))).toEqual([true, false, true, false]);
+  expect(listReplayNotesPlayed(parsed.chart)).toEqual([parsed.chart.notes[0], parsed.chart.notes[2]]);
+  expect(listReplayNotesPlayed({ notes: parsed.chart.notes })).toHaveLength(4);
   expect(parsed.chart.notes.map((note) => isReplayDefaultNote(note, blocks))).toEqual([true, false, false, true]);
   // A block the play never evaluated keeps its default.
   const unreached = [{ timeUs: 2_000_000, defaultBranch: 1 }];
