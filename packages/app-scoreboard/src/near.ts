@@ -14,6 +14,7 @@ import {
   type ChartRow,
 } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
+import { listedChart } from './told-plays.ts';
 
 /** How far below its clear border a failed play's gauge may end and still count as near a clear, in percent. */
 export const NEAR_CLEAR_PERCENT = 10;
@@ -93,7 +94,7 @@ async function nearRanks(db: Database, userId: string, ruleset: RulesetId): Prom
           and o.ruleset = m.ruleset and o.assisted = 0 and o.best_ex > m.best_ex) as next_ex
       from best_score m join chart c on c.chart_fingerprint = m.chart_fingerprint
       where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0
-        and c.status = 'listed' and c.note_count > 0
+        and ${listedChart('c')} and c.note_count > 0
     ) where (next_ex - best_ex) * 100 <= ${NEAR_RANK_PERCENT} * 2 * judgment_count`);
   return rows.map((row) => ({ fingerprint: row.chart_fingerprint, distance: row.distance }));
 }
