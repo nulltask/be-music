@@ -1,8 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { CLEAR_LAMPS, clearLampRank } from '@be-music/player-engine/ruleset';
-import { mergeCourseTrophy, type CourseTrophyBest } from '../courses/figures.ts';
+import { CLEAR_LAMPS, clearLampRank, compareClearLampRanks, type ClearLamp } from '@be-music/player-engine/ruleset';
 import { openDatabase, type Database } from '../db/client.ts';
 import {
   bestScore,
@@ -16,7 +15,6 @@ import {
   user,
 } from '../db/schema.ts';
 import { startTestBindings } from '../test-support/support.ts';
-import { mergeBestScores, type BestScores } from './best.ts';
 import { improvedBests, recomputeBests } from './bests.ts';
 
 let db: Database;
@@ -38,6 +36,9 @@ function randomFrom(seed: number): (below: number) => number {
     return ((mixed ^ (mixed >>> 14)) >>> 0) % below;
   };
 }
+
+type Kind = 'chart' | 'course';
+const keyOf = (...parts: Array<string | boolean>): string => parts.join(' ');
 
 const RULESETS = ['lr2', 'beatoraja'] as const;
 const USERS = ['alice', 'bob'];
@@ -73,39 +74,65 @@ function randomPlay(random: (below: number) => number, index: number) {
 }
 type Play = ReturnType<typeof randomPlay>;
 
-/** The best rows of `plays`, by key: the plays that count, folded in the order they were accepted. */
-function foldBests(kind: 'chart' | 'course', plays: readonly Play[]) {
-  const rows = new Map<string, { bests: BestScores; trophy: CourseTrophyBest; playedHere: boolean }>();
-  const accepted = [...plays].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
+/** A best row, without its key and the time it was computed. */
+interface Bests {
+  bestEx: number;
+  bestExScoreId: string;
+  bestExAt: Date;
+  bestLamp: number;
+  bestLampScoreId: string;
+  minMiss: number;
+  minMissScoreId: string;
+  bestTrophy: string | null;
+  bestTrophyRank: number;
+  bestTrophyScoreId: string | null;
+  playCount: number;
+  playedHere: boolean;
+}
+
+/** `row` with a play's result folded in: only a strictly better figure replaces a best. */
+function fold(row: Bests | undefined, { id, createdAt, playedRuleset }: Play, result: Play['results'][number]): Bests {
+  const ex = row === undefined || result.exScore > row.bestEx;
+  const lamp = row === undefined || compareClearLampRanks(result.clearLamp, row.bestLamp) > 0;
+  const miss = row === undefined || result.missCount < row.minMiss;
+  const trophy = result.trophyRank > (row?.bestTrophyRank ?? 0);
+  return {
+    bestEx: ex ? result.exScore : row.bestEx,
+    bestExScoreId: ex ? id : row.bestExScoreId,
+    bestExAt: ex ? createdAt : row.bestExAt,
+    bestLamp: lamp ? result.clearLamp : row.bestLamp,
+    bestLampScoreId: lamp ? id : row.bestLampScoreId,
+    minMiss: miss ? result.missCount : row.minMiss,
+    minMissScoreId: miss ? id : row.minMissScoreId,
+    bestTrophy: trophy ? result.trophy : (row?.bestTrophy ?? null),
+    bestTrophyRank: trophy ? result.trophyRank : (row?.bestTrophyRank ?? 0),
+    bestTrophyScoreId: trophy ? id : (row?.bestTrophyScoreId ?? null),
+    playCount: (row?.playCount ?? 0) + 1,
+    playedHere: row?.playedHere === true || playedRuleset === result.ruleset,
+  };
+}
+
+const NO_TROPHY = { bestTrophy: null, bestTrophyRank: 0, bestTrophyScoreId: null };
+
+/** The best rows of `plays`, by key: the results that count, folded in the order the plays were accepted. */
+function foldBests(kind: Kind, plays: readonly Play[]): Map<string, Bests> {
+  const rows = new Map<string, Bests>();
+  const accepted = plays
+    .filter((play) => !play.hidden && play.unranked === null)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
   for (const play of accepted) {
-    if (play.hidden || play.unranked !== null) continue;
     for (const result of play.results) {
       if (result.outcome !== null) continue;
-      const key = [play.userId, play.fingerprint, result.ruleset, play.assisted].join(' ');
-      const current = rows.get(key);
-      rows.set(key, {
-        bests: mergeBestScores(current?.bests, {
-          scoreId: play.id,
-          playedAt: play.createdAt.getTime(),
-          exScore: result.exScore,
-          lamp: result.clearLamp,
-          missCount: result.missCount,
-        }).next,
-        trophy: mergeCourseTrophy(current?.trophy, {
-          scoreId: play.id,
-          trophy: result.trophy,
-          rank: result.trophyRank,
-        }).next,
-        playedHere: (current?.playedHere ?? false) || play.playedRuleset === result.ruleset,
-      });
+      const key = keyOf(play.userId, play.fingerprint, result.ruleset, play.assisted);
+      // A chart has no trophies.
+      rows.set(key, { ...fold(rows.get(key), play, result), ...(kind === 'chart' ? NO_TROPHY : {}) });
     }
   }
-  // A chart's row has no trophy.
-  return new Map([...rows].map(([key, { trophy, ...row }]) => [key, kind === 'chart' ? row : { ...row, trophy }]));
+  return rows;
 }
 
 /** Replaces every stored play with `plays`. */
-async function store(kind: 'chart' | 'course', plays: readonly Play[]): Promise<void> {
+async function store(kind: Kind, plays: readonly Play[]): Promise<void> {
   const stored = { gauge: 'GROOVE', assistFlags: [], verification: 'L4', serverEngine: 'e', replayKey: 'r' };
   const judged = { rulesetRevision: '1', noteCount: 10, maxCombo: 0, gaugeType: 'GROOVE', gaugeFinal: 0, judges: {} };
   const statements = plays.flatMap(({ fingerprint, results, ...play }): BatchItem<'sqlite'>[] => {
@@ -119,7 +146,7 @@ async function store(kind: 'chart' | 'course', plays: readonly Play[]): Promise<
       ];
     return [
       db.insert(score).values({ ...common, chartFingerprint: fingerprint, playFingerprint: 'p' }),
-      ...results.map(({ trophy: _, trophyRank: _rank, ...result }) =>
+      ...results.map(({ trophy: _trophy, trophyRank: _trophyRank, ...result }) =>
         db.insert(scoreResult).values({ ...judged, ...result, scoreId: play.id }),
       ),
     ];
@@ -127,38 +154,27 @@ async function store(kind: 'chart' | 'course', plays: readonly Play[]): Promise<
   await db.batch([db.delete(kind === 'chart' ? score : courseScore), ...statements]);
 }
 
-/** The stored best rows as `foldBests` gives them. */
-async function storedBests(kind: 'chart' | 'course') {
-  const rows =
-    kind === 'chart'
-      ? (await db.select().from(bestScore)).map((row) => ({ ...row, fingerprint: row.chartFingerprint, trophy: null }))
-      : (await db.select().from(courseBestScore)).map((row) => ({
-          ...row,
-          fingerprint: row.courseFingerprint,
-          trophy: { trophy: row.bestTrophy, rank: row.bestTrophyRank, scoreId: row.bestTrophyScoreId },
-        }));
+/** The stored best rows, by key. */
+async function storedBests(kind: Kind): Promise<Map<string, Bests>> {
+  if (kind === 'chart') {
+    const rows = await db.select().from(bestScore);
+    return new Map(
+      rows.map(({ userId, chartFingerprint, ruleset, assisted, updatedAt: _updatedAt, ...row }) => [
+        keyOf(userId, chartFingerprint, ruleset, assisted),
+        { ...row, ...NO_TROPHY },
+      ]),
+    );
+  }
+  const rows = await db.select().from(courseBestScore);
   return new Map(
-    rows.map((row) => [
-      [row.userId, row.fingerprint, row.ruleset, row.assisted].join(' '),
-      {
-        bests: {
-          bestEx: row.bestEx,
-          bestExScoreId: row.bestExScoreId,
-          bestExAt: row.bestExAt.getTime(),
-          bestLamp: row.bestLamp,
-          bestLampScoreId: row.bestLampScoreId,
-          minMiss: row.minMiss,
-          minMissScoreId: row.minMissScoreId,
-          playCount: row.playCount,
-        },
-        ...(row.trophy === null ? {} : { trophy: row.trophy }),
-        playedHere: row.playedHere,
-      },
+    rows.map(({ userId, courseFingerprint, ruleset, assisted, updatedAt: _updatedAt, ...row }) => [
+      keyOf(userId, courseFingerprint, ruleset, assisted),
+      row,
     ]),
   );
 }
 
-describe.each(['chart', 'course'] as const)('recomputeBests of a %s', (kind) => {
+describe.each<Kind>(['chart', 'course'])('recomputeBests of a %s', (kind) => {
   beforeAll(async () => {
     await db
       .insert(user)
@@ -185,6 +201,54 @@ describe.each(['chart', 'course'] as const)('recomputeBests of a %s', (kind) => 
           stageChartFingerprints: [],
         })),
       );
+  });
+
+  test('keeps each best apart, with the play that reached it first', async () => {
+    const play = (at: number, exScore: number, lamp: ClearLamp, missCount: number, trophyRank: number): Play => ({
+      id: `play-${at}`,
+      userId: USERS[0]!,
+      fingerprint: FINGERPRINTS[0]!,
+      assisted: false,
+      playedRuleset: at === 2 ? 'lr2' : 'beatoraja',
+      hidden: false,
+      unranked: null,
+      createdAt: new Date(at),
+      results: [
+        {
+          ruleset: 'lr2',
+          exScore,
+          clearLamp: clearLampRank(lamp),
+          missCount,
+          outcome: null,
+          trophy: TROPHIES[trophyRank]!,
+          trophyRank,
+        },
+      ],
+    });
+    // LIGHT ASSIST EASY is stored as 10 and orders below EASY (3). The plays are stored in another order than accepted.
+    await store(kind, [
+      play(4, 10, 'EASY', 2, 2),
+      play(3, 16, 'LIGHT_ASSIST_EASY', 2, 1),
+      play(2, 16, 'EASY', 6, 2),
+      play(1, 12, 'LIGHT_ASSIST_EASY', 4, 0),
+    ]);
+    await db.batch(recomputeBests(db, kind, { userIds: USERS }, 1));
+    expect([...(await storedBests(kind)).values()]).toEqual([
+      {
+        bestEx: 16,
+        bestExScoreId: 'play-2',
+        bestExAt: new Date(2),
+        bestLamp: clearLampRank('EASY'),
+        bestLampScoreId: 'play-2',
+        minMiss: 2,
+        minMissScoreId: 'play-3',
+        playCount: 4,
+        playedHere: true,
+        ...(kind === 'chart'
+          ? NO_TROPHY
+          : { bestTrophy: 'silvermedal', bestTrophyRank: 2, bestTrophyScoreId: 'play-2' }),
+      },
+    ]);
   });
 
   test('keeps the bests a fold of the plays keeps, ties and all', async () => {
