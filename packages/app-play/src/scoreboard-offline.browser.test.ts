@@ -5,7 +5,7 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { ScoreboardPanel } from './scoreboard-ui.ts';
 import { setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
-import { createIndexedDBOutboxStore } from './services/scoreboard-outbox-database.ts';
+import { createIndexedDBOutboxStore, OUTBOX_DB_NAME } from './services/scoreboard-outbox-database.ts';
 
 const CHART_PATH = 'song/chart.bms';
 const SOURCE = parseBMS('#BPM 150\n#00111:01010101');
@@ -65,7 +65,6 @@ class Services {
 }
 
 let services: Services;
-let best: number | undefined;
 const control = { options: [], refresh: () => {}, on: () => control };
 
 /** The Scoreboard part of a page just opened. */
@@ -73,7 +72,6 @@ function openPage(): ScoreboardPanel {
   const panel = new ScoreboardPanel({
     settings: () => ({ submitToScoreboard: true, scoreboardSubmitRule: 'improved' }),
     saveSettings: () => {},
-    bestEXScore: () => best,
     setStatus: () => {},
     warn: () => {},
     recorder: { name: 'be-music-web', version: '0', platform: 'web' },
@@ -82,10 +80,9 @@ function openPage(): ScoreboardPanel {
   return panel;
 }
 
-/** Plays {@link CHART} from start to result, as the player does: the result updates the local best. */
+/** Plays {@link CHART} from start to result, as the player does. */
 function finishPlay(panel: ScoreboardPanel, timeUs: number, exScore: number): void {
-  panel.lockForPlay(CHART);
-  best = Math.max(best ?? 0, exScore);
+  panel.lockForPlay();
   panel.unlock();
   panel.maybeSubmit(play(timeUs), CHART, exScore);
 }
@@ -97,14 +94,17 @@ const store = createIndexedDBOutboxStore();
 let closePages: () => void;
 
 beforeEach(async () => {
-  for (const id of await store.ids()) await store.remove(id);
+  await new Promise((resolve, reject) => {
+    const removal = indexedDB.deleteDatabase(OUTBOX_DB_NAME);
+    removal.onsuccess = resolve;
+    removal.onerror = reject;
+  });
   const listen = vi.spyOn(window, 'addEventListener');
   closePages = () => {
     for (const [type, listener] of listen.mock.calls) window.removeEventListener(type, listener);
     listen.mockClear();
   };
   services = new Services();
-  best = undefined;
   vi.stubGlobal('fetch', services.fetch);
   setLibraryOwner('account-a');
 });
@@ -159,7 +159,7 @@ test('kept plays wait for the end of the play that runs', async () => {
   finishPlay(page, 1_000, 200);
   await settled();
 
-  page.lockForPlay(CHART);
+  page.lockForPlay();
   services.reachable = true;
   online();
   await settled();
@@ -179,7 +179,7 @@ test('a kept play that arrives during the next play does not re-read the account
   services.reachable = true;
   online();
   await vi.waitFor(() => expect(services.received).toHaveLength(1));
-  page.lockForPlay(CHART);
+  page.lockForPlay();
   const reads = services.accountReads;
   answer();
   await vi.waitFor(async () => expect(await store.ids()).toEqual([]));
@@ -194,4 +194,26 @@ test('a play sent while online is not kept', async () => {
   online();
   await settled();
   expect(services.received).toHaveLength(1);
+});
+
+test('a best the Scoreboard never got holds no play back: one set while signed out', async () => {
+  services.user = undefined;
+  setLibraryOwner('guest');
+  finishPlay(openPage(), 1_000, 200);
+  await settled();
+  expect(services.received).toEqual([]);
+  closePages();
+
+  services.user = 'a';
+  setLibraryOwner('account-a');
+  const page = openPage();
+  finishPlay(page, 2_000, 150);
+  await vi.waitFor(() => expect(services.received).toEqual([{ user: 'a', timeUs: 2_000 }]));
+  await settled();
+
+  // The Scoreboard has 150 now: a play has to beat that, not the 200 it never got.
+  finishPlay(page, 3_000, 140);
+  await settled();
+  finishPlay(page, 4_000, 160);
+  await vi.waitFor(() => expect(services.received.map(({ timeUs }) => timeUs)).toEqual([2_000, 4_000]));
 });

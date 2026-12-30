@@ -193,7 +193,7 @@ export interface PlayRouteDeps {
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
-  readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
+  readonly lockReplayOptionsForPlay: (liveTempo?: boolean) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
@@ -949,7 +949,6 @@ export class PlayRoute {
     );
     this.lockReplayOptionsForPlay(
       allowsLiveTempo(this.guiState, { replay: overrides.replay !== undefined, tempo: view.getTempo() }),
-      chartEntry,
     );
     // No splash covers the load window here: the play shows first, so `prepare` draws the playfield in its loading
     // state while the chart's audio decodes, then the play starts.
