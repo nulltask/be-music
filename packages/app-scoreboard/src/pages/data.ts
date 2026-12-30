@@ -19,6 +19,7 @@ import {
 import { rankedResults } from '../rulesets.ts';
 import type { ChartAlias } from './external.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from '../play-info.ts';
+import { listedChart, toldTo } from '../told-plays.ts';
 
 const LIGHT_ASSIST_EASY_RANK = clearLampRank('LIGHT_ASSIST_EASY');
 
@@ -69,11 +70,9 @@ export interface RecentScoresFilter {
   ruleset: RulesetId;
   /** Include anonymous players. Off by default, like the rankings. */
   includeAnonymous: boolean;
-  /** Include charts not listed yet (fewer than two players). Off by default (docs/scoreboard.md section 7). */
-  includeUnlisted: boolean;
   /**
    * A player who also sees their own plays of charts not listed yet, while their account is anonymous, and that they
-   * hid (the signed-in viewer), while everyone else's stay out. Ignored where the filters already let them all in.
+   * hid (the signed-in viewer), while everyone else's stay out.
    */
   ownerUserId?: string;
   /** Only this player's plays. */
@@ -82,7 +81,8 @@ export interface RecentScoresFilter {
 
 /**
  * The newest accepted plays, each with its figures under the display ruleset (every play is simulated under all three,
- * so any ruleset has figures). Anonymous players and unlisted charts are left out unless asked for.
+ * so any ruleset has figures). Anonymous players are left out unless asked
+ * for, and charts not listed yet always, except for their own player.
  */
 export async function loadRecentScores(db: Database, filter: RecentScoresFilter): Promise<RecentScore[]> {
   // The page is picked first, from the plays alone, newest first: the figures and the per-play subqueries below then run
@@ -94,10 +94,7 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
     const named = eq(user.isAnonymous, false);
     conditions.push(filter.ownerUserId === undefined ? named : or(named, eq(score.userId, filter.ownerUserId))!);
   }
-  if (!filter.includeUnlisted) {
-    const listed = eq(chart.status, 'listed');
-    conditions.push(filter.ownerUserId === undefined ? listed : or(listed, eq(score.userId, filter.ownerUserId))!);
-  }
+  conditions.push(toldTo(filter.ownerUserId, listedChart('chart'), score.userId));
   // Hidden plays stay out, except for their own player.
   const shown = eq(score.hidden, false);
   conditions.push(filter.ownerUserId === undefined ? shown : or(shown, eq(score.userId, filter.ownerUserId))!);
@@ -218,13 +215,17 @@ function previousBest(ruleset: RulesetId) {
 /**
  * The play's place in the chart's ranking (the kept bests under the display ruleset and the play's assist class): how
  * many other players' bests beat its EX-Score, and how many players the ranking has. Anonymous players count only when
- * the list includes them, as in the rankings.
+ * the list includes them, as in the rankings, besides the player of the play. On a chart not listed yet the player stands
+ * alone.
  */
 function standing(filter: RecentScoresFilter) {
-  const anonymous = filter.includeAnonymous ? sql`` : sql`and coalesce(u.is_anonymous, 0) = 0`;
+  const anonymous = filter.includeAnonymous
+    ? sql``
+    : sql`and (coalesce(u.is_anonymous, 0) = 0 or b.user_id = ${score.userId})`;
   const ranking = sql`from best_score b join "user" u on u.id = b.user_id
     where b.chart_fingerprint = ${score.chartFingerprint} and b.ruleset = ${filter.ruleset}
-      and b.assisted = ${score.assisted} ${anonymous}`;
+      and b.assisted = ${score.assisted} ${anonymous}
+      and ${toldTo(filter.ownerUserId, listedChart('chart'), sql`b.user_id`)}`;
   return {
     above: sql<number>`(select count(*) ${ranking} and b.user_id <> ${score.userId} and b.best_ex > ${scoreResult.exScore})`,
     players: sql<number>`(select count(*) ${ranking})`,
@@ -268,8 +269,7 @@ export async function loadChartsetCharts(db: Database, chartsetId: string): Prom
       laneMode: chart.laneMode,
       noteCount: chart.noteCount,
       packType: chart.packType,
-      status: chart.status,
-      players: countDistinct(score.userId),
+      players: sql<number | null>`case when ${listedChart('chart')} then ${countDistinct(score.userId)} end`,
     })
     .from(chart)
     .leftJoin(score, and(eq(score.chartFingerprint, chart.chartFingerprint), countedPlay('score')))
@@ -278,9 +278,7 @@ export async function loadChartsetCharts(db: Database, chartsetId: string): Prom
     .orderBy(asc(chart.noteCount));
   const order = (packType: ChartsetChart['packType']): number =>
     packType === 'included' ? 0 : packType === 'additional' ? 1 : 2;
-  return rows
-    .map(({ status, players, ...row }) => ({ ...row, players: status === 'listed' ? players : null }))
-    .sort((a, b) => order(a.packType) - order(b.packType) || a.noteCount - b.noteCount);
+  return rows.sort((a, b) => order(a.packType) - order(b.packType) || a.noteCount - b.noteCount);
 }
 
 export async function loadPlayer(db: Database, handle: string) {

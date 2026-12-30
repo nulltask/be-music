@@ -1211,7 +1211,7 @@ Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（
 
 外部ソースのテーブルは持たない（§3.5）。
 
-追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体の停止時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、停止中のPublisherのリリースをどの一覧にも出さないこと（どの一覧も`catalogs/build.ts`の`listedRelease`だけを条件に使う）、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・Publisherの改名・発行主体の停止時は関連カタログのgenerationを更新しoutboxを発行。Publisherの新しい表示名とそのイベント（`publisher.renamed`）は1つのbatchで保存し（`publishers/names.ts`）、そのPublisherの名前を載せるネイティブカタログはすべて追従する。購読ごとの楽曲複製は行わない。
 
 インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。各公開一覧は正規化した検索列（`search_text`）を持ち、trigram トークナイザの FTS5 テーブル（`tracks_search`、`packages_search`、`courses_search`、`difficulty_tables_search`）で索引する。索引はトリガーで同期する。3 文字以上の検索は索引を引き、それより短い検索は列に LIKE をかける。どちらも文中のどこにでも一致する（[ADR 0056](./adr/0056-registry-fts5-trigram-search.ja.md)）。これらのテーブルを作り直すマイグレーションはトリガーも作り直す。D1 の `export` は仮想テーブルに対応しない（バックアップは Time Travel を使う）。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 

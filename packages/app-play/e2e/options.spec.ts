@@ -37,43 +37,51 @@ test('the header opens the Options dialog, with sections, Play options pages, ho
   await expect(settings).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('Options save immediately across reloads and reset cancels pending publication', async ({ player }) => {
-  let remote: unknown;
-  const methods: string[] = [];
+test('Options save immediately across reloads, and a reset returns them to their defaults and keeps the favourites', async ({
+  player,
+}) => {
+  let remote: { settings: Record<string, unknown> } | undefined;
   await player.page.route('**/api/player-settings', async (route) => {
-    const method = route.request().method();
-    methods.push(method);
-    if (method === 'GET') {
+    if (route.request().method() === 'GET') {
       await route.fulfill(remote ? { json: remote } : { status: 204 });
       return;
     }
-    const document = route.request().postDataJSON();
-    remote = method === 'DELETE' ? { ...document, settings: {}, deleted: true } : document;
+    remote = route.request().postDataJSON();
     await route.fulfill({ json: remote });
   });
   await player.page.goto('/?e2e=1');
   await player.waitFor((state) => state.scene.kind === 'select', 'initial select');
   await player.setOption(['Play options'], 'Auto play', true);
-  expect(
-    await player.page.evaluate(
-      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.autoPlay,
-    ),
-  ).toBe(true);
+  const stored = () =>
+    player.page.evaluate(
+      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings,
+    );
+  expect((await stored()).autoPlay).toBe(true);
   await player.page.reload();
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
   expect(await player.readOption(['Play options'], 'Auto play')).toBe(true);
-  await player.page.evaluate(() => localStorage.setItem('be-music.chart-best-records', 'keep'));
+  const favorites = { music: [], charts: ['a-chart'] };
+  await player.page.evaluate((marks) => {
+    localStorage.setItem('be-music.chart-best-records', 'keep');
+    localStorage.setItem('be-music.chart-level-edits', '{}');
+    // As the select screen keeps a mark: in the document and beside it.
+    const key = 'be-music.owner:guest:be-music.option-settings';
+    const document = JSON.parse(localStorage.getItem(key)!);
+    document.settings.favorites = marks;
+    localStorage.setItem(key, JSON.stringify(document));
+    localStorage.setItem('be-music.owner:guest:be-music.favorites', JSON.stringify(marks));
+  }, favorites);
   await player.setOption(['Play options'], 'Auto play', false);
   player.page.once('dialog', (dialog) => void dialog.accept());
   await Promise.all([player.page.waitForEvent('load'), player.pressOption(['Advanced'], 'Reset settings and reload')]);
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reset');
-  await expect
-    .poll(() => player.page.evaluate(() => localStorage.getItem('be-music.owner:guest:be-music.option-settings')))
-    .toBeNull();
+  await expect.poll(async () => 'autoPlay' in (await stored())).toBe(false);
   expect(await player.readOption(['Play options'], 'Auto play')).toBe(false);
   expect(await player.page.evaluate(() => localStorage.getItem('be-music.chart-best-records'))).toBe('keep');
-  expect(methods).toContain('DELETE');
-  expect(remote).toMatchObject({ deleted: true, settings: {} });
+  expect(await player.page.evaluate(() => localStorage.getItem('be-music.chart-level-edits'))).toBe('{}');
+  expect((await stored()).favorites).toMatchObject(favorites);
+  expect(remote?.settings).not.toHaveProperty('autoPlay');
+  expect(remote?.settings.favorites).toMatchObject(favorites);
 });
 
 test('two open pages keep the options each changed, and one does not bring back what the other reset', async ({

@@ -3,9 +3,10 @@
 
 import { readLR2SkinWithConfig, type LR2PlaySkinMap, type LR2PlayVariant, type LR2Skin } from '@be-music/skin-lr2';
 import type { LR2SkinConfig } from '@be-music/skin-lr2';
+import type { OptionStorageKey } from '../../player-storage.ts';
 import { SharedMap } from '../../shared-store.ts';
 
-const STORAGE_KEY = 'be-music.lr2-skin-config';
+const STORAGE_KEY = 'be-music.lr2-skin-config' satisfies OptionStorageKey;
 /** The stored map's revision, `0` while the shape is still being defined. Any other stamp is unreadable. */
 const STORAGE_VERSION = 0;
 

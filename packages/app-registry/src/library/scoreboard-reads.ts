@@ -41,7 +41,7 @@ export async function chartTracks(
      from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
        join releases r on r.id = rc.release_id join distributions d on d.id = r.distribution_id
        join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
-     where cr.chart_fingerprint in (select value from json_each(?)) and p.status = 'active' and ${LISTED_RELEASE}
+     where cr.chart_fingerprint in (select value from json_each(?)) and ${LISTED_RELEASE}
      order by r.published_at desc, r.id desc`,
   )
     .bind(JSON.stringify(asked))
@@ -90,7 +90,7 @@ export async function chartEntries(
        from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
          join releases r on r.id = rc.release_id join distributions d on d.id = r.distribution_id
          join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
-       where cr.chart_fingerprint in (select value from json_each(?)) and p.status = 'active' and ${LISTED_RELEASE}
+       where cr.chart_fingerprint in (select value from json_each(?)) and ${LISTED_RELEASE}
      ) where place = 1`,
   )
     .bind(JSON.stringify(asked))

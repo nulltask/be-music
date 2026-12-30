@@ -1,5 +1,14 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { handleAuth, readSession, returnPath, verifyAccess, type OIDCEnv } from './index.ts';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import {
+  handleAuth,
+  IssuerUnavailableError,
+  readAccess,
+  readSession,
+  returnPath,
+  verifyAccess,
+  type OIDCEnv,
+} from './index.ts';
 const env: OIDCEnv = {
   AUTH_ISSUER: 'https://accounts.example/api/auth',
   PUBLIC_ORIGIN: 'https://app.example',
@@ -306,5 +315,76 @@ describe('sign-ins at once', () => {
       bound,
     ))!;
     expect(pairs(response)).toEqual(expect.arrayContaining(['__Host-be-music.oidc.a=', '__Host-be-music.oidc.b=']));
+  });
+});
+
+describe('access tokens', () => {
+  let issuers = 0;
+  /** An issuer nobody has asked anything yet, whose metadata and keys each test may take away. */
+  async function startIssuer() {
+    const issuer = `https://token-accounts-${(issuers += 1)}.example/api/auth`;
+    const { privateKey, publicKey } = await generateKeyPair('RS256');
+    const metadata = {
+      issuer,
+      authorization_endpoint: `${issuer}/oauth2/authorize`,
+      token_endpoint: `${issuer}/oauth2/token`,
+      jwks_uri: `${issuer}/jwks`,
+    };
+    const answers = {
+      metadata: async () => Response.json(metadata),
+      keys: async () => Response.json({ keys: [{ ...(await exportJWK(publicKey)), kid: 'key', use: 'sig' }] }),
+    };
+    const settings: OIDCEnv = {
+      ...env,
+      AUTH_ISSUER: issuer,
+      ACCOUNTS: { fetch: async ({ url }) => (url.endsWith('/jwks') ? answers.keys() : answers.metadata()) },
+    };
+    const request = async (audience = env.API_AUDIENCE) => {
+      const token = await new SignJWT({ client_id: 'play', scope: 'be-music:api', name: 'Ann' })
+        .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt', kid: 'key' })
+        .setIssuer(issuer)
+        .setAudience(audience)
+        .setSubject('ann')
+        .setJti('token')
+        .setIssuedAt()
+        .setExpirationTime('10m')
+        .sign(privateKey);
+      return new Request(env.API_AUDIENCE, { headers: { authorization: `Bearer ${token}` } });
+    };
+    return { answers, settings, request };
+  }
+  const unavailable: Array<[string, () => Promise<Response>]> = [
+    ['cannot be reached', async () => Promise.reject(new TypeError('fetch failed'))],
+    ['answers 503', async () => new Response(null, { status: 503 })],
+  ];
+
+  test('name their account', async () => {
+    const { settings, request } = await startIssuer();
+    expect(await readAccess(await request(), settings)).toMatchObject({ sub: 'ann', name: 'Ann', anonymous: false });
+    expect(await verifyAccess(await request(), settings)).toMatchObject({ sub: 'ann' });
+  });
+
+  test('that are not valid name nobody', async () => {
+    const { settings, request } = await startIssuer();
+    const other = await startIssuer();
+    for (const refused of [
+      new Request(env.API_AUDIENCE),
+      new Request(env.API_AUDIENCE, { headers: { authorization: 'Bearer forged' } }),
+      await request('https://elsewhere.example'),
+      await other.request(),
+    ])
+      expect(await readAccess(refused, settings)).toBeNull();
+  });
+
+  test.each(unavailable)('cannot be verified while the issuer %s, which is not an invalid token', async (_, answer) => {
+    for (const part of ['metadata', 'keys'] as const) {
+      const { answers, settings, request } = await startIssuer();
+      const working = answers[part];
+      answers[part] = answer;
+      await expect(readAccess(await request(), settings)).rejects.toThrow(IssuerUnavailableError);
+      expect(await verifyAccess(await request(), settings)).toBeNull();
+      answers[part] = working;
+      expect(await readAccess(await request(), settings)).toMatchObject({ sub: 'ann' });
+    }
   });
 });

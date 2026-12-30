@@ -5,6 +5,7 @@ import { newId, type AccountProfile, type Actor, type AppContext } from '../cont
 import { artists, publishers } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { publisherNameStatements } from './names.ts';
 import {
   isUniqueViolation,
   page,
@@ -107,15 +108,8 @@ async function moveStaleArtist(c: AppContext, handle: string, sub: string): Prom
     // Accounts has just answered for `sub`, so the other account no longer exists.
   }
   if (profile?.handle === handle) return false;
-  const move = (slug: string) =>
-    db
-      .update(publishers)
-      .set({
-        slug,
-        ...(profile === undefined ? {} : { displayName: profile.displayName }),
-        updatedAt: c.get('deps').now(),
-      })
-      .where(and(eq(publishers.id, stale.id), eq(publishers.slug, handle)));
+  const names = profile === undefined ? {} : { displayName: profile.displayName };
+  const move = (slug: string) => c.env.DB.batch(publisherNameStatements(c, stale.id, { ...names, slug }, handle));
   try {
     await move(profile?.handle ?? stale.id);
   } catch (error) {
@@ -129,7 +123,8 @@ async function moveStaleArtist(c: AppContext, handle: string, sub: string): Prom
 /**
  * The Account's one Artist, created on first use (docs/registry-spec.md section 3.4, AC-19). Concurrent first requests
  * race on `artists.account_sub`; the loser's batch rolls back and it reads the winner's Artist. An existing Artist's
- * slug and display name follow the Accounts profile; if Accounts cannot be reached, the last projection stands.
+ * slug and display name follow the Accounts profile; if Accounts cannot be reached, the last projection stands. Any page
+ * may be the one that finds a new name, so the catalogs take it from the next run of the Cron Trigger, within a minute.
  */
 export async function ensureArtist(c: AppContext, actor: Actor): Promise<ArtistView> {
   return (await ensureArtistWithAvatar(c, actor)).artist;
@@ -165,11 +160,8 @@ async function ensureArtistOf(
   if (existing !== undefined) {
     if (existing.slug === profile.handle && existing.displayName === profile.displayName)
       return { artist: artistView(existing), avatarURL: avatar };
-    const follow = () =>
-      db
-        .update(publishers)
-        .set({ slug: profile.handle, displayName: profile.displayName, updatedAt: now })
-        .where(eq(publishers.id, existing.id));
+    const names = { slug: profile.handle, displayName: profile.displayName };
+    const follow = () => c.env.DB.batch(publisherNameStatements(c, existing.id, names));
     try {
       await follow();
     } catch (error) {
@@ -178,10 +170,7 @@ async function ensureArtistOf(
         return { artist: artistView(existing), avatarURL: avatar };
       await follow();
     }
-    return {
-      artist: artistView({ ...existing, slug: profile.handle, displayName: profile.displayName }),
-      avatarURL: avatar,
-    };
+    return { artist: artistView({ ...existing, ...names }), avatarURL: avatar };
   }
   const id = newId(c);
   const create = () =>

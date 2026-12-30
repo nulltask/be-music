@@ -1,10 +1,12 @@
 import { isSPToDPBattleMode } from '@be-music/player-engine/lanes';
 import {
   LR2_GAUGE_TYPES,
+  describeGauge,
   gaugePickType,
   optionValueName,
+  splitGaugePick,
   type GaugePick,
-  type GaugeType,
+  type LR2GaugeType,
 } from '@be-music/player-engine/ruleset';
 import {
   BGA_CYCLE,
@@ -90,7 +92,9 @@ function battleLabel(battle: PlayOptions['battleMode'], keyModeOp: number | unde
     case 'SP-TO-DP':
     case 'SP-TO-DP-CORRECTED':
       return double ? 'DP-TO-SP' : nine ? '9-TO-7' : 'SP-TO-DP';
-    default:
+    // beatoraja's BATTLE with AUTO SCRATCH has no LR2 label.
+    case 'BATTLE-AS':
+    case 'OFF':
       return 'OFF';
   }
 }
@@ -110,42 +114,21 @@ function addBattleOps(ops: Set<number>, options: Partial<Pick<PlayOptions, 'keys
 }
 
 /**
- * Whether a gauge is one of LR2's red gauges: every one but GROOVE and EASY (OpenLR2 `GetOptionFlag_dst` 42-45), so
- * HARD, DEATH, P-ATTACK and G-ATTACK, with the corrected DEATH and beatoraja's EX-HARD and EX-DEATH. A source-qualified
- * pick (`beatoraja:HARD`) reads as its gauge type.
+ * Whether a gauge is one of LR2's red gauges: every one but GROOVE and EASY (OpenLR2 `GetOptionFlag_dst` 42-45), so the
+ * survival gauges, HARD, DEATH, P-ATTACK and G-ATTACK, with those of the other rulesets. `gauge` is the player's pick,
+ * where a source-qualified one (`beatoraja:HARD`) reads as its gauge type, or the id a play reported.
  */
-export function isLR2RedGauge(pick: GaugePick | GaugeType): boolean {
-  // A bare pick is its own gauge type; only a source-qualified one needs splitting.
-  return isRedGaugeType(pick) || (pick.includes(':') && isRedGaugeType(gaugePickType(pick)));
+export function isLR2RedGauge(gauge: string): boolean {
+  // A bare pick or an id is a gauge's own name; only a source-qualified pick needs splitting.
+  return describeGauge(gauge.includes(':') ? splitGaugePick(gauge)?.type : gauge)?.survival === true;
 }
-
-function isRedGaugeType(gauge: string): boolean {
-  return RED_GAUGE_TYPES.has(gauge);
-}
-
-const RED_GAUGE_TYPES: ReadonlySet<string> = new Set<GaugeType>([
-  'HARD',
-  'DEATH',
-  'DEATH-CORRECTED',
-  'P-ATTACK',
-  'G-ATTACK',
-  'EX-HARD',
-  'EX-DEATH',
-]);
 
 /**
- * The LR2 gauge cell a pick draws on: beatoraja's and AC's extra gauges and the corrected HAZARD on their nearest, and a
- * source-qualified pick on its gauge type's (ADR 0019).
+ * The LR2 gauge cell a pick draws on: another ruleset's gauge and the corrected HAZARD on the one of LR2's they are
+ * nearest to, and a source-qualified pick on its gauge type's (ADR 0019).
  */
-function lr2GaugeCell(pick: GaugePick): GaugeType {
-  const gauge = gaugePickType(pick);
-  return gauge === 'EX-HARD'
-    ? 'HARD'
-    : gauge === 'ASSIST-EASY'
-      ? 'EASY'
-      : gauge === 'DEATH-CORRECTED'
-        ? 'DEATH'
-        : gauge;
+function lr2GaugeCell(pick: GaugePick): LR2GaugeType {
+  return describeGauge(gaugePickType(pick)).lr2;
 }
 
 /**
@@ -256,10 +239,9 @@ function clearSaveOp(options: LR2OpOptions, context: LR2OpContext): number {
     case 'G-ATTACK':
       return LR2_OP.CLEAR_SAVE_HARD;
     case 'DEATH':
-    case 'EX-DEATH':
     case 'P-ATTACK':
       return LR2_OP.CLEAR_SAVE_FULL_COMBO;
-    default:
+    case 'GROOVE':
       return LR2_OP.CLEAR_SAVE_NORMAL;
   }
 }
@@ -317,6 +299,7 @@ function playStyleLabel(keyModeOp: number | undefined): string {
       return '14KEYS';
     case LR2_OP.KEYS_9:
       return '9KEYS';
+    case undefined:
     default:
       return 'SINGLE';
   }
@@ -516,6 +499,8 @@ const FIRST_TARGET_CELL = 2;
  * RANK AA, RANK A, a score rate as `90%`, IR TOP and IR NEXT. `undefined` for a target LR2 does not have.
  */
 export function lr2TargetName(options: LR2TargetOptions): string | undefined {
+  // LR2 has these targets and no other.
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check
   switch (options.scoreTarget) {
     case 'RATE_AAA':
       return 'RANK AAA';

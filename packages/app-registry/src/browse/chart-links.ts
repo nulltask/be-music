@@ -52,9 +52,9 @@ export async function listedChartLinks(c: AppContext, references: readonly Chart
       `select cr.md5, cr.sha256, cr.chart_id, t.id as track_id, t.title, r.id as release_id
        from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
          join releases r on r.id = rc.release_id join distributions d on d.current_release_id = r.id
-         join tracks t on t.id = d.track_id join publishers p on p.id = t.publisher_id
+         join tracks t on t.id = d.track_id
        where (cr.md5 in (select value from json_each(?1)) or cr.sha256 in (select value from json_each(?2)))
-         and p.status = 'active' and ${LISTED_RELEASE}
+         and ${LISTED_RELEASE}
        order by r.published_at desc, r.id desc`,
     )
       .bind(JSON.stringify(md5s), JSON.stringify(sha256s))
