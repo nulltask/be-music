@@ -1146,6 +1146,20 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     },
   );
 
+  test('a long note that ends right where a STOP starts does not last as long as the STOP', async () => {
+    // At BPM 1e6 it takes 30 microseconds, less than the stitched chart tells apart.
+    const tempo = ['#BPM 130', '#BPM05 1e6', '#BPM06 150', '#STOP01 48', '#00408:00050600', '#00409:00000100'];
+    const longNote = `#00456:${'00'.repeat(6)}010001${'00'.repeat(7)}`;
+    const stage = bms([...tempo, '#LNMODE 2', longNote, '#00511:01']);
+    const { replay, playDocument, stitched } = await recordNonstop([stage]);
+    expect(stitched.chart.sourceFormat).toBe('bmson');
+    expect(replay.chart.notes.map(({ channel, type }) => [channel, type])).toEqual([
+      ['16', 'normal'],
+      ['11', 'normal'],
+    ]);
+    expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+  });
+
   describe('long-note modes', () => {
     const longNotes = (...lines: string[]) => bms([...lines, '#LNTYPE 1', '#00111:01', '#00251:0100010001000100']);
     const open = longNotes();
