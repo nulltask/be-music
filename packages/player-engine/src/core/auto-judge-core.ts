@@ -43,6 +43,7 @@ import { applyJudgeToSummary } from './scoring.ts';
  * head, ahead of the judgment).
  */
 
+/** Everything about an AUTO play that stays fixed while it runs. As in `JudgeCoreConfig`, no field is optional. */
 export interface AutoJudgeConfig {
   ruleset: RulesetConfig;
   /** Judged notes, sorted by time. The core marks them `judged` (and sets `visibleUntilBeat` on long notes). */
@@ -50,19 +51,19 @@ export interface AutoJudgeConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: TimedPlayableNote[] | undefined;
+  dummyNotes: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
-  omitTraceEffects?: boolean;
+  omitTraceEffects: boolean;
   /**
    * Chart second of the LR2 negative-BPM reversal, when the chart has one (see `JudgeCoreConfig.reversalSeconds`).
    * AUTO play freezes there the same way: nothing at or past it is judged, and a play that ends with notes
    * outstanding empties the gauge.
    */
-  reversalSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
-  conditional?: ConditionalPlay;
+  reversalSeconds: number | undefined;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); `undefined` for a chart without any. */
+  conditional: ConditionalPlay | undefined;
 }
 
 export interface AutoJudgeState {

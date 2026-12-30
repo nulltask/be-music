@@ -61,14 +61,12 @@ export function createPlayJudgeCore(
         resolveAutoScratchSides(session.options),
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       ),
-      ...(session.anyKey ? { anyKey: true } : {}),
+      anyKey: session.anyKey,
       judgeMsPerChartSecond,
       // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
       omitTraceEffects: session.uiEnabled,
       wavResources: session.wavResources,
-      ...(session.options.landmineSampleKeys !== undefined
-        ? { landmineSampleKeys: session.options.landmineSampleKeys }
-        : {}),
+      landmineSampleKeys: session.options.landmineSampleKeys,
       idBase: session.idBase,
       sourceFormat: resolvedJSON.sourceFormat,
       mineDamageBase: resolveLandmineDamageBase(resolvedJSON),
@@ -81,8 +79,8 @@ export function createPlayJudgeCore(
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       startSeconds: session.chartStartSeconds,
-      ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
-      ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
+      practiceFromSeconds,
+      conditional: session.conditional,
     },
     session.score,
   );
