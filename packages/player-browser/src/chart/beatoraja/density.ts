@@ -9,8 +9,7 @@
 // - average is the mean of the seconds holding at least `totalNotes / seconds / 4` notes;
 // - end is the busiest 5-second average from the second where the notes left fit inside the TOTAL-based border.
 
-import type { ResolvedChart } from '@be-music/chart-model';
-import { countBeatorajaNote } from './note-counts.ts';
+import { countBeatorajaNote, type ResolvedChart } from '@be-music/chart-model';
 
 /** A density readout: its whole part and its two decimal digits, as beatoraja's numbers show them. */
 export interface DensityReadout {
@@ -89,7 +88,7 @@ export function computeBeatorajaChartDensityValues(resolved: ResolvedChart): Cha
   const objects: CountedObject[] = [];
   let totalNotes = 0;
   for (const note of resolved.notes) {
-    const count = countBeatorajaNote(note, resolved);
+    const count = countBeatorajaNote(note);
     if (count === 0) continue;
     totalNotes += count;
     const ms = toTimelineMs(note.seconds);
