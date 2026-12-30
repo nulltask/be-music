@@ -399,7 +399,8 @@ flowchart TD
 
 - **not-simulated** と理由（`findReplayNotSimulatedReason`）: 参照元のないゲージが対象に定義されていない場合は
   `gauge` です（beatoraja での `P-ATTACK`、LR2 での `EX-HARD` と `ASSIST-EASY`、コース以外の DX Mode での
-  `DEATH`）。似たゲージには読み替えません。CUSTOM JUDGE を使ったリプレイは、CUSTOM JUDGE が
+  `DEATH`）。似たゲージには読み替えません。`DEATH-CORRECTED` は `DEATH` があるルールセットで定義され、`DEATH` として
+  読みます。CUSTOM JUDGE を使ったリプレイは、CUSTOM JUDGE が
   beatoraja だけのものなので `custom-judge` です。ゲージオートシフトは理由にならず、対象のゲージの並びで持ち越します
   （[プレイオプション](./play-options-modifiers.ja.md#ゲージオートシフト)）。
   ゲージが尽きた所で終わった可能性があり（`play.endOnFailure`）、プレイしたルールセットにそのゲージがない場合も、

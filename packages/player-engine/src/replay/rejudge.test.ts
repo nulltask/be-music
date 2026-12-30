@@ -117,6 +117,20 @@ describe('rejudgeReplay', () => {
     expect(rejudgeReplay(replay, { ruleset: 'lr2' }).status).toBe('simulated');
   });
 
+  test("reads LR2's DEATH-CORRECTED as the DEATH of the rulesets that have one, as a play does", () => {
+    for (const played of ['lr2', 'beatoraja', 'plugout'] as const) {
+      const [corrected, death] = (['DEATH-CORRECTED', 'DEATH'] as const).map((p1) =>
+        makeReplay({ gauge: { p1 }, rules: createReplayRules(played), endOnFailure: true }),
+      );
+      for (const ruleset of ['beatoraja', 'plugout'] as const) {
+        const outcome = rejudgeReplay(corrected!, { ruleset });
+        expect(outcome.status).not.toBe('not-simulated');
+        expect(outcome).toEqual(rejudgeReplay(death!, { ruleset }));
+      }
+      expect(rejudgeReplay(corrected!, { ruleset: 'dx' })).toEqual({ status: 'not-simulated', reason: 'gauge' });
+    }
+  });
+
   test('does not guess where a play stopped on a gauge its own rules lack', () => {
     const edited = makeReplay({ gauge: { p1: 'DEATH' }, rules: createReplayRules('dx'), endOnFailure: true });
     for (const ruleset of ['dx', 'beatoraja'] as const)

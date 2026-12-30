@@ -395,7 +395,7 @@ flowchart TD
 
 - **not-simulated**, with a reason (`findReplayNotSimulatedReason`): `gauge` when the bare gauge is not one the target
   defines (`P-ATTACK` under beatoraja, `EX-HARD` or `ASSIST-EASY` under LR2, `DEATH` under DX Mode outside a course); it is
-  never mapped to a lookalike. `custom-judge` when the replay used CUSTOM JUDGE, which stays beatoraja's. Gauge
+  never mapped to a lookalike. `DEATH-CORRECTED` is defined where `DEATH` is, and read as it. `custom-judge` when the replay used CUSTOM JUDGE, which stays beatoraja's. Gauge
   auto-shift is no reason: it is carried, along the target's own gauge ladder ([Play options](./play-options-modifiers.md#gauge-auto-shift)).
   `gauge` also when the play may have stopped where its gauge emptied (`play.endOnFailure`) and its own ruleset does not
   define that gauge, since where it stopped cannot be told. Each target uses a source-qualified gauge (`play.gauge.p1: "lr2:P-ATTACK"`) with its
