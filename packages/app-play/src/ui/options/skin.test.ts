@@ -1,11 +1,11 @@
 import { expect, test, vi } from 'vite-plus/test';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 import { rebuildSkinSettingsFolder } from './skin.ts';
 import type { OptionsDialog } from './index.ts';
 
 test('skin reset captures the cleared overrides in the unified settings document', () => {
   let reset: (() => void) | undefined;
-  const skinSettings = storedSkinSettings(() => undefined);
+  const skinSettings = new SkinSettingsStore();
   skinSettings.change((settings) => settings.set('test', { glow: false }).set('other', { glow: false }));
   const captured: unknown[] = [];
   const folder = {
@@ -31,18 +31,11 @@ test('skin reset captures the cleared overrides in the unified settings document
   expect(menu.rebuildSkinSettingsFolder).toHaveBeenCalledOnce();
 });
 
-test('a skin setting is kept beside the ones another tab changed', () => {
-  const values = new Map<string, string>();
-  const storage = () => ({
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => void values.set(key, value),
-  });
-  const here = storedSkinSettings(storage);
-  const there = storedSkinSettings(storage);
-  there.change((settings) => settings.set('other', { glow: false }));
+test('a changed control sets the value of the skin on screen and leaves the other skins', () => {
+  const skinSettings = new SkinSettingsStore({ other: { glow: false } });
   let change: ((event: { value: unknown }) => void) | undefined;
   const menu = {
-    skinSettings: here,
+    skinSettings,
     layout: { setGroupReset: vi.fn() },
     skinSettingRows: [],
     place: () => ({
@@ -55,5 +48,5 @@ test('a skin setting is kept beside the ones another tab changed', () => {
   };
   rebuildSkinSettingsFolder.call(menu as unknown as OptionsDialog);
   change!({ value: false });
-  expect(Object.fromEntries(there.current)).toEqual({ other: { glow: false }, test: { glow: false } });
+  expect(Object.fromEntries(skinSettings.current)).toEqual({ other: { glow: false }, test: { glow: false } });
 });

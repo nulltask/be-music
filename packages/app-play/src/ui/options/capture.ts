@@ -7,7 +7,6 @@ import {
   recordingQualityOptions,
   RECORDING_RESULT_MAX_SECONDS,
 } from '../../recording-format-choice.ts';
-import { storeRecordingFormat } from '../../services/settings.ts';
 import type { OptionsDialog } from './index.ts';
 /** Capture: recording the play screen as a video in the chosen format, and screenshots. */
 export function buildCaptureFolder(this: OptionsDialog): void {
@@ -25,7 +24,7 @@ export function buildCaptureFolder(this: OptionsDialog): void {
     'recordingFormat',
     'Video format',
     recordingFormatOptions(),
-  ).on('change', ({ value: key }) => storeRecordingFormat(key));
+  );
   // The bitrates: Low to Very high, scaled by the canvas size. Standard unless the player picks another.
   const quality = selectBinding(
     this.place('recordingQuality'),
