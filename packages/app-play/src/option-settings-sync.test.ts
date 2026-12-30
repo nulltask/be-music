@@ -308,7 +308,7 @@ test('retries a first offline favorite when the browser reconnects and respects 
     sync.save({ ...doc(), settings: { favorites: { music: [], charts: ['new'] } } });
     await sync.flush();
     expect(sync.favoritesPending).toBe(true);
-    await sync.retryLibraryEdits();
+    await sync.retryPendingEdits();
     expect(doFetch).toHaveBeenCalledTimes(3);
     expect(sync.favoritesPending).toBe(false);
     expect(readStoredOptionSettings(storage)).toBeUndefined();
@@ -371,12 +371,12 @@ test('retries a table removal once on reconnect and keeps the merged empty list 
     sync.save({ ...doc(), settings: { courseTableURLs: [a] } });
     await sync.flush();
     expect(readStoredCourseTableURLs(storage)).toEqual([a]);
-    await sync.retryLibraryEdits();
+    await sync.retryPendingEdits();
     expect(readStoredCourseTableURLs(storage)).toEqual([]);
     expect(readStoredOptionSettings(storage)?.settings.removedDefaultCourseTableURLs).toEqual(
       DEFAULT_COURSE_TABLE_URLS,
     );
-    await sync.retryLibraryEdits();
+    await sync.retryPendingEdits();
     expect(doFetch).toHaveBeenCalledTimes(5);
   } finally {
     setLibraryOwner(undefined);
@@ -425,12 +425,12 @@ test.each([
       expect(sync.favoritesPending).toBe(withFavorites);
       expect(readStoredOptionSettings(storage)?.settings).toMatchObject(library(...remote));
       const next = new OptionSettingsSync({ storage, fetch: doFetch });
-      await next.retryLibraryEdits();
+      await next.retryPendingEdits();
       const retry = doFetch.mock.calls.at(-1)?.[1];
       expect(new Headers(retry?.headers).get('be-music-settings-base')).toBe(conflict ? '51' : '20');
       expect(JSON.parse(retry?.body as string).settings).toMatchObject(library(...remote));
       expect(next.favoritesPending).toBe(false);
-      await next.retryLibraryEdits();
+      await next.retryPendingEdits();
       expect(doFetch).toHaveBeenCalledTimes(conflict ? 5 : 3);
     } finally {
       setLibraryOwner(undefined);
@@ -455,7 +455,7 @@ test.each([false, true])('retries a pending reset on reconnect with post-reset s
       next.save(doc(31, 'EASY'));
       await next.flush();
     } else await next.reconcile();
-    await Promise.all([next.retryLibraryEdits(), next.retryLibraryEdits()]);
+    await Promise.all([next.retryPendingEdits(), next.retryPendingEdits()]);
     expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(
       edit ? ['DELETE', 'DELETE', 'PUT'] : ['DELETE', 'DELETE'],
     );
@@ -492,7 +492,7 @@ test.each([true, false])('a queued save cannot restore another tab’s reset (of
     fetch: async (_url, init) =>
       offline ? new Response(null, { status: 503 }) : result(JSON.parse(init?.body as string)),
   }).reset();
-  await sync.retryLibraryEdits();
+  await sync.retryPendingEdits();
   expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(offline ? ['DELETE'] : []);
   expect(readStoredOptionSettings(storage)).toBeUndefined();
 });
@@ -531,7 +531,7 @@ test('reports offline source changes until retry succeeds and releases subscribe
     setLibraryOwner('guest');
     expect(sync.sourcesPending).toBe(false);
     setLibraryOwner('account-a');
-    await sync.retryLibraryEdits();
+    await sync.retryPendingEdits();
     expect(changed).toHaveBeenLastCalledWith(false);
     stop();
     sync.save({ ...doc(100), settings: { externalSources: [] } });

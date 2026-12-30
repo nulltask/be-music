@@ -80,7 +80,7 @@ import { openTableChartDialog } from '../ui/table-chart-dialog.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../types.ts';
-import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
+import { createPlayerGUIState, readCompressorRequest } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
 import { createSceneSettings, type SceneSettings } from '../services/scene-settings.ts';
@@ -107,7 +107,8 @@ import { FamilyKits } from './family-kits.ts';
 import { controlSettingsOf } from '../control-keys.ts';
 import { showExitMenu } from '../ui/exit-menu.ts';
 import { PracticeBarsDialog } from '../ui/practice-bars.ts';
-import { storePlayTempoSettings } from '../play-tempo-settings.ts';
+import type { OptionSettings } from '../option-settings.ts';
+import { SkinSettingsStore } from '../skin-settings.ts';
 import { PracticeBarsMemory } from '../ui/practice-bars-model.ts';
 import { updateDiscoveryShortcuts } from '../ui/select-start.ts';
 import { createFpsOverlay } from '../ui/fps-overlay.ts';
@@ -123,6 +124,8 @@ export interface PlayAppOptions {
   readonly elements: PlayAppElements;
   /** Phone or tablet, from the device's signals (`resolveDeviceProfile`). */
   readonly deviceProfile: DeviceProfile;
+  /** The stored settings, read once the owner is known (`readPageOptionSettings`). */
+  readonly settings: Partial<OptionSettings>;
   /** `window.__beMusicTest`'s recorder (`?e2e=1` or a development build; `test-hook.ts`), or none. */
   readonly testHook: TestHookRecorder | undefined;
 }
@@ -397,19 +400,20 @@ export class PlayApp {
   /** The page around the stage: its gameplay state, fullscreen and touch controls (`app/shell.ts`). */
   private readonly shell: PlayerShell;
   private readonly elements: PlayAppElements;
-  public constructor({ elements, deviceProfile, testHook }: PlayAppOptions) {
+  private readonly startSettings: Partial<OptionSettings>;
+  public constructor({ elements, deviceProfile, settings, testHook }: PlayAppOptions) {
     this.elements = elements;
+    this.startSettings = settings;
     this.testHook = testHook;
     this.guiState = createPlayerGUIState({
+      settings,
       signals: readDeviceSignals(),
       devicePixelRatio: window.devicePixelRatio || 1,
       builtInSkinId: (stored) => BE_MUSIC_SKINS.resolve(stored).id,
       actions: {
         openFolder: () => void this.dropTarget.openFolder(),
         openFiles: () => this.elements.filesInput.click(),
-        screenshot: () => {
-          void captureScreenshot(this.recording.deps());
-        },
+        screenshot: () => void captureScreenshot(this.recording.deps()),
       },
     });
     this.status = new StatusLine({
@@ -464,6 +468,7 @@ export class PlayApp {
     });
     this.builtIn = new BuiltInThemeService({
       guiState: this.guiState,
+      skinSettings: new SkinSettingsStore(settings.skinSettings),
       setStatus: (text) => this.status.set(text),
       handleBuiltInSkinChange: (id) => this.handleBuiltInSkinChange(id),
     });
@@ -705,7 +710,7 @@ export class PlayApp {
             if (enabled !== undefined) this.guiState.tempoEnabled = enabled;
             if (percent !== undefined) this.guiState.tempoPercent = percent;
             if (pitchMode !== undefined) this.guiState.tempoPitchMode = pitchMode;
-            storePlayTempoSettings(this.guiState);
+            this.optionsDialog.scheduleSettingsSave();
             this.optionsDialog.refreshPlayOptionControllers();
           },
         });
@@ -910,6 +915,7 @@ export class PlayApp {
       library: this.library,
       records: this.records,
       courseMaker: this.courseMaker,
+      startSettings: this.startSettings,
       skinSettings: this.builtIn.skinSettings,
       beatorajaSkinOverridesByType: this.beatoraja.beatorajaSkinOverridesByType,
       compressorMode: this.compressorMode,
@@ -1347,7 +1353,7 @@ export class PlayApp {
    */
   private handleBuiltInSkinChange(id: string): void {
     this.guiState.builtInSkin = BE_MUSIC_SKINS.resolve(id).id;
-    storeBuiltInSkinId(this.guiState.builtInSkin);
+    this.optionsDialog.scheduleSettingsSave();
     this.optionsDialog.rebuildSkinSettingsFolder();
     void this.skinFamily.pick(this.guiState.skinFamilyOverride);
   }

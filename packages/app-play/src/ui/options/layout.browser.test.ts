@@ -10,7 +10,7 @@ import { OptionLayout, parseOptionsLayout } from './layout.ts';
 import { rebuildSkinSettingsFolder } from './skin.ts';
 import { rebuildBeatorajaSkinPickers } from './skin-pickers.ts';
 import { runtimeOptionDefaults } from './runtime-defaults.ts';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -123,7 +123,7 @@ test('rebuilding the skin controls replaces only the relocated group and preserv
   const menu = {
     ...mounted,
     skinSettingRows: [],
-    skinSettings: storedSkinSettings(),
+    skinSettings: new SkinSettingsStore(),
     deps: { beMusicSkin: () => skin },
   } as unknown as OptionsDialog;
   rebuildSkinSettingsFolder.call(menu);

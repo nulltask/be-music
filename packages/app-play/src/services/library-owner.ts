@@ -56,8 +56,11 @@ export function unscopedLibraryKey(key: string): string {
 
 export const OPTION_SETTINGS_STORAGE_KEY = 'be-music.option-settings';
 
-/** Older clients mirrored the last profile's source URLs into shared keys. Never import
- * those mirrors into another profile. Inspect key names only, not other players' documents. */
+/**
+ * Whether the keys every owner shares may be read into the current owner's document. Older clients mirrored the last
+ * profile's settings and source URLs into them, so once any owner has a document they may be another profile's: only the
+ * first owner of this browser takes them. Inspects key names only, not other players' documents.
+ */
 export function mayImportDeviceSources(
   storage: Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'key' | 'length'>>,
 ): boolean {

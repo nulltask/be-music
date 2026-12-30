@@ -5,8 +5,6 @@
  * under 30 fps on iPad, 60 fps at 1.5×) and benchmarks the select screen once to pick for the device.
  */
 
-export const RENDER_RESOLUTION_STORAGE_KEY = 'be-music.render-resolution';
-
 /** Resolution used until the player (or the first-run benchmark) picks one. */
 export const DEFAULT_RENDER_RESOLUTION = 1.5;
 
@@ -37,40 +35,6 @@ export function nearestRenderResolution(steps: readonly number[], value: number)
 /** The label a step shows in the Options dialog, e.g. `1.5×`. */
 export function renderResolutionLabel(value: number): string {
   return `${Number(value.toFixed(3))}×`;
-}
-
-/** The stored resolution as a number, or `undefined` when none is stored or it isn't a positive number. */
-export function parseStoredRenderResolution(stored: string | null): number | undefined {
-  const value = stored === null || stored.trim() === '' ? Number.NaN : Number(stored);
-  return Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-/** The resolution the player picked (by hand or by auto-detect), or `undefined` before any pick. */
-export function readStoredRenderResolution(
-  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
-): number | undefined {
-  try {
-    return parseStoredRenderResolution(storage?.getItem(RENDER_RESOLUTION_STORAGE_KEY) ?? null);
-  } catch {
-    // Storage blocked — treat as not picked.
-    return undefined;
-  }
-}
-
-export function storeRenderResolution(value: number): void {
-  try {
-    window.localStorage.setItem(RENDER_RESOLUTION_STORAGE_KEY, String(value));
-  } catch {
-    // Private windows / blocked storage: the pick still applies for this session.
-  }
-}
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Median and 90th-percentile frame interval (ms) of a run of frames. */
