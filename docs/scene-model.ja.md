@@ -338,6 +338,13 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 全体の modifier は、最後に遊んだステージのものです。
 `@be-music/player-skin-sdk` はこれを `BeMusicResultData` として export します。
 
+スキンによらずプレイだけで決まる値は、下の 2 つの関数だけが計算し、どの結果にも必ず入れます。ランプ（`lamp`）、BP
+（`missCount`）、元の目盛りでのゲージ（`finalGauge`）、アシスト系のオプションを使ったか（`assisted`）、スコアが記録の
+更新の対象になるか（`savesScore`）、BATTLE のモード（`battleMode`）です。再生したリプレイの結果では、いま選んでいる
+オプションではなく、記録したプレイの値になります。画面はこれらを表示するだけで、計算し直しません。
+`packages/player-browser/src/view/result-conformance.test.ts` は、表にしたプレイの結果をすべての skin family で読み、
+例外の一覧で説明していない違いがあると失敗します。
+
 - `playResultFromPlayState` はプレイの結果を最後のプレイ状態から読みます。
 - `playResultFromCourseRun` はコースの実行（`ReplayCourseResult`）を 1 回のプレイとして読みます。合計したスコア、
   LR2 ではコースのノーツに対する LR2 の点数（plugout では plugout の点数）、最初のステージの譜面の下のコース名、到達したステージ数・トロフィー・

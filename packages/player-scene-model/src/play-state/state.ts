@@ -13,6 +13,8 @@ import {
   type JudgmentKind,
   type JudgmentTiming,
   type PlayFrameInput,
+  type PlayGauge,
+  type PlayGaugeInput,
   type PlayJudgeInput,
   type PlayJudgment,
   type PlayPassedNote,
@@ -50,6 +52,8 @@ export interface PlayState {
   readonly totalSeconds: number;
   /** The gauge in percent, as of the last frame. */
   readonly gauge: number;
+  /** The same gauge on its own scale; absent before the first frame that carries one. */
+  readonly gaugeOnScale?: PlayGauge;
   readonly gaugeType?: string;
   /** The source of that gauge, when it is not the judge ruleset's own (`lr2:HARD` under beatoraja judging). */
   readonly gaugeSource?: string;
@@ -173,8 +177,32 @@ function sample(state: PlayState, seconds: number): Pick<PlayState, 'gaugeHistor
   };
 }
 
+/** The gauge of a frame on its own scale: `previous` itself while nothing of it changed. */
+function gaugeOnScale(gauge: PlayGaugeInput | undefined, previous: PlayGauge | undefined): PlayGauge | undefined {
+  if (gauge === undefined) return previous;
+  const { current, max, clearThreshold: border } = gauge;
+  // A host's placeholder before the engine's first frame has no TOTAL.
+  const total = (gauge.effectiveTotal ?? 0) > 0 ? gauge.effectiveTotal : undefined;
+  if (
+    previous !== undefined &&
+    previous.current === current &&
+    previous.max === max &&
+    previous.border === border &&
+    previous.total === total
+  ) {
+    return previous;
+  }
+  return {
+    current,
+    max,
+    ...(border !== undefined ? { border } : {}),
+    ...(total !== undefined ? { total } : {}),
+  };
+}
+
 function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const gauge = frame.summary.gauge;
+  const onScale = gaugeOnScale(gauge, state.gaugeOnScale);
   const value = gauge !== undefined ? gaugePercent(gauge) : state.gauge;
   const totalSeconds = frame.totalSeconds > 0 ? frame.totalSeconds : state.totalSeconds;
   const cleared = gauge?.cleared ?? state.cleared;
@@ -186,6 +214,7 @@ function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const courseCombo = frameCourseCombo(state.courseCombo, frame.summary.course, combo);
   if (
     value === state.gauge &&
+    onScale === state.gaugeOnScale &&
     frame.summary.exScore === state.exScore &&
     totalSeconds === state.totalSeconds &&
     cleared === state.cleared &&
@@ -200,6 +229,7 @@ function applyFrame(state: PlayState, frame: PlayFrameInput): PlayState {
   const next: PlayState = {
     ...state,
     gauge: value,
+    ...(onScale !== undefined ? { gaugeOnScale: onScale } : {}),
     exScore: frame.summary.exScore,
     totalSeconds,
     cleared,
@@ -343,6 +373,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   const { lastJudgeDeltaMs: _previousDelta, ...kept } = state;
   const gaugeType = gauge?.type ?? state.gaugeType;
   const gaugeSource = gauge?.source ?? state.gaugeSource;
+  const onScale = gaugeOnScale(gauge, state.gaugeOnScale);
   const courseCombo =
     state.courseCombo !== undefined && summary.course !== undefined
       ? {
@@ -354,6 +385,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   return {
     ...kept,
     gauge: gauge !== undefined ? gaugePercent(gauge) : gaugeValue,
+    ...(onScale !== undefined ? { gaugeOnScale: onScale } : {}),
     cleared: gauge?.cleared ?? false,
     ...(gaugeType !== undefined ? { gaugeType } : {}),
     ...(gaugeSource !== undefined ? { gaugeSource } : {}),

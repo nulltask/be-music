@@ -9,7 +9,7 @@ import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { verifyReplayChart, type ReplayChartMismatchReason } from './chart-verification.ts';
-import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayChart } from './format.ts';
+import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 import { simulateReplay } from './simulate.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../../test/fixtures');
@@ -1103,6 +1103,42 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     },
   );
 
+  describe('a potion of a stage', () => {
+    const potionStage = bms(['#BPM 173', '#00111:01', '#001F1:000A', '#001D1:000A', '#001D2:0A', '#002F2:0014']);
+    const isPotion = ({ type }: ReplayNote): boolean => type === 'potion';
+
+    test.each([
+      ['first', 'OFF'],
+      ['second', 'OFF'],
+      ['first', 'REMOVE'],
+      ['second', 'REMOVE'],
+    ] as const)('is known in the %s stage, mines %s', async (place, mineModifier) => {
+      const stages = place === 'first' ? [potionStage, bmsStage] : [bmsStage, potionStage];
+      for (const connection of ['cut', 'fade-fit'] as const) {
+        const { replay, playDocument, stitched } = await recordNonstop(stages, connection, { mineModifier });
+        expect(replay.chart.notes.filter(isPotion).map(({ recovery }) => recovery)).toEqual([10, 40]);
+        expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+      }
+    });
+
+    const potionEdits: Array<[string, (chart: ReplayChart) => void]> = [
+      ['left out', (chart) => chart.notes.splice(chart.notes.findIndex(isPotion), 1)],
+      ['moved', (chart) => (chart.notes.find(isPotion)!.timeUs += 100_000)],
+      ['that refills more', (chart) => (chart.notes.find(isPotion)!.recovery = 100)],
+      ['on another lane', (chart) => (chart.notes.find(isPotion)!.channel = '13')],
+      [
+        'turned into a mine',
+        (chart) => Object.assign(chart.notes.find(isPotion)!, { type: 'mine', recovery: undefined }),
+      ],
+      ['added', (chart) => chart.notes.push({ channel: '13', type: 'potion', timeUs: 2_000_000, recovery: 100 })],
+    ];
+    test.each(potionEdits)('%s is a mismatch', async (_name, edit) => {
+      const { replay, playDocument, stitched } = await recordNonstop([potionStage, bmsStage]);
+      edit(replay.chart);
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    });
+  });
+
   test('two mines at the end of a long note, one of which the document leaves out, are both known', async () => {
     // At BPM 99999 the second mine is half a millisecond behind the first, which stands on the note's end.
     const before = bms(['#LNMODE 3', '#LNTYPE 1', '#00153:0000000000000202']);
@@ -1313,16 +1349,49 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     };
   }
 
-  test('mine REMOVE counts the mines of every branch, of which the document lists the #DEFAULT ones', async () => {
+  test('mine REMOVE counts the mines of the branches taken, of which the document lists the #DEFAULT ones', async () => {
     const lines = [
       '#001D2:0A',
       ...CONDITIONAL.map((line) => line.replace('>=4', '>=5').replace('#00312:01', '#003D4:0A0B')),
     ];
     const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
-    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 3 });
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    // As replays counted before: the mines of every branch.
+    replay.play.mines = { modifier: 'REMOVE', removed: 3 };
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
     replay.play.mines = { modifier: 'REMOVE', removed: 0 };
     expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('mine REMOVE leaves out the mines of a #DEFAULT branch the play left, but none from before the block', async () => {
+    const lines = [
+      '#001D2:0A',
+      ...CONDITIONAL.flatMap((line) => (line === '#DEFAULT' ? [line, '#003D4:0A0B'] : [line])),
+    ];
+    const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
+    expect(replay.chart.conditionalBlocks?.[0]?.branch).toBe(0);
+    const unchecked = { status: 'unchecked', reason: 'conditional' };
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    replay.play.mines = { modifier: 'REMOVE', removed: 3 };
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    replay.play.mines = { modifier: 'REMOVE', removed: 0 };
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('EXTRA NOTE adds no note to the #DEFAULT branches in play that the document lacks', async () => {
+    const lines = CONDITIONAL.flatMap((line) => (line === '#DEFAULT' ? [line, '#00301:0B0B'] : [line]));
+    const { replay, document } = await recordMissing(['#WAV0B b.wav', ...lines], { extraNoteDepth: 1 });
+    expect(replay.play.extraNotes).toEqual({ depth: 1, scratch: false, changed: false });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+    // Replays from before told that it changed the chart: they are of another chart, which is not compared.
+    replay.play.extraNotes!.changed = true;
+    expect(verifyReplayChart(replay, document).status).toBe('unchecked');
+    replay.play.extraNotes!.changed = false;
+    const [note] = replay.chart.notes;
+    replay.chart.notes.unshift({ ...note!, timeUs: note!.timeUs - 1_000 });
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
   test('a play that kept to the #DEFAULT branches matches the play document', async () => {

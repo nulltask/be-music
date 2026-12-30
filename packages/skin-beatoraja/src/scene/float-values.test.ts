@@ -128,7 +128,10 @@ it("reads a result's timings in ms", () => {
     result: {
       score: { ...SCORE, total: 2 },
       maxCombo: 2,
+      missCount: 0,
+      finalGauge: { current: 81.4, max: 100 },
       cleared: true,
+      lamp: 'NORMAL' as const,
       judgeTimings: [
         { deltaMs: -10, judge: 'PERFECT' },
         { deltaMs: 20, judge: 'GREAT' },

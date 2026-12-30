@@ -10,7 +10,7 @@ import {
   loadEvent,
   loadEventRelation,
 } from '../events.ts';
-import { errorResponse, eventBody, eventResponse, eventsResponse } from './schemas.ts';
+import { errorResponse, eventBody, eventResponse, eventsResponse, type Answer } from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   description,
@@ -33,7 +33,7 @@ export function mountEventRoutes(v0: Hono<AppEnv>, options: { now: () => number;
     if (found === undefined) return undefined;
     const relation =
       userId === undefined ? { owner: false, joined: false } : await loadEventRelation(db, eventId, userId);
-    return { ...found, isOwner: relation.owner, joined: relation.joined };
+    return { ...found, isOwner: relation.owner, joined: relation.joined } satisfies Answer<typeof eventResponse>;
   };
 
   v0.get(
@@ -47,7 +47,11 @@ export function mountEventRoutes(v0: Hono<AppEnv>, options: { now: () => number;
     async (c) => {
       const userId = c.get('userId');
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
-      return c.json({ events: await listEventsOf(c.get('db'), userId) }, 200, noStore);
+      return c.json(
+        { events: await listEventsOf(c.get('db'), userId) } satisfies Answer<typeof eventsResponse>,
+        200,
+        noStore,
+      );
     },
   );
 

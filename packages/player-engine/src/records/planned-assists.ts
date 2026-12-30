@@ -67,9 +67,9 @@ export interface PlannedRecordPolicy {
  */
 const EVERY_CASE_CHART: AssistChart = {
   notes: [
-    { channel: '21', generatedLongNote: true, lnMode: 2 },
-    { channel: '21', tailRemoved: true },
-    { channel: '21', lnMode: 2, sourceLNMode: 1 },
+    { channel: '21', timeUs: 0, generatedLongNote: true, lnMode: 2 },
+    { channel: '21', timeUs: 0, tailRemoved: true },
+    { channel: '21', timeUs: 0, lnMode: 2, sourceLNMode: 1 },
   ],
   bpmRange: { min: 1, max: 2 },
 };
