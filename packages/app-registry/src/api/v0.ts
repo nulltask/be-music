@@ -33,7 +33,7 @@ import {
 } from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, parseSearchQuery } from '../publishers/publishers.ts';
 import { mountDraftRoutes } from './v0-drafts.ts';
-import { mountReleaseRoutes } from './v0-releases.ts';
+import { deliverOutbox, mountReleaseRoutes } from './v0-releases.ts';
 import { mountCatalogRoutes } from '../catalogs/serve.ts';
 import { mountAdminRoutes } from './v0-admin.ts';
 import { mountPackageRoutes } from './v0-packages.ts';
@@ -121,7 +121,9 @@ export function createV0API() {
   v0.patch('/teams/:id', async (c) => {
     const actor = await requireAccount(c);
     const patch = await readJSONBody(c.req.raw, teamPatchSchema);
-    return privateJSON(c, await updateTeam(c, actor, uuidParam(c, 'id'), patch));
+    const team = await updateTeam(c, actor, uuidParam(c, 'id'), patch);
+    deliverOutbox(c);
+    return privateJSON(c, team);
   });
 
   v0.get('/teams/:id/members', async (c) => {

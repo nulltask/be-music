@@ -1,9 +1,9 @@
 import { newId, type RegistryData } from '../context.ts';
 
 /**
- * The publication and permission changes that alter what catalogs list, and which catalogs each has the outbox build
- * again (docs/registry-spec.md section 8): every one a Release is in, only the native ones among them, or a Package's.
- * The writers and `processOutbox` both read this table, so no event is written that nothing handles.
+ * The changes that alter what catalogs list or say, and which catalogs each has the outbox build again
+ * (docs/registry-spec.md section 8): every one a Release is in, only the native ones among them, a Package's, or those
+ * that name a Publisher. The writers and `processOutbox` both read this table, so no event is written that nothing handles.
  */
 export const OUTBOX_EVENTS = {
   'release.published': 'release',
@@ -16,15 +16,24 @@ export const OUTBOX_EVENTS = {
   'package.published': 'package',
   'package.yanked': 'package',
   'package.visibility-changed': 'package',
-} as const satisfies Record<string, 'release' | 'native-release' | 'package'>;
+  'publisher.renamed': 'publisher',
+} as const satisfies Record<string, 'release' | 'native-release' | 'package' | 'publisher'>;
 
 export type OutboxEvent = keyof typeof OUTBOX_EVENTS;
 
 export const isOutboxEvent = (type: string): type is OutboxEvent => Object.hasOwn(OUTBOX_EVENTS, type);
 
-/** What an event says: at least the Release or the Package that changed. */
+/** The field of an event's payload that names what changed, for the catalogs it has built again. */
+interface OutboxSubjects {
+  release: { readonly releaseId: string };
+  'native-release': { readonly releaseId: string };
+  package: { readonly packageId: string };
+  publisher: { readonly publisherId: string };
+}
+
+/** What an event says: at least the Release, the Package or the Publisher that changed. */
 export type OutboxPayload<Event extends OutboxEvent> = Readonly<Record<string, unknown>> &
-  ((typeof OUTBOX_EVENTS)[Event] extends 'package' ? { readonly packageId: string } : { readonly releaseId: string });
+  OutboxSubjects[(typeof OUTBOX_EVENTS)[Event]];
 
 /** When the statement before in the batch changed a row. */
 export const IF_CHANGED = { sql: 'changes() > 0', params: [] } as const;
