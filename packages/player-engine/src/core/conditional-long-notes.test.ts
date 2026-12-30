@@ -124,6 +124,30 @@ describe('a long note that ended before the block', () => {
   });
 });
 
+test('a long note held into a block whose branch has its end earlier ends at the block', async () => {
+  // From 1 s to 5 s. The branch taken at 4 s has an object at 2 s, which the play has passed by then.
+  const lines = [
+    '#LNTYPE 1',
+    '#00151:01',
+    '#00551:01',
+    '#00212:0001',
+    '#00313:01',
+    '#CONDITIONAL 4',
+    '#WHEN COMBO>=0',
+    '#00251:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00712:01',
+  ];
+  for (const ruleset of RULESETS) {
+    // The note at 2.5 s is hit and the one at 3 s missed before the long note is judged.
+    const { summary, replay } = await play(lines, [...tap(1000, '11', 4500), ...tap(2500, '12')], ruleset);
+    expect(summary).toMatchObject({ perfect: 2, maxCombo: 1 });
+    const long = replay.chart.notes.find((note) => note.type === 'long')!;
+    expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 5_000_000, playedEndTimeUs: 4_000_000 });
+  }
+});
+
 describe('a long note let go just before a tempo change', () => {
   // From 2 s to 2.125 s, let go at 1.992 s. The branch moves the tail to 2.25 s.
   const lines = [

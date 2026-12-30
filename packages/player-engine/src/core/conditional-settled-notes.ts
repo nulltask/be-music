@@ -192,12 +192,12 @@ export function createNoteSettler(
       const endBeat = settled.get(keyOf(note.event)!)?.endBeat;
       // Without an end in the branches taken, a long note begun before the block goes no further than it.
       if (endBeat === undefined && isFromBlockOn(note, seconds)) continue;
+      const settledPlace = endBeat === undefined ? undefined : measurePosition(chart.beatResolver, endBeat);
+      // The branch can have the end ahead of its block, where the play has been already.
+      const isAhead = settledPlace === undefined || settledPlace[0] + settledPlace[1] < block.measure;
       const measure = Math.floor(block.measure);
-      const place =
-        endBeat === undefined
-          ? ([measure, block.measure - measure] as const)
-          : measurePosition(chart.beatResolver, endBeat);
-      const beat = endBeat !== undefined && clock === chart ? endBeat : clock.beatResolver.measureToBeat(...place);
+      const place = isAhead ? ([measure, block.measure - measure] as const) : settledPlace;
+      const beat = !isAhead && clock === chart ? endBeat! : clock.beatResolver.measureToBeat(...place);
       const end = clock.timing.beatToSeconds(beat);
       if (toJudgeUs(end) === toJudgeUs(note.endSeconds!) && beat === note.endBeat) continue;
       if (!moved.has(note)) {
