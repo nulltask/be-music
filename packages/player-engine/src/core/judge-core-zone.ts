@@ -44,9 +44,14 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
   return zones?.sort((left, right) => left.startUs - right.startUs);
 }
 
-/** Reads the times of the zones not judged yet again, after a `#CONDITIONAL` branch moved their notes. */
+/**
+ * Reads the times of the zones not judged yet again, after a `#CONDITIONAL` branch moved their notes, and goes back to a
+ * zone the branch brought in: the cursor passes the zones that are judged, as those not in play are.
+ */
 export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
   const { config } = state;
+  const first = state.judgedZones?.findIndex(({ note }) => !note.judged) ?? -1;
+  if (first >= 0) state.judgedZoneCursor = Math.min(state.judgedZoneCursor, first);
   for (const zone of state.judgedZones ?? []) {
     const link = zone.note.zone;
     if (link === undefined) continue;
