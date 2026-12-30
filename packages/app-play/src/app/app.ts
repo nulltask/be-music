@@ -24,7 +24,7 @@ import {
   withoutReplayLink,
 } from '../services/replay-link.ts';
 import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
-import { readStoredCourseTableURLs } from '../course-table-import.ts';
+import { courseTableList } from '../course-table-import.ts';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
@@ -97,7 +97,6 @@ import { LibraryService } from '../services/library.ts';
 import { listFolderInWorker } from '../services/folder-listing.ts';
 import { createIndexedDBFolderSnapshotStore } from '../services/folder-snapshots.ts';
 import { RecordsService } from '../services/records.ts';
-import { withPageLock } from '../shared-store.ts';
 import { CourseRunService } from '../services/courses.ts';
 import { BeatorajaThemeService } from '../services/themes/beatoraja.ts';
 import { BuiltInThemeService } from '../services/themes/built-in.ts';
@@ -349,7 +348,6 @@ export class PlayApp {
   private readonly records = new RecordsService({
     collection: () => this.library.collection,
     judgeRuleset: () => this.guiState.judgeRuleset,
-    exclusive: withPageLock,
   });
   /**
    * Replay auto-save, by `guiState.autoSaveReplay` as it was when the current play STARTED: the result-screen
@@ -1057,14 +1055,9 @@ export class PlayApp {
     // The select screen's position, for the next visit: kept as the page is put away or hidden (a mobile browser may
     // discard a hidden page without a pagehide). A place a drop or a play set for the next showing wins over the screen's.
     const keepSelectPosition = () => storeSelectPosition(this.lastSelectNavigation ?? this.selectView?.snapshot());
-    // The same goes for records that wait for another tab to finish writing its own.
-    const keepBeforeLeaving = () => {
-      keepSelectPosition();
-      this.records.flush();
-    };
-    window.addEventListener('pagehide', keepBeforeLeaving);
+    window.addEventListener('pagehide', keepSelectPosition);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') keepBeforeLeaving();
+      if (document.visibilityState === 'hidden') keepSelectPosition();
     });
 
     // A play in another tab: the records, dan ranks and totals shown here are its as well.
@@ -1292,7 +1285,7 @@ export class PlayApp {
               saved.courseFingerprint === course.courseFingerprint,
           ),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
-      hasTable: (url) => readStoredCourseTableURLs().includes(url),
+      hasTable: (url) => courseTableList.current().includes(url),
     });
   }
 

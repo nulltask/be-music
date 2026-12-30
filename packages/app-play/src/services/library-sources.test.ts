@@ -1,5 +1,5 @@
 import { OptionSettingsSync } from '../option-settings-sync.ts';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { bemuseServerList, readStoredBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import {
   readStoredCourseTableURLs,
@@ -11,6 +11,10 @@ import { OPTION_SETTINGS_STORAGE_KEY, readStoredOptionSettings, writeOptionSetti
 import { clearPlayerSettings } from '../player-storage.ts';
 import { EXTERNAL_SOURCES_STORAGE_KEY, externalSourceList, readStoredExternalSources } from './external-sources.ts';
 import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 function memory() {
   const values = new Map<string, string>();

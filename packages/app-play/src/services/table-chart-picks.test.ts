@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { parseTableChartPicks, TableChartPicks } from './table-chart-picks.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 describe('table chart picks', () => {
   test('reads picks back, leaving out anything malformed', () => {

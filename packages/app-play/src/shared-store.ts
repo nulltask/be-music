@@ -1,7 +1,8 @@
 // A value held in memory and kept in one storage key, which every open tab of the player writes. A tab that wrote back
 // what it read when it opened would undo what the others kept since, so the stored value is the one that counts: before
 // each change it is read again when another tab wrote it, and the change is made on top of it. Reading and writing are two
-// steps, so tabs that save at the same instant take turns through a lock (`withPageLock`).
+// steps, so tabs that save at the same instant take turns through a lock (`withPageLock`). A value is therefore stored a
+// moment after it changed: read it from its store, which has the change at once, and not from storage.
 
 /** The part of `localStorage` a {@link SharedStore} uses. */
 export type SharedStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -17,7 +18,7 @@ export interface SharedStoreOptions {
   readonly read: (text: string | null) => boolean | void;
   /** The value in memory as it is stored. */
   readonly write: () => string;
-  /** Runs a save while no other tab runs one, at once by default. The page's is {@link withPageLock}. */
+  /** Runs a save while no other tab runs one: {@link withPageLock} by default. */
   readonly exclusive?: ExclusiveRun;
 }
 
@@ -49,6 +50,22 @@ export const withPageLock: ExclusiveRun = (name, action) => {
   });
 };
 
+/** The stores with something left to write. */
+const unwritten = new Set<SharedStore>();
+
+/** Writes what still waits for its turn, in every store: for a page about to go, which may not live to get one. */
+export function flushSharedStores(): void {
+  for (const store of unwritten) store.flush();
+}
+
+/** Flushes the stores as `page` is put away or hidden: a mobile browser may discard a hidden page without a pagehide. */
+export function flushSharedStoresOnLeave(page: Pick<Window, 'addEventListener' | 'document'>): void {
+  page.addEventListener('pagehide', flushSharedStores);
+  page.document.addEventListener('visibilitychange', () => {
+    if (page.document.visibilityState === 'hidden') flushSharedStores();
+  });
+}
+
 /** Keeps a value in step with its storage key. The value itself stays with the owner, which `read` and `write` reach. */
 export class SharedStore {
   private readonly options: SharedStoreOptions;
@@ -58,6 +75,8 @@ export class SharedStore {
   private unsaved: (() => unknown)[] = [];
   /** Whether a save waits for its turn. It writes every change made until then. */
   private waiting = false;
+  /** What {@link whenSaved} runs after the save that waits. */
+  private afterSave: (() => void)[] = [];
 
   public constructor(options: SharedStoreOptions) {
     this.options = options;
@@ -78,7 +97,10 @@ export class SharedStore {
   public change<T>(change: () => T): T {
     this.refresh();
     // Without storage to read there is no other tab's value to make the change on again.
-    if (this.seen !== undefined) this.unsaved.push(change);
+    if (this.seen !== undefined) {
+      this.unsaved.push(change);
+      unwritten.add(this);
+    }
     return change();
   }
 
@@ -90,19 +112,35 @@ export class SharedStore {
       this.waiting = false;
       this.writeValue();
     };
-    const { key, exclusive = (_name, action) => action() } = this.options;
+    const { key, exclusive = withPageLock } = this.options;
     // A turn that is refused (a page being put away) or does not come must not keep the value from being written.
     exclusive(key, write)?.catch(() => {
       if (this.waiting) write();
     });
   }
 
-  /** Writes the changes that still wait, without a turn: for a page about to go, which may not live to get one. */
+  /**
+   * Runs `action` once the save that waits has had its turn, before the next tab gets one; at once when none waits. It
+   * runs as well when storage refused the value.
+   */
+  public whenSaved(action: () => void): void {
+    if (!this.waiting) return action();
+    this.afterSave.push(action);
+    unwritten.add(this);
+  }
+
+  /** Writes the changes that still wait, without a turn ({@link flushSharedStores}). */
   public flush(): void {
-    if (this.unsaved.length > 0) this.writeValue();
+    if (this.unsaved.length > 0 || this.afterSave.length > 0) this.writeValue();
   }
 
   private writeValue(): void {
+    this.storeValue();
+    if (this.unsaved.length === 0) unwritten.delete(this);
+    for (const action of this.afterSave.splice(0)) action();
+  }
+
+  private storeValue(): void {
     this.refresh();
     try {
       const storage = this.options.storage();
@@ -125,7 +163,7 @@ export class SharedStore {
   }
 }
 
-export interface SharedMapOptions<V> extends Pick<SharedStoreOptions, 'key' | 'storage'> {
+export interface SharedMapOptions<V> extends Pick<SharedStoreOptions, 'key' | 'storage' | 'exclusive'> {
   /** The entries stored as `text`; none for a text it cannot read, or `null`. */
   readonly parse: (text: string | null) => Map<string, V>;
   readonly serialize: (entries: ReadonlyMap<string, V>) => string;
@@ -136,10 +174,9 @@ export class SharedMap<V> {
   private entries = new Map<string, V>();
   private readonly store: SharedStore;
 
-  public constructor({ key, storage, parse, serialize }: SharedMapOptions<V>) {
+  public constructor({ parse, serialize, ...options }: SharedMapOptions<V>) {
     this.store = new SharedStore({
-      key,
-      storage,
+      ...options,
       read: (text) => {
         this.entries = parse(text);
       },

@@ -21,6 +21,8 @@ import type { PlayerNavigation, PlayerScene, PlayAppElements } from '../../types
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import { SceneRouter } from '../scene-router.ts';
 import { SelectRoute, type SelectRouteDeps } from './select.ts';
+import { storedChartLevelEdits } from '../../chart-level-edits.ts';
+import { flushSharedStores } from '../../shared-store.ts';
 
 vi.mock('@be-music/player-browser/host', () => ({ createSelectScene: vi.fn() }));
 
@@ -191,6 +193,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
         check: vi.fn(),
         retry: vi.fn(() => false),
       } as unknown as SelectRouteDeps['library']['kept'],
+      levelEdits: storedChartLevelEdits(),
     },
     records: {
       lookupChartBestRecord: vi.fn<SelectRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
@@ -878,6 +881,7 @@ describe('LR2’s held keys on the select screen', () => {
     const scene = lastMade(h);
     scene.options.on.levelEdit!(chart, 'level', 1);
     expect(chart.playLevel).toBe(Number(String(chartEntry('a').playLevel ?? 0).match(/\d+/u)?.[0] ?? 0) + 1);
+    flushSharedStores();
     expect(values.size).toBe(1);
     expect(scene.setLibrary).toHaveBeenCalledWith(h.deps.library.collection);
   });
