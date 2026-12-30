@@ -90,6 +90,40 @@ export function moveJudgedZoneNotes(scorableNotes: readonly TimedPlayableNote[])
   }
 }
 
+/**
+ * Links the inner notes again, to the zones in play: {@link linkJudgedZones} links each to a zone of the whole chart, and
+ * a `#CONDITIONAL` block can put another zone in its place. As in a chart without blocks, a tap inside two zones belongs
+ * to the one that starts first. One that is judged, not in play or in no zone in play stays where it is.
+ */
+export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]): void {
+  const zones = scorableNotes.flatMap((note) =>
+    note.zone === undefined
+      ? []
+      : [{ note, link: note.zone, startUs: toUs(note.zone.column.seconds), endUs: toUs(note.seconds) }],
+  );
+  const inPlay = zones
+    .filter(({ note }) => note.conditionalHidden !== true)
+    .sort((left, right) => left.startUs - right.startUs);
+  const zoneAt = new Map(
+    [...new Set(inPlay.map(({ note }) => note.channel))].map((channel) => [
+      channel,
+      createZoneLookup(inPlay.filter(({ note }) => note.channel === channel)),
+    ]),
+  );
+  const linked = new Map<JudgedZoneLink, TimedPlayableNote[]>(zones.map(({ link }) => [link, []]));
+  for (const { link } of zones) {
+    for (const tap of link.inner) {
+      const isWaiting = !tap.judged && tap.conditionalHidden !== true;
+      const zone = isWaiting ? zoneAt.get(tap.channel)?.(toUs(tap.seconds)) : undefined;
+      linked.get(zone?.link ?? link)!.push(tap);
+    }
+  }
+  for (const [link, inner] of linked) {
+    inner.sort((left, right) => left.seconds - right.seconds);
+    if (inner.length !== link.inner.length || inner.some((tap, index) => tap !== link.inner[index])) link.inner = inner;
+  }
+}
+
 /** The inner notes of every judged zone among `scorableNotes`, by time. */
 export function collectZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]): TimedPlayableNote[] {
   let inner: TimedPlayableNote[] | undefined;
