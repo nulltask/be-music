@@ -214,7 +214,7 @@ Details: [player specification — audio processing](./player-runtime.md#audio-p
 | Behaviour                                                                                                                                                     | References                                                                  | Kind    | Code                                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------- | ----------------------------------------------------------- |
 | `#WAVCMD`, `#EXWAVxx` and `#PATH_WAV` take effect ([ADR 0024](./adr/0024-extended-bms-audio.md)).                                                             | Neither LR2 nor beatoraja reads them.                                       | Extends | [`wav-directives.ts`][wav], [`sample-path.ts`][sample-path] |
-| A BMS `#WAV` slot has one voice, and a bmson slice is polyphonic. The rule belongs to the slot, so a BMS stage inside a mixed NONSTOP course keeps one voice. | LR2 has one voice per slot.                                                 | Chooses | [`wav-directives.ts`][wav] `usesMonophonicWAVPlayback`      |
+| A BMS `#WAV` slot has one voice, and a bmson slice is polyphonic. The rule belongs to the slot, so a BMS stage inside a mixed NONSTOP course keeps one voice. | LR2 has one voice per slot.                                                 | Chooses | [`sound-playback.ts`][sound] `createSoundVoiceResolver`     |
 | Channels `97` and `98` set the volume of the sounds that start afterwards. A sound already playing keeps its volume.                                          | Undefined.                                                                  | Chooses | [`web-audio-session.ts`][web-audio]                         |
 | A cut slice ends with a 1 ms fade.                                                                                                                            | Undefined.                                                                  | Chooses | [`audio-transform.ts`][audio-transform]                     |
 | The browser mixes keysounds and BGM through separate compressors and one limiter. The terminal lowers only the BGM when the limiter is off.                   | Be-Music's own mix.                                                         | Chooses | [`audio-bus.ts`][audio-bus], [`session.ts`][node-session]   |
@@ -265,6 +265,7 @@ Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-ski
 [bmson-keys]: ../packages/chart-parser/src/core/bmson-keys.ts
 [lrx]: ../packages/chart-parser/src/core/lrx.ts
 [cf-model]: ../packages/chart-model/src/control-flow.ts
+[sound]: ../packages/chart-model/src/sound-playback.ts
 [wav]: ../packages/chart-model/src/wav-directives.ts
 [channels]: ../packages/chart-model/src/channels.ts
 [resolved-notes]: ../packages/chart-model/src/resolved-notes.ts
