@@ -582,7 +582,7 @@ const en: HelpContent = {
     })}${Section({
       id: 'visibility',
       t: t,
-      children: html`<p>Public plays appear in the rankings, in Latest and on your player page.</p>
+      children: html`<p>Public plays appear in the rankings, in ${t.latest.title} and on your player page.</p>
         <p>
           If a play is marked ${Tag({ children: t.visibility.notPublic })} or ${Tag({ children: t.visibility.hidden })},
           select “?” next to the label to find out why.
@@ -597,7 +597,7 @@ const en: HelpContent = {
               'Guest accounts',
               html`<p>
                   To see guest plays, turn on “${t.filters.anonymous}” in the rankings or “${t.latest.includeGuests}” in
-                  Latest.
+                  ${t.latest.title}.
                 </p>
                 <p class="mt-2">
                   Add a passkey or link your Google or Discord account to make your previous guest plays public.
@@ -782,7 +782,7 @@ const ja: HelpContent = {
     })}${Section({
       id: 'visibility',
       t: t,
-      children: html`<p>公開されたプレイ記録は、ランキングや最新のプレイ、プレイヤーページに表示されます。</p>
+      children: html`<p>公開されたプレイ記録は、ランキングや「${t.latest.title}」、プレイヤーページに表示されます。</p>
         <p>
           ${Tag({ children: t.visibility.notPublic })}または${Tag({ children: t.visibility.hidden })}と表示されている場合は、隣の「?」から理由を確認できます。
         </p>
@@ -795,7 +795,7 @@ const ja: HelpContent = {
             [
               'ゲストアカウント',
               html`<p>
-                  ゲストのプレイを表示するには、ランキングでは「${t.filters.anonymous}」、最新のプレイでは「${t.latest.includeGuests}」をオンにします。
+                  ゲストのプレイを表示するには、ランキングでは「${t.filters.anonymous}」、「${t.latest.title}」では「${t.latest.includeGuests}」をオンにします。
                 </p>
                 <p class="mt-2">
                   パスキーを追加するか、Google または Discord と連携すると、これまでのプレイ記録も公開されます。

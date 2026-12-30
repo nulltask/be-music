@@ -334,7 +334,8 @@ export const en = {
     onlyYou: 'Only you see this play in the rankings and lists.',
     reasonHidden: 'You hid it; open it to show it again.',
     reasonNotListed: 'Its chart is not listed yet: it is listed once two players who are not guests have played it.',
-    reasonAnonymous: 'You played as a guest. This play appears in rankings and Latest only when “Guests” is on.',
+    reasonAnonymous:
+      'You played as a guest. This play appears in rankings only when “Include guests” is on, and in Community plays only when “Include guest plays” is on.',
     passkeyHint: 'Add a passkey or link Google or Discord to make your previous guest plays public.',
     title: 'This play is not public',
     lead: 'What affects this play’s visibility',
