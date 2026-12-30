@@ -170,7 +170,6 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
 
 test('the picker highlights drops and rejects multiple ZIPs before creating a draft', async () => {
   open(packagePage('0'));
-  mountUpload(document.querySelector<HTMLElement>('[data-upload]')!);
   const zone = document.querySelector('[data-drop-zone]')!;
   zone.dispatchEvent(new DragEvent('dragover'));
   expect(zone.hasAttribute('data-dragging')).toBe(true);
@@ -198,7 +197,6 @@ test('the registration dialog stays open during a batch and unlocks after failur
       return Response.json({ code: 'other', detail: 'Test error' }, { status: 403 });
     },
   });
-  mountUpload(dialog.querySelector<HTMLElement>('[data-upload]')!);
   const items = ['first', 'second'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
   dialog
     .querySelector('[data-drop-zone]')!
@@ -245,7 +243,6 @@ test.each([true, false])('uses the chosen settings for each track and retry (ind
     }
     return Response.json({ generation: 1, state: 'UPLOADING' });
   });
-  mountUpload(document.querySelector<HTMLElement>('[data-upload]')!);
   const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder('Collection/' + name) }));
   document
     .querySelector('[data-drop-zone]')!
