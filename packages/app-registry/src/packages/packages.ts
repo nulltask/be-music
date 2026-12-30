@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { searchTextCondition } from '../browse/search-text.ts';
+import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
@@ -510,7 +511,7 @@ export async function publishPackage(
       packageSearchText(searchableSlug(row.id, row.slug), draft.title),
       now,
     ),
-    outboxStatement(c, 'package.published', { packageId, editionId, revision }, edition, editionId),
+    outboxStatement(c, 'package.published', { packageId, editionId, revision }, { sql: edition, params: [editionId] }),
     auditStatement(
       c,
       actor,
@@ -524,21 +525,6 @@ export async function publishPackage(
   ]);
   if (inserted!.meta.changes === 0) throw draftChanged();
   return packageView(c, (await loadPackageRow(c, packageId))!);
-}
-
-/** An outbox event written only when `condition` holds; `?1` in it is `conditionParam`. */
-function outboxStatement(
-  c: AppContext,
-  eventType: string,
-  payload: Record<string, unknown>,
-  condition: string,
-  conditionParam: string,
-) {
-  const now = c.get('deps').now();
-  return c.env.DB.prepare(
-    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-     select ?2, ?3, ?4, 'pending', 0, ?5, ?5 where ${condition}`,
-  ).bind(conditionParam, newId(c), eventType, JSON.stringify(payload), now);
 }
 
 /**
@@ -555,7 +541,7 @@ export async function yankPackage(c: AppContext, actor: Actor, packageId: string
       packageId,
       now,
     ),
-    outboxStatement(c, 'package.yanked', { packageId }, 'changes() > 0', packageId),
+    outboxStatement(c, 'package.yanked', { packageId }, IF_CHANGED),
     auditStatement(c, actor, row.owner_publisher_id, 'package.yank', packageId, {}, 'changes() > 0'),
   ]);
   return packageView(c, (await loadPackageRow(c, packageId))!);
@@ -582,7 +568,7 @@ export async function changePackageVisibility(
       visibility,
       now,
     ),
-    outboxStatement(c, 'package.visibility-changed', { packageId, visibility }, 'changes() > 0', packageId),
+    outboxStatement(c, 'package.visibility-changed', { packageId, visibility }, IF_CHANGED),
     auditStatement(
       c,
       actor,
