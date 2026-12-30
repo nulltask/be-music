@@ -89,10 +89,15 @@ export function resolveEffectiveBattleMode(
   if (battle.name === 'BATTLE') {
     // LR2's BATTLE is two-player play (TWO-PLAYER); the one-player copy keeps its beatoraja / That-Which-Must-Not-Be-Named
     // name. A qualified BATTLE builds its source's chart under every ruleset.
-    const source = battle.source ?? ruleset;
-    if (source === 'lr2') throw new RangeError('LR2 BATTLE is two-player play (TWO-PLAYER).');
-    const supported = source === 'beatoraja' ? ['5', '7', '24'] : ['7'];
-    return supported.includes(sourceVariant) ? selected : 'OFF';
+    switch (battle.source ?? ruleset) {
+      case 'lr2':
+        throw new RangeError('LR2 BATTLE is two-player play (TWO-PLAYER).');
+      case 'beatoraja':
+        return ['5', '7', '24'].includes(sourceVariant) ? selected : 'OFF';
+      case 'dx':
+      case 'plugout':
+        return sourceVariant === '7' ? selected : 'OFF';
+    }
   }
   throw new RangeError('Unsupported battle mode.');
 }
