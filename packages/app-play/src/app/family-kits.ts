@@ -112,7 +112,7 @@ export class FamilyKits {
         return this.lr2.decideSkin !== undefined
           ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }
           : undefined;
-      default:
+      case 'default':
         return this.builtIn.beMusicSkin.decide !== undefined && !playsOnBeatoraja ? this.builtIn.builtInKit : undefined;
     }
   }

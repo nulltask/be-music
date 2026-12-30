@@ -43,7 +43,11 @@ export function printedValue(value: unknown): string | undefined {
       return String(value);
     case 'number':
       return luaNumberText(value);
-    default:
+    case 'object':
+    case 'undefined':
+    case 'function':
+    case 'symbol':
+    case 'bigint':
       return undefined;
   }
 }

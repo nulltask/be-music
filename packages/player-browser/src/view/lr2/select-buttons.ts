@@ -92,7 +92,7 @@ export function resolveLR2ButtonIntents(
       return [{ type: 'key-config' }];
     case 'skin-select':
       return [{ type: 'skin-config' }];
-    default:
+    case undefined:
       return [];
   }
 }
@@ -103,6 +103,8 @@ function setOption<K extends keyof PlayOptions>(key: K, value: PlayOptions[K]): 
 
 /** Steps an option through the values LR2's button has, where Be-Music's own choices go beyond them. */
 function cycleOption(option: LR2CycledOption, options: PlayOptions, step: 1 | -1): SelectIntent {
+  // Every other option steps through its own choices.
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check
   switch (option) {
     case 'gauge1P':
     case 'gauge2P': {
