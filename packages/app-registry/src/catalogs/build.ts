@@ -31,8 +31,18 @@ export const CATALOG_PAGE_SIZE = 200;
 export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
   `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}.json`;
 
-/** The condition a Release must meet to be listed anywhere: published, public and not held for review. */
-export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null and ${addOnSourceAvailable('r')}`;
+/**
+ * The condition the Release `release` (its table or alias) must meet to be listed anywhere: published, public, not
+ * held for review, of an active Publisher, and, for an add-on, with its main BMS listed too. It reads the Publisher
+ * itself, so a query cannot forget to ask.
+ */
+export const listedRelease = (release: string) =>
+  `${release}.state = 'published' and ${release}.visibility = 'public' and ${release}.held_at is null and exists (
+  select 1 from distributions ld join publishers lp on lp.id = ld.publisher_id
+  where ld.id = ${release}.distribution_id and lp.status = 'active') and ${addOnSourceAvailable(release)}`;
+
+/** {@link listedRelease} of `r`, as most queries name the Release. */
+export const LISTED_RELEASE = listedRelease('r');
 
 export interface ListedRow {
   release_id: string;
@@ -133,7 +143,7 @@ export async function packageDraftCatalog(
 async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
   if (isPackage(target)) return packageReleases(ctx, target);
   if (target.kind === 'chart') return chartRelease(ctx, target.id);
-  const conditions = [LISTED_RELEASE, `p.status = 'active'`];
+  const conditions = [LISTED_RELEASE];
   const params: string[] = [];
   if (target.kind === 'track') {
     conditions.push('d.track_id = ?');
@@ -164,7 +174,7 @@ export async function chartRelease(ctx: CatalogContext, chartId: string): Promis
     `select ${LISTED_COLUMNS}, ?2 as selected_chart_ids_json
      from distributions d join releases r on r.id = d.current_release_id join tracks t on t.id = d.track_id
        join publishers p on p.id = d.publisher_id
-     where ${LISTED_RELEASE} and p.status = 'active' and exists (
+     where ${LISTED_RELEASE} and exists (
        select 1 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        where rc.release_id = r.id and cr.chart_id = ?1)`,
   )
