@@ -1,4 +1,11 @@
-import { handleAuth, readSession, verifyAccess, type Identity, type OIDCEnv } from '@be-music/service-auth-client';
+import {
+  handleAuth,
+  IssuerUnavailableError,
+  readAccess,
+  readSession,
+  type Identity,
+  type OIDCEnv,
+} from '@be-music/service-auth-client';
 import { and, eq } from 'drizzle-orm';
 import type { Env } from './env.ts';
 import { loadSession as loadLegacySession } from './legacy-auth.ts';
@@ -113,25 +120,38 @@ export async function currentIdentity(env: Env, identity: Identity): Promise<Ide
   return own ? { ...identity, anonymous: false, passkeys: account.passkeyCount ?? 0 } : null;
 }
 
+/** The player a request's session or access token names, once Accounts has confirmed them; null when it names nobody. */
+async function loadAccountsSession(env: Env, request: Request) {
+  const settings = oidcEnv(env);
+  let identity: Identity | null | undefined = request.headers.has('authorization')
+    ? await readAccess(request, settings)
+    : (await readSession(request, settings))?.identity;
+  if (!identity) return null;
+  identity = await currentIdentity(env, identity);
+  if (!identity) return null;
+  const userId = await syncIdentity(env, identity);
+  return {
+    user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
+    account: { sub: identity.sub, anonymous: identity.anonymous },
+  };
+}
+
+/**
+ * Who a request is from: `session` is null when nobody is signed in. It is null too while Accounts cannot be asked about
+ * the sign-in the request brings, which `accountsUnavailable` tells: the request then reads what anyone may read, and
+ * whatever needs the player answers that Accounts is unavailable instead of asking them to sign in.
+ */
 export async function loadSession(env: Env, request: Request) {
   if (!env.AUTH_ISSUER) {
     if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(request.url).hostname))
-      return { session: null, setCookies: [] };
-    return loadLegacySession(env, request);
+      return { session: null, setCookies: [], accountsUnavailable: false };
+    return { ...(await loadLegacySession(env, request)), accountsUnavailable: false };
   }
-  const settings = oidcEnv(env);
-  let identity: Identity | null | undefined = request.headers.has('authorization')
-    ? await verifyAccess(request, settings)
-    : (await readSession(request, settings))?.identity;
-  if (!identity) return { session: null, setCookies: [] };
-  identity = await currentIdentity(env, identity);
-  if (!identity) return { session: null, setCookies: [] };
-  const userId = await syncIdentity(env, identity);
-  return {
-    session: {
-      user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
-      account: { sub: identity.sub, anonymous: identity.anonymous },
-    },
-    setCookies: [],
-  };
+  try {
+    return { session: await loadAccountsSession(env, request), setCookies: [], accountsUnavailable: false };
+  } catch (error) {
+    if (!(error instanceof IssuerUnavailableError)) throw error;
+    console.warn('Accounts could not confirm a sign-in', error);
+    return { session: null, setCookies: [], accountsUnavailable: true };
+  }
 }
