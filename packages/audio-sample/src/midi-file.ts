@@ -1,10 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { renderMIDIFile, type SoundBank, type SynthesizedSound } from '@be-music/audio-synth';
-import { resolveChartMIDIFile } from '@be-music/chart-model';
+import { openChartFolder, resolveChartMIDIFile } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { isAbortError, throwIfAborted } from '@be-music/shared-utils/core';
-import { resolveFirstExistingPath } from '@be-music/shared-utils/path';
 import { resolveSoundBank, type SoundFontSourceOptions } from './sound-font.ts';
 
 export interface RenderChartMIDIFileOptions extends SoundFontSourceOptions {
@@ -37,10 +36,7 @@ export async function renderChartMIDIFile(
   const midiFile = resolveChartMIDIFile(chart);
   if (midiFile === undefined) return undefined;
   const { baseDir, sampleRate, signal, onWarning } = options;
-  const names = [...new Set([midiFile.path, midiFile.path.replaceAll('\\', '/')])];
-  const path =
-    (await resolveFirstExistingPath(baseDir, names, signal)) ??
-    (await resolveFirstExistingPath(`${baseDir.replace(/[\\/]+$/u, '')}/..`, names, signal));
+  const path = await openChartFolder(baseDir).findAsset(midiFile.path, { signal });
   if (path === undefined) {
     onWarning?.(`The MIDI file ${midiFile.path} was not found: the chart plays without it.`);
     return undefined;
