@@ -19,7 +19,9 @@ import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import {
   createSelectScene,
   type SelectScene,
+  type SelectSceneEvents,
   type SelectSceneKit,
+  type SelectSceneOptions,
   type SelectStartEntry,
   type ControlSettings,
   type ScoreboardSortSource,
@@ -35,6 +37,7 @@ import {
   type LibraryEntry,
 } from '@be-music/player-scene-model';
 import { describeChartUnavailability } from '@be-music/player-skin-sdk';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { mergeFavoriteEdits, readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
@@ -384,20 +387,17 @@ export class SelectRoute {
     // The select session plays through the audio service; its decide jingle plays out through the decide screen into
     // the play.
     let displayedFavorites = readStoredFavorites();
-    const scene = createSelectScene(kit, {
+    const options = withoutUndefined<SelectSceneOptions>({
+      // The scene's own: the window's keys, the page's clock and the pads.
+      keyTarget: undefined,
+      now: undefined,
+      gamepad: undefined,
+      shouldSkipGamepad: undefined,
       controls: this.controls(),
       library: this.library.collection,
-      ...(this.lastSelectNavigation !== undefined ? { browse: this.lastSelectNavigation } : {}),
+      browse: this.lastSelectNavigation,
       playOptions,
-      records: {
-        chart: (chartEntry) => this.records.lookupChartBestRecord(chartEntry),
-        course: (course) =>
-          lookupCourseBestRecord(course, this.records.currentRulesetRecords(), this.guiState.nonstopPlacement),
-        scoreboard: (chartEntry) => this.chartSummaries.lookup(chartEntry),
-        danRanks: () => this.records.currentDanRanks(),
-        replaySlots: (entry) => this.replaySlots.exists(entry),
-        ...(this.hostFacts !== undefined ? { hostFacts: this.hostFacts } : {}),
-      },
+      records: this.shownRecords(),
       favorites: displayedFavorites,
       sounds,
       audio: this.audio,
@@ -407,7 +407,7 @@ export class SelectRoute {
       volumes: this.sceneSettings.volumes,
       replayAutoSave: this.sceneSettings.replayAutoSave,
       savesScore: () => this.sceneSettings.savesScore(),
-      on: {
+      on: withoutUndefined<SelectSceneEvents>({
         // A beatoraja skin's KEY CONFIG button: the Options dialog where the lane keys are set.
         keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
@@ -517,7 +517,6 @@ export class SelectRoute {
           this.beatoraja.beatorajaKitCaches.skinConfigs.set(entryPath, config);
           void this.beatoraja.applyBeatorajaSelectSkinConfig(entryPath, config);
         },
-        // Escape at the root confirms closing the window. Cancel keeps the current library and cursor.
         // LR2's F8 and beatoraja's F2: the library's folders are read again, and the screen shows what they hold now.
         reload: () => {
           void this.library.reloadCharts();
@@ -542,19 +541,38 @@ export class SelectRoute {
           this.courses.startFolder(charts);
           void this.goOn(navigation);
         },
+        // Escape at the root confirms closing the window. Cancel keeps the current library and cursor.
         exitMenu: () => {
           this.showExitMenu((choice) => {
             if (choice === 'leave') this.closeWindow();
           });
         },
-      },
+        // `exitMenu` answers every back-out at the root.
+        exit: undefined,
+        // The view's own dialog shows a chart's text files.
+        readtext: undefined,
+      }),
     });
+    const scene = createSelectScene(kit, options);
     if (!(await navigation.show(scene, { role: 'select' }))) return;
     showReplaySlots(scene.focused());
     this.lastSelectNavigation = undefined;
     this.showSkinOptions(kit.family);
     this.optionsDialog.scheduleFirstRunResolutionDetect();
     this.selectShown();
+  }
+
+  /** What the screen shows of the player's records, read as it draws. */
+  private shownRecords(): NonNullable<SelectSceneOptions['records']> {
+    return withoutUndefined<NonNullable<SelectSceneOptions['records']>>({
+      chart: (chartEntry) => this.records.lookupChartBestRecord(chartEntry),
+      course: (course) =>
+        lookupCourseBestRecord(course, this.records.currentRulesetRecords(), this.guiState.nonstopPlacement),
+      scoreboard: (chartEntry) => this.chartSummaries.lookup(chartEntry),
+      danRanks: () => this.records.currentDanRanks(),
+      replaySlots: (entry) => this.replaySlots.exists(entry),
+      hostFacts: this.hostFacts,
+    });
   }
 
   /** The skin-options panel of the select screen showing: none for the built-in one, which has its Options tab. */

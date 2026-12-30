@@ -5,6 +5,7 @@
  * prepared yet, so the plan is classified twice: once as if no chart-dependent case arises and once as if every one
  * does. A finding only in the second is conditional.
  */
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
 import type { LongNoteModifier } from '../core/long-note-modifier.ts';
 import type { LongNoteOverride } from '../core/long-note-override.ts';
@@ -16,7 +17,9 @@ import type { RulesetId } from '../ruleset/definitions.ts';
 import {
   classifyReplayAssists,
   resolveRecordPolicy,
+  type AssistChart,
   type AssistFinding,
+  type AssistPlay,
   type AssistReplay,
   type RecordPolicy,
 } from './assist-policy.ts';
@@ -62,17 +65,17 @@ export interface PlannedRecordPolicy {
  * A chart on which every chart-dependent finding holds: a 2P side, notes each long-note option changed and a changing
  * BPM.
  */
-const EVERY_CASE_CHART = {
+const EVERY_CASE_CHART: AssistChart = {
   notes: [
     { channel: '21', generatedLongNote: true, lnMode: 2 },
     { channel: '21', tailRemoved: true },
     { channel: '21', lnMode: 2, sourceLNMode: 1 },
   ],
   bpmRange: { min: 1, max: 2 },
-} as unknown as AssistReplay['chart'];
+};
 
 /** A chart on which none does: no 2P side, no generated note, one BPM. */
-const NO_CASE_CHART = { notes: [], bpmRange: { min: 1, max: 1 } } as unknown as AssistReplay['chart'];
+const NO_CASE_CHART: AssistChart = { notes: [], bpmRange: { min: 1, max: 1 } };
 
 /** The player's picks as a play would run them: a NOTES COPY takes effect only on a 5 / 7 KEY chart outside a course. */
 function plannedPlayerOptions(
@@ -85,29 +88,45 @@ function plannedPlayerOptions(
   return notes === 'DBLCOPY' ? { ...others, notes: 'DOUBLE' } : others;
 }
 
-/** The plan as the replay of a play that changed its chart, or not: only what the classifier reads. */
+/**
+ * The plan as the replay of a play that changed its chart, or not. A fact the classifier learns to read does not compile
+ * until the plan says what it is.
+ */
 function planAsReplay(plan: PlannedPlay, everyCase: boolean): AssistReplay {
   const { mineModifier = 'OFF', scrollModifier = 'OFF', longNoteModifier = 'OFF', longNoteOverride = 'AUTO' } = plan;
   const { battleMode = 'OFF', lr2Mania } = plan;
-  const play = {
+  const play = withoutUndefined<AssistPlay>({
     rules: { ruleset: plan.judgeRuleset ?? 'lr2' },
     autoScratch: { p1: plan.autoScratch?.p1 === true, p2: plan.autoScratch?.p2 === true },
     anyKey: plan.anyKey,
+    // A debug override, which no plan is shown for.
+    judgeWindowOverrideMs: undefined,
     customJudge: plan.customJudge,
     view: plan.view,
+    viewChanges: undefined,
     randomLane: plan.randomLane,
     playerChartPlayOptions: plan.playerChartPlayOptions && plannedPlayerOptions(plan.playerChartPlayOptions, everyCase),
     battle: battleMode === 'OFF' ? undefined : { mode: battleMode },
     lr2Mania: lr2Mania && { addNotes: 0, loudness: 0, addLongNotes: 0, addMines: 0, ...lr2Mania },
     lr2Extra: plan.lr2ExtraMode === true ? {} : undefined,
-    mines: mineModifier === 'OFF' ? undefined : { modifier: mineModifier, removed: everyCase ? 1 : 0 },
-    scroll: scrollModifier === 'OFF' ? undefined : { modifier: scrollModifier, changed: everyCase },
+    mines:
+      mineModifier === 'OFF'
+        ? undefined
+        : mineModifier === 'REMOVE'
+          ? { modifier: mineModifier, removed: everyCase ? 1 : 0 }
+          : { modifier: mineModifier },
+    scroll:
+      scrollModifier === 'OFF'
+        ? undefined
+        : scrollModifier === 'REMOVE'
+          ? { modifier: scrollModifier, changed: everyCase }
+          : { modifier: scrollModifier },
     longNotes: longNoteModifier === 'OFF' ? undefined : { modifier: longNoteModifier },
     longNoteOverride: longNoteOverride === 'AUTO' ? undefined : longNoteOverride,
     extraNotes: { changed: plan.extraNotes === true && everyCase },
     sevenToNine: { applied: plan.sevenToNine === true && everyCase },
-  };
-  return { play: play as unknown as ReplayPlay, chart: everyCase ? EVERY_CASE_CHART : NO_CASE_CHART };
+  });
+  return { play, chart: everyCase ? EVERY_CASE_CHART : NO_CASE_CHART };
 }
 
 /** PRACTICE is beatoraja's mode, offered under every ruleset (#933); it saves nothing whatever the ruleset. */

@@ -105,6 +105,7 @@ export function resolveVideoColorDepth(bits: number | undefined): VideoColorDept
       return [5, 5, 5];
     case 8:
       return [3, 3, 2];
+    case undefined:
     default:
       return undefined;
   }

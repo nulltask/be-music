@@ -798,6 +798,7 @@ export class PlaySession extends PlaySessionState {
     this.chartStartSeconds = 0;
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
+    this.noteDrawRules = 'lr2';
     this.timingResolver = undefined;
     this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };
