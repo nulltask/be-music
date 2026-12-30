@@ -80,6 +80,17 @@ test('plays a recorded timeline back without drawing, and rejects one that does 
   ).toThrow(/Invalid recorded/);
 });
 
+test('plays back a chart that opens with a SCROLL of 0, which no factor moves', () => {
+  const chart = resolveChart(parseChart('#BPM 120\n#SCROLL01 0\n#000SC:01\n#00111:01', 'bms'));
+  const drawn = addSoftLanding(chart, { level: 1, random: () => 0.7 }).timeline;
+  expect(drawn.map(({ speed }) => speed)).toEqual([0, 0]);
+  const recorded = recordScrollTimeline(drawn, chart.timing);
+  expect(addSoftLanding(chart, { level: 1, timeline: recorded }).timeline).toEqual(drawn);
+  expect(() =>
+    addSoftLanding(chart, { level: 1, timeline: recorded.map((point) => ({ ...point, speed: 1 })) }),
+  ).toThrow(/Invalid recorded/);
+});
+
 test('needs randomness or a recorded timeline', () => {
   expect(() => addSoftLanding(source(), { level: 1 })).toThrow(/requires supplied randomness/);
   expect(() => addSoftLanding(source(), { level: 1, random: () => 1 })).toThrow(/requires supplied randomness/);

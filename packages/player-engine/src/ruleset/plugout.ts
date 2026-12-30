@@ -5,7 +5,7 @@ import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 
 /**
  * plugout4 -ARCADE EDITION-'s judging and gauges (lavalse, 2012); see
- * docs/format-compat.md §7 and docs/player-spec.md ("plugout"). Shared by the live engine and the replay simulator
+ * docs/format-compat.md §7 and docs/player-spec.md ("plugout"). Shared by the live engine and replay re-judging
  * through `resolveRuleset`.
  */
 

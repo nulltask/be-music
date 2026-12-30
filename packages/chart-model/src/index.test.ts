@@ -605,6 +605,13 @@ describe('chart', () => {
     expect(resolveLaneModeExtension('main.bme')).toBeNull();
   });
 
+  test('resolveChartPlayVariant leaves out the end sound of a long note', () => {
+    // The bmson `up` on `19` has no long note to end: it is neither judged nor heard.
+    const events = [{ channel: '11' }, { channel: '19', bmson: { up: true } }];
+    expect(resolveChartPlayVariant({ events })).toBe('5');
+    expect(resolveChartPlayVariant({ events: [...events, { channel: '19', bmson: { up: false } }] })).toBe('7');
+  });
+
   test('resolveChartPlayVariant classifies That-Which-Must-Not-Be-Named and PMS chart families', () => {
     const chart = (chartPath: string, channels: string[], player?: number) => ({
       chartPath,

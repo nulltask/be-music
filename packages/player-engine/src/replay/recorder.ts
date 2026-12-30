@@ -1,9 +1,11 @@
+import { buildRulesetResult } from './ruleset-result.ts';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
+import { createConditionalHistory, type WatchedNote } from '../core/conditional-history.ts';
 import type { ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
-import { isReplayDefaultNote, isReplayNotePlayed } from './conditional-blocks.ts';
+import { isReplayDefaultNote, isReplayNotePlayed, type ReplayBlockTime } from './conditional-blocks.ts';
 import {
   hasChartPlayOptions,
   resolveLandmineDamageBase,
@@ -38,7 +40,6 @@ import { readChartJudgeRank } from '../core/judge-window.ts';
 import { readChartTotal, toRulesetRankTimeline } from '../ruleset/chart-facts.ts';
 import { comparePlayedNotes, compareReplayNotes, diffArrangedNotes } from './arranged-notes.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
-import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import type { GaugeAutoShift, GaugePick } from '../ruleset/gauge-type.ts';
 import { recordedGaugeAutoShift, recordedRandomLane } from './modifiers.ts';
@@ -56,7 +57,6 @@ import {
   type ReplayNote,
   type ReplayPlay,
   type ReplayRecorderInfo,
-  type ReplayRulesetResult,
 } from './format.ts';
 
 export { REPLAY_NATIVE_RULESET_ID };
@@ -71,7 +71,13 @@ const ENGINE_VERSION = REPLAY_ENGINE_VERSION;
  */
 export type ReplayRecorderChartData = Pick<
   PreparedPlaybackChartData,
-  'notes' | 'landmineNotes' | 'invisibleNotes' | 'activeFreeZoneChannels' | 'scorableNotes' | 'laneDisplayMode'
+  | 'notes'
+  | 'landmineNotes'
+  | 'invisibleNotes'
+  | 'backgroundNotes'
+  | 'activeFreeZoneChannels'
+  | 'scorableNotes'
+  | 'laneDisplayMode'
 > &
   Partial<Pick<SessionPlaybackChart, 'resolvedChart'>>;
 
@@ -209,8 +215,6 @@ export interface ReplayRecorder {
    * Records a press or release from `source` (numbered into `play.inputSources`); `inferred` marks a release the engine
    * inferred from input without releases, `spin` the way a scratch press turned the turntable, `code` the physical
    * input (`ReplayInputEvent.code`). An input without a source is recorded under {@link UNKNOWN_INPUT_SOURCE}.
-   * `undecided` is what a press shortly before a `#CONDITIONAL` block had ahead on its lanes, in chart seconds
-   * (`ReplayInputEvent.undecided`).
    */
   recordInput(
     action: ReplayInputAction,
@@ -220,10 +224,7 @@ export interface ReplayRecorder {
     inferred?: boolean,
     spin?: ScratchSpin,
     code?: string,
-    undecided?: { noteSeconds?: number },
   ): void;
-  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
-  recordWait(): void;
   /** Counts an LR2-style empty POOR — cached into the native result for diagnostics. */
   recordEmptyPoor(): void;
   /** Records a press or release of a control button (`ReplayControlInputEvent`) at a chart time. */
@@ -246,12 +247,11 @@ export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'cont
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {
   const branchHeads = options.conditional ? new Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>() : undefined;
   const chart = buildReplayChart(options, branchHeads);
+  if (branchHeads !== undefined) followChoices(options, branchHeads);
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
   let emptyPoorCount = 0;
-  /** The last input, when it is a press that was recorded. */
-  let lastPress: ReplayInputEvent | undefined;
   const viewChanges: ReplayViewChange[] = [];
   const controlInputs: ReplayControlInputEvent[] = [];
   const initialOptions =
@@ -272,8 +272,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       tempoChanges.length = 0;
       emptyPoorCount = 0;
     },
-    recordInput: (action, timeSeconds, source, channels, inferred, spin, code, undecided): void => {
-      lastPress = undefined;
+    recordInput: (action, timeSeconds, source, channels, inferred, spin, code): void => {
       if (discarded) return;
       const channelList = [...channels];
       if (channelList.length === 0) {
@@ -294,15 +293,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (spin !== undefined && action === 'down') {
         event.spin = spin;
       }
-      if (undecided !== undefined && action === 'down') {
-        const { noteSeconds } = undecided;
-        event.undecided = noteSeconds === undefined ? {} : { noteTimeUs: secondsToMicroseconds(noteSeconds) };
-      }
       inputs.push(event);
-      if (action === 'down') lastPress = event;
-    },
-    recordWait: (): void => {
-      if (lastPress !== undefined) lastPress.undecided = { waited: true, ...lastPress.undecided };
     },
     recordEmptyPoor: (): void => {
       if (discarded) return;
@@ -375,23 +366,21 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         inputs,
         play,
         results: {
-          // Two players share the recorder: each side's empty POORs are its own summary's.
-          native: buildNativeResult(
-            summary,
+          native: buildRulesetResult(REPLAY_NATIVE_RULESET_ID, summary, {
             maxCombo,
-            secondPlayer === undefined ? emptyPoorCount : summary.emptyPoor,
-            play.gauge.p1,
-            options.moneyScore === true,
-          ),
+            // Two players share the recorder: each side\'s empty POORs are its own summary\'s.
+            emptyPoor: secondPlayer === undefined ? emptyPoorCount : summary.emptyPoor,
+            gauge: play.gauge.p1,
+            score: options.moneyScore === true,
+          }),
           ...(secondPlayer !== undefined
             ? {
-                secondPlayer: buildNativeResult(
-                  secondPlayer.summary,
-                  secondPlayer.maxCombo,
-                  secondPlayer.summary.emptyPoor,
-                  secondPlayer.gauge,
-                  options.moneyScore === true,
-                ),
+                secondPlayer: buildRulesetResult(REPLAY_NATIVE_RULESET_ID, secondPlayer.summary, {
+                  maxCombo: secondPlayer.maxCombo,
+                  emptyPoor: secondPlayer.summary.emptyPoor,
+                  gauge: secondPlayer.gauge,
+                  score: options.moneyScore === true,
+                }),
               }
             : {}),
         },
@@ -481,10 +470,18 @@ function buildReplayChart(
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
-  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+  const numbers = new Map<ReplayNote, number | undefined>();
+  function writeConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): boolean {
     // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
     const tag = options.conditional && note.event.prepared?.conditional;
-    if (tag) entry.conditional = { block: tag.block, branch: tag.branch };
+    if (!tag) return false;
+    const { alternate } = note;
+    entry.conditional = { block: tag.block, branch: tag.branch, ...(alternate !== undefined ? { alternate } : {}) };
+    return true;
+  }
+  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+    const tag = writeConditionalTag(entry, note);
+    if (!tag) numbers.set(entry, note.alternate);
     if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
     return entry;
   }
@@ -496,6 +493,16 @@ function buildReplayChart(
     zoneColumns.add(note.zone.column);
     for (const inner of note.zone.inner) zoneInnerNotes.add(inner);
   }
+
+  const toReplayMine = (mine: TimedLandmineNote): ReplayNote => ({
+    channel: mine.channel,
+    ...(resolveReplaySourceChannel(mine) !== mine.channel ? { sourceChannel: resolveReplaySourceChannel(mine) } : {}),
+    type: 'mine',
+    timeUs: secondsToMicroseconds(mine.seconds),
+    damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json)).damage,
+    ...(mine.silent ? { silent: true } : {}),
+    ...(mine.recordsBeat ? { beat: mine.beat } : {}),
+  });
 
   for (const note of chart.notes) {
     const isFreeZone = chart.activeFreeZoneChannels.has(note.channel);
@@ -516,6 +523,7 @@ function buildReplayChart(
       }
     }
     if (note.tailRemoved) entry.tailRemoved = true;
+    if (note.doubled) entry.doubled = true;
     if (note.event.lrx?.chain === true && !isFreeZone) entry.uncounted = true;
     if (zoneColumns.has(note)) entry.zone = true;
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
@@ -541,22 +549,7 @@ function buildReplayChart(
       );
       continue;
     }
-    notes.push(
-      withConditionalTag(
-        {
-          channel: mine.channel,
-          ...(resolveReplaySourceChannel(mine) !== mine.channel
-            ? { sourceChannel: resolveReplaySourceChannel(mine) }
-            : {}),
-          type: 'mine',
-          timeUs: secondsToMicroseconds(mine.seconds),
-          damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json))
-            .damage,
-          ...(mine.silent ? { silent: true } : {}),
-        },
-        mine,
-      ),
-    );
+    notes.push(withConditionalTag(toReplayMine(mine), mine));
   }
   for (const invisible of chart.invisibleNotes) {
     notes.push(
@@ -568,11 +561,13 @@ function buildReplayChart(
             : {}),
           type: 'invisible',
           timeUs: secondsToMicroseconds(invisible.seconds),
+          ...(invisible.doubled ? { doubled: true as const } : {}),
         },
         invisible,
       ),
     );
   }
+  numberPartedNotes(numbers);
   // A play with `#CONDITIONAL` blocks judges its notes in the order of `compareReplayNotes` (`orderNotesByTime`).
   notes.sort(options.conditional === undefined ? comparePlayedNotes : compareReplayNotes);
 
@@ -595,12 +590,34 @@ function buildReplayChart(
           conditionalBlocks: options.conditional.blocks.map((block) => ({
             timeUs: secondsToMicroseconds(block.seconds),
             defaultBranch: block.defaultBranch,
+            ...(block.parent !== undefined
+              ? { parent: { block: block.parent.block, branch: block.parent.branch } }
+              : {}),
           })),
           conditionalLamp: options.conditional.lamp,
         }
       : {}),
     notes,
   };
+  if (chart.backgroundNotes !== undefined) {
+    const { longNotes, mines } = chart.backgroundNotes;
+    result.backgroundNotes = [
+      ...longNotes.map((note): ReplayNote => {
+        const entry: ReplayNote = {
+          channel: note.channel,
+          type: 'long',
+          timeUs: secondsToMicroseconds(note.seconds),
+          endTimeUs: secondsToMicroseconds(note.endSeconds!),
+          lnMode: note.longNoteMode ?? chartLNMode,
+          generatedLongNote: true,
+        };
+        // Nothing records the notes it shares a place with, so its number is always written.
+        if (!writeConditionalTag(entry, note) && note.alternate !== undefined) entry.alternate = note.alternate;
+        return entry;
+      }),
+      ...mines.map(toReplayMine),
+    ].sort(compareReplayNotes);
+  }
   if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;
@@ -697,59 +714,27 @@ function tryFingerprint(compute: () => string): string | undefined {
   }
 }
 
-function buildNativeResult(
-  summary: PlayerSummary,
-  maxCombo: number | undefined,
-  emptyPoorCount: number,
-  declaredGauge: GaugePick,
-  moneyScore: boolean,
-): ReplayRulesetResult {
-  // Reported the way the simulators report a ruleset result: the judgment count as `noteCount`, the DJ LEVEL, a money
-  // score only where the ruleset has one, and the mid-play death flag.
-  const result: ReplayRulesetResult = {
-    ruleset: REPLAY_NATIVE_RULESET_ID,
-    judge: {
-      pgreat: summary.perfect,
-      great: summary.great,
-      good: summary.good,
-      bad: summary.bad,
-      poor: summary.poor,
-      emptyPoor: emptyPoorCount,
-    },
-    fast: summary.fast,
-    slow: summary.slow,
-    exScore: summary.exScore,
-    noteCount: summary.total,
-    maxCombo: maxCombo ?? 0,
-    djLevel: resolveDXRankLabel(summary.exScore, summary.total),
-    gauge: {
-      type: summary.gauge?.type ?? declaredGauge,
-      ...(summary.gauge?.source !== undefined ? { source: summary.gauge.source } : {}),
-      ...(summary.gauge?.values ? { values: { ...summary.gauge.values } } : {}),
-      final:
-        summary.gauge?.max === 100
-          ? summary.gauge.current
-          : summary.gauge !== undefined && summary.gauge.max > 0
-            ? (summary.gauge.current / summary.gauge.max) * 100
-            : 0,
-      cleared: summary.gauge?.cleared ?? false,
-    },
-  };
-  if (summary.minePoor !== undefined) result.minePoor = summary.minePoor;
-  if (summary.judgedNotes !== undefined) result.judgedNotes = summary.judgedNotes;
-  if (summary.fullCombo !== undefined) result.fullCombo = summary.fullCombo;
-  if (summary.playedNoteCount !== undefined) result.playedNoteCount = summary.playedNoteCount;
-
-  if (summary.gauge?.failedMidPlay === true) {
-    result.gauge.failedMidPlay = true;
+/**
+ * Writes the numbers of the notes that share a source lane and a time where the order of the notes does not tell which is
+ * which: a lane option parted them, or an option made one of them a long note.
+ */
+function numberPartedNotes(numbers: ReadonlyMap<ReplayNote, number | undefined>): void {
+  const alike = new Map<string, ReplayNote[]>();
+  for (const note of numbers.keys()) {
+    const list = note.type === 'long' ? 'normal' : note.type;
+    const key = [list, note.timeUs, note.sourceChannel ?? note.channel].join(':');
+    const notes = alike.get(key);
+    if (notes) notes.push(note);
+    else alike.set(key, [note]);
   }
-  if (moneyScore) {
-    result.score = summary.score;
+  for (const notes of alike.values()) {
+    const [first] = notes;
+    if (notes.every(({ channel, type }) => channel === first!.channel && type === first!.type)) continue;
+    for (const note of notes) {
+      const alternate = numbers.get(note);
+      if (alternate !== undefined) note.alternate = alternate;
+    }
   }
-  if (summary.course !== undefined) {
-    result.course = { combo: summary.course.combo, maxCombo: summary.course.maxCombo };
-  }
-  return result;
 }
 
 function secondsToMicroseconds(seconds: number): number {
@@ -788,7 +773,15 @@ function recordSelectedTimeline(
     const branch = options.conditional?.selections[index];
     if (branch !== undefined) block.branch = branch;
     // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
-    if (options.conditional) block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+    if (options.conditional) {
+      block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+      const { previousReversals } = options.conditional;
+      const seconds = previousReversals?.get(index);
+      if (previousReversals?.has(index))
+        block.previousReversal = seconds === undefined ? {} : { timeUs: secondsToMicroseconds(seconds) };
+      const earlierTimes = readEarlierTimes(options.conditional, index);
+      if (earlierTimes !== undefined) block.earlierTimes = earlierTimes;
+    }
     if (options.conditional2P === undefined) return;
     const branch2P = options.conditional2P.selections[index];
     const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);
@@ -796,7 +789,34 @@ function recordSelectedTimeline(
       ...(branch2P !== undefined ? { branch: branch2P } : {}),
       ...(timeUs2P !== block.timeUs ? { timeUs: timeUs2P } : {}),
     };
+    const earlierTimes = readEarlierTimes(options.conditional2P, index);
+    if (earlierTimes !== undefined) block.secondPlayer.earlierTimes = earlierTimes;
   });
+}
+
+/** When block `index` was due for the player of `conditional` until the choices that moved or closed it. */
+function readEarlierTimes(conditional: ConditionalPlay, index: number): ReplayBlockTime[] | undefined {
+  return conditional.history
+    ?.times(conditional)
+    .get(index)
+    ?.map(({ seconds, until }) => ({ timeUs: secondsToMicroseconds(seconds), until }));
+}
+
+/** Follows what the choices of the play do to the notes the replay holds ({@link ReplayNote.changes}). */
+function followChoices(
+  { chart, conditional, conditional2P }: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): void {
+  const zoneNotes = new Map<TimedPlayableNote | TimedLandmineNote, TimedPlayableNote>();
+  for (const note of chart.scorableNotes) if (note.zone !== undefined) zoneNotes.set(note.zone.column, note);
+  const watched: WatchedNote[] = [];
+  // Without a chart to lay out again, the choices only switch the notes by their tags.
+  if (conditional?.rebuildTiming !== undefined)
+    for (const [note, { type, zone }] of branchHeads)
+      if (type !== 'invisible' && (type !== 'freezone' || zone === true))
+        watched.push({ note, state: zoneNotes.get(note) ?? note });
+  const history = createConditionalHistory(watched);
+  for (const play of [conditional, conditional2P]) if (play !== undefined) play.history = history;
 }
 
 /** Writes the notes as the branches taken played them: their early hits, and their times on the clock of those branches. */
@@ -805,11 +825,25 @@ function recordSelectedNotes(
   options: ReplayRecorderOptions,
   branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
 ): void {
-  // A playback lays its notes out before any branch is taken, so it needs them as they stood then.
-  const arranged = chart.notes.map((note) => ({ ...note }));
+  recordDecidingBlocks(options, branchHeads);
+  // The notes as they stood before any branch was taken, for a playback, which lays its notes out then, and with what
+  // each choice did to them, for a judge.
+  const arrangedOf = new Map(chart.notes.map((note) => [note, { ...note }]));
   let changed = false;
-  // Encode early hits as unconditional heads and remove the displaced alternatives.
   const { conditional, conditional2P } = options;
+  for (const [note, entry] of branchHeads) {
+    const changes = conditional?.history?.changes.get(note);
+    if (changes === undefined) continue;
+    arrangedOf.get(entry)!.changes = changes.map(({ block, clock, place, inPlay }) => ({
+      block,
+      ...(clock === true ? { clock } : {}),
+      ...(place !== undefined ? { timeUs: secondsToMicroseconds(place.seconds) } : {}),
+      ...(place?.endSeconds !== undefined ? { endTimeUs: secondsToMicroseconds(place.endSeconds) } : {}),
+      ...(inPlay !== undefined ? { inPlay } : {}),
+    }));
+    changed = true;
+  }
+  // Encode early hits as unconditional heads and remove the displaced alternatives.
   const earlyHeads = [...(conditional?.earlyHeads ?? []), ...(conditional2P?.earlyHeads ?? [])];
   if (earlyHeads.length > 0) {
     const omitted = new Set<ReplayNote>();
@@ -833,13 +867,8 @@ function recordSelectedNotes(
           'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
             ? secondsToMicroseconds(note.endSeconds)
             : entry.endTimeUs;
-        const movedAtSeconds = conditional.movedAtSeconds?.get(note);
-        const movedAtUs = movedAtSeconds === undefined ? undefined : secondsToMicroseconds(movedAtSeconds);
-        if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) {
-          // A later branch can bring the note back to where it started.
-          if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
-          continue;
-        }
+        // A later branch can have brought the note back to where it started.
+        if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) continue;
         changed = true;
         const tag = entry.conditional;
         const owner = tag ? blocks[tag.block] : undefined;
@@ -852,7 +881,6 @@ function recordSelectedNotes(
           if (timeUs === entry.timeUs) {
             // Only the tail lies behind the choice: the note is played either way, its head possibly before it.
             entry.playedEndTimeUs = endTimeUs;
-            if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
             continue;
           }
           const taken = tag && player.selections[tag.block];
@@ -870,7 +898,6 @@ function recordSelectedNotes(
           chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
           entry.conditional = onClock(anchor.branch!);
         }
-        if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
         entry.timeUs = timeUs;
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
       }
@@ -878,7 +905,33 @@ function recordSelectedNotes(
     }
   }
   if (recordSettledNotes(chart, options, branchHeads)) changed = true;
-  if (changed) chart.arrangedNotes = diffArrangedNotes(chart.notes, arranged);
+  if (recordEndsAtHead(branchHeads)) changed = true;
+  if (changed)
+    chart.arrangedNotes = { ...diffArrangedNotes(chart.notes, [...arrangedOf.values()]), changesRecorded: true };
+}
+
+/** Names the blocks that have a say in a note where its tag does not tell ({@link ReplayNote.deciding}). */
+function recordDecidingBlocks(
+  { conditional, conditional2P }: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): void {
+  for (const [note, entry] of branchHeads) {
+    const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+    const deciding = player?.readDecidingBlocks?.(note);
+    if (player === undefined || deciding === undefined) continue;
+    const { blocks, leaves } = deciding;
+    const tag = note.event.prepared?.conditional;
+    const isToldByTag =
+      tag === undefined
+        ? blocks.length === 0
+        : blocks.length === 1 &&
+          blocks[0] === tag.block &&
+          entry.timeUs >= secondsToMicroseconds(player.startSeconds[tag.block]!);
+    if (isToldByTag) continue;
+    // The blocks behind the one it left at would seem to have a say yet.
+    const isLeft = leaves !== undefined && blocks.some((block) => block > leaves);
+    entry.deciding = { blocks: [...blocks], ...(isLeft ? { leaves } : {}) };
+  }
 }
 
 /**
@@ -893,6 +946,7 @@ function recordSettledNotes(
 ): boolean {
   const blocks = chart.conditionalBlocks;
   if (conditional?.settleNotes === undefined || blocks === undefined) return false;
+  const changes = conditional.history?.changes;
   let changed = false;
   for (const [note, entry] of branchHeads) {
     const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
@@ -907,9 +961,10 @@ function recordSettledNotes(
       else entry.endTimeUs = endTimeUs;
       changed = true;
     }
-    const settledAt = player.settledAt?.get(note);
+    // The last choice whose layout put it in play or took it out.
+    const settledAt = (changes?.get(note) ?? []).filter((change) => change.inPlay !== undefined).at(-1)?.block;
     const inPlay = note.conditionalHidden !== true;
-    const leaving = inPlay || isDefault ? undefined : player.findLeavingBlock?.(note);
+    const leaving = inPlay || isDefault ? undefined : player.readDecidingBlocks?.(note)?.leaves;
     if (leaving !== undefined) {
       // Its tag can name a later block, which would seem to have a say yet.
       if (entry.conditional!.block === leaving && !isReplayNotePlayed(entry, blocks)) continue;
@@ -931,6 +986,21 @@ function recordSettledNotes(
     }
     const block = inPlay ? settledAt : entry.conditional!.block;
     entry.conditional = { block, branch: inPlay ? player.selections[block]! : unpickedBranch(player.blocks[block]!) };
+  }
+  return changed;
+}
+
+/**
+ * Marks the long notes whose tail a branch took back to the head (`endBehindHead`): the play judged each as a tap. The
+ * microseconds alone do not tell, as a long note of a very fast tempo can end in the one it starts in.
+ */
+function recordEndsAtHead(branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>): boolean {
+  let changed = false;
+  for (const [note, entry] of branchHeads) {
+    if (entry.type !== 'long' || !('endSeconds' in note) || note.endSeconds === undefined) continue;
+    if (note.endSeconds > note.seconds || entry.timeUs !== secondsToMicroseconds(note.seconds)) continue;
+    entry.playedEndTimeUs = entry.timeUs;
+    changed = true;
   }
   return changed;
 }

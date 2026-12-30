@@ -1,9 +1,8 @@
 import type { RulesetJudgeIndex } from './judge.ts';
 
 /**
- * The rules of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects) that both the live engine (`core/judge-core.ts`)
- * and the replay simulator (`replay/simulate.ts`) apply. They are pure functions of the zone and the press, so the two
- * judges cannot drift on them.
+ * The rules of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects) that the judge core (`core/judge-core-zone.ts`)
+ * applies, as pure functions of the zone and the press.
  *
  * A zone is one judged note of the scratch lane beside its column. The taps of that lane inside it are its inner
  * notes: a press that hits one counts towards the zone and is not judged itself. When the zone ends it is judged once,

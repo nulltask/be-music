@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { GaugeSpec } from './definitions.ts';
-import { createInitialPlayerSummary } from '../core/bootstrap.ts';
+import { createInitialPlayerSummary } from '../core/judge-player-score.ts';
 import { resolveRuleset } from './definitions.ts';
 import { RulesetGauge } from './gauge.ts';
 import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';

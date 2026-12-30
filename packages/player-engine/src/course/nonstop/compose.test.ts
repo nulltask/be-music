@@ -151,6 +151,20 @@ describe('stitchNonstopCourse', () => {
     expect(stitched.timing.stopPoints[0]!.seconds).toBeCloseTo((96 / 192) * (240 / 180), 6);
   });
 
+  // The long note runs from `head` to `tail` sixteenths of measure 4, where BPM 1e6 lasts from beat 1 to the STOP at 2.
+  test.each([
+    ['ends at a STOP', 1, 6, 8, ['tap']],
+    ['ends at a STOP', 2, 6, 8, ['tap']],
+    ['spans a STOP', 2, 6, 9, ['ln']],
+  ] as const)('a very short long note that %s, mode %i', (_name, mode, head, tail, kinds) => {
+    const row = Array.from({ length: 16 }, (_, index) => (index === head || index === tail ? '01' : '00')).join('');
+    const tempo = ['#BPM 130', '#BPM05 1e6', '#BPM06 150', '#STOP01 48', '#00408:00050600', '#00409:00000100'];
+    const stage = bms(...tempo, `#LNMODE ${mode}`, `#00456:${row}`);
+    const result = stitchNonstopCourse([{ chart: stage }], { connections: [], placement: 'intended' });
+    if (!result.ok) throw new Error('stitch failed');
+    expect(resolveChart(result.chart).notes.map(({ kind }) => kind)).toEqual(kinds);
+  });
+
   test('carries a negative STOP into the note times and writes no #STOP for it', () => {
     const stage = bms('#BPM 120', '#STOP01 -96', '#WAV01 a.wav', '#00109:01', '#00111:01', '#00211:01');
     const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });

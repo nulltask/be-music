@@ -118,6 +118,7 @@ function makeNote(row: { seconds: number; beat: number; event: BeMusicEvent }, c
     longNoteMode: undefined,
     generatedLongNote: undefined,
     tailRemoved: undefined,
+    doubled: undefined,
     visibleUntilBeat: undefined,
     seconds: row.seconds,
     judged: false,

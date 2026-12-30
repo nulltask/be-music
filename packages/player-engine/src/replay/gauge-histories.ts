@@ -20,6 +20,12 @@ export interface ReplayGaugeHistory {
   readonly initial: number;
   /** The gauge just after each judgment, in scoring order: chart µs and percent of its maximum. */
   readonly samples: readonly { readonly atUs: number; readonly gauge: number }[];
+  /**
+   * The gauge at the end of the play, in percent of its maximum. It is not the last sample's where something else changed
+   * the gauge after it: a mine, or notes left behind an LR2 reversal, which empty it. A play cut off at
+   * {@link ReplayGaugeHistoriesOptions.untilUs} ends at its last sample.
+   */
+  readonly final: number;
 }
 
 export interface ReplayGaugeHistoriesOptions {

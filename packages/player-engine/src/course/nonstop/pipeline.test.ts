@@ -231,6 +231,21 @@ describe('buildNonstopCourseReplay', () => {
     expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: 7, missCount: 0 });
   });
 
+  test('fails a run LR2 leaves at 2 %, also in the result the play recorded', async () => {
+    const course = prepare();
+    const replay = await play(course);
+    const { native } = replay.results!;
+    // LR2 clears a course at exactly 2 % by a full combo alone.
+    const below = {
+      ...replay,
+      results: { native: { ...native!, maxCombo: 1, gauge: { ...native!.gauge, final: 2, cleared: true } } },
+    };
+    const trophies = [{ name: 'gold', missRate: 100, scoreRate: 0 }];
+    const { results } = buildNonstopCourseReplay({ ...DEFINITION, trophies }, course, below);
+    expect(results?.native).toMatchObject({ lamp: 'FAILED', gauge: { final: 2, cleared: false } });
+    expect(results?.native).not.toHaveProperty('trophy');
+  });
+
   test('marks the replay of a BMD stage as one of a BMD chart', async () => {
     const bmd = parseBMS('#BPM 240\n#WAV01 P0 N60 V100 G48\n#00211:01', { bmd: true });
     const prepared = prepareNonstopCourse([STAGES[0]!, { chart: bmd, chartPath: 'b/b.bmd' }], {

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { parseBMS } from '@be-music/chart-parser/core';
+import { simulateReplay } from '../replay/index.ts';
 import { basicChart, longNoteChart, mineChart } from './characterization/charts.ts';
-import { observePlay, type PlayObservation, type ScriptStep } from './characterization/harness.ts';
+import { command, observePlay, type PlayObservation, type ScriptStep } from './characterization/harness.ts';
 import type { PlayerInputCommand } from './input-signal-bus.ts';
 
 /** A replay's inputs as `action lanes @us`, with `inferred` on an inferred release. */
@@ -172,5 +174,68 @@ describe('manual play: the control buttons pressed during it', () => {
       'down 1P-start KeyQ',
       'up 1P-start KeyQ',
     ]);
+  });
+});
+
+describe('manual play: a lane is down from a press the replay records', () => {
+  const keyState = (
+    keys: Partial<Record<'pressTokens' | 'repeatTokens' | 'releaseTokens', string[]>>,
+  ): PlayerInputCommand => ({ kind: 'kitty-state', pressTokens: [], repeatTokens: [], releaseTokens: [], ...keys });
+  /** `z` as a terminal with key release events sends it: the key's state first, then the press. */
+  const pressed: PlayerInputCommand[] = [keyState({ pressTokens: ['z'] }), { kind: 'lane-input', tokens: ['z'] }];
+
+  /** Plays `lines` at BPM 240, a measure a second, and checks that judging the replay again gives the same result. */
+  const play = async (lines: readonly string[], script: ScriptStep[], judgeRuleset: 'lr2' | 'beatoraja') => {
+    const chart = parseBMS(['#BPM 240', '#RANK 3', '#WAV01 a.wav', ...lines].join('\n'));
+    const { summary, replay } = await observePlay({ driver: 'manual', chart, options: { judgeRuleset }, script });
+    const { judge, gauge } = simulateReplay(replay!, { ruleset: judgeRuleset });
+    expect(judge).toMatchObject({ bad: summary!.bad, poor: summary!.poor });
+    expect(gauge).toEqual(replay!.results!.native!.gauge);
+    return summary!;
+  };
+
+  test('a mine that waited behind a missed note is gone before the key of a terminal goes down', async () => {
+    // The note at 1 s is missed at 1.2 s, and lets the mine at 1.1 s go with it: the key goes down at 1.201 s, before the
+    // next frame has settled either.
+    const lines = ['#00111:01', '#001D1:00010000000000000000', '#00311:01'];
+    for (let atMs = 1190; atMs < 1220; atMs += 1) {
+      const script = [{ atMs, commands: pressed }, command(atMs + 50, keyState({ releaseTokens: ['z'] }))];
+      expect((await play(lines, script, 'lr2')).minePoor ?? 0).toBe(atMs <= 1200 ? 1 : 0);
+    }
+  });
+
+  const lines = ['#001D1:0001', '#002D1:0001', '#00311:01'];
+
+  test.each(['lr2', 'beatoraja'] as const)('%s: a key pressed during a pause sets off no mine', async (ruleset) => {
+    const script: ScriptStep[] = [
+      command(1000, { kind: 'toggle-pause' }),
+      { atMs: 1100, down: ['11'] },
+      command(1300, { kind: 'toggle-pause' }),
+      { atMs: 2900, up: ['11'] },
+    ];
+    const { gauge } = await play(lines, script, ruleset);
+    expect(gauge).toEqual((await play(lines, [], ruleset)).gauge);
+  });
+
+  test.each(['lr2', 'beatoraja'] as const)(
+    '%s: a key held since before the chart, which a terminal repeats, sets off no mine',
+    async (ruleset) => {
+      const script = [1000, 1250, 1500, 2000].map((atMs) => command(atMs, keyState({ repeatTokens: ['z'] })));
+      const { gauge } = await play(lines, script, ruleset);
+      expect(gauge).toEqual((await play(lines, [], ruleset)).gauge);
+    },
+  );
+
+  test('a long note let go during a pause stays let go when the key goes down again in it', async () => {
+    const script: ScriptStep[] = [
+      { atMs: 1000, down: ['11'] },
+      command(1400, { kind: 'toggle-pause' }),
+      { atMs: 1500, up: ['11'] },
+      { atMs: 1600, down: ['11'] },
+      command(1800, { kind: 'toggle-pause' }),
+      { atMs: 2600, up: ['11'] },
+    ];
+    for (const ruleset of ['lr2', 'beatoraja'] as const)
+      expect(await play(['#LNTYPE 1', '#LNMODE 2', '#00151:01000001', '#00311:01'], script, ruleset)).toBeDefined();
   });
 });

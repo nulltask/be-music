@@ -84,6 +84,33 @@ describe('resolveReplayJudgmentTimeline', () => {
     expect(events.every((event) => event.noteTimeUs === 1_000_000)).toBe(true);
   });
 
+  test('a long note pressed after its tail is judged at the press, not before the judgments made by then', () => {
+    const replay = makeReplay(
+      [{ channel: '11', type: 'long', timeUs: 1_990_000, endTimeUs: 2_000_000, lnMode: 1 }, tap(2_000_000, '12')],
+      [down(2_002_000, '12'), up(2_003_000, '12'), down(2_004_000), up(2_100_000)],
+    );
+    const { events } = resolveReplayJudgmentTimeline(replay, { ruleset: 'lr2' });
+    expect(events.map((event) => [event.judgment, event.channel, event.atUs])).toEqual([
+      ['pgreat', '12', 2_002_000],
+      ['pgreat', '11', 2_004_000],
+    ]);
+  });
+
+  test('the clock runs on past an LR2 reversal, where a press is judged at the mirrored time', () => {
+    const replay = makeReplay(
+      [tap(1_000_000), tap(1_900_000), tap(2_500_000)],
+      [down(1_000_000), up(1_050_000), down(2_100_000), up(2_150_000)],
+    );
+    replay.chart.reversalTimeUs = 2_000_000;
+    const { events, result } = resolveReplayJudgmentTimeline(replay, { ruleset: 'lr2' });
+    // 0.1 s past the reversal is 1.9 s on the mirrored clock, the time of the second note.
+    expect(events.map((event) => [event.judgment, event.noteTimeUs, event.deltaUs, event.atUs])).toEqual([
+      ['pgreat', 1_000_000, 0, 1_000_000],
+      ['pgreat', 1_900_000, 0, 2_100_000],
+    ]);
+    expect(result.gauge.cleared).toBe(false);
+  });
+
   test('records the gauge in percent after each judgment', () => {
     const { events, result } = resolveReplayJudgmentTimeline(makeReplay([tap(1_000_000)], [down(1_000_000)]), {
       ruleset: 'lr2',

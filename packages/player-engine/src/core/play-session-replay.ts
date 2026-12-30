@@ -9,6 +9,7 @@ import type { SessionPlaybackChart } from './chart-in-play.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import type { SessionChart } from './play-session-chart.ts';
 import type { SessionRuleset } from './play-session-ruleset.ts';
+import type { SecondPlayer } from './two-player.ts';
 import type { LongNoteModifier } from './long-note-modifier.ts';
 import type { MineModifier } from './mine-modifier.ts';
 import { recordScrollTimeline, type ScrollModifier } from './scroll-modifier.ts';
@@ -28,6 +29,8 @@ export interface SessionReplayInput {
   readonly options: PlayerOptions;
   readonly mode: 'auto' | 'manual';
   readonly ruleset: SessionRuleset;
+  /** The 2P player of a two-player play. */
+  readonly secondPlayer?: Pick<SecondPlayer, 'endOnFailure'> | undefined;
   /** The sides AUTO SCRATCH plays; none in an AUTO play. */
   readonly autoScratch: Readonly<AutoScratchSides>;
   readonly anyKey: boolean;
@@ -90,7 +93,8 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
         playbackChart,
         playerChartPlayOptions: chart.chartPlay.playerOptions,
         ruleset,
-        endOnFailure,
+        // Each player's gauge decides whether it ends their judging, and one can play on where the other does not.
+        endOnFailure: endOnFailure || input.secondPlayer?.endOnFailure === true,
         selectedGauge,
       },
       hostPlaySettings,

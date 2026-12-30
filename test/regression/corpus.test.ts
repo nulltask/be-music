@@ -12,7 +12,12 @@ import { parseChart, parseChartFile } from '@be-music/chart-parser';
 import type { RandomDraws } from '@be-music/chart-model';
 import { resolvePlayChart } from '@be-music/player-engine';
 import { extractTimedNotes } from '@be-music/player-engine/display';
-import { simulateReplayRulesets, type ReplayNote, type ReplayRulesetResult } from '@be-music/player-engine/replay';
+import {
+  resolveReplayJudgmentTimeline,
+  simulateReplayRulesets,
+  type ReplayNote,
+  type ReplayRulesetResult,
+} from '@be-music/player-engine/replay';
 import { stringifyBMS, stringifyBmson } from '@be-music/chart-writer';
 import { describe, expect, test } from 'vite-plus/test';
 import {
@@ -166,6 +171,11 @@ async function buildResolvedExpected(
     const replays = await replayEngineRulesets(json, { randomDraws, inputs, inputSources, speed: ENGINE_REPLAY_SPEED });
     for (const { ruleset, replay } of replays) {
       expect(findEngineSimulatorMismatches(replay, simulated[ruleset]!), `${path} ${id} ${ruleset}`).toEqual([]);
+      // The combo a play ends on is no part of a result. It tells the order of the judgments of one instant.
+      const combos = resolveReplayJudgmentTimeline(replay.replay, { ruleset }).events.flatMap(
+        ({ combo }) => combo ?? [],
+      );
+      expect(replay.summary.combo, `${path} ${id} ${ruleset} combo`).toBe(combos.at(-1) ?? 0);
     }
     play[id] = {
       inputs: inputs.length,

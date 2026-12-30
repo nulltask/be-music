@@ -11,7 +11,8 @@ import {
 } from '../replay/format.ts';
 import { simulateReplay } from '../replay/simulate.ts';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { createInitialPlayerSummary } from './judge-player-score.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
 import { readEmptyPoorNotes } from './judge-core-conditional.ts';
 import { reopenRetiredLandmines } from './judge-core-mines.ts';
@@ -223,6 +224,20 @@ describe('judge core', () => {
     expect(state.advancedThroughSeconds).toBe(1.001);
   });
 
+  test('a key event is judged at the whole microsecond its replay records', () => {
+    // LR2's PGREAT ends 18 ms before the tap at 1 s. A press 0.4 µs inside it is recorded, and so judged, at its edge;
+    // one 0.4 µs outside, too. One 0.6 µs outside is a microsecond past the edge.
+    const judgeAt = (seconds: number) => {
+      const state = createCore(NOTES);
+      const effects = stepJudgeCore(state, press(seconds, '11'));
+      const recorded = effects.find((effect) => effect.kind === 'record-input');
+      return [recorded?.kind === 'record-input' && recorded.seconds, state.summary.perfect];
+    };
+    expect(judgeAt(0.9820004)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819996)).toEqual([0.982, 1]);
+    expect(judgeAt(0.9819994)).toEqual([0.981999, 0]);
+  });
+
   test('a replay applies each input at its recorded instant, however its advances are spaced', () => {
     const state = createCore(NOTES);
     const run = createJudgeCoreReplay(inputs([1_250_000, 'down', '11'], [1_260_000, 'up', '11']));
@@ -420,7 +435,7 @@ describe('judge core', () => {
 
   test('a held LR2 mine drains the gauge and counts one POOR without breaking combo', () => {
     const state = createCore(LONG_AND_MINE, 'lr2');
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     const before = state.summary.gauge!.current;
     const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
 
@@ -434,7 +449,7 @@ describe('judge core', () => {
     '%s: a lane held through a mine detonates it',
     (ruleset) => {
       const state = createCore(LONG_AND_MINE, ruleset);
-      stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+      stepJudgeCore(state, press(0.5, '12'));
       const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
       expect(effects.filter((effect) => effect.kind === 'trace' && effect.name === 'mine-hit')).toHaveLength(1);
     },
@@ -468,7 +483,7 @@ describe('judge core', () => {
 
   test('beatoraja: a mine held through detonates as soon as time moves past the crossing', () => {
     const state = createCore(LONG_AND_MINE, 'beatoraja');
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     expect(
       stepJudgeCore(state, advance(2.499)).some((effect) => effect.kind === 'trace' && effect.name === 'mine-hit'),
     ).toBe(false);
@@ -725,7 +740,7 @@ describe('judge core', () => {
 
   test('past an LR2 reversal nothing is missed or detonated, and finish empties the gauge', () => {
     const state = createCore(REVERSED);
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12', '13']) });
+    stepJudgeCore(state, press(0.5, '12'));
     stepJudgeCore(state, press(1.5, '13'));
     for (const seconds of [1.6, 2.2, 2.6, 3.5, 10]) {
       stepJudgeCore(state, advance(seconds));
@@ -918,7 +933,7 @@ test.each([false, true])(
     json.resources.wav['00'] = 'explosion.wav';
     const state = createCore(json, 'beatoraja');
     if (silent) state.config.landmineNotes[0]!.silent = true;
-    stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+    stepJudgeCore(state, press(0.5, '12'));
     const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
     // beatoraja mines are gauge-only: the hit still deals its damage, with or without the sample.
     const hit = effects.find((effect) => effect.kind === 'trace' && effect.name === 'mine-hit');
@@ -947,7 +962,7 @@ test.each([
   json.resources.wav.b1 = 'b.wav';
   const state = createCore(json, 'beatoraja');
   Object.assign(state.config, { landmineSampleKeys: cues });
-  stepJudgeCore(state, { kind: 'hold', channels: new Set(['12']) });
+  stepJudgeCore(state, press(0.5, '12'));
   const effects = [...stepJudgeCore(state, advance(2.49)), ...stepJudgeCore(state, advance(2.6))];
   const sounds = effects.filter((effect) => effect.kind === 'sound' && effect.source === 'mine-hit');
   expect(sounds.map((effect) => (effect.kind === 'sound' ? effect.event.value : undefined))).toEqual(

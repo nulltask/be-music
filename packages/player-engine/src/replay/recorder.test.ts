@@ -87,6 +87,27 @@ function makeRecorderOptions(overrides: Partial<ReplayRecorderOptions> = {}): Re
 }
 
 describe('replay recorder', () => {
+  test('marks the copies NOTES DOUBLE made, of visible and of invisible notes', () => {
+    const chart = makeChartData();
+    const scorableNotes = [playable('11', 0.5), playable('13', 0.5, { doubled: true })];
+    const recorder = createReplayRecorder(
+      makeRecorderOptions({
+        chart: {
+          ...chart,
+          notes: scorableNotes,
+          landmineNotes: [],
+          invisibleNotes: [playable('15', 0.5, { invisible: true, doubled: true })],
+          scorableNotes,
+        },
+      }),
+    );
+    expect(recorder.finalize({ summary: makeSummary() }).chart.notes).toEqual([
+      { channel: '11', type: 'normal', timeUs: 500_000 },
+      { channel: '13', type: 'normal', timeUs: 500_000, doubled: true },
+      { channel: '15', type: 'invisible', timeUs: 500_000, doubled: true },
+    ]);
+  });
+
   test('snapshots chart notes in (timeUs, channel, type) order with stable ids and resolved types', () => {
     const recorder = createReplayRecorder(makeRecorderOptions());
     const replay = recorder.finalize({ summary: makeSummary() });

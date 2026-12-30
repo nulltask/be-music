@@ -96,6 +96,58 @@ describe('a long note held into a tempo change', () => {
   });
 });
 
+describe('a long note that ended before the block', () => {
+  // From 1 s to 2.5 s. The branch taken at 4 s has an object at 2 s, where the long note would end without the block.
+  const lines = [
+    '#LNTYPE 1',
+    '#00151:01',
+    '#00251:0001',
+    '#CONDITIONAL 4',
+    '#WHEN COMBO>=0',
+    '#00251:0100',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00512:01',
+  ];
+
+  test.each([
+    ['held to its end', tap(1000, '11', 1500), { perfect: 1 }],
+    ['left alone', [], { perfect: 0 }],
+  ] as const)('keeps the end it was played to, %s', async (_name, script, expected) => {
+    for (const ruleset of RULESETS) {
+      const { summary, replay } = await play(lines, [...script], ruleset);
+      expect(summary).toMatchObject(expected);
+      const long = replay.chart.notes.find((note) => note.type === 'long')!;
+      expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 2_500_000 });
+      expect(long.playedEndTimeUs).toBeUndefined();
+    }
+  });
+});
+
+test('a long note held into a block whose branch has its end earlier ends at the block', async () => {
+  // From 1 s to 5 s. The branch taken at 4 s has an object at 2 s, which the play has passed by then.
+  const lines = [
+    '#LNTYPE 1',
+    '#00151:01',
+    '#00551:01',
+    '#00212:0001',
+    '#00313:01',
+    '#CONDITIONAL 4',
+    '#WHEN COMBO>=0',
+    '#00251:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00712:01',
+  ];
+  for (const ruleset of RULESETS) {
+    // The note at 2.5 s is hit and the one at 3 s missed before the long note is judged.
+    const { summary, replay } = await play(lines, [...tap(1000, '11', 4500), ...tap(2500, '12')], ruleset);
+    expect(summary).toMatchObject({ perfect: 2, maxCombo: 1 });
+    const long = replay.chart.notes.find((note) => note.type === 'long')!;
+    expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 5_000_000, playedEndTimeUs: 4_000_000 });
+  }
+});
+
 describe('a long note let go just before a tempo change', () => {
   // From 2 s to 2.125 s, let go at 1.992 s. The branch moves the tail to 2.25 s.
   const lines = [
@@ -134,6 +186,27 @@ describe('a long note let go just before a tempo change', () => {
 
   test('stops a Hell Charge note there too', async () => {
     for (const ruleset of RULESETS) await play(['#LNMODE 3', ...lines], script, ruleset);
+  });
+
+  test.each(['#LNMODE 2', '#LNMODE 3'])('keeps the tail of a 9 KEY charge note in its margin: %s', async (mode) => {
+    // From 1 s to 3 s, let go at 1.95 s. Within the 200 ms that beatoraja gives to press a 9 KEY lane again, the branch
+    // moves the tail to 2.12 s, near enough to the release for a GOOD.
+    const keys = ['12', '13', '14', '15', '16', '17', '18', '19'].map((channel) => `#004${channel}:01`);
+    const charge = [mode, '#BPM01 2000', '#LNTYPE 1', '#00151:01', '#00351:01', ...lines.slice(3), ...keys];
+    const early = tap(1000, '11', 950);
+    const again = { never: [], shortly: tap(2050, '11', 30), untilTheTail: tap(2050, '11', 950) };
+    for (const ruleset of RULESETS) {
+      const pgreats: Record<string, number> = {};
+      for (const [pressed, steps] of Object.entries(again)) {
+        const { counts, replay } = await play(charge, [...early, ...steps], ruleset);
+        expect(counts.good).toBe(0);
+        pgreats[pressed] = counts.pgreat;
+        const long = replay.chart.notes.find((note) => note.type === 'long')!;
+        expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 3_000_000 });
+        expect(long.playedEndTimeUs).toBeUndefined();
+      }
+      expect(pgreats).toEqual({ never: 1, shortly: 1, untilTheTail: ruleset === 'beatoraja' ? 2 : 1 });
+    }
   });
 });
 

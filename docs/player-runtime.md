@@ -92,6 +92,7 @@ Valid values range from `0.5` to `10.0` and snap to `0.5` increments.
 
 The player can handle input events for pause/resume, restart, and high-speed changes.
 During pause, the playback clock and audio session are stopped at the same time, and resume restarts them both.
+A key pressed during a pause judges nothing, and its lane does not count as down until the key is pressed again: the replay has no press to judge it by. A key released during a pause comes up at the paused position. Neither LR2 nor beatoraja pauses a play.
 
 `escape` returns the current `summary` and exits.
 `ctrl-c` and `restart` raise `PlayerInterruptedError` and have exit codes of `130` and `0`, respectively.
@@ -179,7 +180,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 - Timing stays monotonic: the resolver integrates |BPM|, so every note keeps a forward `seconds` and audio scheduling is unaffected before the reversal.
 - From the reversal on, the engine publishes `displayBeat = 2 × beat(reversal) − beat(now)` on the UI frame — a mirror in chart-position space, as LR2 draws it. The TUI grid and the web scenes scroll from it, so the chart visibly runs backwards at the post-reversal tempo (pausing through post-reversal STOPs, following later BPM changes, continuing past beat zero) while the status clock and summary stay on the true clock.
-- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal: those behind it never go off, and a press past it detonates none.
+- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal: those behind it never go off, and a press past it detonates none. The gauge ticks of an HCN or HLN stop at the reversal too.
 - Realtime audio freezes with LR2's event pump: BGM / keysound triggers behind the reversal never fire, while BGM and BGA on the reversal tick itself still do (LR2's op order). BGA cues stop changing; a movie that is already playing keeps running. NOWBPM holds `|trunc(BPM)|` of the negative value.
 - The reversing update ends the stage if it consumes the last internal event or the song deadline has already passed. Otherwise play waits for an exit or gauge failure. Outstanding scorable notes drain the gauge on exit. The replay records both the event time and the update that mirrored judgment and drawing.
 
