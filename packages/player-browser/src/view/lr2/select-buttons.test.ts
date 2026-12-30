@@ -33,6 +33,9 @@ describe('resolveLR2ButtonIntents', () => {
       expect(click(57, { half, plusOnly: 2 })).toEqual([{ type: 'play-option', key: 'hiSpeed', step: -1 }]);
     }
     expect(click(40, { half: -1, options: { gauge1P: 'HARD' } })).toEqual([option('gauge1P', 'GROOVE')]);
+    // A gauge LR2 does not have steps from the cell it is drawn on.
+    expect(click(40, { half: 1, options: { gauge1P: 'beatoraja:EX-HARD' } })).toEqual([option('gauge1P', 'DEATH')]);
+    expect(click(40, { half: 1, options: { gauge1P: 'DEATH-CORRECTED' } })).toEqual([option('gauge1P', 'EASY')]);
     expect(click(72, { half: -1 })).toEqual([{ type: 'play-option', key: 'bga', step: -1 }]);
   });
 

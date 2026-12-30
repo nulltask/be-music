@@ -51,25 +51,16 @@ export type ReplayCourseRejudgeOutcome =
 /**
  * Whether `ruleset` defines the bare gauge pick `gauge`. LR2's DEATH-CORRECTED is played as the DEATH of a ruleset that
  * has one, as the engine reads it ({@link GaugeType}). A course stage plays the pick on the ruleset's course gauges,
- * which take every pick but the attack gauges outside LR2, EX-HARD or ASSIST EASY under LR2, ASSIST EASY under plugout,
- * and plugout's EX picks anywhere else (`resolveCourseGaugeId`).
+ * which take the picks of its menu, and DEATH under every ruleset (`resolveCourseGaugeId`).
  */
 function definesGauge(ruleset: RulesetId, pick: GaugePick, courseStage: boolean): boolean {
   // A bare pick on the ruleset's menu, the common case, needs no split.
   const menu = resolveGaugeTypes(ruleset);
-  if (!courseStage && menu.includes(pick as GaugeType)) return true;
+  if (menu.includes(pick as GaugeType)) return true;
   if (!courseStage && pick === 'DEATH-CORRECTED') return menu.includes('DEATH');
   // A qualified gauge keeps its source's reading under every ruleset (carried, ADR 0019).
   if (pick.includes(':') && splitGaugePick(pick)?.source !== undefined) return true;
-  if (!courseStage) return false;
-  // Anything else, a bare pick or no pick at all, reads as it is.
-  const gauge = pick as GaugeType;
-  // plugout's course gauges take every pick of its own but ASSIST EASY; its EX picks exist nowhere else.
-  if (ruleset === 'plugout') return gauge !== 'ASSIST-EASY' && gauge !== 'P-ATTACK' && gauge !== 'G-ATTACK';
-  if (gauge === 'EX-GROOVE' || gauge === 'EX-EASY' || gauge === 'EX-DEATH') return false;
-  return ruleset === 'lr2'
-    ? gauge !== 'EX-HARD' && gauge !== 'ASSIST-EASY'
-    : gauge !== 'P-ATTACK' && gauge !== 'G-ATTACK';
+  return courseStage && (pick === 'DEATH' || pick === 'DEATH-CORRECTED');
 }
 
 /** Whether the played run ends where its survival gauge empties (`play.endOnFailure`), and was not given up before. */

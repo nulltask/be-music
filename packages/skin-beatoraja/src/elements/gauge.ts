@@ -27,6 +27,7 @@
 // `JsonSkinObjectLoader` spreads over the 36 (`expandBeatorajaGaugeNodes`): the default skin's
 // 9 KEY and 14 KEY gauges author 4.
 
+import { describeGauge, type BeatorajaGaugeId } from '@be-music/player-engine/ruleset';
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
@@ -76,50 +77,25 @@ export function gaugeExBase(mode: number): number {
   return Math.max(0, Math.trunc(m)) * 6;
 }
 
+const GAUGE_MODES: Readonly<Record<BeatorajaGaugeId, BeatorajaGaugeMode>> = {
+  'ASSIST-EASY': BEATORAJA_GAUGE_MODE.ASSISTEASY,
+  EASY: BEATORAJA_GAUGE_MODE.EASY,
+  NORMAL: BEATORAJA_GAUGE_MODE.NORMAL,
+  HARD: BEATORAJA_GAUGE_MODE.HARD,
+  'EX-HARD': BEATORAJA_GAUGE_MODE.EXHARD,
+  HAZARD: BEATORAJA_GAUGE_MODE.HAZARD,
+  CLASS: BEATORAJA_GAUGE_MODE.CLASS,
+  EXCLASS: BEATORAJA_GAUGE_MODE.EXCLASS,
+  EXHARDCLASS: BEATORAJA_GAUGE_MODE.EXHARDCLASS,
+};
+
 /**
- * Map the engine's ruleset-scoped gauge id to beatoraja's int constant. The id space spans all three compat
- * rulesets — LR2 names its recovery gauge `GROOVE` and its instant-death gauge `DEATH`, beatoraja calls the same
- * two `NORMAL` and `HAZARD`, and That-Which-Must-Not-Be-Named spells assisted easy with the `-ED-` suffix — so every spelling maps onto the
- * one beatoraja slab that renders it. Unknown ids and `undefined` fall back to `NORMAL` (= 2), beatoraja's default.
- *
- * A course stage's gauge maps onto beatoraja's class gauges: `CLASS` / `EXCLASS` / `EXHARDCLASS` as they are, and
- * LR2's course gauges by their line — `GRADE`, `COURSE` and `COURSE-EASY` to `CLASS`, the `-HARD` ones to `EXCLASS`
- * and the `-DEATH` ones to `EXHARDCLASS`.
+ * Map a gauge to beatoraja's int constant: the id a play reports or the player's pick, of whichever ruleset. The slab is
+ * that of the beatoraja gauge it is nearest to (`describeGauge`), a course stage's one of the class gauges. A name this
+ * version does not know and `undefined` fall back to `NORMAL` (= 2), beatoraja's default.
  */
 export function beatorajaGaugeModeFromString(type: string | undefined): BeatorajaGaugeMode {
-  switch (type) {
-    case 'ASSIST-EASY':
-    case 'ASSISTED-EASY':
-      return BEATORAJA_GAUGE_MODE.ASSISTEASY;
-    case 'EASY':
-      return BEATORAJA_GAUGE_MODE.EASY;
-    case 'HARD':
-      return BEATORAJA_GAUGE_MODE.HARD;
-    case 'EX-HARD':
-      return BEATORAJA_GAUGE_MODE.EXHARD;
-    case 'DEATH':
-    case 'DEATH-CORRECTED':
-    case 'HAZARD':
-      return BEATORAJA_GAUGE_MODE.HAZARD;
-    case 'CLASS':
-    case 'GRADE':
-    case 'COURSE':
-    case 'COURSE-EASY':
-      return BEATORAJA_GAUGE_MODE.CLASS;
-    case 'EXCLASS':
-    case 'GRADE-HARD':
-    case 'COURSE-HARD':
-      return BEATORAJA_GAUGE_MODE.EXCLASS;
-    case 'EXHARDCLASS':
-    case 'GRADE-DEATH':
-    case 'COURSE-DEATH':
-      return BEATORAJA_GAUGE_MODE.EXHARDCLASS;
-    case 'GROOVE':
-    case 'NORMAL':
-    case undefined:
-    default:
-      return BEATORAJA_GAUGE_MODE.NORMAL;
-  }
+  return GAUGE_MODES[describeGauge(type)?.beatoraja ?? 'NORMAL'];
 }
 
 export interface BeatorajaGaugeElement {
