@@ -123,7 +123,7 @@ export interface DecideRouteDeps {
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
-  readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
+  readonly lockReplayOptionsForPlay: (liveTempo?: boolean) => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
   readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
   readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
@@ -496,7 +496,6 @@ export class DecideRoute {
         replay: this.lastPlay()?.overrides.replay !== undefined,
         tempo: view.getTempo(),
       }),
-      chartEntry,
     );
     startAutomaticRecording(this.recordingDeps());
     view.start();
