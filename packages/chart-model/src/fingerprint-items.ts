@@ -709,7 +709,10 @@ function resolveTailTime(context: ItemContext, entry: JudgedNoteEntry): FpTime |
       const end = bmson.walk(entry.event, tail.pulses);
       return createTime(end.measure, end.numerator, end.denominator);
     }
-    default:
+    // A tail measured from the head by the source's own clock has no exact place, and a FREE ZONE's is found later.
+    case 'beat-after-event':
+    case 'free-zone':
+    case undefined:
       return undefined;
   }
 }

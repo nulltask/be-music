@@ -27,7 +27,6 @@ import {
   type BeatorajaImageId,
 } from '@be-music/skin-beatoraja';
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import type { ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import { Container, type Texture } from 'pixi.js';
 import { ChildPool } from '../../skins/pixi-kit/pools.ts';
 import { renderBPMGuide } from '../shared/bpm-guide.ts';
@@ -57,24 +56,21 @@ import {
   type BeatorajaNoteClock,
 } from './play/notes.ts';
 import { beatorajaNoteFallDelayMs } from './play/note-geometry.ts';
-import { resolveBeatorajaScrollPlacement } from './play/scroll-placement.ts';
+import { resolveBeatorajaScrollPlacement, type BeatorajaLaneScroll } from './play/scroll-placement.ts';
 import { BeatorajaSkinStage, type BeatorajaOverallOffset } from './scene-frame.ts';
 
 /** The guide kinds whose lines the guide draws itself on a beatoraja skin: the ones its marker images do not cover. */
 const GUIDE_LINE_KINDS: ReadonlySet<BPMGuideKind> = new Set(['scroll', 'speed']);
 
 /** What the chart gives every skin the play is drawn with: its lanes, scroll, markers. */
-export interface BeatorajaPlayChartLayout {
+export interface BeatorajaPlayChartLayout extends BeatorajaLaneScroll {
   readonly activeLayout?: () => BeatorajaPlayChartLayout;
   readonly variant: ChartPlayVariant;
   readonly footPedalChannel?: string;
-  readonly scrollMapper: ScrollDistanceMapperLike | undefined;
-  readonly timelineBeats: ArrayLike<number> | undefined;
   readonly beatToSeconds: ((beat: number) => number) | undefined;
   readonly markers: BeatorajaMarkerBeats;
   readonly guideEvents?: readonly BPMGuideEvent[];
   readonly beatAtSeconds?: ((seconds: number) => number) | undefined;
-  readonly autoPlay: boolean;
 }
 
 /**
@@ -155,9 +151,6 @@ export class BeatorajaPlayStage {
       images,
       textures: kit.textures,
       canvasHeight: view.height,
-      scrollMapper: layout.scrollMapper,
-      timelineBeats: layout.timelineBeats,
-      autoplay: layout.autoPlay,
       offsetIds: view.noteOffsetIds,
       ...(view.noteOffsetCenter !== undefined ? { offsetCenter: view.noteOffsetCenter } : {}),
     });
@@ -283,6 +276,8 @@ export class BeatorajaPlayStage {
       paused?: boolean;
       started?: boolean;
       showInvisibleNotes?: boolean;
+      /** AUTO PLAY plays every lane now. */
+      autoPlay?: boolean;
       bpmGuide?: boolean;
       /** Which labels BPM GUIDE shows; beatoraja's BPM and STOP by default. */
       bpmGuideKinds?: BPMGuideKinds;
@@ -347,6 +342,7 @@ export class BeatorajaPlayStage {
         judgments: playback.judgments,
         fallAfterMs: beatorajaNoteFallDelayMs(playback.judgeWindows?.note),
         beatAtSeconds: layout.beatAtSeconds,
+        autoplay: playback.autoPlay === true,
       },
     );
     // The markers scroll with the notes' per-beat distance (`rxhs / 4 * hispeed`, `LaneRenderer.java:271-276`) on the
@@ -367,7 +363,8 @@ export class BeatorajaPlayStage {
       currentBeat,
       nowSeconds: noteClock.currentSeconds,
       reversal: clock.reversalActivation,
-      mapper: layout.scrollMapper,
+      scrollMapper: layout.scrollMapper,
+      noteDrawRules: layout.noteDrawRules,
       laneBeats: pixelsPerBeat > 0 ? laneHeight / pixelsPerBeat : 0,
       timelineBeats: layout.timelineBeats,
       stageBottomY: view.height,

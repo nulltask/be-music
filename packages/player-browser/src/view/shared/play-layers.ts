@@ -17,7 +17,7 @@ import type { BeMusicGameplayBinding } from '../../skin/be-music/binding.ts';
 import type { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import type { BeMusicGameplayLayout, BeMusicStage } from '../../skin/be-music/types.ts';
 import type { SideLaneRun } from './playfield/measure-line-runs.ts';
-import type { PlayfieldBGATarget } from '../types.ts';
+import type { PlayfieldBGATarget, PlayFrame } from '../types.ts';
 import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from './playfield/context.ts';
 
 export class PlayLayers {
@@ -25,8 +25,11 @@ export class PlayLayers {
   host: PixiSceneHost | undefined;
   /** The running play the layers draw. */
   play: PlayfieldRuntime;
-  /** The frame's play options, set by the view at each draw (`PlayfieldContext.playOptions`). */
-  playOptions: import('@be-music/player-scene-model').PlayOptions | undefined;
+  /**
+   * The frame being drawn, set by the view at each draw. What can change during the play (its options, AUTO) is read
+   * from here and kept nowhere else.
+   */
+  playFrame: PlayFrame | undefined;
   /**
    * Top-level Container the scene host attaches to its `app.stage` while gameplay is active. All visible nodes
    * (`viewportBackground` + `designRoot`) live as children of this root, so the host can attach / detach the whole

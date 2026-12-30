@@ -392,6 +392,10 @@ export const ja: Messages = {
     page: 'URL が間違っているか、ページが移動または削除された可能性があります。',
     back: 'みんなのプレイを見る',
   },
+  accountsUnavailable: {
+    title: 'ログイン状態を確認できません',
+    lead: 'Be-Music Accounts から応答がありません。公開ページは引き続き閲覧できます。しばらくしてから、もう一度お試しください。',
+  },
   player: {
     description: (name, handle) => `Be-Music Scoreboard の ${name}（@${handle}）。`,
     stats: {

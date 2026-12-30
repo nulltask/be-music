@@ -1,10 +1,35 @@
+import { ISSUER_TIMEOUT_MS, IssuerUnavailableError } from '@be-music/service-auth-client';
 import { and, eq } from 'drizzle-orm';
 import type { Env } from './env.ts';
 import { openDatabase } from './db/client.ts';
 import { oidcIdentity, profile } from './db/schema.ts';
 import { followProfile } from './profiles.ts';
 
-/** Pull the authoritative public profile from Accounts; this never accepts caller-provided profile values. */
+/** The public profile Accounts holds for `subject`. Throws {@link IssuerUnavailableError} without a usable answer. */
+async function readAccountProfile(env: Env, issuer: string, subject: string) {
+  const url = new URL(`/api/profiles/${encodeURIComponent(subject)}`, issuer);
+  const request = new Request(url, { signal: AbortSignal.timeout(ISSUER_TIMEOUT_MS) });
+  let value: { handle?: unknown; displayName?: unknown; avatarURL?: unknown } | null;
+  try {
+    const response = await (env.ACCOUNTS ? env.ACCOUNTS.fetch(request) : fetch(request));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    value = await response.json();
+  } catch (cause) {
+    throw new IssuerUnavailableError('Accounts profile unavailable', { cause });
+  }
+  const { handle, displayName, avatarURL } = value ?? {};
+  if (typeof handle !== 'string' || typeof displayName !== 'string' || typeof avatarURL !== 'string')
+    throw new IssuerUnavailableError('Invalid Accounts profile');
+  const avatar = URL.parse(avatarURL);
+  if (avatar?.origin !== url.origin || !avatar.pathname.startsWith('/profiles/'))
+    throw new IssuerUnavailableError('Invalid Accounts avatar');
+  return { handle, displayName, avatar: avatar.href };
+}
+
+/**
+ * Pull the authoritative public profile from Accounts; this never accepts caller-provided profile values. Throws
+ * {@link IssuerUnavailableError} when Accounts does not give one.
+ */
 export async function syncAccountProfile(env: Env, subject: string, userId?: string): Promise<void> {
   if (!env.AUTH_ISSUER) return;
   const db = openDatabase(env.DB);
@@ -16,17 +41,8 @@ export async function syncAccountProfile(env: Env, subject: string, userId?: str
   }
   // A user who has never opened Scoreboard has no local projection to refresh yet.
   if (!userId) return;
-  const url = new URL(`/api/profiles/${encodeURIComponent(subject)}`, env.AUTH_ISSUER);
-  const request = new Request(url);
-  const response = await (env.ACCOUNTS ? env.ACCOUNTS.fetch(request) : fetch(request));
-  if (!response.ok) throw new Error('Accounts profile unavailable');
-  const value = (await response.json()) as { handle?: unknown; displayName?: unknown; avatarURL?: unknown };
-  if (typeof value.handle !== 'string' || typeof value.displayName !== 'string' || typeof value.avatarURL !== 'string')
-    throw new Error('Invalid Accounts profile');
-  const avatar = new URL(value.avatarURL);
-  if (avatar.origin !== url.origin || !avatar.pathname.startsWith('/profiles/'))
-    throw new Error('Invalid Accounts avatar');
-  const updated = await followProfile(db, userId, { handle: value.handle, displayName: value.displayName });
+  const { handle, displayName, avatar } = await readAccountProfile(env, env.AUTH_ISSUER, subject);
+  const updated = await followProfile(db, userId, { handle, displayName });
   if (!updated.ok) throw new Error('Profile projection conflicts with Accounts');
-  await db.update(profile).set({ avatarKey: avatar.href }).where(eq(profile.userId, userId));
+  await db.update(profile).set({ avatarKey: avatar }).where(eq(profile.userId, userId));
 }

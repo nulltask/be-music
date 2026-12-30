@@ -1,6 +1,7 @@
 import type { GaugeGutsStep, GaugeSpec, JudgeWindowSetUs, RulesetWindowTables } from './definitions.ts';
 import type { RulesetChartFacts } from './facts.ts';
 import type { RulesetCourseKind } from './course.ts';
+import type { CourseGaugeId, GaugeId } from './gauge-id.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 
 /**
@@ -90,7 +91,7 @@ export const PLUGOUT_GAUGE_IDS = [
  * The plugout gauge a Be-Music gauge pick plays: GROOVE → NORMAL, DEATH → HAZARD, and the EX picks to plugout's EX
  * gauges. plugout has no ASSIST EASY and no attack gauges; `resolveRuleset` refuses those picks before this.
  */
-export function resolvePlugoutGaugeId(pick: string): string {
+export function resolvePlugoutGaugeId(pick: string): (typeof PLUGOUT_GAUGE_IDS)[number] {
   switch (pick) {
     case 'EASY':
       return 'EASY';
@@ -128,7 +129,7 @@ export function resolvePlugoutGauge(gaugeId: string, total: number, noteCount: n
     unit / 2,
     ...damage,
   ];
-  const groove = (id: string, damage: readonly [number, number, number], border: number): GaugeSpec => ({
+  const groove = (id: GaugeId, damage: readonly [number, number, number], border: number): GaugeSpec => ({
     id,
     min: 2,
     max: 100,
@@ -138,7 +139,7 @@ export function resolvePlugoutGauge(gaugeId: string, total: number, noteCount: n
     values: recovery(damage),
     guts: [],
   });
-  const survival = (id: string, values: GaugeSpec['values'], guts: readonly GaugeGutsStep[] = []): GaugeSpec => ({
+  const survival = (id: GaugeId, values: GaugeSpec['values'], guts: readonly GaugeGutsStep[] = []): GaugeSpec => ({
     id,
     min: 0,
     max: 100,
@@ -190,7 +191,7 @@ export function resolvePlugoutCourseGauge(gaugeId: string, kind: RulesetCourseKi
   const f = n < 100 ? 2 : n < 400 ? 1 + (n - 100) / 500 : 1;
   const grade = kind === 'grade';
   const course = (
-    id: string,
+    id: CourseGaugeId,
     damage: readonly [number, number, number],
     extra: Partial<GaugeSpec> = {},
   ): GaugeSpec => ({

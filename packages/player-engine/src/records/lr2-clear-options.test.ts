@@ -51,5 +51,8 @@ describe('resolveLR2ClearOptions', () => {
 
   it('reads another source’s gauge as the nearest one and no bit for an arrangement LR2 does not have', () => {
     expect(ops({ gauge: { p1: 'beatoraja:EX-HARD' }, randomLane: { p1: 'R-RANDOM' } }, 'EX_HARD')).toEqual([119, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-DEATH' } }, 'PERFECT')).toEqual([120, 126, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-GROOVE' } }, 'NORMAL')).toEqual([118, 126, 134]);
+    expect(ops({ gauge: { p1: 'plugout:EX-EASY' } }, 'EASY')).toEqual([121]);
   });
 });

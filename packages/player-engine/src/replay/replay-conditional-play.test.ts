@@ -56,13 +56,13 @@ describe('the blocks of a replay', () => {
     const { conditional, cursor } = playTo(createChart([]), 1.5);
     expect(cursor).toBe(1);
     expect(conditional.blocks.map(({ seconds }) => seconds)).toEqual([1, 2]);
-    expect(conditional.selections).toEqual([0, undefined]);
-    expect(playTo(createChart([]), 2).conditional.selections).toEqual([0, 1]);
+    expect(conditional.run.selections).toEqual([0, undefined]);
+    expect(playTo(createChart([]), 2).conditional.run.selections).toEqual([0, 1]);
   });
 
   test('close with the one they are nested in, by the branch the replay has', () => {
     const blocks = [BLOCKS[0]!, { timeUs: 1_000_000, defaultBranch: 1, branch: 2, parent: { block: 0, branch: 1 } }];
-    expect(playTo(createChart([]), 1, { blocks }).conditional.selections).toEqual([0, 2]);
+    expect(playTo(createChart([]), 1, { blocks }).conditional.run.selections).toEqual([0, 2]);
   });
 
   test('move the reversal of the chart, which they can also bring in or take away', () => {
@@ -140,8 +140,8 @@ describe('the 2P player of a replay', () => {
       tap(4_000_000, { channel: '21', changes: [{ block: 0, clock: true, timeUs: 3_000_000 }] }),
     ]);
     const { conditional, inPlay } = playTo(chart, 1, { blocks, player: 2 });
-    expect(conditional.selections).toEqual([1]);
-    expect(conditional.clock!.play.selections).toEqual([0]);
+    expect(conditional.run.selections).toEqual([1]);
+    expect(conditional.clock!.play.run.selections).toEqual([0]);
     expect(inPlay).toEqual([1.5, 3]);
   });
 

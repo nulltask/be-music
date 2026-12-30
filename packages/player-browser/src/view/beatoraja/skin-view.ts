@@ -1028,6 +1028,19 @@ export class BeatorajaPlaySkinView {
           this.lua.runFunction(entry.element.valueProperty, luaContext);
         }
         break;
+      case 'image':
+      case 'graph':
+      case 'slider':
+      case 'gauge':
+      case 'bpmgraph':
+      case 'judgegraph':
+      case 'gaugegraph':
+      case 'distribution-graph':
+      case 'timingvisualizer':
+      case 'timingdistribution':
+      case 'hiterrorvisualizer':
+      case 'pmchara':
+        break;
     }
   }
 

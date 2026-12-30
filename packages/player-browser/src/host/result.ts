@@ -5,6 +5,7 @@
 
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type {
   ChartRanking,
@@ -16,7 +17,12 @@ import type {
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import { ResultSession, type ResultGaugeGraph, type ResultSessionEvents } from '../session/result/result-session.ts';
+import {
+  ResultSession,
+  type ResultGaugeGraph,
+  type ResultSessionEvents,
+  type ResultSessionOptions,
+} from '../session/result/result-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
@@ -27,7 +33,7 @@ import { LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.t
 import { readLR2ResultSkin } from '../view/lr2/scene-skin.ts';
 import type { ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../view/types.ts';
 import type { ResultKit } from './family-kit.ts';
-import { chartSoundsOf, loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
+import { loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
 
 const log = logger('result');
 
@@ -225,39 +231,32 @@ class FamilyResultScene extends SessionScene<ResultFrame, ResultIntent> implemen
 export function createResultScene(loadedKit: ResultSceneKit, options: ResultSceneOptions): ResultScene {
   const kit = sceneKitOf(loadedKit, options);
   const timing = resultTimingOf(kit);
-  const session = new ResultSession({
-    result: options.result,
-    actions: resolveFamilyControlActions(kit.family, options.controls),
-    ...(options.run !== undefined ? { run: options.run } : {}),
-    ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
-    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
-    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
-    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
-    sounds: options.sounds,
-    ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
-    ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
-    audio: options.audio,
-    timing,
-    ...(options.replaySlots !== undefined ? { replaySlots: options.replaySlots } : {}),
-    ...(options.gaugeGraphs !== undefined ? { gaugeGraphs: options.gaugeGraphs } : {}),
-    on: options.on,
-  });
+  const session = new ResultSession(
+    withoutUndefined<ResultSessionOptions>({
+      result: options.result,
+      actions: resolveFamilyControlActions(kit.family, options.controls),
+      run: options.run,
+      playChart: options.playChart,
+      chartFacts: options.chartFacts,
+      ranking: options.ranking,
+      playerName: options.playerName,
+      volumes: options.volumes,
+      previousBest: options.previousBest,
+      sounds: options.sounds,
+      chartSounds: loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS),
+      firstPlay: options.firstPlay,
+      audio: options.audio,
+      timing,
+      replaySlots: options.replaySlots,
+      gaugeGraphs: options.gaugeGraphs,
+      on: options.on,
+    }),
+  );
   const entranceMs =
     kit.family === 'built-in'
       ? kit.effects === 'off'
         ? 0
         : Math.max(0, kit.skin.result.entranceMs ?? 0)
       : Math.max(timing.inputDelayMs, timing.graphs?.endMs ?? 0);
-  return new FamilyResultScene(
-    session,
-    createResultView(kit, session, options),
-    {
-      ...(options.keyTarget !== undefined ? { keyTarget: options.keyTarget } : {}),
-      ...(options.controls !== undefined ? { controls: options.controls } : {}),
-      ...(options.now !== undefined ? { now: options.now } : {}),
-    },
-    entranceMs,
-  );
+  return new FamilyResultScene(session, createResultView(kit, session, options), options, entranceMs);
 }

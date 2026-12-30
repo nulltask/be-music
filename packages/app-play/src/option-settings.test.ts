@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
   captureOptionSettings,
+  checkOptionSettings,
   readStoredOptionSettings,
   type OptionSettings,
   overlayOptionSettings,
@@ -29,7 +30,13 @@ function memory(): Storage {
   };
 }
 
-describe('parseOptionSettingsDocument', () => {
+/** A stored document as a page reads it. */
+function readDocument(raw: string | null) {
+  const document = parseOptionSettingsDocument(raw);
+  return document && { ...document, settings: checkOptionSettings(document.settings) };
+}
+
+describe('the settings a page reads from a stored document', () => {
   test.each([
     [0, 0],
     [8, 8],
@@ -39,7 +46,7 @@ describe('parseOptionSettingsDocument', () => {
     [1.5, undefined],
     ['3', undefined],
   ])('reads a recorded result duration of %j as %j', (saved, expected) => {
-    const document = parseOptionSettingsDocument(
+    const document = readDocument(
       JSON.stringify({ version: 0, updatedAt: 10, settings: { recordingResultSeconds: saved } }),
     );
     expect(document?.settings.recordingResultSeconds).toBe(expected);
@@ -47,14 +54,21 @@ describe('parseOptionSettingsDocument', () => {
 
   test('ignores an invalid Bemuse server list and preserves an explicitly empty one', () => {
     const parse = (bemuseServerURLs: unknown[]) =>
-      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { bemuseServerURLs } }))
-        ?.settings.bemuseServerURLs;
+      readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { bemuseServerURLs } }))?.settings
+        .bemuseServerURLs;
     expect(parse(['bad-url'])).toBeUndefined();
     expect(parse([])).toEqual([]);
   });
 
+  test('reads a known setting and leaves out an unknown one, which stays in the document', () => {
+    const settings = { gauge: 'HARD', gauge2P: 'NEW-GAUGE', newOption: { a: 1 } };
+    const text = JSON.stringify({ version: 0, updatedAt: 10, settings });
+    expect(readDocument(text)?.settings).toEqual({ gauge: 'HARD' });
+    expect(parseOptionSettingsDocument(text)?.settings).toEqual(settings);
+  });
+
   test('keeps a known setting and drops an unknown one', () => {
-    const document = parseOptionSettingsDocument(
+    const document = readDocument(
       JSON.stringify({
         version: 0,
         updatedAt: 10,
@@ -76,14 +90,14 @@ describe('parseOptionSettingsDocument', () => {
       battleMode: 'other:BATTLE',
       autoPlay: true,
     };
-    const document = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }));
+    const document = readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }));
     expect(document?.settings).toEqual({ autoPlay: true });
   });
 
   test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
     const offsetOf = (loudnessOffsetDb: unknown) =>
-      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))
-        ?.settings.loudnessOffsetDb;
+      readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))?.settings
+        .loudnessOffsetDb;
     expect(offsetOf(6)).toBe(6);
     expect(offsetOf(-12)).toBe(-12);
     expect(offsetOf(13)).toBeUndefined();
@@ -92,8 +106,7 @@ describe('parseOptionSettingsDocument', () => {
 
   test('keeps an output buffer of standard or small and drops anything else', () => {
     const bufferOf = (outputBuffer: unknown) =>
-      parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { outputBuffer } }))?.settings
-        .outputBuffer;
+      readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { outputBuffer } }))?.settings.outputBuffer;
     expect(bufferOf('standard')).toBe('standard');
     expect(bufferOf('small')).toBe('small');
     expect(bufferOf('tiny')).toBeUndefined();
@@ -102,9 +115,8 @@ describe('parseOptionSettingsDocument', () => {
 
   test('keeps a latency compensation of auto or off and drops anything else', () => {
     const compensationOf = (outputLatencyCompensation: unknown) =>
-      parseOptionSettingsDocument(
-        JSON.stringify({ version: 0, updatedAt: 10, settings: { outputLatencyCompensation } }),
-      )?.settings.outputLatencyCompensation;
+      readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { outputLatencyCompensation } }))?.settings
+        .outputLatencyCompensation;
     expect(compensationOf('auto')).toBe('auto');
     expect(compensationOf('off')).toBe('off');
     expect(compensationOf('manual')).toBeUndefined();
@@ -119,27 +131,38 @@ describe('parseOptionSettingsDocument', () => {
       ghost: 'LEADERBOARD_TOP',
       judgeTimingAutoAdjust: true,
     };
-    expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings).toEqual({
+    expect(readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }))?.settings).toEqual({
       bpmGuide: true,
     });
   });
 
   test('drops the removed Judged notes setting a browser saved before', () => {
-    const document = parseOptionSettingsDocument(
+    const document = readDocument(
       JSON.stringify({ version: 0, updatedAt: 10, settings: { judgedNoteDisplay: 'HIDE', autoPlay: true } }),
     );
     expect(document?.settings).toEqual({ autoPlay: true });
   });
 
   test('ignores an older or foreign version', () => {
-    expect(
-      parseOptionSettingsDocument(JSON.stringify({ version: 1, updatedAt: 1, settings: { gauge: 'HARD' } })),
-    ).toBeUndefined();
-    expect(parseOptionSettingsDocument(JSON.stringify({ version: 2, updatedAt: 1, settings: {} }))).toBeUndefined();
+    expect(readDocument(JSON.stringify({ version: 1, updatedAt: 1, settings: { gauge: 'HARD' } }))).toBeUndefined();
+    expect(readDocument(JSON.stringify({ version: 2, updatedAt: 1, settings: {} }))).toBeUndefined();
   });
 });
 
 describe('writeOptionSettings', () => {
+  test('stores what this version cannot read, and not in the keys that hold one setting', () => {
+    const storage = memory();
+    const settings = {
+      renderer: 'new-renderer',
+      newOption: 3,
+      externalSources: [{ url: 'https://a.example/', kind: 'new' }],
+    };
+    writeOptionSettings({ version: 0, updatedAt: 8, settings }, storage);
+    expect(readStoredOptionSettings(storage)?.settings).toEqual(settings);
+    expect(storage.getItem('be-music.renderer')).toBeNull();
+    expect(readPageOptionSettings(storage)).toEqual({ externalSources: [] });
+  });
+
   test('writes the document and the volume key an offline boot reads', () => {
     const storage = memory();
     writeOptionSettings(
@@ -150,14 +173,14 @@ describe('writeOptionSettings', () => {
       },
       storage,
     );
-    expect(parseOptionSettingsDocument(storage.getItem(OPTION_SETTINGS_STORAGE_KEY))?.settings.gauge).toBe('EASY');
+    expect(readDocument(storage.getItem(OPTION_SETTINGS_STORAGE_KEY))?.settings.gauge).toBe('EASY');
     expect(JSON.parse(storage.getItem('be-music.volumes')!)).toMatchObject({ masterVolume: 12, bgmVolume: 80 });
   });
 });
 
 describe('source-qualified gauge (ADR 0019, #1171)', () => {
   test('saves and restores a qualified gauge, and drops one its source does not define', () => {
-    const document = parseOptionSettingsDocument(
+    const document = readDocument(
       JSON.stringify({
         version: 0,
         updatedAt: 1,
@@ -169,7 +192,7 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
     overlayOptionSettings(state, document!.settings);
     expect(state).toMatchObject({ gauge: 'lr2:HARD', gauge2P: 'beatoraja:EX-HARD' });
 
-    const refused = parseOptionSettingsDocument(
+    const refused = readDocument(
       JSON.stringify({ version: 0, updatedAt: 1, settings: { gauge: 'lr2:EX-HARD', gauge2P: 'dx:DEATH' } }),
     );
     expect(refused?.settings.gauge).toBeUndefined();
@@ -485,24 +508,20 @@ describe('captureOptionSettings', () => {
 
   test('normalizes a reset to metadata only and rejects negative revisions', () => {
     expect(
-      parseOptionSettingsDocument(
-        JSON.stringify({ version: 0, updatedAt: 42, settings: { gauge: 'HARD' }, deleted: true }),
-      ),
+      readDocument(JSON.stringify({ version: 0, updatedAt: 42, settings: { gauge: 'HARD' }, deleted: true })),
     ).toEqual({ version: 0, updatedAt: 42, settings: {}, deleted: true });
-    expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: -1, settings: {} }))).toBeUndefined();
+    expect(readDocument(JSON.stringify({ version: 0, updatedAt: -1, settings: {} }))).toBeUndefined();
   });
 });
 
 test('persists both sides of R-RANDOM in Options dialog settings', () => {
   const settings = { random1P: 'R-RANDOM', random2P: 'R-RANDOM' };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('persists and validates the H-RANDOM source configuration', () => {
   expect(
-    parseOptionSettingsDocument(
+    readDocument(
       JSON.stringify({ version: 0, updatedAt: 1, settings: { random1P: 'H-RANDOM', hRandomThresholdBPM: 300 } }),
     )?.settings,
   ).toMatchObject({ random1P: 'H-RANDOM', hRandomThresholdBPM: 300 });
@@ -516,14 +535,12 @@ test('persists per-side LR2 CONVERGE targets and scratch inclusion', () => {
     lr2RandomScratch1P: true,
     lr2RandomScratch2P: false,
   };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('keeps a lane option and a battle mode under the names in use (ADR 0019)', () => {
   const read = (settings: Record<string, unknown>) =>
-    parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings;
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings;
   expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', battleMode: 'dx:BATTLE' })).toEqual({
     judgeRuleset: 'lr2',
     random1P: 'beatoraja:S-RANDOM',
@@ -537,14 +554,12 @@ test('keeps a lane option and a battle mode under the names in use (ADR 0019)', 
 
 test('persists large seed values as decimal strings', () => {
   const settings = { randomSeed1P: '9223372036854775807', randomSeed2P: '-1' };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('persists mine REMOVE independently of note drawing preferences', () => {
   expect(
-    parseOptionSettingsDocument(
+    readDocument(
       JSON.stringify({ version: 0, updatedAt: 1, settings: { mineModifier: 'REMOVE', showInvisibleNotes: true } }),
     )?.settings,
   ).toMatchObject({ mineModifier: 'REMOVE', showInvisibleNotes: true });
@@ -552,37 +567,28 @@ test('persists mine REMOVE independently of note drawing preferences', () => {
 
 test('gauge auto-shift CONTINUE is retained in saved settings', () => {
   expect(
-    parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { gaugeAutoShift: 'CONTINUE' } }))
-      ?.settings,
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { gaugeAutoShift: 'CONTINUE' } }))?.settings,
   ).toMatchObject({ gaugeAutoShift: 'CONTINUE' });
 });
 
 test('floating speed persistence keeps source precision and values above the generic speed cap', () => {
   const settings = { floatingHiSpeed: true, hiSpeed: 8 + 1 / 300 };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('fixed display area persists independently from floating mode', () => {
   const settings = { fixedDisplayArea: true, floatingHiSpeed: false };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('ADD LN and its generation probability persist independently of the original modifier choices', () => {
   const settings = { longNoteModifier: 'ADD_LN', longNoteRate: 0.375 };
-  expect(parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(
-    settings,
-  );
+  expect(readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings }))?.settings).toMatchObject(settings);
 });
 
 test('persists the automatic judge-timing mode without coercing invalid values', () => {
   const read = (value: unknown) =>
-    parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeTimingAutoAdjust: value } }),
-    )?.settings;
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeTimingAutoAdjust: value } }))?.settings;
   for (const mode of ['OFF', 'BEATORAJA', 'LR2-ON', 'LR2-SILENT'])
     expect(read(mode)).toMatchObject({ judgeTimingAutoAdjust: mode });
   expect(read(true)).not.toHaveProperty('judgeTimingAutoAdjust');
@@ -591,7 +597,7 @@ test('persists the automatic judge-timing mode without coercing invalid values',
 });
 
 test('drops the START TIME and END TIME a PRACTICE range used to store, keeping the other PRACTICE settings', () => {
-  const settings = parseOptionSettingsDocument(
+  const settings = readDocument(
     JSON.stringify({
       version: 0,
       updatedAt: 1,
@@ -605,30 +611,27 @@ test('drops the START TIME and END TIME a PRACTICE range used to store, keeping 
 
 test('persists the source SURVIVAL TO GROOVE policy', () => {
   expect(
-    parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { gaugeAutoShift: 'SURVIVAL_TO_GROOVE' } }),
-    )?.settings,
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { gaugeAutoShift: 'SURVIVAL_TO_GROOVE' } }))
+      ?.settings,
   ).toMatchObject({ gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
 });
 
 test('persists BEST CLEAR and validates the three source lower-bound choices', () => {
   for (const bottomShiftableGauge of ['ASSIST-EASY', 'EASY', 'GROOVE']) {
     expect(
-      parseOptionSettingsDocument(
+      readDocument(
         JSON.stringify({ version: 0, updatedAt: 1, settings: { gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge } }),
       )?.settings,
     ).toMatchObject({ gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge });
   }
   expect(
-    parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { bottomShiftableGauge: 'HARD' } }),
-    )?.settings,
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { bottomShiftableGauge: 'HARD' } }))?.settings,
   ).not.toHaveProperty('bottomShiftableGauge');
 });
 
 test('persists SELECT TO UNDER with its independent lower bound', () => {
   expect(
-    parseOptionSettingsDocument(
+    readDocument(
       JSON.stringify({
         version: 0,
         updatedAt: 1,
@@ -639,7 +642,7 @@ test('persists SELECT TO UNDER with its independent lower bound', () => {
 });
 
 test('scroll REMOVE parses and restores independently of visual CONSTANT', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { scrollModifier: 'REMOVE', visualConstant: false } }),
   );
   expect(document?.settings.scrollModifier).toBe('REMOVE');
@@ -650,28 +653,28 @@ test('scroll REMOVE parses and restores independently of visual CONSTANT', () =>
 });
 
 test('scroll ADD parameters persist with source bounds', () => {
-  const settings = parseOptionSettingsDocument(
+  const settings = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { scrollModifier: 'ADD', scrollSection: 0, scrollRate: 5 } }),
   )!.settings;
   expect(settings).toMatchObject({ scrollModifier: 'ADD', scrollSection: 1, scrollRate: 1 });
 });
 
 test('P.ATTACK survives settings parsing with its canonical recorded identifier', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeRuleset: 'lr2', gauge: 'P-ATTACK' } }),
   );
   expect(document?.settings).toMatchObject({ judgeRuleset: 'lr2', gauge: 'P-ATTACK' });
 });
 
 test('G.ATTACK keeps its canonical identifier through stored settings', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeRuleset: 'lr2', gauge: 'G-ATTACK' } }),
   );
   expect(document?.settings).toMatchObject({ judgeRuleset: 'lr2', gauge: 'G-ATTACK' });
 });
 
 test('EXTRA depth and scratch persist with source validation', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({
       version: 0,
       updatedAt: 1,
@@ -689,7 +692,7 @@ test('EXTRA depth and scratch persist with source validation', () => {
 });
 
 test('LR2 EXTRA selection and source minimum level survive settings round trips', () => {
-  const parsed = parseOptionSettingsDocument(
+  const parsed = readDocument(
     JSON.stringify({
       version: 0,
       updatedAt: 1,
@@ -730,14 +733,13 @@ test('LR2 EXTRA selection and source minimum level survive settings round trips'
   overlayOptionSettings(state, parsed!.settings);
   expect(state).toMatchObject({ lr2ExtraMode: true, lr2ExtraLevel: 2 });
   expect(
-    parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { lr2ExtraMode: 'yes', lr2ExtraLevel: 3 } }),
-    )!.settings,
+    readDocument(JSON.stringify({ version: 0, updatedAt: 1, settings: { lr2ExtraMode: 'yes', lr2ExtraLevel: 3 } }))!
+      .settings,
   ).not.toHaveProperty('lr2ExtraLevel');
 });
 
 test('SP TO DP persists as a source battle mode', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { judgeRuleset: 'lr2', battleMode: 'SP-TO-DP' } }),
   );
   expect(document?.settings.battleMode).toBe('SP-TO-DP');
@@ -747,7 +749,7 @@ test('SP TO DP persists as a source battle mode', () => {
 });
 
 test('7-to-9 pattern and scratch type persist through settings parsing and GUI restore', () => {
-  const document = parseOptionSettingsDocument(
+  const document = readDocument(
     JSON.stringify({ version: 0, updatedAt: 1, settings: { sevenToNinePattern: 6, sevenToNineType: 2 } }),
   );
   expect(document?.settings).toMatchObject({ sevenToNinePattern: 6, sevenToNineType: 2 });
@@ -757,6 +759,6 @@ test('7-to-9 pattern and scratch type persist through settings parsing and GUI r
 });
 
 test.each(['KEYS_24', 'KEYS_48', 'KEYS_6', 'KEYS_70'])('restores the %s filter from saved options', (keysFilter) => {
-  const doc = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { keysFilter } }));
+  const doc = readDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { keysFilter } }));
   expect(doc?.settings.keysFilter).toBe(keysFilter);
 });
