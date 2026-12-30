@@ -16,13 +16,14 @@ export interface ReplayJudgeNotes {
 /**
  * The event of a note. A replay holds what its notes are judged by and nothing they sound or look like, and the judge core
  * reads an event for its sounds, for a mine's damage, which the replay holds resolved, and for the `#CONDITIONAL` branch
- * and the place in the chart, which the time of the note stands for.
+ * and the place in the chart, which the time of the note stands for: that on the clock of the `#DEFAULT` branches, where the
+ * replay tells it.
  */
-function createEvent({ channel, conditional: tag, timeUs }: ReplayNote): BeMusicEvent {
+function createEvent({ channel, conditional: tag, timeUs, defaultTimeUs }: ReplayNote): BeMusicEvent {
   return {
     measure: 0,
     channel,
-    position: [timeUs, 1],
+    position: [defaultTimeUs ?? timeUs, 1],
     value: '00',
     ...(tag !== undefined ? { prepared: { conditional: { block: tag.block, branch: tag.branch } } } : {}),
   };
