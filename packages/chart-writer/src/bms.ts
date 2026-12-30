@@ -807,8 +807,14 @@ function reduceFraction(numerator: number, denominator: number): { numerator: nu
   };
 }
 
+/** The three digits of a measure in a line. A later measure has none; cutting it to three would move it to the start. */
 function toMeasure(measure: number): string {
-  return normalizeNonNegativeInt(measure).toString(10).padStart(3, '0').slice(-3);
+  const digits = normalizeNonNegativeInt(measure).toString(10).padStart(3, '0');
+  if (digits.length > 3)
+    throw new RangeError(
+      `Cannot export measure ${digits} to BMS, which has measures 000 to 999. Keep bmson or Be-Music JSON, or shorten the chart before exporting BMS.`,
+    );
+  return digits;
 }
 
 /** `value` in the fewest decimals that read back as the same number, without an exponent. */
