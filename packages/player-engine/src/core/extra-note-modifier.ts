@@ -77,7 +77,15 @@ export function addExtraNotes(
   const isUnrecorded = (lane: string): boolean => options.recorded?.unrecordedLanes?.has(lane) === true;
   const isUnsure = (lane: string): boolean => options.recorded?.unsure === true && isUnrecorded(lane);
   const noteCells = new Set(notes.map(({ beat, channel }) => `${channel}:${beat}`));
-  const recordedCells = new Set(options.recorded?.notes.map(({ channel, timeUs }) => `${channel}:${timeUs}`));
+  // How many of the recorded notes of a cell this modifier put there: a very fast tempo puts the notes of other rows in
+  // its microsecond.
+  const recordedCells = new Map<string, number>();
+  const countInCell = (cell: string, count: number): void =>
+    void recordedCells.set(cell, (recordedCells.get(cell) ?? 0) + count);
+  for (const { channel, timeUs } of options.recorded?.notes ?? []) countInCell(`${channel}:${timeUs}`, 1);
+  if (recordedCells.size > 0)
+    for (const { channel, seconds, endBeat } of notes)
+      if (endBeat === undefined) countInCell(`${channel}:${toMicroseconds(seconds)}`, -1);
   const orderedRows = [...rows].sort((a, b) => a[0] - b[0]);
   // A very fast tempo puts several rows in one microsecond: the recorded notes there do not tell which row they are of.
   const rowTimes = orderedRows.map(([, row]) => toMicroseconds(row[0]!.seconds));
@@ -93,7 +101,7 @@ export function addExtraNotes(
         holds.set(note.channel, { untilBeat: note.endBeat, untilUs: toMicroseconds(note.endSeconds ?? -Infinity) });
     }
     const timeUs = toMicroseconds(background[0]!.seconds);
-    const isRecorded = (lane: string): boolean => recordedCells.has(`${lane}:${timeUs}`);
+    const isRecorded = (lane: string): boolean => (recordedCells.get(`${lane}:${timeUs}`) ?? 0) > 0;
     const recordTells = options.recorded !== undefined && !sharedTimes.has(timeUs);
     const isHeld = (lane: string): boolean => {
       const hold = holds.get(lane);
