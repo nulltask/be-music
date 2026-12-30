@@ -66,16 +66,17 @@ import {
 import {
   createScrollDistanceMapper,
   createLR2ConstantScrollMapper,
+  isNoteInPlay,
+  listNotesInPlay,
   resolveConditionalBranches,
+  type MineInPlay,
+  type NoteInPlay,
   type ScrollDistanceMapperLike,
-  type TimedLandmineNote,
-  type TimedPlayableNote,
 } from '@be-music/player-engine/display';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { resolveOptionSource, type GaugePick } from '@be-music/player-engine/ruleset';
 import { collectChartVolumeMultipliers } from '../../chart/play-audio.ts';
 import { resolvePoorBGAFallbackKey } from '../../chart/play-bga.ts';
-import { selectNotesInPlay } from './notes-in-play.ts';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 import {
   chartVideoFileCue,
@@ -205,10 +206,10 @@ export interface PlayChartContext {
   scrollMapper: ScrollDistanceMapperLike | undefined;
   laneTimelineBeats: Float64Array;
   preparedChart: PreparedPlaybackChartData | undefined;
-  notes: TimedPlayableNote[];
-  drawNotes: TimedPlayableNote[];
-  mineNotes: TimedLandmineNote[];
-  invisibleNotes: TimedPlayableNote[];
+  notes: NoteInPlay[];
+  drawNotes: NoteInPlay[];
+  mineNotes: MineInPlay[];
+  invisibleNotes: NoteInPlay[];
   maxLongNoteBeatSpan: number;
   chartDurationSeconds: number;
   laneChannels: string[];
@@ -361,8 +362,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     selection: lanes,
     diagnostics: chartPlayEffect.diagnostics,
   };
-  // The engine's own preparation builds the playable / landmine / invisible note arrays, so the view holds the exact
-  // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
+  // The engine's own preparation builds the playable / landmine / invisible notes, so the view holds the exact note
+  // objects the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
   const preparation = {
     ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
@@ -382,12 +383,6 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   );
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
-  ctx.notes = prepared.notes;
-  // The same notes, and past a seamless PRACTICE loop's end the next round's: drawn only. The mines and the invisible
-  // notes are the engine's too, in the order they are drawn in.
-  ctx.drawNotes = prepared.renderNotes;
-  ctx.mineNotes = prepared.renderLandmineNotes;
-  ctx.invisibleNotes = prepared.renderInvisibleNotes;
   const sevenToNine = {
     flippedMerge: arrangement !== undefined && prepared.notes.length > 0 && isFlippedMerge(arrangement),
     laneKeys: ctx.options.laneKeys,
@@ -420,6 +415,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.resolvedPlayChart = resolvedPlay;
   ctx.activePlayChart = undefined;
   ctx.secondPlayerEvents = undefined;
+  // The lanes and the mine options have settled which notes and mines the play has.
+  adoptNotesInPlay(ctx, prepared);
   adoptChartLayout(ctx, prepared);
   const branches = resolveConditionalBranches(conditionalChart?.prepared?.conditionalBlocks);
   adoptChartTimelines(ctx, resolvedPlay, resolvedPlay, branches);
@@ -440,7 +437,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     prepared.battleMode === 'TWO-PLAYER' || prepared.battleMode === 'COUPLE'
       ? {
           score: createEmptyDisplayedScore(
-            prepared.scorableNotes.filter((note) => note.channel.startsWith('2')).length,
+            prepared.scorableNotes.filter((note) => isNoteInPlay(note) && note.channel.startsWith('2')).length,
           ),
           playState: createPlayState({ totalSeconds: ctx.chartDurationSeconds }),
         }
@@ -464,10 +461,9 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
           ({ prepared: { conditional: tag } = {} }) =>
             tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
         );
+      adoptNotesInPlay(ctx, prepared);
       adoptChartTimelines(ctx, active, resolvedPlay, branches);
       adoptPlayLength(ctx);
-      // A branch that lengthens a measure lengthens the long notes across it.
-      ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
       // The beatoraja layer retains the cue object it received when mounted.
       const mounted = ctx.bgaTimeline;
       const hadBGA = ctx.hasBGA;
@@ -754,11 +750,24 @@ function longestNoteBeatSpan(notes: PlayChartContext['notes']): number {
   return notes.reduce((max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)), 0);
 }
 
+/**
+ * The notes the play has in play, as the session counts them and the view draws them. The prepared chart holds those of
+ * every `#CONDITIONAL` branch, so each choice, and each seek, gives the play other lists.
+ */
+function adoptNotesInPlay(ctx: PlayChartContext, prepared: PreparedPlaybackChartData): void {
+  const { notes, drawNotes, mineNotes, invisibleNotes } = listNotesInPlay(prepared);
+  ctx.notes = notes;
+  ctx.drawNotes = drawNotes;
+  ctx.mineNotes = mineNotes;
+  ctx.invisibleNotes = invisibleNotes;
+  ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(notes);
+}
+
 /** How long the chart plays: to its last note, mine or background sound of the `#CONDITIONAL` branches in play. */
 function adoptPlayLength(ctx: PlayChartContext): void {
   let end = ctx.autoSampleTriggers.at(-1)?.seconds ?? 0;
-  for (const note of selectNotesInPlay(ctx, ctx.notes)) end = Math.max(end, note.endSeconds ?? note.seconds);
-  for (const mine of selectNotesInPlay(ctx, ctx.mineNotes)) end = Math.max(end, mine.seconds);
+  for (const note of ctx.notes) end = Math.max(end, note.endSeconds ?? note.seconds);
+  for (const mine of ctx.mineNotes) end = Math.max(end, mine.seconds);
   ctx.chartDurationSeconds = end;
 }
 
@@ -768,7 +777,6 @@ function adoptPlayLength(ctx: PlayChartContext): void {
  * also decides channel `17` (a lane in 9 KEY, FREE ZONE elsewhere).
  */
 function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChartData): void {
-  ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
   ctx.chartEnded = false;
   ctx.chartPlayVariant = prepared.resolvedChart.playVariant;
   ctx.footPedalChannel = prepared.laneDisplayMode === 'FOOTPEDAL' ? prepared.resolvedChart.footPedalChannel : undefined;
@@ -780,10 +788,11 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
   ctx.laneChannels =
     ctx.chartPlayVariant === '9' || ctx.footPedalChannel !== undefined
       ? prepared.laneBindings.map((binding) => binding.channel)
-      : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
+      : // The notes of every `#CONDITIONAL` branch: the lanes stay when a branch brings its notes in.
+        resolvePlayVariantLaneChannels(prepared.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the
   // full-combo cue's `combo === score.total` can fire.
-  ctx.score = createEmptyDisplayedScore(prepared.scorableNotes.length);
+  ctx.score = createEmptyDisplayedScore(prepared.scorableNotes.filter((note) => isNoteInPlay(note)).length);
   ctx.autoScratchChannels = resolveAutoScratchEnabled(ctx)
     ? new Set(prepared.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel))
     : new Set();

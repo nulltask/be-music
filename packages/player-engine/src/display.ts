@@ -28,6 +28,14 @@ export {
   type ScrollDistanceMapperOptions,
 } from './core/scroll-distance.ts';
 export { resolveConditionalBranches } from './core/conditional-branches.ts';
+export {
+  isNoteInPlay,
+  listNotesInPlay,
+  type MineInPlay,
+  type NoteInPlay,
+  type NotesInPlay,
+  type NotesOfEveryBranch,
+} from './core/notes-in-play.ts';
 export { DEFAULT_POOR_BGA_DISPLAY_SECONDS, pickActiveBGACue, pickActiveBGAKey } from './core/bga-timeline.ts';
 export {
   formatSeconds,

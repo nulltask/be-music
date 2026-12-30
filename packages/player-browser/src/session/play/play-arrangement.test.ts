@@ -197,7 +197,7 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
 test('mine REMOVE removes the same mines from the browser judgment and view bundle', () => {
   const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D2:01', 'bms') };
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
-  expect(play.mineNotes).toBe(play.preparedChart!.landmineNotes);
+  expect(play.preparedChart!.landmineNotes).toEqual([]);
   expect(play.mineNotes).toEqual([]);
   expect(play.preparedChart!.mineModifierChangeCount).toBe(1);
   // Removing mines changes the chart only, so LR2 rules take it too (#774); LR2 still decides when a mine goes off.
