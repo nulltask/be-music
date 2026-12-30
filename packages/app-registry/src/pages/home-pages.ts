@@ -21,7 +21,6 @@ import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import { STUDIO_PATH } from './layout.ts';
-import { pageText } from './text.ts';
 
 /** Where the search on the front page goes: every public list at once. */
 export const SEARCH_PATH = '/search';
@@ -30,50 +29,70 @@ export const SEARCH_PATH = '/search';
 const TEXT = {
   en: {
     heading: 'Be-Music Registry',
-    lead: 'BMS tracks and Packages published by their Creators.',
-    searchLabel: 'Search the Registry',
+    lead: 'Find your next favorite BMS track. Play supported tracks right away in Be-Music Play.',
+    searchLabel: 'Search by track, package, or creator name',
     search: 'Search',
     counts: 'What the Registry holds',
     newTracks: 'New tracks',
-    newPackages: 'New Packages',
+    newPackages: 'New packages',
     newCourses: 'New Courses',
     newTables: 'New difficulty tables',
-    newArtists: 'New Creators',
-    seeAll: 'See all',
-    empty: 'Nothing has been published yet.',
-    about: 'About the Registry',
+    newArtists: 'New creators',
+    seeAll: {
+      tracks: 'All tracks',
+      packages: 'All packages',
+      artists: 'All creators',
+      courses: 'All courses',
+      tables: 'All difficulty tables',
+    },
+    empty: 'No tracks have been published yet.',
+    about: 'Build your collection',
     aboutLead:
-      'Creators publish their BMS here, as Artists or Teams. Try a track in Be-Music Play, download it where its Creator allows, or add a Creator to your library to get their new releases.',
-    publishLead: 'Publish your BMS from Studio.',
+      'Add creators to your library to get their new releases. You can also save tracks to your device when downloads are available.',
+    publishTitle: 'Publish your BMS',
+    publishLead: 'Publish tracks and packages in Studio on your own or as a team.',
+    signInStudio: 'Sign in to open Studio',
+    guestPublish: 'To publish your work, add a passkey or link your Google or Discord account.',
     openStudio: 'Open Studio',
-    searchHeading: 'Search',
+    searchHeading: 'Find BMS tracks',
     searchResults: (q: string) => `Results for “${q}”`,
-    searchLead: 'Search every public list at once.',
-    noResults: (q: string) => `Nothing matches “${q}”.`,
+    searchLead: 'Enter a keyword, such as a track title or creator name.',
+    noResults: 'No results found',
+    retry: 'Try a shorter search or a different keyword.',
     moreResults: 'See all results',
   },
   ja: {
     heading: 'Be-Music Registry',
-    lead: 'クリエイター自身が公開した BMS の楽曲やパッケージを探せます。',
-    searchLabel: '楽曲やクリエイターを検索',
+    lead: 'お気に入りの BMS を見つけよう。対応する楽曲は Be-Music Play ですぐに遊べます。',
+    searchLabel: '楽曲名、パッケージ名、クリエイター名で検索',
     search: '検索',
     counts: 'Registry の登録数',
-    newTracks: '新着の楽曲',
-    newPackages: '新着のパッケージ',
+    newTracks: '新着楽曲',
+    newPackages: '新着パッケージ',
     newCourses: '新着のコース',
     newTables: '新着の難易度表',
-    newArtists: '新しいクリエイター',
-    seeAll: 'すべて見る',
-    empty: 'まだ公開されたものはありません。',
-    about: 'Registry について',
+    newArtists: '新着クリエイター',
+    seeAll: {
+      tracks: '楽曲一覧',
+      packages: 'パッケージ一覧',
+      artists: 'クリエイター一覧',
+      courses: 'コース一覧',
+      tables: '難易度表一覧',
+    },
+    empty: 'まだ楽曲が公開されていません。',
+    about: 'お気に入りの作品を集めよう',
     aboutLead:
-      'クリエイターが、アーティストまたはチームとして BMS を公開しています。Be-Music Play でテストプレイしたり、許可された作品をダウンロードしたり、クリエイターをライブラリに追加して新しいリリースを受け取ったりできます。',
-    publishLead: '自分の BMS は Studio から公開できます。',
+      '気になるクリエイターをライブラリに追加すると、新しい作品を受け取れます。ダウンロードに対応した作品は、手元に保存することもできます。',
+    publishTitle: 'あなたの BMS を公開しよう',
+    publishLead: '個人でもチームでも、Studio から楽曲やパッケージを公開できます。',
+    signInStudio: 'ログインして Studio を開く',
+    guestPublish: '作品を公開するには、パスキーを追加するか、Google または Discord と連携してください。',
     openStudio: 'Studio を開く',
-    searchHeading: '検索',
+    searchHeading: 'BMS を探す',
     searchResults: (q: string) => `「${q}」の検索結果`,
-    searchLead: '公開されているすべての一覧をまとめて検索します。',
-    noResults: (q: string) => `「${q}」に一致するものはありません。`,
+    searchLead: '楽曲名やクリエイター名など、気になるキーワードを入力してください。',
+    noResults: '検索結果が見つかりませんでした',
+    retry: 'キーワードを短くするか、別の言葉で検索してみてください。',
     moreResults: 'すべての結果を見る',
   },
 } as const;
@@ -95,6 +114,7 @@ export interface LandingInput extends HomeLists {
    * Who reads the page. A visitor signs in to register; a guest account cannot register and is asked to keep its
    * account instead; an author goes on to Studio.
    */
+  intakePaused: boolean;
   viewer: 'visitor' | 'guest' | 'author';
   showCoursesAndTables?: boolean | undefined;
   counts: RegistryCounts;
@@ -114,14 +134,16 @@ type ListKey = (typeof LISTS)[number]['key'];
 /** The search over every public list: the front page's first thing, and the search page's heading. */
 function searchForm(t: Text, q?: string): TemplateResult {
   return html`<form
-    class="flex w-full max-w-2xl gap-2"
+    class="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2"
     method="get"
     action=${SEARCH_PATH}
     role="search"
     data-home-search
   >
+    <label for="registry-search" class="col-span-2 text-sm sm:hidden">${t.searchLabel}</label>
     <input
-      class="input h-10 flex-1"
+      id="registry-search"
+      class="input h-10 w-full min-w-0 max-sm:placeholder:text-transparent"
       type="search"
       name="q"
       maxlength="64"
@@ -150,12 +172,11 @@ function countLinks(locale: Locale, t: Text, counts: RegistryCounts, showCourses
               data-count=${list.key}
             >
               <span class="text-xl">${entityIcon(list.kind)}</span>
-              <span class="grid">
-                <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value
-                  >${counts[list.key].toLocaleString(locale)}</span
-                >
-                <span class="text-muted-foreground text-xs">${nav[list.key]}</span>
-              </span>
+              <span class="flex-1 text-sm">${nav[list.key]}</span>
+              <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value
+                >${counts[list.key].toLocaleString(locale)}</span
+              >
+              ${actionIcon('ChevronRight')}
             </a>
           </li>`,
       )}
@@ -180,7 +201,7 @@ function listSection(input: {
   >
     <header class="flex items-baseline justify-between gap-3">
       <h2 class="text-base font-semibold" id=${`${input.id}-heading`}>${entityLabel(input.kind, input.heading)}</h2>
-      ${input.more === undefined ? nothing : html`<a class="text-sm" href=${input.more.href}>${input.more.label} →</a>`}
+      ${input.more === undefined ? nothing : html`<a class="inline-flex shrink-0 items-center gap-1 text-sm" href=${input.more.href}>${input.more.label}${actionIcon('ChevronRight')}</a>`}
     </header>
     ${
       input.rows.length === 0
@@ -202,13 +223,11 @@ function rowsOf(locale: Locale, lists: HomeLists, issuer: string | undefined): R
 }
 
 /** The way in for an author: Studio, a sign-in first, or for a guest account, how to keep it. */
-function publishLink(locale: Locale, t: Text, viewer: LandingInput['viewer']): TemplateResult {
-  const p = pageText(locale);
-  if (viewer === 'guest') return html`<p class="text-muted-foreground text-sm">${p.guestLead}</p>`;
+function publishLink(t: Text, viewer: LandingInput['viewer']): TemplateResult {
+  if (viewer === 'guest') return html`<p class="text-muted-foreground text-sm">${t.guestPublish}</p>`;
   return html`<p class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-    <span class="text-muted-foreground">${t.publishLead}</span>
     <a class="btn" data-variant="outline" href=${viewer === 'author' ? STUDIO_PATH : accountSignInPath(STUDIO_PATH)}
-      >${viewer === 'author' ? t.openStudio : p.signIn}</a
+      >${viewer === 'author' ? t.openStudio : t.signInStudio}${actionIcon('ArrowUpRight')}</a
     >
   </p>`;
 }
@@ -226,7 +245,7 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
       id: `new-${key}`,
       kind: list.kind,
       heading,
-      more: input.counts[key] > 0 ? { label: t.seeAll, href: list.path } : undefined,
+      more: input.counts[key] > 0 ? { label: t.seeAll[key], href: list.path } : undefined,
       rows: rows[key],
       ...(empty === undefined ? {} : { empty }),
     });
@@ -246,20 +265,29 @@ export function landingBody(locale: Locale, input: LandingInput): TemplateResult
         ${section('artists', t.newArtists)} ${section('tables', t.newTables)} ${section('courses', t.newCourses)}
       </div>
     </div>
-    <section class="card" data-size="sm" aria-labelledby="about-heading" data-home-about>
-      <header><h2 id="about-heading">${t.about}</h2></header>
-      <section class="grid gap-3">
-        <p class="text-muted-foreground max-w-prose text-sm">${t.aboutLead}</p>
-        ${publishLink(locale, t, input.viewer)}
+    <div class=${input.intakePaused ? 'grid' : 'grid gap-4 md:grid-cols-2'}>
+      <section class="card" data-size="sm" aria-labelledby="about-heading" data-home-about>
+        <header><h2 id="about-heading">${t.about}</h2></header>
+        <section><p class="text-muted-foreground text-sm">${t.aboutLead}</p></section>
       </section>
-    </section>`;
+      ${
+        input.intakePaused
+          ? nothing
+          : html`<section class="card" data-size="sm" aria-labelledby="publish-heading" data-home-publish>
+              <header><h2 id="publish-heading">${t.publishTitle}</h2></header>
+              <section class="grid gap-3">
+                <p class="text-muted-foreground text-sm">${t.publishLead}</p>
+                ${publishLink(t, input.viewer)}
+              </section>
+            </section>`
+      }
+    </div>`;
 }
 
 export interface SearchInput extends HomeLists {
   issuer?: string | undefined;
   q?: string;
-  /** The lists whose search found more than the page shows. */
-  more: ReadonlySet<ListKey>;
+  totals: RegistryCounts | undefined;
 }
 
 /** `/search?q=`: the first few of each list that match, each with the link to all of that list's results. */
@@ -281,16 +309,23 @@ export function searchBody(locale: Locale, input: SearchInput): TemplateResult {
         ? nothing
         : found
           ? html`<div class="grid gap-8">
-              ${LISTS.map((list) =>
-                listSection({
+              ${LISTS.map((list) => {
+                const total = input.totals?.[list.key] ?? 0;
+                const count = total.toLocaleString(locale);
+                return listSection({
                   id: `found-${list.key}`,
                   kind: list.kind,
-                  heading: nav[list.key],
-                  more: input.more.has(list.key) ? { label: t.moreResults, href: listHref(list.path, q) } : undefined,
+                  heading: locale === 'ja' ? `${nav[list.key]}（${count}件）` : `${nav[list.key]} (${count})`,
+                  more:
+                    total > rows[list.key].length ? { label: t.moreResults, href: listHref(list.path, q) } : undefined,
                   rows: rows[list.key],
-                }),
-              )}
+                });
+              })}
             </div>`
-          : html`<p class="text-muted-foreground" role="status">${t.noResults(q)}</p>`
+          : html`<div class="grid justify-items-center gap-2 py-8 text-center" role="status">
+              <span class="text-muted-foreground">${actionIcon('SearchX')}</span>
+              <p class="font-semibold">${t.noResults}</p>
+              <p class="text-muted-foreground text-sm">${t.retry}</p>
+            </div>`
     }`;
 }

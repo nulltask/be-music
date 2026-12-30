@@ -61,11 +61,45 @@ const course = {
 const dates = (row: string) => row.match(/precision="recent"/g)?.length ?? 0;
 
 describe('public list rows', () => {
-  test('a Package names its owner, Edition and its date, and counts its tracks', () => {
+  test('creator rows distinguish teams and count all members beyond the visible avatars', () => {
+    const members = Array.from({ length: 7 }, (_, i) => ({ ...owner, slug: 'artist-' + i }));
+    const team = { ...owner, kind: 'team' as const, tracks: 1, members };
+    const ja = renderHTML(artistRow('ja', team));
+    expect(ja).toContain('チーム');
+    expect(ja).toContain('7人');
+    expect(ja).toContain('1曲');
+    expect(ja.match(/role="listitem"/g)).toHaveLength(5);
+    const en = renderHTML(artistRow('en', team));
+    expect(en).toContain('7 members');
+    expect(en).toContain('1 track');
+    const solo = renderHTML(artistRow('en', { ...owner, tracks: 2 }));
+    expect(solo).toContain('inline-size:40px');
+    expect(solo).not.toContain('data-team-members');
+    expect(solo).not.toContain('>Team<');
+  });
+  test('a Package shows its owner, track count and publication or update date', () => {
     const row = renderHTML(packageRow('en', pkg));
     expect(row).toContain('href="/artists/ann"');
     expect(row).toContain('3 tracks');
+    expect(row).toContain('Updated');
+    expect(row).not.toContain('Edition 2');
+    const first = { ...pkg, tracks: 1, currentEdition: { ...pkg.currentEdition!, revision: 1 } };
+    expect(renderHTML(packageRow('en', first))).toContain('Published');
+    expect(renderHTML(packageRow('ja', first))).toContain('公開');
+    expect(renderHTML(packageRow('ja', pkg))).toContain('更新');
+    expect(renderHTML(packageRow('ja', pkg))).toContain('3曲');
     expect(dates(row)).toBe(1);
+  });
+
+  test('package actions add the collection or download a single track', () => {
+    const item = { ...pkg, downloads: [{ label: 'Orbit', size: '2 KiB', href: '/orbit.zip' }] };
+    const row = renderHTML(packageRow('en', item));
+    expect(row).toContain('Add all tracks to your library');
+    expect(row).toContain('Choose a track to download');
+    expect(row).toContain('Orbit');
+    expect(row).toContain('ZIP · 2 KiB');
+    expect(renderHTML(packageRow('ja', item))).toContain('ダウンロードする楽曲を選択');
+    expect(renderHTML(packageRow('ja', pkg))).not.toContain('data-download-menu');
   });
 
   test('a row on its owner’s page leaves the owner out', () => {

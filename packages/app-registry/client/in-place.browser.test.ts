@@ -23,7 +23,7 @@ const tablePage = (now: string, entries: string) =>
 const UPLOAD = `<section>
     <div data-upload data-publisher-id="p" data-package-id="p" data-terms-version="1">
       <div data-upload-picker><input type="file" multiple><div data-drop-zone></div></div>
-      <form hidden data-bulk-form><ol data-bulk-folders></ol><button type="submit">Start</button></form>
+      <form hidden data-bulk-form><ol data-bulk-folders></ol><div data-rights-panel></div><div data-visibility-panel></div><div data-bulk-terms></div><div data-bulk-actions></div></form>
       <div data-upload-status></div>
     </div>
     <div data-bulk-progress hidden></div>
@@ -154,12 +154,148 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
   dropFolders('one', 'two');
   const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
   await vi.waitFor(() => expect(form.hidden).toBe(false));
+  form.querySelector<HTMLButtonElement>('[data-bulk-folders] button:nth-child(3)')!.click();
   form.requestSubmit();
   const list = () => document.querySelector<HTMLElement>('[data-bulk-progress]')!;
   await vi.waitFor(() => expect(list().querySelectorAll('li')).toHaveLength(2));
+  expect(list().querySelector('dialog')?.open).toBe(true);
+  expect(list().querySelectorAll('[role=progressbar]')).toHaveLength(2);
   await updateInPlace('1');
   expect(list().hidden).toBe(false);
   refuse();
   await vi.waitFor(() => expect(list().querySelectorAll('[role=alert]')).toHaveLength(2));
+  expect(list().querySelectorAll('[role=progressbar]')).toHaveLength(1);
   expect(list().querySelectorAll('button')).toHaveLength(1);
+});
+
+test('the picker highlights drops and rejects multiple ZIPs before creating a draft', async () => {
+  open(packagePage('0'));
+  mountUpload(document.querySelector<HTMLElement>('[data-upload]')!);
+  const zone = document.querySelector('[data-drop-zone]')!;
+  zone.dispatchEvent(new DragEvent('dragover'));
+  expect(zone.hasAttribute('data-dragging')).toBe(true);
+  const files = ['first.zip', 'second.ZIP'].map((name) => new File([], name));
+  zone.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items: [], files } }));
+  expect(zone.hasAttribute('data-dragging')).toBe(false);
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('one ZIP at a time'));
+});
+
+test('the registration dialog stays open during a batch and unlocks after failure', async () => {
+  open(
+    packagePage('0')
+      .replace('<section>', '<dialog><form method="dialog"><button>Close</button></form>')
+      .replace('</section>', '</dialog>'),
+  );
+  const dialog = document.querySelector('dialog')!;
+  dialog.showModal();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  serve('', {
+    '/v0/registrations': async () => {
+      await pending;
+      return Response.json({ code: 'other', detail: 'Test error' }, { status: 403 });
+    },
+  });
+  mountUpload(dialog.querySelector<HTMLElement>('[data-upload]')!);
+  const items = ['first', 'second'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
+  dialog
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items, files: [] } }));
+  const form = dialog.querySelector<HTMLFormElement>('[data-bulk-form]')!;
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  form.querySelector<HTMLButtonElement>('[data-bulk-folders] button:nth-child(3)')!.click();
+  form.requestSubmit();
+  await vi.waitFor(() => expect(dialog.querySelectorAll('[role=progressbar]')).toHaveLength(2));
+  expect(dialog.querySelectorAll('[data-current-track] [role=progressbar]')).toHaveLength(1);
+  expect(dialog.open).toBe(true);
+  expect(dialog.querySelector('button')!.disabled).toBe(true);
+  expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+  release();
+  await vi.waitFor(() => expect(dialog.querySelector('button')!.disabled).toBe(false));
+  expect(dialog.querySelectorAll('[role=alert]')).toHaveLength(2);
+});
+
+test.each([true, false])('uses the chosen settings for each track and retry (individual: %s)', async (individual) => {
+  open(
+    packagePage('0').replace(
+      '<ol data-bulk-folders></ol>',
+      `<div data-bulk-folders></div>
+    <input type="radio" name="role" value="author" checked><input type="radio" name="role" value="licensed-distributor">
+    <input type="checkbox" name="uses" value="webPlayback" checked disabled><input type="checkbox" name="uses" value="originalDownload" checked><input type="hidden" name="uses" value="webPlayback">
+    <input type="radio" name="releaseVisibility" value="public" checked><input type="radio" name="releaseVisibility" value="private"><fieldset data-public-settings><input type="checkbox" name="publicPackageAllowed" value="yes" checked><select name="addOnPolicy"><option>approval</option><option>open</option></select></fieldset>`,
+    ),
+  );
+  let count = 0;
+  const sent: string[][] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = input instanceof Request ? input.url : String(input);
+    if (path.endsWith('/registrations')) return Response.json({ id: String(++count) });
+    if (path.endsWith('/uploads'))
+      return Response.json({
+        items: [
+          { id: 'upload', path: 'a.bms', expectedSize: 9, createdAt: '2099-01-01T00:00:00Z', state: 'completed' },
+        ],
+      });
+    if (path.endsWith('/settings')) {
+      const values = init!.body as FormData;
+      sent.push([path, ...values.values()].map(String));
+      return new Response('failed', { status: 403 });
+    }
+    return Response.json({ generation: 1, state: 'UPLOADING' });
+  });
+  mountUpload(document.querySelector<HTMLElement>('[data-upload]')!);
+  const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder('Collection/' + name) }));
+  document
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items, files: [] } }));
+  const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  const click = (label: string) =>
+    [...form.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click();
+  expect(form.textContent).toContain('2 tracks found');
+  expect(form.textContent).not.toContain('Collection/');
+  click('Per track');
+  form.querySelector<HTMLInputElement>('[value="licensed-distributor"]')!.click();
+  form.querySelector<HTMLInputElement>('[value="originalDownload"]')!.click();
+  click('Next');
+  expect(form.querySelector<HTMLElement>('[data-rights-panel]')!.hidden).toBe(false);
+  click('Next');
+  expect(form.querySelector<HTMLElement>('[data-visibility-panel]')!.hidden).toBe(false);
+  const visibility = form.querySelector<HTMLInputElement>('[value=private]')!;
+  const policy = form.querySelector<HTMLSelectElement>('[name=addOnPolicy]')!;
+  policy.value = 'open';
+  visibility.click();
+  expect(policy.matches(':disabled')).toBe(true);
+  expect(form.querySelector('[name=publicPackageAllowed]')!.matches(':disabled')).toBe(true);
+  const track = form.querySelector('select')!;
+  track.value = '1';
+  track.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(visibility.checked).toBe(false);
+  expect(policy.matches(':disabled')).toBe(false);
+  expect(policy.value).toBe('approval');
+  click('Back');
+  click('Back');
+  click('All tracks');
+  if (individual) {
+    click('Per track');
+    form.querySelector<HTMLButtonElement>('ol button')!.click();
+    expect(visibility.checked).toBe(true);
+    expect(policy.value).toBe('open');
+    expect(policy.matches(':disabled')).toBe(true);
+  }
+  click('3. Visibility');
+  expect(form.querySelector('[data-bulk-start] .lucide-upload')).not.toBeNull();
+  click('Upload 2 tracks');
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  const shared = ['author', 'originalDownload', 'webPlayback', 'public', 'yes', 'approval', '1'];
+  expect(sent[0]).toEqual([
+    '/drafts/1/settings',
+    ...(individual ? ['licensed-distributor', 'webPlayback', 'private', '1'] : shared),
+  ]);
+  expect(sent[1]).toEqual(['/drafts/2/settings', ...shared]);
+  document.querySelector<HTMLButtonElement>('[data-bulk-progress] button')!.click();
+  await vi.waitFor(() => expect(sent).toHaveLength(4));
+  expect(sent.slice(2)).toEqual(sent.slice(0, 2));
 });

@@ -14,15 +14,15 @@ export interface LibraryTarget {
   id: string;
 }
 
-/** The subscriptions that bring the track `?2` in: its own, its Artist's or Team's, or a Package's that holds it. */
-const TRACK_REASONS = `(target_kind = 'track' and target_id = ?2)
+/** The subscriptions that bring a track in: its own, its Artist's or Team's, or a Package's that holds it. */
+const trackReasons = (id: '?2' | 'candidate.value') => `(target_kind = 'track' and target_id = ${id})
   or (target_kind in ('artist', 'team') and target_id in (
-    select publisher_id from tracks where id = ?2
-    union select publisher_id from distributions where track_id = ?2))
+    select publisher_id from tracks where id = ${id}
+    union select publisher_id from distributions where track_id = ${id}))
   or (target_kind = 'package' and target_id in (
     select p.id from packages p join package_entries pe on pe.edition_id = p.current_edition_id
       join releases r on r.id = pe.release_id join distributions d on d.id = r.distribution_id
-    where d.track_id = ?2))`;
+    where d.track_id = ${id}))`;
 
 /**
  * The subscriptions that bring the logical chart `?2` in: its own, its track's, its Artist's or Team's, or a
@@ -54,7 +54,7 @@ export async function libraryReasons(
 ): Promise<LibraryReason[]> {
   const condition =
     target.kind === 'track'
-      ? TRACK_REASONS
+      ? trackReasons('?2')
       : target.kind === 'chart'
         ? CHART_REASONS
         : `target_kind = ?3 and target_id = ?2`;
@@ -71,4 +71,24 @@ export async function libraryReasons(
     const name = names[index];
     return name === undefined ? [] : [{ ...reason, name }];
   });
+}
+
+/** Check all visible package tracks together, ignoring subscriptions whose targets are no longer readable. */
+export async function libraryTrackIds(
+  ctx: CatalogContext,
+  accountSub: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await ctx.env.DB.prepare(`
+    select candidate.value as track_id, s.target_kind, s.target_id
+    from json_each(?2) candidate join subscriptions s on s.account_sub = ?1
+    where (${trackReasons('candidate.value')})`)
+    .bind(accountSub, JSON.stringify([...new Set(ids)]))
+    .all<{ track_id: string; target_kind: SubscriptionKind; target_id: string }>();
+  const names = await catalogTargetNames(
+    ctx,
+    rows.results.map((row) => ({ kind: row.target_kind, id: row.target_id })),
+  );
+  return new Set(rows.results.filter((_, i) => names[i] !== undefined).map((row) => row.track_id));
 }

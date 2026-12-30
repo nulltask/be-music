@@ -1,3 +1,5 @@
+import { readIntake } from '../operations/intake.ts';
+import { EMBED_JS_HASH } from './client.generated.ts';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import type { Hono } from 'hono';
 import {
@@ -46,7 +48,7 @@ import {
 } from './browse-pages.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
-import { libraryReasons, type LibraryTarget } from '../library/contains.ts';
+import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -112,7 +114,7 @@ export async function packageRowItems(
       const archive = originalArchive ?? compactArchive;
       return archive === undefined
         ? []
-        : [{ label: `${release.title} (ZIP, ${formatBytes(archive.size)})`, href: archive.url }];
+        : [{ label: release.title, size: formatBytes(archive.size), href: archive.url }];
     }),
   }));
 }
@@ -133,11 +135,12 @@ async function publicationsOf(
   const query = { ownerPublisherId, limit: MAX_PAGE_SIZE };
   const showCoursesAndTables = c.env.SHOW_COURSES_AND_TABLES === 'true';
   const [packages, courses, tables] = await Promise.all([
-    searchPackages(c, query),
+    searchPackages(c, query, true),
     showCoursesAndTables ? searchCourses(c, query) : { items: [] },
     showCoursesAndTables ? searchTables(c, query) : { items: [] },
   ]);
   return {
+    packageCount: packages.total!,
     packages: await packageRowItems(c, packages.items),
     courses: courseRowItems(c, courses.items),
     tables: tables.items,
@@ -190,7 +193,7 @@ async function publicPage(c: AppContext, actor: Actor | null, input: Omit<Public
   const frame = await frameFor(c, actor);
   return page(
     c,
-    frame,
+    actor === null ? { ...frame, embedScript: `/assets/embed.js?v=${EMBED_JS_HASH}` } : frame,
     input.name,
     publicBody(frame.locale, {
       ...input,
@@ -208,25 +211,39 @@ async function publicPage(c: AppContext, actor: Actor | null, input: Omit<Public
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
   pages.get('/artists', async (c) => {
-    const result = await browseArtists(c, listQuery(c));
+    const result = await browseArtists(c, listQuery(c), undefined, true);
     const frame = await frameFor(c, await visitor(c));
     return page(
       c,
       frame,
       browseText(frame.locale).artists,
-      artistsBody(frame.locale, { ...listState(c, result.nextCursor), items: result.items }),
+      artistsBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items: result.items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 
   pages.get('/tracks', async (c) => {
-    const result = await browseTracks(c, listQuery(c));
+    const result = await browseTracks(c, listQuery(c), undefined, true);
     const frame = await frameFor(c, await visitor(c));
     const items = await trackRowItems(c, result.items);
     return page(
       c,
       frame,
       browseText(frame.locale).tracks,
-      tracksBody(frame.locale, { ...listState(c, result.nextCursor), items }),
+      tracksBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 
@@ -296,6 +313,16 @@ async function packagePage(c: AppContext) {
     return seeOther(c, `/packages/${pkg.id}/edit`);
   }
   const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
+  const library = await libraryStatus(c, actor, { kind: 'package', id: pkg.id });
+  const added = library.reasons.length > 0;
+  const included =
+    actor && !actor.anonymous && !added
+      ? await libraryTrackIds(
+          { env: c.env, now: c.get('deps').now },
+          actor.sub,
+          entries.map((entry) => entry.trackId),
+        )
+      : undefined;
   const releaseIds = entries.map((entry) => entry.releaseId);
   const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
   const owners = new Map(
@@ -313,13 +340,14 @@ async function packagePage(c: AppContext) {
     name: pkg.title,
     description: pkg.description,
     owner: pkg.owner,
-    edition: pkg.currentEdition.revision,
-    library: await libraryStatus(c, actor, { kind: 'package', id: pkg.id }),
+    packageRevision: pkg.currentEdition,
+    library,
     catalogURL: pkg.catalogURL!,
     bemuseURL: pkg.bemuseURL!,
     ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
     entries: entries.map((entry): PublicEntry => ({
       trackId: entry.trackId,
+      inLibrary: added || included?.has(entry.trackId) === true,
       title: entry.title,
       artist: entry.artist,
       publisherName: entry.publisher.name,
@@ -401,7 +429,7 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
   const fingerprints = [
     ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
   ];
-  const [baseRelease, canManage, chartSummaries, chartsets, proxies] = await Promise.all([
+  const [baseRelease, canManage, chartSummaries, chartsets, proxies, intake] = await Promise.all([
     addOnBaseForTrack(c.env.DB, track.id),
     actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
     scoreboardChartSummaries(c.env, fingerprints),
@@ -410,13 +438,14 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
       c,
       track.releases.map((release) => release.id),
     ),
+    readIntake(c.env.DB),
   ]);
   const chartset = agreedChartset(chartsets, fingerprints);
   const manage = canManage !== undefined;
   const pending = manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
   return page(
     c,
-    frame,
+    actor === null ? { ...frame, embedScript: `/assets/embed.js?v=${EMBED_JS_HASH}` } : frame,
     track.title,
     trackBody(frame.locale, {
       issuer: c.env.AUTH_ISSUER,
@@ -426,12 +455,12 @@ async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
       ...(chartset === undefined ? {} : { chartset }),
       library: await libraryStatus(c, actor, { kind: 'track', id: track.id }),
       proxyUploads: proxies,
-      catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
       ...(baseRelease === null
         ? {}
         : {
             addOns: {
               policy: baseRelease.add_on_policy,
+              intakePaused: intake.paused,
               manage,
               pending,
               termsVersion: termsVersionOf(c),

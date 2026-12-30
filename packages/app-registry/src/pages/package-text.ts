@@ -5,7 +5,7 @@ const TEXT = {
   en: {
     packages: 'Packages',
     packagesLead:
-      'Create a Package that players can add to their library. Include your own releases or those you have permission to distribute. Each time you publish, you create an Edition that cannot be edited.',
+      'Create a Package that players can add to their library. Include your own releases or those you have permission to distribute. Each time you publish, you create a revision that cannot be edited.',
     newPackage: 'New Package',
     title: 'Title',
     description: 'Description',
@@ -25,7 +25,7 @@ const TEXT = {
     changeVisibility: 'Change visibility',
     visibilityNote: {
       package:
-        'Changes at once, and for the next Edition too. Private keeps the Package to its members: it leaves the lists and its catalog stops answering until you make it public again.',
+        'Changes at once, and for the next revision too. Private keeps the Package to its members: it leaves the lists and its catalog stops answering until you make it public again.',
       course:
         'Changes at once, and for the next revision too. Private keeps the Course to its members: it leaves the lists and its page and exports stop answering. Difficulty tables published before keep their copy of it.',
       table:
@@ -67,8 +67,8 @@ const TEXT = {
     untitled: 'Untitled',
     publish: 'Publish',
     publishLead: (revision: number) =>
-      `Publish these entries as Edition ${revision}. You cannot edit this Edition after publication.`,
-    published: (revision: number) => `Edition ${revision} is published.`,
+      `Publish these entries as Revision ${revision}. You cannot edit this revision after publication.`,
+    published: (revision: number) => `Revision ${revision} is published.`,
     publishedNever: 'Not published yet.',
     takeDown: 'Take down',
     takeDownDialog: {
@@ -86,8 +86,23 @@ const TEXT = {
     stale: 'The Package changed since you opened it. Check it and try again.',
     libraryLead:
       'Adding it to your library brings its new releases into Be-Music Play. Sign in there to keep your library on every device.',
-    chartStats: 'Chart statistics',
-    catalog: 'Catalog (JSON)',
+    creatorExternalLead: 'Add a catalog URL to a compatible player to play tracks by this creator.',
+    creatorTooltip: 'Add all tracks by this creator to your library',
+    creatorAddLead:
+      'Add this creator’s published tracks to your Be-Music Play library. New tracks appear automatically.',
+    creatorAddedLead: 'New tracks by this creator appear in your library automatically.',
+    addAll: 'Add all tracks to your library',
+    added: 'In your library',
+    addLead:
+      'Add all tracks to your Be-Music Play library. New tracks appear automatically when the package is updated.',
+    addedLead: 'New tracks in this package appear automatically in your Be-Music Play library.',
+    playLead: 'You can play individual tracks without adding the package to your library.',
+    externalPlayers: 'Use with other players',
+    externalLead: 'Add a catalog URL to a compatible player to use this package.',
+    nativeCatalog: 'Be-Music catalog (JSON)',
+    copyURL: 'Copy URL',
+    manualURL: 'The URL is selected. Use your device’s Copy command.',
+    openCatalog: (name: string) => `Open ${name} in a new tab`,
     bemuse: 'Bemuse music server',
     artist: 'Artist',
     team: 'Team',
@@ -95,7 +110,7 @@ const TEXT = {
     track: 'Track',
     publisher: 'Creator',
     trackArtist: 'Artist',
-    edition: (revision: number) => `Edition ${revision}`,
+    revision: (revision: number) => `Revision ${revision}`,
     nothingListed: 'Nothing is published here yet.',
     grants: 'Packages',
     grantPublic: 'Let any public Package list this release',
@@ -105,7 +120,7 @@ const TEXT = {
   ja: {
     packages: 'パッケージ',
     packagesLead:
-      '公開済みのリリースを集めて、プレイヤーがライブラリに追加できる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
+      '公開済みのリリースを集めて、プレイヤーがライブラリに追加できる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しいリビジョンが作成され、公開後はその内容を変更できません。',
     newPackage: '新しいパッケージ',
     title: 'タイトル',
     description: '説明',
@@ -124,7 +139,7 @@ const TEXT = {
     changeVisibility: '公開範囲を変更',
     visibilityNote: {
       package:
-        'すぐに切り替わり、次のエディションにも引き継がれます。非公開にするとメンバーだけが見られます。公開に戻すまで一覧から外れ、カタログも配信しません。',
+        'すぐに切り替わり、次のリビジョンにも引き継がれます。非公開にするとメンバーだけが見られます。公開に戻すまで一覧から外れ、カタログも配信しません。',
       course:
         'すぐに切り替わり、次のリビジョンにも引き継がれます。非公開にするとメンバーだけが見られます。一覧から外れ、ページとエクスポートも開けなくなります。公開済みの難易度表は、取り込んだコースをそのまま持ち続けます。',
       table:
@@ -166,8 +181,8 @@ const TEXT = {
     untitled: '無題',
     publish: '公開',
     publishLead: (revision: number) =>
-      `現在の一覧を Edition ${revision} として公開します。公開後はこの Edition を変更できません。`,
-    published: (revision: number) => `Edition ${revision} を公開中です。`,
+      `現在の一覧をリビジョン ${revision} として公開します。公開後はこのリビジョンを変更できません。`,
+    published: (revision: number) => `リビジョン ${revision} を公開中です。`,
     publishedNever: 'まだ公開していません。',
     takeDown: '取り下げ',
     takeDownDialog: {
@@ -185,8 +200,21 @@ const TEXT = {
     stale: '開いたあとでパッケージが変わりました。確かめてから、もう一度試してください。',
     libraryLead:
       'ライブラリに追加すると、新しいリリースが Be-Music Play に届きます。Be-Music Play でログインすると、どの端末でも同じライブラリを使えます。',
-    chartStats: '譜面統計',
-    catalog: 'カタログ（JSON）',
+    creatorExternalLead: '対応するプレイヤーにカタログのURLを登録して、このクリエイターの楽曲を利用できます。',
+    creatorTooltip: 'このクリエイターの楽曲をまとめて追加',
+    creatorAddLead: '公開中の楽曲を Be-Music Play のライブラリに追加します。新しい楽曲も自動で反映されます。',
+    creatorAddedLead: '新しい楽曲が公開されると、ライブラリに自動で反映されます。',
+    addAll: 'まとめてライブラリに追加',
+    added: 'ライブラリに追加済み',
+    addLead: '収録曲を Be-Music Play のライブラリに追加します。新しい曲が追加されると、自動で反映されます。',
+    addedLead: '新しい曲が追加されると、Be-Music Play のライブラリに自動で反映されます。',
+    playLead: 'パッケージをライブラリに追加しなくても、1曲ずつ遊べます。',
+    externalPlayers: '外部プレイヤーとの連携',
+    externalLead: '対応するプレイヤーにカタログのURLを登録して、このパッケージを利用できます。',
+    nativeCatalog: 'Be-Music カタログ（JSON）',
+    copyURL: 'URLをコピー',
+    manualURL: 'URLを選択しました。端末のコピー機能でコピーしてください。',
+    openCatalog: (name: string) => `${name}を新しいタブで開く`,
     bemuse: 'Bemuse music server',
     artist: 'アーティスト',
     team: 'チーム',
@@ -194,7 +222,7 @@ const TEXT = {
     track: '曲',
     publisher: 'クリエイター',
     trackArtist: 'アーティスト',
-    edition: (revision: number) => `Edition ${revision}`,
+    revision: (revision: number) => `リビジョン ${revision}`,
     nothingListed: 'まだ何も公開されていません。',
     grants: 'パッケージ',
     grantPublic: 'すべての公開パッケージにこのリリースを載せることを許可する',

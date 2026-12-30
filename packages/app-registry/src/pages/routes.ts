@@ -53,7 +53,14 @@ import { mountStudioPages } from './studio-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
-import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_HASH_JS, UPLOAD_ZIP_JS } from './client.generated.ts';
+import {
+  EMBED_JS,
+  EMBED_JS_HASH,
+  CLIENT_JS,
+  CLIENT_JS_HASH,
+  UPLOAD_HASH_JS,
+  UPLOAD_ZIP_JS,
+} from './client.generated.ts';
 import {
   archivedDraftsBody,
   draftBody,
@@ -534,6 +541,15 @@ export function createPages() {
     c.body(UPLOAD_HASH_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
+
+  pages.get('/assets/embed.js', (c) =>
+    c.body(EMBED_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      // The page asks for it by content hash (`?v=`), so a deployed change is fetched at once.
+      'cache-control': c.req.query('v') === EMBED_JS_HASH ? 'public, max-age=31536000, immutable' : 'no-cache',
       'x-content-type-options': 'nosniff',
     }),
   );

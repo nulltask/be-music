@@ -1,6 +1,14 @@
 import { catalogStatsPage } from '../library/chart-stats.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
+import {
+  artistAvatarURL,
+  browseArtists,
+  browseTracks,
+  metadataLabel,
+  publisherPath,
+  trackPath,
+} from '../browse/browse.ts';
+import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -202,6 +210,11 @@ describe('public pages', () => {
     }
 
     const list = await text('/artists?q=crew');
+    expect(list).toContain('1 result');
+    expect(list).toContain('placeholder="Search by name or handle"');
+    const afterTeam = await text(`/artists?q=crew&cursor=${team.id}&lang=ja`);
+    expect(afterTeam).toContain('検索結果 1件');
+    expect(afterTeam).not.toContain('href="/teams/crew-team"');
     expect(list).toContain('href="/teams/crew-team"');
     const row = list.slice(list.indexOf('href="/teams/crew-team"'));
     const avatars = row.slice(row.indexOf('data-team-members'), row.indexOf('</li>'));
@@ -240,6 +253,8 @@ describe('public pages', () => {
     const artistList = await artists.text();
     expect(artistList).toContain('<html lang="ja"');
     expect(artistList).toContain('data-compact-list');
+    expect(artistList).toMatch(/全[0-9,]+件/);
+    expect(artistList).toContain('placeholder="名前・ユーザー名で検索"');
     expect(artistList).not.toContain('<table');
     const header = artistList.slice(artistList.indexOf('<header'), artistList.indexOf('</header>'));
     expect(header).toContain('popovertarget="registry-navigation"');
@@ -266,30 +281,72 @@ describe('public pages', () => {
     expect(tracks).toContain(`href="https://play.be-music.app/?release=${alpha.release.id}"`);
     // Each row says what its charts offer: their key modes, and no level where the charts give none.
     expect(tracks).toMatch(/>7KEY</);
-    expect(tracks).not.toMatch(/>Level /);
-    await published('browse-ann', 'Leveled Kappa', 'public', undefined, undefined, {
+    expect(tracks).not.toMatch(/>(?:Level|Lv\.) /);
+    const leveled = await published('browse-ann', 'Leveled Kappa', 'public', undefined, undefined, {
       'song/easy.bms': `${TEST_CHART}\n#PLAYLEVEL 3`,
-      'song/hard.bms': `${TEST_CHART}\n#PLAYLEVEL 12`,
+      'song/hard.bms': `${TEST_CHART}\n#PLAYLEVEL 12\n#BPM 120\n#00203:B4\n#00328:01`,
       'song/kick.wav': 'RIFF',
     });
-    expect(await text('/tracks?q=leveled%20kappa')).toMatch(/>Level 3–12</);
+    for (const lang of ['en', 'ja']) {
+      const detail = await text(`/artists/browse-ann/tracks/${leveled.trackId}?lang=${lang}`);
+      expect(detail).toContain(lang === 'ja' ? '2譜面' : '2 charts');
+      expect(detail).toContain('Lv. 3–12');
+      expect(detail).toContain('120–180');
+      expect(detail).toContain('14KEY');
+      const result = await text('/tracks?q=leveled%20kappa&lang=' + lang);
+      expect(result).toMatch(/>Lv\. 3–12</);
+      expect(result).toContain('<time');
+      expect(result).toContain(lang === 'ja' ? 'Be-Music Play で遊ぶ' : 'Open in Be-Music Play');
+      expect(result).toContain(lang === 'ja' ? '>遊ぶ<' : '>Play<');
+    }
     const searched = await text('/tracks?q=ｂｒｏｗｓｅ%20BETA');
     expect(searched).toContain('Browse Beta');
     expect(searched).not.toContain('Browse Alpha');
-    expect(await text('/tracks?q=nothing-like-it')).toContain('Nothing found.');
+    const empty = await text('/tracks?q=nothing-like-it');
+    expect(empty).toContain('No tracks found');
+    expect(empty).toContain('Clear search');
+    expect(empty).toContain('lucide-search-x');
+    expect(await text('/tracks?q=nothing-like-it&lang=ja')).toContain('検索条件をクリア');
 
+    const edited = await registry.request('/v0/me/artist', {
+      as: 'browse-ann',
+      method: 'PATCH',
+      json: { bio: 'Making techno tracks.', links: ['https://example.org/ann'] },
+    });
+    expect(edited.status).toBe(200);
     const profile = await text('/users/browse-ann');
     const sidebar = profile.slice(
       profile.indexOf('data-user-page'),
       profile.indexOf('</aside>', profile.indexOf('data-user-page')),
     );
     expect(sidebar).toContain('@browse-ann');
+    expect(sidebar).toContain('View play stats on Scoreboard');
+    expect(sidebar).toContain('Add a catalog URL to a compatible player to play tracks by this creator.');
+    expect(sidebar.match(/data-catalog-row/g)).toHaveLength(2);
+    expect(sidebar).toContain('lucide-chart-column');
+    expect(profile).toContain('/assets/embed.js');
+    expect(sidebar).toContain('3 tracks');
+    expect(sidebar).toContain('0 packages');
+    expect(sidebar).toContain('Making techno tracks.');
+    expect(sidebar.indexOf('Making techno tracks.')).toBeLessThan(sidebar.indexOf('data-library='));
+    expect(sidebar).toContain('href="https://example.org/ann"');
+    expect(sidebar).toContain('lucide-external-link');
+    const jaProfile = await text('/artists/browse-ann?lang=ja');
+    expect(jaProfile).toContain('楽曲 3曲');
+    expect(jaProfile).toContain('パッケージ 0件');
     expect(sidebar).toContain('library/add?type=artist');
     expect(sidebar).not.toContain('Browse Alpha');
     expect(profile.slice(profile.indexOf('data-publications'))).toContain('Browse Alpha');
     const artist = await text('/artists/browse-ann');
     expect(artist).toContain(`/creators/artist/${alpha.publisherId}`);
-    expect(await text(alphaPath)).toContain(`/creators/track/${alpha.trackId}`);
+    for (const lang of ['en', 'ja']) {
+      const detail = await text(alphaPath + '?lang=' + lang);
+      expect(detail).toContain(`/creators/track/${alpha.trackId}`);
+      expect(detail).toContain(lang === 'ja' ? 'Scoreboard でプレイ統計を見る' : 'View play stats on Scoreboard');
+      expect(detail).toContain('lucide-chart-column');
+      expect(detail).toContain('lucide-external-link');
+      expect(detail).not.toContain('/v0/catalogs/track/');
+    }
     const ctx = { env, now: Date.now };
     const catalog = await catalogStatsPage(ctx, 'artist', alpha.publisherId, 1);
     expect(catalog?.charts.length).toBeGreaterThan(0);
@@ -329,8 +386,14 @@ describe('public pages', () => {
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
     expect(track).toMatch(new RegExp(`<iframe[^>]*src="${embed.replace(/[.?]/g, '\\$&')}"`));
     expect(track).toContain(`&lt;iframe src=&quot;${embed}&quot;`);
-    // The code shows without a click.
-    expect(track).toMatch(/<details[^>]*\sopen[^>]*>\s*<summary[^>]*>Embed code</);
+    expect(track).toContain('Track preview');
+    expect(track).toContain('Embed on your website');
+    expect(track).toMatch(/<details class="[^"]*" data-embed-code>/);
+    expect(track).toContain('data-label="Copy code"');
+    const script = track.match(/src="(\/assets\/embed\.js\?v=[a-f0-9]+)"/);
+    expect(script).not.toBeNull();
+    expect((await registry.request(script![1]!)).status).toBe(200);
+    expect(await text(alphaPath + '?lang=ja')).toContain('Webサイトに埋め込む');
     const trackPage = await registry.request(alphaPath);
     expect(trackPage.headers.get('content-security-policy')).toMatch(/frame-src [^;]*https:\/\/play\.be-music\.app/);
     expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
@@ -347,11 +410,12 @@ describe('public pages', () => {
       expect(followed.status).toBe(201);
     }
     await registry.artistOf('browse-fan');
-    // An Artist's page says so on its button, under the avatar.
-    expect(await text('/artists/browse-ann', 'browse-fan')).toMatch(
-      /data-library="in"[^>]*>[^]*?In your library<\/span[^]*?data-library-reasons>Artist “[^”]+”</,
-    );
-    expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-library="add"[^>]*>[^]*?Add to library\s*</);
+    const subscribed = await text('/artists/browse-ann', 'browse-fan');
+    expect(subscribed).toMatch(/data-library="in"[^>]*>[^]*?lucide-check[^]*?In your library/);
+    expect(subscribed).toContain('New tracks by this creator appear in your library automatically.');
+    const unsubscribed = await text('/artists/browse-ann', 'browse-ben');
+    expect(unsubscribed).toMatch(/data-library="add"[^>]*>[^]*?Add all tracks to your library/);
+    expect(unsubscribed).toContain('Add this creator’s published tracks');
     // The track is there twice over: through its Artist and on its own.
     expect(await text(alphaPath, 'browse-fan')).toMatch(/In your library \(Artist “[^”]+”, Track “Browse Alpha”\)/);
     expect(await text(alphaPath, 'browse-ben')).not.toContain('In your library');
@@ -435,9 +499,11 @@ describe('the draft page of a published release', () => {
     expect(page).toContain('?release=');
     // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
-    expect(await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId))).toContain(
-      `<code data-release-id>${shown.release.id}</code>`,
-    );
+    const publicTrack = await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId));
+    expect(publicTrack).toContain('Release details');
+    expect(publicTrack).toContain(`data-copy="${shown.release.id}"`);
+    expect(publicTrack).toContain('File details');
+    expect(publicTrack).toContain(`<code data-release-id>${shown.release.id}</code>`);
     // Nothing is left to upload or prepare once the release is out.
     expect(page).not.toContain('files uploaded');
     expect(page).not.toContain(`action="/drafts/${shown.draftId}/prepare"`);
@@ -565,6 +631,8 @@ describe('the front page', () => {
     expect(page).toContain('data-home-search');
     expect(page).toContain('action="/search"');
     expect(page).toContain('data-home-list="new-tracks"');
+    expect(page).toContain('All tracks');
+    expect(await text('/?lang=ja')).toContain('楽曲一覧');
   });
 
   test('counts each public list, and a new track adds one to its count', async () => {
@@ -603,13 +671,55 @@ describe('the search page', () => {
     expect(page).toContain('data-home-list="found-tracks"');
     expect(page).not.toContain('data-home-list="found-packages"');
     const artist = await text('/search?q=search-sam');
+    expect(artist).toContain('Creators (1)');
     expect(artist).toContain('data-home-list="found-artists"');
+  });
+
+  test('counts all public matches beyond the five preview rows', async () => {
+    for (let i = 0; i < 6; i++) await published('result-count', `ManyMatches ${i}`);
+    await published('result-count', 'ManyMatches hidden', 'unlisted');
+    const page = await text('/search?q=ManyMatches&lang=ja');
+    expect(page).toContain('楽曲（6件）');
+    expect(page).toContain('すべての結果を見る');
+    expect(page).not.toContain('ManyMatches hidden');
+    const context = { env, req: { url: 'http://localhost/tracks' } } as unknown as AppContext;
+    const read = (cursor?: string) => browseTracks(context, { q: 'ManyMatches', cursor }, 2, true);
+    const first = await read();
+    expect(first).toMatchObject({ page: 1, pages: 3, total: 6, previousCursor: null });
+    const second = await read(first.nextCursor!);
+    expect(second).toMatchObject({ page: 2, previousCursor: null });
+    const third = await read(second.nextCursor!);
+    expect(third).toMatchObject({ page: 3, nextCursor: null, previousCursor: first.nextCursor });
+    expect((await read(third.previousCursor!)).items).toEqual(second.items);
+    expect(await text('/tracks?q=ManyMatches&lang=ja')).toContain('検索結果 6曲');
+    expect(await text('/tracks?q=ManyMatches&cursor=1.00000000-0000-4000-8000-000000000000')).toContain('6 results');
+    expect(await text('/tracks?lang=ja')).toMatch(/全[0-9,]+曲/);
   });
 
   test('says when nothing matches, and asks for a search without one', async () => {
     expect(await text('/search?q=no-such-work-anywhere')).toContain('role="status"');
     const empty = await text('/search');
+    expect(empty).toContain('Find BMS tracks');
     expect(empty).toContain('data-home-search');
     expect(empty).not.toContain('data-home-list');
   });
+});
+
+test('creator search suggests partial names and pages only matching creators', async () => {
+  const missing = await text('/artists?q=unknown-creator-999&lang=ja');
+  expect(missing).toContain('クリエイターが見つかりませんでした');
+  expect(missing).toContain('名前やユーザー名の一部で検索してみてください。');
+  expect(missing).toContain('href="/artists">検索条件をクリア');
+  expect(missing).not.toContain('クリエイター一覧のページ移動');
+  expect(await text('/artists?q=unknown-creator-999')).toContain('No creators found');
+  for (const handle of ['pager-one', 'pager-two', 'pager-three']) await published(handle, handle);
+  const ctx = { env, req: { url: 'http://localhost/artists' } } as unknown as AppContext;
+  const read = (cursor?: string) => browseArtists(ctx, { q: 'pager-', cursor }, 1, true);
+  const first = await read();
+  expect(first).toMatchObject({ total: 3, pages: 3, page: 1, previousCursor: null });
+  const second = await read(first.nextCursor!);
+  expect(second).toMatchObject({ page: 2, previousCursor: null });
+  const third = await read(second.nextCursor!);
+  expect(third).toMatchObject({ page: 3, total: 3, nextCursor: null, previousCursor: first.nextCursor });
+  expect((await read(third.previousCursor!)).items).toEqual(second.items);
 });

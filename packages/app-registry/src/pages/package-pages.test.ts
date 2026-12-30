@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
+import type { AppContext } from '../context.ts';
+import { searchPackages } from '../packages/packages.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
@@ -81,6 +83,8 @@ describe('Package pages', () => {
     expect(list).toContain(`href="/packages/${id}/edit"`);
     // The public list holds neither the author's unpublished Package nor the form that makes one.
     const publicList = await (await registry.request('/packages', { as: 'cpage-ann' })).text();
+    expect(publicList).toContain('No packages have been published yet.');
+    expect(publicList).not.toContain('Package list pages');
     expect(publicList).not.toContain(`/packages/${id}/edit`);
     expect(publicList).not.toContain('method="post" action="/packages"');
     expect(publicList).toContain('href="/studio/packages"');
@@ -217,6 +221,39 @@ describe('Package pages', () => {
     await registry.runBackground();
     const publicPage = await (await registry.request('/packages/page-pack')).text();
     expect(publicPage).toContain('Page Pack');
+    expect(publicPage).toContain('Revision 1');
+    expect(publicPage).toContain('Preview tracks');
+    expect(publicPage).toContain('Choose a track to listen to it here.');
+    expect(publicPage).toContain('choose and preview tracks from this package');
+    expect(publicPage).toMatch(/<details class="[^"]*" data-embed-code>/);
+    expect(publicPage).toContain('data-label="Copy code"');
+    expect(publicPage).toContain('Use with other players');
+    expect(publicPage).toContain('data-label="Copy URL"');
+    for (const path of [`/v0/catalogs/package/${id}`, `/bemuse/packages/${id}/index.json`]) {
+      const url = 'http://localhost' + path;
+      expect(publicPage).toContain(`value="${url}"`);
+      expect(publicPage).toMatch(new RegExp(`href="${url}"\\s+target="_blank"`));
+    }
+    expect(publicPage).toContain('2 tracks');
+    expect(publicPage).toContain('Included tracks');
+    expect(publicPage).toMatch(/>01<[^]*?Page Two[^]*?>02<[^]*?Page One/);
+    expect(publicPage).toContain('7KEY');
+    expect(publicPage).toContain('Published');
+    const japaneseDetail = await (await registry.request('/packages/page-pack?lang=ja')).text();
+    expect(japaneseDetail).toContain('リビジョン 1');
+    expect(japaneseDetail).toContain('収録曲をプレビュー');
+    expect(japaneseDetail).toContain('曲を選んで、その場で試聴できます。');
+    expect(japaneseDetail).toContain('収録曲を選んで試聴できるプレイヤー');
+    expect(japaneseDetail).not.toContain('あなたのWebサイトでも楽曲をプレビュー');
+    expect(japaneseDetail).toContain('外部プレイヤーとの連携');
+    expect(japaneseDetail).toContain('data-label="URLをコピー"');
+    expect(japaneseDetail).toContain('2曲');
+    expect(japaneseDetail).toContain('aria-label="収録曲"');
+    expect(japaneseDetail).toContain('まとめてライブラリに追加');
+    expect(japaneseDetail).toContain('収録曲をまとめてライブラリに追加');
+    expect(japaneseDetail).toContain('1曲ずつ遊べます。');
+    expect(japaneseDetail).not.toContain('どの端末でも');
+    expect(japaneseDetail).toContain('公開');
     expect(publicPage.indexOf('Page Two')).toBeLessThan(publicPage.indexOf('Page One'));
     // The public page embeds every entry; the draft's preview link stops once the draft changes.
     page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
@@ -237,13 +274,21 @@ describe('Package pages', () => {
     );
     // Each entry's row also adds its track to the library.
     expect(publicPage).toMatch(
-      /library\/add\?type=track&amp;id=[0-9a-f-]{36}"[^>]*aria-label="Add the track to your library"/,
+      /library\/add\?type=track&amp;id=[0-9a-f-]{36}"[^>]*aria-label="Add only this track to your library"/,
     );
     // A visitor has nothing in a library, so the Package only offers to be added.
-    expect(publicPage).toMatch(/data-library="add"[^>]*>[\s\S]*?Add to library/);
+    expect(publicPage).toMatch(/data-library="add"[^>]*>[\s\S]*?Add all tracks to your library/);
     // Anyone finds the published Package in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/packages?q=page')).text();
     expect(listed).toContain('href="/packages/page-pack"');
+    expect(listed).toContain('1 result');
+    const after = await (await registry.request(`/packages?q=page&cursor=${id}`)).text();
+    expect(after).not.toContain('href="/packages/page-pack"');
+    expect(after).toContain('1 result');
+    expect(listed).toContain('placeholder="Search packages by name"');
+    const japanese = await (await registry.request('/packages?lang=ja')).text();
+    expect(japanese).toContain('全1件');
+    expect(japanese).toContain('placeholder="パッケージ名で検索"');
     // Its row adds it to the library in Be-Music Play; it has no Download menu while none of its entries may be downloaded.
     expect(listed).toMatch(
       new RegExp(`href="https://play.be-music.app/library/add\\?type=package&amp;id=${id}"[^>]*data-library="add"`),
@@ -254,6 +299,10 @@ describe('Package pages', () => {
     expect(profile).toMatch(/href="#tracks"[\s\S]*href="#package"/);
     expect(profile).toMatch(/id="tracks"[\s\S]*id="package"/);
     expect(listed).not.toContain(`href="/packages/${id}/edit"`);
+    const missing = await (await registry.request('/packages?q=nothing-like-it&lang=ja')).text();
+    expect(missing).toContain('パッケージが見つかりませんでした');
+    expect(missing).toContain('検索条件をクリア');
+    expect(missing).not.toContain('パッケージ一覧のページ移動');
     expect(await (await registry.request('/packages?q=nothing-like-it')).text()).not.toContain('page-pack');
 
     const artist = await (await registry.request('/artists/cpage-ann')).text();
@@ -271,11 +320,33 @@ describe('Package pages', () => {
       (await registry.request(`/v0/me/subscriptions/package/${id}`, { method: 'PUT', as: 'cpage-fan' })).status,
     ).toBe(201);
     const following = await (await registry.request('/packages/page-pack', { as: 'cpage-fan' })).text();
-    expect(following).toMatch(/data-library="in"[^>]*>[\s\S]*?In your library \(Package “Page Pack”\)/);
+    expect(following).toMatch(/data-library="in"[^>]*>[\s\S]*?In your library/);
+    expect(following).toContain('New tracks in this package');
+    expect(following).not.toContain('You can play individual tracks');
+    expect(following).not.toContain('In your library (Package “Page Pack”)');
     const trackId = /href="\/tracks\/([0-9a-f-]{36})"/.exec(publicPage)![1]!;
     const trackPage = (await registry.request(`/tracks/${trackId}`, { redirect: 'manual' })).headers.get('location')!;
     const track = await (await registry.request(trackPage, { as: 'cpage-fan' })).text();
     expect(track).toContain('In your library (Package “Page Pack”)');
+    expect(publicPage).toContain('Play this track in Be-Music Play');
+    expect(japaneseDetail).toContain('この楽曲だけをライブラリに追加');
+    expect(publicPage).not.toContain('data-row-archive');
+    expect(following.match(/aria-label="This track is in your library"/g)).toHaveLength(2);
+    expect(following).not.toContain('Add only this track');
+    await registry.artistOf('cpage-single');
+    expect(
+      (await registry.request(`/v0/me/subscriptions/track/${trackId}`, { method: 'PUT', as: 'cpage-single' })).status,
+    ).toBe(201);
+    const single = await (await registry.request('/packages/page-pack', { as: 'cpage-single' })).text();
+    expect(single.match(/aria-label="This track is in your library"/g)).toHaveLength(1);
+    expect(single.match(/aria-label="Add only this track to your library"/g)).toHaveLength(1);
+    expect(single).toContain('Add all tracks to your library');
+    expect(
+      (await registry.request(`/v0/me/subscriptions/artist/${ownerPublisherId}`, { method: 'PUT', as: 'cpage-single' }))
+        .status,
+    ).toBe(201);
+    const byArtist = await (await registry.request('/packages/page-pack?lang=ja', { as: 'cpage-single' })).text();
+    expect(byArtist.match(/aria-label="この楽曲はライブラリに追加済みです"/g)).toHaveLength(2);
 
     // Its edit page changes its visibility at once, to private and back.
     expect(await (await registry.request(`/packages/${id}/edit`, { as: 'cpage-ann' })).text()).toContain(
@@ -407,4 +478,35 @@ describe('Package pages', () => {
     });
     expect([403, 404]).toContain(refused.status);
   });
+});
+
+test('package search keeps the filter and restores the preceding page', async () => {
+  const as = 'pack-pager';
+  const { draft, release } = await published(as, 'Paging');
+  for (const title of ['Pager A', 'Pager B', 'Other', 'Pager C']) {
+    const write = async (path: string, json: unknown, generation?: number) => {
+      const response = await registry.request('/v0/packages' + path, {
+        method: path.endsWith('/draft') ? 'PATCH' : 'POST',
+        as,
+        key: `pager-request-${++keys}`,
+        headers: generation ? { 'if-match': `"${generation}"` } : {},
+        json,
+      });
+      expect(response.ok).toBe(true);
+      await registry.runBackground();
+      return (await response.json()) as { id: string };
+    };
+    const { id } = await write('', { ownerPublisherId: draft.publisherId, title });
+    await write('/' + id + '/draft', { entries: [{ releaseId: release.id }] }, 1);
+    await write('/' + id + '/publish', undefined, 2);
+  }
+  const context = { env, req: { url: 'http://localhost/packages' } } as unknown as AppContext;
+  const read = (cursor?: string) => searchPackages(context, { q: 'Pager', limit: 1, cursor }, true);
+  const first = await read();
+  expect(first).toMatchObject({ page: 1, pages: 3, total: 3, previousCursor: null });
+  const second = await read(first.nextCursor!);
+  expect(second).toMatchObject({ page: 2, previousCursor: null });
+  const third = await read(second.nextCursor!);
+  expect(third).toMatchObject({ page: 3, previousCursor: first.nextCursor, nextCursor: null });
+  expect((await read(third.previousCursor!)).items).toEqual(second.items);
 });
