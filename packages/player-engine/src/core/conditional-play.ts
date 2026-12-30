@@ -494,6 +494,15 @@ function retimeConditionalNotes(conditional: ConditionalPlay, notes: Conditional
   }
 }
 
+/**
+ * The lane of `note` and its place in the chart, which the versions of a note in several branches share. Neither its time
+ * nor its beat tells: a branch can have a clock of its own, and in a two-player play the 1P player's branch moves both.
+ */
+export function chartPlaceOf({ channel, event }: Pick<TimedPlayableNote, 'channel' | 'event'>): string {
+  const { measure, position } = event;
+  return `${channel}/${measure}/${position[0] / position[1]}`;
+}
+
 /** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */
 function isJudgedEarly(note: TimedPlayableNote | TimedLandmineNote, seconds: number): boolean {
   return isFromBlockOn(note, seconds) && isJudgedInPlay(note);
@@ -566,14 +575,11 @@ function switchConditionalBlocks(
   };
   // A press inside the early window can precede the switch. Keep its original tail too.
   const occupied = new Set<string>();
-  // By its place in the chart: the beats of a two-player play can already be those of the 1P player's branch.
-  const slot = ({ channel, event: { measure, position } }: TimedPlayableNote) =>
-    `${channel}/${measure}/${position[0] / position[1]}`;
   const judgedEarly = (note: TimedPlayableNote | TimedLandmineNote): boolean => isJudgedEarly(note, seconds);
   for (const note of notes.scorableNotes) {
     if (!judgedEarly(note)) continue;
     if (leaves(note.event.prepared?.conditional)) {
-      occupied.add(slot(note));
+      occupied.add(chartPlaceOf(note));
       (conditional.heardEarly ??= new Set()).add(laneObjectKey(note.event));
       (conditional.earlyHeads ??= new Map()).set(note, 'keep');
     } else if (conditional.earlyHeads?.has(note) !== true) {
@@ -593,7 +599,7 @@ function switchConditionalBlocks(
   }
   for (const note of notes.scorableNotes) {
     if (conditional.earlyHeads?.has(note)) continue;
-    if (enters(note.event.prepared?.conditional) && occupied.has(slot(note))) {
+    if (enters(note.event.prepared?.conditional) && occupied.has(chartPlaceOf(note))) {
       conditional.earlyHeads!.set(note, 'omit');
       continue;
     }

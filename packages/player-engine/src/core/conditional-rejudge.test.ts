@@ -1084,3 +1084,25 @@ describe('a 9 KEY press before a block under beatoraja, which leaves a note on t
     expect(counts).toEqual({ ...NONE, poor: 3, emptyPoor: 1 });
   });
 });
+
+describe('a press before a block that hits the default version of a note', () => {
+  // The default branch halves the tempo at 2 s. The note at 2160 ms then is at 2080 ms in the other branch.
+  const lines = ['#BPM07 120', '#CONDITIONAL 2', '#WHEN COMBO>=0', '#DEFAULT', '#00208:07', '#ENDCONDITIONAL'];
+  const chart = [...lines, at(2, '14', 80), '#00511:01'];
+
+  test('leaves out the one of the branch taken', async () => {
+    const { counts, replay } = await play(chart, tap(1970, '14', 10), 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1, poor: 1 });
+    expect(replay.chart.arrangedNotes?.added).toContainEqual(
+      expect.objectContaining({ channel: '14', timeUs: 2_080_000, defaultTimeUs: 2_160_000 }),
+    );
+  });
+
+  test('leaves it out also under a ruleset that hits the default version where the play hit neither', async () => {
+    // 215 ms ahead is a BAD in LR2 and none in beatoraja, where the note of the branch is missed.
+    const script = tap(1945, '14', 10);
+    const { counts, replay } = await play(chart, script, 'beatoraja');
+    expect(counts).toEqual({ ...NONE, poor: 2, emptyPoor: 1 });
+    expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toMatchObject((await play(chart, script, 'lr2')).counts);
+  });
+});

@@ -104,6 +104,7 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   conditional: 'keep',
   alternate: 'keep',
   movedAtUs: 'shift',
+  defaultTimeUs: 'shift',
   deciding: 'keep',
   changes: (changes, cut) =>
     changes?.map((change) => ({

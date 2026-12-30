@@ -71,7 +71,7 @@ interface PendingMove {
  * How far ahead a press can still see a note or a block, in chart time: the reach of the empty POOR of LR2 and plugout,
  * the longest of all.
  */
-const PRESS_REACH_US = 1_000_000;
+export const PRESS_REACH_US = 1_000_000;
 
 export function createConditionalHistory(watched: readonly WatchedNote[]): ConditionalHistory {
   const changes = new Map<Note, ConditionalNoteChange[]>();

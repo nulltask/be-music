@@ -1159,8 +1159,10 @@ test('replay chart: what the blocks have to do with a note names blocks of the c
         { block: 1, clock: true, inPlay: false },
       ],
     },
+    { conditional: { block: 0, branch: 0 }, defaultTimeUs: 5 },
   ] satisfies Partial<ReplayNote>[])
     expect(parseReplay(serializeReplay(withNote(facts))).chart.notes[0]).toMatchObject(facts);
+  expect(() => withNote({ defaultTimeUs: 5 })).toThrow(/defaultTimeUs: expected a note of a branch/);
   for (const block of [-1, 0.5, '0', 2]) {
     expect(() => withNote({ deciding: { blocks: [block] } })).toThrow(/chart\.notes\[0\]\.deciding/);
     expect(() => withNote({ deciding: { blocks: [], leaves: block } })).toThrow(/chart\.notes\[0\]\.deciding/);

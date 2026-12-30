@@ -192,6 +192,11 @@ export interface ReplayNote {
    */
   changes?: ReplayNoteChange[];
   /**
+   * On a note of `chart.arrangedNotes` that a branch with a tempo of its own brought in: the chart µs of the note of the
+   * `#DEFAULT` branches in the same place. A press before the block that hits that one leaves this one out.
+   */
+  defaultTimeUs?: number;
+  /**
    * Numbers the notes without a tag that share a source lane and a time, on all but the first, once a lane option parted
    * them or an option made one of them a long note: playback has to give each its sound. LR2's EXTRA MODE can put two
    * notes in one place, and a very fast tempo several rows in one microsecond.
@@ -925,6 +930,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   movedAtUs: true,
   deciding: true,
   changes: true,
+  defaultTimeUs: true,
 };
 function parseNote(value: unknown, path: string): ReplayNote {
   const record = expectFields<ReplayNote>(value, path, NOTE_FIELDS);
@@ -1037,6 +1043,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
   if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
   if (record.deciding !== undefined) note.deciding = parseDecidingBlocks(record.deciding, `${path}.deciding`);
   if (record.changes !== undefined) note.changes = parseNoteChanges(record.changes, `${path}.changes`);
+  if (record.defaultTimeUs !== undefined) {
+    if (note.conditional === undefined)
+      throw new ReplayParseError(`${path}.defaultTimeUs: expected a note of a branch`);
+    note.defaultTimeUs = expectFiniteNumber(record.defaultTimeUs, `${path}.defaultTimeUs`);
+  }
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
       throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
