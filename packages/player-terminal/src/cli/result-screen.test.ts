@@ -62,6 +62,12 @@ test('counts no mine hit among the judged notes of a play that failed', async ()
   expect(lines).toContain('PGREAT 1  GREAT 0  GOOD 0  BAD 0  POOR 4');
 });
 
+test("counts the empty POORs into LR2's POOR alone", async () => {
+  const counts = { perfect: 2, poor: 2, emptyPoor: 5 };
+  expect(await resultLines('lr2', 50000, counts)).toContain('PGREAT 2  GREAT 0  GOOD 0  BAD 0  POOR 7');
+  expect(await resultLines('beatoraja', 4, counts)).toContain('PGREAT 2  GREAT 0  GOOD 0  BAD 0  POOR 2');
+});
+
 test('leaves SCORE out under a ruleset that has none', async () => {
   expect(await resultLines('beatoraja', 8)).toContain('EX-SCORE 8/8');
   expect(await resultLines('dx', 8)).toContain('EX-SCORE 8/8');

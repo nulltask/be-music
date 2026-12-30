@@ -48,7 +48,6 @@ import {
 import { skipsCourseStageResult } from '../../course-result.ts';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
-import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import { Latest } from '../../latest.ts';
 import { allowsLiveTempo, describePlayingStatus, tempoPercentFromTempo } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
@@ -608,14 +607,14 @@ export class PlayRoute {
         judgeTiming: (value) => {
           this.setPlayOptions({ judgeTimingMs: value });
           this.optionsDialog.refreshJudgeTiming?.();
-          this.optionsDialog.scheduleSettingsSave?.();
+          this.optionsDialog.scheduleSettingsSave();
         },
         tempo: onTempoChange,
         // A LIFT changed during the play is kept for the next play, as the hi-speed is.
         lift: (side, lift, liftOn) => {
           const changes = side === '1P' ? { lift1P: lift, liftOn1P: liftOn } : { lift2P: lift, liftOn2P: liftOn };
           this.setPlayOptions(changes);
-          this.optionsDialog.scheduleSettingsSave?.();
+          this.optionsDialog.scheduleSettingsSave();
         },
         outputLatency: (latency) => this.optionsDialog.showOutputLatency?.(latency),
         // LR2's skin moves carry over to the next play.
@@ -1013,8 +1012,7 @@ export class PlayRoute {
         : snapHiSpeed(value);
     if (hiSpeed === undefined) return;
     this.guiState.hiSpeed = hiSpeed;
-    storeHiSpeed(hiSpeed);
-    this.optionsDialog.scheduleSettingsSave?.();
+    this.optionsDialog.scheduleSettingsSave();
     if (source !== 'menu') this.optionsDialog.refreshHiSpeed();
     if (source !== 'select') this.setPlayOptions({ hiSpeed });
     if (source === 'menu') {

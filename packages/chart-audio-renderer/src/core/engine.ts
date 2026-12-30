@@ -2,12 +2,14 @@ import {
   collectBmsWAVVolumeMultipliers,
   collectBmsWAVPlaybackModifiers,
   createMIDIFileEvent,
-  firesBeforeTempoReversal,
-  planBMDSynthesis,
+  createSoundVoiceResolver,
+  listAutoPlaySounds,
+  listPlayedVolumeChanges,
+  openChartFolder,
   playsAtKeysoundVolume,
   resolveChart,
-  usesMonophonicWAVPlayback,
   type ResolvedVolumeChange,
+  type SoundVoiceResolver,
   type TimedSampleTrigger,
   volWAVToLinearGain,
 } from '@be-music/chart-model';
@@ -137,17 +139,8 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
   throwIfAborted(signal);
 
   const resolved = resolveChart(json, { inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true });
-  const dynamicVolumeChanges = splitDynamicVolumeChangesByBus(resolved.volumeChanges);
-  // LR2's event pump freezes at a negative-BPM reversal: nothing behind the reversal ever sounds, and on the reversal
-  // tick only the BGM ordered before the negative BPM does (Scene04_Play.cpp:1267-1269). Match that audibility in the
-  // offline render.
-  const reversal = resolved.reversal;
-  const chartTriggers =
-    reversal === undefined
-      ? resolved.sampleTriggers
-      : resolved.sampleTriggers.filter((trigger) =>
-          firesBeforeTempoReversal(reversal, trigger.seconds, trigger.channel),
-        );
+  const dynamicVolumeChanges = splitDynamicVolumeChangesByBus(listPlayedVolumeChanges(resolved));
+  const chartTriggers = listAutoPlaySounds(resolved);
 
   const synthesis = { sampleRate, baseDir, soundFontPath: options.soundFontPath, signal, onWarning: options.onWarning };
   const synthesized = await synthesizeChartBMDSounds(resolved, synthesis);
@@ -161,7 +154,7 @@ export async function renderJSON(json: BeMusicJSON, options: RenderOptions = {})
     json,
     triggers,
     synthesized: renderedByEvent,
-    ...(synthesized === undefined ? {} : { synthesizedVoices: planBMDSynthesis(resolved)?.voiceByEvent }),
+    voiceOf: createSoundVoiceResolver(resolved),
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -222,8 +215,7 @@ async function scheduleSampleRenders(params: {
   triggers: ReadonlyArray<TimedSampleTrigger>;
   /** The sound of each trigger rendered from a SoundFont: a `.bmd` chart's definitions and the chart's `#MIDIFILE`. */
   synthesized: ReadonlyMap<BeMusicEvent, StereoSample>;
-  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot (`bmdVoiceKey`). */
-  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
+  voiceOf: SoundVoiceResolver;
   sampleRate: number;
   tailSeconds: number;
   startSeconds: number;
@@ -238,7 +230,7 @@ async function scheduleSampleRenders(params: {
     json,
     triggers,
     synthesized,
-    synthesizedVoices,
+    voiceOf,
     sampleRate,
     tailSeconds,
     startSeconds,
@@ -251,7 +243,7 @@ async function scheduleSampleRenders(params: {
   } = params;
   const scheduled: ScheduledSampleRender[] = [];
   const bmsonScheduledSlices = new Set<string>();
-  const latestBMSScheduleBySampleKey = new Map<string, number>();
+  const latestScheduleByVoice = new Map<string, number>();
   const bgmVolumeState: DynamicVolumeState = { index: 0, gain: 1 };
   const playVolumeState: DynamicVolumeState = { index: 0, gain: 1 };
   let maxFrame = Math.max(1, Math.round(tailSeconds * sampleRate));
@@ -265,7 +257,7 @@ async function scheduleSampleRenders(params: {
   const playbackModifiers = collectBmsWAVPlaybackModifiers(json);
   const loadSample = createSampleLoader({
     sampleRate,
-    baseDir,
+    chartFolder: openChartFolder(baseDir),
     fallbackToneSeconds,
     signal,
     onSampleLoadProgress,
@@ -294,9 +286,8 @@ async function scheduleSampleRenders(params: {
     if (!shouldScheduleTrigger(json, trigger, start, bmsonScheduledSlices)) {
       continue;
     }
-    // A synthesized sound cuts the sound before it in its voice, not in its whole slot.
-    const retriggerKey = synthesizedVoices?.get(trigger.event) ?? trigger.sampleKey;
-    trimPreviousBMSRetrigger(json, trigger, retriggerKey, start, scheduled, latestBMSScheduleBySampleKey);
+    const voiceKey = voiceOf(trigger.event, trigger.sampleKey);
+    if (voiceKey !== undefined) trimPreviousOfVoice(scheduled[latestScheduleByVoice.get(voiceKey) ?? -1], start);
 
     const voice = resolveScheduledSampleVoice(trigger);
     const scheduleIndex =
@@ -309,9 +300,7 @@ async function scheduleSampleRenders(params: {
         slice: frameWindow.slice,
         ...(voice ? { voice } : {}),
       }) - 1;
-    if (usesMonophonicWAVPlayback(json, trigger.sampleKey)) {
-      latestBMSScheduleBySampleKey.set(retriggerKey, scheduleIndex);
-    }
+    if (voiceKey !== undefined) latestScheduleByVoice.set(voiceKey, scheduleIndex);
     if (triggerGain > 0) {
       const soundingFrames = Math.ceil(frameWindow.sampleMaxFrames / (voice?.rate ?? 1));
       maxFrame = Math.max(maxFrame, start + soundingFrames + Math.round(tailSeconds * sampleRate));
@@ -411,22 +400,9 @@ function shouldScheduleTrigger(
   return true;
 }
 
-function trimPreviousBMSRetrigger(
-  json: BeMusicJSON,
-  trigger: TimedSampleTrigger,
-  retriggerKey: string,
-  start: number,
-  scheduled: ScheduledSampleRender[],
-  latestBMSScheduleBySampleKey: Map<string, number>,
-): void {
-  if (!usesMonophonicWAVPlayback(json, trigger.sampleKey)) {
-    return;
-  }
-  const previousIndex = latestBMSScheduleBySampleKey.get(retriggerKey);
-  if (previousIndex === undefined) {
-    return;
-  }
-  const previous = scheduled[previousIndex];
+/** Cuts the sound playing in a voice at `start`, where the next one of the voice starts. */
+function trimPreviousOfVoice(previous: ScheduledSampleRender | undefined, start: number): void {
+  if (previous === undefined) return;
   const maxFramesUntilRetrigger = Math.max(0, start - previous.start);
   const currentPreviousMaxFrames =
     previous.sampleMaxFrames ?? previous.sample.left.length - previous.sampleOffsetFrames;

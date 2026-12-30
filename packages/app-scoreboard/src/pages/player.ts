@@ -1,7 +1,7 @@
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
-import { RecentScoresList } from './components/lists.ts';
+import { RecentScoresList, RivalStatus } from './components/lists.ts';
 import { CourseRunsList } from './components/course-lists.ts';
 import { loadRecentCourseRuns } from '../courses/runs.ts';
 import { Details, DistributionCard, JudgeTotalsCard, Stats } from './components/cards.ts';
@@ -51,7 +51,15 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
       handle: player.handle,
     }),
     // Their course runs, the hidden ones only to them.
-    loadRecentCourseRuns(db, { limit: RECENT_LIMIT, ruleset, includeAnonymous: true, ...owner, handle: player.handle }),
+    c.env.SHOW_COURSE_RUNS === 'true'
+      ? loadRecentCourseRuns(db, {
+          limit: RECENT_LIMIT,
+          ruleset,
+          includeAnonymous: true,
+          ...owner,
+          handle: player.handle,
+        })
+      : [],
   ]);
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
@@ -71,7 +79,7 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
           })}${
             relation === undefined
               ? null
-              : html`<div class="flex flex-wrap items-center gap-2">
+              : html`<div data-rival-scope class="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     class="btn"
@@ -89,16 +97,12 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
                     data-variant="ghost"
                     data-account-action=${relation.blocked ? 'unblock-player' : 'block-player'}
                     data-player-handle=${player.handle}
+                    data-block-name=${relation.blocked ? undefined : player.displayName}
                     title=${t.player.blockHelp}
                   >
                     ${relation.blocked ? t.player.unblock : t.player.block}
                   </button>
-                  <be-music-status
-                    class="text-destructive text-sm"
-                    data-rival-status
-                    role="status"
-                    hidden
-                  ></be-music-status>
+                  ${RivalStatus()}
                 </div>`
           }${Stats({
             items: [

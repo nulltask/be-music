@@ -38,7 +38,7 @@ export function ShareCard(
   return html`<section class="card gap-4" data-size="sm" data-share>
     <header>
       <h2>${t.share}</h2>
-      <p>${props.upload !== undefined && !props.hasCard ? t.shareDrawing : t.shareShown}</p>
+      <p>${t.shareShown}</p>
     </header>
     <div class="space-y-4 px-4">
       <img
@@ -57,6 +57,14 @@ export function ShareCard(
           rel="noopener"
           data-share-x
           >${t.postOnX}</a
+        ><a
+          class="btn"
+          data-variant="outline"
+          data-share-save
+          href=${props.hasCard ? props.image : nothing}
+          download="Be-Music-Scoreboard"
+          ?hidden=${!props.hasCard}
+          >${t.saveImage}</a
         ><button type="button" class="btn" data-variant="outline" data-share-native hidden>${t.shareNative}</button
         ><button type="button" class="btn" data-variant="outline" data-share-copy>${t.copyLink}</button>
       </div>

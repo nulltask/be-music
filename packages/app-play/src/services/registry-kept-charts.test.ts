@@ -12,6 +12,7 @@ import {
   RegistryKeptCharts,
   releaseChartRowIds,
   resolveRegistryChart,
+  WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY,
 } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 
@@ -131,6 +132,52 @@ describe('RegistryKeptCharts', () => {
     keeper.noteFavorites({ music: [], charts: [] });
     expect(keeper.sources().kept).toEqual([]);
     expect(storage.map.get(KEPT_REGISTRY_CHARTS_STORAGE_KEY)).toBe('[]');
+  });
+
+  test('leaves the charts another tab kept, and takes one favourited there without asking the Registry', () => {
+    const storage = memoryStorage();
+    const one = kept(storage);
+    const other = kept(storage);
+    for (const { charts } of [one, other])
+      charts.offer({ packages: new Map(), newest: [offered(1), offered(2), offered(3)] });
+    const stored = () =>
+      parseKeptRegistryCharts(storage.map.get(KEPT_REGISTRY_CHARTS_STORAGE_KEY)).map(({ entry }) => entry.releaseId);
+    one.keeper.noteFavorites({ music: [], charts: [rowId(1)] });
+    other.keeper.noteFavorites({ music: [], charts: [rowId(2)] });
+    expect(stored()).toEqual([uuid(1), uuid(2)]);
+    // A chart this tab no longer keeps goes, and only that one.
+    one.keeper.noteFavorites({ music: [], charts: [rowId(3)] });
+    expect(stored()).toEqual([uuid(2), uuid(3)]);
+
+    const third = kept(storage);
+    third.keeper.noteFavorites({ music: [], charts: [] });
+    expect(stored()).toEqual([]);
+    other.keeper.noteFavorites({ music: [], charts: [rowId(2), rowId(1)] });
+    third.keeper.start();
+    third.keeper.noteFavorites({ music: [], charts: [rowId(1)] });
+    expect(third.keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(1)]);
+    expect(third.resolve).not.toHaveBeenCalled();
+  });
+
+  test('leaves the withdrawn charts another tab found', async () => {
+    const storage = memoryStorage();
+    const gone = vi.fn(async (): Promise<unknown> => {
+      throw new RegistryReleaseError('taken-down', 'gone');
+    });
+    const tabs = [1, 2].map((n) => {
+      const tab = kept(storage, undefined, undefined, gone);
+      tab.charts.offer({ packages: new Map(), newest: [offered(n)] });
+      tab.keeper.noteFavorites({ music: [], charts: [rowId(n)] });
+      return { ...tab, n };
+    });
+    const withdrawn = () =>
+      Object.keys(JSON.parse(storage.map.get(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY) ?? '{}') as object);
+    for (const { keeper, charts, rest, n } of tabs) {
+      keeper.check(charts.rowOf(rowId(n)));
+      rest();
+      await vi.waitFor(() => expect(withdrawn()).toContain(rowId(n)));
+    }
+    expect(withdrawn()).toEqual([rowId(1), rowId(2)]);
   });
 
   test('notes the charts played, newest first, with what their rows showed, and keeps the Registry ones', async () => {

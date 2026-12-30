@@ -1,3 +1,5 @@
+import { ArrowLeft } from 'lucide-static';
+import { Icon } from './components/icon.ts';
 import type { PageContent } from './template.ts';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { configuredServiceOrigins } from '@be-music/service-web-theme';
@@ -6,7 +8,7 @@ import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { AppEnv } from '../app.ts';
 import { chartsetHref, LocalTime } from './components/basics.ts';
-import { Layout, PageHeader, type Crumb, type PageMeta } from './layout.ts';
+import { Layout, type Crumb, type PageMeta } from './layout.ts';
 import { RULESET_COOKIE, resolveDisplayRuleset } from './preferences.ts';
 import { LOCALE_COOKIE, messagesFor, resolveLocale, type Locale, type Messages } from './i18n/index.ts';
 
@@ -106,12 +108,20 @@ export function notFound(
   kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'table' | 'event' | 'page',
 ) {
   const t = pageMessages(c).notFound;
-  const what = t[kind];
+  const title = t.titles[kind];
+  const description = kind === 'player' || kind === 'score' ? t[kind] : t.page;
   return c.html(
     renderHTML(
       Layout({
-        meta: meta(c, t.title, t.description(what), [{ label: t.title }]),
-        children: html`${PageHeader({ title: t.title, children: html`${t.lead(what)}` })}`,
+        meta: meta(c, title, description),
+        children: html`<section class="flex min-h-[45vh] flex-col items-center justify-center py-12 text-center">
+          <p class="text-muted-foreground text-sm font-medium tracking-widest">404</p>
+          <h1 class="mt-3 text-xl font-semibold sm:text-2xl">${title}</h1>
+          <p class="text-muted-foreground mt-3 max-w-xl text-sm leading-relaxed text-balance">${description}</p>
+          <a class="btn mt-6" href=${c.req.query('lang') ? `/?lang=${pageLocale(c)}` : '/'}
+            >${Icon({ svg: ArrowLeft })}${t.back}</a
+          >
+        </section>`,
       }),
     ),
     404,

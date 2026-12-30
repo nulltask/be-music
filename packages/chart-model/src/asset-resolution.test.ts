@@ -51,11 +51,19 @@ describe('chartAssetCandidatesInFolder', () => {
 
 describe('sound names', () => {
   test('try the named file, then the other codecs', () => {
-    expect(chartAudioFallbackPaths('kick.WAV')).toEqual(['kick.WAV', 'kick.opus', 'kick.ogg', 'kick.mp3', 'kick.m4a']);
+    expect(chartAudioFallbackPaths('kick.WAV')).toEqual([
+      'kick.WAV',
+      'kick.opus',
+      'kick.ogg',
+      'kick.oga',
+      'kick.mp3',
+      'kick.m4a',
+    ]);
     expect(chartAudioFallbackPaths('dir.v2/piano')).toEqual([
       'dir.v2/piano',
       'dir.v2/piano.opus',
       'dir.v2/piano.ogg',
+      'dir.v2/piano.oga',
       'dir.v2/piano.mp3',
       'dir.v2/piano.wav',
       'dir.v2/piano.m4a',

@@ -1,7 +1,7 @@
 /**
  * How a chart's asset names resolve to files (docs/registry-spec.md §5.2): the folders looked in, the names tried in
- * each and their order, for sounds, images and videos. The browser player, the Registry's scan and any other host
- * resolve the same way by passing their own file index as a lookup.
+ * each and their order, for sounds, images and videos. The browser player, the Registry's scan and the players that
+ * read from disk (`node-chart-folder.ts`) resolve the same way by passing their own file index as a lookup.
  *
  * A lookup takes a candidate path relative to the source's top and returns the key the file is stored under, or
  * `undefined`. Hosts compare paths without case, as real BMS archives mix `KICK.WAV` and `kick.wav`, so the lookup
@@ -53,14 +53,14 @@ export function resolveChartAssetKey(
 }
 
 /**
- * The names a sound is tried under: the name the chart gives, then the same name as `.opus`, `.ogg`, `.mp3`, `.wav` and
- * `.m4a`, skipping the one it names. A name without an extension (bmson allows it) gets the same list.
+ * The names a sound is tried under: the name the chart gives, then the same name as `.opus`, `.ogg`, `.oga`, `.mp3`,
+ * `.wav` and `.m4a`, skipping the one it names. A name without an extension (bmson allows it) gets the same list.
  */
 export function chartAudioFallbackPaths(path: string): string[] {
   const lastSlash = path.lastIndexOf('/');
   const dotIndex = path.lastIndexOf('.');
   const base = dotIndex > lastSlash ? path.slice(0, dotIndex) : path;
-  const alternatives = [`${base}.opus`, `${base}.ogg`, `${base}.mp3`, `${base}.wav`, `${base}.m4a`];
+  const alternatives = ['opus', 'ogg', 'oga', 'mp3', 'wav', 'm4a'].map((extension) => `${base}.${extension}`);
   const authored = path.toLowerCase();
   return [path, ...alternatives.filter((candidate) => candidate.toLowerCase() !== authored)];
 }

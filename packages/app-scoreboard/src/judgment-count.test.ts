@@ -79,7 +79,7 @@ test('a play of a chart with charge notes is rated over the judgments of its own
   const everyPlay = await fetchApp(`${chartPath}?lang=en&ruleset=lr2&every=1`, { headers: { cookie } });
   expect((await everyPlay.text()).replace(/<!--.*?-->/gs, '')).toContain('60.00%');
 
-  const ranking = await fetchApp(`/api/v0${chartPath}/scoreboard?ruleset=lr2&anonymous=1`);
+  const ranking = await fetchApp(`/api/v0${chartPath}/scoreboard?ruleset=lr2&anonymous=1`, { headers: { cookie } });
   expect(await ranking.json()).toMatchObject({ entries: [{ exScore: 12, noteCount: 10 }] });
 
   const stats = await loadPlayerStats(openDatabase(env.DB), user.id, 'lr2');

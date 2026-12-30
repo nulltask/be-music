@@ -5,10 +5,8 @@ import { logger } from '@be-music/player-browser';
 import {
   benchmarkRenderResolution,
   RenderResolutionBenchmarkCancelled,
-  readStoredRenderResolution,
   renderResolutionLabel,
   renderResolutionSteps,
-  storeRenderResolution,
 } from '../../render-resolution.ts';
 import type { OptionsDialog } from './index.ts';
 const resolutionLog = logger('render-resolution');
@@ -26,11 +24,11 @@ export interface MeasuredSelectScreen {
  * (a display at the lowest step).
  */
 export function wantsFirstRunResolutionDetect(visit: {
-  readonly stored: number | undefined;
+  readonly stored: boolean;
   readonly search: string;
   readonly devicePixelRatio: number;
 }): boolean {
-  if (visit.stored !== undefined) return false;
+  if (visit.stored) return false;
   if (new URLSearchParams(visit.search).has('resolution')) return false;
   return renderResolutionSteps(visit.devicePixelRatio || 1).length >= 2;
 }
@@ -58,7 +56,7 @@ export function scheduleFirstRunResolutionDetect(this: OptionsDialog): void {
   if (this.firstRunResolutionScheduled) return;
   this.firstRunResolutionScheduled = true;
   const visit = {
-    stored: readStoredRenderResolution(),
+    stored: this.renderResolutionStored,
     search: window.location.search,
     devicePixelRatio: window.devicePixelRatio,
   };
@@ -66,7 +64,7 @@ export function scheduleFirstRunResolutionDetect(this: OptionsDialog): void {
   const selectView = this.selectView;
   window.setTimeout(() => {
     // Gone on to a play already: measuring gameplay that just started would mislead, so wait for the next visit.
-    if (!isStillShowing(selectView, this.selectView) || readStoredRenderResolution() !== undefined) {
+    if (!isStillShowing(selectView, this.selectView) || this.renderResolutionStored) {
       return;
     }
     void this.detectRenderResolution({ whileShowing: selectView });
@@ -103,7 +101,6 @@ export async function detectRenderResolution(
         }),
     });
     this.guiState.renderResolution = result.chosen;
-    storeRenderResolution(result.chosen);
     this.scheduleSettingsSave();
     this.resolutionPicker?.refresh();
     resolutionLog.info('picked', {

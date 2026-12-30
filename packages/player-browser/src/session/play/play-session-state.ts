@@ -370,8 +370,6 @@ export class PlaySessionState extends PlayPresentation {
    * (`chart/bmd-synthesis.ts`), rendered while the samples decode. `undefined` for any other chart.
    */
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot. */
-  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   /** The chart's `#MIDIFILE`, or one for each NONSTOP stage that has one, rendered while the samples decode. */
   midiFiles: readonly WebAudioMIDIFile[] = [];
   autoSampleTriggers: TimedSampleTrigger[] = [];

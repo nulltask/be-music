@@ -37,8 +37,6 @@ export interface EngineDriverAudioContext {
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
   /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
   synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer> | undefined;
-  /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
-  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
   /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
   midiFiles?: readonly WebAudioMIDIFile[] | undefined;
   /** A stitched NONSTOP chart's per-stage rates and fades (`createNonstopStageMixer`). */
@@ -138,12 +136,11 @@ export async function runEngineDriver(options: EngineDriverOptions): Promise<Eng
     return createWebAudioSession({
       audioContext: audio.audioContext,
       audioBus: audio.audioBus,
-      chart: context.json,
+      resolvedChart: context.resolvedChart,
       decodedSamples: audio.decodedSamples,
       wavCmdVolumeMultipliers: audio.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: audio.bmsonSlicePlayback,
       ...(audio.synthesizedSamples !== undefined ? { synthesizedSamples: audio.synthesizedSamples } : {}),
-      ...(audio.synthesizedVoices !== undefined ? { synthesizedVoices: audio.synthesizedVoices } : {}),
       ...(audio.midiFiles !== undefined ? { midiFiles: audio.midiFiles } : {}),
       ...(audio.stageMixer !== undefined ? { stageMixer: audio.stageMixer } : {}),
       ...(audio.playbackRate !== undefined ? { playbackRate: audio.playbackRate } : {}),

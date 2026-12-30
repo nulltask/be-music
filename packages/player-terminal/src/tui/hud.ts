@@ -1,7 +1,7 @@
 import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import { clamp } from '@be-music/shared-utils/core';
 import type { PlayerSummary } from '@be-music/player-engine';
-import { countJudgedNotes } from '@be-music/player-engine/ruleset';
+import { countJudgedNotes, gaugePercent } from '@be-music/player-engine/ruleset';
 import { normalizeHighSpeed } from './high-speed.ts';
 import { type RGBColor, colorizeText, dimRGB } from './ansi-text.ts';
 import { colorizeLaneOuterBorder } from './lane-rows.ts';
@@ -196,7 +196,7 @@ export function formatGrooveGaugeLine(summary: PlayerSummary, laneBlockWidth: nu
   if (!gauge) {
     return '-';
   }
-  const percentLabel = `${formatGrooveGaugePercent(gauge.current)}%`;
+  const percentLabel = `${formatGrooveGaugePercent(gaugePercent(gauge))}%`;
   const safeLaneBlockWidth = Math.max(3, Math.floor(laneBlockWidth));
   const barWidth = Math.max(1, safeLaneBlockWidth - 2);
   const safeLeftPadding = Math.max(0, Math.floor(leftPadding));

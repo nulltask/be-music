@@ -272,12 +272,6 @@ export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
       utilsAPI.throwIfAborted(undefined);
     },
   });
-  define('shared-utils.resolveFirstExistingPath', {
-    ioBound: true,
-    run: async (fixtures) => {
-      await utilsAPI.resolveFirstExistingPath(fixtures.tmpDir, ['missing.wav', 'missing.ogg']);
-    },
-  });
   define('shared-utils.writeStereoPCM16LE', {
     run: (fixtures) => {
       const buffer = Buffer.allocUnsafe(16);

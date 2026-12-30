@@ -1,5 +1,18 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { normalizePositionDenominator, normalizePositionNumerator } from './beats.ts';
+import { compareLineOrders, normalizePositionDenominator, normalizePositionNumerator } from './beats.ts';
+
+describe('compareLineOrders', () => {
+  test.each([
+    ['two known orders', { bmsLineOrder: 2 }, { bmsLineOrder: 1 }, '11', 1],
+    ['the same order', { bmsLineOrder: 2 }, { bmsLineOrder: 2 }, '11', 0],
+    ['two unknown orders', {}, {}, 'D1', 0],
+    ['an unknown note order, which does not count over a known one', {}, { bmsLineOrder: 0 }, '11', -1],
+    ['an unknown mine order, which does not count over a known one', {}, { bmsLineOrder: 9 }, 'D1', 1],
+  ])('compares %s', (_case, left, right, channel, expected) => {
+    expect(compareLineOrders(left, right, channel)).toBe(expected);
+    expect(compareLineOrders(right, left, channel)).toBe(expected === 0 ? 0 : -expected);
+  });
+});
 
 describe('event position normalization', () => {
   test('normalizePositionDenominator floors to a positive integer and treats invalid values as 1', () => {
