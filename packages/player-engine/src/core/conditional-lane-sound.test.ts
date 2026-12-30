@@ -67,6 +67,41 @@ describe.each(RULESETS)('a press on no note under %s', (ruleset) => {
   });
 });
 
+describe('a press on no note of a plugout lane whose sound is a note ahead', () => {
+  const block = (condition: string, when: readonly string[], otherwise: readonly string[]) => [
+    '#CONDITIONAL 2',
+    `#WHEN ${condition}`,
+    ...when,
+    '#DEFAULT',
+    ...otherwise,
+    '#ENDCONDITIONAL',
+  ];
+  const LONG = ['#LNTYPE 1', '#00151:0101'];
+  test.each([
+    // The lane starts on its first note.
+    ['its first note', ['#00511:01', ...block('COMBO>=9', ['#00311:02'], [])], 1, '11:01@5+0/1'],
+    // A long note let go leaves the lane on the note after it, or on itself as the last one.
+    ['the note after a long note', [...LONG, ...block('COMBO>=0', ['#00411:02'], ['#00311:03'])], 0, '11:02@4+0/1'],
+    ['the last note of the lane', [...LONG, ...block('COMBO>=9', ['#00311:02'], [])], 1, '51:01@1+0/2'],
+  ] as const)('is of a note in play: %s', async (_name, lines, taken, sound) => {
+    const play = async (source: readonly string[]) => {
+      const { chart, conditionalChart } = resolvePlayChart(parseBMS([...HEADER, ...source].join('\n')), {
+        conditionalBranches: true,
+      });
+      const { audio } = await observePlay({
+        driver: 'manual',
+        chart,
+        options: { judgeRuleset: 'plugout', conditionalChart },
+        script: [...tap(1000, '11', 500), ...tap(2200, '11')],
+      });
+      return readAudioCalls(audio);
+    };
+    const calls = await play(lines);
+    expect(calls.at(-1)![1]).toBe(`trigger ${sound}`);
+    expectSameAudioCalls(calls, await play(writeOutBranches(lines, [taken])));
+  });
+});
+
 test('a press that waits for a block sounds the note the block can still bring in, and none of a block behind it', async () => {
   const lines = [
     ...chartWith('COMBO>=9', ['#00311:02'], []),
