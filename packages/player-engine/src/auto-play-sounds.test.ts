@@ -63,4 +63,30 @@ describe('an AUTO play sounds what listAutoPlaySounds lists', () => {
     expect(listed.length).toBeGreaterThan(0);
     expect((await soundedBy(json)).sort()).toEqual(listed.sort());
   });
+
+  // The play picks the sounds of the notes itself, off the notes it judges, so the rules have to agree on any chart.
+  test('on charts of random lines', async () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const text = [...HEADER, ...randomLines(seed)].join('\n');
+      const json = parseChart(text, 'bms');
+      const listed = listAutoPlaySounds(resolveChart(json)).map(({ event }) => nameOf(event));
+      expect((await soundedBy(json)).sort(), text).toEqual(listed.sort());
+    }
+  });
 });
+
+/** Object lines on sounding, invisible, mine and tempo channels, several of them often at one place of a lane. */
+function randomLines(seed: number): string[] {
+  let state = seed;
+  const below = (limit: number): number => {
+    state = (state * 48271) % 0x7fffffff;
+    return state % limit;
+  };
+  const pick = (options: readonly string[]): string => options[below(options.length)]!;
+  return Array.from({ length: 10 + below(16) }, () => {
+    const channel = pick(['01', '01', '11', '11', '12', '16', '21', '31', '41', '51', '51', '52', 'D1', '08']);
+    const values = channel === '08' ? ['00', '02'] : ['00', '00', '01', '02', '03', '04'];
+    const objects = Array.from({ length: [1, 2, 3, 4][below(4)]! }, () => pick(values));
+    return `#00${1 + below(3)}${channel}:${objects.join('')}`;
+  });
+}

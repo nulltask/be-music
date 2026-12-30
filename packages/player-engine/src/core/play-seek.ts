@@ -1,9 +1,7 @@
-import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
 import {
   advanceConditionalPlay,
   conditionalPlayValues,
-  isConditionalSoundPlayed,
   nextConditionalSeconds,
   resetConditionalPlay,
 } from './conditional-play.ts';
@@ -179,13 +177,9 @@ export function applySeek(
   const rebuildTo =
     from < target ? Math.max(session.chartStartSeconds, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   const resumeBackground = (): void =>
-    session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) => {
-      if (
-        firesBeforeTempoReversal(session.chartInPlay.reversal, sound.seconds, sound.event.channel) &&
-        isConditionalSoundPlayed(session.conditional, sound.event, sound.seconds)
-      )
-        audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
-    });
+    session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) =>
+      audioSession?.triggerEventAt?.(sound.event, offsetSeconds),
+    );
   // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
   if (!session.conditional) {
     session.volumeChanges.seek(rebuildTo);
