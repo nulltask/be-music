@@ -5,6 +5,7 @@
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchChannels } from '../core/auto-scratch.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
@@ -122,44 +123,44 @@ export function countReplayGaugeNotes(replay: BeMusicReplay): ReplayGaugeNotes {
 
 /**
  * Resolves the ruleset a recorded play should be re-simulated under. Thin wrapper over {@link resolveRuleset}
- * that supplies the replay's own gauge pick and debug judge-window override. A stage cut out of a NONSTOP play runs on
- * that play's gauge, whose values come from the whole play's notes (`play.course.gaugeNotes`).
+ * that supplies what the replay recorded of the play: an option the rulesets learn does not compile until it is given a
+ * value here and where a play is judged live (`resolveSessionRuleset`). `options` go before the recorded ones. A stage
+ * cut out of a NONSTOP play runs on that play's gauge, whose values come from the whole play's notes
+ * (`play.course.gaugeNotes`).
  */
 export function resolveRulesetConfig(
   replay: BeMusicReplay,
   rulesetId: RulesetId,
   options: ResolveRulesetOptions = {},
 ): RulesetConfig {
-  const { course } = replay.play;
-  const playOptions: ResolveRulesetOptions = {
-    selectedGauge: replay.play.gauge.p1,
-    // Gauge auto-shift is carried (ADR 0019): it shifts along the target ruleset's own ladder.
-    ...(replay.play.bottomShiftableGauge !== undefined
-      ? { bottomShiftableGauge: replay.play.bottomShiftableGauge }
-      : {}),
-    ...(replay.play.gaugeAutoShift !== undefined ? { gaugeAutoShift: replay.play.gaugeAutoShift } : {}),
-    ...(rulesetId === 'beatoraja' && replay.play.judgeAlgorithm !== undefined
-      ? { judgeAlgorithm: replay.play.judgeAlgorithm }
-      : {}),
-    // GAMBOL is LR2's own; another ruleset re-judges the inputs with its own windows.
-    ...(rulesetId === 'lr2' && replay.play.lr2Gambol !== undefined ? { lr2Gambol: replay.play.lr2Gambol } : {}),
-    ...(rulesetId === 'beatoraja' && replay.play.customJudge !== undefined
-      ? { customJudge: replay.play.customJudge }
-      : {}),
-    ...(replay.play.judgeWindowOverrideMs !== undefined
-      ? { judgeWindowOverrideMs: replay.play.judgeWindowOverrideMs }
-      : {}),
-    ...(course === undefined ? {} : { course: courseStageRulesetOptions(course) }),
-    ...resolveChartJudgeOption(replay.chart.chartPlayOptions),
-    ...options,
-    // The play's own choice, regardless of the viewer's current one.
-    bmsonTotalMode: replay.play.bmsonTotalMode ?? 'beatoraja',
-  };
+  const { chart, play } = replay;
+  const { course } = play;
+  const { chartJudge, strictMine } = resolveChartJudgeOption(chart.chartPlayOptions);
   const resolveWith = (notes: ReplayGaugeNotes): RulesetConfig =>
     resolveRuleset(createChartFacts(replay, notes.all), rulesetId, {
-      ...(notes.autoScratch !== undefined ? { autoScratchNotes: notes.autoScratch } : {}),
-      ...(notes.uncounted !== undefined ? { uncountedNotes: notes.uncounted } : {}),
-      ...playOptions,
+      ...withoutUndefined<ResolveRulesetOptions>({
+        autoScratchNotes: notes.autoScratch,
+        uncountedNotes: notes.uncounted,
+        bmsonTotalMode: undefined,
+        gauge: undefined,
+        selectedGauge: play.gauge.p1,
+        // Gauge auto-shift is carried (ADR 0019): it shifts along the target ruleset's own ladder.
+        gaugeAutoShift: play.gaugeAutoShift,
+        bottomShiftableGauge: play.bottomShiftableGauge,
+        judgeWindowOverrideMs: play.judgeWindowOverrideMs,
+        judgeAlgorithm: rulesetId === 'beatoraja' ? play.judgeAlgorithm : undefined,
+        customJudge: rulesetId === 'beatoraja' ? play.customJudge : undefined,
+        // GAMBOL is LR2's own; another ruleset re-judges the inputs with its own windows.
+        lr2Gambol: rulesetId === 'lr2' ? play.lr2Gambol : undefined,
+        // PRACTICE records no replay.
+        practice: undefined,
+        course: course && courseStageRulesetOptions(course),
+        chartJudge,
+        strictMine,
+      }),
+      ...options,
+      // The play's own choice, regardless of the viewer's current one.
+      bmsonTotalMode: play.bmsonTotalMode ?? 'beatoraja',
     });
   const config = resolveWith(countReplayGaugeNotes(replay));
   // Only a NONSTOP stage shares its gauge with other notes than its own.
