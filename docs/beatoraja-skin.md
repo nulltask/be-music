@@ -469,6 +469,8 @@ of its own latest judgment [V]
 - The hit error meter and the timing distribution take the timing of presses alone (`JudgeManager.updateMicro`), so a
   missed note leaves them as they were.
 - A result reads its max combo as the combo (104) too.
+- The gauge (107, 407) is the gauge's own value, cut to a whole number, on a play and on its result: a 9 KEY gauge that
+  runs to 120 reads 114 where the percentage would be 95.
 - On a result, numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the finished run's EX score, max combo and
   BP, as beatoraja's `createScoreProperty`, `createMaxComboProperty` and `createMissCountProperty` read
   `AbstractResult.getNewScore()`; on LR2 they are the best record's. The BP is `ScoreData.getMinbp()`: BAD, POOR and
