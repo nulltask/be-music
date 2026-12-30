@@ -347,7 +347,8 @@ export const en = {
   },
   cards: {
     lampsHelp: 'Clear lamps appear from highest to lowest. The highest possible lamp depends on the ruleset.',
-    djHelp: 'The EX-Score rate in ninths: AAA from 88.89%, AA from 77.78%, down to F.',
+    djHelp:
+      'Your score percentage determines your DJ LEVEL, from AAA to F. The cutoffs are about 88.89% for AAA and 77.78% for AA.',
     elsewhere: 'Related links',
     search: (site: string) => `Search ${site}`,
     opensAnotherSite: (name: string) => `${name} (opens another site)`,
@@ -406,7 +407,7 @@ export const en = {
       charts: 'Charts',
       playTime: 'Play time',
       notes: 'Notes',
-      averageRate: 'Average rate',
+      averageRate: 'Average score percentage',
       lastPlayed: 'Last played',
     },
     clearLamps: 'Clear lamps',
@@ -445,7 +446,7 @@ export const en = {
     players: (count: number) => plural(count, 'player', 'players'),
     phase: { upcoming: 'Upcoming', open: 'Open', closed: 'Ended' },
     rules: (ruleset: string) =>
-      `Each player's best EX score on each chart counts, from plays without assists accepted in the period, under ${ruleset}. Plays made in the period before joining count too.`,
+      `Each player's best EX-Score on each chart counts, from plays without assists accepted in the period, under ${ruleset}. Plays made in the period before joining count too.`,
     join: 'Join',
     leave: 'Leave',
     delete: 'Delete the event',

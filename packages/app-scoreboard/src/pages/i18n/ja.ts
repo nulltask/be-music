@@ -23,7 +23,7 @@ export const ja: Messages = {
   },
   creator: {
     title: '譜面統計',
-    lead: 'Registry で公開された譜面について、選択中のルールセットでアシストなしのランキング対象プレイを集計します。譜面を選ぶと判定傾向とゲージの詳細を確認できます。',
+    lead: 'Registry で公開された譜面について、選択中の判定ルールでアシストなしのランキング対象プレイを集計します。譜面を選ぶと判定傾向とゲージの詳細を確認できます。',
     next: '次へ',
     previous: '前へ',
     unavailableTitle: '譜面統計を読み込めませんでした',
@@ -51,7 +51,7 @@ export const ja: Messages = {
     limits: '最大 64 MiB・10 万譜面',
     storage: '記録の保存について',
     local:
-      'ファイルはサーバーに送信されません。参考記録はこのブラウザーに保存され、ログアウト後も同じブラウザープロファイルを使う人が閲覧できます。',
+      'ファイルはサーバーに送信されません。参考記録はこのブラウザに保存され、ログアウト後も同じブラウザのプロファイルを使う人が閲覧できます。',
     overwrite: '上書きについて',
     replacement: '同じ譜面ファイルの記録がある場合は、今回読み込んだデータの最高 EX スコアで上書きします。',
   },
@@ -339,7 +339,7 @@ export const ja: Messages = {
   },
   cards: {
     lampsHelp: 'クリアランプを高い順に表示します。最上位のランプはルールごとに異なります。',
-    djHelp: 'EX スコアのレートを 9 段階で表したもの。AAA は 88.89% 以上、AA は 77.78% 以上、最低は F。',
+    djHelp: 'EX スコアの達成率を AAA から F までの9段階で表します。AAA の目安は約88.89%以上、AA は約77.78%以上です。',
     elsewhere: '関連リンク',
     search: (site) => `${site} で検索`,
     opensAnotherSite: (name) => `${name}（別のサイトが開きます）`,
@@ -399,7 +399,7 @@ export const ja: Messages = {
       charts: '譜面数',
       playTime: 'プレイ時間',
       notes: 'ノーツ数',
-      averageRate: '平均レート',
+      averageRate: '平均達成率',
       lastPlayed: '最終プレイ',
     },
     clearLamps: 'クリアランプ',
@@ -452,7 +452,7 @@ export const ja: Messages = {
     form: {
       title: 'タイトル',
       description: '説明',
-      ruleset: 'ルールセット',
+      ruleset: '判定ルール',
       startsAt: '開始',
       endsAt: '終了',
       charts: '譜面',

@@ -230,6 +230,12 @@ describe('course pages', () => {
     expect(own.html).toContain('data-account-action="show-score"');
     expect(own.html).toMatch(/<meta name="robots" content="noindex"\s*\/?>/);
 
+    for (const url of ['/', `/players/${handle}`]) {
+      const initial = await page(url, erin);
+      expect(initial.html).not.toContain('latest-runs');
+      expect(initial.html).not.toContain('/course-scores/');
+    }
+    env.SHOW_COURSE_RUNS = 'true';
     // The player page and the top page list the shown run to everyone, the hidden one only to its player.
     const player = await page(`/players/${handle}`);
     expect(player.html).toContain('Latest course runs');
@@ -241,6 +247,7 @@ describe('course pages', () => {
     const top = await page('/');
     expect(top.html).toContain(`/course-scores/${shown.courseScoreId}`);
     expect(top.html).not.toContain(`/course-scores/${hidden.courseScoreId}`);
+    delete env.SHOW_COURSE_RUNS;
     // The course ranking leaves it out too.
     const course = await page(`/courses/${encodeURIComponent(shown.courseFingerprint)}`);
     expect(course.html).not.toContain(`/course-scores/${hidden.courseScoreId}`);

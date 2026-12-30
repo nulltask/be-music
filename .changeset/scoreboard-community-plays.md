@@ -7,3 +7,5 @@
 - Improve profile validation, guest account guidance, rival management and reporting. Keep drafts after failed submissions and prevent duplicate actions.
 - Distinguish moderator restrictions from player visibility settings and let players restore hidden plays from the page header.
 - Keep the public chart API and hosted API documentation disabled unless explicitly enabled.
+
+Hide recent course runs on the home and player pages by default while keeping direct links available.

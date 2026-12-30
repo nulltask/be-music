@@ -51,7 +51,15 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
       handle: player.handle,
     }),
     // Their course runs, the hidden ones only to them.
-    loadRecentCourseRuns(db, { limit: RECENT_LIMIT, ruleset, includeAnonymous: true, ...owner, handle: player.handle }),
+    c.env.SHOW_COURSE_RUNS === 'true'
+      ? loadRecentCourseRuns(db, {
+          limit: RECENT_LIMIT,
+          ruleset,
+          includeAnonymous: true,
+          ...owner,
+          handle: player.handle,
+        })
+      : [],
   ]);
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);

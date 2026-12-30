@@ -485,6 +485,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 The initial release hides events and difficulty table progress. Set `SHOW_EVENTS=true` to show the account menu link and event pages, or `SHOW_TABLE_PROGRESS=true` to show the profile links and progress pages. Hidden pages return HTTP 404. These settings leave the APIs and stored data unchanged.
 
+The initial release also hides course runs on the home and player pages. Set `SHOW_COURSE_RUNS=true` to list them. Direct links to courses and runs remain available.
+
 - `/` — recent scores and course runs, with a filter that adds guests. Plays of a chart not listed yet show only to the player who made them.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons), with the players of each listed one

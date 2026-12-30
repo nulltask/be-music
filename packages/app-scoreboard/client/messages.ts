@@ -106,7 +106,7 @@ const ja: ClientMessages = {
     visibilityFailed: '表示設定を変更できませんでした。もう一度お試しください。',
     eventTitle: 'イベントのタイトルを 80 文字以内で入力してください。',
     eventDescription: '説明が長すぎます。',
-    eventRuleset: 'ルールセットを選んでください。',
+    eventRuleset: '判定ルールを選んでください。',
     eventPeriod: '終了は開始より後、かつ現在より後にしてください。期間は 92 日までです。',
     eventCharts: '譜面を 1〜10 個、重複なしで指定してください。',
     eventChartUnknown: (chart) => `この譜面のプレイは、まだ Scoreboard に送信されていません: ${chart}`,
