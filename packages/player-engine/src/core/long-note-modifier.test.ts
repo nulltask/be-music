@@ -127,6 +127,11 @@ describe('recorded long-note additions', () => {
     const back = warp.notes.map(toTimedPlayableNote);
     addLongNotes(warp, back, 'ADD_CN', { rate: 0.5, placements: placementsOf(live) });
     expect(back).toEqual(live);
+    // EXTRA NOTE runs after this modifier, and the recorded number counts the note it put between the two.
+    const beside = warp.notes.map(toTimedPlayableNote);
+    const counted = placementsOf(live).map((made) => ({ ...made, alternate: 2 }));
+    addLongNotes(warp, beside, 'ADD_CN', { rate: 0.5, placements: counted });
+    expect(beside).toEqual(live);
     const both = warp.notes.map(toTimedPlayableNote);
     addLongNotes(warp, both, 'ADD_CN', { random: () => 0 });
     const again = warp.notes.map(toTimedPlayableNote);

@@ -230,7 +230,7 @@ function placeLongNotes(
   const heads = candidates.flatMap(({ versions }) => versions);
   const made = new Map<LongNoteHead, LongNoteAddition>();
   const keyOf = ({ note }: LongNoteHead): string => `${note.channel}:${toMicroseconds(note.seconds)}`;
-  const take = (head: LongNoteHead, ofBranch: boolean): void => {
+  const take = (head: LongNoteHead, ofBranch: boolean, numbered = true): void => {
     const cell = recorded.get(keyOf(head));
     if (cell === undefined || made.has(head)) return;
     const endTimeUs = toMicroseconds(head.seconds);
@@ -238,7 +238,8 @@ function placeLongNotes(
       (placement) =>
         // LR2 lengthens an added long note and never shortens it.
         (lengthened ? placement.endTimeUs >= endTimeUs : placement.endTimeUs === endTimeUs) &&
-        (placement.alternate === undefined || placement.alternate === ranks.get(head.note)) &&
+        (placement.alternate === undefined ||
+          (numbered ? placement.alternate === ranks.get(head.note) : placement.alternate > ranks.get(head.note)!)) &&
         (!ofBranch || isSameBranch(placement.conditional, head.note)),
     );
     if (index < 0) return;
@@ -247,6 +248,8 @@ function placeLongNotes(
   };
   for (const head of heads) take(head, true);
   for (const head of heads) take(head, false);
+  // The recorded numbers count the notes that EXTRA NOTE put in the cell after this modifier, too.
+  for (const head of heads) take(head, false, false);
   if (!lengthened && [...recorded.values()].some((cell) => cell.length > 0)) {
     const isKnown = heads.some((head) => (recorded.get(keyOf(head))?.length ?? 0) > 0);
     throw new RangeError(
