@@ -80,6 +80,5 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     heldChargeTail: { note: 'BAD', scratch: 'PGREAT', earlyRelease: 'BAD' },
     laneSound: 'plugout',
     autoScratchUnjudged: true,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }
