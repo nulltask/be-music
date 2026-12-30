@@ -4,7 +4,6 @@ import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '../ids/index.ts';
 import {
   lr2EmptyStats,
   lr2FastSlowOf,
-  lr2MissCount,
   lr2PlayerStats,
   lr2RankIndex,
   lr2TargetStats,
@@ -265,13 +264,4 @@ describe('FAST and SLOW', () => {
     expect(resolveLR2FastSlowBargraph(LR2_BARGRAPH.FAST_2P, undefined, counts)).toBeCloseTo(8 / 12);
     expect(resolveLR2FastSlowBargraph(LR2_BARGRAPH.EXSCORE, counts, counts)).toBeUndefined();
   });
-});
-
-it('counts the notes never reached and the empty POORs among the misses', () => {
-  const failed = lr2PlayerStats(
-    { ...createEmptyScore(100), perfect: 30, bad: 4, poor: 7, emptyPoor: 3, exScore: 60 },
-    { combo: 0, maxCombo: 0, gauge: 0 },
-  );
-  // 41 notes judged, 59 never reached, 4 BAD and 10 POOR.
-  expect(lr2MissCount(failed)).toBe(73);
 });

@@ -31,11 +31,12 @@ import {
   describeScoreboardAccountForm,
   describeStartAccount,
   shouldTurnOnSubmitting,
-  loadScoreboardAccount,
   signOutOfScoreboard,
   startAccountActionLabels,
   type AccountActionResult,
+  type ScoreboardAccount,
 } from './account.ts';
+import { Latest } from './latest.ts';
 import { onPlayerLangChange, playerLang, playerText } from './player-copy.ts';
 import { setPlayerHeaderAccount } from './player-header.ts';
 import { defaultStorage } from './player-storage.ts';
@@ -143,8 +144,9 @@ export class ScoreboardPanel {
   /** The account state last shown, so signing in (or arriving signed in) can be told from a refresh. */
   private shownState: 'signed-in' | 'anonymous' | 'signed-out' | undefined;
   /** The account last painted, so a Help language switch can paint it again. */
-  private shownAccount: Awaited<ReturnType<typeof loadScoreboardAccount>> | undefined;
+  private shownAccount: ScoreboardAccount | undefined;
   private accountReady = false;
+  private readonly accountReads = new Latest();
   private firstResult = false;
   private signedOut = false;
 
@@ -412,10 +414,13 @@ export class ScoreboardPanel {
   /**
    * Re-reads the account into the Options dialog's "Account" row and the shared header. With `signInSilently`, a page
    * that is signed out while someone signed in on another host goes to pick that sign-in up, as a page load through
-   * the Worker does; the service worker's cached shell and the back-forward cache skip the Worker.
+   * the Worker does; the service worker's cached shell and the back-forward cache skip the Worker. A read that fails
+   * says nothing of the account, so what the answer before it said stays.
    */
   async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
+    const request = this.accountReads.begin();
     const { account, reached, silentSignIn, owner } = await readScoreboardAccount();
+    if (!request.current || (!reached && this.accountReady)) return;
     if (
       owner &&
       currentLibraryOwner() &&
@@ -429,6 +434,10 @@ export class ScoreboardPanel {
       location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
       return;
     }
+    this.showAccount(account, reached);
+  }
+  /** Shows `account` everywhere the page does; `reached` is false before the Scoreboard ever answered. */
+  private showAccount(account: ScoreboardAccount | undefined, reached: boolean): void {
     this.shownAccount = account;
     this.accountReady = true;
     this.signedInName = accountPlayerName(account);
@@ -514,7 +523,7 @@ export class ScoreboardPanel {
                       type="button"
                       data-size="sm"
                       data-variant="outline"
-                      @click=${() => void this.runAccountAction(copy.signOut, signOutOfScoreboard)}
+                      @click=${() => this.signOut()}
                     >
                       ${copy.signOut}
                     </button>
@@ -544,10 +553,13 @@ export class ScoreboardPanel {
   }
   /** Signs out, as the account form's Sign out does; the header's account menu calls it. */
   public signOut(): void {
-    void this.runAccountAction(playerText().account.signOut, signOutOfScoreboard);
+    // Signed out for certain, whether or not the account can be read after it.
+    void this.runAccountAction(playerText().account.signOut, signOutOfScoreboard, () =>
+      this.showAccount(undefined, true),
+    );
   }
   /** Fills the start card's account row: who the plays go to, a link to their page, and the actions that fit. */
-  private renderStartAccount(account: Awaited<ReturnType<typeof loadScoreboardAccount>>): void {
+  private renderStartAccount(account: ScoreboardAccount | undefined): void {
     const row = document.querySelector<HTMLElement>('#start-account');
     const label = document.querySelector<HTMLElement>('#start-account-label');
     const actions = document.querySelector<HTMLElement>('#start-account-actions');
@@ -578,9 +590,9 @@ export class ScoreboardPanel {
             data-size="sm"
             data-variant=${action !== 'keep' && view.state !== 'signed-out' ? 'outline' : nothing}
             @click=${() => {
-              const copy = playerText();
-              if (action === 'sign-out') void this.runAccountAction(copy.account.signOut, signOutOfScoreboard);
-              else if (action === 'keep') void this.runAccountAction(copy.account.manage, keepScoreboardAccount);
+              if (action === 'sign-out') this.signOut();
+              else if (action === 'keep')
+                void this.runAccountAction(playerText().account.manage, keepScoreboardAccount);
               else this.openSignIn();
             }}
           >

@@ -1,12 +1,16 @@
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
-import type { ScrollModifier } from '@be-music/player-engine/lanes';
+import type { EffectiveBattleMode, ScrollModifier } from '@be-music/player-engine/lanes';
 import {
   resolvePlayTime,
   type BeMusicReplay,
   type PlayedTempo,
   type ReplayRulesetResult,
 } from '@be-music/player-engine/replay';
-import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
+import {
+  applyRecordPolicyLamp,
+  recordPlayFromResult,
+  resolveReplayRecordPolicy,
+} from '@be-music/player-engine/records';
 import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView } from '../course-view/course-view.ts';
 import type { LibraryChart } from '../library/entries.ts';
@@ -18,11 +22,13 @@ import type {
   GaugeHistorySample,
   JudgmentKind,
   JudgmentTiming,
+  PlayGauge,
   PlayJudgment,
   PlayJudgeWindows,
   ScoreHistorySample,
 } from '../play-state/types.ts';
 import type { CourseStageHistory } from './course.ts';
+import { resultGaugeOf } from './final-gauge.ts';
 import { resultScoreOf } from './shown-score.ts';
 
 /**
@@ -35,6 +41,10 @@ export type PlayRunKind = 'single' | 'stage' | 'course' | 'nonstop';
  * The one result payload every result screen reads, whatever the run and whatever the skin family: the score, the
  * gauge and its verdict, the clear lamp, the graphs, the timed judgments and the replay, with the course a stage or a
  * run belongs to.
+ *
+ * What follows from the play rather than from a skin (the lamp, the BP, whether it was assisted and saves its score, the
+ * BATTLE mode, the gauge it ended on) is worked out once, by the two builders ({@link playResultFromPlayState} and
+ * `playResultFromCourseRun`), and required here: a screen shows it, and never works it out again.
  */
 export interface PlayResult {
   /** A seek made this play practice: never save a record, rank it or auto-save its replay. */
@@ -52,8 +62,16 @@ export interface PlayResult {
   judgedPoor?: number;
   /** The longest unbroken combo (a course run: the course-wide one). */
   maxCombo: number;
+  /**
+   * The play's BP, as its record keeps it: the BADs, POORs and empty POORs, each empty POOR once, plus the notes the play
+   * never judged (a course run: those of the stages it never reached included). On a chart with `#CONDITIONAL` blocks the
+   * notes are those of the branches taken, which `score.total` does not count.
+   */
+  missCount: number;
   /** The final gauge in percent (0..100). */
   gauge: number;
+  /** The final gauge on its own scale, with its clear border and TOTAL: beatoraja shows its value, not a percentage. */
+  finalGauge: PlayGauge;
   /** The ruleset's clear verdict, including full-combo precedence (a course run: whether the run cleared). */
   cleared: boolean;
   /**
@@ -98,16 +116,26 @@ export interface PlayResult {
   scrollModifier?: ScrollModifier;
   /** The SCROLL values the play drew in place of the chart's own, under ADD and SOFTLANDING. */
   scrollModifierTimeline?: readonly ScrollTimelinePoint[];
-  /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …). */
-  lamp?: ClearLamp;
+  /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …), limited by the options the play was assisted with. */
+  lamp: ClearLamp;
+  /**
+   * Whether the play used an assisted option (AUTO SCRATCH, a widened judge, …), by the assist policy the lamp and the
+   * records follow (`resolveReplayRecordPolicy`): a replay played back by the options it was recorded with, a course run
+   * by those of its stages.
+   */
+  assisted: boolean;
+  /**
+   * Whether the play's options let its score better a record: no for a practice and for an assisted play, which keeps its
+   * lamp alone. A replay played back says what its play did.
+   */
+  savesScore: boolean;
+  /** The BATTLE mode the chart was played in, a replay played back in the one it was recorded with; `OFF` without one. */
+  battleMode: EffectiveBattleMode;
   /** The gauge the play ran on, as the ruleset names it (`GROOVE`, `HARD`, `EX-HARD`, …). */
   gaugeType?: string;
-  /** The gauge's clear border in percent (0..100), when the play reported it: a beatoraja skin's gauge shows it. */
+  /** The gauge's clear border in percent (0..100), when the play reported it ({@link finalGauge}). */
   gaugeBorder?: number;
-  /**
-   * The TOTAL the gauge ran on (a bmson `total` or a missing `#TOTAL` resolved), when the play reported it: a beatoraja
-   * skin's TOTAL readout shows it.
-   */
+  /** The TOTAL the gauge ran on, when the play reported it ({@link finalGauge}). */
   gaugeTotal?: number;
   /** Which play this is of; absent reads as a single play. */
   run?: PlayRunKind;
@@ -216,6 +244,8 @@ export interface PlayResultFacts {
   playedReplay?: BeMusicReplay;
   /** The play was a full AUTO play ({@link PlayResult.autoPlay}). */
   autoPlay?: boolean;
+  /** The BATTLE mode the chart was prepared in, read when there is no replay to tell ({@link PlayResult.battleMode}). */
+  battleMode?: EffectiveBattleMode;
   /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
   scrollModifier?: ScrollModifier;
   /** The SCROLL values that modifier drew ({@link PlayResult.scrollModifierTimeline}). */
@@ -232,7 +262,7 @@ export interface PlayResultFacts {
  * clear-lamp rule (`resolveClearLamp`), the timed judgments and their early / late counts. A single play's lamp is limited
  * by its assisted options (`resolveReplayRecordPolicy`, #602): an assisted clear is LIGHT ASSIST EASY or ASSIST EASY
  * under beatoraja rules, at most EASY under LR2's and ASSIST EASY under That-Which-Must-Not-Be-Named's. A replay played
- * back gets the lamp its play got.
+ * back gets the lamp its play got, and reads assisted and in its BATTLE mode as its play did.
  */
 export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts): PlayResult {
   const gaugeLamp = resolveClearLamp({
@@ -244,23 +274,29 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
   });
   const ruleset = facts.judgeRuleset !== undefined && isRulesetId(facts.judgeRuleset) ? facts.judgeRuleset : undefined;
   const recorded = facts.playedReplay ?? facts.replay;
+  const policy = recorded !== undefined ? resolveReplayRecordPolicy(recorded, ruleset) : undefined;
   const lamp =
     facts.practice !== true &&
-    recorded !== undefined &&
-    recorded.play.course === undefined &&
+    policy !== undefined &&
+    recorded?.play.course === undefined &&
     facts.course === undefined &&
     (facts.run === undefined || facts.run === 'single')
-      ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(recorded, ruleset))
+      ? applyRecordPolicyLamp(gaugeLamp, policy)
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
   const { shownPoor, ...score } = facts.score;
   const time = resolvePlayTime(facts.seconds, state.totalSeconds, facts.tempo);
+  const shown = resultScoreOf(score, shownPoor);
+  const cleared = lamp !== 'FAILED';
+  const { missCount } = recordPlayFromResult({ ...shown, maxCombo: state.maxCombo, cleared });
   return {
-    ...resultScoreOf(score, shownPoor),
+    ...shown,
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
+    missCount,
     gauge: state.gauge,
-    cleared: lamp !== 'FAILED',
+    ...resultGaugeOf(state.gaugeOnScale ?? { current: state.gauge, max: 100 }),
+    cleared,
     playSeconds: time.playedSeconds,
     chart: facts.chart,
     gaugeHistory: [...state.gaugeHistory, { progress, value: state.gauge }],
@@ -274,6 +310,9 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
       : {}),
     ...(facts.scrollModifierTimeline !== undefined ? { scrollModifierTimeline: facts.scrollModifierTimeline } : {}),
     lamp,
+    assisted: policy !== undefined && policy.assistClass !== 'none',
+    savesScore: facts.practice !== true && policy?.updatesScore !== false,
+    battleMode: (recorded !== undefined ? recorded.play.battle?.mode : facts.battleMode) ?? 'OFF',
     ...(state.gaugeType !== undefined ? { gaugeType: state.gaugeType } : {}),
     ...(facts.run !== undefined ? { run: facts.run } : {}),
     ...(facts.course !== undefined ? { course: facts.course } : {}),

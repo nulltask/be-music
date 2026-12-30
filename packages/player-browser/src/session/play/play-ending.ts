@@ -10,7 +10,6 @@ import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
 import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay';
-import { gaugeBorderPercent } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
   countJudgmentTotals,
@@ -139,7 +138,7 @@ export interface PlayEndingContext {
   readonly audioBus: AudioBusHandle | undefined;
   readonly chart: LibraryChart | undefined;
   readonly score: DisplayedScore;
-  /** The engine's gauge as of its last frame: its clear border and the TOTAL it runs on. */
+  /** The engine's gauge as of its last frame. */
   readonly gaugeState: PlayerGaugeSummary;
   playState: PlayState;
   secondPlayer?: SecondPlayerState;
@@ -151,8 +150,10 @@ export interface PlayEndingContext {
   readonly practice?: boolean;
   /** The tempo the play ran at, which turns its chart time into the time played. */
   readonly playedTempo: PlayedTempo;
-  /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
-  readonly preparedChart?: Pick<PreparedPlaybackChartData, 'modifiers' | 'scrollModifierTimeline'> | undefined;
+  /** The chart as prepared for the engine, which says the BATTLE and scroll modifiers it was prepared with. */
+  readonly preparedChart?:
+    | Pick<PreparedPlaybackChartData, 'modifiers' | 'scrollModifierTimeline' | 'battleMode'>
+    | undefined;
   /** The ruleset's judge windows for the chart, once the engine told them. */
   readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
   playClock(): number;
@@ -263,8 +264,7 @@ export function cancelPendingHandOver(ctx: Pick<PlayEndingContext, 'exitFadeOutH
  * The play as a result (`PlaySession.getResultData`): read off the play state (`playResultFromPlayState`), with the
  * graphs ending at the playhead so they reach the right edge even when the last judgment came well before the chart's
  * end, the clear lamp by the one clear-lamp rule, and each player's scores as the readouts show them (under LR2 with the
- * POOR judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once); with the gauge's clear
- * border (in percent) and TOTAL, which a beatoraja result skin shows.
+ * POOR judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once).
  */
 export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
   if (!ctx.chart) {
@@ -272,6 +272,8 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
   }
   const gauge = ctx.gaugeState;
   const judgeWindows = ctx.judgeWindows !== undefined ? { judgeWindows: ctx.judgeWindows.note } : {};
+  const battleMode = ctx.preparedChart?.battleMode;
+  const battle = battleMode !== undefined ? { battleMode } : {};
   const result = playResultFromPlayState(ctx.playState, {
     chart: ctx.chart,
     ...(ctx.practice === true ? { practice: true } : {}),
@@ -288,6 +290,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
       ? { scrollModifierTimeline: ctx.preparedChart.scrollModifierTimeline }
       : {}),
+    ...battle,
     ...judgeWindows,
   });
   const second = ctx.secondPlayer;
@@ -302,6 +305,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             tempo: ctx.playedTempo,
             judgeRuleset: ctx.resolveJudgeRuleset(),
             ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
+            ...battle,
             ...judgeWindows,
           }),
         }
@@ -338,8 +342,5 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
           },
         }
       : {}),
-    ...(gauge.max > 0 ? { gaugeBorder: gaugeBorderPercent(gauge) } : {}),
-    // The TOTAL the engine reports; the placeholder gauge before its first frame has none.
-    ...(gauge.effectiveTotal > 0 ? { gaugeTotal: gauge.effectiveTotal } : {}),
   };
 }

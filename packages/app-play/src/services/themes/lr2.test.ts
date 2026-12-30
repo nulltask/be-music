@@ -196,6 +196,54 @@ test('preloads without replacing the active LR2 theme, then activates without pa
   expect(loadThemeSkins).toHaveBeenCalledTimes(count);
 });
 
+describe('LR2ThemeService with themes that load out of order', () => {
+  /** Each load waits until its theme is given: `finish(call)` ends the `call`-th. */
+  function slowLoads() {
+    const loads: ((theme: LR2ThemeSkins) => void)[] = [];
+    loadThemeSkins.mockImplementation(() => new Promise((resolve) => loads.push(resolve)));
+    return (call: number) => loads[call]!(themeSkins({ selectSkin: skin(`select ${call}`) }));
+  }
+
+  test('the theme picked last stays, whichever loads last', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const heavy = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    const light = service.mountLR2Theme(BETA.map(dropped), 'Beta');
+    finish(1);
+    await light;
+    finish(0);
+    await heavy;
+    expect([service.activeLR2ThemeName, service.selectSkin?.name]).toEqual(['Beta', 'select 1']);
+  });
+
+  test('a theme dropped and confirmed stays over one picked before it', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const picked = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    const drop = service.loadTheme(BETA.map(dropped), false);
+    finish(1);
+    await drop;
+    service.activatePendingTheme();
+    finish(0);
+    await picked;
+    expect(service.activeLR2ThemeName).toBe('Beta');
+  });
+
+  test('a theme picked after a drop is not replaced by it', async () => {
+    const finish = slowLoads();
+    const { service } = harness();
+    const drop = service.loadTheme(BETA.map(dropped), false);
+    const picked = service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
+    finish(1);
+    await picked;
+    finish(0);
+    await drop;
+    service.activatePendingTheme();
+    expect(service.activeLR2ThemeName).toBe('Alpha');
+    expect(service.hasPendingTheme()).toBe(false);
+  });
+});
+
 describe('LR2ThemeService skin picks', () => {
   /** A play skin with a side option and a bomb file, whose default is `fallback`. */
   function pickable(fallback = 'a'): LR2Skin {

@@ -25,6 +25,7 @@ import { isTwoPlayerReplay } from './modifiers.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import {
   isReplayDefaultNote,
+  isReplayNotePlayed,
   type BeMusicReplay,
   type ReplayChart,
   type ReplayConditionalBlock,
@@ -200,7 +201,7 @@ function verifyAgainstDocument(
     checkScrollRemoval(replay, document, timing, branchTimeUs) ??
     checkNotes(defaultReplay, { ...document, notes: listNotes(document, stitchedNotes) }, timing) ??
     checkStitchedNotes(replay, stitchedNotes) ??
-    checkMines(defaultReplay, listMines(document, stitchedNotes), timing) ??
+    checkMines(defaultReplay, listMines(document, stitchedNotes), timing, findDepartureUs(chart)) ??
     checkPlayedEnds(chart) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
@@ -897,19 +898,27 @@ function findFirstBranchTimeUs(chart: ReplayChart): number | undefined {
 }
 
 /**
+ * When either player first took a branch other than the default of a `#CONDITIONAL` block. Until then the play had just
+ * what the document holds; without such a branch it always did (`Infinity`).
+ */
+function findDepartureUs(chart: ReplayChart): number {
+  return (chart.conditionalBlocks ?? []).reduce(
+    (first, { secondPlayer, defaultBranch, timeUs }) =>
+      (secondPlayer?.branch ?? defaultBranch) === defaultBranch
+        ? first
+        : Math.min(first, secondPlayer!.timeUs ?? timeUs),
+    findFirstBranchTimeUs(chart) ?? Number.POSITIVE_INFINITY,
+  );
+}
+
+/**
  * The tails the replay says were played elsewhere than charted (`playedEndTimeUs`), which the simulation judges by: only
  * a branch other than the default moves one, and only a tail behind the first such block. In a two-player play the 2P
  * player's own branches can end a note of theirs too.
  */
 function checkPlayedEnds(chart: ReplayChart): ReplayChartVerification | undefined {
   const clockUs = findFirstBranchTimeUs(chart) ?? Number.POSITIVE_INFINITY;
-  const secondPlayerUs = (chart.conditionalBlocks ?? []).reduce(
-    (first, { secondPlayer, defaultBranch, timeUs }) =>
-      (secondPlayer?.branch ?? defaultBranch) === defaultBranch
-        ? first
-        : Math.min(first, secondPlayer!.timeUs ?? timeUs),
-    clockUs,
-  );
+  const secondPlayerUs = findDepartureUs(chart);
   for (const note of chart.notes) {
     const { endTimeUs, playedEndTimeUs } = note;
     const branchTimeUs = note.channel.startsWith('2') ? secondPlayerUs : clockUs;
@@ -1045,6 +1054,7 @@ function checkNotes(
     const notes = (recorded.get(lane) ?? []).sort(
       (left, right) => left.timeUs - right.timeUs || (left.alternate ?? 0) - (right.alternate ?? 0),
     );
+    if (play.extraNotes !== undefined) dropUnplayedExtraNotes(notes, charted, chart);
     // No note on a FREE ZONE column is scored, whichever channel it is written on, and the engine plays several of them
     // at one time as one.
     if (zoneLanes.has(lane)) {
@@ -1106,6 +1116,25 @@ function checkNotes(
   return undefined;
 }
 
+/**
+ * Takes the notes that EXTRA NOTE made in a `#DEFAULT` branch the play left out of `notes`, those of a lane in time order.
+ * The play had none of them, so it is no assisted one for them, and they are compared with a document that lacks them.
+ */
+function dropUnplayedExtraNotes(
+  notes: ReplayNote[],
+  charted: readonly { readonly timeUs: number }[],
+  { conditionalBlocks }: Pick<ReplayChart, 'conditionalBlocks'>,
+): void {
+  const isUnplayed = (at: number): boolean => at >= 0 && !isReplayNotePlayed(notes[at]!, conditionalBlocks);
+  for (const [index, { timeUs }] of charted.entries()) {
+    const distance = (at: number): number => Math.abs(notes[at]!.timeUs - timeUs);
+    // EXTRA NOTE fills open cells only, so the note nearest to a charted one is that one.
+    while (notes.length > charted.length && isUnplayed(index) && distance(index + 1) < distance(index))
+      notes.splice(index, 1);
+  }
+  while (notes.length > charted.length && isUnplayed(notes.length - 1)) notes.pop();
+}
+
 /** Whether a recorded mine or potion is one of this damage: a potion refills the gauge by what it is below zero. */
 function isMine({ type, recovery = 0 }: ReplayNote, damage: number): boolean {
   return type === 'potion' ? damage <= 0 && sameValue(recovery, -damage) : damage >= 0;
@@ -1134,23 +1163,29 @@ function listNotes({ notes }: PlayDocument, stitched: ResolvedChart | undefined)
 }
 
 /**
- * The mines a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The document leaves one
- * out where its rounding puts the mine under a note, such as right behind the end of a long note.
+ * The mines and potions a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The
+ * document leaves one out where its rounding puts the mine under a note, such as right behind the end of a long note.
  */
 function listMines({ mines }: PlayDocument, stitched: ResolvedChart | undefined): PlayDocument['mines'] {
   if (stitched === undefined) return mines;
-  return stitched.mines.map(({ event, channel, damage = 0 }) => ({
+  const toMine = ({ event, channel }: ResolvedNote, damage: number): PlayDocument['mines'][number] => ({
     measure: event.measure,
     position: event.position[0] / event.position[1],
     lane: channel,
     damage,
-  }));
+  });
+  return [
+    ...stitched.mines.map((mine) => toMine(mine, mine.damage ?? 0)),
+    // As in the document, a potion is a mine with a negative damage.
+    ...stitched.potions.map((potion) => toMine(potion, -(potion.recovery ?? 0))),
+  ];
 }
 
 function checkMines(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   documentMines: PlayDocument['mines'],
   timing: DocumentTiming,
+  departureUs: number,
 ): ReplayChartVerification | undefined {
   const { chart, play } = replay;
   const removes = play.mines?.modifier === 'REMOVE';
@@ -1188,7 +1223,8 @@ function checkMines(
         continue;
       }
       if (!removes || mine.damage < 0) return mismatch('mines', `lane ${lane} mine ${index}`);
-      removed += 1;
+      // The document does not tell the mines of a `#DEFAULT` branch the play left, which the replay does not count.
+      if (timeUs < departureUs - toleranceUs) removed += 1;
     }
     if (!adds && next !== mines.length)
       return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
@@ -1196,7 +1232,8 @@ function checkMines(
   if (chart.notes.filter((note) => note.type === 'potion').length !== potions)
     return mismatch('mines', 'a potion the document does not have');
   // The notes cannot show a mine that is gone, and the number of them decides the assist class. The number also holds the
-  // mines the document does not list: those an option added and those of `#CONDITIONAL` branches.
+  // mines the document does not list: those an option added and those of the `#CONDITIONAL` branches taken. A replay from
+  // before the number was that of the branches taken has the mines of every branch in it.
   if (play.mines?.modifier === 'REMOVE') {
     const isExact = !adds && chart.conditionalBlocks === undefined;
     if (isExact ? removed !== play.mines.removed : removed > play.mines.removed)

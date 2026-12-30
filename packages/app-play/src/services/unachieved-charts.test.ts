@@ -3,6 +3,7 @@ import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { playerText } from '../player-copy.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import type { ChartSummary } from './scoreboard-lists.ts';
 import {
   UNACHIEVED_BATCH,
@@ -59,6 +60,7 @@ describe('UnachievedCharts', () => {
     const reads: Read[] = [];
     const relist = vi.fn();
     const lists = new UnachievedCharts({
+      caches: new ScoreboardCaches(),
       ruleset: () => state.ruleset,
       bestRecord: ({ id }) => state.records[id],
       relist,
@@ -112,6 +114,7 @@ describe('UnachievedCharts', () => {
     h.state.ruleset = 'plugout';
     expect(h.lists.folder(h.state.library)).toBeUndefined();
     const unreached = new UnachievedCharts({
+      caches: new ScoreboardCaches(),
       ruleset: () => 'lr2',
       bestRecord: () => undefined,
       relist: vi.fn(),
