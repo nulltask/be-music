@@ -1,7 +1,7 @@
 import type { ChartOptionProgram, ChartPlayOptionProgram, PlayerChartPlayOptions } from '@be-music/chart-model';
 import { parseChartOptionProgram, parseChartPlayOptionProgram } from './chart-options.ts';
 import {
-  isReplayNotePlayed,
+  listReplayNotesPlayed,
   assertConditionalTags,
   parseConditionalBlocks,
   parseConditionalTag,
@@ -215,8 +215,7 @@ export interface ReplayNote {
  */
 export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'conditionalBlocks'>): number | undefined {
   let last: number | undefined;
-  for (const note of chart.notes) {
-    if (!isReplayNotePlayed(note, chart.conditionalBlocks)) continue;
+  for (const note of listReplayNotesPlayed(chart)) {
     const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
     if (last === undefined || endUs > last) last = endUs;
   }

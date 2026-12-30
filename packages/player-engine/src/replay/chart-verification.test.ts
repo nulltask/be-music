@@ -1349,16 +1349,49 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     };
   }
 
-  test('mine REMOVE counts the mines of every branch, of which the document lists the #DEFAULT ones', async () => {
+  test('mine REMOVE counts the mines of the branches taken, of which the document lists the #DEFAULT ones', async () => {
     const lines = [
       '#001D2:0A',
       ...CONDITIONAL.map((line) => line.replace('>=4', '>=5').replace('#00312:01', '#003D4:0A0B')),
     ];
     const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
-    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 3 });
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    // As replays counted before: the mines of every branch.
+    replay.play.mines = { modifier: 'REMOVE', removed: 3 };
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
     replay.play.mines = { modifier: 'REMOVE', removed: 0 };
     expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('mine REMOVE leaves out the mines of a #DEFAULT branch the play left, but none from before the block', async () => {
+    const lines = [
+      '#001D2:0A',
+      ...CONDITIONAL.flatMap((line) => (line === '#DEFAULT' ? [line, '#003D4:0A0B'] : [line])),
+    ];
+    const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
+    expect(replay.chart.conditionalBlocks?.[0]?.branch).toBe(0);
+    const unchecked = { status: 'unchecked', reason: 'conditional' };
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 1 });
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    replay.play.mines = { modifier: 'REMOVE', removed: 3 };
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    replay.play.mines = { modifier: 'REMOVE', removed: 0 };
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('EXTRA NOTE adds no note to the #DEFAULT branches in play that the document lacks', async () => {
+    const lines = CONDITIONAL.flatMap((line) => (line === '#DEFAULT' ? [line, '#00301:0B0B'] : [line]));
+    const { replay, document } = await recordMissing(['#WAV0B b.wav', ...lines], { extraNoteDepth: 1 });
+    expect(replay.play.extraNotes).toEqual({ depth: 1, scratch: false, changed: false });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+    // Replays from before told that it changed the chart: they are of another chart, which is not compared.
+    replay.play.extraNotes!.changed = true;
+    expect(verifyReplayChart(replay, document).status).toBe('unchecked');
+    replay.play.extraNotes!.changed = false;
+    const [note] = replay.chart.notes;
+    replay.chart.notes.unshift({ ...note!, timeUs: note!.timeUs - 1_000 });
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
   test('a play that kept to the #DEFAULT branches matches the play document', async () => {

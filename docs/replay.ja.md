@@ -215,11 +215,11 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 | `anyKey`                                 | ANY KEY。`inputs` には各キー自身のレーンが残り、リプレイで割り当て直します                                         |
 | `longNotes`                              | `{ modifier }`。ADD 系では `rate` も                                                                               |
 | `longNoteOverride`                       | [Long Note Override](./play-options-modifiers.ja.md#long-note-override)                                            |
-| `mines`                                  | `{ modifier }`。REMOVE では、外した地雷の数 `removed` も                                                           |
+| `mines`                                  | `{ modifier }`。REMOVE では、外さなければプレイに出た地雷の数 `removed` も                                         |
 | `scroll`                                 | `{ modifier }`。REMOVE では `changed`、ADD では `section`・`rate`・`timeline`、SOFTLANDING では `timeline` も      |
 | `sevenToNine`                            | `{ pattern, type, thresholdBPM, applied }`                                                                         |
 | `battle`                                 | `{ mode, sourceVariant, tempo, assist: { p1, p2 }, scratch? }`。譜面に適用したバトルのモードと、変換前のプレイ種別 |
-| `extraNotes`                             | `{ depth, scratch, changed }`。beatoraja の EXTRA NOTE                                                             |
+| `extraNotes`                             | `{ depth, scratch, changed }`。beatoraja の EXTRA NOTE と、それでプレイのノーツが増えたか                          |
 | `lr2Extra`、`lr2Mania`、`lr2Gambol`      | LR2 の EXTRA MODE `{ level, tempo }`、4 つの譜面生成とそのシード、GAMBOL                                           |
 
 `chart.notes` はこれらをすべて適用した後の譜面なので、リプレイやシミュレーションが抽選し直すことはありません。オプションが何を変えたかも、ノートから分かります。

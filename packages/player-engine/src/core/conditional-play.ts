@@ -24,6 +24,8 @@ export interface ConditionalPlayBlock {
    * with it, from the parent's second ({@link closingConditionalBlock}).
    */
   seconds: number;
+  /** Where the block is in the chart, in measures: no clock moves it. A block read from a replay does not have it. */
+  readonly measure?: number;
   readonly branches: readonly ConditionalBranch[];
   /** The `#DEFAULT` branch's index, or that of the empty branch past the last one without a `#DEFAULT`. */
   readonly defaultBranch: number;
@@ -167,6 +169,7 @@ export function resolveConditionalPlayBlocks(
     const beat = resolved.beatResolver.measureToBeat(measure, block.measure - measure);
     return {
       seconds: resolved.timing.beatToSeconds(beat),
+      measure: block.measure,
       branches: block.branches,
       ...(block.parent ? { parent: block.parent } : {}),
       defaultBranch: baselineBranch(blocks, index),

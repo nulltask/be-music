@@ -5,7 +5,8 @@ import {
   createEmptyRulesetNoteCounts,
   type RulesetNoteTally,
 } from '../ruleset/facts.ts';
-import { isReplayDefaultNote, isReplayNotePlayed, type BeMusicReplay, type ReplayNote } from './format.ts';
+import { listReplayNotesPlayed } from './conditional-blocks.ts';
+import { isReplayDefaultNote, type BeMusicReplay, type ReplayNote } from './format.ts';
 
 /** One count of a play's notes: how many of each kind, the note objects, and the judgments they yield. */
 export interface NoteStatistics {
@@ -41,10 +42,7 @@ export function resolveReplayNoteStatistics(replay: BeMusicReplay): ReplayNoteSt
   return {
     chart: countNotes(charted, (note) => note.sourceLNMode ?? playedMode(note)),
     effective: countNotes(charted, playedMode),
-    played: countNotes(
-      blocks === undefined ? charted : scored.filter((note) => isReplayNotePlayed(note, blocks)),
-      playedMode,
-    ),
+    played: countNotes(listReplayNotesPlayed({ notes: scored, conditionalBlocks: blocks }), playedMode),
   };
 }
 
