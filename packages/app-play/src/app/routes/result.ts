@@ -1,8 +1,8 @@
-import { isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 // The result route: the result screen (`createResultScene`) of a play, a course stage, a course run or a NONSTOP run,
-// on the LR2 theme's result (or course-result) skin, the Be-Music Skin's, or the beatoraja theme's. The play behind it
-// exits as it enters and goes once it shows, its last samples ringing out. It keeps the play's record, saves its play
-// log and ranks it, and leads on: the next stage of a course, R's retry, or back to the select screen.
+// on the LR2 theme's result (or course-result) skin, the Be-Music Skin's, or the beatoraja theme's. Every one of them is
+// built by `showResult`, whichever family draws it: what the play left (`PlaySettlement`) is settled before a skin is
+// picked, and a family only changes how it reads. The play behind it exits as it enters and goes once it shows, its
+// last samples ringing out. The screen leads on: the next stage of a course, R's retry, or back to the select screen.
 
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
@@ -12,53 +12,32 @@ import {
   createResultScene,
   type PlayScene,
   type ResultSceneKit,
+  type ResultSceneOptions,
   type ControlSettings,
 } from '@be-music/player-browser/host';
-import {
-  computeCourseReplayFingerprint,
-  type BeMusicCourseReplay,
-  type BeMusicReplay,
-  type ReplayCourseResult,
-  isReplayGivenUp,
-  listCoursePlays,
-} from '@be-music/player-engine/replay';
-import {
-  courseStageRecordPlayFromResult,
-  recordPlayFromResult,
-  type BestRecord,
-  type RecordPlay,
-  resolveReplayRecordPolicy,
-} from '@be-music/player-engine/records';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { resolveReplayRecordPolicy, type BestRecord } from '@be-music/player-engine/records';
 import {
   resolveResultJingle,
   resolveResultJingles,
   systemSoundSetFromBeatoraja,
-  type ChartRanking,
   type CourseView,
   type LibraryChart,
+  type PlayOptions,
   type PlayResult,
   type PlayRunKind,
-  type ReplaySlotState,
+  type SystemSoundSet,
 } from '@be-music/player-scene-model';
-import { activeCourseInfo, recordCourseStage, resolveResultRetry, type ActiveCourse } from '../../course-flow.ts';
-import { chartCopiesItself } from '../../chart-best-records.ts';
-import { resolveResultPresentation } from '../../course-result.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
+import { activeCourseInfo, resolveResultRetry } from '../../course-flow.ts';
+import { resolveCourseTarget, resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
-import { resolveResultSoundSet, resolveResultViewJingles } from '../../result-jingles.ts';
+import { resolveResultSoundSet } from '../../result-jingles.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
-import type { ReplayAutoSave } from '../../services/replays.ts';
-import {
-  replaySlotTargetOfReplay,
-  type ReplayAutoSaveRule,
-  type ReplaySlotStore,
-} from '../../services/replay-slots.ts';
-import { ResultReplaySlots } from '../../services/replay-slot-service.ts';
-import { describeResultRecord } from '../../services/record-consequence.ts';
 import { resolveResultGaugeGraphs } from '../../services/gauge-graphs.ts';
 import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
-import type { RecordsService } from '../../services/records.ts';
 import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
@@ -66,12 +45,40 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import { resultFromCourseLog, resultFromData, type TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
+import type { CourseResultLog, PlaySettlement, SettledPlay } from '../play-settlement.ts';
 import type { PlayDispose } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
 import type { LastPlay } from './play.ts';
 
 /** Ends a play whose result shows: it exited as the result entered, and its last samples ring out. */
 export const disposeKeepingAudioTail: PlayDispose<PlayScene> = (play) => play.dispose({ preserveAudioTail: true });
+
+/**
+ * A result to show. Every field is named, `undefined` where a run has none, so what one kind of run adds to its result
+ * is decided for the others too.
+ */
+export interface ShownResult {
+  /** What the result is of: it decides the course-result skin, the course jingles and whether R is offered. */
+  readonly run: PlayRunKind;
+  /**
+   * The play, or the run read as one play. An EXPERT / GRADE run reads differently on a beatoraja skin
+   * (`playResultFromCourseRun`); every other result is the same on every family.
+   */
+  readonly data: (family: 'beatoraja' | 'classic') => PlayResult;
+  /** The course a stage is of, at that stage, or the course of the run, which the skins show. */
+  readonly course: CourseView | undefined;
+  /** An EXPERT / GRADE run's replay and native result, which the test hook reports. */
+  readonly courseLog: CourseResultLog | undefined;
+  /**
+   * The chart as the play played it, which a skin's graphs plot: a NONSTOP run's stitched one, and for an EXPERT /
+   * GRADE run the stage last played, which beatoraja's course result still holds.
+   */
+  readonly playChart: ResolvedPlayChart['chart'] | undefined;
+  /** What R does on a NONSTOP run: the course is stitched and played again. A single play's is its last start. */
+  readonly nonstopRetry: ((navigation: PlayerNavigation) => void) | undefined;
+  /** What the play left ({@link PlaySettlement}). */
+  readonly settled: SettledPlay;
+}
 
 export interface ResultRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
@@ -82,44 +89,29 @@ export interface ResultRouteDeps {
   readonly router: Pick<PlayerRouter, 'begin' | 'play'>;
   /** The library: the chart's asset source. */
   readonly library: Pick<LibraryService, 'collection'>;
-  /**
-   * The replay slots a result saves into: the store, the rule each slot auto-saves by, and the card that shows them on
-   * the skins without a replay-slot UI of their own.
-   */
-  readonly replaySlots: {
-    readonly store: ReplaySlotStore;
-    readonly rules: () => readonly ReplayAutoSaveRule[];
-    readonly panel: Pick<ReplaySlotsPanel, 'showResult'>;
-  };
-  /** Reports a replay slot save. */
-  readonly setStatus: (text: string) => void;
-  /** The best records the play, or the course stage, is kept in. */
-  readonly records: Pick<
-    RecordsService,
-    'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord' | 'countPlay' | 'playerTotals'
-  >;
-  /** The course run in progress: a stage's result records the stage on it. */
+  /** What a play leaves behind, settled before its result shows. */
+  readonly settlement: Pick<PlaySettlement, 'settlePlay' | 'settleStage'>;
+  /** The card that shows the replay slots on the skins without a replay-slot UI of their own. */
+  readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showResult'>;
+  /** The course run in progress, whose stage's result shows the course. */
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
   readonly courseRoute: Pick<CourseRoute, 'continueCourse'>;
+  /** The play options in force, whose target a beatoraja skin's course result is compared with. */
+  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** The family the result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** The LR2 theme's result and course-result skins, and its jingles. */
   readonly lr2: Pick<LR2ThemeService, 'resultSkin' | 'courseResultSkin' | 'startingSkin' | 'resultJingles'>;
   /** The beatoraja theme's result entries, loaded as kits, and its jingles. */
   readonly beatoraja: Pick<BeatorajaThemeService, 'loadBeatorajaResultKit' | 'beatorajaThemeBGM'>;
-  /** The Be-Music Skin the built-in family draws with. */
-  readonly builtIn: Pick<BuiltInThemeService, 'builtInKit'> & Partial<Pick<BuiltInThemeService, 'recordableKit'>>;
-  /** A single play's replay auto-save, by the setting latched at the play's start. */
-  readonly replayAutoSave: Pick<ReplayAutoSave, 'savePlay'>;
-  /** Ranks a single play. */
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit' | 'setFirstResult'> &
-    Partial<Pick<ScoreboardPanel, 'playerName'>>;
-  /** What the player and the library have on a chart, which the screens of a classic skin show. */
-  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  /** The Be-Music Skin the built-in family draws with, and the one a video recording draws with. */
+  readonly builtIn: Pick<BuiltInThemeService, 'builtInKit' | 'recordableKit'>;
+  /** The signed-in player's name, and the sign-in the player's first result offers. */
+  readonly scoreboard: Pick<ScoreboardPanel, 'playerName' | 'setFirstResult'>;
   readonly audio: AudioService;
-  /** `window.__beMusicTest`, when installed: every result screen shown, and the replay it shows. */
-  readonly testHook: Pick<TestHookRecorder, 'recordReplay' | 'recordResult'> | undefined;
+  /** `window.__beMusicTest`, when installed: every result screen shown. */
+  readonly testHook: Pick<TestHookRecorder, 'recordResult'> | undefined;
   /** The play last started: the chart R plays again. */
   readonly lastPlay: () => LastPlay | undefined;
   /** Which theme slot a result jingle came from, for the test hook. */
@@ -143,77 +135,245 @@ export interface ResultRouteDeps {
   readonly unlockReplayOptions: () => void;
 }
 
-/** The ranking a play was sent to, read as it stands ({@link ScoreboardPanel.maybeSubmit}); none until it is sent. */
-type SentRanking = (() => ChartRanking) | undefined;
+/** What a result screen shows of the play, which a beatoraja skin's script reads as the skin loads too. */
+type ShownFacts = Pick<ResultSceneOptions, 'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName'>;
+
+/** A result ready for its screen: the skin it is drawn with, what it shows and the sounds it plays. */
+interface ResultScreen {
+  readonly kit: ResultSceneKit;
+  readonly facts: ShownFacts;
+  readonly sounds: SystemSoundSet;
+}
 
 /** A play's, a course's or a NONSTOP run's result screen, and where it leads. */
 export class ResultRoute {
-  /**
-   * The most recently resolved chart for a beatoraja run, paired with the song's `chartPath` so
-   * subsequent stages can verify the cached chart still matches the song they're handling.
-   *
-   * `showPlayResult` stamps it from the chart the play played (`PlayScene.resolved`, the decide screen's draws when it
-   * went through one), so the result screen's bpmgraph plots the same branches.
-   *
-   * `resolved` holds the chart together with the `#RANDOM` / `#SWITCH` draws it was resolved with; both are plain
-   * JSON, so retaining them is cheap.
-   */
-  public lastBeatorajaChart: { resolved: ResolvedPlayChart; chartPath: string } | undefined;
-  private readonly router: ResultRouteDeps['router'];
-  private readonly controls: ResultRouteDeps['controls'];
-  private readonly sceneSettings: ResultRouteDeps['sceneSettings'];
-  private readonly library: ResultRouteDeps['library'];
-  private readonly records: ResultRouteDeps['records'];
-  private readonly courses: ResultRouteDeps['courses'];
-  private readonly courseRoute: ResultRouteDeps['courseRoute'];
-  private readonly familyKits: ResultRouteDeps['familyKits'];
-  private readonly lr2: ResultRouteDeps['lr2'];
-  private readonly beatoraja: ResultRouteDeps['beatoraja'];
-  private readonly builtIn: ResultRouteDeps['builtIn'];
-  private readonly replayAutoSave: ResultRouteDeps['replayAutoSave'];
-  private readonly scoreboard: ResultRouteDeps['scoreboard'];
-  private readonly chartFacts: ResultRouteDeps['chartFacts'];
-  private readonly audio: ResultRouteDeps['audio'];
-  private readonly testHook: ResultRouteDeps['testHook'];
-  private readonly lastPlay: ResultRouteDeps['lastPlay'];
-  private readonly nameResultJingle: ResultRouteDeps['nameResultJingle'];
-  private readonly setPlayStatus: ResultRouteDeps['setPlayStatus'];
-  private readonly goOn: ResultRouteDeps['goOn'];
-  private readonly playChart: ResultRouteDeps['playChart'];
-  private readonly unlockReplayOptions: ResultRouteDeps['unlockReplayOptions'];
-  private readonly replaySlots: ResultRouteDeps['replaySlots'];
-  private readonly setStatus: ResultRouteDeps['setStatus'];
+  private readonly deps: ResultRouteDeps;
 
   public constructor(deps: ResultRouteDeps) {
-    this.replaySlots = deps.replaySlots;
-    this.setStatus = deps.setStatus;
-    this.router = deps.router;
-    this.controls = deps.controls;
-    this.sceneSettings = deps.sceneSettings;
-    this.library = deps.library;
-    this.records = deps.records;
-    this.courses = deps.courses;
-    this.courseRoute = deps.courseRoute;
-    this.familyKits = deps.familyKits;
-    this.lr2 = deps.lr2;
-    this.beatoraja = deps.beatoraja;
-    this.builtIn = deps.builtIn;
-    this.replayAutoSave = deps.replayAutoSave;
-    this.scoreboard = deps.scoreboard;
-    this.chartFacts = deps.chartFacts;
-    this.audio = deps.audio;
-    this.testHook = deps.testHook;
-    this.lastPlay = deps.lastPlay;
-    this.nameResultJingle = deps.nameResultJingle;
-    this.setPlayStatus = deps.setPlayStatus;
-    this.goOn = deps.goOn;
-    this.playChart = deps.playChart;
-    this.unlockReplayOptions = deps.unlockReplayOptions;
+    this.deps = deps;
   }
 
-  /** The EXPERT / GRADE course being played, between its stages (the course run service's). */
-  private get activeCourse(): ActiveCourse | undefined {
-    return this.courses.active;
+  /**
+   * The result of a single play, a replay or a course stage. What the play did is kept, saved and sent either way; the
+   * screen shows only while `navigation` is the newest.
+   */
+  public async showPlayResult(
+    navigation: PlayerNavigation,
+    data: PlayResult,
+    options: {
+      courseStage: boolean;
+      /** The chart as the play played it, which a skin's graphs plot. */
+      played: ResolvedPlayChart | undefined;
+    },
+  ): Promise<void> {
+    const active = options.courseStage ? this.deps.courses.active : undefined;
+    const { settlement } = this.deps;
+    const settled = active !== undefined ? settlement.settleStage(active, data) : settlement.settlePlay(data);
+    await this.showResult(navigation, {
+      run: active !== undefined ? 'stage' : 'single',
+      data: () => data,
+      course: active !== undefined ? activeCourseInfo(active) : undefined,
+      courseLog: undefined,
+      playChart: options.played?.chart,
+      nonstopRetry: undefined,
+      settled,
+    });
+  }
+
+  /**
+   * Shows a result that was settled, on the family the result screen takes, whichever family drew the play: each screen
+   * of a theme takes its own skin, as in beatoraja and LR2. A beatoraja theme without a result skin, or whose result
+   * skin does not load, shows the built-in result, as beatoraja falls back to its default skin (`SkinLoader.load`).
+   */
+  public async showResult(navigation: PlayerNavigation, shown: ShownResult): Promise<void> {
+    try {
+      await this.showScreen(navigation, shown);
+    } finally {
+      shown.settled.send();
+      // The play is over, and its options with it, unless a newer navigation has started another play meanwhile.
+      if (navigation.current) this.deps.unlockReplayOptions();
+    }
+  }
+
+  private async showScreen(navigation: PlayerNavigation, shown: ShownResult): Promise<void> {
+    const { run, settled } = shown;
+    const { replaySlots } = settled;
+    const screen = await this.prepareScreen(shown);
+    // Something newer took over while the skin loaded.
+    if (!navigation.current) return;
+    const { kit, facts, sounds } = screen;
+    const { result } = facts;
+    const retry = this.retryOf(shown, result);
+    const resultScene = createResultScene(
+      kit,
+      withoutUndefined<ResultSceneOptions>({
+        keyTarget: undefined,
+        now: undefined,
+        gamepad: undefined,
+        shouldSkipGamepad: undefined,
+        controls: this.deps.controls(),
+        volumes: this.deps.sceneSettings.volumes,
+        result,
+        run,
+        source: resolveChartSource(this.deps.library.collection, result.chart),
+        playChart: facts.playChart,
+        chartFacts: facts.chartFacts,
+        previousBest: facts.previousBest,
+        playerName: facts.playerName,
+        // The chart's first-play result sound (KaleidBeat's `#RESULTFIRSTFILE`).
+        firstPlay: settled.firstPlay,
+        ranking: settled.ranking,
+        sounds,
+        audio: this.deps.audio,
+        replaySlots: replaySlots !== undefined ? () => replaySlots.states() : undefined,
+        gaugeGraphs: () => resolveResultGaugeGraphs(result),
+        on: {
+          continue: () => this.leaveResult(run),
+          ...(retry !== undefined ? { retry } : {}),
+          ...(replaySlots !== undefined ? { saveReplay: (slot: number) => void replaySlots.save(slot) } : {}),
+        },
+      }),
+    );
+    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`).
+    const onStage = await navigation.show(resultScene, {
+      role: 'result',
+      resultRecordingEntranceMs: resultScene.recordingEntranceMs,
+      playDispose: disposeKeepingAudioTail,
+    });
+    // A newer navigation that took the stage first keeps its own status.
+    if (!onStage) return;
+    if (settled.firstResult) this.deps.scoreboard.setFirstResult(true);
+    // What the play did to its record, from the policy the record went through; the Scoreboard's line follows it.
+    this.deps.setPlayStatus(
+      `Result: ${result.chart.title}${settled.record !== undefined ? ` — ${settled.record}` : ''}`,
+    );
+    // The built-in, Native and LR2 skins have no replay-slot UI: the card stands in for one.
+    if (replaySlots !== undefined && kit.family !== 'beatoraja') this.deps.replaySlotsPanel.showResult(replaySlots);
+    this.reportResult(shown, screen);
+  }
+
+  /** The skin the result is drawn with and what it shows, by the family picked for the result screen. */
+  private async prepareScreen(shown: ShownResult): Promise<ResultScreen> {
+    const { courseResultSkin } = resolveResultPresentation(shown.run);
+    const family = pickActiveFamilyForScene(this.deps.familyKits.familyDispatchState(), 'result');
+    if (family === 'beatoraja') {
+      const result = this.withCourseTarget(shown, resultOf(shown, 'beatoraja'));
+      const facts = this.factsOf(shown, result, 'beatoraja');
+      // The skin loads with the result at hand, as beatoraja's does: its script may lay the screen out by the score.
+      const kit = await this.deps.beatoraja.loadBeatorajaResultKit(
+        result.chart,
+        courseResultSkin,
+        createBeatorajaResultLoadState(facts),
+      );
+      // beatoraja plays every result from its theme's one set: a course run's `course_clear` / `course_fail`, falling
+      // back to the clear / fail ones, else the generic `result` one.
+      const sounds = systemSoundSetFromBeatoraja({ bgm: this.deps.beatoraja.beatorajaThemeBGM });
+      if (kit !== undefined) return { kit, facts, sounds };
+    }
+    const { lr2 } = this.deps;
+    const lr2Skin =
+      family !== 'lr2' ? undefined : courseResultSkin ? (lr2.courseResultSkin ?? lr2.resultSkin) : lr2.resultSkin;
+    const readsAs = lr2Skin === undefined ? 'built-in' : lr2Skin.dialect === 'beatoraja' ? 'beatoraja-csv' : 'lr2';
+    return {
+      kit: lr2Skin !== undefined ? { family: 'lr2', skin: lr2.startingSkin(lr2Skin) } : this.builtInKit(),
+      facts: this.factsOf(shown, resultOf(shown, 'classic'), readsAs),
+      sounds: resolveResultSoundSet(family, {
+        lr2: lr2.resultJingles(),
+        beatoraja: this.deps.beatoraja.beatorajaThemeBGM,
+      }),
+    };
+  }
+
+  /** The Be-Music Skin, the one a video is recorded with while the play is being recorded. */
+  private builtInKit(): ResultSceneKit {
+    const { builtIn, router } = this.deps;
+    return router.play?.recording?.isRecording() ? builtIn.recordableKit : builtIn.builtInKit;
+  }
+
+  /**
+   * What the skin shows of the play, by whose rules it reads: beatoraja's (its own skins, and LR2 CSV skins written for
+   * it), LR2's, or the Be-Music Skin's.
+   */
+  private factsOf(
+    { run, playChart, settled }: ShownResult,
+    result: PlayResult,
+    readsAs: 'beatoraja' | 'beatoraja-csv' | 'lr2' | 'built-in',
+  ): ShownFacts {
+    const { chartFacts, playerTotals, previousBest } = settled;
+    const { playerName } = this.deps.scoreboard;
+    const comparesWithOldScore = readsAs === 'beatoraja' || readsAs === 'beatoraja-csv';
+    return withoutUndefined<ShownFacts>({
+      result,
+      // LR2's course result is of no one chart.
+      playChart: run === 'course' && readsAs !== 'beatoraja' ? undefined : playChart,
+      chartFacts:
+        chartFacts === undefined
+          ? undefined
+          : comparesWithOldScore
+            ? factsWithRecord(chartFacts, previousBest)
+            : // LR2 has counted the play into the totals by its result; beatoraja reads them on select alone.
+              readsAs === 'lr2' && playerTotals !== undefined
+              ? { ...chartFacts, playerTotals }
+              : chartFacts,
+      previousBest: comparesWithOldScore ? previousBest : undefined,
+      playerName,
+    });
+  }
+
+  /**
+   * The target a beatoraja skin compares a course's or a NONSTOP run's result with (`resolveCourseTarget`); a play
+   * carries the one it was paced against.
+   */
+  private withCourseTarget({ run, settled }: ShownResult, result: PlayResult): PlayResult {
+    if (run !== 'course' && run !== 'nonstop') return result;
+    const target = resolveCourseTarget(this.deps.playOptions.current, {
+      totalNotes: result.score.total,
+      ...(settled.previousBest?.exScore !== undefined ? { bestEXScore: settled.previousBest.exScore } : {}),
+    });
+    return { ...result, target };
+  }
+
+  /**
+   * R on the result: the same chart again, offered only when the recorded play start is this chart's and never in a
+   * course, as LR2 and beatoraja disable quick retry there; a NONSTOP run is stitched and played again, as LR2 allows.
+   * Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
+   */
+  private retryOf(
+    { run, nonstopRetry }: ShownResult,
+    result: PlayResult,
+  ): ((asked?: { readonly sameArrangement?: boolean }) => void) | undefined {
+    const lastPlay = this.deps.lastPlay();
+    const target = resolveResultRetry({
+      quickRetry: resolveResultPresentation(run).quickRetry,
+      ...(nonstopRetry !== undefined ? { nonstopRetry } : {}),
+      chartId: result.chart.id,
+      ...(lastPlay !== undefined ? { lastPlay: { chartId: lastPlay.chart.id, play: lastPlay } } : {}),
+    });
+    if (target === undefined) return undefined;
+    if (target.kind === 'nonstop') return () => void this.leaveThen(target.retry);
+    const { chart, overrides } = target.play;
+    return (asked) =>
+      void this.leaveThen(
+        (next) =>
+          void this.deps.playChart(
+            next,
+            chart,
+            withSameArrangement(overrides, asked?.sameArrangement === true ? result : undefined),
+          ),
+      );
+  }
+
+  /** The result dismissed: a stage's leads to the next stage or the course result, any other on (`goOn`). */
+  private leaveResult(run: PlayRunKind): void {
+    if (run !== 'stage') {
+      void this.deps.goOn(this.deps.router.begin({ continuesRun: true }));
+      return;
+    }
+    // The next stage does not show at once, and a live result screen would keep taking its clicks and keys (Enter /
+    // Space / Escape) meanwhile, starting it over: it goes first.
+    void this.leaveThen((next) => {
+      if (!this.deps.courseRoute.continueCourse(next)) void this.deps.goOn(next);
+    });
   }
 
   /**
@@ -223,511 +383,39 @@ export class ResultRoute {
    * so it carries the run on.
    */
   private async leaveThen(next: (navigation: PlayerNavigation) => unknown): Promise<void> {
-    const navigation = this.router.begin({ continuesRun: true });
+    const navigation = this.deps.router.begin({ continuesRun: true });
     if (await navigation.leave()) next(navigation);
   }
 
-  /** Keeps a finished manual replay and updates slots when the play is eligible for a record. */
-  private playReplaySlots(data: PlayResult, kept: { previous: BestRecord | undefined } | undefined): ResultReplaySlots {
-    const replay = data.replay ?? this.lastPlay()?.overrides.replay;
-    const target = replay !== undefined ? replaySlotTargetOfReplay(replay) : undefined;
-    const save =
-      data.replay !== undefined &&
-      data.practice !== true &&
-      data.fromReplay !== true &&
-      data.replay.play.mode !== 'auto'
-        ? {
-            payload: { kind: 'chart' as const, replay: data.replay },
-            score: {
-              ...recordPlayFromResult(data),
-              noteCount: data.replay.results?.native?.noteCount ?? data.score.total,
-            },
-            title: data.chart.title,
-            previous: kept?.previous,
-            ...(kept === undefined ? { historyOnly: true } : {}),
-          }
-        : undefined;
-    return this.openReplaySlots(target, save);
-  }
-
-  /** Keeps a course replay as one history entry. Playback only reads the existing selections. */
-  public courseReplaySlots(
-    courseLog: BeMusicCourseReplay,
-    native: ReplayCourseResult,
-    kept: { play: RecordPlay; previous: BestRecord | undefined } | undefined,
-    fromReplay = false,
-  ): ResultReplaySlots {
-    const fingerprint = computeCourseReplayFingerprint(courseLog);
-    const target = fingerprint !== undefined ? { kind: 'course' as const, id: fingerprint } : undefined;
-    const save =
-      !fromReplay && listCoursePlays(courseLog).some(({ play }) => play.mode !== 'auto')
-        ? {
-            payload: { kind: 'course' as const, replay: courseLog },
-            score: { ...(kept?.play ?? native), noteCount: native.noteCount },
-            title: courseLog.course.name,
-            previous: kept?.previous,
-            ...(kept === undefined ? { historyOnly: true } : {}),
-          }
-        : undefined;
-    return this.openReplaySlots(target, save);
-  }
-
-  /** A result's replay slots, saved into at once by each slot's auto-save rule. */
-  private openReplaySlots(
-    target: ResultReplaySlots['target'],
-    save: ConstructorParameters<typeof ResultReplaySlots>[0]['save'],
-  ): ResultReplaySlots {
-    const slots = new ResultReplaySlots({ store: this.replaySlots.store, target, save, report: this.setStatus });
-    void slots.autoSave(this.replaySlots.rules());
-    return slots;
-  }
-
-  /**
-   * The result of a single play, a replay or a course stage, on the family the result screen takes, whichever family
-   * drew the play: each screen of a theme takes its own skin, as in beatoraja and LR2. A beatoraja theme without a
-   * result skin shows the built-in result, as beatoraja falls back to its default skin (`SkinLoader.load`).
-   *
-   * What the play did is kept, saved and sent either way; the screen shows only while `navigation` is the newest.
-   */
-  public async showPlayResult(
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    options: {
-      courseStage: boolean;
-      /** The chart as the play played it, which a skin's graphs plot. */
-      played?: ResolvedPlayChart | undefined;
-    },
-  ): Promise<void> {
-    if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') !== 'beatoraja') {
-      await this.showResult(navigation, data, options.played !== undefined ? { playChart: options.played.chart } : {});
-      return;
-    }
-    if (options.played !== undefined)
-      this.lastBeatorajaChart = { resolved: options.played, chartPath: data.chart.chartPath };
-    await this.showBeatorajaPlayResult(navigation, data, options.courseStage);
-  }
-
-  /**
-   * The result of a play on a beatoraja theme's result skin: a course stage is recorded on the run, a single play keeps
-   * its record, saves its replay and goes to the Scoreboard. When the skin does not load, a course goes straight on and
-   * a single play goes back to select.
-   */
-  public async showBeatorajaPlayResult(
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    courseStage: boolean,
-  ): Promise<void> {
-    this.testHook?.recordReplay(data.replay);
-    // Before the play is recorded: the result compares the play with the record it was played against.
-    const chartFacts = this.chartFacts?.(data.chart);
-    const active = this.activeCourse;
-    if (courseStage && active !== undefined) {
-      recordCourseStage(active, data);
-      this.records.countPlay(data, 'course-stage');
-      // A stage given up keeps no stage record here, as when it shows no result.
-      const keptStage =
-        !data.practice &&
-        (data.replay === undefined ||
-          (!isReplayGivenUp(data.replay.play) &&
-            !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode)))
-          ? this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay)
-          : undefined;
-      // beatoraja compares a stage with its chart's own record. A chart with a NOTES COPY keeps the record of the
-      // double-play chart, which the stage did not play (#932).
-      const previousBest =
-        keptStage !== undefined
-          ? keptStage.previous
-          : chartCopiesItself(data.chart)
-            ? undefined
-            : this.records.peekPlayRecord(data.chart, data.judgeRuleset);
-      const mounted = await this.showBeatorajaResult(navigation, data, {
-        run: 'stage',
-        course: { info: activeCourseInfo(active) },
-        ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
-        ...(previousBest !== undefined ? { previousBest } : {}),
-      });
-      if (!mounted) this.courseRoute.continueCourse(navigation);
-      this.unlockOptions(navigation);
-      return;
-    }
-    const firstPlay = this.countSinglePlay(data);
-    // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
-    const recorded = !data.practice && data.secondPlayer === undefined;
-    const kept =
-      recorded &&
-      (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
-        ? this.records.recordActivePlay(recordPlayFromResult(data), data.replay)
-        : undefined;
-    // The record from before the play: the one it was merged into, or, as beatoraja reads it in every play mode, the
-    // stored one when the play kept none (a replay, an AUTO play).
-    const previousBest =
-      kept !== undefined
-        ? kept.previous
-        : this.records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.lastPlay()?.overrides.replay);
-    let sent: SentRanking;
-    const mounted = await this.showBeatorajaResult(navigation, data, {
-      run: 'single',
-      ranking: () => sent?.(),
-      replaySlots: this.playReplaySlots(data, kept),
-      ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
-      ...(previousBest !== undefined ? { previousBest } : {}),
-    });
-    if (mounted && navigation.current && firstPlay) this.scoreboard.setFirstResult(true);
-    if (!mounted) await this.goOn(navigation);
-    // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
-    if (!data.practice) this.replayAutoSave.savePlay(data.replay);
-    if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
-    this.unlockOptions(navigation);
-  }
-
-  /** Totals exclude practice, autoplay and replay viewing. A new chart alone is not a first play. */
-  private countSinglePlay(data: PlayResult): boolean {
-    const before = this.records.playerTotals.plays;
-    this.records.countPlay(data);
-    return before === 0 && this.records.playerTotals.plays === 1 && data.secondPlayer === undefined;
-  }
-
-  /** The play is over, and its options with it, unless a newer navigation has started another play meanwhile. */
-  private unlockOptions(navigation: PlayerNavigation): void {
-    if (navigation.current) this.unlockReplayOptions();
-  }
-
-  /**
-   * Mount the beatoraja result screen with `createResultScene`: `data`, a play's result (a single play, a replay or a
-   * course stage), a NONSTOP run's (`run: 'nonstop'`, R stitching it again through
-   * `options.nonstopRetry`) or, with `options.course.result`, a course run's, on the theme's result skin (its
-   * course-result skin for a course run). `options.playChart` is the chart its graphs plot when it is not the last
-   * beatoraja play's (`lastBeatorajaChart`): a NONSTOP run's stitched chart, a course run's last stage. Returns `true`
-   * when the screen actually mounted, or a newer navigation took the stage first — `false` falls through to the
-   * no-result fast-path (no result skin in the bundle, or skin load failed). The play behind it goes once the screen
-   * shows, its last samples ringing out.
-   */
-  public async showBeatorajaResult(
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    options: {
-      run: PlayRunKind;
-      course?: { info: CourseView; result?: { log: BeMusicCourseReplay; native: ReplayCourseResult } };
-      nonstopRetry?: (navigation: PlayerNavigation) => void;
-      playChart?: ResolvedPlayChart['chart'];
-      /** What the player and the library had on the chart before the play; a run of several charts has none. */
-      chartFacts?: SceneChartFacts;
-      /** The run's replay slots, which the skin shows and its keys and buttons save into; a course stage has none. */
-      replaySlots?: ResultReplaySlots;
-      /** The best record on the chart, or the course, from before the run, which the skin compares the run with. */
-      previousBest?: BestRecord;
-      /** The internet ranking the play is sent to, once it is. */
-      ranking?: () => ChartRanking | undefined;
-    },
-  ): Promise<boolean> {
-    const chartEntry = data.chart;
-    const course = options.course;
-    // The course result (`course.result`) shows on the theme's COURSE_RESULT skin, falling back to its result skin.
-    const courseResult = course?.result !== undefined;
-    const run = options.run;
-    const presentation = resolveResultPresentation(run);
-    // The skin shows the course of the result: the stage's course, or the course run.
-    const result: PlayResult =
-      course !== undefined && data.course === undefined ? { ...data, course: course.info } : data;
-    // The chart as the play played it, for any `bpmgraph[]` and note-kind graph of the result skin. The play is disposed
-    // as the result shows, so the chart is kept in `lastBeatorajaChart`; it is only handed on when it is this song's, so a
-    // graph never plots another chart. A course run's result is no single song's and plots only the chart it is given.
-    const playChart =
-      options.playChart ??
-      (run !== 'course' && this.lastBeatorajaChart?.chartPath === chartEntry.chartPath
-        ? this.lastBeatorajaChart.resolved.chart
-        : undefined);
-    const shownPlay = {
-      result,
-      ...(playChart !== undefined ? { playChart } : {}),
-      ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
-      ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
-      ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
-    };
-    // The skin loads with the result at hand, as beatoraja's does: its script may lay the screen out by the score.
-    const kit = await this.beatoraja.loadBeatorajaResultKit(
-      chartEntry,
-      courseResult,
-      createBeatorajaResultLoadState(shownPlay),
-    );
-    if (!navigation.current) return true;
-    if (kit === undefined) return false;
-    // R on the result plays the same chart again — only offered when the recorded play start is this chart's, and
-    // never in a course (beatoraja disables quick retry there); a NONSTOP run is stitched and played again.
-    const lastPlay = this.lastPlay();
-    const retryTarget = resolveResultRetry({
-      quickRetry: presentation.quickRetry,
-      ...(options.nonstopRetry !== undefined ? { nonstopRetry: options.nonstopRetry } : {}),
-      chartId: chartEntry.id,
-      ...(lastPlay !== undefined ? { lastPlay: { chartId: lastPlay.chart.id, play: lastPlay } } : {}),
-    });
-    // beatoraja plays every result from its theme's one set: a course run's `course_clear` / `course_fail`, falling back
-    // to the clear / fail ones, else the generic `result` one.
-    const sounds = systemSoundSetFromBeatoraja({ bgm: this.beatoraja.beatorajaThemeBGM });
-    const jingleBytes = resolveResultJingle(
-      resolveResultJingles([sounds], presentation.courseJingles),
-      result.cleared,
-    )?.bytes;
-    const onContinue = (): void => {
-      // The next stage does not show at once, and a live result screen would keep taking its keys meanwhile: it goes
-      // first.
-      void this.leaveThen((next) => {
-        if (!courseResult && this.courseRoute.continueCourse(next)) return;
-        void this.goOn(next);
-      });
-    };
-    const onRetry =
-      retryTarget === undefined
-        ? undefined
-        : (asked?: { readonly sameArrangement?: boolean }): void => {
-            // Straight back into the chart, the result screen gone first.
-            void this.leaveThen((next) => {
-              if (retryTarget.kind === 'nonstop') retryTarget.retry(next);
-              else
-                void this.playChart(
-                  next,
-                  retryTarget.play.chart,
-                  withSameArrangement(retryTarget.play.overrides, asked?.sameArrangement === true ? result : undefined),
-                );
-            });
-          };
-    const resultScene = createResultScene(kit, {
-      controls: this.controls(),
-      volumes: this.sceneSettings.volumes,
-      ...shownPlay,
-      ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
-      run,
-      source: resolveChartSource(this.library.collection, chartEntry),
-
-      sounds,
-      audio: this.audio,
-      ...resultSceneReplaySlots(options.replaySlots),
-      gaugeGraphs: () => resolveResultGaugeGraphs(result),
-      on: {
-        continue: onContinue,
-        ...(onRetry !== undefined ? { retry: onRetry } : {}),
-        ...resultSaveReplay(options.replaySlots),
-      },
-    });
-    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`).
-    const shown = await navigation.show(resultScene, {
-      role: 'result',
-      resultRecordingEntranceMs: resultScene.recordingEntranceMs,
-      playDispose: disposeKeepingAudioTail,
-    });
-    if (!shown) return true;
-    this.setPlayStatus(
-      `Result (beatoraja): ${courseResult ? course!.info.title : chartEntry.title} · ex=${result.score.exScore} maxCombo=${result.maxCombo}`,
-    );
-    const jingle = this.nameResultJingle(jingleBytes);
-    this.testHook?.recordResult(
-      course?.result !== undefined
-        ? resultFromCourseLog(course.result.log, course.result.native, {
-            family: 'beatoraja',
+  /** Tells the test hook of the result on the stage. */
+  private reportResult({ run, courseLog }: ShownResult, { kit, facts, sounds }: ResultScreen): void {
+    const { testHook } = this.deps;
+    if (testHook === undefined) return;
+    const { result } = facts;
+    const jingles = resolveResultJingles([sounds], resolveResultPresentation(run).courseJingles);
+    const jingle = this.deps.nameResultJingle(resolveResultJingle(jingles, result.cleared)?.bytes);
+    testHook.recordResult(
+      courseLog !== undefined
+        ? resultFromCourseLog(courseLog.log, courseLog.native, {
+            family: kit.family,
+            playSeconds: result.playSeconds,
             jingle,
             ...(result.fromReplay === true ? { fromReplay: true } : {}),
           })
-        : resultFromData(result, run, 'beatoraja', jingle),
+        : resultFromData(result, run, kit.family, jingle),
     );
-    return true;
   }
+}
 
-  /**
-   * Mounts the result scene for a play, or — with `mode.course` — for a whole course (the course result, shown on the
-   * LR2 theme's course-result skin when it has one).
-   */
-  public async showResult(
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    mode: {
-      course?: CourseView;
-      /** The course result's replay and native result (what the test hook reports of it). */
-      courseLog?: { log: BeMusicCourseReplay; native: ReplayCourseResult };
-      nonstop?: { info: CourseView; retry: (navigation: PlayerNavigation) => void };
-      /** A course run's replay slots ({@link courseReplaySlots}); a single play's are made here. */
-      replaySlots?: ResultReplaySlots;
-      /** The chart as the play played it, for the graphs of a skin; a course run has no one chart. */
-      playChart?: ResolvedPlayChart['chart'];
-    } = {},
-  ): Promise<void> {
-    // A stage of a running course: its replay carries the course on, and dismissing its result plays the next stage.
-    const courseStage = mode.course === undefined && mode.nonstop === undefined && this.activeCourse !== undefined;
-    const run =
-      mode.course !== undefined ? 'course' : mode.nonstop !== undefined ? 'nonstop' : courseStage ? 'stage' : 'single';
-    const presentation = resolveResultPresentation(run);
-    // Before the play is recorded: the result compares the play with the record it was played against. A course's or a
-    // NONSTOP run's result is of no one chart.
-    const chartFacts = run === 'single' || run === 'stage' ? this.chartFacts?.(data.chart) : undefined;
-    if (courseStage) {
-      recordCourseStage(this.activeCourse!, data);
-      this.records.countPlay(data, 'course-stage');
-      // A stage given up keeps no stage record here, as when it shows no result.
-      if (
-        !data.practice &&
-        (data.replay === undefined ||
-          (!isReplayGivenUp(data.replay.play) &&
-            !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode)))
-      )
-        this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay);
-    }
-    // Family dispatch for result. Only the LR2 / default split is modelled here — with a beatoraja result skin a play
-    // shows its result on it (`showPlayResult`), a NONSTOP run too
-    // (`showNonstopCourseResult`), and one whose theme has no result skin falls back to the built-in result with the
-    // theme's jingles. Pick the LR2 result skin only when the family pick says so; defaulting strips the slot even if
-    // the loaded theme has a result skin.
-    const resultFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result');
-    // A course's results show the course on the skin (LR2 ops 280-293, texts 150-170): a stage's result at its stage,
-    // the course result on the course-result skin.
-    const courseInfo =
-      mode.course ?? mode.nonstop?.info ?? (courseStage ? activeCourseInfo(this.activeCourse!) : undefined);
-    const lr2ResultSkin =
-      resultFamily !== 'lr2'
-        ? undefined
-        : presentation.courseResultSkin
-          ? (this.lr2.courseResultSkin ?? this.lr2.resultSkin)
-          : this.lr2.resultSkin;
-    // R on the result plays the same chart again — only offered when the recorded play start is this chart's, and
-    // never in a course (LR2 and beatoraja disable quick retry there), except that a NONSTOP run is stitched and played
-    // again, as LR2 allows.
-    const lastPlay = this.lastPlay();
-    const retryTarget = resolveResultRetry({
-      quickRetry: presentation.quickRetry,
-      ...(mode.nonstop !== undefined ? { nonstopRetry: mode.nonstop.retry } : {}),
-      chartId: data.chart.id,
-      ...(lastPlay !== undefined ? { lastPlay: { chartId: lastPlay.chart.id, play: lastPlay } } : {}),
-    });
-    const retry =
-      retryTarget?.kind === 'nonstop'
-        ? retryTarget.retry
-        : retryTarget?.kind === 'replay'
-          ? (next: PlayerNavigation, asked?: { readonly sameArrangement?: boolean }) =>
-              void this.playChart(
-                next,
-                retryTarget.play.chart,
-                withSameArrangement(retryTarget.play.overrides, asked?.sameArrangement === true ? data : undefined),
-              )
-          : undefined;
-    // The active theme's jingles: a beatoraja theme's when its result falls back to this view (a NONSTOP course on a
-    // theme without a result skin).
-    const themeJingles = {
-      lr2: this.lr2.resultJingles(),
-      beatoraja: this.beatoraja.beatorajaThemeBGM,
-    };
-    const jingles = resolveResultViewJingles(resultFamily, presentation.courseJingles, themeJingles);
-    const onContinue = (): void => {
-      if (courseStage && this.activeCourse !== undefined) {
-        // The next stage does not show at once, and a live result screen would keep taking its clicks and keys (Enter /
-        // Space / Escape) meanwhile, starting it over: it goes first.
-        void this.leaveThen((next) => this.courseRoute.continueCourse(next));
-        return;
-      }
-      void this.goOn(this.router.begin({ continuesRun: true }));
-    };
-    const onRetry =
-      retry === undefined
-        ? undefined
-        : (asked?: { readonly sameArrangement?: boolean }): void => {
-            // Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
-            void this.leaveThen((next) => retry(next, asked));
-          };
-    const firstPlay = run === 'single' && this.countSinglePlay(data);
-    // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
-    const recorded = !data.practice && data.secondPlayer === undefined;
-    const kept =
-      recorded &&
-      (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
-        ? this.records.recordActivePlay(recordPlayFromResult(data), data.replay)
-        : undefined;
-    // A single play's slots, or the course run's; a course stage has none (beatoraja saves the course as one run).
-    const replaySlots = run === 'single' ? this.playReplaySlots(data, kept) : mode.replaySlots;
-    const builtInKit = this.router.play?.recording?.isRecording()
-      ? (this.builtIn.recordableKit ?? this.builtIn.builtInKit)
-      : this.builtIn.builtInKit;
-    const kit: ResultSceneKit =
-      lr2ResultSkin !== undefined ? { family: 'lr2', skin: this.lr2.startingSkin(lr2ResultSkin) } : builtInKit;
-    // LR2 has counted the play into the totals by its result; beatoraja reads them on select alone.
-    const shownFacts =
-      chartFacts !== undefined && lr2ResultSkin !== undefined && lr2ResultSkin.dialect !== 'beatoraja'
-        ? { ...chartFacts, playerTotals: this.records.playerTotals }
-        : chartFacts;
-    let sent: SentRanking;
-    const resultScene = createResultScene(kit, {
-      controls: this.controls(),
-      volumes: this.sceneSettings.volumes,
-      // The LR2 skin shows the course of the result (`result.course`): the stage's course, or the course run.
-      result: lr2ResultSkin !== undefined && courseInfo !== undefined ? { ...data, course: courseInfo } : data,
-      run,
-      ...(mode.playChart !== undefined ? { playChart: mode.playChart } : {}),
-      ...(shownFacts !== undefined ? { chartFacts: shownFacts } : {}),
-      ranking: () => sent?.(),
-      ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
-      source: resolveChartSource(this.library.collection, data.chart),
-      sounds: resolveResultSoundSet(resultFamily, themeJingles),
-      // The chart's first-play result sound (KaleidBeat's `#RESULTFIRSTFILE`): a recorded play with no record before it.
-      ...(kept !== undefined ? { firstPlay: kept.previous === undefined } : {}),
-      audio: this.audio,
-      ...resultSceneReplaySlots(replaySlots),
-      gaugeGraphs: () => resolveResultGaugeGraphs(data),
-      on: {
-        continue: onContinue,
-        ...(onRetry !== undefined ? { retry: onRetry } : {}),
-        ...resultSaveReplay(replaySlots),
-      },
-    });
-    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`).
-    const shown = await navigation.show(resultScene, {
-      role: 'result',
-      resultRecordingEntranceMs: resultScene.recordingEntranceMs,
-      playDispose: disposeKeepingAudioTail,
-    });
-    // A newer navigation that took the stage first keeps its own status; the play is still kept, saved and ranked.
-    if (shown) {
-      if (firstPlay) this.scoreboard.setFirstResult(true);
-      // What the play did to its record, from the policy the record went through; the Scoreboard's line follows it.
-      const record = run === 'single' ? describeResultRecord(data, kept !== undefined) : undefined;
-      this.setPlayStatus(`Result: ${data.chart.title}${record !== undefined ? ` — ${record}` : ''}`);
-      // The built-in, Native and LR2 skins have no replay-slot UI: the card stands in for one.
-      if (replaySlots !== undefined) this.replaySlots.panel.showResult(replaySlots);
-    }
-    if (this.testHook !== undefined) {
-      if (mode.course === undefined) this.testHook.recordReplay(data.replay);
-      const family = lr2ResultSkin !== undefined ? 'lr2' : 'built-in';
-      const jingle = this.nameResultJingle(data.cleared ? jingles.clearBGM : jingles.failBGM);
-      if (shown) {
-        this.testHook.recordResult(
-          mode.courseLog !== undefined
-            ? resultFromCourseLog(mode.courseLog.log, mode.courseLog.native, {
-                family,
-                playSeconds: data.playSeconds,
-                jingle,
-                ...(data.fromReplay === true ? { fromReplay: true } : {}),
-              })
-            : resultFromData(data, run, family, jingle),
-        );
-      }
-    }
-    // A course's stages are saved and ranked as the course, not one by one (a NONSTOP run's course log already was).
-    if (!data.practice && presentation.quickRetry && mode.nonstop === undefined) {
-      this.replayAutoSave.savePlay(data.replay);
-      if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
-    }
-    this.unlockOptions(navigation);
-  }
+/** The result as a skin of `family` shows it, with the course it is of. */
+function resultOf({ data, course }: ShownResult, family: 'beatoraja' | 'classic'): PlayResult {
+  const result = data(family);
+  return course !== undefined && result.course === undefined ? { ...result, course } : result;
 }
 
 /** The library's facts of a chart with `record` as the player's: a stage or a replay may be compared with another one. */
 function factsWithRecord({ record: _own, ...facts }: SceneChartFacts, record: BestRecord | undefined): SceneChartFacts {
   return { ...facts, ...(record !== undefined ? { record } : {}) };
-}
-
-/** The result scene's replay slot states, when the run has slots. */
-function resultSceneReplaySlots(slots: ResultReplaySlots | undefined): { replaySlots?: () => ReplaySlotState[] } {
-  return slots !== undefined ? { replaySlots: () => slots.states() } : {};
-}
-
-/** The result scene's save into a replay slot (keys 1-4, a beatoraja skin's buttons), when the run has slots. */
-function resultSaveReplay(slots: ResultReplaySlots | undefined): { saveReplay?: (slot: number) => void } {
-  return slots !== undefined ? { saveReplay: (slot) => void slots.save(slot) } : {};
 }
 
 /**
