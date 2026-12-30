@@ -69,6 +69,8 @@ export interface DecideContinuation {
   definition?: CourseDefinition;
   /** A recorded run is played back, which the skin shows. */
   replay?: boolean;
+  /** The recorded play of that run the screen leads to, whose options say whether its score is saved. */
+  playedReplay?: BeMusicReplay;
   cancel?: () => void;
   /** The decide screen mounted, or a direct play loaded successfully. */
   shown?: () => void;
@@ -321,6 +323,7 @@ export class DecideRoute {
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
     const practice = overrides.practice ?? this.playOptions.current.practice;
+    const replay = then?.playedReplay;
     /** What the screen shows of the play about to start. */
     const shownPlay = {
       chart: chartEntry,
@@ -331,7 +334,7 @@ export class DecideRoute {
         autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
         practice,
       },
-      savesScore: this.sceneSettings.savesScore({ practice }),
+      savesScore: this.sceneSettings.savesScore({ practice, ...(replay !== undefined ? { replay } : {}) }),
       judgeRuleset: this.guiState.judgeRuleset,
       chartFacts: this.chartFacts(chartEntry),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),

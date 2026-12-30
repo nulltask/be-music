@@ -771,6 +771,7 @@ describe('CourseRoute: a course replay', () => {
     expect(h.courses.active?.replay?.log).toBe(log);
     expect(h.deps.showDecide.mock.calls[0]![1]).toMatchObject({ id: 'a', title: 'Dan' });
     expect(h.decided()).toMatchObject({ replay: true, course: { title: 'Dan', stageIndex: 0 } });
+    expect(h.decided().playedReplay).toBe(first);
     await h.decided().start(h.goOn());
     expect(h.deps.playChart).toHaveBeenLastCalledWith(
       CURRENT,
