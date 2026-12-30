@@ -41,7 +41,8 @@ export function createEmptyScore(total: number): ScoreSummary {
 /**
  * Whether the POOR a play under `ruleset` shows counts its empty POORs. LR2's does (OpenLR2 `ApplyJudgeNote` increments
  * `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat). beatoraja shows a figure of its own, and
- * plugout and That-Which-Must-Not-Be-Named, whose counter is unmeasured, keep them apart too.
+ * plugout and That-Which-Must-Not-Be-Named, whose counter is unmeasured, keep them apart too. This is for display only:
+ * `PlayerSummary` always keeps the two counts apart, and EX-SCORE and combo do not depend on it.
  */
 export function poorCountsEmptyPoors(ruleset: string): boolean {
   return ruleset === 'lr2';
