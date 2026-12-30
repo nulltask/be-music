@@ -31,7 +31,8 @@ Be-Music プレイヤーの各画面が何を表示し、どう振る舞うか�
   進む一つのイミュータブルな状態にまとめたもの（`PlayState`・`reducePlayState`）と、リプレイの単位での表示設定
   （`captureReplayView`）。
 - **プレイ結果**: 単独のプレイ、コースのステージ、コース全体、NONSTOP のプレイの唯一の結果の型（`PlayResult`）。
-  プレイ状態（`playResultFromPlayState`）かコースの実行（`playResultFromCourseRun`）から読みます。
+  プレイ状態（`playResultFromPlayState`）、コースの実行（`playResultFromCourseRun`）、NONSTOP のつないだプレイ
+  （`playResultFromNonstopRun`）のいずれかから読みます。
 - **コースの表示用モデル**: 画面が見せるコース（`CourseView`・`resolveCourseView`）とコース全体のコンボ。
 - **効果音セット**: テーマの効果音とジングルをスロットごとに持つもの（`SystemSoundSet`）。LR2 テーマや beatoraja
   テーマから作り、結果で鳴らすジングルと一覧のコマンドで鳴らす効果音を選びます。
