@@ -214,7 +214,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 | 挙動                                                                                                                                                             | 参照実装                                                                     | 種別 | コード                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- | ----------------------------------------------------------- |
 | `#WAVCMD`、`#EXWAVxx`、`#PATH_WAV` が効く（[ADR 0024](./adr/0024-extended-bms-audio.ja.md)）。                                                                   | LR2 も beatoraja も読まない。                                                | 拡張 | [`wav-directives.ts`][wav]、[`sample-path.ts`][sample-path] |
-| BMS の `#WAV` スロットは同時に 1 音、bmson の切り出しは重ねて鳴らす。この規則はスロットごとに決まるので、混在の NONSTOP コースの中の BMS ステージも 1 音のまま。 | LR2 はスロットごとに 1 音。                                                  | 選択 | [`wav-directives.ts`][wav] `usesMonophonicWAVPlayback`      |
+| BMS の `#WAV` スロットは同時に 1 音、bmson の切り出しは重ねて鳴らす。この規則はスロットごとに決まるので、混在の NONSTOP コースの中の BMS ステージも 1 音のまま。 | LR2 はスロットごとに 1 音。                                                  | 選択 | [`sound-playback.ts`][sound] `createSoundVoiceResolver`     |
 | チャネル `97` と `98` は、そのあとに鳴り始める音の音量を決める。すでに鳴っている音の音量は変えない。                                                             | 未定義。                                                                     | 選択 | [`web-audio-session.ts`][web-audio]                         |
 | 途中で切る切り出しは 1 ms のフェードで終える。                                                                                                                   | 未定義。                                                                     | 選択 | [`audio-transform.ts`][audio-transform]                     |
 | ブラウザは、キー音と BGM を別々のコンプレッサーに通し、最後に 1 つのリミッターに通す。ターミナルは、リミッターを切ったとき BGM だけを下げる。                    | Be-Music 独自のミックス。                                                    | 選択 | [`audio-bus.ts`][audio-bus]、[`session.ts`][node-session]   |
@@ -265,6 +265,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [bmson-keys]: ../packages/chart-parser/src/core/bmson-keys.ts
 [lrx]: ../packages/chart-parser/src/core/lrx.ts
 [cf-model]: ../packages/chart-model/src/control-flow.ts
+[sound]: ../packages/chart-model/src/sound-playback.ts
 [wav]: ../packages/chart-model/src/wav-directives.ts
 [channels]: ../packages/chart-model/src/channels.ts
 [resolved-notes]: ../packages/chart-model/src/resolved-notes.ts

@@ -298,7 +298,7 @@ Bemuse handles only `#RANDOM` / `#IF` / `#ENDIF` (it never pops on `#ENDRANDOM`,
 | `#EXWAVxx`                | nanasi ([`#EXWAVXX`][cmds-exwav]). nanasigroove 1.552 shares the slot with `#WAV`, the later line winning, and also reads an `r` rate [D]. | Not supported [C]       | Not supported [V]                                                                                         | Kept; the effective filename and `p`/`v`/`f`/`r` effects are applied in browser, Node and offline playback, and the later of a slot's `#WAV` and `#EXWAV` wins ([ADR 0024](./adr/0024-extended-bms-audio.md))           |
 | `#PATH_WAV`               | GDAC2 / BMEV, for test play ([`#PATH-WAV`][cmds-pathwav]).                                                                                 | Not supported [I]       | Not supported [V]                                                                                         | Tried as a directory prefix by the web player, the offline renderer and the song-select preview, and the terminal player                                                                                                |
 | `#MIDIFILE`               | BM98: MIDI BGM; not recommended.                                                                                                           | Not supported [C]       | Not supported [V]                                                                                         | **Implemented**: synthesized with a SoundFont and played once from second 0 of the chart, at its own tempo, as a BGM. No reference defines the details [I] ([ADR 0069](./adr/0069-midi-file-background-sound.md))       |
-| Retriggering one `#WAVxx` | Undefined.                                                                                                                                 | Monophonic per slot [C] | Not determined                                                                                            | BMS: one voice per slot, a retrigger restarts it (LR2-compatible). bmson: slices are polyphonic ([`chart-model/src/wav-directives.ts`][bm-wav-directives] `usesMonophonicWAVPlayback`)                                  |
+| Retriggering one `#WAVxx` | Undefined.                                                                                                                                 | Monophonic per slot [C] | Not determined                                                                                            | BMS: one voice per slot, a retrigger restarts it (LR2-compatible). bmson: slices are polyphonic ([`chart-model/src/sound-playback.ts`][bm-sound-playback] `createSoundVoiceResolver`)                                   |
 
 ### 2.16 `#OPTION`, `#CHANGEOPTION`, `#PREVIEW`
 
@@ -422,6 +422,7 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [bm-play-variant]: ../packages/chart-model/src/play-variant.ts
 [bm-channels]: ../packages/chart-model/src/channels.ts
 [bm-reference-bpm]: ../packages/chart-model/src/reference-bpm.ts
+[bm-sound-playback]: ../packages/chart-model/src/sound-playback.ts
 [bm-wav-directives]: ../packages/chart-model/src/wav-directives.ts
 [bm-long-notes]: ../packages/chart-model/src/long-notes.ts
 [bm-timing]: ../packages/chart-model/src/timing.ts

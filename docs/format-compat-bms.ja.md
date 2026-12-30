@@ -298,7 +298,7 @@ Bemuse が扱うのは `#RANDOM` / `#IF` / `#ENDIF` だけです（ドキュメ�
 | `#EXWAVxx`             | nanasi（[`#EXWAVXX`][cmds-exwav]）。nanasigroove 1.552 は `#WAV` とスロットを共有して後の行を優先し、`r` の倍率も読む [D] | 非対応 [C]             | 非対応 [V]                                                                                              | 保持する。ファイル名と `p`・`v`・`f`・`r` を browser・Node・オフライン再生で反映し、同じスロットの `#WAV` と `#EXWAV` は後の行を優先する（[ADR 0024](./adr/0024-extended-bms-audio.ja.md)）                                 |
 | `#PATH_WAV`            | GDAC2 / BMEV。テストプレイ用（[`#PATH-WAV`][cmds-pathwav]）                                                               | 非対応 [I]             | 非対応 [V]                                                                                              | web プレイヤー、オフラインレンダラー、選曲画面のプレビュー、ターミナルプレイヤーでディレクトリの接頭辞として試す                                                                                                            |
 | `#MIDIFILE`            | BM98：MIDI の BGM。非推奨                                                                                                 | 非対応 [C]             | 非対応 [V]                                                                                              | **実装済み**：SoundFont で合成し、譜面の 0 秒から 1 回だけ、ファイル自身のテンポで BGM として鳴らす。細部は参照実装が定義していない [I]（[ADR 0069](./adr/0069-midi-file-background-sound.ja.md)）                          |
-| 同じ `#WAVxx` の再発音 | 未定義                                                                                                                    | スロットごとに単音 [C] | 確認できなかった                                                                                        | BMS はスロットごとに 1 声で、再発音すると頭から鳴らし直す（LR2 互換）。bmson のスライスは複数同時に鳴る（[`chart-model/src/wav-directives.ts`][bm-wav-directives] `usesMonophonicWAVPlayback`）                             |
+| 同じ `#WAVxx` の再発音 | 未定義                                                                                                                    | スロットごとに単音 [C] | 確認できなかった                                                                                        | BMS はスロットごとに 1 声で、再発音すると頭から鳴らし直す（LR2 互換）。bmson のスライスは複数同時に鳴る（[`chart-model/src/sound-playback.ts`][bm-sound-playback] `createSoundVoiceResolver`）                              |
 
 ### 2.16 `#OPTION`、`#CHANGEOPTION`、`#PREVIEW`
 
@@ -422,6 +422,7 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [bm-play-variant]: ../packages/chart-model/src/play-variant.ts
 [bm-channels]: ../packages/chart-model/src/channels.ts
 [bm-reference-bpm]: ../packages/chart-model/src/reference-bpm.ts
+[bm-sound-playback]: ../packages/chart-model/src/sound-playback.ts
 [bm-wav-directives]: ../packages/chart-model/src/wav-directives.ts
 [bm-long-notes]: ../packages/chart-model/src/long-notes.ts
 [bm-timing]: ../packages/chart-model/src/timing.ts
