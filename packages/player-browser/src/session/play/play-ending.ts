@@ -282,7 +282,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     fast: ctx.fastCount,
     slow: ctx.slowCount,
     ...(ctx.replay !== undefined ? { replay: ctx.replay } : {}),
-    ...(ctx.options.replay !== undefined ? { fromReplay: true } : {}),
+    ...(ctx.options.replay !== undefined ? { playedReplay: ctx.options.replay } : {}),
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
     ...(ctx.preparedChart !== undefined ? { scrollModifier: ctx.preparedChart.modifiers.scrollModifier } : {}),
     ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
