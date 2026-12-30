@@ -9,6 +9,7 @@ import {
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import {
+  listChart,
   makeChart,
   makeRandomChart,
   makeReplay,
@@ -22,6 +23,7 @@ import { createApp } from './app.ts';
 import { eq } from 'drizzle-orm';
 import { openDatabase } from './db/client.ts';
 import { bestScore, score, scoreResult } from './db/schema.ts';
+import { loadChartStats } from './pages/stats.ts';
 import { loadChartFiles, loadPlayRanking } from './ranking-plays.ts';
 import { RULESET_IDS } from './rulesets.ts';
 import type { Env } from './env.ts';
@@ -450,6 +452,7 @@ describe('rankings', () => {
     expect((await submitPlay(players[2]!, chart, 6, true, 4)).status).toBe(201);
     // A worse play does not lower a personal best.
     expect((await submitPlay(players[0]!, chart, 2)).status).toBe(201);
+    await listChart(env, chart.chartFingerprint);
 
     const query = `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2`;
     const publicOnly = (await (await fetchApp(query)).json()) as { players: number; entries: unknown[] };
@@ -483,6 +486,60 @@ describe('rankings', () => {
     expect(await me.json()).toMatchObject({ rank: 2, players: 3, exScore: 12, playCount: 1 });
   });
 
+  test('tells of a chart not listed yet only to the players of it, each of their own plays', async () => {
+    const lonely = makeChart(['#00111:0101', '#00213:0101', '#00311:01', '#00413:01010101', '#00511:01']);
+    const [first, second, stranger] = [
+      await signInAnonymously(fetchApp),
+      await signInAnonymously(fetchApp),
+      await signInAnonymously(fetchApp),
+    ];
+    const ranksOf = async (response: Response) =>
+      ((await response.json()) as { results: Array<{ rank: number; players: number }> }).results.map(
+        ({ rank, players }) => [rank, players],
+      );
+    await submitPlay(first, lonely, 10);
+    // The answer to a submission does not tell the player that somebody was there before them.
+    const answers = await ranksOf(await submitPlay(second, lonely, 6));
+    expect(answers.length).toBeGreaterThan(0);
+    expect(answers.every(([rank, players]) => rank === 1 && players === 1)).toBe(true);
+
+    const path = `/api/v0/charts/${encodeURIComponent(lonely.chartFingerprint)}/scoreboard`;
+    const read = async (cookie?: string) =>
+      (await (
+        await fetchApp(`${path}?ruleset=lr2&anonymous=1`, cookie === undefined ? undefined : { headers: { cookie } })
+      ).json()) as { players: number; entries: Array<{ rank: number; exScore: number }> };
+    expect(await read()).toMatchObject({ players: 0, entries: [] });
+    expect(await read(stranger)).toMatchObject({ players: 0, entries: [] });
+    const own = await read(second);
+    expect(own.players).toBe(1);
+    expect(own.entries.map((entry) => [entry.rank, entry.exScore])).toEqual([[1, 12]]);
+    const me = await fetchApp(`${path}/me?ruleset=lr2`, { headers: { cookie: second } });
+    expect(await me.json()).toMatchObject({ rank: 1, players: 1, exScore: 12 });
+
+    // The plays themselves, the files they came from and the page's figures keep to the same rule.
+    const db = openDatabase(env.DB);
+    const filter = {
+      chartFingerprint: lonely.chartFingerprint,
+      ruleset: 'lr2' as const,
+      assisted: false,
+      includeAnonymous: true,
+      playedHereOnly: false,
+    };
+    const figures = async (viewerId: string | undefined) => {
+      const [plays, stats] = await Promise.all([
+        loadPlayRanking(db, { ...filter, viewerId }, { everyPlay: true }, { offset: 0, limit: 10 }),
+        loadChartStats(db, { ...filter, viewerId }),
+      ]);
+      return [plays.players, plays.plays, stats.players, stats.plays, stats.lamps.total];
+    };
+    expect(await figures(undefined)).toEqual([0, 0, 0, 0, 0]);
+    expect(await figures(await userIdOf(second))).toEqual([1, 1, 1, 1, 1]);
+
+    await listChart(env, lonely.chartFingerprint);
+    expect((await read()).players).toBe(2);
+    expect(await figures(undefined)).toEqual([2, 2, 2, 2, 2]);
+  });
+
   test('ranks every play, or the plays of one chart file, from the plays themselves', async () => {
     const fileChart = makeChart(['#00111:01010101', '#00211:01010101', '#00611:01', '#00711:01']);
     const [first, second] = [await signInAnonymously(fetchApp), await signInAnonymously(fetchApp)];
@@ -502,12 +559,14 @@ describe('rankings', () => {
     expect((await play(second, 9, fileA)).status).toBe(201);
 
     const db = openDatabase(env.DB);
+    await listChart(env, fileChart.chartFingerprint);
     const filter = {
       chartFingerprint: fileChart.chartFingerprint,
       ruleset: 'lr2' as const,
       assisted: false,
       includeAnonymous: true,
       playedHereOnly: false,
+      viewerId: undefined,
     };
     const page = { offset: 0, limit: 10 };
 
@@ -526,7 +585,7 @@ describe('rankings', () => {
     expect(onlyB.entries.map((entry) => entry.exScore)).toEqual([16]);
     expect(onlyB).toMatchObject({ players: 1, plays: 1 });
 
-    expect(await loadChartFiles(db, fileChart.chartFingerprint)).toEqual([
+    expect(await loadChartFiles(db, filter)).toEqual([
       { sha256: fileA, md5: fileA.slice(0, 32), plays: 2, players: 2 },
       { sha256: fileB, md5: fileB.slice(0, 32), plays: 1, players: 1 },
     ]);
@@ -545,6 +604,7 @@ describe('rankings', () => {
       submissionBody(replay, assistedChart.playDocument, assistedChart.chartDocument),
     );
     expect(response.status).toBe(201);
+    await listChart(env, assistedChart.chartFingerprint);
     const base = `/api/v0/charts/${encodeURIComponent(assistedChart.chartFingerprint)}/scoreboard?ruleset=lr2&anonymous=1`;
     expect(((await (await fetchApp(base)).json()) as { players: number }).players).toBe(0);
     expect(((await (await fetchApp(`${base}&assisted=1`)).json()) as { players: number }).players).toBe(1);
@@ -757,6 +817,7 @@ describe('accounts', () => {
 
     const chart = makeChart(['#00113:01010101', '#00213:01010101', '#00313:0101']);
     expect((await submitPlay(cookie, chart, 8)).status).toBe(201);
+    await listChart(env, chart.chartFingerprint);
     const ranking = `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard?ruleset=lr2`;
     expect(((await (await fetchApp(ranking)).json()) as { players: number }).players).toBe(0);
 
@@ -892,6 +953,8 @@ test('records a shifted input sequence across accounts without changing ranks or
   expect(original.row.matchingScoreId).toBeNull();
   const repeat = await play(first, 10);
   expect(repeat.row.matchingScoreId).toBeNull();
+  // Listed, the chart tells the second player of the first.
+  await listChart(env, chart.chartFingerprint);
   const shifted = await play(second, 1);
   expect([original.scoreId, repeat.scoreId]).toContain(shifted.row.matchingScoreId);
   expect(shifted.row).toMatchObject({ verification: 'L5', unranked: null, assisted: false });
