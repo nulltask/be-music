@@ -90,6 +90,8 @@ async function folderRun() {
     showSelect,
     showChartLoadFailure: vi.fn(),
     playChart: vi.fn(async () => {}),
+    chartFacts: () => ({ siblings: [], readme: false, replayExists: false }),
+    scoreboard: { playerName: undefined },
     buildPlayScene: () => ({
       identity: { kind: 'play', family: 'built-in' },
       prepare: () => new Promise<void>(() => {}),

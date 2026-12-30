@@ -175,7 +175,7 @@ export interface SelectRouteDeps {
   /** The built-in screen's orders by the Scoreboard's records. */
   readonly scoreboardSorts: ScoreboardSortSource;
   /** The signed-in player's name, which a classic skin shows. */
-  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'playerName'>;
   readonly replaySlots: Pick<ReplaySlotService, 'exists' | 'targetOf'>;
   readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showSelect'>;
   /** Plays a bar's replay slot (`ReplayRoute.startReplayFromSlot`); returns whether a play starts. */
@@ -403,7 +403,7 @@ export class SelectRoute {
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
       scoreboardSorts: this.scoreboardSorts,
-      playerName: () => this.scoreboard?.playerName,
+      playerName: () => this.scoreboard.playerName,
       volumes: this.sceneSettings.volumes,
       replayAutoSave: this.sceneSettings.replayAutoSave,
       savesScore: () => this.sceneSettings.savesScore(),
