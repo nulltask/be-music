@@ -2,6 +2,7 @@ import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { hideDormantBranches } from './notes-in-play.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
+import type { ChangedObject } from './conditional-changed-objects.ts';
 import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
 import {
   addLR2LongNotes,
@@ -128,14 +129,15 @@ export interface PreparedPlaybackChartData {
   lr2ExtraEffectiveLevel?: LR2ExtraLevel;
   lr2ExtraConvertedObjectCount?: number;
   lr2ExtraTempo?: number;
-  extraNoteChangeCount?: number;
+  /** The background sounds EXTRA NOTE made notes of, in every branch of the chart. */
+  extraNoteSounds?: readonly ChangedObject[];
   /** See `ReplayChart.backgroundNotes`. Absent too in the playback of a replay that does not tell. */
   backgroundNotes?: BackgroundNotes;
   longNoteModifierChangeCount?: number;
   /** How many notes the Long Note Override changed the kind of. */
   longNoteOverrideChangeCount?: number;
-  /** Number of mines actually changed; selection alone does not imply a source assist. */
-  mineModifierChangeCount?: number;
+  /** The mines REMOVE took out, in every branch of the chart; selection alone does not imply a source assist. */
+  removedMines?: readonly ChangedObject[];
   invisibleNotes: TimedPlayableNote[];
   /**
    * KaleidBeat dummy taps and dummy long notes: in `renderNotes` to be drawn, in no list the judge reads. The judge
@@ -272,7 +274,7 @@ export function preparePlaybackChart(
   const { battle, scrollAddition, softLanding, scrollResult } = converted;
   const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, modifiers, random);
-  const { notes, mania, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
+  const { notes, mania, longChanges, removedMines, landmineNotes, dummyNotes, extraResult } = placed;
   const { backgroundNotes } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
     placed;
@@ -309,14 +311,14 @@ export function preparePlaybackChart(
     lr2ExtraEffectiveLevel: lr2Extra?.level ?? modifiers.lr2ExtraLevel,
     lr2ExtraConvertedObjectCount: lr2Extra?.changes ?? 0,
     lr2ExtraTempo: options.speed ?? 1,
-    extraNoteChangeCount: extraResult.changes,
+    extraNoteSounds: extraResult.converted,
     ...(backgroundNotes !== undefined ? { backgroundNotes } : {}),
     notes,
     longNoteModifierChangeCount: longChanges,
     longNoteOverrideChangeCount: longNoteOverrideChanges,
     laneSoundNotes,
     landmineNotes,
-    mineModifierChangeCount: mineResult.changes,
+    removedMines,
     invisibleNotes,
     ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
     renderNotes,
@@ -617,7 +619,7 @@ function placePlaybackNotes(
     notes,
     mania,
     longChanges,
-    mineResult,
+    removedMines: mineMode === 'REMOVE' ? converted.chart.mines : [],
     backgroundNotes,
     landmineNotes,
     dummyNotes,
