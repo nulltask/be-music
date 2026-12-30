@@ -109,6 +109,22 @@ export interface JudgeCoreScore {
   applyGaugeTick: (judge: GaugeJudgeIndex, rate: number) => void;
   /** Empties the gauge for good (LR2's `HP = 0` when a reversed play ends with notes outstanding). */
   drainGaugeToZero: () => void;
+  /** Hears every judgment right after it is scored. Hearing them changes nothing the core derives. */
+  onJudgment?: (judgment: ScoredJudgment) => void;
+}
+
+/** A judgment the core scored, as a replay's judgment timeline needs it. */
+export interface ScoredJudgment {
+  readonly kind: GrooveGaugeJudgmentKind;
+  /** The chart second it was made at. */
+  readonly seconds: number;
+  readonly channel: string;
+  /** The note judged; absent for an empty POOR, which takes no note. */
+  readonly note?: TimedPlayableNote;
+  /** The note is done with this judgment: not so for the head of a charge note, or a BAD that keeps its note. */
+  readonly settlesNote: boolean;
+  /** How late (ms, < 0 early) the key was; absent for a judgment no key was timed for. */
+  readonly signedDeltaMs?: number;
 }
 
 /** A Hell Charge note passing the judge line: its gauge ticks run from its judged head until its tail passes. */
@@ -160,11 +176,12 @@ export interface JudgeCoreState {
   readonly applyGaugeDelta: (delta: number) => void;
   readonly applyGaugeTick: (judge: GaugeJudgeIndex, rate: number) => void;
   readonly drainGaugeToZero: () => void;
+  readonly onJudgment: JudgeCoreScore['onJudgment'];
   combo: number;
   /**
-   * Lanes whose key is down: between a `hold` and a `release`. The core takes key-state input only — a driver whose
-   * input reports no releases infers them first (`play-key-inference.ts`) — so a press never holds a lane by itself,
-   * except under ANY KEY, where only the press knows the lane (`pressAnyKey`).
+   * Lanes whose key is down: from a `press` to a `release`, the two a replay records. The core takes key-state input only: a driver
+   * whose input reports no releases infers them first (`play-key-inference.ts`). Under ANY KEY only the press knows the
+   * lane (`pressAnyKey`).
    */
   readonly heldChannels: Set<string>;
   readonly activeLongNotes: Map<string, ActiveLongNoteState>;
@@ -284,8 +301,9 @@ export type JudgeCoreInput =
       code?: string;
     }
   /**
-   * Keys went down and stay down (key-state input): the lanes count as held until released. `inferred`: the driver
-   * inferred it from input without releases, so no lane cue shows it. Under ANY KEY the press alone holds a lane.
+   * Keys went down (key-state input): a cue for their lanes, but under ANY KEY, where only the press knows its lane.
+   * `inferred`: the driver inferred it from input without releases, so nothing shows it. It judges nothing: the replay
+   * does not record it, so the `press` is what holds a lane.
    */
   | {
       kind: 'hold';
@@ -340,11 +358,7 @@ export type JudgeCoreEffect =
       spin?: ScratchSpin;
       /** The physical input (`ReplayInputEvent.code`). */
       code?: string;
-      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`), in chart seconds. */
-      undecided?: { noteSeconds?: number };
     }
-  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
-  | { kind: 'record-wait' }
   /** Count an empty POOR in the replay's native result. */
   | { kind: 'record-empty-poor' }
   /** An input is about to be judged at `seconds` (replay): flush time-scheduled trace output up to it first. */

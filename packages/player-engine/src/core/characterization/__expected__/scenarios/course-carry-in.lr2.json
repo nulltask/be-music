@@ -117,8 +117,8 @@
         "maxCombo": 3,
         "djLevel": "E",
         "gauge": {"type":"GRADE-HARD","final":0,"cleared":false,"failedMidPlay":true},
-        "course": {"combo":0,"maxCombo":30},
-        "score": 68181
+        "score": 68181,
+        "course": {"combo":0,"maxCombo":30}
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
@@ -154,8 +154,8 @@
         "maxCombo": 3,
         "djLevel": "E",
         "gauge": {"type":"GRADE-HARD","final":21.5,"cleared":true},
-        "course": {"combo":0,"maxCombo":30},
-        "score": 34089
+        "score": 34089,
+        "course": {"combo":0,"maxCombo":30}
       }
     },
     "audio": [
@@ -469,8 +469,8 @@
         "maxCombo": 11,
         "djLevel": "AAA",
         "gauge": {"type":"GRADE-HARD","final":77.6,"cleared":true},
-        "course": {"combo":18,"maxCombo":30},
-        "score": 200000
+        "score": 200000,
+        "course": {"combo":18,"maxCombo":30}
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
@@ -506,8 +506,8 @@
         "maxCombo": 11,
         "djLevel": "AAA",
         "gauge": {"type":"GRADE-HARD","final":76.5,"cleared":true},
-        "course": {"combo":18,"maxCombo":30},
-        "score": 100000
+        "score": 100000,
+        "course": {"combo":18,"maxCombo":30}
       }
     },
     "audio": [

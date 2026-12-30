@@ -6,6 +6,7 @@ import {
   parseReplay,
   serializeReplay,
   type BeMusicReplay,
+  type ReplayNote,
 } from './format.ts';
 import { splitNonstopReplay, type ReplayNonstopStage } from './nonstop.ts';
 
@@ -202,12 +203,40 @@ describe('a stage cut out of a NONSTOP play', () => {
       reversalTimeUs: 8_000_000,
       reversalActivationUs: 8_010_000,
       conditionalBlocks: [
-        { timeUs: 5_500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 0, timeUs: 5_600_000 } },
+        {
+          timeUs: 5_500_000,
+          defaultBranch: 0,
+          branch: 1,
+          secondPlayer: { branch: 0, timeUs: 5_600_000, earlierTimes: [{ timeUs: 5_650_000, until: 0 }] },
+        },
+        {
+          timeUs: 5_700_000,
+          defaultBranch: 0,
+          branch: 1,
+          previousReversal: { timeUs: 7_500_000 },
+          parent: { block: 0, branch: 1 },
+          earlierTimes: [{ timeUs: 5_900_000, until: 0 }],
+        },
+        { timeUs: 5_800_000, defaultBranch: 0, branch: 1, previousReversal: {} },
       ],
       conditionalLamp: 'NO_PLAY',
       arrangedNotes: {
         removed: [1],
-        added: [{ channel: '12', type: 'normal', timeUs: 6_500_000, conditional: { block: 0, branch: 0 } }],
+        added: [
+          {
+            channel: '12',
+            type: 'long',
+            timeUs: 6_500_000,
+            endTimeUs: 6_700_000,
+            conditional: { block: 0, branch: 0 },
+            deciding: { blocks: [0, 1] },
+            changes: [
+              { block: 0, timeUs: 6_600_000, endTimeUs: 6_800_000 },
+              { block: 1, inPlay: false },
+            ],
+          },
+        ],
+        changesRecorded: true,
       },
     });
     Object.assign(replay.chart.notes[1]!, {
@@ -227,12 +256,58 @@ describe('a stage cut out of a NONSTOP play', () => {
       },
       reversalTimeUs: 4_000_000,
       reversalActivationUs: 4_010_000,
-      conditionalBlocks: [{ timeUs: 1_500_000, branch: 1, secondPlayer: { branch: 0, timeUs: 1_600_000 } }],
+      conditionalBlocks: [
+        {
+          timeUs: 1_500_000,
+          branch: 1,
+          secondPlayer: { branch: 0, timeUs: 1_600_000, earlierTimes: [{ timeUs: 1_650_000, until: 0 }] },
+        },
+        {
+          timeUs: 1_700_000,
+          branch: 1,
+          previousReversal: { timeUs: 3_500_000 },
+          parent: { block: 0, branch: 1 },
+          earlierTimes: [{ timeUs: 1_900_000, until: 0 }],
+        },
+        { timeUs: 1_800_000, branch: 1, previousReversal: {} },
+      ],
       conditionalLamp: 'NO_PLAY',
       notes: [{ timeUs: 2_000_000, endTimeUs: 3_000_000, playedEndTimeUs: 3_100_000, movedAtUs: 1_500_000 }],
-      arrangedNotes: { removed: [0], added: [{ timeUs: 2_500_000 }] },
+      arrangedNotes: {
+        removed: [0],
+        added: [
+          {
+            timeUs: 2_500_000,
+            endTimeUs: 2_700_000,
+            deciding: { blocks: [0, 1] },
+            changes: [
+              { block: 0, timeUs: 2_600_000, endTimeUs: 2_800_000 },
+              { block: 1, inPlay: false },
+            ],
+          },
+        ],
+        changesRecorded: true,
+      },
     });
     expect(inputs).toMatchObject([{ timeUs: 2_000_000, undecided: { waited: true, noteTimeUs: 2_500_000 } }]);
+  });
+
+  test('leaves out the beat of an added mine, which counts from the start of the course', () => {
+    const replay = stitchedReplay();
+    Object.assign(replay.chart.notes[1]!, { type: 'mine', damage: 10, silent: true, beat: 9 });
+    const [note] = cut(replay)[1].chart.notes;
+    expect(note).toMatchObject({ type: 'mine', damage: 10, silent: true });
+    expect(note).not.toHaveProperty('beat');
+  });
+
+  test('has the long notes and mines added to its background scratch', () => {
+    const backgroundNotes: ReplayNote[] = [
+      { channel: '16', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1, generatedLongNote: true },
+      { channel: '16', type: 'mine', timeUs: 7_000_000, damage: 10, silent: true },
+    ];
+    const [first, second] = cut(stitchedReplay({ backgroundNotes }));
+    expect(first.chart.backgroundNotes).toEqual([backgroundNotes[0]]);
+    expect(second.chart.backgroundNotes).toEqual([{ ...backgroundNotes[1], timeUs: 3_000_000 }]);
   });
 
   test('is given up only where the play was', () => {

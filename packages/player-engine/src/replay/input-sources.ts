@@ -17,7 +17,7 @@ export type ReplayInputSource = IdentifiedInputSource;
 /**
  * How the host turned an analog turntable axis into the presses and releases the replay records: a named, versioned
  * algorithm and its parameters, for audit and display. The replay records the resulting events, never raw axis
- * samples, and simulators never re-run the algorithm.
+ * samples, and re-judging never re-runs the algorithm.
  */
 export interface ReplayAnalogScratch {
   /** The algorithm's versioned name (`'be-music/1'`). */

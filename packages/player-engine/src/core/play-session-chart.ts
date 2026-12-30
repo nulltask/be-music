@@ -8,6 +8,7 @@ import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditi
 import {
   conditionalClock,
   createConditionalPlay,
+  endBehindHead,
   isConditionalChangeInPlay,
   keepsJudgedHead,
   keepsJudgedTail,
@@ -16,7 +17,6 @@ import {
 } from './conditional-play.ts';
 import {
   createNoteSettler,
-  endBehindHead,
   type NoteSettlerInput,
   type SettledCharts,
   type TailPlace,
@@ -56,6 +56,7 @@ import {
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
@@ -653,6 +654,7 @@ function followBranchTiming(
     const selected = index === undefined ? resolvedChart : input.readBranchChart();
     const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
     const active = removed?.chart ?? selected;
+    if (index !== undefined) rememberReversal(conditional, index, taken.clock, active);
     taken = { chart: selected, clock: active };
     conditional.scrollModifierChanged = removed?.changed;
     const resolver = active.beatResolver;
@@ -668,7 +670,7 @@ function followBranchTiming(
       if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
     if (index === undefined) putNotesBack(laidOut);
     else
-      moveNotesToClock(laidOut, conditional, index, {
+      moveNotesToClock(laidOut, conditional, {
         active,
         start: resolvedChart,
         from: beats[index]!,
@@ -711,6 +713,18 @@ function followBranchTiming(
     }
   };
   return (seconds) => currentBeat(seconds);
+}
+
+/** Keeps the reversal that block `index` changes, for the replay: an input before the block was judged by it. */
+function rememberReversal(
+  conditional: ConditionalPlay,
+  index: number,
+  { timing: { reversal: before } }: ResolvedChart,
+  { timing: { reversal: after } }: ResolvedChart,
+): void {
+  if (before === undefined ? after === undefined : after && toJudgeUs(before.seconds) === toJudgeUs(after.seconds))
+    return;
+  (conditional.previousReversals ??= new Map()).set(index, before?.seconds);
 }
 
 /**
@@ -899,14 +913,13 @@ function putNotesBack(places: ReadonlyMap<ClockedNote, NotePlace>): void {
 }
 
 /**
- * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index`. With
+ * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at a block. With
  * `resize`, where measure lengths change, `tails` places the long notes' ends again. `start` is the chart the notes were
  * laid out on.
  */
 function moveNotesToClock(
   places: ReadonlyMap<ClockedNote, NotePlace>,
   conditional: ConditionalPlay,
-  index: number,
   {
     active,
     start,
@@ -934,10 +947,7 @@ function moveNotesToClock(
     const beat = placeHead(note, laidOut);
     if (beat >= from && !headJudged) {
       note.beat = beat;
-      const seconds = secondsOnClock(timing, beat, start.timing, laidOut);
-      if (seconds !== note.seconds)
-        (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-      note.seconds = seconds;
+      note.seconds = secondsOnClock(timing, beat, start.timing, laidOut);
     }
     // A long note can start before the block and end after it.
     if (!('endBeat' in note) || note.endBeat === undefined) continue;
@@ -1018,8 +1028,10 @@ function conditionalReversal(
   replay: boolean,
   beatAtSeconds: (seconds: number) => number,
 ): SessionReversal {
-  const seconds =
-    replay && options.replayReversalActivationUs !== undefined ? options.replayReversalActivationUs / 1e6 : Infinity;
+  const activationUs = replay ? options.replayReversalActivationUs : Infinity;
+  // A replay without the activation mirrors its inputs around the reversal in play, as its re-judging does.
+  if (activationUs === undefined) return {};
+  const seconds = activationUs / 1e6;
   return { reversalAnchor: { seconds, beat: Number.isFinite(seconds) ? beatAtSeconds(seconds) : 0 } };
 }
 

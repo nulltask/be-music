@@ -58,8 +58,12 @@ export async function playConditional(request: ConditionalPlayRequest) {
   const leavesDefault = replay.chart.conditionalBlocks?.some(
     ({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch,
   );
+  // A document whose `#DEFAULT` branches reverse has no timing to check the notes by.
+  const reverses = document.timeline.some(
+    ({ type, v }: { type: string; v: unknown }) => type === 'bpm' && String(v).startsWith('-'),
+  );
   expect(verifyReplayChart(replay, document)).toEqual(
-    leavesDefault ? { status: 'unchecked', reason: 'conditional' } : { status: 'verified' },
+    leavesDefault ? { status: 'unchecked', reason: reverses ? 'timing' : 'conditional' } : { status: 'verified' },
   );
   return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
 }

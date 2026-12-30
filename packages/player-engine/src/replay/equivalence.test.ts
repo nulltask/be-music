@@ -508,6 +508,40 @@ describe('engine / simulator equivalence', () => {
     }
   });
 
+  // HELLJUDGE narrows the windows and not the margin, which a release 66 ms early (a BAD) waits out: the late window of
+  // the tail closes first, and beatoraja misses the tail. One 131 ms early is too early for a BAD and settles before.
+  test.each([66_000, 131_000])('beatoraja: a tail let go %i µs early under HELLJUDGE is a POOR', async (earlyUs) => {
+    for (const lnMode of [2, 3] as const) {
+      const json = longNoteChart(lnMode);
+      json.events[2]!.channel = '22';
+      const inputs = [down(1_000_000, '11'), up(2_000_000 - earlyUs, '11')];
+      const { replay } = await runRecordedPlay(json, inputs, 'beatoraja', {
+        playVariant: '9',
+        playerChartPlayOptions: { hellJudge: true },
+      });
+      const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
+      expect(replay.results?.native?.judge).toEqual(simulated.judge);
+      expect(replay.results?.native?.gauge?.final).toBe(simulated.gauge.final);
+      // The other POOR is the note after it.
+      expect([simulated.judge.pgreat, simulated.judge.bad, simulated.judge.poor]).toEqual([1, 0, 2]);
+    }
+  });
+
+  // HELLJUDGE narrows BAD more than GOOD. A wide `#DEFEXRANK` leaves LR2's GOOD (60 ms) past its BAD (50 ms).
+  test.each([-59_000, 59_000, 60_000])(
+    'lr2: a GOOD %i µs off, past the BAD window, agrees on both sides',
+    async (offUs) => {
+      const json = chart([{ measure: 1, channel: '11', position: [0, 1], value: '01' }]);
+      json.bms.defExRank = 180;
+      const { replay } = await runRecordedPlay(json, [down(1_000_000 + offUs, '11')], 'lr2', {
+        playerChartPlayOptions: { hellJudge: true },
+      });
+      const simulated = simulateReplay(replay, { ruleset: 'lr2' });
+      expect(simulated.judge).toMatchObject({ good: 1, bad: 0, poor: 0, emptyPoor: 0 });
+      expect(replay.results?.native?.judge).toEqual(simulated.judge);
+    },
+  );
+
   // A release settles its long note at the release, before a press on another lane at the same instant.
   test.each(RULESETS)('%s: a release settles before a press at the same instant', async (ruleset) => {
     for (const lnMode of [1, 2] as const) {
@@ -730,6 +764,34 @@ describe('engine / simulator equivalence', () => {
     expect(simulated.minePoor ?? 0).toBe(0);
   });
 
+  // Nothing is left to carry the mine over the line past the reversal, whichever side of it the press is judged on.
+  test.each([
+    ['lr2', 2_080_000],
+    ['lr2', 2_350_000],
+    ['dx', 2_080_000],
+    ['dx', 2_370_000],
+    ['plugout', 2_080_000],
+    ['plugout', 2_350_000],
+  ] as const)('%s: a mine behind a note stays there past a reversal, pressed at %i us', async (ruleset, pressUs) => {
+    const json = chart([
+      { measure: 1, channel: '11', position: [4, 5], value: '01' },
+      { measure: 1, channel: 'D1', position: [9, 10], value: '0A' },
+      { measure: 2, channel: '08', position: [0, 1], value: '02' },
+      { measure: 3, channel: '12', position: [0, 1], value: '01' },
+    ]);
+    json.resources.bpm['02'] = -240;
+    const inputs = [down(pressUs, '11'), up(pressUs + 300_000, '11')];
+
+    const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
+    const simulated = simulateReplay(replay, { ruleset });
+
+    expect(summary).toMatchObject({ bad: 1, poor: 0 });
+    expect(summary.minePoor ?? 0).toBe(0);
+    expect(simulated.judge).toMatchObject({ bad: 1, poor: 0 });
+    expect(simulated.minePoor ?? 0).toBe(0);
+    expect(summary.gauge?.current).toBe(simulated.gauge.final);
+  });
+
   // An ESC abort stops judging where the engine stopped; the rest of the chart is neither missed nor failed.
   test.each(RULESETS)('%s: an aborted play stops judging at the abort on both sides', async (ruleset) => {
     const json = chart(
@@ -810,6 +872,38 @@ describe('engine / simulator equivalence', () => {
     expect(nineSimulated.judge).toMatchObject({ bad: 1, emptyPoor: 1, poor: 0 });
     expect(nine.summary.gauge).toMatchObject({ max: 120, current: 22 });
     expect(nineSimulated.gauge.final).toBe((22 / 120) * 100);
+  });
+
+  // Lane options can put a Hell Charge note inside another on a lane. The gauge ticks of both then run side by side, as
+  // they do on two lanes. The order shows in a gauge whose damage depends on its value.
+  test.each(RULESETS)('%s: HCNs inside one another on a lane tick at their own instants', async (ruleset) => {
+    const play = async (bpm: number, innerLane: string, inputs: ReplayInputEvent[]) => {
+      const lines = [`#BPM ${bpm}`, '#LNMODE 3', '#00151:01000000', '#00551:00000001', '#00252:01', '#00552:01'];
+      // Notes missed on the way cost more than a tick, so the order of the two shows.
+      lines.push('#00213:0101', '#00313:0101', '#00413:0101', '#00616:01');
+      const source = parseBMS(lines.join('\n'));
+      const preparedChart = preparePlaybackChart(resolveChart(source), {}, 0, () => 0);
+      for (const note of preparedChart.notes) if (note.channel === '12') note.channel = innerLane;
+      const { replay } = await runRecordedPlay(source, inputs, ruleset, {
+        preparedChart,
+        gauge: 'lr2:EASY',
+        course: { kind: 'expert' },
+      });
+      const simulated = simulateReplay(replay, { ruleset });
+      expect(replay.results?.native?.gauge?.final).toBe(simulated.gauge.final);
+      return simulated.gauge.final;
+    };
+    const finals: number[] = [];
+    for (const bpm of [30, 36, 42, 48, 54, 60, 70, 80, 90, 100, 120, 140]) {
+      const apart = await play(bpm, '12', []);
+      finals.push(apart);
+      expect(await play(bpm, '11', []), `at BPM ${bpm}`).toBe(apart);
+      // Keys on a lane without notes only split the time the replay is judged in.
+      const splitUs = Math.round(585e6 / bpm);
+      expect(await play(bpm, '11', [down(splitUs, '15'), up(splitUs + 9000, '15')]), `at BPM ${bpm}`).toBe(apart);
+    }
+    // A course's EASY takes less damage below 30 %.
+    expect(finals.some((final) => final > 0 && final < 30)).toBe(true);
   });
 
   // beatoraja ticks the Hell Charge note crossing the judge line. Pressing the lane's next HCN early, before the one
@@ -1159,6 +1253,31 @@ describe('engine / simulator equivalence', () => {
     expect(summary.gauge?.cleared).toBe(true);
     expect(simulated.gauge.cleared).toBe(true);
     expect(simulated.gauge.final).toBe(summary.gauge?.current);
+  });
+
+  test.each(RULESETS)('%s: the gauge ticks of an HCN stop at a negative-BPM reversal', async (ruleset) => {
+    // The HCN runs from 1 s to 3 s, its head is never hit, and the chart reverses at 2 s.
+    const json = chart([
+      { measure: 1, channel: '11', position: [0, 1], value: '01' },
+      { measure: 2, channel: '08', position: [0, 1], value: '02' },
+      { measure: 3, channel: '11', position: [0, 1], value: 'ZZ' },
+    ]);
+    json.bms.lnObjs = ['ZZ'];
+    json.metadata.lnMode = 3;
+    json.resources.bpm['02'] = -240;
+    const gaugeAfter = async (inputs: ReplayInputEvent[]): Promise<number> => {
+      const { summary, replay } = await runRecordedPlay(json, inputs, ruleset);
+      const { gauge } = simulateReplay(replay, { ruleset });
+      expect(gauge.final).toBe(summary.gauge?.current);
+      return gauge.final;
+    };
+
+    const untouched = await gaugeAfter([]);
+    // A key that goes down past the reversal gains nothing, and one that comes up there loses nothing.
+    expect(await gaugeAfter([down(2_100_000, '11')])).toBe(untouched);
+    const held = await gaugeAfter([down(1_500_000, '11')]);
+    expect(held).toBeGreaterThan(untouched);
+    expect(await gaugeAfter([down(1_500_000, '11'), up(2_100_000, '11')])).toBe(held);
   });
 
   test.each(RULESETS)('%s: an untouched chart misses every note on both sides', async (ruleset) => {
@@ -1524,6 +1643,23 @@ test("LR2's SOFTLANDING records its drawn scroll and leaves the judgments as the
     // LR2 saves the play as a normal one.
     expect(classifyReplayAssists(run.replay)).toEqual([]);
   }
+});
+
+test("LR2's SOFTLANDING over a STOP that takes time back records a replay that reads back", async () => {
+  // The undefined #STOP opening measure 1 plays as -1/192 of a measure, so the note a 256th after it comes first.
+  const json = chart([
+    { measure: 1, channel: '09', position: [0, 1], value: '05' },
+    { measure: 1, channel: '11', position: [1, 256], value: '01' },
+    { measure: 2, channel: '12', position: [0, 1], value: '01' },
+  ]);
+  const inputs = [down(998_698, '11'), up(1_050_000, '11'), down(1_994_792, '12'), up(2_050_000, '12')];
+  const run = await runRecordedPlay(json, inputs, 'lr2', { scrollModifier: 'SOFTLANDING-2' });
+  const { scroll } = run.replay.play;
+  if (scroll?.modifier !== 'SOFTLANDING-2') throw new Error(`recorded ${scroll?.modifier}`);
+  expect(scroll.timeline.map((point) => point.timeUs)).toEqual([0, 1_000_000, 998_698, 1_994_792]);
+  const saved = parseReplay(serializeReplay(run.replay));
+  expect(saved.play.scroll).toEqual(scroll);
+  expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toEqual(run.replay.results!.native!.judge);
 });
 
 test("LR2's mania chart generators record their rates and seed, and the replay re-simulates the generated chart", async () => {

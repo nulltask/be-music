@@ -126,7 +126,10 @@ export interface ReplayScrollPoint {
 
 type SoftLanding = Extract<ScrollModifier, 'SOFTLANDING-1' | 'SOFTLANDING-2'>;
 
-/** The scroll modifier a play ran with. The speeds an addition drew are in its `timeline`, whose first point is at 0. */
+/**
+ * The scroll modifier a play ran with. The speeds an addition drew are in its `timeline`, in the order of the chart's
+ * measures, whose first point is at 0. A STOP that takes time back can put a point earlier than the one before it.
+ */
 export type ReplayScrollModifier =
   /** `changed` tells whether the chart had a tempo change, a stop or a scroll change to take out. */
   | { modifier: 'REMOVE'; changed: boolean }
@@ -176,14 +179,11 @@ export function parseScrollModifier(raw: unknown, path: string): ReplayScrollMod
 
 function parseScrollTimeline(raw: unknown, path: string): ReplayScrollPoint[] {
   if (!Array.isArray(raw)) throw new ReplayParseError(`${path}: expected an array`);
-  let previous = 0;
   const timeline = raw.map((value, index): ReplayScrollPoint => {
     const point = expectFields<ReplayScrollPoint>(value, `${path}[${index}]`, SCROLL_POINT_FIELDS);
-    const timeUs = expectNonNegativeInteger(point.timeUs, `${path}[${index}].timeUs`);
-    const speed = expectFiniteNumber(point.speed, `${path}[${index}].speed`);
-    if (timeUs < previous) throw new ReplayParseError(`${path}: expected points in time order`);
-    previous = timeUs;
-    return { timeUs, speed };
+    const timeUs = expectFiniteNumber(point.timeUs, `${path}[${index}].timeUs`);
+    if (!Number.isInteger(timeUs)) throw new ReplayParseError(`${path}[${index}].timeUs: expected an integer`);
+    return { timeUs, speed: expectFiniteNumber(point.speed, `${path}[${index}].speed`) };
   });
   if (timeline[0]?.timeUs !== 0) throw new ReplayParseError(`${path}: expected a first point at 0`);
   return timeline;

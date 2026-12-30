@@ -2,9 +2,8 @@ import type { JudgeWindowSetUs, RulesetConfig } from './definitions.ts';
 import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE } from './judge.ts';
 
 /**
- * Long-note and multi-note rules that both the live engine (`core/judge-core.ts`) and the replay simulator
- * (`replay/simulate.ts`) apply. They are pure functions of the ruleset and the notes involved, so the two judges
- * cannot drift on them.
+ * Long-note and multi-note rules that the judge core (`core/judge-core.ts`) applies, as pure functions of the ruleset
+ * and the notes involved.
  */
 
 /**
@@ -152,7 +151,7 @@ export const DEFAULT_LONG_NOTE_TICK: LongNoteTickRule = {
 };
 
 /**
- * beatoraja's Hell Charge gauge ticks (`JudgeManager` L289-L340), shared by the engine and the replay simulator.
+ * beatoraja's Hell Charge gauge ticks (`JudgeManager` L289-L340).
  *
  * While an HCN passes the judge line (from its head, once the head is judged, until its tail) a signed counter runs:
  * up while the lane gains (a key on it is down, or the tail was released at GOOD or better), down otherwise. Each time
@@ -212,7 +211,8 @@ export interface HCNPassingLink<T> {
  * Adds a Hell Charge passing that ticks from `startUs` to a lane's chain (ordered by tail) and returns the chain's new
  * head. beatoraja ticks the HCN that is crossing the judge line (`JudgeManager` L235-L242, L307), so a note judged
  * early queues behind the one still passing, and a head judged only after its tail passed (missed late) never ticks:
- * then the chain comes back unchanged.
+ * then the chain comes back unchanged. Notes that a lane option put inside one another, which beatoraja never has, tick
+ * side by side.
  */
 export function addHCNPassing<T extends HCNPassingLink<T>>(
   head: T | undefined,

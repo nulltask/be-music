@@ -87,14 +87,15 @@ describe('doubleNanasiChartNotes', () => {
     expect(lanes(on(invisible, '15'))).toEqual(['2:15']);
   });
 
-  test('a copy is a new object on its lane, without the long-note modifier mark', () => {
-    const source = note('11', 1, 2);
-    source.generatedLongNote = true;
+  test('a copy is a new object on its lane, marked as one, without the long-note modifier mark', () => {
+    // As `toTimedPlayableNote` makes it: with every field, whatever its value.
+    const source: TimedPlayableNote = { ...note('11', 1, 2), generatedLongNote: true, doubled: undefined };
     const notes = [source];
     doubleNanasiChartNotes(notes, [], '7');
     const copy = on(notes, '13')[0]!;
     expect(copy).toMatchObject({ channel: '13', endSeconds: 2, judged: false, event: { channel: '53' } });
     expect(copy.generatedLongNote).toBeUndefined();
+    expect([source.doubled, copy.doubled]).toEqual([undefined, true]);
     expect(copy.event).not.toBe(source.event);
     expect(Object.keys(copy)).toEqual(Object.keys(source));
   });

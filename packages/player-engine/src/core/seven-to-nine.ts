@@ -7,7 +7,9 @@ import {
   resolveLaneDisplayMode,
   type LaneKeyOverrides,
 } from './lane-layout.ts';
+import { orderBySeconds } from './note-order.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
+import { flipDPChannel } from '../lane-random-mode.ts';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 
 export type SevenToNinePattern = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -16,6 +18,11 @@ export interface SevenToNineOptions {
   sevenToNinePattern?: SevenToNinePattern;
   sevenToNineType?: SevenToNineType;
   hRandomThresholdBPM?: number;
+  /**
+   * DP FLIP moved the notes of a DP-TO-SP merge onto the 2P side, out of the conversion's reach. A live play flips them
+   * before it converts the chart; a playback, which starts from the unflipped chart, has them flipped here.
+   */
+  flippedMerge?: boolean;
   /** The player's own lane keys, which the nine lanes take (`LaneModeOptions.laneKeys`). */
   laneKeys?: LaneKeyOverrides;
 }
@@ -49,6 +56,9 @@ export function applySevenToNine(chart: PreparedPlaybackChartData, options: Seve
   chart.sevenToNineThresholdBPM = bpm;
   chart.sevenToNineApplied = pattern > 0 && chart.resolvedChart.playVariant === '7';
   if (!chart.sevenToNineApplied) return;
+  if (options.flippedMerge === true)
+    for (const notes of [chart.notes, chart.landmineNotes, chart.invisibleNotes])
+      for (const note of notes) note.channel = flipDPChannel(note.channel);
   // The upstream seven-key decoder has no slot for #17/FREE ZONE. Do not
   // accidentally turn that ignored source object into a judged ninth-mode key.
   const supported = (note: { channel: string }): boolean => SOURCE_CHANNELS.includes(note.channel);
@@ -116,6 +126,8 @@ export function applySevenToNine(chart: PreparedPlaybackChartData, options: Seve
   chart.inputTokenToChannels = createInputTokenToChannelsMap(chart.laneBindings);
   chart.activeFreeZoneChannels = new Set();
   chart.scorableNotes = [...chart.notes];
+  // The judge walks its list by time, which a `#STOP` that takes time back parts from the chart order.
+  orderBySeconds(chart.scorableNotes);
   chart.laneDisplayMode = resolveLaneDisplayMode(
     chart.laneBindings.map((lane) => lane.channel),
     { playVariant: '9' },

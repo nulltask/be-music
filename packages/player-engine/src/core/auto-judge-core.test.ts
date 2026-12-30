@@ -10,7 +10,8 @@ import {
   stepAutoJudge,
   type AutoJudgeState,
 } from './auto-judge-core.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { createInitialPlayerSummary } from './judge-player-score.ts';
 import type { JudgeCoreEffect } from './judge-core.ts';
 import { createScoreTracker } from './scoring.ts';
 

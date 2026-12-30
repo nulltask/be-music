@@ -88,6 +88,7 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
   tailRemoved: 'keep',
+  doubled: 'keep',
   type: 'keep',
   timeUs: 'shift',
   endTimeUs: 'shift',
@@ -101,7 +102,17 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   zone: 'keep',
   zoneInner: 'keep',
   conditional: 'keep',
+  alternate: 'keep',
   movedAtUs: 'shift',
+  deciding: 'keep',
+  changes: (changes, cut) =>
+    changes?.map((change) => ({
+      ...change,
+      ...(change.timeUs !== undefined ? { timeUs: toStageClock(change.timeUs, cut) } : {}),
+      ...(change.endTimeUs !== undefined ? { endTimeUs: toStageClock(change.endTimeUs, cut) } : {}),
+    })),
+  // A beat of the stitched chart, and a run does not hold the one the stage starts at.
+  beat: 'drop',
 };
 
 const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
@@ -113,9 +124,10 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
   spin: 'keep',
   inferred: 'keep',
   undecided: (undecided, cut) =>
-    undecided?.noteTimeUs === undefined
-      ? undecided
-      : { ...undecided, noteTimeUs: toStageClock(undecided.noteTimeUs, cut) },
+    undecided && {
+      ...undecided,
+      ...(undecided.noteTimeUs !== undefined ? { noteTimeUs: toStageClock(undecided.noteTimeUs, cut) } : {}),
+    },
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
@@ -128,7 +140,15 @@ const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCu
   defaultBranch: 'keep',
   branch: 'keep',
   secondPlayer: (player, cut) =>
-    player?.timeUs === undefined ? player : { ...player, timeUs: toStageClock(player.timeUs, cut) },
+    player && {
+      ...player,
+      ...(player.timeUs !== undefined ? { timeUs: toStageClock(player.timeUs, cut) } : {}),
+      ...(player.earlierTimes !== undefined ? { earlierTimes: allToStageClock(player.earlierTimes, cut) } : {}),
+    },
+  parent: 'keep',
+  earlierTimes: (times, cut) => times && allToStageClock(times, cut),
+  previousReversal: (reversal, cut) =>
+    reversal?.timeUs === undefined ? reversal : { timeUs: toStageClock(reversal.timeUs, cut) },
 };
 
 const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
@@ -178,8 +198,17 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut & { chart: ReplayChar
   arrangedNotes: (change, cut) => {
     if (change === undefined) return undefined;
     const arranged = resolveReplayArrangedNotes(cut.chart).filter((note) => isInWindow(note.timeUs, cut));
-    return diffArrangedNotes(cutNotes(cut.notes, cut), cutNotes(arranged, cut));
+    return {
+      ...diffArrangedNotes(cutNotes(cut.notes, cut), cutNotes(arranged, cut)),
+      ...(change.changesRecorded === true ? { changesRecorded: true } : {}),
+    };
   },
+  backgroundNotes: (notes, cut) =>
+    notes &&
+    cutNotes(
+      notes.filter((note) => isInWindow(note.timeUs, cut)),
+      cut,
+    ),
 };
 
 /** The end of the whole play for the stage it was given up in; the stages before it were played to their end. */

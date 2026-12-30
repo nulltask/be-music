@@ -3,7 +3,7 @@ import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
 import { longNoteJudgmentUnits } from './long-note.ts';
 
 /**
- * The chart-side inputs a ruleset needs, in a form both the live engine and the replay simulator can produce.
+ * The chart-side inputs a ruleset needs, in a form both the live engine and the re-judging of a replay can produce.
  *
  * The rulesets used to read a `ReplayChart` directly, which tied them to the offline replay path. The live engine
  * has the same facts available (a resolved `BeMusicJSON` plus its prepared note arrays) but in a different shape,

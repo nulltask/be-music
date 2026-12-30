@@ -176,7 +176,7 @@ export interface PlayerPlaySettings {
    * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'dx'`. It owns every judge
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
    * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
-   * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
+   * line-up and its curve, and the score — and re-judging a replay plays by the same tables. Dynamic `#EXRANKxx`
    * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.rules.ruleset`) so
    * replays and re-simulations judge under the same ruleset.
    */
@@ -500,7 +500,7 @@ export interface PlayerPlayRecording {
   replayTempoChanges?: readonly ReplayTempoChange[];
   /**
    * How the replayed play ended (`play.end` of its log): the replay of a play given up judges up to where it was and
-   * stops there, as an ESC, as the replay simulators do, instead of missing the rest of the chart. Read only in a
+   * stops there, as an ESC and as re-judging does, instead of missing the rest of the chart. Read only in a
    * replay ({@link replayInputs} set).
    */
   replayEnd?: ReplayEnd;

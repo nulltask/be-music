@@ -222,6 +222,7 @@ export function doubleNanasiChartNotes(
       const copy: TimedPlayableNote = {
         ...source,
         generatedLongNote: undefined,
+        doubled: true,
         channel: lane,
         judged: false,
         event: {

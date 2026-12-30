@@ -183,7 +183,8 @@ export function addSoftLanding(
       throw new RangeError('Recorded SOFTLANDING timeline does not match the source measures and notes.');
     for (const [index, beat] of beats.entries()) {
       const point = options.timeline[index]!;
-      const factor = base !== 0 ? point.speed / base : Number.NaN;
+      // A chart that opens with a SCROLL of 0 stands still whatever factor is drawn.
+      const factor = base !== 0 ? point.speed / base : point.speed === 0 ? 1 : Number.NaN;
       if (
         !standsAt(point, beat, source.timing) ||
         !Number.isFinite(factor) ||

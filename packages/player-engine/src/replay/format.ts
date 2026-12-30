@@ -5,7 +5,11 @@ import {
   assertConditionalTags,
   parseConditionalBlocks,
   parseConditionalTag,
+  parseDecidingBlocks,
+  parseNoteChanges,
   type ReplayConditionalBlock,
+  type ReplayDecidingBlocks,
+  type ReplayNoteChange,
 } from './conditional-blocks.ts';
 import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
 import { isClearLamp, type ClearLamp } from '../ruleset/clear-lamp.ts';
@@ -89,7 +93,7 @@ export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sourc
  * A replay is an INPUT REPLAY, not a result log: the canonical payload is the resolved chart that actually
  * scrolled past the player (post `#RANDOM`, post lane-shuffle / DP-flip), the raw key press / release stream, and
  * the play settings. Judgments, EX-SCORE, combo, and gauge values are deliberately NOT part of the canonical data —
- * they are re-derived by ruleset simulators (`simulate.ts`), so a later fix to a ruleset re-scores every past play
+ * they are re-derived by re-judging the replay (`simulate.ts`), so a later fix to a ruleset re-scores every past play
  * without re-recording anything. `results` is a regenerable cache, never the source of truth.
  *
  * Times are integer microseconds relative to chart zero (the same t=0 the engine's note `seconds` axis uses). `inputs`
@@ -121,14 +125,19 @@ export interface ReplayNote {
    * copy NOTES DOUBLE makes of that one is not marked {@link generatedLongNote}).
    */
   tailRemoved?: true;
+  /**
+   * A copy NOTES DOUBLE made. NOTES DBLCOPY can give it the source lane and the time of a note that COPY mirrored to
+   * another lane; playback tells the two apart by this once a lane option has moved them.
+   */
+  doubled?: true;
   type: ReplayNoteType;
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
   endTimeUs?: number;
   /**
    * The tail as played, when a `#CONDITIONAL` branch taken after the head moved it to another time: the time to judge
-   * and draw the note by. {@link endTimeUs} then keeps the tail of the chart with its `#DEFAULT` branches, the chart the
-   * fingerprints are taken of.
+   * and draw the note by. At {@link timeUs} it says that the note was played as a tap. {@link endTimeUs} then keeps the
+   * tail of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of.
    */
   playedEndTimeUs?: number;
   /** The mode a `type: 'long'` note was played in (1: LN / 2: CN / 3: HCN / 4: HLN), after the Long Note Override. */
@@ -141,6 +150,11 @@ export interface ReplayNote {
   recovery?: number;
   /** Generated mines carry no explosion sample. Valid only for mine notes. */
   silent?: boolean;
+  /**
+   * On a mine the mine option added: the beat of its row, when {@link timeUs} does not tell the row. A very fast tempo
+   * puts several rows in one microsecond, and EXTRA NOTE fills each by the cells its mines leave open.
+   */
+  beat?: number;
   /**
    * A note plugout judges but leaves out of its note count: an LRX chain note at the start of its lane. Only the
    * `plugout` ruleset reads it.
@@ -160,12 +174,32 @@ export interface ReplayNote {
    * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
    * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}). `clock` marks a
    * note outside every branch that the tempo of a branch moved, on the lanes of either player: it is recorded where it
-   * was and where it went, and the 1P player's branch of `block` decides which was played.
+   * was and where it went, and the 1P player's branch of `block` decides which was played. `alternate` numbers the notes
+   * that share a source lane, a time and a tag, on all but the first: only several blocks together tell which of them is
+   * played, and a lane option can part them.
    */
-  conditional?: { block: number; branch: number; clock?: true };
+  conditional?: { block: number; branch: number; clock?: true; alternate?: number };
   /**
-   * The chart µs from which the note was at `timeUs`: the time of the last `#CONDITIONAL` block whose branch moved it.
-   * A press before it saw the note somewhere else.
+   * The blocks of `chart.conditionalBlocks` that have a say in whether the note is in play, where {@link conditional} does
+   * not tell: branches can share the note's place or pair the long-note objects of the lane differently. A press before
+   * such a block can wait for it.
+   */
+  deciding?: ReplayDecidingBlocks;
+  /**
+   * On a note of `chart.arrangedNotes`: what the blocks did to it besides switching it by its tag, in the order of the
+   * play. A branch's tempo moves the notes behind it, and a branch can bring in or take out a note that no tag names.
+   * Without the moves that no press before the next choice was near enough to tell.
+   */
+  changes?: ReplayNoteChange[];
+  /**
+   * Numbers the notes without a tag that share a source lane and a time, on all but the first, once a lane option parted
+   * them or an option made one of them a long note: playback has to give each its sound. LR2's EXTRA MODE can put two
+   * notes in one place, and a very fast tempo several rows in one microsecond.
+   */
+  alternate?: number;
+  /**
+   * In older replays: the chart µs from which the note was at `timeUs`, the time of the last `#CONDITIONAL` block whose
+   * branch moved it. {@link changes} tells it now, and nothing reads this one.
    */
   movedAtUs?: number;
 }
@@ -219,10 +253,8 @@ export interface ReplayInputEvent {
    */
   inferred?: true;
   /**
-   * On a `down` within a second of chart time before the next `#CONDITIONAL` block: what the notes of the replay, which
-   * are those of the branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose
-   * notes it could reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty
-   * POOR is measured against.
+   * In older replays, on a `down` within a second of chart time before the next `#CONDITIONAL` block: what the press had
+   * on its lanes. The {@link ReplayNote.changes} of the notes tell it now, and nothing reads this one.
    */
   undecided?: { waited?: true; noteTimeUs?: number };
 }
@@ -338,6 +370,13 @@ export interface ReplayChart {
    * reads from them where a press before a block saw a note, but judges none of `added`.
    */
   arrangedNotes?: ReplayArrangedNotes;
+  /**
+   * The long notes and mines an option put at random on the scratch lanes, in a battle that plays those lanes in the
+   * background. {@link notes} has none of their notes and mines, and no judgment reads these. A playback needs them for the notes
+   * that EXTRA NOTE makes around them, and for the sound of LR2's mines. Absent where no option could put any, and in
+   * older replays, which do not tell.
+   */
+  backgroundNotes?: ReplayNote[];
 }
 
 /** See {@link ReplayChart.arrangedNotes}. */
@@ -345,6 +384,11 @@ export interface ReplayArrangedNotes {
   /** Indexes in `notes`, ascending. */
   removed: number[];
   added: ReplayNote[];
+  /**
+   * The notes hold what each block did to them ({@link ReplayNote.changes}), so they follow the play from its start on.
+   * Absent in older replays, which only tell how the play laid them out and how it left them.
+   */
+  changesRecorded?: true;
 }
 
 export interface ReplayPlay {
@@ -731,6 +775,7 @@ const CHART_FIELDS: FieldNames<ReplayChart> = {
   conditionalLamp: true,
   notes: true,
   arrangedNotes: true,
+  backgroundNotes: true,
 };
 const BPM_RANGE_FIELDS: FieldNames<NonNullable<ReplayChart['bpmRange']>> = { min: true, max: true };
 
@@ -803,9 +848,11 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     if (parsed[key] === undefined) delete parsed[key];
   }
   if (chart.arrangedNotes !== undefined) parsed.arrangedNotes = parseArrangedNotes(chart.arrangedNotes, notes.length);
+  if (chart.backgroundNotes !== undefined) parsed.backgroundNotes = parseBackgroundNotes(chart.backgroundNotes);
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
   assertConditionalTags(parsed.arrangedNotes?.added ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes.added');
+  assertConditionalTags(parsed.backgroundNotes ?? [], parsed.conditionalBlocks, 'chart.backgroundNotes');
   if (chart.conditionalLamp !== undefined) {
     if (!isClearLamp(chart.conditionalLamp))
       throw new ReplayParseError(`chart.conditionalLamp: unknown lamp ${JSON.stringify(chart.conditionalLamp)}`);
@@ -818,13 +865,15 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
   return parsed;
 }
 
-const ARRANGED_NOTES_FIELDS: FieldNames<ReplayArrangedNotes> = { removed: true, added: true };
+const ARRANGED_NOTES_FIELDS: FieldNames<ReplayArrangedNotes> = { removed: true, added: true, changesRecorded: true };
 
 function parseArrangedNotes(value: unknown, noteCount: number): ReplayArrangedNotes {
   const path = 'chart.arrangedNotes';
-  const { removed, added } = expectFields<ReplayArrangedNotes>(value, path, ARRANGED_NOTES_FIELDS);
+  const { removed, added, changesRecorded } = expectFields<ReplayArrangedNotes>(value, path, ARRANGED_NOTES_FIELDS);
   if (!Array.isArray(removed) || !Array.isArray(added))
     throw new ReplayParseError(`${path}: expected the lists removed and added`);
+  if (changesRecorded !== undefined && changesRecorded !== true)
+    throw new ReplayParseError(`${path}.changesRecorded: expected true`);
   let last = -1;
   return {
     removed: removed.map((entry, index) => {
@@ -835,7 +884,19 @@ function parseArrangedNotes(value: unknown, noteCount: number): ReplayArrangedNo
       return noteIndex;
     }),
     added: added.map((note, index) => parseNote(note, `${path}.added[${index}]`)),
+    ...(changesRecorded === true ? { changesRecorded } : {}),
   };
+}
+
+function parseBackgroundNotes(value: unknown): ReplayNote[] {
+  const path = 'chart.backgroundNotes';
+  if (!Array.isArray(value)) throw new ReplayParseError(`${path}: expected an array`);
+  return value.map((raw, index) => {
+    const note = parseNote(raw, `${path}[${index}]`);
+    if (note.type !== 'long' && note.type !== 'mine')
+      throw new ReplayParseError(`${path}[${index}].type: expected 'long' | 'mine'`);
+    return note;
+  });
 }
 
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
@@ -845,6 +906,7 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   sourceChannel: true,
   generatedLongNote: true,
   tailRemoved: true,
+  doubled: true,
   type: true,
   timeUs: true,
   endTimeUs: true,
@@ -854,13 +916,16 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   damage: true,
   recovery: true,
   silent: true,
+  beat: true,
   uncounted: true,
   zone: true,
   zoneInner: true,
   conditional: true,
+  alternate: true,
   movedAtUs: true,
+  deciding: true,
+  changes: true,
 };
-
 function parseNote(value: unknown, path: string): ReplayNote {
   const record = expectFields<ReplayNote>(value, path, NOTE_FIELDS);
   const type = record.type;
@@ -911,6 +976,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
       throw new ReplayParseError(`${path}.recovery: expected a potion's recovery, 0 or more`);
     note.recovery = recovery;
   }
+  const beat = optionalFiniteNumber(record.beat, `${path}.beat`);
+  if (beat !== undefined) {
+    if (type !== 'mine' || beat < 0) throw new ReplayParseError(`${path}.beat: expected a mine's beat, 0 or more`);
+    note.beat = beat;
+  }
   if (record.generatedLongNote !== undefined) {
     if (
       record.generatedLongNote !== true ||
@@ -927,6 +997,11 @@ function parseNote(value: unknown, path: string): ReplayNote {
     if (record.tailRemoved !== true || (type !== 'normal' && type !== 'freezone' && type !== 'long'))
       throw new ReplayParseError(`${path}.tailRemoved: expected true on a note that can lose its tail`);
     note.tailRemoved = true;
+  }
+  if (record.doubled !== undefined) {
+    if (record.doubled !== true || (type !== 'normal' && type !== 'long' && type !== 'invisible'))
+      throw new ReplayParseError(`${path}.doubled: expected true on a note NOTES DOUBLE can copy`);
+    note.doubled = true;
   }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))
@@ -953,7 +1028,15 @@ function parseNote(value: unknown, path: string): ReplayNote {
   if (record.conditional !== undefined) {
     note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`);
   }
+  if (record.alternate !== undefined) {
+    const alternate = expectNonNegativeInteger(record.alternate, `${path}.alternate`);
+    if (alternate === 0 || note.conditional !== undefined)
+      throw new ReplayParseError(`${path}.alternate: expected a positive integer on a note without a tag`);
+    note.alternate = alternate;
+  }
   if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
+  if (record.deciding !== undefined) note.deciding = parseDecidingBlocks(record.deciding, `${path}.deciding`);
+  if (record.changes !== undefined) note.changes = parseNoteChanges(record.changes, `${path}.changes`);
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
       throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
@@ -973,7 +1056,10 @@ const INPUT_FIELDS: FieldNames<ReplayInputEvent> = {
   undecided: true,
 };
 type UndecidedPress = NonNullable<ReplayInputEvent['undecided']>;
-const UNDECIDED_PRESS_FIELDS: FieldNames<UndecidedPress> = { waited: true, noteTimeUs: true };
+const UNDECIDED_PRESS_FIELDS: FieldNames<UndecidedPress> = {
+  waited: true,
+  noteTimeUs: true,
+};
 
 function parseInputs(value: unknown): ReplayInputEvent[] {
   if (!Array.isArray(value)) {

@@ -28,6 +28,8 @@ export interface MinePlacement {
   /** The lane the mine had before the lane options, when it is not `channel`. */
   sourceChannel?: string;
   timeUs: number;
+  /** The beat of its row, when `timeUs` does not tell the row. */
+  beat?: number;
   damage?: number;
   silent?: boolean;
 }
@@ -62,27 +64,47 @@ export function prepareMineModifier(
      * of the placements for its seed to rebuild.
      */
     lr2AddMines?: boolean;
-    /** The lanes whose mines the play moves to the background: a replay holds none of them. */
+    /** The lanes whose mines the play moves to the background: a replay holds only the added ones, if any. */
     unrecordedLanes?: ReadonlySet<string>;
   } = {},
-): { mines: TimedLandmineNote[]; changes: number } {
+): { mines: TimedLandmineNote[]; added: readonly TimedLandmineNote[]; changes: number } {
   const original = resolved.mines.map(toTimedLandmineNote);
-  if (mode === 'OFF') return { mines: original, changes: 0 };
-  if (mode === 'REMOVE') return { mines: [], changes: original.length };
+  if (mode === 'OFF') return { mines: original, added: [], changes: 0 };
+  if (mode === 'REMOVE') return { mines: [], added: [], changes: original.length };
+  const withAdded = (added: readonly TimedLandmineNote[]) => ({
+    mines: [...original, ...added].sort(byRow),
+    added,
+    changes: added.length,
+  });
   const notes = options.notes ?? resolved.notes.map((note) => ({ ...note, judged: false }));
   const lanes = resolveModifierLanes(resolved, options.laneModeExtension);
   const timelines = collectModifierTimelines(resolved, lanes);
   const byRow = (a: TimedLandmineNote, b: TimedLandmineNote): number =>
     a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel);
+  const rows = new Map(timelines.map((row) => [toMicroseconds(resolved.timing.beatToSeconds(row.beat)), row]));
+  // nanasigroove's ADDMINE places mines on a grid of its own, on, between and right beside the source rows.
+  const beatAt = mode === 'NANASI_ADD' ? createBeatAtSecondsResolverFromTimingResolver(resolved.timing) : undefined;
+  const rowAt = (timeUs: number): ModifierTimeline | undefined =>
+    beatAt ? locateNanasiMine(resolved, beatAt, timeUs, rows) : rows.get(timeUs);
+  // EXTRA NOTE fills the cells the mines leave open, row by row, so a replay has to tell the row of each mine.
+  // Scroll REMOVE takes the beats from the times, so a very fast tempo puts the rows of one microsecond next to nothing
+  // apart in beats too.
+  const markLostRow = (mine: TimedLandmineNote): TimedLandmineNote => {
+    const row = rowAt(toMicroseconds(mine.seconds));
+    if (row === undefined || Math.abs(row.beat - mine.beat) > (beatAt ? SAME_BEAT : 0)) mine.recordsBeat = true;
+    return mine;
+  };
   if (options.placements !== undefined) {
     const placements = takeAuthoredMines(resolved, original, options.placements, options.unrecordedLanes).filter(
       (placement) => options.lr2AddMines !== true || !isLR2AddedMine(placement, mode),
     );
-    const rows = new Map(timelines.map((row) => [toMicroseconds(resolved.timing.beatToSeconds(row.beat)), row]));
-    // nanasigroove's ADDMINE places mines on a grid of its own, on, between and right beside the source rows.
-    const beatAt = mode === 'NANASI_ADD' ? createBeatAtSecondsResolverFromTimingResolver(resolved.timing) : undefined;
+    const rowOf = ({ timeUs, beat }: MinePlacement): ModifierTimeline | undefined => {
+      if (beat === undefined || toMicroseconds(resolved.timing.beatToSeconds(beat)) !== timeUs) return rowAt(timeUs);
+      const row = findRow(timelines, beat);
+      return row ?? (beatAt ? locateRow(resolved, beat) : rowAt(timeUs));
+    };
     const added = placements.map((placement) => {
-      const row = beatAt ? locateNanasiMine(resolved, beatAt, placement.timeUs, rows) : rows.get(placement.timeUs);
+      const row = rowOf(placement);
       if (!row) throw new RangeError('Recorded mine is not on a source timeline.');
       if (
         !/^[12][0-9A-Z]$/.test(placement.channel) ||
@@ -94,15 +116,17 @@ export function prepareMineModifier(
       // The time the generation gave it, which the recording rounds: LR2's ADD MINES measures from it.
       const rowSeconds = resolved.timing.beatToSeconds(row.beat);
       const seconds = toMicroseconds(rowSeconds) === placement.timeUs ? rowSeconds : placement.timeUs / 1e6;
-      return makeMine(row, placement.channel, seconds, damage, placement.silent === true, placement.sourceChannel);
+      return markLostRow(
+        makeMine(row, placement.channel, seconds, damage, placement.silent === true, placement.sourceChannel),
+      );
     });
-    // ADD NEAR and ADD BLANK draw nothing, so what they put on a lane the replay does not record is made again. Where the
-    // play had a long note the replay lacks, a mine can take the place of its hold: the cell is as full.
+    // ADD NEAR and ADD BLANK draw nothing, so what they put on a lane the replay does not record is made again. Where an
+    // older replay lacks a long note of the play, a mine can take the place of its hold: the cell is as full.
     if (options.unrecordedLanes !== undefined && (mode === 'ADD_NEAR' || mode === 'ADD_BLANK')) {
       const { mines } = prepareMineModifier(resolved, mode, { ...options, placements: undefined });
       added.push(...mines.filter((mine) => mine.silent && options.unrecordedLanes!.has(mine.channel)));
     }
-    return { mines: [...original, ...added].sort(byRow), changes: added.length };
+    return withAdded(added);
   }
   if ((mode === 'ADD_RANDOM' || mode === 'NANASI_ADD') && !options.random)
     throw new RangeError('Mine ADD RANDOM requires supplied randomness or recorded placements.');
@@ -117,9 +141,17 @@ export function prepareMineModifier(
       else noteBeats.set(note.channel, [note.beat]);
     }
     const added = addNanasiMines(lanes, noteBeats, endBeat, options.random!).map((mine) =>
-      makeMine(locateRow(resolved, mine.beat), mine.lane, resolved.timing.beatToSeconds(mine.beat), mine.damage, false),
+      markLostRow(
+        makeMine(
+          locateRow(resolved, mine.beat),
+          mine.lane,
+          resolved.timing.beatToSeconds(mine.beat),
+          mine.damage,
+          false,
+        ),
+      ),
     );
-    return { mines: [...original, ...added].sort(byRow), changes: added.length };
+    return withAdded(added);
   }
   const scoring = new Map<number, (typeof notes)[number][]>();
   for (const note of notes) {
@@ -134,7 +166,7 @@ export function prepareMineModifier(
     existing.set(mine.beat, row);
   }
   const held = new Map<string, number>();
-  const mines = [...original];
+  const added: TimedLandmineNote[] = [];
   for (const row of timelines) {
     for (const [lane, end] of held) if (end < row.beat) held.delete(lane);
     const occupied = new Set(existing.get(row.beat));
@@ -156,14 +188,34 @@ export function prepareMineModifier(
         if (!Number.isFinite(draw) || draw < 0 || draw >= 1) throw new RangeError('Mine randomness must be in [0, 1).');
         add = draw > 0.9;
       }
-      if (add) mines.push(makeMine(row, lane, resolved.timing.beatToSeconds(row.beat), BEATORAJA_MINE_DAMAGE, true));
+      if (add)
+        added.push(
+          markLostRow(makeMine(row, lane, resolved.timing.beatToSeconds(row.beat), BEATORAJA_MINE_DAMAGE, true)),
+        );
     }
   }
-  mines.sort(byRow);
-  return { mines, changes: mines.length - original.length };
+  return withAdded(added);
 }
 
 const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
+
+/** Beats nearer than this are one row: positions that mean the same can differ by a rounding error. */
+const SAME_BEAT = 1e-9;
+
+/** The row of `timelines`, which are in beat order, at `beat`: the nearest one of those that count as the same beat. */
+function findRow(timelines: readonly ModifierTimeline[], beat: number): ModifierTimeline | undefined {
+  let low = 0;
+  let high = timelines.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (timelines[middle]!.beat < beat) low = middle + 1;
+    else high = middle;
+  }
+  const distanceTo = (row: ModifierTimeline | undefined): number => (row ? Math.abs(row.beat - beat) : Infinity);
+  const [before, after] = [timelines[low - 1], timelines[low]];
+  const nearest = distanceTo(before) < distanceTo(after) ? before : after;
+  return distanceTo(nearest) <= SAME_BEAT ? nearest : undefined;
+}
 
 /**
  * Takes the chart's own mines out of the recorded ones and puts each on its recorded lane: they come from the chart, with

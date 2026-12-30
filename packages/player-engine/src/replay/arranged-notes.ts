@@ -46,7 +46,15 @@ export function diffArrangedNotes(notes: readonly ReplayNote[], arranged: readon
 export function keepReplayNotes(chart: ReplayChart, keeps: (note: ReplayNote) => boolean): ReplayChart {
   const notes = chart.notes.filter(keeps);
   if (chart.arrangedNotes === undefined) return { ...chart, notes };
-  return { ...chart, notes, arrangedNotes: diffArrangedNotes(notes, resolveReplayArrangedNotes(chart).filter(keeps)) };
+  const { changesRecorded } = chart.arrangedNotes;
+  return {
+    ...chart,
+    notes,
+    arrangedNotes: {
+      ...diffArrangedNotes(notes, resolveReplayArrangedNotes(chart).filter(keeps)),
+      ...(changesRecorded === true ? { changesRecorded } : {}),
+    },
+  };
 }
 
 /** Everything a replay holds of a note, whatever order its fields were set in. */
