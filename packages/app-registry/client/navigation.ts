@@ -17,11 +17,13 @@ export interface NavigationHooks {
 }
 
 /** Whether `event`, an htmx swap event, swaps the whole page (a navigation, a history restore) rather than a part. */
-export const isPageSwap = (event: Event) =>
+const isPageSwap = (event: Event) =>
   (event as CustomEvent<{ ctx?: { target?: unknown } }>).detail?.ctx?.target === document.body;
 
 export function mountNavigation(hooks: NavigationHooks): void {
   let current: AbortController | undefined;
+  // Back or Forward gives up the page still loading, as the browser does with its own navigations.
+  window.addEventListener('popstate', () => current?.abort());
 
   async function navigate(path: string): Promise<void> {
     current?.abort();
