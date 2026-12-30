@@ -5,6 +5,7 @@ import {
   createSoundVoiceResolver,
   listAutoPlaySounds,
   listPlayedVolumeChanges,
+  openChartFolder,
   playsAtKeysoundVolume,
   resolveChart,
   type ResolvedVolumeChange,
@@ -256,7 +257,7 @@ async function scheduleSampleRenders(params: {
   const playbackModifiers = collectBmsWAVPlaybackModifiers(json);
   const loadSample = createSampleLoader({
     sampleRate,
-    baseDir,
+    chartFolder: openChartFolder(baseDir),
     fallbackToneSeconds,
     signal,
     onSampleLoadProgress,
