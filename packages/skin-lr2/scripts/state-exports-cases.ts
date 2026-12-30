@@ -77,7 +77,12 @@ const BENCH_LANE = { channel: '13', laneIndex: 3, playVariant: '7' as const };
 const BENCH_RESULT: PlayResult = {
   score: BENCH_PLAY_FRAME.score,
   maxCombo: 120,
+  missCount: 380,
   gauge: 84,
+  finalGauge: { current: 84, max: 100, border: 80 },
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   cleared: true,
   playSeconds: 118,
   chart: BENCH_CHART,

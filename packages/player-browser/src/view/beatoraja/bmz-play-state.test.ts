@@ -168,6 +168,19 @@ describe('the settled result', () => {
   });
 });
 
+describe("the chart's difficulty tables", () => {
+  it('are named once the frame has them', () => {
+    const { state, ops, at } = play({ facts: { sessionMode: 1 } });
+    at(0);
+    expect([state.readText(20400), state.readText(20401), ops.has(20411)]).toEqual(['', '', false]);
+    at(1, { tableLevels: ['★11', 'sl7'] });
+    expect([20400, 20401, 20402, 20403].map((id) => state.readText(id))).toEqual(['★11 sl7', '★11', 'sl7', '']);
+    expect(ops.has(20411)).toBe(true);
+    // The session mode holds for the whole play.
+    expect(state.number(1970, ops)).toBe(1);
+  });
+});
+
 describe('the ops a skin gives to its own options', () => {
   it('stay as the skin has them', () => {
     const { ops, at } = play({ facts: { keyMode: 7 }, skinOps: new Set([1908, 1973]) });

@@ -591,7 +591,7 @@ describe('describeScoreboardResult board', () => {
     expect(describeScoreboardResult(accepted, 'lr2', 'main')).toBe(`${plain} · main board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'assisted')).toBe(`${plain} · assisted board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'unranked')).toBe(plain);
-    const stored = { ...accepted, unranked: 'no-save' };
+    const stored = { ...accepted, unranked: 'no-save' as const };
     expect(describeScoreboardResult(stored, 'lr2', 'assisted')).toBe(
       'Scoreboard: stored, not ranked (an option that saves no record was on)',
     );

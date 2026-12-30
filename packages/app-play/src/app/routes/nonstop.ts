@@ -205,7 +205,11 @@ export class NonstopRoute {
         navigation,
         prepared.prepared.chart,
         {},
-        { start: play, course: resolveCourseView(course, 0), ...(run !== undefined ? { replay: true } : {}) },
+        {
+          start: play,
+          course: resolveCourseView(course, 0),
+          ...(run !== undefined ? { replay: true, playedReplay: run.replay } : {}),
+        },
       );
       return;
     }

@@ -41,9 +41,10 @@ import {
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import { chartShapeFor, resolveBeatorajaSkinVariant } from '../../chart-shape.ts';
-import { Latest } from '../../latest.ts';
+import { Latest, type LatestRequest } from '../../latest.ts';
 import { playSkinTypeForVariant } from '../../player-utils.ts';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
+import { ThemeRequests } from './theme-requests.ts';
 
 const dropLog = logger('drop');
 const gamereplay = logger('gameplay');
@@ -80,18 +81,16 @@ export interface BeatorajaPlayEntry {
 
 /** The beatoraja theme loaded, and its entries loaded as the kits the beatoraja screens are drawn with. */
 export class BeatorajaThemeService {
-  private pendingTheme: BeatorajaThemeBundle | undefined;
+  private readonly requests = new ThemeRequests<BeatorajaThemeBundle>();
   /** The options applied to the play on the stage and to the select screen: each shows those picked last. */
   private readonly playSkinChanges = new Latest();
   private readonly selectSkinChanges = new Latest();
   public hasPendingTheme(): boolean {
-    return this.pendingTheme !== undefined;
+    return this.requests.hasWaiting;
   }
   public async activatePendingTheme(): Promise<void> {
-    const pending = this.pendingTheme;
-    if (!pending) return;
-    this.pendingTheme = undefined;
-    await this.applyTheme(pending);
+    const pending = this.requests.take();
+    if (pending !== undefined) await this.applyTheme(pending.theme, pending.request);
   }
   /**
    * The beatoraja theme bundle the last beatoraja drop brought, held in parallel with the LR2 theme: its entries are
@@ -200,23 +199,25 @@ export class BeatorajaThemeService {
    */
   public async loadBeatorajaTheme(files: File[], activate = true): Promise<void> {
     this.setStatus('Loading beatoraja theme...');
+    const request = activate ? this.requests.pick() : this.requests.drop();
     try {
       const bundle = await loadBeatorajaThemeFromFiles(files, {
         onProgress: (progress) => applyLoadProgress(this.elements, progress),
       });
+      if (!request.current) return;
       if (!activate) {
-        this.pendingTheme = bundle;
+        this.requests.wait(bundle);
         this.rebuildSkinFamilyPicker();
         return;
       }
-      await this.applyTheme(bundle);
+      await this.applyTheme(bundle, request);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dropLog.warn(`beatoraja theme load failed: ${message}`);
     }
   }
 
-  private async applyTheme(bundle: BeatorajaThemeBundle): Promise<void> {
+  private async applyTheme(bundle: BeatorajaThemeBundle, request: LatestRequest): Promise<void> {
     // Drop the per-entry texture caches from the previous theme (we don't destroy individual
     // beatoraja textures in this session — see `beatorajaKitCaches`'s field comment) and dispose its fonts.
     // Clearing the map releases the only reference to the old theme's decoded bytes; the
@@ -252,7 +253,9 @@ export class BeatorajaThemeService {
     // Scan the dropped bundle for decide / clear / fail / result BGM. Heuristic by basename —
     // see `findBeatorajaThemeBGM` for the rules. Awaited because some entries are read lazily;
     // the load is small (<1 MiB) and serialized so it doesn't add visible latency.
-    this.beatorajaThemeBGM = await findBeatorajaThemeBGM(bundle);
+    const bgm = await findBeatorajaThemeBGM(bundle);
+    if (!request.current) return;
+    this.beatorajaThemeBGM = bgm;
     const summary = summarizeBeatorajaPlaySkins(bundle.theme.playSkins) || 'none';
     const sceneSummary = [
       bundle.theme.selectSkin ? 'select' : null,

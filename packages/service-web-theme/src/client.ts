@@ -150,6 +150,13 @@ export { progressTemplate } from './progress-template.ts';
 export type { ProgressInput } from './progress-model.ts';
 export { percentDecoded } from './percent-decode.ts';
 export {
+  holdControls,
+  watchInPlaceUpdates,
+  type InPlaceFailure,
+  type InPlaceRequest,
+  type InPlaceUpdate,
+} from './in-place-updates.ts';
+export {
   popoverTemplate,
   languageMenuTemplate,
   languageLinksTemplate,

@@ -342,6 +342,13 @@ its end (`playOptions`, `target`), whether the play skin flips the result (`flip
 belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
 `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
+What follows from the play and not from a skin is worked out once, by the two builders below, and is required on every
+result: the lamp (`lamp`), the BP (`missCount`), the gauge on its own scale (`finalGauge`), whether the play was assisted
+(`assisted`), whether its score may better a record (`savesScore`) and its BATTLE mode (`battleMode`). A replay played
+back says them of the play it recorded, not of the options selected now. A screen shows these and never works them out
+again. `packages/player-browser/src/view/result-conformance.test.ts` reads a table of plays through every skin family and
+fails on a difference that its list of exceptions does not explain.
+
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score
   over the course's notes under LR2 (plugout's own score under plugout), the course under its first stage's chart, the stages reached, the trophy and the

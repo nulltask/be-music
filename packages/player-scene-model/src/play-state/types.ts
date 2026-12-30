@@ -79,6 +79,19 @@ export interface LaneCover {
 }
 
 /**
+ * A gauge on its own scale, as its ruleset runs it. Most run to 100; beatoraja's recovery gauges on 9 KEY run to 120
+ * with a border of 65 or 85, and beatoraja shows the value itself, where LR2 shows a percentage.
+ */
+export interface PlayGauge {
+  readonly current: number;
+  readonly max: number;
+  /** The clear border, on the scale of {@link current}; absent when the play did not report it. */
+  readonly border?: number;
+  /** The TOTAL it ran on (a bmson `total` or a missing `#TOTAL` resolved); absent when the play did not report it. */
+  readonly total?: number;
+}
+
+/**
  * The gauge as the engine reports it on a frame (`PlayerGaugeSummary`): its value out of `max`, the ruleset's gauge id
  * and its verdict.
  */
@@ -86,6 +99,8 @@ export interface PlayGaugeInput {
   readonly current: number;
   readonly max: number;
   readonly initial?: number;
+  readonly clearThreshold?: number;
+  readonly effectiveTotal?: number;
   readonly cleared: boolean;
   readonly type?: string;
   /** The source of the gauge `type` names, when it is not the judge ruleset's own (`lr2:HARD` under beatoraja judging). */

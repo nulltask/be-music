@@ -1,5 +1,7 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
+import { recordPlayFromResult } from '@be-music/player-engine/records';
 import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
+import { resolveClearLamp } from '@be-music/player-engine/ruleset';
 import {
   DEFAULT_PLAY_OPTIONS,
   type CourseView,
@@ -78,8 +80,9 @@ function makeResult(overrides: ResultOverrides = {}): PlayResult {
     chart.events = overrides.channels.map((channel) => ({ measure: 0, position: [0, 1], channel, value: '01' }));
   }
   const total = overrides.total ?? 100;
-  return {
-    cleared: overrides.cleared ?? true,
+  const cleared = overrides.cleared ?? true;
+  const result = {
+    cleared,
     score: {
       total,
       perfect: overrides.perfect ?? 0,
@@ -93,12 +96,16 @@ function makeResult(overrides: ResultOverrides = {}): PlayResult {
     },
     maxCombo: 0,
     gauge: 80,
+    finalGauge: { current: 80, max: 100, border: 80 },
+    assisted: false,
+    savesScore: true,
+    battleMode: 'OFF' as const,
     playSeconds: 60,
     chart: {
       id: 'test:song',
       sourceId: 'test',
       sourceLabel: 'test',
-      sourceKind: 'files',
+      sourceKind: 'files' as const,
       chartPath: overrides.chartPath ?? 'test/song.bms',
       directoryLabel: 'test',
       fileLabel: 'song.bms',
@@ -108,8 +115,10 @@ function makeResult(overrides: ResultOverrides = {}): PlayResult {
     },
     gaugeHistory: [],
     scoreHistory: [],
-    ...(overrides.lamp !== undefined ? { lamp: overrides.lamp } : {}),
   };
+  // The lamp and the BP as the result builder works them out.
+  const { missCount } = recordPlayFromResult(result);
+  return { ...result, missCount, lamp: overrides.lamp ?? resolveClearLamp({ cleared, score: result.score }) };
 }
 
 /** The early and late hits of a result, with those not given at 0. */
@@ -168,10 +177,10 @@ describe('resolveLR2ResultState ops', () => {
   });
 
   // -- Clear lamp (op 101..105) ------------------------------------- The lamp determines which "STAGE CLEARED" /
-  // "FAILED" / "FULL COMBO" graphic shows: the play's lamp on LR2's lamps, else the clear-lamp rule over the result.
+  // "FAILED" / "FULL COMBO" graphic shows: the play's lamp on LR2's lamps.
   describe('clear lamp', () => {
     it('lights the play’s lamp on LR2’s lamps', () => {
-      const lampOp = (lamp: NonNullable<PlayResult['lamp']>) =>
+      const lampOp = (lamp: PlayResult['lamp']) =>
         [...resultOps(makeResult({ cleared: lamp !== 'FAILED', bad: 1, lamp }), makeSkin())].filter(
           (op) => op >= LR2_OP.LAMP_FAILED && op <= LR2_OP.LAMP_FULL_COMBO,
         );
@@ -448,15 +457,28 @@ describe('resolveLR2ResultState ops off the play', () => {
     expect([...ops].some((op) => (op >= 210 && op <= 217) || (op >= 250 && op <= 260))).toBe(false);
   });
 
-  it('saves nothing of an AUTO play, and lights a saved play’s lamp over the record’s', () => {
+  it('saves nothing of an AUTO play or a practice, and lights a saved play’s lamp over the record’s', () => {
     const record = { lamp: 'EASY' as const, exScore: 100 };
     const lamps = (result: PlayResult) =>
       [...resolveLR2ResultState({ result, record }).ops].filter((op) => op >= 100 && op <= 105);
     const result = { ...makeResult({ exScore: 150, bad: 1 }), lamp: 'HARD' as const };
     expect(lamps(result)).toEqual([LR2_OP.LAMP_HARD]);
     expect(lamps({ ...result, autoPlay: true })).toEqual([LR2_OP.LAMP_EASY]);
+    expect(lamps({ ...result, practice: true })).toEqual([LR2_OP.LAMP_EASY]);
     expect(lamps({ ...result, lamp: 'FAILED' })).toEqual([LR2_OP.LAMP_EASY]);
   });
+});
+
+it('reads the BP the result says (177, 178, op 332), which its judgments alone cannot tell', () => {
+  // 41 of 100 notes judged, 59 never reached, 4 BAD and 10 POOR, three of them empty.
+  const failed = makeResult({ cleared: false, perfect: 30, bad: 4, poor: 10, emptyPoor: 3, exScore: 60 });
+  expect(resolveLR2ResultState({ result: { ...failed, judgedPoor: 7, missCount: 73 } }).number(177)).toBe(73);
+  // A full combo of the 8 notes of the `#CONDITIONAL` branches taken, on a chart whose `#DEFAULT` ones have 10.
+  const played = makeResult({ total: 10, perfect: 8, exScore: 16 });
+  const taken = { ...played, score: { ...played.score, playedNoteCount: 8, fullCombo: true }, missCount: 0 };
+  const state = resolveLR2ResultState({ result: taken, record: { lamp: 'EASY', exScore: 10, missCount: 1 } });
+  expect([177, 178].map((num) => state.number(num))).toEqual([0, -1]);
+  expect(state.ops.has(LR2_OP.MIN_BP_UPDATED)).toBe(true);
 });
 
 describe('resolveLR2ResultState against a record', () => {
@@ -465,7 +487,8 @@ describe('resolveLR2ResultState against a record', () => {
     judgedPoor: 2,
     maxCombo: 77,
   };
-  const withGreats = { ...result, score: { ...result.score, great: 30, score: 140_000 } };
+  const scored = { ...result.score, great: 30, score: 140_000 };
+  const withGreats = { ...result, score: scored, missCount: 13 };
   const record = { lamp: 'EASY' as const, exScore: 120, maxCombo: 90, missCount: 20, playCount: 4 };
   // 94 notes judged, 6 never reached: 6 + 2 BAD + 5 POOR, the empty ones among them.
   it.each([

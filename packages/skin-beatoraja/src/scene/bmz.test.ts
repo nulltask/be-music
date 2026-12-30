@@ -7,6 +7,7 @@ import {
   bmzHiSpeedOfPlay,
   bmzKeyMode,
   planBMZKeyMode,
+  planBMZSessionMode,
   resolveBMZIndex,
   resolveBMZNumber,
   resolveBMZOps,
@@ -58,6 +59,44 @@ describe('the hi-speed', () => {
     expect(ids.map((id) => resolveBMZNumber(id, facts))).toEqual([1, 1, 3]);
     expect(ids.map((id) => resolveBMZText(id, facts))).toEqual(['FHS', 'NHS', 'NORMAL+FLOATING']);
     expect(resolveBMZOps(facts)).toContain(BMZ_OP.FLOATING_HISPEED);
+  });
+});
+
+describe('the session mode', () => {
+  it('tells PRACTICE, AUTO PLAY and AUTO PLAY of two players from a play of the player', () => {
+    const modes = [{}, { battle: true }, { practice: true }, { autoPlay: true }, { autoPlay: true, battle: true }];
+    expect(modes.map(planBMZSessionMode)).toEqual([0, 0, 1, 2, 3]);
+    expect(planBMZSessionMode({ practice: true, autoPlay: true })).toBe(1);
+  });
+
+  it('takes a replay for a normal play, and a course for one or an AUTO PLAY', () => {
+    expect(planBMZSessionMode({ replay: true, practice: true, autoPlay: true })).toBe(0);
+    expect(planBMZSessionMode({ course: true, practice: true })).toBe(0);
+    expect(planBMZSessionMode({ course: true, autoPlay: true, battle: true })).toBe(2);
+  });
+
+  it('is a number and an image index, hidden where the screen does not know it', () => {
+    expect(resolveBMZNumber(1970, { sessionMode: 3 })).toBe(3);
+    expect(resolveBMZIndex(1970, { sessionMode: 0 })).toBe(0);
+    expect(resolveBMZIndex(1970, {})).toBe(BEATORAJA_HIDDEN_INDEX);
+  });
+});
+
+describe('the difficulty tables', () => {
+  it('are listed together and one by one, up to ten', () => {
+    const tableLevels = Array.from({ length: 12 }, (_, index) => `sl${index}`);
+    expect(resolveBMZText(20400, { tableLevels: ['★11', 'sl7'] })).toBe('★11 sl7');
+    expect(resolveBMZText(20400, { tableLevels })).toBe(tableLevels.join(' '));
+    expect([20401, 20410].map((id) => resolveBMZText(id, { tableLevels }))).toEqual(['sl0', 'sl9']);
+    expect(resolveBMZText(20411, { tableLevels })).toBeUndefined();
+    expect(resolveBMZOps({ tableLevels })).toContain(20411);
+  });
+
+  it('are empty for a chart no table lists', () => {
+    for (const facts of [{}, { tableLevels: [] }]) {
+      expect([20400, 20401, 20410].map((id) => resolveBMZText(id, facts))).toEqual(['', '', '']);
+      expect(resolveBMZOps(facts)).not.toContain(20411);
+    }
   });
 });
 

@@ -68,6 +68,24 @@ test("counts the empty POORs into LR2's POOR alone", async () => {
   expect(await resultLines('beatoraja', 4, counts)).toContain('PGREAT 2  GREAT 0  GOOD 0  BAD 0  POOR 2');
 });
 
+test('says CLEAR and FAILED by the clear lamp the record keeps', async () => {
+  const gauge = {
+    type: 'GROOVE' as const,
+    current: 40,
+    max: 100,
+    clearThreshold: 80,
+    initial: 20,
+    effectiveTotal: 200,
+  };
+  const allGood = { perfect: 0, good: 4, exScore: 0, gauge: { ...gauge, cleared: false } };
+  const gaugeLine = async (ruleset: RulesetId, counts: Partial<PlayerSummary>) =>
+    (await resultLines(ruleset, 0, counts)).find((line) => line.startsWith('GAUGE'));
+  // LR2 gives a full combo its lamp whatever the gauge ended on; beatoraja looks at the gauge first.
+  expect(await gaugeLine('lr2', allGood)).toContain('40.00% CLEAR TOTAL 200');
+  expect(await gaugeLine('beatoraja', allGood)).toContain('40.00% FAILED TOTAL 200');
+  expect(await gaugeLine('lr2', { ...allGood, good: 3, bad: 1 })).toContain('40.00% FAILED TOTAL 200');
+});
+
 test('leaves SCORE out under a ruleset that has none', async () => {
   expect(await resultLines('beatoraja', 8)).toContain('EX-SCORE 8/8');
   expect(await resultLines('dx', 8)).toContain('EX-SCORE 8/8');
