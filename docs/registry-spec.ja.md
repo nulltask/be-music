@@ -1064,7 +1064,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 - POSTの作成・完了・inventory確定・prepare・publishには `Idempotency-Key` を必須とし、主体・操作・要求ハッシュに紐付ける。同一キーと異なる要求は409。PATCH/publishは `If-Match` またはdraft generationによる楽観ロック。処理開始は202とjobId、作成は201。
 - 検索は安定したカーソル順（公開時刻＋ID）、limit初期50・最大100。非公開/停止/未審査を返さない。MD5の一致が複数あれば全候補を返す。chart fingerprint の一致も複数のリリースを返しうる（素材違い・再保存）。SHA-256を優先し、MD5や fingerprint だけで唯一の配信物と判断しない。
 - 公開manifestのETagは実際のHTTP representationに対応させる。JCS digestを別フィールド/ヘッダーで提供する場合、raw responseの強いETagとは区別するかJCSをそのまま配信する。
-- エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path、message）を付加。内部パスや秘密を返さない。400/401/403/404/409/410/411/413/415/416/422/428/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
+- エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path、message）を付加。内部パスや秘密を返さない。400/401/403/404/409/410/411/413/415/416/422/428/429/503を使い分ける。アクセストークンが有効かどうかを Accounts に確かめられない間、アカウントの要るルートは 401 ではなく 503 `accounts-unavailable` を返し、ほかのルートは未ログインのときと同じ応答を返す。非公開リソースの存在を第三者に漏らさない。
 - ハッシュ検索は配信可能な候補を返すものであり、難易度表のURLを勝手にクロールしたり、配信許可を推定したりしない。
 
 ### 7.1 公開カタログから譜面を取得する
