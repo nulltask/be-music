@@ -1,9 +1,15 @@
 import { resolveChart, resolveChartLongNoteMode, type ResolvedChart } from '@be-music/chart-model';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicJSON, PreparedChart } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { readChartJudgeRank } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import { createEmptyRulesetNoteCounts, type RulesetChartFacts, type RulesetJudgeRankFacts } from './facts.ts';
+import {
+  createEmptyRulesetNoteCounts,
+  tallyRulesetNote,
+  type RulesetChartFacts,
+  type RulesetJudgeRankFacts,
+  type RulesetNoteTally,
+} from './facts.ts';
 
 /**
  * Chart-side inputs the engine already has when it builds a play: the resolved JSON plus the prepared note arrays.
@@ -16,6 +22,27 @@ export interface EngineRulesetChartInput {
   laneDisplayMode: string;
   /** The resolved chart the notes came from (`PreparedPlaybackChartData.resolvedChart`); resolved from `json` if absent. */
   resolvedChart?: Pick<ResolvedChart, 'lnMode' | 'total'>;
+}
+
+/** What a chart's notes are counted from. Every part is required, so a count has to say what it leaves out. */
+export interface ChartNoteCountInput {
+  /** The judged notes only, as {@link EngineRulesetChartInput.scorableNotes}. */
+  readonly scorableNotes: readonly TimedPlayableNote[];
+  /** The chart's `#CONDITIONAL` blocks, `undefined` for a chart without any. */
+  readonly conditionalBlocks: PreparedChart['conditionalBlocks'];
+  /** The mode of the long notes that name none of their own. */
+  readonly lnMode: ResolvedChart['lnMode'];
+}
+
+/**
+ * Counts the notes of a chart by kind: its judged notes, with every `#CONDITIONAL` block on its `#DEFAULT` branch. The
+ * note count, the gauge and a PRACTICE range's TOTAL all rest on this count.
+ */
+export function countChartNotes({ scorableNotes, conditionalBlocks, lnMode }: ChartNoteCountInput): RulesetNoteTally {
+  const counts = createEmptyRulesetNoteCounts();
+  for (const note of scorableNotes)
+    if (!isConditionalAlternative(note.event, conditionalBlocks)) tallyRulesetNote(counts, note, lnMode);
+  return counts;
 }
 
 /** The TOTAL the chart names, as `RulesetChartFacts` / `ReplayChart` record it. */
@@ -50,18 +77,11 @@ export function rulesetChartFactsFromChart(
 ): RulesetChartFacts {
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
-  const notes = createEmptyRulesetNoteCounts();
-  for (const note of chart.scorableNotes) {
-    // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
-    if (isConditionalAlternative(note.event, json.prepared?.conditionalBlocks)) continue;
-    const hasTail =
-      typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
-    if (hasTail) {
-      notes.long[note.longNoteMode ?? chartLNMode] += 1;
-    } else {
-      notes.normal += 1;
-    }
-  }
+  const notes = countChartNotes({
+    scorableNotes: chart.scorableNotes,
+    conditionalBlocks: json.prepared?.conditionalBlocks,
+    lnMode: chartLNMode,
+  });
 
   const judgeRank: RulesetJudgeRankFacts = readChartJudgeRank(json);
   if (dynamicJudgeRankChanges.length > 0) {

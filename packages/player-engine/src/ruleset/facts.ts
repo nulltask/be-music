@@ -117,17 +117,17 @@ export function withoutRulesetNotes(
   return { ...chart, notes };
 }
 
-/** Counts `notes` (scorable play notes) as the ruleset facts do: a note with a tail is a long note of its mode. */
-export function countRulesetNotesOf(
-  notes: Iterable<{ seconds: number; endSeconds?: number; longNoteMode?: LongNoteMode }>,
+/**
+ * Adds one judged note to `counts`: a note with a tail is a long note of its mode. The notes of a chart are counted by
+ * `countChartNotes` (`chart-facts.ts`), which knows the ones a chart's count leaves out.
+ */
+export function tallyRulesetNote(
+  counts: RulesetNoteTally,
+  note: { readonly seconds: number; readonly endSeconds?: number; readonly longNoteMode?: LongNoteMode },
   chartLNMode: LongNoteMode,
-): RulesetNoteTally {
-  const counts = createEmptyRulesetNoteCounts();
-  for (const note of notes) {
-    const hasTail =
-      typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
-    if (hasTail) counts.long[note.longNoteMode ?? chartLNMode] += 1;
-    else counts.normal += 1;
-  }
-  return counts;
+): void {
+  const hasTail =
+    typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
+  if (hasTail) counts.long[note.longNoteMode ?? chartLNMode] += 1;
+  else counts.normal += 1;
 }

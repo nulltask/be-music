@@ -1,4 +1,5 @@
-import { countJudgmentUnits, countRulesetNotesOf } from '../ruleset/facts.ts';
+import type { LongNoteMode } from '@be-music/chart-model';
+import { countJudgmentUnits, createEmptyRulesetNoteCounts, tallyRulesetNote } from '../ruleset/facts.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { isDormantConditionalTag, type ConditionalPlay } from './conditional-play.ts';
 
@@ -8,7 +9,7 @@ export interface ConditionalNoteCountFacts {
   /** The player's scorable notes, those of every branch included. */
   readonly scorableNotes: readonly TimedPlayableNote[];
   /** The mode of the chart's long notes that name none of their own. */
-  readonly chartLNMode: Parameters<typeof countRulesetNotesOf>[1];
+  readonly chartLNMode: LongNoteMode;
   /** The lanes whose notes the ruleset leaves out of its note count: plugout's AUTO SCRATCH. */
   readonly uncountedChannels?: ReadonlySet<string>;
   /** The chart's note count, which counts its `#DEFAULT` branches. */
@@ -24,7 +25,11 @@ export interface ConditionalNoteCountFacts {
  */
 export function createConditionalNoteCounter(facts: ConditionalNoteCountFacts): () => number {
   const { conditional, scorableNotes, chartLNMode, uncountedChannels, noteCount } = facts;
-  const unitsOf = (note: TimedPlayableNote): number => countJudgmentUnits(countRulesetNotesOf([note], chartLNMode));
+  const unitsOf = (note: TimedPlayableNote): number => {
+    const counts = createEmptyRulesetNoteCounts();
+    tallyRulesetNote(counts, note, chartLNMode);
+    return countJudgmentUnits(counts);
+  };
   /** The notes the chart counts more than once: its charge notes. */
   const chartedUnits = new Map<TimedPlayableNote, number>();
   for (const note of scorableNotes) if (unitsOf(note) !== 1) chartedUnits.set(note, unitsOf(note));
