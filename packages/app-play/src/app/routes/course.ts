@@ -30,11 +30,8 @@ import {
   type RandomMixSaveRequest,
 } from '../../random-mix-save.ts';
 import { playerText } from '../../player-copy.ts';
-import { isCourseRunAutoPlayed, type BestRecord } from '@be-music/player-engine/records';
 import {
-  type BeMusicCourseReplay,
   type BeMusicReplay,
-  type ReplayCourseResult,
   type ReplayRecorderInfo,
   type StagedCourseReplay,
   resolveCourseReplayNativeResult,
@@ -45,8 +42,6 @@ import {
   type CourseView,
   type LibraryChart,
   type LibraryCourse,
-  type PlayOptions,
-  type PlayResult,
 } from '@be-music/player-scene-model';
 import {
   courseDecideSong,
@@ -58,36 +53,18 @@ import {
   describeUnplayableCourse,
   nextCourseStagePlay,
   planCourseStart,
-  resolveCourseBestRecordUpdate,
-  resolveCourseDanRankUpdate,
-  type ActiveCourse,
   type CourseStagePlay,
   type EndlessRandomMix,
 } from '../../course-flow.ts';
-import {
-  buildCourseResultData,
-  courseBestRecordKey,
-  joinCourseStageHistories,
-  resolveCourseTarget,
-} from '../../course-result.ts';
-import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
+import { buildCourseResultData, joinCourseStageHistories } from '../../course-result.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
-import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
-import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
 import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
-import type { FamilyKits } from '../family-kits.ts';
-
-/** A course run's replay and native result, as its course result screen reports them. */
-export interface CourseResultLog {
-  log: BeMusicCourseReplay;
-  native: ReplayCourseResult;
-}
+import type { PlaySettlement } from '../play-settlement.ts';
 
 export interface CourseRouteDeps {
   /** The course run in progress. */
@@ -97,16 +74,8 @@ export interface CourseRouteDeps {
     LibraryService,
     'collection' | 'prepareDrawnCourse' | 'loadCourseReleases' | 'noteRecentCourse'
   >;
-  /** The chart hashes a random course's stage filters match, and the course's best record. */
-  readonly records: Pick<
-    RecordsService,
-    | 'resolveChartHashes'
-    | 'peekChartBestRecord'
-    | 'peekCourseRecord'
-    | 'recordCourseResult'
-    | 'recordDanRank'
-    | 'countCourseRun'
-  >;
+  /** The chart hashes a random course's stage filters match, and the records its draw reads. */
+  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'peekChartBestRecord'>;
   /**
    * The course maker, which a NEW COURSE bar starts and which keeps a RANDOM MIX's conditions, LR2 settings and last
    * draw.
@@ -136,14 +105,8 @@ export interface CourseRouteDeps {
   readonly now?: () => Date;
   /** The source of chance a RANDOM MIX draws with. Default `Math.random`. */
   readonly random?: () => number;
-  /** The course replay's auto-save, by the setting latched at the last stage's start. */
-  readonly replayAutoSave: Pick<ReplayAutoSave, 'saveCourse'>;
-  /** Ranks the course run as one. */
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmitCourse'>;
-  /** The family the course result is drawn by. */
-  readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
-  /** The play options in force, whose target a beatoraja skin's course result is compared with. */
-  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
+  /** Keeps, saves and sends the run as one, before its result shows. */
+  readonly settlement: Pick<PlaySettlement, 'settleCourseRun'>;
   /** This app as the recorder of its replays (`recorder` in the course replay). */
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
   /** Where the select screen is: its position on the stage or off it, else the one last kept. */
@@ -151,8 +114,9 @@ export interface CourseRouteDeps {
   readonly setStatus: (text: string) => void;
   /** Lists the stages a decided course is missing from the collection, with where to download them. */
   readonly showMissingCourseStages: (course: LibraryCourse) => void;
+  /** Lets the player look a course over before it starts; `false` leaves it unstarted. */
+  readonly reviewCourse: (course: LibraryCourse) => boolean | Promise<boolean>;
   /** Tells why a stage the Registry delivers did not load; `retry` starts the course again. */
-  readonly reviewCourse?: (course: LibraryCourse) => boolean | Promise<boolean>;
   readonly showCourseLoadFailure: (failure: ReleaseLoadFailure, retry: () => void) => void;
   /** The scene router: a start that failed begins again. */
   readonly router: Pick<PlayerRouter, 'begin'>;
@@ -176,33 +140,8 @@ export interface CourseRouteDeps {
     chartEntry: LibraryChart,
     overrides: { courseStage: CourseStagePlay; autoPlay?: boolean; replay?: BeMusicReplay },
   ) => Promise<void>;
-  /** The course run's replay slots (`ResultRoute.courseReplaySlots`). */
-  readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
-  /** Shows the course result on the LR2 or built-in result screen. */
-  readonly showResult: (
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    mode: { course: CourseView; courseLog?: CourseResultLog; replaySlots?: ResultReplaySlots },
-  ) => Promise<void>;
-  /**
-   * Shows the course result on the beatoraja theme's course-result (or result) skin. Resolves `false` when the theme has
-   * neither or it failed to load.
-   */
-  readonly showBeatorajaResult: (
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    options: {
-      run: 'course';
-      course: { info: CourseView; result?: CourseResultLog };
-      /** The chart of the stage last played ({@link ActiveCourse.lastStageChart}). */
-      playChart?: ActiveCourse['lastStageChart'];
-      replaySlots?: ResultReplaySlots;
-      /** The course's best record from before the run. */
-      previousBest?: BestRecord;
-    },
-  ) => Promise<boolean>;
-  /** Re-enables the options a play latched, once its result shows. */
-  readonly unlockReplayOptions: () => void;
+  /** Shows the course result, on the family the result screen takes. */
+  readonly showResult: ResultRoute['showResult'];
 }
 
 /** A course from its course bar to its course result. */
@@ -219,10 +158,7 @@ export class CourseRoute {
   /** A RANDOM MIX run that is over, its save dialog not yet shown: it opens once the select screen is back. */
   private finishedRandomMix: FinishedRandomMix | undefined;
   private readonly random: () => number;
-  private readonly replayAutoSave: CourseRouteDeps['replayAutoSave'];
-  private readonly scoreboard: CourseRouteDeps['scoreboard'];
-  private readonly familyKits: CourseRouteDeps['familyKits'];
-  private readonly playOptions: CourseRouteDeps['playOptions'];
+  private readonly settlement: CourseRouteDeps['settlement'];
   private readonly replayRecorder: CourseRouteDeps['replayRecorder'];
   private readonly selectNavigation: CourseRouteDeps['selectNavigation'];
   private readonly router: CourseRouteDeps['router'];
@@ -235,9 +171,6 @@ export class CourseRoute {
   private readonly showDecide: CourseRouteDeps['showDecide'];
   private readonly playChart: CourseRouteDeps['playChart'];
   private readonly showResult: CourseRouteDeps['showResult'];
-  private readonly courseReplaySlots: CourseRouteDeps['courseReplaySlots'];
-  private readonly showBeatorajaResult: CourseRouteDeps['showBeatorajaResult'];
-  private readonly unlockReplayOptions: CourseRouteDeps['unlockReplayOptions'];
 
   public constructor(deps: CourseRouteDeps) {
     this.courses = deps.courses;
@@ -248,10 +181,7 @@ export class CourseRoute {
     this.promptRandomMixSave = deps.promptRandomMixSave;
     this.now = deps.now ?? (() => new Date());
     this.random = deps.random ?? Math.random;
-    this.replayAutoSave = deps.replayAutoSave;
-    this.scoreboard = deps.scoreboard;
-    this.familyKits = deps.familyKits;
-    this.playOptions = deps.playOptions;
+    this.settlement = deps.settlement;
     this.replayRecorder = deps.replayRecorder;
     this.selectNavigation = deps.selectNavigation;
     this.router = deps.router;
@@ -264,9 +194,6 @@ export class CourseRoute {
     this.showDecide = deps.showDecide;
     this.playChart = deps.playChart;
     this.showResult = deps.showResult;
-    this.courseReplaySlots = deps.courseReplaySlots;
-    this.showBeatorajaResult = deps.showBeatorajaResult;
-    this.unlockReplayOptions = deps.unlockReplayOptions;
   }
 
   /** Says why a course that cannot start does not, and shows the stages it misses. */
@@ -288,7 +215,7 @@ export class CourseRoute {
     options: { autoPlay?: boolean } = {},
   ): Promise<void> {
     const plan = planCourseStart(entry);
-    if (plan.action !== 'unplayable' && this.reviewCourse) {
+    if (plan.action !== 'unplayable') {
       const answer = this.reviewCourse(entry);
       if (!(typeof answer === 'boolean' ? answer : await answer) || !navigation.current) return;
     }
@@ -622,97 +549,39 @@ export class CourseRoute {
       await this.showSelect(navigation);
       return;
     }
-    if (courseLog !== undefined && !replay && !isCourseRunAutoPlayed(courseLog))
-      this.records.countCourseRun(result.lamp !== 'FAILED');
-    let replaySlots: ResultReplaySlots | undefined;
-    let kept: { previous: BestRecord | undefined } | undefined;
-    if (courseLog !== undefined && replay) {
-      // A course replay shows its course's replay slots and saves into none, as a single replay does.
-      replaySlots = this.courseReplaySlots(courseLog, result, undefined, true);
-    }
-    if (courseLog !== undefined && !replay && active.unkept === true) {
-      // A RANDOM MIX run keeps history even though it has no persistent select bar.
-      replaySlots = this.courseReplaySlots(courseLog, result, undefined);
-      this.replayAutoSave.saveCourse(courseLog);
-      this.scoreboard.maybeSubmitCourse(courseLog, run.stages);
-    } else if (courseLog !== undefined && !replay) {
-      const update = resolveCourseBestRecordUpdate(courseLog, result, courseBestRecordKey(course));
-      kept = this.records.recordCourseResult(update);
-      // A cleared GRADE course named after a dan raises the player's dan rank in its key mode.
-      this.records.recordDanRank(resolveCourseDanRankUpdate(course, courseLog, result));
-      // The run saves into its course's replay slots only when it kept a record, as beatoraja's `CourseResult` does.
-      replaySlots = this.courseReplaySlots(
-        courseLog,
-        result,
-        update !== undefined && kept !== undefined ? { play: update.play, previous: kept.previous } : undefined,
-      );
-      this.replayAutoSave.saveCourse(courseLog);
-      // The course is ranked as one run; a practice run has no replay and never reaches these writers.
-      this.scoreboard.maybeSubmitCourse(courseLog, run.stages);
-    }
-    const courseInfo = resolveCourseView(course);
     const histories = courseStageHistories(active);
-    // A beatoraja theme shows the course result on its COURSE_RESULT skin (or its result skin).
-    if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-      // The course run read as one play, as on the other families: beatoraja's course result sums the stages and draws
-      // every stage's graph joined, each stage as wide as its chart is long.
-      const joined = joinCourseStageHistories(
-        histories,
-        run.stages.map((chartEntry) => createCourseChartRecord(chartEntry).length ?? 0),
-      );
-      const runResult = buildCourseResultData(course, result, courseLog, joined, {
-        playSeconds: run.playSeconds,
-        stageHistories: histories,
-        practice: run.practice,
-        fromReplay: active.replay !== undefined,
-        lastStageSong: true,
-      });
-      // The record the run was merged into, as it was before; the stored one when the run kept none (a course replay, an
-      // AUTO run). A RANDOM MIX is drawn anew each time and has none.
-      const previousBest =
-        kept !== undefined
-          ? kept.previous
-          : active.unkept === true
-            ? undefined
-            : this.records.peekCourseRecord(course, runResult.judgeRuleset);
-      const target = resolveCourseTarget(this.playOptions.current, {
-        totalNotes: runResult.score.total,
-        ...(previousBest?.exScore !== undefined ? { bestEXScore: previousBest.exScore } : {}),
-      });
-      const mounted = await this.showBeatorajaResult(
-        navigation,
-        { ...runResult, target },
-        {
-          run: 'course',
-          course: {
-            info: courseInfo,
-            ...(courseLog !== undefined ? { result: { log: courseLog, native: result } } : {}),
-          },
-          ...(active.lastStageChart !== undefined ? { playChart: active.lastStageChart } : {}),
-          ...(replaySlots !== undefined ? { replaySlots } : {}),
-          ...(previousBest !== undefined ? { previousBest } : {}),
-        },
-      );
-      if (mounted) {
-        this.unlockReplayOptions();
-        return;
-      }
-    }
+    const shown = {
+      playSeconds: run.playSeconds,
+      stageHistories: histories,
+      practice: run.practice,
+      fromReplay: active.replay !== undefined,
+    };
     // LR2 (and the built-in result) shows the last stage's graph.
-    const playSeconds = run.playSeconds;
-    await this.showResult(
-      navigation,
-      buildCourseResultData(course, result, courseLog, histories.at(-1), {
-        playSeconds,
-        stageHistories: histories,
-        practice: run.practice,
-        fromReplay: active.replay !== undefined,
-      }),
-      {
-        course: courseInfo,
-        ...(courseLog !== undefined ? { courseLog: { log: courseLog, native: result } } : {}),
-        ...(replaySlots !== undefined ? { replaySlots } : {}),
+    const data = buildCourseResultData(course, result, courseLog, histories.at(-1), shown);
+    const settled = this.settlement.settleCourseRun({
+      course,
+      courseLog: courseLog !== undefined ? { log: courseLog, native: result } : undefined,
+      fromReplay: replay,
+      judgeRuleset: data.judgeRuleset,
+      nonstop: undefined,
+      stages: run.stages,
+      unkept: active.unkept === true,
+    });
+    await this.showResult(navigation, {
+      run: 'course',
+      data: (family) => {
+        if (family !== 'beatoraja') return data;
+        // beatoraja's course result sums the stages and draws every stage's graph joined, each stage as wide as its
+        // chart is long.
+        const lengths = run.stages.map((chartEntry) => createCourseChartRecord(chartEntry).length ?? 0);
+        const joined = joinCourseStageHistories(histories, lengths);
+        return buildCourseResultData(course, result, courseLog, joined, { ...shown, lastStageSong: true });
       },
-    );
+      course: resolveCourseView(course),
+      courseLog: courseLog !== undefined ? { log: courseLog, native: result } : undefined,
+      playChart: active.lastStageChart,
+      nonstopRetry: undefined,
+      settled,
+    });
   }
 }
