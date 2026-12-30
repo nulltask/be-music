@@ -1,7 +1,13 @@
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { CLEAR_LAMPS, clearLampRank, compareClearLampRanks, type ClearLamp } from '@be-music/player-engine/ruleset';
+import {
+  CLEAR_LAMPS,
+  clearLampRank,
+  compareClearLampRanks,
+  RULESET_REVISIONS,
+  type ClearLamp,
+} from '@be-music/player-engine/ruleset';
 import { openDatabase, type Database } from '../db/client.ts';
 import {
   bestScore,
@@ -60,6 +66,7 @@ function randomPlay(random: (below: number) => number, index: number) {
       const trophyRank = random(TROPHIES.length);
       return {
         ruleset,
+        rulesetRevision: random(8) === 0 ? `${ruleset}/earlier` : RULESET_REVISIONS[ruleset],
         exScore: random(4),
         // Rank 99 stands for one a later version stores.
         clearLamp: [...CLEAR_LAMPS.map(clearLampRank), 99][random(CLEAR_LAMPS.length + 1)]!,
@@ -122,7 +129,7 @@ function foldBests(kind: Kind, plays: readonly Play[]): Map<string, Bests> {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
   for (const play of accepted) {
     for (const result of play.results) {
-      if (result.outcome !== null) continue;
+      if (result.outcome !== null || result.rulesetRevision !== RULESET_REVISIONS[result.ruleset]) continue;
       const key = keyOf(play.userId, play.fingerprint, result.ruleset, play.assisted);
       // A chart has no trophies.
       rows.set(key, { ...fold(rows.get(key), play, result), ...(kind === 'chart' ? NO_TROPHY : {}) });
@@ -134,7 +141,7 @@ function foldBests(kind: Kind, plays: readonly Play[]): Map<string, Bests> {
 /** Replaces every stored play with `plays`. */
 async function store(kind: Kind, plays: readonly Play[]): Promise<void> {
   const stored = { gauge: 'GROOVE', assistFlags: [], verification: 'L4', serverEngine: 'e', replayKey: 'r' };
-  const judged = { rulesetRevision: '1', noteCount: 10, maxCombo: 0, gaugeType: 'GROOVE', gaugeFinal: 0, judges: {} };
+  const judged = { noteCount: 10, maxCombo: 0, gaugeType: 'GROOVE', gaugeFinal: 0, judges: {} };
   const statements = plays.flatMap(({ fingerprint, results, ...play }): BatchItem<'sqlite'>[] => {
     const common = { ...stored, ...play, submissionId: play.id };
     if (kind === 'course')
@@ -216,6 +223,7 @@ describe.each<Kind>(['chart', 'course'])('recomputeBests of a %s', (kind) => {
       results: [
         {
           ruleset: 'lr2',
+          rulesetRevision: RULESET_REVISIONS.lr2,
           exScore,
           clearLamp: clearLampRank(lamp),
           missCount,
@@ -283,6 +291,18 @@ describe.each<Kind>(['chart', 'course'])('recomputeBests of a %s', (kind) => {
         expect(scans, plan.results.map(({ detail }) => detail).join('\n')).toEqual([]);
       }
     }
+  });
+});
+
+test('the stored bests are of the current revision of every ruleset', () => {
+  // A stored best does not say which revision its plays were judged by, so those of the revision before stay in the
+  // rankings when a ruleset is raised. The change that raises one computes the bests again in a migration, as
+  // docs/versioning.md section 3 describes, and then changes the revision here.
+  expect(RULESET_REVISIONS).toEqual({
+    lr2: 'lr2/0',
+    beatoraja: 'beatoraja/0',
+    dx: 'dx/0',
+    plugout: 'plugout/0',
   });
 });
 

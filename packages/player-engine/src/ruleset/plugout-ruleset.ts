@@ -1,4 +1,11 @@
-import type { GaugeSpec, PracticeRules, RulesetConfig, RulesetId, RulesetWindowTables } from './definitions.ts';
+import {
+  RULESET_REVISIONS,
+  type GaugeSpec,
+  type PracticeRules,
+  type RulesetConfig,
+  type RulesetId,
+  type RulesetWindowTables,
+} from './definitions.ts';
 import type { RulesetChartFacts } from './facts.ts';
 import { resolvePlugoutGauge, resolvePlugoutJudgeRank, resolvePlugoutWindowTables } from './plugout.ts';
 
@@ -40,7 +47,7 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     ? parts.startPracticeGauge(resolvePlugoutGauge(practice.gauge, effectiveTotal, noteCount), practice)
     : (parts.courseGauge(effectiveTotal, noteCount) ?? resolvePlugoutGauge(gaugeId, effectiveTotal, noteCount));
   return {
-    id: 'plugout/0',
+    id: RULESET_REVISIONS.plugout,
     rulesetId: 'plugout',
     windows: tables,
     windowsAt: () => tables,

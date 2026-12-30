@@ -201,8 +201,10 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   and only its player can open it.
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
-  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`),
-  though the play itself still counts. The latest plays and course runs show a player their own hidden ones. Every query
+  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`) and one judged by an
+  earlier revision of the ruleset ([Versioning](./versioning.md#3-plays-and-charts)), though the play itself still
+  counts and its page shows the figures. A guest's plays with such a result move in a merge like any other, and set no
+  best of the account. The latest plays and course runs show a player their own hidden ones. Every query
   takes the rule from `src/counted-plays.ts`.
 - **Score rate and DJ LEVEL**: a score is measured against its own result's judgments, two EX points each. A charge note
   is judged twice, so `chart.note_count`, which counts it once, is not that number, and results of one chart can differ

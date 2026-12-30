@@ -12,6 +12,7 @@ import {
   type ReplayUnrankedReason,
 } from '@be-music/player-engine/replay';
 import { refreshChartListing } from '../charts.ts';
+import { isListableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, score, scoreResult } from '../db/schema.ts';
 import { rankOfExScore, countPlayers } from '../ranking.ts';
@@ -371,7 +372,7 @@ async function loadOutcomes(
   const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, play.id));
   const outcomes = await Promise.all(
     rankedResults(rows).map(async (row): Promise<RulesetOutcome> => {
-      if (play.unranked !== null || row.outcome !== null) {
+      if (!isListableResult(play, row)) {
         return {
           ...unrankedOutcome(row.ruleset, row.rulesetRevision, row, row.clearLamp, row.missCount),
           ...outcomeOf(row.outcome),

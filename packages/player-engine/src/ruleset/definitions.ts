@@ -149,9 +149,21 @@ export type LNEarlyReleaseRule = 'head-unless-beyond-good' | 'worse-of-head-and-
  */
 export type PressDuringLongNoteRule = 'rejudge-head-or-empty-poor' | 'ignore';
 
+/**
+ * The revision of each ruleset, as a result names the one it was judged by. Revision 0 is a development one, whose rules
+ * may change without another number. After it, raise a revision when a correction changes the results of plays already
+ * judged; docs/versioning.md section 3 says what else such a change needs.
+ */
+export const RULESET_REVISIONS: { readonly [Id in RulesetId]: `${Id}/${number}` } = {
+  lr2: 'lr2/0',
+  beatoraja: 'beatoraja/0',
+  dx: 'dx/0',
+  plugout: 'plugout/0',
+};
+
 export interface RulesetConfig {
-  /** Versioned ruleset id written into the result (`'lr2/0'` etc.). */
-  id: string;
+  /** The ruleset's entry of {@link RULESET_REVISIONS}, written into the result. */
+  id: (typeof RULESET_REVISIONS)[RulesetId];
   rulesetId: RulesetId;
   windows: RulesetWindowTables;
   /**
@@ -1005,7 +1017,7 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     ? startPracticeGauge(resolveLR2Gauge(practice.gauge, effectiveTotal, noteCount), practice)
     : (courseGauge(effectiveTotal, noteCount) ?? resolveLR2Gauge(gaugeId, effectiveTotal, noteCount));
   return {
-    id: 'lr2/0',
+    id: RULESET_REVISIONS.lr2,
     rulesetId: 'lr2',
     windows: staticTables,
     windowsAt: (timeUs) => {
@@ -1083,7 +1095,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
   // FIVEKEYS / PMS break combo on an empty POOR (JudgeProperty combo[MS] = false).
   const comboBreaksOnEmptyPoor = mode === BEATORAJA_MODES.FIVEKEYS || mode === BEATORAJA_MODES.PMS;
   return {
-    id: 'beatoraja/0',
+    id: RULESET_REVISIONS.beatoraja,
     rulesetId: 'beatoraja',
     windows: tables,
     windowsAt: (timeUs) => {
@@ -1137,7 +1149,7 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     ? startPracticeGauge(resolveDXGauge(practice.gauge, noteCount), practice)
     : (courseGauge(effectiveTotal) ?? resolveDXGauge(gaugeId, noteCount));
   return {
-    id: 'dx/0',
+    id: RULESET_REVISIONS.dx,
     rulesetId: 'dx',
     windows: dxTables,
     windowsAt: () => dxTables,

@@ -123,7 +123,7 @@ describe('OIDC player identities', () => {
     };
     const figures = {
       ruleset: 'lr2' as const,
-      rulesetRevision: '1',
+      rulesetRevision: 'lr2/0',
       exScore: 14,
       noteCount: 10,
       clearLamp: 1,
