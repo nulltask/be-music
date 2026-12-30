@@ -69,7 +69,6 @@ describe('ScoreboardPanel', () => {
     const panel = new ScoreboardPanel({
       settings: () => settings,
       saveSettings: () => {},
-      bestEXScore: () => undefined,
       setStatus: () => {},
       warn: () => {},
       recorder: { name: 'be-music-web', version: '0', platform: 'web' },
