@@ -12,7 +12,12 @@ import {
   type NonstopCourseReplay,
   createReplayRules,
 } from '@be-music/player-engine/replay';
-import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
+import {
+  resolvePlayOptions,
+  type LibraryChart,
+  type LibraryCourse,
+  type PlayResult,
+} from '@be-music/player-scene-model';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { prepareNonstopPlay } from '../../nonstop-course.ts';
 import { CourseRunService } from '../../services/courses.ts';
@@ -105,6 +110,17 @@ function nonstopLog(): NonstopCourseReplay {
     nonstop: { replay: REPLAY, stages: [] },
     results: { native: RESULT },
   } as unknown as NonstopCourseReplay;
+}
+
+/** The result of the stitched play, as far as a test reads it. */
+function stitchedPlay(options: Partial<PlayResult>): PlayResult {
+  return {
+    chart: chartEntry('a'),
+    score: { total: 20 },
+    gaugeHistory: [],
+    scoreHistory: [],
+    ...options,
+  } as unknown as PlayResult;
 }
 
 /** The NONSTOP route on fake screens and services, recording what it shows. */
@@ -283,15 +299,30 @@ describe('NonstopRoute: the run’s result', () => {
   test('the stitched play counts as one play, cleared as the run is', async () => {
     const h = harness();
     const nonstop = await playing(h);
-    const play = {
-      chart: chartEntry('a'),
-      cleared: false,
-      gaugeHistory: [],
-      scoreHistory: [],
-    } as unknown as PlayResult;
+    const play = stitchedPlay({ cleared: false });
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY, play);
     expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith({ ...play, replay: REPLAY, cleared: true });
     expect(h.deps.records.countCourseRun).not.toHaveBeenCalled();
+  });
+
+  test('its result is the stitched play’s, live and played back, with the course’s lamp and BP', async () => {
+    // What a play says and its course log does not: each family's screen reads some of it.
+    const own: Partial<PlayResult> = {
+      playOptions: resolvePlayOptions({ hiSpeed: 3 }),
+      flipResult: true,
+      playLengthSeconds: 200,
+      judgments: [],
+      judgeRuleset: 'lr2',
+    };
+    const h = harness();
+    const nonstop = await playing(h);
+    const play = stitchedPlay({ ...own, lamp: 'HARD', cleared: false, missCount: 3 });
+    await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY, play);
+    const course = { run: 'nonstop', chart: { title: 'Nonstop' }, lamp: 'NORMAL', cleared: true, missCount: 0 };
+    expect(shown(h).data('classic')).toMatchObject({ ...own, ...course, replay: REPLAY });
+    const playedBack = { ...play, fromReplay: true };
+    await h.route.showNonstopCourseResult(h.goOn(), { ...nonstop, replay: nonstopLog() }, undefined, playedBack);
+    expect(shown(h).data('classic')).toMatchObject({ ...own, ...course, fromReplay: true });
   });
 
   test('it is compared with the course’s record from before it', async () => {
@@ -313,7 +344,7 @@ describe('NonstopRoute: the run’s result', () => {
     expect(shownWith().previousBest).toBe(stored);
     await h.route.showNonstopCourseResult(h.goOn(), { ...nonstop, replay: nonstopLog() }, REPLAY);
     expect(shownWith().previousBest).toBe(stored);
-    const practice = { practice: true, chart: chartEntry('a'), judgeRuleset: 'lr2' } as unknown as PlayResult;
+    const practice = stitchedPlay({ practice: true, judgeRuleset: 'lr2' });
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, undefined, practice);
     expect(shownWith().previousBest).toBe(stored);
     expect(h.deps.records.peekCourseRecord.mock.calls).toEqual(
@@ -324,7 +355,7 @@ describe('NonstopRoute: the run’s result', () => {
   test('a practice NONSTOP run preserves retry and skips course record, ranking and replay writes', async () => {
     const h = harness();
     const nonstop = await playing(h);
-    const data = { practice: true, chart: chartEntry('a') } as unknown as PlayResult;
+    const data = stitchedPlay({ practice: true });
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, undefined, data);
     expect(shown(h).data('classic')).toMatchObject({ practice: true, run: 'nonstop' });
     expect(shown(h).nonstopRetry).toBeTypeOf('function');

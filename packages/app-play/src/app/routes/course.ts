@@ -564,7 +564,7 @@ export class CourseRoute {
       course,
       courseLog: courseLog !== undefined ? { log: courseLog, native: result } : undefined,
       fromReplay: replay,
-      judgeRuleset: data.judgeRuleset,
+      result: data,
       nonstop: undefined,
       stages: run.stages,
       unkept: active.unkept === true,

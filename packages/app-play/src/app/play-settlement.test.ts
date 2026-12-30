@@ -134,7 +134,7 @@ function finishedRun(options: Partial<FinishedCourseRun> & { play?: Partial<BeMu
       course: course(),
       courseLog: { log, native },
       fromReplay: false,
-      judgeRuleset: 'lr2',
+      result: resultOf(undefined, { score: { total: 20 } as PlayResult['score'] }),
       nonstop: undefined,
       stages: [chartEntry('a'), chartEntry('b')],
       unkept: false,
@@ -298,6 +298,14 @@ describe('PlaySettlement.settleStage', () => {
     expect(saves()).toEqual([]);
   });
 
+  test('a stage is compared with the target it paced against, as a play is', () => {
+    const target = { name: 'RANK AAA', exScore: 16 };
+    const h = settlementHarness();
+    expect(h.settlement.settlePlay(resultOf(undefined, { target })).target).toBe(target);
+    expect(h.settlement.settlePlay(resultOf()).target).toBeUndefined();
+    expect(h.settlement.settleStage(running(), resultOf(undefined, { target })).target).toBe(target);
+  });
+
   test('a stage given up or practised is on the run and keeps no stage record', () => {
     for (const data of [
       resultOf(replayOf({ end: { reason: 'quit', timeUs: 1_000_000 } })),
@@ -347,6 +355,33 @@ describe('PlaySettlement.settleCourseRun', () => {
     expect(settled.previousBest).toBe(PREVIOUS);
     expect(saves()).toEqual([[slotsOf(log), [0]]]);
     await vi.waitFor(() => expect(settled.replaySlots?.states()).toEqual(['saved', 'none', 'none', 'none']));
+  });
+
+  test('compares every kind of run with its record and the player’s target over its notes', () => {
+    // The next rank above the record from before the run, over its 20 notes.
+    const record = { ...STORED, exScore: 24 };
+    const target = { name: 'NEXT RANK', exScore: 26 };
+    const settledAs = (options: Partial<FinishedCourseRun> & { kept?: boolean }) => {
+      const { kept, ...run } = options;
+      const h = settlementHarness();
+      Object.assign(h.playOptions.current, { scoreTarget: 'RANK_NEXT' });
+      if (kept === true) h.records.recordCourseResult.mockReturnValueOnce({ previous: record });
+      else h.records.peekCourseRecord.mockReturnValue(record);
+      const { previousBest, target: shown } = h.settlement.settleCourseRun(finishedRun(run).run);
+      return { previousBest, target: shown };
+    };
+    const nonstop = { placement: 'intended' as const, play: resultOf() };
+    for (const run of [
+      { kept: true },
+      { kept: true, course: course('nonstop'), nonstop },
+      { fromReplay: true },
+      { fromReplay: true, course: course('nonstop'), nonstop },
+      { courseLog: undefined },
+      { courseLog: undefined, course: course('nonstop'), nonstop },
+    ])
+      expect(settledAs(run)).toEqual({ previousBest: record, target });
+    // A RANDOM MIX no bar lists has no record: the first of the ranks.
+    expect(settledAs({ unkept: true })).toEqual({ previousBest: undefined, target: { ...target, exScore: 23 } });
   });
 
   test('a NONSTOP run counts as its one stitched play, under its placement', () => {

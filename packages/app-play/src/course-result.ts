@@ -37,16 +37,16 @@ export function skipsCourseStageResult(options: {
 }
 
 /**
- * The target a course run's result is compared with on a beatoraja skin: the player's target taken over the notes of the
- * whole course, as beatoraja's `TargetProperty.getCourseTarget` does. A course is always compared with one there, so a
- * target the course has no score for (a ranking's or a rival's) reads NO DATA with an EX score of 0.
+ * The target a course run's result is compared with: the player's target taken over the notes of the whole course, as
+ * beatoraja's `TargetProperty.getCourseTarget` does. A target the course has no score for (a ranking's or a rival's)
+ * gives none, which a beatoraja skin reads as NO DATA.
  */
 export function resolveCourseTarget(
   options: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'>,
   course: { readonly totalNotes: number; readonly bestEXScore?: number },
-): NonNullable<PlayResult['target']> {
+): PlayResult['target'] {
   const target = resolveScoreTarget(options.scoreTarget, { ...course, rate: options.scoreTargetRate });
-  return target === undefined ? { name: 'NO DATA', exScore: 0 } : { name: target.label, exScore: target.exScore };
+  return target === undefined ? undefined : { name: target.label, exScore: target.exScore };
 }
 
 /**

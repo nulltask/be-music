@@ -122,6 +122,8 @@ The hosts read the decide, play and result skins for the course they are passed,
 
 The values a course skin reads (numbers 250-259, texts 150-170, the course combo on 104 / 105) are scene state: [`@be-music/skin-lr2/state`](#scene-state) resolves them from the course's `CourseView`, which the host builds (`resolveCourseView`, `@be-music/player-scene-model`) and hands to `@be-music/player-browser`'s scenes. See [Courses and dan certification](./player-browser.md#courses-and-dan-certification).
 
+We have found no reference for what LR2 shows of the course's record and of a target on a course's result. A skin written for LR2 therefore reads no record there (0), and no target on the result of an EXPERT / GRADE course. A NONSTOP run is shown as one play and has a target. A skin of beatoraja's dialect shows both on every course result, as beatoraja does.
+
 ## Id tables
 
 A skin refers to the engine's state by number: the ops of a `#DST_*` row or an `#IF`, the `timer` it runs on, the `num` of a `#SRC_NUMBER`, the `st` of a `#SRC_TEXT`, the `type` of a `#SRC_BUTTON` or `#SRC_SLIDER`, the index of a `#SRC_BAR_BODY` or `#SRC_BAR_LAMP`, and the `gr` of a runtime-bound image. `@be-music/skin-lr2/ids` names them in one table per kind, each entry documented with what it means and, by its section, the screen that sets or reads it:

@@ -11,12 +11,12 @@ import {
 } from '@be-music/player-engine/ruleset';
 import { listCoursePlays, type BeMusicCourseReplay, type ReplayCourseResult } from '@be-music/player-engine/replay';
 import { resolveCourseView } from '../course-view/course-view.ts';
-import type { LibraryCourse } from '../library/entries.ts';
+import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
 import type { EarlyLateCount } from '../play-state/state.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
 import { resultGaugeOf } from './final-gauge.ts';
-import type { PlayResult } from './result.ts';
+import type { PlayResult, PlayResultCourseRun } from './result.ts';
 import { resultScoreOf } from './shown-score.ts';
 
 /** A stage's gauge and EX-score graphs (`progress` 0..1 over the stage), as its result shows them. */
@@ -121,11 +121,32 @@ function runTimingsOf(stages: readonly CourseStageHistory[]): {
 
 /**
  * The gauge a run ended on. A course gauge runs to 100 and clears unless it empties, and its TOTAL is each stage's own. A
- * NONSTOP run is one play on a single play's gauge, which its result (`play`) holds.
+ * NONSTOP run plays on a single play's gauge, whose border its course log does not say.
  */
-function runGaugeOf(result: ReplayCourseResult, play: CourseStageHistory | undefined): PlayResult['finalGauge'] {
-  if (play === undefined) return { current: result.gauge.final, max: 100, border: 0 };
-  return play.finalGauge ?? { current: result.gauge.final, max: 100 };
+function runGaugeOf(course: LibraryCourse, result: ReplayCourseResult): PlayResult['finalGauge'] {
+  const gauge = { current: result.gauge.final, max: 100 };
+  return course.definition.kind === 'nonstop' ? gauge : { ...gauge, border: 0 };
+}
+
+/** The song a run's result shows: the course's name over the song of one of its stages, the first unless told. */
+function runChartOf(
+  course: LibraryCourse,
+  result: ReplayCourseResult,
+  song: LibraryChart = {
+    ...course.stages[0]!.chart!,
+    subtitle: `${result.stagesPlayed} / ${course.stages.length} STAGES${result.trophy !== undefined ? ` · ${result.trophy}` : ''}`,
+  },
+): LibraryChart {
+  return { ...song, id: `course:${course.id}`, title: course.definition.name, totalNotes: result.noteCount };
+}
+
+/** What a run's result says of the course beside its score. */
+function courseRunOf(result: ReplayCourseResult): PlayResultCourseRun {
+  return {
+    stagesPlayed: result.stagesPlayed,
+    ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),
+    missCount: result.missCount,
+  };
 }
 
 function addEarlyLate(a: EarlyLateCount, b: EarlyLateCount): EarlyLateCount {
@@ -167,9 +188,10 @@ export function resolveCourseRunScore(
  *
  * SCORE reads on the stage results' scale: LR2's money score over the course's notes (out of 200000, as LR2 keeps a
  * course's best), else the EX score. PLAY TIME is `playSeconds` (the stages' play time, `CourseRun.playSeconds`), else
- * `history.playSeconds` (a NONSTOP run passes its stitched play's result, whose scroll modifier the run keeps). An
- * EXPERT / GRADE run is a `course` run (its verdict reads COURSE CLEAR / COURSE FAILED); a NONSTOP run is a `nonstop`
- * one, shown as one play on the result skin.
+ * `history.playSeconds`. An EXPERT / GRADE run is a `course` run (its verdict reads COURSE CLEAR / COURSE FAILED).
+ *
+ * A NONSTOP run is one play, whose result {@link playResultFromNonstopRun} reads. This reads only what its course log
+ * says, for a log whose play is not at hand (a replay left before it started).
  */
 export function playResultFromCourseRun(
   course: LibraryCourse,
@@ -190,10 +212,11 @@ export function playResultFromCourseRun(
     lastStageSong?: boolean;
   } = {},
 ): PlayResult {
-  const first = course.stages[0]!.chart!;
   const lastSong =
-    options.lastStageSong === true ? (course.stages[result.stagesPlayed - 1]?.chart ?? first) : undefined;
-  const played = options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []);
+    options.lastStageSong === true
+      ? (course.stages[result.stagesPlayed - 1]?.chart ?? course.stages[0]!.chart!)
+      : undefined;
+  const played = options.stageHistories ?? [];
   const earlyLate = runEarlyLateOf(played);
   const { judgeTimings, playedNotes } = runTimingsOf(played);
   const lastPlay = courseLog === undefined ? undefined : listCoursePlays(courseLog).at(-1);
@@ -235,18 +258,10 @@ export function playResultFromCourseRun(
     maxCombo: result.maxCombo,
     missCount: result.missCount,
     gauge: result.gauge.final,
-    ...resultGaugeOf(runGaugeOf(result, course.definition.kind === 'nonstop' ? history : undefined)),
+    ...resultGaugeOf(runGaugeOf(course, result)),
     cleared: result.lamp !== 'FAILED',
     playSeconds: options.playSeconds ?? history.playSeconds ?? 0,
-    chart: {
-      ...(lastSong ?? {
-        ...first,
-        subtitle: `${result.stagesPlayed} / ${course.stages.length} STAGES${result.trophy !== undefined ? ` · ${result.trophy}` : ''}`,
-      }),
-      id: `course:${course.id}`,
-      title: course.definition.name,
-      totalNotes: result.noteCount,
-    },
+    chart: runChartOf(course, result, lastSong),
     gaugeHistory: [...history.gaugeHistory],
     scoreHistory: [...history.scoreHistory],
     ...scrollOf(history),
@@ -259,9 +274,7 @@ export function playResultFromCourseRun(
     run: course.definition.kind === 'nonstop' ? 'nonstop' : 'course',
     course: resolveCourseView(course),
     courseRun: {
-      stagesPlayed: result.stagesPlayed,
-      ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),
-      missCount: result.missCount,
+      ...courseRunOf(result),
       ...(judgeTimings !== undefined ? { playedNotes } : {}),
       ...(options.stageHistories !== undefined ? { stageHistories: options.stageHistories } : {}),
     },
@@ -270,5 +283,28 @@ export function playResultFromCourseRun(
     slow: result.slow,
     ...(earlyLate !== undefined ? { earlyLate } : {}),
     ...(judgeTimings !== undefined ? { judgeTimings } : {}),
+  };
+}
+
+/**
+ * The result of a NONSTOP run. The run is one play of its stitched chart, so its result is that play's (`play`), with
+ * only what the course decides said over it: the lamp under the course's rules, the BP the course's record keeps, the
+ * stages reached and the trophy (`result`, from the run's course log), under the course's name. A practice run leaves no
+ * course log, and so no `result`: it reads as its play.
+ */
+export function playResultFromNonstopRun(
+  course: LibraryCourse,
+  play: PlayResult,
+  result: ReplayCourseResult | undefined,
+): PlayResult {
+  const run: PlayResult = { ...play, run: 'nonstop', course: resolveCourseView(course) };
+  if (result === undefined) return run;
+  return {
+    ...run,
+    lamp: result.lamp,
+    cleared: result.lamp !== 'FAILED',
+    missCount: result.missCount,
+    chart: runChartOf(course, result),
+    courseRun: { ...courseRunOf(result), playedNotes: play.score.total },
   };
 }

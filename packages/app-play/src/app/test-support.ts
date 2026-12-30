@@ -56,6 +56,9 @@ export function settlementHarness(
     },
     chartFacts: options.chartFacts ?? (() => ({ siblings: [], readme: false, replayExists: false })),
     playedReplay: () => options.playedReplay,
+    playOptions: {
+      current: { scoreTarget: 'MAX', scoreTargetRate: 100 } as PlaySettlementDeps['playOptions']['current'],
+    },
     testHook: { recordReplay: vi.fn<(replay: BeMusicReplay | undefined) => void>() },
   };
   return { ...deps, settlement: new PlaySettlement(deps) };
