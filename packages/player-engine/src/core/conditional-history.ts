@@ -74,18 +74,22 @@ interface PendingMove {
 export const PRESS_REACH_US = 1_000_000;
 
 export function createConditionalHistory(watched: readonly WatchedNote[]): ConditionalHistory {
-  const changes = new Map<Note, ConditionalNoteChange[]>();
-  const times = new Map<ConditionalPlay, Map<number, ConditionalBlockTime[]>>();
-  /** The notes that have moved where no press can tell yet, with the place last kept of each and the last choice made. */
-  const pending = new Map<Note, PendingMove>();
+  // All it keeps, so that forgetting leaves nothing.
+  const start = () => ({
+    changes: new Map<Note, ConditionalNoteChange[]>(),
+    times: new Map<ConditionalPlay, Map<number, ConditionalBlockTime[]>>(),
+    /** The notes that have moved where no press can tell yet, with the place last kept of each and the last choice made. */
+    pending: new Map<Note, PendingMove>(),
+  });
+  let run = start();
 
   const keepTimes = (play: ConditionalPlay, index: number, before: readonly number[]): void => {
     const chosenUs = toJudgeUs(before[index]!);
     play.blocks.forEach(({ seconds }, block) => {
       const [fromUs, toUs] = [toJudgeUs(before[block]!), toJudgeUs(seconds)];
       if (fromUs === toUs || Math.min(fromUs, toUs) > chosenUs + PRESS_REACH_US) return;
-      const kept = times.get(play) ?? new Map<number, ConditionalBlockTime[]>();
-      times.set(play, kept);
+      const kept = run.times.get(play) ?? new Map<number, ConditionalBlockTime[]>();
+      run.times.set(play, kept);
       const earlier = kept.get(block) ?? [];
       kept.set(block, earlier);
       // Both players choose at one block: no input lies between them.
@@ -94,12 +98,10 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
   };
 
   return {
-    readChanges: () => withPendingMoves(changes, pending),
-    times: (conditional) => times.get(conditional) ?? new Map(),
+    readChanges: () => withPendingMoves(run.changes, run.pending),
+    times: (conditional) => run.times.get(conditional) ?? new Map(),
     clear: () => {
-      changes.clear();
-      times.clear();
-      pending.clear();
+      run = start();
     },
     follow: (conditional, index) => {
       const second = conditional.shared?.second;
@@ -118,7 +120,7 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
           watched.forEach(({ note, state }, at) => {
             const { inPlay: wasInPlay, ...placeBefore } = before[at]!;
             const inPlay = isInPlay(state);
-            const from = pending.get(note)?.from ?? placeBefore;
+            const from = run.pending.get(note)?.from ?? placeBefore;
             const place = readPlace(note);
             const player = second !== undefined && isSideChannel(note.channel, 2) ? second : conditional;
             let isMoved = !isSamePlace(from, place);
@@ -127,17 +129,17 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
               (Math.min(toJudgeUs(from.seconds), toJudgeUs(place.seconds)) > horizonUs || isOutForGood(player, state));
             const choice = { block: index, ...(player === conditional ? {} : { clock: true as const }) };
             if (isUnseen) {
-              pending.set(note, { state, from, choice });
+              run.pending.set(note, { state, from, choice });
               isMoved = false;
-            } else pending.delete(note);
+            } else run.pending.delete(note);
             if (!isMoved && inPlay === wasInPlay) return;
             const change: ConditionalNoteChange = {
               ...choice,
               ...(isMoved ? { place } : {}),
               ...(inPlay === wasInPlay ? {} : { inPlay }),
             };
-            const kept = changes.get(note);
-            if (kept === undefined) changes.set(note, [change]);
+            const kept = run.changes.get(note);
+            if (kept === undefined) run.changes.set(note, [change]);
             else kept.push(change);
           });
         },
@@ -173,7 +175,7 @@ function isOutForGood(player: ConditionalPlay, note: Note): boolean {
   return (
     !isInPlay(note) &&
     awaitedConditionalBlock(player, 0, note) === undefined &&
-    (tag === undefined || player.selections[tag.block] !== undefined)
+    (tag === undefined || player.run.selections[tag.block] !== undefined)
   );
 }
 
