@@ -1,3 +1,4 @@
+import { reachesFullCombo } from '@be-music/player-engine/ruleset';
 import { STAGE_WIDTH } from './stage.ts';
 
 /**
@@ -12,12 +13,8 @@ export interface MomentInput {
   gauge: number;
   clearThreshold: number;
   survival: boolean;
-  /** Notes judged so far (`BeMusicJudgmentTotals.judgedNotes`). */
-  judged: number;
+  /** The notes a full combo covers (`BeMusicGameplayRuntime.totalNotes`). */
   totalNotes: number;
-  bad: number;
-  /** Notes judged POOR (`BeMusicJudgmentTotals.notePoor`): an empty POOR or a mine hit does not break a full combo. */
-  poor: number;
   /** The play's own full-combo verdict (`BeMusicGameplayRuntime.fullCombo`), which decides where it is given. */
   fullCombo?: boolean;
 }
@@ -29,7 +26,7 @@ export interface MomentState {
   milestone: { value: number; atMs: number } | undefined;
   /** When the gauge last rose onto / above the clear line from below. */
   clearAtMs: number | undefined;
-  /** When the final note was judged with no BAD / POOR. */
+  /** When the combo first covered every note. */
   fullComboAtMs: number | undefined;
   /** When a combo of at least {@link COMBO_BREAK_MIN} broke, and how long it was. */
   comboBreak: { combo: number; atMs: number } | undefined;
@@ -68,12 +65,8 @@ export function updateMoments(state: MomentState, input: MomentInput): MomentSta
   ) {
     next.clearAtMs = input.nowMs;
   }
-  if (
-    state.fullComboAtMs === undefined &&
-    (input.fullCombo ?? (input.totalNotes > 0 && input.judged >= input.totalNotes)) &&
-    input.bad === 0 &&
-    input.poor === 0
-  ) {
+  const { totalNotes: total, combo, fullCombo } = input;
+  if (state.fullComboAtMs === undefined && reachesFullCombo({ total, combo, fullCombo })) {
     next.fullComboAtMs = input.nowMs;
   }
   return next;
