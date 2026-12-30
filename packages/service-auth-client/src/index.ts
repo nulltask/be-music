@@ -71,6 +71,15 @@ export function silentSignInPath(returnTo: string): string {
   return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo: returnPath(returnTo) })}`;
 }
 const CLAIM = 'https://be-music.app/anonymous';
+/** How long one question to the issuer may take while a request waits for the answer. */
+export const ISSUER_TIMEOUT_MS = 5000;
+/**
+ * The issuer did not answer, or not usably, so nobody can say whose request this is. It is not an invalid credential:
+ * the same request may be accepted once the issuer answers again.
+ */
+export class IssuerUnavailableError extends Error {
+  override readonly name = 'IssuerUnavailableError';
+}
 const servers = new Map<string, oauth.AuthorizationServer>();
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
@@ -103,7 +112,10 @@ async function server(env: OIDCEnv): Promise<oauth.AuthorizationServer> {
   const issuer = new URL(env.AUTH_ISSUER);
   const metadata = await oauth.processDiscoveryResponse(
     issuer,
-    await oauth.discoveryRequest(issuer, { [oauth.customFetch]: issuerFetch(env) }),
+    await oauth.discoveryRequest(issuer, {
+      [oauth.customFetch]: issuerFetch(env),
+      signal: AbortSignal.timeout(ISSUER_TIMEOUT_MS),
+    }),
   );
   servers.set(env.AUTH_ISSUER, metadata);
   return metadata;
@@ -247,16 +259,43 @@ function identityFromClaims(
       : [],
   };
 }
-/** Verify a resource-bound access token, never an ID token, before accepting cross-service API requests. */
-export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Identity | null> {
+/**
+ * Verify a resource-bound access token, never an ID token, before accepting cross-service API requests. Null for a
+ * token that is not valid; throws {@link IssuerUnavailableError} when the issuer's metadata or keys, which tell a valid
+ * token from another, cannot be read.
+ */
+export async function readAccess(request: Request, env: OIDCEnv): Promise<Identity | null> {
   if (!/^Bearer /i.test(request.headers.get('authorization') ?? '')) return null;
+  let issuer: oauth.AuthorizationServer;
   try {
-    const claims = await oauth.validateJwtAccessToken(await server(env), request, env.API_AUDIENCE, {
-      [oauth.customFetch]: issuerFetch(env),
+    issuer = await server(env);
+  } catch (cause) {
+    throw new IssuerUnavailableError('The issuer’s metadata could not be read', { cause });
+  }
+  let keysRead = true;
+  const readKeys = async (url: string, init: RequestInit): Promise<Response> => {
+    keysRead = false;
+    const response = await issuerFetch(env)(url, init);
+    keysRead = response.ok;
+    return response;
+  };
+  try {
+    const claims = await oauth.validateJwtAccessToken(issuer, request, env.API_AUDIENCE, {
+      [oauth.customFetch]: readKeys,
+      signal: () => AbortSignal.timeout(ISSUER_TIMEOUT_MS),
     });
     const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
     if (!scopes.includes('be-music:api')) return null;
     return identityFromClaims(claims, env.AUTH_ISSUER);
+  } catch (cause) {
+    if (!keysRead) throw new IssuerUnavailableError('The issuer’s keys could not be read', { cause });
+    return null;
+  }
+}
+/** {@link readAccess} for a caller to whom a token that cannot be verified is the same as one that is not valid. */
+export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Identity | null> {
+  try {
+    return await readAccess(request, env);
   } catch {
     return null;
   }
