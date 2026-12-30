@@ -144,7 +144,7 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     await page.locator('#ruleset-menu a[href^="/ruleset/beatoraja"]').click();
     await expect(page.locator('[popovertarget="ruleset-menu"]')).toHaveAttribute(
       'aria-label',
-      'Scoring rules: beatoraja rules',
+      en.rules.menuAria('beatoraja'),
     );
     await expect(page.locator('#ruleset-menu')).toBeHidden();
     expect(partialRequests).toBeGreaterThanOrEqual(2);
