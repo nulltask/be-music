@@ -1,3 +1,4 @@
+import { RivalStatus } from './components/lists.ts';
 import { Card } from './components/cards.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { ArrowDown, ArrowUp } from 'lucide-static';
@@ -41,6 +42,13 @@ function MoveButton(props: { order: string[] | undefined; label: string; svg: st
   </button>`;
 }
 
+function RivalHeading(title: string, count: string) {
+  return html`<span class="flex w-full items-center justify-between gap-2"
+    ><span>${title}</span
+    ><span class="text-muted-foreground text-sm font-normal tabular-nums whitespace-nowrap">${count}</span></span
+  >`;
+}
+
 /** A button on a player's row: the account action it runs on that player (wired by client/main.ts). */
 interface RowAction {
   action: string;
@@ -72,42 +80,46 @@ function PlayerRows<P extends RivalPlayer>(
   return html`<ul class="divide-y">
     ${props.players.map(
       (player, index) =>
-        html`<li class="flex items-center gap-3 py-2">
-          ${
-            props.ordered === true
-              ? html`<span class="w-8 shrink-0 text-end font-semibold tabular-nums" title=${t.numberHelp(index + 1)}
-                    >${index + 1}</span
-                  ><span class="flex shrink-0"
-                    >${MoveButton({
-                      order: index > 0 ? movedRivalOrder(props.players, index, index - 1) : undefined,
-                      label: t.moveUp(player.displayName),
-                      svg: ArrowUp,
-                    })}${MoveButton({
-                      order: index < last ? movedRivalOrder(props.players, index, index + 1) : undefined,
-                      label: t.moveDown(player.displayName),
-                      svg: ArrowDown,
-                    })}</span
-                  >`
-              : null
-          }<a class="flex min-w-0 flex-1 items-center gap-3 hover:underline" href=${`/players/${player.handle}`}
-            >${Avatar({ src: player.avatarUrl, size: 32 })}<span class="min-w-0 truncate"
-              >${player.displayName}<span class="text-muted-foreground ms-2 text-sm">@${player.handle}</span></span
-            >${player.anonymous ? Tag({ children: html`${messages.lists.anonymous}` }) : null}${badgeOf(player)}</a
-          >${props
-            .actions(player)
-            .map(
-              (button) =>
-                html`<button
-                  type="button"
-                  class="btn"
-                  data-size="sm"
-                  data-variant="outline"
-                  data-account-action=${button.action}
-                  data-player-handle=${player.handle}
-                >
-                  ${button.label}
-                </button>`,
-            )}
+        html`<li data-rival-scope class="space-y-2 py-2">
+          <div class="flex items-center gap-3">
+            ${
+              props.ordered === true
+                ? html`<span class="w-8 shrink-0 text-end font-semibold tabular-nums" title=${t.numberHelp(index + 1)}
+                      >${index + 1}</span
+                    ><span class="flex shrink-0"
+                      >${MoveButton({
+                        order: index > 0 ? movedRivalOrder(props.players, index, index - 1) : undefined,
+                        label: t.moveUp(player.displayName),
+                        svg: ArrowUp,
+                      })}${MoveButton({
+                        order: index < last ? movedRivalOrder(props.players, index, index + 1) : undefined,
+                        label: t.moveDown(player.displayName),
+                        svg: ArrowDown,
+                      })}</span
+                    >`
+                : null
+            }<a class="flex min-w-0 flex-1 items-center gap-3 hover:underline" href=${`/players/${player.handle}`}
+              >${Avatar({ src: player.avatarUrl, size: 32 })}<span class="min-w-0 truncate"
+                >${player.displayName}<span class="text-muted-foreground ms-2 text-sm">@${player.handle}</span></span
+              >${player.anonymous ? Tag({ children: html`${messages.lists.anonymous}` }) : null}${badgeOf(player)}</a
+            >${props
+              .actions(player)
+              .map(
+                (button) =>
+                  html`<button
+                    type="button"
+                    class="btn"
+                    data-size="sm"
+                    data-variant="outline"
+                    data-account-action=${button.action}
+                    data-player-handle=${player.handle}
+                    data-block-name=${button.action === 'block-player' ? player.displayName : nothing}
+                  >
+                    ${button.label}
+                  </button>`,
+              )}
+          </div>
+          ${RivalStatus()}
         </li>`,
     )}
   </ul>`;
@@ -129,10 +141,11 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
       renderHTML(
         Layout({
           meta: pageMeta,
-          children: html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.signedOutLead}` })}${Card({
-            title: messages.settings.signIn,
+          children: html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.lead}` })}${Card({
+            title: t.signInTitle,
+            description: t.signInLead,
             children: html`<button type="button" class="btn" data-account-action="open-sign-in">
-              ${messages.account.signIn}
+              ${messages.settings.signIn}
             </button>`,
           })}`,
         }),
@@ -152,11 +165,26 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
       Layout({
         meta: pageMeta,
         children: html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.lead}` })}
-          <be-music-status class="text-destructive text-sm" data-rival-status role="status" hidden></be-music-status>
-          ${Card({
-            title: t.yourRivals,
-            description: t.yourRivalsLead(rivals.length, limit),
-            children: PlayerRows(
+        ${Card({
+          title: RivalHeading(t.yourRivals, t.rivalCount(rivals.length, limit)),
+          description: t.yourRivalsLead,
+          children: html`<details class="text-sm">
+              <summary class="cursor-pointer">${t.guide}</summary>
+              <dl class="mt-3 space-y-3">
+                ${[
+                  [t.orderTitle, t.orderHint],
+                  [t.playTitle, t.playHint],
+                  [t.privacyTitle, t.privacyHint],
+                ].map(
+                  ([title, hint]) =>
+                    html`<div>
+                      <dt class="font-medium">${title}</dt>
+                      <dd class="text-muted-foreground">${hint}</dd>
+                    </div>`,
+                )}
+              </dl>
+            </details>
+            ${PlayerRows(
               {
                 players: rivals,
                 empty: t.noRivals,
@@ -164,44 +192,81 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
                 ordered: true,
               },
               messages,
-            ),
-          })}${Card({
-            title: t.followers,
-            description: t.followersLead,
-            children: PlayerRows(
-              {
-                players: followers,
-                empty: allowRivals ? t.noFollowers : t.noFollowersDisallowed,
-                // Adding back is offered only where it is not done; blocking drops the follower (section 9).
-                actions: (follower) => [
-                  ...(follower.mutual ? [] : [{ action: 'add-rival', label: t.addBack }]),
-                  { action: 'block-player', label: t.block },
-                ],
-                badge: (follower) => (follower.mutual ? t.mutual : undefined),
-              },
-              messages,
-            ),
-          })}${Card({
-            title: t.allow,
-            description: allowRivals ? t.allowOnLead : t.allowOffLead,
-            children: html`<div>
+            )}`,
+        })}${Card({
+          title: RivalHeading(t.followers, messages.count.players(followers.length)),
+          description: t.followersLead,
+          children: PlayerRows(
+            {
+              players: followers,
+              empty: allowRivals ? t.noFollowers : t.noFollowersDisallowed,
+              // Adding back is offered only where it is not done; blocking drops the follower (section 9).
+              actions: (follower) => [
+                ...(follower.mutual ? [] : [{ action: 'add-rival', label: t.addBack }]),
+                { action: 'block-player', label: t.block },
+              ],
+              badge: (follower) => (follower.mutual ? t.mutual : undefined),
+            },
+            messages,
+          ),
+        })}${Card({
+          title: t.allow,
+          description: allowRivals ? t.allowOnLead : t.allowOffLead,
+          children: html`<div data-rival-scope class="space-y-2">
               <button
                 type="button"
                 class="btn"
                 data-variant="outline"
-                data-account-action=${allowRivals ? 'disallow-rivals' : 'allow-rivals'}
+                data-account-action=${allowRivals ? 'open-stop-rivals' : 'allow-rivals'}
               >
                 ${allowRivals ? t.disallow : t.allowAgain}
               </button>
-            </div>`,
-          })}${Card({
-            title: t.blocks,
-            description: t.blocksLead,
-            children: PlayerRows(
-              { players: blocks, empty: t.noBlocks, actions: () => [{ action: 'unblock-player', label: t.unblock }] },
-              messages,
-            ),
-          })}`,
+              ${RivalStatus()}
+            </div>
+            ${
+              allowRivals
+                ? html`<dialog
+                    class="dialog"
+                    id="stop-rivals"
+                    aria-labelledby="stop-rivals-title"
+                    aria-describedby="stop-rivals-description"
+                  >
+                    <div>
+                      <header>
+                        <h2 id="stop-rivals-title">${t.stopTitle}</h2>
+                        <p id="stop-rivals-description">${t.stopDescription(followers.length)}</p>
+                      </header>
+                      <footer>
+                        <button
+                          type="button"
+                          class="btn"
+                          data-variant="outline"
+                          data-account-action="close-dialogs"
+                          autofocus
+                        >
+                          ${t.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn"
+                          data-variant="destructive"
+                          data-account-action="disallow-rivals"
+                        >
+                          ${t.disallow}
+                        </button>
+                      </footer>
+                    </div>
+                  </dialog>`
+                : nothing
+            }`,
+        })}${Card({
+          title: RivalHeading(t.blocks, messages.count.players(blocks.length)),
+          description: t.blocksLead,
+          children: PlayerRows(
+            { players: blocks, empty: t.noBlocks, actions: () => [{ action: 'unblock-player', label: t.unblock }] },
+            messages,
+          ),
+        })}`,
       }),
     ),
   );

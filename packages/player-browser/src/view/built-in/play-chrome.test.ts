@@ -38,7 +38,7 @@ function chromeContext(playFrame?: PlayChromeContext['playFrame']): PlayChromeCo
     displayBPM: () => 150,
     resolveLaneCovers: () => [],
     resolveVisibleMs: () => undefined,
-    gaugeState: { current: 20, clearThreshold: 80, type: 'GROOVE' },
+    gaugeState: { current: 20, max: 100, clearThreshold: 80, type: 'GROOVE' },
     lastJudgeUntil: -1,
     playClock: () => 0,
     resolveJudgeRuleset: () => 'lr2',
@@ -101,6 +101,19 @@ test('paces the target and the judgment’s difference by the notes judged, what
   // The POOR shown keeps them, and so does the BP of either player.
   expect(stray).toMatchObject({ poor: 25, judgmentTotals: { judgedNotes: 50, comboBreaks: 0, missCount: 25 } });
   expect(stray.secondPlayer).toMatchObject({ poor: 25, judgmentTotals: { judgedNotes: 50, missCount: 25 } });
+});
+
+test('hands the skin a 9 KEY gauge and its clear border in percent, for either player', () => {
+  const ctx = chromeContext();
+  const gauge = { current: 102, max: 120, clearThreshold: 84, type: 'NORMAL' };
+  const { score, playState } = ctx.play;
+  Object.assign(ctx.play, {
+    gaugeState: gauge,
+    secondPlayer: { score, playState: { ...playState, gauge: 85 }, gauge },
+  });
+  const runtime = resolveSkinlessGameplayChromeRuntime(ctx);
+  expect(runtime).toMatchObject({ gauge: 85, clearThreshold: 70 });
+  expect(runtime.secondPlayer).toMatchObject({ gauge: 85, clearThreshold: 70 });
 });
 
 test('leaves out a best record of zero and what a frame does not carry', () => {

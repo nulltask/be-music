@@ -42,7 +42,7 @@ const MAX_FUNCTION_LINES = 200;
  * with the player entries a browser host imports (signals, lanes, display), the scene models and the LR2 and beatoraja
  * state resolvers run unchanged in the browser and in Node, so they import no
  * Node built-in and read no DOM or Node-only global. Runtime services reach them through adapters
- * (`PlayerOptions.createAudioSession`, `createUIRuntime`, the parser's `node-file.ts`) instead.
+ * (`PlayerOptions.createAudioSession`, `createUIRuntime`, the parser's `node-file.ts`, the chart model's `node-chart-folder.ts`) instead.
  */
 const runtimeNeutralSources = [
   'packages/shared-utils/src/core.ts',
@@ -91,6 +91,7 @@ const runtimeNeutralSources = [
 const runtimeAdapterSources = [
   'packages/chart-parser/src/cli.ts',
   'packages/chart-parser/src/node-file.ts',
+  'packages/chart-model/src/node-chart-folder.ts',
   'packages/audio-synth/src/ffmpeg.ts',
 ];
 /**

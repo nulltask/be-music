@@ -113,10 +113,7 @@ const BENCH_MOMENT_INPUT = {
   gauge: 84,
   clearThreshold: 80,
   survival: false,
-  judged: 120,
   totalNotes: 400,
-  bad: 0,
-  poor: 0,
 };
 const BENCH_MOMENT_KEY = {};
 const BENCH_AUDIO = {

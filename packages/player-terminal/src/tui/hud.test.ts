@@ -137,6 +137,13 @@ describe('formatGrooveGaugeLine', () => {
     expect(stripANSI(formatGrooveGaugeLine(summary, 12, 1))).toBe(` ┃${'█'.repeat(8)}${'░'.repeat(2)}┃ 80%`);
   });
 
+  test('reads a 9 KEY gauge, which runs to 120, in percent', () => {
+    const summary = createSummary({
+      gauge: { current: 102, clearThreshold: 85, max: 120 } as PlayerSummary['gauge'],
+    });
+    expect(stripANSI(formatGrooveGaugeLine(summary, 12))).toMatch(/ 85%$/u);
+  });
+
   test('is - without a gauge', () => {
     expect(formatGrooveGaugeLine(createSummary({}), 12)).toBe('-');
   });

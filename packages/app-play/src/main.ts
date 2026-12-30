@@ -11,8 +11,9 @@ import {
 } from '@be-music/player-browser/compute';
 import { configureLoudnessMeasurementStore } from '@be-music/player-browser/audio';
 import { createIndexedDBLoudnessStore } from './services/loudness-database.ts';
-import { readWorkerCount } from './worker-settings.ts';
+import { readPageOptionSettings } from './option-settings.ts';
 import { optionSettingsSync } from './option-settings-sync.ts';
+import { defaultStorage } from './player-storage.ts';
 // The player's bootstrap: the page's markup, the browser check, the device classes and the Help modal, then the app
 // (`app/app.ts`) once the UI fonts are ready, with the test hook installed over it before it starts.
 import { checkBrowserCompat } from '@be-music/player-browser/collection';
@@ -32,13 +33,6 @@ import { registerServiceWorker, shouldRegisterServiceWorker } from './service-wo
 import './web-fonts.ts';
 import './styles.css';
 
-let workerStorage: Storage | undefined;
-try {
-  workerStorage = globalThis.localStorage;
-} catch {
-  /* Storage can be disabled. */
-}
-setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
 configureBrowserWorkers(() => new Worker(new URL('./compute-worker.ts', import.meta.url), { type: 'module' }));
 // A BGA video the browser can't play streams through these while ffmpeg.wasm transcodes it.
 configureBGAVideoWorkers({
@@ -47,7 +41,7 @@ configureBGAVideoWorkers({
 });
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
-window.addEventListener('online', () => void optionSettingsSync.retryLibraryEdits());
+window.addEventListener('online', () => void optionSettingsSync.retryPendingEdits());
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();
@@ -108,7 +102,9 @@ void Promise.all([
 ])
   .then(() => (localOnly ? undefined : optionSettingsSync.reconcile()))
   .finally(() => {
-    setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
+    // The owner is known and the account's copy is in, so this is the page's one read of the stored settings.
+    const settings = readPageOptionSettings(defaultStorage());
+    if (settings.workerCount !== undefined) setBrowserWorkerCount(settings.workerCount);
     // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
     const testHook = isTestHookEnabled(window.location.href, import.meta.env.DEV) ? new TestHookRecorder() : undefined;
     const player = new PlayApp({
@@ -125,6 +121,7 @@ void Promise.all([
         loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
       },
       deviceProfile,
+      settings,
       testHook,
     });
     // Installed before the app starts, so the hook sees the first select screen come up.

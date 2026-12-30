@@ -1,6 +1,5 @@
 export * from './core.ts';
 export * from './log.ts';
-export * from './path.ts';
 export * from './pcm.ts';
 export * from './cli-path.ts';
 // `./workerize.ts` is intentionally NOT re-exported here — it statically imports `node:sea`, which Vite

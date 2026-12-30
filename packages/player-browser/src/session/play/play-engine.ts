@@ -39,7 +39,12 @@ import type {
   ReplayViewState,
   ReplayOptionState,
 } from '@be-music/player-engine/replay';
-import { resolveDisplayedPoor, type GaugePick, type JudgmentKind } from '@be-music/player-engine/ruleset';
+import {
+  reachesFullCombo,
+  resolveDisplayedPoor,
+  type GaugePick,
+  type JudgmentKind,
+} from '@be-music/player-engine/ruleset';
 import {
   countJudgmentTotals,
   playEventFromUICommand,
@@ -190,7 +195,6 @@ export interface PlayEngineContext
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  readonly synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   readonly midiFiles: readonly WebAudioMIDIFile[];
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
@@ -419,8 +423,8 @@ function publishJudge(
 
 /**
  * Raises the `full-combo` theme event (LR2 timers 48 = 1P, 49 = 2P) the moment the player's running combo equals the
- * chart's playable note count — i.e. every note has been hit GOOD-or-better and the chain never broke. The counts have
- * no say: an empty POOR, which LR2 counts among the POORs, leaves the combo alone. Latches `fullComboFired` so
+ * chart's playable note count (`reachesFullCombo`), so every note has been hit GOOD-or-better and the chain never broke.
+ * The counts have no say: an empty POOR, which LR2 counts among the POORs, leaves the combo alone. Latches `fullComboFired` so
  * subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from time=0). Where the engine gives its own verdict (`fullCombo`), that decides: on a chart with `#CONDITIONAL` blocks the
  * branch taken may hold more or fewer notes than the count.
  *
@@ -433,7 +437,8 @@ function publishJudge(
  */
 function maybeFireFullCombo(ctx: PlayEngineContext): void {
   if (ctx.fullComboFired) return;
-  if (!(ctx.score.fullCombo ?? (ctx.score.total > 0 && ctx.playState.combo >= ctx.score.total))) return;
+  const { total, fullCombo } = ctx.score;
+  if (!reachesFullCombo({ total, combo: ctx.playState.combo, fullCombo })) return;
   ctx.fullComboFired = true;
   ctx.theme.moment({ kind: 'full-combo', at: ctx.playClock() });
   log.info('FULL COMBO');
@@ -848,22 +853,21 @@ function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSumm
   ctx.score = displayedScoreOf(ctx, summary);
   ctx.fastCount = summary.fast;
   ctx.slowCount = summary.slow;
+  const previous = ctx.playState.gauge;
   // The play state's gauge and EX score, the graphs' next samples. The graphs run over the scene's own chart length.
   applyPlayEvent(ctx, { type: 'frame', frame: { totalSeconds: ctx.resolveChartDurationSeconds(), summary } });
   if (summary.gauge) {
-    const previous = ctx.gaugeState.current;
     ctx.gaugeState = { ...summary.gauge };
     // Gauge-rise / gauge-max theme feedback (LR2 timers 42 / 44). Mirrors what the legacy `applyGaugeDelta` did —
-    // raise on every transition so authored skin elements (rise sparkle, max-glow overlay) animate. We compare against the previous frame's value rather than against an "EMPTY_POOR-
-    // sized delta" because the engine drives gauge updates monotonically through `summary.gauge.current`,
-    // not through judge deltas.
-    const next = summary.gauge.current;
+    // raise on every transition so authored skin elements (rise sparkle, max-glow overlay) animate. It carries the play
+    // state's percentages: the gauge's own value runs to 120 on 9 KEY, where 100 is not its top.
+    const next = ctx.playState.gauge;
     if (next !== previous) {
       ctx.theme.moment({ kind: 'gauge', previous, next, at: ctx.playClock() });
       // Latch the first rise above the starting value and the first time the gauge tops out.
       const moments = ctx.playMoments;
-      if (next > summary.gauge.initial) moments.gaugeRiseAtMs ??= ctx.playClock();
-      if (next >= summary.gauge.max) moments.gaugeMaxAtMs ??= ctx.playClock();
+      if (summary.gauge.current > summary.gauge.initial) moments.gaugeRiseAtMs ??= ctx.playClock();
+      if (summary.gauge.current >= summary.gauge.max) moments.gaugeMaxAtMs ??= ctx.playClock();
     }
     if (summary.gauge.failedMidPlay === true) ctx.playMoments.failedAtMs ??= ctx.playClock();
   }

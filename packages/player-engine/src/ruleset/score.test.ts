@@ -1,8 +1,10 @@
+import { RULESET_IDS } from './definitions.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   computeScoreRate,
   createEmptyScore,
   DX_RANK_LABELS,
+  poorCountsEmptyPoors,
   resolveDisplayedPoor,
   resolveDXRankIndexFromScore,
   resolveNextDXRank,
@@ -73,5 +75,9 @@ describe('the score vocabulary', () => {
 
     expect(resolveDisplayedPoor(score, true)).toBe(5); // LR2's counter shows the sum
     expect(resolveDisplayedPoor(score, false)).toBe(3);
+  });
+
+  test("only LR2's POOR counts the empty POORs", () => {
+    expect(RULESET_IDS.filter(poorCountsEmptyPoors)).toEqual(['lr2']);
   });
 });

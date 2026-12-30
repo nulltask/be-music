@@ -15,13 +15,13 @@
  * by its dB (`offsetLoudnessMeasurement`): a measurement stays valid whatever `#VOLWAV` the chart plays at.
  */
 import {
-  firesBeforeTempoReversal,
-  isInvisibleNoteChannel,
+  listAutoPlaySounds,
+  listPlayedVolumeChanges,
   resolveBmsWAVResources,
   usesMonophonicWAVPlayback,
   type ResolvedChart,
 } from '@be-music/chart-model';
-import { normalizeObjectKey, resolveIdBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveIdBase, type BeMusicEvent } from '@be-music/chart-source';
 import {
   buildAudioBus,
   type AudioBusChannel,
@@ -90,18 +90,14 @@ export function snapshotAudioBusSettings(
 
 /** What a play's analysis mix is made of. */
 export interface LoudnessMixInput {
-  /** The control-flow-resolved chart the play sounds. */
-  readonly chart: BeMusicJSON;
-  /** The chart's resolution, whose triggers and volume changes the AUTO play queues. */
-  readonly resolved: Pick<ResolvedChart, 'sampleTriggers' | 'volumeChanges' | 'reversal'>;
+  /** The chart the play sounds, resolved: its sounds and volume changes are what the AUTO play queues. */
+  readonly resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing' | 'volumeChanges' | 'reversal'>;
   /** The play's decoded (and, for keep pitch, stretched) samples, by `decodedSampleKey`. */
   readonly decodedSamples: ReadonlyMap<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
   readonly bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
   /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
   readonly synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
-  /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
-  readonly synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
   /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
   readonly midiFiles?: readonly WebAudioMIDIFile[];
   /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
@@ -137,7 +133,8 @@ export interface LoudnessMixPlan {
 
 /** Picks the sounds of the AUTO play of `input` and when it ends (see the module comment). */
 export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
-  const { chart, resolved } = input;
+  const { resolved } = input;
+  const chart = resolved.source;
   const tempo = Number.isFinite(input.tempo) && input.tempo > 0 ? input.tempo : 1;
   const rate = Number.isFinite(input.playbackRate) && input.playbackRate > 0 ? input.playbackRate : 1;
   const wavResources = resolveBmsWAVResources(chart);
@@ -145,16 +142,13 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
   const longKeys = chart.sourceFormat === 'bmson';
   const outputAt = (chartSeconds: number): number => Math.max(0, chartSeconds) / tempo;
   const sounds: Array<LoudnessMixSound & { order: number }> = [];
-  for (const change of resolved.volumeChanges) {
-    if (!firesBeforeTempoReversal(resolved.reversal, change.seconds, change.event.channel)) continue;
+  for (const change of listPlayedVolumeChanges(resolved)) {
     sounds.push({ event: change.event, outputSeconds: outputAt(change.seconds), order: 0 });
   }
   const missing = new Set<string>();
   const buffers = new Set<AudioBuffer>();
   let endSeconds = 0;
-  for (const trigger of resolved.sampleTriggers) {
-    if (isInvisibleNoteChannel(trigger.channel)) continue;
-    if (!firesBeforeTempoReversal(resolved.reversal, trigger.seconds, trigger.channel)) continue;
+  for (const trigger of listAutoPlaySounds(resolved)) {
     const sampleKey = normalizeObjectKey(trigger.event.value, base, longKeys);
     const path = wavResources[sampleKey];
     if (typeof path !== 'string') continue;
@@ -239,12 +233,13 @@ const round = (value: number): number => Math.round(value * 1e6) / 1e6;
  * hashed separately (`loudness-cache.ts`).
  */
 export function describeLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPlan): string {
-  const wavResources = resolveBmsWAVResources(input.chart);
+  const chart = input.resolved.source;
+  const wavResources = resolveBmsWAVResources(chart);
   const usedKeys = [
     ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),
   ].sort();
   return JSON.stringify({
-    format: input.chart.sourceFormat,
+    format: chart.sourceFormat,
     playbackRate: round(input.playbackRate),
     tempo: round(input.tempo),
     bus: input.bus,
@@ -252,7 +247,7 @@ export function describeLoudnessMix(input: LoudnessMixInput, plan: LoudnessMixPl
       key,
       wavResources[key],
       input.wavCmdVolumeMultipliers.get(key) ?? 1,
-      usesMonophonicWAVPlayback(input.chart, key),
+      usesMonophonicWAVPlayback(chart, key),
     ]),
     sounds: plan.sounds.map((sound) => {
       const slice = input.bmsonSlicePlayback?.get(sound.event);
@@ -480,12 +475,11 @@ async function renderLoudnessSegment(
   const session = createWebAudioSession({
     audioContext,
     audioBus: bus,
-    chart: input.chart,
+    resolvedChart: input.resolved,
     decodedSamples: input.decodedSamples,
     wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
     ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
     ...(input.synthesizedSamples !== undefined ? { synthesizedSamples: input.synthesizedSamples } : {}),
-    ...(input.synthesizedVoices !== undefined ? { synthesizedVoices: input.synthesizedVoices } : {}),
     ...(input.midiFiles !== undefined ? { midiFiles: input.midiFiles } : {}),
     playbackRate: input.playbackRate,
     tempo: input.tempo,

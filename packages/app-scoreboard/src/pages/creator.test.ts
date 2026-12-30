@@ -6,7 +6,23 @@ test('catalog charts use exact fingerprints and link only to public results', as
   const { request, env, dispose, list, fingerprint } = await insightsFixture();
   try {
     const path = '/creators/artist/018bcfe5-6800-7000-8000-000000000010';
-    expect((await request(path)).status).toBe(503);
+    for (const [lang, title, reload, back] of [
+      ['en', 'Couldn’t load chart statistics', 'Reload', 'View community plays'],
+      ['ja', '譜面統計を読み込めませんでした', '再読み込み', 'みんなのプレイを見る'],
+    ] as const) {
+      const response = await request(path + '?lang=' + lang + '&page=2');
+      expect(response.status).toBe(503);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      const html = await response.text();
+      expect(html).toContain(title);
+      expect(html).toContain(reload);
+      expect(html).toContain(back);
+      expect(html).toContain(path + '?lang=' + lang + '&amp;page=2');
+      expect(html).toContain('/?lang=' + lang);
+      expect(html).toMatch(/<details[^>]*>[^]*?HTTP 503[^]*?<\/details>/u);
+      expect(html).not.toContain('<details open');
+      expect(html).toContain('<footer');
+    }
     env.REGISTRY = {
       chartStatsPage: async (_kind: string, _id: string, page: number) =>
         page === 1 ? { name: 'Test', total: 51, more: true, charts: [{ fingerprint, title: 'Track A' }] } : null,
