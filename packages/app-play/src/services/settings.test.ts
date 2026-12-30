@@ -1,34 +1,8 @@
 import { DEFAULT_HISPEED } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { DeviceSignals } from '../device-profile.ts';
-import { HI_SPEED_STORAGE_KEY } from '../hi-speed-storage.ts';
-import { PLAY_TEMPO_STORAGE_KEY } from '../play-tempo-settings.ts';
-import { RENDER_RESOLUTION_STORAGE_KEY } from '../render-resolution.ts';
-import { PLAY_IN_SILENT_MODE_STORAGE_KEY } from '../silent-mode-playback.ts';
-import { OPTION_SETTINGS_STORAGE_KEY } from '../option-settings.ts';
-import {
-  BUILT_IN_SKIN_STORAGE_KEY,
-  createPlayerGUIState,
-  resolveCompressorMode,
-  PLAY_LAYOUT_STORAGE_KEY,
-  readStoredBuiltInSkinId,
-  readStoredPlayLayout,
-  readStoredRenderer,
-  RENDERER_STORAGE_KEY,
-  storeRenderer,
-  readStoredRecordingFormat,
-  readStoredSkinEffects,
-  readStoredVolumes,
-  RECORDING_FORMAT_STORAGE_KEY,
-  SKIN_EFFECTS_STORAGE_KEY,
-  storeBuiltInSkinId,
-  storePlayLayout,
-  storeRecordingFormat,
-  storeSkinEffects,
-  storeVolumes,
-  VOLUME_STORAGE_KEY,
-  type SettingStorage,
-} from './settings.ts';
+import { OPTION_SETTINGS_STORAGE_KEY, readPageOptionSettings } from '../option-settings.ts';
+import { createPlayerGUIState, resolveCompressorMode, type SettingStorage } from './settings.ts';
 
 /** A `localStorage` stand-in, seeded with `entries`. */
 function memoryStorage(
@@ -69,126 +43,6 @@ const phone: DeviceSignals = {
   screenHeight: 844,
 };
 
-describe('settings storage keys', () => {
-  test('stay the be-music.* keys returning players and the end-to-end suite rely on', () => {
-    expect([
-      BUILT_IN_SKIN_STORAGE_KEY,
-      SKIN_EFFECTS_STORAGE_KEY,
-      PLAY_LAYOUT_STORAGE_KEY,
-      RECORDING_FORMAT_STORAGE_KEY,
-      VOLUME_STORAGE_KEY,
-    ]).toEqual([
-      'be-music.built-in-skin',
-      'be-music.skin-effects',
-      'be-music.play-layout',
-      'be-music.recording-format',
-      'be-music.volumes',
-    ]);
-  });
-});
-
-describe('built-in skin', () => {
-  test('round-trips the picked skin id, and reads nothing when none is stored', () => {
-    const storage = memoryStorage();
-    expect(readStoredBuiltInSkinId(storage)).toBeUndefined();
-    storeBuiltInSkinId('plain', storage);
-    expect(storage.values.get(BUILT_IN_SKIN_STORAGE_KEY)).toBe('plain');
-    expect(readStoredBuiltInSkinId(storage)).toBe('plain');
-  });
-
-  test('blocked or missing storage reads nothing and stores nothing, without throwing', () => {
-    expect(readStoredBuiltInSkinId(blockedStorage)).toBeUndefined();
-    expect(() => storeBuiltInSkinId('plain', blockedStorage)).not.toThrow();
-    expect(readStoredBuiltInSkinId(undefined)).toBeUndefined();
-  });
-});
-
-describe('skin effects', () => {
-  test('reads the stored level, else the device default', () => {
-    expect(readStoredSkinEffects(memoryStorage({ [SKIN_EFFECTS_STORAGE_KEY]: 'off' }), desktop)).toBe('off');
-    expect(readStoredSkinEffects(memoryStorage(), desktop)).toBe('full');
-    expect(readStoredSkinEffects(memoryStorage(), phone)).toBe('reduced');
-    expect(readStoredSkinEffects(memoryStorage(), { ...desktop, prefersReducedMotion: true })).toBe('reduced');
-  });
-
-  test('falls back to the device default when storage is blocked, and stores a pick', () => {
-    expect(readStoredSkinEffects(blockedStorage, phone)).toBe('reduced');
-    const storage = memoryStorage();
-    storeSkinEffects('reduced', storage);
-    expect(storage.values.get(SKIN_EFFECTS_STORAGE_KEY)).toBe('reduced');
-    expect(() => storeSkinEffects('off', blockedStorage)).not.toThrow();
-  });
-});
-
-describe('renderer', () => {
-  test('reads WebGPU when picked, else WebGL 2', () => {
-    expect(readStoredRenderer(memoryStorage({ [RENDERER_STORAGE_KEY]: 'webgpu' }))).toBe('webgpu');
-    expect(readStoredRenderer(memoryStorage({ [RENDERER_STORAGE_KEY]: 'webgl' }))).toBe('webgl');
-    expect(readStoredRenderer(memoryStorage({ [RENDERER_STORAGE_KEY]: 'canvas' }))).toBe('webgl');
-    expect(readStoredRenderer(memoryStorage())).toBe('webgl');
-    expect(readStoredRenderer(blockedStorage)).toBe('webgl');
-  });
-
-  test('stores a pick', () => {
-    const storage = memoryStorage();
-    storeRenderer('webgpu', storage);
-    expect(readStoredRenderer(storage)).toBe('webgpu');
-  });
-});
-
-describe('play layout', () => {
-  test('reads a known pick, else auto', () => {
-    expect(readStoredPlayLayout(memoryStorage({ [PLAY_LAYOUT_STORAGE_KEY]: 'touch' }))).toBe('touch');
-    expect(readStoredPlayLayout(memoryStorage({ [PLAY_LAYOUT_STORAGE_KEY]: 'standard' }))).toBe('standard');
-    expect(readStoredPlayLayout(memoryStorage({ [PLAY_LAYOUT_STORAGE_KEY]: 'sideways' }))).toBe('auto');
-    expect(readStoredPlayLayout(memoryStorage())).toBe('auto');
-    expect(readStoredPlayLayout(blockedStorage)).toBe('auto');
-  });
-
-  test('stores a pick', () => {
-    const storage = memoryStorage();
-    storePlayLayout('touch', storage);
-    expect(readStoredPlayLayout(storage)).toBe('touch');
-    expect(() => storePlayLayout('touch', blockedStorage)).not.toThrow();
-  });
-});
-
-describe('recording format', () => {
-  test('round-trips a format key, and falls back to MP4 · H.264', () => {
-    const storage = memoryStorage();
-    expect(readStoredRecordingFormat(storage)).toBe('mp4/avc');
-    storeRecordingFormat('webm/vp9', storage);
-    expect(storage.values.get(RECORDING_FORMAT_STORAGE_KEY)).toBe('webm/vp9');
-    expect(readStoredRecordingFormat(storage)).toBe('webm/vp9');
-  });
-
-  test('an unknown key or blocked storage reads the default', () => {
-    expect(readStoredRecordingFormat(memoryStorage({ [RECORDING_FORMAT_STORAGE_KEY]: 'gif/none' }))).toBe('mp4/avc');
-    expect(readStoredRecordingFormat(blockedStorage)).toBe('mp4/avc');
-    expect(() => storeRecordingFormat('webm/vp9', blockedStorage)).not.toThrow();
-  });
-});
-
-describe('volumes', () => {
-  test('are all 100 % when nothing is stored, the JSON is broken or storage is blocked', () => {
-    const full = { masterVolume: 100, muted: false, keyVolume: 100, bgmVolume: 100 };
-    expect(readStoredVolumes(memoryStorage())).toEqual(full);
-    expect(readStoredVolumes(memoryStorage({ [VOLUME_STORAGE_KEY]: '{not json' }))).toEqual(full);
-    expect(readStoredVolumes(blockedStorage)).toEqual(full);
-  });
-
-  test('round-trip, each clamped to 0..100, a missing or non-numeric one at 100', () => {
-    const storage = memoryStorage();
-    storeVolumes({ masterVolume: 80, keyVolume: 55, bgmVolume: 30 }, storage);
-    expect(readStoredVolumes(storage)).toEqual({ masterVolume: 80, muted: false, keyVolume: 55, bgmVolume: 30 });
-    const odd = memoryStorage({
-      [VOLUME_STORAGE_KEY]: JSON.stringify({ masterVolume: 140, keyVolume: -5, bgmVolume: 'x' }),
-    });
-    expect(readStoredVolumes(odd)).toEqual({ masterVolume: 100, muted: false, keyVolume: 0, bgmVolume: 100 });
-    expect(() => storeVolumes({ masterVolume: 1, keyVolume: 1, bgmVolume: 1 }, blockedStorage)).not.toThrow();
-  });
-});
-
 describe('createPlayerGUIState', () => {
   const actions = {
     openFolder: vi.fn(),
@@ -197,7 +51,7 @@ describe('createPlayerGUIState', () => {
   };
   const create = (storage: SettingStorage, overrides: { devicePixelRatio?: number; signals?: DeviceSignals } = {}) =>
     createPlayerGUIState({
-      storage,
+      settings: readPageOptionSettings(storage),
       signals: overrides.signals ?? desktop,
       devicePixelRatio: overrides.devicePixelRatio ?? 2,
       builtInSkinId: (stored) => (stored === 'plain' ? 'plain' : 'synesthesia'),
@@ -243,19 +97,19 @@ describe('createPlayerGUIState', () => {
   test('picks up every remembered setting from its be-music.* key', () => {
     const state = create(
       memoryStorage({
-        [VOLUME_STORAGE_KEY]: JSON.stringify({ masterVolume: 70, keyVolume: 60, bgmVolume: 50 }),
-        [PLAY_IN_SILENT_MODE_STORAGE_KEY]: 'off',
-        [PLAY_TEMPO_STORAGE_KEY]: JSON.stringify({
+        'be-music.volumes': JSON.stringify({ masterVolume: 70, keyVolume: 60, bgmVolume: 50 }),
+        'be-music.play-in-silent-mode': 'off',
+        'be-music.play-tempo': JSON.stringify({
           tempoEnabled: true,
           tempoPercent: 10,
           tempoPitchMode: 'keep-pitch',
         }),
-        [HI_SPEED_STORAGE_KEY]: '3.5',
-        [BUILT_IN_SKIN_STORAGE_KEY]: 'plain',
-        [SKIN_EFFECTS_STORAGE_KEY]: 'off',
-        [RENDER_RESOLUTION_STORAGE_KEY]: '1',
-        [PLAY_LAYOUT_STORAGE_KEY]: 'touch',
-        [RECORDING_FORMAT_STORAGE_KEY]: 'webm/vp9',
+        'be-music.hi-speed': '3.5',
+        'be-music.built-in-skin': 'plain',
+        'be-music.skin-effects': 'off',
+        'be-music.render-resolution': '1',
+        'be-music.play-layout': 'touch',
+        'be-music.recording-format': 'webm/vp9',
       }),
     );
     expect(state).toMatchObject({
@@ -277,11 +131,22 @@ describe('createPlayerGUIState', () => {
   });
 
   test('fits the render resolution to the display, and the skin effects to the device', () => {
-    expect(
-      create(memoryStorage({ [RENDER_RESOLUTION_STORAGE_KEY]: '3' }), { devicePixelRatio: 2 }).renderResolution,
-    ).toBe(2);
+    expect(create(memoryStorage({ 'be-music.render-resolution': '3' }), { devicePixelRatio: 2 }).renderResolution).toBe(
+      2,
+    );
     expect(create(memoryStorage(), { devicePixelRatio: 1 }).renderResolution).toBe(1);
     expect(create(memoryStorage(), { signals: phone }).skinEffects).toBe('reduced');
+    expect(create(memoryStorage(), { signals: { ...desktop, prefersReducedMotion: true } }).skinEffects).toBe(
+      'reduced',
+    );
+    expect(create(blockedStorage, { signals: phone }).skinEffects).toBe('reduced');
+    expect(create(memoryStorage({ 'be-music.skin-effects': 'off' }), { signals: phone }).skinEffects).toBe('off');
+  });
+
+  test('fits a render resolution from the account to the display too', () => {
+    const settings = { renderResolution: 3 };
+    const document = JSON.stringify({ version: 0, updatedAt: 1, settings });
+    expect(create(memoryStorage({ [OPTION_SETTINGS_STORAGE_KEY]: document })).renderResolution).toBe(2);
   });
 
   test('a saved Options dialog document replaces the visit defaults', () => {

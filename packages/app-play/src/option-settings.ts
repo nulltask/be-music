@@ -42,8 +42,8 @@ import {
   type ExternalSource,
 } from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
-import { HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
-import { parseStoredPlayTempoSettings, PLAY_TEMPO_STORAGE_KEY, type PlayTempoSettings } from './play-tempo-settings.ts';
+import { readDeviceSettings, readFormerSharedSettings, writeDeviceSettings } from './device-settings.ts';
+import { parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
   parseRecordingQuality,
@@ -51,17 +51,14 @@ import {
   RECORDING_RESULT_MAX_SECONDS,
 } from './recording-format-choice.ts';
 import type { RecordingQuality } from '@be-music/player-browser/recording';
-import { RENDER_RESOLUTION_STORAGE_KEY } from './render-resolution.ts';
-import { parseStoredReplayView, REPLAY_VIEW_STORAGE_KEY } from './replay-view-settings.ts';
-import { parseStoredSkinSettings, serializeStoredSkinSettings, type StoredSkinSettingValue } from './skin-settings.ts';
-import { PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode } from './silent-mode-playback.ts';
+import { parseStoredReplayView } from './replay-view-settings.ts';
+import { parseStoredSkinSettings, type StoredSkinSettingValue } from './skin-settings.ts';
 import { SCOREBOARD_SUBMIT_RULES } from './scoreboard-submit-rule.ts';
 import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from './services/replay-slots.ts';
 import { GHOST_MODES, GHOST_SOURCES } from './services/ghost.ts';
 import { FAVORITES_STORAGE_KEY, parseStoredFavorites } from './services/favorites-storage.ts';
 import type { BrowseFavorites } from '@be-music/player-scene-model';
 import type { PlayerGUIState, SkinFamilyOverride } from './types.ts';
-import { WORKER_COUNT_STORAGE_KEY } from './worker-settings.ts';
 import { parseLaneKeys } from './lane-keys.ts';
 import { CONTROL_SCHEMES, parseActionKeys, parseControlKeys } from './control-keys.ts';
 import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from '@be-music/player-browser/host';
@@ -290,14 +287,6 @@ const SKIN_FAMILIES: readonly SkinFamilyOverride[] = ['auto', 'default', 'lr2', 
 const SKIN_EFFECTS: readonly SkinEffects[] = ['full', 'reduced', 'off'];
 const PLAY_LAYOUTS: readonly PlayLayout[] = ['auto', 'standard', 'touch'];
 const RENDERERS: readonly PlayerGUIState['renderer'][] = ['webgl', 'webgpu'];
-const RENDERER_KEY = 'be-music.renderer';
-const VOLUME_KEY = 'be-music.volumes';
-const BUILT_IN_SKIN_KEY = 'be-music.built-in-skin';
-const SKIN_EFFECTS_KEY = 'be-music.skin-effects';
-const PLAY_LAYOUT_KEY = 'be-music.play-layout';
-const RECORDING_FORMAT_KEY = 'be-music.recording-format';
-const COMPRESSOR_TUNING_KEY = 'be-music.compressor-tuning';
-const SKIN_SETTINGS_KEY = 'be-music.skin-settings';
 
 function removeSources(document: OptionSettingsDocument): void {
   delete document.settings.folderOnlySourceURLs;
@@ -683,6 +672,25 @@ export function readStoredOptionSettings(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The settings a page starts from, once its owner is known: read them once and hand them on, since a second reader is a
+ * second copy to keep in step. The document counts alone, apart from two cases. A page whose owner cannot be verified
+ * takes the device's own settings from the shared keys, and the first owner of this browser takes over what earlier
+ * versions kept there. Later owners do not: those values may be another account's.
+ */
+export function readPageOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): Partial<OptionSettings> {
+  const saved = readStoredOptionSettings(storage)?.settings ?? {};
+  try {
+    // Every save writes the shared keys, so they are at least as new as the document of such a page.
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return { ...saved, ...pickSettings(readDeviceSettings(storage)) };
+    if (storage && mayImportDeviceSources(storage))
+      return { ...pickSettings(readFormerSharedSettings(storage)), ...saved };
+  } catch {
+    // Blocked storage holds nothing to read.
+  }
+  return saved;
 }
 
 /** Copies saved fields onto the Options dialog state. Fields the document leaves out stay as they are. */
@@ -1080,7 +1088,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
   return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
 }
 
-/** Writes the document, and the single keys the rest of the app reads at boot before it opens the document. */
+/** Writes the document, the lists its owner's library reads, and the device settings (`DEVICE_SETTINGS`). */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
   if (!storage) return;
   if (currentLibraryOwner() === UNVERIFIED_OWNER) {
@@ -1091,40 +1099,7 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
   const { settings } = document;
   try {
     storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
-    writeVolumes(storage, settings);
-    if (settings.playInSilentMode !== undefined) {
-      storage.setItem(PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode(settings.playInSilentMode));
-    }
-    if (
-      settings.tempoEnabled !== undefined ||
-      settings.tempoPercent !== undefined ||
-      settings.tempoPitchMode ||
-      settings.tempoStretchAlgorithm
-    ) {
-      storage.setItem(
-        PLAY_TEMPO_STORAGE_KEY,
-        JSON.stringify({
-          tempoEnabled: settings.tempoEnabled === true,
-          tempoPercent: settings.tempoPercent ?? 0,
-          tempoPitchMode: settings.tempoPitchMode ?? 'pitch',
-          tempoStretchAlgorithm: settings.tempoStretchAlgorithm ?? 'wsola',
-        }),
-      );
-    }
-    if (settings.replayView) storage.setItem(REPLAY_VIEW_STORAGE_KEY, JSON.stringify(settings.replayView));
-    if (settings.hiSpeed !== undefined) storage.setItem(HI_SPEED_STORAGE_KEY, String(settings.hiSpeed));
-    if (settings.builtInSkin) storage.setItem(BUILT_IN_SKIN_KEY, settings.builtInSkin);
-    if (settings.skinEffects) storage.setItem(SKIN_EFFECTS_KEY, settings.skinEffects);
-    if (settings.renderResolution !== undefined)
-      storage.setItem(RENDER_RESOLUTION_STORAGE_KEY, String(settings.renderResolution));
-    if (settings.playLayout) storage.setItem(PLAY_LAYOUT_KEY, settings.playLayout);
-    if (settings.renderer) storage.setItem(RENDERER_KEY, settings.renderer);
-    if (settings.recordingFormat) storage.setItem(RECORDING_FORMAT_KEY, settings.recordingFormat);
-    if (settings.workerCount !== undefined) storage.setItem(WORKER_COUNT_STORAGE_KEY, String(settings.workerCount));
-    if (settings.compressorTuning) storage.setItem(COMPRESSOR_TUNING_KEY, JSON.stringify(settings.compressorTuning));
-    if (settings.skinSettings) {
-      storage.setItem(SKIN_SETTINGS_KEY, serializeStoredSkinSettings(new Map(Object.entries(settings.skinSettings))));
-    }
+    writeDeviceSettings(settings, storage);
     if (settings.courseTableURLs)
       storage.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
     // Older clients send the table list without removal metadata. The previous list's
@@ -1144,24 +1119,4 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }
-}
-
-function writeVolumes(storage: StorageLike, settings: Partial<OptionSettings>): void {
-  if (
-    settings.masterVolume === undefined &&
-    settings.keyVolume === undefined &&
-    settings.bgmVolume === undefined &&
-    settings.muted === undefined
-  ) {
-    return;
-  }
-  storage.setItem(
-    VOLUME_KEY,
-    JSON.stringify({
-      masterVolume: settings.masterVolume ?? 100,
-      muted: settings.muted === true,
-      keyVolume: settings.keyVolume ?? 100,
-      bgmVolume: settings.bgmVolume ?? 100,
-    }),
-  );
 }

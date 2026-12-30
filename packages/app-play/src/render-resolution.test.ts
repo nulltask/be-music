@@ -5,7 +5,6 @@ import {
   frameTimes,
   keepsUp,
   nearestRenderResolution,
-  parseStoredRenderResolution,
   RenderResolutionBenchmarkCancelled,
   renderResolutionLabel,
   renderResolutionSteps,
@@ -50,18 +49,7 @@ describe('renderResolutionLabel', () => {
   });
 });
 
-describe('parseStoredRenderResolution', () => {
-  it('reads a stored number', () => {
-    expect(parseStoredRenderResolution('2')).toBe(2);
-    expect(parseStoredRenderResolution('1')).toBe(1);
-  });
-
-  it('reads nothing usable as not picked', () => {
-    for (const stored of [null, '', 'abc', '0', '-1']) {
-      expect(parseStoredRenderResolution(stored)).toBeUndefined();
-    }
-  });
-
+describe('DEFAULT_RENDER_RESOLUTION', () => {
   it('starts at 1.5× before a pick', () => {
     expect(DEFAULT_RENDER_RESOLUTION).toBe(1.5);
   });
