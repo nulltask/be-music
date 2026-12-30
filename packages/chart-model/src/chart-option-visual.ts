@@ -120,36 +120,20 @@ export function parseChartVisualOption(declaration: string): ChartVisualOptionPa
   return field === undefined ? undefined : { set: { [field]: value }, clear: [] };
 }
 
+/** The values of each visual field: a field added to {@link ChartVisualOptionFields} does not compile without them. */
+const CHART_VISUAL_OPTION_VALUES: Readonly<Record<ChartVisualOptionField, readonly string[]>> = {
+  hidden: CHART_HIDDEN_OPTIONS,
+  changeHS: CHART_CHANGE_HS_OPTIONS,
+  crazySize: CHART_CRAZY_SIZE_OPTIONS,
+  crazyWave: CHART_CRAZY_WAVE_OPTIONS,
+  ...CHART_CRAZY_FIELD_VALUES,
+};
+/** Every visual field a program may hold. */
+export const CHART_VISUAL_OPTION_FIELDS = Object.keys(CHART_VISUAL_OPTION_VALUES) as readonly ChartVisualOptionField[];
 /** Validates one recorded visual field value (replay parsing). */
 export function isChartVisualOptionValue(field: ChartVisualOptionField, value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  switch (field) {
-    case 'hidden':
-      return includes(CHART_HIDDEN_OPTIONS, value);
-    case 'changeHS':
-      return includes(CHART_CHANGE_HS_OPTIONS, value);
-    case 'crazySize':
-      return includes(CHART_CRAZY_SIZE_OPTIONS, value);
-    case 'crazyWave':
-      return includes(CHART_CRAZY_WAVE_OPTIONS, value);
-    case 'crazyJudge':
-    case 'crazyClone':
-    case 'crazyColor':
-    case 'crazyDark':
-    case 'crazyLine':
-    case 'crazyReverse':
-    case 'crazySpin':
-      return CHART_CRAZY_FIELD_VALUES[field].includes(value);
-  }
+  return typeof value === 'string' && CHART_VISUAL_OPTION_VALUES[field].includes(value);
 }
-/** Every visual field a program may hold. */
-export const CHART_VISUAL_OPTION_FIELDS: readonly ChartVisualOptionField[] = [
-  'hidden',
-  'changeHS',
-  'crazySize',
-  'crazyWave',
-  ...CHART_CRAZY_FIELDS,
-];
 
 /**
  * True when `state` changes how each note draws (HIDDEN other than M-SUDDEN, CHANGE-HS, CRAZY size, wave, STAR, SPIN,
