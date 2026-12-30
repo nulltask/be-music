@@ -1,18 +1,9 @@
-import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
+import { type RulesetId } from '../ruleset/index.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
-import { preparePlaybackChart } from './bootstrap.ts';
-import { createInitialPlayerSummary } from './judge-player-score.ts';
-import {
-  createJudgeCoreState,
-  resolveAnyKeyPressRoute,
-  stepJudgeCore,
-  type JudgeCoreEffect,
-  type JudgeCoreState,
-} from './judge-core.ts';
-import { createScoreTracker } from './scoring.ts';
+import { resolveAnyKeyPressRoute, stepJudgeCore, type JudgeCoreEffect } from './judge-core.ts';
+import { createTestJudgeCore } from '../test-support/judge-core.ts';
 
 describe('preferAnyKeyCandidate', () => {
   const bestLane = (candidates: readonly AnyKeyCandidate[]): string =>
@@ -86,32 +77,8 @@ function chart(): BeMusicJSON {
   return json;
 }
 
-function createCore(options: { autoScratch?: boolean; ruleset?: RulesetId } = {}): JudgeCoreState {
-  const source = chart();
-  const resolved = resolveChart(source);
-  const prepared = preparePlaybackChart(resolved);
-  const config = resolveRuleset(rulesetChartFactsFromChart(source, prepared), options.ruleset ?? 'lr2');
-  return createJudgeCoreState(
-    {
-      ruleset: config,
-      scorableNotes: prepared.scorableNotes,
-      landmineNotes: prepared.landmineNotes,
-      invisibleNotes: prepared.invisibleNotes,
-      laneSoundNotes: prepared.laneSoundNotes,
-      scratchChannels: new Set(['16', '26']),
-      autoScratch: options.autoScratch ?? false,
-      anyKey: true,
-      judgeMsPerChartSecond: 1000,
-      endOnFailure: false,
-      wavResources: source.resources.wav,
-      idBase: resolveIdBase(source),
-      sourceFormat: source.sourceFormat,
-    },
-    {
-      ...createInitialPlayerSummary(config, config.noteCount),
-      scoreTracker: createScoreTracker({ moneyScore: config.moneyScore }),
-    },
-  );
+function createCore({ autoScratch = false, ruleset }: { autoScratch?: boolean; ruleset?: RulesetId } = {}) {
+  return createTestJudgeCore(chart(), ruleset, { scratchChannels: new Set(['16', '26']), autoScratch, anyKey: true });
 }
 
 function recorded(effects: readonly JudgeCoreEffect[]): { action: string; channels: string[] }[] {
