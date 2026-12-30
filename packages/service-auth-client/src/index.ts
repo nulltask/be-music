@@ -44,6 +44,16 @@ export interface Identity {
   linkedGuests?: string[];
   passkeys?: number;
 }
+/**
+ * What Accounts answers `GET /api/profiles/{sub}` with, which the services show the player by. Accounts and the test
+ * Accounts of the services both answer by this type, so a field renamed at one end fails at the other.
+ */
+export interface PublicProfile {
+  handle: string;
+  displayName: string;
+  /** An address on the Accounts origin: `/profiles/{handle}/avatar`. */
+  avatarURL: string;
+}
 export interface LoginSession {
   identity: Identity;
   accessToken: string;
