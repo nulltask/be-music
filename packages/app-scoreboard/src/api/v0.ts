@@ -40,6 +40,7 @@ import {
   scoreVisibilityResponse,
   submissionBody,
   submissionResponse,
+  type Answer,
 } from './schemas.ts';
 
 /** A JSON response of `schema` for the OpenAPI document. */
@@ -130,7 +131,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -159,7 +160,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (userId === undefined || account === undefined) return c.json({ error: 'sign-in-required' }, 401, headers);
       const summary = await loadPlayerSummary(c.get('db'), { userId, accountId: account.sub, now: now() });
       if (summary === undefined) return c.json({ error: 'not-found' }, 404, headers);
-      return c.json(summary, 200, headers);
+      return c.json(summary satisfies Answer<typeof playerSummaryResponse>, 200, headers);
     },
   );
 
@@ -196,7 +197,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       }
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -234,7 +235,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       if (!result.ok) return c.json({ error: result.error }, result.status);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 
@@ -254,7 +255,7 @@ function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): v
       await removeAvatar(c.get('db'), c.env.BLOBS, userId);
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json(account);
+      return c.json(account satisfies Answer<typeof accountResponse>);
     },
   );
 }
@@ -368,7 +369,7 @@ function mountScoreSubmissionRoute(
           await refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now());
         });
       }
-      return c.json(rest, status === 'accepted' ? 201 : 200);
+      return c.json(rest satisfies Answer<typeof submissionResponse>, status === 'accepted' ? 201 : 200);
     },
   );
 }
@@ -390,7 +391,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
       if (detail === undefined || !canSeeScore(detail.score, c.get('userId'))) {
         return c.json({ error: 'not-found' }, 404);
       }
-      return c.json(toScoreResponse(detail));
+      return c.json(toScoreResponse(detail) satisfies Answer<typeof scoreResponse>);
     },
   );
 
@@ -418,7 +419,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
       const id = c.req.param('id');
       const result = await setScoreHidden(c.get('db'), id, userId, c.req.valid('json').hidden, now());
       if (!result.ok) return c.json({ error: result.error }, result.status);
-      return c.json({ id, hidden: result.hidden });
+      return c.json({ id, hidden: result.hidden } satisfies Answer<typeof scoreVisibilityResponse>);
     },
   );
 
@@ -505,7 +506,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
         ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
       };
       const ranking = await loadRanking(c.get('db'), filter, { offset: query.offset, limit: query.limit });
-      return c.json({ ...ranking, offset: query.offset, limit: query.limit });
+      return c.json({ ...ranking, offset: query.offset, limit: query.limit } satisfies Answer<typeof rankingResponse>);
     },
   );
 
@@ -534,7 +535,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
         assisted: isOn(query.assisted),
       });
       if (mine === undefined) return c.json({ error: 'not-played' }, 404);
-      return c.json(mine);
+      return c.json(mine satisfies Answer<typeof myRankResponse>);
     },
   );
 }

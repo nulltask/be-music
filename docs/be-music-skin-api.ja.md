@@ -240,7 +240,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 
 `result.draw(surface, frame)` は `BeMusicResultFrame` を受け取ります。
 
-- `result`（`BeMusicResultData`）: スコア、判定数、ゲージとスコアの推移、リプレイ。ホストが提供する場合は、`lamp`（クリアランプ: `FAILED`、クリアしたゲージ、`FULL_COMBO`、`PERFECT`、`MAX`）、`gaugeType`、`judgeRuleset`、`judgedPoor`（LR2 で、`score.poor` に含まれる空 POOR を除いた POOR の数）、`fast` / `slow`、`judgeTimings`（プレイ中のタイミング付き判定すべて）、`run`（`'single'`、コースのステージなら `'stage'`、ステージを合計した EXPERT / GRADE コース全体なら `'course'`、`'nonstop'`）、`course`（ステージやコースの実行が属するコース）、`courseRun`（コースの実行で遊んだステージ数、トロフィー、BP）も入ります。
+- `result`（`BeMusicResultData`）: スコア、判定数、ゲージとスコアの推移、リプレイ。ホストが提供する場合は、`lamp`（クリアランプ: `FAILED`、クリアしたゲージ、`FULL_COMBO`、`PERFECT`、`MAX`）、`missCount`（BP）、`finalGauge`（ゲージの元の目盛りでの値: `current`、`max`、`border`、`total`）、`assisted`（アシスト系のオプションを使ったか）、`savesScore`（スコアが記録の更新の対象になるか）、`battleMode`、`gaugeType`、`judgeRuleset`、`judgedPoor`（LR2 で、`score.poor` に含まれる空 POOR を除いた POOR の数）、`fast` / `slow`、`judgeTimings`（プレイ中のタイミング付き判定すべて）、`run`（`'single'`、コースのステージなら `'stage'`、ステージを合計した EXPERT / GRADE コース全体なら `'course'`、`'nonstop'`）、`course`（ステージやコースの実行が属するコース）、`courseRun`（コースの実行で遊んだステージ数、トロフィー、BP）も入ります。
 - `rankLabel`（名前を言ってはいけないあのゲームの DJ LEVEL）、`ratePercent`。
 - `elapsedMs`: シーン開始からの経過。登場演出をスキップした後は `Infinity`。
 - `shownMs`: シーン開始からの経過。登場演出の後も進みます。リザルトを表示している間ずっと動くものに使います。
@@ -250,7 +250,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 
 `resolveResultCourseCard` はコースの実行のカード（コースとすべてのステージの譜面）を返します。ステージを通常の高さで並べるとカードからはみ出すときは、`resolveResultCourseScroll(overflowPx, frame.shownMs)` がリストを上へスクロールした量（`offsetPx`）と不透明度（`alpha`）を返します。先頭で止まり、最後のステージがいちばん下に来るまでスクロールし、止まってからフェードアウトし、先頭でフェードインして最初に戻ります。組み込みスキンもこのとおりに動きます。
 
-`resolveResultVerdict`（`STAGE CLEAR` / `FAILED`、コースの実行なら `COURSE CLEAR` / `COURSE FAILED`）、`resolveResultLamp`、`resolveResultTrackRows` が、組み込みスキンの表示する見出し、クリアランプ（唯一のクリアランプの規則で、beatoraja のランプで決めたもの）、トラック行を返します。`binJudgmentTimings(result.judgeTimings, binMs, rangeMs?)` でタイミングをヒストグラムにできます。
+`resolveResultVerdict`（`STAGE CLEAR` / `FAILED`、コースの実行なら `COURSE CLEAR` / `COURSE FAILED`）、`resolveResultLamp`、`resolveResultTrackRows` が、組み込みスキンの表示する見出し、クリアランプ、トラック行を返します。`resolveResultLamp` は結果の `lamp` に表示名を付けます。すべて PGREAT のプレイは、最上位のランプが FULL COMBO である LR2 でも PERFECT と表示します。スコアとゲージからランプを計算し直さないでください。どのオプションがプレイをアシストしたかは、スコアとゲージからは分かりません。`binJudgmentTimings(result.judgeTimings, binMs, rangeMs?)` でタイミングをヒストグラムにできます。
 
 ### 決定画面
 

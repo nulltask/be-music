@@ -87,12 +87,17 @@ describe('replayPlaySettings', () => {
   it('records an option of the chart with what it did to the chart', () => {
     const recorded = (picked: PickedChartModifiers, prepared: Partial<PreparedPlaybackChartData> = {}) =>
       replayPlaySettings(facts({ playbackChart: chart(prepared, picked) }), {});
-    expect(recorded({ mineModifier: 'REMOVE' }).mines).toEqual({ modifier: 'REMOVE', removed: 0 });
-    expect(recorded({ mineModifier: 'REMOVE' }, { mineModifierChangeCount: 3 }).mines).toEqual({
+    // What the option changed, which the recorder counts at the end of the play.
+    const objects = ['12', '13', '14'].map((channel) => ({
+      channel,
+      event: { measure: 1, position: [0, 1] as [number, number], channel, value: '01' },
+    }));
+    expect(recorded({ mineModifier: 'REMOVE' }).mines).toEqual({ modifier: 'REMOVE', removed: [] });
+    expect(recorded({ mineModifier: 'REMOVE' }, { removedMines: objects }).mines).toEqual({
       modifier: 'REMOVE',
-      removed: 3,
+      removed: objects,
     });
-    expect(recorded({ mineModifier: 'ADD_NEAR' }, { mineModifierChangeCount: 3 }).mines).toEqual({
+    expect(recorded({ mineModifier: 'ADD_NEAR' }, { removedMines: objects }).mines).toEqual({
       modifier: 'ADD_NEAR',
     });
     expect(recorded({ longNoteModifier: 'REMOVE' }).longNotes).toEqual({ modifier: 'REMOVE' });
@@ -101,15 +106,15 @@ describe('replayPlaySettings', () => {
       rate: 0.5,
     });
     expect(recorded({ longNoteOverride: 'FORCE_CN' }).longNoteOverride).toBe('FORCE_CN');
-    expect(recorded({ extraNoteDepth: 2 }, { extraNoteChangeCount: 0 }).extraNotes).toEqual({
+    expect(recorded({ extraNoteDepth: 2 }, { extraNoteSounds: [] }).extraNotes).toEqual({
       depth: 2,
       scratch: false,
-      changed: false,
+      sounds: [],
     });
-    expect(recorded({ extraNoteDepth: 2, extraNoteScratch: true }, { extraNoteChangeCount: 4 }).extraNotes).toEqual({
+    expect(recorded({ extraNoteDepth: 2, extraNoteScratch: true }, { extraNoteSounds: objects }).extraNotes).toEqual({
       depth: 2,
       scratch: true,
-      changed: true,
+      sounds: objects,
     });
     expect(recorded({ sevenToNinePattern: 3, sevenToNineType: 1 }, { sevenToNineApplied: true }).sevenToNine).toEqual({
       pattern: 3,

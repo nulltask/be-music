@@ -2,6 +2,7 @@ import { buildRulesetResult } from './ruleset-result.ts';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
 import { createConditionalHistory, PRESS_REACH_US, type WatchedNote } from '../core/conditional-history.ts';
+import { countChangedObjectsInPlay, type ChangedObject } from '../core/conditional-changed-objects.ts';
 import { chartPlaceOf, type ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
@@ -42,7 +43,12 @@ import { comparePlayedNotes, compareReplayNotes, diffArrangedNotes } from './arr
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import type { GaugeAutoShift, GaugePick } from '../ruleset/gauge-type.ts';
-import { recordedGaugeAutoShift, recordedRandomLane } from './modifiers.ts';
+import {
+  recordedGaugeAutoShift,
+  recordedRandomLane,
+  type ReplayExtraNotes,
+  type ReplayMineModifier,
+} from './modifiers.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import {
@@ -95,8 +101,14 @@ type RecordedPlayField =
 /** The settings a play starts with, as its replay records them: every field of {@link ReplayPlay} of that kind. */
 export interface ReplayRecorderPlaySettings extends Omit<
   ReplayPlay,
-  RecordedPlayField | 'gauge' | 'randomDraws' | 'dpFlip' | 'gaugeAutoShift'
+  RecordedPlayField | 'gauge' | 'randomDraws' | 'dpFlip' | 'gaugeAutoShift' | 'mines' | 'extraNotes'
 > {
+  /** The mine modifier, REMOVE with the mines it took out: the replay counts those the play had by the branches taken. */
+  mines?:
+    | Exclude<ReplayMineModifier, { modifier: 'REMOVE' }>
+    | { modifier: 'REMOVE'; removed: readonly ChangedObject[] };
+  /** EXTRA NOTE, with the background sounds it made notes of: the replay tells whether the play had one of them. */
+  extraNotes?: Omit<ReplayExtraNotes, 'changed'> & { sounds: readonly ChangedObject[] };
   /** Whether the sides were swapped. Recorded when they were. */
   dpFlip?: boolean;
   /** `PlayerOptions.gaugeAutoShift`. Recorded unless it is `NONE`. */
@@ -404,7 +416,7 @@ interface RecordedPlayChanges {
  * replay's key order. A field added to {@link ReplayPlay} does not compile until it is given a value here.
  */
 function buildReplayPlay(
-  { play: settings, conditional }: ReplayRecorderOptions,
+  { play: settings, conditional, conditional2P }: ReplayRecorderOptions,
   { end = { reason: 'complete' }, secondPlayer }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
   recorded: RecordedPlayChanges,
 ): ReplayPlay {
@@ -435,11 +447,11 @@ function buildReplayPlay(
     customJudge: settings.customJudge && { ...settings.customJudge },
     longNotes: settings.longNotes && { ...settings.longNotes },
     longNoteOverride: settings.longNoteOverride,
-    mines: settings.mines && { ...settings.mines },
+    mines: recordedMines(settings.mines, { conditional, conditional2P }),
     scroll: recordedScroll(settings.scroll, conditional),
     battle: structuredClone(settings.battle),
     sevenToNine: settings.sevenToNine && { ...settings.sevenToNine },
-    extraNotes: settings.extraNotes && { ...settings.extraNotes },
+    extraNotes: recordedExtraNotes(settings.extraNotes, { conditional, conditional2P }),
     lr2Extra: settings.lr2Extra && { ...settings.lr2Extra },
     lr2Mania: settings.lr2Mania && { ...settings.lr2Mania },
     anyKey: settings.anyKey === true ? true : undefined,
@@ -449,6 +461,24 @@ function buildReplayPlay(
     controlInputs: copyUnlessEmpty(recorded.controlInputs),
     analogScratch: settings.analogScratch && { ...settings.analogScratch },
   });
+}
+
+type PlayersBlocks = Pick<ReplayRecorderOptions, 'conditional' | 'conditional2P'>;
+
+/** The mine modifier of the play: REMOVE counts no mine of a `#CONDITIONAL` branch the play did not take. */
+function recordedMines(mines: ReplayRecorderPlaySettings['mines'], players: PlayersBlocks): ReplayPlay['mines'] {
+  if (mines?.modifier !== 'REMOVE') return mines && { ...mines };
+  return { modifier: mines.modifier, removed: countChangedObjectsInPlay(mines.removed, players) };
+}
+
+/** EXTRA NOTE as the play had it: the notes it made in a `#CONDITIONAL` branch not taken changed nothing. */
+function recordedExtraNotes(
+  extraNotes: ReplayRecorderPlaySettings['extraNotes'],
+  players: PlayersBlocks,
+): ReplayPlay['extraNotes'] {
+  if (extraNotes === undefined) return undefined;
+  const { sounds, ...settings } = extraNotes;
+  return { ...settings, changed: countChangedObjectsInPlay(sounds, players) > 0 };
 }
 
 /** The scroll modifier of the play: a `#CONDITIONAL` branch taken can give the chart changes to take out. */

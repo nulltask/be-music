@@ -199,11 +199,11 @@ test('mine REMOVE removes the same mines from the browser judgment and view bund
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
   expect(play.preparedChart!.landmineNotes).toEqual([]);
   expect(play.mineNotes).toEqual([]);
-  expect(play.preparedChart!.mineModifierChangeCount).toBe(1);
+  expect(play.preparedChart!.removedMines).toHaveLength(1);
   // Removing mines changes the chart only, so LR2 rules take it too (#774); LR2 still decides when a mine goes off.
   const lr2 = prepare({ judgeRuleset: 'lr2', mineModifier: 'REMOVE' }, entry);
   expect(lr2.mineNotes).toEqual([]);
-  expect(lr2.preparedChart!.mineModifierChangeCount).toBe(1);
+  expect(lr2.preparedChart!.removedMines).toHaveLength(1);
 });
 
 test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
@@ -244,7 +244,7 @@ test.each(['ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'] as const)(
             }))
             .sort((a, b) => a.timeUs - b.timeUs || a.channel.localeCompare(b.channel));
         expect(population(restored)).toEqual(population(original));
-        expect(restored.preparedChart!.mineModifierChangeCount).toBe(original.preparedChart!.mineModifierChangeCount);
+        expect(restored.preparedChart!.landmineNotes).toHaveLength(original.preparedChart!.landmineNotes.length);
       }
     } finally {
       random.mockRestore();
@@ -413,7 +413,7 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
           mode: 'manual',
           autoScratch: { p1: false, p2: false },
           judgeRuleset: 'beatoraja',
-          extraNotes: { depth: 2, scratch: true, changed: true },
+          extraNotes: { depth: 2, scratch: true, sounds: original.preparedChart!.extraNoteSounds! },
         },
       }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
     ),
@@ -426,25 +426,23 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
     expect(restored.notes.map((note) => [note.channel, note.event.value, note.seconds])).toEqual(
       original.notes.map((note) => [note.channel, note.event.value, note.seconds]),
     );
-    expect(restored.preparedChart).toMatchObject({
-      modifiers: { extraNoteDepth: 2, extraNoteScratch: true },
-      extraNoteChangeCount: 3,
-    });
+    expect(restored.preparedChart).toMatchObject({ modifiers: { extraNoteDepth: 2, extraNoteScratch: true } });
+    expect(restored.preparedChart!.extraNoteSounds).toHaveLength(3);
     expect(
-      restored.preparedChart!.resolvedChart.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
+      restored.preparedChart!.everyBranch.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
     ).toEqual(
-      original.preparedChart!.resolvedChart.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
+      original.preparedChart!.everyBranch.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
     );
   }
   const lr2 = prepare({ judgeRuleset: 'lr2', extraNoteDepth: 1 }, entry);
   expect(lr2.preparedChart).toMatchObject({ modifiers: { extraNoteDepth: 1 } });
-  expect(lr2.preparedChart!.extraNoteChangeCount).toBeGreaterThan(0);
+  expect(lr2.preparedChart!.extraNoteSounds!.length).toBeGreaterThan(0);
 });
 
 /** The notes and the background sounds of a play, by what they sound. */
 const soundsOf = ({ notes, preparedChart }: PlaySession) => ({
   notes: notes.map(({ channel, event, seconds }) => [channel, event.value, seconds]),
-  background: preparedChart!.resolvedChart.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
+  background: preparedChart!.everyBranch.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
 });
 
 /** The replay of `play`, a 5 KEY play of `battle` under LR2. */
@@ -489,8 +487,9 @@ test('EXTRA NOTE replays the sounds of a play whose background scratch was held 
   expect(soundsOf(original).notes).toContainEqual(['11', '04', 1]);
   const replay = recordBattle(original, 'BATTLE-AS', {
     longNotes: { modifier: 'ADD_LN', rate: 1 },
-    extraNotes: { depth: 2, scratch: true, changed: true },
+    extraNotes: { depth: 2, scratch: true, sounds: original.preparedChart!.extraNoteSounds! },
   });
+  expect(replay.play.extraNotes!.changed).toBe(true);
   expect(replay.chart.backgroundNotes).toHaveLength(1);
   for (const options of [{ replay }, { fixedArrangement: replay, autoPlay: false }]) {
     const restored = prepare({ judgeRuleset: 'lr2', ...options }, entry);

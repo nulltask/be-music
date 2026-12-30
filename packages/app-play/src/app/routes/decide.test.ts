@@ -1,6 +1,7 @@
 import { parseChart } from '@be-music/chart-parser/core';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { AudioService } from '@be-music/player-browser/audio';
 import type { BrowserChartCollection, ChartFileHashes } from '@be-music/player-browser/collection';
 import {
@@ -284,6 +285,15 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     expect(h.deps.sceneSettings.savesScore).toHaveBeenCalledWith({ practice: false });
   });
 
+  test('the screen of a recorded run says whether its score is saved by the options it was recorded with', async () => {
+    const h = await harness();
+    vi.mocked(h.deps.sceneSettings.savesScore).mockImplementation((play) => play?.replay === undefined);
+    const playedReplay = { play: { mode: 'manual' } } as unknown as BeMusicReplay;
+    await h.startCourse(chartEntry('a'), { start: async () => {}, replay: true, playedReplay });
+    expect(h.decides[0]!.options.savesScore).toBe(false);
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenLastCalledWith(expect.objectContaining({ replay: playedReplay }));
+  });
+
   test('the Options dialog’s auto play goes on the screen when the start set none', async () => {
     const h = await harness();
     h.deps.guiState.autoPlay = true;
@@ -339,7 +349,7 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
       h.deps.setPlayStatus.mock.invocationCallOrder[0]!,
     );
     // Pitch follows tempo at the slider's tempo: the tempo slider stays live during the play.
-    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true, chartEntry('a'));
+    expect(h.deps.lockReplayOptionsForPlay).toHaveBeenCalledWith(true);
     // Automatic recording starts with the play.
     expect(startAutomaticRecording).toHaveBeenLastCalledWith(h.recording);
     expect(play.start.mock.invocationCallOrder[0]).toBeGreaterThan(

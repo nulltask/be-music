@@ -1,6 +1,6 @@
 import { resolveChart, resolveReferencedBmsWAVResources } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
-import { createEmptyJSON } from '@be-music/chart-source';
+import { type BeMusicJSON, createEmptyJSON } from '@be-music/chart-source';
 import { resolvePlayChart } from '@be-music/player-engine';
 import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
@@ -49,6 +49,12 @@ function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
   } as unknown as BeMusicReplay;
 }
 
+/** `chart` as {@link PlayMediaContext.preparedChart} holds it. */
+function preparedOf(chart: BeMusicJSON) {
+  const resolved = resolveChart(chart);
+  return { resolvedChart: resolved, defaultChart: resolved, everyBranch: resolved, totalSeconds: 2 };
+}
+
 /** What the engine's audio session, the one that sounds the play, gets of `media`. */
 function engineAudio(media: PlayMediaContext) {
   return buildEngineAudio(media as unknown as PlayEngineContext, media.audioContext!, media.audioBus!);
@@ -72,7 +78,7 @@ function context(
     chart: { chart: createEmptyJSON('bms'), chartPath: 'a/chart.bms' } as never,
     source: {} as never,
     resolvedChart: createEmptyJSON('bms'),
-    preparedChart: { resolvedChart: resolveChart(createEmptyJSON('bms')) },
+    preparedChart: preparedOf(createEmptyJSON('bms')),
     disposed: false,
     tempo: 1,
     playbackTempo: 1,
@@ -262,7 +268,7 @@ test('a `#CONDITIONAL` play loads the key-bound BGA of every branch', async () =
     bgaVideos: new Map(),
     resolvedChart: chart,
     conditionalChart,
-    preparedChart: { resolvedChart: resolveChart(chart) },
+    preparedChart: preparedOf(chart),
     preparePixiUpload: async () => undefined,
   };
   await prepareBGA(media as unknown as PlayMediaContext);
@@ -286,7 +292,7 @@ test('a `#CONDITIONAL` play loads the samples of every branch, and counts their 
     hasBGA: false,
     resolvedChart: chart,
     conditionalChart,
-    preparedChart: { resolvedChart: resolveChart(chart) },
+    preparedChart: preparedOf(chart),
   } as unknown as PlayMediaContext;
   await prepareAudio(media);
   const loaded = vi.mocked(loadPlaySamples).mock.lastCall![0].chart;

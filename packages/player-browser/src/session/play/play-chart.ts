@@ -179,6 +179,7 @@ export interface PlayChartContext {
   >;
   chart: LibraryChart | undefined;
   resolvedChart: BeMusicJSON | undefined;
+  /** The chart of the `#DEFAULT` branches, which the play starts on. */
   resolvedPlayChart: ResolvedChart | undefined;
   /** The chart on the path its `#CONDITIONAL` blocks have picked so far. */
   activePlayChart: ResolvedChart | undefined;
@@ -417,7 +418,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     }).seeds;
     applySevenToNine(prepared, sevenToNine);
   }
-  const resolvedPlay = prepared.resolvedChart;
+  const resolvedPlay = prepared.defaultChart;
   ctx.resolvedPlayChart = resolvedPlay;
   ctx.activePlayChart = undefined;
   ctx.secondPlayerEvents = undefined;
@@ -425,8 +426,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   adoptNotesInPlay(ctx, prepared);
   adoptChartLayout(ctx, prepared);
   const branches = resolveConditionalBranches(conditionalChart?.prepared?.conditionalBlocks);
-  adoptChartTimelines(ctx, resolvedPlay, resolvedPlay, branches);
-  ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, resolvedPlay);
+  adoptChartTimelines(ctx, resolvedPlay, prepared, branches);
+  ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, prepared.everyBranch);
   adoptPlayLength(ctx);
   // Initialize gauge with the actual playable-note count and the chart's #TOTAL value so PG/GR gain matches LR2: a
   // long chart with TOTAL=300 and 1000 notes gets +0.3 per PG/GR, while a short TOTAL=160 100-note chart gets +1.6
@@ -468,7 +469,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
             tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
         );
       adoptNotesInPlay(ctx, prepared);
-      adoptChartTimelines(ctx, active, resolvedPlay, branches);
+      adoptChartTimelines(ctx, active, prepared, branches);
       adoptPlayLength(ctx);
       // The beatoraja layer retains the cue object it received when mounted.
       const mounted = ctx.bgaTimeline;
@@ -809,29 +810,29 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
  * the chart they make.
  */
 function collectAutoSampleTriggers(
-  chart: ResolvedChart,
+  { everyBranch, resolvedChart }: PreparedPlaybackChartData,
   branches: readonly (number | undefined)[],
   timing: ResolvedChart['timing'],
 ): TimedSampleTrigger[] {
-  return chart.sampleTriggers
+  return everyBranch.sampleTriggers
     .filter(({ channel, event: { prepared: { conditional: tag } = {} } }) => {
       if (isPlayableInputChannel(channel)) return false;
       return tag === undefined || branches[tag.block] === tag.branch;
     })
     .map((trigger) =>
-      timing === chart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
+      timing === resolvedChart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
     )
     .sort((left, right) => left.seconds - right.seconds);
 }
 
 /**
- * The timing, scroll and sample timelines the play reads each frame, by the clock of `path`: the chart prepared, or that
- * of the `#CONDITIONAL` branches in play. The sounds are those of `prepared`, which holds every branch's.
+ * The timing, scroll and sample timelines the play reads each frame, by the clock of `path`: the chart of the
+ * `#CONDITIONAL` branches in play.
  */
 function adoptChartTimelines(
   ctx: PlayChartContext,
   path: ResolvedChart,
-  prepared: ResolvedChart,
+  prepared: PreparedPlaybackChartData,
   branches: readonly (number | undefined)[],
 ): void {
   const { timing } = path;
@@ -849,14 +850,14 @@ function adoptChartTimelines(
 /** The slice of its sample each sound of a bmson or LRX chart plays. */
 function resolveSlicePlayback(
   resolved: BeMusicJSON,
-  resolvedPlay: ResolvedChart,
+  { sampleTriggers }: Pick<ResolvedChart, 'sampleTriggers'>,
 ): PlayChartContext['bmsonSlicePlayback'] {
-  if (resolved.sourceFormat === 'lrx') return collectTriggerVoicePlayback(resolvedPlay.sampleTriggers);
+  if (resolved.sourceFormat === 'lrx') return collectTriggerVoicePlayback(sampleTriggers);
   if (resolved.sourceFormat !== 'bmson') return undefined;
   // Use the model's source-channel slicing, including boundaries whose up event has no matching LN.
   // Recomputing from displayed notes would omit those silent boundaries and lengthen the preceding slice.
   return new Map(
-    resolvedPlay.sampleTriggers.map((trigger) => [
+    sampleTriggers.map((trigger) => [
       trigger.event,
       {
         offsetSeconds: trigger.sampleOffsetSeconds,

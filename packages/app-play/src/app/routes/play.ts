@@ -14,8 +14,10 @@ import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '
 import {
   createPlayScene,
   PlayOptionMismatchError,
+  type GhostSource,
   type PixiSceneHost,
   type PlayScene,
+  type PlaySceneEvents,
   type PlaySceneKit,
   type PlaySceneOptions,
   type PlaySceneSettings,
@@ -44,6 +46,7 @@ import {
   type CourseStagePlay,
 } from '../../course-flow.ts';
 import { skipsCourseStageResult } from '../../course-result.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
 import { Latest } from '../../latest.ts';
@@ -192,7 +195,7 @@ export interface PlayRouteDeps {
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
-  readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
+  readonly lockReplayOptionsForPlay: (liveTempo?: boolean) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
@@ -384,12 +387,11 @@ export class PlayRoute {
     chartEntry: LibraryChart,
     family: PlaySceneKit['family'],
     bestEXScore: number,
-  ): Pick<PlaySceneOptions, 'bestScoreReplay'> {
+  ): GhostSource | undefined {
     const replays = this.ghostSources?.replays;
-    if (family === 'built-in' || bestEXScore === 0 || replays === undefined) return {};
+    if (family === 'built-in' || bestEXScore === 0 || replays === undefined) return undefined;
     const target = libraryChartReplaySlotTarget(chartEntry);
-    const source = target && createBestScoreReplaySource(replays, target, bestEXScore);
-    return source !== undefined ? { bestScoreReplay: source } : {};
+    return target && createBestScoreReplaySource(replays, target, bestEXScore);
   }
 
   /**
@@ -551,13 +553,21 @@ export class PlayRoute {
     const { onExit, onChartFinished, onRestart, onHiSpeedChange, onTempoChange } = callbacks;
     const source = resolveChartSource(this.library.collection, chartEntry);
     const practiceRange = practicing ? this.practiceRange?.(chartEntry) : undefined;
-    const rankingTarget = this.rankingTargetOf(chartEntry);
     const bestEXScore = this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0;
-    const view = createPlayScene(kit, {
+    const options = withoutUndefined<PlaySceneOptions>({
+      // The scene's own: the play listens for its keys and pads itself.
+      keyTarget: undefined,
+      now: undefined,
+      controls: undefined,
+      gamepad: undefined,
+      shouldSkipGamepad: undefined,
       chart: chartEntry,
       allowSeek: 'practice',
-      ...(practiceRange !== undefined ? { practiceRange } : {}),
-      ...(source !== undefined ? { source } : {}),
+      // For a play that goes on from another one, or hands its lanes to AUTO: the preview's.
+      autoPlaySwitch: undefined,
+      skipIntro: undefined,
+      practiceRange,
+      source,
       settings:
         kit.family === 'built-in'
           ? {
@@ -571,15 +581,15 @@ export class PlayRoute {
               skinAdjust: this.skinAdjust,
               ...this.resolveGhost(chartEntry, kit.family, { replay, courseStage, nonstop }),
             },
-      ...(course !== undefined
-        ? { course: { ...course, ...(this.activeCourse?.run.practice === true ? { practice: true } : {}) } }
-        : {}),
-      ...(replay !== undefined ? { replay } : {}),
-      ...(overrides.preResolved !== undefined ? { preResolved: overrides.preResolved } : {}),
+      course:
+        course !== undefined
+          ? { ...course, ...(this.activeCourse?.run.practice === true ? { practice: true } : {}) }
+          : undefined,
+      replay,
+      preResolved: overrides.preResolved,
       // KaleidBeat `#CONDITIONAL` conditions read `LAMP`: the chart's best clear lamp as the play starts.
-      ...(replay === undefined
-        ? { conditionalLamp: this.records.lookupChartBestRecord(chartEntry)?.lamp ?? 'NO_PLAY' }
-        : {}),
+      conditionalLamp:
+        replay === undefined ? (this.records.lookupChartBestRecord(chartEntry)?.lamp ?? 'NO_PLAY') : undefined,
       audio: this.audio,
       sounds: this.familyKits.selectSoundSet(kit.family),
       host: this.sceneHost,
@@ -596,11 +606,14 @@ export class PlayRoute {
           : bestEXScore,
       },
       // A NONSTOP run and a PRACTICE play other notes than the record is of.
-      ...(practicing || nonstop !== undefined ? {} : this.resolveBestScoreReplay(chartEntry, kit.family, bestEXScore)),
-      ...(rankingTarget !== undefined ? { rankingTarget } : {}),
+      bestScoreReplay:
+        practicing || nonstop !== undefined
+          ? undefined
+          : this.resolveBestScoreReplay(chartEntry, kit.family, bestEXScore),
+      rankingTarget: this.rankingTargetOf(chartEntry),
       chartFacts: this.chartFacts(chartEntry),
-      ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
-      on: {
+      playerName: this.scoreboard.playerName,
+      on: withoutUndefined<PlaySceneEvents>({
         exit: onExit,
         finish: (result) => onChartFinished(result),
         restart: onRestart,
@@ -622,8 +635,11 @@ export class PlayRoute {
         skinAdjust: (adjust) => {
           this.skinAdjust = adjust;
         },
-      },
+        // The play waits for the analysis as it loads, and says nothing of it.
+        loudnessAnalysis: undefined,
+      }),
     });
+    const view = createPlayScene(kit, options);
     this.latches.set(view, latches);
     return view;
   }
@@ -942,7 +958,6 @@ export class PlayRoute {
     );
     this.lockReplayOptionsForPlay(
       allowsLiveTempo(this.guiState, { replay: overrides.replay !== undefined, tempo: view.getTempo() }),
-      chartEntry,
     );
     // No splash covers the load window here: the play shows first, so `prepare` draws the playfield in its loading
     // state while the chart's audio decodes, then the play starts.

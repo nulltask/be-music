@@ -1,6 +1,7 @@
 // The plays on their way to the Scoreboard. Each is written down before it is sent and struck off once the Scoreboard
 // has answered for it, so a play made offline, or cut off by a closed tab, is sent later instead of never. One whose
-// answer was lost is sent again: the Scoreboard knows a play it already has (docs/scoreboard.md section 5.2).
+// answer was lost is sent again: the Scoreboard knows a play it already has (docs/scoreboard.md section 5.2). The best
+// EX-SCOREs it has taken stay on record here, for the "Submit when" rule (`scoreboard-submit-rule.ts`).
 
 import {
   submitCourseToScoreboard,
@@ -11,6 +12,7 @@ import {
   type ScoreboardSubmission,
   type ScoreboardSubmitResult,
 } from './scoreboard.ts';
+import type { PlayStanding } from './scoreboard-submit-rule.ts';
 import { UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { readRenewedSession, renewSession } from './session-renewal.ts';
 
@@ -40,6 +42,20 @@ export interface OutboxEntry<K extends OutboxKind = OutboxKind> {
    * (`UNVERIFIED_OWNER`): its plays go to the account signed in once the player is online.
    */
   readonly owner: string;
+  /** What the play is compared with; none for a course run, which is always sent. */
+  readonly standing?: PlayStanding;
+}
+
+/** The plays of one player that one best is kept of: the owner, and a {@link PlayStanding} without its EX-SCORE. */
+export type OutboxPlace = readonly [
+  owner: string,
+  ruleset: PlayStanding['ruleset'],
+  board: PlayStanding['board'],
+  chartFingerprint: string,
+];
+
+function placeOf(owner: string, { ruleset, board, chartFingerprint }: PlayStanding): OutboxPlace {
+  return [owner, ruleset, board, chartFingerprint];
 }
 
 /** Where the kept plays are (`scoreboard-outbox-database.ts`). */
@@ -49,6 +65,12 @@ export interface OutboxStore {
   read(id: string): Promise<unknown>;
   write(id: string, entry: OutboxEntry): Promise<void>;
   remove(id: string): Promise<void>;
+  /** The kept plays of `place`. */
+  waitingAt(place: OutboxPlace): Promise<unknown[]>;
+  /** The best EX-SCORE the Scoreboard has taken at `place`, if any. */
+  best(place: OutboxPlace): Promise<unknown>;
+  /** Makes `exScore` the best at `place`, unless a better one is there. */
+  raiseBest(place: OutboxPlace, exScore: number): Promise<void>;
 }
 
 /** What became of a play that was sent. */
@@ -88,6 +110,14 @@ function isKeptFor(owner: string | undefined): owner is string {
   return owner === UNVERIFIED_OWNER || owner?.startsWith('account-') === true;
 }
 
+/** Whether the Scoreboard put a play it took among those of `standing`: it may keep one out of the rankings itself. */
+function isTakenAt({ board, ruleset }: PlayStanding, result: ScoreboardSubmitResult): boolean {
+  if (result.status === 'failed') return false;
+  if (board === 'unranked') return true;
+  const truncated = result.results.some((entry) => entry.ruleset === ruleset && entry.outcome !== undefined);
+  return result.unranked === undefined && !truncated;
+}
+
 /** A stored entry; `undefined` for one that is gone, or that another version of the player wrote. */
 function readEntry(stored: unknown): OutboxEntry | undefined {
   const entry = stored as Partial<OutboxEntry> | undefined;
@@ -113,15 +143,38 @@ export class ScoreboardOutbox {
     this.options = options;
   }
 
+  /**
+   * The best EX-SCORE of the player's plays of the same standing that the Scoreboard has taken or that wait here to be
+   * sent. `undefined` when none is known, which does not say that it has none. Never rejects.
+   */
+  public async best(standing: PlayStanding): Promise<number | undefined> {
+    const owner = this.options.owner();
+    if (!isKeptFor(owner)) return undefined;
+    const place = placeOf(owner, standing);
+    const { store } = this.options;
+    const known = await Promise.all([store.best(place), store.waitingAt(place)]).catch(() => undefined);
+    if (known === undefined) return undefined;
+    const [taken, waiting] = known;
+    const exScores = [taken, ...waiting.map((stored) => readEntry(stored)?.standing?.exScore)].filter(
+      (exScore) => typeof exScore === 'number',
+    );
+    return exScores.length === 0 ? undefined : Math.max(...exScores);
+  }
+
   /** Sends a play now, and keeps it until the Scoreboard has answered for it. Never rejects. */
-  public async send<K extends OutboxKind>(kind: K, submission: Submissions[K]): Promise<Delivery<K>> {
+  public async send<K extends OutboxKind>(
+    kind: K,
+    submission: Submissions[K],
+    standing?: PlayStanding,
+  ): Promise<Delivery<K>> {
     const owner = this.options.owner();
     if (!isKeptFor(owner)) return { ...(await this.deliver(kind, submission, undefined)), kept: false };
     // Ids sort by the time of the play.
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const delivery = await this.alone(id, async () => {
       // Sending does not wait for the store, nor depend on it.
-      const written = this.options.store.write(id, { version: 0, kind, submission, owner }).then(
+      const entry = { version: 0, kind, submission, owner, ...(standing === undefined ? {} : { standing }) } as const;
+      const written = this.options.store.write(id, entry).then(
         () => true,
         (error: unknown) => {
           this.options.warn('a play could not be kept until the Scoreboard has it', error);
@@ -130,6 +183,7 @@ export class ScoreboardOutbox {
       );
       const sent = await this.deliver(kind, submission, owner);
       const kept = await written;
+      await this.noteTaken(owner, standing, sent);
       if (kept && !sent.kept) await this.strikeOff(id);
       return { ...sent, kept: sent.kept && kept };
     });
@@ -172,6 +226,7 @@ export class ScoreboardOutbox {
         if (entry === undefined || (entry.owner !== session.owner && entry.owner !== UNVERIFIED_OWNER))
           return undefined;
         const answer = await this.deliver(entry.kind, entry.submission, entry.owner);
+        await this.noteTaken(session.owner, entry.standing, answer);
         if (!answer.kept) await this.strikeOff(id);
         return answer;
       });
@@ -205,6 +260,20 @@ export class ScoreboardOutbox {
     } catch (error) {
       return { error, kept: true };
     }
+  }
+
+  /** Keeps the EX-SCORE of a play the Scoreboard took. One that is not kept only lets a lower play be sent. */
+  private async noteTaken(
+    owner: string | undefined,
+    standing: PlayStanding | undefined,
+    sent: Delivery,
+  ): Promise<void> {
+    // Whose play it was, a page that could not tell does not know.
+    if (standing === undefined || owner === undefined || owner === UNVERIFIED_OWNER) return;
+    if (sent.result === undefined || !isTakenAt(standing, sent.result as ScoreboardSubmitResult)) return;
+    await this.options.store
+      .raiseBest(placeOf(owner, standing), standing.exScore)
+      .catch((error: unknown) => this.options.warn('what the Scoreboard has taken could not be kept', error));
   }
 
   /** A play that stays stored by mistake is only sent once more. */
