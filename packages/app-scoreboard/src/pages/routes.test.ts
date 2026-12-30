@@ -378,7 +378,7 @@ describe('site icons', () => {
 
 describe('API reference', () => {
   test('keeps the API reference and specifications offline by default', async () => {
-    for (const path of ['/api-reference', '/api/v0/openapi.json', '/api/v1/openapi.json']) {
+    for (const path of ['/api-reference', '/api/v0/openapi.json', '/api/public/v0/openapi.json']) {
       expect((await fetchApp(path)).status).toBe(404);
     }
     for (const lang of ['ja', 'en']) {
@@ -728,7 +728,7 @@ describe('Scoreboard pages', () => {
     const ranking = await page(`/charts/${encodeURIComponent(chart.chartFingerprint)}`);
     expect(ranking.status).toBe(200);
     expect(ranking.html).toContain('2 players');
-    // Ranked by EX score: 18 (nine PGREATs) above 8.
+    // Ranked by EX-Score: 18 (nine PGREATs) above 8.
     // EX-Score over its rate: ten notes make a maximum of 20.
     // The EX-Score sits over its DJ LEVEL and rate.
     expect(ranking.html).toMatch(/>18<\/span><\/div><div class="[^"]*">.*?>AAA<\/span> 90\.00%</);
@@ -792,7 +792,7 @@ describe('Scoreboard pages', () => {
     expect(player.status).toBe(200);
     expect(player.html).toContain(`@${firstHandle}`);
     // Player figures: plays, charts, the lamp and DJ Rank spreads of their bests, and the rulesets they played under.
-    expect(player.html).toContain('>Average rate<');
+    expect(player.html).toContain('>Average score percentage<');
     // Totals: the play time and the notes, with every judgment, and every lamp and rank in the legends.
     expect(player.html).toContain('>Play time<');
     expect(player.html).toContain('>Judgments<');
@@ -802,7 +802,7 @@ describe('Scoreboard pages', () => {
 
     // In Japanese, the player and score pages too.
     const playerJa = await page(`/players/${firstHandle}`, 'lb-lang=ja');
-    expect(playerJa.html).toContain('>平均レート<');
+    expect(playerJa.html).toContain('>平均達成率<');
     expect(playerJa.html).toContain('>判定<');
     expect(playerJa.html).toContain('>最新のプレイ<');
     const scoreJa = await page(`/scores/${firstScore}`, 'lb-lang=ja');
