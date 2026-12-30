@@ -2,7 +2,9 @@ import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { hideDormantBranches } from './notes-in-play.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
+import type { ChangedObject } from './conditional-changed-objects.ts';
 import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
+import { listChartObjects, selectDefaultObjects, type ChartObjects, type ChartWithoutObjects } from './every-branch.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -111,7 +113,8 @@ export interface PreparedPlaybackChartData {
   practiceLoopStartSeconds?: number;
   practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
-  practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
+  /** The judged notes of the whole chart, before the range was cut: PRACTICE's TOTAL scales against their count. */
+  practiceSourceNotes?: readonly TimedPlayableNote[];
   practiceChangedObjectCount?: number;
   battleSourceVariant?: import('@be-music/chart-model').ChartPlayVariant;
   battleTempo?: number;
@@ -128,14 +131,15 @@ export interface PreparedPlaybackChartData {
   lr2ExtraEffectiveLevel?: LR2ExtraLevel;
   lr2ExtraConvertedObjectCount?: number;
   lr2ExtraTempo?: number;
-  extraNoteChangeCount?: number;
+  /** The background sounds EXTRA NOTE made notes of, in every branch of the chart. */
+  extraNoteSounds?: readonly ChangedObject[];
   /** See `ReplayChart.backgroundNotes`. Absent too in the playback of a replay that does not tell. */
   backgroundNotes?: BackgroundNotes;
   longNoteModifierChangeCount?: number;
   /** How many notes the Long Note Override changed the kind of. */
   longNoteOverrideChangeCount?: number;
-  /** Number of mines actually changed; selection alone does not imply a source assist. */
-  mineModifierChangeCount?: number;
+  /** The mines REMOVE took out, in every branch of the chart; selection alone does not imply a source assist. */
+  removedMines?: readonly ChangedObject[];
   invisibleNotes: TimedPlayableNote[];
   /**
    * KaleidBeat dummy taps and dummy long notes: in `renderNotes` to be drawn, in no list the judge reads. The judge
@@ -167,8 +171,21 @@ export interface PreparedPlaybackChartData {
    * `extractTimedNotes`). Manual play sounds them as background audio. Omitted means none.
    */
   shadowedNotes?: TimedPlayableNote[];
-  /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
-  resolvedChart: ResolvedChart;
+  /**
+   * The resolved chart the notes were prepared from (`resolveChart`), without its objects: its tempo map, timelines and
+   * chart facts. The objects are in {@link defaultChart} and {@link everyBranch}, which say what branches theirs are of.
+   */
+  resolvedChart: ChartWithoutObjects;
+  /**
+   * The chart of the `#DEFAULT` branches, objects included: what the play starts on and is counted by. For a chart
+   * without `#CONDITIONAL` blocks, the chart.
+   */
+  defaultChart: ResolvedChart;
+  /**
+   * The objects of every `#CONDITIONAL` branch, the ones the play never takes among them. For whoever loads what the play
+   * can come to sound; what is in play is `listNotesInPlay`'s and the `active` chart of {@link onConditionalTimeline}.
+   */
+  everyBranch: ChartObjects;
   /**
    * Refresh host timelines, and the notes in play (`listNotesInPlay`), after a branch switch or seek. `branches` holds
    * the branch in play of each `#CONDITIONAL` block, as `resolveConditionalBranches` gives it. In a two-player play it is
@@ -272,12 +289,13 @@ export function preparePlaybackChart(
   const { battle, scrollAddition, softLanding, scrollResult } = converted;
   const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, modifiers, random);
-  const { notes, mania, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
+  const { notes, mania, longChanges, removedMines, landmineNotes, dummyNotes, extraResult } = placed;
   const { backgroundNotes } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
     placed;
   const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
   resolved = laid.chart;
+  const defaultChart = selectDefaultObjects(resolved, options.conditionalChart?.prepared?.conditionalBlocks);
   const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
   const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
   const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
@@ -300,7 +318,7 @@ export function preparePlaybackChart(
           practicePreviewShift: loopShift,
           practiceStartSeconds: practiceRange.startMs / 1000,
           practiceEndSeconds: practiceRange.endMs / 1000,
-          practiceSourceNotes: practice.sourceNotes,
+          practiceSourceNotes: laid.practiceSourceNotes,
           practiceChangedObjectCount: practice.changedObjectCount,
         }
       : {}),
@@ -309,14 +327,14 @@ export function preparePlaybackChart(
     lr2ExtraEffectiveLevel: lr2Extra?.level ?? modifiers.lr2ExtraLevel,
     lr2ExtraConvertedObjectCount: lr2Extra?.changes ?? 0,
     lr2ExtraTempo: options.speed ?? 1,
-    extraNoteChangeCount: extraResult.changes,
+    extraNoteSounds: extraResult.converted,
     ...(backgroundNotes !== undefined ? { backgroundNotes } : {}),
     notes,
     longNoteModifierChangeCount: longChanges,
     longNoteOverrideChangeCount: longNoteOverrideChanges,
     laneSoundNotes,
     landmineNotes,
-    mineModifierChangeCount: mineResult.changes,
+    removedMines,
     invisibleNotes,
     ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
     renderNotes,
@@ -330,7 +348,9 @@ export function preparePlaybackChart(
     scorableNotes,
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
-    resolvedChart: resolved,
+    resolvedChart: defaultChart,
+    defaultChart,
+    everyBranch: listChartObjects(resolved),
     ...(conditionalTimeline ? { conditionalTimeline } : {}),
     ...(conditionalCandidates ? { conditionalCandidates } : {}),
     ...(conditionalTimings ? { conditionalTimings } : {}),
@@ -617,7 +637,7 @@ function placePlaybackNotes(
     notes,
     mania,
     longChanges,
-    mineResult,
+    removedMines: mineMode === 'REMOVE' ? converted.chart.mines : [],
     backgroundNotes,
     landmineNotes,
     dummyNotes,
@@ -677,6 +697,24 @@ export function resolveChartTextEndSeconds(chart: Pick<ResolvedChart, 'source' |
   return last === undefined ? 0 : last.seconds + 1;
 }
 
+/** Binds the lanes of a chart's notes, and lists the notes a play judges on them. */
+function bindJudgedNotes(
+  {
+    notes,
+    landmineNotes,
+    invisibleNotes,
+  }: Pick<ReturnType<typeof placePlaybackNotes>, 'notes' | 'landmineNotes' | 'invisibleNotes'>,
+  bindLanes: (channels: string[]) => LaneBinding[],
+) {
+  const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
+  const laneBindings = bindLanes(channels);
+  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
+  const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
+  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  return { channels, laneBindings, activeFreeZoneChannels, scorableNotes };
+}
+
 /** The play's length, its PRACTICE range and the lanes the notes are bound to. */
 function layOutPlaybackChart(
   { battleMode, chartNotes }: ReturnType<typeof convertPlaybackChart>,
@@ -697,6 +735,23 @@ function layOutPlaybackChart(
   // whatever still sounds or shows then. A note still to be judged keeps the play going (`play-loop.ts`).
   const lrxEndSeconds = resolveLRXPlayEndSeconds(resolved);
   if (lrxEndSeconds !== undefined) totalSeconds = lrxEndSeconds;
+  const laneModeOptions = {
+    player: resolved.source.bms.player,
+    chartExtension: options.laneModeExtension,
+    playVariant,
+    laneKeys: options.laneKeys,
+    playSide: options.playSide,
+  };
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const bindLanes = (channels: string[]): LaneBinding[] =>
+    pedal
+      ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
+      : createLaneBindings(channels, laneModeOptions);
+  const conditionalBlocks = options.conditionalChart?.prepared?.conditionalBlocks;
+  // Listed on the whole chart as a play of it does, before PRACTICE takes the notes outside its range out.
+  const practiceSourceNotes = options.practice ? bindJudgedNotes(placed, bindLanes).scorableNotes : undefined;
+  // Without an `END TIME` the range reaches the end of the longest branch, so the one taken keeps its notes. The play
+  // itself ends with the branches it takes (`createSessionPlayEnd`).
   const practiceRange =
     options.practice !== undefined
       ? resolvePracticeRange(
@@ -729,40 +784,20 @@ function layOutPlaybackChart(
       : undefined;
   const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
   const renderNotes = inBeatOrder(dummyNotes.length > 0 ? [...playedRenderNotes, ...dummyNotes] : playedRenderNotes);
-  const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
-  const laneModeOptions = {
-    player: resolved.source.bms.player,
-    chartExtension: options.laneModeExtension,
-    playVariant,
-    laneKeys: options.laneKeys,
-    playSide: options.playSide,
-  };
-  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
-  const laneBindings = pedal
-    ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
-    : createLaneBindings(channels, laneModeOptions);
+  const { channels, laneBindings, activeFreeZoneChannels, scorableNotes } = bindJudgedNotes(placed, bindLanes);
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
   const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
-  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
-  const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
-  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
-  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   // The judge walks its lists by time.
   for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
-  hideDormantBranches(options.conditionalChart?.prepared?.conditionalBlocks, [
-    notes,
-    scorableNotes,
-    landmineNotes,
-    invisibleNotes,
-    dummyNotes,
-  ]);
+  hideDormantBranches(conditionalBlocks, [notes, scorableNotes, landmineNotes, invisibleNotes, dummyNotes]);
 
   return {
     chart: resolved,
     totalSeconds,
     practiceRange,
     practice,
+    practiceSourceNotes,
     practiceWindow,
     loopShift,
     fixedEnd,

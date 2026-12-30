@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { LibraryChart, LibraryFolderOrder, ScoreboardSort } from '@be-music/player-scene-model';
 import { RetryLaterError } from './paged-list.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import type { ChartSummary, fetchChartSummaries } from './scoreboard-lists.ts';
 import { SORT_FRESH_MS, ScoreboardSorts, scoreboardSortKey } from './scoreboard-sorts.ts';
 
@@ -51,6 +52,7 @@ describe('ScoreboardSorts', () => {
 
   const service = (player: string | undefined = 'me') => {
     const sorts = new ScoreboardSorts({
+      caches: new ScoreboardCaches(),
       ruleset: () => ruleset,
       ownEXScore: () => 100,
       order: (order) => orders.push(order),
@@ -74,7 +76,14 @@ describe('ScoreboardSorts', () => {
 
   test('offers the clear rate to anyone, the rest signed in, and none under a ruleset that is not ranked', () => {
     expect(service().available()).toEqual(['RIVAL_DIFF', 'RANK', 'CLEAR_RATE']);
-    const signedOut = new ScoreboardSorts({ ruleset: () => ruleset, ownEXScore: () => 0, order: () => {}, say, warn });
+    const signedOut = new ScoreboardSorts({
+      caches: new ScoreboardCaches(),
+      ruleset: () => ruleset,
+      ownEXScore: () => 0,
+      order: () => {},
+      say,
+      warn,
+    });
     expect(signedOut.available()).toEqual([]);
     signedOut.setPlayer(undefined);
     expect(signedOut.available()).toEqual(['CLEAR_RATE']);
@@ -121,6 +130,16 @@ describe('ScoreboardSorts', () => {
     sorts.wanted(request(['1', '2', '3']));
     await vi.waitFor(() => expect(orders).toHaveLength(5));
     expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  test('gives the order it was reading as a play was sent, and reads the folder again next time', async () => {
+    const sorts = service();
+    sorts.wanted(request(['1']));
+    sorts.submitted();
+    await settle();
+    sorts.wanted(request(['1'], 'CLEAR_RATE'));
+    await vi.waitFor(() => expect(orders).toHaveLength(2));
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   test('drops an answer for a folder the player has left for another', async () => {

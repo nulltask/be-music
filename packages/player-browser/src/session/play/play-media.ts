@@ -13,6 +13,7 @@ import {
   resolveLRXBGAProgram,
   type BGAOverflow,
   type KeyBoundBGACue,
+  type ResolvedChart,
   type TimedSampleTrigger,
   type TimingResolver,
 } from '@be-music/chart-model';
@@ -89,7 +90,15 @@ export interface PlayMediaContext {
   readonly conditionalChart?: BeMusicJSON;
   /** The chart the engine plays (`prepareChart`), prepared before the samples decode. */
   readonly preparedChart:
-    | Pick<PreparedPlaybackChartData, 'resolvedChart' | 'practicePlayStartSeconds' | 'totalSeconds'>
+    | Pick<
+        PreparedPlaybackChartData,
+        | 'resolvedChart'
+        | 'defaultChart'
+        | 'everyBranch'
+        | 'conditionalTimeline'
+        | 'practicePlayStartSeconds'
+        | 'totalSeconds'
+      >
     | undefined;
   readonly disposed: boolean;
   readonly paused: boolean;
@@ -210,7 +219,7 @@ export async function decodePlayAudio(
 ): Promise<void> {
   if (!ctx.source || !ctx.chart || !ctx.audioContext || !ctx.preparedChart) return;
   const chart = ctx.resolvedChart ?? ctx.chart.chart;
-  const { resolvedChart } = ctx.preparedChart;
+  const resolvedChart = chartSoundsToLoad(ctx.preparedChart);
   const pitchMode = ctx.options.tempoPitchMode ?? 'pitch';
   // Keep pitch: the samples are stretched to the play tempo (times a NONSTOP FIT stage's rate) once, here, and then
   // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM. A `#CONDITIONAL` play
@@ -299,10 +308,22 @@ export async function decodePlayAudio(
       : undefined;
 }
 
+/** The chart by the sounds of every `#CONDITIONAL` branch: the play loads them before it has picked any. */
+function chartSoundsToLoad({
+  resolvedChart: { source, timing },
+  everyBranch: { sampleTriggers },
+}: Pick<PreparedPlaybackChartData, 'resolvedChart' | 'everyBranch'>): Pick<
+  ResolvedChart,
+  'source' | 'timing' | 'sampleTriggers'
+> {
+  return { source, timing, sampleTriggers };
+}
+
 /**
  * The part of the chart a PRACTICE play of picked bars sounds ({@link LoadPlaySamplesOptions.window}): from where its
  * first round starts to its end, rest bars and long notes kept from before included; `undefined` for any other play,
- * which decodes every sample.
+ * which decodes every sample. The sounds are those of every `#CONDITIONAL` branch, and all of them count as in the range
+ * where a branch can change the clock: how long before the play one starts then depends on the branches it takes.
  */
 export function practiceSampleWindow(
   ctx: Pick<PlayMediaContext, 'options' | 'preparedChart'>,
@@ -310,12 +331,17 @@ export function practiceSampleWindow(
   const prepared = ctx.preparedChart;
   const range = ctx.options.practiceRange;
   if (ctx.options.replay !== undefined || range?.endMs === undefined || prepared === undefined) return undefined;
-  if (prepared.practicePlayStartSeconds === undefined) return undefined;
+  const startSeconds = prepared.practicePlayStartSeconds;
+  if (startSeconds === undefined) return undefined;
+  const { sampleTriggers } = prepared.everyBranch;
   return {
     window: {
-      startSeconds: prepared.practicePlayStartSeconds,
+      startSeconds,
       endSeconds: prepared.totalSeconds,
-      triggers: prepared.resolvedChart.sampleTriggers,
+      triggers:
+        prepared.conditionalTimeline === undefined
+          ? sampleTriggers
+          : sampleTriggers.map(({ sampleKey }) => ({ sampleKey, seconds: startSeconds })),
     },
   };
 }

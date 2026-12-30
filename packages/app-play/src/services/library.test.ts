@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
 // Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
@@ -144,6 +145,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     elements,
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
+    scoreboardCaches: new ScoreboardCaches(),
     showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,

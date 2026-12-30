@@ -134,10 +134,12 @@ describe('playbackChartPreparationOptions', () => {
 });
 
 describe('removeSessionMines', () => {
-  it('empties the shared mine arrays and counts the mines as changes under REMOVE only', () => {
+  it('empties the shared mine arrays and lists the mines among those removed under REMOVE only', () => {
     const landmineNotes = [{}, {}] as PreparedPlaybackChartData['landmineNotes'];
     const renderLandmineNotes = [...landmineNotes];
-    const prepared = chart({ landmineNotes, renderLandmineNotes, mineModifierChangeCount: 1 });
+    const [first, second] = landmineNotes;
+    const before = {} as (typeof landmineNotes)[number];
+    const prepared = chart({ landmineNotes, renderLandmineNotes, removedMines: [before] });
     removeSessionMines(prepared);
     expect(landmineNotes).toHaveLength(2);
     prepared.modifiers = resolveChartModifiers({ mineModifier: 'REMOVE' });
@@ -146,7 +148,8 @@ describe('removeSessionMines', () => {
     expect(landmineNotes).toHaveLength(0);
     expect(prepared.renderLandmineNotes).toBe(renderLandmineNotes);
     expect(renderLandmineNotes).toHaveLength(0);
-    expect(prepared.mineModifierChangeCount).toBe(3);
+    expect(prepared.removedMines).toEqual([before, first, second]);
+    expect(prepared.removedMines).toHaveLength(3);
   });
 });
 

@@ -2,7 +2,6 @@ import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } fro
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { BeatorajaGaugeCategory } from '../ruleset/definitions.ts';
 import type { PracticeGaugePick } from '../ruleset/practice-gauge.ts';
-import { countRulesetNotesOf, type RulesetNoteCounts } from '../ruleset/facts.ts';
 import { moveNotesToBackground } from './background-notes.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
@@ -117,7 +116,6 @@ export function resolvePracticePlayWindow(
   openingMeasureSeconds = 0,
 ): { startSeconds: number; endSeconds: number; firstStartSeconds: number } {
   const before = restBarCount(practice.restBarsBefore);
-  const after = restBarCount(practice.restBarsAfter);
   // A long note kept from before the range (`carriedLongNotes`) is played from its head: the bar it starts in leads.
   const leadMs =
     carriedFromMs !== undefined && carriedFromMs < range.startMs ? Math.max(0, carriedFromMs) : range.startMs;
@@ -132,20 +130,40 @@ export function resolvePracticePlayWindow(
         ? range.startMs / 1000
         : barHeadMs(chart, startBar) / 1000
       : restBarsHeadSeconds(before);
-  let endMs: number;
-  if (after === 0) endMs = range.endMs;
-  else if (practice.endMs === undefined) {
-    endMs = range.endMs + 1000;
-    if (after > 1) endMs = Math.max(endMs, barHeadMs(chart, barIndexAt(chart, range.endMs) + after));
-  } else endMs = Math.max(range.endMs, barHeadMs(chart, barIndexAt(chart, range.endMs) + after));
   // The first round starts a bar before the range at least, so its notes come down the lane instead of starting on the
   // judgement line; the loop goes back to `startSeconds`.
   const firstStartSeconds = before >= 1 ? startSeconds : restBarsHeadSeconds(1);
   return {
     startSeconds: Math.min(startSeconds, range.startMs / 1000),
-    endSeconds: endMs / 1000,
+    endSeconds: practiceEndMs(chart, practice, range.endMs) / 1000,
     firstStartSeconds: Math.min(firstStartSeconds, range.startMs / 1000),
   };
+}
+
+/** Where a PRACTICE play whose range ends at `rangeEndMs` ends, in chart milliseconds ({@link resolvePracticePlayWindow}). */
+function practiceEndMs(
+  chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
+  practice: Pick<PlayPractice, 'endMs' | 'restBarsAfter'>,
+  rangeEndMs: number,
+): number {
+  const after = restBarCount(practice.restBarsAfter);
+  if (after === 0) return rangeEndMs;
+  const restEndMs = (): number => barHeadMs(chart, barIndexAt(chart, rangeEndMs) + after);
+  if (practice.endMs !== undefined) return Math.max(rangeEndMs, restEndMs());
+  return after > 1 ? Math.max(rangeEndMs + 1000, restEndMs()) : rangeEndMs + 1000;
+}
+
+/**
+ * Where a PRACTICE play without an `END TIME` ends, in chart seconds, on a chart whose last object ends at
+ * `chartEndSeconds`: for a play whose `#CONDITIONAL` branches settle how long its chart is.
+ */
+export function resolvePracticeChartEndSeconds(
+  chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
+  practice: PlayPractice,
+  chartEndSeconds: number,
+): number {
+  const range = resolvePracticeRange(practice, Math.floor(chartEndSeconds * 1000));
+  return practiceEndMs(chart, practice, range.endMs) / 1000;
 }
 
 /**
@@ -202,8 +220,7 @@ export function createPracticeLoopPreviewNotes(
 /**
  * `PracticeModifier`: move every judged object outside `[start, end)` to the background. A long note leaves with
  * either end outside, since moving one end moves its pair, unless `carriedLongNotes` keeps one held into the range from
- * before it (its head before `start`, its end in the range). Returns the scorable note counts from before, which the
- * PRACTICE TOTAL scales against.
+ * before it (its head before `start`, its end in the range).
  */
 export function applyPracticeRange(
   source: ResolvedChart,
@@ -213,12 +230,10 @@ export function applyPracticeRange(
   carriedLongNotes = false,
 ): {
   chart: ResolvedChart;
-  sourceNotes: RulesetNoteCounts;
   changedObjectCount: number;
   /** Where the earliest long note kept from before the range starts (`carriedLongNotes`), in chart milliseconds. */
   carriedFromMs?: number;
 } {
-  const sourceNotes: RulesetNoteCounts = countRulesetNotesOf(notes, source.lnMode);
   const before = notes.length + mines.length;
   // TimeLine times are whole milliseconds.
   const msOf = (seconds: number): number => Math.floor(seconds * 1000 + 1e-6);
@@ -247,7 +262,6 @@ export function applyPracticeRange(
   });
   return {
     chart: withChartOverrides(source, { sampleTriggers }),
-    sourceNotes,
     changedObjectCount: before - notes.length - mines.length,
     ...(carriedFromMs !== undefined ? { carriedFromMs } : {}),
   };

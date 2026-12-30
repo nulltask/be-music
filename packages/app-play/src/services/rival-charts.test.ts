@@ -19,6 +19,7 @@ import {
   rivalLabels,
   rowName,
 } from './rival-charts.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import { NotARivalError, type NearChart, type NearTarget, type Rival, type RivalChart } from './scoreboard-lists.ts';
 
 const HARD = clearLampRank('HARD');
@@ -177,6 +178,7 @@ describe('RivalCharts', () => {
     const readOffers = vi.fn(async () => ('offers' in options ? options.offers : new Map<string, OfferedEntry>()));
     const catalog = new RegistryCatalogCharts(vi.fn());
     const rivals = new RivalCharts({
+      caches: new ScoreboardCaches(),
       catalog,
       charts: () => state.charts,
       ruleset: () => state.ruleset,
@@ -250,6 +252,24 @@ describe('RivalCharts', () => {
     expect(h.rivals.folders()).toEqual([]);
     h.state.ruleset = 'lr2';
     h.rivals.setPlayer(undefined);
+    expect(h.rivals.folders()).toEqual([]);
+  });
+
+  test('keeps the rivals read last, whichever answer comes last', async () => {
+    const h = await harness();
+    const answers: ((rivals: Rival[]) => void)[] = [];
+    h.readRivals.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    h.wait(RIVAL_LISTS_FRESH_MS);
+    h.rivals.setPlayer('me');
+    // The rival ended it meanwhile: opening their folder says so, and the rivals are read again.
+    h.open(0);
+    h.reads[0]!.reject(new NotARivalError());
+    await h.flush();
+    expect(answers).toHaveLength(2);
+    answers[1]!([]);
+    await h.flush();
+    answers[0]!([{ handle: 'a', displayName: 'Ann' }]);
+    await h.flush();
     expect(h.rivals.folders()).toEqual([]);
   });
 
