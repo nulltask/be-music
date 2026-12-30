@@ -5,7 +5,7 @@ import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { GENERATED_AVATAR_VERSION } from '../avatars.ts';
 import { Avatar } from './components/basics.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { meta, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
+import { meta, PAGE_CACHE, pageMessages, signInPage, type PageContext } from './page.ts';
 
 function Card(props: { title: string; description?: string; children: PageContent }) {
   return html`<section class="card gap-4" data-size="sm">
@@ -27,17 +27,14 @@ export async function settingsPage(c: PageContext<'/settings'>) {
   const t = pageMessages(c).settings;
   const pageMeta = meta(c, t.title, t.description, [{ label: t.title, kind: 'settings' }]);
   if (viewer === null) {
-    return c.html(
-      renderHTML(
-        Layout({
-          meta: pageMeta,
-          children: html`${PageHeader({ title: t.title, kind: 'settings', children: html`${t.signedOutLead}` })}${Card({
-            title: t.signInTitle,
-            description: t.signInLead,
-            children: html`<button type="button" class="btn" data-account-action="open-sign-in">${t.signIn}</button>`,
-          })}`,
-        }),
-      ),
+    return signInPage(
+      c,
+      pageMeta,
+      html`${PageHeader({ title: t.title, kind: 'settings', children: html`${t.signedOutLead}` })}${Card({
+        title: t.signInTitle,
+        description: t.signInLead,
+        children: html`<button type="button" class="btn" data-account-action="open-sign-in">${t.signIn}</button>`,
+      })}`,
     );
   }
   if (c.env.AUTH_ISSUER) return c.redirect(new URL('/account', c.env.AUTH_ISSUER).href, 302);

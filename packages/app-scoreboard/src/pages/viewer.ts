@@ -3,6 +3,7 @@ import { loadAccount, type AccountSummary } from '../accounts.ts';
 import type { AppEnv } from '../app.ts';
 import { loadSession, passOnSetCookies } from '../auth.ts';
 import { openDatabase } from '../db/client.ts';
+import { accountsUnavailablePage } from './page.ts';
 
 /** Who is looking at a page: their account (and its id, to show them what only they may see), or null when signed out. */
 export type Viewer = AccountSummary & { userId: string; moderator?: boolean };
@@ -19,7 +20,8 @@ function needsViewer(path: string): boolean {
 
 /**
  * Reads the session cookie for the pages, so the header can show the signed-in player. The cookie is the one the
- * player and the API share (same origin); pages are private and revalidated, so showing it is safe.
+ * player and the API share (same origin); pages are private and revalidated, so showing it is safe. While Accounts cannot
+ * confirm the session, the page is shown as it is to anyone signed out, and nothing a page posts is taken.
  */
 export const loadViewer: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('viewer', null);
@@ -27,6 +29,8 @@ export const loadViewer: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (needsViewer(c.req.path)) {
     const loaded = await loadSession(c.env, c.req.raw);
     setCookies = loaded.setCookies;
+    c.set('accountsUnavailable', loaded.accountsUnavailable);
+    if (loaded.accountsUnavailable && !['GET', 'HEAD'].includes(c.req.method)) return accountsUnavailablePage(c);
     if (loaded.session !== null) {
       const account = await loadAccount(openDatabase(c.env.DB), loaded.session.user.id);
       const subject = 'account' in loaded.session ? loaded.session.account.sub : loaded.session.user.id;
