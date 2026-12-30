@@ -15,7 +15,6 @@ import {
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { CourseStagePlay } from '../course-flow.ts';
-import type { PlayerGUIState, SkinFamilyOverride } from '../types.ts';
 import { prepareLR2DecideVideos } from '@be-music/player-browser/skin';
 import { FamilyKits, type FamilyKitsOptions } from './family-kits.ts';
 
@@ -77,8 +76,8 @@ interface Fakes {
   kits: FamilyKits;
   lr2: { -readonly [K in keyof FamilyKitsOptions['lr2']]: FamilyKitsOptions['lr2'][K] };
   beatoraja: { -readonly [K in keyof FamilyKitsOptions['beatoraja']]: FamilyKitsOptions['beatoraja'][K] };
-  builtIn: { beMusicSkin: BeMusicSkin; builtInKit: BuiltInKit };
-  guiState: { skinFamilyOverride: SkinFamilyOverride; battleMode: PlayerGUIState['battleMode'] };
+  builtIn: { -readonly [K in keyof FamilyKitsOptions['builtIn']]: FamilyKitsOptions['builtIn'][K] };
+  guiState: { -readonly [K in keyof FamilyKitsOptions['guiState']]: FamilyKitsOptions['guiState'][K] };
 }
 
 function fakes(
@@ -103,8 +102,17 @@ function fakes(
     loadBeatorajaDecideKit: vi.fn(async () => BEATORAJA_KIT),
     selectSoundSet: vi.fn(() => BEATORAJA_SOUNDS),
   };
-  const builtIn: Fakes['builtIn'] = { beMusicSkin: BUILT_IN_KIT.skin, builtInKit: BUILT_IN_KIT };
-  const guiState: Fakes['guiState'] = { skinFamilyOverride: 'auto', battleMode: 'OFF' };
+  const builtIn: Fakes['builtIn'] = {
+    beMusicSkin: BUILT_IN_KIT.skin,
+    builtInKit: BUILT_IN_KIT,
+    recordableKit: BUILT_IN_KIT,
+  };
+  const guiState: Fakes['guiState'] = {
+    skinFamilyOverride: 'auto',
+    battleMode: 'OFF',
+    judgeRuleset: 'lr2',
+    recordGameplay: false,
+  };
   return { kits: new FamilyKits({ lr2, beatoraja, builtIn, guiState }), lr2, beatoraja, builtIn, guiState };
 }
 

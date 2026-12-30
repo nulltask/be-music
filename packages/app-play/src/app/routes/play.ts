@@ -1,6 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
 import type { LR2Skin } from '@be-music/skin-lr2';
-import { isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // The play route: the play screen (`createPlayScene`), whichever family draws it. A chart plays at once (no decide
 // screen, a retry, F5, a course stage, a NONSTOP run or a replay): the select screen goes off the stage, kept, the play
@@ -25,7 +24,7 @@ import {
 } from '@be-music/player-browser/host';
 import { logger } from '@be-music/player-browser';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
-import { abortedRecordPlayFromResult, courseStageRecordPlayFromResult } from '@be-music/player-engine/records';
+import { abortedRecordPlayFromResult } from '@be-music/player-engine/records';
 import {
   snapHiSpeed,
   type LibraryChart,
@@ -39,7 +38,6 @@ import {
   courseReplayStageGivenUp,
   givenUpStageShowsResult,
   playAgainOverrides,
-  recordCourseStage,
   resolveGameplayExit,
   resolveGameplayRestart,
   type ActiveCourse,
@@ -80,6 +78,7 @@ import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } 
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
 import { resolvePlaySceneOptions, type PlaySceneGUIState } from '../play-scene-options.ts';
+import type { PlaySettlement } from '../play-settlement.ts';
 import type { CourseRoute } from './course.ts';
 import { playingFamily } from './decide.ts';
 import type { NonstopPlay, NonstopRoute } from './nonstop.ts';
@@ -127,14 +126,14 @@ export interface PlayRouteDeps {
     | 'lookupChartBestRecord'
     | 'activePlayRecordKey'
     | 'activeStageRecordKey'
-    | 'recordActivePlay'
-    | 'recordActiveCourseStage'
     | 'takeActivePlayRecordKey'
     | 'recordPlayUnder'
     | 'countPlay'
   >;
-  /** The Scoreboard: a single play given up with ESC is sent as a failed play. */
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
+  /** Records a course stage that shows no result. */
+  readonly settlement: Pick<PlaySettlement, 'settleStage'>;
+  /** The Scoreboard: a single play given up with ESC is sent as a failed play, and the skins name the player. */
+  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit' | 'playerName'>;
   /** The kit the play is drawn with. */
   readonly familyKits: Pick<FamilyKits, 'resolvePlayKit' | 'selectSoundSet'>;
   /** The beatoraja play entry in force, which the Options dialog's skin pickers and the skin-options panel apply to. */
@@ -177,7 +176,7 @@ export interface PlayRouteDeps {
   /** The device: the built-in play's layout follows it. */
   readonly deviceProfile: DeviceProfile;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
-  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
   readonly audio: AudioService;
   /** The host the play shows on: it builds its layers as it loads. */
   readonly sceneHost: PixiSceneHost;
@@ -260,6 +259,7 @@ export class PlayRoute {
   private readonly elements: PlayRouteDeps['elements'];
   private readonly library: PlayRouteDeps['library'];
   private readonly records: PlayRouteDeps['records'];
+  private readonly settlement: PlayRouteDeps['settlement'];
   private readonly scoreboard: PlayRouteDeps['scoreboard'];
   private readonly familyKits: PlayRouteDeps['familyKits'];
   private readonly beatoraja: PlayRouteDeps['beatoraja'];
@@ -302,6 +302,7 @@ export class PlayRoute {
     this.elements = deps.elements;
     this.library = deps.library;
     this.records = deps.records;
+    this.settlement = deps.settlement;
     this.scoreboard = deps.scoreboard;
     this.familyKits = deps.familyKits;
     this.beatoraja = deps.beatoraja;
@@ -597,7 +598,7 @@ export class PlayRoute {
       // A NONSTOP run and a PRACTICE play other notes than the record is of.
       ...(practicing || nonstop !== undefined ? {} : this.resolveBestScoreReplay(chartEntry, kit.family, bestEXScore)),
       ...(rankingTarget !== undefined ? { rankingTarget } : {}),
-      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
+      chartFacts: this.chartFacts(chartEntry),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       on: {
         exit: onExit,
@@ -769,15 +770,7 @@ export class PlayRoute {
         }))
     ) {
       void (async () => {
-        this.testHook?.recordReplay(result.replay);
-        if (this.activeCourse !== undefined) recordCourseStage(this.activeCourse, result);
-        this.records.countPlay(result, 'course-stage');
-        if (
-          !result.practice &&
-          (result.replay === undefined ||
-            !isBmsonRecoveryDisabled(result.replay.chart, result.replay.play.bmsonTotalMode))
-        )
-          this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(result), result.replay);
+        if (this.activeCourse !== undefined) this.settlement.settleStage(this.activeCourse, result);
         // No screen comes between the stages: the play leaves the stage, its last samples ringing out, and the next
         // stage (or the course result) shows.
         if (!(await navigation.leave({ playDispose: disposeKeepingAudioTail }))) return;

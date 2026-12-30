@@ -7,7 +7,6 @@ import { resolveChartSource, type ChartFileHashes } from '@be-music/player-brows
 import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
-import type { BestRecord } from '@be-music/player-engine/records';
 import {
   type BeMusicReplay,
   type ReplayRecorderInfo,
@@ -21,23 +20,19 @@ import {
   type LibraryCourse,
   type PlayResult,
 } from '@be-music/player-scene-model';
-import { describeNonstopPrepareFailure, resolveCourseBestRecordUpdate } from '../../course-flow.ts';
-import { buildCourseResultData, courseBestRecordKey } from '../../course-result.ts';
-import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
-import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
+import { describeNonstopPrepareFailure } from '../../course-flow.ts';
+import { buildCourseResultData } from '../../course-result.ts';
 import { prepareNonstopPlay, type PreparedNonstopPlay } from '../../nonstop-course.ts';
 import { playerText } from '../../player-copy.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
-import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
-import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
 import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerGUIState, PlayerNavigation, PlayerRouter } from '../../types.ts';
-import type { FamilyKits } from '../family-kits.ts';
+import type { PlaySettlement } from '../play-settlement.ts';
 
 const gameplay = logger('gameplay');
 
@@ -54,19 +49,12 @@ export interface NonstopRouteDeps {
   readonly courses: Pick<CourseRunService, 'autoPlay'>;
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
   readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
-  /** The stages' chart hashes, which the course replay names them by, and the course's best record. */
-  readonly records: Pick<
-    RecordsService,
-    'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord' | 'countPlay'
-  >;
+  /** The stages' chart hashes, which the course replay names them by. */
+  readonly records: Pick<RecordsService, 'resolveChartHashes'>;
   /** Options dialog → Course → NONSTOP placement. */
   readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement'>;
-  /** The course replay's auto-save, by the setting latched at the play's start. */
-  readonly replayAutoSave: Pick<ReplayAutoSave, 'saveCourse'>;
-  /** Ranks the NONSTOP run as one course run. */
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmitCourse'>;
-  /** The family the result is drawn by. */
-  readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
+  /** Keeps, saves and sends the run as one course run, before its result shows. */
+  readonly settlement: Pick<PlaySettlement, 'settleCourseRun'>;
   /** This app as the recorder of its replays (`recorder` in the course replay). */
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
   /** `window.__beMusicTest`, when installed: the replay the run recorded. */
@@ -90,39 +78,12 @@ export interface NonstopRouteDeps {
     chartEntry: LibraryChart,
     overrides: { nonstop: NonstopPlay; autoPlay?: boolean; replay?: BeMusicReplay },
   ) => Promise<void>;
-  /**
-   * Shows the result on the LR2 or built-in result screen: the run's (`mode.nonstop`), or the play's own when the
-   * stitched play left no course log.
-   */
-  readonly showResult: (
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    mode?: {
-      nonstop: { info: CourseView; retry: (navigation: PlayerNavigation) => void };
-      replaySlots?: ResultReplaySlots;
-      playChart?: ResolvedPlayChart['chart'];
-    },
-  ) => Promise<void>;
-  /** The run's replay slots (`ResultRoute.courseReplaySlots`). */
-  readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
-  /** Shows the run's result on the beatoraja theme's result skin; `false` when the theme has none or it failed to load. */
-  readonly showBeatorajaResult: (
-    navigation: PlayerNavigation,
-    data: PlayResult,
-    options: {
-      run: 'nonstop';
-      course: { info: CourseView };
-      nonstopRetry: (navigation: PlayerNavigation) => void;
-      playChart?: ResolvedPlayChart['chart'];
-      replaySlots?: ResultReplaySlots;
-      /** The course's best record from before the run. */
-      previousBest?: BestRecord;
-    },
-  ) => Promise<boolean>;
-  /** Re-enables the options a play latched, once its result shows. */
-  readonly unlockReplayOptions: () => void;
+  /** Shows the run's result, on the family the result screen takes. */
+  readonly showResult: ResultRoute['showResult'];
+  /** Shows the stitched play's own result, when it left no course log. */
+  readonly showPlayResult: ResultRoute['showPlayResult'];
   /** Told when a NONSTOP run played live (not a replay played back) reaches its result: a RANDOM MIX is over then. */
-  readonly onRunResult?: (course: LibraryCourse) => void;
+  readonly onRunResult: (course: LibraryCourse) => void;
 }
 
 /** A NONSTOP course from its start (or a restitch) to its result. */
@@ -131,9 +92,7 @@ export class NonstopRoute {
   private readonly library: NonstopRouteDeps['library'];
   private readonly records: NonstopRouteDeps['records'];
   private readonly guiState: NonstopRouteDeps['guiState'];
-  private readonly replayAutoSave: NonstopRouteDeps['replayAutoSave'];
-  private readonly scoreboard: NonstopRouteDeps['scoreboard'];
-  private readonly familyKits: NonstopRouteDeps['familyKits'];
+  private readonly settlement: NonstopRouteDeps['settlement'];
   private readonly replayRecorder: NonstopRouteDeps['replayRecorder'];
   private readonly testHook: NonstopRouteDeps['testHook'];
   private readonly router: NonstopRouteDeps['router'];
@@ -143,9 +102,7 @@ export class NonstopRoute {
   private readonly showDecide: NonstopRouteDeps['showDecide'];
   private readonly playChart: NonstopRouteDeps['playChart'];
   private readonly showResult: NonstopRouteDeps['showResult'];
-  private readonly courseReplaySlots: NonstopRouteDeps['courseReplaySlots'];
-  private readonly showBeatorajaResult: NonstopRouteDeps['showBeatorajaResult'];
-  private readonly unlockReplayOptions: NonstopRouteDeps['unlockReplayOptions'];
+  private readonly showPlayResult: NonstopRouteDeps['showPlayResult'];
   private readonly onRunResult: NonstopRouteDeps['onRunResult'];
 
   public constructor(deps: NonstopRouteDeps) {
@@ -153,9 +110,7 @@ export class NonstopRoute {
     this.library = deps.library;
     this.records = deps.records;
     this.guiState = deps.guiState;
-    this.replayAutoSave = deps.replayAutoSave;
-    this.scoreboard = deps.scoreboard;
-    this.familyKits = deps.familyKits;
+    this.settlement = deps.settlement;
     this.replayRecorder = deps.replayRecorder;
     this.testHook = deps.testHook;
     this.router = deps.router;
@@ -165,9 +120,7 @@ export class NonstopRoute {
     this.showDecide = deps.showDecide;
     this.playChart = deps.playChart;
     this.showResult = deps.showResult;
-    this.courseReplaySlots = deps.courseReplaySlots;
-    this.showBeatorajaResult = deps.showBeatorajaResult;
-    this.unlockReplayOptions = deps.unlockReplayOptions;
+    this.showPlayResult = deps.showPlayResult;
     this.onRunResult = deps.onRunResult;
   }
 
@@ -260,143 +213,81 @@ export class NonstopRoute {
   }
 
   /**
-   * The course result of a NONSTOP run: its course log built from the stitched play, kept and shown as one run, on a
-   * beatoraja theme's result skin when the result family is beatoraja, else on the LR2 or built-in result; `resolved`
-   * is the stitched chart as played, for the skin's graphs.
+   * The course result of a NONSTOP run: its course log built from the stitched play, kept and shown as one run, as LR2
+   * shows a NONSTOP run: on the result skin with the clear / fail jingles (no course-result step), and R stitches and
+   * plays the course again. `resolved` is the stitched chart as played, for the skin's graphs.
+   *
+   * A NONSTOP course replay played back shows the run it recorded, with its replay flag on, and keeps nothing; R plays
+   * it again. A practice run keeps nothing either.
    */
   public async showNonstopCourseResult(
     navigation: PlayerNavigation,
     nonstop: NonstopPlay,
     replay: BeMusicReplay | undefined,
-    fallback?: PlayResult,
+    play?: PlayResult,
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
     this.testHook?.recordReplay(replay);
-    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
-    if (nonstop.replay !== undefined && fallback?.practice !== true) {
-      await this.showNonstopReplayResult(navigation, nonstop, nonstop.replay, fallback, resolved);
+    const { course, prepared } = nonstop;
+    const practice = play?.practice === true;
+    const playedBack = practice ? undefined : nonstop.replay;
+    if (playedBack === undefined) this.onRunResult(course);
+    const courseLog = practice ? undefined : (playedBack ?? this.buildCourseReplay(nonstop, replay));
+    const native =
+      courseLog === undefined
+        ? undefined
+        : playedBack !== undefined
+          ? resolveCourseReplayNativeResult(courseLog)
+          : courseLog.results?.native;
+    let result: PlayResult;
+    if (courseLog !== undefined && native !== undefined) {
+      result = {
+        ...buildCourseResultData(course, native, courseLog, play),
+        ...(playedBack !== undefined ? { fromReplay: true } : {}),
+      };
+    } else if (practice) {
+      result = { ...play, run: 'nonstop' };
+    } else {
+      // The stitched play left no course log: its own result shows.
+      await (play !== undefined
+        ? this.showPlayResult(navigation, play, { courseStage: false, played: resolved })
+        : this.showSelect(navigation));
       return;
     }
-    this.onRunResult?.(nonstop.course);
-    if (fallback?.practice) {
-      const info = resolveCourseView(nonstop.course);
-      const retry = (again: PlayerNavigation): void => void this.startNonstopCourse(again, nonstop.course);
-      const result: PlayResult = { ...fallback, run: 'nonstop', course: info };
-      if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-        const mounted = await this.showBeatorajaResult(navigation, result, {
-          run: 'nonstop',
-          course: { info },
-          nonstopRetry: retry,
-          ...playChart,
-          ...this.storedRecord(nonstop, result),
-        });
-        if (mounted) {
-          this.unlockReplayOptions();
-          return;
-        }
-      }
-      await this.showResult(navigation, result, { nonstop: { info, retry }, ...playChart });
-      return;
-    }
-    if (replay === undefined) {
-      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
-      return;
-    }
-    const courseLog = buildNonstopCourseReplay(nonstop.course.definition, nonstop.prepared.stitched, replay, {
+    const settled = this.settlement.settleCourseRun({
+      course,
+      courseLog: courseLog !== undefined && native !== undefined ? { log: courseLog, native } : undefined,
+      fromReplay: playedBack !== undefined,
+      judgeRuleset: result.judgeRuleset,
+      nonstop: {
+        placement: prepared.stitched.placement,
+        play: play !== undefined && replay !== undefined ? { ...play, replay } : play,
+      },
+      // The Scoreboard stitches the stage charts again to check the stitched play.
+      stages: course.stages.flatMap((stage) => (stage.chart !== undefined ? [stage.chart] : [])),
+      unkept: false,
+    });
+    await this.showResult(navigation, {
+      run: 'nonstop',
+      data: () => result,
+      course: resolveCourseView(course),
+      courseLog: undefined,
+      playChart: resolved?.chart,
+      nonstopRetry: (again) =>
+        void this.startNonstopCourse(again, course, playedBack !== undefined ? { replay: playedBack } : {}),
+      settled,
+    });
+  }
+
+  /** The course replay of a stitched play, or `undefined` when the play recorded none. */
+  private buildCourseReplay(
+    { course, prepared }: NonstopPlay,
+    replay: BeMusicReplay | undefined,
+  ): NonstopCourseReplay | undefined {
+    if (replay === undefined) return undefined;
+    return buildNonstopCourseReplay(course.definition, prepared.stitched, replay, {
       createdAt: new Date().toISOString(),
       recorder: this.replayRecorder,
     });
-    const native = courseLog.results?.native;
-    if (native === undefined) {
-      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
-      return;
-    }
-    const update = resolveCourseBestRecordUpdate(
-      courseLog,
-      native,
-      courseBestRecordKey(nonstop.course, nonstop.prepared.stitched.placement),
-    );
-    const kept = this.records.recordCourseResult(update);
-    if (fallback !== undefined) this.records.countPlay({ ...fallback, replay, cleared: native.lamp !== 'FAILED' });
-    // Saved into the course's replay slots only when the run kept a record, as beatoraja's `CourseResult` does.
-    const replaySlots = this.courseReplaySlots(
-      courseLog,
-      native,
-      update !== undefined && kept !== undefined ? { play: update.play, previous: kept.previous } : undefined,
-    );
-    this.replayAutoSave.saveCourse(courseLog);
-    // Ranked as one course run: the Scoreboard stitches the stage charts again to check the stitched play.
-    this.scoreboard.maybeSubmitCourse(
-      courseLog,
-      nonstop.course.stages.flatMap((stage) => (stage.chart !== undefined ? [stage.chart] : [])),
-    );
-    // As LR2 shows a NONSTOP run: on the result skin with the clear / fail jingles (no course-result step), and R
-    // stitches and plays the course again.
-    const result = buildCourseResultData(nonstop.course, native, courseLog, fallback);
-    const info = resolveCourseView(nonstop.course);
-    const retry = (again: PlayerNavigation): void => void this.startNonstopCourse(again, nonstop.course);
-    if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-      const mounted = await this.showBeatorajaResult(navigation, result, {
-        run: 'nonstop',
-        course: { info },
-        nonstopRetry: retry,
-        ...playChart,
-        replaySlots,
-        // The record the run was merged into, as it was before; the stored one when the run kept none (an AUTO run).
-        ...(kept === undefined
-          ? this.storedRecord(nonstop, result)
-          : kept.previous !== undefined
-            ? { previousBest: kept.previous }
-            : {}),
-      });
-      if (mounted) {
-        this.unlockReplayOptions();
-        return;
-      }
-    }
-    await this.showResult(navigation, result, { nonstop: { info, retry }, replaySlots, ...playChart });
-  }
-
-  /**
-   * The course result of a NONSTOP course replay played back: the run it recorded, shown as the live run's is, with
-   * its replay flag on. Nothing is kept: no course record, no saved replay, no Scoreboard run. R plays it again.
-   */
-  private async showNonstopReplayResult(
-    navigation: PlayerNavigation,
-    nonstop: NonstopPlay,
-    courseLog: NonstopCourseReplay,
-    fallback?: PlayResult,
-    resolved?: ResolvedPlayChart,
-  ): Promise<void> {
-    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
-    const native = resolveCourseReplayNativeResult(courseLog);
-    const result: PlayResult = {
-      ...buildCourseResultData(nonstop.course, native, courseLog, fallback),
-      fromReplay: true,
-    };
-    const info = resolveCourseView(nonstop.course);
-    const retry = (again: PlayerNavigation): void =>
-      void this.startNonstopCourse(again, nonstop.course, { replay: courseLog });
-    if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-      const mounted = await this.showBeatorajaResult(navigation, result, {
-        run: 'nonstop',
-        course: { info },
-        nonstopRetry: retry,
-        ...playChart,
-        ...this.storedRecord(nonstop, result),
-      });
-      if (mounted) {
-        this.unlockReplayOptions();
-        return;
-      }
-    }
-    await this.showResult(navigation, result, { nonstop: { info, retry }, ...playChart });
-  }
-
-  /** The course's stored record, which a run that kept none (a replay, a practice run) is compared with. */
-  private storedRecord(nonstop: NonstopPlay, result: PlayResult): { previousBest?: BestRecord } {
-    const { placement } = nonstop.prepared.stitched;
-    const previousBest = this.records.peekCourseRecord(nonstop.course, result.judgeRuleset, placement);
-    return previousBest !== undefined ? { previousBest } : {};
   }
 }
