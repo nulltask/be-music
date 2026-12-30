@@ -304,7 +304,11 @@ function resolveMutableJudgedNotes(
         endSounds.set(endKey(normalizeChannel(event.channel), beatResolver.eventToBeat(event)), event);
     }
     for (const note of withLNOBJ) {
-      if (note.endBeat !== undefined) note.endSoundEvent = endSounds.get(endKey(note.channel, note.endBeat));
+      if (note.endBeat === undefined) continue;
+      // A chart stitched for a course has places between two pulses, and its long notes end a trace before their place.
+      note.endSoundEvent =
+        endSounds.get(endKey(note.channel, note.endBeat)) ??
+        endSounds.get(endKey(note.channel, note.endBeat + PULSE_EPSILON / bmsonResolution!));
     }
   }
   if (json.sourceFormat === 'lrx') linkLRXChainSounds(context, withLNOBJ);
