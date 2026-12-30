@@ -7,6 +7,7 @@ import {
   sharedSignInSetCookie,
   type SharedSignIn,
 } from './shared-sign-in.ts';
+import { API_SCOPE, SIGN_IN_SCOPES } from './scopes.ts';
 import { applySocialSignInMethod, CHOOSE_ACCOUNT_PARAM } from './social-sign-in.ts';
 
 /** One relying party. Cookies never leave PUBLIC_ORIGIN; the issuer may be on an unrelated domain. */
@@ -285,7 +286,7 @@ export async function readAccess(request: Request, env: OIDCEnv): Promise<Identi
       signal: () => AbortSignal.timeout(ISSUER_TIMEOUT_MS),
     });
     const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
-    if (!scopes.includes('be-music:api')) return null;
+    if (!scopes.includes(API_SCOPE)) return null;
     return identityFromClaims(claims, env.AUTH_ISSUER);
   } catch (cause) {
     if (!keysRead) throw new IssuerUnavailableError('The issuer’s keys could not be read', { cause });
@@ -385,7 +386,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       client_id: env.OIDC_CLIENT_ID,
       redirect_uri: `${env.PUBLIC_ORIGIN}/api/auth/callback`,
       response_type: 'code',
-      scope: 'openid profile be-music:api',
+      scope: SIGN_IN_SCOPES.join(' '),
       resource: env.API_AUDIENCE,
       state,
       nonce,
