@@ -442,6 +442,93 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
   expect(lr2.preparedChart!.extraNoteChangeCount).toBeGreaterThan(0);
 });
 
+/** The notes and the background sounds of a play, by what they sound. */
+const soundsOf = ({ notes, preparedChart }: PlaySession) => ({
+  notes: notes.map(({ channel, event, seconds }) => [channel, event.value, seconds]),
+  background: preparedChart!.resolvedChart.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
+});
+
+/** The replay of `play`, a 5 KEY play of `battle` under LR2. */
+function recordBattle(
+  play: PlaySession,
+  battle: 'BATTLE-AS' | 'D-BATTLE',
+  settings: Partial<Parameters<typeof createReplayRecorder>[0]['play']>,
+) {
+  return parseReplay(
+    serializeReplay(
+      createReplayRecorder({
+        json: play.chart!.chart!,
+        chart: play.preparedChart!,
+        play: {
+          mode: 'manual',
+          autoScratch: { p1: false, p2: false },
+          judgeRuleset: 'lr2',
+          battle: { mode: battle, sourceVariant: '5', tempo: 1, assist: { p1: false, p2: false } },
+          ...settings,
+        },
+      }).finalize({ summary: { ...createEmptyScore(play.notes.length), fast: 0, slow: 0 } }),
+    ),
+  );
+}
+
+test('EXTRA NOTE replays the sounds of a play whose background scratch was held by an added long note', () => {
+  // The long note on the scratch ends where the two sounds of measure 1 are. Without room on the scratch, the second takes
+  // the first one's place on 1.
+  const body = '#BPM 240\n#00016:01\n#00001:03\n#00101:03\n#00101:04';
+  const entry = { ...chart, chartPath: 'extra-scratch.bms', chart: parseChart(body, 'bms') };
+  const original = prepare(
+    {
+      judgeRuleset: 'lr2',
+      battleMode: 'BATTLE-AS',
+      longNoteModifier: 'ADD_LN',
+      longNoteRate: 1,
+      extraNoteDepth: 2,
+      extraNoteScratch: true,
+    },
+    entry,
+  );
+  expect(soundsOf(original).notes).toContainEqual(['11', '04', 1]);
+  const replay = recordBattle(original, 'BATTLE-AS', {
+    longNotes: { modifier: 'ADD_LN', rate: 1 },
+    extraNotes: { depth: 2, scratch: true, changed: true },
+  });
+  expect(replay.chart.backgroundNotes).toHaveLength(1);
+  for (const options of [{ replay }, { fixedArrangement: replay, autoPlay: false }]) {
+    const restored = prepare({ judgeRuleset: 'lr2', ...options }, entry);
+    expect(soundsOf(restored)).toEqual(soundsOf(original));
+    // A retry records them again.
+    expect(restored.preparedChart!.backgroundNotes!.longNotes).toHaveLength(1);
+  }
+  // An older replay does not have them. It still opens, on the lanes of the play, and claims nothing about them.
+  delete replay.chart.backgroundNotes;
+  const older = prepare({ judgeRuleset: 'lr2', replay }, entry);
+  expect(older.notes.map(({ channel, seconds }) => [channel, seconds])).toEqual(
+    original.notes.map(({ channel, seconds }) => [channel, seconds]),
+  );
+  expect(older.preparedChart!.backgroundNotes).toBeUndefined();
+});
+
+test('D-BATTLE replays the sounds of the mines added to its background scratch', () => {
+  // LR2 plays WAV00 for each of them.
+  const body = '#BPM 120\n#WAV00 mine.wav\n#00011:01\n#00012:01\n#00116:01\n#00211:01\n#00312:01';
+  const entry = { ...chart, chartPath: 'mine-scratch.bms', chart: parseChart(body, 'bms') };
+  const random = vi.spyOn(Math, 'random');
+  try {
+    let draws = 0;
+    random.mockImplementation(() => (draws++ * 0.37) % 1);
+    const original = prepare({ judgeRuleset: 'lr2', battleMode: 'D-BATTLE', crazyAddMine: true }, entry);
+    const mineSounds = (play: PlaySession) => soundsOf(play).background.filter(([, sampleKey]) => sampleKey === '00');
+    expect(mineSounds(original).length).toBeGreaterThan(0);
+    const replay = recordBattle(original, 'D-BATTLE', { mines: { modifier: 'NANASI_ADD' } });
+    for (const options of [{ replay }, { fixedArrangement: replay, autoPlay: false }]) {
+      const restored = prepare({ judgeRuleset: 'lr2', ...options }, entry);
+      expect(soundsOf(restored)).toEqual(soundsOf(original));
+    }
+  } finally {
+    random.mockRestore();
+  }
+});
+
 test('LR2 EXTRA replay reconstructs the recorded source tempo before restoring shuffled channels', () => {
   const cells = Array<string>(32).fill('00');
   cells[9] = '01';
