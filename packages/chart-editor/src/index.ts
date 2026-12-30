@@ -1,4 +1,4 @@
-import { compareEvents, sortEvents } from '@be-music/chart-model';
+import { compareEvents, isLandmineChannel, sortEvents } from '@be-music/chart-model';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import {
@@ -104,9 +104,29 @@ export function addNote(
 ): BeMusicJSON {
   const normalized = normalizeJSON(json);
   const event = createNormalizedNoteEvent(params, resolveIdBase(normalized));
+  const bmsLineOrder = nextLineOrder(normalized, event);
+  if (bmsLineOrder !== undefined) event.bmsLineOrder = bmsLineOrder;
   ensureMeasure(normalized, event.measure);
   insertSortedEvent(normalized.events, event);
   return normalized;
+}
+
+/**
+ * The order of a line that adds `event` at the end of the file. The later line counts where a chart keeps the order of
+ * its lines or a branch sets the same place, so an object without an order would be lost there. `undefined` where nothing
+ * tells the order of the lines.
+ */
+function nextLineOrder(json: BeMusicJSON, event: BeMusicEvent): number | undefined {
+  // Of mines, the first line counts.
+  if (isLandmineChannel(event.channel)) return undefined;
+  let last: number | undefined;
+  for (const { measure, channel, bmsLineOrder } of json.events)
+    if (bmsLineOrder !== undefined && measure === event.measure && normalizeChannel(channel) === event.channel)
+      last = Math.max(bmsLineOrder, last ?? 0);
+  for (const entry of json.bms.controlFlow)
+    if (entry.kind === 'object' && entry.measure === event.measure && normalizeChannel(entry.channel) === event.channel)
+      for (const { bmsLineOrder = 0 } of entry.events) last = Math.max(bmsLineOrder, last ?? 0);
+  return last === undefined ? undefined : last + 1;
 }
 
 export function deleteNote(

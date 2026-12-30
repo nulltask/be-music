@@ -2,6 +2,7 @@
    Compiled by scripts/build-css.ts into styles.generated.ts; only the classes the pages use are kept. */
 @import 'tailwindcss' source(none);
 @source "./";
+@source "../../client/main.ts";
 @source "../../../service-web-theme/src/footer.ts";
 @source "../../../service-web-theme/src/footer-template.ts";
 @source '../../../service-web-theme/src/auth-template.ts';
@@ -17,8 +18,8 @@
 @layer base {
   html {
     font-variant-numeric: tabular-nums;
-    /* A link to a section (Help's topics) scrolls it into view below the sticky header, not under it. */
-    scroll-padding-top: 3.5rem;
+    /* Reserve both sticky rows, including the breadcrumb and the two-line brand on narrow screens. */
+    scroll-padding-top: 6.25rem;
   }
 }
 
@@ -72,4 +73,34 @@ main.htmx-request {
   top: auto;
   bottom: -6px;
   rotate: 225deg;
+}
+
+/* Keep each button's dimensions and accessible name while its request is pending. */
+:is(
+  [data-report-form] button,
+  [data-rival-scope] button,
+  button[data-account-action='hide-score'],
+  button[data-account-action='show-score']
+)[aria-busy='true'] {
+  transition: none;
+  position: relative;
+  color: transparent;
+}
+
+:is(
+    [data-report-form] button,
+    [data-rival-scope] button,
+    button[data-account-action='hide-score'],
+    button[data-account-action='show-score']
+  )[aria-busy='true']::after {
+  content: '';
+  @apply absolute size-4 animate-spin rounded-full border-2 border-foreground border-t-transparent motion-reduce:animate-none;
+}
+
+[data-report-count]:empty::before {
+  content: '0';
+}
+
+[data-report-form] button[aria-busy='true']::after {
+  @apply border-primary-foreground border-t-transparent;
 }

@@ -6,6 +6,10 @@ test('defaults to WSOLA and bypasses a saved percentage until enabled', async ({
   await openWithLibrary(player, {
     'be-music.play-tempo': JSON.stringify({ tempoPercent: 20 }),
   });
+  const readSaved = () =>
+    player.page.evaluate(
+      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings,
+    );
   expect(await player.readOption(TEMPO, 'Enabled')).toBe(false);
   expect(await player.readOption(TEMPO, 'Keep-pitch stretcher')).toBe('WSOLA');
   const algorithms = await player.page
@@ -17,7 +21,7 @@ test('defaults to WSOLA and bypasses a saved percentage until enabled', async ({
   await player.setOption(TEMPO, 'Enabled', true);
   await player.setOption(TEMPO, 'Enabled', false);
   expect(await player.readOption(TEMPO, 'Tempo (%)')).toBe(20);
-  expect(await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.play-tempo')!))).toMatchObject({
+  expect(await readSaved()).toMatchObject({
     tempoEnabled: false,
     tempoPercent: 20,
     tempoStretchAlgorithm: 'wsola',
@@ -34,7 +38,7 @@ test('defaults to WSOLA and bypasses a saved percentage until enabled', async ({
   expect(await player.optionEnabled(TEMPO, 'Enabled')).toBe(true);
   await player.setOption(TEMPO, 'Enabled', true);
   expect(await player.readOption(TEMPO, 'Tempo (%)')).toBe(20);
-  expect(await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.play-tempo')!))).toMatchObject({
+  expect(await readSaved()).toMatchObject({
     tempoEnabled: true,
     tempoPercent: 20,
   });

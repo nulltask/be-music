@@ -16,7 +16,13 @@ export {
 } from './custom-judge.ts';
 export * from './practice-gauge.ts';
 export { resolveGaugeShiftLadder } from './gauge-shift.ts';
-export { resolveGaugeBorders, resolveGaugeClearPercent, type GaugeBorder } from './gauge-clear.ts';
+export {
+  gaugeBorderPercent,
+  gaugePercent,
+  resolveGaugeBorders,
+  resolveGaugeClearPercent,
+  type GaugeBorder,
+} from './gauge-clear.ts';
 export {
   isRulesetId,
   RULESET_IDS,
@@ -33,6 +39,7 @@ export * from './judgment-totals.ts';
 export {
   computeScoreRate,
   createEmptyScore,
+  poorCountsEmptyPoors,
   DX_RANK_LABELS,
   resolveDisplayedPoor,
   resolveDXRankIndexFromScore,

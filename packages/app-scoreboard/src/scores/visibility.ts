@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { score } from '../db/schema.ts';
-import { rebuildBestScores } from './bests.ts';
+import { recomputeBests } from '../scoring/bests.ts';
 
 export type VisibilityChange =
   | { ok: true; hidden: boolean }
@@ -10,8 +10,9 @@ export type VisibilityChange =
 
 /**
  * Hides one of a player's plays, or shows it again. A hidden play is kept, but leaves the rankings, the personal bests,
- * the figures and every list, and nobody else can open it; the player's bests on the chart are rebuilt from the plays
- * still shown.
+ * the figures and every list, and nobody else can open it; the player's bests on the chart are recomputed from the
+ * plays still shown, in the same transaction. A play already as asked is written all the same, so a retry never answers
+ * for bests it has not recomputed.
  */
 export async function setScoreHidden(
   db: Database,
@@ -22,19 +23,19 @@ export async function setScoreHidden(
 ): Promise<VisibilityChange> {
   const found = await db.query.score.findFirst({
     where: eq(score.id, scoreId),
-    columns: { userId: true, chartFingerprint: true, hidden: true },
+    columns: { userId: true },
   });
   if (found === undefined) return { ok: false, status: 404, error: 'not-found' };
   if (found.userId !== userId) return { ok: false, status: 403, error: 'not-your-score' };
-  if (found.hidden !== hidden) {
-    const changed = await db
+  const [changed] = await db.batch([
+    db
       .update(score)
       .set({ hidden })
       .where(and(eq(score.id, scoreId), eq(score.userId, userId), hidden ? undefined : eq(score.moderated, false)))
-      .returning({ id: score.id });
-    if (!changed.length) return { ok: false, status: 403, error: 'score-moderated' };
-    await rebuildBestScores(db, userId, [found.chartFingerprint], now);
-  }
+      .returning({ id: score.id }),
+    ...recomputeBests(db, 'chart', { playId: scoreId }, now),
+  ]);
+  if (changed.length === 0) return { ok: false, status: 403, error: 'score-moderated' };
   return { ok: true, hidden };
 }
 

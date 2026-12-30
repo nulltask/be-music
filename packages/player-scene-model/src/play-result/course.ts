@@ -1,7 +1,13 @@
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
-import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engine/ruleset';
+import {
+  poorCountsEmptyPoors,
+  resolveDisplayedPoor,
+  resolveLR2MoneyScore,
+  resolvePlugoutScore,
+  type ScoreSummary,
+} from '@be-music/player-engine/ruleset';
 import { listCoursePlays, type BeMusicCourseReplay, type ReplayCourseResult } from '@be-music/player-engine/replay';
 import { resolveCourseView } from '../course-view/course-view.ts';
 import type { LibraryCourse } from '../library/entries.ts';
@@ -9,6 +15,7 @@ import type { PlayOptions } from '../play-options/options.ts';
 import type { EarlyLateCount } from '../play-state/state.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
 import type { PlayResult } from './result.ts';
+import { resultScoreOf } from './shown-score.ts';
 
 /** A stage's gauge and EX-score graphs (`progress` 0..1 over the stage), as its result shows them. */
 export interface CourseStageHistory extends CourseRunStageExtras {
@@ -183,24 +190,25 @@ export function playResultFromCourseRun(
           : result.ruleset.startsWith('plugout')
             ? 'plugout'
             : 'lr2';
+  const score: ScoreSummary = {
+    total: result.noteCount,
+    perfect: result.judge.pgreat,
+    great: result.judge.great,
+    good: result.judge.good,
+    bad: result.judge.bad,
+    poor: result.judge.poor,
+    emptyPoor: result.judge.emptyPoor,
+    ...(result.minePoor !== undefined ? { minePoor: result.minePoor } : {}),
+    ...(result.judgedNotes !== undefined ? { judgedNotes: result.judgedNotes } : {}),
+    exScore: result.exScore,
+    score: resolveCourseRunScore(result, judgeRuleset),
+  };
   return {
     ...(options.practice === true ? { practice: true } : {}),
     ...(options.fromReplay === true ? { fromReplay: true } : {}),
     // A course runs every stage AUTO or none: the last one played tells.
     ...(lastPlay?.play.mode === 'auto' ? { autoPlay: true } : {}),
-    score: {
-      total: result.noteCount,
-      perfect: result.judge.pgreat,
-      great: result.judge.great,
-      good: result.judge.good,
-      bad: result.judge.bad,
-      poor: result.judge.poor,
-      emptyPoor: result.judge.emptyPoor,
-      ...(result.minePoor !== undefined ? { minePoor: result.minePoor } : {}),
-      ...(result.judgedNotes !== undefined ? { judgedNotes: result.judgedNotes } : {}),
-      exScore: result.exScore,
-      score: resolveCourseRunScore(result, judgeRuleset),
-    },
+    ...resultScoreOf(score, resolveDisplayedPoor(score, poorCountsEmptyPoors(judgeRuleset))),
     maxCombo: result.maxCombo,
     gauge: result.gauge.final,
     cleared: result.gauge.cleared,

@@ -76,7 +76,7 @@ export async function decodeAudioSample(
       throw error;
     }
     try {
-      return decodeMp3(buffer, signal);
+      return await decodeMp3(buffer, signal);
     } catch (nestedError) {
       if (isAbortError(nestedError)) {
         throw nestedError;
@@ -290,8 +290,9 @@ function createDecoderInput(buffer: Uint8Array): Uint8Array {
 
 function createDecodedAudioResult(decoded: DecoderOutput, formatLabel: string): DecodedAudio {
   const channels = decoded.channelData ?? [];
-  if (channels.length === 0) {
-    throw new Error(`Failed to decode ${formatLabel} file: no channel data.`);
+  // These decoders answer a file that is not theirs, or that is damaged from the start, with no frames and no error.
+  if (channels.length === 0 || channels[0].length === 0) {
+    throw new Error(`Failed to decode ${formatLabel} file: no audio.`);
   }
   return {
     sampleRate: decoded.sampleRate,
