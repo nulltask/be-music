@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
@@ -141,6 +142,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     elements,
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
+    scoreboardCaches: new ScoreboardCaches(),
     showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,

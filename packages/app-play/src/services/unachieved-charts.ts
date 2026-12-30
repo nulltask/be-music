@@ -10,6 +10,7 @@ import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player
 import { playerText, type PlayerCopy } from '../player-copy.ts';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCache, type ScoreboardCaches } from './scoreboard-caches.ts';
 import { fetchChartSummaries, rankedRuleset, type ChartSummary } from './scoreboard-lists.ts';
 
 /** The prefix of the `moreId` of the three folders, before the view. */
@@ -58,6 +59,7 @@ export function unachievedStands(view: UnachievedView, record: BestRecord | unde
 }
 
 export interface UnachievedChartsDeps {
+  readonly caches: ScoreboardCaches;
   readonly ruleset: () => string;
   /** A chart's best record on this device, as far as it is known without hashing the chart. */
   readonly bestRecord: (chart: LibraryChart) => BestRecord | undefined;
@@ -94,7 +96,7 @@ interface Batch {
   readonly named: ReadonlyMap<string, string>;
 }
 
-export class UnachievedCharts {
+export class UnachievedCharts extends ScoreboardCache {
   private readonly deps: Required<UnachievedChartsDeps>;
   private scan: Scan | undefined;
   private reached = false;
@@ -106,6 +108,7 @@ export class UnachievedCharts {
   private lastFocused: string | undefined;
 
   public constructor(deps: UnachievedChartsDeps) {
+    super(deps.caches);
     this.deps = {
       now: () => Date.now(),
       pause: () => new Promise((resolve) => setTimeout(resolve)),
