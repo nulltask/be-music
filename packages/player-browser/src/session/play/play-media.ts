@@ -216,7 +216,8 @@ export async function decodePlayAudio(
   const { resolvedChart } = ctx.preparedChart;
   const pitchMode = ctx.options.tempoPitchMode ?? 'pitch';
   // Keep pitch: the samples are stretched to the play tempo (times a NONSTOP FIT stage's rate) once, here, and then
-  // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM.
+  // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM. A `#CONDITIONAL` play
+  // picks its branches as it runs, so it loads the samples of every one of them, as its images (`practiceBGATimeline`).
   const silent = isSilentJudgeTimingPlay(ctx.options);
   // A SILENT play decodes nothing, so it keeps no other chart's samples either.
   if (silent) ctx.options.audio?.chartSamples.release();
@@ -254,7 +255,7 @@ export async function decodePlayAudio(
     !silent &&
     (await loadPlaySamples({
       audioContext: ctx.audioContext,
-      chart,
+      chart: ctx.conditionalChart ?? chart,
       source: ctx.source,
       chartPath: ctx.chart.chartPath,
       samples: ctx.decodedSamples,
@@ -386,7 +387,9 @@ export function playRemoteBytes(ctx: PlayMediaContext): { samples: number; bga: 
   const chart = ctx.resolvedChart ?? chartEntry.chart;
   const chartPath = chartEntry.chartPath;
   return {
-    samples: isSilentJudgeTimingPlay(ctx.options) ? 0 : playSampleRemoteBytes({ chart, source, chartPath }),
+    samples: isSilentJudgeTimingPlay(ctx.options)
+      ? 0
+      : playSampleRemoteBytes({ chart: ctx.conditionalChart ?? chart, source, chartPath }),
     bga: ctx.hasBGA
       ? playBGARemoteBytes({
           chart,
