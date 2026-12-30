@@ -44,6 +44,10 @@ describe('chart selection', () => {
     expect(files).toEqual([join(rootDir, 'alpha.bms'), join(rootDir, 'nested', 'beta.bmson')]);
   });
 
+  test('buildChartSelectionEntries: a folder without charts has no entries, the random one neither', async () => {
+    await expect(buildChartSelectionEntries(rootDir, [])).resolves.toEqual([]);
+  });
+
   test('buildChartSelectionEntries: includes chart TITLE and ARTIST metadata', async () => {
     const chartPath = resolve(rootDir, 'test/fixtures/sample.bms');
 
