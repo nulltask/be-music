@@ -71,6 +71,34 @@ describe.each(RULESETS)('%s: a FREE ZONE that several blocks decide', (judgeRule
       await playAsWritten({ lines, picks: [0, 0], script: [], judgeRuleset, driver });
   });
 
+  test.each([
+    ['as a pair', 'SG', 700, 3200, '16'],
+    ['as a pair on the second side', 'SI', 700, 3200, '26'],
+    ['as two objects less than a beat apart', 'SF', 900, 3100, '16'],
+  ])('is one zone with its start and its end in two branches taken: %s', async (_, channel, startMs, endMs, lane) => {
+    const inWhen = (measure: number, line: string) => [
+      `#CONDITIONAL ${measure}`,
+      '#WHEN COMBO>=0',
+      line,
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+    ];
+    // The second block comes before the zone, or inside it.
+    for (const second of [2.6, 2.95]) {
+      const lines = [
+        ...(lane === '26' ? ['#PLAYER 3', '#00121:01'] : []),
+        '#00111:01',
+        ...inWhen(2.25, at(2, channel, startMs)),
+        ...inWhen(second, at(3, channel, endMs - 3000)),
+      ];
+      const picks = [0, 0];
+      const { counts } = await playAsWritten({ lines, picks, script: tap(3050, lane, 40), judgeRuleset });
+      expect(counts.pgreat).toBe(1);
+      for (const driver of ['manual', 'auto'] as const)
+        await playAsWritten({ lines, picks, script: [], judgeRuleset, driver });
+    }
+  });
+
   test('takes the tap that another zone had before the blocks', async () => {
     // The first block has a zone from 2.8 s with it, the second one a zone from 2.85 s. The play misses the first tap.
     const lines = [
