@@ -1,5 +1,9 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { OVERTAKEN_SEEN_STORAGE_KEY, OvertakenSeen, parseOvertakenSeen } from './overtaken-seen.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 function memory(stored: Record<string, string> = {}) {
   return {

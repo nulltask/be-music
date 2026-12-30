@@ -8,6 +8,11 @@ export const localOnly = (() => {
   }
 })();
 
+/** Keeps the choice for the next time the page opens. Throws where storage refuses it, for the control to say so. */
+export function storeLocalOnly(on: boolean): void {
+  localStorage.setItem(LOCAL_ONLY_KEY, on ? '1' : '0');
+}
+
 if (localOnly && typeof document !== 'undefined') {
   // Also cover requests from dependencies that captured fetch before the player started.
   const policy = document.createElement('meta');

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   BEMUSE_PROXIED_ORIGINS_STORAGE_KEY,
   bemuseProxyURL,
@@ -6,6 +6,10 @@ import {
   createStoredBemuseProxiedOrigins,
   readResponseBytes,
 } from './bemuse-fetch.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const PAGE = 'https://play.example/';
 
@@ -109,6 +113,23 @@ describe('createStoredBemuseProxiedOrigins', () => {
       'https://c.example',
     ]);
     expect(createStoredBemuseProxiedOrigins(storage).has('https://c.example')).toBe(true);
+  });
+
+  test('keeps what two open tabs learned, each beside the other', () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+    const [first, second] = [createStoredBemuseProxiedOrigins(storage), createStoredBemuseProxiedOrigins(storage)];
+    first.add('https://a.example');
+    second.add('https://b.example');
+    first.add('https://c.example');
+    expect(JSON.parse(values.get(BEMUSE_PROXIED_ORIGINS_STORAGE_KEY)!)).toEqual([
+      'https://a.example',
+      'https://b.example',
+      'https://c.example',
+    ]);
   });
 
   test('works without storage, and with storage that throws', () => {

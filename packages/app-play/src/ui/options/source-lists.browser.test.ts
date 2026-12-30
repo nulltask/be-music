@@ -6,6 +6,7 @@ import { EXTERNAL_SOURCES_STORAGE_KEY, readStoredExternalSources } from '../../s
 import { mountBemuseServerManager } from './bemuse-servers.ts';
 import { mountCourseTableManager } from './course-tables.ts';
 import { mountExternalSourceManager } from './external-sources.ts';
+import { flushSharedStores } from '../../shared-store.ts';
 
 // The player open in two tabs: the panel drew its list, and another tab stored a longer one since.
 
@@ -17,7 +18,7 @@ const lists = {
   'Bemuse servers': {
     key: BEMUSE_SERVER_URLS_STORAGE_KEY,
     stored: (urls: string[]): unknown[] => urls,
-    read: () => readStoredBemuseServerURLs(),
+    read: () => readStoredBemuseServerURLs(localStorage),
     mount: (root: HTMLElement) =>
       mountBemuseServerManager(root, {
         library: { loadBemuseServers: vi.fn(async () => {}) },
@@ -28,7 +29,7 @@ const lists = {
   'difficulty tables': {
     key: COURSE_TABLE_URLS_STORAGE_KEY,
     stored: (urls: string[]): unknown[] => urls,
-    read: () => readStoredCourseTableURLs(),
+    read: () => readStoredCourseTableURLs(localStorage),
     mount: (root: HTMLElement) =>
       mountCourseTableManager(root, {
         localOnly: false,
@@ -45,7 +46,7 @@ const lists = {
   'external sources': {
     key: EXTERNAL_SOURCES_STORAGE_KEY,
     stored: (urls: string[]): unknown[] => urls.map(source),
-    read: () => readStoredExternalSources().map((item) => item.url),
+    read: () => readStoredExternalSources(localStorage).map((item) => item.url),
     mount: (root: HTMLElement) =>
       mountExternalSourceManager(root, {
         library: {
@@ -81,6 +82,8 @@ test.each(Object.entries(lists))('%s: removing one keeps what another tab added'
   expect(listed()).toEqual([KEPT, GONE]);
   localStorage.setItem(list.key, JSON.stringify(list.stored([KEPT, GONE, ELSEWHERE])));
   root.querySelectorAll<HTMLButtonElement>('li button')[1]!.click();
+  // It is stored on this tab's turn, or as the page goes.
+  flushSharedStores();
   expect(list.read()).toEqual([KEPT, ELSEWHERE]);
   expect(listed()).toEqual([KEPT, ELSEWHERE]);
 });
