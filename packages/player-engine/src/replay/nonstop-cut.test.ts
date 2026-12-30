@@ -218,6 +218,7 @@ describe('a stage cut out of a NONSTOP play', () => {
       playedEndTimeUs: 7_100_000,
       movedAtUs: 5_500_000,
       movedFrom: [{ timeUs: 6_200_000, untilUs: 5_500_000 }],
+      absence: { fromUs: 4_800_000, untilUs: 5_500_000 },
       conditional: { block: 0, branch: 1 },
     });
     replay.inputs[1]!.undecided = { waited: true, noteTimeUs: 6_500_000 };
@@ -235,6 +236,7 @@ describe('a stage cut out of a NONSTOP play', () => {
       arrangedNotes: { removed: [0], added: [{ timeUs: 2_500_000 }] },
     });
     expect(chart.notes[0]!.movedFrom).toEqual([{ timeUs: 2_200_000, untilUs: 1_500_000 }]);
+    expect(chart.notes[0]!.absence).toEqual({ fromUs: 800_000, untilUs: 1_500_000 });
     expect(inputs).toMatchObject([{ timeUs: 2_000_000, undecided: { waited: true, noteTimeUs: 2_500_000 } }]);
     replay.inputs[1]!.undecided = {
       noteTimesUs: { 16: 6_500_000, 17: 7_000_000 },

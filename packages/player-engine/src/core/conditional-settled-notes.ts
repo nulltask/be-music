@@ -132,6 +132,7 @@ export function createNoteSettler(
     }
     moved.clear();
     conditional.settledAt?.clear();
+    conditional.leftAt?.clear();
     conditional.soundsInPlay?.clear();
     for (const { note } of collectCandidates(notes))
       if (!note.event.prepared?.conditional) delete note.conditionalHidden;
@@ -317,7 +318,10 @@ function settleObjects(
   const settle = ({ note, judges }: Candidate, shown: boolean): void => {
     if ((note.conditionalHidden !== true) === shown) return;
     if (shown) delete note.conditionalHidden;
-    else note.conditionalHidden = true;
+    else {
+      note.conditionalHidden = true;
+      (conditional.leftAt ??= new Map()).set(note, index);
+    }
     if (judges) note.judged = !shown;
     (conditional.settledAt ??= new Map()).set(note, index);
   };

@@ -197,6 +197,17 @@ export interface ReplayNote {
    * µs of the block. Only those within the reach of a press before the block, which can have drawn the note's miss there.
    */
   movedFrom?: ReplayNotePlace[];
+  /**
+   * On a note of the default chart that one `#CONDITIONAL` block took away and a later one brought back: when it was out
+   * of play. The notes of the branches taken no longer show it. Only the last time, if there were more.
+   */
+  absence?: ReplayNoteAbsence;
+}
+
+/** The chart µs of the `#CONDITIONAL` blocks between which a note was out of play. */
+export interface ReplayNoteAbsence {
+  fromUs: number;
+  untilUs: number;
 }
 
 /** Where a note was until a `#CONDITIONAL` block moved it. */
@@ -926,9 +937,11 @@ const NOTE_FIELDS: FieldNames<ReplayNote> = {
   alternate: true,
   movedAtUs: true,
   movedFrom: true,
+  absence: true,
   decidingBlock: true,
 };
 const NOTE_PLACE_FIELDS: FieldNames<ReplayNotePlace> = { timeUs: true, untilUs: true };
+const NOTE_ABSENCE_FIELDS: FieldNames<ReplayNoteAbsence> = { fromUs: true, untilUs: true };
 
 function parseNotePlaces(value: unknown, path: string): ReplayNotePlace[] {
   if (!Array.isArray(value)) throw new ReplayParseError(`${path}: expected an array`);
@@ -939,6 +952,14 @@ function parseNotePlaces(value: unknown, path: string): ReplayNotePlace[] {
       untilUs: expectFiniteNumber(untilUs, `${path}[${index}].untilUs`),
     };
   });
+}
+
+function parseNoteAbsence(value: unknown, path: string): ReplayNoteAbsence {
+  const { fromUs, untilUs } = expectFields<ReplayNoteAbsence>(value, path, NOTE_ABSENCE_FIELDS);
+  return {
+    fromUs: expectFiniteNumber(fromUs, `${path}.fromUs`),
+    untilUs: expectFiniteNumber(untilUs, `${path}.untilUs`),
+  };
 }
 
 function parseNote(value: unknown, path: string): ReplayNote {
@@ -1053,6 +1074,7 @@ function parseNote(value: unknown, path: string): ReplayNote {
     note.decidingBlock = expectNonNegativeInteger(record.decidingBlock, `${path}.decidingBlock`);
   if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
   if (record.movedFrom !== undefined) note.movedFrom = parseNotePlaces(record.movedFrom, `${path}.movedFrom`);
+  if (record.absence !== undefined) note.absence = parseNoteAbsence(record.absence, `${path}.absence`);
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
       throw new ReplayParseError(`${path}.silent: expected a mine boolean`);

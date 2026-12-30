@@ -1,4 +1,4 @@
-import type { ReplayNote } from './format.ts';
+import type { ReplayNote, ReplayNoteAbsence } from './format.ts';
 import {
   expectFields,
   expectFiniteNumber,
@@ -97,6 +97,8 @@ export interface ReplayNoteEntry {
    * where a later block can still bring it back.
    */
   readonly tagUs?: number;
+  /** When the note was out of play, before a block brought it back ({@link ReplayNote.absence}). */
+  readonly absence?: ReplayNoteAbsence;
 }
 
 /**
@@ -105,8 +107,16 @@ export interface ReplayNoteEntry {
  * may come in then, and a `#DEFAULT` one at or after the block may leave.
  */
 export function resolveReplayNoteEntry(
-  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs' | 'decidingBlock'>,
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs' | 'decidingBlock' | 'absence'>,
   blocks: readonly ReplayConditionalBlock[] = [],
+): ReplayNoteEntry | undefined {
+  const entry = readNoteEntry(note, blocks);
+  return note.absence === undefined ? entry : { fromUs: -Infinity, ...entry, absence: note.absence };
+}
+
+function readNoteEntry(
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs' | 'decidingBlock'>,
+  blocks: readonly ReplayConditionalBlock[],
 ): ReplayNoteEntry | undefined {
   const { channel, conditional: tag, decidingBlock, movedAtUs = -Infinity } = note;
   const block = tag === undefined || tag.clock === true ? undefined : blocks[tag.block];

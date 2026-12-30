@@ -98,8 +98,8 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     const entry = resolveReplayNoteEntry(note, blocks);
     // The judge never gets to a block past an LR2 negative-BPM reversal.
     if (entry?.blockUs === undefined || entry.blockUs <= reversalTimeUs) return entry;
-    const { fromUs, tagUs = Infinity } = entry;
-    return tagUs > reversalTimeUs ? { fromUs } : { fromUs, blockUs: tagUs };
+    const { blockUs: _, tagUs = Infinity, ...known } = entry;
+    return tagUs > reversalTimeUs ? known : { ...known, blockUs: tagUs };
   };
   const placed: PlacedNote[] = [];
   const standing = new Set<string>();
@@ -171,7 +171,9 @@ export interface SimView {
 /** Whether a press that sees the branches up to `viewUs` finds the note or mine of `entry` where it is recorded. */
 export function isInView({ entry }: { readonly entry?: SimEntry }, viewUs: number): boolean {
   if (entry === undefined) return true;
-  return entry.fromUs <= viewUs && (entry.untilUs === undefined || viewUs < entry.untilUs);
+  const { fromUs, untilUs, absence } = entry;
+  if (absence !== undefined && viewUs >= absence.fromUs && viewUs < absence.untilUs) return false;
+  return fromUs <= viewUs && (untilUs === undefined || viewUs < untilUs);
 }
 
 /** The chart µs of the block that has yet to decide whether the note or mine of `entry` is in play, if one has. */

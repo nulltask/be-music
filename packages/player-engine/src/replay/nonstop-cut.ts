@@ -106,6 +106,8 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
   movedAtUs: 'shift',
   movedFrom: (places, cut) =>
     places?.map(({ timeUs, untilUs }) => ({ timeUs: toStageClock(timeUs, cut), untilUs: toStageClock(untilUs, cut) })),
+  absence: (absence, cut) =>
+    absence && { fromUs: toStageClock(absence.fromUs, cut), untilUs: toStageClock(absence.untilUs, cut) },
   decidingBlock: 'keep',
   // A beat of the stitched chart, and a run does not hold the one the stage starts at.
   beat: 'drop',

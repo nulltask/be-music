@@ -50,6 +50,8 @@ export interface ConditionalPlay {
   findLeavingBlock?: (note: Pick<TimedPlayableNote | TimedLandmineNote, 'event'>) => number | undefined;
   /** The last block at whose choice {@link settleNotes} put a note in play or out of it, by note. */
   settledAt?: Map<TimedPlayableNote | TimedLandmineNote, number>;
+  /** The last block at whose choice {@link settleNotes} took a note out of play, by note: a later one can bring it back. */
+  leftAt?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** Whether a background sound of a lane object is in play, by its event, where {@link settleNotes} decided it. */
   soundsInPlay?: Map<BeMusicEvent, boolean>;
   /** The objects of the notes judged before their block replaced them. They have sounded. */

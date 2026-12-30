@@ -586,6 +586,31 @@ describe('a press before the tempo of a branch moves the notes sees them where t
   });
 });
 
+test('an empty POOR is charged against no note that one block took away and the next brings back', async () => {
+  // The block at 1 s starts a long note at 2.5 s, which ends at 4 s, over the note at 3 s. The one at 3 s takes its end
+  // away, and the note is back. LR2 looks at the next note not judged yet: after the BAD of the long note there is none.
+  const lines = [
+    '#LNTYPE 1',
+    '#00315:01',
+    '#CONDITIONAL 1',
+    '#WHEN COMBO>=0',
+    '#00255:0001',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    '#DEFAULT',
+    '#00455:01',
+    '#ENDCONDITIONAL',
+    '#00511:01',
+  ];
+  const { counts, replay } = await play(lines, [...tap(2500, '15', 10), ...tap(2530, '15', 10)], 'lr2');
+  expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
+  expect(replay.chart.notes.find(({ timeUs }) => timeUs === 3_000_000)).toMatchObject({
+    absence: { fromUs: 1_000_000, untilUs: 3_000_000 },
+  });
+});
+
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
   // The missed first note takes the branch without the note the press was ahead of.
   const lines = ['#00011:01', '#CONDITIONAL 5', '#WHEN MISS>=1', '#DEFAULT', '#00511:01', '#ENDCONDITIONAL'];
