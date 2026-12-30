@@ -120,6 +120,7 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/replay/replay-*.ts',
   'packages/player-engine/src/replay/ruleset-result.ts',
   'packages/player-engine/src/core/conditional-*.ts',
+  'packages/player-engine/src/core/notes-in-play.ts',
   'packages/player-engine/src/replay/judged-time.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',

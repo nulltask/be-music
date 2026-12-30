@@ -19,7 +19,7 @@ import type {
   PlayerUIFramePayload,
   PlayerUISignalBus,
 } from '@be-music/player-engine/signals';
-import type { ScrollDistanceMapperLike, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay, ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { BeMusicReplay, ReplayViewCoalescer } from '@be-music/player-engine/replay';
 import {
   createPlayState,
@@ -136,10 +136,10 @@ export class PlaySessionState extends PlayPresentation {
   laneTimelineBeats: Float64Array = new Float64Array(0);
   /**
    * Engine's `preparePlaybackChartData` result, computed once during {@link prepareChart} and forwarded to the
-   * shared engine via `engineOptions.preparedChart`. Holds the canonical `notes` / `landmineNotes` /
-   * `invisibleNotes` arrays the renderer points at (`this.notes` / `this.mineNotes` / `this.invisibleNotes`
-   * are the same instances), so any mutation the engine performs on a note's `judged` flag is automatically
-   * visible to the renderer with no separate sync step. `undefined` until the song has been prepared.
+   * shared engine via `engineOptions.preparedChart`. Holds the notes, mines and invisible objects of every
+   * `#CONDITIONAL` branch; {@link notes}, {@link drawNotes}, {@link mineNotes} and {@link invisibleNotes} list the ones
+   * in play. The note objects are the same, so any mutation the engine performs on a note's `judged` flag is
+   * automatically visible to the renderer with no separate sync step. `undefined` until the song has been prepared.
    */
   preparedChart: PreparedPlaybackChartData | undefined;
   notes: RuntimeNote[] = [];
@@ -162,7 +162,7 @@ export class PlaySessionState extends PlayPresentation {
    * visualization, not gameplay state. The renderer paints a thin green bar per entry so the chart author's hidden keysound layout is
    * legible alongside the regular note stream.
    */
-  invisibleNotes: TimedPlayableNote[] = [];
+  invisibleNotes: NoteInPlay[] = [];
   maxLongNoteBeatSpan = 0;
   chartDurationSeconds = 0;
   laneChannels: string[] = [];

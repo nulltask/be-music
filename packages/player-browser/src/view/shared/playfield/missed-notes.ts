@@ -37,7 +37,7 @@ export function listFallingNotes(input: {
     if (lane === undefined) continue;
     const fall = missed.fallOf(note.seconds, nowSeconds, lane);
     if (fall === undefined) break;
-    if (note.endBeat !== undefined || note.conditionalHidden === true) continue;
+    if (note.endBeat !== undefined) continue;
     if (note.judged ? missed.has(note) : input.keepsUnjudged) falling.push({ note, lane, fall });
   }
   return falling;

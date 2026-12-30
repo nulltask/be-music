@@ -214,10 +214,10 @@ function resolveEngineModifiers(
 function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngineOptions> {
   return {
     // Hand the engine the same `PreparedPlaybackChartData` instance the renderer is already pointing at
-    // (`this.notes` / `this.mineNotes` / `this.invisibleNotes` are references into this bundle). The
+    // (`this.notes` / `this.mineNotes` / `this.invisibleNotes` list the notes in play of this bundle). The
     // engine's `autoPlay` / `manualPlay` use it verbatim instead of running their own
-    // `preparePlaybackChartData` pass, so the renderer's parallel arrays and the engine's playable note
-    // arrays are guaranteed to be the same instances — no `inferBmsLNTypeWhenMissing` flag to keep in
+    // `preparePlaybackChartData` pass, so the notes the renderer draws and the notes the engine
+    // judges are guaranteed to be the same objects — no `inferBmsLNTypeWhenMissing` flag to keep in
     // sync, no `laneModeExtension` to forward separately (the bundle already encodes the lane bindings
     // computed under the right extension), no `bms.controlFlow` re-resolve to deduplicate, no
     // `random1P: 'OFF'` truthy-check to fix. Every "view extracted differently than engine" bug is

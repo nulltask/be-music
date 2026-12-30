@@ -5,7 +5,7 @@ import {
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   resolveAudioEndSeconds,
@@ -17,7 +17,7 @@ const resolver = {
   beatToSeconds: (beat) => beat * 0.5,
 } satisfies Pick<TimingResolver, 'beatToSeconds'>;
 
-function note(overrides: Partial<TimedPlayableNote>): TimedPlayableNote {
+function note(overrides: Partial<NoteInPlay>): NoteInPlay {
   return {
     event: mkEvent('11', '01'),
     channel: '11',

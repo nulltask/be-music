@@ -98,8 +98,8 @@ export interface PlayerUIFrameNote {
   invisible?: boolean;
   /** A KaleidBeat dummy note, long note, mine or potion: drawn, never judged. */
   dummy?: boolean;
-  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking: never drawn. */
-  conditionalHidden?: true;
+  /** A frame holds the notes in play only (`listNotesInPlay`), so the lists of every `#CONDITIONAL` branch do not fit. */
+  conditionalHidden?: never;
   /**
    * Long-note mode for the note's pair: `1` = LN (legacy long note), `2` = CN (charge note),
    * `3` = HCN (hell charge note). Only meaningful when `endBeat` is set. Undefined for tap
@@ -153,6 +153,10 @@ export interface PlayerUIFramePayload {
   summary: PlayerUIFrameSummary;
   /** The 2P player's summary of a two-player play (LR2 BATTLE); `summary` is the 1P player's. */
   summary2P?: PlayerUIFrameSummary;
+  /**
+   * The notes, mines and invisible objects in play, by beat. The arrays are the same from frame to frame until a
+   * `#CONDITIONAL` branch or a seek changes what is in play, which replaces all three.
+   */
   notes: PlayerUIFrameNote[];
   /** Authoritative HCN animation state; absent before a judge is created. */
   hcnLanes?: readonly PlayerHCNLaneState[];
