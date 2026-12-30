@@ -1,5 +1,6 @@
 import { renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
+import type { AccountSummary } from '../../app-registry/src/summary.ts';
 import {
   parseRegistrySummary,
   registrySummaryItems,
@@ -7,7 +8,9 @@ import {
   registrySummaryTemplate,
 } from './registry-summary.ts';
 
-const SUMMARY = {
+// What the Registry's `GET /v0/me/summary` answers. The Registry is deployed apart and shares no types with the
+// Dashboard, so a field renamed there fails to compile here instead of leaving the card unavailable.
+const SUMMARY: AccountSummary = {
   accountId: 'sam',
   drafts: { inProgress: 2, needsAttention: 1 },
   failedJobs: 0,

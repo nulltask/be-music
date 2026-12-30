@@ -1069,7 +1069,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 ### 7.1 公開カタログから譜面を取得する
 
-`/v0/openapi.json` は公開読み取り API を記述する。カタログとマニフェストの各版の JSON Schema は `/schemas/` 以下で取得できる。
+`/v0/openapi.json` は公開読み取り API を記述する。カタログとマニフェストの各版の JSON Schema は `/schemas/` 以下で取得できる。Be-Music Play と Dashboard が読むそのほかの応答は、Registry が応答に使う型と照合する。読み手が使うフィールドの名前が変わると `app-play` の `registry-answers.test.ts` と `app-dashboard` の `registry-summary.test.ts` が失敗し、前者はプレーヤーが対象外のルートを呼んだときも失敗する。
 
 次の例を `read-registry.mjs` に保存し、`node read-registry.mjs <カタログのURL>` で実行する。クライアントが対応する機能を `capabilities` に記載する。例では先頭ページの最初の譜面を使い、配信ファイルを取得して SHA-256 を照合する。原本 ZIP の URL はリリース詳細から確認する。
 
