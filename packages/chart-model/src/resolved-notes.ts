@@ -6,6 +6,7 @@ import {
   type BeMusicJSON,
 } from '@be-music/chart-source';
 import { resolveBMSLongNotes, resolveLNOBJLongNotes, type BeatResolver, type ChartPlayVariant } from './index.ts';
+import { compareLineOrders } from './beats.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
@@ -505,7 +506,7 @@ export function resolveMineNotes(context: ResolvedNoteContext, keepStacked = fal
     const lane = `${side === 0x44 ? '1' : '2'}${channel[1]!}`;
     const last = lastOfLane.get(lane);
     const stacked = !keepStacked && last !== undefined && mines[last]!.beat === beat;
-    if (stacked && lineOrderOf(mines[last]!.event) <= lineOrderOf(event)) continue;
+    if (stacked && compareLineOrders(mines[last]!.event, event, channel) <= 0) continue;
     const index = stacked ? last : mines.length;
     lastOfLane.set(lane, index);
     mines[index] = {
@@ -524,11 +525,6 @@ export function resolveMineNotes(context: ResolvedNoteContext, keepStacked = fal
     };
   }
   return mines;
-}
-
-/** The place of an event's line in the file; an event that does not tell it comes after those that do. */
-function lineOrderOf(event: BeMusicEvent): number {
-  return event.bmsLineOrder ?? Number.POSITIVE_INFINITY;
 }
 
 /**
@@ -943,7 +939,7 @@ function selectBMSNormalObjects(notes: MutableNote[]): MutableNote[] {
     while (index < notes.length) {
       const candidate = notes[index]!;
       if (candidate.beat !== first.beat || candidate.channel !== first.channel) break;
-      if ((candidate.event.bmsLineOrder ?? -1) > (winner.event.bmsLineOrder ?? -1)) winner = candidate;
+      if (compareLineOrders(candidate.event, winner.event, candidate.channel) > 0) winner = candidate;
       index += 1;
     }
     if (winner.event.bmsLineOrder !== undefined) selected.push(winner);
