@@ -9,13 +9,21 @@ export interface PreparePlaybackTaskInput {
   playVariant: ChartPlayVariant;
   extension: string | undefined;
 }
-export type PreparedPlaybackTaskResult = Omit<PreparedPlaybackChartData, 'resolvedChart'>;
+export type PreparedPlaybackTaskResult = Omit<
+  PreparedPlaybackChartData,
+  'resolvedChart' | 'defaultChart' | 'everyBranch'
+>;
 export function preparePlaybackTask(input: PreparePlaybackTaskInput): PreparedPlaybackTaskResult {
   const resolved = resolveChart(input.chart, {
     randomDraws: input.randomDraws,
     playVariant: input.playVariant,
     inferBmsLNTypeWhenMissing: true,
   });
-  const { resolvedChart: _, ...prepared } = preparePlaybackChart(resolved, { laneModeExtension: input.extension }, 0);
+  const {
+    resolvedChart: _resolvedChart,
+    defaultChart: _defaultChart,
+    everyBranch: _everyBranch,
+    ...prepared
+  } = preparePlaybackChart(resolved, { laneModeExtension: input.extension }, 0);
   return prepared;
 }

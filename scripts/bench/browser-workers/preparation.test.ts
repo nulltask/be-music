@@ -8,7 +8,12 @@ test('play preparation preserves note identity across its serializable arrays', 
   const chart = parseBMS(TEXT);
   const input = { chart, randomDraws: [], playVariant: '7' as const, extension: '.bms' };
   const result = structuredClone(preparePlaybackTask(input));
-  const { resolvedChart: _, ...expected } = preparePlaybackChart(
+  const {
+    resolvedChart: _resolvedChart,
+    defaultChart: _defaultChart,
+    everyBranch: _everyBranch,
+    ...expected
+  } = preparePlaybackChart(
     resolveChart(chart, { randomDraws: [], playVariant: '7', inferBmsLNTypeWhenMissing: true }),
     { laneModeExtension: '.bms' },
     0,
