@@ -677,9 +677,8 @@ describe('reassignScores', () => {
     expect(await me.json()).toMatchObject({ exScore: 18, playCount: 2 });
   });
 
-  test('moves a player with many charts, played under two rulesets, past what one statement can carry', async () => {
+  test('moves a player with many charts, played under two rulesets', async () => {
     const { reassignScores } = await import('./scores/reassign.ts');
-    const { rebuildBestScores } = await import('./scores/bests.ts');
     const charts = makeCharts(30, '14');
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -696,27 +695,20 @@ describe('reassignScores', () => {
 
     const db = openDatabase(env.DB);
     const linkedId = await userIdOf(linked);
-    await reassignScores(db, await userIdOf(anonymous), linkedId);
-    // Every play is ranked under all three rulesets: 90 best rows, where one insert carries 7.
-    const expectBests = async () => {
-      const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
-      expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
-      for (const row of rows) {
-        expect(row).toMatchObject({
-          bestEx: 16,
-          playCount: 2,
-          playedHere: row.ruleset === 'lr2' || row.ruleset === 'beatoraja',
-        });
-      }
-    };
-    await expectBests();
-
-    // More charts than one statement can list (most never played, the played ones split across two statements)
-    // rebuild to the same bests.
-    const unplayed = Array.from({ length: 100 }, (_, index) => `unplayed-${index}`);
-    const played = charts.map((chart) => chart.chartFingerprint);
-    await rebuildBestScores(db, linkedId, [...unplayed.slice(0, 80), ...played, ...unplayed.slice(80)], Date.now());
-    await expectBests();
+    const anonymousId = await userIdOf(anonymous);
+    await reassignScores(db, anonymousId, linkedId);
+    // Every play is ranked under all three rulesets.
+    const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
+    expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        bestEx: 16,
+        playCount: 2,
+        playedHere: row.ruleset === 'lr2' || row.ruleset === 'beatoraja',
+      });
+    }
+    // The guest holds no play now, so it leaves the rankings before its account goes.
+    expect(await db.select().from(bestScore).where(eq(bestScore.userId, anonymousId))).toEqual([]);
   });
 
   test('the linked account counts towards listing the charts it takes over', async () => {

@@ -1,17 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { refreshPlayedChartListings } from '../charts.ts';
 import type { Database } from '../db/client.ts';
-import { score } from '../db/schema.ts';
-import { reassignCourseScores } from '../courses/bests.ts';
-import { bestScoreRebuildStatements } from './bests.ts';
+import { courseScore, score } from '../db/schema.ts';
+import { recomputeBests } from '../scoring/bests.ts';
 import { reassignChartFiles } from './chart-files.ts';
 
 /**
- * Moves every play (and every course run) of one account to another, rebuilds the receiver's personal bests on the affected charts, lists
- * the charts the receiver now counts towards and moves the chart files the account claims. Used when a guest is merged into another account (docs/scoreboard.md
- * section 3); the guest account's own best rows go with the account when Better Auth deletes
- * it. Plays move in the transaction that rebuilds the bests, so a run that fails partway leaves the guest every play
- * whose bests are not rebuilt, and the next run finishes the merge.
+ * Moves every play and every course run of one account to another, recomputes both accounts' personal bests, lists the
+ * charts the receiver now counts towards and moves the chart files the account claims. Used when a guest is merged into
+ * another account (docs/scoreboard.md section 3). The plays, the runs and the bests move in one transaction, so a merge
+ * that fails partway is finished by the next one. It recomputes every best of the receiver rather than those on the
+ * guest's charts: a list of charts read ahead of the transaction could miss a play stored since.
  */
 export async function reassignScores(db: Database, fromUserId: string, toUserId: string): Promise<void> {
   // The guest will be deleted. Preserve outstanding reports even when the destination already reported
@@ -24,19 +23,14 @@ export async function reassignScores(db: Database, fromUserId: string, toUserId:
     where score_report.resolved_at is not null and excluded.resolved_at is null`)
     .bind(toUserId, fromUserId)
     .run();
-  const charts = (
-    await db
-      .selectDistinct({ chartFingerprint: score.chartFingerprint })
-      .from(score)
-      .where(eq(score.userId, fromUserId))
-  ).map((row) => row.chartFingerprint);
-  if (charts.length > 0) {
-    await db.batch([
-      db.update(score).set({ userId: toUserId }).where(eq(score.userId, fromUserId)),
-      ...(await bestScoreRebuildStatements(db, toUserId, [toUserId, fromUserId], charts, Date.now())),
-    ]);
-  }
+  const now = Date.now();
+  const scope = { userIds: [fromUserId, toUserId] };
+  await db.batch([
+    db.update(score).set({ userId: toUserId }).where(eq(score.userId, fromUserId)),
+    ...recomputeBests(db, 'chart', scope, now),
+    db.update(courseScore).set({ userId: toUserId }).where(eq(courseScore.userId, fromUserId)),
+    ...recomputeBests(db, 'course', scope, now),
+  ]);
   await refreshPlayedChartListings(db, toUserId);
-  await reassignChartFiles(db, fromUserId, toUserId, Date.now());
-  await reassignCourseScores(db, fromUserId, toUserId);
+  await reassignChartFiles(db, fromUserId, toUserId, now);
 }

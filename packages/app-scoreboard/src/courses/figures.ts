@@ -45,25 +45,3 @@ export function courseTrophyRank(trophies: ReplayCourseInfo['trophies'], trophy:
   }
   return 0;
 }
-
-/** A player's best trophy on one course, ruleset and assist class, and the run that earned it. */
-export interface CourseTrophyBest {
-  trophy: string | null;
-  rank: number;
-  scoreId: string | null;
-}
-
-export const NO_TROPHY: CourseTrophyBest = { trophy: null, rank: 0, scoreId: null };
-
-/**
- * Folds a run's trophy into the best, as `mergeBestScores` folds the other bests: only a strictly higher trophy
- * replaces it, so a tie keeps the run that earned it first.
- */
-export function mergeCourseTrophy(
-  current: CourseTrophyBest | undefined,
-  run: { scoreId: string; trophy: string | null; rank: number },
-): { next: CourseTrophyBest; improved: boolean } {
-  const best = current ?? NO_TROPHY;
-  if (run.trophy === null || run.rank <= best.rank) return { next: best, improved: false };
-  return { next: { trophy: run.trophy, rank: run.rank, scoreId: run.scoreId }, improved: true };
-}
