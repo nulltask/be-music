@@ -197,6 +197,26 @@ describe('EXTRA from a recorded play', () => {
     expect(make({ notes: live.map(({ channel }) => ({ channel, timeUs: 2_000_000 })) })).toEqual(live);
   });
 
+  test('leaves out a note the chart has on another row of the microsecond', () => {
+    // The long note on 11 ends at beat 4 with the sound, and the chart has a note on 11 at beat 6, both at 2 s.
+    const lines = ['#BPM01 1e12', '#BPM02 120', '#00011:01', '#00108:01', '#00208:02', '#00101:02', '#00111:0001'];
+    const source = chart(lines.join('\n'));
+    const [head, tap] = source.notes.map(toTimedPlayableNote);
+    const held = { ...head!, endBeat: 4, endSeconds: 2 };
+    const make = (recorded?: RecordedExtraNotes) => {
+      const notes = [held, tap!];
+      addExtraNotes(source, notes, [], { depth: 1, recorded });
+      return notes.map(({ channel, beat }) => [channel, beat]);
+    };
+    const live = make();
+    expect(live).toEqual([
+      ['11', 0],
+      ['12', 4],
+      ['11', 6],
+    ]);
+    expect(make({ notes: ['11', '12'].map((channel) => ({ channel, timeUs: 2_000_000 })) })).toEqual(live);
+  });
+
   test('tells the notes of a later copy from its own', () => {
     // The sound goes on in the lane that had it: on the scratch while that is open, else on a key. A copy of the note on
     // 11 is on 13, which the play did not give the sound.

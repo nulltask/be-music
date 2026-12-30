@@ -5,7 +5,7 @@ import { resolvePlugoutCourseGauge, resolvePlugoutGaugeId, resolvePlugoutGradeSt
 
 /**
  * Course play (LR2 grade / expert / nonstop courses and beatoraja courses): which gauge a stage runs on and how a
- * course's judge constraint narrows the windows. Shared by the engine and the replay simulator through
+ * course's judge constraint narrows the windows. A play and the re-judging of its replay read it through
  * `resolveRuleset`, like every other ruleset rule.
  */
 

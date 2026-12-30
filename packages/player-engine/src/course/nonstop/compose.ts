@@ -1124,9 +1124,17 @@ function layOnGrid(
     const { measure, position } = place(seconds);
     return lines[measure]! + ((lines[measure + 1]! - lines[measure]!) * position[0]) / position[1];
   };
-  /** A long note's length in pulses. */
-  const lengthOf = (seconds: number, endSeconds: number, pulsesPerBeat: number): number =>
-    Math.max(LENGTH_SLACK, (placedMeasures(endSeconds) - placedMeasures(seconds)) * 4 * pulsesPerBeat - LENGTH_SLACK);
+  const stopPlaces = new Set(stops.map((stop) => placedMeasures(stop.seconds)));
+  /**
+   * A long note's length in pulses. One whose ends share a STOP's position has none and becomes a tap, as in BMS output:
+   * any length would make it last as long as the STOP.
+   */
+  const lengthOf = (seconds: number, endSeconds: number, pulsesPerBeat: number): number => {
+    const start = placedMeasures(seconds);
+    const end = placedMeasures(endSeconds);
+    if (end <= start && stopPlaces.has(start)) return 0;
+    return Math.max(LENGTH_SLACK, (end - start) * 4 * pulsesPerBeat - LENGTH_SLACK);
+  };
   for (const object of objects) {
     const bmson = object.bmson !== undefined ? { ...object.bmson } : undefined;
     if (bmson !== undefined && object.endSeconds !== undefined && laneOf(object) !== undefined) {

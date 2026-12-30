@@ -79,6 +79,7 @@ export function resetPlayNotes(chart: SessionPlaybackChart): void {
     for (const note of notes) {
       note.judged = false;
       delete note.missDeltaMs;
+      delete note.missIsBad;
       note.visibleUntilBeat = undefined;
     }
   }

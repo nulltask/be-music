@@ -1,7 +1,7 @@
 /**
  * Replay adapter over the shared ruleset definitions.
  *
- * The tables themselves live in `../ruleset/` so the live engine and the simulator share one source of truth;
+ * The tables themselves live in `../ruleset/` so the live engine and re-judging share one source of truth;
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */

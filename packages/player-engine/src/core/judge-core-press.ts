@@ -18,14 +18,10 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import {
-  awaitedConditionalBlock,
-  awaitsConditionalBlock,
-  keepJudgedTail,
-  nextConditionalSeconds,
-} from './conditional-play.ts';
+import { awaitedConditionalBlock, awaitsConditionalBlock, keepJudgedTail } from './conditional-play.ts';
 import {
   isLongPlayableNote,
+  judgeDeltaMs,
   judgeDeltaUs,
   RULESET_JUDGE_KINDS,
   resolveLongNoteEarlyReleaseJudge,
@@ -69,6 +65,7 @@ import {
   markScorableJudged,
   maxJudgeEarlyReachSeconds,
   maxJudgeReachSeconds,
+  lowerBoundByJudgeUs,
   resolveMissDeadlineUs,
   setCombo,
   toJudgeClock,
@@ -335,7 +332,7 @@ function applyLR2RejudgeChain(
     const awaited = note.judged && awaitsBranch(state, note);
     if (note.judged && !awaited) continue;
     if (pressMineBefore(note.seconds) || !isInRejudgeReach(state, channel, note.seconds, nowSec)) return;
-    if (awaited) {
+    if (awaited || awaitsNoteBeside(state, index)) {
       waitForBranch();
       return;
     }
@@ -352,11 +349,29 @@ function applyLR2RejudgeChain(
       note.visibleUntilBeat = note.endBeat;
       startHCNPassing(state, note, toJudgeUs(atSeconds), emit);
     }
-    const judge = resolveManualTimedJudge((nowSec - note.seconds) * 1000, judgeWindowsFor(config, channel, nowSec));
-    applyResolvedManualJudge(state, channel, judge, atSeconds, emit, longNoteMode !== undefined);
+    const judge = resolveManualTimedJudge(judgeDeltaMs(note.seconds, nowSec), judgeWindowsFor(config, channel, nowSec));
+    applyResolvedManualJudge(state, channel, judge, atSeconds, emit, { note, longNote: longNoteMode !== undefined });
     if (judge.kind !== 'BAD' || isJudgingClosed(state)) return;
   }
   pressMineBefore(Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Whether a `#CONDITIONAL` block ahead can bring a note of the same kind into play at the place of the note at `index`:
+ * long notes come before the taps of their instant, and of one kind the undecided one is waited for.
+ */
+function awaitsNoteBeside(state: JudgeCoreState, index: number): boolean {
+  if (state.config.conditional === undefined) return false;
+  const { scorableNotes } = state.config;
+  const beside = scorableNotes[index]!;
+  const timeUs = toJudgeUs(beside.seconds);
+  for (let next = index + 1; next < scorableNotes.length; next += 1) {
+    const note = scorableNotes[next]!;
+    if (toJudgeUs(note.seconds) !== timeUs) return false;
+    if (note.channel !== beside.channel || note.zone !== undefined) continue;
+    if (isLongPlayableNote(note) === isLongPlayableNote(beside) && awaitsBranch(state, note)) return true;
+  }
+  return false;
 }
 
 /** The lane a note-less press charges an empty POOR on, and how late (ms, < 0 early) the press is for its nearest note. */
@@ -389,7 +404,7 @@ function findEmptyPoorPress(
     const notes = state.emptyPoorNotesByChannel.get(channel);
     const missWindow = judgeWindowsFor(state.config, channel, nowSec).ms;
     if (notes === undefined || missWindow === undefined) continue;
-    let index = lowerBoundBySeconds(notes, nowSec);
+    let index = lowerBoundByJudgeUs(notes, nowSec);
     const neighbours = [notes[index]];
     if (emptyPoorOnNextNoteOnly === true) {
       while (notes[index]?.judged === true) index += 1;
@@ -437,33 +452,6 @@ function findUnchargedPoorPress(
     }
   }
   return nearest && { channel: nearest.note.channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
-}
-
-/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
-const EMPTY_POOR_REACH_SECONDS = 1;
-
-/**
- * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
- * matter: the first note ahead on its lanes. The replay's notes are those of the branches taken, so re-judging it could
- * not tell what was on the lanes at the press.
- */
-function readUndecidedPress(
-  state: JudgeCoreState,
-  channels: ReadonlySet<string>,
-  nowSec: number,
-): { noteSeconds?: number } | undefined {
-  const { config } = state;
-  const next = nextConditionalSeconds(config.conditional, state.conditionalCursor);
-  // Notes are judged on the chart's time, whatever tempo it plays at.
-  if (next === undefined || next - nowSec > EMPTY_POOR_REACH_SECONDS) return undefined;
-  const judgeSec = toJudgeClock(config, nowSec);
-  let noteSeconds: number | undefined;
-  for (const channel of channels) {
-    const notes = state.emptyPoorNotesByChannel.get(channel);
-    const ahead = notes?.[lowerBoundBySeconds(notes, judgeSec)]?.seconds;
-    if (ahead !== undefined && (noteSeconds === undefined || ahead < noteSeconds)) noteSeconds = ahead;
-  }
-  return noteSeconds === undefined ? {} : { noteSeconds };
 }
 
 /** The note a press on `channels` at chart second `nowSec` would resolve against, if any. Reads the state only. */
@@ -518,7 +506,6 @@ export interface WaitedPress {
 
 /** Records a press before any judging, so the replay stays a raw input log. */
 export function recordLanePress(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
-  const undecided = readUndecidedPress(state, input.recordedChannels, input.nowSec);
   emit({
     kind: 'record-input',
     action: 'down',
@@ -527,7 +514,6 @@ export function recordLanePress(state: JudgeCoreState, input: LanePressInput, em
     channels: input.recordedChannels,
     ...(input.spin !== undefined ? { spin: input.spin } : {}),
     ...(input.code !== undefined ? { code: input.code } : {}),
-    ...(undecided !== undefined ? { undecided } : {}),
   });
 }
 
@@ -763,8 +749,7 @@ function waitForBranch(
 }
 
 /**
- * What a press that starts to wait for a `#CONDITIONAL` block does at once: it is recorded as waiting and sounds
- * `channels`. Whether it is near a note is read now, with the notes the player saw.
+ * What a press that starts to wait for a `#CONDITIONAL` block does at once: it sounds `channels`. Whether it is near a note is read now, with the notes the player saw.
  */
 export function startWaiting(
   state: JudgeCoreState,
@@ -773,7 +758,6 @@ export function startWaiting(
   emit: JudgeCoreEffectSink,
   ownChannels: ReadonlySet<string> = channels,
 ): WaitedPress {
-  emit({ kind: 'record-wait' });
   const emptyPoor = findEmptyPoorPress(state, ownChannels, judgeSec);
   const reached = findLikelyNote(state, channels, judgeSec);
   return { sounded: playLaneSound(state, channels, judgeSec, nowSec, emit, reached ?? emptyPoor?.note), emptyPoor };
@@ -853,9 +837,14 @@ function judgeSelectedPress(
     return;
   }
   const channel = candidate.channel;
-  const signedDeltaMs = (judgeSec - candidate.seconds) * 1000;
-  if (keepsNote) candidate.missDeltaMs = signedDeltaMs;
-  else delete candidate.missDeltaMs;
+  const signedDeltaMs = judgeDeltaMs(candidate.seconds, judgeSec);
+  if (keepsNote) {
+    candidate.missDeltaMs = signedDeltaMs;
+    candidate.missIsBad = true;
+  } else {
+    delete candidate.missDeltaMs;
+    delete candidate.missIsBad;
+  }
   // A press that waited for its branch flashed its lane when it happened, and may have sounded the note.
   if (press.waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   if (press.waited?.sounded !== candidate) {
@@ -865,7 +854,11 @@ function judgeSelectedPress(
   }
   if (keepsNote) {
     const bad = resolveManualTimedJudge(signedDeltaMs, judgeWindowsFor(config, channel, judgeSec));
-    applyResolvedManualJudge(state, channel, bad, nowSec, emit, isLongPlayableNote(candidate), true);
+    applyResolvedManualJudge(state, channel, bad, nowSec, emit, {
+      note: candidate,
+      longNote: isLongPlayableNote(candidate),
+      keepsNote: true,
+    });
     return;
   }
   notePlugoutLaneJudged(state, channel, candidate);
@@ -896,9 +889,11 @@ function judgeSelectedPress(
     const headJudge = resolveManualTimedJudge(signedDeltaMs, judgeWindowsFor(config, channel, judgeSec));
     if (longNoteMode !== undefined && isChargeLongNoteMode(longNoteMode)) {
       // Charge modes score the head right here — it is a judgment of its own, not half of a deferred one.
-      applyResolvedManualJudge(state, channel, headJudge, nowSec, emit, true);
+      const skipsTail = ruleset.headBadSkipsTail && (headJudge.kind === 'BAD' || headJudge.kind === 'POOR');
+      const judged = { note: candidate, isHead: !skipsTail, longNote: true };
+      applyResolvedManualJudge(state, channel, headJudge, nowSec, emit, judged);
       startHCNPassing(state, candidate, toJudgeUs(nowSec), emit);
-      if (ruleset.headBadSkipsTail && (headJudge.kind === 'BAD' || headJudge.kind === 'POOR')) {
+      if (skipsTail) {
         // That-Which-Must-Not-Be-Named: a broken charge-note head cancels the tail; the note is finished with a single judgment.
         state.activeLongNotes.delete(channel);
         state.longNoteSettleMs.delete(channel);
@@ -958,6 +953,7 @@ function judgeSelectedPress(
     resolveManualTimedJudge(signedDeltaMs, judgeWindowsFor(config, channel, judgeSec)),
     nowSec,
     emit,
+    { note: candidate },
   );
   if (ruleset.multiBad) applyLR2RejudgeChain(state, judgeSec, candidate, selected.selection.judge, nowSec, emit);
 }
@@ -985,7 +981,7 @@ function judgeBackSpinScratchTail(
     endSeconds: hold.endSeconds,
   });
   const tail = resolveManualTimedJudge(
-    (judgeSec - hold.endSeconds) * 1000,
+    judgeDeltaMs(hold.endSeconds, judgeSec),
     judgeWindowsFor(state.config, channel, judgeSec, true),
   );
   // The tail resolves on this press as a charge tail does on its release.
@@ -1053,6 +1049,7 @@ function chargeEmptyPoor(
     breakTrackedCombo(state.scoreTracker);
     setCombo(state, nowSec, 0, 'judge', emit, 'POOR');
   }
+  state.onJudgment?.({ kind: 'EMPTY_POOR', seconds: nowSec, channel: press.channel, settlesNote: false });
   emit({ kind: 'record-empty-poor' });
   emit({ kind: 'poor-bga', action: 'trigger', seconds: nowSec });
   if (!state.config.omitTraceEffects) {
@@ -1160,10 +1157,9 @@ function releaseLongNote(
   // A release settles its long note at once, unless the ruleset lets it wait, for a margin (beatoraja's
   // `longnoteMargin`) or for the tail, while the lane can be pressed again.
   state.longNoteSettleMs.set(channel, marginMs > 0 ? input.nowMs + marginMs : Number.NEGATIVE_INFINITY);
-  if (marginMs > 0 && hold.mode === 1 && lnReleaseWaitsForTail(state.config, hold)) {
-    // The release was judged against this tail, though the judgment waits to be given. A tempo change of a
-    // `#CONDITIONAL` branch leaves the tail there, as it does one that settled, also when the lane is pressed again: a
-    // replay holds one tail for the note.
+  if (marginMs > 0) {
+    // The release was judged against this tail, though the judgment waits to be given. A `#CONDITIONAL` branch leaves the
+    // tail there, as it does one that settled, also when the lane is pressed again: a replay holds one tail for the note.
     keepJudgedTail(state.config.conditional, hold.note);
   }
   return marginMs === 0;
@@ -1211,7 +1207,7 @@ function endsBackSpinScratchOnRelease(
   if (!isSameInputSource(hold.headSource, input.source)) return false;
   const judgeSec = toJudgeClock(config, input.nowSec);
   const tail = resolveManualTimedJudge(
-    (judgeSec - hold.endSeconds) * 1000,
+    judgeDeltaMs(hold.endSeconds, judgeSec),
     judgeWindowsFor(config, channel, judgeSec, true),
   );
   return tail.kind === 'POOR';
@@ -1229,10 +1225,10 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
   const waitsForTail = hold.mode === 1 && lnReleaseWaitsForTail(config, hold);
-  if ((marginUs === 0 && !waitsForTail) || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
+  const releaseDeltaMs = judgeDeltaMs(hold.endSeconds, judgeSec);
+  if ((marginUs === 0 && !waitsForTail) || releaseDeltaMs >= 0 || hold.freeRelease === true) {
     return 0;
   }
-  const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;
   const endWindows = judgeWindowsFor(config, channel, judgeSec, true);
   const judge =
     hold.mode === 1

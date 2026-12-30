@@ -13,17 +13,13 @@ import {
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
-import { createInitialPlayerSummary } from './bootstrap.ts';
 import type { ChartInPlay, SessionPlaybackChart } from './chart-in-play.ts';
 import { isConditionalAlternative } from './conditional-branches.ts';
-import { isConditionalFullCombo } from './conditional-full-combo.ts';
-import { createConditionalNoteCounter } from './conditional-note-count.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
 import { reportResolvedRuleset } from './engine-preparation.ts';
 import type { PlayerOptions, PlayerSummary } from './engine-types.ts';
 import type { JudgeCoreScore } from './judge-core.ts';
+import { createPlayerScore, defineConditionalResults } from './judge-player-score.ts';
 import type { SessionChart } from './play-session-chart.ts';
-import { createScoreTracker } from './scoring.ts';
 import { isTwoPlayerChart, selectPlaybackChartSide, type SecondPlayer } from './two-player.ts';
 
 /** The ruleset half of a play session (`play-session.ts`): the gauge, the ruleset and each player's score. */
@@ -215,7 +211,7 @@ export function createSessionScores(
   if (conditionals.conditional !== undefined) {
     defineConditionalResults(
       { ruleset: resolved.ruleset, score },
-      secondPlayer === undefined ? playbackChart : selectPlaybackChartSide(playbackChart, 1),
+      readConditionalChart(secondPlayer === undefined ? playbackChart : selectPlaybackChartSide(playbackChart, 1)),
       conditionals.conditional,
       resolved.autoScratchChannels,
     );
@@ -223,7 +219,7 @@ export function createSessionScores(
   if (secondPlayer?.conditional !== undefined) {
     defineConditionalResults(
       secondPlayer,
-      selectPlaybackChartSide(playbackChart, 2),
+      readConditionalChart(selectPlaybackChartSide(playbackChart, 2)),
       secondPlayer.conditional,
       resolved.autoScratchChannels,
     );
@@ -239,80 +235,11 @@ export function createSessionScores(
   };
 }
 
-/**
- * Makes the summary of a player whose chart has `#CONDITIONAL` blocks show what its note count cannot tell, read live as
- * its combos are: how many judgments the play has to make ({@link createConditionalNoteCounter}) and whether it is a full
- * combo so far ({@link isConditionalFullCombo}).
- */
-function defineConditionalResults(
-  player: Pick<SecondPlayer, 'ruleset' | 'score'>,
-  chart: SessionPlaybackChart,
-  conditional: ConditionalPlay,
-  autoScratchChannels: ReadonlySet<string> | undefined,
-): void {
-  const { summary, scoreTracker } = player.score;
-  const { autoScratchUnjudged, comboBreaksOnEmptyPoor, noteCount, oneMissPerNote } = player.ruleset;
-  const notes = {
-    conditional,
-    scorableNotes: chart.scorableNotes,
-    ...(autoScratchUnjudged === true && autoScratchChannels !== undefined
-      ? { uncountedChannels: autoScratchChannels }
-      : {}),
-  };
-  const playedNoteCount = createConditionalNoteCounter({
-    ...notes,
-    chartLNMode: chart.resolvedChart.lnMode,
-    noteCount,
-  });
-  const facts = { ...notes, playedNoteCount, summary, oneMissPerNote };
-  Object.defineProperties(summary, {
-    playedNoteCount: { get: playedNoteCount, enumerable: true, configurable: true },
-    fullCombo: {
-      get: () => isConditionalFullCombo(comboBreaksOnEmptyPoor ? { ...facts, combo: scoreTracker.combo } : facts),
-      enumerable: true,
-      configurable: true,
-    },
-  });
-}
-
-/** A player's score and gauge on `ruleset`, and how to put them back to the play's start. */
-function createPlayerScore(
-  ruleset: RulesetConfig,
-  courseCarry: ReturnType<typeof courseStageCarryCombo> | undefined,
-): { score: JudgeCoreScore; summary: PlayerSummary; resetScore: () => void } {
-  const { reset: resetSummary, ...initialSummary } = createInitialPlayerSummary(ruleset, ruleset.noteCount);
-  const score: JudgeCoreScore = {
-    ...initialSummary,
-    scoreTracker: createScoreTracker({
-      moneyScore: ruleset.moneyScore,
-      plugoutScore: ruleset.plugoutScore === true,
-      ...(courseCarry !== undefined ? { course: courseCarry } : {}),
-    }),
-  };
-  const summary: PlayerSummary = score.summary;
-  const tracker = score.scoreTracker;
-  // The summary reads the combos off the tracker the judges update, so it always shows the live ones.
-  Object.defineProperties(summary, {
-    combo: { get: () => tracker.combo, enumerable: true, configurable: true },
-    maxCombo: { get: () => tracker.maxCombo, enumerable: true, configurable: true },
-  });
-  if (tracker.course !== undefined) {
-    // The same object the tracker updates, so the summary always shows the live course combo.
-    summary.course = tracker.course;
-  }
-  return {
-    score,
-    summary,
-    resetScore: () => {
-      resetSummary();
-      tracker.combo = 0;
-      tracker.maxCombo = 0;
-      if (tracker.course !== undefined && courseCarry !== undefined) {
-        tracker.course.combo = courseCarry.combo;
-        tracker.course.maxCombo = Math.max(courseCarry.maxCombo, courseCarry.combo);
-      }
-    },
-  };
+function readConditionalChart({
+  scorableNotes,
+  resolvedChart: { lnMode },
+}: SessionPlaybackChart): Parameters<typeof defineConditionalResults>[1] {
+  return { scorableNotes, lnMode };
 }
 
 /** The 2P player of a two-player play: its own gauge (`gauge2P`) on its own side's notes. */

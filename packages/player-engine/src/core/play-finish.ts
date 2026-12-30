@@ -1,3 +1,4 @@
+import { resolveFullComboVerdict } from './judge-player-score.ts';
 import { PLUGOUT_SCORE_MAX } from '../ruleset/plugout.ts';
 import { formatSeconds } from '../utils.ts';
 import { renderSummary, writeRuntimeEventLog } from './engine-trace.ts';
@@ -28,11 +29,9 @@ export function finishPlay(
   }
   // Each player's verdict is their own. A play with `#CONDITIONAL` blocks keeps its own (`createSessionScores`).
   for (const player of session.secondPlayer === undefined ? [session] : [session, session.secondPlayer]) {
-    const { ruleset, score, summary: own } = player;
-    const mayRecover = own.emptyPoor > 0 || (ruleset.oneMissPerNote === true && own.bad > 0);
-    if (session.conditional === undefined && ruleset.comboBreaksOnEmptyPoor && mayRecover) {
-      own.fullCombo = own.total > 0 && score.scoreTracker.combo === own.total;
-    }
+    if (session.conditional !== undefined) break;
+    const verdict = resolveFullComboVerdict(player.ruleset, player.summary, player.score.scoreTracker);
+    if (verdict !== undefined) player.summary.fullCombo = verdict;
   }
   const aborted = interruptedReason === 'escape';
   const reversal = session.reversalAnchor;

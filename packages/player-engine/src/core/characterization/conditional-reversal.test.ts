@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vite-plus/test';
 import { createPlayFingerprintDocument } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser/core';
 import { verifyReplayChart } from '../../replay/chart-verification.ts';
-import { parseReplay, serializeReplay } from '../../replay/index.ts';
+import { parseReplay, serializeReplay, simulateReplay, type ReplayInputEvent } from '../../replay/index.ts';
+import { runRecordedPlay } from '../../test-support/recorded-play.ts';
 import { resolvePlayChart } from '../play-chart.ts';
 import { command, observePlay } from './harness.ts';
 
@@ -67,6 +68,32 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
   });
 
+  test.each([
+    ['brings one', REVERSING, {}, { timeUs: 2_500_000 }, 'conditional'],
+    [
+      'takes one away',
+      ['#CONDITIONAL 2', '#WHEN MISS>=1', '#DEFAULT', '#00308:01', '#ENDCONDITIONAL'],
+      { timeUs: 3_000_000 },
+      {},
+      'timing',
+    ],
+    [
+      'moves one by its tempo',
+      ['#00508:01', '#BPM02 120', '#CONDITIONAL 2', '#WHEN MISS>=1', '#00308:02', '#DEFAULT', '#ENDCONDITIONAL'],
+      { timeUs: 5_000_000 },
+      { timeUs: 7_000_000 },
+      'timing',
+    ],
+  ])('binds the reversal before a block that %s', async (_name, lines, previousReversal, forged, reason) => {
+    const { replay, document } = await playMissing(lines);
+    const block = replay.chart.conditionalBlocks![0]!;
+    expect(block.previousReversal).toEqual(previousReversal);
+    // A document whose `#DEFAULT` branches reverse has no timing to check the notes by.
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason });
+    block.previousReversal = forged;
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
+  });
+
   test('leaves the reversal unchecked where a nested block the play never reached decides its time', async () => {
     const { replay, document } = await playMissing([
       '#CONDITIONAL 2',
@@ -114,6 +141,26 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     for (const block of forged.chart.conditionalBlocks!) block.branch = block.defaultBranch;
     expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
   });
+});
+
+test('a replay without the activation judges past the reversal on the mirrored clock', async () => {
+  // The note is where the chart reverses, so a press 0.6 s later is 0.6 s ahead of it on the mirrored clock.
+  const lines = [
+    '#BPM 240',
+    '#BPM01 -120',
+    '#00311:0001',
+    '#00308:0001',
+    '#CONDITIONAL 9',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS(lines.join('\n')), { conditionalBranches: true });
+  const press: ReplayInputEvent = { timeUs: 4_100_000, action: 'down', channels: ['11'], source: 0 };
+  const { summary, replay } = await runRecordedPlay(chart, [press], 'lr2', { conditionalChart });
+  expect(replay.chart.reversalTimeUs).toBe(3_500_000);
+  expect(replay.chart.reversalActivationUs).toBeUndefined();
+  expect(summary.emptyPoor).toBe(1);
+  expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toEqual(replay.results!.native!.judge);
 });
 
 test('a #DEFAULT branch keeps the length of a measure that has begun, as the fingerprint reads it', async () => {

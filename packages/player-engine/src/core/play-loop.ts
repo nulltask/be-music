@@ -160,7 +160,7 @@ async function playChart(
   const loopsPractice = options.practice?.loop === true && judge.seek !== undefined;
   // A loop of picked bars is seamless: back at the play's end, the time past it carried over.
   const seamlessPractice = loopsPractice && isSeamlessPracticeLoop(options.practice);
-  // A replay of a play given up stops where the play did, as the replay simulators do.
+  // A replay of a play given up stops where the play did, as re-judging it does.
   const replayStopSeconds = resolveReplayStopSeconds(session);
   const recordedCompletion =
     session.replay && options.replayEnd?.reason === 'complete-at-reversal'

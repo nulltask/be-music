@@ -94,7 +94,7 @@ const runtimeAdapterSources = [
   'packages/audio-synth/src/ffmpeg.ts',
 ];
 /**
- * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and the replay simulator): the
+ * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and replay re-judging): the
  * same inputs must give the same judgments, so these files read no clock, set no timer and draw no random number. The
  * scene models and the LR2 and beatoraja state resolvers are held to the same rule: a scene's time comes in as an input.
  */
@@ -116,12 +116,9 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/ruleset/**/*.ts',
   'packages/player-engine/src/replay/judgment-event.ts',
   'packages/player-engine/src/replay/simulate.ts',
-  'packages/player-engine/src/replay/simulate-lane.ts',
-  'packages/player-engine/src/replay/simulate-mines.ts',
-  'packages/player-engine/src/replay/simulate-select.ts',
-  'packages/player-engine/src/replay/simulate-timed.ts',
-  'packages/player-engine/src/replay/simulate-wait.ts',
-  'packages/player-engine/src/replay/simulate-zone.ts',
+  'packages/player-engine/src/replay/replay-*.ts',
+  'packages/player-engine/src/replay/ruleset-result.ts',
+  'packages/player-engine/src/core/conditional-*.ts',
   'packages/player-engine/src/replay/judged-time.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',

@@ -17,7 +17,7 @@ import { judgeDeltaUs } from './judge-rules.ts';
 /**
  * The judge core's side of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
  * press can hit, and the one judgment each zone gets when it ends. The rules themselves are in
- * `ruleset/judged-zone.ts`, shared with the replay simulator.
+ * `ruleset/judged-zone.ts`.
  */
 
 /** The zones among `config.scorableNotes`, by start, or `undefined` for a chart without any. */
@@ -188,6 +188,7 @@ export function settlePressedJudgedZone(
     { kind: judge === 0 ? 'PERFECT' : 'GREAT', signedDeltaMs: 0 },
     atSeconds,
     emit,
+    { note },
   );
   return true;
 }

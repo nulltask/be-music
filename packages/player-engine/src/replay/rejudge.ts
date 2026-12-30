@@ -2,7 +2,7 @@
  * Re-judging a replay under a ruleset, with ADR 0019's outcomes: a result that is simulated in full, one that is
  * truncated at the point the played run stopped, or none at all ("not simulated") with the reason.
  *
- * {@link simulateReplay} stays the plain simulator: it judges whatever it is given. These wrappers decide first whether
+ * {@link simulateReplay} judges whatever it is given. These wrappers decide first whether
  * the replay can be judged under the target at all, and never synthesize inputs the played run did not record.
  */
 import { resolveReplayGaugePick } from './modifiers.ts';
@@ -49,13 +49,16 @@ export type ReplayCourseRejudgeOutcome =
   | { status: 'not-simulated'; reason: ReplayNotSimulatedReason; stage?: number };
 
 /**
- * Whether `ruleset` defines the bare gauge pick `gauge`. A course stage plays the pick on the ruleset's course gauges,
+ * Whether `ruleset` defines the bare gauge pick `gauge`. LR2's DEATH-CORRECTED is played as the DEATH of a ruleset that
+ * has one, as the engine reads it ({@link GaugeType}). A course stage plays the pick on the ruleset's course gauges,
  * which take every pick but the attack gauges outside LR2, EX-HARD or ASSIST EASY under LR2, ASSIST EASY under plugout,
  * and plugout's EX picks anywhere else (`resolveCourseGaugeId`).
  */
 function definesGauge(ruleset: RulesetId, pick: GaugePick, courseStage: boolean): boolean {
   // A bare pick on the ruleset's menu, the common case, needs no split.
-  if (!courseStage && resolveGaugeTypes(ruleset).includes(pick as GaugeType)) return true;
+  const menu = resolveGaugeTypes(ruleset);
+  if (!courseStage && menu.includes(pick as GaugeType)) return true;
+  if (!courseStage && pick === 'DEATH-CORRECTED') return menu.includes('DEATH');
   // A qualified gauge keeps its source's reading under every ruleset (carried, ADR 0019).
   if (pick.includes(':') && splitGaugePick(pick)?.source !== undefined) return true;
   if (!courseStage) return false;

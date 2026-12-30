@@ -1,6 +1,7 @@
 import { linkJudgedZones } from './judged-zones.ts';
-import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
+import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
+import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -53,20 +54,8 @@ import {
   type ResolvedChart,
 } from '@be-music/chart-model';
 import { normalizeChannel, type BeMusicJSON } from '@be-music/chart-source';
-import { type GrooveGaugeJudgmentKind } from './groove-gauge.ts';
-import {
-  GAUGE_JUDGE_BAD,
-  GAUGE_JUDGE_EMPTY_POOR,
-  GAUGE_JUDGE_GOOD,
-  GAUGE_JUDGE_GREAT,
-  GAUGE_JUDGE_MISS_POOR,
-  GAUGE_JUDGE_PGREAT,
-  RulesetGauge,
-  type GaugeJudgeIndex,
-  type RulesetConfig,
-} from '../ruleset/index.ts';
-import { type PlayerGaugeSummary, type PlayerUISignalBus } from './ui-signal-bus.ts';
-import type { CreatePlayerUIRuntimeContext, PlayerOptions, PlayerSummary, PlayerUIRuntime } from './engine-types.ts';
+import { type PlayerUISignalBus } from './ui-signal-bus.ts';
+import type { CreatePlayerUIRuntimeContext, PlayerOptions, PlayerUIRuntime } from './engine-types.ts';
 import {
   toTimedDummyNote,
   toTimedInvisibleNote,
@@ -146,6 +135,8 @@ export interface PreparedPlaybackChartData {
   extraNoteDepth?: number;
   extraNoteScratch?: boolean;
   extraNoteChangeCount?: number;
+  /** See `ReplayChart.backgroundNotes`. Absent too in the playback of a replay that does not tell. */
+  backgroundNotes?: BackgroundNotes;
   longNoteModifierApplied?: LongNoteModifier;
   longNoteModifierRate?: number;
   longNoteModifierChangeCount?: number;
@@ -216,114 +207,20 @@ export interface InitializedPlayerUIRuntime {
   activeStateSignals: PlayerStateSignals | undefined;
 }
 
-export function createInitialPlayerSummary(
-  ruleset: RulesetConfig,
-  totalNotes: number,
-): {
-  summary: PlayerSummary;
-  applyGaugeJudge: (judge: GrooveGaugeJudgmentKind) => void;
-  applyGaugeDelta: (delta: number) => void;
-  applyGaugeTick: (judge: GaugeJudgeIndex, rate: number) => void;
-  /** Empties the gauge for good (LR2's `HP = 0` on leaving a reversed play with notes outstanding). */
-  drainGaugeToZero: () => void;
-  /** Puts the summary and the gauge back to the play's start, in place (a seek rebuilds the play from there). */
-  reset: () => void;
-} {
-  let gauge = new RulesetGauge(ruleset.gauge, ruleset.gaugeFallback, ruleset.gaugeBank);
-  const gaugeSummary: PlayerGaugeSummary = {
-    current: gauge.value,
-    max: gauge.spec.max,
-    clearThreshold: gauge.spec.border,
-    initial: gauge.spec.initial,
-    effectiveTotal: ruleset.effectiveTotal,
-    cleared: gauge.cleared(),
-    // Ruleset-scoped gauge id (`GROOVE` / `NORMAL` / `HARD` / `EX-HARD` / …) so consumers can label the run's
-    // clear lamp without inferring from the threshold, which collides between line-ups.
-    type: gauge.spec.id,
-    ...(ruleset.gaugeSource !== ruleset.rulesetId ? { source: ruleset.gaugeSource } : {}),
-    survival: gauge.spec.survival,
-    failedMidPlay: gauge.failedMidPlay,
-    ...(gauge.values ? { values: gauge.values } : {}),
-  };
-  const syncGaugeSummary = (): void => {
-    if (gauge.values) gaugeSummary.values = gauge.values;
-    gaugeSummary.type = gauge.spec.id;
-    gaugeSummary.max = gauge.spec.max;
-    gaugeSummary.clearThreshold = gauge.spec.border;
-    gaugeSummary.initial = gauge.spec.initial;
-    gaugeSummary.survival = gauge.spec.survival;
-    gaugeSummary.current = gauge.value;
-    gaugeSummary.cleared = gauge.cleared();
-    gaugeSummary.failedMidPlay = gauge.failedMidPlay;
-  };
-
-  const summary: PlayerSummary = {
-    total: totalNotes,
-    perfect: 0,
-    fast: 0,
-    slow: 0,
-    great: 0,
-    good: 0,
-    bad: 0,
-    poor: 0,
-    emptyPoor: 0,
-    ...(ruleset.oneMissPerNote === true ? { judgedNotes: 0 } : {}),
-    exScore: 0,
-    score: 0,
-    combo: 0,
-    maxCombo: 0,
-    gauge: gaugeSummary,
-  };
-
-  return {
-    summary,
-    applyGaugeJudge: (judge: GrooveGaugeJudgmentKind): void => {
-      gauge.applyJudge(GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX[judge]);
-      syncGaugeSummary();
-    },
-    applyGaugeDelta: (delta: number): void => {
-      // Raw deltas (mine damage) bypass the per-judge table, the guts softening, and the TOTAL modifier — every
-      // ruleset specifies mine damage directly as a gauge percentage — but still kill a survival gauge that bottoms out.
-      gauge.applyRawDelta(delta);
-      syncGaugeSummary();
-    },
-    applyGaugeTick: (judge: GaugeJudgeIndex, rate: number): void => {
-      gauge.applyJudge(judge, rate);
-      syncGaugeSummary();
-    },
-    drainGaugeToZero: (): void => {
-      gauge.drainToZero();
-      syncGaugeSummary();
-    },
-    reset: (): void => {
-      gauge = new RulesetGauge(ruleset.gauge, ruleset.gaugeFallback, ruleset.gaugeBank);
-      syncGaugeSummary();
-      delete summary.minePoor;
-      if (summary.judgedNotes !== undefined) summary.judgedNotes = 0;
-      for (const key of ['perfect', 'fast', 'slow', 'great', 'good', 'bad', 'poor', 'emptyPoor', 'exScore'] as const) {
-        summary[key] = 0;
-      }
-      summary.score = 0;
-    },
-  };
-}
-
-/** Engine judge kinds mapped onto the ruleset gauge tables' beatoraja-ordered indices. */
-const GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX: Record<GrooveGaugeJudgmentKind, GaugeJudgeIndex> = {
-  PERFECT: GAUGE_JUDGE_PGREAT,
-  GREAT: GAUGE_JUDGE_GREAT,
-  GOOD: GAUGE_JUDGE_GOOD,
-  BAD: GAUGE_JUDGE_BAD,
-  POOR: GAUGE_JUDGE_MISS_POOR,
-  EMPTY_POOR: GAUGE_JUDGE_EMPTY_POOR,
-};
-
 /** What a recorded play's chart holds, by the lane each object had before the lane options. */
 export interface RecordedChartObjects {
   /** The notes without a tail. */
   notes: readonly RecordedObject[];
   longNotes: readonly RecordedLongNote[];
   mines: readonly (RecordedObject & Pick<MinePlacement, 'damage' | 'silent'>)[];
+  /** Whether the placements hold the replay's `ReplayChart.backgroundNotes`. Those are not among the objects above. */
+  tellsBackground?: boolean;
+}
+
+/** What the options put at random on the scratch lanes of a battle that plays those in the background. */
+export interface BackgroundNotes {
+  longNotes: readonly TimedPlayableNote[];
+  mines: readonly TimedLandmineNote[];
 }
 
 /** The play options {@link preparePlaybackChart} reads. */
@@ -397,6 +294,7 @@ export function preparePlaybackChart(
   const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, random);
   const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
+  const { backgroundNotes } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
     placed;
   const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
@@ -447,6 +345,7 @@ export function preparePlaybackChart(
           extraNoteChangeCount: extraResult.changes,
         }
       : {}),
+    ...(backgroundNotes !== undefined ? { backgroundNotes } : {}),
     notes,
     ...(options.longNoteModifier !== undefined
       ? {
@@ -644,6 +543,8 @@ function placePlaybackNotes(
             mania !== undefined && mania.rates.addLongNotes > 0
               ? { rate: mania.rates.addLongNotes, keyLanes: maniaKeyLanes }
               : undefined,
+          branchTimings: converted.conditionalTimings,
+          conditionalBlocks: options.conditionalChart?.prepared?.conditionalBlocks,
         })
       : removeLongNoteTails(notes, longMode, resolved.lnMode);
   // Invisible 3x/4x objects are not score targets, but they do update the lane's current keysound in manual play.
@@ -651,7 +552,7 @@ function placePlaybackNotes(
   const mineMode = options.mineModifier ?? 'OFF';
   const dBattleScratch = battleMode === 'D-BATTLE' && options.dBattleScratch === true;
   const backgroundScratch = battleMode === 'BATTLE-AS' || (battleMode === 'D-BATTLE' && !dBattleScratch);
-  // The long notes and the mines that go to the background with the scratch are in no replay.
+  // The long notes and the mines that go to the background with the scratch are not among the notes of a replay.
   const addsLongNotes = longMode !== 'OFF' && longMode !== 'LEGACY' && longMode !== 'REMOVE';
   const unrecordedLanes =
     backgroundScratch && playVariant !== '9' && isDuplicatedBattleMode(battleMode, battleSourceVariant)
@@ -665,6 +566,12 @@ function placePlaybackNotes(
     lr2AddMines: (mania?.rates.addMines ?? 0) > 0,
     unrecordedLanes,
   });
+  const addsMinesAtRandom = mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD';
+  const tellsBackground = recordedObjects === undefined || recordedObjects.tellsBackground === true;
+  const backgroundNotes =
+    unrecordedLanes !== undefined && (addsLongNotes || addsMinesAtRandom) && tellsBackground
+      ? collectBackgroundNotes(notes, addsMinesAtRandom ? mineResult.added : [], unrecordedLanes)
+      : undefined;
   const landmineNotes = mineResult.mines;
   // KaleidBeat potions travel with the mines and outlive mine REMOVE; dummy mines leave with the mines, and every
   // potion and dummy leaves in LR2's EXTRA mode, whose chart is rebuilt from the notes, as the mines do.
@@ -716,7 +623,7 @@ function placePlaybackNotes(
     laneModeExtension: options.laneModeExtension,
     recorded: recordedObjects && {
       unrecordedLanes,
-      unsure: addsLongNotes || mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD',
+      unsure: (addsLongNotes || addsMinesAtRandom) && !tellsBackground,
       notes: recordedObjects.notes,
       resolveCopies: chartNotesDoubles(chartNotes)
         ? createDoubledKeyNoteResolver(
@@ -756,6 +663,8 @@ function placePlaybackNotes(
   // Last of the note options, over every long note the play judges, whatever added or copied it, and over the notes of
   // every `#CONDITIONAL` branch. The resolved chart keeps its own kinds.
   const longNoteOverrideChanges = applyLongNoteOverride(notes, options.longNoteOverride ?? 'AUTO', resolved.lnMode);
+  // The lane options come after this, for the play and for its replay.
+  for (const list of [notes, landmineNotes, invisibleNotes]) numberAlternates(list);
   return {
     chart: resolved,
     playVariant,
@@ -764,6 +673,7 @@ function placePlaybackNotes(
     longMode,
     longChanges,
     mineResult,
+    backgroundNotes,
     landmineNotes,
     dummyNotes,
     extraResult,
@@ -773,6 +683,19 @@ function placePlaybackNotes(
     duplicateBattle,
     longNoteOverrideChanges,
   };
+}
+
+/** The long notes the options made of `notes` on `lanes`, and those of `addedMines` there. */
+function collectBackgroundNotes(
+  notes: readonly TimedPlayableNote[],
+  addedMines: readonly TimedLandmineNote[],
+  lanes: ReadonlySet<string>,
+): BackgroundNotes {
+  const longNotes = notes.filter((note) => note.generatedLongNote === true && lanes.has(note.channel));
+  // They leave the notes before those are numbered.
+  const ranks = longNotes.length > 0 ? rankAlternates(notes) : new Map<TimedPlayableNote, number>();
+  for (const note of longNotes) if (ranks.get(note)! > 0) note.alternate = ranks.get(note)!;
+  return { longNotes, mines: addedMines.filter((mine) => lanes.has(mine.channel)) };
 }
 
 /** The 7-key bindings of a foot pedal chart, with the pedal on its own key and the scratch lane last. */
@@ -880,6 +803,8 @@ function layOutPlaybackChart(
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  // The judge walks its lists by time.
+  for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
 
   return {
     chart: resolved,

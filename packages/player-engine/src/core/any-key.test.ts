@@ -3,7 +3,8 @@ import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/char
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { createInitialPlayerSummary } from './judge-player-score.ts';
 import {
   createJudgeCoreState,
   resolveAnyKeyPressRoute,

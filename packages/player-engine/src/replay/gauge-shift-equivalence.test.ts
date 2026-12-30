@@ -104,6 +104,31 @@ test('a two-player play shifts both players’ gauges, as their replays re-simul
   expect(simulateReplay(replay, { ruleset: 'lr2', player: 2 }).gauge).toMatchObject({ failedMidPlay: true });
 });
 
+test('a two-player replay ends only the player whose gauge ends their judging', async () => {
+  // The 1P player's gauge plays on empty in a single play; the 2P player's stops at their first POOR.
+  const json = chart([
+    { measure: 1, channel: '21', position: [0, 1], value: '01' },
+    { measure: 2, channel: '21', position: [0, 1], value: '01' },
+    { measure: 1, channel: '11', position: [0, 1], value: '01' },
+    { measure: 2, channel: '11', position: [0, 1], value: '01' },
+  ]);
+  const options = { gauge: 'plugout:DEATH', gauge2P: 'beatoraja:DEATH', battleMode: 'TWO-PLAYER' } as const;
+  const run = await runRecordedPlay(json, [], 'lr2', options);
+  const replay = parseReplay(serializeReplay(run.replay));
+  expect(replay.play.endOnFailure).toBe(true);
+  expect(run.summary.secondPlayer).toMatchObject({ poor: 1, gauge: { failedMidPlay: true } });
+  expect(run.summary).toMatchObject({ poor: 2 });
+  const second = simulateReplay(replay, { ruleset: 'lr2', player: 2 });
+  expect(second.judge.poor).toBe(1);
+  const { endOnFailure } = replay.play;
+  const watched = await runRecordedPlay(json, replay.inputs, 'lr2', { ...options, endOnFailure });
+  expect(watched.summary.secondPlayer).toMatchObject({ poor: 1 });
+  // The 1P player's empty gauge stopped nothing, so another ruleset judges their play to the end too.
+  expect(run.summary.gauge).toMatchObject({ failedMidPlay: true });
+  const first = rejudgeReplay(replay, { ruleset: 'beatoraja', player: 1 });
+  expect(first).toMatchObject({ status: 'simulated', result: { judge: { poor: 2 } } });
+});
+
 test('a beatoraja BEST CLEAR replay is re-judged under LR2 along LR2’s ladder', async () => {
   const run = await runRecordedPlay(NOTES, [down(1000000, '11'), down(3000000, '13')], 'beatoraja', {
     gauge: 'GROOVE',
