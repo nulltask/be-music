@@ -1,5 +1,5 @@
 import { chartFolders, runBatch, type BulkItem } from './bulk.ts';
-import { Check, Pause, Play, RotateCw } from 'lucide-static';
+import { Check, Clock, LoaderCircle, TriangleAlert, Folder, Pause, Play, RotateCw, Upload } from 'lucide-static';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
@@ -255,6 +255,7 @@ function watchRegistration(busy: () => boolean, changed: () => void) {
 async function distributionFiles(files: readonly DistributionFile[]): Promise<DistributionFile[]> {
   const archive = files.find((entry) => UNSUPPORTED_ARCHIVES.test(entry.path));
   if (archive !== undefined) throw new Error(messages().unsupportedArchive(archive.path));
+  if (files.length > 1 && files.some(({ path }) => /^[^/]+\.zip$/i.test(path))) throw new Error(messages().oneZip);
   if (files.length === 1 && /\.zip$/i.test(files[0]!.path)) return unzipFile(files[0]!.file as File);
   return files.filter((entry) => !/(^|\/)\.DS_Store$/.test(entry.path));
 }
@@ -654,6 +655,54 @@ async function createRegistration(root: HTMLElement) {
   return draft;
 }
 
+const visibleTracks = new WeakMap<HTMLElement, Element>();
+
+function renderUploadProgress(
+  upload: LiveUpload,
+  target: HTMLElement,
+  running: boolean,
+  content: ReturnType<typeof statusView>,
+  count = 0,
+) {
+  const modal = upload.root.closest('dialog');
+  const close = modal?.querySelector<HTMLButtonElement>('form[method="dialog"] button');
+  if (close) close.disabled = running;
+  const t = messages();
+  const heading = count ? t.uploadingTracks(count) : t.uploading;
+  const title = modal?.querySelector<HTMLElement>('[data-progress-title]');
+  const original = modal?.querySelector<HTMLElement>('[data-static-title]');
+  if (title && original) {
+    original.hidden = running && count > 0;
+    renderOwned(original.hidden ? html`${heading}` : html``, title);
+  }
+  const view = html`<div class="flex h-full min-w-0 flex-col gap-3">
+    ${running ? html`<p class="bg-muted flex items-start gap-2 rounded-md p-3 text-sm font-medium" role="status">${uploadIcon(TriangleAlert)} ${t.bulkRunning}</p>` : nothing}
+    ${content}
+  </div>`;
+  if (running && !modal && !isDocked(upload)) {
+    renderOwned(
+      html`<dialog class="dialog" aria-label=${heading} @cancel=${(event: Event) => event.preventDefault()}>
+        <div class="w-full max-w-2xl overflow-y-auto">
+          <header><h2>${heading}</h2></header>
+          <section>${view}</section>
+        </div>
+      </dialog>`,
+      target,
+    );
+    const dialog = target.querySelector('dialog')!;
+    if (!dialog.open && dialog.isConnected) dialog.showModal();
+  } else renderOwned(view, target);
+  const current = target.querySelector('[data-current-track]');
+  const list = current?.parentElement;
+  if (current && list && visibleTracks.get(target) !== current) {
+    visibleTracks.set(target, current);
+    list.scrollTop +=
+      current.getBoundingClientRect().top -
+      list.getBoundingClientRect().top -
+      (list.clientHeight - current.clientHeight) / 2;
+  }
+}
+
 export function mountUpload(root: HTMLElement): void {
   // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
   let draftId = root.dataset['draftId'] ?? '';
@@ -662,7 +711,8 @@ export function mountUpload(root: HTMLElement): void {
   const list = document.querySelector<HTMLElement>('[data-bulk-progress]');
   let items: BulkItem<DistributionFile>[] = [];
   let active: BulkItem<DistributionFile> | undefined;
-  let settings: FormData | undefined;
+  let settings: Map<string, FormData> | undefined;
+  let review: ReturnType<typeof reviewTracks> | undefined;
   let batch: 'running' | 'paused' | 'failed' | 'done' | undefined;
   /** Whether the files sent were committed, after which the Registry carries on without the page. */
   let committed = false;
@@ -707,26 +757,23 @@ export function mountUpload(root: HTMLElement): void {
       renderNow();
     });
   };
+  const busy = () => isBusy() || batch === 'running';
+  root.closest('dialog')?.addEventListener('cancel', (event) => {
+    if (busy()) event.preventDefault();
+  });
   const renderNow = () => {
-    picker.hidden = isBusy() || items.length > 0;
-    if (batch !== undefined) {
-      const target = list ?? status;
-      target.hidden = false;
-      const resume = () => void sendBatch();
-      renderOwned(
-        batchView(items, active, batch === 'failed', state, {
-          pause: () => controller?.abort(),
-          start: resume,
-          commit: resume,
-        }),
-        target,
-      );
-      return;
-    }
-    renderOwned(
-      statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
-      status,
-    );
+    const modal = root.closest('dialog');
+    const running = busy();
+    picker.hidden = running || items.length > 0;
+    const target = batch !== undefined && !modal && list ? list : status;
+    target.hidden = false;
+    const resume = () => void sendBatch();
+    const pause = () => controller?.abort();
+    const content =
+      batch !== undefined
+        ? batchView(items, active, batch === 'failed', state, { pause, start: resume, commit: resume })
+        : statusView(state, { pause, start: () => void start(), commit: () => void commit() });
+    renderUploadProgress(upload, target, running, content, batch ? items.length : 0);
   };
 
   async function start() {
@@ -795,7 +842,7 @@ export function mountUpload(root: HTMLElement): void {
 
   async function sendBatch() {
     if (batch === 'running' || !settings) return;
-    const common = settings;
+    const byFolder = settings;
     batch = 'running';
     batch = await runBatch(items, async (item) => {
       active = item;
@@ -809,7 +856,7 @@ export function mountUpload(root: HTMLElement): void {
       state.notice = messages().startingScan;
       update();
       try {
-        await protectUpload(() => registerFolder(draftId, common));
+        await protectUpload(() => registerFolder(draftId, byFolder.get(item.folder)!));
         return 'submitted';
       } catch (error) {
         if (error instanceof RequestError && error.status === 401) {
@@ -827,14 +874,16 @@ export function mountUpload(root: HTMLElement): void {
   }
 
   if (form)
-    bindBulkForm(form, list, {
+    bindBulkForm(form, {
+      change: () => review?.changed(),
       reset: () => {
+        review = undefined;
         items = [];
         renderNow();
       },
       submit: () => {
-        if (!items.length || batch !== undefined) return false;
-        settings = new FormData(form);
+        if (!items.length || batch !== undefined || !review?.ready()) return false;
+        settings = review.snapshot();
         void sendBatch();
         return true;
       },
@@ -854,10 +903,7 @@ export function mountUpload(root: HTMLElement): void {
         const groups = chartFolders(files);
         if (groups.length > 1) {
           items = groups;
-          renderOwned(
-            groups.map((group) => html`<li class="break-all">${group.folder}</li>`),
-            form.querySelector<HTMLElement>('[data-bulk-folders]')!,
-          );
+          review = reviewTracks(form, groups);
           form.hidden = false;
           return;
         }
@@ -889,15 +935,176 @@ function reloadInto(upload: LiveUpload, path?: string): boolean {
   return true;
 }
 
-/**
- * The bulk settings form of a pick of many chart folders: sending it starts the batch, which shows its progress in
- * the list beside the upload while the dialog that held the form closes.
- */
+export function syncPublicSettings(form: HTMLFormElement) {
+  const settings = form.querySelector<HTMLFieldSetElement>('[data-public-settings]');
+  if (settings) settings.disabled = !form.querySelector('input[name="releaseVisibility"][value="public"]:checked');
+}
+
+/** Keep the server-rendered controls as a single editor. Only changed tracks override shared defaults. */
+function reviewTracks(form: HTMLFormElement, items: { folder: string }[]) {
+  const t = messages();
+  const panel = form.querySelector<HTMLElement>('[data-bulk-folders]')!;
+  const actions = form.querySelector<HTMLElement>('[data-bulk-actions]')!;
+  const rights = form.querySelector<HTMLElement>('[data-rights-panel]')!;
+  const visibility = form.querySelector<HTMLElement>('[data-visibility-panel]')!;
+  const terms = form.querySelector<HTMLElement>('[data-bulk-terms]')!;
+  let step = 0;
+  const prefix = items[0]!.folder.split('/');
+  prefix.pop();
+  while (prefix.length && !items.every(({ folder }) => folder.startsWith(prefix.join('/') + '/'))) prefix.pop();
+  const names = items.map(({ folder }) => (prefix.length ? folder.slice(prefix.join('/').length + 1) : folder));
+  const edits = new Map<number, FormData>();
+  const permissions = form.querySelector<HTMLFieldSetElement>('[data-public-settings]');
+  // Remember inactive values for each track. Only the final submission drops them.
+  function readSettings() {
+    if (permissions) permissions.disabled = false;
+    const values = new FormData(form);
+    syncPublicSettings(form);
+    return values;
+  }
+  let common = readSettings();
+  let selected = -1;
+  let previous = 0;
+
+  function restore(values: FormData) {
+    if (permissions) permissions.disabled = false;
+    for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      'input[name]:not([type=hidden]):enabled, select[name]',
+    )) {
+      if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
+        field.checked = values.getAll(field.name).includes(field.value);
+      } else {
+        const value = values.get(field.name);
+        if (typeof value === 'string') field.value = value;
+      }
+    }
+    syncPublicSettings(form);
+  }
+  function save() {
+    const current = readSettings();
+    if (selected < 0) common = current;
+    else if (JSON.stringify([...current]) === JSON.stringify([...common])) edits.delete(selected);
+    else edits.set(selected, current);
+  }
+  function select(index: number) {
+    if (index === selected || !form.reportValidity()) return;
+    save();
+    if (selected >= 0) previous = selected;
+    selected = index;
+    restore(edits.get(index) ?? common);
+    draw();
+  }
+  function resetTrack() {
+    edits.delete(selected);
+    restore(common);
+    draw();
+  }
+  function move(next: number) {
+    step = next;
+    draw();
+    panel.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
+  }
+  function draw() {
+    const individual = selected >= 0;
+    rights.hidden = step !== 1;
+    visibility.hidden = terms.hidden = step !== 2;
+    renderOwned(
+      html`<div class="flex items-center justify-between gap-2">
+        ${step === 0 ? html`<button type="reset" class="btn" data-variant="outline">${t.chooseAgain}</button>` : html`<button type="button" class="btn" data-variant="outline" @click=${() => move(step - 1)}>${t.back}</button>`}
+        ${step === 2 ? html`<button class="btn" type="submit" data-bulk-start>${uploadIcon(Upload)} ${t.bulkStart(items.length)}</button>` : html`<button type="button" class="btn" @click=${() => move(step + 1)}>${t.next}</button>`}
+      </div>`,
+      actions,
+    );
+    renderOwned(
+      html`<div class="grid min-w-0 gap-3 text-sm">
+        <div class="grid grid-cols-3 gap-1">
+          ${t.steps.map((label, index) => html`<button type="button" aria-current=${index === step ? 'step' : nothing} class="border-b-2 border-transparent pb-2 text-muted-foreground aria-[current=step]:border-primary aria-[current=step]:font-medium aria-[current=step]:text-foreground" @click=${() => move(index)}>${index + 1}. ${label}</button>`)}
+        </div>
+        ${
+          step === 0
+            ? html`<div class="grid gap-1">
+                  <h3 class="text-base font-semibold">${t.tracksFound(items.length)}</h3>
+                  <p class="text-muted-foreground">${t.bulkLead}</p>
+                </div>
+                <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                  ${[t.commonSettings, t.individualSettings].map(
+                    (label, index) =>
+                      html` <button
+                        type="button"
+                        class="rounded-md px-1 py-2 font-medium aria-pressed:bg-background aria-pressed:shadow-sm"
+                        aria-pressed=${String(individual === (index === 1))}
+                        @click=${() => select(index ? (individual ? selected : previous) : -1)}
+                      >
+                        ${label}
+                      </button>`,
+                  )}
+                </div>
+                <ol class="max-h-48 overflow-y-auto rounded-md border p-1">
+                  ${names.map(
+                    (name, index) =>
+                      html`<li>
+                        <button
+                          class="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left enabled:hover:bg-muted aria-pressed:bg-muted"
+                          type="button"
+                          ?disabled=${!individual}
+                          aria-pressed=${individual ? String(selected === index) : nothing}
+                          @click=${() => select(index)}
+                        >
+                          ${uploadIcon(Folder)}<span class="min-w-0 flex-1 break-all">${name}</span>
+                          ${individual && edits.has(index) ? html`<span class="text-xs text-muted-foreground">${t.customized}</span>` : nothing}
+                          ${selected === index ? uploadIcon(Check) : nothing}
+                        </button>
+                      </li>`,
+                  )}
+                </ol>
+                <p class="text-muted-foreground">${individual ? t.individualHint : t.commonHint(items.length)}</p>`
+            : individual
+              ? html`<div class="flex flex-wrap items-center justify-between gap-2">
+                  <select
+                    class="select min-w-0 flex-1"
+                    aria-label=${t.track}
+                    @change=${(event: Event) => select(Number((event.currentTarget as HTMLSelectElement).value))}
+                  >
+                    ${names.map((name, index) => html`<option value=${index} .selected=${selected === index}>${name}${edits.has(index) ? ' · ' + t.customized : ''}</option>`)}
+                  </select>
+                  <button type="button" class="text-xs underline" @click=${resetTrack}>${t.useCommon}</button>
+                </div>`
+              : html`<p class="text-xs text-muted-foreground">${t.commonHint(items.length)}</p>`
+        }
+      </div>`,
+      panel,
+    );
+  }
+  draw();
+  return {
+    ready: () => step === 2,
+    changed() {
+      syncPublicSettings(form);
+      if (selected < 0) return;
+      save();
+      draw();
+    },
+    snapshot() {
+      save();
+      return new Map(
+        items.map(({ folder }, index) => {
+          const values = selected < 0 ? common : (edits.get(index) ?? common);
+          if (values.get('releaseVisibility') !== 'public') {
+            values.delete('publicPackageAllowed');
+            values.delete('addOnPolicy');
+          }
+          return [folder, values];
+        }),
+      );
+    },
+  };
+}
+
 function bindBulkForm(
   form: HTMLFormElement,
-  list: HTMLElement | null,
-  actions: { reset: () => void; submit: () => boolean },
+  actions: { change: () => void; reset: () => void; submit: () => boolean },
 ) {
+  form.addEventListener('change', actions.change);
   form.addEventListener('reset', () => {
     form.hidden = true;
     actions.reset();
@@ -906,12 +1113,6 @@ function bindBulkForm(
     event.preventDefault();
     if (!actions.submit()) return;
     form.hidden = true;
-    if (!list) return;
-    form.closest('[data-upload]')?.closest('dialog')?.close();
-    for (const opener of document.querySelectorAll<HTMLElement>('[data-dialog-open="new-track-dialog"]'))
-      opener.hidden = true;
-    const empty = document.querySelector<HTMLElement>('[data-empty-registrations]');
-    if (empty) empty.hidden = true;
   });
 }
 
@@ -934,8 +1135,16 @@ function bindPicker(
     root.querySelector('input[data-folder]')?.closest('label')?.setAttribute('hidden', '');
   }
   const zone = root.querySelector<HTMLElement>('[data-drop-zone]');
-  zone?.addEventListener('dragover', (event) => event.preventDefault());
+  zone?.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    zone.toggleAttribute('data-dragging', true);
+  });
+  zone?.addEventListener('dragleave', (event) => {
+    if (!(event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)))
+      zone.removeAttribute('data-dragging');
+  });
   zone?.addEventListener('drop', (event) => {
+    zone.removeAttribute('data-dragging');
     event.preventDefault();
     const items = [...(event.dataTransfer?.items ?? [])];
     const entries = items.map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
@@ -963,28 +1172,50 @@ function batchView(
   actions: StatusActions,
 ) {
   const t = messages();
-  return html`<div class="grid gap-3">
-    <p class="text-sm" role="status">
-      ${t.bulkProgress(items.filter((item) => item.submitted).length, items.length)} ${failed ? nothing : t.bulkRunning}
-    </p>
-    <ol class="grid gap-2 text-sm">
-      ${items.map(
-        (item) =>
-          html`<li class="grid min-w-0 gap-1">
-            <div class="flex flex-wrap items-center gap-2">
-              ${item.draftId ? html`<a class="underline break-all" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : html`<span class="break-all">${item.folder}</span>`}
-              ${item.submitted ? t.submitted : item.error ? html`<span role="alert" class="text-destructive">${item.error}</span>` : item === active ? nothing : t.queued}
-            </div>
-            ${item === active ? statusView(state, actions) : nothing}
-          </li>`,
-      )}
+  const done = items.filter((item) => item.submitted).length;
+  const bar = uploadProgress(state.files);
+  const fraction = active && !active.submitted && bar.max ? Math.min(0.99, bar.value / bar.max) : 0;
+  const percent = Math.floor(((done + fraction) / items.length) * 100);
+  const trackPercent = bar.max ? Math.floor((100 * bar.value) / bar.max) : 0;
+  return html`<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div class="flex justify-between text-sm font-medium"><span>${t.overall}</span><span>${percent}%</span></div>
+    ${progressTemplate({ value: done + fraction, max: items.length, label: t.overall, className: 'h-3! shrink-0' })}
+    <p class="text-muted-foreground text-sm" role="status">${t.bulkProgress(done, items.length)}</p>
+    <ol
+      data-batch-list
+      class="min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not(#new-track-dialog)_&]:max-h-[42vh]"
+    >
+      ${items.map((item) => {
+        const current = item === active;
+        const busy = current && (state.running || state.committing);
+        const icon = item.submitted
+          ? Check
+          : item.error
+            ? TriangleAlert
+            : busy
+              ? LoaderCircle
+              : current
+                ? Pause
+                : Clock;
+        return html`<li ?data-current-track=${current} class="grid min-w-0 gap-2 py-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class=${busy ? 'inline-flex animate-spin' : 'inline-flex'}>${uploadIcon(icon)}</span>
+            <span class="min-w-0 flex-1 break-all"
+              >${item.draftId ? html`<a class="underline" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : item.folder}</span
+            >
+            ${item.submitted ? t.submitted : item.error ? html`<span role="alert" class="text-destructive break-all">${item.error}</span>` : !current ? t.queued : state.committing ? t.startingScan : state.running ? `${t.uploading} ${trackPercent}%` : t.paused}
+          </div>
+          ${current ? statusView(state, actions, item.folder) : nothing}
+        </li>`;
+      })}
     </ol>
+    ${active && !state.committing ? html`<footer class="flex justify-end border-t pt-3"><button class="btn" data-variant="outline" type="button" @click=${state.running ? actions.pause : actions.start}>${uploadIcon(state.running ? Pause : Play)} ${state.running ? t.pause : t.resume}</button></footer>` : nothing}
     ${failed ? html`<button class="btn w-fit" type="button" @click=${actions.start}>${t.retryUploads}</button>` : nothing}
   </div>`;
 }
 
 /** The upload's progress and controls, rendered by Lit into the section's empty status root. */
-function statusView(state: UploadState, actions: StatusActions) {
+function statusView(state: UploadState, actions: StatusActions, folder?: string) {
   const t = messages();
   const total = state.files.reduce((sum, file) => sum + file.size, 0);
   const sent = Math.round(state.files.reduce((sum, file) => sum + file.sent, 0));
@@ -1020,14 +1251,16 @@ function statusView(state: UploadState, actions: StatusActions) {
     }
     ${state.notice === undefined || state.committing ? nothing : waitingStatus(state.notice, true)}
     ${
-      state.files.length === 0
+      state.files.length === 0 || (folder && !state.running)
         ? nothing
         : html`<div class="grid gap-2">
-            ${progressTemplate({ value: bar.value, max: bar.max, label: summary })}
+            ${progressTemplate({ value: bar.value, max: bar.max, label: folder ?? summary, className: folder ? 'h-1.5!' : 'h-3!' })}
             ${
-              state.committing || state.running
-                ? waitingStatus(state.committing ? (state.notice ?? summary) : summary, true)
-                : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
+              folder
+                ? html`<span class="text-muted-foreground text-sm">${t.transfer(sent, total)}</span>`
+                : state.committing || state.running
+                  ? waitingStatus(state.committing ? (state.notice ?? summary) : summary, true)
+                  : html`<p class="text-muted-foreground text-sm" role="status">${summary}</p>`
             }
             ${
               state.running || state.committing
@@ -1047,7 +1280,7 @@ function statusView(state: UploadState, actions: StatusActions) {
                     ${t.reused(state.reused.files, state.reused.bytes)}
                   </p>`
             }
-            <div class="flex flex-wrap gap-2">
+            <div ?hidden=${!!folder} class="flex flex-wrap gap-2">
               ${
                 state.running
                   ? html`<button

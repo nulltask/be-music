@@ -1,6 +1,6 @@
 import { actionIcon } from './action-icon.ts';
 import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
-import { compactList, compactRow, numberedTitle } from './compact-list.ts';
+import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
 import type { LibraryReason } from '../library/contains.ts';
@@ -27,7 +27,7 @@ import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
 import { formatBytes, formatRecent } from './format.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
-import { entityLabel, type EntityKind } from './entity-icon.ts';
+import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import type { PageContent } from './layout.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { packageText } from './package-text.ts';
@@ -79,6 +79,7 @@ function proxyUploadRowBadge(t: BrowseText, placement: 'end' | 'details'): Templ
 
 /** A file a list row offers in its download menu. */
 export interface DownloadChoice {
+  size?: string;
   label: string;
   href: string;
 }
@@ -87,43 +88,43 @@ export interface DownloadChoice {
  * The download button of a list row that offers more than one file: a menu of them, named by its tooltip. `id` is
  * unique on the page; it also names the menu's anchor.
  */
-function downloadMenu(t: BrowseText, id: string, choices: readonly DownloadChoice[]): TemplateResult {
+function downloadMenu(t: BrowseText, id: string, choices: readonly DownloadChoice[], tracks = false): TemplateResult {
   return popoverTemplate({
     id,
-    label: t.downloadFormat,
-    tooltip: t.download,
+    label: tracks ? t.chooseTrack : t.downloadFormat,
+    tooltip: tracks ? t.chooseTrack : t.download,
     tooltipAlign: 'end',
     buttonSize: 'icon',
     buttonVariant: 'outline',
-    width: 'w-64',
+    width: tracks ? 'w-80 max-w-[calc(100vw-2rem)]' : 'w-64',
     className: 'relative inline-flex',
     trigger: actionIcon('Download'),
-    content: html`<ul class="grid" data-download-menu>
-      ${choices.map(
-        (choice) =>
-          html`<li>
-            <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${choice.href} download
-              >${choice.label}</a
-            >
-          </li>`,
-      )}
-    </ul>`,
+    content: html`${tracks ? html`<p class="px-2 py-1.5 text-left text-sm font-semibold">${t.downloadTracks}</p>` : nothing}
+      <ul class="grid max-h-[50vh] overflow-y-auto" data-download-menu>
+        ${choices.map(
+          (choice) =>
+            html`<li>
+              <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href=${choice.href} download
+                >${choice.size === undefined ? choice.label : html`<span class="min-w-0 flex-1 text-left text-sm wrap-anywhere">${choice.label}</span><span class="whitespace-nowrap text-xs text-muted-foreground">ZIP · ${choice.size}</span>${actionIcon('Download')}`}</a
+              >
+            </li>`,
+        )}
+      </ul>`,
   });
 }
 
-/** The Play button at the end of a list row: it opens the subject in Be-Music Play. */
-/** A row's icon-only button that adds its subject to the library in Be-Music Play, named `label`. */
-function addButton(label: string, href: string): TemplateResult {
+/** Package rows show a caption on larger screens. */
+function addButton(label: string, href: string, caption?: string): TemplateResult {
   return html`<a
-    class="btn"
+    class=${caption ? 'btn max-sm:px-0! sm:w-auto! sm:px-3!' : 'btn'}
     data-size="icon"
-    data-variant="outline"
+    data-variant=${caption ? nothing : 'outline'}
     href=${href}
     aria-label=${label}
     data-tooltip=${label}
     data-align="end"
     data-library="add"
-    >${actionIcon('Plus')}</a
+    >${actionIcon('Plus')}${caption ? html`<span class="hidden sm:inline">${caption}</span>` : nothing}</a
   >`;
 }
 
@@ -141,14 +142,17 @@ function trackRowActions(
     archives?: TrackRowArchives | undefined;
     proxyUpload?: boolean | undefined;
   },
+  packageState?: 'added' | 'available',
 ): TemplateResult {
   const archive = track.archives?.originalArchive ?? track.archives?.compactArchive;
   const downloadLabel =
     archive === undefined
       ? undefined
-      : track.archives?.originalArchive === archive
-        ? t.downloadOriginals(formatBytes(archive.size))
-        : t.downloadCompact(formatBytes(archive.size));
+      : packageState
+        ? t.downloadSingle(formatBytes(archive.size), track.archives?.originalArchive !== archive)
+        : track.archives?.originalArchive === archive
+          ? t.downloadOriginals(formatBytes(archive.size))
+          : t.downloadCompact(formatBytes(archive.size));
   return html`${track.proxyUpload === true ? proxyUploadRowBadge(t, 'end') : nothing}${
     archive === undefined
       ? nothing
@@ -164,20 +168,20 @@ function trackRowActions(
           data-align="end"
           >${actionIcon('Download')}</a
         >`
-  }${addButton(t.addTrack, track.addURL)}${playButton(t.tryInPlay, track.tryURL)}`;
+  }${packageState === 'added' ? html`<button type="button" class="btn" data-variant="secondary" data-size="icon" data-library="in" aria-disabled="true" aria-label=${t.includedTrack} data-tooltip=${t.includedTrack} data-align="end">${actionIcon('Check')}</button>` : addButton(packageState ? t.addSingle : t.addTrack, track.addURL)}${playButton(packageState ? t.playSingle : t.tryInPlay, track.tryURL, t.playLabel)}`;
 }
 
 /** A row's button that opens what it lists in Be-Music Play. */
-function playButton(label: string, href: string): TemplateResult {
+function playButton(label: string, href: string, caption?: string): TemplateResult {
   return html`<a
-    class="btn"
+    class=${caption ? 'btn max-sm:px-0! sm:w-22!' : 'btn'}
     data-size="icon"
     href=${href}
     data-play
     aria-label=${label}
     data-tooltip=${label}
     data-align="end"
-    >${actionIcon('Play')}</a
+    >${actionIcon('Play')}${caption ? html`<span class="hidden sm:inline">${caption}</span>` : nothing}</a
   >`;
 }
 
@@ -206,17 +210,30 @@ interface ListPage extends ListState {
   heading: string;
   lead: string;
   searchLabel: string;
+  totalLabel?: string;
+  pagination?: TemplateResult | typeof nothing;
   /** The list of results, or `undefined` when there are none. */
   results: TemplateResult | undefined;
 }
 
 function listBody(t: BrowseText, input: ListPage): TemplateResult {
+  const wideSearch = input.kind === 'track' || input.kind === 'package' || input.kind === 'artist';
   return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.heading)}</h1>
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.heading)}</h1>
+        ${input.totalLabel === undefined ? nothing : html`<span class="text-muted-foreground text-sm tabular-nums">${input.totalLabel}</span>`}
+      </div>
       <p class="text-muted-foreground text-sm">${input.lead}</p>
-      <form class="flex flex-wrap items-center gap-2" method="get" action=${input.path} role="search">
+      <form
+        class=${wideSearch ? 'grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2' : 'flex flex-wrap items-center gap-2'}
+        method="get"
+        action=${input.path}
+        role="search"
+      >
+        ${input.kind === 'track' ? html`<label for="list-search" class="col-span-2 text-sm sm:hidden">${input.searchLabel}</label>` : nothing}
         <input
-          class="input max-w-sm"
+          id="list-search"
+          class=${input.kind === 'track' ? 'input h-10 w-full min-w-0 max-sm:placeholder:text-transparent' : wideSearch ? 'input h-10 w-full min-w-0' : 'input max-w-sm'}
           type="search"
           name="q"
           maxlength="64"
@@ -224,12 +241,13 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
           aria-label=${input.searchLabel}
           placeholder=${input.searchLabel}
         />
-        <button class="btn" type="submit">${actionIcon('Search')} ${t.search}</button>
+        <button class=${wideSearch ? 'btn h-10' : 'btn'} type="submit">${actionIcon('Search')} ${t.search}</button>
       </form>
     </div>
     ${input.results ?? html`<p class="text-muted-foreground" role="status">${t.noResults}</p>`}
     ${
-      input.paged || input.nextCursor !== null
+      input.pagination ??
+      (input.paged || input.nextCursor !== null
         ? html`<p class="flex flex-wrap gap-4 text-sm">
             ${input.paged ? html`<a href=${listHref(input.path, input.q)}>${t.first}</a>` : nothing}
             ${
@@ -238,7 +256,7 @@ function listBody(t: BrowseText, input: ListPage): TemplateResult {
                 : html`<a href=${listHref(input.path, input.q, input.nextCursor)} rel="next">${t.next}</a>`
             }
           </p>`
-        : nothing
+        : nothing)
     }`;
 }
 
@@ -247,14 +265,14 @@ export const publisherAnchor = (publisher: Pick<PublisherLink, 'kind' | 'slug' |
     >${publisherLabel(publisher, issuer)}</a
   >`;
 
-/** How many members a Team's row in a list shows before it counts the rest. */
+/** Maximum number of linked member avatars in a Team row. */
 export const LISTED_MEMBER_AVATARS = 5;
 
 /** A Team's members in a list row: their avatars, overlapping, each a link to the Artist's page. */
 function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateResult {
   const shown = members.slice(0, LISTED_MEMBER_AVATARS);
-  const rest = members.length - shown.length;
-  return html`<span class="flex items-center" role="list" aria-label=${t.members} data-team-members>
+
+  return html`<span class="hidden items-center sm:flex" role="list" aria-label=${t.members} data-team-members>
     <span class="flex -space-x-1.5">
       ${shown.map(
         (artist) =>
@@ -268,7 +286,6 @@ function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateR
           >`,
       )}
     </span>
-    ${rest > 0 ? html`<span class="text-muted-foreground ms-1.5">${t.moreMembers(rest)}</span>` : nothing}
   </span>`;
 }
 
@@ -276,7 +293,17 @@ function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateR
 export function artistRow(locale: Locale, artist: PublisherListing, issuer?: string): TemplateResult {
   const t = browseText(locale);
   return compactRow({
-    title: publisherLabel(artist, issuer),
+    avatar:
+      artist.kind === 'team'
+        ? teamAvatar(artist, 40)
+        : artistAvatar({ name: artist.name, avatarURL: artistAvatarURL(issuer, artist.slug) }, 40),
+    title: html`<span
+      class="inline-flex max-w-full items-center gap-1.5 align-bottom font-semibold"
+      data-entity=${artist.kind}
+    >
+      <span class="truncate">${artist.name}</span>
+      ${artist.kind === 'team' ? html`<span class="badge shrink-0" data-variant="secondary">${t.teamBadge}</span>` : nothing}
+    </span>`,
     href: publisherPath(artist),
     titleHint: artist.name,
     details: [
@@ -284,24 +311,29 @@ export function artistRow(locale: Locale, artist: PublisherListing, issuer?: str
         ? html`<a href=${'/users/' + encodeURIComponent(artist.slug)}>@${artist.slug}</a>`
         : `@${artist.slug}`,
     ],
-    end: html`${
-      artist.members === undefined || artist.members.length === 0 ? nothing : memberAvatars(t, artist.members)
-    }${artist.tracks === 0 ? nothing : html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`}`,
+    end: html`<span
+      class="flex flex-col-reverse items-end gap-1 whitespace-nowrap tabular-nums sm:flex-row sm:items-center sm:gap-3"
+    >
+      ${artist.members?.length ? html`${memberAvatars(t, artist.members)}<span class="text-muted-foreground">${t.memberCount(artist.members.length)}</span>` : nothing}
+      ${artist.tracks === 0 ? nothing : html`<span class="badge" data-variant="outline">${t.count.tracks(artist.tracks)}</span>`}
+    </span>`,
   });
 }
 
-export function artistsBody(locale: Locale, input: ListState & { items: PublisherListing[] }): TemplateResult {
+export function artistsBody(locale: Locale, input: PagedList & { items: PublisherListing[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
     ...input,
     path: '/artists',
     kind: 'artist',
     heading: t.artists,
+    pagination: listPagination(t, input, '/artists'),
     lead: t.artistsLead,
+    totalLabel: t.creatorTotal(input.total, input.q !== undefined),
     searchLabel: t.searchLabel.artists,
     results:
       input.items.length === 0
-        ? undefined
+        ? emptyList(t, input, '/artists')
         : compactList(
             t.artists,
             input.items.map((artist) => artistRow(locale, artist, input.issuer)),
@@ -319,11 +351,7 @@ export function chartSummaryDetails(t: BrowseText, charts: ChartSummary | undefi
   ];
 }
 
-/**
- * A track's row in a list: its artist, key modes, level span, genre, Publisher and when it was published, then its
- * download and Play buttons. A narrow screen cuts the details from the end, so what a player picks a chart by comes
- * first.
- */
+/** A track with its playback, library and optional download actions. */
 export type TrackRowItem = TrackListing & {
   addURL: string;
   tryURL: string;
@@ -331,37 +359,114 @@ export type TrackRowItem = TrackListing & {
   proxyUpload?: boolean;
 };
 
+function chartBadges(summary: ChartSummary | undefined) {
+  const level = summary?.level;
+  const modes = summary?.modes ?? [];
+  return html`
+    ${modes.map((mode) => html`<span class="badge" data-variant="secondary">${keysLabel(mode)}</span>`)}
+    ${level ? html`<span class="badge" data-variant="outline">${'Lv. ' + (level.min === level.max ? level.min : `${level.min}–${level.max}`)}</span>` : nothing}
+  `;
+}
+
 export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): TemplateResult {
+  const t = browseText(locale);
+  const publisher = publisherAnchor(track.publisher, issuer);
+  const separate = track.proxyUpload === true || track.artist.trim() !== track.publisher.name.trim();
+
   return compactRow({
     title: entityLabel('track', track.title),
     href: trackPath(track.publisher, track.id),
     titleHint: track.title,
-    details: [
-      track.proxyUpload === true
-        ? html`${proxyUploadRowBadge(browseText(locale), 'details')}${track.artist}`
-        : track.artist,
-      ...chartSummaryDetails(browseText(locale), track.charts),
-      track.genre,
-      publisherAnchor(track.publisher, issuer),
-      formatRecent(track.publishedAt, locale),
-    ],
-    end: trackRowActions(browseText(locale), track),
+    metadata: html`<div
+        class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs leading-5 wrap-anywhere"
+        data-row-details
+      >
+        ${track.proxyUpload ? proxyUploadRowBadge(t, 'details') : nothing} ${separate ? track.artist : publisher}
+        ${track.genre ? html`<span aria-hidden="true">·</span><span>${track.genre}</span>` : nothing}
+        ${separate ? html`<span class="inline-flex max-w-full items-center gap-1"><span class="shrink-0">${t.publishedBy}</span>${publisher}</span>` : nothing}
+      </div>
+      <div class="mt-1 flex flex-wrap items-center gap-1 text-xs">
+        ${chartBadges(track.charts)}
+        <time class="text-muted-foreground ms-auto hidden tabular-nums sm:inline" datetime=${track.publishedAt}
+          >${formatRecent(track.publishedAt, locale)}</time
+        >
+      </div>`,
+    end: html`<div class="flex items-center justify-end gap-2 sm:min-w-44">${trackRowActions(t, track)}</div>`,
   });
 }
 
+interface PagedList extends ListState {
+  total: number;
+  page: number;
+  pages: number;
+  previousCursor: string | null;
+}
+
+function listPagination(t: BrowseText, input: PagedList, path: '/tracks' | '/packages' | '/artists') {
+  if (input.pages <= 1 && !input.paged) return nothing;
+  const button = (
+    label: string,
+    icon: 'ChevronsLeft' | 'ChevronLeft' | 'ChevronRight',
+    cursor: string | null,
+    disabled: boolean,
+  ) => {
+    const next = icon === 'ChevronRight';
+    const first = icon === 'ChevronsLeft';
+    const content = html`${next ? nothing : actionIcon(icon)}<span class=${first ? 'max-sm:sr-only' : nothing}
+        >${label}</span
+      >${next ? actionIcon(icon) : nothing}`;
+    return disabled
+      ? html`<button class="btn" data-size="sm" data-variant="outline" disabled>${content}</button>`
+      : html`<a
+          class="btn"
+          data-size="sm"
+          data-variant="outline"
+          href=${listHref(path, input.q, cursor)}
+          rel=${next ? 'next' : first ? 'first' : 'prev'}
+          >${content}</a
+        >`;
+  };
+  return html`<nav
+    aria-label=${path === '/artists' ? t.creatorPages : path === '/tracks' ? t.trackPages : t.packagePages}
+    class="flex flex-wrap items-center justify-center gap-1 text-sm sm:gap-2"
+  >
+    ${button(t.pageFirst, 'ChevronsLeft', null, !input.paged)}
+    ${button(t.pagePrevious, 'ChevronLeft', input.previousCursor, !input.paged)}
+    <span class="px-1 text-xs tabular-nums sm:text-sm">${t.pagePosition(input.page, input.pages)}</span>
+    ${button(t.pageNext, 'ChevronRight', input.nextCursor, input.nextCursor === null)}
+  </nav>`;
+}
+
+function emptyList(t: BrowseText, input: ListState, path: '/tracks' | '/packages' | '/artists') {
+  return input.q === undefined
+    ? html`<p role="status" class="text-muted-foreground">
+        ${path === '/artists' ? t.creatorEmpty : path === '/tracks' ? t.trackEmpty : t.packageEmpty}
+      </p>`
+    : html`<div role="status" class="grid justify-items-center gap-2 py-8 text-center">
+        <span class="text-muted-foreground">${actionIcon('SearchX')}</span>
+        <p class="font-semibold">
+          ${path === '/artists' ? t.creatorMissing : path === '/tracks' ? t.trackMissing : t.packageMissing}
+        </p>
+        <p class="text-muted-foreground text-sm">${path === '/artists' ? t.retryCreators : t.retryTracks}</p>
+        <a class="btn mt-2" data-variant="outline" href=${path}>${t.clearTracks}</a>
+      </div>`;
+}
+
 /** `/tracks`: every public track, newest first, with a search and a link that tries each one. */
-export function tracksBody(locale: Locale, input: ListState & { items: TrackRowItem[] }): TemplateResult {
+export function tracksBody(locale: Locale, input: PagedList & { items: TrackRowItem[] }): TemplateResult {
   const t = browseText(locale);
   return listBody(t, {
     ...input,
     path: '/tracks',
     kind: 'track',
     heading: t.tracks,
+    pagination: listPagination(t, input, '/tracks'),
+    totalLabel: t.trackTotal(input.total, input.q !== undefined),
     lead: t.tracksLead,
     searchLabel: t.searchLabel.tracks,
     results:
       input.items.length === 0
-        ? undefined
+        ? emptyList(t, input, '/tracks')
         : compactList(
             t.tracks,
             input.items.map((track) => trackRow(locale, track, input.issuer)),
@@ -383,6 +488,20 @@ export interface PackageRowActions {
 const ownerAnchor = (owner: PublisherLink, issuer: string | undefined, publisherId: string | undefined) =>
   owner.id === publisherId ? null : publisherAnchor(owner, issuer);
 
+interface PackageRevision {
+  revision: number;
+  publishedAt: string;
+}
+
+function packageDate(locale: Locale, revision: PackageRevision) {
+  const t = browseText(locale);
+  const date = formatRecent(revision.publishedAt, locale);
+  const label = revision.revision === 1 ? t.packagePublished : t.packageUpdated;
+  return html`<span class="whitespace-nowrap"
+    >${locale === 'ja' ? html`${date} ${label}` : html`${label} ${date}`}</span
+  >`;
+}
+
 /**
  * A Package's row in a list: its owner, Edition and when that was published, then how many tracks it lists, its
  * downloads and the button that adds it. On its owner's page (`publisherId`) the owner is left out.
@@ -394,26 +513,28 @@ export function packageRow(
   publisherId?: string,
 ): TemplateResult {
   const t = browseText(locale);
-  const shared = packageText(locale);
+  const edition = pkg.currentEdition;
+  const owner = ownerAnchor(pkg.owner, issuer, publisherId);
   return compactRow({
-    title: entityLabel('package', pkg.title),
+    title: html`<span class="inline-flex max-w-full items-center gap-1.5 align-bottom font-semibold">
+      ${entityIcon('package')}<span class="truncate">${pkg.title}</span>
+      <span class="badge shrink-0" data-variant="secondary">${t.packageTracks(pkg.tracks)}</span>
+    </span>`,
     href: `/packages/${pkg.slug}`,
     titleHint: pkg.title,
-    details: [
-      ownerAnchor(pkg.owner, issuer, publisherId),
-      pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
-      pkg.currentEdition === null ? null : formatRecent(pkg.currentEdition.publishedAt, locale),
-    ],
-    end: html`<span class="text-muted-foreground">${t.count.tracks(pkg.tracks)}</span>${
-        pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
-      }${addButton(t.addToLibrary, pkg.addURL)}`,
+    metadata: html`<div class="flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs leading-5">
+      ${owner} ${edition === null ? nothing : packageDate(locale, edition)}
+    </div>`,
+    end: html`${
+      pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads, true)
+    }${addButton(t.addPackage, pkg.addURL, t.addToLibrary)}`,
   });
 }
 
 /** `/packages`: the public Packages, with a search; an author's own follow below. */
 export function packageListBody(
   locale: Locale,
-  input: ListState & { items: (PackageView & PackageRowActions)[] },
+  input: PagedList & { items: (PackageView & PackageRowActions)[] },
 ): TemplateResult {
   const t = browseText(locale);
   const shared = packageText(locale);
@@ -422,11 +543,13 @@ export function packageListBody(
     path: '/packages',
     kind: 'package',
     heading: shared.packages,
+    pagination: listPagination(t, input, '/packages'),
     lead: t.packagesLead,
+    totalLabel: t.packageTotal(input.total, input.q !== undefined),
     searchLabel: t.searchLabel.packages,
     results:
       input.items.length === 0
-        ? undefined
+        ? emptyList(t, input, '/packages')
         : compactList(
             shared.packages,
             input.items.map((pkg) => packageRow(locale, pkg, input.issuer)),
@@ -494,21 +617,27 @@ export function courseListBody(
  * The button that copies a difficulty table's URL, the value a player adds to beatoraja or Be-Music Play.
  * `client/copy.ts` copies it and says so in the tooltip; without the script the button does nothing.
  */
-export function copyButton(t: BrowseText, value: string): TemplateResult {
+export function copyButton(
+  t: BrowseText,
+  value: string,
+  label: string = t.copyTableURL,
+  manual?: string,
+): TemplateResult {
   return html`<button
       type="button"
       class="btn"
       data-size="icon"
       data-variant="outline"
       data-copy=${value}
+      data-manual=${manual ?? nothing}
       data-copied=${t.copied}
-      aria-label=${t.copyTableURL}
-      data-tooltip=${t.copyTableURL}
+      aria-label=${label}
+      data-tooltip=${label}
       data-align="end"
     >
       ${actionIcon('Copy')}
     </button>
-    <span class="sr-only" role="status" data-copy-status></span>`;
+    <span class=${manual ? 'text-xs' : 'sr-only'} role="status" data-copy-status></span>`;
 }
 
 /**
@@ -596,6 +725,7 @@ export function libraryButton(locale: Locale, status: LibraryStatus, options: { 
 
 /** A track as a public page lists it: where its page is and the link that tries it. */
 export interface PublicEntry {
+  inLibrary?: boolean;
   trackId: string;
   title: string;
   artist: string;
@@ -621,6 +751,7 @@ export interface PublicPageInput {
   slug?: string;
   /** What a Publisher publishes besides its tracks. */
   publications?: {
+    packageCount: number;
     packages: (PackageView & PackageRowActions)[];
     courses: (CourseView & { addURL: string; playURL: string })[];
     tables: TableView[];
@@ -636,14 +767,141 @@ export interface PublicPageInput {
   teams?: readonly { slug: string; name: string }[];
   /** The Package's owner. */
   owner?: PublisherLink;
-  /** The Package's latest Edition, shown beside its name. */
-  edition?: number;
+  packageRevision?: PackageRevision;
   library: LibraryStatus;
   catalogURL: string;
   bemuseURL?: string;
   /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
   embedURL?: string;
   entries: PublicEntry[];
+}
+
+function packageTrackList(locale: Locale, input: PublicPageInput) {
+  const t = browseText(locale);
+  const count = input.entries.length;
+  const digits = Math.max(2, String(count).length);
+  const rows = input.entries.map((entry, index) => {
+    const publisher = entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : entry.publisherName;
+    const separate = entry.proxyUpload === true || entry.artist.trim() !== entry.publisherName.trim();
+    return compactRow({
+      title: html`<span class="inline-block w-8 text-muted-foreground tabular-nums"
+          >${String(index + 1).padStart(digits, '0')}</span
+        ><span class="font-semibold">${entry.title}</span>`,
+      titleHint: entry.title,
+      href: entry.href,
+      metadata: html`<div class="ms-8 grid min-w-0 gap-1 text-xs">
+        <div
+          class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground leading-5 wrap-anywhere"
+          data-row-details
+        >
+          ${entry.proxyUpload ? proxyUploadRowBadge(t, 'details') : nothing} ${separate ? entry.artist : publisher}
+          ${separate ? html`<span class="inline-flex max-w-full items-center gap-1"><span class="shrink-0">${t.publishedBy}</span>${publisher}</span>` : nothing}
+        </div>
+        <div class="flex flex-wrap items-center gap-1">${chartBadges(entry.charts)}</div>
+      </div>`,
+      end: trackRowActions(t, entry, entry.inLibrary ? 'added' : 'available'),
+    });
+  });
+  return html`<section
+    id="tracks"
+    aria-labelledby="package-tracks-heading"
+    class="grid min-w-0 grid-cols-1 gap-2 scroll-mt-32"
+  >
+    <div class="flex items-baseline justify-between gap-2">
+      <h2 id="package-tracks-heading" class="text-lg font-semibold">${t.includedTracks}</h2>
+      <span class="text-muted-foreground text-sm tabular-nums">${t.packageTracks(count)}</span>
+    </div>
+    ${input.library.reasons.length === 0 ? html`<p class="text-muted-foreground text-sm">${packageText(locale).playLead}</p>` : nothing}
+    ${compactList(t.includedTracks, rows)}
+  </section>`;
+}
+
+function collectionCatalogs(locale: Locale, input: PublicPageInput) {
+  const t = packageText(locale);
+  const row = (name: string, url: string) =>
+    html`<div
+      data-catalog-row
+      class=${input.kind === 'package' ? 'grid min-w-0 grid-cols-1 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center' : 'grid min-w-0 grid-cols-1 gap-2 py-3'}
+    >
+      <label class="grid min-w-0 gap-1 font-medium"
+        >${name}
+        <input readonly class="input w-full min-w-0 font-mono text-xs" value=${url} />
+      </label>
+      <div class="flex items-center gap-2 sm:self-end">
+        <registry-embed-copy
+          class="flex flex-wrap items-center gap-2 sm:max-w-56"
+          data-label=${t.copyURL}
+          data-copied=${browseText(locale).copied}
+          data-failed=${t.manualURL}
+        ></registry-embed-copy>
+        <a
+          class="btn"
+          data-size="icon"
+          data-variant="outline"
+          href=${url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label=${t.openCatalog(name)}
+          data-tooltip=${t.openCatalog(name)}
+          data-align="end"
+          >${actionIcon('ExternalLink')}</a
+        >
+      </div>
+    </div>`;
+  return html`<details class="min-w-0 text-sm">
+    <summary class="cursor-pointer font-medium">${t.externalPlayers}</summary>
+    <p class="mt-2 text-muted-foreground">${input.kind === 'package' ? t.externalLead : t.creatorExternalLead}</p>
+    <div class="divide-y">
+      ${row(t.nativeCatalog, input.catalogURL)}${input.bemuseURL === undefined ? nothing : row(t.bemuse, input.bemuseURL)}
+    </div>
+  </details>`;
+}
+
+function collectionLibrary(locale: Locale, library: LibraryStatus, kind: 'creator' | 'package') {
+  const creator = kind === 'creator';
+  const t = packageText(locale);
+  const browse = browseText(locale);
+  const added = library.reasons.length > 0;
+  return html`<div class="grid gap-2 py-2">
+    <a
+      class=${creator ? 'btn w-full h-auto min-h-10 whitespace-normal' : 'btn w-fit max-sm:w-full'}
+      href=${library.addURL}
+      data-variant=${added ? 'secondary' : nothing}
+      data-library=${added ? 'in' : 'add'}
+      data-tooltip=${added ? t.added : creator ? t.creatorTooltip : browse.addPackage}
+      data-side="bottom"
+    >
+      ${actionIcon(added ? 'Check' : 'Plus')} ${added ? t.added : t.addAll}
+    </a>
+    <p class="text-muted-foreground text-sm">
+      ${added ? (creator ? t.creatorAddedLead : t.addedLead) : creator ? t.creatorAddLead : t.addLead}
+    </p>
+  </div>`;
+}
+
+function creatorHeading(t: BrowseText, input: PublicPageInput, slug: string) {
+  const tracks = new Set(input.entries.map((entry) => entry.trackId)).size;
+  return html`<div class="flex min-w-0 items-center gap-3">
+      <span class="shrink-0">
+        ${input.kind === 'team' ? teamAvatar({ slug }, 72) : artistAvatar({ name: input.name, avatarURL: artistAvatarURL(input.issuer, slug) }, 72)}
+      </span>
+      <div class="min-w-0">
+        <h1 id="profile-name" class="text-2xl font-semibold tracking-tight">${input.name}</h1>
+        ${
+          input.kind === 'artist'
+            ? html`<a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(slug)}
+                >@${input.slug}</a
+              >`
+            : /^[0-9a-f-]{36}$/.test(slug)
+              ? nothing
+              : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`
+        }
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 tabular-nums" data-publication-counts>
+      <span class="badge" data-variant="secondary">${t.profileTracks(tracks)}</span>
+      <span class="badge" data-variant="secondary">${t.profilePackages(input.publications?.packageCount ?? 0)}</span>
+    </div>`;
 }
 
 /**
@@ -698,41 +956,26 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
     { label: input.name, artistSlug: input.slug, kind: input.kind },
   ];
   const profile = !pkg && input.slug !== undefined;
-  const summary = html`<div class=${profile ? 'grid min-w-0 grid-cols-1 gap-4 wrap-anywhere' : 'grid gap-2'}>
-    ${input.edition === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.edition(input.edition)}</p>`}
+  const summary = html`<div
+    class=${profile ? 'grid min-w-0 grid-cols-1 gap-4 wrap-anywhere' : 'grid min-w-0 grid-cols-1 gap-2 wrap-anywhere'}
+  >
     ${
       profile
-        ? html`<div class="flex min-w-0 items-center gap-3">
-            <span class="shrink-0">
-              ${input.kind === 'team' ? teamAvatar({ slug: input.slug! }, 56) : artistAvatar({ name: input.name, avatarURL: artistAvatarURL(input.issuer, input.slug!) }, 56)}
-            </span>
-            <div class="min-w-0">
-              <h1 id="profile-name" class="text-xl font-semibold tracking-tight">${input.name}</h1>
-              ${
-                input.kind === 'artist'
-                  ? html`<a class="text-muted-foreground text-sm" href=${'/users/' + encodeURIComponent(input.slug!)}
-                      >@${input.slug}</a
-                    >`
-                  : /^[0-9a-f-]{36}$/.test(input.slug!)
-                    ? nothing
-                    : html`<span class="text-muted-foreground text-sm">@${input.slug}</span>`
-              }
-            </div>
-          </div>`
+        ? creatorHeading(browse, input, input.slug!)
         : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
-    ${profile ? libraryButton(locale, input.library, { wide: true }) : nothing}
     ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
-    ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
     ${
-      input.links === undefined || input.links.length === 0
+      input.packageRevision === undefined
         ? nothing
-        : html`<ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label=${browse.links}>
-            ${input.links.map(
-              (link) => html`<li><a class="break-all" href=${link} rel="nofollow ugc noopener">${link}</a></li>`,
-            )}
-          </ul>`
+        : html`<div class="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+            <span class="badge" data-variant="secondary">${browse.packageTracks(input.entries.length)}</span>
+            <span class="badge" data-variant="outline">${t.revision(input.packageRevision.revision)}</span>
+            ${packageDate(locale, input.packageRevision)}
+          </div>`
     }
+    ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
+    ${profile ? collectionLibrary(locale, input.library, 'creator') : nothing}
     ${
       input.teams?.length
         ? html`<section class="grid gap-2 text-sm" aria-labelledby="teams-heading">
@@ -742,6 +985,25 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
             </ul>
           </section>`
         : nothing
+    }
+    ${
+      input.links === undefined || input.links.length === 0
+        ? nothing
+        : html`<ul class="grid min-w-0 grid-cols-1 gap-2 text-sm" aria-label=${browse.links}>
+            ${input.links.map(
+              (link) =>
+                html`<li>
+                  <a
+                    class="inline-flex max-w-full items-start gap-2"
+                    href=${link}
+                    rel="nofollow ugc noopener noreferrer"
+                    target="_blank"
+                    ><span class="mt-0.5 shrink-0">${actionIcon('ExternalLink')}</span
+                    ><span class="break-all">${link.replace(/^https:\/\//, '')}</span></a
+                  >
+                </li>`,
+            )}
+          </ul>`
     }
     ${
       input.members === undefined || input.members.length === 0
@@ -764,40 +1026,47 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
             </ul>
           </section>`
     }
-    <p class="flex flex-wrap items-center gap-3">
-      ${profile ? nothing : libraryButton(locale, input.library)}
-      ${pkg ? nothing : html`<a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, input.kind as 'artist' | 'team', input.id)}>${t.chartStats}</a>`}
-      <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
-      ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
-    </p>
-    <p class="text-muted-foreground text-sm">${t.libraryLead} ${profile ? nothing : browse.tryLead}</p>
+    ${
+      pkg
+        ? html`${collectionLibrary(locale, input.library, 'package')}${collectionCatalogs(locale, input)}`
+        : html` <p class="flex flex-wrap items-center gap-3">
+              ${profile ? nothing : libraryButton(locale, input.library)}
+              <a
+                class="inline-flex items-center gap-1.5 text-sm [&>svg]:shrink-0"
+                href=${scoreboardCreatorURL(input.scoreboardOrigin, input.kind as 'artist' | 'team', input.id)}
+                >${actionIcon('ChartColumn')} ${browse.playStats} ${actionIcon('ExternalLink')}</a
+              >
+            </p>
+            ${collectionCatalogs(locale, input)}
+            ${profile ? nothing : html`<p class="text-muted-foreground text-sm">${t.libraryLead} ${browse.tryLead}</p>`}`
+    }
   </div>`;
   const tracks = html` ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
-  ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
+  ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL, 'package')}
   ${
     input.entries.length === 0
       ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
-      : compactList(
-          browse.tracks,
-          input.entries.map((entry, index) =>
-            compactRow({
-              title: pkg
-                ? numberedTitle(index + 1, entityLabel('track', entry.title))
-                : entityLabel('track', entry.title),
-              href: entry.href,
-              titleHint: entry.title,
-              details: [
-                entry.proxyUpload === true
-                  ? html`${proxyUploadRowBadge(browse, 'details')}${entry.artist}`
-                  : entry.artist,
-                ...chartSummaryDetails(browse, entry.charts),
-                entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
-              ],
-              end: trackRowActions(browse, entry),
-            }),
-          ),
-          { id: 'tracks' },
-        )
+      : pkg
+        ? packageTrackList(locale, input)
+        : compactList(
+            browse.tracks,
+            input.entries.map((entry) =>
+              compactRow({
+                title: entityLabel('track', entry.title),
+                href: entry.href,
+                titleHint: entry.title,
+                details: [
+                  entry.proxyUpload === true
+                    ? html`${proxyUploadRowBadge(browse, 'details')}${entry.artist}`
+                    : entry.artist,
+                  ...chartSummaryDetails(browse, entry.charts),
+                  entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : null,
+                ],
+                end: trackRowActions(browse, entry),
+              }),
+            ),
+            { id: 'tracks' },
+          )
   }
   ${profile && input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}`;
   const sections = groups.map(({ kind, heading, rows }) => ({
@@ -842,6 +1111,7 @@ export interface TrackPageInput {
   chartset?: ScoreboardChartset;
   addOns?: {
     policy: AddOnPolicy;
+    intakePaused: boolean;
     manage: boolean;
     termsVersion: string;
     publisherId: string | undefined;
@@ -851,7 +1121,6 @@ export interface TrackPageInput {
   library: LibraryStatus;
   /** The Releases a licensed distributor uploaded on the rights holder's behalf. */
   proxyUploads?: ReadonlySet<string>;
-  catalogURL: string;
   /** Be-Music Play's play link on a Release, on its chart `chartId` when given (`playChartURL`). */
   playURL: (releaseId: string, chartId?: string) => string;
   /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
@@ -881,64 +1150,79 @@ function addOnSection(locale: Locale, trackId: string, input: NonNullable<TrackP
   const t = browseText(locale).addOns;
   const author = pageText(locale);
   const base = `/tracks/${trackId}`;
-  return html`<section id="add-ons" aria-labelledby="add-ons-heading" class="grid gap-3">
-    <h2 id="add-ons-heading" class="text-lg font-semibold">${t.heading}</h2>
+  if (input.intakePaused && input.pending.length === 0) return nothing;
+  const approval = input.policy === 'approval';
+  return html`<div id="add-ons" class="grid min-w-0 grid-cols-1 gap-3 scroll-mt-32">
     ${
       input.pending.length === 0
         ? nothing
-        : html`<ul class="grid gap-2">
-            ${input.pending.map(
-              (request) =>
-                html`<li>
-                  <form
-                    class="flex flex-wrap items-center gap-2"
-                    action=${`${base}/add-ons/${request.id}/review`}
-                    method="post"
-                    hx-post=${`${base}/add-ons/${request.id}/review`}
-                    hx-target=${IN_PLACE_TARGET}
-                    hx-select=${IN_PLACE_TARGET}
-                    hx-swap=${IN_PLACE_SWAP}
-                  >
-                    <input type="hidden" name="generation" value=${String(request.generation)} />
-                    <span class="text-sm">${request.title} · ${request.author}</span>
-                    <button
-                      class="btn"
-                      data-size="sm"
-                      data-variant="outline"
-                      type="submit"
-                      formaction=${`${base}/add-ons/${request.id}/try`}
-                      formtarget="_blank"
+        : html`<h2 class="text-lg font-semibold">${t.reviewHeading}</h2>
+            <ul class="grid min-w-0 grid-cols-1 gap-2">
+              ${input.pending.map(
+                (request) =>
+                  html`<li>
+                    <form
+                      class="flex flex-wrap items-center gap-2"
+                      action=${`${base}/add-ons/${request.id}/review`}
+                      method="post"
+                      hx-post=${`${base}/add-ons/${request.id}/review`}
+                      hx-target=${IN_PLACE_TARGET}
+                      hx-select=${IN_PLACE_TARGET}
+                      hx-swap=${IN_PLACE_SWAP}
                     >
-                      ${actionIcon('Play')} ${author.prepare.tryIt}
-                    </button>
-                    <button class="btn" data-size="sm" name="decision" value="approved" type="submit">
-                      ${actionIcon('Check')} ${t.approve}
-                    </button>
-                    <button
-                      class="btn"
-                      data-size="sm"
-                      data-variant="outline"
-                      name="decision"
-                      value="rejected"
-                      type="submit"
-                    >
-                      ${actionIcon('X')} ${t.reject}
-                    </button>
-                  </form>
-                </li>`,
-            )}
-          </ul>`
+                      <input type="hidden" name="generation" value=${String(request.generation)} />
+                      <span class="text-sm">${request.title} · ${request.author}</span>
+                      <button
+                        class="btn"
+                        data-size="sm"
+                        data-variant="outline"
+                        type="submit"
+                        formaction=${`${base}/add-ons/${request.id}/try`}
+                        formtarget="_blank"
+                      >
+                        ${actionIcon('Play')} ${author.prepare.tryIt}
+                      </button>
+                      <button class="btn" data-size="sm" name="decision" value="approved" type="submit">
+                        ${actionIcon('Check')} ${t.approve}
+                      </button>
+                      <button
+                        class="btn"
+                        data-size="sm"
+                        data-variant="outline"
+                        name="decision"
+                        value="rejected"
+                        type="submit"
+                      >
+                        ${actionIcon('X')} ${t.reject}
+                      </button>
+                    </form>
+                  </li>`,
+              )}
+            </ul>`
     }
-    <p class="text-muted-foreground text-sm">${t.lead} ${t.policies[input.policy]}</p>
     ${
-      input.publisherId === undefined
-        ? html`<a class="text-sm font-medium underline underline-offset-4" href=${accountSignInPath(`${base}#add-ons`)}
-            >${t.signIn}</a
-          >`
-        : html`${uploadControls(author, { publisherId: input.publisherId, termsVersion: input.termsVersion, addOnTrackId: trackId })}
-          ${termsNote(author, author.termsNote)}`
+      input.intakePaused
+        ? nothing
+        : html`<section class="card min-w-0" data-size="sm" aria-labelledby="add-ons-heading">
+            <header><h2 id="add-ons-heading" class="text-lg font-semibold">${t.heading}</h2></header>
+            <section class="grid min-w-0 grid-cols-1 gap-3">
+              <p class="text-sm">${t.lead}</p>
+              <p class="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+                <span class="badge" data-variant="secondary">${approval ? t.approval : t.open}</span
+                ><span>${approval ? t.approvalNote : t.openNote}</span>
+              </p>
+              ${
+                input.publisherId === undefined
+                  ? html`<a class="btn w-fit max-sm:w-full" href=${accountSignInPath(`${base}#add-ons`)}
+                      >${actionIcon('Upload')} ${t.signIn}</a
+                    >`
+                  : html`${uploadControls(author, { publisherId: input.publisherId, termsVersion: input.termsVersion, addOnTrackId: trackId })}
+                    ${termsNote(author, author.termsNote)}`
+              }
+            </section>
+          </section>`
     }
-  </section>`;
+  </div>`;
 }
 
 /** The iframe that embeds `src`, as the track page offers it to other sites. */
@@ -948,18 +1232,77 @@ export function embedCode(src: string, title: string): string {
   return `<iframe src="${escaped(src)}" title="${escaped(title)}" width="854" height="480" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
 }
 
-/** The embedded preview of a track's newest Release, with the code that embeds it elsewhere. */
-function embedPreview(t: BrowseText, title: string, src: string): TemplateResult {
-  return html`<section class="grid gap-2" aria-labelledby="preview-heading">
-    <h2 class="text-lg font-semibold" id="preview-heading">${t.preview}</h2>
+/** The preview player and embed code for a track or a package. */
+function embedPreview(t: BrowseText, title: string, src: string, kind: 'track' | 'package'): TemplateResult {
+  return html`<section class="grid min-w-0 grid-cols-1 gap-2" aria-labelledby="preview-heading">
+    <h2 class="text-lg font-semibold" id="preview-heading">${kind === 'track' ? t.trackPreview : t.packagePreview}</h2>
+    ${kind === 'package' ? html`<p class="text-muted-foreground text-sm">${t.packagePreviewLead}</p>` : nothing}
     ${playEmbedFrame(src, t.previewTitle(title))}
-    <details class="text-sm" open>
-      <summary class="cursor-pointer">${t.embedCode}</summary>
-      <p class="text-muted-foreground my-2">${t.embedLead}</p>
-      <textarea class="textarea font-mono text-xs" readonly rows="3" aria-label=${t.embedCode}>
+    <details class="min-w-0 text-sm" data-embed-code>
+      <summary class="cursor-pointer">
+        <span class="inline-flex items-center gap-1.5 align-middle">${actionIcon('CodeXml')} ${t.embedTitle}</span>
+      </summary>
+      <p class="text-muted-foreground my-2">${kind === 'track' ? t.embedLead : t.packageEmbedLead}</p>
+      <textarea class="textarea w-full font-mono text-xs" readonly rows="5" aria-label=${t.embedCode}>
 ${embedCode(src, t.previewTitle(title))}</textarea>
+      <registry-embed-copy
+        class="mt-2 flex flex-wrap items-center gap-2"
+        data-label=${t.copyEmbed}
+        data-copied=${t.copied}
+        data-failed=${t.manualEmbed}
+      ></registry-embed-copy>
     </details>
   </section>`;
+}
+
+function trackDownload(t: BrowseText, release: PublicTrack['releases'][number]) {
+  const { originalArchive: original, compactArchive: compact } = release;
+  if (original && compact) {
+    return popoverTemplate({
+      id: 'track-download',
+      label: t.downloadFormat,
+      buttonVariant: 'outline',
+      className: 'relative max-sm:w-full [&>button]:h-9 max-sm:[&>button]:w-full',
+      trigger: html`${actionIcon('Download')} ${t.download} ${actionIcon('ChevronDown')}`,
+      width: 'w-72 max-w-[calc(100vw-2rem)]',
+      content: html`<ul class="grid" data-download-menu>
+        ${[original, compact].map(
+          (archive) =>
+            html`<li>
+              <a
+                class="hover:bg-muted grid gap-1 rounded-md p-2 text-sm"
+                href=${archive.url}
+                download
+                ?data-original-archive=${archive === original}
+                ?data-compact-archive=${archive === compact}
+              >
+                <span class="flex flex-wrap justify-between gap-1 font-medium"
+                  >${archive === original ? t.originalLabel : t.compactLabel}<span class="text-muted-foreground text-xs"
+                    >${formatBytes(archive.size)}</span
+                  ></span
+                >
+                <span class="text-muted-foreground text-xs"
+                  >${archive === original ? t.originalDescription : t.compactDescription}</span
+                >
+              </a>
+            </li>`,
+        )}
+      </ul>`,
+    });
+  }
+  const archive = original ?? compact;
+  if (!archive) return nothing;
+  return html`<a
+    class="btn"
+    data-variant="outline"
+    href=${archive.url}
+    download
+    ?data-original-archive=${!!original}
+    ?data-compact-archive=${!!compact}
+  >
+    ${actionIcon('Download')}
+    ${original ? t.downloadOriginals(formatBytes(archive.size)) : t.downloadCompact(formatBytes(archive.size))}
+  </a>`;
 }
 
 /**
@@ -968,7 +1311,6 @@ ${embedCode(src, t.previewTitle(title))}</textarea>
  */
 export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
   const t = browseText(locale);
-  const shared = packageText(locale);
   const { track } = input;
   const [main] = track.releases;
   const crumbs: PageContent['crumbs'] = [
@@ -981,37 +1323,53 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
     },
     { label: track.title, kind: 'track' },
   ];
-  const body = html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${entityLabel('track', track.title)}</h1>
-      <p>
-        ${publisherAnchor(track.publisher, input.issuer)} ·
-        ${track.artist}${track.genre ? html` <span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
+  const separate = track.artist.trim() !== track.publisher.name.trim() || (main && input.proxyUploads?.has(main.id));
+  const publisher = publisherAnchor(track.publisher, input.issuer);
+  const body = html`<div class="grid min-w-0 grid-cols-1 gap-2">
+      <h1 class="text-3xl font-semibold tracking-tight wrap-anywhere">${entityLabel('track', track.title)}</h1>
+      <p class="flex flex-wrap items-center gap-x-2 wrap-anywhere">
+        ${separate ? track.artist : publisher}
+        ${track.genre ? html`<span class="text-muted-foreground">· ${track.genre}</span>` : nothing}
       </p>
-      <p class="flex flex-wrap items-center gap-3">
+      ${separate ? html`<p class="flex items-center gap-2 text-sm">${t.publishedBy} ${publisher}</p>` : nothing}
+      ${
+        main
+          ? html` <div class="flex flex-wrap items-center gap-1.5">
+                ${chartBadges(main.summary)}
+                ${main.bpm ? html`<span class="badge" data-variant="outline">${main.bpm} ${t.bpm}</span>` : nothing}
+              </div>
+              <p class="text-muted-foreground mb-2 text-sm">
+                <time datetime=${main.publishedAt}
+                  >${t.publishedOn(new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(main.publishedAt)))}</time
+                >
+                · ${t.chartCount(main.charts.length)}
+              </p>`
+          : nothing
+      }
+      <div class="flex flex-wrap items-center gap-3 max-sm:[&>.btn]:w-full">
         ${
           main === undefined
             ? nothing
             : html`<a class="btn" href=${input.playURL(main.id)} data-play>${actionIcon('Play')} ${t.tryInPlay}</a>`
         }
-        ${
-          main?.originalArchive === undefined
-            ? nothing
-            : html`<a class="btn" data-variant="outline" href=${main.originalArchive.url} download data-original-archive
-                >${actionIcon('Download')} ${t.downloadOriginals(formatBytes(main.originalArchive.size))}</a
-              >`
-        }
-        ${
-          main?.compactArchive === undefined
-            ? nothing
-            : html`<a class="btn" data-variant="outline" href=${main.compactArchive.url} download data-compact-archive
-                >${actionIcon('Download')} ${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
-              >`
-        }
-        ${libraryButton(locale, input.library)}
-      </p>
+        ${libraryButton(locale, input.library)} ${main ? trackDownload(t, main) : nothing}
+      </div>
+      <p class="text-muted-foreground text-sm">${t.trackPlayLead}</p>
+      ${main?.originalArchive && !main.compactArchive ? html`<p class="text-muted-foreground text-sm">${t.originalDescription}</p>` : nothing}
+      ${
+        main?.compactArchive
+          ? html` ${main.originalArchive ? nothing : html`<p class="text-muted-foreground text-sm">${t.compactDescription}</p>`}
+              <details class="text-sm">
+                <summary class="cursor-pointer">${t.compactDetails}</summary>
+                <p class="text-muted-foreground mt-1">${t.compactLead}</p>
+              </details>`
+          : nothing
+      }
       <p class="flex flex-wrap items-center gap-3">
-        <a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, 'track', track.id)}
-          >${shared.chartStats}</a
+        <a
+          class="inline-flex items-center gap-1.5 text-sm"
+          href=${scoreboardCreatorURL(input.scoreboardOrigin, 'track', track.id)}
+          >${actionIcon('ChartColumn')} ${t.playStats} ${actionIcon('ExternalLink')}</a
         >
         ${
           input.chartset === undefined
@@ -1023,25 +1381,14 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${t.scoreboardWork}: ${input.chartset.title}</a
               >`
         }
-        <a class="text-sm" href=${input.catalogURL}>${shared.catalog}</a>
-      </p>
-      <p class="text-muted-foreground text-sm">
-        ${t.tryLead} ${main?.compactArchive === undefined ? nothing : t.compactLead}
       </p>
     </div>
-    ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL)}
-    ${
-      input.addOns === undefined || input.addOns.policy === 'closed'
-        ? nothing
-        : addOnSection(locale, track.id, input.addOns)
-    }
+    ${input.embedURL === undefined ? nothing : embedPreview(t, track.title, input.embedURL, 'track')}
     ${track.releases.map(
       (release, index) =>
-        html`<section class="grid gap-2" aria-labelledby=${`release-${index}-heading`}>
+        html`<section class="grid min-w-0 grid-cols-1 gap-2" aria-labelledby=${`release-${index}-heading`}>
           <h2 class="flex flex-wrap items-center gap-3 text-lg font-semibold" id=${`release-${index}-heading`}>
-            ${t.charts}
-            <span class="text-muted-foreground text-sm font-normal">${t.revision(release.revision)}</span>
-            ${input.proxyUploads?.has(release.id) === true ? proxyUploadBadge(t) : nothing}
+            ${t.charts} ${input.proxyUploads?.has(release.id) === true ? proxyUploadBadge(t) : nothing}
             ${
               index === 0
                 ? nothing
@@ -1069,42 +1416,65 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                     >${actionIcon('Download')} ${t.compact}</a
                   >`
             }
+            <span class="ml-auto text-muted-foreground text-sm font-normal"
+              >${t.chartCount(release.charts.length)}</span
+            >
           </h2>
-          <p class="text-muted-foreground text-xs">
-            ${t.releaseId} <code data-release-id>${release.id}</code> ·
-            <a href=${`/report/${release.id}`}>${t.report}</a>
-          </p>
-          ${compactList(
-            t.charts,
-            release.charts.map((chart) =>
-              compactRow({
-                title: chart.title ?? track.title,
-                titleHint: chart.title ?? track.title,
-                details: [
-                  chart.subtitle,
-                  chart.mode === null ? null : keysLabel(chart.mode),
-                  chart.level === null ? null : `${t.level} ${chart.level}`,
-                  chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
-                ],
-                end: html`${rankingLink(t, input, chart, chart.title ?? track.title)}<a
-                    class="btn"
-                    data-size="icon"
-                    href=${input.playURL(release.id, chart.chartId)}
-                    data-play
-                    aria-label=${t.playChart(chart.title ?? track.title)}
-                    data-tooltip=${t.playChart(chart.title ?? track.title)}
-                    data-align="end"
-                    >${actionIcon('Play')}</a
-                  >`,
-                extra: html`<details>
-                  <summary class="text-muted-foreground cursor-pointer">${t.file}</summary>
-                  <div><code class="break-all">${chart.sourcePath}</code></div>
-                  <div><code class="break-all">${t.md5} ${chart.md5}</code></div>
-                </details>`,
-              }),
-            ),
-          )}
+          <ul class="divide-y rounded-xl border px-4 text-sm" aria-label=${t.charts}>
+            ${release.charts.map((chart) => {
+              const title = chart.title ?? track.title;
+              return html`<li
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_6rem_auto]"
+              >
+                <div class="min-w-0 wrap-anywhere font-medium">
+                  ${title}
+                  ${chart.subtitle ? html`<span class="text-muted-foreground font-normal">${chart.subtitle}</span>` : nothing}
+                </div>
+                <div class="flex flex-wrap items-center gap-2 sm:contents">
+                  <span
+                    >${chart.mode === null ? nothing : html`<span class="badge" data-variant="secondary">${keysLabel(chart.mode)}</span>`}</span
+                  >
+                  <span
+                    >${chart.level === null ? nothing : html`<span class="badge" data-variant="outline">${t.chartLevel} ${chart.level}</span>`}</span
+                  >
+                  <span class="text-muted-foreground text-xs"
+                    >${chart.bpm === null ? nothing : `${chart.bpm} ${t.bpm}`}</span
+                  >
+                </div>
+                <div class="max-sm:col-start-2 max-sm:row-start-1 max-sm:row-span-2">
+                  ${playButton(t.playChart(title), input.playURL(release.id, chart.chartId), t.playLabel)}
+                </div>
+                <div class="col-span-full flex flex-wrap items-start gap-x-3 text-muted-foreground text-xs">
+                  <details class="min-w-0">
+                    <summary class="cursor-pointer">${t.file}</summary>
+                    <div><code class="break-all">${chart.sourcePath}</code></div>
+                    <div><code class="break-all">${t.md5} ${chart.md5}</code></div>
+                  </details>
+                  ${rankingLink(t, input, chart, title)}
+                </div>
+              </li>`;
+            })}
+          </ul>
+          <div class="flex items-start justify-between gap-3 text-muted-foreground text-sm">
+            <details class="min-w-0">
+              <summary class="cursor-pointer">${t.releaseInfo}</summary>
+              <p class="mt-2">${t.revision(release.revision)}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                ${t.releaseId}
+                <span class="break-all"><code data-release-id>${release.id}</code></span>
+                ${copyButton(t, release.id, t.copyReleaseId, t.manualReleaseId)}
+              </div>
+            </details>
+            <a class="inline-flex shrink-0 items-center gap-1.5 hover:underline" href=${`/report/${release.id}`}
+              >${actionIcon('Flag')} ${t.report}</a
+            >
+          </div>
         </section>`,
-    )}`;
+    )}
+    ${
+      input.addOns === undefined || input.addOns.policy === 'closed'
+        ? nothing
+        : addOnSection(locale, track.id, input.addOns)
+    }`;
   return { crumbs, body };
 }

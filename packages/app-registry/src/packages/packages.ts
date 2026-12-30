@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { searchTextCondition } from '../browse/search-text.ts';
+import { searchTextCondition, searchTotal } from '../browse/search-text.ts';
 import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
@@ -236,7 +236,11 @@ export async function loadPackage(c: AppContext, actor: Actor | null, packageId:
 }
 
 /** A page of public, published Packages whose slug or title contains `q`, newest first (IDs are UUID v7). */
-export async function searchPackages(c: AppContext, query: SearchQuery & { ownerPublisherId?: string }) {
+export async function searchPackages(
+  c: AppContext,
+  query: SearchQuery & { ownerPublisherId?: string },
+  includeTotal = false,
+) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
   const params: string[] = [];
@@ -250,17 +254,39 @@ export async function searchPackages(c: AppContext, query: SearchQuery & { owner
     conditions.push('c.owner_publisher_id = ?');
     params.push(query.ownerPublisherId);
   }
-  if (query.cursor !== undefined) {
-    conditions.push('c.id < ?');
-    params.push(query.cursor);
-  }
-  const rows = await c.env.DB.prepare(
-    `${PACKAGE_SELECT} where ${conditions.join(' and ')} order by c.id desc limit ${limit + 1}`,
-  )
-    .bind(...params)
+  const matches = `${PACKAGE_SELECT} where ${conditions.join(' and ')}`;
+  const page = query.cursor === undefined ? matches : `${matches} and c.id < ?`;
+  const rows = await c.env.DB.prepare(`${page} order by c.id desc limit ${limit + 1}`)
+    .bind(...(query.cursor === undefined ? params : [...params, query.cursor]))
     .all<PackageRow>();
   const items = rows.results.slice(0, limit);
+  let pagination;
+  if (includeTotal) {
+    const total = await searchTotal(
+      c.env.DB,
+      matches,
+      params,
+      query.cursor === undefined ? rows.results.length : undefined,
+      limit,
+    );
+    const pages = Math.max(1, Math.ceil(total / limit));
+    let skipped = 0;
+    let previousCursor: string | null = null;
+    if (query.cursor !== undefined && pages > 1) {
+      const preceding = `${matches} and c.id >= ?`;
+      const values = [...params, query.cursor];
+      skipped = await searchTotal(c.env.DB, preceding, values, undefined, limit);
+      if (skipped > limit) {
+        const before = await c.env.DB.prepare(`${preceding} order by c.id asc limit 1 offset ?`)
+          .bind(...values, limit)
+          .first<{ id: string }>();
+        previousCursor = before?.id ?? null;
+      }
+    }
+    pagination = { total, pages, page: Math.min(pages, Math.floor(skipped / limit) + 1), previousCursor };
+  }
   return {
+    ...pagination,
     items: items.map((row) => packageView(c, row)),
     nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
   };

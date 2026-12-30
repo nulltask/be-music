@@ -7,6 +7,22 @@ const formatBytes = (bytes: number) => {
 
 const MESSAGES = {
   en: {
+    steps: ['Tracks', 'Rights', 'Visibility'],
+    back: 'Back',
+    next: 'Next',
+    chooseAgain: 'Choose again',
+    track: 'Track',
+
+    tracksFound: (n: number) => `${n} tracks found`,
+    bulkLead: 'We read the title, artist and genre from each track’s charts.',
+    commonSettings: 'All tracks',
+    individualSettings: 'Per track',
+    commonHint: (n: number) => `These rights and visibility settings apply to all ${n} tracks.`,
+    individualHint:
+      'Select a track to edit its rights and visibility. Other tracks keep the shared settings unless you edit them.',
+    customized: 'Edited',
+    useCommon: 'Use shared settings',
+    bulkStart: (n: number) => `Upload ${n} tracks`,
     progress: (done: number, files: number, sent: number, total: number) =>
       `${done} of ${files} files, ${formatBytes(sent)} of ${formatBytes(total)}`,
     reused: (files: number, bytes: number) =>
@@ -20,7 +36,13 @@ const MESSAGES = {
     registrationFailed: 'Could not submit the registration. Check the draft.',
     registrationNotSent: 'Could not send the registration. What you entered is still here. Submit it again.',
     retryUploads: 'Retry failed uploads',
-    bulkRunning: 'Keep this tab open until all uploads finish. You can open other Registry pages in it meanwhile.',
+    bulkRunning: 'Keep this window open until the upload finishes.',
+    overall: 'Overall progress',
+    uploading: 'Uploading',
+    uploadingTracks: (n: number) => `Uploading ${n} tracks`,
+    paused: 'Paused',
+    transfer: (sent: number, total: number) => `${formatBytes(sent)} / ${formatBytes(total)}`,
+    oneZip: 'Upload one ZIP at a time. Select the ZIP on its own.',
     pause: 'Pause',
     resume: 'Resume',
     retry: (failed: number) => `Retry ${failed} failed ${failed === 1 ? 'file' : 'files'}`,
@@ -46,11 +68,27 @@ const MESSAGES = {
     suggestionCount: (count: number) => `${count} ${count === 1 ? 'suggestion' : 'suggestions'}`,
   },
   ja: {
+    steps: ['楽曲', '権利', '公開範囲'],
+    back: '戻る',
+    next: '次へ',
+    chooseAgain: '選び直す',
+    track: '楽曲',
+
+    tracksFound: (n: number) => `${n}曲が見つかりました`,
+    bulkLead: '曲名、アーティスト、ジャンルは、各曲の譜面から自動で読み取ります。',
+    commonSettings: '全曲共通の設定',
+    individualSettings: '曲ごとに設定',
+    commonHint: (n: number) => `以下の権利と公開範囲の設定は、${n}曲すべてに適用されます。`,
+    individualHint:
+      '一覧から楽曲を選んで、権利と公開範囲を設定してください。変更していない曲には共通設定が適用されます。',
+    customized: '変更済み',
+    useCommon: '共通設定に戻す',
+    bulkStart: (n: number) => `${n}曲をアップロード`,
     progress: (done: number, files: number, sent: number, total: number) =>
       `${files} ファイル中 ${done} 完了、${formatBytes(total)} 中 ${formatBytes(sent)}`,
     reused: (files: number, bytes: number) =>
       `${files} ファイルは Registry に既にあるため、送信を省きました（${formatBytes(bytes)}）。`,
-    bulkProgress: (done: number, total: number) => `${total} 曲中 ${done} 曲の登録を受け付けました。`,
+    bulkProgress: (done: number, total: number) => `${total}曲中${done}曲の登録を受け付けました。`,
     invalidPath: (path: string, reason: string) =>
       `「${path}」は登録できません。ファイル名かフォルダー名を変更してください（${reason}）。`,
     pathCollision: (path: string, other: string) =>
@@ -60,8 +98,13 @@ const MESSAGES = {
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
     registrationNotSent: '登録内容を送信できませんでした。入力した内容は残っています。もう一度送信してください。',
     retryUploads: '失敗した曲を再試行',
-    bulkRunning:
-      'すべてのアップロードが終わるまで、このタブを開いたままにしてください。その間もこのタブで Registry のほかのページを開けます。',
+    bulkRunning: 'アップロードが完了するまで、このウィンドウを閉じないでください。',
+    overall: '全体の進捗',
+    uploading: 'アップロード中',
+    uploadingTracks: (n: number) => `${n}曲をアップロード中`,
+    paused: '一時停止中',
+    transfer: (sent: number, total: number) => `${formatBytes(sent)} / ${formatBytes(total)}`,
+    oneZip: 'ZIP は1つずつアップロードしてください。ほかのファイルと一緒に選ぶことはできません。',
     pause: '一時停止',
     resume: '再開',
     retry: (failed: number) => `失敗した ${failed} ファイルを再試行`,

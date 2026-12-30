@@ -32,15 +32,44 @@ export function registrationDialog(
       ${actionIcon('Plus')} ${pageText(locale).createNew}
     </button>
     <dialog class="dialog" id=${id} aria-labelledby=${headingId}>
-      <div class=${wide ? 'w-full max-w-2xl overflow-y-auto' : 'max-w-md overflow-y-auto'}>
-        <header><h2 id=${headingId}>${title}</h2></header>
-        <section>${body}</section>
-        <footer>
-          <form method="dialog">
-            <button class="btn" data-variant="outline">${actionIcon('X')} ${closeLabel}</button>
-          </form>
-          ${submit ?? nothing}
-        </footer>
+      <div
+        class=${wide ? 'h-[min(47rem,calc(100dvh-2rem))] w-full max-w-2xl overflow-hidden gap-3! max-sm:p-4!' : 'max-w-md overflow-y-auto'}
+      >
+        <header class=${wide ? 'flex-row! items-center justify-between gap-2' : nothing}>
+          <h2 id=${headingId}>
+            ${wide ? html`<span data-static-title>${title}</span><span data-progress-title></span>` : title}
+          </h2>
+          ${
+            wide
+              ? html`<form method="dialog">
+                  <button
+                    class="btn"
+                    data-variant="ghost"
+                    data-size="icon"
+                    aria-label=${closeLabel}
+                    title=${closeLabel}
+                  >
+                    ${actionIcon('X')}
+                  </button>
+                </form>`
+              : nothing
+          }
+        </header>
+        <section class=${wide ? 'min-h-0 overflow-y-auto' : nothing}>${body}</section>
+        ${
+          wide && !submit
+            ? nothing
+            : html`<footer>
+                ${
+                  wide
+                    ? nothing
+                    : html`<form method="dialog">
+                        <button class="btn" data-variant="outline">${actionIcon('X')} ${closeLabel}</button>
+                      </form>`
+                }
+                ${submit ?? nothing}
+              </footer>`
+        }
       </div>
     </dialog>`;
 }

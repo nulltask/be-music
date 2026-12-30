@@ -73,6 +73,11 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   expect(await (await registry.request(trackPage, { as: main })).text()).not.toContain('id="add-ons"');
   expect((await policy('open', guest)).status).toBe(404);
   expect((await policy('approval')).status).toBe(303);
+  const invitation = await (await registry.request(trackPage + '?lang=ja')).text();
+  expect(invitation).toContain('ログインして投稿する');
+  expect(invitation).toContain('承認制');
+  expect(invitation).toContain('data-release-id');
+  expect(invitation.indexOf('id="add-ons"')).toBeGreaterThan(invitation.indexOf('data-release-id'));
   expect(await (await registry.request(trackPage, { as: guest })).text()).toContain(
     `data-add-on-track-id="${trackId}"`,
   );
@@ -119,6 +124,18 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
   const reviewing = await (await registry.request(trackPage, { as: main })).text();
   expect(reviewing).toContain(reviewPath);
+  const intake = env.DB.prepare(
+    "insert or replace into registry_settings (key, value_json, updated_at, updated_by_sub) values ('intake', ?, 0, 'mod')",
+  );
+  await intake.bind(JSON.stringify({ paused: true })).run();
+  try {
+    expect(await (await registry.request(trackPage)).text()).not.toContain('id="add-ons"');
+    const paused = await (await registry.request(trackPage, { as: main })).text();
+    expect(paused).toContain(reviewPath);
+    expect(paused).not.toContain('data-add-on-track-id');
+  } finally {
+    await intake.bind(JSON.stringify({ paused: false })).run();
+  }
   // Approving and rejecting update the page in place; trying it opens a new tab, which the client leaves to the browser.
   expect(reviewing).toContain(`hx-post="${reviewPath}"`);
   const previewPath = `/tracks/${trackId}/add-ons/${requested.id}/try`;
@@ -173,6 +190,7 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
     ).status,
   ).toBe(303);
   expect((await policy('open')).status).toBe(303);
+  expect(await (await registry.request(trackPage)).text()).toContain('Automatic publishing');
   const automatic = await register('Automatic add-on');
   await sweepAndDispatch(env, registry.scanRunner);
   expect(await env.DB.prepare('select id from releases where draft_id = ?').bind(rejected.id).first()).toBeNull();

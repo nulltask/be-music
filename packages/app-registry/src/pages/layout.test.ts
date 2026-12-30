@@ -18,7 +18,9 @@ test.each([
     );
     const scope = page.split('data-registry-scope')[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');
     expect(scope).toContain('探す');
-    expect(scope).toContain('管理する');
+    expect(scope).toContain('Studio');
+    expect(scope).toContain('lucide-compass');
+    expect(scope).toContain('lucide-panels-top-left');
     // Inside Studio, its scope link leads back to its overview.
     expect(scope).toContain(`href="${mine ? '/studio' : current}" aria-current="true"`);
     expect(scope).toContain(`href="${mine ? published : registrations}"`);

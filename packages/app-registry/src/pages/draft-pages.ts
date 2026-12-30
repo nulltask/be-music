@@ -6,7 +6,7 @@ import { compactList, compactRow } from './compact-list.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { html, nothing, progressTemplate, type TemplateResult } from '@be-music/service-web-theme/server';
-import { ADD_ON_POLICIES, type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
+import { type AddOnPolicy, DEFAULT_ADD_ON_POLICY, type DraftState } from '../db/schema.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, SCANNING_DRAFT_STATES, type DraftView } from '../drafts/drafts.ts';
 import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
@@ -30,7 +30,7 @@ import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
 import { entityLabel } from './entity-icon.ts';
 import { IN_PLACE_SWAP, IN_PLACE_TARGET } from './in-place.ts';
-import { visibilityControl } from './visibility-control.ts';
+import { addOnPolicyField, publicTrackSettings, visibilityControl } from './visibility-control.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { takeDownControl } from './take-down.ts';
 import { pageText, type PageText } from './text.ts';
@@ -113,7 +113,9 @@ export function draftsBody(
         : registrationDialog(locale, {
             id: 'new-track-dialog',
             title: t.newTrack,
-            body: html`<div class="grid gap-3">
+            body: html`<div
+              class="grid h-full content-start gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)] has-[[data-batch-list]]:[&>[data-terms-note]]:hidden has-[[data-bulk-form]:not([hidden])]:grid-rows-[minmax(0,1fr)] has-[[data-bulk-form]:not([hidden])]:[&>[data-terms-note]]:hidden"
+            >
               ${uploadControls(t, { publisherId: context.current.id, termsVersion: input.termsVersion, locale })}
               ${termsNote(t, t.termsNote)}
             </div>`,
@@ -286,9 +288,9 @@ export interface DraftPageInput {
 }
 
 /** The link to the terms an upload or a declaration is made under. */
-export function termsNote(t: PageText, lead: string) {
+export function termsNote(t: PageText, message: (link: string) => string) {
   return html`<p class="text-muted-foreground text-sm" data-terms-note>
-    ${lead} <a class="underline" href=${TERMS_PATH}>${t.termsLink}</a>
+    ${withValue(message, html`<a class="inline-flex items-center gap-1 align-bottom underline underline-offset-2" href=${TERMS_PATH} target="_blank" rel="noopener noreferrer">${t.termsLink} ${actionIcon('ExternalLink')}</a>`)}
   </p>`;
 }
 
@@ -311,7 +313,7 @@ export function uploadControls(
       },
 ) {
   return html`<div
-    class="grid gap-3"
+    class="grid min-h-0 gap-3 has-[[data-batch-list]]:grid-rows-[minmax(0,1fr)]"
     data-upload
     data-draft-id=${'draftId' in target ? target.draftId : nothing}
     data-publisher-id=${'publisherId' in target ? target.publisherId : nothing}
@@ -321,23 +323,56 @@ export function uploadControls(
   >
     <div data-upload-picker>
       <div class="grid gap-3">
-        <p class="text-muted-foreground text-sm">${t.uploadLead}</p>
-        ${'locale' in target ? html`<p class="text-muted-foreground text-sm">${t.bulkHint}</p>` : nothing}
-        <div class="flex flex-wrap gap-2">
-          <label class="btn" data-variant="outline"
-            >${actionIcon('FilePlus')} ${t.chooseFiles} <input class="sr-only" type="file" multiple
-          /></label>
-          <label class="btn" data-variant="outline"
-            >${actionIcon('FolderPlus')} ${t.chooseFolder}
-            <input class="sr-only" type="file" webkitdirectory data-folder
-          /></label>
-        </div>
+        <p class="text-muted-foreground text-sm">
+          ${'locale' in target && !target.packageId ? t.newTrackLead : t.uploadLead}
+        </p>
         <div
-          class="text-muted-foreground grid min-h-48 place-items-center rounded-md border border-dashed p-6 text-center text-sm"
+          class="bg-muted/30 data-dragging:border-primary data-dragging:bg-primary/10 grid min-h-48 justify-items-center gap-3 rounded-md border border-dashed p-5 text-center text-sm transition-colors"
           data-drop-zone
         >
-          ${t.dropHere}
+          <span class="text-muted-foreground inline-flex [&>span>svg]:size-9">${actionIcon('Upload')}</span>
+          <p class="font-medium">
+            <span class="hidden sm:inline">${t.dropHere}</span><span class="sm:hidden">${t.mobilePick}</span>
+          </p>
+          <div class="flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <label class="btn max-sm:w-full focus-within:ring-2" data-variant="outline"
+              >${actionIcon('FilePlus')} ${t.chooseFiles} <input class="sr-only" type="file" multiple
+            /></label>
+            <label class="btn max-sm:w-full focus-within:ring-2" data-variant="outline"
+              >${actionIcon('FolderPlus')} ${t.chooseFolder}
+              <input class="sr-only" type="file" webkitdirectory data-folder
+            /></label>
+          </div>
+          <p class="text-muted-foreground text-xs">${t.zipHint}</p>
         </div>
+        ${
+          'locale' in target
+            ? html`<details class="group text-sm">
+                <summary
+                  class="flex cursor-pointer list-none items-center gap-2 py-1 font-medium [&::-webkit-details-marker]:hidden"
+                >
+                  <span class="inline-flex group-open:rotate-90">${actionIcon('ChevronRight')}</span>
+                  ${t.bulkSummary}
+                </summary>
+                <div class="mt-2 grid gap-3 text-muted-foreground">
+                  <p>${t.bulkHint}</p>
+                  <div class="rounded-md border bg-muted/30 p-3 text-foreground">
+                    <p class="flex items-center gap-2 font-medium">${actionIcon('Folder')} My Collection</p>
+                    <ul class="mt-1 ml-2 border-l">
+                      ${['Northern Lights', 'Daybreak', 'Moonrise'].map(
+                        (name) =>
+                          html`<li class="flex items-center py-1">
+                            <span class="mr-2 w-4 border-t" aria-hidden="true"></span>
+                            ${actionIcon('Folder')}<span class="ml-2">${name}</span>
+                          </li>`,
+                      )}
+                    </ul>
+                  </div>
+                  <p>${t.bulkExample}</p>
+                </div>
+              </details>`
+            : nothing
+        }
       </div>
     </div>
     ${
@@ -345,7 +380,7 @@ export function uploadControls(
         ? bulkForm(t, target.locale, target.termsVersion, target.releaseVisibilities)
         : nothing
     }
-    <div data-upload-status></div>
+    <div class="min-h-0 [[data-bulk-form]:not([hidden])~&]:hidden" data-upload-status></div>
   </div>`;
 }
 
@@ -686,14 +721,7 @@ function settingsFields(t: PageText, draft: DraftView, content: unknown) {
     <fieldset class="grid min-w-0 gap-3" ?disabled=${settingsLocked(draft)}>${content}</fieldset>`;
 }
 
-function visibilityOptions(t: PageText, selected: string, visibilities: readonly ReleaseVisibility[]) {
-  return visibilities.map(
-    (visibility) =>
-      html`<option value=${visibility} ?selected=${visibility === selected}>
-        ${t.publish.visibilities[visibility]}
-      </option>`,
-  );
-}
+const visibilityIcons = { public: 'Globe', unlisted: 'Link', private: 'Lock' } as const;
 
 function registrationOptions(
   t: PageText,
@@ -722,35 +750,35 @@ function registrationOptions(
     (form?.section === 'settings' ? form.values.addOnPolicy : input?.draft.config.addOnPolicy) ??
     input?.trackAddOnPolicy ??
     DEFAULT_ADD_ON_POLICY;
+  const fixedPlayback = input === undefined || (declaration === null && form === undefined && used('webPlayback'));
   return html`
-    <fieldset class="grid gap-2">
+    <fieldset class="grid min-w-0 gap-3" data-rights-panel>
       <legend class="font-medium">${t.rights}</legend>
-      <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
-      <p class="text-sm" data-declaration>
-        ${
-          declaration === null
-            ? t.notDeclared
-            : withValue(
-                (at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion),
-                formatDate(declaration.declaredAt, locale),
-              )
-        }
-      </p>
+      ${addOn === undefined ? html`<p class="text-muted-foreground text-sm">${t.rightsLead}</p>` : nothing}
+      ${
+        declaration === null
+          ? nothing
+          : html`<p class="text-sm" data-declaration>
+              ${withValue((at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion), formatDate(declaration.declaredAt, locale))}
+            </p>`
+      }
       ${
         addOn === undefined
-          ? html`<fieldset class="grid gap-1 text-sm">
-              <legend class="font-medium">${t.role}</legend>
+          ? html`<fieldset class="grid min-w-0 gap-2 text-sm sm:grid-cols-2">
+              <legend class="mb-1 font-medium">${t.role}</legend>
               ${RIGHTS_ROLES.filter((role) => role !== 'addon-author').map(
                 (role) =>
-                  html`<label class="flex items-center gap-2">
+                  html`<label
+                    class="flex cursor-pointer items-center gap-2 rounded-md border p-3 has-checked:border-primary has-checked:bg-muted/50"
+                  >
                     <input
-                      class="input"
+                      class="input shrink-0"
                       type="radio"
                       name="role"
                       value=${role}
                       ?checked=${role === rightsValue('role', declaration?.role === 'licensed-distributor' ? 'licensed-distributor' : 'author')}
                       required
-                    />${t.roles[role]}
+                    />${t.roleChoices[role]}
                   </label>`,
               )}
             </fieldset>`
@@ -763,37 +791,63 @@ function registrationOptions(
             </p>`
       }
       ${addOn === undefined ? nothing : html`<p class="text-muted-foreground text-sm">${t.settings.addOnUses}</p>`}
-      <fieldset class="grid gap-1 text-sm">
-        ${RIGHTS_USES.filter((use) => addOn === undefined || use !== 'bemuseDistribution').map(
-          (use) =>
-            html`<label class="flex items-center gap-2">
+      <fieldset class="grid min-w-0 gap-3 text-sm">
+        <legend class="mb-2 font-medium">${t.permittedUses}</legend>
+        ${RIGHTS_USES.filter((use) => addOn === undefined || use !== 'bemuseDistribution').map((use) => {
+          const fixed = use === 'webPlayback' && fixedPlayback;
+          return html`<label class="flex items-start gap-2">
+            <input
+              class="input mt-0.5 shrink-0"
+              type="checkbox"
+              name="uses"
+              value=${use}
+              ?checked=${fixed || used(use)}
+              ?disabled=${fixed}
+              aria-invalid=${invalid(use)}
+              aria-describedby=${'use-hint-' + use}
+            />
+            <span class="grid gap-0.5">
+              <span
+                >${t.uses[use]}
+                ${fixed ? html`<span class="badge" data-variant="secondary">${t.required}</span>` : nothing}</span
+              >
+              <span id=${'use-hint-' + use} class="text-muted-foreground text-xs">${t.useHints[use]}</span>
+            </span>
+          </label>`;
+        })}
+        ${fixedPlayback ? html`<input type="hidden" name="uses" value="webPlayback" />` : nothing}
+      </fieldset>
+    </fieldset>
+    <div class="grid min-w-0 content-start gap-2" data-visibility-panel>
+      <fieldset class="grid min-w-0 gap-2">
+        <legend class="font-medium">${t.publish.visibility}</legend>
+        <p class="text-muted-foreground text-sm">${t.publish.visibilityLead}</p>
+        ${visibilities.map(
+          (value) =>
+            html`<label
+              class="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-muted/50"
+            >
               <input
-                class="input"
-                type="checkbox"
-                name="uses"
-                ?required=${input === undefined && use === 'webPlayback'}
-                value=${use}
-                ?checked=${used(use)}
-                aria-invalid=${invalid(use)}
-              />${t.uses[use]}
+                type="radio"
+                class="input shrink-0"
+                name="releaseVisibility"
+                value=${value}
+                ?checked=${(visibility ?? 'public') === value}
+                required
+                aria-invalid=${invalid('releaseVisibility')}
+              />
+              ${actionIcon(visibilityIcons[value])}
+              <span class="grid gap-0.5">
+                <span class="font-medium"
+                  >${value === 'unlisted' ? t.publish.unlisted : t.publish.visibilities[value]}</span
+                >
+                <span class="text-muted-foreground text-xs">${t.publish.visibilityHints[value]}</span>
+              </span>
             </label>`,
         )}
       </fieldset>
-    </fieldset>
-    <fieldset class="grid gap-2">
-      <legend class="font-medium">${t.publish.heading}</legend>
-      <label class="grid gap-1 text-sm">
-        ${t.publish.visibility}
-        <select class="select" name="releaseVisibility" aria-invalid=${invalid('releaseVisibility')} required>
-          ${visibilityOptions(t, visibility ?? 'public', visibilities)}
-        </select>
-      </label>
-      <label class="flex items-center gap-2 text-sm">
-        <input class="input" type="checkbox" name="publicPackageAllowed" value="yes" ?checked=${publicPackageAllowed} />
-        ${t.settings.packageAllowed}
-      </label>
-      ${addOn === undefined ? addOnPolicyField(locale, addOnPolicy) : nothing}
-    </fieldset>
+      ${publicTrackSettings(locale, t, (visibility ?? 'public') === 'public', publicPackageAllowed, addOn === undefined && !(input && FINAL_DRAFT_STATES.has(input.draft.state)) ? addOnPolicy : undefined)}
+    </div>
   `;
 }
 
@@ -803,16 +857,17 @@ function bulkForm(
   termsVersion: string,
   visibilities: readonly ReleaseVisibility[] = RELEASE_VISIBILITIES,
 ) {
-  return html`<form hidden data-bulk-form>
-    <div class="grid gap-3">
-      <p class="text-sm">${t.bulkLead}</p>
-      <ol class="max-h-48 overflow-y-auto text-sm" data-bulk-folders></ol>
-      <input type="hidden" name="termsVersion" value=${termsVersion} />
-      <input type="hidden" name="intent" value="process" />
-      ${registrationOptions(t, locale, undefined, visibilities)} ${termsNote(t, t.termsSaveNote)}
-      <div class="flex flex-wrap gap-2">
-        <button class="btn" type="submit">${t.bulkStart}</button>
-        <button class="btn" type="reset" data-variant="outline">${t.chooseFolder}</button>
+  return html`<form hidden data-bulk-form class="min-h-0">
+    <div class="flex h-full min-h-0 flex-col gap-3">
+      <div class="grid min-h-0 content-start gap-2 overflow-y-auto sm:gap-3" data-bulk-content>
+        <div data-bulk-folders></div>
+        <input type="hidden" name="termsVersion" value=${termsVersion} />
+        <input type="hidden" name="intent" value="process" />
+        ${registrationOptions(t, locale, undefined, visibilities)}
+      </div>
+      <div class="mt-auto grid shrink-0 gap-2">
+        <div data-bulk-terms class="[&>p]:text-xs">${termsNote(t, t.bulkTerms)}</div>
+        <div data-bulk-actions></div>
       </div>
     </div>
   </form>`;
@@ -889,7 +944,7 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
                 ${field('title', t.title)} ${field('artist', t.artist)} ${field('genre', t.genre)}
               </div>
             </fieldset>
-            ${registrationOptions(t, locale, input)}
+            <div class="grid items-start gap-4 lg:grid-cols-2">${registrationOptions(t, locale, input)}</div>
             ${
               finalized
                 ? nothing
@@ -908,22 +963,15 @@ function registrationSettings(t: PageText, locale: Locale, input: DraftPageInput
   );
 }
 
-/** The add-on policy the track takes once the registration is published. */
-function addOnPolicyField(locale: Locale, selected: string) {
-  const b = browseText(locale).addOns;
-  return html`<label class="grid gap-1 text-sm">
-    ${b.policy}
-    <select class="select" name="addOnPolicy">
-      ${ADD_ON_POLICIES.map(
-        (policy) => html`<option value=${policy} ?selected=${policy === selected}>${b.policies[policy]}</option>`,
-      )}
-    </select>
-  </label>`;
-}
-
 /** A published registration's form is locked; its track's add-on policy still changes here. */
 function publishedAddOnPolicyForm(t: PageText, locale: Locale, input: DraftPageInput) {
-  if (input.addOn !== undefined || input.trackAddOnPolicy === undefined || input.mayPublish !== true) return nothing;
+  if (
+    input.release?.visibility !== 'public' ||
+    input.addOn !== undefined ||
+    input.trackAddOnPolicy === undefined ||
+    input.mayPublish !== true
+  )
+    return nothing;
   return html`<form
     class="grid gap-3"
     method="post"
@@ -1003,7 +1051,7 @@ function settingsDialog(t: PageText, open: boolean, submit: TemplateResult | typ
     aria-labelledby="settings-heading"
     data-open-on-load=${open ? '' : nothing}
   >
-    <div class="max-w-2xl overflow-y-auto">
+    <div class="w-full max-w-2xl overflow-y-auto lg:max-w-5xl">
       <header><h2 id="settings-heading">${t.settings.heading}</h2></header>
       <section class="grid gap-4" id="settings">${body}</section>
       <footer>

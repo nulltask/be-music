@@ -27,3 +27,20 @@ export function searchTextCondition(
   }
   return { sql: `${alias}.search_text like ? escape '\\'`, param: containsPattern(normalized) };
 }
+
+/** Reuse the first page size when it covers every match. Later pages pass undefined. */
+export async function searchTotal(
+  db: D1Database,
+  sql: string,
+  params: (string | number)[],
+  fetched: number | undefined,
+  limit: number,
+) {
+  if (fetched !== undefined && fetched <= limit) return fetched;
+  const result = await db
+    .prepare(`select count(*) as total from (${sql})`)
+    .bind(...params)
+    .first<{ total: number }>();
+  if (!result) throw new Error('Missing search count');
+  return result.total;
+}

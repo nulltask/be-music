@@ -111,13 +111,20 @@ export function mountPackagePages(pages: Hono<AppEnv>): void {
 
   pages.get('/packages', async (c) => {
     const frame = await frameFor(c, await visitor(c));
-    const result = await searchPackages(c, parseList(c));
+    const result = await searchPackages(c, parseList(c), true);
     const items = await packageRowItems(c, result.items);
     return page(
       c,
       frame,
       packageText(frame.locale).packages,
-      packageListBody(frame.locale, { ...listState(c, result.nextCursor), items }),
+      packageListBody(frame.locale, {
+        ...listState(c, result.nextCursor),
+        items,
+        total: result.total!,
+        page: result.page!,
+        pages: result.pages!,
+        previousCursor: result.previousCursor!,
+      }),
     );
   });
 

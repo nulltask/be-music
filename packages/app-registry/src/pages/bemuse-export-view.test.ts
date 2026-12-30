@@ -76,7 +76,7 @@ describe('the Bemuse export on the draft page', () => {
       files: { 'song/a.bms': SEVEN_KEYS, 'song/kick.wav': 'RIFF' },
     });
     expect(await shown(as, kept.id)).toBe(
-      'Bemuse Server gets none of the charts: their sounds have to be converted to Ogg, and “Convert and generate previews” is off.',
+      'Bemuse Server gets none of the charts: their sounds have to be converted to Ogg, and “File conversion and preview generation” is off.',
     );
   });
 

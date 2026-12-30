@@ -205,10 +205,11 @@ describe('author pages', () => {
     expect(page).toContain('パッケージ');
     expect(page).toContain('href="/tracks"');
     expect(page).toContain('/api/auth/sign-in');
+    expect(page).toContain('ログインして Studio を開く');
     const guest = await registry.request('/', { as: 'page-guest', headers: { 'x-test-guest': '1' } });
     const guestPage = await guest.text();
     expect(guestPage).toContain('data-landing');
-    expect(guestPage).toContain('Guest accounts cannot register a BMS');
+    expect(guestPage).toContain('To publish your work, add a passkey');
     // An author page still asks a visitor to sign in and come back.
     const draft = await (await registry.request('/settings')).text();
     expect(draft).toContain(encodeURIComponent('/settings'));
@@ -218,6 +219,21 @@ describe('author pages', () => {
       expect(asked).not.toContain('action="/drafts"');
       expect(asked).not.toContain('data-create-menu');
     }
+  });
+
+  test('hide only the publishing card while intake is paused', async () => {
+    const intake = env.DB.prepare(
+      `insert or replace into registry_settings (key, value_json, updated_at, updated_by_sub) values ('intake', ?, 0, 'mod')`,
+    );
+    await intake.bind(JSON.stringify({ paused: true })).run();
+    try {
+      const page = await (await registry.request('/')).text();
+      expect(page).toContain('data-home-about');
+      expect(page).not.toContain('data-home-publish');
+    } finally {
+      await intake.bind(JSON.stringify({ paused: false })).run();
+    }
+    expect(await (await registry.request('/')).text()).toContain('data-home-publish');
   });
 
   test("open Studio on the overview of the Publisher's work, apart from the front page", async () => {
@@ -243,6 +259,7 @@ describe('author pages', () => {
     const id = await draftThroughPage('page-front', 'Front song');
     const front = await (await registry.request('/', { as: 'page-front' })).text();
     expect(front).toContain('data-landing');
+    expect(front).toContain('Open Studio');
     expect(front).toContain('href="/studio"');
     expect(front).not.toContain(`/drafts/${id}`);
     expect(front).not.toContain('action="/drafts"');
@@ -372,13 +389,52 @@ describe('author pages', () => {
     const dialog = /<dialog[^>]*id="new-track-dialog"[\s\S]*?<\/dialog>/.exec(list)?.[0] ?? '';
     expect(dialog).toContain(`data-publisher-id="${publisherId}"`);
     expect(dialog).toContain(`data-terms-version="${DEFAULT_TERMS_VERSION}"`);
-    expect(dialog).toContain('data-drop-zone');
+    expect(dialog).toContain('Upload a BMS');
+    expect(dialog).toContain('review the track details and visibility settings');
+    expect(dialog).not.toContain('To resume an interrupted upload');
+    expect(dialog).toMatch(
+      /data-drop-zone[^>]*>[^]*?lucide-upload[^]*?type="file" multiple[^]*?webkitdirectory[^]*?<details[^>]*>[^]*?Register multiple tracks at once/,
+    );
+    const ja = await (await registry.request('/studio/tracks?lang=ja', { as })).text();
+    expect(ja).toContain('楽曲情報や公開範囲は、アップロード後に確認できます。');
+    expect(ja).toContain('複数の楽曲をまとめて登録する');
+    expect(ja).toContain('「My Collection」を選択すると、3曲をまとめて登録できます。');
+    expect(dialog).toContain('select “My Collection” to register all three tracks');
+    expect(dialog).toMatch(/lucide-chevron-right[^]*?My Collection[^]*?Northern Lights[^]*?Daybreak[^]*?Moonrise/);
+    expect(dialog.match(/lucide-folder"/g)).toHaveLength(4);
     expect(dialog).toContain('type="file"');
     expect(dialog).toContain('href="/terms"');
+    expect(dialog).toMatch(
+      /data-bulk-terms[^]*?href="\/terms"[^>]*target="_blank"[^]*?lucide-external-link[^]*?declare your rights to each track[^]*?data-bulk-actions/,
+    );
+    expect(ja).toContain('選択した内容で作品の権利を申告したことになります。');
+    expect(dialog).toContain('Only public tracks can accept new add-on charts.');
+    expect(ja).toContain('ほかのクリエイターの公開パッケージに収録できるのは、公開中の楽曲だけです。');
     expect(dialog).not.toContain('name="title"');
     expect(dialog).not.toContain('name="artist"');
     expect(dialog).not.toContain('name="genre"');
     expect(dialog).toContain('data-bulk-form');
+    expect(dialog).toMatch(/data-bulk-content[^]*?data-visibility-panel[^]*?data-bulk-actions/);
+    expect(dialog).toContain('Rights and permissions');
+    expect(dialog).toMatch(/name="addOnPolicy"[^]*?value="approval" selected[^>]*>Publish after approval/);
+    expect(dialog).toContain('lucide-triangle-exclamation-point');
+    expect(dialog).toContain('without your approval');
+    expect(ja).toContain('新しい差分譜面の投稿を受け付けません。');
+    expect(ja).toContain('処理が完了すると自動で公開されます。');
+    expect(dialog).toMatch(/name="releaseVisibility"[^>]*value="public"[^>]*checked/);
+    expect(dialog).toContain('Anyone with the link can play this track.');
+    expect(ja).toContain('ほかのプレイヤーには公開されません。');
+    expect(ja).toContain('公開パッケージへの収録を許可する');
+    expect(dialog).toContain('Other creators can include this track in their public packages.');
+    expect(dialog).toMatch(/data-package-permission[^]*?lucide-package[^]*?Allow inclusion in public packages/);
+    expect(dialog).not.toMatch(/name="publicPackageAllowed"[^>]*checked/);
+    expect(dialog).not.toContain('No declaration yet.');
+    expect(dialog).not.toContain('redistribute the original audio');
+    expect(dialog).toContain('BMS, BME and BML');
+    expect(dialog).toMatch(/value="webPlayback"[^>]*checked[^>]*disabled/);
+    expect(dialog).toContain('type="hidden" name="uses" value="webPlayback"');
+    expect(ja).toContain('権利者から配布の許可を得ている');
+    expect(ja).toContain('ファイルの変換とプレビューの生成');
     for (const name of ['role', 'uses', 'releaseVisibility', 'publicPackageAllowed', 'addOnPolicy']) {
       expect(dialog).toContain(`name="${name}"`);
     }
@@ -1003,7 +1059,9 @@ describe('author pages', () => {
     });
     await registry.runBackground();
     const pageOf = async () => (await registry.request(`/drafts/${draft.id}`, { as: 'page-ivy' })).text();
-    expect(await pageOf()).toContain('Turn on playing in the browser under Rights to prepare.');
+    expect(await pageOf()).toContain(
+      'To prepare this track, enable playback in Be-Music Play under Rights and permissions.',
+    );
     const generation = () =>
       registry
         .request(`/v0/drafts/${draft.id}`, { as: 'page-ivy' })
@@ -1020,7 +1078,7 @@ describe('author pages', () => {
     expect(preparing).toMatch(/data-step="prepare"\s+data-step-state="current"/);
     await registry.runBackground();
     // Ready: the publish form starts as public, and the preparation can be run again by hand.
-    expect(await pageOf()).toMatch(/<option value="public" selected/);
+    expect(await pageOf()).toMatch(/name="releaseVisibility"[^>]*value="public"[^>]*checked/);
     expect(await pageOf()).toContain(`action="/drafts/${draft.id}/prepare"`);
     const prepared = await post(`/drafts/${draft.id}/prepare`, 'page-ivy', { generation: String(await generation()) });
     expect(prepared.status).toBe(303);
@@ -1232,12 +1290,11 @@ describe('managing a draft from its page', () => {
         visibility: 'public',
       });
       const publicForm = await (await registry.request(listed.headers.get('location')!, { as })).text();
-      const visibilitySelect = (page: string) =>
-        /<form hidden data-bulk-form>[\s\S]*?<select[^>]*name="releaseVisibility"[\s\S]*?<\/select>/.exec(page)?.[0] ??
-        '';
-      expect(visibilitySelect(publicForm)).toContain('value="public"');
-      expect(visibilitySelect(publicForm)).not.toContain('value="unlisted"');
-      expect(visibilitySelect(publicForm)).not.toContain('value="private"');
+      const visibilityCards = (page: string) =>
+        /<form hidden data-bulk-form[^>]*>[\s\S]*?data-visibility-panel[\s\S]*?<\/fieldset>/.exec(page)?.[0] ?? '';
+      expect(visibilityCards(publicForm)).toContain('value="public"');
+      expect(visibilityCards(publicForm)).not.toContain('value="unlisted"');
+      expect(visibilityCards(publicForm)).not.toContain('value="private"');
 
       const created = await post('/packages', as, {
         ownerPublisherId,
@@ -1250,8 +1307,8 @@ describe('managing a draft from its page', () => {
       const read = async () => (await registry.request(edit, { as })).text();
       // The Package page offers the same bulk settings as the registrations page and a place for their progress.
       const fresh = await read();
-      expect(visibilitySelect(fresh)).toContain('value="unlisted"');
-      expect(visibilitySelect(fresh)).not.toContain('value="private"');
+      expect(visibilityCards(fresh)).toContain('value="unlisted"');
+      expect(visibilityCards(fresh)).not.toContain('value="private"');
       expect(fresh).toContain('data-bulk-form');
       expect(fresh).toContain('data-bulk-progress');
       expect(fresh).toContain(`data-package-id="${packageId}"`);
