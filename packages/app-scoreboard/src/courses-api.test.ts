@@ -284,7 +284,7 @@ describe('POST /api/v0/course-scores', () => {
     const cookie = await signInAnonymously(fetchApp);
     const givenUp = courseRun(charts, [10, 10], {
       tamper: (stage, index) => {
-        if (index === 1) stage.play.end = { reason: 'quit', timeUs: 1_000_000 };
+        if (index === 1) stage.play.end = { reason: 'quit', timeUs: stage.inputs.at(-1)!.timeUs + 1 };
       },
     });
     const response = await submitCourse(cookie, courseBody(givenUp, charts));
