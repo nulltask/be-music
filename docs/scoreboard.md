@@ -183,7 +183,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   play, cleared, failed or given up.
 - **Score history**: every submission is kept, which gives progress graphs and "most improved" lists for free.
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
-  is kept but leaves the rankings, the personal bests (rebuilt from the plays still shown), the figures and every list,
+  is kept but leaves the rankings, the personal bests (recomputed from the plays still shown), the figures and every list,
   and only its player can open it.
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
@@ -277,8 +277,8 @@ with its own rankings per ruleset, and never as single-chart plays.
   the best; a tie keeps the earlier run. The name and the trophies are not part of the course fingerprint, so two
   definitions of one course could list different trophies: their places are compared as they are.
 - **Hidden runs.** A player can hide one of their course runs (`PATCH /api/v0/course-scores/:id`) and show it again,
-  as a play. A hidden run is kept but leaves the course rankings, the bests (rebuilt from the runs still shown, the
-  trophy best included), the figures and every list, and only its player can open it or its replay.
+  as a play. A hidden run is kept but leaves the course rankings, the bests (recomputed from the runs still shown,
+  the trophy best included), the figures and every list, and only its player can open it or its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
   run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
@@ -337,6 +337,10 @@ The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
 - Ranking queries use an index on `best_score (chart_fingerprint, ruleset, assisted, best_ex)`.
+- **Personal bests** (`best_score`, `course_best_score`) follow from the stored plays and runs, and only
+  `recomputeBests` (`src/scoring/bests.ts`) writes them. Every change that can move a best (submitting, hiding, showing,
+  holding, merging accounts) recomputes the bests it touches in the same D1 batch, after the change, so the two are
+  stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
   so they do not count), or once it appears in a difficulty table the Scoreboard follows.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
