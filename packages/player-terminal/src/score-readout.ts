@@ -1,4 +1,6 @@
 import {
+  poorCountsEmptyPoors,
+  resolveDisplayedPoor,
   resolveLR2MoneyScore,
   resolvePlugoutScore,
   type RulesetId,
@@ -15,6 +17,11 @@ const RULESET_SCORE_MAX: Readonly<Record<RulesetId, number | undefined>> = {
   beatoraja: undefined,
   dx: undefined,
 };
+
+/** The POOR to show for a play judged under `judgeRuleset`: LR2's counts the empty POORs. */
+export function shownPoorOf(score: Pick<ScoreSummary, 'poor' | 'emptyPoor'>, judgeRuleset: RulesetId): number {
+  return resolveDisplayedPoor(score, poorCountsEmptyPoors(judgeRuleset));
+}
 
 /** `EX-SCORE n/max`, followed by `SCORE n/max` under a ruleset that has a score of its own. */
 export function formatScoreReadout(

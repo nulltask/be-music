@@ -1,3 +1,6 @@
+// The gauge's percentage is the engine's one reading of it, which every screen shares.
+export { gaugePercent } from '@be-music/player-engine/ruleset';
+
 /** A judgment of a note, best first. */
 export type JudgmentKind = 'PERFECT' | 'GREAT' | 'GOOD' | 'BAD' | 'POOR';
 
@@ -167,9 +170,4 @@ export interface PlayScoreInput {
   readonly minePoor?: number;
   /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`). */
   readonly judgedNotes?: number;
-}
-
-/** The gauge as a percentage (0..100) of its maximum; 0 for a gauge without one. */
-export function gaugePercent(gauge: Pick<PlayGaugeInput, 'current' | 'max'>): number {
-  return gauge.max > 0 ? (gauge.current / gauge.max) * 100 : 0;
 }
