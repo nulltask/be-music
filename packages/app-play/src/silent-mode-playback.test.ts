@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { optionDefault } from './option-defaults.ts';
 import {
   AUDIO_UNLOCK_EVENTS,
-  PLAY_IN_SILENT_MODE_STORAGE_KEY,
   SILENT_MODE_HINT_SEEN_STORAGE_KEY,
   SILENT_MODE_STRINGS,
   installSilentModePlayback,
-  parseStoredPlayInSilentMode,
-  readPlayInSilentMode,
   readSilentModeHintSeen,
-  serializePlayInSilentMode,
   shouldShowSilentModeHint,
-  storePlayInSilentMode,
   storeSilentModeHintSeen,
   type SettingStorage,
 } from './silent-mode-playback.ts';
@@ -35,36 +31,7 @@ const BLOCKED_STORAGE: SettingStorage = {
   },
 };
 
-describe('play-in-silent-mode persistence', () => {
-  it('defaults to on', () => {
-    expect(parseStoredPlayInSilentMode(null)).toBe(true);
-    expect(parseStoredPlayInSilentMode(undefined)).toBe(true);
-    expect(parseStoredPlayInSilentMode('true')).toBe(true);
-    expect(parseStoredPlayInSilentMode('')).toBe(true);
-    expect(readPlayInSilentMode(memoryStorage())).toBe(true);
-  });
-
-  it('turns off only for a stored off', () => {
-    expect(parseStoredPlayInSilentMode('off')).toBe(false);
-    expect(parseStoredPlayInSilentMode('on')).toBe(true);
-  });
-
-  it('round-trips through storage', () => {
-    const storage = memoryStorage();
-    storePlayInSilentMode(true, storage);
-    expect(storage.values.get(PLAY_IN_SILENT_MODE_STORAGE_KEY)).toBe('on');
-    expect(readPlayInSilentMode(storage)).toBe(true);
-    storePlayInSilentMode(false, storage);
-    expect(storage.values.get(PLAY_IN_SILENT_MODE_STORAGE_KEY)).toBe(serializePlayInSilentMode(false));
-    expect(readPlayInSilentMode(storage)).toBe(false);
-  });
-
-  it('survives blocked storage', () => {
-    expect(readPlayInSilentMode(BLOCKED_STORAGE)).toBe(true);
-    expect(() => storePlayInSilentMode(false, BLOCKED_STORAGE)).not.toThrow();
-    expect(readPlayInSilentMode(undefined)).toBe(true);
-  });
-
+describe('silent mode hint persistence', () => {
   it('remembers that the hint was shown', () => {
     const storage = memoryStorage();
     expect(readSilentModeHintSeen(storage)).toBe(false);
@@ -126,10 +93,10 @@ describe('installSilentModePlayback', () => {
     expect(setup({ value: false }).session.type).toBe('auto');
   });
 
-  it('asks for playback when nothing is stored', () => {
+  it('asks for playback at the default setting', () => {
     const session = { type: 'auto' };
     installSilentModePlayback({
-      enabled: () => readPlayInSilentMode(memoryStorage()),
+      enabled: () => optionDefault('playInSilentMode') as boolean,
       target: new EventTarget(),
       host: { audioSession: session },
     });

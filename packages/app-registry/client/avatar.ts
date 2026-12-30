@@ -31,27 +31,29 @@ async function shrink(file: File): Promise<File | undefined> {
   }
 }
 
-/** Shrinks the file each `input[data-avatar-shrink]` under `root` is given, in place of the one chosen. */
-export function mountAvatarShrink(root: ParentNode) {
-  for (const input of root.querySelectorAll<HTMLInputElement>('input[type=file][data-avatar-shrink]')) {
-    input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (file === undefined || file.name === 'avatar.webp') return;
-      const submit = input.form?.querySelector<HTMLButtonElement>('button[type=submit]');
-      if (submit) submit.disabled = true;
-      void shrink(file)
-        .then((shrunk) => {
-          if (shrunk === undefined) return;
-          const files = new DataTransfer();
-          files.items.add(shrunk);
-          input.files = files.files;
-        })
-        .catch(() => {
-          // An image the browser cannot decode goes as chosen; the Registry tells what is wrong with it.
-        })
-        .finally(() => {
-          if (submit) submit.disabled = false;
-        });
-    });
-  }
+/**
+ * Shrinks the file an `input[data-avatar-shrink]` is given, in place of the one chosen. The listener sits on the root, so
+ * it serves the inputs a navigation or an in-place update brings in too.
+ */
+export function mountAvatarShrink(root: Document): void {
+  root.addEventListener('change', ({ target: input }) => {
+    if (!(input instanceof HTMLInputElement) || !input.matches('input[type=file][data-avatar-shrink]')) return;
+    const file = input.files?.[0];
+    if (file === undefined || file.name === 'avatar.webp') return;
+    const submit = input.form?.querySelector<HTMLButtonElement>('button[type=submit]');
+    if (submit) submit.disabled = true;
+    void shrink(file)
+      .then((shrunk) => {
+        if (shrunk === undefined) return;
+        const files = new DataTransfer();
+        files.items.add(shrunk);
+        input.files = files.files;
+      })
+      .catch(() => {
+        // An image the browser cannot decode goes as chosen; the Registry tells what is wrong with it.
+      })
+      .finally(() => {
+        if (submit) submit.disabled = false;
+      });
+  });
 }

@@ -10,10 +10,10 @@ import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
 import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay';
+import { gaugeBorderPercent } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
   countJudgmentTotals,
-  gaugePercent,
   playResultFromPlayState,
   type DisplayedScore,
   type LibraryChart,
@@ -342,7 +342,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
           },
         }
       : {}),
-    ...(gauge.max > 0 ? { gaugeBorder: gaugePercent({ current: gauge.clearThreshold, max: gauge.max }) } : {}),
+    ...(gauge.max > 0 ? { gaugeBorder: gaugeBorderPercent(gauge) } : {}),
     // The TOTAL the engine reports; the placeholder gauge before its first frame has none.
     ...(gauge.effectiveTotal > 0 ? { gaugeTotal: gauge.effectiveTotal } : {}),
   };

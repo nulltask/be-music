@@ -4,15 +4,20 @@ import { centerSquare, describeAccountError } from './profile.ts';
 
 describe('describeAccountError', () => {
   test('explains each error the account API answers', () => {
-    expect(describeAccountError('invalid-handle', 'format')).toBe('Handles are 3 to 15 letters, digits or _.');
-    expect(describeAccountError('invalid-handle', 'reserved')).toBe('That handle is reserved. Pick another.');
-    expect(describeAccountError('invalid-display-name', 'length')).toBe(
-      'Display names can contain up to 32 characters.',
+    expect(describeAccountError('invalid-handle', 'format')).toBe(
+      'Use 3–15 English letters, digits or underscores (_).',
     );
-    expect(describeAccountError('handle-taken')).toBe('That handle is taken.');
-    expect(describeAccountError('not-your-score')).toBe('You can only change your own plays.');
-    expect(describeAccountError('unsupported-image')).toBe('Use a PNG, JPEG or WebP image.');
-    expect(describeAccountError('http-500')).toBe('Something went wrong (http-500).');
+    expect(describeAccountError('invalid-handle', 'reserved')).toBe(
+      'This handle is unavailable. Enter a different handle.',
+    );
+    expect(describeAccountError('invalid-display-name', 'length')).toBe(
+      'Enter a display name of 32 characters or fewer.',
+    );
+    expect(describeAccountError('handle-taken')).toBe('This handle is already in use. Enter a different handle.');
+    expect(describeAccountError('not-your-score')).toBe('You can only change visibility settings for your own plays.');
+    expect(describeAccountError('unsupported-image')).toBe('Choose a PNG, JPEG or WebP image.');
+    expect(describeAccountError('unknown-code')).toBe('An unexpected error occurred. Please try again.');
+    expect(describeAccountError('http-500')).toBe('The service is temporarily unavailable. Please try again later.');
   });
 
   test.each(['en', 'ja'])('explains rival and event errors in %s', (language) => {
@@ -32,8 +37,8 @@ describe('describeAccountError', () => {
       'rival-limit': m.rivalLimit,
       'invalid-rival-order': m.rivalOrderStale,
       'rival-order-stale': m.rivalOrderStale,
-      'cannot-rival-yourself': m.notYourself,
-      'cannot-block-yourself': m.notYourself,
+      'cannot-rival-yourself': m.cannotRivalSelf,
+      'cannot-block-yourself': m.cannotBlockSelf,
       'not-found': m.notFound,
     }))
       expect(describeAccountError(code, undefined, messages)).toBe(expected);
@@ -42,8 +47,12 @@ describe('describeAccountError', () => {
 
   test('answers in the page language', () => {
     const ja = clientMessages('ja');
-    expect(describeAccountError('handle-taken', undefined, ja)).toBe('このユーザー名はすでに使われています。');
-    expect(describeAccountError('http-500', undefined, ja)).toBe('問題が発生しました（http-500）。');
+    expect(describeAccountError('handle-taken', undefined, ja)).toBe(
+      'このユーザー名はすでに使用されています。別のユーザー名を入力してください。',
+    );
+    expect(describeAccountError('http-500', undefined, ja)).toBe(
+      '一時的にサービスを利用できません。しばらくしてから、もう一度お試しください。',
+    );
   });
 });
 

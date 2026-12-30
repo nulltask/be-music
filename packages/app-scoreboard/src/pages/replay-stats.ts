@@ -2,6 +2,7 @@ import { html } from '@be-music/service-web-theme/server';
 import type { ReplayStats } from '../replay-stats.ts';
 import type { Messages } from './i18n/index.ts';
 import { Card } from './components/cards.ts';
+import { HelpTip } from './components/help-tip.ts';
 import { RULESET_LABELS } from './format.ts';
 
 export function ReplayStatCells(r: ReplayStats) {
@@ -15,7 +16,9 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
   const t = messages.insights;
   const max = Math.max(1, ...rows.flatMap((row) => row.failures));
   return Card({
-    title: t.title,
+    title: html`<span class="inline-flex items-center gap-0.5"
+      >${t.title}${HelpTip({ topic: 'rules', label: t.title, children: t.eligibility }, messages)}</span
+    >`,
     description: t.lead,
     children:
       rows.length === 0
@@ -25,7 +28,7 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
               <table class="w-full text-sm tabular-nums">
                 <thead>
                   <tr>
-                    ${[t.rules, t.players, t.plays, t.clear, t.timing].map((label) => html`<th class="p-2 text-start">${label}</th>`)}
+                    ${[t.rules, t.players, t.plays, t.clear, t.timing].map((label) => html`<th class="p-2 text-start whitespace-nowrap">${label}</th>`)}
                   </tr>
                 </thead>
                 <tbody>
@@ -39,8 +42,10 @@ export function ReplayStatsCard(rows: ReplayStats[], messages: Messages) {
                 </tbody>
               </table>
             </div>
-            <h3 class="font-medium">${t.failure}</h3>
-            <p class="text-muted-foreground text-sm">${t.span}</p>
+            <h3 class="flex items-center gap-0.5 font-medium">
+              ${t.failure}${HelpTip({ topic: 'gauges', label: t.failure, children: t.span }, messages)}
+            </h3>
+            <p class="text-muted-foreground text-sm">${t.failureLead}</p>
             ${rows.map(
               (r) =>
                 html`<div class="space-y-1 text-xs">
