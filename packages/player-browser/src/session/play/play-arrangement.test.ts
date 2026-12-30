@@ -431,9 +431,9 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
       extraNoteChangeCount: 3,
     });
     expect(
-      restored.preparedChart!.resolvedChart.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
+      restored.preparedChart!.everyBranch.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
     ).toEqual(
-      original.preparedChart!.resolvedChart.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
+      original.preparedChart!.everyBranch.sampleTriggers.map((trigger) => [trigger.channel, trigger.sampleKey]),
     );
   }
   const lr2 = prepare({ judgeRuleset: 'lr2', extraNoteDepth: 1 }, entry);
@@ -444,7 +444,7 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
 /** The notes and the background sounds of a play, by what they sound. */
 const soundsOf = ({ notes, preparedChart }: PlaySession) => ({
   notes: notes.map(({ channel, event, seconds }) => [channel, event.value, seconds]),
-  background: preparedChart!.resolvedChart.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
+  background: preparedChart!.everyBranch.sampleTriggers.map(({ seconds, sampleKey }) => [seconds, sampleKey]),
 });
 
 /** The replay of `play`, a 5 KEY play of `battle` under LR2. */

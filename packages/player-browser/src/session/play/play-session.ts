@@ -767,6 +767,7 @@ export class PlaySession extends PlaySessionState {
     this.bmsonSlicePlayback = undefined;
     this.synthesizedSamples = undefined;
     this.midiFiles = [];
+    this.guideSounds = new Map();
     this.autoSampleTriggers = [];
     this.pressedChannels.clear();
     this.lanePressedAt.clear();
@@ -798,6 +799,7 @@ export class PlaySession extends PlaySessionState {
     this.chartStartSeconds = 0;
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
+    this.noteDrawRules = 'lr2';
     this.timingResolver = undefined;
     this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };

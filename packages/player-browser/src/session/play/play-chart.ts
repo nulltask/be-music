@@ -19,7 +19,7 @@ import {
  */
 
 import { isDuplicatedBattleChoice, isRandomModeChoice, normalizeFloatingLaneCover } from '@be-music/player-scene-model';
-import type { PlaySide } from '@be-music/player-scene-model';
+import type { HSFix, PlaySide } from '@be-music/player-scene-model';
 import {
   resolveChartLongNoteMode,
   resolvePoorBGAMode,
@@ -88,7 +88,12 @@ import {
 import { resolvePlayTempoRange, type PlayTempoRange } from './tempo-range.ts';
 import { resolvePlayerMineModifier, type PlaySessionOptions } from './play-options.ts';
 import type { LongNoteTracker } from './long-note-tracker.ts';
-import { changesScrollRate, collectResolvedLaneTimelineBeats } from '../../chart/note-draw-window.ts';
+import {
+  changesScrollRate,
+  collectResolvedLaneTimelineBeats,
+  resolveNoteDrawRules,
+  type NoteDrawRules,
+} from '../../chart/note-draw-window.ts';
 import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import {
   createHiSpeedState,
@@ -174,6 +179,7 @@ export interface PlayChartContext {
   >;
   chart: LibraryChart | undefined;
   resolvedChart: BeMusicJSON | undefined;
+  /** The chart of the `#DEFAULT` branches, which the play starts on. */
   resolvedPlayChart: ResolvedChart | undefined;
   /** The chart on the path its `#CONDITIONAL` blocks have picked so far. */
   activePlayChart: ResolvedChart | undefined;
@@ -204,6 +210,7 @@ export interface PlayChartContext {
   chartStartSeconds: number;
   beatAtSeconds: ((seconds: number) => number) | undefined;
   scrollMapper: ScrollDistanceMapperLike | undefined;
+  noteDrawRules: NoteDrawRules;
   laneTimelineBeats: Float64Array;
   preparedChart: PreparedPlaybackChartData | undefined;
   notes: NoteInPlay[];
@@ -411,7 +418,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     }).seeds;
     applySevenToNine(prepared, sevenToNine);
   }
-  const resolvedPlay = prepared.resolvedChart;
+  const resolvedPlay = prepared.defaultChart;
   ctx.resolvedPlayChart = resolvedPlay;
   ctx.activePlayChart = undefined;
   ctx.secondPlayerEvents = undefined;
@@ -419,8 +426,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   adoptNotesInPlay(ctx, prepared);
   adoptChartLayout(ctx, prepared);
   const branches = resolveConditionalBranches(conditionalChart?.prepared?.conditionalBlocks);
-  adoptChartTimelines(ctx, resolvedPlay, resolvedPlay, branches);
-  ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, resolvedPlay);
+  adoptChartTimelines(ctx, resolvedPlay, prepared, branches);
+  ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, prepared.everyBranch);
   adoptPlayLength(ctx);
   // Initialize gauge with the actual playable-note count and the chart's #TOTAL value so PG/GR gain matches LR2: a
   // long chart with TOTAL=300 and 1000 notes gets +0.3 per PG/GR, while a short TOTAL=160 100-note chart gets +1.6
@@ -462,7 +469,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
             tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
         );
       adoptNotesInPlay(ctx, prepared);
-      adoptChartTimelines(ctx, active, resolvedPlay, branches);
+      adoptChartTimelines(ctx, active, prepared, branches);
       adoptPlayLength(ctx);
       // The beatoraja layer retains the cue object it received when mounted.
       const mounted = ctx.bgaTimeline;
@@ -803,29 +810,29 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
  * the chart they make.
  */
 function collectAutoSampleTriggers(
-  chart: ResolvedChart,
+  { everyBranch, resolvedChart }: PreparedPlaybackChartData,
   branches: readonly (number | undefined)[],
   timing: ResolvedChart['timing'],
 ): TimedSampleTrigger[] {
-  return chart.sampleTriggers
+  return everyBranch.sampleTriggers
     .filter(({ channel, event: { prepared: { conditional: tag } = {} } }) => {
       if (isPlayableInputChannel(channel)) return false;
       return tag === undefined || branches[tag.block] === tag.branch;
     })
     .map((trigger) =>
-      timing === chart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
+      timing === resolvedChart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
     )
     .sort((left, right) => left.seconds - right.seconds);
 }
 
 /**
- * The timing, scroll and sample timelines the play reads each frame, by the clock of `path`: the chart prepared, or that
- * of the `#CONDITIONAL` branches in play. The sounds are those of `prepared`, which holds every branch's.
+ * The timing, scroll and sample timelines the play reads each frame, by the clock of `path`: the chart of the
+ * `#CONDITIONAL` branches in play.
  */
 function adoptChartTimelines(
   ctx: PlayChartContext,
   path: ResolvedChart,
-  prepared: ResolvedChart,
+  prepared: PreparedPlaybackChartData,
   branches: readonly (number | undefined)[],
 ): void {
   const { timing } = path;
@@ -833,22 +840,24 @@ function adoptChartTimelines(
   ctx.bpmGuideEvents = collectBPMGuideEvents(timing, path.scroll, path.speed);
   // A STOP-aware seconds→beat resolver for `currentBeat`.
   ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(timing, ctx.chartStartSeconds);
-  ctx.scrollMapper = resolveScrollMapper(ctx.options, path);
-  ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(path);
+  const scroll = resolveChartScroll(ctx.options, path);
+  ctx.scrollMapper = scroll.scrollMapper;
+  ctx.noteDrawRules = scroll.noteDrawRules;
+  ctx.laneTimelineBeats = scroll.laneTimelineBeats;
   ctx.autoSampleTriggers = collectAutoSampleTriggers(prepared, branches, timing);
 }
 
 /** The slice of its sample each sound of a bmson or LRX chart plays. */
 function resolveSlicePlayback(
   resolved: BeMusicJSON,
-  resolvedPlay: ResolvedChart,
+  { sampleTriggers }: Pick<ResolvedChart, 'sampleTriggers'>,
 ): PlayChartContext['bmsonSlicePlayback'] {
-  if (resolved.sourceFormat === 'lrx') return collectTriggerVoicePlayback(resolvedPlay.sampleTriggers);
+  if (resolved.sourceFormat === 'lrx') return collectTriggerVoicePlayback(sampleTriggers);
   if (resolved.sourceFormat !== 'bmson') return undefined;
   // Use the model's source-channel slicing, including boundaries whose up event has no matching LN.
   // Recomputing from displayed notes would omit those silent boundaries and lengthen the preceding slice.
   return new Map(
-    resolvedPlay.sampleTriggers.map((trigger) => [
+    sampleTriggers.map((trigger) => [
       trigger.event,
       {
         offsetSeconds: trigger.sampleOffsetSeconds,
@@ -859,31 +868,51 @@ function resolveSlicePlayback(
   );
 }
 
+/** The HS-FIX in force: none under a hi-speed that sets the speed itself (FLOATING, CLASSIC or a NORMAL level). */
+function resolveHSFixInForce(
+  options: Pick<PlaySessionOptions, 'hsFix' | 'floatingHiSpeed' | 'classicHiSpeed' | 'normalHiSpeedLevel'>,
+): HSFix {
+  return options.floatingHiSpeed || options.classicHiSpeed || (options.normalHiSpeedLevel ?? 0) > 0
+    ? 'OFF'
+    : (options.hsFix ?? 'OFF');
+}
+
+/** How a play scrolls its chart, whatever skin draws it. */
+export type ChartScroll = Pick<PlayChartContext, 'scrollMapper' | 'noteDrawRules' | 'laneTimelineBeats'>;
+
 /**
- * The #SCROLL / #SPEED distance integrator, or LR2's CONSTANT one. None when the chart has no such events, or only ones
- * at 1, so the common case stays on the plain beat-diff path with no extra cost (and on its ruleset's drawing rules).
+ * How a play with `options` scrolls `path`. Every skin family draws by this one answer, so an option that changes the
+ * scroll is read here and nowhere else.
+ *
+ * The mapper is the `#SCROLL` / `#SPEED` distance integrator, or LR2's CONSTANT one. There is none when the chart has no
+ * such events, or only ones at 1, so the common case stays on the plain beat-diff path with no extra cost. The chart
+ * draws by beatoraja's rules when those events scroll it, and by LR2's otherwise, LR2's CONSTANT included.
  */
-function resolveScrollMapper(
-  options: PlayChartContext['options'],
-  resolvedPlay: ResolvedChart,
-): ScrollDistanceMapperLike | undefined {
+export function resolveChartScroll(
+  options: Pick<
+    PlaySessionOptions,
+    'visualConstant' | 'hiSpeedLocked' | 'hsFix' | 'floatingHiSpeed' | 'classicHiSpeed' | 'normalHiSpeedLevel'
+  >,
+  path: ResolvedChart,
+): ChartScroll {
+  const laneTimelineBeats = collectResolvedLaneTimelineBeats(path);
+  if (resolveHSFixInForce(options) === 'CONSTANT') {
+    const scrollMapper = createLR2ConstantScrollMapper(path.timing.tempoPoints, path.timing.openingBPM);
+    return { scrollMapper, noteDrawRules: resolveNoteDrawRules(false), laneTimelineBeats };
+  }
   // CONSTANT ignores `#SPEED`, unless a NO_SPEED course turns it off.
   // A chart that declares KaleidBeat's CONSTANT is drawn with it whatever the player's option says.
   const constant = resolveConstantVisibility({
-    enabled: options.visualConstant === true || chartDeclaredOptions(resolvedPlay.source).constant,
+    enabled: options.visualConstant === true || chartDeclaredOptions(path.source).constant,
     noSpeed: options.hiSpeedLocked,
   });
-  const speedTimeline = constant.enabled ? [] : resolvedPlay.speed;
-  const lr2Constant =
-    options.hsFix === 'CONSTANT' &&
-    !options.floatingHiSpeed &&
-    !options.classicHiSpeed &&
-    !((options.normalHiSpeedLevel ?? 0) > 0);
-  if (lr2Constant)
-    return createLR2ConstantScrollMapper(resolvedPlay.timing.tempoPoints, resolvedPlay.timing.openingBPM);
-  return changesScrollRate(resolvedPlay.scroll, speedTimeline)
-    ? createScrollDistanceMapper(resolvedPlay.scroll, speedTimeline, { invalidDistance: 0 })
-    : undefined;
+  const speed = constant.enabled ? [] : path.speed;
+  const scrolls = changesScrollRate(path.scroll, speed);
+  return {
+    scrollMapper: scrolls ? createScrollDistanceMapper(path.scroll, speed, { invalidDistance: 0 }) : undefined,
+    noteDrawRules: resolveNoteDrawRules(scrolls),
+    laneTimelineBeats,
+  };
 }
 
 /**
@@ -957,10 +986,7 @@ function createChartPlayState(
   resolver: TimingResolver,
   referenceBPM: number | undefined,
 ): PlayState {
-  const hsFix =
-    ctx.options.floatingHiSpeed || ctx.options.classicHiSpeed || (ctx.options.normalHiSpeedLevel ?? 0) > 0
-      ? 'OFF'
-      : (ctx.options.hsFix ?? 'OFF');
+  const hsFix = resolveHSFixInForce(ctx.options);
   const mainBPM = ctx.chartBPMRange?.mainBPM;
   const covers = resolveStartingCovers(ctx);
   const firstCover = covers[0];
