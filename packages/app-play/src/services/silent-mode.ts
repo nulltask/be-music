@@ -10,7 +10,6 @@ import {
   mountSilentModeHint,
   readSilentModeHintSeen,
   shouldShowSilentModeHint,
-  storePlayInSilentMode,
   storeSilentModeHintSeen,
   type StartSilentModeOption,
 } from '../silent-mode-playback.ts';
@@ -56,7 +55,6 @@ export class SilentModeSetting {
   /** Applies and remembers the "Play in silent mode" setting (Options dialog checkbox or the hint's button). */
   public set(value: boolean): void {
     this.settings.playInSilentMode = value;
-    storePlayInSilentMode(value);
     applySilentModePlayback(value);
     this.controller?.refresh();
     this.startOption?.setChecked(value);

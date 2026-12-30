@@ -3,6 +3,7 @@ import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { setPlayerLang } from '../../player-copy.ts';
 import type { PlayerGUIState } from '../../types.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 import { BE_MUSIC_SKINS } from '../built-in-skins.ts';
 import { BuiltInThemeService, type BuiltInThemeServiceOptions } from './built-in.ts';
 
@@ -12,7 +13,12 @@ function harness(state: Partial<Pick<PlayerGUIState, 'builtInSkin' | 'skinEffect
   guiState: Pick<PlayerGUIState, 'builtInSkin' | 'skinEffects'>;
 } {
   const guiState = { builtInSkin: synesthesiaSkin.id, skinEffects: 'full' as const, ...state };
-  const options: BuiltInThemeServiceOptions = { guiState, setStatus: vi.fn(), handleBuiltInSkinChange: vi.fn() };
+  const options: BuiltInThemeServiceOptions = {
+    guiState,
+    skinSettings: new SkinSettingsStore(),
+    setStatus: vi.fn(),
+    handleBuiltInSkinChange: vi.fn(),
+  };
   return { service: new BuiltInThemeService(options), options, guiState };
 }
 

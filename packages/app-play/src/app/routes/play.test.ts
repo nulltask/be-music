@@ -18,7 +18,6 @@ import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@b
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { nextCourseStagePlay, type CourseStagePlay } from '../../course-flow.ts';
 import type { DeviceProfile } from '../../device-profile.ts';
-import { storeHiSpeed } from '../../hi-speed-storage.ts';
 import type { PreparedNonstopPlay } from '../../nonstop-course.ts';
 import { describePlayingStatus } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
@@ -44,7 +43,6 @@ vi.mock('@be-music/player-browser/host', () => ({
   },
 }));
 vi.mock('../../recording-controller.ts', () => ({ startAutomaticRecording: vi.fn() }));
-vi.mock('../../hi-speed-storage.ts', () => ({ storeHiSpeed: vi.fn() }));
 
 type Family = PlaySceneKit['family'];
 
@@ -266,6 +264,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     optionsDialog: {
       resolveCompressorParamOverrides: vi.fn(() => ({})),
       refreshHiSpeed: vi.fn(),
+      scheduleSettingsSave: vi.fn(),
     },
     compressorMode: 'split' as const,
     deviceProfile: { touchFirst: false, phone: false } as DeviceProfile,
@@ -1221,7 +1220,7 @@ describe('PlayRoute: the hi-speed and the tempo', () => {
     const play = await started(h, chartEntry('a'));
     play.options.on.hiSpeed?.(3.25);
     expect(h.deps.guiState.hiSpeed).toBe(3.25);
-    expect(storeHiSpeed).toHaveBeenLastCalledWith(3.25);
+    expect(h.deps.optionsDialog.scheduleSettingsSave).toHaveBeenCalledOnce();
     expect(h.deps.optionsDialog.refreshHiSpeed).toHaveBeenCalledOnce();
     expect(h.deps.setPlayOptions).toHaveBeenCalledWith({ hiSpeed: 3.25 });
     // The play took it already.

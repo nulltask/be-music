@@ -6,9 +6,6 @@ import {
   describePlayingStatus,
   describeTempo,
   parseStoredPlayTempoSettings,
-  PLAY_TEMPO_STORAGE_KEY,
-  readStoredPlayTempoSettings,
-  storePlayTempoSettings,
   tempoFromPercent,
   tempoPercentFromTempo,
 } from './play-tempo-settings.ts';
@@ -61,33 +58,6 @@ describe('stored settings', () => {
       ),
     ).toMatchObject({ tempoEnabled: false, tempoPercent: 25, tempoStretchAlgorithm: 'signalsmith' });
     expect(parseStoredPlayTempoSettings(JSON.stringify({ tempoEnabled: 'true' })).tempoEnabled).toBe(false);
-  });
-
-  test('round-trips through storage and survives blocked storage', () => {
-    const values = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => void values.set(key, value),
-    };
-    const settings = {
-      tempoEnabled: true,
-      tempoPercent: 15,
-      tempoPitchMode: 'keep-pitch',
-      tempoStretchAlgorithm: 'wsola',
-    } as const;
-    storePlayTempoSettings(settings, storage);
-    expect(values.has(PLAY_TEMPO_STORAGE_KEY)).toBe(true);
-    expect(readStoredPlayTempoSettings(storage)).toEqual(settings);
-    const blocked = {
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
-        throw new Error('blocked');
-      },
-    };
-    expect(readStoredPlayTempoSettings(blocked)).toEqual(DEFAULT_PLAY_TEMPO_SETTINGS);
-    expect(() => storePlayTempoSettings(settings, blocked)).not.toThrow();
   });
 });
 
