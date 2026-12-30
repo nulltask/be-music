@@ -111,6 +111,21 @@ describe('recorded long-note additions', () => {
     expect(notes[0]).toMatchObject({ endSeconds: 1, longNoteMode: 2 });
   });
 
+  test('go to the note they number among those that several blocks decide together', () => {
+    // Two versions of the tap with one tag, a branch no block takes. LR2 made only the second one a long note.
+    const conditional = { block: 0, branch: 3 };
+    const conditionalBlocks = [{ measure: 1, branches: [{ when: 'COMBO>=1' }, { default: true as const }] }];
+    const versions = [0, 1].map(() => {
+      const tap = toTimedPlayableNote(resolved.notes.find(({ channel }) => channel === '11')!);
+      tap.event = { ...tap.event, prepared: { conditional } } as TimedPlayableNote['event'];
+      return tap;
+    });
+    const lr2AddLongNotes = { rate: 50, keyLanes: new Set(['11']) };
+    const placements = [{ ...placement('11', 1_000_000), conditional: { ...conditional, alternate: 1 } }];
+    addLongNotes(resolved, versions, 'ADD_CN', { placements, lr2AddLongNotes, conditionalBlocks });
+    expect(versions.map(({ endSeconds }) => endSeconds)).toEqual([undefined, 1]);
+  });
+
   test('go to the taps of one microsecond that end where they do', () => {
     // At 10^12 BPM the two taps of the lane, with a row between them, are at one microsecond. Only the second one was
     // made a long note, up to the row half a measure on at 120 BPM.

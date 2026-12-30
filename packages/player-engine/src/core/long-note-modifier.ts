@@ -39,11 +39,14 @@ export interface LongNotePlacement {
   timeUs: number;
   endTimeUs: number;
   lnMode: LongNoteMode;
-  /** The `#CONDITIONAL` branch the note is in, whose lane and time another branch's note can share. */
-  conditional?: BeMusicConditionalTag;
   /**
-   * The number of the note among those that share its lane and its microsecond, 0 for the first (`rankAlternates`). Absent
-   * where the replay does not tell.
+   * The `#CONDITIONAL` branch the note is in, whose lane and time another branch's note can share, and the number of the
+   * note among those of the tag there (`rankAlternates`), absent for the first.
+   */
+  conditional?: BeMusicConditionalTag & { alternate?: number };
+  /**
+   * The number of a note without a tag among those that share its lane and its microsecond, 0 for the first. Absent where
+   * the replay does not tell.
    */
   alternate?: number;
 }
@@ -240,7 +243,7 @@ function placeLongNotes(
         (lengthened ? placement.endTimeUs >= endTimeUs : placement.endTimeUs === endTimeUs) &&
         (placement.alternate === undefined ||
           (numbered ? placement.alternate === ranks.get(head.note) : placement.alternate > ranks.get(head.note)!)) &&
-        (!ofBranch || isSameBranch(placement.conditional, head.note)),
+        (!ofBranch || isSameVersion(placement.conditional, head.note, ranks.get(head.note)!)),
     );
     if (index < 0) return;
     made.set(head, { ...head, lnMode: cell[index]!.lnMode });
@@ -264,6 +267,11 @@ const INELIGIBLE_HEAD = 'Recorded long-note addition head is not an eligible sou
 function isSameBranch(tag: BeMusicConditionalTag | undefined, note: TimedPlayableNote): boolean {
   const own = note.event.prepared?.conditional;
   return tag?.block === own?.block && tag?.branch === own?.branch;
+}
+
+/** Whether a placement with `tag` is of `note`, which is the `rank`th note of that tag in its cell. */
+function isSameVersion(tag: LongNotePlacement['conditional'], note: TimedPlayableNote, rank: number): boolean {
+  return isSameBranch(tag, note) && (tag === undefined || (tag.alternate ?? 0) === rank);
 }
 
 /**
