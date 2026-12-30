@@ -29,7 +29,10 @@ export function beatorajaSelectRankingOps(ranking: ChartRanking | undefined): nu
       return [compare, BEATORAJA_OP.IR_FAILED];
     case 'loading':
       return [compare, BEATORAJA_OP.IR_BUSY];
-    default:
+    case 'none':
+    case 'offline':
+    case 'waiting':
+    case undefined:
       return [compare, BEATORAJA_OP.IR_WAITING];
   }
 }

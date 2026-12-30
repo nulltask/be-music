@@ -15,7 +15,7 @@ function gaugeOf(source: RulesetId, gaugeId: string, laneMode: string): GaugeSpe
       return resolveBeatorajaGauge(gaugeId, ANY_TOTAL, ANY_NOTE_COUNT, laneMode);
     case 'plugout':
       return resolvePlugoutGauge(gaugeId, ANY_TOTAL, ANY_NOTE_COUNT);
-    default:
+    case 'dx':
       return resolveDXGauge(gaugeId, ANY_NOTE_COUNT);
   }
 }

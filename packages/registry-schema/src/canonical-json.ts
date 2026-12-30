@@ -23,7 +23,10 @@ export function canonicalizeJSON(value: unknown): string {
       return JSON.stringify(value);
     case 'object':
       break;
-    default:
+    case 'undefined':
+    case 'function':
+    case 'symbol':
+    case 'bigint':
       throw new TypeError(`canonical JSON cannot represent a ${typeof value}`);
   }
   if (Array.isArray(value)) {
