@@ -9,7 +9,7 @@ import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { verifyReplayChart, type ReplayChartMismatchReason } from './chart-verification.ts';
-import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayChart } from './format.ts';
+import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 import { simulateReplay } from './simulate.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../../test/fixtures');
@@ -1102,6 +1102,42 @@ describe('verifyReplayChart of a NONSTOP play', () => {
       expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'mines' });
     },
   );
+
+  describe('a potion of a stage', () => {
+    const potionStage = bms(['#BPM 173', '#00111:01', '#001F1:000A', '#001D1:000A', '#001D2:0A', '#002F2:0014']);
+    const isPotion = ({ type }: ReplayNote): boolean => type === 'potion';
+
+    test.each([
+      ['first', 'OFF'],
+      ['second', 'OFF'],
+      ['first', 'REMOVE'],
+      ['second', 'REMOVE'],
+    ] as const)('is known in the %s stage, mines %s', async (place, mineModifier) => {
+      const stages = place === 'first' ? [potionStage, bmsStage] : [bmsStage, potionStage];
+      for (const connection of ['cut', 'fade-fit'] as const) {
+        const { replay, playDocument, stitched } = await recordNonstop(stages, connection, { mineModifier });
+        expect(replay.chart.notes.filter(isPotion).map(({ recovery }) => recovery)).toEqual([10, 40]);
+        expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+      }
+    });
+
+    const potionEdits: Array<[string, (chart: ReplayChart) => void]> = [
+      ['left out', (chart) => chart.notes.splice(chart.notes.findIndex(isPotion), 1)],
+      ['moved', (chart) => (chart.notes.find(isPotion)!.timeUs += 100_000)],
+      ['that refills more', (chart) => (chart.notes.find(isPotion)!.recovery = 100)],
+      ['on another lane', (chart) => (chart.notes.find(isPotion)!.channel = '13')],
+      [
+        'turned into a mine',
+        (chart) => Object.assign(chart.notes.find(isPotion)!, { type: 'mine', recovery: undefined }),
+      ],
+      ['added', (chart) => chart.notes.push({ channel: '13', type: 'potion', timeUs: 2_000_000, recovery: 100 })],
+    ];
+    test.each(potionEdits)('%s is a mismatch', async (_name, edit) => {
+      const { replay, playDocument, stitched } = await recordNonstop([potionStage, bmsStage]);
+      edit(replay.chart);
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    });
+  });
 
   test('two mines at the end of a long note, one of which the document leaves out, are both known', async () => {
     // At BPM 99999 the second mine is half a millisecond behind the first, which stands on the note's end.
