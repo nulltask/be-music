@@ -17,5 +17,4 @@ test('only a note a judgment takes off the lane waits for it', () => {
   expect(waitsForJudgment({ ...note, invisible: true })).toBe(false);
   expect(waitsForJudgment({ ...note, freeZone: true })).toBe(false);
   expect(waitsForJudgment({ ...note, judgedZone: true })).toBe(false);
-  expect(waitsForJudgment({ ...note, conditionalHidden: true })).toBe(false);
 });

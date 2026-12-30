@@ -135,8 +135,6 @@ interface TUINote {
   judged: boolean;
   mine?: boolean;
   invisible?: boolean;
-  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking. */
-  conditionalHidden?: true;
   freeZone?: true;
   judgedZone?: true;
 }
@@ -648,9 +646,8 @@ export class PlayerTUI {
 
     for (let noteIndex = noteStartIndex; noteIndex < noteEndIndex; noteIndex += 1) {
       const note = notes[noteIndex]!;
-      // A note of a `#CONDITIONAL` branch the play is not taking.
-      if (note.conditionalHidden === true) continue;
-      const noteKey = `${keyPrefix}:${noteIndex}`;
+      // By place, not by index: a `#CONDITIONAL` branch replaces the notes, and the row is the last one of this note.
+      const noteKey = `${keyPrefix}:${note.channel}:${note.beat}`;
       const previousRow = this.visibleNoteRows.get(noteKey);
       const keepVisible =
         typeof note.visibleUntilBeat === 'number' &&
