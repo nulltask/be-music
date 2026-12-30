@@ -47,7 +47,7 @@ import type { HostChartFacts, SceneChartFacts } from '../collection/chart-facts.
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type { BPMGuideKind } from '../chart/bpm-guide.ts';
 import type { PlayfieldRuntime } from './shared/playfield/context.ts';
 
@@ -784,7 +784,7 @@ export type PlayfieldCoverKind = 'sudden' | 'hidden' | 'lift';
 /** The notes a play missed, for a skin that lets them fall below the judgement line (beatoraja's `#DST_NOTE2`). */
 export interface PlayfieldMissedNotes {
   /** Whether `note` was judged a BAD or a POOR. */
-  has(note: TimedPlayableNote): boolean;
+  has(note: NoteInPlay): boolean;
   /**
    * How far below the judgement line of `lane` a note due at `seconds` is at `nowSeconds`, or `undefined` once it has
    * fallen as far as it goes.

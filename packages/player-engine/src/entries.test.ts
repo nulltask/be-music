@@ -146,6 +146,8 @@ describe('designed entries', () => {
       'formatSeconds',
       'isImageResizeAlgorithm',
       'isLR2JudgeTimingAutoAdjust',
+      'isNoteInPlay',
+      'listNotesInPlay',
       'pickActiveBGACue',
       'pickActiveBGAKey',
       'resolveAltModifierLabel',

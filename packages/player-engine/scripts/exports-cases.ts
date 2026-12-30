@@ -48,6 +48,7 @@ const SEEK_REBUILD_CHART = parseChart(
 const SEEK_REBUILD_SECONDS = 64 * 1.6;
 
 const resolvedLargeChart = oncePerFixtures((fixtures) => resolveChart(fixtures.largeBmsJSON));
+const preparedLargeChart = oncePerFixtures((fixtures) => playerAPI.preparePlaybackChart(resolvedLargeChart(fixtures)));
 const largeReplayText = oncePerFixtures((fixtures) => JSON.stringify(largeReplay(fixtures)));
 const largePlayDocument = oncePerFixtures(({ largeBmsJSON }) =>
   createPlayFingerprintDocument(largeBmsJSON, { chartPath: 'bench.bms' }),
@@ -817,9 +818,6 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.serializeReplay(largeReplay(fixtures));
     },
   });
-  const preparedLargeChart = oncePerFixtures((fixtures) =>
-    playerAPI.preparePlaybackChart(resolvedLargeChart(fixtures)),
-  );
   define('player-engine.replay.createReplayRecorder', {
     revision: 2,
     run: (fixtures) => {
@@ -2540,6 +2538,16 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
   define('player-engine.display.resolveConditionalBranches', {
     run: () => {
       displayAPI.resolveConditionalBranches(BENCH_CONDITIONAL_BLOCKS, [undefined, 0]);
+    },
+  });
+  define('player-engine.display.listNotesInPlay', {
+    run: (fixtures) => {
+      displayAPI.listNotesInPlay(preparedLargeChart(fixtures));
+    },
+  });
+  define('player-engine.display.isNoteInPlay', {
+    run: (fixtures) => {
+      for (const note of preparedLargeChart(fixtures).notes) displayAPI.isNoteInPlay(note);
     },
   });
   define('player-engine.display.pickActiveBGACue', {

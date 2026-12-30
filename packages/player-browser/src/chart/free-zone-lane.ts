@@ -22,8 +22,6 @@ export interface FreeZoneNote {
   readonly freeZone?: true;
   /** A zone of KaleidBeat's objects, judged as one note. */
   readonly judgedZone?: true;
-  /** A note of a `#CONDITIONAL` branch the play is not taking. */
-  readonly conditionalHidden?: true;
 }
 
 /** Whether a note is a FREE ZONE, which draws as a band and not as a long note, whether or not it is judged. */
@@ -43,7 +41,6 @@ export function resolveFreeZoneEndBeat(notes: readonly FreeZoneNote[], index: nu
   for (let next = index + 1; next < notes.length; next += 1) {
     const other = notes[next]!;
     if (other.beat > reach) break;
-    if (other.conditionalHidden === true) continue;
     if (other.freeZone === true && other.channel === note.channel && other.beat > note.beat) return other.beat;
   }
   return note.endBeat;

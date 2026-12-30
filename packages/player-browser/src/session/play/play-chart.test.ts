@@ -593,6 +593,106 @@ test('the play is as long as the #CONDITIONAL branches in play, their background
   expect(sounds()).toEqual([4]);
 });
 
+describe('the notes in play of a chart with a #CONDITIONAL block', () => {
+  const LINES = [
+    '#BPM 240',
+    '#WAV01 a.wav',
+    '#00111:01',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=1',
+    '#00212:0101',
+    '#00213:01',
+    '#002D4:01',
+    '#00235:01',
+    '#DEFAULT',
+    '#00211:01',
+    '#002D6:01',
+    '#00237:01',
+    '#ENDCONDITIONAL',
+    '#00311:01',
+  ];
+  const load = (options: ConstructorParameters<typeof PlaySession>[0] = {}): PlaySession => {
+    const entry: LibraryChart = {
+      id: 'branches',
+      sourceId: 'branches',
+      sourceLabel: 'branches',
+      sourceKind: 'directory',
+      chartPath: 'branches.bms',
+      directoryLabel: '',
+      fileLabel: 'branches.bms',
+      title: 'branches',
+      totalNotes: 3,
+      chart: parseChart(LINES.join('\n'), 'bms'),
+    };
+    const play = new PlaySession({ judgeRuleset: 'lr2', ...options });
+    play.chart = entry;
+    prepareChart(play, entry);
+    return play;
+  };
+  const channelsOf = (play: PlaySession) => ({
+    notes: play.notes.map((note) => note.channel),
+    drawNotes: play.drawNotes.map((note) => note.channel),
+    mineNotes: play.mineNotes.map((mine) => mine.channel),
+    invisibleNotes: play.invisibleNotes.map((note) => note.channel),
+  });
+  const DEFAULT_PATH = {
+    notes: ['11', '11', '11'],
+    drawNotes: ['11', '11', '11'],
+    mineNotes: ['16'],
+    invisibleNotes: ['17'],
+  };
+
+  test('are those of the default branch until the engine plays, and so is their count', () => {
+    const play = load();
+    expect(channelsOf(play)).toEqual(DEFAULT_PATH);
+    expect(play.score.total).toBe(3);
+    // The lanes are there for every branch: a block does not add one during the play.
+    expect(play.laneChannels).toEqual(expect.arrayContaining(['11', '12', '13']));
+  });
+
+  test('are counted for each side of a two-player play', () => {
+    const play = load({ battleMode: 'TWO-PLAYER' });
+    expect(play.secondPlayer!.score.total).toBe(3);
+  });
+
+  test('are listed again when a block picks', async () => {
+    const play = load();
+    const shown: Array<ReturnType<typeof channelsOf>> = [];
+    const prepared = play.preparedChart!;
+    const refresh = prepared.onConditionalTimeline!;
+    prepared.onConditionalTimeline = (...path) => {
+      refresh(...path);
+      shown.push(channelsOf(play));
+    };
+    await autoPlay(play.resolvedChart!, {
+      auto: true,
+      speed: 8,
+      leadInMs: 0,
+      audio: false,
+      judgeRuleset: 'lr2',
+      conditionalChart: play.conditionalChart!,
+      preparedChart: prepared,
+      createUIRuntime: async () => ({
+        tuiEnabled: true,
+        start: () => undefined,
+        stop: () => undefined,
+        dispose: () => undefined,
+        triggerPoor: () => undefined,
+        clearPoor: () => undefined,
+      }),
+    });
+    expect(shown).toEqual([
+      DEFAULT_PATH,
+      {
+        notes: ['11', '12', '13', '12', '11'],
+        drawNotes: ['11', '12', '13', '12', '11'],
+        mineNotes: ['14'],
+        invisibleNotes: ['15'],
+      },
+    ]);
+  });
+});
+
 describe('a nanasi pedal chart', () => {
   const load = (path: string, body: string): PlaySession => {
     const chart = parseChart(`#BPM 120\n#WAV01 a.wav\n${body}`, 'bms');
