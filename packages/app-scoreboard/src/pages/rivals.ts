@@ -14,7 +14,7 @@ import {
 import { Avatar, Tag } from './components/basics.ts';
 import { Icon } from './components/icon.ts';
 import { Layout, PageHeader } from './layout.ts';
-import { meta, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
+import { meta, PAGE_CACHE, pageMessages, signInPage, type PageContext } from './page.ts';
 import type { Messages } from './i18n/index.ts';
 
 /** The handles of `players` with the one at `from` moved to `to`: the order a move button sends. */
@@ -137,19 +137,16 @@ export async function rivalsPage(c: PageContext<'/rivals'>) {
   const t = messages.rivals;
   const pageMeta = { ...meta(c, t.title, t.description, [{ label: t.title, kind: 'rivals' as const }]), noindex: true };
   if (viewer === null) {
-    return c.html(
-      renderHTML(
-        Layout({
-          meta: pageMeta,
-          children: html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.lead}` })}${Card({
-            title: t.signInTitle,
-            description: t.signInLead,
-            children: html`<button type="button" class="btn" data-account-action="open-sign-in">
-              ${messages.settings.signIn}
-            </button>`,
-          })}`,
-        }),
-      ),
+    return signInPage(
+      c,
+      pageMeta,
+      html`${PageHeader({ title: t.title, kind: 'rivals', children: html`${t.lead}` })}${Card({
+        title: t.signInTitle,
+        description: t.signInLead,
+        children: html`<button type="button" class="btn" data-account-action="open-sign-in">
+          ${messages.settings.signIn}
+        </button>`,
+      })}`,
     );
   }
   const db = openDatabase(c.env.DB);
