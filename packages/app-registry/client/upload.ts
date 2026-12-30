@@ -16,8 +16,8 @@ import { renderOwned } from './owned.ts';
 import { RATE_LIMITED_WAIT_MS, sendWithinLimit } from './rate-limit-wait.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
-import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
-import { isDocked, keepUpload, uploadsPending, type LiveUpload } from './upload-dock.ts';
+import { reloadLoses } from './reload.ts';
+import { isDocked, keepUpload, type LiveUpload } from './upload-dock.ts';
 import { renewInFrame, sendWithRenewal, sharedRenewal, SIGN_IN_AGAIN_PATH } from './session.ts';
 import {
   bytesInParts,
@@ -232,23 +232,6 @@ async function commitFiles(draftId: string): Promise<string | undefined> {
     return error instanceof Error ? error.message : String(error);
   }
   return undefined;
-}
-
-/**
- * The registration form beside the upload: sent in place while `busy()` holds, so the upload goes on, and watched for
- * text the author is typing but has not sent.
- */
-function watchRegistration(busy: () => boolean, changed: () => void) {
-  let typing = false;
-  document.addEventListener('input', (event) => {
-    const form = (event.target as Element | null)?.closest('form');
-    if (form instanceof HTMLFormElement && isRegistrationForm(form)) typing = true;
-  });
-  holdRegistrationWhileUploading(document, busy, (saved) => {
-    if (saved) typing = false;
-    changed();
-  });
-  return { typing: () => typing };
 }
 
 /** The files of a BMS from a pick or a drop: a single ZIP is opened, other archives are refused. */
@@ -687,7 +670,6 @@ export function mountUpload(root: HTMLElement): void {
   const state: UploadState = { files: [], running: false, committing: false, reused: { files: 0, bytes: 0 } };
   let choosing = false;
   const isBusy = () => choosing || state.running || state.committing;
-  const registration = watchRegistration(isBusy, () => update());
   const upload = keepUpload({
     root,
     list,
@@ -760,8 +742,8 @@ export function mountUpload(root: HTMLElement): void {
 
   /**
    * Commits the uploaded files, which starts the scan: from here the Registry carries on without the page, to the
-   * preparation and the visibility once the registration is sent. The page then opens the draft, unless the author is
-   * still typing the registration, which a reload would lose.
+   * preparation and the visibility once the registration is sent. The page then opens the draft, unless that would lose
+   * something, such as a registration the author is still typing.
    */
   async function commit() {
     state.committing = true;
@@ -778,7 +760,7 @@ export function mountUpload(root: HTMLElement): void {
     }
     committed = true;
     // The draft page opens the registration while it waits.
-    if (registration.typing() || !reloadInto(upload, `/drafts/${draftId}`)) {
+    if (!reloadInto(upload, `/drafts/${draftId}`)) {
       state.committing = false;
       state.notice = isDocked(upload) ? messages().scanStartedElsewhere : messages().scanStarted;
       renderNow();
@@ -879,11 +861,11 @@ export function mountUpload(root: HTMLElement): void {
 
 /**
  * Opens the page at `path` (or reloads it) to show what the upload started, and says whether it did. An upload away
- * from its page, or beside another upload that a reload would stop, shows where to go on instead. The history entry
- * keeps its state, by which htmx restores pages.
+ * from its page, or on a page a reload would lose something of, shows where to go on instead. The history entry keeps
+ * its state, by which htmx restores pages.
  */
 function reloadInto(upload: LiveUpload, path?: string): boolean {
-  if (isDocked(upload) || uploadsPending(upload)) return false;
+  if (isDocked(upload) || reloadLoses(upload)) return false;
   if (path !== undefined) history.replaceState(history.state, '', path);
   location.reload();
   return true;

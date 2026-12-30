@@ -36,3 +36,38 @@ test('requests a view transition only for page swaps that move a header underlin
     link.remove();
   }
 });
+
+test('Back gives up the page still loading', async () => {
+  const start = location.href;
+  const main = document.createElement('main');
+  main.innerHTML = '<p>first</p><a href="/tracks">Tracks</a>';
+  document.body.append(main);
+  const swapped = vi.fn((event: Event) => event.preventDefault());
+  document.addEventListener('htmx:before:swap', swapped);
+  let answer!: (response: Response) => void;
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+    signal = init.signal;
+    return new Promise<Response>((resolve) => (answer = resolve));
+  });
+  try {
+    // States of the test's own, which htmx leaves alone.
+    history.pushState({}, '', start);
+    history.pushState({}, '', start);
+    main.querySelector('a')!.click();
+    expect(signal?.aborted).toBe(false);
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+    history.back();
+    await back;
+    expect(signal?.aborted).toBe(true);
+    const page = `<!doctype html><html>${document.head.outerHTML}<body><main>tracks</main></body></html>`;
+    answer(new Response(page, { headers: { 'content-type': 'text/html' } }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(swapped).not.toHaveBeenCalled();
+    expect(location.href).toBe(start);
+  } finally {
+    document.removeEventListener('htmx:before:swap', swapped);
+    vi.unstubAllGlobals();
+    main.remove();
+  }
+});
