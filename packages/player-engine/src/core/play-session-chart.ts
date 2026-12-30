@@ -234,12 +234,12 @@ export function assertPreparedChartModifiers(playbackChart: PreparedPlaybackChar
     throw new RangeError("The shared prepared chart must have the LR2 EXTRA mode of the play's course.");
 }
 
-/** Mine REMOVE: drops the mines of a chart prepared with it and counts them as the modifier's changes. */
+/** Mine REMOVE: drops the mines of a chart prepared with it and lists them among those the modifier took out. */
 export function removeSessionMines(playbackChart: PreparedPlaybackChartData): void {
   if (playbackChart.modifiers.mineModifier !== 'REMOVE') return;
   // KaleidBeat potions stay, with the dummy potions; a dummy mine leaves with the mines without counting as one.
-  const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true).length;
-  playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
+  const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true);
+  playbackChart.removedMines = [...(playbackChart.removedMines ?? []), ...removed];
   // The host shows the same arrays.
   for (const mines of new Set([playbackChart.landmineNotes, playbackChart.renderLandmineNotes])) {
     const kept = mines.filter((mine) => mine.potion === true);

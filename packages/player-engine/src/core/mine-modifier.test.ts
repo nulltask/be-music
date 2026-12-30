@@ -17,7 +17,7 @@ test('mine REMOVE changes the shared judged/rendered mine list and leaves source
   const removed = preparePlaybackChart(resolved, { mineModifier: 'REMOVE' });
   expect(ordinary.landmineNotes).toHaveLength(3);
   expect(removed.landmineNotes).toEqual([]);
-  expect(removed.mineModifierChangeCount).toBe(3);
+  expect(removed.removedMines).toHaveLength(3);
   expect(removed.notes).toEqual(ordinary.notes);
   expect(removed.invisibleNotes).toEqual(ordinary.invisibleNotes);
   expect(removed.renderNotes).toBe(removed.notes);
@@ -26,9 +26,9 @@ test('mine REMOVE changes the shared judged/rendered mine list and leaves source
 
 test('REMOVE on a mine-free chart records zero actual changes; OFF retains every mine', () => {
   const resolved = resolveChart(parseChart('#BPM 120\n#00011:01', 'bms'));
-  expect(preparePlaybackChart(resolved, { mineModifier: 'REMOVE' }).mineModifierChangeCount).toBe(0);
+  expect(preparePlaybackChart(resolved, { mineModifier: 'REMOVE' }).removedMines).toHaveLength(0);
   const off = preparePlaybackChart(source(), { mineModifier: 'OFF' });
-  expect(off.mineModifierChangeCount).toBe(0);
+  expect(off.removedMines).toHaveLength(0);
   expect(off.landmineNotes).toHaveLength(3);
 });
 
