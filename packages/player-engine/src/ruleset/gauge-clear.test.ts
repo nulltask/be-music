@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveGaugeBorders, resolveGaugeClearPercent } from './gauge-clear.ts';
+import { gaugeBorderPercent, gaugePercent, resolveGaugeBorders, resolveGaugeClearPercent } from './gauge-clear.ts';
 
 describe('resolveGaugeClearPercent', () => {
   test('answers each ruleset’s own border', () => {
@@ -41,5 +41,24 @@ describe('resolveGaugeBorders', () => {
       expect.arrayContaining([{ max: 100, border: 80 }, { max: 100, border: 60 }, survival]),
     );
     expect(resolveGaugeBorders('lr2', '7')).toEqual(expect.arrayContaining([{ max: 100, border: 80 }, survival]));
+  });
+});
+
+describe('gaugePercent', () => {
+  test('reads a gauge against its own maximum, which on 9 KEY is 120', () => {
+    expect(gaugePercent({ current: 100, max: 100 })).toBe(100);
+    expect(gaugePercent({ current: 102, max: 120 })).toBe(85);
+    expect(gaugePercent({ current: 120, max: 120 })).toBe(100);
+    expect(gaugeBorderPercent({ clearThreshold: 60, max: 120 })).toBe(50);
+  });
+
+  test('keeps a whole value whole, since the figures drawn are truncated', () => {
+    const values = Array.from({ length: 101 }, (_, value) => value);
+    expect(values.map((current) => gaugePercent({ current, max: 100 }))).toEqual(values);
+  });
+
+  test('is 0 for a gauge without a maximum', () => {
+    expect(gaugePercent({ current: 20, max: 0 })).toBe(0);
+    expect(gaugeBorderPercent({ clearThreshold: 80, max: 0 })).toBe(0);
   });
 });
