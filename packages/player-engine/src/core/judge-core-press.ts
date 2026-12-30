@@ -339,7 +339,7 @@ function applyLR2RejudgeChain(
     const awaited = note.judged && awaitsBranch(state, note);
     if (note.judged && !awaited) continue;
     if (pressMineBefore(note.seconds) || !isInRejudgeReach(state, channel, note.seconds, nowSec)) return;
-    if (awaited) {
+    if (awaited || awaitsNoteBeside(state, index)) {
       waitForBranch();
       return;
     }
@@ -361,6 +361,24 @@ function applyLR2RejudgeChain(
     if (judge.kind !== 'BAD' || isJudgingClosed(state)) return;
   }
   pressMineBefore(Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Whether a `#CONDITIONAL` block ahead can bring a note of the same kind into play at the place of the note at `index`:
+ * long notes come before the taps of their instant, and of one kind the undecided one is waited for.
+ */
+function awaitsNoteBeside(state: JudgeCoreState, index: number): boolean {
+  if (state.config.conditional === undefined) return false;
+  const { scorableNotes } = state.config;
+  const beside = scorableNotes[index]!;
+  const timeUs = toJudgeUs(beside.seconds);
+  for (let next = index + 1; next < scorableNotes.length; next += 1) {
+    const note = scorableNotes[next]!;
+    if (toJudgeUs(note.seconds) !== timeUs) return false;
+    if (note.channel !== beside.channel || note.zone !== undefined) continue;
+    if (isLongPlayableNote(note) === isLongPlayableNote(beside) && awaitsBranch(state, note)) return true;
+  }
+  return false;
 }
 
 /** The lane a note-less press charges an empty POOR on, and how late (ms, < 0 early) the press is for its nearest note. */

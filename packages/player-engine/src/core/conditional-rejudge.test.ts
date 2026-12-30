@@ -586,6 +586,32 @@ describe('a press before the tempo of a branch moves the notes sees them where t
   });
 });
 
+test("a BAD's chain waits for a block that can bring another note back at the place it comes to", async () => {
+  // The long note at 2 s ends at 2.5 s, or at 2.25 s in the branch of the block at 1 s, and the block at 2 s can change
+  // that again. The press at 1.83 s is a BAD on the note at 1.96 s and goes on to the long note once that block is past,
+  // so the press at 1.97 s still has it ahead.
+  const lines = [
+    '#LNTYPE 1',
+    at(1, '11', 960),
+    '#00251:0001',
+    '#00251:01',
+    '#CONDITIONAL 1',
+    '#WHEN COMBO>=0',
+    '#00251:00010000',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=0',
+    '#00351:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00512:01',
+  ];
+  const { counts, judges } = await play(lines, [...tap(1830, '11', 10), ...tap(1970, '11', 10)], 'lr2');
+  expect(counts).toEqual({ ...NONE, bad: 2, poor: 2, emptyPoor: 1 });
+  expect(judges[2]).toMatch(/^2000\.000 BAD .*delta=-170/);
+});
+
 test('an empty POOR is charged against no note that one block took away and the next brings back', async () => {
   // The block at 1 s starts a long note at 2.5 s, which ends at 4 s, over the note at 3 s. The one at 3 s takes its end
   // away, and the note is back. LR2 looks at the next note not judged yet: after the BAD of the long note there is none.

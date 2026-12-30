@@ -1347,7 +1347,12 @@ class ReplaySimulation {
     // and stayed.
     for (const note of lane.untaken?.notes ?? [])
       if (compareLaneNotes(note, consumed) >= 0 && (isCharge(note) || isAwaited(note, press))) following.push(note);
-    if (lane.untaken !== undefined) following.sort(compareLaneNotes);
+    // Of two of a kind at one place, the one the block has yet to decide is waited for.
+    if (lane.untaken !== undefined)
+      following.sort(
+        (left, right) =>
+          compareLaneNotes(left, right) || Number(isAwaited(right, press)) - Number(isAwaited(left, press)),
+      );
     for (const note of following) {
       if (note.judged || note.holding || note.zone !== undefined) continue;
       const awaited = isAwaited(note, press);
