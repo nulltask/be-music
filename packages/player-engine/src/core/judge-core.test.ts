@@ -1,6 +1,5 @@
 import { createReplayRules } from '../replay/rules.ts';
-import { resolveChart } from '@be-music/chart-model';
-import { createEmptyJSON, resolveIdBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BE_MUSIC_REPLAY_FORMAT,
@@ -10,8 +9,7 @@ import {
   type ReplayNote,
 } from '../replay/format.ts';
 import { simulateReplay } from '../replay/simulate.ts';
-import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
-import { preparePlaybackChart } from './bootstrap.ts';
+import { type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary } from './judge-player-score.ts';
 import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
 import { readEmptyPoorNotes } from './judge-core-conditional.ts';
@@ -19,7 +17,6 @@ import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
-  createJudgeCoreState,
   isJudgeCoreSettled,
   resolveInputSeconds,
   resolveJudgeInputChannels,
@@ -28,10 +25,11 @@ import {
   resolveLandmineSampleKey,
   stepJudgeCore,
   toJudgeClock,
+  type JudgeCoreConfig,
   type JudgeCoreEffect,
   type JudgeCoreState,
 } from './judge-core.ts';
-import { createScoreTracker } from './scoring.ts';
+import { createTestJudgeCore } from '../test-support/judge-core.ts';
 
 /** BPM 240 → one measure per second, so `measure` + `position` read directly as seconds. */
 function chart(events: BeMusicJSON['events'], setup: (json: BeMusicJSON) => void = () => {}): BeMusicJSON {
@@ -67,45 +65,19 @@ const LONG_AND_MINE = chart(
 function createCore(
   json: BeMusicJSON,
   ruleset: RulesetId = 'lr2',
-  options: {
-    autoScratch?: boolean;
-    judgeMsPerChartSecond?: number;
-    endOnFailure?: boolean;
-    practiceFromSeconds?: number;
-    omitTraceEffects?: boolean;
-    conditional?: ConditionalPlay;
-  } = {},
+  options: Partial<
+    Pick<
+      JudgeCoreConfig,
+      | 'autoScratch'
+      | 'judgeMsPerChartSecond'
+      | 'endOnFailure'
+      | 'practiceFromSeconds'
+      | 'omitTraceEffects'
+      | 'conditional'
+    >
+  > = {},
 ): JudgeCoreState {
-  const source = structuredClone(json);
-  const resolved = resolveChart(source);
-  const prepared = preparePlaybackChart(resolved);
-  const config = resolveRuleset(rulesetChartFactsFromChart(source, prepared), ruleset);
-  return createJudgeCoreState(
-    {
-      ruleset: config,
-      scorableNotes: prepared.scorableNotes,
-      landmineNotes: prepared.landmineNotes,
-      invisibleNotes: prepared.invisibleNotes,
-      laneSoundNotes: prepared.laneSoundNotes,
-      scratchChannels: new Set(
-        prepared.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
-      ),
-      autoScratch: options.autoScratch ?? false,
-      judgeMsPerChartSecond: options.judgeMsPerChartSecond ?? 1000,
-      ...(options.omitTraceEffects ? { omitTraceEffects: true } : {}),
-      endOnFailure: options.endOnFailure ?? false,
-      practiceFromSeconds: options.practiceFromSeconds,
-      wavResources: source.resources.wav,
-      idBase: resolveIdBase(source),
-      sourceFormat: source.sourceFormat,
-      reversalSeconds: resolved.reversal?.seconds,
-      ...(options.conditional !== undefined ? { conditional: options.conditional } : {}),
-    },
-    {
-      ...createInitialPlayerSummary(config, config.noteCount),
-      scoreTracker: createScoreTracker({ moneyScore: config.moneyScore }),
-    },
-  );
+  return createTestJudgeCore(structuredClone(json), ruleset, options);
 }
 
 /**
@@ -718,14 +690,15 @@ describe('judge core', () => {
   });
 
   test('the judge clock mirrors past an LR2 negative-BPM reversal, and the pump clamps strictly below it', () => {
-    const config = { reversalSeconds: 2 };
+    const config = { reversalSeconds: 2, reversalAnchor: undefined };
+    const none = { reversalSeconds: undefined, reversalAnchor: undefined };
     expect(toJudgeClock(config, 1.5)).toBe(1.5);
     expect(toJudgeClock(config, 2)).toBe(2);
     expect(toJudgeClock(config, 2.25)).toBeCloseTo(1.75, 9);
-    expect(toJudgeClock({}, 2.25)).toBe(2.25);
+    expect(toJudgeClock(none, 2.25)).toBe(2.25);
     expect(clampToReversal(config, 1.5)).toBe(1.5);
     expect(clampToReversal(config, 5)).toBeLessThan(2);
-    expect(clampToReversal({}, 5)).toBe(5);
+    expect(clampToReversal(none, 5)).toBe(5);
   });
 
   test('past an LR2 reversal a press is judged on the mirrored clock but lands on the true one', () => {
