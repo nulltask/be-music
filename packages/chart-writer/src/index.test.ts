@@ -901,7 +901,7 @@ describe('chart-writer', () => {
     ).toEqual(lanes);
   });
 
-  test('BMS stringify: drops a branch header that a later top-level line overrides, keeping the file-order result', () => {
+  test('BMS stringify: a branch header that a later top-level line overrides does not win, and only a #WAV line of them stays', () => {
     const json = parseChart(
       [
         '#WAV01 top.wav',
@@ -909,19 +909,23 @@ describe('chart-writer', () => {
         '#IF 1',
         '#WAV01 branch-wins.wav',
         '#WAV02 branch-loses.wav',
+        '#STOP01 48',
         '#ENDIF',
         '#ENDRANDOM',
         '#WAV02 top-after.wav',
+        '#STOP01 96',
         '#00111:0102',
         '',
       ].join('\n'),
     );
-    // Force the re-generated layout, which writes every top-level header before the control flow.
+    // Force the re-generated layout, which writes every top-level header but such a #WAV before the control flow.
     json.preservation.bms.sourceLines = [];
     const output = stringifyBMS(json);
 
-    expect(output).not.toContain('branch-loses.wav');
+    expect(output).not.toContain('#STOP01 48');
+    expect(output.indexOf('branch-loses.wav')).toBeLessThan(output.indexOf('top-after.wav'));
     const resolved = resolveBMSControlFlow(parseChart(output), { random: () => 0 });
+    expect(resolved.resources.stop['01']).toBe(96);
     expect(resolved.resources.wav['01']).toBe('branch-wins.wav');
     expect(resolved.resources.wav['02']).toBe('top-after.wav');
   });
