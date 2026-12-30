@@ -1,6 +1,6 @@
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
-import { ReportForm } from './moderation.ts';
+import { hasReported, ReportForm } from './moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
@@ -154,6 +154,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     submittedBy: detail.score.submittedBy,
     serverEngine: detail.score.serverEngine,
   });
+  const reported = viewer !== null && !isOwner && (await hasReported(db, detail.score.id, viewer.userId));
   c.header('cache-control', PAGE_CACHE);
   const t = pageMessages(c);
   // Why the rankings and lists leave a shown play out; the play's own player also reads how to change it.
@@ -310,7 +311,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 messages,
               )
             : null
-        }${isOwner ? (moderated ? null : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : c.get('viewer') !== null ? ReportForm(detail.score.id, t, c.req.query('reported') === '1') : null}`,
+        }${isOwner ? (moderated ? null : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : viewer !== null ? ReportForm(detail.score.id, t, reported) : null}`,
       }),
     ),
   );

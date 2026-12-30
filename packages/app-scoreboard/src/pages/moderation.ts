@@ -5,13 +5,22 @@ import { bodyLimit } from 'hono/body-limit';
 import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AppEnv } from '../app.ts';
-import { openDatabase } from '../db/client.ts';
+import { openDatabase, type Database } from '../db/client.ts';
 import { score, scoreReport } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { meta, notFound, pageMessages, withQuery, type PageContext } from './page.ts';
+
+/** Whether the viewer has reported the play. A play takes one report from each viewer, so they get no second form. */
+export async function hasReported(db: Database, scoreId: string, reporterId: string): Promise<boolean> {
+  const report = await db.query.scoreReport.findFirst({
+    where: and(eq(scoreReport.scoreId, scoreId), eq(scoreReport.reporterId, reporterId)),
+    columns: { scoreId: true },
+  });
+  return report !== undefined;
+}
 
 export function ReportForm(id: string, messages: Messages, sent: boolean) {
   const t = messages.moderation;
@@ -79,7 +88,7 @@ export function mountModeration(app: Hono<AppEnv>) {
     if (!found || found.userId === viewer.userId) return notFound(c, 'score');
     await db.insert(scoreReport).values({ scoreId: id, reporterId: viewer.userId, reason }).onConflictDoNothing();
     if (c.req.header('accept') === 'application/json') return c.body(null, 204);
-    return c.redirect(scoreHref(id) + '?reported=1', 303);
+    return c.redirect(scoreHref(id), 303);
   });
   app.get('/moderation', async (c) => {
     c.header('cache-control', 'private, no-store');
