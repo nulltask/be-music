@@ -3,13 +3,14 @@
 // first chart on, a part at a time as one of the three folders is opened or its end nears, and what is learnt is shared
 // by all three. A fingerprint takes milliseconds to work out, so a large library is never gone through at once.
 
+import type { RankedRulesetId } from '@be-music/registry-schema';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { compareClearLamps } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
 import { playerText, type PlayerCopy } from '../player-copy.ts';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
-import { fetchChartSummaries, rankedRuleset, type ChartSummary, type RankedRulesetId } from './scoreboard-lists.ts';
+import { fetchChartSummaries, rankedRuleset, type ChartSummary } from './scoreboard-lists.ts';
 
 /** The prefix of the `moreId` of the three folders, before the view. */
 export const UNACHIEVED_MORE_PREFIX = 'unachieved:';
