@@ -99,6 +99,7 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
     c.set('db', openDatabase(c.env.DB));
     c.set('requestId', c.req.header('cf-ray') ?? crypto.randomUUID());
     c.set('actor', undefined);
+    c.set('accountsUnavailable', undefined);
     await next();
   });
 

@@ -451,6 +451,7 @@ export default defineConfig({
       exclude: [
         'packages/**/*.test.ts',
         'packages/app-scoreboard/src/test-support/**',
+        'packages/service-auth-client/src/test-support/**',
         'packages/app-scoreboard/src/**/*.generated.ts',
         'packages/app-registry/src/**/*.generated.ts',
         'packages/app-scoreboard/client/**/*.d.ts',
