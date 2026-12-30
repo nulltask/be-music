@@ -2,6 +2,8 @@ import { renderAccountPage } from '../../app-dashboard/src/accounts/page.ts';
 import { renderDashboard } from '../../app-dashboard/src/page.ts';
 import { CLIENT_JS as ACCOUNTS_CLIENT_JS } from '../../app-dashboard/src/accounts/client.generated.ts';
 import { CLIENT_JS } from '../../app-scoreboard/src/pages/client.generated.ts';
+import { HELP } from '../../app-scoreboard/src/pages/help-content.ts';
+import { en } from '../../app-scoreboard/src/pages/i18n/en.ts';
 import { expect, smokeGroup, test } from './support.ts';
 
 test('Lit status messages survive htmx partial navigation without exposing markup', async ({ page }) => {
@@ -129,7 +131,7 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
   });
   try {
     await page.goto(origin + '/');
-    await expect(page.getByRole('heading', { name: 'Latest', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en.latest.title, exact: true })).toBeVisible();
     await page.evaluate(() => {
       (window as Window & { retained?: number }).retained = 17;
     });
@@ -149,7 +151,7 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     expect(partialRequests).toBeGreaterThanOrEqual(2);
     expect(await page.evaluate(() => (window as Window & { retained?: number }).retained)).toBe(17);
     await page.goto(origin + '/help?lang=ja');
-    await expect(page.getByRole('heading', { name: 'プレイの見方', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: HELP.ja.sections.rows, exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await expect(page.locator('body > footer')).toContainText('パブリックベータ');
     await page.locator('[data-account-action="open-sign-in"]').click();
