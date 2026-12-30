@@ -42,22 +42,23 @@ describe('the history of the choices of a play', () => {
     choose(history, play, 0, () => Object.assign(note, { seconds: 2.5 }));
     choose(history, play, 1, () => Object.assign(note, { conditionalHidden: true }));
     choose(history, play, 2, () => undefined);
-    expect(history.changes.get(note)).toEqual([
+    expect(history.readChanges().get(note)).toEqual([
       { block: 0, place: { seconds: 2.5 } },
       { block: 1, inPlay: false },
     ]);
     history.clear();
-    expect(history.changes.size).toBe(0);
+    expect(history.readChanges().size).toBe(0);
   });
 
-  test('puts off a move that no press before the next choice can tell', () => {
+  test('keeps only the last of the moves that no press before the next choice can tell', () => {
     const play = createPlay(1, 2, 3);
     const note = createNote(9);
     const history = createConditionalHistory([{ note, state: note }]);
     choose(history, play, 0, () => Object.assign(note, { seconds: 8 }));
-    expect(history.changes.has(note)).toBe(false);
+    // A play that ends here ends with the note where it is.
+    expect(history.readChanges().get(note)).toEqual([{ block: 0, place: { seconds: 8 } }]);
     choose(history, play, 1, () => Object.assign(note, { seconds: 3.5 }));
-    expect(history.changes.get(note)).toEqual([{ block: 1, place: { seconds: 3.5 } }]);
+    expect(history.readChanges().get(note)).toEqual([{ block: 1, place: { seconds: 3.5 } }]);
   });
 
   test('has the move of a note not in play whose block is yet to choose', () => {
@@ -66,7 +67,7 @@ describe('the history of the choices of a play', () => {
     const history = createConditionalHistory([{ note, state: note }]);
     // In front of its block it never comes in, where the replay would have it come in from behind.
     choose(history, play, 0, () => Object.assign(note, { seconds: 1.5 }));
-    expect(history.changes.get(note)).toEqual([{ block: 0, place: { seconds: 1.5 } }]);
+    expect(history.readChanges().get(note)).toEqual([{ block: 0, place: { seconds: 1.5 } }]);
   });
 
   test('has the times of the blocks that a press could be near', () => {

@@ -108,6 +108,8 @@ Times may differ by 100 µs plus 0.002 % of the time, plus the slack the fingerp
 
 What a modifier did decides the assist class of a play, and with it the board the play ranks on. The notes show most of it: a note names its own tail and mode changes, and they are compared above. A replay states only what its notes can no longer show, and the table compares that with the document too, so a compared replay cannot understate a modifier to stay on the main board. Behind the first `#CONDITIONAL` branch other than the default the document does not have the chart, and that part is not compared.
 
+The table compares the notes of `chart.notes`, but a play of `#CONDITIONAL` blocks is re-judged from `chart.arrangedNotes` and what each block did to them (`changesRecorded`). L5 therefore judges such a replay once as it was played, and the notes in play at the end must be the played notes of `chart.notes`, whichever branches it took. Without this, an edited replay could list every note of the chart and be judged on fewer.
+
 A play that passes is stored as `L5` when it also holds L4. These plays cannot be compared and keep their layer:
 
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;
@@ -126,7 +128,7 @@ These gaps remain:
 - A single chart that gives hundreds of measures a length of their own leaves its last notes a tolerance of tens of milliseconds, wide enough to turn a GREAT into a PGREAT.
 - The document does not tell a chart that names LN from one that names no long-note mode, so a replay of a single chart can claim any mode for its LNs. A NONSTOP play is held to the rebuilt chart, which tells the two apart.
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
-- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board.
+- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board. It can also say that one block moved a note and the next moved it back: only where the notes end is compared.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
 - No layer distinguishes generated inputs from human input.

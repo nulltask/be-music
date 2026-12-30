@@ -16,7 +16,7 @@ Charts with KaleidBeat's `#CONDITIONAL` blocks made it worse. The judge core run
 
 **A replay records what each block did, not what a press met.** The notes as the play first laid them out (`chart.arrangedNotes`) carry the changes each block made to them. Re-judging starts from these notes and runs the blocks with the code of the play, `core/conditional-play.ts`. The hints are no longer written, and the ones no release had are gone. The fields are described in [Replay format](../replay.md#effective-chart-display-options).
 
-**Changes that no press can tell are left out,** so that a replay does not grow with every tempo change behind a block: a move between places more than a second of chart time behind the next block, and a move of a note that no block can bring in again.
+**Changes that no press can tell are left out,** so that a replay does not grow with every tempo change behind a block: a move between places more than a second of chart time behind the next block, and a move of a note that no block can bring in again. A note still in play at the end keeps the last of its moves. The changes therefore lead to the notes the play ended with (`chart.notes`), and the Scoreboard checks that they do: it compares those notes with the chart, but judges the notes the changes give.
 
 The alternatives were:
 
