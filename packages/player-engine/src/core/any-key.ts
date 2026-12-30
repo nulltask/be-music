@@ -47,13 +47,6 @@ export class AnyKeyRoutes {
     return this.routes.get(key);
   }
 
-  /** The lanes the routed ones among `keys` hold down; unrouted keys add nothing. */
-  routedLanes(keys: readonly string[]): Set<string> {
-    const lanes = new Set<string>();
-    for (const key of keys) for (const lane of this.routes.get(key) ?? []) lanes.add(lane);
-    return lanes;
-  }
-
   /** A press routed `keys` to `lanes`: they hold those lanes down until released. */
   route(keys: readonly string[], lanes: Iterable<string>): void {
     const routed = [...lanes];

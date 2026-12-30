@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { simulateReplay } from './simulate.ts';
 import type { ReplayInputEvent, ReplayRulesetResult } from './format.ts';
-import type { PlayerSummary } from '../core/engine.ts';
+import type { PlayerOptions, PlayerSummary } from '../core/engine.ts';
 import type { RulesetId } from '../ruleset/index.ts';
 
 /**
@@ -51,8 +51,14 @@ function simulatedJudgments(result: ReplayRulesetResult): Record<string, number>
 
 const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
-async function playAndSimulate(json: BeMusicJSON, inputs: readonly ReplayInputEvent[], ruleset: RulesetId) {
+async function playAndSimulate(
+  json: BeMusicJSON,
+  inputs: readonly ReplayInputEvent[],
+  ruleset: RulesetId,
+  extra: PlayerOptions = {},
+) {
   const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, {
+    ...extra,
     anyKey: true,
     replayInputSources: INPUT_SOURCES,
   });
@@ -146,6 +152,30 @@ describe('ANY KEY engine / simulator equivalence', () => {
     ];
     const { summary } = await playAndSimulate(json, inputs, ruleset);
     expect(summary.poor).toBe(0);
+  });
+
+  test.each(RULESETS)('%s: a long note let go stays let go when a key goes down twice', async (ruleset) => {
+    const json = chart(
+      [
+        { measure: 1, channel: '13', position: [0, 1], value: '01' }, // tap 1.0
+        { measure: 1, channel: '13', position: [1, 2], value: '01' }, // LN 1.5 → 2.5
+        { measure: 2, channel: '13', position: [1, 2], value: 'ZZ' },
+        { measure: 1, channel: '14', position: [7, 10], value: '01' }, // tap 1.7
+        { measure: 2, channel: '14', position: [0, 1], value: '01' }, // tap 2.0
+      ],
+      'ZZ',
+    );
+    const inputs = [
+      key(1_000_000, 'down', '11', 'z'), // takes the tap on 13, and its release never comes
+      key(1_500_000, 'down', '12', 's'), // takes the LN head on 13
+      key(1_600_000, 'up', '12', 's'), // lets it go: on 9 keys beatoraja waits 200 ms for another press of 13
+      key(1_700_000, 'down', '11', 'z'), // takes the first tap on 14 meanwhile, and holds 13 no more
+      key(1_750_000, 'up', '11', 'z'),
+      key(2_000_000, 'down', '12', 's'), // takes the second one, after the BAD of the LN
+      key(2_050_000, 'up', '12', 's'),
+    ];
+    const { summary } = await playAndSimulate(json, inputs, ruleset, { playVariant: '9' });
+    expect(summary).toMatchObject({ perfect: 3, bad: 1, poor: 0, maxCombo: 2 });
   });
 
   test.each(RULESETS)('%s: a press with no note in reach stays on its own lane', async (ruleset) => {

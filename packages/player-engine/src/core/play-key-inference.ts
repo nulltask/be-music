@@ -173,7 +173,7 @@ export function createKeyStateInference(
       // The hold carries no time of its own, so what fell due before the press settles while the lane is still up.
       settleThrough(nowSec, nowMs);
       const heldBefore = new Set([...pressed].filter((channel) => state.activeLongNotes.has(channel)));
-      step({ kind: 'hold', channels: pressed, inferred: true, ...(source !== undefined ? { source } : {}) });
+      step({ kind: 'hold', channels: pressed, inferred: true });
       step({
         kind: 'press',
         channels: pressed,
