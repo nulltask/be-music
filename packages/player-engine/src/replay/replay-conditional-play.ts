@@ -3,7 +3,6 @@ import {
   advanceConditionalPlay,
   createConditionalRun,
   endBehindHead,
-  followZonesInPlay,
   isJudgedInPlay,
   keepsJudgedTail,
   type ConditionalPlay,
@@ -49,11 +48,9 @@ export function createReplayConditionalPlay(
   player: 1 | 2 | undefined,
 ): ReplayConditionalPlay {
   const secondPlayer = player === 2;
-  const entries =
-    chart.arrangedNotes?.changesRecorded === true
-      ? resolveReplayArrangedNotes(chart)
-      : untagClockNotes(chart.notes, blocks, secondPlayer);
-  const notes = createReplayJudgeNotes({ notes: entries, lnMode: chart.lnMode });
+  const tellsChanges = chart.arrangedNotes?.changesRecorded === true;
+  const entries = tellsChanges ? resolveReplayArrangedNotes(chart) : untagClockNotes(chart.notes, blocks, secondPlayer);
+  const notes = createReplayJudgeNotes({ notes: entries, lnMode: chart.lnMode, conditionalBlocks: blocks });
   const changes = indexChanges(notes);
   const innerNotes = new Set<Note>(collectZoneInnerNotes(notes.scorableNotes));
   const reversal = createReversalReader(chart, blocks);
@@ -61,20 +58,23 @@ export function createReplayConditionalPlay(
   const follow = (block: number, byClock: boolean): void => {
     const made = changes.get(changeKey(block, byClock));
     if (made === undefined) return;
-    applyChanges(conditional, made, notes.scorableNotes, innerNotes);
+    applyChanges(conditional, made, innerNotes);
     moveJudgedZoneNotes(notes.scorableNotes);
     orderNotesByTime({ ...notes, invisibleNotes: [] });
     // A tail taken back to its head makes the note count once.
     conditional.revision = (conditional.revision ?? 0) + 1;
   };
-  const conditional = createRecordedPlay(
-    blocks.map((block) => (secondPlayer ? { ...block, ...readSecondPlayer(block) } : block)),
-    (block) => {
-      follow(block, false);
-      if (!secondPlayer) reversal.pass(block);
-    },
-    player,
-  );
+  const conditional = {
+    ...createRecordedPlay(
+      blocks.map((block) => (secondPlayer ? { ...block, ...readSecondPlayer(block) } : block)),
+      (block) => {
+        follow(block, false);
+        if (!secondPlayer) reversal.pass(block);
+      },
+      player,
+    ),
+    ...(tellsChanges ? {} : { keepsZoneLinks: true as const }),
+  };
   conditional.readDecidingBlocks = createDecidingBlocksReader(notes, conditional);
   if (secondPlayer) {
     const first = createRecordedPlay(blocks, (block) => {
@@ -168,12 +168,9 @@ function indexChanges({ noteOf }: ReplayJudgeNotes): ReadonlyMap<string, readonl
 function applyChanges(
   conditional: ConditionalPlay,
   made: readonly RecordedChange[],
-  scorableNotes: readonly TimedPlayableNote[],
   innerNotes: ReadonlySet<Note>,
 ): void {
   for (const change of made) moveNote(conditional, change);
-  if (made.some(({ state, change }) => change.inPlay !== undefined && 'zone' in state && state.zone !== undefined))
-    followZonesInPlay(conditional, scorableNotes);
   /** The places of the notes that stay, judged by now, though the play took them out here: no other comes in there. */
   const occupied = new Set<string>();
   for (const { state, change } of made) {

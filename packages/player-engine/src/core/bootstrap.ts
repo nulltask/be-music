@@ -765,17 +765,16 @@ function layOutPlaybackChart(
   const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
-  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
-  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
-  // The judge walks its lists by time.
-  for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
   hideDormantBranches(options.conditionalChart?.prepared?.conditionalBlocks, [
     notes,
-    scorableNotes,
     landmineNotes,
     invisibleNotes,
     dummyNotes,
   ]);
+  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  // The judge walks its lists by time.
+  for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
 
   return {
     chart: resolved,
