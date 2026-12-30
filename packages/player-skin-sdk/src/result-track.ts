@@ -32,7 +32,13 @@ export function resolveResultLamp(
     case 'PERFECT':
     case 'FULL_COMBO':
       return resolveClearLamp({ cleared: true, score }) === 'MAX' ? 'PERFECT' : 'FULL COMBO';
-    default:
+    case 'EX_HARD':
+    case 'HARD':
+    case 'NORMAL':
+    case 'EASY':
+    case 'LIGHT_ASSIST_EASY':
+    case 'ASSIST_EASY':
+    case 'NO_PLAY':
       return 'CLEAR';
   }
 }
