@@ -1,4 +1,4 @@
-import { resolveChart } from '@be-music/chart-model';
+import { resolveChart, resolveReferencedBmsWAVResources } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { resolvePlayChart } from '@be-music/player-engine';
@@ -7,6 +7,7 @@ import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
 import { loadPlayBGA } from '../../chart/play-bga.ts';
+import { DeferredDroppedFile } from '../../collection/dropped-file.ts';
 import { createChartSampleCache, type ChartSampleCache } from '../../runtime/chart-sample-cache.ts';
 import { createWebAudioSession } from '../../runtime/web-audio-session.ts';
 import {
@@ -14,12 +15,16 @@ import {
   hasLoadedBGA,
   isSilentJudgeTimingPlay,
   openPlayAudio,
+  playRemoteBytes,
   prepareAudio,
   prepareBGA,
   type PlayMediaContext,
 } from './play-media.ts';
 
-vi.mock('../../chart/play-audio.ts', () => ({ loadPlaySamples: vi.fn(async () => false) }));
+vi.mock(import('../../chart/play-audio.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadPlaySamples: vi.fn(async () => false),
+}));
 vi.mock('../../chart/play-bga.ts', () => ({
   collectPlayVideoFiles: vi.fn(() => []),
   loadPlayBGA: vi.fn(async () => undefined),
@@ -251,4 +256,28 @@ test('a `#CONDITIONAL` play loads the key-bound BGA of every branch', async () =
   await prepareBGA(media as unknown as PlayMediaContext);
   const loaded = vi.mocked(loadPlayBGA).mock.lastCall![0].keyBoundBGACues!;
   expect(loaded.map((cue) => cue.definitionId)).toEqual(['01', '02']);
+});
+
+test('a `#CONDITIONAL` play loads the samples of every branch, and counts their downloads', async () => {
+  const lines = ['#WAV01 a.wav', '#WAV02 b.wav', '#WAV03 c.wav', '#WAV04 d.wav', '#00111:01'];
+  const block = ['#CONDITIONAL 2', '#WHEN AUTO==1', '#00211:02', '#DEFAULT', '#00211:03', '#ENDCONDITIONAL'];
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS([...lines, ...block].join('\n')), {
+    conditionalBranches: true,
+  });
+  const files = ['a.wav', 'b.wav', 'c.wav', 'd.wav'].map(
+    (path, index) => new DeferredDroppedFile({ name: path, file: () => undefined }, path, 10 ** index),
+  );
+  const media = {
+    ...context({}),
+    source: { files: new Map(files.map((file) => [file.name, file])) },
+    chart: { chart, chartPath: 'chart.bms' },
+    hasBGA: false,
+    resolvedChart: chart,
+    conditionalChart,
+    preparedChart: { resolvedChart: resolveChart(chart) },
+  } as unknown as PlayMediaContext;
+  await prepareAudio(media);
+  const loaded = vi.mocked(loadPlaySamples).mock.lastCall![0].chart;
+  expect(Object.keys(resolveReferencedBmsWAVResources(loaded))).toEqual(['01', '02', '03']);
+  expect(playRemoteBytes(media)).toEqual({ samples: 111, bga: 0 });
 });
