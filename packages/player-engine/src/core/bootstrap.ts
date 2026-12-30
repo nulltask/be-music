@@ -1,4 +1,3 @@
-import { countChartNotes } from '../ruleset/chart-facts.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { hideDormantBranches } from './notes-in-play.ts';
@@ -113,8 +112,8 @@ export interface PreparedPlaybackChartData {
   practiceLoopStartSeconds?: number;
   practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
-  /** The chart's notes before the range was cut, counted as its note count is: PRACTICE's TOTAL scales against them. */
-  practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
+  /** The judged notes of the whole chart, before the range was cut: PRACTICE's TOTAL scales against their count. */
+  practiceSourceNotes?: readonly TimedPlayableNote[];
   practiceChangedObjectCount?: number;
   battleSourceVariant?: import('@be-music/chart-model').ChartPlayVariant;
   battleTempo?: number;
@@ -747,10 +746,8 @@ function layOutPlaybackChart(
       ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
       : createLaneBindings(channels, laneModeOptions);
   const conditionalBlocks = options.conditionalChart?.prepared?.conditionalBlocks;
-  // Counted on the whole chart as a play of it is, before PRACTICE takes the notes outside its range out.
-  const practiceSourceNotes = options.practice
-    ? countChartNotes({ ...bindJudgedNotes(placed, bindLanes), conditionalBlocks, lnMode: resolved.lnMode })
-    : undefined;
+  // Listed on the whole chart as a play of it does, before PRACTICE takes the notes outside its range out.
+  const practiceSourceNotes = options.practice ? bindJudgedNotes(placed, bindLanes).scorableNotes : undefined;
   // Without an `END TIME` the range reaches the end of the longest branch, so the one taken keeps its notes. The play
   // itself ends with the branches it takes (`createSessionPlayEnd`).
   const practiceRange =
