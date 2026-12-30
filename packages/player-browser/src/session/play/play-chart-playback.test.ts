@@ -3,6 +3,7 @@ import type { PlayerSummary } from '@be-music/player-engine';
 import {
   parseReplay,
   rejudgeReplay,
+  resolveReplayArrangedNotes,
   serializeReplay,
   type BeMusicReplay,
   type ReplayInputEvent,
@@ -163,12 +164,13 @@ async function playAndPlayBack(
   });
   const replay = parseReplay(serializeReplay(recorded!));
   // Another seed: playback draws nothing again.
-  return { live, summary, replay, ...(await playBack(entry, options, replay, seed + 1)) };
+  const viewer = { judgeRuleset: options.judgeRuleset };
+  return { live, summary, replay, ...(await playBack(entry, viewer, replay, seed + 1)) };
 }
 
-/** What playing `replay` back comes to. */
+/** What playing `replay` back comes to, for a viewer whose own options are `options`. */
 async function playBack(entry: LibraryChart, options: PlaySessionOptions, replay: BeMusicReplay, seed: number) {
-  const back = prepare(entry, { judgeRuleset: options.judgeRuleset, replay }, seed);
+  const back = prepare(entry, { ...options, replay }, seed);
   const played = await manualPlay(back.resolvedChart!, {
     ...resolveEngineSetupOptions(back),
     ...ENGINE,
@@ -279,6 +281,77 @@ describe('a recorded play plays back, whichever of the options that change the c
   });
 });
 
+// COPY moves a note to another lane, where it keeps its own; DOUBLE can then put a copy of another note on that lane.
+test.each(['RANDOM', 'S-RANDOM', 'MIRROR'] as const)(
+  'NOTES DBLCOPY with %s keeps the sounds on their lanes',
+  async (random) => {
+    const chart = chartEntry('double.bme', [HEADER, '#00113:0002\n#00119:0001', '#00212:0003\n#00218:0002'].join('\n'));
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const replay = await expectSamePlay(
+        chart,
+        { judgeRuleset: 'lr2', crazyNotes: 'DBLCOPY', random1P: random, random2P: random },
+        seed,
+      );
+      expect(replay.chart.notes.some((note) => note.doubled === true)).toBe(true);
+    }
+  },
+);
+
+// Neither object of measure 3 plays with one branch alone, since the long note of block 1 covers them: the two have one
+// source lane, one time and one tag, and S-RANDOM can put them on two lanes.
+test('S-RANDOM keeps the notes that only several `#CONDITIONAL` blocks decide on their lanes', async () => {
+  const chart = chartEntry(
+    'alternates.bmd',
+    [
+      HEADER,
+      '#00454:0000000001000000',
+      '#CONDITIONAL 1\n#WHEN MISS>=3\n#00314:010000\n#WHEN RATE<80\n#00314:020000\n#ENDCONDITIONAL',
+      '#CONDITIONAL 2\n#DEFAULT\n#00254:00010000\n#ENDCONDITIONAL',
+    ].join('\n'),
+  );
+  let parted = 0;
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const replay = await expectSamePlay(chart, { judgeRuleset: 'lr2', random1P: 'S-RANDOM' }, seed);
+    const alternates = resolveReplayArrangedNotes(replay.chart).filter(({ timeUs, type }) => {
+      return (
+        type === 'normal' && timeUs === replay.chart.notes.find((note) => note.conditional?.alternate === 1)!.timeUs
+      );
+    });
+    expect(alternates.map(({ conditional }) => conditional?.alternate ?? 0).sort((a, b) => a - b)).toEqual([0, 1]);
+    if (alternates[0]!.channel !== alternates[1]!.channel) parted += 1;
+  }
+  expect(parted).toBeGreaterThan(0);
+});
+
+describe("a playback keeps the viewer's own judging options out", () => {
+  const VIEWER: PlaySessionOptions = {
+    judgeAlgorithm: 'lowest',
+    bottomShiftableGauge: 'GROOVE',
+    autoScratch1P: true,
+    anyKey: true,
+  };
+
+  test.each([
+    ['lr2', 'lr2'],
+    ['dx', 'beatoraja'],
+    ['plugout', 'beatoraja'],
+    ['beatoraja', 'beatoraja'],
+  ] as const)('a play under %s, watched with the options of %s', async (judgeRuleset, watchedUnder) => {
+    const { summary, replay } = await playAndPlayBack(SEVEN_KEYS, { judgeRuleset }, 1);
+    const { played } = await playBack(SEVEN_KEYS, { ...VIEWER, judgeRuleset: watchedUnder }, replay, 2);
+    expect(score(played)).toEqual(score(summary));
+    expect(played.gauge).toEqual(summary.gauge);
+  });
+
+  test('a play that recorded no bottom for its gauge shift goes down as far as it did', async () => {
+    const options: PlaySessionOptions = { judgeRuleset: 'lr2', gaugeAutoShift: 'SELECT_TO_UNDER' };
+    const { summary, replay } = await playAndPlayBack(SEVEN_KEYS, options, 1, []);
+    expect(replay.play.bottomShiftableGauge).toBeUndefined();
+    const { played } = await playBack(SEVEN_KEYS, { judgeRuleset: 'lr2', bottomShiftableGauge: 'GROOVE' }, replay, 2);
+    expect(played.gauge).toEqual(summary.gauge);
+  });
+});
+
 const EVERY_LR2_GENERATOR = { addNotes: 50, addLongNotes: 100, addMines: 100 };
 
 describe('a recorded play plays back on a chart of', () => {
@@ -345,6 +418,20 @@ describe('a recorded play plays back on a chart of', () => {
           },
           seed,
         );
+  });
+
+  // DP FLIP moves the merged notes onto the 2P side, where 7 TO 9 finds none; the corrected merge keeps them.
+  test.each(['SP-TO-DP', 'SP-TO-DP-CORRECTED'] as const)('14 keys merged by %s, flipped, to 9', async (battleMode) => {
+    const entry = chartEntry(
+      'merge.bme',
+      lines(HEADER.replace('#PLAYER 1', '#PLAYER 3'), ...NOTES, '#00118:0100', '#00123:0102', '#00241:0101'),
+    );
+    for (const seed of [1, 2])
+      await expectSamePlay(
+        entry,
+        { judgeRuleset: 'lr2', battleMode, dpFlip: true, sevenToNinePattern: 1, random1P: 'S-RANDOM' },
+        seed,
+      );
   });
 
   test('`#CONDITIONAL` branches that put a note in the same cell', async () => {
@@ -588,6 +675,104 @@ test('long notes that end in the microsecond they start in', async () => {
   for (const options of [{ longNoteModifier: 'ADD_LN' }, { lr2Mania: { addLongNotes: 100 } }] as const) {
     const replay = await expectSamePlay(entry, { judgeRuleset: 'lr2', ...options });
     expect(replay.chart.notes.some((note) => note.type === 'long' && note.endTimeUs === note.timeUs)).toBe(true);
+  }
+});
+
+test('S-RANDOM keeps the sounds of the notes in one microsecond on their lanes', async () => {
+  // Measure 2 passes in a fraction of a microsecond, with a visible and an invisible note of one lane on each row.
+  const entry = chartEntry(
+    'warp-shuffle.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02\n#00111:01\n#00211:0102030102\n#00233:0201030201'].join(
+      '\n',
+    ),
+  );
+  let recorded = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { chart } = await expectSamePlay(entry, { judgeRuleset: 'lr2', random1P: 'S-RANDOM' }, seed);
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
+test.each([
+  ['LR2 ADD LONGNOTES beside ADD LN', { lr2Mania: { addNotes: 0, loudness: 0, addLongNotes: 50, addMines: 0 } }],
+  ['ADD LN alone', {}],
+])('%s makes the same notes of one microsecond long', async (_, options) => {
+  // Measure 2 passes in a fraction of a microsecond, with the notes of key 1 on every other row.
+  const lines = ['#BPM01 1e12', '#BPM02 187', '#00208:01', '#00308:02', '#00211:0100020003000100', '#00312:01'];
+  const entry = chartEntry('warp-holds.bme', [HEADER, ...lines].join('\n'));
+  let recorded = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      { judgeRuleset: 'lr2', longNoteModifier: 'ADD_LN', longNoteRate: 0.4, ...options },
+      seed,
+    );
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
+test('each long note of one microsecond keeps its mode when options make all of them long', async () => {
+  // Measure 2 passes in a fraction of a microsecond, with the notes of key 1 and key 2 taking turns. ADD CN makes some of
+  // them long, and LR2 the others.
+  const lines = [
+    '#BPM01 1e12',
+    '#BPM02 187',
+    '#00208:01',
+    '#00308:02',
+    '#00211:01000200',
+    '#00212:00010001',
+    '#00313:01',
+  ];
+  const entry = chartEntry('warp-all-long.bme', [HEADER, ...lines].join('\n'));
+  let mixed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      {
+        judgeRuleset: 'lr2',
+        longNoteModifier: 'ADD_CN',
+        longNoteRate: 0.4,
+        lr2Mania: { addNotes: 0, loudness: 0, addLongNotes: 100, addMines: 0 },
+      },
+      seed,
+    );
+    const modes = new Set(chart.notes.filter(({ channel }) => channel === '11').map(({ lnMode }) => lnMode));
+    if (modes.size > 1 && chart.notes.every(({ alternate }) => alternate === undefined)) mixed += 1;
+  }
+  expect(mixed).toBeGreaterThan(0);
+});
+
+test('a lane option keeps the sound that LR2 EXTRA MODE put where a note is on its lane', async () => {
+  // EXTRA MODE makes the 2P scratch a sound for a key again. Sound 01 belongs to key 1, which has a note in measure 3.
+  const lines = ['#00111:01', '#00211:0002', '#00226:0001', '#00311:0002', '#00326:0001', '#00421:03', '#00528:03'];
+  const entry = chartEntry('extra-cell.bme', [HEADER, ...lines].join('\n'));
+  let recorded = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { chart } = await expectSamePlay(
+      entry,
+      { judgeRuleset: 'lr2', lr2ExtraMode: true, random1P: 'lr2:CONVERGE' },
+      seed,
+    );
+    recorded += chart.notes.filter(({ alternate }) => alternate !== undefined).length;
+  }
+  expect(recorded).toBeGreaterThan(0);
+});
+
+test('EXTRA NOTE beside mines added to rows of one microsecond', async () => {
+  // Measure 2 passes in a fraction of a microsecond. Each of its rows has a sound for a cell its mines leave open.
+  const entry = chartEntry(
+    'warp-extra.bme',
+    [HEADER, '#BPM01 1e12\n#BPM02 187\n#00208:01\n#00308:02\n#00111:01\n#00201:0102030102030102\n#00311:01'].join('\n'),
+  );
+  for (const options of [{ mineModifier: 'ADD_RANDOM' }, { crazyAddMine: true }] as const) {
+    let recorded = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { chart } = await expectSamePlay(entry, { judgeRuleset: 'lr2', extraNoteDepth: 1, ...options }, seed);
+      recorded += chart.notes.filter(({ beat }) => beat !== undefined).length;
+    }
+    expect(recorded).toBeGreaterThan(0);
   }
 });
 

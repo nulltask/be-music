@@ -401,7 +401,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.drawNotes = prepared.renderNotes;
   ctx.mineNotes = prepared.renderLandmineNotes;
   ctx.invisibleNotes = prepared.renderInvisibleNotes;
-  const sevenToNine = resolveSevenToNine(ctx.options, arrangement);
+  const sevenToNine = resolveSevenToNine(ctx.options, arrangement, prepared);
   if (arrangement !== undefined) {
     ctx.randomSeeds = resolveRecordedSeeds(arrangement);
     // The recorded replay carries the FINAL note arrangement (post-flip, post-shuffle), so instead of re-rolling the
@@ -580,13 +580,28 @@ function resolveChartPlayEffect(
 function resolveSevenToNine(
   options: PlayChartContext['options'],
   arrangement: RecordedArrangement | undefined,
+  prepared: { readonly notes: readonly unknown[] },
 ): Parameters<typeof applySevenToNine>[1] {
   return {
+    flippedMerge: arrangement !== undefined && prepared.notes.length > 0 && isFlippedMerge(arrangement),
     sevenToNinePattern: arrangement ? (arrangement.play.sevenToNine?.pattern ?? 0) : options.sevenToNinePattern,
     sevenToNineType: arrangement ? (arrangement.play.sevenToNine?.type ?? 0) : options.sevenToNineType,
     hRandomThresholdBPM: arrangement ? arrangement.play.sevenToNine?.thresholdBPM : options.hRandomThresholdBPM,
     laneKeys: options.laneKeys,
   };
+}
+
+/**
+ * Whether DP FLIP moved the notes of the recorded DP-TO-SP merge out of the reach of 7 TO 9, which then dropped them: no
+ * judged note is left. The corrected SP TO DP, recorded under the same name, leaves the merge unflipped and keeps them.
+ */
+function isFlippedMerge({ chart, play }: RecordedArrangement): boolean {
+  return (
+    play.sevenToNine?.applied === true &&
+    play.dpFlip === true &&
+    play.battle?.mode === 'SP-TO-DP' &&
+    chart.notes.every(({ type }) => type === 'mine' || type === 'potion' || type === 'invisible')
+  );
 }
 
 /** Each side's lane random seed a replay recorded. */
@@ -659,6 +674,14 @@ function resolvePlaybackPreparation(
       twoPlayerMines: (lanes.random1P ?? 'OFF') === (lanes.random2P ?? 'OFF'),
     };
   const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
+  const { backgroundNotes } = arrangement!.chart;
+  const placedNotes = [...modifierNotes!, ...(backgroundNotes ?? [])];
+  const places = new Map<string, ReplayNote[]>();
+  for (const note of placedNotes) {
+    const place = places.get(placeOf(note));
+    if (place) place.push(note);
+    else places.set(placeOf(note), [note]);
+  }
   // The sides a battle took as assisted when it built the chart, else those AUTO SCRATCH plays.
   const assist = battle?.assist ?? play.autoScratch;
   return {
@@ -683,7 +706,7 @@ function resolvePlaybackPreparation(
     ...(longNotes !== undefined && 'rate' in longNotes
       ? {
           longNoteRate: longNotes.rate,
-          longNoteModifierPlacements: modifierNotes!
+          longNoteModifierPlacements: placedNotes
             .filter((note) => note.generatedLongNote)
             .map((note) => ({
               sourceChannel: note.sourceChannel ?? note.channel,
@@ -692,17 +715,19 @@ function resolvePlaybackPreparation(
               // The mode the addition gave the note, before the Long Note Override.
               lnMode: note.sourceLNMode ?? note.lnMode!,
               conditional: note.conditional,
+              alternate: numberAtPlace(note, places.get(placeOf(note))!),
             })),
         }
       : {}),
     ...(mines !== undefined && mines.modifier !== 'REMOVE'
       ? {
-          mineModifierPlacements: modifierNotes!
+          mineModifierPlacements: placedNotes
             .filter((note) => note.type === 'mine')
             // On the lane each had before the lane options: LR2's generators, EXTRA NOTE and 7 TO 9 read the lanes there.
             .map((note) => ({
               channel: note.sourceChannel ?? note.channel,
               timeUs: note.timeUs,
+              beat: note.beat,
               damage: note.damage,
               silent: note.silent,
             })),
@@ -716,12 +741,29 @@ function resolvePlaybackPreparation(
       mines: modifierNotes!
         .filter((note) => note.type === 'mine')
         .map((note) => ({ ...toRecordedObject(note), damage: note.damage, silent: note.silent })),
+      tellsBackground: backgroundNotes !== undefined,
     },
     // A replay rebuilds its 2P mines only when it recorded them.
     twoPlayerMines: recordedNotes!.some(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** What the notes that `ReplayNote.alternate` numbers share: the first has no number of its own. */
+function placeOf({ type, channel, sourceChannel, timeUs, doubled }: ReplayNote): string {
+  return [type === 'long' ? 'normal' : type, sourceChannel ?? channel, timeUs, doubled].join(':');
+}
+
+/**
+ * The number of `note` among the `notes` of its place, 0 for the first, or `undefined` where the replay does not tell. A
+ * replay leaves the numbers out where all of them are long notes: they are in order then.
+ */
+function numberAtPlace(note: ReplayNote, notes: readonly ReplayNote[]): number | undefined {
+  if (notes.some(({ alternate }) => alternate !== undefined)) return note.alternate ?? 0;
+  const areInOrder =
+    notes.length > 1 && notes.every((other) => other.type === 'long' && other.conditional === undefined);
+  return areInOrder ? notes.indexOf(note) : undefined;
 }
 
 /** A recorded note on the lane it had before the lane options. */

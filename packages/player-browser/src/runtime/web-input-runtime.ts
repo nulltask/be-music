@@ -136,9 +136,9 @@ function createKeyHandlers(options: WebInputRuntimeOptions): {
       code: keyEvent.code,
       pressedAt,
     });
-    // ALSO emit a kitty-state press: it is what holds the lane down in the engine's judge (key-state input — a lane
-    // is down from its kitty-state press to its release), so a long note stays held for as long as the key is. It
-    // also promotes the lane laser from a brief `flash-lane` flicker to a sustained `press-lane` so the lane glow
+    // ALSO emit a kitty-state press: it tells the engine that the input reports its key states. The `lane-input` above
+    // holds the lane down in the engine's judge until the release, so a long note stays held for as long as the key is;
+    // this one promotes the lane laser from a brief `flash-lane` flicker to a sustained `press-lane` so the lane glow
     // lasts the full hold (`applyEngineCommand` switches between the two on the view side). Browsers don't expose
     // the Kitty protocol so we synthesize the event here from the regular keydown — release symmetry lives in
     // `handleKeyUp` below. `pressTokens` mirrors the raw token list (the engine resolves channels itself).
