@@ -356,7 +356,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 ## 8. API（`/api/v0`）
 
-リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`GET /api/v0/openapi.json` と `/api-reference` で参照できます。次のパスは `/api/v0` からの相対パスです。
+リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`ENABLE_PUBLIC_API=true` の場合のみ、`GET /api/v0/openapi.json` と `/api-reference` で参照できます。次のパスは `/api/v0` からの相対パスです。
 
 | メソッド                 | パス                                         |
 | ------------------------ | -------------------------------------------- |
@@ -498,6 +498,8 @@ Scoreboard と Be-Music Registry は、方向ごとに 1 本のサービスバ�
 - **Registry が読むもの**（`ScoreboardCharts`）: 確認済みの譜面ファイルに対応する譜面 fingerprint、公開一覧にある譜面の chartset、ページがある譜面の LR2 でのプレイ人数・プレイ数・クリア数（公開一覧に載るまでは 0）です。仮登録の譜面の chartset は含めません。
 
 ### 譜面の公開読み取り API
+
+初期設定では、`/api/public/v0` 以下のリクエストには 404 を返します。`ENABLE_PUBLIC_API=true` で公開できます。ランキングの埋め込みはこの設定にかかわらず利用できます。
 
 `GET /api/public/v0/charts/{chartFingerprint}?ruleset=lr2` は公開一覧の譜面について、ゲストを除くアシストなしの上位 10 件と指定ルールセットの統計を返します。直下のプレイヤー数にはランキングの条件が適用され、`statistics` 内の人数にはゲストも含まれます。対象プレイがなければ統計は null です。認証情報なしで別オリジンから取得できます。スキーマは `/api/public/v0/openapi.json` にあります。バージョン 0 のあいだは、パスを変えずに内容が変わることがあります。`/api/public/v1` からは、互換性を損なう変更に新しいパスを用意します（[バージョンとマイグレーション](./versioning.ja.md#6-サービス)）。API のバージョンが保証するのは応答の形で、ベータ期間中の記録の保持は別に扱います。
 

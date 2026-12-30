@@ -31,7 +31,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 - `GET /api/v0/scores/:id` and `.../replay`.
 - Course runs (docs/scoreboard.md section 6.1): `POST /api/v0/course-scores`, the latest runs, one run, its replay,
   hiding a run, a course, its ranking and my rank on it, with bests (the trophy best included) per course and ruleset.
-- `GET /api/v0/openapi.json`: the OpenAPI 3.1 document, generated from the routes' valibot schemas
+- `GET /api/v0/openapi.json` (only with `ENABLE_PUBLIC_API=true`): the OpenAPI 3.1 document, generated from the routes' valibot schemas
   (`src/api/schemas.ts`), and its reference page at `/api-reference`. A copy is committed as
   [`openapi.json`](./openapi.json); the test fails when it is out of date, so refresh it with `vp test run -u` after
   changing the API.

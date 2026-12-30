@@ -54,14 +54,14 @@ export async function topPage(c: PageContext) {
             children: html`${Toggle(
               {
                 help: 'filters',
-                label: t.filters.anonymous,
+                label: t.latest.includeGuests,
                 description: t.filters.anonymousPlaysHelp,
                 on: includeAnonymous,
                 href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
               },
               messages,
             )}`,
-          })}<a class="text-sm underline" href="/references">${t.references.title}</a>${RecentScoresList(
+          })}<a class="text-sm underline" href="/references">${t.latest.importReferences}</a>${RecentScoresList(
             {
               scores: scores,
               infos: new Map(scores.map((entry) => [entry.scoreId, entry.info])),

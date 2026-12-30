@@ -150,7 +150,7 @@ describe('course pages', () => {
     // Stage 1 cleared, stage 2 failed on its first POOR, stage 3 never reached.
     expect(runPage.html).toContain('not reached');
     expect(runPage.html).toContain('2 / 3');
-    expect(runPage.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
+    expect(runPage.html).toContain('We scored this replay under three different rulesets.');
     expect(runPage.html).toContain(`/api/v0/course-scores/${failed.courseScoreId}/replay`);
     // The stage list links the stage charts.
     expect(runPage.html).toContain(`href="/charts/${encodeURIComponent(charts[2]!.chartFingerprint)}"`);
@@ -206,6 +206,7 @@ describe('course pages', () => {
     const after = await page(`/course-scores/${id}`, fay);
     expect(after.html).toContain(`${ORIGIN}${cardURL}`);
     expect(after.html).toContain('data-has-card="true"');
+    expect(after.html).toMatch(/data-share-save\s+href="[^"]+card\?v=[^"]+"\s+download="Be-Music-Scoreboard"/);
   });
 
   test('a hidden run is its player’s alone, on its page and in the lists', async () => {
