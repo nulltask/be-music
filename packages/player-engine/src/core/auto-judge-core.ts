@@ -52,6 +52,8 @@ export interface AutoJudgeConfig {
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
   dummyNotes: TimedPlayableNote[] | undefined;
+  /** The FREE ZONE notes of `17` and `27`, which are only drawn: a `#CONDITIONAL` block switches them with the others. */
+  freeZoneNotes: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */

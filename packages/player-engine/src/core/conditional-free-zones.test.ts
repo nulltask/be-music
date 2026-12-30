@@ -54,6 +54,21 @@ describe.each(RULESETS)('%s: the replay of a FREE ZONE in a branch', (judgeRules
     expect(counts).toMatchObject({ bad: 1, good: 1, poor: 0 });
     expect(replay.chart.notes.filter(({ type }) => type === 'freezone')).toEqual([]);
   });
+
+  test('leaves out such a zone too where another block has the tap or a zone', async () => {
+    const second = ['#CONDITIONAL 2.9', '#WHEN COMBO>=0', at(2, 'SG', 900), '#DEFAULT', '#ENDCONDITIONAL'];
+    const play = async (common: readonly string[], first: readonly string[]) => {
+      const block = ['#CONDITIONAL 2', '#WHEN COMBO>=0', ...first, '#DEFAULT', '#ENDCONDITIONAL'];
+      const script = tap(2849, '16', 30);
+      const lines = ['#RANK 3', '#00111:01', ...common, ...block, ...second];
+      return (await playConditional({ lines, script, judgeRuleset })).counts;
+    };
+    const expected = await play([at(2, '16', 900)], []);
+    // The note at 1 s is missed, and the press judges the tap: there is no zone to miss after it.
+    expect(expected).toMatchObject({ poor: 1 });
+    expect(await play([], [at(2, '16', 900)])).toEqual(expected);
+    expect(await play([at(2, '16', 900)], [at(2, 'SF', 500)])).toMatchObject({ poor: expected.poor + 1 });
+  });
 });
 
 describe.each(RULESETS)('%s: a FREE ZONE that several blocks decide', (judgeRuleset) => {
@@ -118,6 +133,90 @@ describe.each(RULESETS)('%s: a FREE ZONE that several blocks decide', (judgeRule
       '#ENDCONDITIONAL',
     ];
     await playAsWritten({ lines, picks: [1, 0], script: tap(2968, '16', 42), judgeRuleset });
+  });
+});
+
+describe.each(RULESETS)('%s: a tap that several blocks put in a FREE ZONE', (judgeRuleset) => {
+  type Branch = ReadonlyArray<readonly [channel: string, atMs: number]>;
+  const write = (branch: Branch) => branch.map(([channel, atMs]) => at(Math.floor(atMs / 1000), channel, atMs % 1000));
+  const block = (measure: number, taken: 0 | 1, when: Branch, otherwise: Branch) => [
+    `#CONDITIONAL ${measure}`,
+    // No play has a combo below nothing.
+    `#WHEN COMBO${taken === 0 ? '>=' : '<'}0`,
+    ...write(when),
+    '#DEFAULT',
+    ...write(otherwise),
+    '#ENDCONDITIONAL',
+  ];
+
+  test.each<[string, Branch, picks: readonly [0 | 1, 0 | 1], first: readonly Branch[], second: readonly Branch[]]>([
+    // Neither block alone puts the tap in a zone.
+    ['is in the zone they make together', [['16', 3100]], [0, 0], [[], [['SG', 2500]]], [[['SG', 2900]], []]],
+    [
+      'is in the zone that ends later with the second block',
+      [
+        ['16', 2700],
+        ['16', 3100],
+      ],
+      [1, 0],
+      [[], [['SG', 2500]]],
+      [[['SG', 3300]], []],
+    ],
+    [
+      'leaves the zone that the second block takes away with it',
+      [['16', 3950]],
+      [1, 0],
+      [[['SG', 3700]], [['SG', 3350]]],
+      [
+        [
+          ['16', 2750],
+          ['SF', 3950],
+        ],
+        [],
+      ],
+    ],
+    [
+      'is in no zone where each block takes one away',
+      [['16', 3100]],
+      [0, 0],
+      [[], [['SF', 3000]]],
+      [
+        [],
+        [
+          ['SG', 2900],
+          ['SG', 3200],
+        ],
+      ],
+    ],
+    ['comes with one block and its zone with the other', [], [0, 0], [[['SF', 3000]], []], [[['16', 3100]], []]],
+    [
+      'is in the one zone of two that start together',
+      [['SG', 3900]],
+      [0, 0],
+      [[['SG', 3000]], [['SG', 3950]]],
+      [
+        [
+          ['SF', 3800],
+          ['SF', 3000],
+        ],
+        [
+          ['SF', 3400],
+          ['SF', 3800],
+        ],
+      ],
+    ],
+  ])('%s', async (_, common, picks, [firstWhen, firstDefault], [secondWhen, secondDefault]) => {
+    const lines = [
+      '#00111:01',
+      ...write(common),
+      ...block(2, picks[0], firstWhen!, firstDefault!),
+      ...block(2.6, picks[1], secondWhen!, secondDefault!),
+    ];
+    await playAsWritten({ lines, picks, script: [], judgeRuleset, driver: 'auto' });
+    for (const pressMs of [3080, 3320, 3900]) {
+      const script = tap(pressMs, '16', 40);
+      await playAsWritten({ lines, picks, script, judgeRuleset, driver: 'manual' });
+    }
   });
 });
 
@@ -203,6 +302,36 @@ describe.each(RULESETS)('%s: a FREE ZONE of the branch taken', (judgeRuleset) =>
     const { audio } = await playAsWritten({ lines, picks: [0], script: tap(3100, '16', 60), judgeRuleset });
     expect(audio.some((entry) => entry.includes('SG:02'))).toBe(false);
   });
+});
+
+test('a tap that went to the zone of the branch taken is judged again there, or as an older play had it', async () => {
+  // The first block has the tap in a zone from 2.75 s on, whose end each branch of the second block puts elsewhere.
+  const lines = [
+    '#RANK 3',
+    '#00111:01',
+    at(2, 'SG', 750),
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=0',
+    at(2, '16', 800),
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 2.6',
+    '#WHEN COMBO>=0',
+    at(3, 'SG', 650),
+    '#DEFAULT',
+    at(3, 'SG', 150),
+    '#ENDCONDITIONAL',
+  ];
+  // Pressed in the zone but past the tap: a GREAT, where a zone without a tap gives a PGREAT.
+  const { counts, replay } = await playConditional({ lines, script: tap(3200, '16', 40), judgeRuleset: 'lr2' });
+  expect(counts).toMatchObject({ pgreat: 0, great: 1 });
+  expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 0, great: 1 });
+  // The tags tell the rest of what the blocks did.
+  expect(replay.chart.arrangedNotes).toEqual({ removed: [], added: [], changesRecorded: true });
+
+  // An older play left the tap with the zone it was in at the start, and its replay does not tell of the blocks.
+  delete replay.chart.arrangedNotes;
+  expect(simulateReplay(replay, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 1, great: 0 });
 });
 
 test('a replay that does not tell of the zones the blocks took out is judged as it was', async () => {

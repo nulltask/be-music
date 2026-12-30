@@ -133,6 +133,7 @@ export function judgeReplay(
       // the one it recorded.
       invisibleNotes: [],
       dummyNotes: undefined,
+      freeZoneNotes: undefined,
       laneSoundNotes: [],
       wavResources: {},
       landmineSampleKeys: undefined,
