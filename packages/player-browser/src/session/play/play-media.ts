@@ -13,14 +13,13 @@ import {
   resolveLRXBGAProgram,
   type BGAOverflow,
   type KeyBoundBGACue,
-  type ResolvedChart,
   type TimedSampleTrigger,
   type TimingResolver,
 } from '@be-music/chart-model';
 import { resolvePlayBGAOverflow } from '../../chart/bga-overflow.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeTimingAutoAdjust } from '@be-music/player-engine/display';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type { Texture } from 'pixi.js';
 import { loadBMDSynthSamples } from '../../chart/bmd-synthesis.ts';
 import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
@@ -59,7 +58,6 @@ import {
   type WebAudioSession,
 } from '../../runtime/web-audio-session.ts';
 import { buildBGATimeline, clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
-import { selectNotesInPlay } from './notes-in-play.ts';
 import type { PlayDisposeOptions, PlaySessionOptions } from './play-options.ts';
 import { resolveGameplayAudioTailCleanupDelayMs } from './result-delay.ts';
 
@@ -504,9 +502,8 @@ export function disposeGameplayAudioGraphAfterDelay(
 /** What {@link disposePlayAudio} tears down: the media state, and what the audio tail is measured against. */
 export interface PlayMediaTeardownContext extends PlayMediaContext {
   readonly chartEnded: boolean;
-  readonly notes: readonly TimedPlayableNote[];
+  readonly notes: readonly NoteInPlay[];
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
-  readonly activePlayChart?: ResolvedChart | undefined;
   currentSeconds(): number;
 }
 
@@ -528,7 +525,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
           resolveGameplayAudioTailCleanupDelayMs(
             {
               chart: audioTailChart,
-              notes: selectNotesInPlay(ctx, ctx.notes),
+              notes: ctx.notes,
               autoSampleTriggers: ctx.autoSampleTriggers,
               decodedSamples: ctx.decodedSamples,
               bmsonSlicePlayback: ctx.bmsonSlicePlayback,

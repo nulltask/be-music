@@ -2,6 +2,7 @@ import { DUMMY_NOTE_ALPHA } from '../../shared/playfield/dummy-note.ts';
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, test } from 'vite-plus/test';
+import { listNotesInPlay } from '@be-music/player-engine/display';
 import { BEATORAJA_OP, normalizeBeatorajaNote, normalizeBeatorajaImages } from '@be-music/skin-beatoraja';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 import {
@@ -284,13 +285,20 @@ describe('BeatorajaNoteLayer invisible objects', () => {
     layer.update(frame, 1, new Set(), undefined, true);
     expect(marker!.visible).toBe(true);
     // Nor does a note of a `#CONDITIONAL` branch that is not in play.
-    layer.update(
-      { ...frame, invisibleNotes: [{ ...frame.invisibleNotes[0]!, conditionalHidden: true }] },
-      1,
-      new Set(),
-      undefined,
-      true,
-    );
+    const { invisibleNotes } = listNotesInPlay({
+      notes: [],
+      renderNotes: [],
+      renderLandmineNotes: [],
+      renderInvisibleNotes: [
+        {
+          ...frame.invisibleNotes[0]!,
+          invisible: true,
+          event: { measure: 0, position: [1, 4], channel: '31', value: '01' },
+          conditionalHidden: true,
+        },
+      ],
+    });
+    layer.update({ ...frame, invisibleNotes }, 1, new Set(), undefined, true);
     expect(marker!.visible).toBe(false);
     // Invalid channels never create inspection markers.
     layer.update(

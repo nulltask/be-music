@@ -8,13 +8,7 @@ import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runti
  * The functions read and write the scene's state through {@link PlayEngineContext}; the play session passes itself.
  */
 
-import type {
-  ChartPlayVariant,
-  RandomDraws,
-  ResolvedChart,
-  TimedSampleTrigger,
-  TimingResolver,
-} from '@be-music/chart-model';
+import type { ChartPlayVariant, RandomDraws, TimedSampleTrigger, TimingResolver } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
@@ -32,7 +26,7 @@ import type {
   PlayerJudgeComboSignalState,
   PlayerStateSignals,
 } from '@be-music/player-engine/signals';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type {
   BeMusicReplay,
   ReplayRecordingOptions,
@@ -71,7 +65,6 @@ import { logger } from '../../logger.ts';
 import { buildEngineAudio, resolveEngineSetupOptions, type SharedEngineOptions } from './play-engine-options.ts';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
-import { selectNotesInPlay } from './notes-in-play.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
 import { canSwitchAutoPlay, resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
@@ -160,15 +153,14 @@ export interface PlayEngineContext
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly randomDraws: RandomDraws | undefined;
-  readonly conditionalChart?: BeMusicJSON | undefined;
-  readonly activePlayChart?: ResolvedChart | undefined;
   /** The chart second the play starts at (`prepareChart`). */
   readonly chartStartSeconds: number;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
+  readonly conditionalChart?: BeMusicJSON | undefined;
   readonly preparedChart: PreparedPlaybackChartData | undefined;
-  readonly notes: TimedPlayableNote[];
+  readonly notes: readonly NoteInPlay[];
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
   readonly timingResolver: TimingResolver | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
@@ -568,7 +560,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
   return resolveAudioEndSeconds(
     {
       chart,
-      notes: selectNotesInPlay(ctx, ctx.notes),
+      notes: ctx.notes,
       autoSampleTriggers: ctx.autoSampleTriggers,
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
@@ -858,7 +850,7 @@ function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSumm
   const { judgedNotes } = countJudgmentTotals(summary);
   if (summary.total > 0 && judgedNotes >= summary.total) ctx.playMoments.allNotesDoneAtMs ??= ctx.playClock();
   // Note: the per-note `judged` flag is no longer synced here. The renderer's `this.notes` /
-  // `this.mineNotes` are references into the same `PreparedPlaybackChartData` instance the engine is
+  // `this.mineNotes` hold the note objects of the same `PreparedPlaybackChartData` instance the engine is
   // judging against (handed in via `engineOptions.preparedChart`), so when the engine sets
   // `note.judged = true` the renderer sees it on the next paint with no copy step. The fragile
   // index-based sync this used to perform was the source of the Phase-4c HIDE-on-judge dropout, the
@@ -1111,7 +1103,7 @@ function handleSharedEngineChartFinished(
   const viewTiming = ctx.theme.timing();
   const ending = resolvePlayEnding({
     summary: finalSummary,
-    notes: selectNotesInPlay(ctx, ctx.notes),
+    notes: ctx.notes,
     timing: ctx.timingResolver,
     currentSeconds: ctx.currentSeconds(),
     tempo: ctx.playbackTempo,

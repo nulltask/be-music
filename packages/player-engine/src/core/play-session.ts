@@ -1,6 +1,7 @@
 import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
 import { resolveConditionalBranches } from './conditional-branches.ts';
+import { listNotesInPlay } from './notes-in-play.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
@@ -416,6 +417,7 @@ function createSessionSignals(
   playEndSeconds: number;
 } {
   const highSpeed = resolveHighSpeedMultiplier(options.highSpeed);
+  const inPlay = listNotesInPlay(playbackChart);
   const playEndSeconds =
     conditional?.playEndSeconds?.() ??
     Math.max(
@@ -430,9 +432,9 @@ function createSessionSignals(
       currentSeconds: chartStartSeconds,
       totalSeconds: playEndSeconds,
       summary,
-      notes: playbackChart.renderNotes,
-      landmineNotes: playbackChart.renderLandmineNotes,
-      invisibleNotes: playbackChart.renderInvisibleNotes,
+      notes: inPlay.drawNotes,
+      landmineNotes: inPlay.mineNotes,
+      invisibleNotes: inPlay.invisibleNotes,
     }),
     inputSignals: createPlayerInputSignalBus(),
     playEndSeconds,
@@ -507,6 +509,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const { playbackChart, chartInPlay, chartOptions } = chart;
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
+  let inPlay = listNotesInPlay(playbackChart);
   const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
@@ -514,9 +517,15 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       return current()?.totalSeconds ?? input.totalSeconds;
     },
     summary,
-    notes: playbackChart.renderNotes,
-    landmineNotes: playbackChart.renderLandmineNotes,
-    invisibleNotes: playbackChart.renderInvisibleNotes,
+    get notes() {
+      return inPlay.drawNotes;
+    },
+    get landmineNotes() {
+      return inPlay.mineNotes;
+    },
+    get invisibleNotes() {
+      return inPlay.invisibleNotes;
+    },
     audioBackend: input.audioBackendLabel,
     ...(input.secondPlayer !== undefined ? { summary2P: input.secondPlayer.summary } : {}),
     ...(bmsonBGA ? { resolveBmsonBGA: (seconds: number) => bmsonBGA.read(seconds) } : {}),
@@ -573,6 +582,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     if (revision !== conditional.revision || secondRevision !== second?.revision) {
       revision = conditional.revision;
       secondRevision = second?.revision;
+      inPlay = listNotesInPlay(playbackChart);
       input.presentation.follow(readBranchChart());
       playbackChart.onConditionalTimeline?.(
         applyBranchScroll(readBranchChart(), playbackChart),

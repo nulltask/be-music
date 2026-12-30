@@ -5,7 +5,6 @@
  */
 import { Container, Graphics, Text, TextStyle, type Texture } from 'pixi.js';
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import type { TimedLandmineNote } from '@be-music/player-engine/display';
 import type { PlaySide } from '@be-music/player-scene-model';
 import { resolveGameplayLaneGeometry, type GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
@@ -19,7 +18,7 @@ import type { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import type { BeMusicGameplayLayout, BeMusicStage } from '../../skin/be-music/types.ts';
 import type { SideLaneRun } from './playfield/measure-line-runs.ts';
 import type { PlayfieldBGATarget } from '../types.ts';
-import type { PlayfieldRuntime, RuntimeNote } from './playfield/context.ts';
+import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from './playfield/context.ts';
 
 export class PlayLayers {
   /** The host the layers draw on, from the first `attach`. */
@@ -128,7 +127,7 @@ export class PlayLayers {
   drawCursor:
     | {
         notes: readonly RuntimeNote[];
-        mines: readonly TimedLandmineNote[];
+        mines: readonly RuntimeMineNote[];
         seconds: number;
         note: number;
         mine: number;

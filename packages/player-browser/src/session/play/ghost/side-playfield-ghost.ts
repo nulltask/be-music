@@ -11,12 +11,11 @@
  */
 
 import type { TimingResolver } from '@be-music/chart-model';
-import type { TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { MineInPlay, NoteInPlay } from '@be-music/player-engine/display';
 import { resolveLR2MoneyScore, createEmptyScore, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import { createPlayState, type PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgmentKind } from '../../../skin/be-music/types.ts';
 import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from '../../../view/shared/playfield/context.ts';
-import { selectNotesInPlay, type NotesInPlayContext } from '../notes-in-play.ts';
 import type { PlayJudgeSideState } from '../play-presentation.ts';
 import type { GhostPresentation } from './ghost.ts';
 import { toGhostChannel, type GhostSide } from './ghost-side.ts';
@@ -40,9 +39,9 @@ export interface SidePlayfieldGhostTarget {
 }
 
 /** The live chart the ghost's notes are placed on: its notes (for their beats) and its timing. */
-export interface GhostFieldChart extends NotesInPlayContext {
-  readonly notes: readonly TimedPlayableNote[];
-  readonly mineNotes: readonly TimedLandmineNote[];
+export interface GhostFieldChart {
+  readonly notes: readonly NoteInPlay[];
+  readonly mineNotes: readonly MineInPlay[];
   readonly timingResolver: Pick<TimingResolver, 'beatToSeconds'> | undefined;
 }
 
@@ -107,13 +106,12 @@ export interface GhostField {
 /** Places `timeline`'s notes and mines on the ghost's lanes of the live chart `chart`. */
 export function buildGhostField(timeline: GhostTimeline, chart: GhostFieldChart): GhostField {
   const points: { seconds: number; beat: number }[] = [];
-  // The notes of the `#CONDITIONAL` branches not in play sit on the clocks of their own branches.
-  for (const note of selectNotesInPlay(chart, chart.notes)) {
+  for (const note of chart.notes) {
     points.push({ seconds: note.seconds, beat: note.beat });
     if (note.endSeconds !== undefined && note.endBeat !== undefined)
       points.push({ seconds: note.endSeconds, beat: note.endBeat });
   }
-  for (const mine of selectNotesInPlay(chart, chart.mineNotes)) points.push({ seconds: mine.seconds, beat: mine.beat });
+  for (const mine of chart.mineNotes) points.push({ seconds: mine.seconds, beat: mine.beat });
   const beatAt = createSecondsToBeat(points, chart.timingResolver);
   // The view reads nothing of a note's source event; any of the chart's keeps the type whole.
   const event = chart.notes[0]?.event ?? chart.mineNotes[0]?.event;
