@@ -1,6 +1,6 @@
 import type { ResolvedChart } from '@be-music/chart-model';
 import type { BeatorajaPlayChartLayout } from '../play-stage.ts';
-import type { BeatorajaPlayScroll } from './scroll-placement.ts';
+import type { BeatorajaLaneScroll, BeatorajaPlayScroll } from './scroll-placement.ts';
 
 export interface ConditionalTimeline {
   /** The chart on the path picked so far, as the play scrolls it. The session replaces it on each choice. */
@@ -11,15 +11,14 @@ export interface ConditionalTimeline {
 
 /**
  * The layout of the path a `#CONDITIONAL` play takes, read every frame and built once per choice. `resolveScroll` gives
- * the path's scroll by the rules `initial` was made with: the session's own mapper also applies HS-FIX, which this skin
- * does not.
+ * the path's scroll.
  */
 export function followConditionalTimeline(
   initial: BeatorajaPlayChartLayout,
   play: ConditionalTimeline,
   resolveScroll: (
     active: ResolvedChart,
-  ) => Pick<BeatorajaPlayScroll, 'scrollMapper' | 'timelineBeats' | 'beatToSeconds' | 'barLines'>,
+  ) => BeatorajaLaneScroll & Pick<BeatorajaPlayScroll, 'beatToSeconds' | 'barLines'>,
 ): () => BeatorajaPlayChartLayout {
   let previous: ResolvedChart | undefined;
   let current = initial;
@@ -34,6 +33,7 @@ export function followConditionalTimeline(
       beatAtSeconds: play.beatAtSeconds,
       beatToSeconds: scroll.beatToSeconds,
       scrollMapper: scroll.scrollMapper,
+      noteDrawRules: scroll.noteDrawRules,
       timelineBeats: scroll.timelineBeats,
       guideEvents: events,
       markers: {

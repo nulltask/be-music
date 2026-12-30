@@ -123,30 +123,37 @@ export function judgeReplay(
       recorded.conditional,
       autoChannels,
     );
+  const reversalUs = chart.reversalActivationUs ?? chart.reversalTimeUs;
   const state = createJudgeCoreState(
     {
       ruleset: judged,
       scorableNotes,
       landmineNotes,
+      // The replay is judged, not sounded or drawn: its notes that only do that are left out, and a mine's damage is
+      // the one it recorded.
       invisibleNotes: [],
+      dummyNotes: undefined,
       laneSoundNotes: [],
+      wavResources: {},
+      landmineSampleKeys: undefined,
+      idBase: 36,
+      sourceFormat: 'bms',
+      mineDamageBase: 36,
+      omitTraceEffects: true,
       scratchChannels,
       autoScratch: autoPlay || play.autoScratch.p1 || play.autoScratch.p2,
       autoScratchChannels: autoChannels,
-      ...(play.anyKey === true && !autoPlay ? { anyKey: true } : {}),
+      anyKey: play.anyKey === true && !autoPlay,
       judgeMsPerChartSecond: 1000,
-      omitTraceEffects: true,
-      wavResources: {},
-      idBase: 36,
-      sourceFormat: 'bms',
+      startSeconds: 0 - (play.openingMeasureUs ?? 0) / 1e6,
+      // PRACTICE records no replay.
+      practiceFromSeconds: undefined,
       get reversalSeconds() {
         if (recorded !== undefined) return recorded.readReversalSeconds();
         return chart.reversalTimeUs === undefined ? undefined : chart.reversalTimeUs / 1e6;
       },
-      ...(recorded !== undefined ? { conditional: recorded.conditional } : {}),
-      ...(chart.reversalActivationUs !== undefined || chart.reversalTimeUs !== undefined
-        ? { reversalAnchor: { seconds: (chart.reversalActivationUs ?? chart.reversalTimeUs!) / 1e6 } }
-        : {}),
+      reversalAnchor: reversalUs === undefined ? undefined : { seconds: reversalUs / 1e6 },
+      conditional: recorded?.conditional,
       endOnFailure: options.endOnFailure,
     },
     score,

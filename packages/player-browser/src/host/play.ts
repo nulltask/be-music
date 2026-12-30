@@ -28,7 +28,7 @@ import {
   type SystemSound,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
-import type { EveryField } from '@be-music/shared-utils/core';
+import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import type { Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { GameplayRecorderResult } from '../recording/gameplay-recorder.ts';
@@ -46,15 +46,15 @@ import type { GhostSource } from '../session/play/ghost/ghost.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
 import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
-import { PlaySceneSession } from '../session/play/play-scene-session.ts';
+import { PlaySceneSession, type PlaySceneFacts } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
 import type { PlayReplayViewScale, PlaySessionTheme } from '../session/play/play-session-theme.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
-import { BeatorajaPlayView } from '../view/beatoraja/play-view.ts';
-import { BuiltInPlayView, LIFT_SKINS } from '../view/built-in/play-view.ts';
-import { LR2PlayView } from '../view/lr2/play-view.ts';
+import { BeatorajaPlayView, type BeatorajaPlayViewOptions } from '../view/beatoraja/play-view.ts';
+import { BuiltInPlayView, LIFT_SKINS, type BuiltInPlayViewOptions } from '../view/built-in/play-view.ts';
+import { LR2PlayView, type LR2PlayViewOptions } from '../view/lr2/play-view.ts';
 import { readLR2SongSkin } from '../view/lr2/scene-skin.ts';
 import { LR2TextureRetainer } from '../view/lr2/texture-retainer.ts';
 import type { PlayFrame, PlayIntent, PlayView, PlayfieldSkin } from '../view/types.ts';
@@ -63,7 +63,7 @@ import type { BPMGuideKinds } from '../chart/bpm-guide.ts';
 import { resolveLaneInputTokens } from '../session/play/play-cover-keys.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { keyboardEventToTokens } from '../runtime/web-input-runtime.ts';
-import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
+import { loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
 
 const log = logger('gameplay');
 
@@ -78,8 +78,10 @@ export type PlaySceneKit = BuiltInKit | LR2PlayKit | BeatorajaKit;
  * (`autoPlay`, the gauge, the lane options, the hi-speed and HS-FIX, the covers), the tempo, the audio mix, the BGA and
  * the debug drawing options.
  */
-export type PlaySceneSettings = Omit<
-  PlaySessionOptions,
+export type PlaySceneSettings = Omit<PlaySessionOptions, SceneMadeOption>;
+
+/** The session's options that are no setting: the scene makes each (`sceneMadeOptions`) from its own options and events. */
+type SceneMadeOption =
   | 'beMusicEffects'
   | 'onExit'
   | 'onRestart'
@@ -96,8 +98,7 @@ export type PlaySceneSettings = Omit<
   | 'conditionalLamp'
   | 'audio'
   | 'course'
-  | 'courseInfo'
->;
+  | 'courseInfo';
 
 /** The course a play is a stage of: the stage's rules and carried-in state, and the course as a skin shows it. */
 export interface PlaySceneCourse {
@@ -332,8 +333,6 @@ interface FamilyPlayView {
   /** The view draws the LIFT (the session theme's `drawsLift`). */
   readonly drawsLift?: boolean;
   uploadTextures(textures: Iterable<Texture | undefined>, isCancelled: () => boolean): Promise<void>;
-  setShowInvisibleNotes(enabled: boolean): void;
-  setBPMGuideKinds(kinds: BPMGuideKinds): void;
   updateKit(kit: PlaySceneKit): void;
 }
 
@@ -364,19 +363,21 @@ function createPlayView(
 ): FamilyPlayView {
   const { settings, course, source } = options;
   if (kit.family === 'beatoraja') {
-    const view = new BeatorajaPlayView(kit, play, {
-      ...(settings.showInvisibleNotes !== undefined ? { showInvisibleNotes: settings.showInvisibleNotes } : {}),
-      ...(settings.bpmGuideKinds !== undefined ? { bpmGuideKinds: settings.bpmGuideKinds } : {}),
-      ...(settings.autoPlay !== undefined ? { autoPlay: settings.autoPlay } : {}),
-      ...(settings.dpFlip !== undefined ? { dpFlip: settings.dpFlip } : {}),
-      ...(course?.view !== undefined ? { course: course.view } : {}),
-      ...(settings.nonstop !== undefined ? { nonstop: settings.nonstop } : {}),
-      chartOptionProgram: options.replay ? options.replay.chart.chartOptions : settings.nonstop?.chartOptions,
-      ...(source !== undefined ? { source } : {}),
-      // The skin's Lua sounds play through the audio service, owned by the scene's session (not the play, which owns its
-      // audio graph: a play that ended keeps ringing out after the scene leaves).
-      skinSounds: options.audio.skinSounds.owned(soundOwner),
-    });
+    const view = new BeatorajaPlayView(
+      kit,
+      play,
+      withoutUndefined<BeatorajaPlayViewOptions>({
+        autoPlay: settings.autoPlay,
+        dpFlip: settings.dpFlip,
+        course: course?.view,
+        nonstop: settings.nonstop,
+        chartOptionProgram: options.replay ? options.replay.chart.chartOptions : settings.nonstop?.chartOptions,
+        source,
+        // The skin's Lua sounds play through the audio service, owned by the scene's session (not the play, which owns
+        // its audio graph: a play that ended keeps ringing out after the scene leaves).
+        skinSounds: options.audio.skinSounds.owned(soundOwner),
+      }),
+    );
     return {
       view,
       playfieldSkin: view.playfieldSkin,
@@ -385,24 +386,9 @@ function createPlayView(
       replayView: () => view.replayView(),
       drawsLift: true,
       uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
-      setShowInvisibleNotes: (enabled) => view.setShowInvisibleNotes(enabled),
-      setBPMGuideKinds: (kinds) => view.setBPMGuideKinds(kinds),
       updateKit: (next) => (next.family === 'beatoraja' ? view.updateKit(next) : ignoreKit(next, 'beatoraja')),
     };
   }
-  const drawing = {
-    ...(settings.visualConstant !== undefined ? { visualConstant: settings.visualConstant } : {}),
-    ...(settings.noteDurationMs !== undefined ? { noteDurationMs: settings.noteDurationMs } : {}),
-    ...(settings.constantFadeMs !== undefined ? { constantFadeMs: settings.constantFadeMs } : {}),
-    ...(settings.judgeTimingMs !== undefined ? { judgeTimingMs: settings.judgeTimingMs } : {}),
-    ...(settings.bpmGuide !== undefined ? { bpmGuide: settings.bpmGuide } : {}),
-    ...(settings.bpmGuideKinds !== undefined ? { bpmGuideKinds: settings.bpmGuideKinds } : {}),
-    ...(settings.bga !== undefined ? { bga: settings.bga } : {}),
-    ...(settings.autoPlay !== undefined ? { autoPlay: settings.autoPlay } : {}),
-    ...(settings.nonstop !== undefined ? { nonstop: settings.nonstop } : {}),
-    ...(settings.showInvisibleNotes !== undefined ? { showInvisibleNotes: settings.showInvisibleNotes } : {}),
-    ...(source !== undefined ? { source } : {}),
-  };
   if (kit.family === 'lr2') {
     const skin = readLR2SongSkin(kit.skin, {
       ...options.chartFacts,
@@ -411,21 +397,28 @@ function createPlayView(
       ...(course?.view !== undefined ? { course: course.view } : {}),
       ...(options.replay !== undefined ? { replay: true } : {}),
     });
-    const view = new LR2PlayView({ ...kit, skin }, play, {
-      ...drawing,
-      ...(settings.bgaSize !== undefined ? { bgaSize: settings.bgaSize } : {}),
-      ...(settings.autoScratch1P !== undefined ? { autoScratch1P: settings.autoScratch1P } : {}),
-      ...(settings.autoScratch2P !== undefined ? { autoScratch2P: settings.autoScratch2P } : {}),
-      ...(settings.scoreGraph !== undefined ? { scoreGraph: settings.scoreGraph } : {}),
-      ...(settings.battleMode !== undefined ? { battleMode: settings.battleMode } : {}),
-      ...(settings.lr2ExtraMode !== undefined ? { lr2ExtraMode: settings.lr2ExtraMode } : {}),
-      // A view labels the gauge by its type; the source of a qualified pick (`lr2:HARD`) stays with the engine.
-      ...(settings.gauge2P !== undefined ? { gauge2P: gaugePickType(settings.gauge2P) } : {}),
-      gauge: gaugePickType(play.resolveSelectedGauge()),
-      courseGauge: course !== undefined,
-      ...(course?.view !== undefined ? { course: course.view } : {}),
-      ...(options.replay !== undefined ? { replay: true } : {}),
-    });
+    const view = new LR2PlayView(
+      { ...kit, skin },
+      play,
+      withoutUndefined<LR2PlayViewOptions>({
+        bga: settings.bga,
+        bgaSize: settings.bgaSize,
+        autoPlay: settings.autoPlay,
+        autoScratch1P: settings.autoScratch1P,
+        autoScratch2P: settings.autoScratch2P,
+        scoreGraph: settings.scoreGraph,
+        nonstop: settings.nonstop,
+        battleMode: settings.battleMode,
+        lr2ExtraMode: settings.lr2ExtraMode,
+        // A view labels the gauge by its type; the source of a qualified pick (`lr2:HARD`) stays with the engine.
+        gauge: gaugePickType(play.resolveSelectedGauge()),
+        gauge2P: settings.gauge2P !== undefined ? gaugePickType(settings.gauge2P) : undefined,
+        courseGauge: course !== undefined,
+        course: course?.view,
+        replay: options.replay !== undefined,
+        source,
+      }),
+    );
     view.useTextureRetainer(textures);
     return {
       view,
@@ -434,19 +427,19 @@ function createPlayView(
       prepareOn: (host) => view.prepareOn(host),
       prepareView: () => view.prepare(),
       uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
-      setShowInvisibleNotes: (enabled) => {
-        view.options.showInvisibleNotes = enabled;
-      },
-      setBPMGuideKinds: (kinds) => {
-        view.options.bpmGuideKinds = kinds;
-      },
       updateKit: (next) => (next.family === 'lr2' ? view.updateKit(next) : ignoreKit(next, 'lr2')),
     };
   }
-  const view = new BuiltInPlayView(kit, play, {
-    ...drawing,
-    ...(settings.layoutMode !== undefined ? { layoutMode: settings.layoutMode } : {}),
-  });
+  const view = new BuiltInPlayView(
+    kit,
+    play,
+    withoutUndefined<BuiltInPlayViewOptions>({
+      bga: settings.bga,
+      nonstop: settings.nonstop,
+      layoutMode: settings.layoutMode,
+      source,
+    }),
+  );
   return {
     view,
     playfieldSkin: view.playfieldSkin,
@@ -456,12 +449,6 @@ function createPlayView(
     prepareOn: (host) => view.prepareOn(host),
     beginLoadingLayout: () => view.beginLoadingLayout(),
     uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
-    setShowInvisibleNotes: (enabled) => {
-      view.options.showInvisibleNotes = enabled;
-    },
-    setBPMGuideKinds: (kinds) => {
-      view.options.bpmGuideKinds = kinds;
-    },
     updateKit: (next) => (next.family === 'built-in' ? view.updateKit(next) : ignoreKit(next, 'built-in')),
   };
 }
@@ -653,11 +640,11 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
   }
 
   public setShowInvisibleNotes(enabled: boolean): void {
-    this.familySlot.current.setShowInvisibleNotes(enabled);
+    this.play.options.showInvisibleNotes = enabled;
   }
 
   public setBPMGuideKinds(kinds: BPMGuideKinds): void {
-    this.familySlot.current.setBPMGuideKinds(kinds);
+    this.play.options.bpmGuideKinds = kinds;
   }
 
   public setBGACamera(camera: BGACamera | undefined): void {
@@ -765,7 +752,7 @@ function resolveScenePlayOptions(options: PlaySceneOptions) {
  * out).
  */
 export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): PlayScene {
-  const { settings, course, on } = options;
+  const { settings, course } = options;
   const playOptions = resolveScenePlayOptions(options);
   let sceneSession: PlaySceneSession | undefined;
   const familySlot: { current?: FamilyPlayView } = {};
@@ -796,12 +783,12 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
   const play = new PlaySession(
     {
       ...settings,
+      ...pickSessionOptions(playOptions),
       ...(takesCoverKeys(kit) ? { coverKeys: true } : {}),
       controlScheme: resolveControlScheme(kit.family, settings.builtInControlScheme),
       ...(playOptions.windowHold ? { windowHold: true } : {}),
       // beatoraja's GUIDE SE: the sound set's judgment sounds, when the player turned them on.
       ...(playOptions.guideSE ? { guideSounds: resolveGuideSounds(options.sounds) } : {}),
-      judgeTimingAutoAdjust: playOptions.judgeTimingAutoAdjust,
       ...(playOptions.lr2Gambol !== 0 && (settings.judgeRuleset ?? 'lr2') === 'lr2'
         ? { lr2Gambol: playOptions.lr2Gambol }
         : {}),
@@ -819,103 +806,45 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
           }
         : {}),
       ...pickChartModifiers(playOptions),
-      crazyJudge: playOptions.crazyJudge,
-      crazyHellJudge: playOptions.crazyHellJudge,
-      crazyAddMine: playOptions.crazyAddMine,
-      crazyNotes: playOptions.crazyNotes,
       // A replay runs the 2P gauge it recorded, so a skin labels that one.
       gauge2P: options.replay !== undefined ? resolveReplayGaugePick(options.replay.play, 2) : playOptions.gauge2P,
-      mRan1P: playOptions.mRan1P,
-      mRan2P: playOptions.mRan2P,
-      longNoteMode: playOptions.longNoteMode,
-      gaugeAutoShift: playOptions.gaugeAutoShift,
-      bmsonTotalMode: playOptions.bmsonTotalMode,
-      openingMeasure: playOptions.openingMeasure,
-      bottomShiftableGauge: playOptions.bottomShiftableGauge,
-      randomSeed1P: playOptions.randomSeed1P,
-      randomSeed2P: playOptions.randomSeed2P,
-      randomFixedLane1P: playOptions.randomFixedLane1P,
-      randomFixedLane2P: playOptions.randomFixedLane2P,
-      lr2RandomScratch1P: playOptions.lr2RandomScratch1P,
-      lr2RandomScratch2P: playOptions.lr2RandomScratch2P,
-      classicHiSpeed: playOptions.classicHiSpeed,
-      floatingHiSpeed: playOptions.floatingHiSpeed,
-      fixedDisplayArea: playOptions.fixedDisplayArea,
-      normalHiSpeedLevel: playOptions.normalHiSpeedLevel,
-      visualConstant: playOptions.visualConstant,
-      noteDurationMs: playOptions.noteDurationMs,
-      lift1P: playOptions.lift1P,
-      lift2P: playOptions.lift2P,
-      liftOn1P: playOptions.liftOn1P,
-      liftOn2P: playOptions.liftOn2P,
-
-      constantFadeMs: playOptions.constantFadeMs,
-      hsFix: playOptions.hsFix,
       // The built-in and LR2 views draw the guide by the setting, the beatoraja view by the play option.
       bpmGuide: settings.bpmGuide === true || playOptions.bpmGuide,
       recordingOptionState: { ...playOptions },
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
       ...(options.skipIntro === true ? { skipIntro: true } : {}),
       ...(options.autoPlaySwitch === true ? { autoPlaySwitch: true } : {}),
-      ...(course !== undefined
-        ? {
-            course: course.stage,
-            ...(course.view !== undefined ? { courseInfo: course.view } : {}),
-            ...(course.practice === true ? { practice: true } : {}),
-          }
-        : {}),
-      ...(options.replay !== undefined ? { replay: options.replay } : {}),
-      ...(options.preResolved !== undefined ? { preResolved: options.preResolved } : {}),
-      ...(options.conditionalLamp !== undefined ? { conditionalLamp: options.conditionalLamp } : {}),
+      ...(course?.practice === true ? { practice: true } : {}),
       ...resolvePracticeSessionOptions(
         playOptions,
         settings.judgeRuleset,
         course === undefined && options.replay === undefined,
         options.practiceRange,
       ),
-      audio: options.audio,
-      onExit: () => on.exit(),
-      onRestart: () => on.restart(),
-      onChartFinished: (result) =>
-        on.finish(completePlayResult(result, sceneSession, familySlot.current), result.replay),
-      ...(on.judgeTiming !== undefined ? { onJudgeTimingChange: (value: number) => on.judgeTiming?.(value) } : {}),
-      ...(on.hiSpeed !== undefined
-        ? {
-            onHiSpeedChange: (hiSpeed: number, normalLevel?: number, floating?: boolean) =>
-              on.hiSpeed?.(hiSpeed, normalLevel, floating),
-          }
-        : {}),
-      ...(on.lift !== undefined
-        ? { onLiftChange: (side: PlaySide, lift: number, liftOn: boolean) => on.lift?.(side, lift, liftOn) }
-        : {}),
-      ...(on.tempo !== undefined ? { onTempoChange: (tempo: number) => on.tempo?.(tempo) } : {}),
-      ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),
-      ...(on.loudnessAnalysis !== undefined
-        ? { onLoudnessAnalysis: (status: PlayLoudnessStatus) => on.loudnessAnalysis?.(status) }
-        : {}),
-      ...(on.outputLatency !== undefined
-        ? { onOutputLatency: (latency: PlayOutputLatency) => on.outputLatency?.(latency) }
-        : {}),
+      ...sceneMadeOptions(options, (result) => completePlayResult(result, sceneSession, familySlot.current)),
     },
     theme,
   );
-  sceneSession = new PlaySceneSession(play, {
-    chart: options.chart,
-    ...(course?.view !== undefined ? { course: course.view } : {}),
-    playOptions,
-    ...(options.scoreTargets !== undefined ? { scoreTargets: options.scoreTargets } : {}),
-    ...(options.bestScoreReplay !== undefined ? { bestScoreReplay: options.bestScoreReplay } : {}),
-    ...(options.rankingTarget !== undefined ? { rankingTarget: options.rankingTarget } : {}),
-    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
-    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
-    audio: options.audio,
-    ...(options.sounds !== undefined ? { sounds: options.sounds } : {}),
-    ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['playStop'])),
-    // A ghost draws a field of its own (a second playfield, marks over the lanes) only on a built-in family view.
-    showsGhost: () => familySlot.current?.view.family === 'built-in',
-  });
+  sceneSession = new PlaySceneSession(
+    play,
+    withoutUndefined<PlaySceneFacts>({
+      chart: options.chart,
+      course: course?.view,
+      playOptions,
+      scoreTargets: options.scoreTargets,
+      bestScoreReplay: options.bestScoreReplay,
+      rankingTarget: options.rankingTarget,
+      chartFacts: options.chartFacts,
+      playerName: options.playerName,
+      volumes: options.volumes,
+      savesScore: options.savesScore,
+      audio: options.audio,
+      sounds: options.sounds,
+      chartSounds: loadChartSystemSounds(options.chart, options.source, ['playStop']),
+      // A ghost draws a field of its own (a second playfield, marks over the lanes) only on a built-in family view.
+      showsGhost: () => familySlot.current?.view.family === 'built-in',
+    }),
+  );
   // The views draw with the session's settings: the host's, with what the session resolved from them.
   viewOptions.settings = play.options;
   familySlot.current = createPlayView(kit, play, viewOptions, sceneSession, textures);
@@ -932,11 +861,42 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       textures,
     },
     {
+      ...options,
       // The play listens for its own keys (`play-input.ts`), so the scene listens for none.
       keyTarget: options.keyTarget ?? NO_KEYS,
-      ...(options.now !== undefined ? { now: options.now } : {}),
     },
   );
+}
+
+/**
+ * The session's options that `PlaySceneSettings` leaves out: what the scene was made with, and its events, asked of
+ * `on` as they happen. An event the host does not take is left out, so the session can tell.
+ */
+function sceneMadeOptions(
+  options: PlaySceneOptions,
+  completeResult: (result: PlayResult) => PlayResult,
+): Pick<PlaySessionOptions, SceneMadeOption> {
+  const { course, on } = options;
+  return withoutUndefined<Pick<PlaySessionOptions, SceneMadeOption>>({
+    // The built-in view takes it from its kit.
+    beMusicEffects: undefined,
+    audio: options.audio,
+    course: course?.stage,
+    courseInfo: course?.view,
+    replay: options.replay,
+    preResolved: options.preResolved,
+    conditionalLamp: options.conditionalLamp,
+    onExit: () => on.exit(),
+    onRestart: () => on.restart(),
+    onChartFinished: (result) => on.finish(completeResult(result), result.replay),
+    onJudgeTimingChange: on.judgeTiming && ((value) => on.judgeTiming?.(value)),
+    onHiSpeedChange: on.hiSpeed && ((hiSpeed, normalLevel, floating) => on.hiSpeed?.(hiSpeed, normalLevel, floating)),
+    onLiftChange: on.lift && ((side, lift, liftOn) => on.lift?.(side, lift, liftOn)),
+    onTempoChange: on.tempo && ((tempo) => on.tempo?.(tempo)),
+    onSkinAdjustChange: on.skinAdjust && ((adjust) => on.skinAdjust?.(adjust)),
+    onLoudnessAnalysis: on.loudnessAnalysis && ((status) => on.loudnessAnalysis?.(status)),
+    onOutputLatency: on.outputLatency && ((latency) => on.outputLatency?.(latency)),
+  });
 }
 
 /** A play's result with what its scene knows beside the play: the options, the target, and the play skin's wish. */
@@ -960,6 +920,96 @@ const NO_KEYS = { addEventListener: (): void => {}, removeEventListener: (): voi
  */
 function takesCoverKeys(kit: PlaySceneKit): boolean {
   return kit.family === 'beatoraja' || (kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id));
+}
+
+/**
+ * Where the play session takes each option it shares with the play options from: `option` as the play options have it,
+ * `settings` as the host's settings have it, `made` from it in {@link createPlayScene}. An option added to both does not
+ * compile until it is here.
+ */
+const SESSION_OPTION_SOURCES = {
+  judgeTimingAutoAdjust: 'option',
+  crazyJudge: 'option',
+  crazyHellJudge: 'option',
+  crazyAddMine: 'option',
+  crazyNotes: 'option',
+  mRan1P: 'option',
+  mRan2P: 'option',
+  longNoteMode: 'option',
+  gaugeAutoShift: 'option',
+  bmsonTotalMode: 'option',
+  openingMeasure: 'option',
+  bottomShiftableGauge: 'option',
+  randomSeed1P: 'option',
+  randomSeed2P: 'option',
+  randomFixedLane1P: 'option',
+  randomFixedLane2P: 'option',
+  lr2RandomScratch1P: 'option',
+  lr2RandomScratch2P: 'option',
+  classicHiSpeed: 'option',
+  floatingHiSpeed: 'option',
+  fixedDisplayArea: 'option',
+  normalHiSpeedLevel: 'option',
+  visualConstant: 'option',
+  noteDurationMs: 'option',
+  lift1P: 'option',
+  lift2P: 'option',
+  liftOn1P: 'option',
+  liftOn2P: 'option',
+  constantFadeMs: 'option',
+  hsFix: 'option',
+  autoPlay: 'settings',
+  autoScratch1P: 'settings',
+  autoScratch2P: 'settings',
+  bga: 'settings',
+  bgaSize: 'settings',
+  dpFlip: 'settings',
+  hiddenSudden1P: 'settings',
+  hiddenSudden2P: 'settings',
+  judgeAlgorithm: 'settings',
+  judgeTimingMs: 'settings',
+  laneCover: 'settings',
+  longNoteModifier: 'settings',
+  longNoteOverride: 'settings',
+  playSide: 'settings',
+  random1P: 'settings',
+  random2P: 'settings',
+  scoreGraph: 'settings',
+  shutter: 'settings',
+  bpmGuide: 'made',
+  customJudge: 'made',
+  gauge2P: 'made',
+  lr2Gambol: 'made',
+  practice: 'made',
+  windowHold: 'made',
+  battleMode: 'made',
+  dBattleScratch: 'made',
+  lr2ExtraMode: 'made',
+  lr2ExtraLevel: 'made',
+  extraNoteDepth: 'made',
+  extraNoteScratch: 'made',
+  longNoteRate: 'made',
+  mineModifier: 'made',
+  scrollModifier: 'made',
+  scrollSection: 'made',
+  scrollRate: 'made',
+  sevenToNinePattern: 'made',
+  sevenToNineType: 'made',
+  hRandomThresholdBPM: 'made',
+} as const satisfies Record<keyof PlayOptions & keyof PlaySessionOptions, 'option' | 'settings' | 'made'>;
+
+/** The play options the session takes as they are. */
+type SessionPlayOption = {
+  [Key in keyof typeof SESSION_OPTION_SOURCES]: (typeof SESSION_OPTION_SOURCES)[Key] extends 'option' ? Key : never;
+}[keyof typeof SESSION_OPTION_SOURCES];
+
+const SESSION_PLAY_OPTIONS = Object.entries(SESSION_OPTION_SOURCES).flatMap(([key, source]) =>
+  source === 'option' ? [key as SessionPlayOption] : [],
+);
+
+function pickSessionOptions(playOptions: Readonly<PlayOptions>): Pick<PlayOptions, SessionPlayOption> {
+  const picked = SESSION_PLAY_OPTIONS.map((key) => [key, playOptions[key]]);
+  return Object.fromEntries(picked) as Pick<PlayOptions, SessionPlayOption>;
 }
 
 /**

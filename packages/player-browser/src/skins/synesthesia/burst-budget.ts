@@ -19,14 +19,9 @@ export const JUDGMENT_PARTICLES_SETTING = {
 } satisfies BeMusicSkinChoiceSetting;
 
 export function judgmentParticleMultiplier(settings: BeMusicSkinSettingValues | undefined): number {
-  switch (settings?.[JUDGMENT_PARTICLES_SETTING.id]) {
-    case 'more':
-      return 5;
-    case 'most':
-      return 10;
-    default:
-      return 2;
-  }
+  const choice = settings?.[JUDGMENT_PARTICLES_SETTING.id];
+  if (choice === 'more') return 5;
+  return choice === 'most' ? 10 : 2;
 }
 
 /** Most spark grains drawn across every live bomb in one frame. */

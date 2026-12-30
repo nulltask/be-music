@@ -70,7 +70,7 @@ export function stageAccent(state: CourseCardStage['state']): string {
       return '#ff4d5e';
     case 'played':
       return MUTED;
-    default:
+    case 'unreached':
       return '#2e3657';
   }
 }

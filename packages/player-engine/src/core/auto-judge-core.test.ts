@@ -43,13 +43,15 @@ function createAuto(ruleset: RulesetId, chart: BeMusicJSON = CHART, omitTraceEff
       scorableNotes: prepared.scorableNotes,
       landmineNotes: prepared.landmineNotes,
       invisibleNotes: prepared.invisibleNotes,
+      dummyNotes: prepared.dummyNotes,
       keyLabels: new Map([
         ['11', 'z'],
         ['12', 's'],
         ['16', 'shift'],
       ]),
       reversalSeconds: resolved.reversal?.seconds,
-      ...(omitTraceEffects ? { omitTraceEffects: true } : {}),
+      omitTraceEffects,
+      conditional: undefined,
     },
     {
       ...createInitialPlayerSummary(config, config.noteCount),
