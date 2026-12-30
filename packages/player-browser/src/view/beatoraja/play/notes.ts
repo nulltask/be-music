@@ -32,7 +32,6 @@ import {
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
 import type { PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import {
   beatorajaOffsetShift,
   combineBeatorajaOffsets,
@@ -77,7 +76,7 @@ import {
   resolveBeatorajaHCNBody,
   type BeatorajaNoteFit,
 } from './note-geometry.ts';
-import { resolveBeatorajaScrollPlacement } from './scroll-placement.ts';
+import { resolveBeatorajaScrollPlacement, type BeatorajaLaneScroll } from './scroll-placement.ts';
 import type { NoteDrawWindow } from '../../../chart/note-draw-window.ts';
 import type { ChartOptionState } from '@be-music/chart-model';
 import { hasChartNoteVisual, placeChartNoteVisual } from '../../shared/playfield/chart-note-visual.ts';
@@ -86,15 +85,12 @@ import { hasChartNoteVisual, placeChartNoteVisual } from '../../shared/playfield
 const TAP_LEAD_IN_PX = 24;
 
 /**
- * The last beat the note walk needs under LR2's drawing rules: LR2's window ends at the lane top, but a note still
+ * How far above the lane top the note walk goes under LR2's drawing rules, in beats of scroll distance: a note still
  * draws in the {@link TAP_LEAD_IN_PX} band above it, so the walk stops one pixel past that band — every later note is
- * above it too. `Infinity` (no stop) under beatoraja's rules, which stop at their own window, or with no scroll speed.
+ * above it too. With no scroll speed it goes past every chart, so the walk does not stop.
  */
-export function lr2LastWalkedBeat(window: Pick<NoteDrawWindow, 'rules' | 'lastBeat'>, pixelsPerBeat: number): number {
-  if (window.rules !== 'lr2' || !(pixelsPerBeat > 0)) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return window.lastBeat + (TAP_LEAD_IN_PX + 1) / pixelsPerBeat;
+export function noteLeadInBeats(pixelsPerBeat: number): number {
+  return pixelsPerBeat > 0 ? (TAP_LEAD_IN_PX + 1) / pixelsPerBeat : Number.MAX_SAFE_INTEGER;
 }
 
 /**
@@ -260,16 +256,6 @@ export interface BeatorajaNoteLayerOptions {
   canvasHeight: number;
   /** Optional override for the judgement-line Y. Defaults to the active lane rect's bottom edge. */
   judgementY?: number;
-  /**
-   * The play's `#SCROLL` / `#SPEED` distance integrator (`resolveBeatorajaPlayScroll`). When set, notes sit at their
-   * scrolled distance and draw by beatoraja's `LaneRenderer` window, as in the core gameplay view; when omitted they
-   * sit at their beat distance.
-   */
-  scrollMapper?: ScrollDistanceMapperLike;
-  /** Beats of the play's lane timelines (`resolveBeatorajaPlayScroll`), used with `scrollMapper`. */
-  timelineBeats?: ArrayLike<number>;
-  /** True when autoplay plays every lane: under LR2's rules a note then goes once its beat has passed, judged or not. */
-  autoplay?: boolean;
   /** The `OFFSET_*` ids the skin's `notes` destination lists, which move and size every note. */
   offsetIds?: readonly number[];
   /** That destination's `offsetcenter` (1-9): the point of a note the offsets' size leaves in place. */
@@ -289,7 +275,16 @@ export interface BeatorajaNoteFrameState {
   /** How long after its time a missed note stays on the line before it falls, in ms. */
   readonly fallAfterMs?: number;
   readonly beatAtSeconds?: ((seconds: number) => number) | undefined;
+  /** AUTO PLAY plays every lane: under LR2's rules a note then goes once its beat has passed, judged or not. */
+  readonly autoplay?: boolean;
 }
+
+/** How the lanes scroll without a scroll of the play's: by beats, as a chart without `#SCROLL` / `#SPEED` does. */
+const PLAIN_LANE_SCROLL: BeatorajaLaneScroll = {
+  scrollMapper: undefined,
+  noteDrawRules: 'lr2',
+  timelineBeats: undefined,
+};
 
 /** A lane's image: its source texture and the cells taken from it so far (`null` for one that cannot be). */
 interface LaneImage {
@@ -341,9 +336,8 @@ export class BeatorajaNoteLayer {
   private readonly canvasHeight: number;
   private readonly judgementYOverride?: number;
   private lift = 0;
-  private readonly scrollMapper?: ScrollDistanceMapperLike;
-  private readonly timelineBeats?: ArrayLike<number>;
-  private readonly autoplay: boolean;
+  /** Set at each update: whether AUTO PLAY plays every lane. */
+  private autoplay = false;
   /** Set at each update: whether a judged tap note is drawn as processed. */
   private markProcessedNotes = false;
   /** Notes gone under LR2's rules, so the mirrored scroll past a negative-BPM reversal does not redraw them. */
@@ -403,9 +397,6 @@ export class BeatorajaNoteLayer {
     this.textures = options.textures;
     this.canvasHeight = options.canvasHeight;
     this.judgementYOverride = options.judgementY;
-    this.scrollMapper = options.scrollMapper;
-    this.timelineBeats = options.timelineBeats;
-    this.autoplay = options.autoplay === true;
     this.offsetIds = options.offsetIds ?? [];
     this.offsetCenter = options.offsetCenter;
     // Inspection markers behind bodies, then caps / taps in front. See field doc for rationale.
@@ -443,10 +434,12 @@ export class BeatorajaNoteLayer {
     hiddenChannels?: ReadonlySet<string>,
     /** beatoraja's mark processed note: a judged tap note takes the skin's processed image, or is dimmed (#1130). */
     markProcessedNotes = false,
-    timeline?: Pick<BeatorajaNoteLayerOptions, 'scrollMapper' | 'timelineBeats'>,
+    /** How the play scrolls (`resolveBeatorajaPlayScroll`). Omitted: by beats, under LR2's rules. */
+    scroll: BeatorajaLaneScroll = PLAIN_LANE_SCROLL,
     state: BeatorajaNoteFrameState = {},
   ): void {
     this.markProcessedNotes = markProcessedNotes;
+    this.autoplay = state.autoplay === true;
     this.context = state.context;
     this.fit = this.resolveFit(frame, state);
     const falling = this.noteSection.dst2 !== undefined;
@@ -490,9 +483,11 @@ export class BeatorajaNoteLayer {
       currentBeat: beatorajaDisplayScrollBeat(frame),
       nowSeconds: frame.currentSeconds,
       reversal: frame.reversalActivation,
-      mapper: timeline ? timeline.scrollMapper : this.scrollMapper,
+      scrollMapper: scroll.scrollMapper,
+      noteDrawRules: scroll.noteDrawRules,
       laneBeats: pixelsPerBeat > 0 ? (judgementY - laneTopY) / pixelsPerBeat : 0,
-      timelineBeats: timeline ? timeline.timelineBeats : this.timelineBeats,
+      timelineBeats: scroll.timelineBeats,
+      overscanBeats: noteLeadInBeats(pixelsPerBeat),
       stageBottomY: this.canvasHeight,
     });
     const scrolling = drawWindow.rules === 'beatoraja';
@@ -538,12 +533,10 @@ export class BeatorajaNoteLayer {
           })
       : undefined;
     const firstIndex = this.advanceLR2DrawCursor(frame, drawWindow, notes);
-    const lr2LastBeat = lr2LastWalkedBeat(drawWindow, pixelsPerBeat);
     const cutBeat = resolveConstantCutBeat(constant, frame.currentSeconds, state.beatAtSeconds);
     for (let noteIndex = firstIndex; noteIndex < notes.length; noteIndex += 1) {
       const note = notes[noteIndex]!;
-      if (scrolling && isPastDrawWindow(drawWindow, note.beat)) break;
-      if (note.beat > lr2LastBeat) break;
+      if (isPastDrawWindow(drawWindow, note.beat)) break;
       const isLongNote = note.endBeat !== undefined && Number.isFinite(note.endBeat);
       // Where missed notes fall, a note that was hit goes at once (`LaneRenderer` with `dst2`).
       if (falling && !isLongNote && !note.mine && note.judged && !this.missedNotes.has(note)) continue;
