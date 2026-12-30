@@ -1,6 +1,6 @@
 import { createNodeAudioSession, loadNodeAudioSampleDurations } from '@be-music/player-node-audio';
 import { effect } from 'alien-signals';
-import { createAbortError } from '@be-music/shared-utils/core';
+import { createAbortError, withoutUndefined } from '@be-music/shared-utils/core';
 import type { LogEntry, LogLevel } from '@be-music/shared-utils/log';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
@@ -446,7 +446,7 @@ function requestUILifecycleAck(
 }
 
 function serializeUIRuntimeInit(context: CreatePlayerUIRuntimeContext): NodeGameplayUIRuntimeInit {
-  return {
+  return withoutUndefined<NodeGameplayUIRuntimeInit>({
     json: context.json,
     mode: context.mode,
     laneDisplayMode: context.laneDisplayMode,
@@ -469,7 +469,7 @@ function serializeUIRuntimeInit(context: CreatePlayerUIRuntimeContext): NodeGame
     initialFrame: context.uiSignals.getFrame(),
     initialPaused: context.stateSignals.paused(),
     initialJudgeCombo: context.stateSignals.getJudgeCombo(),
-  };
+  });
 }
 
 function resolveAbortReason(reason?: string): Error {

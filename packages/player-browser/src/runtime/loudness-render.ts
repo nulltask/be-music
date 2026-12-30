@@ -52,8 +52,7 @@ import {
   clampSampleOffset,
   createWebAudioSession,
   decodedSampleKey,
-  type WebAudioMIDIFile,
-  type WebAudioSessionSlicePlayback,
+  type ChartSounds,
 } from './web-audio-session.ts';
 
 /**
@@ -88,18 +87,13 @@ export function snapshotAudioBusSettings(
   };
 }
 
-/** What a play's analysis mix is made of. */
-export interface LoudnessMixInput {
+/**
+ * What a play's analysis mix is made of: the sounds the play itself sounds, but for a NONSTOP chart's stage fades and
+ * FIT rates, which the analysis does not reproduce.
+ */
+export interface LoudnessMixInput extends Readonly<Omit<ChartSounds, 'stageMixer'>> {
   /** The chart the play sounds, resolved: its sounds and volume changes are what the AUTO play queues. */
   readonly resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing' | 'volumeChanges' | 'reversal'>;
-  /** The play's decoded (and, for keep pitch, stretched) samples, by `decodedSampleKey`. */
-  readonly decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  readonly wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
-  readonly bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
-  /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
-  readonly synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
-  /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
-  readonly midiFiles?: readonly WebAudioMIDIFile[];
   /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
   readonly playbackRate: number;
   /** The play tempo: chart seconds per second of output. */
@@ -462,27 +456,23 @@ async function renderLoudnessSegment(
   const startSeconds = segment.renderFrom / plan.sampleRate;
   // The bus and the session take the context the play's do; offline, they only schedule and connect nodes.
   const audioContext = context as unknown as AudioContext;
-  const bus = buildAudioBus(audioContext, input.bus.mode, {
-    initialStages: input.bus.stages,
-    initialEngine: input.bus.engine,
-    initialVolumes: input.bus.volumes,
-    initialCompressorParams: input.bus.compressorParams,
+  const { resolved, bus: busSettings, ...sounds } = input;
+  const bus = buildAudioBus(audioContext, busSettings.mode, {
+    initialStages: busSettings.stages,
+    initialEngine: busSettings.engine,
+    initialVolumes: busSettings.volumes,
+    initialCompressorParams: busSettings.compressorParams,
     output: context.destination,
   });
   // The play's compressors, so the mix measures as it sounds.
   await bus.ready;
   // Unity master gain: `#VOLWAV` applies to the measurement instead (see the module comment).
   const session = createWebAudioSession({
+    // The sounds, their playback rate and the tempo, as the play's session takes them.
+    ...sounds,
     audioContext,
     audioBus: bus,
-    resolvedChart: input.resolved,
-    decodedSamples: input.decodedSamples,
-    wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
-    ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
-    ...(input.synthesizedSamples !== undefined ? { synthesizedSamples: input.synthesizedSamples } : {}),
-    ...(input.midiFiles !== undefined ? { midiFiles: input.midiFiles } : {}),
-    playbackRate: input.playbackRate,
-    tempo: input.tempo,
+    resolvedChart: resolved,
     getChartStartContextTime: () => -startSeconds,
     backendLabel: 'loudness-analysis',
   });

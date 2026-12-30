@@ -1,6 +1,6 @@
-import { generateHandle } from '@be-music/service-avatar';
 import { describe, expect, test } from 'vite-plus/test';
-import { DISPLAY_NAME_MAX, normalizeDisplayName, normalizeHandle } from './profiles.ts';
+import { generateHandle } from './handle.ts';
+import { DISPLAY_NAME_MAX, normalizeDisplayName, normalizeHandle } from './profile-names.ts';
 
 describe('normalizeHandle', () => {
   test('accepts letters, digits and _, 3 to 15 characters, and stores them in lower case', () => {
@@ -18,6 +18,7 @@ describe('normalizeHandle', () => {
   test('refuses reserved handles in any case', () => {
     expect(normalizeHandle('Admin')).toEqual({ ok: false, reason: 'reserved' });
     expect(normalizeHandle('SCOREBOARD')).toEqual({ ok: false, reason: 'reserved' });
+    expect(normalizeHandle('Leaderboard')).toEqual({ ok: false, reason: 'reserved' });
   });
 
   test('generated handles follow the rules', () => {

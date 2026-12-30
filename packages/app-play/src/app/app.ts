@@ -310,7 +310,6 @@ export class PlayApp {
     setStatus: (text) => this.status.set(text),
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
-    bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
     chartRanking: (chartEntry) => this.chartSummaries.ranking(chartEntry),
     accountRead: (account) => {
       this.library.rivals.setPlayer(account?.handle);
@@ -780,7 +779,7 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       setPlayStatus: (text) => this.status.setPlay(text),
-      lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
+      lockReplayOptionsForPlay: (liveTempo) => this.lockReplayOptionsForPlay(liveTempo),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
       playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
@@ -888,7 +887,7 @@ export class PlayApp {
       setRecordingFilenameBase: (base) => this.recording.setFilenameBase(base),
       setStatus: (text) => this.status.set(text),
       setPlayStatus: (text) => this.status.setPlay(text),
-      lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
+      lockReplayOptionsForPlay: (liveTempo) => this.lockReplayOptionsForPlay(liveTempo),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
@@ -1381,10 +1380,10 @@ export class PlayApp {
    * are rejected by keeping the controls disabled until {@link unlockReplayOptions} runs (result mounted or back
    * at select). The Options dialog disables its skin controls with them (`OptionsDialog.lockForPlay`).
    */
-  private lockReplayOptionsForPlay(liveTempo = false, chartEntry?: LibraryChart): void {
+  private lockReplayOptionsForPlay(liveTempo = false): void {
     this.library.pauseBackgroundRefresh();
     this.replayAutoSave.latch(this.guiState.autoSaveReplay);
-    this.scoreboard.lockForPlay(chartEntry);
+    this.scoreboard.lockForPlay();
     this.optionsDialog.lockForPlay(liveTempo);
   }
 

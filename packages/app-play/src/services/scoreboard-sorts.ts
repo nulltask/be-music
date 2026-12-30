@@ -2,6 +2,7 @@
 // difference from a rival, by place and by clear rate. A folder is read whole once such a sort is picked in it or it is
 // opened under one, and put in order once; what arrives later moves nothing.
 
+import type { RankedRulesetId } from '@be-music/registry-schema';
 import {
   SCOREBOARD_SORTS,
   type LibraryChart,
@@ -12,7 +13,7 @@ import type { ScoreboardSortRequest, ScoreboardSortSource } from '@be-music/play
 import { playerText } from '../player-copy.ts';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
-import { fetchChartSummaries, rankedRuleset, type ChartSummary, type RankedRulesetId } from './scoreboard-lists.ts';
+import { fetchChartSummaries, rankedRuleset, type ChartSummary } from './scoreboard-lists.ts';
 
 /** How many charts one request names, as `POST /charts/summaries` takes at most. */
 export const SORT_BATCH = 200;
