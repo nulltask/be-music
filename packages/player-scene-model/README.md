@@ -32,7 +32,8 @@ The models and the rules behind them are described in [Scene models](../../docs/
   one immutable state fed by the engine's frames and judgments (`PlayState`, `reducePlayState`), and the view in the
   replay's units (`captureReplayView`).
 - **Play result**: the one result payload for single plays, course stages, course runs and NONSTOP runs
-  (`PlayResult`), read from a play state (`playResultFromPlayState`) or from a course run (`playResultFromCourseRun`).
+  (`PlayResult`), read from a play state (`playResultFromPlayState`), from a course run (`playResultFromCourseRun`) or
+  from the stitched play of a NONSTOP run (`playResultFromNonstopRun`).
 - **Course view**: the course a screen shows (`CourseView`, `resolveCourseView`) and the course-wide combo.
 - **System sounds**: a theme's cues and jingles by slot (`SystemSoundSet`), from an LR2 theme or a beatoraja theme, the
   result jingle a run plays and the cue a browse command plays.
