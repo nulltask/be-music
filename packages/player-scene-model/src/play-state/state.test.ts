@@ -73,6 +73,7 @@ describe('graphs', () => {
       frame: { totalSeconds: 10, summary: { exScore: 0, gauge: { current: 5, max: 10, cleared: true } } },
     });
     expect(state.gauge).toBe(50);
+    expect(state.gaugeOnScale).toEqual({ current: 5, max: 10 });
     expect(state.cleared).toBe(true);
   });
 

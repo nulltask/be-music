@@ -466,6 +466,7 @@ export class CourseRoute {
       this.setStatus(`${course.definition.name}: the course replay has no stage to play`);
       return;
     }
+    const recorded = active.replay?.stages[0];
     await this.showDecide(
       navigation,
       courseDecideSong(course, first),
@@ -475,6 +476,7 @@ export class CourseRoute {
         course: resolveCourseView(course, 0),
         definition: course.definition,
         replay: true,
+        ...(recorded !== undefined ? { playedReplay: recorded.replay } : {}),
         cancel: () => this.courses.cancelRun(active),
       },
     );

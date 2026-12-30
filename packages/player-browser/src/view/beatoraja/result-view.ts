@@ -34,12 +34,10 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import { resolveChartTotal } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
   resolveLibraryChartPlayVariant,
   scrollCourseStages,
   type LibraryChart,
-  type PlayOptions,
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
@@ -483,16 +481,6 @@ export class BeatorajaResultView implements ResultView {
   }
 }
 
-/** Whether the play could better the record's score: a practice could not, nor one with an assist on. */
-function savesScore({ practice, replay }: PlayResult): boolean {
-  return practice !== true && (replay === undefined || resolveReplayRecordPolicy(replay).updatesScore);
-}
-
-/** The BATTLE mode a result was played in: two players', the one its replay recorded, else the option's. */
-function battleModeOf({ secondPlayer, replay, playOptions }: PlayResult): PlayOptions['battleMode'] | undefined {
-  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battle?.mode ?? playOptions?.battleMode);
-}
-
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
  * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
@@ -532,8 +520,8 @@ export function readBeatorajaResult(
     ...(playOptions !== undefined
       ? { playConfig: playOptions, options: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
       : {}),
-    savesScore: savesScore(result),
-    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), battleModeOf(result)),
+    savesScore: result.savesScore,
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), result.battleMode),
     ...(result.judgeRuleset !== undefined ? { judgeRuleset: result.judgeRuleset } : {}),
     ...(previousBest !== undefined ? { previousBest } : {}),
     ...(result.target !== undefined ? { target: result.target } : {}),
