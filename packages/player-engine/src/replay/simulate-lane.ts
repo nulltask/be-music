@@ -140,11 +140,19 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     hitEarly.add(`${channel}/${timeUs}`);
     return false;
   });
+  // `arrangedNotes` does not tell when a note was out of play. The one of `notes` that moved from its place does.
+  const absences = new Map(
+    notes.flatMap(({ movedFrom: [first] = [], absence, ...note }) =>
+      first === undefined || absence === undefined ? [] : [[placeOf({ ...note, timeUs: first.timeUs }), absence]],
+    ),
+  );
   const firstPlaces = new Set<string>();
   for (const note of gone) {
-    const read = readEntry(note);
+    const isDefault = isReplayDefaultNote(note, blocks);
+    const absence = isDefault ? absences.get(placeOf(note)) : undefined;
+    const read = readEntry(absence === undefined ? note : { ...note, absence });
     // Before its block, a note of a `#WHEN` branch is never in play.
-    if (read === undefined && !isReplayDefaultNote(note, blocks)) continue;
+    if (read === undefined && !isDefault) continue;
     const entry = read ?? { fromUs: -Infinity };
     const moved = isReplayNotePlayed(note, blocks) && !hitEarly.has(`${note.channel}/${note.timeUs}`);
     const left = moved ? { ...entry, untilUs: movedUs } : leaveAt(entry, movedUs);

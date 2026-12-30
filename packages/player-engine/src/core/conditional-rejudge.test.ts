@@ -767,6 +767,33 @@ describe('a press between a block that moves an object and the one that decides 
       { type: 'long', decidingBlock: 2, absence: { fromUs: 4_125_000, untilUs: 4_437_500 } },
     ]);
   });
+
+  test('finds no note that the first block took out before the last one moved it', async () => {
+    // The long note of the block at 0.875 covers the object at 1.625, which the block at 1.125 decides about and moves.
+    // Its head draws a BAD for an early release, and the second press has nothing behind it.
+    const lines = [
+      '#BPM 180',
+      '#BPM05 -120',
+      '#BPM06 240',
+      '#CONDITIONAL 0.875',
+      '#WHEN COMBO>=0',
+      '#00163:00010000000000000000000000010000',
+      '#DEFAULT',
+      '#00008:00000600',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 1.125',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00108:00000500',
+      '#00123:00000000000000000000000001000000',
+      '#ENDCONDITIONAL',
+    ];
+    const { counts, replay } = await play(lines, [...tap(1085, '23', 5), ...tap(1200, '23', 5)], 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1 });
+    expect(replay.chart.notes).toContainEqual(
+      expect.objectContaining({ decidingBlock: 1, absence: { fromUs: 1_041_667, untilUs: 1_291_667 } }),
+    );
+  });
 });
 
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
