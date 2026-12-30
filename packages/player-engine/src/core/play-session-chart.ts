@@ -117,10 +117,12 @@ export function playbackChartPreparationOptions(
     scrollModifierTimeline: options.scrollModifierTimeline,
     conditionalChart: options.conditionalChart,
     chartNotes: chartPlayOptions.options.notes,
-    // The host's own keys, side and lane options: a play it leaves to the engine has the default ones.
+    // The host's own keys and side: a play it leaves to the engine has the default ones.
     laneKeys: undefined,
     playSide: undefined,
-    twoPlayerMines: undefined,
+    // LR2 copies the 1P's mines to the 2P player where both picked one lane option, and a play left to the engine has none
+    // to pick. A replay's 2P player has the mines it recorded.
+    twoPlayerMines: options.recordedObjects?.mines.some(({ channel }) => channel.startsWith('2')) ?? true,
   });
 }
 

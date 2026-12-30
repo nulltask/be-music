@@ -7,3 +7,5 @@ Keep the options that change the chart in one value on the prepared chart, `Prep
 `modifiers` replaces `scrollModifierApplied`, `scrollSection`, `scrollRate`, `sevenToNinePattern`, `sevenToNineType`, `sevenToNineThresholdBPM`, `lr2ExtraLevel`, `extraNoteDepth`, `extraNoteScratch`, `longNoteModifierApplied`, `longNoteModifierRate`, `longNoteOverrideApplied` and `mineModifierApplied`. `removeSessionMines` takes only the prepared chart, and `ChartLaneArrangementOptions` has no `battleMode` any more.
 
 Add `resolveChartModifiers`, `readRecordedChartModifiers`, `resolvePracticeChartModifiers`, `withoutIdleChartSettings` and the types `ChartModifiers`, `PickedChartModifiers` and `ChartModifierOption` to `@be-music/player-engine/lanes`.
+
+Give the 2P player of LR2's two-player BATTLE the mines of the 1P when the engine prepares the chart itself, as LR2 does where both sides have the same lane option.
