@@ -82,8 +82,8 @@ export interface PlacedNote {
 
 /**
  * The notes of `chart` where the play had them: those it played, those a `#CONDITIONAL` block took away or did not bring
- * in or left out for one hit before it, and the places the notes stood at before a branch's tempo first moved them. The
- * replay does not tell where a note stood between two moves.
+ * in or left out for one hit before it, and the places the notes stood at before a branch's tempo moved them. Of those
+ * between two moves, the replay tells only the ones a press could reach ({@link ReplayNote.movedFrom}).
  */
 export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   const { conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
@@ -147,7 +147,31 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     const left = moved ? { ...entry, untilUs: movedUs } : leaveAt(entry, movedUs);
     if (left.untilUs !== Infinity) placed.push({ note, taken: false, entry: left });
   }
+  const firstPlaces = new Set(gone.map(placeOf));
+  for (const note of notes) {
+    // It is already at the place it had before the first block that moved any.
+    const between = placeBetweenMoves(note, readEntry({ ...note, movedAtUs: undefined })).filter(
+      ({ note: there, entry }) => entry.untilUs !== movedUs || !firstPlaces.has(placeOf(there)),
+    );
+    placed.push(...between);
+  }
   return placed;
+}
+
+/** `note` at each of its {@link ReplayNote.movedFrom}. `entry` is its own, without its moves. */
+function placeBetweenMoves(
+  { movedFrom = [], ...note }: ReplayNote,
+  entry: SimEntry = { fromUs: -Infinity },
+): (PlacedNote & { readonly entry: SimEntry })[] {
+  return movedFrom.map(({ timeUs, untilUs }, index) => ({
+    note: {
+      ...note,
+      timeUs,
+      ...(note.endTimeUs !== undefined ? { endTimeUs: Math.max(note.endTimeUs, timeUs) } : {}),
+    },
+    taken: false,
+    entry: { ...entry, fromUs: Math.max(entry.fromUs, movedFrom[index - 1]?.untilUs ?? -Infinity), untilUs },
+  }));
 }
 
 /** `entry` of a note that leaves its place at the block of its tag, or at `movedUs` when a branch moves it before. */

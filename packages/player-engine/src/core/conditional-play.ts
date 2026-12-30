@@ -98,7 +98,7 @@ export interface ConditionalPlay {
   /** The chart second of the last block whose branch moved a note, by note. */
   movedAtSeconds?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** The places blocks moved a note from, by note, the oldest first ({@link rememberPlace}). */
-  movedFrom?: Map<TimedPlayableNote, NotePlaceBeforeMove[]>;
+  movedFrom?: Map<TimedPlayableNote | TimedLandmineNote, NotePlaceBeforeMove[]>;
   /**
    * The chart second of the LR2 negative-BPM reversal until a block whose branch changed it, by block; `undefined` for a
    * chart that had none until then.
@@ -467,20 +467,36 @@ export interface NotePlaceBeforeMove {
 /** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart time. */
 export const EMPTY_POOR_REACH_US = 1_000_000;
 
-/**
- * Keeps the place of `note`, which block `index` is about to move, for the replay: a press before the block can have
- * charged a miss to the note there. A note beyond the reach of such a press, or not in play before the block, has none.
- */
-export function rememberPlace(conditional: ConditionalPlay, note: TimedPlayableNote, index: number): void {
-  const { blocks, movedFrom = new Map<TimedPlayableNote, NotePlaceBeforeMove[]>() } = conditional;
+/** Keeps the place of `note`, which block `index` is about to move. A note not in play before the block has none. */
+export function rememberPlace(
+  conditional: ConditionalPlay,
+  note: TimedPlayableNote | TimedLandmineNote,
+  index: number,
+): void {
+  const { blocks, movedFrom = new Map<TimedPlayableNote | TimedLandmineNote, NotePlaceBeforeMove[]>() } = conditional;
   const { seconds: untilSeconds, defaultBranch } = blocks[index]!;
   const tag = note.event.prepared?.conditional;
   if (note.conditionalHidden === true || (tag?.block === index && tag.branch !== defaultBranch)) return;
-  if (toJudgeUs(note.seconds) - toJudgeUs(untilSeconds) > EMPTY_POOR_REACH_US) return;
   const places = movedFrom.get(note) ?? [];
   // Another block at the same time moved it already.
   if (toJudgeUs(places.at(-1)?.untilSeconds ?? -Infinity) >= toJudgeUs(untilSeconds)) return;
   conditional.movedFrom = movedFrom.set(note, [...places, { seconds: note.seconds, untilSeconds }]);
+}
+
+/**
+ * The places of `note` for the replay: a press before the block that moved it can have met the note there. Nothing tells
+ * of one beyond the reach of such a press, unless a later one is within it: that one has to say since when.
+ */
+export function readEarlierPlaces(
+  { movedFrom }: ConditionalPlay,
+  note: TimedPlayableNote | TimedLandmineNote,
+): readonly NotePlaceBeforeMove[] {
+  const places = movedFrom?.get(note) ?? [];
+  const isInReach = ({ seconds, untilSeconds }: NotePlaceBeforeMove): boolean =>
+    toJudgeUs(seconds) - toJudgeUs(untilSeconds) <= EMPTY_POOR_REACH_US;
+  let count = places.length;
+  while (count > 0 && !isInReach(places[count - 1]!)) count -= 1;
+  return places.slice(0, count);
 }
 
 /** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */

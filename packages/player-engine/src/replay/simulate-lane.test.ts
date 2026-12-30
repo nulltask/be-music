@@ -138,6 +138,24 @@ test.each([
   ]);
 });
 
+test('has a note at each place it had between two moves', () => {
+  const conditionalBlocks = [BLOCK_US, 2_100_000, 2_200_000].map((timeUs) => ({ timeUs, defaultBranch: 1, branch: 0 }));
+  const movedFrom = [
+    { timeUs: 2_500_000, untilUs: BLOCK_US },
+    { timeUs: 2_300_000, untilUs: 2_100_000 },
+    { timeUs: 2_400_000, untilUs: 2_200_000 },
+  ];
+  const conditional = { block: 0, branch: 0, clock: true } as const;
+  const notes = [note('11', 2_600_000, { conditional, movedAtUs: 2_200_000, movedFrom })];
+  // The first place is that of the chart as the play laid it out.
+  const [first, ...rest] = placesOf({ conditionalBlocks, notes }, [note('11', 2_500_000)]).slice(1);
+  expect(first).toEqual({ at: '11@2500', taken: false, entry: { fromUs: -Infinity, untilUs: BLOCK_US } });
+  expect(rest).toMatchObject([
+    { at: '11@2300', taken: false, entry: { fromUs: BLOCK_US, untilUs: 2_100_000 } },
+    { at: '11@2400', taken: false, entry: { fromUs: 2_100_000, untilUs: 2_200_000 } },
+  ]);
+});
+
 test('has the note of the branch taken that one hit before the block replaced', () => {
   const taken = { conditional: { block: 0, branch: 0 } };
   const arranged = [note('11', 2_100_000, { conditional: { block: 0, branch: 1 } }), note('11', 2_100_000, taken)];

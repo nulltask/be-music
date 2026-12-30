@@ -669,6 +669,26 @@ describe('an input before a block whose branch changes the reversal is judged by
   });
 });
 
+test('a press ahead of a mine that two blocks move', async () => {
+  // The mine goes from 3500 ms to 3250 ms, and from 3031.25 ms on to 3906.25 ms. A press between the two blocks finds it
+  // 235 ms ahead, before the note, so the note charges no empty POOR.
+  const first = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00308:01', '#ENDCONDITIONAL'];
+  const second = ['#CONDITIONAL 3.0625', '#WHEN COMBO>=0', `#00308:0002${'00'.repeat(14)}`, '#ENDCONDITIONAL'];
+  const lines = ['#BPM01 480', '#BPM02 120', '#003D4:0001', '#00314:00000001', ...first, ...second, '#00511:01'];
+  const { counts, replay } = await play(lines, tap(3015, '14', 5), 'lr2');
+  expect(counts).toEqual({ ...NONE, poor: 2 });
+  expect(replay.chart.notes.filter(({ type }) => type === 'mine')).toMatchObject([
+    { timeUs: 3_500_000 },
+    {
+      timeUs: 3_906_250,
+      movedFrom: [
+        { timeUs: 3_500_000, untilUs: 3_000_000 },
+        { timeUs: 3_250_000, untilUs: 3_031_250 },
+      ],
+    },
+  ]);
+});
+
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
   // The missed first note takes the branch without the note the press was ahead of.
   const lines = ['#00011:01', '#CONDITIONAL 5', '#WHEN MISS>=1', '#DEFAULT', '#00511:01', '#ENDCONDITIONAL'];

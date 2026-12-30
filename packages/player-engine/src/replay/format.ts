@@ -193,8 +193,9 @@ export interface ReplayNote {
    */
   movedAtUs?: number;
   /**
-   * The places the `#CONDITIONAL` blocks moved the note from, the oldest first: the chart µs it was at, until the chart
-   * µs of the block. Only those within the reach of a press before the block, which can have drawn the note's miss there.
+   * The places the `#CONDITIONAL` blocks moved the note or mine from, the oldest first: the chart µs it was at, until the
+   * chart µs of the block. A press before the block can have met the mine there, or drawn the note's miss. The list ends
+   * with the last place within the reach of such a press.
    */
   movedFrom?: ReplayNotePlace[];
   /**

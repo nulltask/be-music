@@ -952,7 +952,7 @@ function moveNotesToClock(
       const seconds = secondsOnClock(timing, beat, start.timing, laidOut);
       if (seconds !== note.seconds) {
         (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-        if ('endBeat' in note) rememberPlace(conditional, note, index);
+        rememberPlace(conditional, note, index);
       }
       note.seconds = seconds;
     }

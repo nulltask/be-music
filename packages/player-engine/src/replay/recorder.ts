@@ -1,6 +1,6 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
-import type { ConditionalPlay } from '../core/conditional-play.ts';
+import { readEarlierPlaces, type ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
 import { isReplayDefaultNote, isReplayNotePlayed } from './conditional-blocks.ts';
@@ -910,8 +910,8 @@ function recordSelectedNotes(
         const recordMoves = (target: ReplayNote): void => {
           const movedAtSeconds = conditional.movedAtSeconds?.get(note);
           if (movedAtSeconds !== undefined) target.movedAtUs = secondsToMicroseconds(movedAtSeconds);
-          const places = 'endBeat' in note ? conditional.movedFrom?.get(note) : undefined;
-          if (places === undefined) return;
+          const places = readEarlierPlaces(conditional, note);
+          if (places.length === 0) return;
           target.movedFrom = places.map(({ seconds, untilSeconds }) => ({
             timeUs: secondsToMicroseconds(seconds),
             untilUs: secondsToMicroseconds(untilSeconds),
