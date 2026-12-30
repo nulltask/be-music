@@ -16,6 +16,7 @@ import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { LoadingOverlayElements } from '../loading-overlay.ts';
 import type { PlayAppElements } from '../types.ts';
 import type { ChartDateBook } from './chart-additions.ts';
+import type { ScoreboardCaches } from './scoreboard-caches.ts';
 
 export interface LibraryServiceOptions {
   /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
@@ -57,6 +58,8 @@ export interface LibraryServiceOptions {
   readonly beatorajaTheme: () => BeatorajaThemeBundle | undefined;
   /** Confirms a detected skin before replacing any loaded theme; cancellation leaves charts importable. */
   readonly confirmSkinDrop: (families: ReadonlySet<SkinFamilyId>) => Promise<SkinFamilyId | undefined>;
+  /** What the Scoreboard's lists join, to hear of the player, their plays and the judge ruleset. */
+  readonly scoreboardCaches: ScoreboardCaches;
   /** The judge ruleset in force, whose records the Scoreboard's lists compare; LR2 when left out. */
   readonly judgeRuleset?: () => RulesetId;
   /** A chart's best record on this device, as far as it is known without hashing the chart. */
