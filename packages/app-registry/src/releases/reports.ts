@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, REPORT_CATEGORIES, releases } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -105,10 +106,7 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
             release.id,
             now,
           ),
-          DB.prepare(
-            `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-             select ?1, 'release.held', ?2, 'pending', 0, ?3, ?3 where changes() > 0`,
-          ).bind(newId(c), JSON.stringify({ releaseId: release.id, reportId: id }), now),
+          outboxStatement(c, 'release.held', { releaseId: release.id, reportId: id }, IF_CHANGED),
         ]
       : []),
   ]);

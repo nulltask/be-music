@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 import { score, scoreResult } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
-import { reassignScores } from '../scores/reassign.ts';
+import { mergeAccount } from '../merge-account.ts';
 import { recomputeBests } from '../scoring/bests.ts';
 import { insightsFixture } from '../test-support/insights.ts';
 import { ja } from './i18n/ja.ts';
@@ -138,7 +138,7 @@ test('a hold rolls back on failure and keeps the same independent bests as a ful
     await env.DB.prepare('insert into score_report(score_id,reporter_id,reason) values (?,?,?)')
       .bind(scoreId, from, 'check')
       .run();
-    await reassignScores(db, from, to);
+    await mergeAccount(db, from, to);
     await env.DB.prepare('delete from user where id=?').bind(from).run();
     const report = () => env.DB.prepare('select reporter_id,resolved_at from score_report').first();
     expect(await report()).toMatchObject({ reporter_id: to, resolved_at: null });

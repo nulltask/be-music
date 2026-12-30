@@ -69,7 +69,7 @@ export function resolveGaugeTypes(ruleset: GaugeSource): readonly GaugeType[] {
       return BEATORAJA_GAUGE_TYPES;
     case 'plugout':
       return PLUGOUT_GAUGE_TYPES;
-    default:
+    case 'dx':
       return DX_GAUGE_TYPES;
   }
 }

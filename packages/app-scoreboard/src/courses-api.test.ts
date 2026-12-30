@@ -586,9 +586,9 @@ describe('GET /api/v0/course-scores', () => {
   });
 });
 
-describe('reassignScores', () => {
+describe('mergeAccount', () => {
   test('moves course runs to the linked account and rebuilds its course bests', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const charts = [stageChart('22'), stageChart('23')];
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -600,7 +600,7 @@ describe('reassignScores', () => {
     const userIdOf = async (cookie: string) =>
       ((await (await fetchApp('/api/auth/get-session', { headers: { cookie } })).json()) as { user: { id: string } })
         .user.id;
-    await reassignScores(openDatabase(env.DB), await userIdOf(anonymous), await userIdOf(linked));
+    await mergeAccount(openDatabase(env.DB), await userIdOf(anonymous), await userIdOf(linked));
 
     const mine = await fetchApp(
       `/api/v0/courses/${encodeURIComponent(best.courseFingerprint)}/scoreboard/me?ruleset=lr2`,
