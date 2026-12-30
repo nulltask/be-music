@@ -192,6 +192,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     },
     records: {
       lookupChartBestRecord: vi.fn<PlayRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
+      peekCourseRecord: vi.fn<PlayRouteDeps['records']['peekCourseRecord']>(() => undefined),
       resolveChartHashes: vi.fn<PlayRouteDeps['records']['resolveChartHashes']>(async () => HASHES),
       activePlayRecordKey: undefined as string | undefined,
       activeStageRecordKey: undefined as string | undefined,
@@ -333,6 +334,16 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     vi.mocked(h.deps.records.lookupChartBestRecord).mockReturnValue({ lamp: 'NORMAL', exScore: 42 });
     const play = await playing(h, chartEntry('a'));
     expect(play.options.scoreTargets).toEqual({ bestEXScore: 42 });
+  });
+
+  test('paces a NONSTOP run by the record of its course under the ruleset and placement it is played with', async () => {
+    const h = await harness();
+    const nonstop = nonstopPlay();
+    vi.mocked(h.deps.records.lookupChartBestRecord).mockReturnValue({ lamp: 'NORMAL', exScore: 42 });
+    vi.mocked(h.deps.records.peekCourseRecord).mockReturnValue({ lamp: 'HARD', exScore: 77 });
+    const play = await playing(h, nonstop.prepared.chart, { nonstop });
+    expect(play.options.scoreTargets).toEqual({ bestEXScore: 77 });
+    expect(h.deps.records.peekCourseRecord).toHaveBeenCalledWith(nonstop.course, h.deps.guiState.judgeRuleset, 'lr2');
   });
 
   test('hands the play the player’s volumes, and whether it may better the record', async () => {
@@ -524,7 +535,7 @@ function resultOf(chart: LibraryChart): PlayResult {
 function nonstopPlay(): NonstopPlay {
   const prepared = {
     chart: chartEntry('nonstop'),
-    stitched: { map: { stages: [] } },
+    stitched: { map: { stages: [] }, placement: 'lr2' },
   } as unknown as PreparedNonstopPlay;
   return { course: course('nonstop'), prepared };
 }
