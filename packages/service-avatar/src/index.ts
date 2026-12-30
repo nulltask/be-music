@@ -2,6 +2,13 @@ import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
 
 export { GENERATED_AVATAR_VERSION, generatedAvatarSVG, generatedTeamAvatarSVG } from './generated-avatar.ts';
 export { generateHandle } from './handle.ts';
+export {
+  DISPLAY_NAME_MAX,
+  normalizeDisplayName,
+  normalizeHandle,
+  type DisplayNameCheck,
+  type HandleCheck,
+} from './profile-names.ts';
 
 /**
  * Uploaded icons. A player or a Team may upload one (the clients shrink it to a 256 px square first); without one, an
