@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { rivalChartsQuery } from './api/schemas.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
 import { listedChartSummaries, listedChartsets } from './registry-reads.ts';
-import { RIVAL_CHART_VIEWS } from './rival-charts.ts';
 import { playFixtures, type Player } from './test-support/plays.ts';
 import { ORIGIN, startTestBindings } from './test-support/support.ts';
 
@@ -55,7 +55,9 @@ const READS: Readonly<Record<string, (subject: Subject) => readonly string[]>> =
   '/api/v0/me/summary': () => ['/api/v0/me/summary'],
   '/api/v0/me/rivals/:handle/charts': ({ handles }) =>
     handles.flatMap((handle) =>
-      RIVAL_CHART_VIEWS.map((view) => `/api/v0/me/rivals/${handle}/charts?ruleset=lr2&view=${view}`),
+      rivalChartsQuery.entries.view.options.map(
+        (view) => `/api/v0/me/rivals/${handle}/charts?ruleset=lr2&view=${view}`,
+      ),
     ),
   '/api/v0/me/near': () => ['/api/v0/me/near?ruleset=lr2'],
   '/api/v0/me/overtaken': () => ['/api/v0/me/overtaken?ruleset=lr2'],
