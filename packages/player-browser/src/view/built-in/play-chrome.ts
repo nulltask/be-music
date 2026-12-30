@@ -119,12 +119,12 @@ export interface LaneGeometryContext {
 /** What the skinless chrome's runtime is made from each frame: a play view's members of these names. */
 export interface PlayChromeContext {
   readonly play: PlayfieldRuntime;
-  readonly options: Readonly<
-    Pick<PlaySessionOptions, 'autoPlay' | 'beMusicEffects' | 'judgeTimingAutoAdjust' | 'nonstop' | 'practiceRange'>
-  >;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects' | 'nonstop' | 'practiceRange'>>;
   readonly audioFrame: AudioFeatures | undefined;
   /** The frame being drawn, for what it carries beside the play: the best record, the course and the player. */
-  readonly playFrame?: Pick<PlayFrame, 'scoreTargets' | 'course' | 'playerName' | 'playOptions' | 'progress'>;
+  readonly playFrame?:
+    | Pick<PlayFrame, 'scoreTargets' | 'course' | 'playerName' | 'playOptions' | 'progress' | 'autoPlay'>
+    | undefined;
 }
 
 type SongInfoRuntime = Pick<
@@ -206,7 +206,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const judgeSides: SkinlessGameplayJudgeState[] = [];
   // A chart's HIDJUDGE (#931) hides the judgment display as LR2's SILENT does.
   const hidesJudge =
-    ctx.options.judgeTimingAutoAdjust === 'LR2-SILENT' ||
+    ctx.playFrame?.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
     // The player's own switch (AC 34's 判定文字の表示位置, OFF).
     ctx.playFrame?.playOptions.judgeDisplay === 'OFF';
@@ -294,7 +294,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     judgeSides,
     rank: total <= 0 ? undefined : resolveDXRankLabel(ctx.play.score.exScore, total),
     secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
-    autoplay: ctx.options.autoPlay === true,
+    autoplay: ctx.playFrame?.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
     // The camera fills the BGA frame even on a chart without a BGA; a BGA none of whose files loaded shows as none.
     hasBGA:

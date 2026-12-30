@@ -6,8 +6,7 @@ import {
   clampSampleDuration,
   clampSampleOffset,
   decodedSampleKey,
-  type WebAudioMIDIFile,
-  type WebAudioSessionSlicePlayback,
+  type ChartSounds,
 } from '../../runtime/web-audio-session.ts';
 
 const RESULT_DELAY_BEATS = 8;
@@ -39,17 +38,14 @@ export function resolvePostChartResultDelayMs(
   return Math.max(RESULT_DELAY_MIN_MS, remainingMs);
 }
 
-/** The sounds of a play: what triggers them, and the decoded samples behind them. */
-export interface PlaySounds {
+/**
+ * The sounds of a play: what triggers them, and what they sound with. How loud a slot plays (`wavCmdVolumeMultipliers`)
+ * says nothing of when it ends.
+ */
+export interface PlaySounds extends Omit<ChartSounds, 'wavCmdVolumeMultipliers' | 'stageMixer'> {
   chart: BeMusicJSON;
   notes: ReadonlyArray<Pick<NoteInPlay, 'event' | 'seconds' | 'conditionalHidden'>>;
   autoSampleTriggers: ReadonlyArray<Pick<TimedSampleTrigger, 'event' | 'seconds'>>;
-  decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
-  /** The synthesized sounds of a `.bmd` chart's objects, which come before the slots' decoded samples. */
-  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
-  /** The chart's rendered MIDI files, which no trigger names. */
-  midiFiles?: readonly WebAudioMIDIFile[];
   /** How fast the session plays each stage's samples in a NONSTOP play: FIT slows a stage down or speeds it up. */
   stageMixer?: Pick<WebAudioStageMixer, 'stageOf' | 'rate' | 'sliceRate'>;
 }

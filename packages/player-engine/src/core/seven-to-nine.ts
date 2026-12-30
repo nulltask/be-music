@@ -122,7 +122,8 @@ export function applySevenToNine(chart: PreparedPlaybackChartData, options: Seve
       }
     }
   }
-  chart.resolvedChart = withChartOverrides(chart.resolvedChart, { playVariant: '9', layouts: getPlayModeLayouts('9') });
+  chart.defaultChart = withChartOverrides(chart.defaultChart, { playVariant: '9', layouts: getPlayModeLayouts('9') });
+  chart.resolvedChart = chart.defaultChart;
   chart.laneBindings = createLaneBindings(['11', '12', '13', '14', '15', '16', '17', '18', '19'], {
     playVariant: '9',
     laneKeys: options.laneKeys,

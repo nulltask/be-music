@@ -427,7 +427,7 @@ function indexObjects(
 }
 
 /** The version of a lane object `event` is: {@link laneObjectKey}, or `key` in its place, with the branch that has it. */
-export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): string {
+export function taggedKey(event: BeMusicEvent, key: string = laneObjectKey(event)): string {
   const { prepared: { conditional: tag } = {} } = event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${key}`;
 }
