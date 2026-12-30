@@ -145,6 +145,8 @@ export interface PreparedPlaybackChartData {
    * retires each one as it reaches the judgment line. Absent when the chart has none.
    */
   dummyNotes?: TimedPlayableNote[];
+  /** The notes of the active FREE ZONE columns that no judge reads: `notes` has them too, to be drawn. */
+  freeZoneNotes: TimedPlayableNote[];
   /**
    * What the playfield draws, in beat order: `notes` with the dummy notes and a PRACTICE loop's next round, the mines and
    * the invisible notes. The judge walks `scorableNotes`, `landmineNotes` and `invisibleNotes` in time order. The two
@@ -297,7 +299,8 @@ export function preparePlaybackChart(
   const defaultChart = selectDefaultObjects(resolved, options.conditionalChart?.prepared?.conditionalBlocks);
   const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
   const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
-  const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
+  const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, freeZoneNotes, inputTokenToChannels } =
+    laid;
 
   return {
     modifiers,
@@ -345,6 +348,7 @@ export function preparePlaybackChart(
     laneDisplayMode,
     activeFreeZoneChannels,
     scorableNotes,
+    freeZoneNotes,
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: defaultChart,
@@ -773,6 +777,10 @@ function layOutPlaybackChart(
   ]);
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  const zoneColumns = new Set(scorableNotes.map(({ zone }) => zone?.column));
+  const freeZoneNotes = notes.filter(
+    (note) => isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels) && !zoneColumns.has(note),
+  );
   // The judge walks its lists by time.
   for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
 
@@ -793,6 +801,7 @@ function layOutPlaybackChart(
     laneDisplayMode,
     activeFreeZoneChannels,
     scorableNotes,
+    freeZoneNotes,
     inputTokenToChannels,
   };
 }

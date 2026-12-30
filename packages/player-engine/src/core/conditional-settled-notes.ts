@@ -59,7 +59,7 @@ type Note = TimedPlayableNote | TimedLandmineNote;
 
 /**
  * A note of the play, by the object the chart has. `judges` tells whether the judge judges it; an inner note of a judged
- * FREE ZONE and a dummy note are only drawn.
+ * FREE ZONE, a dummy note and a FREE ZONE note of `17` or `27` are only drawn.
  */
 interface Candidate extends NoteWithState {
   readonly judges: boolean;
@@ -145,6 +145,7 @@ export function createNoteSettler(
       [notes.landmineNotes.map((note) => ownCandidate(note, true)), mines],
       [notes.invisibleNotes.map((note) => ownCandidate(note, true)), [chart.invisibleNotes]],
       [(notes.dummyNotes ?? []).map((note) => ownCandidate(note, false)), [chart.dummyNotes]],
+      [(notes.freeZoneNotes ?? []).map((note) => ownCandidate(note, false)), [chart.notes]],
     ];
     for (const [played, charts] of lists) {
       const settled = groupByObject(charts.flat());
@@ -386,7 +387,7 @@ function ownCandidate(note: Note, judges: boolean): Candidate {
 
 function* collectCandidates(notes: ConditionalPlayNotes): Generator<Candidate> {
   yield* judgedCandidates(notes);
-  for (const list of [notes.landmineNotes, notes.invisibleNotes, notes.dummyNotes ?? []])
+  for (const list of [notes.landmineNotes, notes.invisibleNotes, notes.dummyNotes ?? [], notes.freeZoneNotes ?? []])
     for (const note of list) yield ownCandidate(note, true);
 }
 

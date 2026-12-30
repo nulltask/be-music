@@ -56,6 +56,7 @@ export function selectPlaybackChartSide(chart: SessionPlaybackChart, side: 1 | 2
     landmineNotes: chart.landmineNotes.filter((note) => own(note.channel)),
     invisibleNotes: chart.invisibleNotes.filter((note) => own(note.channel)),
     ...(chart.dummyNotes !== undefined ? { dummyNotes: chart.dummyNotes.filter((note) => own(note.channel)) } : {}),
+    freeZoneNotes: chart.freeZoneNotes.filter((note) => own(note.channel)),
     laneSoundNotes: chart.laneSoundNotes.filter((note) => own(note.channel)),
     laneBindings: chart.laneBindings.filter((binding) => own(binding.channel)),
     inputTokenToChannels,
