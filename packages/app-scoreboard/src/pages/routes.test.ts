@@ -92,11 +92,21 @@ describe('page language', () => {
   test('follows Accept-Language, a picked language, and ?lang=, in English otherwise', async () => {
     const english = await html('/');
     expect(english).toContain('<html lang="en"');
-    expect(english).toContain('>Latest<');
+    expect(english).toContain('>Community plays<');
+    expect(english).toContain('See the latest plays from the community, scored under LR2 rules.');
+    expect(english).toContain('Include guest plays');
+    expect(english).toContain('Import reference scores');
 
     const japanese = await html('/', { 'accept-language': 'ja-JP,ja;q=0.9,en;q=0.8' });
     expect(japanese).toContain('<html lang="ja"');
-    expect(japanese).toContain('>最新<');
+    expect(japanese).toContain('>みんなのプレイ<');
+    expect(japanese).toContain('プレイヤーの最新の記録を、LR2 ルールで採点して表示しています。');
+    expect(japanese).toContain('ゲストのプレイを含める');
+    expect(japanese).toContain('参考記録を読み込む');
+    expect(japanese).toContain('aria-label="判定ルール：LR2"');
+    expect(japanese).toContain('すべてのプレイを3つのルールで採点しています。');
+    expect(japanese).toContain('チャージノートに対応した判定ルール');
+    expect(english).toContain('Switch between them to compare scores, ranks and clear lamps.');
 
     expect(await html('/?lang=ja')).toContain('<html lang="ja"');
     expect(await html('/', { cookie: 'lb-lang=ja' })).toContain('<html lang="ja"');
@@ -128,31 +138,109 @@ describe('page language', () => {
     const ja = { 'accept-language': 'ja' };
     const about = await html('/about', ja);
     expect(about).toContain('<title>このサイトについて');
-    expect(about).toContain('プレイの採点');
+    expect(about).toContain('Be-Music Scoreboard について');
+    expect(about).toContain('自分の成長を振り返ったり');
+    expect(await html('/about?lang=en')).toContain('Track your progress, compete with rivals');
+    expect(about).toContain('ゲストでも記録できる');
+    expect(about).toContain('採点のしくみ');
+    const replays = about.split('id="replays"')[1]!.split('id="open"')[0]!;
+    expect(replays).toContain('ドラッグ＆ドロップ');
+    expect(replays).toContain('画像として保存');
+    const bests = about.split('id="bests"')[1]!.split('id="replays"')[0]!;
+    expect(bests.match(/<li>/g)).toHaveLength(3);
+    expect(bests).toContain('判定ルールやアシストの有無ごと');
+    const checks = about.split('id="checks"')[1]!.split('id="bests"')[0]!;
+    expect(checks).toMatch(/<details(?![^>]* open)[^>]*>.*?L3.*?L4.*?L5.*?<\/details>.*?すべてのキー入力/s);
+    const accounts = about.split('id="accounts"')[1]!.split('id="checks"')[0]!;
+    expect(accounts.match(/<h3 /g)).toHaveLength(3);
+    expect(accounts).toContain('「ゲストを含める」');
+    const charts = about.split('id="charts"')[1]!.split('id="accounts"')[0]!;
+    expect(charts).toMatch(
+      /<details(?![^>]* open)[^>]*>\s*<summary[^>]*>譜面 ID とファイルのハッシュ値<\/summary>.*?#RANDOM.*?SHA-256.*?MD5.*?<\/details>/s,
+    );
+    const scoring = about.split('id="scoring"')[1]!.split('id="charts"')[0]!;
+    expect(scoring).toMatch(/<details(?![^>]* open)[^>]*>\s*<summary[^>]*>ランキングに反映されないプレイ/);
+    expect(scoring.match(/<li>/g)).toHaveLength(2);
+    expect(scoring).not.toContain('コース');
+    for (const [id, label] of [
+      ['scoring', '採点のしくみを見る'],
+      ['rulesets', '判定ルールについて'],
+      ['charts', '譜面の識別について'],
+    ]) {
+      expect(about).toMatch(new RegExp(`href="#${id}"\\s*>\\s*${label}`));
+      expect(about).toContain(`id="${id}"`);
+    }
     expect(about).toContain('パブリックベータ');
-    expect(about).toContain('データは予告なく削除されることがあります。');
+    expect(about).toContain('譜面の識別方法や採点ルールの変更に伴い');
+    expect(about).toContain('スコアや登録データを予告なく削除する場合があります。');
     expect(about).toMatch(
       /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
     );
     expect(about).not.toContain('>beta</span>');
     expect(about).not.toContain('Public Beta');
-    expect(about).not.toContain('ベータ版');
+    expect(about).toContain('パブリックベータ版として提供しています。');
+    expect(about).not.toContain('>ベータ版<');
     expect(about).toContain('href="#replays"');
     expect(about).toContain('id="replays"');
     const help = await html('/help', ja);
-    expect(help).toContain('>プレイの見方<');
+    expect(help.match(/>プレイ記録の見方</g)).toHaveLength(2);
+    expect(help).toMatch(
+      /id="rows".*?画面の幅によって.*?id="scores".*?1612 ÷ 2500 × 100 = 64.48%.*?id="lane-options".*?FLIP/s,
+    );
+    expect(help).toMatch(
+      /href="#visibility".*?プレイ記録の公開範囲.*?id="visibility".*?プレイ記録の公開範囲.*?公開前の譜面.*?ゲストアカウント.*?ゲストを含める.*?ゲストのプレイを含める.*?非表示にしたプレイ.*?アシストを使ったプレイ/s,
+    );
+    const verification = help.split('id="verification"')[1]!.split('id="visibility"')[0]!;
+    expect(verification).toMatch(/L3.*?L4.*?L5.*?<details>.*?L0.*?L1.*?L2.*?#RANDOM.*?<\/details>.*?実際に人が演奏/s);
+    expect(verification).not.toContain('NONSTOP');
+    const filters = help.split('id="filters"')[1]!.split('id="verification"')[0]!;
+    expect(filters).toMatch(
+      /すべてのプレイを表示.*?アシストありのみ.*?ゲストを含める.*?ライバル.*?ログイン時.*?ファイル/s,
+    );
+    const longNotes = help.split('id="long-notes"')[1]!.split('id="filters"')[0]!;
+    expect(longNotes.match(/<svg/g)).toHaveLength(8);
+    expect(longNotes.match(/>—</g)).toHaveLength(4);
+    expect(longNotes).toMatch(/<details>.*?ロングノーツのモードについて.*?#LNMODE.*?info.ln_type.*?<\/details>/s);
+    const lanes = help.split('id="lane-options"')[1]!.split('id="long-notes"')[0]!;
+    expect(lanes).toMatch(
+      /OFF.*?R-RANDOM.*?S-RANDOM.*?MIRROR \/ RANDOM FLIP.*?<details>.*?特殊なレーンオプション.*?LR2:CONVERGE.*?BEATORAJA:CONVERGE.*?<\/details>/s,
+    );
+    const gauges = help.split('id="gauges"')[1]!.split('id="lane-options"')[0]!;
+    expect(gauges.match(/scope="row"/g)).toHaveLength(6);
+    expect(gauges).toMatch(/ASSISTED EASY.*?HAZARD.*?<details>.*?75%.*?DEATH corrected.*?FULL COMBO.*?<\/details>/s);
+    const judgments = help.split('id="judgments"')[1]!.split('id="rules"')[0]!;
+    expect(judgments.match(/scope="row"/g)).toHaveLength(6);
+    expect(judgments).toMatch(/PGREAT.*?EPR.*?beatoraja.*?PMS.*?未判定のノーツ数/s);
+    const levels = help.split('id="scores"')[1]!.split('id="judgments"')[0]!;
+    expect(levels.match(/scope="row"/g)).toHaveLength(8);
+    expect(levels).toMatch(/<table.*?>AAA<.*?88.89%.*?>F<.*?<\/table>.*?小数第2位までの概算/s);
+    const lamps = help.split('id="lamps"')[1]!.split('id="scores"')[0]!;
+    expect(lamps).toMatch(
+      /<details(?![^>]* open)[^>]*>.*?判定ルールごとの違い.*?DEATH corrected.*?HAZARD.*?LIGHT ASSIST EASY.*?<\/details>/s,
+    );
+    expect(lamps.split('<details')[0]).not.toContain('HAZARD');
+    expect(help).toContain('href="#lane-options"');
+    expect(help).toContain('href="/about#scoring"');
     expect(help).toMatch(/>B<[^>]*>\s*64\.48%/);
-    expect(help).toContain('plugout');
+    expect(help).not.toContain('plugout');
+    expect(help).toContain('チャージノートに対応した判定ルール');
     expect(help).toContain('プレイの表示例');
     expect(help).toContain('LR2 ルールでプレイ');
     expect(help).toContain('popovertarget="info-example-details"');
     expect(help).toContain('22.22% 未満');
-    expect(help).toContain('クリアに届かなかった。');
+    expect(help).toContain('クリア条件を満たせなかった場合。');
+    const footer = help.slice(help.lastIndexOf('<footer'));
+    expect(footer).toContain(
+      '現在はパブリックベータ期間中です。スコアの計算方法が変更されたり、ランキングや登録データが予告なくリセットされたりする場合があります。',
+    );
+    expect(footer.match(/パブリックベータ/g)).toHaveLength(1);
     expect(help).toContain('id="lamps"');
     expect(await html('/settings', ja)).toContain('パスキーでログイン');
     const missing = await fetchApp('/players/nobody-here', { headers: ja });
     expect(missing.status).toBe(404);
-    expect(await missing.text()).toContain('このプレイヤーは存在しないか、削除されました。');
+    expect(await missing.text()).toMatch(
+      /404<\/p>.*?<h1[^>]*>プレイヤーが見つかりません.*?アカウントが削除された可能性があります。.*?href="\/".*?みんなのプレイを見る/s,
+    );
   });
 });
 
@@ -160,14 +248,37 @@ describe('about and help pages', () => {
   test('explains the scoring and is linked from the header of every page', async () => {
     const about = await page('/about');
     expect(about.status).toBe(200);
-    expect(about.html).toContain('How a play is scored');
-    expect(about.html).toContain('What sets it apart');
+    expect(about.html).toContain('How scoring works');
+    const replays = about.html.split('id="replays"')[1]!.split('id="open"')[0]!;
+    expect(replays).toContain('drag and drop');
+    expect(replays).toContain('save it to your device');
+    const bests = about.html.split('id="bests"')[1]!.split('id="replays"')[0]!;
+    expect(bests.match(/<li>/g)).toHaveLength(3);
+    expect(bests).toContain('for each ruleset and for plays with and without assists');
+    const checks = about.html.split('id="checks"')[1]!.split('id="bests"')[0]!;
+    expect(checks).toMatch(/<details(?![^>]* open)[^>]*>.*?L3.*?L4.*?L5.*?<\/details>.*?every keystroke/s);
+    const accounts = about.html.split('id="accounts"')[1]!.split('id="checks"')[0]!;
+    expect(accounts.match(/<h3 /g)).toHaveLength(3);
+    expect(accounts).toContain('“Include guests”');
+    const charts = about.html.split('id="charts"')[1]!.split('id="accounts"')[0]!;
+    expect(charts).toMatch(
+      /<details(?![^>]* open)[^>]*>\s*<summary[^>]*>Chart IDs and file hashes<\/summary>.*?#RANDOM.*?SHA-256.*?MD5.*?<\/details>/s,
+    );
+    const scoring = about.html.split('id="scoring"')[1]!.split('id="charts"')[0]!;
+    expect(scoring).toMatch(/<details(?![^>]* open)[^>]*>\s*<summary[^>]*>Which plays are excluded from rankings/);
+    expect(scoring.match(/<li>/g)).toHaveLength(2);
+    expect(scoring).not.toContain('course');
+    expect(about.html).toContain('How Be-Music Scoreboard works');
     expect(about.html).toContain('One play, three rulesets');
+    expect(about.html).toContain('Save plays as a guest');
     expect(about.html).toContain('id="replays"');
     expect(about.html).toContain('href="#replays"');
     expect(about.html).toContain('Public Beta');
-    expect(about.html).toContain('Data may be deleted without notice.');
-    expect(about.html).toContain('Rankings may be reset while scoring rules settle.');
+    expect(about.html).toContain('if we change how we identify charts or score plays');
+    expect(about.html).toContain('we may also delete scores and account data without notice.');
+    expect(about.html).toContain(
+      'Scoreboard is currently in public beta. We may change how scores are calculated or reset rankings and account data without notice.',
+    );
     expect(about.html).not.toContain('パブリックベータ');
     expect(about.html).toMatch(
       /Be-Music Scoreboard\s*<\/a\s*>\s*<span class="badge" data-variant="outline">\s*Beta\s*<\/span\s*>/,
@@ -182,17 +293,55 @@ describe('about and help pages', () => {
     expect(help.status).toBe(200);
     for (const id of ['lamps', 'scores', 'judgments', 'rules', 'verification'])
       expect(help.html).toContain(`id="${id}"`);
+    expect(help.html).toMatch(
+      /id="rows".*?Some details are hidden.*?id="scores".*?1612 ÷ 2500 × 100 = 64.48%.*?id="lane-options".*?FLIP/s,
+    );
+    expect(help.html).toMatch(
+      /href="#visibility".*?Who can see your plays.*?id="visibility".*?Who can see your plays.*?Unlisted charts.*?Guest accounts.*?Include guests.*?Include guest plays.*?Hidden plays.*?Assisted plays/s,
+    );
+    const verification = help.html.split('id="verification"')[1]!.split('id="visibility"')[0]!;
+    expect(verification).toMatch(/L3.*?L4.*?L5.*?<details>.*?L0.*?L1.*?L2.*?#RANDOM.*?<\/details>.*?a human played/s);
+    expect(verification).not.toContain('NONSTOP');
+    const filters = help.html.split('id="filters"')[1]!.split('id="verification"')[0]!;
+    expect(filters).toMatch(
+      /Show every play.*?Assisted plays only.*?Include guests.*?Rivals.*?Sign in to use this filter.*?File/s,
+    );
+    const longNotes = help.html.split('id="long-notes"')[1]!.split('id="filters"')[0]!;
+    expect(longNotes.match(/<svg/g)).toHaveLength(8);
+    expect(longNotes.match(/>—</g)).toHaveLength(4);
+    expect(longNotes).toMatch(/<details>.*?Long note modes.*?#LNMODE.*?info.ln_type.*?<\/details>/s);
+    const lanes = help.html.split('id="lane-options"')[1]!.split('id="long-notes"')[0]!;
+    expect(lanes).toMatch(
+      /OFF.*?R-RANDOM.*?S-RANDOM.*?MIRROR \/ RANDOM FLIP.*?<details>.*?Special lane options.*?LR2:CONVERGE.*?BEATORAJA:CONVERGE.*?<\/details>/s,
+    );
+    const gauges = help.html.split('id="gauges"')[1]!.split('id="lane-options"')[0]!;
+    expect(gauges.match(/scope="row"/g)).toHaveLength(6);
+    expect(gauges).toMatch(/ASSISTED EASY.*?HAZARD.*?<details>.*?75%.*?DEATH corrected.*?FULL COMBO.*?<\/details>/s);
+    const judgments = help.html.split('id="judgments"')[1]!.split('id="rules"')[0]!;
+    expect(judgments.match(/scope="row"/g)).toHaveLength(6);
+    expect(judgments).toMatch(/PGREAT.*?EPR.*?beatoraja.*?PMS.*?unjudged notes/s);
+    const levels = help.html.split('id="scores"')[1]!.split('id="judgments"')[0]!;
+    expect(levels.match(/scope="row"/g)).toHaveLength(8);
+    expect(levels).toMatch(/<table.*?>AAA<.*?88.89%.*?>F<.*?<\/table>.*?rounded to two decimal places/s);
+    const lamps = help.html.split('id="lamps"')[1]!.split('id="scores"')[0]!;
+    expect(lamps).toMatch(
+      /<details(?![^>]* open)[^>]*>.*?Differences between rulesets.*?DEATH corrected.*?HAZARD.*?LIGHT ASSIST EASY.*?<\/details>/s,
+    );
+    expect(lamps.split('<details')[0]).not.toContain('HAZARD');
+    expect(help.html).toContain('href="#lane-options"');
+    expect(help.html).toContain('href="/about#scoring"');
+    expect(help.html.match(/>How to read a play record</g)).toHaveLength(2);
     expect(help.html).toContain('EX HARD CLEAR');
-    expect(help.html).toContain('whether a person played');
+    expect(help.html).toContain('does not guarantee that a human played');
     expect(help.html).toMatch(/>B<[^>]*>\s*64\.48%/);
-    expect(help.html).toContain('plugout');
+    expect(help.html).not.toContain('plugout');
+    expect(help.html).toContain('Supports charge notes');
     expect(help.html).toContain('Example play');
     expect(help.html).toContain('played with LR2 rules');
     expect(help.html).toContain('popovertarget="info-example"');
     expect(help.html).toContain('id="info-example-details"');
     expect(help.html).toContain('>+23</span');
     expect(help.html).toContain('>−5</span');
-    const lamps = help.html.split('id="lamps"')[1]!.split('id="scores"')[0]!;
     expect(lamps).toMatch(/>ASSIST EASY<[^]*>LIGHT ASSIST EASY<[^]*>EASY CLEAR</);
     expect(help.html).toContain('below 22.22%');
     const top = await page('/');
@@ -228,15 +377,27 @@ describe('site icons', () => {
 });
 
 describe('API reference', () => {
+  test('keeps the API reference and specifications offline by default', async () => {
+    for (const path of ['/api-reference', '/api/v0/openapi.json', '/api/v1/openapi.json']) {
+      expect((await fetchApp(path)).status).toBe(404);
+    }
+    for (const lang of ['ja', 'en']) {
+      const about = await page('/about?lang=' + lang);
+      expect(about.html).not.toContain('href="/api-reference"');
+      expect(about.html).toContain(lang === 'ja' ? 'GitHub で見る' : 'View on GitHub');
+    }
+  });
   test('serves the OpenAPI document and the reference page that reads it', async () => {
-    const document = await fetchApp('/api/v0/openapi.json');
+    const enabled = { ...env, ENABLE_PUBLIC_API: 'true' };
+    const document = await app.request(ORIGIN + '/api/v0/openapi.json', {}, enabled);
     expect(document.status).toBe(200);
     const spec = (await document.json()) as { openapi: string; paths: Record<string, unknown> };
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.paths).toHaveProperty('/scores');
     expect(spec.paths).not.toHaveProperty('/openapi.json');
 
-    const reference = await page('/api-reference');
+    const res = await app.request(ORIGIN + '/api-reference', {}, enabled);
+    const reference = { status: res.status, html: await res.text() };
     expect(reference.status).toBe(200);
     expect(reference.html).toContain('/api/v0/openapi.json');
     expect(reference.html).toContain('@scalar/api-reference@1.72.4');
@@ -350,7 +511,11 @@ describe('Scoreboard pages', () => {
     const heidi = await signInAnonymously(fetchApp);
     const lnMode = 'LN — the start is judged; hold to the end';
     const submitWith = async (target: TestChart, hits = 5) => {
-      const replay = makeReplay(target, { noteCount: 10, hits });
+      const replay = makeReplay(target, {
+        noteCount: 10,
+        hits,
+        chart: { total: target.json.metadata.total ?? undefined },
+      });
       const response = await fetchApp('/api/v0/scores', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie: heidi },
@@ -362,19 +527,32 @@ describe('Scoreboard pages', () => {
     const db = openDatabase(env.DB);
 
     // One chart whose `#RANDOM` makes its first note a tap or a long note.
-    const branching = ['#LNOBJ ZZ', '#RANDOM 2', '#IF 1', '#00112:01', '#ENDIF', '#IF 2', '#00112:01ZZ', '#ENDIF'];
+    const branching = [
+      '#TOTAL 300',
+      '#LNOBJ ZZ',
+      '#RANDOM 2',
+      '#IF 1',
+      '#00112:01',
+      '#ENDIF',
+      '#IF 2',
+      '#00112:01ZZ',
+      '#ENDIF',
+    ];
     const outcome = (value: number) =>
       makeRandomChart([...branching, '#00212:0101', '#00312:01010101010101'], 2, value);
     const plain = outcome(1);
     await submitWith(plain);
     const plainPage = (await chartPage(plain)).html;
     expect(plainPage).toContain('>Notes<');
+    expect(plainPage).toContain('TOTAL affects how much gauge you recover when you hit notes.');
     expect(plainPage).not.toContain(lnMode);
-    expect(plainPage).not.toContain('>LN mode');
+    expect(plainPage).not.toContain('>Long note judgment');
 
     const held = makeChart(['#LNOBJ ZZ', '#00113:01ZZ', '#00213:0101', '#00313:01010101010101']);
     await submitWith(held);
-    expect((await chartPage(held)).html).toContain(lnMode);
+    const heldPage = (await chartPage(held)).html;
+    expect(heldPage).toContain(lnMode);
+    expect(heldPage).toContain('>Long note judgment');
 
     // A later play with long notes (another `#RANDOM` outcome) shows it on a chart that had none so far.
     await submitWith(outcome(2), 6);
@@ -491,7 +669,9 @@ describe('Scoreboard pages', () => {
     expect((await page(`/players/${me.handle}`)).html).not.toContain(`/scores/${high}`);
     const own = await page(`/scores/${high}`, frank);
     expect(own.status).toBe(200);
-    expect(own.html).toContain('This play is hidden');
+    expect(own.html).toContain('You’ve hidden this play');
+    expect(own.html).toContain('Only you can view this play.');
+    expect(own.html).toContain('Show again');
     expect(own.html).toContain('data-account-action="show-score"');
     expect(own.html).toMatch(/<meta name="robots" content="noindex"\s*\/?>/);
     expect(
@@ -516,12 +696,31 @@ describe('Scoreboard pages', () => {
     expect(score.status).toBe(200);
     expect(score.html).toContain('property="og:title"');
     expect(score.html).toContain('LR2 rules');
-    expect(score.html).toContain('Scored with');
-    expect(score.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
-    expect(score.html).toMatch(/href="\/help#verification"\s*>What we check</);
-    expect((await page(`/scores/${firstScore}?lang=ja`)).html).toContain(
-      'このスコアは、リプレイの打鍵をもとに Scoreboard が計算しました。',
+    expect(score.html).toContain('Scores by ruleset');
+    expect(score.html).toContain('Share your results');
+    expect(score.html).toContain('More sharing options');
+    expect(score.html).toMatch(/<a[^>]*data-share-save[^>]*hidden[^>]*>Save image/);
+    expect(score.html).toContain('>Play information<');
+    expect(score.html).toMatch(
+      /<details(?![^>]* open)[^>]*><summary[^>]*>Technical information<\/summary>.*?Recorded by.*?Submitted by.*?Scoring engine.*?Chart ID.*?<\/details>/,
     );
+    expect(score.html).toContain('We scored this replay under three different rulesets.');
+    expect(score.html).toMatch(/href="\/help#verification"\s*>What we check</);
+    const scoreInJapanese = await page(`/scores/${firstScore}?lang=ja`);
+    expect(scoreInJapanese.html).toContain('このプレイのリプレイをもとに、3つの判定ルールで採点しました。');
+    expect(scoreInJapanese.html).toContain('判定ルール別のスコア');
+    expect(scoreInJapanese.html).toContain('>プレイ情報<');
+    expect(scoreInJapanese.html).toContain('プレイ結果をシェア');
+    expect(scoreInJapanese.html).toContain('画像を保存');
+    expect(scoreInJapanese.html).toContain('その他の方法で共有');
+    expect(scoreInJapanese.html).toContain('>プレイ時の判定ルール<');
+    expect(scoreInJapanese.html).toContain('判定ルールによって名称が異なります。');
+    expect(scoreInJapanese.html).toContain('リプレイと譜面の一致をどこまで確認できたかを示します。');
+    expect(scoreInJapanese.html).toMatch(
+      />技術情報<\/summary>.*?記録元.*?送信元.*?採点エンジン.*?譜面 ID.*?<\/details>/,
+    );
+    expect(scoreInJapanese.html).toMatch(/>LR2<span[^>]*>表示中<\/span><span[^>]*>プレイ時<\/span>/);
+    expect(scoreInJapanese.html).toContain('「プレイ時」は実際にプレイしたときの判定ルール');
     expect(score.html).toContain('beatoraja');
     expect(score.html).toContain('DX Mode');
     expect(score.html).toContain(`/api/v0/scores/${firstScore}/replay`);
@@ -538,7 +737,7 @@ describe('Scoreboard pages', () => {
     // A row opens the play it shows, and its info icon opens the play's details.
     expect(ranking.html).toContain('aria-label="Play of');
     // The filters are switches, and say whether they are on.
-    expect(ranking.html).toMatch(/role="switch" aria-checked="false"[^>]*>.*?Every play/);
+    expect(ranking.html).toMatch(/role="switch" aria-checked="false"[^>]*>.*?Show every play/);
     // With the client script, a switch updates the page in place and puts its URL in the history (partial-swap.ts).
     expect(ranking.html).toMatch(/role="switch"[^>]*hx-get="[^"]*every=1"[^>]*hx-push-url="true"/);
     expect(ranking.html).toContain('popovertarget="info-');
@@ -548,16 +747,46 @@ describe('Scoreboard pages', () => {
     expect(ranking.html).toContain("card.style.setProperty('--tip-x'");
     expect(ranking.html).toMatch(/card\.dataset\.point = box\.top\s*>= r\.bottom \? 'up' : 'down'/);
     expect(ranking.html).toContain('position-area:block-end span-inline-start');
-    expect(ranking.html).toContain('Recorded with');
+    expect(ranking.html).toContain('Recorded by');
     // The breadcrumb trail starts at the Scoreboard.
     expect(ranking.html).toContain('aria-label="Breadcrumb"');
     // Elsewhere: no file hash was recorded for this chart, so only the title search on BMS Search, encoded.
     expect(ranking.html).toContain('https://bmssearch.net/search?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
     expect(ranking.html).not.toContain('mocha-repository.info');
+    expect(ranking.html).toContain('<h2>Related links</h2></header>');
     // Chart details and figures: the replay's metadata, the play counts and the lamp spread.
+    expect(ranking.html).toContain('>Chart information<');
     expect(ranking.html).toContain('>Judgment rank<');
-    expect(ranking.html).toContain('>First played<');
-    expect(ranking.html).toContain('>Clear lamps<');
+    expect(ranking.html).toContain('>Chart ID<');
+    expect(ranking.html).toContain('Be-Music generates this identifier from the contents of the chart.');
+    expect(ranking.html).toContain('>First play<');
+    expect(ranking.html).toContain('Each player’s personal best, scored under LR2 rules.');
+    expect(ranking.html).toContain('Assisted plays only');
+    expect(ranking.html).toContain('Include guests');
+    const chartPath = `/charts/${encodeURIComponent(chart.chartFingerprint)}`;
+    const japanese = await page(`${chartPath}?lang=ja`);
+    expect(japanese.html).toContain('LR2 ルールで採点した、各プレイヤーの自己ベストです。');
+    expect(japanese.html).toContain('すべてのプレイを表示');
+    expect(japanese.html).toContain('>譜面情報<');
+    expect(japanese.html).toContain('<h2>関連リンク</h2></header>');
+    expect(japanese.html).toContain('BMS Search で検索');
+    expect(japanese.html).toContain('>プレイモード<');
+    expect(japanese.html).toContain('譜面に設定された判定の厳しさを表します。');
+    expect(japanese.html).toContain('Be-Music が譜面の内容から生成する識別子です。');
+    expect(japanese.html).toContain('アシストありのみ');
+    expect(japanese.html).toContain('ゲストを含める');
+    const allPlays = await page(`${chartPath}?every=1&lang=ja`, 'lb-ruleset=beatoraja');
+    expect(allPlays.html).toContain('beatoraja ルールで採点し、プレイごとに順位を付けています。');
+    expect(allPlays.html).not.toContain('各プレイヤーの自己ベストです。');
+    expect((await page(`${chartPath}?every=1`)).html).toContain(
+      'Each play is scored under LR2 rules and ranked separately.',
+    );
+    expect(ranking.html).toContain('>Clear lamp distribution<');
+    expect(ranking.html).toContain('Each player counts once, based on their best clear lamp under LR2 rules.');
+    expect(japanese.html).toContain('>クリアランプの分布<');
+    expect(japanese.html).toContain('クリアランプを高い順に表示します。');
+    expect(ranking.html).toContain('Clear lamps appear from highest to lowest.');
+    expect(allPlays.html).toContain('beatoraja ルールでの各プレイヤーの最高クリアランプを集計しています。');
 
     const player = await page(`/players/${firstHandle}`);
     expect(player.status).toBe(200);
@@ -577,7 +806,7 @@ describe('Scoreboard pages', () => {
     expect(playerJa.html).toContain('>判定<');
     expect(playerJa.html).toContain('>最新のプレイ<');
     const scoreJa = await page(`/scores/${firstScore}`, 'lb-lang=ja');
-    expect(scoreJa.html).toContain('>選択中</span>');
+    expect(scoreJa.html).toContain('>表示中</span>');
     expect(scoreJa.html).toContain('>リンクをコピー<');
   });
 
@@ -594,16 +823,14 @@ describe('Scoreboard pages', () => {
     // Every page now reads beatoraja: the header's ruleset menu names and ticks it, the score page selects it.
     const top = await page('/', cookie);
     expect(top.html).toContain('scored under beatoraja');
-    expect(top.html).toContain('aria-label="Scoring rules: beatoraja rules"');
+    expect(top.html).toContain('aria-label="Scoring rules: beatoraja"');
     expect(top.html).toMatch(/href="\/ruleset\/beatoraja[^"]*"[^>]*aria-current="true"/);
     // The switch updates the page in place too, without a history entry of its own: the page's URL stays.
     expect(top.html).toMatch(/hx-get="\/ruleset\/beatoraja\?next=%2F"/);
     expect(top.html).not.toMatch(/hx-get="\/ruleset\/[^"]*"[^>]*hx-push-url/);
     const score = await page(`/scores/${firstScore}`, cookie);
-    expect(score.html).toMatch(
-      /aria-label="beatoraja rules"\s+data-state="selected"\s*>.*?>\s*selected\s*<\/span\s*>/s,
-    );
-    expect(score.html).toContain('>played with</span>');
+    expect(score.html).toMatch(/aria-label="beatoraja"\s+data-state="selected"\s*>.*?>\s*Viewing\s*<\/span\s*>/s);
+    expect(score.html).toContain('>Played with</span>');
     // Without the cookie, LR2.
     expect((await page('/')).html).toContain('scored under LR2');
 
@@ -615,10 +842,21 @@ describe('Scoreboard pages', () => {
   });
 
   test('unknown pages, scores, charts and players are 404 pages', async () => {
-    for (const path of ['/scores/missing', '/charts/bmfp0%3Amissing', '/players/nobody', '/whatever']) {
+    for (const [path, en, ja] of [
+      ['/scores/missing', 'Play not found', 'プレイ記録が見つかりません'],
+      ['/charts/bmfp0%3Amissing', 'Chart not found', '譜面が見つかりません'],
+      ['/chartsets/missing', 'Chartset not found', '作品が見つかりません'],
+      ['/players/nobody', 'Player not found', 'プレイヤーが見つかりません'],
+      ['/whatever', 'Page not found', 'ページが見つかりません'],
+    ] as const) {
       const response = await page(path);
       expect(response.status).toBe(404);
-      expect(response.html).toContain('Not found');
+      expect(response.html).toContain(`>${en}</h1>`);
+      expect(response.html).toMatch(/404<\/p>.*?href="\/".*?View community plays/s);
+      const japanese = await page(path + '?lang=ja');
+      expect(japanese.status).toBe(404);
+      expect(japanese.html).toContain(`>${ja}</h1>`);
+      expect(japanese.html).toContain('href="/?lang=ja"');
     }
   });
 });
@@ -653,10 +891,9 @@ test('renders deployment metadata in the shared page footer', async () => {
   expect(footer).toContain('href="https://play.be-music.app/">Play</a>');
   expect(footer).toContain('href="/about"');
   expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
-  expect(footer).toContain(
-    '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
-  );
-  expect(
-    footer.indexOf('During the Public Beta, we may delete scores and account data without notice.'),
-  ).toBeGreaterThan(footer.lastIndexOf('</nav>'));
+  const notice =
+    'Scoreboard is currently in public beta. We may change how scores are calculated or reset rankings and account data without notice.';
+  expect(footer).toContain(notice);
+  expect(footer.match(/public beta/gi)).toHaveLength(1);
+  expect(footer.indexOf(notice)).toBeGreaterThan(footer.lastIndexOf('</nav>'));
 });

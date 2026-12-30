@@ -1,0 +1,9 @@
+---
+'@be-music/app-scoreboard': patch
+---
+
+- Clarify community plays, chart rankings, personal bests, judgment rules and help in Japanese and English.
+- Preview and copy ranking embeds, save score cards as images and get help when sharing fails.
+- Improve profile validation, guest account guidance, rival management and reporting. Keep drafts after failed submissions and prevent duplicate actions.
+- Distinguish moderator restrictions from player visibility settings and let players restore hidden plays from the page header.
+- Keep the public chart API and hosted API documentation disabled unless explicitly enabled.

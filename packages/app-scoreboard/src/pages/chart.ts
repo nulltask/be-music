@@ -1,6 +1,7 @@
 import type { PageContent } from './template.ts';
 import { isLongNoteMode } from '@be-music/chart-model';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import type { HelpId } from './help-topics.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { PUBLIC_API_PATH } from '../api/public.ts';
 import { openDatabase } from '../db/client.ts';
@@ -171,7 +172,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                 })
               : null
           }
-          ${ChartRankingSection({ c, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, rivals }, t, messages)}
+          ${ChartRankingSection({ c, rules, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, rivals }, t, messages)}
           ${
             listed
               ? DistributionCard(
@@ -187,17 +188,14 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
           }<be-music-references hashes=${aliases.map((alias) => alias.hash).join(',')}></be-music-references
           >${replayStats ? ReplayStatsCard(replayStats.get(chartFingerprint) ?? [], messages) : null}${
             listed
-              ? html`<details class="card p-4">
-                  <summary class="cursor-pointer font-medium">${t.widget.title}</summary>
-                  <p class="text-sm">${t.widget.description}</p>
-                  <textarea class="textarea w-full" readonly aria-label=${t.widget.title}>
-${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Scoreboard" width="100%" height="480" loading="lazy"></iframe>'}</textarea>
-                  <a
-                    class="underline"
-                    href=${PUBLIC_API_PATH + '/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset}
-                    >JSON</a
-                  >
-                </details>`
+              ? RankingEmbed(
+                  embedURL,
+                  c.env.ENABLE_PUBLIC_API === 'true'
+                    ? PUBLIC_API_PATH + '/charts/' + encodeURIComponent(chartFingerprint) + '?ruleset=' + ruleset
+                    : undefined,
+                  rules,
+                  t.widget,
+                )
               : null
           }${ChartDetails({ found, filed, chartFingerprint, files, aliases }, t, messages)}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
             { links: elsewhere },
@@ -208,10 +206,44 @@ ${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Score
   );
 }
 
+function RankingEmbed(embedURL: string, jsonURL: string | undefined, rules: string, t: Messages['widget']) {
+  const frame = html`<iframe
+    src=${embedURL}
+    title="Be-Music Scoreboard"
+    width="100%"
+    height="480"
+    loading="lazy"
+  ></iframe>`;
+  return html`<details class="card p-4">
+    <summary class="cursor-pointer font-medium">${t.title}</summary>
+    <div class="grid gap-4 pt-3 text-sm md:grid-cols-2">
+      <div class="min-w-0 space-y-3">
+        <p>${t.description}</p>
+        <p class="text-muted-foreground">${t.criteria(rules)}</p>
+        <label class="grid gap-2 font-medium"
+          >${t.code}
+          <textarea class="textarea w-full font-mono text-xs" rows="6" readonly data-embed-html>
+${renderHTML(frame)}</textarea>
+        </label>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" class="btn" data-embed-copy>${t.copy}</button>
+          ${jsonURL ? html`<a class="underline underline-offset-4" href=${jsonURL}>${t.json}</a>` : null}
+        </div>
+        <div class="text-muted-foreground text-sm" role="status" hidden data-embed-status></div>
+      </div>
+      <div class="min-w-0 space-y-2">
+        <h3 class="font-medium">${t.preview}</h3>
+        <div class="overflow-hidden rounded-md border">${frame}</div>
+      </div>
+    </div>
+  </details>`;
+}
+
 /** The ranking of a chart page: the device switch, its heading, the filters, the file switch and the list. */
 function ChartRankingSection(
   props: {
     c: PageContext<'/charts/:chartFingerprint'>;
+    rules: string;
     device: (typeof DEVICE_CLASSES)[number] | undefined;
     listed: boolean;
     everyPlay: boolean;
@@ -253,7 +285,9 @@ function ChartRankingSection(
           ? t.count.plays('plays' in ranking ? Number(ranking.plays) : ranking.entries.length)
           : t.count.players(ranking.players),
       children: html`${t.chart.ranking}`,
-    })}${Filters({
+    })}
+    ${listed ? html`<p class="text-muted-foreground text-sm">${everyPlay ? t.chart.playsLead(props.rules) : t.chart.bestsLead(props.rules)}</p>` : null}
+    ${Filters({
       children: html`${Toggle(
         {
           help: 'filters',
@@ -351,11 +385,16 @@ function ChartDetails(
   messages: Messages,
 ) {
   const { found, filed, chartFingerprint, files, aliases } = props;
+  const rows = t.chart.rows;
+  const withHelp = (label: string, topic: HelpId, explanation: string) =>
+    html`<span class="inline-flex items-center gap-0.5"
+      >${label}${HelpTip({ topic, label, children: explanation }, messages)}</span
+    >`;
   return Details({
     title: t.chart.details,
     rows: known([
       [
-        t.chart.rows.chartset,
+        rows.chartset,
         filed === undefined
           ? '-'
           : html`<a
@@ -365,45 +404,36 @@ function ChartDetails(
             >`,
       ],
       [
-        t.chart.rows.package,
+        rows.package,
         found.packType === 'included' ? t.chart.original : found.packType === 'additional' ? t.chart.addOn : '-',
       ],
-      [t.chart.rows.genre, orDash(found.genre)],
-      [t.chart.rows.mode, formatLaneMode(found.laneMode)],
-      [t.chart.rows.notes, found.noteCount],
-      [t.chart.rows.total, orDash(found.total)],
-      [t.chart.rows.judgeRank, formatJudgeRank(found.judgeRank)],
+      [rows.genre, orDash(found.genre)],
+      [rows.mode, formatLaneMode(found.laneMode)],
+      [rows.notes, found.noteCount],
+      [withHelp(rows.total, 'gauges', rows.totalHelp), orDash(found.total)],
+      [withHelp(rows.judgeRank, 'judgments', rows.judgeRankHelp), formatJudgeRank(found.judgeRank)],
       // The LN mode means nothing on a chart without long notes. Charts registered before that was kept (null) still
       // show it.
       ...(found.hasLongNotes === false
         ? []
         : [
             [
-              html`<span class="inline-flex items-center gap-0.5"
-                >${t.chart.rows.lnMode}${HelpTip(
-                  {
-                    topic: 'long-notes',
-                    label: t.chart.rows.lnMode,
-                    children: html`${t.chart.rows.lnModeHelp}`,
-                  },
-                  messages,
-                )}</span
-              >`,
+              withHelp(rows.lnMode, 'long-notes', rows.lnModeHelp),
               isLongNoteMode(found.lnMode) ? t.lnModes[found.lnMode] : '-',
             ] satisfies [PageContent, PageContent],
           ]),
-      [t.chart.rows.format, found.sourceFormat === null ? '-' : found.sourceFormat.toUpperCase()],
+      [rows.format, found.sourceFormat === null ? '-' : found.sourceFormat.toUpperCase()],
       [
-        t.chart.rows.randomOutcomes,
+        rows.randomOutcomes,
         found.playFingerprints.length > 1 ? t.chart.randomSeen(found.playFingerprints.length) : t.chart.noneSeen,
       ],
-      [t.chart.rows.fingerprint, html`<span class="font-mono text-xs">${chartFingerprint}</span>`],
       [
-        files.length > 1 ? t.chart.rows.files : t.chart.rows.file,
-        ChartFilesList({ files: files, aliases: aliases }, messages),
+        withHelp(rows.fingerprint, 'verification', rows.fingerprintHelp),
+        html`<span class="font-mono text-xs">${chartFingerprint}</span>`,
       ],
-      [t.chart.rows.firstSeen, LocalTime({ at: found.createdAt.getTime() })],
-      [t.chart.rows.listed, found.status === 'listed' ? t.chart.listedYes : t.chart.listedNo],
+      [files.length > 1 ? rows.files : rows.file, ChartFilesList({ files: files, aliases: aliases }, messages)],
+      [rows.firstSeen, LocalTime({ at: found.createdAt.getTime() })],
+      [rows.listed, found.status === 'listed' ? t.chart.listedYes : t.chart.listedNo],
     ]),
   });
 }

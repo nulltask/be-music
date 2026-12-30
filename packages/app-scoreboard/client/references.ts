@@ -3,7 +3,7 @@ import type { ReferenceScore } from './reference-data.ts';
 
 const labels = {
   en: {
-    choose: 'Choose a score database',
+    choose: 'Choose file',
     remove: 'Delete local records',
     confirm: 'Delete all reference scores from this browser?',
     error: 'Could not read the records. Check browser storage and use an LR2 or beatoraja score database up to 64 MiB.',
@@ -14,8 +14,8 @@ const labels = {
     next: 'Next',
   },
   ja: {
-    choose: 'スコアデータベースを選択',
-    remove: '端末内の参考記録を削除',
+    choose: 'ファイルを選択',
+    remove: 'このブラウザーの参考記録を削除',
     confirm: 'このブラウザーからすべての参考記録を削除しますか？',
     error:
       '読み込めませんでした。ブラウザーの保存設定とファイルを確認してください。LR2 または beatoraja の 64 MiB 以下のスコアデータベースが対象です。',
@@ -76,6 +76,7 @@ class ReferenceScores extends LitElement {
       gap: 0.75rem;
       font-size: 0.9rem;
     }
+    label,
     button,
     input {
       border: 1px solid currentColor;
@@ -86,7 +87,30 @@ class ReferenceScores extends LitElement {
       max-width: 100%;
       box-sizing: border-box;
     }
-    button {
+    label {
+      position: relative;
+      justify-self: start;
+      font-weight: 500;
+    }
+    label:focus-within {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+    input[type='file'] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    [role='status'] {
+      margin: 0;
+    }
+    [role='status']:empty {
+      display: none;
+    }
+    button,
+    input[type='file'] {
       cursor: pointer;
     }
     button:disabled {
