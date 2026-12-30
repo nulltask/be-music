@@ -5,6 +5,7 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { ChartSummaries, SUMMARIES_FRESH_MS, SUMMARY_REST_MS, type FolderOpponent } from './chart-summaries.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCaches } from './scoreboard-caches.ts';
 import type { ChartSummary } from './scoreboard-lists.ts';
 
 const chart = (id: string): LibraryChart => ({ id, title: id, chart: createEmptyJSON('bms') }) as LibraryChart;
@@ -31,6 +32,7 @@ function setUp(answers: Record<string, ChartSummary> = {}) {
   );
   const fingerprintOf = vi.fn((row: LibraryChart): string | undefined => row.id);
   const summaries = new ChartSummaries({
+    caches: new ScoreboardCaches(),
     ruleset: () => ruleset,
     opponentIn: () => opponent,
     redraw,
