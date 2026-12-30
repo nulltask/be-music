@@ -117,7 +117,7 @@ export type ReplayChartCheck =
  * (L3) keep their layer.
  */
 export function checkReplayChart(
-  replay: Pick<BeMusicReplay, 'chart' | 'play'>,
+  replay: BeMusicReplay,
   playDocument: unknown,
   verification: PlayVerification,
 ): ReplayChartCheck {

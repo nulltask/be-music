@@ -5,7 +5,8 @@ import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
 import type { ReplayGaugeHistory } from './gauge-histories.ts';
 import type { ReplayJudgmentObserver } from './judgment-event.ts';
 import { isTwoPlayerReplay, resolveReplayGaugePick } from './modifiers.ts';
-import { judgeReplay } from './replay-judge.ts';
+import type { ReplayJudgeNotes } from './replay-judge-notes.ts';
+import { judgeReplay, type ReplayJudgeOptions } from './replay-judge.ts';
 import { resolveRulesetConfig, type ResolveRulesetOptions, type RulesetId } from './rulesets.ts';
 
 export type { RulesetId, BeatorajaJudgeAlgorithm, ResolveRulesetOptions } from './rulesets.ts';
@@ -59,7 +60,7 @@ export function simulateReplay(replay: BeMusicReplay, options: SimulateReplayOpt
 function simulateReplayWithRuleset(
   replay: BeMusicReplay,
   ruleset: RulesetId,
-  options: Omit<SimulateReplayOptions, 'ruleset'>,
+  options: Omit<SimulateReplayOptions, 'ruleset'> & Pick<ReplayJudgeOptions, 'onNotes'>,
 ): ReplayRulesetResult {
   const player = resolveReplayPlayer(replay, options.player);
   replay = replayForPlayer(replay, player);
@@ -71,8 +72,20 @@ function simulateReplayWithRuleset(
       replay.play.endOnFailure === true,
       replay.play.course === undefined ? config.gaugeSource : undefined,
     );
-  const { onJudgment, onFailure } = options;
-  return judgeReplay(replay, config, { endOnFailure, onJudgment, onFailure, player });
+  const { onJudgment, onFailure, onNotes } = options;
+  return judgeReplay(replay, config, { endOnFailure, onJudgment, onFailure, onNotes, player });
+}
+
+/** The notes of `player` as the play left them: `replay` is judged as it was played. */
+export function judgePlayedNotes(replay: BeMusicReplay, player: 1 | 2 | undefined): ReplayJudgeNotes {
+  let played: ReplayJudgeNotes | undefined;
+  simulateReplayWithRuleset(replay, replay.play.rules.ruleset, {
+    ...(player !== undefined ? { player } : {}),
+    onNotes: (notes) => {
+      played = notes;
+    },
+  });
+  return played!;
 }
 
 /** The player of a two-player play to judge, 1P unless asked otherwise; `undefined` for any other play. */
@@ -82,7 +95,8 @@ function resolveReplayPlayer({ play }: BeMusicReplay, player?: 1 | 2): 1 | 2 | u
   return undefined;
 }
 
-function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMusicReplay {
+/** `replay` with the notes and inputs of `player` alone. */
+export function replayForPlayer(replay: BeMusicReplay, player: 1 | 2 | undefined): BeMusicReplay {
   if (player === undefined) return replay;
   const own = (channel: string): boolean => channel.startsWith(String(player));
   return {
