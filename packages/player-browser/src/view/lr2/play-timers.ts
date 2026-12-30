@@ -22,7 +22,7 @@ import {
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant, PlaySide } from '@be-music/chart-model';
-import { gaugePercent, type JudgmentKind } from '@be-music/player-engine/ruleset';
+import { describeGauge, gaugePercent, type JudgmentKind } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
@@ -74,34 +74,17 @@ export interface LR2PlayTimerPlayer {
   readonly gauge?: number;
 }
 
-/** LR2's HARD, DEATH, P-ATTACK and G-ATTACK, in and out of a course, and the class gauges beatoraja has for them. */
-const GAUGES_SHOWN_FULL_FROM_START: ReadonlySet<string> = new Set([
-  'HARD',
-  'DEATH',
-  'DEATH-CORRECTED',
-  'P-ATTACK',
-  'G-ATTACK',
-  'GRADE-HARD',
-  'GRADE-DEATH',
-  'COURSE-HARD',
-  'COURSE-DEATH',
-  'EXCLASS',
-  'EXHARDCLASS',
-]);
-
-/** The gauges of LR2's courses that start full without LR2 showing them so: GROOVE and EASY outside a course. */
-const COURSE_GAUGES_NOT_SHOWN_FULL: ReadonlySet<string> = new Set(['GRADE', 'COURSE', 'COURSE-EASY']);
-
 /**
- * Whether the full gauge's timer (44 / 45) runs from the play's start. LR2 starts it for HARD, DEATH, P-ATTACK and
- * G-ATTACK by the gauge alone, so a course stage entered below 100 % has it until its first judgment. beatoraja runs it
- * for any gauge at its top. A gauge LR2 lacks goes by its value too.
+ * Whether the full gauge's timer (44 / 45) runs from the play's start. LR2 goes by the gauge alone: it starts the timer
+ * for HARD, DEATH, P-ATTACK and G-ATTACK, so a course stage entered below 100 % has it until its first judgment, and not
+ * for a course's GROOVE and EASY, though they start full. Another ruleset's gauge goes by the LR2 gauge it is nearest
+ * to. beatoraja, and LR2 for a recovery gauge, run it for a gauge at its top.
  */
 function isFullFromStart(gauge: LR2StartGauge | undefined, dialect: LR2Skin['dialect'] | undefined): boolean {
   if (gauge === undefined) return false;
-  const type = gauge.type ?? '';
-  if (dialect !== 'beatoraja' && GAUGES_SHOWN_FULL_FROM_START.has(type)) return true;
-  return gauge.current >= gauge.max && (dialect === 'beatoraja' || !COURSE_GAUGES_NOT_SHOWN_FULL.has(type));
+  const kind = describeGauge(gauge.type);
+  if (dialect !== 'beatoraja' && kind?.survival === true) return kind.lr2 !== 'GROOVE' && kind.lr2 !== 'EASY';
+  return gauge.current >= gauge.max;
 }
 
 /** The judgments a `#JUDGETIMER` counts, from 0 on. */

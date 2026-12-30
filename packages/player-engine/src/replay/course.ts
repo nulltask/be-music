@@ -1,5 +1,6 @@
 import type { CourseConstraint } from '../course/definition.ts';
 import { NONSTOP_STITCH_VERSION } from '../course/nonstop/stitch-version.ts';
+import type { GaugeId } from '../ruleset/gauge-id.ts';
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import { mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
@@ -207,7 +208,7 @@ export function resolveCourseLamp(
 /** The gauge a course stage starts on (see {@link resolveCourseStageStartGauge}). */
 export interface CourseStageStartGauge {
   /** The ruleset's course gauge id (`GRADE`, `COURSE-EASY`, `CLASS`, …), as the engine reports it. */
-  type: string;
+  type: GaugeId;
   /** The value the stage starts from: the gauge carried in, or the gauge's start (100) on the first stage. */
   initial: number;
   max: number;

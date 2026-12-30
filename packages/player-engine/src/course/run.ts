@@ -22,6 +22,7 @@ import { chartToPlaySeconds, resolvePlayedTempo } from '../replay/view.ts';
 import { computeStageChartFingerprint, resolveReplayCourseInfo } from './course-replay.ts';
 import { isCourseStageFailed, isRulesetId, resolveRuleset } from '../ruleset/index.ts';
 import { courseGoesOnAfterGivingUp } from '../ruleset/course.ts';
+import { describeGauge } from '../ruleset/gauge-id.ts';
 import type { CourseDefinition } from './definition.ts';
 import { applyCourseLongNoteConstraint } from './long-note.ts';
 import {
@@ -298,17 +299,8 @@ export class CourseRun<
         resolveRuleset(resolveChartRulesetFacts(stage.chart, { laneModeExtension: stage.chartPath }), ruleset)
           .noteCount,
     );
-    const gauge = outcomes.at(-1)!.gauge.type;
-    const pick =
-      gauge === 'P-ATTACK' || gauge === 'G-ATTACK'
-        ? gauge
-        : gauge.endsWith('-EASY')
-          ? 'EASY'
-          : gauge.endsWith('-HARD')
-            ? 'HARD'
-            : gauge.endsWith('-DEATH')
-              ? 'DEATH'
-              : 'GROOVE';
+    // The run keeps no pick, and LR2's course lamp goes by it: the LR2 gauge the last stage's gauge comes from.
+    const pick = describeGauge(outcomes.at(-1)!.gauge.type)?.lr2 ?? 'GROOVE';
     return aggregateCourseResult(ruleset, resolveReplayCourseInfo(this.definition), outcomes, counts, pick);
   }
 
