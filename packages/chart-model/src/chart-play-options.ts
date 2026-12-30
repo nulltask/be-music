@@ -108,7 +108,7 @@ export function parseChartPlayOption(declaration: string): Patch | undefined {
       return (options) => ({ ...options, addMine: true });
     case 'OFF':
       return (options) => without(options, 'judge', 'hellJudge', 'addMine');
-    default:
+    case undefined:
       return undefined;
   }
 }

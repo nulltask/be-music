@@ -14,6 +14,8 @@ export function laneInputs(variant: ChartPlayVariant, side: number, lane: number
       return beatInputs(7, side, lane);
     case '48':
       return [(side === 2 ? 26 : 0) + lane - 1];
+    case '9':
+    case '24':
     default:
       return [lane - 1];
   }

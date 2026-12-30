@@ -610,7 +610,22 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
           this.turntable.impulse(event.channel, this.play.playClock());
         }
         return;
-      default:
+      // These change nothing but the timers.
+      case 'input-start':
+      case 'play-start':
+      case 'music-end':
+      case 'exit-fade-out':
+      case 'exit-close':
+      case 'full-combo':
+      case 'gauge':
+      case 'bomb':
+      case 'bomb-retired':
+      case 'lane-hold':
+      case 'long-note-start':
+      case 'long-note-end':
+      case 'hell-charge':
+      case 'poor-bga':
+      case 'view-setting':
         return;
     }
   }

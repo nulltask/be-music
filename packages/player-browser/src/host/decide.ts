@@ -5,6 +5,7 @@
 
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMDecideView } from '../view/built-in/dom-view.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import {
   DEFAULT_PLAY_OPTIONS,
@@ -15,7 +16,11 @@ import {
 } from '@be-music/player-scene-model';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import { DecideSession, type DecideSessionEvents } from '../session/decide/decide-session.ts';
+import {
+  DecideSession,
+  type DecideSessionEvents,
+  type DecideSessionOptions,
+} from '../session/decide/decide-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
@@ -26,7 +31,7 @@ import { LR2DecideView, resolveLR2DecideTiming } from '../view/lr2/decide-view.t
 import { readLR2SongSkin } from '../view/lr2/scene-skin.ts';
 import type { DecideFrame, DecideIntent, DecideView, SceneViewTiming } from '../view/types.ts';
 import type { DecideKit } from './family-kit.ts';
-import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
+import { loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
 
 const log = logger('decide');
 
@@ -200,29 +205,27 @@ class FamilyDecideScene extends SessionScene<DecideFrame, DecideIntent> implemen
  */
 export function createDecideScene(loadedKit: DecideSceneKit, options: DecideSceneOptions): DecideScene {
   const kit = sceneKitOf(loadedKit, options);
-  const session = new DecideSession({
-    chart: options.chart,
-    actions: resolveFamilyControlActions(kit.family, options.controls),
-    ...(options.course !== undefined ? { course: options.course } : {}),
-    ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
-    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
-    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
-    ...(options.judgeRuleset !== undefined ? { judgeRuleset: options.judgeRuleset } : {}),
-    ...(options.replay === true ? { replay: true } : {}),
-    sounds: options.sounds,
-    ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['decide'])),
-    audio: options.audio,
-    timing: decideTimingOf(kit),
-    ...(options.progress !== undefined ? { progress: options.progress } : {}),
-    ...(options.random !== undefined ? { random: options.random } : {}),
-    ...(options.resolved !== undefined ? { resolved: options.resolved } : {}),
-    on: options.on,
-  });
-  return new FamilyDecideScene(session, createDecideView(kit, session, options), {
-    ...(options.keyTarget !== undefined ? { keyTarget: options.keyTarget } : {}),
-    ...(options.controls !== undefined ? { controls: options.controls } : {}),
-    ...(options.now !== undefined ? { now: options.now } : {}),
-  });
+  const session = new DecideSession(
+    withoutUndefined<DecideSessionOptions>({
+      chart: options.chart,
+      actions: resolveFamilyControlActions(kit.family, options.controls),
+      course: options.course,
+      playOptions: options.playOptions,
+      chartFacts: options.chartFacts,
+      playerName: options.playerName,
+      volumes: options.volumes,
+      savesScore: options.savesScore,
+      judgeRuleset: options.judgeRuleset,
+      replay: options.replay,
+      sounds: options.sounds,
+      chartSounds: loadChartSystemSounds(options.chart, options.source, ['decide']),
+      audio: options.audio,
+      timing: decideTimingOf(kit),
+      progress: options.progress,
+      random: options.random,
+      resolved: options.resolved,
+      on: options.on,
+    }),
+  );
+  return new FamilyDecideScene(session, createDecideView(kit, session, options), options);
 }

@@ -401,6 +401,10 @@ export const en = {
     page: 'The URL may be incorrect, or the page may have moved or been removed.',
     back: 'View community plays',
   },
+  accountsUnavailable: {
+    title: 'We can’t confirm your sign-in',
+    lead: 'Be-Music Accounts isn’t responding. You can still browse public pages. Please try again in a few minutes.',
+  },
   player: {
     description: (name: string, handle: string) => `${name} (@${handle}) on the Be-Music Scoreboard.`,
     stats: {

@@ -91,7 +91,7 @@ import { resolveChartPlayfieldVisual, type ChartOptionState } from '@be-music/ch
 import { placeTUIChartNote, resolveTUIReversedRow } from './chart-note-visual.ts';
 import { followsLR2NoteDrawing, waitsForJudgment } from './note-hold.ts';
 
-interface TUIOptions {
+export interface PlayerTUIOptions {
   mode: 'AUTO' | 'MANUAL' | 'AUTO SCRATCH';
   laneDisplayMode: string;
   title: string;
@@ -204,7 +204,7 @@ const FPS_SMOOTHING_FACTOR = 0.2;
 const HIGH_SPEED_MODIFIER_LABEL = resolveAltModifierLabel();
 
 export class PlayerTUI {
-  private readonly options: TUIOptions;
+  private readonly options: PlayerTUIOptions;
 
   private readonly stateSignals?: PlayerStateSignals;
 
@@ -300,7 +300,7 @@ export class PlayerTUI {
 
   private kittyBGAVisible = false;
 
-  constructor(options: TUIOptions) {
+  constructor(options: PlayerTUIOptions) {
     const initialHighSpeed = normalizeHighSpeed(options.highSpeed);
     options.highSpeed = initialHighSpeed;
     options.noteHeight = options.noteHeight ?? DEFAULT_TUI_NOTE_HEIGHT;

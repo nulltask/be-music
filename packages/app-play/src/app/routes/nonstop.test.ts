@@ -1,8 +1,6 @@
-import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { BrowserAssetSource, BrowserChartCollection } from '@be-music/player-browser/collection';
-import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
 import {
   buildNonstopCourseReplay,
   parseBeatorajaCourseData,
@@ -16,12 +14,12 @@ import {
 } from '@be-music/player-engine/replay';
 import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { prepareNonstopPlay } from '../../nonstop-course.ts';
 import { CourseRunService } from '../../services/courses.ts';
 import type { PlayerNavigation } from '../../types.ts';
-import { stagelessRouter } from '../test-support.ts';
+import { settlementHarness, stagelessRouter } from '../test-support.ts';
 import { NonstopRoute, type NonstopPlay, type NonstopRouteDeps } from './nonstop.ts';
+import type { ShownResult } from './result.ts';
 
 vi.mock('../../nonstop-course.ts', () => ({ prepareNonstopPlay: vi.fn() }));
 vi.mock('@be-music/player-engine/course', async (importOriginal) => {
@@ -103,26 +101,15 @@ const REPLAY = {
 /** The NONSTOP run's course log (`buildNonstopCourseReplay`), with its result. */
 function nonstopLog(): NonstopCourseReplay {
   return {
-    course: { name: 'Nonstop', kind: 'nonstop' },
-    nonstop: { replay: REPLAY },
+    course: { name: 'Nonstop', kind: 'nonstop', constraints: [] },
+    nonstop: { replay: REPLAY, stages: [] },
     results: { native: RESULT },
   } as unknown as NonstopCourseReplay;
 }
 
-function familyState(family: 'built-in' | 'beatoraja'): FamilyDispatchState {
-  return {
-    beatorajaTheme:
-      family === 'beatoraja' ? ({ theme: { resultSkin: {} } } as unknown as BeatorajaThemeBundle) : undefined,
-    selectSkin: undefined,
-    decideSkin: undefined,
-    resultSkin: undefined,
-    playSkins: {},
-    skinFamilyOverride: 'auto',
-  };
-}
-
 /** The NONSTOP route on fake screens and services, recording what it shows. */
-function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
+function harness() {
+  const settling = settlementHarness();
   const courses = new CourseRunService();
   const collection: BrowserChartCollection = {
     sources: [{ id: 'drop1' } as BrowserAssetSource],
@@ -143,14 +130,12 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
         sha256: `${chart.id}-sha256`,
         md5: `${chart.id}-md5`,
       })),
-      recordCourseResult: vi.fn<NonstopRouteDeps['records']['recordCourseResult']>(),
-      countPlay: vi.fn<NonstopRouteDeps['records']['countPlay']>(),
-      peekCourseRecord: vi.fn<NonstopRouteDeps['records']['peekCourseRecord']>(() => undefined),
+      ...settling.records,
     },
     guiState: { nonstopPlacement: 'lr2' as const },
-    replayAutoSave: { saveCourse: vi.fn<NonstopRouteDeps['replayAutoSave']['saveCourse']>() },
-    scoreboard: { maybeSubmitCourse: vi.fn<NonstopRouteDeps['scoreboard']['maybeSubmitCourse']>() },
-    familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
+    settlement: settling.settlement,
+    replayAutoSave: settling.replayAutoSave,
+    scoreboard: settling.scoreboard,
     replayRecorder: { name: 'be-music-web' },
     testHook: { recordReplay: vi.fn<(replay: BeMusicReplay | undefined) => void>() },
     setStatus: vi.fn<NonstopRouteDeps['setStatus']>(),
@@ -159,13 +144,17 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
     showDecide: vi.fn<NonstopRouteDeps['showDecide']>(async () => {}),
     playChart: vi.fn<NonstopRouteDeps['playChart']>(async () => {}),
     showResult: vi.fn<NonstopRouteDeps['showResult']>(async () => {}),
-    showBeatorajaResult: vi.fn<NonstopRouteDeps['showBeatorajaResult']>(async () => true),
-    courseReplaySlots: vi.fn<NonstopRouteDeps['courseReplaySlots']>(() => ({}) as ResultReplaySlots),
-    unlockReplayOptions: vi.fn<NonstopRouteDeps['unlockReplayOptions']>(),
+    showPlayResult: vi.fn<NonstopRouteDeps['showPlayResult']>(async () => {}),
+    onRunResult: vi.fn<NonstopRouteDeps['onRunResult']>(),
   };
   /** The navigation a screen of the run itself begins: the play finished, R on its result. */
   const goOn = (): PlayerNavigation => router.begin({ continuesRun: true });
   return { courses, deps, router, goOn, route: new NonstopRoute(deps) };
+}
+
+/** The result shown last. */
+function shown(h: ReturnType<typeof harness>): ShownResult {
+  return h.deps.showResult.mock.calls.at(-1)![1];
 }
 
 /** The navigation a call was handed: the newest one. */
@@ -273,49 +262,51 @@ describe('NonstopRoute: the run’s result', () => {
     // Kept under the placement the run was stitched with.
     expect(h.deps.records.recordCourseResult.mock.calls[0]![0]?.key).toMatch(/^lr2:course:nonstop:.*:lr2$/);
     expect(h.deps.scoreboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, [chartEntry('a'), chartEntry('b')]);
-    const [, data, mode] = h.deps.showResult.mock.calls[0]!;
-    expect(data).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, cleared: true });
-    expect(mode!.nonstop.info).toMatchObject({ kind: 'nonstop', title: 'Nonstop' });
+    expect(shown(h).run).toBe('nonstop');
+    expect(shown(h).data('classic')).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, cleared: true });
+    expect(shown(h).course).toMatchObject({ kind: 'nonstop', title: 'Nonstop' });
+    expect(h.deps.onRunResult).toHaveBeenCalledExactlyOnceWith(nonstop.course);
 
-    mode!.nonstop.retry(h.goOn());
+    shown(h).nonstopRetry!(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     expect(h.deps.showDecide).not.toHaveBeenCalled();
   });
 
-  test('a beatoraja theme shows it on its result skin, its graphs on the stitched chart as played', async () => {
-    const h = harness({ family: 'beatoraja' });
-    const nonstop = await playing(h);
-    const resolved = { chart: { notes: [] } } as unknown as ResolvedPlayChart;
-    await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY, undefined, resolved);
-    const [, data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
-    expect(data.run).toBe('nonstop');
-    expect(options).toMatchObject({ run: 'nonstop', course: { info: { title: 'Nonstop' } } });
-    expect(options.playChart).toBe(resolved.chart);
-    expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
-    expect(h.deps.showResult).not.toHaveBeenCalled();
-  });
-
-  test('the LR2 and built-in results get the stitched chart as played too', async () => {
+  test('its graphs plot the stitched chart as played', async () => {
     const h = harness();
     const nonstop = await playing(h);
     const resolved = { chart: { notes: [] } } as unknown as ResolvedPlayChart;
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY, undefined, resolved);
-    expect(h.deps.showResult.mock.calls[0]![2]!.playChart).toBe(resolved.chart);
+    expect(shown(h).playChart).toBe(resolved.chart);
   });
 
-  test('on a beatoraja theme it is compared with the course’s record from before it', async () => {
+  test('the stitched play counts as one play, cleared as the run is', async () => {
+    const h = harness();
+    const nonstop = await playing(h);
+    const play = {
+      chart: chartEntry('a'),
+      cleared: false,
+      gaugeHistory: [],
+      scoreHistory: [],
+    } as unknown as PlayResult;
+    await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY, play);
+    expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith({ ...play, replay: REPLAY, cleared: true });
+    expect(h.deps.records.countCourseRun).not.toHaveBeenCalled();
+  });
+
+  test('it is compared with the course’s record from before it', async () => {
     const previous = { lamp: 'EASY' as const, exScore: 30, maxCombo: 12, missCount: 8 };
     const stored = { lamp: 'HARD' as const, exScore: 38, maxCombo: 20, missCount: 0 };
-    const h = harness({ family: 'beatoraja' });
+    const h = harness();
     h.deps.records.peekCourseRecord.mockReturnValue(stored);
     const nonstop = await playing(h);
-    const shownWith = () => h.deps.showBeatorajaResult.mock.calls.at(-1)![2];
+    const shownWith = () => shown(h).settled;
     h.deps.records.recordCourseResult.mockReturnValueOnce({ previous });
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY);
     expect(shownWith().previousBest).toBe(previous);
     h.deps.records.recordCourseResult.mockReturnValueOnce({ previous: undefined });
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY);
-    expect(shownWith()).not.toHaveProperty('previousBest');
+    expect(shownWith().previousBest).toBeUndefined();
     expect(h.deps.records.peekCourseRecord).not.toHaveBeenCalled();
     // A run that kept none (AUTO), a run played back and a practice run read the stored one, of the same placement.
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, REPLAY);
@@ -335,8 +326,9 @@ describe('NonstopRoute: the run’s result', () => {
     const nonstop = await playing(h);
     const data = { practice: true, chart: chartEntry('a') } as unknown as PlayResult;
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, undefined, data);
-    expect(h.deps.showResult.mock.calls[0]?.[1]).toMatchObject({ practice: true, run: 'nonstop' });
-    expect(h.deps.showResult.mock.calls[0]?.[2]?.nonstop.retry).toBeTypeOf('function');
+    expect(shown(h).data('classic')).toMatchObject({ practice: true, run: 'nonstop' });
+    expect(shown(h).nonstopRetry).toBeTypeOf('function');
+    expect(h.deps.records.countPlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
@@ -347,7 +339,8 @@ describe('NonstopRoute: the run’s result', () => {
     const nonstop = await playing(h);
     const fallback = { run: 'single', chart: chartEntry('a') } as unknown as PlayResult;
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, undefined, fallback);
-    expect(h.deps.showResult).toHaveBeenCalledWith(CURRENT, fallback);
+    expect(h.deps.showPlayResult).toHaveBeenCalledWith(CURRENT, fallback, { courseStage: false, played: undefined });
+    expect(h.deps.showResult).not.toHaveBeenCalled();
     await h.route.showNonstopCourseResult(h.goOn(), nonstop, undefined);
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
     expect(h.deps.testHook.recordReplay).toHaveBeenCalledWith(undefined);
@@ -374,8 +367,8 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
         },
       } as unknown as BeMusicReplay,
       stages: [
-        { offsetUs: 0, windowStartUs: 0, rate: 1 },
-        { offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },
+        { chart: {}, offsetUs: 0, windowStartUs: 0, rate: 1 },
+        { chart: {}, offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },
       ],
       noteStages: [],
     } as unknown as NonstopCourseReplay['nonstop'];
@@ -413,9 +406,9 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
-    const [, data, mode] = h.deps.showResult.mock.calls[0]!;
-    expect(data).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, fromReplay: true });
-    mode!.nonstop.retry(h.goOn());
+    expect(h.deps.onRunResult).not.toHaveBeenCalled();
+    expect(shown(h).data('classic')).toMatchObject({ run: 'nonstop', chart: { title: 'Nonstop' }, fromReplay: true });
+    shown(h).nonstopRetry!(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     expect(h.deps.playChart.mock.calls[1]![2].replay).toBe(log.nonstop!.replay);
   });
