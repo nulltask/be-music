@@ -415,6 +415,18 @@ describe('readBeatorajaResult', () => {
     expect(read({ fromReplay: true, playOptions: selected }).ops).not.toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
   });
 
+  it('compares a course run without a score for its target with NO DATA, and a play without a target with none', () => {
+    const read = (changes: Partial<PlayResult>) =>
+      readBeatorajaResult({ ...RESULT, ...changes }, undefined, SKIN).input;
+    for (const run of ['course', 'nonstop'] as const) {
+      expect(read({ run }).target).toEqual({ name: 'NO DATA', exScore: 0 });
+      const target = { name: 'MAX', exScore: 20 };
+      expect(read({ run, target }).target).toBe(target);
+    }
+    expect(read({})).not.toHaveProperty('target');
+    expect(read({ run: 'stage' })).not.toHaveProperty('target');
+  });
+
   it('reads nothing of the chart without the chart as played', () => {
     const reading = readBeatorajaResult(RESULT, undefined, SKIN);
     expect(reading.input).not.toHaveProperty('chartTotal');

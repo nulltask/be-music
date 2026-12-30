@@ -481,6 +481,14 @@ export class BeatorajaResultView implements ResultView {
   }
 }
 
+/** beatoraja always compares a course run with a target: one without a score for the course reads NO DATA at 0. */
+const NO_COURSE_TARGET = { name: 'NO DATA', exScore: 0 } as const;
+
+/** Whether `result` is of a whole course: an EXPERT / GRADE run or a NONSTOP one, and no stage of one. */
+function isCourseRun(result: PlayResult): boolean {
+  return result.run === 'course' || result.run === 'nonstop';
+}
+
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
  * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
@@ -509,6 +517,7 @@ export function readBeatorajaResult(
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
   const previousBest = player.previousBest ?? chartFacts?.record;
+  const target = result.target ?? (isCourseRun(result) ? NO_COURSE_TARGET : undefined);
   const chartTotal = playChart === undefined ? undefined : resolveChartTotal(playChart).value;
   const hostInputs = beatorajaHostInputs(chartFacts, playerName);
   const input: BeatorajaResultInput = {
@@ -524,7 +533,7 @@ export function readBeatorajaResult(
     playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), result.battleMode),
     ...(result.judgeRuleset !== undefined ? { judgeRuleset: result.judgeRuleset } : {}),
     ...(previousBest !== undefined ? { previousBest } : {}),
-    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...(target !== undefined ? { target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),
     ...(chartTotal !== undefined ? { chartTotal } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {

@@ -1,6 +1,6 @@
 import { nothing, render } from 'lit';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import { bemuseServerList, readStoredBemuseServerURLs } from '../../bemuse-server.ts';
+import { bemuseServerList } from '../../bemuse-server.ts';
 import { mountBemuseServerManager } from './bemuse-servers.ts';
 import { mountExternalSourceManager } from './external-sources.ts';
 
@@ -42,14 +42,14 @@ test('a Bemuse server added through the Catalogs field survives an edit of the B
     input.value = ADDED;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     sources.querySelector<HTMLFormElement>('form')!.requestSubmit();
-    await vi.waitFor(() => expect(readStoredBemuseServerURLs()).toContain(ADDED));
+    await vi.waitFor(() => expect(bemuseServerList.current()).toContain(ADDED));
 
     // The other tab of the same dialog lists the registered servers.
     const listed = () => [...servers.querySelectorAll('li > span')].map((label) => label.getAttribute('title'));
     expect.soft(listed()).toEqual([KEPT, OTHER, ADDED]);
     // Removing one server leaves the others registered.
     servers.querySelectorAll<HTMLButtonElement>('li button')[1]!.click();
-    expect(readStoredBemuseServerURLs()).toEqual([KEPT, ADDED]);
+    expect(bemuseServerList.current()).toEqual([KEPT, ADDED]);
   } finally {
     render(nothing, servers);
     render(nothing, sources);

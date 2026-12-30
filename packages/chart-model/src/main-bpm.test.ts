@@ -1,3 +1,4 @@
+import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent } from '../../chart-source/src/index.ts';
 import { resolveChartMainBPM, type MainBPMChart } from './main-bpm.ts';
@@ -48,6 +49,18 @@ describe('resolveChartMainBPM', () => {
     // CN: the tail at 180 counts too.
     expect(resolveChartMainBPM(chart(steps, [ln(2), tap(6)]))).toBe(180);
     expect(resolveChartMainBPM(chart(steps, [ln(3), tap(6)]))).toBe(180);
+  });
+
+  test('leaves out FREE ZONE, which beatoraja drops, and counts the taps inside a judged zone', () => {
+    const lines = ['#BPM 240', '#WAV01 a.wav', '#00111:01', '#00203:78', '#00211:0101'];
+    const mainBPM = (...more: string[]) =>
+      resolveChartMainBPM(resolveChart(parseChart([...lines, ...more].join('\n'), 'bms')));
+    expect(mainBPM()).toBe(120);
+    expect(mainBPM('#00117:01010101')).toBe(120);
+    expect(mainBPM('#LNMODE 2', '#00117:01010101')).toBe(120);
+    // A judged zone is no note of beatoraja's, and the taps inside it are plain ones: four notes at 240, two at 120.
+    expect(mainBPM('#001SG:0101')).toBe(120);
+    expect(mainBPM('#001SG:0101', '#00116:01010000', '#00112:01')).toBe(240);
   });
 
   test('breaks ties by the BPM reached first and ignores non-positive values', () => {

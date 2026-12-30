@@ -25,7 +25,7 @@ import type { BeMusicJudgeWindows, BeMusicLaneKind, BeMusicLongNote } from '@be-
 import type { Graphics, Text, Texture } from 'pixi.js';
 import type { AudioAnalyzer, AudioFeatures } from '../../../runtime/audio-analysis.ts';
 import type { BGACue, NonstopStageBGATimeline } from '../../../chart/bga-timeline.ts';
-import type { PlayTempoRange } from '../../../session/play/tempo-range.ts';
+import type { PlayTempoRange, ShownBPMRange } from '../../../session/play/tempo-range.ts';
 import type { PlaySessionOptions } from '../../../session/play/play-options.ts';
 import type { LongNoteTracker } from '../../../session/play/long-note-tracker.ts';
 import type { GoneDrawObjects, NoteDrawRules } from '../../../chart/note-draw-window.ts';
@@ -165,7 +165,10 @@ export interface PlayfieldRuntime {
   readonly judgeWindows: BeMusicJudgeWindows | undefined;
   readonly lastImpulseAt: number | undefined;
   readonly lastImpulseKind: BeMusicLaneKind | undefined;
-  readonly chartBPMRange: PlayTempoRange | undefined;
+  /** The BPM the play scrolls at. What the HUD shows as the lowest and highest one is {@link shownBPMRange}. */
+  readonly chartBPMRange: Pick<PlayTempoRange, 'mainBPM'> | undefined;
+  /** The lowest and highest BPM {@link displayBPM} shows over the play. */
+  readonly shownBPMRange: ShownBPMRange | undefined;
   readonly playMoments: {
     failedAtMs?: number;
     allNotesDoneAtMs?: number;

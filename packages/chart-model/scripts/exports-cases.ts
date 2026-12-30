@@ -1345,6 +1345,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isCountedNote({ zoneInner: true });
     },
   });
+  define('chart-model.countBeatorajaNote', {
+    run: () => {
+      chartAPI.countBeatorajaNote({ kind: 'ln', lnMode: 2 });
+    },
+  });
   define('chart-model.isHeldLongNote', {
     run: () => {
       chartAPI.isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true });

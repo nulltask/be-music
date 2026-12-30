@@ -25,6 +25,7 @@ import {
   type LibraryList,
 } from './option-settings-merge.ts';
 import type { PlayerStorage } from './player-storage.ts';
+import { flushSharedStores } from './shared-store.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const RESET_PENDING_KEY = 'be-music.settings-reset-pending';
@@ -302,6 +303,9 @@ export class OptionSettingsSync {
    * queued saves. The page takes no change after it: it is to be loaded again.
    */
   public async reset(): Promise<void> {
+    // What still waits to be stored was changed before the reset: a list edit is kept with the document, which no save
+    // reaches afterwards, and a pick for a skin goes with the others instead of coming back.
+    flushSharedStores();
     const reset: OptionSettingsDocument = {
       version: 0,
       updatedAt: this.nextTimestamp(this.now()),

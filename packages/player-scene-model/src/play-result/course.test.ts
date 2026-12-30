@@ -8,7 +8,14 @@ import {
 } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
+import { resolvePlayOptions } from '../play-options/choices.ts';
+import {
+  joinCourseStageHistories,
+  playResultFromCourseRun,
+  playResultFromNonstopRun,
+  resolveCourseRunScore,
+} from './course.ts';
+import type { PlayResult } from './result.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -110,17 +117,6 @@ describe('playResultFromCourseRun', () => {
     // The run's own gauge, not the last stage's: it has no one TOTAL.
     expect(data.finalGauge).toEqual({ current: 100, max: 100, border: 0 });
     expect(data).not.toHaveProperty('gaugeTotal');
-  });
-
-  test('keeps the gauge of a NONSTOP run on the scale its stitched play ran it', () => {
-    const finalGauge = { current: 114, max: 120, border: 85, total: 300 };
-    const history = { gaugeHistory: [], scoreHistory: [], finalGauge };
-    const run = { ...result, gauge: { type: 'NORMAL', final: 95, cleared: true } };
-    expect(playResultFromCourseRun(course('nonstop'), run, courseLog(), history)).toMatchObject({
-      gauge: 95,
-      finalGauge,
-      gaugeTotal: 300,
-    });
   });
 
   test('is assisted when a stage was, saves no score then, and tells the BATTLE mode it was played in', () => {
@@ -238,31 +234,6 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), plugout, undefined).score.score).toBe(expected);
   });
 
-  test('reads a NONSTOP run as one play, timed by the stitched play', () => {
-    const data = playResultFromCourseRun(course('nonstop'), result, courseLog(), {
-      gaugeHistory: [{ progress: 1, value: 50 }],
-      scoreHistory: [],
-      playSeconds: 180,
-    });
-    expect(data.playSeconds).toBe(180);
-    expect(data.run).toBe('nonstop');
-    expect(data.gaugeHistory).toEqual([{ progress: 1, value: 50 }]);
-  });
-
-  test('keeps the scroll modifier of a NONSTOP run’s stitched play', () => {
-    const history = { gaugeHistory: [], scoreHistory: [] };
-    const removed = { ...history, scrollModifier: 'REMOVE' as const };
-    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), removed).scrollModifier).toBe('REMOVE');
-    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
-      'scrollModifier',
-    );
-    const added = { ...history, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
-    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), added)).toMatchObject({
-      scrollModifier: 'ADD',
-      scrollModifierTimeline: added.scrollModifierTimeline,
-    });
-  });
-
   test('keeps every stage graph for a joined course graph', () => {
     const stage = { gaugeHistory: [{ progress: 0, value: 100 }], scoreHistory: [] };
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
@@ -290,10 +261,8 @@ describe('playResultFromCourseRun', () => {
     expect(read({ stageHistories: [stage(10, 1, -2), stage(12, 3)] })).toEqual([[1, -2, 3], 22]);
     expect(read({ stageHistories: [stage(10, 1), givenUp] })).toEqual([[1], 10]);
     expect(read({ stageHistories: [givenUp] })).toEqual([undefined, undefined]);
-    // The last stage's own judgments are not the run's; a NONSTOP run is one stitched play.
+    // The last stage's own judgments are not the run's.
     expect(read({})).toEqual([undefined, undefined]);
-    const nonstop = playResultFromCourseRun(course('nonstop'), result, courseLog(), stage(36, 4));
-    expect(nonstop).toMatchObject({ judgeTimings: [{ deltaMs: 4 }], courseRun: { playedNotes: 36 } });
   });
 
   test('adds the early and late counts of the stages up, or leaves them out when a stage kept none', () => {
@@ -314,9 +283,106 @@ describe('playResultFromCourseRun', () => {
     expect(read([first])).toEqual(counts(3, 1));
     expect(read([first, graphs])).toBeUndefined();
     expect(read([])).toBeUndefined();
-    // The last stage's own counts are not the run's; a NONSTOP run is one stitched play.
+    // The last stage's own counts are not the run's.
     expect(playResultFromCourseRun(course(), result, courseLog(), second)).not.toHaveProperty('earlyLate');
-    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), second).earlyLate).toEqual(counts(4, 5));
+  });
+
+  test('reads a NONSTOP run off its course log alone, without the border of a gauge the log does not name', () => {
+    const run = { ...result, gauge: { type: 'NORMAL', final: 95, cleared: true } };
+    const data = playResultFromCourseRun(course('nonstop'), run, courseLog(), undefined, { fromReplay: true });
+    expect(data).toMatchObject({ run: 'nonstop', fromReplay: true, lamp: 'MAX', chart: { title: 'Dan' } });
+    expect(data.finalGauge).toEqual({ current: 95, max: 100 });
+  });
+});
+
+describe('playResultFromNonstopRun', () => {
+  const none = { early: 0, late: 0 };
+  /** The result of the stitched play, with every fact a play may say of itself. */
+  const play: PlayResult = {
+    chart: chart('stitched'),
+    score: {
+      total: 36,
+      perfect: 30,
+      great: 4,
+      good: 0,
+      bad: 1,
+      poor: 1,
+      emptyPoor: 2,
+      exScore: 64,
+      score: 64,
+      playedNoteCount: 36,
+    },
+    maxCombo: 20,
+    missCount: 4,
+    gauge: 95,
+    gaugeType: 'NORMAL',
+    finalGauge: { current: 114, max: 120, border: 85, total: 300 },
+    gaugeBorder: 85,
+    gaugeTotal: 300,
+    cleared: true,
+    lamp: 'NORMAL',
+    playSeconds: 180,
+    playLengthSeconds: 200,
+    gaugeHistory: [{ progress: 1, value: 50 }],
+    scoreHistory: [{ progress: 1, exScore: 64 }],
+    judgeTimings: [{ atMs: 0, deltaMs: 4, judge: 'GREAT' }],
+    earlyLate: {
+      PERFECT: { early: 4, late: 5 },
+      GREAT: none,
+      GOOD: none,
+      BAD: none,
+      POOR: { early: 0, late: 5 },
+    },
+    scrollModifier: 'ADD',
+    scrollModifierTimeline: [{ beat: 0, speed: 1.5 }],
+    judgeRuleset: 'beatoraja',
+    assisted: false,
+    savesScore: true,
+    battleMode: 'OFF',
+    flipResult: true,
+    fromReplay: true,
+    playOptions: resolvePlayOptions({ hiSpeed: 3 }),
+    target: { name: 'RANK AAA', exScore: 64 },
+  };
+  const run = {
+    ruleset: 'beatoraja/0',
+    judge: { pgreat: 30, great: 4, good: 0, bad: 1, poor: 1, emptyPoor: 2 },
+    exScore: 64,
+    noteCount: 36,
+    missCount: 6,
+    maxCombo: 20,
+    gauge: { type: 'NORMAL', final: 95, cleared: true },
+    stagesPlayed: 2,
+    lamp: 'FAILED',
+    trophy: 'bronzemedal',
+    stages: [],
+  } as unknown as ReplayCourseResult;
+
+  test('says of the run what its stitched play said, but for what the course decides', () => {
+    // Named one by one: a fact a play comes to say is kept without a line here.
+    const decided = ['run', 'course', 'courseRun', 'chart', 'lamp', 'cleared', 'missCount'];
+    const kept = playResultFromNonstopRun(course('nonstop'), play, run);
+    const changed = Object.keys(kept).filter(
+      (key) => !Object.is(kept[key as keyof PlayResult], play[key as keyof PlayResult]),
+    );
+    expect(new Set(changed)).toEqual(new Set(decided));
+    expect(Object.keys(play).filter((key) => !(key in kept))).toEqual([]);
+    expect(kept).toMatchObject({
+      run: 'nonstop',
+      course: { kind: 'nonstop', title: 'Dan' },
+      courseRun: { stagesPlayed: 2, trophy: 'bronzemedal', missCount: 6, playedNotes: 36 },
+      chart: { id: 'course:dan#0', title: 'Dan', subtitle: '2 / 3 STAGES · bronzemedal', totalNotes: 36 },
+      lamp: 'FAILED',
+      cleared: false,
+      missCount: 6,
+    });
+  });
+
+  test('reads a run without a course log, a practice’s, as its play', () => {
+    const practiced = playResultFromNonstopRun(course('nonstop'), { ...play, practice: true }, undefined);
+    const { run: kind, course: view, ...said } = practiced;
+    expect([kind, view?.title]).toEqual(['nonstop', 'Dan']);
+    expect(said).toEqual({ ...play, practice: true });
   });
 });
 

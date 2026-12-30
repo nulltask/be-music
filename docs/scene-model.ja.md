@@ -338,7 +338,7 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 全体の modifier は、最後に遊んだステージのものです。
 `@be-music/player-skin-sdk` はこれを `BeMusicResultData` として export します。
 
-スキンによらずプレイだけで決まる値は、下の 2 つの関数だけが計算し、どの結果にも必ず入れます。ランプ（`lamp`）、BP
+スキンによらずプレイだけで決まる値は、下の `playResultFrom…` の関数だけが計算し、どの結果にも必ず入れます。ランプ（`lamp`）、BP
 （`missCount`）、元の目盛りでのゲージ（`finalGauge`）、アシスト系のオプションを使ったか（`assisted`）、スコアが記録の
 更新の対象になるか（`savesScore`）、BATTLE のモード（`battleMode`）です。再生したリプレイの結果では、いま選んでいる
 オプションではなく、記録したプレイの値になります。画面はこれらを表示するだけで、計算し直しません。
@@ -351,6 +351,10 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
   コース全体の BP（`courseRun`）です。グラフは渡された記録で、LR2 のコースの結果と同じく最後のステージのもの、または beatoraja と
   同じく全ステージをつないだもの（`joinCourseStageHistories`）です。`courseRun.stageHistories` に全ステージのグラフを
   残します。
+- `playResultFromNonstopRun` は NONSTOP の結果を作ります。NONSTOP はつないだ譜面の 1 回のプレイなので、そのプレイの
+  結果を使い、コースで決まる値（ランプとクリアの判定、BP、コース名、到達したステージ数、トロフィー）だけを置き換えます。
+  プラクティスにはコースの記録がないため、プレイの結果がそのまま残ります。プレイの結果がないときは、
+  `playResultFromCourseRun` がコースの記録だけから作ります。
 - `resolveResultPresentation` は結果の見せ方を LR2 と同じく決めます。コース全体はコース結果のスキンでコース用の
   ジングル、クイックリトライなし。NONSTOP は単独のプレイとして見せます。
 

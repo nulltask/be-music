@@ -3,8 +3,9 @@ import {
   FAVORITES_STORAGE_KEY,
   parseStoredFavorites,
   readStoredFavorites,
-  storeFavorites,
+  storedFavorites,
 } from './favorites-storage.ts';
+import { flushSharedStores } from '../shared-store.ts';
 
 describe('favorites storage', () => {
   test('reads the charts and the music marked, each once', () => {
@@ -20,7 +21,8 @@ describe('favorites storage', () => {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (k: string, v: string) => void values.set(k, v),
     };
-    storeFavorites({ music: ['m'], charts: ['c'], courses: ['dan'] }, storage);
+    storedFavorites.change(() => ({ music: ['m'], charts: ['c'], courses: ['dan'] }), storage);
+    flushSharedStores();
     expect(JSON.parse(values.get(FAVORITES_STORAGE_KEY)!)).toEqual({ music: ['m'], charts: ['c'], courses: ['dan'] });
     expect(readStoredFavorites(storage)).toEqual({ music: ['m'], charts: ['c'], courses: ['dan'] });
   });

@@ -507,10 +507,10 @@ export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
 ];
 
 /**
- * The registered server index URLs. Missing or malformed settings use {@link DEFAULT_BEMUSE_SERVER_URLS}.
- * An explicitly empty list means the player has removed every server.
+ * The registered server index URLs as `storage` has them ({@link bemuseServerList} has the page's). Missing or
+ * malformed settings use {@link DEFAULT_BEMUSE_SERVER_URLS}. An explicitly empty list means the player has removed every server.
  */
-export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
+export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | undefined): string[] {
   try {
     return parseStoredBemuseServerURLs(
       readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'),
@@ -527,11 +527,3 @@ export const bemuseServerList = new StoredList<string>({
   clean: (urls) => parseStoredBemuseServerURLs(JSON.stringify(urls)),
   keys: { [BEMUSE_SERVER_URLS_STORAGE_KEY]: (urls) => urls },
 });
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}

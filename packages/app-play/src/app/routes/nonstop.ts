@@ -14,6 +14,7 @@ import {
   resolveCourseReplayNativeResult,
 } from '@be-music/player-engine/replay';
 import {
+  playResultFromNonstopRun,
   resolveCourseView,
   type CourseView,
   type LibraryChart,
@@ -243,14 +244,13 @@ export class NonstopRoute {
         : playedBack !== undefined
           ? resolveCourseReplayNativeResult(courseLog)
           : courseLog.results?.native;
+    // A run given up reads its play before the play's replay is recorded.
+    const played = play !== undefined && replay !== undefined ? { ...play, replay } : play;
     let result: PlayResult;
-    if (courseLog !== undefined && native !== undefined) {
-      result = {
-        ...buildCourseResultData(course, native, courseLog, play),
-        ...(playedBack !== undefined ? { fromReplay: true } : {}),
-      };
-    } else if (practice) {
-      result = { ...play, run: 'nonstop' };
+    if (played !== undefined && (practice || native !== undefined)) {
+      result = playResultFromNonstopRun(course, played, native);
+    } else if (courseLog !== undefined && native !== undefined) {
+      result = buildCourseResultData(course, native, courseLog, undefined, { fromReplay: playedBack !== undefined });
     } else {
       // The stitched play left no course log: its own result shows.
       await (play !== undefined
@@ -262,11 +262,8 @@ export class NonstopRoute {
       course,
       courseLog: courseLog !== undefined && native !== undefined ? { log: courseLog, native } : undefined,
       fromReplay: playedBack !== undefined,
-      judgeRuleset: result.judgeRuleset,
-      nonstop: {
-        placement: prepared.stitched.placement,
-        play: play !== undefined && replay !== undefined ? { ...play, replay } : play,
-      },
+      result,
+      nonstop: { placement: prepared.stitched.placement, play: played },
       // The Scoreboard stitches the stage charts again to check the stitched play.
       stages: course.stages.flatMap((stage) => (stage.chart !== undefined ? [stage.chart] : [])),
       unkept: false,

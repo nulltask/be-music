@@ -45,7 +45,7 @@ import type {
   TunableCompressor,
 } from '../../runtime/audio-bus.ts';
 import type { GameplayRecorder } from '../../recording/gameplay-recorder.ts';
-import type { PlayTempoRange } from './tempo-range.ts';
+import type { PlayTempoRange, ShownBPMRange } from './tempo-range.ts';
 import type { PlayChartContext } from './play-chart.ts';
 import { PlayPresentation } from './play-presentation.ts';
 import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
@@ -395,6 +395,8 @@ export class PlaySessionState extends PlayPresentation {
   judgeWindows: BeMusicJudgeWindows | undefined;
   /** The chart's BPM range, worked out once per {@link prepareChart}. */
   chartBPMRange: PlayTempoRange | undefined;
+  /** The lowest and highest BPM the readout (`PlaySession.displayBPM`) shows, worked out with it. */
+  shownBPMRange: ShownBPMRange | undefined;
   /**
    * Scratch lanes the engine plays itself under auto-scratch (empty when it is off), resolved per {@link prepareChart}.
    * See {@link isAutoplayedChannel}.

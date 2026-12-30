@@ -13,6 +13,7 @@ import { configureLoudnessMeasurementStore } from '@be-music/player-browser/audi
 import { createIndexedDBLoudnessStore } from './services/loudness-database.ts';
 import { readPageOptionSettings } from './option-settings.ts';
 import { optionSettingsSync } from './option-settings-sync.ts';
+import { flushSharedStoresOnLeave } from './shared-store.ts';
 import { defaultStorage } from './player-storage.ts';
 // The player's bootstrap: the page's markup, the browser check, the device classes and the Help modal, then the app
 // (`app/app.ts`) once the UI fonts are ready, with the test hook installed over it before it starts.
@@ -42,6 +43,8 @@ configureBGAVideoWorkers({
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
 window.addEventListener('online', () => void optionSettingsSync.retryPendingEdits());
+// What waits to be stored goes first: with an edit of a list, the settings that go to the account are written as well.
+flushSharedStoresOnLeave(window);
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();

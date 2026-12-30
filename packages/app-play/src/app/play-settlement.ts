@@ -21,7 +21,7 @@ import {
   type ReplayCourseResult,
 } from '@be-music/player-engine/replay';
 import { isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
-import type { ChartRanking, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
+import type { ChartRanking, LibraryChart, LibraryCourse, PlayOptions, PlayResult } from '@be-music/player-scene-model';
 import { chartCopiesItself } from '../chart-best-records.ts';
 import {
   recordCourseStage,
@@ -29,7 +29,7 @@ import {
   resolveCourseDanRankUpdate,
   type ActiveCourse,
 } from '../course-flow.ts';
-import { courseBestRecordKey } from '../course-result.ts';
+import { courseBestRecordKey, resolveCourseTarget } from '../course-result.ts';
 import type { ScoreboardPanel } from '../scoreboard-ui.ts';
 import { describeResultRecord } from '../services/record-consequence.ts';
 import type { RecordsService } from '../services/records.ts';
@@ -55,6 +55,11 @@ export interface SettledPlay {
    * none (a replay, an AUTO play), as beatoraja reads the old score in every play mode.
    */
   readonly previousBest: BestRecord | undefined;
+  /**
+   * The target the play is compared with: the one it was paced against, or for a course run the player's target over the
+   * whole course (`resolveCourseTarget`).
+   */
+  readonly target: PlayResult['target'];
   /** Whether the chart had no record before a play that kept one; `undefined` for a play that kept none. */
   readonly firstPlay: boolean | undefined;
   /** Whether this is the first play the player ever counted. */
@@ -80,8 +85,8 @@ export interface FinishedCourseRun {
   readonly courseLog: CourseResultLog | undefined;
   /** The run is a course replay played back, which keeps nothing. */
   readonly fromReplay: boolean;
-  /** The judge ruleset the run was played under (`PlayResult.judgeRuleset`). */
-  readonly judgeRuleset: string | undefined;
+  /** The run read as one play: the judge ruleset it was played under, and the notes its target is taken over. */
+  readonly result: Pick<PlayResult, 'judgeRuleset' | 'score'>;
   /** Set for a NONSTOP run, which is one play of its stitched chart. */
   readonly nonstop:
     | {
@@ -124,6 +129,8 @@ export interface PlaySettlementDeps {
   readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
   /** The replay the last play played back, when it was one: its options say which record and slots are its own. */
   readonly playedReplay: () => BeMusicReplay | undefined;
+  /** The play options in force, whose target a course run is compared with. */
+  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** `window.__beMusicTest`, when installed: the replay each play recorded. */
   readonly testHook: Pick<TestHookRecorder, 'recordReplay'> | undefined;
 }
@@ -133,6 +140,7 @@ const NOTHING_LEFT: SettledPlay = {
   chartFacts: undefined,
   playerTotals: undefined,
   previousBest: undefined,
+  target: undefined,
   firstPlay: undefined,
   firstResult: false,
   record: undefined,
@@ -176,6 +184,7 @@ export class PlaySettlement {
         kept !== undefined
           ? kept.previous
           : records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.deps.playedReplay()),
+      target: data.target,
       firstPlay: kept !== undefined ? kept.previous === undefined : undefined,
       // Totals exclude practice, autoplay and replay viewing. A new chart alone is not a first play.
       firstResult: playsBefore === 0 && records.playerTotals.plays === 1 && data.secondPlayer === undefined,
@@ -216,6 +225,7 @@ export class PlaySettlement {
           : chartCopiesItself(data.chart)
             ? undefined
             : records.peekPlayRecord(data.chart, data.judgeRuleset),
+      target: data.target,
     };
   }
 
@@ -226,14 +236,22 @@ export class PlaySettlement {
     const placement = nonstop?.placement;
     // A RANDOM MIX no bar lists is drawn anew each time, and has no record.
     const storedRecord = (): BestRecord | undefined =>
-      run.unkept ? undefined : records.peekCourseRecord(course, run.judgeRuleset, placement);
-    if (courseLog === undefined) return { ...NOTHING_LEFT, previousBest: storedRecord() };
+      run.unkept ? undefined : records.peekCourseRecord(course, run.result.judgeRuleset, placement);
+    /** What the run is compared with, on every skin: the record from before it, and the target over the course. */
+    const comparedWith = (previousBest: BestRecord | undefined) => ({
+      previousBest,
+      target: resolveCourseTarget(this.deps.playOptions.current, {
+        totalNotes: run.result.score.total,
+        ...(previousBest?.exScore !== undefined ? { bestEXScore: previousBest.exScore } : {}),
+      }),
+    });
+    if (courseLog === undefined) return { ...NOTHING_LEFT, ...comparedWith(storedRecord()) };
     const { log, native } = courseLog;
     if (run.fromReplay) {
       // A course replay shows its course's replay slots and saves into none, as a single replay does.
       return {
         ...NOTHING_LEFT,
-        previousBest: storedRecord(),
+        ...comparedWith(storedRecord()),
         replaySlots: this.courseReplaySlots(log, native, { save: false, kept: undefined }),
       };
     }
@@ -251,7 +269,7 @@ export class PlaySettlement {
     scoreboard.maybeSubmitCourse(log, run.stages);
     return {
       ...NOTHING_LEFT,
-      previousBest: kept !== undefined ? kept.previous : storedRecord(),
+      ...comparedWith(kept !== undefined ? kept.previous : storedRecord()),
       // The run saves into its course's replay slots only when it kept a record, as beatoraja's `CourseResult` does; a
       // run that kept none is in the history all the same.
       replaySlots: this.courseReplaySlots(log, native, {
