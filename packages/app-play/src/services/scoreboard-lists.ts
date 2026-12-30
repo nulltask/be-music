@@ -91,16 +91,47 @@ async function request(path: string, init: RequestInit, options: ScoreboardLists
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 
+/**
+ * What `read` makes of each entry of an answer, without those that say too little for it. When every one does, the
+ * answer has another shape than this player knows: an error, not an empty list.
+ */
+function readEntries<Entry, Item>(
+  entries: readonly Entry[],
+  name: string,
+  read: (entry: Entry) => Item | undefined,
+): Item[] {
+  const items = entries.map(read).filter((item) => item !== undefined);
+  if (items.length === 0 && entries.length > 0) throw new Error(`${name} are not in a form this player reads.`);
+  return items;
+}
+
+function listOf(value: unknown, name: string): Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw new Error(`${name} are not a list.`);
+  return value.map(recordOf);
+}
+
+/** The answers of `value` to the `fingerprints` asked for; a chart without one is left out. */
+function answersOf(
+  value: unknown,
+  name: string,
+  fingerprints: readonly string[],
+): (readonly [fingerprint: string, answer: Record<string, unknown>])[] {
+  if (typeof value !== 'object' || value === null) throw new Error(`${name} are not by chart.`);
+  const answers = recordOf(value);
+  return fingerprints
+    .filter((fingerprint) => answers[fingerprint] !== undefined)
+    .map((fingerprint) => [fingerprint, recordOf(answers[fingerprint])]);
+}
+
 /** The signed-in player's rivals, in the order they put them (`GET /me/rivals`). */
 export async function fetchRivals(options: ScoreboardListsOptions = {}): Promise<Rival[]> {
   const { rivals } = recordOf(await request('/api/v0/me/rivals', {}, options));
-  if (!Array.isArray(rivals)) throw new Error('The rivals are not a list.');
-  return rivals.flatMap((item: unknown): Rival[] => {
-    const { handle, displayName } = recordOf(item);
-    return typeof handle === 'string' && handle !== ''
-      ? [{ handle, displayName: typeof displayName === 'string' ? displayName : '' }]
-      : [];
-  });
+  return readEntries(listOf(rivals, 'The rivals'), 'The rivals', rivalOf);
+}
+
+function rivalOf({ handle, displayName }: Record<string, unknown>): Rival | undefined {
+  if (typeof handle !== 'string' || handle === '') return undefined;
+  return { handle, displayName: typeof displayName === 'string' ? displayName : '' };
 }
 
 function bestOf(value: unknown): ScoreboardBest | null {
@@ -108,7 +139,7 @@ function bestOf(value: unknown): ScoreboardBest | null {
   return typeof exScore === 'number' && typeof clearLamp === 'number' ? { exScore, clearLamp } : null;
 }
 
-/** A page of a rival's list (`GET /me/rivals/{handle}/charts`); an item that says too little is left out. */
+/** A page of a rival's list (`GET /me/rivals/{handle}/charts`). */
 export async function fetchRivalCharts(
   query: { handle: string; view: RivalChartView; ruleset: RankedRulesetId; cursor: string | undefined },
   options: ScoreboardListsOptions = {},
@@ -149,46 +180,43 @@ export async function fetchNearCharts(
   query: { ruleset: RankedRulesetId; cursor: string | undefined },
   options: ScoreboardListsOptions = {},
 ): Promise<ListPage<NearChart>> {
-  return requestPage(`/api/v0/me/near?${pageParams(query)}`, options, (item): NearChart[] => {
+  return requestPage(`/api/v0/me/near?${pageParams(query)}`, options, (item): NearChart | undefined => {
     const { chartFingerprint, title, noteCount, mine, near } = item;
     const best = bestOf(mine);
     const target = nearTargetOf(near);
-    if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number') return [];
-    if (best === null || target === undefined) return [];
-    return [{ chartFingerprint, title: typeof title === 'string' ? title : null, noteCount, mine: best, near: target }];
+    if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number') return undefined;
+    if (best === null || target === undefined) return undefined;
+    return { chartFingerprint, title: typeof title === 'string' ? title : null, noteCount, mine: best, near: target };
   });
 }
 
 async function requestPage<Item>(
   path: string,
   options: ScoreboardListsOptions,
-  read: (item: Record<string, unknown>) => Item[],
+  read: (item: Record<string, unknown>) => Item | undefined,
 ): Promise<ListPage<Item>> {
   const page = recordOf(await request(path, {}, options));
-  if (!Array.isArray(page.items)) throw new Error('The charts are not a list.');
-  const items = page.items.flatMap((item: unknown) => read(recordOf(item)));
+  const items = readEntries(listOf(page.items, 'The charts'), 'The charts', read);
   const { nextCursor } = page;
   return typeof nextCursor === 'string' && nextCursor !== '' ? { items, nextCursor } : { items };
 }
 
 function requestCharts(path: string, options: ScoreboardListsOptions): Promise<ListPage<RivalChart>> {
-  return requestPage(path, options, (item): RivalChart[] => {
+  return requestPage(path, options, (item): RivalChart | undefined => {
     const { chartFingerprint, title, noteCount, judgmentCount, mine, rival, at } = item;
     const { displayName } = recordOf(rival);
     const theirs = bestOf(rival);
-    if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number' || theirs === null) return [];
-    return [
-      {
-        chartFingerprint,
-        title: typeof title === 'string' ? title : null,
-        noteCount,
-        // A Scoreboard from before the field measured by the notes.
-        judgmentCount: typeof judgmentCount === 'number' ? judgmentCount : noteCount,
-        mine: bestOf(mine),
-        rival: { ...theirs, ...(typeof displayName === 'string' ? { displayName } : {}) },
-        ...(typeof at === 'number' ? { at } : {}),
-      },
-    ];
+    if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number' || theirs === null) return undefined;
+    return {
+      chartFingerprint,
+      title: typeof title === 'string' ? title : null,
+      noteCount,
+      // A Scoreboard from before the field measured by the notes.
+      judgmentCount: typeof judgmentCount === 'number' ? judgmentCount : noteCount,
+      mine: bestOf(mine),
+      rival: { ...theirs, ...(typeof displayName === 'string' ? { displayName } : {}) },
+      ...(typeof at === 'number' ? { at } : {}),
+    };
   });
 }
 
@@ -216,17 +244,22 @@ export async function fetchChartOffers(
       ),
     );
     if (body.available !== true) return undefined;
-    const offers = recordOf(body.offers);
-    for (const fingerprint of chartFingerprints) {
-      const { issuer, entry } = recordOf(offers[fingerprint]);
-      if (typeof issuer !== 'string' || !URL.canParse(issuer)) continue;
-      const result = validateCatalogEntries([entry]);
-      const listed = result.ok ? result.entries[0] : undefined;
-      if (listed?.charts?.length !== 1 || listed.charts[0]!.chartFingerprint !== fingerprint) continue;
-      found.set(fingerprint, { issuer, entry: absoluteCatalogEntry(listed, issuer) });
-    }
+    const offers = answersOf(body.offers, 'The offers', chartFingerprints);
+    const read = readEntries(offers, 'The offers', ([fingerprint, offer]) => {
+      const offered = offeredEntryOf(fingerprint, offer);
+      return offered === undefined ? undefined : ([fingerprint, offered] as const);
+    });
+    for (const [fingerprint, offered] of read) found.set(fingerprint, offered);
   }
   return found;
+}
+
+function offeredEntryOf(fingerprint: string, { issuer, entry }: Record<string, unknown>): OfferedEntry | undefined {
+  if (typeof issuer !== 'string' || !URL.canParse(issuer)) return undefined;
+  const result = validateCatalogEntries([entry]);
+  const listed = result.ok ? result.entries[0] : undefined;
+  if (listed?.charts?.length !== 1 || listed.charts[0]!.chartFingerprint !== fingerprint) return undefined;
+  return { issuer, entry: absoluteCatalogEntry(listed, issuer) };
 }
 
 /** What the Scoreboard knows of one chart under a ruleset. */
@@ -262,23 +295,32 @@ export async function fetchChartSummaries(
         options,
       ),
     );
-    const charts = recordOf(body.charts);
-    for (const fingerprint of chartFingerprints) {
-      const { players, clearedPlayers, fullComboPlayers, myRank, rivals } = recordOf(charts[fingerprint]);
-      if (typeof players !== 'number' || typeof clearedPlayers !== 'number') continue;
-      found.set(fingerprint, {
-        players,
-        clearedPlayers,
-        ...(typeof fullComboPlayers === 'number' ? { fullComboPlayers } : {}),
-        ...(typeof myRank === 'number' ? { myRank } : {}),
-        rivals: (Array.isArray(rivals) ? rivals : []).flatMap((item: unknown) => {
-          const { handle, displayName } = recordOf(item);
-          const best = bestOf(item);
-          if (typeof handle !== 'string' || best === null) return [];
-          return [{ handle, displayName: typeof displayName === 'string' ? displayName : '', ...best }];
-        }),
-      });
-    }
+    const answers = answersOf(body.charts, 'The summaries', chartFingerprints);
+    const read = readEntries(answers, 'The summaries', ([fingerprint, answer]) => {
+      const summary = chartSummaryOf(answer);
+      return summary === undefined ? undefined : ([fingerprint, summary] as const);
+    });
+    for (const [fingerprint, summary] of read) found.set(fingerprint, summary);
   }
   return found;
+}
+
+function chartSummaryOf(answer: Record<string, unknown>): ChartSummary | undefined {
+  const { players, clearedPlayers, fullComboPlayers, myRank, rivals } = answer;
+  if (typeof players !== 'number' || typeof clearedPlayers !== 'number') return undefined;
+  return {
+    players,
+    clearedPlayers,
+    ...(typeof fullComboPlayers === 'number' ? { fullComboPlayers } : {}),
+    ...(typeof myRank === 'number' ? { myRank } : {}),
+    // Left out when signed out.
+    rivals:
+      rivals === undefined
+        ? []
+        : readEntries(listOf(rivals, 'The rivals of a summary'), 'The rivals of a summary', (item) => {
+            const rival = rivalOf(item);
+            const best = bestOf(item);
+            return rival === undefined || best === null ? undefined : { ...rival, ...best };
+          }),
+  };
 }

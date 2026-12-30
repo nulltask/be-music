@@ -8,7 +8,6 @@ import {
   resolveRulesetResultLamp,
   resolveRulesetResultMissCount,
   type BeMusicReplay,
-  type RulesetId,
   type ReplayRulesetResult,
   type ReplayUnrankedReason,
 } from '@be-music/player-engine/replay';
@@ -30,7 +29,7 @@ import {
   playedChartStatements,
   putChartDocument,
 } from './played-chart.ts';
-import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
+import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome, type RulesetId } from '../rulesets.ts';
 import { simulatePlay, type NotSimulatedOutcome } from './simulate-play.ts';
 import { storeOnce } from './store-once.ts';
 

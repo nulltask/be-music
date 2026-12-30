@@ -405,7 +405,7 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 
 ## 8. API (`/api/v0`)
 
-The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
+The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. The committed [`openapi.json`](../packages/app-scoreboard/openapi.json) is the contract between the Scoreboard and Be-Music Play, which are deployed apart: each route's answer is checked against its response schema by type (`Answer` in `src/api/schemas.ts`), and `scoreboard-answers.test.ts` of `app-play` fails when the player asks for a route or reads a field the document does not have. Paths below are relative to `/api/v0`.
 
 | Method                   | Path                                         |
 | ------------------------ | -------------------------------------------- |
