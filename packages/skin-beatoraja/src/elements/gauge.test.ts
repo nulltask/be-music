@@ -71,8 +71,23 @@ describe('beatorajaGaugeModeFromString', () => {
       expect(beatorajaGaugeModeFromString(id)).toBe(BEATORAJA_GAUGE_MODE.EXHARDCLASS);
     }
   });
-  it('defaults to NORMAL when undefined', () => {
+  it("maps LR2's attack gauges and plugout's gauges onto the nearest one", () => {
+    for (const id of ['P-ATTACK', 'G-ATTACK']) {
+      expect(beatorajaGaugeModeFromString(id)).toBe(BEATORAJA_GAUGE_MODE.HARD);
+    }
+    expect(beatorajaGaugeModeFromString('EX-NORMAL')).toBe(BEATORAJA_GAUGE_MODE.NORMAL);
+    expect(beatorajaGaugeModeFromString('EX-EASY')).toBe(BEATORAJA_GAUGE_MODE.EASY);
+    for (const name of ['EX-HAZARD', 'EX-DEATH']) {
+      expect(beatorajaGaugeModeFromString(name)).toBe(BEATORAJA_GAUGE_MODE.HAZARD);
+    }
+    expect(beatorajaGaugeModeFromString('GRADE-EASY')).toBe(BEATORAJA_GAUGE_MODE.CLASS);
+    for (const id of ['GRADE-HAZARD', 'COURSE-EX-HARD', 'COURSE-EX-HAZARD']) {
+      expect(beatorajaGaugeModeFromString(id)).toBe(BEATORAJA_GAUGE_MODE.EXHARDCLASS);
+    }
+  });
+  it('defaults to NORMAL for an unknown gauge and for none', () => {
     expect(beatorajaGaugeModeFromString(undefined)).toBe(BEATORAJA_GAUGE_MODE.NORMAL);
+    expect(beatorajaGaugeModeFromString('NOPE')).toBe(BEATORAJA_GAUGE_MODE.NORMAL);
   });
 });
 
