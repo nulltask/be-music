@@ -76,7 +76,7 @@ test('beatoraja BATTLE AS moves both scratch copies to the background and drops 
   expect(prepared.notes.map((note) => note.channel)).toEqual(['11', '12', '21', '22']);
   expect(prepared.landmineNotes.map((mine) => mine.channel)).toEqual(['13', '23']);
   expect(
-    prepared.resolvedChart.sampleTriggers
+    prepared.everyBranch.sampleTriggers
       .filter((trigger) => trigger.channel === '01')
       .map((trigger) => [trigger.sampleKey, trigger.samplePath, trigger.seconds]),
   ).toEqual([
@@ -101,7 +101,7 @@ test('LR2 D-BATTLE copies notes but not mines, and plays a scratch mine as WAV00
   expect(prepared.landmineNotes.map((mine) => mine.channel)).toEqual(['13']);
   expect(prepared.invisibleNotes.map((note) => note.channel)).toEqual(['14', '24']);
   expect(
-    prepared.resolvedChart.sampleTriggers
+    prepared.everyBranch.sampleTriggers
       .filter((trigger) => trigger.channel === '01')
       .map((trigger) => [trigger.sampleKey, trigger.samplePath]),
   ).toEqual([

@@ -3,10 +3,11 @@
 // brings one account's values to the next. The exceptions are the device settings below, for a page that cannot tell
 // whose settings to open. Nothing here copies them into another owner's document.
 import type { OptionSettings, RawOptionSettings } from './option-settings.ts';
+import type { OptionStorageKey } from './player-storage.ts';
 
 /** One `localStorage` key that every owner on this browser shares. */
 interface SharedKey {
-  readonly key: `be-music.${string}`;
+  readonly key: OptionStorageKey;
   /** The options in `text`, which `checkOptionSettings` checks; none when it is unreadable. */
   readonly read: (text: string) => RawOptionSettings;
 }

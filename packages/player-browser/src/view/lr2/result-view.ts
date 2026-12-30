@@ -120,6 +120,44 @@ interface LR2ResultContext extends LR2SceneContext {
   readonly flipped: boolean;
 }
 
+/** Whether `result` shows on the 2P side: the result skin's own say, and without one the play skin's. */
+function isResultFlipped(skin: Pick<LR2Skin, 'scratchFlip'>, result: PlayResult): boolean {
+  return skin.scratchFlip?.flipResult ?? result.flipResult === true;
+}
+
+/**
+ * What `skin` reads of the result `frame` shows: LR2's ids, and beatoraja's (`beatorajaIds`) over them for a skin of its
+ * dialect.
+ */
+export function readLR2Result(
+  frame: ResultFrame,
+  skin: Pick<LR2Skin, 'customOps' | 'numbers' | 'scratchFlip'>,
+  frameRate: LR2FrameRate,
+  beatorajaIds?: ResultIds,
+): LR2ResultState {
+  const { result } = frame;
+  const state = resolveLR2ResultState({
+    ...lr2SceneInputs(frame, frame.playChart ?? result.chart.chart, frameRate),
+    ...lr2ResultRanking(frame.ranking),
+    result,
+    ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
+    ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
+    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...(result.gaugeTotal !== undefined ? { gaugeTotal: result.gaugeTotal } : {}),
+    // A course run longer than LR2's five stage rows (texts 150-154) scrolls its stage list to show every stage.
+    ...(result.course !== undefined
+      ? {
+          course: scrollCourseStages(result.course, frame.clock.nowMs - frame.clock.enteredAtMs, LR2_COURSE_STAGE_ROWS),
+        }
+      : {}),
+    flipResult: isResultFlipped(skin, result),
+    rankingCounts: showsLR2RankingCounts(skin),
+    // The skin's own options: LITONE4-style result skins gate most of their chrome on them.
+    customOps: skin.customOps,
+  });
+  return beatorajaIds !== undefined ? withBeatorajaIds(state, beatorajaIds.read(frame)) : state;
+}
+
 /** The LR2 result view. See the module comment. */
 export class LR2ResultView implements ResultView {
   public readonly family = 'lr2' as const;
@@ -259,36 +297,10 @@ export class LR2ResultView implements ResultView {
       this.cachedDesignWidth = designWidth;
       this.cachedDesignHeight = designHeight;
     }
-    const { result } = frame;
-    // The result skin's own say comes first; without one the play skin's stands.
-    const flipped = skin.scratchFlip?.flipResult ?? result.flipResult === true;
-    const state = resolveLR2ResultState({
-      ...lr2SceneInputs(frame, frame.playChart ?? result.chart.chart, this.frameRate),
-      ...lr2ResultRanking(frame.ranking),
-      result,
-      ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
-      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
-      ...(result.target !== undefined ? { target: result.target } : {}),
-      ...(result.gaugeTotal !== undefined ? { gaugeTotal: result.gaugeTotal } : {}),
-      // A course run longer than LR2's five stage rows (texts 150-154) scrolls its stage list to show every stage.
-      ...(result.course !== undefined
-        ? {
-            course: scrollCourseStages(
-              result.course,
-              frame.clock.nowMs - frame.clock.enteredAtMs,
-              LR2_COURSE_STAGE_ROWS,
-            ),
-          }
-        : {}),
-      flipResult: flipped,
-      rankingCounts: showsLR2RankingCounts(skin),
-      // The skin's own options: LITONE4-style result skins gate most of their chrome on them.
-      customOps: skin.customOps,
-    });
     this.drawSkin(
       frame,
-      flipped,
-      this.beatorajaIds !== undefined ? withBeatorajaIds(state, this.beatorajaIds.read(frame)) : state,
+      isResultFlipped(skin, frame.result),
+      readLR2Result(frame, skin, this.frameRate, this.beatorajaIds),
     );
   }
 

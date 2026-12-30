@@ -1,5 +1,6 @@
 import {
   advanceCatalogs,
+  catalogsNamingPublisher,
   catalogsOfPackage,
   catalogsOfRelease,
   currentCatalog,
@@ -12,6 +13,11 @@ import { isOutboxEvent, OUTBOX_EVENTS } from './events.ts';
 export const OUTBOX_BATCH = 25;
 /** After this many failed attempts an event is set aside as failed, for an operator to look at. */
 export const MAX_OUTBOX_ATTEMPTS = 8;
+/**
+ * Catalogs built at once for an event; the next read of each of the others builds it. A renamed Publisher may be named
+ * in hundreds, and a run has only so many requests to D1 and R2.
+ */
+export const CATALOG_BUILDS = 25;
 /** How long a claimed event stays out of other runs' reach. */
 const CLAIM_MS = 5 * 60 * 1000;
 
@@ -19,8 +25,8 @@ const CLAIM_MS = 5 * 60 * 1000;
 export const outboxBackoffMs = (attempts: number) => 30_000 * 2 ** Math.max(0, attempts - 1);
 
 /**
- * Delivers pending outbox events (docs/registry-spec.md section 8): a change to a Release advances the generation of
- * every catalog it is in and builds the new snapshots, so a takedown leaves the catalogs at once rather than at the
+ * Delivers pending outbox events (docs/registry-spec.md section 8): a change to a Release, say, advances the generation
+ * of every catalog it is in and builds the new snapshots, so a takedown leaves the catalogs at once rather than at the
  * next periodic rebuild. Each event is claimed before it is handled, so two runs never handle it at the same time;
  * one that fails is retried later with a growing wait. Returns how many events were done.
  */
@@ -66,7 +72,7 @@ async function handleEvent(ctx: CatalogContext, type: string, payload: Record<st
 async function catalogsOfEvent(
   ctx: CatalogContext,
   type: string,
-  { releaseId, packageId }: Record<string, unknown>,
+  { releaseId, packageId, publisherId }: Record<string, unknown>,
 ): Promise<CatalogTarget[]> {
   if (!isOutboxEvent(type)) throw new Error('unknown event');
   const scope = OUTBOX_EVENTS[type];
@@ -74,13 +80,20 @@ async function catalogsOfEvent(
     if (typeof packageId !== 'string') throw new Error('the event names no Package');
     return catalogsOfPackage(packageId);
   }
+  if (scope === 'publisher') {
+    if (typeof publisherId !== 'string') throw new Error('the event names no Publisher');
+    return catalogsNamingPublisher(ctx, publisherId);
+  }
   if (typeof releaseId !== 'string') throw new Error('the event names no Release');
   const targets = await catalogsOfRelease(ctx, releaseId);
   return scope === 'native-release' ? targets.filter(({ kind }) => !kind.startsWith('bemuse')) : targets;
 }
 
-/** Advances each catalog and builds its new snapshot now, so readers never wait on a build. */
+/**
+ * Advances each catalog, so none serves what it said before, and builds the new snapshots of the first
+ * {@link CATALOG_BUILDS} now, so their readers do not wait on a build.
+ */
 export async function refreshCatalogs(ctx: CatalogContext, targets: readonly CatalogTarget[]): Promise<void> {
   await advanceCatalogs(ctx, targets);
-  for (const target of targets) await currentCatalog(ctx, target);
+  for (const target of targets.slice(0, CATALOG_BUILDS)) await currentCatalog(ctx, target);
 }

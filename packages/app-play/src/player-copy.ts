@@ -4,6 +4,8 @@
  * Product names (Scoreboard, LR2, beatoraja, Google, Discord) and ruleset tokens stay as they are.
  */
 
+import type { ScoreboardUnrankedReason } from './scoreboard.ts';
+
 export type PlayerLang = 'en' | 'ja';
 
 const en = {
@@ -210,6 +212,8 @@ const en = {
     librarySourcesPending: 'Library source changes are waiting to sync with your account.',
     settingsTooLarge:
       'Your settings are too large for the server, so changes stay in this browser only. Remove some favorites or library sources to sync them again.',
+    confirmResetSettings:
+      'Reset every setting in the Options dialog to its default and reload? This includes the copy kept with your account. Your library, difficulty tables, favorites, level edits and records stay.',
     externalSourceUnreadable: (reason: string) => `Could not read the URL: ${reason}`,
     externalSourceFull: (max: number) => `At most ${max} catalogs can be added. Remove one first.`,
     externalURLProblems: {
@@ -458,7 +462,8 @@ const en = {
       'course-stage': 'a course stage ranks with its course',
       'no-save': 'an option that saves no record was on',
       unreleased: 'a made course is ranked only once flagged for IR, and a random course never is',
-    },
+      assist: 'a stage was played with an assist option',
+    } satisfies Record<ScoreboardUnrankedReason, string>,
     skipped: {
       'two-player': 'Scoreboard: not submitted (two-player plays have no single-player ranking)',
       'auto-play': 'Scoreboard: not submitted (an auto play is not sent)',
@@ -864,6 +869,8 @@ const ja: typeof en = {
     librarySourcesPending: '選曲元の変更はまだアカウントに同期されていません。',
     settingsTooLarge:
       '設定が大きすぎてサーバーに保存できないため、変更はこのブラウザにだけ残ります。お気に入りか選曲元を減らすと、また同期されます。',
+    confirmResetSettings:
+      'オプションの設定をすべて既定値に戻して再読み込みしますか？アカウントに保存した設定も戻ります。ライブラリ、難易度表、お気に入り、書き換えたレベル、記録は残ります。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,
     externalSourceFull: (max: number) => `追加できるカタログは ${max} 件までです。先にどれかを削除してください。`,
     externalURLProblems: {
@@ -1109,6 +1116,7 @@ const ja: typeof en = {
       'course-stage': 'コースの 1 ステージはコースといっしょに順位が付きます',
       'no-save': '記録を保存しないオプションを使いました',
       unreleased: '自作コースは IR に登録するまで、ランダムコースは常にランキングに入りません',
+      assist: 'アシストオプションを使ったステージがあります',
     },
     skipped: {
       'two-player': 'Scoreboard: 送信しませんでした（2 人プレイには 1 人用の順位がありません）',

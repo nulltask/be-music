@@ -221,3 +221,29 @@ describe('fetchChartSummaries', () => {
     ]);
   });
 });
+
+describe('an answer of which nothing can be read', () => {
+  const fetch = (body: unknown) => async () => json(body);
+  const page = { ruleset: 'lr2', cursor: undefined } as const;
+
+  test('is an error, not an empty list', async () => {
+    const rows = { items: [{ fingerprint: fingerprint(1) }], nextCursor: null };
+    await expect(fetchRivals({ fetch: fetch({ rivals: [{ name: 'a' }] }) })).rejects.toThrow('The rivals');
+    await expect(fetchOvertaken(page, { fetch: fetch(rows) })).rejects.toThrow('The charts');
+    await expect(fetchNearCharts(page, { fetch: fetch(rows) })).rejects.toThrow('The charts');
+    const asked = { ruleset: 'lr2', chartFingerprints: [fingerprint(1)] } as const;
+    const charts = { [fingerprint(1)]: { playerCount: 3 } };
+    await expect(fetchChartSummaries(asked, { fetch: fetch({ charts }) })).rejects.toThrow('The summaries');
+    await expect(fetchChartSummaries(asked, { fetch: fetch({ summaries: charts }) })).rejects.toThrow('The summaries');
+    const offers = { [fingerprint(1)]: { origin: issuer, entry: entry(1) } };
+    const offered = fetch({ available: true, offers });
+    await expect(fetchChartOffers([fingerprint(1)], { fetch: offered })).rejects.toThrow('The offers');
+  });
+
+  test('is an empty list when it is empty', async () => {
+    expect(await fetchRivals({ fetch: fetch({ rivals: [] }) })).toEqual([]);
+    expect(await fetchOvertaken(page, { fetch: fetch({ items: [], nextCursor: null }) })).toEqual({ items: [] });
+    const asked = { ruleset: 'lr2', chartFingerprints: [fingerprint(1)] } as const;
+    expect(await fetchChartSummaries(asked, { fetch: fetch({ charts: {} }) })).toEqual(new Map());
+  });
+});

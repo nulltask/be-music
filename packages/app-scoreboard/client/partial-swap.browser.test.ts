@@ -116,3 +116,44 @@ test('a report that fails after an update in place says so and can be sent again
   await vi.waitFor(() => expect(receipt().hidden).toBe(false));
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test('an update that a failing server answers leaves the page as it is and opens it the plain way', async () => {
+  document.body.innerHTML = page('<p>Scores</p>');
+  vi.stubGlobal('fetch', async () => new Response('<h1>Bad gateway</h1>', { status: 502 }));
+  // Held back, so the test runner's frame stays.
+  const opened: string[] = [];
+  const hold = (event: Event) => {
+    event.preventDefault();
+    opened.push((event as Event & { destination: { url: string } }).destination.url);
+  };
+  const { navigation } = window as Window & { navigation?: EventTarget };
+  navigation!.addEventListener('navigate', hold);
+  try {
+    await htmx.ajax('GET', '/?filter=1', { target: PARTIAL_TARGET, select: PARTIAL_TARGET, swap: PARTIAL_SWAP });
+    expect(document.querySelector('main')!.textContent).toBe('Scores');
+    expect(opened).toEqual([`${location.origin}/?filter=1`]);
+  } finally {
+    navigation!.removeEventListener('navigate', hold);
+  }
+});
+
+test('a button the update turned off stays off once its action is over', async () => {
+  const rival = (order: string) =>
+    `<div data-rival-scope><be-music-status data-rival-status hidden></be-music-status>
+      <button data-account-action="reorder-rivals" ${order}>Up</button>
+      <button data-account-action="remove-rival" data-player-handle="b">Remove</button></div>`;
+  document.body.innerHTML = page(rival(`data-rival-order='["b","a"]'`));
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.includes('/api/')
+      ? new Response(null, { status: 204 })
+      : new Response(`<!doctype html><html><body>${page(rival('disabled'))}</body></html>`),
+  );
+  const buttons = () => [...document.querySelectorAll('button')].map((button) => button.disabled);
+  document.querySelector('button')!.click();
+  expect(buttons()).toEqual([true, true]);
+  await vi.waitFor(() => expect(buttons()).toEqual([true, false]));
+  // The buttons work again: the next action goes out.
+  document.querySelectorAll('button')[1]!.click();
+  expect(buttons()).toEqual([true, true]);
+  await vi.waitFor(() => expect(buttons()).toEqual([true, false]));
+});

@@ -833,7 +833,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playResultFromCourseRun', {
-    revision: 2,
+    revision: 3,
     run: () => {
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);
     },
@@ -1041,7 +1041,7 @@ const BENCH_REPLAY_PLAY: ReplayPlay = {
   end: { reason: 'complete' },
 };
 const BENCH_COURSE_LOG = {
-  stages: [{ played: true, replay: { play: BENCH_REPLAY_PLAY } }],
+  stages: [{ played: true, replay: { chart: { mode: '7KEY', notes: [] }, play: BENCH_REPLAY_PLAY } }],
 } as unknown as Parameters<typeof sceneModelAPI.playResultFromCourseRun>[2];
 const BENCH_SOUND_SET: sceneModelAPI.SystemSoundSet = {
   selectBGM: { bytes: BENCH_BYTES },

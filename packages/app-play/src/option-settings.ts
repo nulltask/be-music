@@ -43,7 +43,8 @@ import {
 } from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { readDeviceSettings, readFormerSharedSettings, writeDeviceSettings } from './device-settings.ts';
-import { LIBRARY_LISTS, withoutLists, type LibraryList } from './option-settings-merge.ts';
+import { LIBRARY_LISTS, withoutLists, withoutOptions, type LibraryList } from './option-settings-merge.ts';
+import { clearOptionKeys, type PlayerStorage } from './player-storage.ts';
 import { parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
@@ -65,7 +66,7 @@ import { CONTROL_SCHEMES, parseActionKeys, parseControlKeys } from './control-ke
 import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from '@be-music/player-browser/host';
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 
-/** `localStorage` key of the whole Options dialog document. Reset deletes it with the other `be-music.*` settings. */
+/** `localStorage` key of the whole Options dialog document. */
 export { OPTION_SETTINGS_STORAGE_KEY };
 /**
  * The stored document's revision. `0` while the shape is still being defined: it may change incompatibly without the
@@ -1134,5 +1135,24 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
+  }
+}
+
+/**
+ * Returns the options kept in this browser to their defaults, and leaves everything else a player has: the lists of the
+ * library and the favourites, which the document holds as well, and every key that is not an option's. The document of
+ * earlier versions, which any owner may still start from, loses its options too.
+ */
+export function resetStoredOptions(updatedAt: number, storage: PlayerStorage | undefined): void {
+  const own = readStoredOptionSettings(storage);
+  clearOptionKeys(storage);
+  const reset = (key: string, document: OptionSettingsDocument | undefined): void => {
+    if (document) storage?.setItem(key, JSON.stringify({ ...document, settings: withoutOptions(document.settings) }));
+  };
+  try {
+    reset(OPTION_SETTINGS_STORAGE_KEY, parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY)));
+    reset(libraryKey(OPTION_SETTINGS_STORAGE_KEY), own && { ...own, updatedAt });
+  } catch {
+    // Blocked storage holds nothing to reset.
   }
 }

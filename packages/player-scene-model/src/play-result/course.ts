@@ -1,6 +1,7 @@
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
+import { resolveCourseRunAssistClass } from '@be-music/player-engine/records';
 import {
   poorCountsEmptyPoors,
   resolveDisplayedPoor,
@@ -14,6 +15,7 @@ import type { LibraryCourse } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
 import type { EarlyLateCount } from '../play-state/state.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
+import { resultGaugeOf } from './final-gauge.ts';
 import type { PlayResult } from './result.ts';
 import { resultScoreOf } from './shown-score.ts';
 
@@ -34,6 +36,11 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   /** The stage's timed judgments and its note count (its result's `judgeTimings` and `score`), when known. */
   judgeTimings?: PlayResult['judgeTimings'];
   score?: Pick<PlayResult['score'], 'total'>;
+  /** The gauge the stage ended on (its result's `finalGauge`), when known. */
+  finalGauge?: PlayResult['finalGauge'];
+  /** Whether the stage was assisted, and the BATTLE mode it was played in (its result's), when known. */
+  assisted?: boolean;
+  battleMode?: PlayResult['battleMode'];
 }
 
 /** A stage without graphs (given up, or played without them). */
@@ -112,6 +119,15 @@ function runTimingsOf(stages: readonly CourseStageHistory[]): {
     : { playedNotes };
 }
 
+/**
+ * The gauge a run ended on. A course gauge runs to 100 and clears unless it empties, and its TOTAL is each stage's own. A
+ * NONSTOP run is one play on a single play's gauge, which its result (`play`) holds.
+ */
+function runGaugeOf(result: ReplayCourseResult, play: CourseStageHistory | undefined): PlayResult['finalGauge'] {
+  if (play === undefined) return { current: result.gauge.final, max: 100, border: 0 };
+  return play.finalGauge ?? { current: result.gauge.final, max: 100 };
+}
+
 function addEarlyLate(a: EarlyLateCount, b: EarlyLateCount): EarlyLateCount {
   return { early: a.early + b.early, late: a.late + b.late };
 }
@@ -142,11 +158,12 @@ export function resolveCourseRunScore(
 }
 
 /**
- * The result of a course run as one play: the course's summed judgments, BP, course max combo and final gauge, under
- * the course's name (the first stage's chart supplies the song and its images, or with `lastStageSong` the last played
- * one's), with each stage's graphs. `history` is the graph the result itself draws: LR2 shows the last stage's (its
- * result clears the graph at each stage start, OpenLR2 L24151); `stageHistories` are every stage's, for beatoraja's
- * joined course graph and the run's early and late counts.
+ * The result of a course run as one play: the course's summed judgments, BP, course max combo, final gauge and lamp,
+ * under the course's name (the first stage's chart supplies the song and its images, or with `lastStageSong` the last
+ * played one's), with each stage's graphs. `history` is the graph the result itself draws: LR2 shows the last stage's
+ * (its result clears the graph at each stage start, OpenLR2 L24151); `stageHistories` are every stage's, for beatoraja's
+ * joined course graph and the run's early and late counts. A run is assisted when one of its stages was
+ * (`resolveCourseRunAssistClass`), and then saves no score.
  *
  * SCORE reads on the stage results' scale: LR2's money score over the course's notes (out of 200000, as LR2 keeps a
  * course's best), else the EX score. PLAY TIME is `playSeconds` (the stages' play time, `CourseRun.playSeconds`), else
@@ -180,6 +197,12 @@ export function playResultFromCourseRun(
   const earlyLate = runEarlyLateOf(played);
   const { judgeTimings, playedNotes } = runTimingsOf(played);
   const lastPlay = courseLog === undefined ? undefined : listCoursePlays(courseLog).at(-1);
+  // A run without a log is a practice, whose stages' results tell.
+  const assisted =
+    courseLog !== undefined
+      ? resolveCourseRunAssistClass(courseLog) !== 'none'
+      : (options.stageHistories ?? [history]).some((stage) => stage.assisted === true);
+  const battleMode = lastPlay !== undefined ? lastPlay.play.battle?.mode : history.battleMode;
   const judgeRuleset =
     lastPlay !== undefined
       ? lastPlay.play.rules.ruleset
@@ -210,8 +233,10 @@ export function playResultFromCourseRun(
     ...(lastPlay?.play.mode === 'auto' ? { autoPlay: true } : {}),
     ...resultScoreOf(score, resolveDisplayedPoor(score, poorCountsEmptyPoors(judgeRuleset))),
     maxCombo: result.maxCombo,
+    missCount: result.missCount,
     gauge: result.gauge.final,
-    cleared: result.gauge.cleared,
+    ...resultGaugeOf(runGaugeOf(result, course.definition.kind === 'nonstop' ? history : undefined)),
+    cleared: result.lamp !== 'FAILED',
     playSeconds: options.playSeconds ?? history.playSeconds ?? 0,
     chart: {
       ...(lastSong ?? {
@@ -227,6 +252,9 @@ export function playResultFromCourseRun(
     ...scrollOf(history),
     ...(history.playOptions !== undefined ? { playOptions: history.playOptions } : {}),
     lamp: result.lamp,
+    assisted,
+    savesScore: options.practice !== true && !assisted,
+    battleMode: battleMode ?? 'OFF',
     gaugeType: result.gauge.type,
     run: course.definition.kind === 'nonstop' ? 'nonstop' : 'course',
     course: resolveCourseView(course),
