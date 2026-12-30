@@ -223,33 +223,38 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     };
   }
 
-  // The listing and each ruleset's rank and player count read the rows just written and not each other: asked at once.
-  const [, rankedOutcomes] = await Promise.all([
-    refreshChartListing(db, chartFingerprint),
-    Promise.all(
-      ranked.map(async ({ ruleset, result, lamp, missCount }): Promise<RulesetOutcome> => {
-        const before = bestsBefore.find((row) => row.ruleset === ruleset);
-        // A ranked play counts, so its player has a best under the ruleset.
-        const after = bestsAfter.find((row) => row.ruleset === ruleset)!;
-        const filter = { chartFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
-        const [rank, players] = await Promise.all([
-          rankOfExScore(db, filter, after.bestEx, input.userId),
-          countPlayers(db, filter),
-        ]);
-        return {
-          ruleset,
-          rulesetRevision: result.ruleset,
-          exScore: result.exScore,
-          noteCount: result.noteCount,
-          clearLamp: lamp,
-          missCount,
-          rank,
-          players,
-          improved: improvedBests(scoreId, before, after),
-        };
-      }),
-    ),
-  ]);
+  // This play may be the one that lists the chart, which decides whom the ranks and player counts tell of: listed first.
+  await refreshChartListing(db, chartFingerprint);
+  const rankedOutcomes = await Promise.all(
+    ranked.map(async ({ ruleset, result, lamp, missCount }): Promise<RulesetOutcome> => {
+      const before = bestsBefore.find((row) => row.ruleset === ruleset);
+      // A ranked play counts, so its player has a best under the ruleset.
+      const after = bestsAfter.find((row) => row.ruleset === ruleset)!;
+      const filter = {
+        chartFingerprint,
+        ruleset,
+        assisted,
+        includeAnonymous: true,
+        playedHereOnly: false,
+        viewerId: input.userId,
+      };
+      const [rank, players] = await Promise.all([
+        rankOfExScore(db, filter, after.bestEx, input.userId),
+        countPlayers(db, filter),
+      ]);
+      return {
+        ruleset,
+        rulesetRevision: result.ruleset,
+        exScore: result.exScore,
+        noteCount: result.noteCount,
+        clearLamp: lamp,
+        missCount,
+        rank,
+        players,
+        improved: improvedBests(scoreId, before, after),
+      };
+    }),
+  );
   const results = [...rankedOutcomes, ...unrankedOutcomes].sort(byRulesetOrder);
   return { status: 'accepted', scoreId, chartFingerprint, results, ...notSimulatedOf(notSimulated) };
 }
@@ -379,6 +384,7 @@ async function loadOutcomes(
         assisted,
         includeAnonymous: true,
         playedHereOnly: false,
+        viewerId: play.userId,
       };
       const [rank, players] = await Promise.all([
         rankOfExScore(db, filter, row.exScore, play.userId),
