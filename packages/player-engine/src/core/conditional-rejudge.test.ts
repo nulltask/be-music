@@ -689,6 +689,86 @@ test('a press ahead of a mine that two blocks move', async () => {
   ]);
 });
 
+describe('a press between a block that moves an object and the one that decides it', () => {
+  // The block at 3 s doubles the tempo, so the next one is at 3031.25 ms and an object half a measure on at 3250 ms.
+  // One object lies between the two, on another lane.
+  const first = [
+    '#BPM01 480',
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    '#00308:01',
+    '#ENDCONDITIONAL',
+    `#003D1:0001${'00'.repeat(30)}`,
+  ];
+  const second = (when: readonly string[], otherwise: readonly string[] = []) => [
+    '#CONDITIONAL 3.0625',
+    '#WHEN COMBO>=0',
+    ...when,
+    '#DEFAULT',
+    ...otherwise,
+    '#ENDCONDITIONAL',
+  ];
+  const press = tap(3015, '14', 5);
+
+  test('waits for the block behind a mine it may take away', async () => {
+    // The mine is 235 ms ahead, in front of a note. The block takes both away, and brings the next mine from more than a
+    // second ahead to 320 ms, where it takes the press.
+    const [when, otherwise] = [[`#00308:0002${'00'.repeat(14)}`], ['#003D4:0001', '#00314:00000001']];
+    const lines = ['#BPM02 1920', ...first, ...second(when, otherwise), '#005D4:0001', '#00611:01'];
+    const { counts, replay } = await play(lines, press, 'lr2');
+    expect(counts).toEqual({ ...NONE, poor: 1 });
+    expect(replay.chart.notes.find(({ timeUs }) => timeUs === 3_500_000)).toMatchObject({
+      decidingBlock: 1,
+      movedFrom: [
+        { timeUs: 3_500_000, untilUs: 3_000_000 },
+        { timeUs: 3_250_000, untilUs: 3_031_250 },
+      ],
+    });
+  });
+
+  test("ends the chain of its BAD ahead of a note that only the block moves into LR2's reach", async () => {
+    // The press is 110 ms early for the note at 3125 ms. The next note is 454 ms ahead, and 126 ms once the block has made
+    // the tempo four times as fast.
+    const branch = [`#00308:0002${'00'.repeat(14)}`, `#00314:${'00'.repeat(15)}01`];
+    const lines = ['#BPM02 1920', ...first, '#00314:00010000', ...second(branch), '#00511:01'];
+    const { counts } = await play(lines, press, 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
+  });
+
+  test('finds no note that the first block took out and the last one could still bring back', async () => {
+    // The object of the block at 1.25 pairs the long-note objects of the lane anew, which takes a long note of the default
+    // out of play. The STOP of the next block moves its place, and the last block decides about it. The first press takes
+    // the two notes there with its BAD, so the second one has no note ahead.
+    const lines = [
+      '#BPM 60',
+      '#BPM09 480',
+      '#STOP01 48',
+      '#00151:00000000000100000000000000000000',
+      '#CONDITIONAL 1.25',
+      '#WHEN COMBO>=0',
+      '#00151:00000000000000000000000100000000',
+      '#DEFAULT',
+      '#00108:0900',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 1.375',
+      '#WHEN COMBO>=0',
+      '#00109:0000000001000000',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 1.625',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00151:00000000000000000000000100000000',
+      '#00151:01000001',
+      '#ENDCONDITIONAL',
+    ];
+    const { counts, replay } = await play(lines, [...tap(4307, '11', 5), ...tap(4362, '11', 5)], 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 2, poor: 1 });
+    expect(replay.chart.notes.filter(({ absence }) => absence !== undefined)).toMatchObject([
+      { type: 'long', decidingBlock: 2, absence: { fromUs: 4_125_000, untilUs: 4_437_500 } },
+    ]);
+  });
+});
+
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
   // The missed first note takes the branch without the note the press was ahead of.
   const lines = ['#00011:01', '#CONDITIONAL 5', '#WHEN MISS>=1', '#DEFAULT', '#00511:01', '#ENDCONDITIONAL'];
@@ -800,9 +880,9 @@ describe('a 9 KEY press before a block under beatoraja, which leaves a note on t
         [3_125_000, [{ timeUs: 3_250_000, untilUs: 3_000_000 }]],
         [3_250_000, undefined],
       ]);
-      // A press before the block does not reach the last note, and saw no note of the next one.
-      for (const channel of ['11', '15'])
-        expect(placesOf(replay, channel).every(([, places]) => places === undefined)).toBe(true);
+      // A press before the block does not reach the last note. It can wait for the one of the next block.
+      expect(placesOf(replay, '11').every(([, places]) => places === undefined)).toBe(true);
+      expect(placesOf(replay, '15')).toEqual([[3_250_000, [{ timeUs: 3_500_000, untilUs: 3_000_000 }]]]);
     });
 
     test('two blocks moved it, and the press was between them', async () => {

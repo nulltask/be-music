@@ -907,15 +907,18 @@ function recordSelectedNotes(
           'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
             ? secondsToMicroseconds(note.endSeconds)
             : entry.endTimeUs;
-        const recordMoves = (target: ReplayNote): void => {
-          const movedAtSeconds = conditional.movedAtSeconds?.get(note);
-          if (movedAtSeconds !== undefined) target.movedAtUs = secondsToMicroseconds(movedAtSeconds);
+        const recordPlaces = (target: ReplayNote): void => {
           const places = readEarlierPlaces(conditional, note);
           if (places.length === 0) return;
           target.movedFrom = places.map(({ seconds, untilSeconds }) => ({
             timeUs: secondsToMicroseconds(seconds),
             untilUs: secondsToMicroseconds(untilSeconds),
           }));
+        };
+        const recordMoves = (target: ReplayNote): void => {
+          const movedAtSeconds = conditional.movedAtSeconds?.get(note);
+          if (movedAtSeconds !== undefined) target.movedAtUs = secondsToMicroseconds(movedAtSeconds);
+          recordPlaces(target);
         };
         if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) {
           // A later branch can bring the note back to where it started.
@@ -947,6 +950,12 @@ function recordSelectedNotes(
             timeUs >= secondsToMicroseconds(player.blocks[tag!.block]!.seconds)
           ) {
             entry.conditional = onClock(anchor.defaultBranch);
+            // It stays at its first place, which it left before that block took it away.
+            recordPlaces(entry);
+            if (entry.movedFrom === undefined) continue;
+            entry.decidingBlock ??= tag!.block;
+            // Another block may have taken it away before the last one that could have brought it back.
+            recordAbsence(entry, player, { leftAt: player.leftAt?.get(note), settledAt: entry.decidingBlock });
             continue;
           }
           chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
@@ -1017,7 +1026,10 @@ function recordSettledNotes(
       continue;
     }
     if (settledAt === undefined) continue;
-    if (inPlay && isDefault) recordAbsence(entry, player, { leftAt: player.leftAt?.get(note), settledAt });
+    if (inPlay && isDefault) {
+      const leftAt = player.leftAt?.get(note) ?? entry.conditional?.block;
+      recordAbsence(entry, player, { leftAt, settledAt });
+    }
     if (isReplayNotePlayed(entry, blocks) === inPlay) {
       // The tag says that its own block decided it, but an earlier one can have brought it in, or taken a default one.
       const { block: own, clock } = entry.conditional ?? {};
@@ -1035,11 +1047,11 @@ function recordSettledNotes(
   return changed;
 }
 
-/** Records when a note of the default chart was out of play, that a block brought back ({@link ReplayNote.absence}). */
+/** Records when a note of the default chart was out of play, until block `settledAt` ({@link ReplayNote.absence}). */
 function recordAbsence(
   entry: ReplayNote,
   { blocks }: ConditionalPlay,
-  { leftAt = entry.conditional?.block, settledAt }: { readonly leftAt: number | undefined; readonly settledAt: number },
+  { leftAt, settledAt }: { readonly leftAt: number | undefined; readonly settledAt: number },
 ): void {
   if (leftAt === undefined) return;
   const [fromUs, untilUs] = [leftAt, settledAt].map((block) => secondsToMicroseconds(blocks[block]!.seconds));

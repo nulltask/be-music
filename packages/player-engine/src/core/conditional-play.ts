@@ -467,35 +467,59 @@ export interface NotePlaceBeforeMove {
 /** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart time. */
 export const EMPTY_POOR_REACH_US = 1_000_000;
 
-/** Keeps the place of `note`, which block `index` is about to move. A note not in play before the block has none. */
+/**
+ * Keeps the place of `note`, which block `index` of its player `conditional` is about to move or to take out of play. A
+ * note that an earlier block left out has none, but one still to be decided does: a press can wait for it there.
+ */
 export function rememberPlace(
   conditional: ConditionalPlay,
   note: TimedPlayableNote | TimedLandmineNote,
   index: number,
 ): void {
-  const { blocks, movedFrom = new Map<TimedPlayableNote | TimedLandmineNote, NotePlaceBeforeMove[]>() } = conditional;
-  const { seconds: untilSeconds, defaultBranch } = blocks[index]!;
+  const { defaultBranch, seconds: untilSeconds } = conditional.blocks[index]!;
   const tag = note.event.prepared?.conditional;
-  if (note.conditionalHidden === true || (tag?.block === index && tag.branch !== defaultBranch)) return;
+  // A note of the branch taken may show already.
+  const wasHidden = note.conditionalHidden === true || (tag?.block === index && tag.branch !== defaultBranch);
+  if (wasHidden && !isOpenUntil(conditional, note, index)) return;
+  const clock = conditionalClock(conditional);
+  const movedFrom = (clock.movedFrom ??= new Map());
   const places = movedFrom.get(note) ?? [];
   // Another block at the same time moved it already.
   if (toJudgeUs(places.at(-1)?.untilSeconds ?? -Infinity) >= toJudgeUs(untilSeconds)) return;
-  conditional.movedFrom = movedFrom.set(note, [...places, { seconds: note.seconds, untilSeconds }]);
+  const place = { seconds: note.seconds, untilSeconds };
+  // Of the places no press reached, the last one tells since when the note was at the next.
+  const isPassed = places.length > 1 && !isInPressReach(places.at(-1)!) && !isInPressReach(place);
+  movedFrom.set(note, [...(isPassed ? places.slice(0, -1) : places), place]);
 }
 
-/**
- * The places of `note` for the replay: a press before the block that moved it can have met the note there. Nothing tells
- * of one beyond the reach of such a press, unless a later one is within it: that one has to say since when.
- */
+/** Whether no block before block `index` had left the `note`, not in play until then, out for good. */
+function isOpenUntil(
+  { blocks, findLeavingBlock, readDecidingBlocks, selections }: ConditionalPlay,
+  note: TimedPlayableNote | TimedLandmineNote,
+  index: number,
+): boolean {
+  const deciding = readDecidingBlocks?.(note);
+  if (deciding !== undefined)
+    return deciding.some((block) => block >= index) || (findLeavingBlock?.(note) ?? -1) >= index;
+  const own = note.event.prepared?.conditional?.block;
+  if (own === undefined) return false;
+  // A nested block closes with an outer one.
+  return selections[own] === undefined || toJudgeUs(blocks[own]!.seconds) >= toJudgeUs(blocks[index]!.seconds);
+}
+
+/** Whether a press before the note left `place` can have reached it there. */
+function isInPressReach({ seconds, untilSeconds }: NotePlaceBeforeMove): boolean {
+  return toJudgeUs(seconds) - toJudgeUs(untilSeconds) <= EMPTY_POOR_REACH_US;
+}
+
+/** The places of `note` for the replay, up to the last one that a press can have reached. */
 export function readEarlierPlaces(
   { movedFrom }: ConditionalPlay,
   note: TimedPlayableNote | TimedLandmineNote,
 ): readonly NotePlaceBeforeMove[] {
   const places = movedFrom?.get(note) ?? [];
-  const isInReach = ({ seconds, untilSeconds }: NotePlaceBeforeMove): boolean =>
-    toJudgeUs(seconds) - toJudgeUs(untilSeconds) <= EMPTY_POOR_REACH_US;
   let count = places.length;
-  while (count > 0 && !isInReach(places[count - 1]!)) count -= 1;
+  while (count > 0 && !isInPressReach(places[count - 1]!)) count -= 1;
   return places.slice(0, count);
 }
 
@@ -563,6 +587,8 @@ function switchConditionalBlocks(
       delete note.conditionalHidden;
       if (judges) note.judged = false;
     } else if (leaves(tag)) {
+      if (conditionalClock(conditional).movedAtSeconds?.has(note) === true)
+        rememberPlace(conditional, note, tag!.block);
       note.conditionalHidden = true;
       if (judges) note.judged = true;
     }

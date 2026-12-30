@@ -11,7 +11,7 @@ import {
   laneObjectKey,
   taggedKey,
 } from './conditional-shared-objects.ts';
-import { isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
+import { conditionalClock, isFromBlockOn, isJudgedInPlay, keepsJudgedHead, rememberPlace } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes } from './judged-zones.ts';
 import { measurePosition } from './scroll-modifier.ts';
@@ -319,6 +319,7 @@ function settleObjects(
     if ((note.conditionalHidden !== true) === shown) return;
     if (shown) delete note.conditionalHidden;
     else {
+      if (conditionalClock(conditional).movedAtSeconds?.has(note) === true) rememberPlace(conditional, note, index);
       note.conditionalHidden = true;
       (conditional.leftAt ??= new Map()).set(note, index);
     }

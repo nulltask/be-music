@@ -12,6 +12,7 @@ import {
   isReplayDefaultNote,
   isReplayNotePlayed,
   resolveReplayNoteEntry,
+  type ReplayConditionalBlock,
   type ReplayNoteEntry,
 } from './conditional-blocks.ts';
 import type { ReplayChart, ReplayNote, ReplayNotePlace } from './format.ts';
@@ -115,9 +116,10 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     if (note.conditional?.clock === true && !taken) continue;
     let entry = readEntry(note);
     if (note.movedAtUs === undefined) standing.add(keyOf(note));
-    else if (entry !== undefined && arrangedNotes.length > 0) entry = { ...entry, awaitedFromUs: movedUs };
-    if (taken) placed.push({ note, taken, ...(entry !== undefined ? { entry } : {}) });
-    else if (entry?.blockUs !== undefined) placed.push({ note, taken, entry: leaveAt(entry) });
+    else if (entry !== undefined && arrangedNotes.length > 0) entry = { ...entry, awaitedFromUs: note.movedAtUs };
+    const played = keepPlayedPlaces(note, blocks);
+    if (taken) placed.push({ note: played, taken, ...(entry !== undefined ? { entry } : {}) });
+    else if (entry?.blockUs !== undefined) placed.push({ note: played, taken, entry: leaveAt(entry) });
   }
   // `notes` has a `#DEFAULT` note hit before its block as one of no branch, and leaves out the note that the branch taken
   // has at that place. A press before the block could still wait for the one left out.
@@ -138,6 +140,7 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     hitEarly.add(`${channel}/${timeUs}`);
     return false;
   });
+  const firstPlaces = new Set<string>();
   for (const note of gone) {
     const read = readEntry(note);
     // Before its block, a note of a `#WHEN` branch is never in play.
@@ -145,12 +148,17 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     const entry = read ?? { fromUs: -Infinity };
     const moved = isReplayNotePlayed(note, blocks) && !hitEarly.has(`${note.channel}/${note.timeUs}`);
     const left = moved ? { ...entry, untilUs: movedUs } : leaveAt(entry, movedUs);
-    if (left.untilUs !== Infinity) placed.push({ note, taken: false, entry: left });
+    if (left.untilUs === Infinity) continue;
+    firstPlaces.add(placeOf(note));
+    placed.push({ note, taken: false, entry: left });
   }
-  const firstPlaces = new Set(gone.map(placeOf));
   for (const note of notes) {
-    // It is already at the place it had before the first block that moved any.
-    const between = placeBetweenMoves(note, readEntry({ ...note, movedAtUs: undefined })).filter(
+    if (note.movedFrom === undefined) continue;
+    const read = readEntry({ ...note, movedAtUs: undefined });
+    // As above, a note of a `#WHEN` branch before its block is never in play.
+    if (read === undefined && note.conditional?.clock !== true && !isReplayDefaultNote(note, blocks)) continue;
+    // It may be at the place it had before the first block that moved any already.
+    const between = placeBetweenMoves(note, read).filter(
       ({ note: there, entry }) => entry.untilUs !== movedUs || !firstPlaces.has(placeOf(there)),
     );
     placed.push(...between);
@@ -170,8 +178,20 @@ function placeBetweenMoves(
       ...(note.endTimeUs !== undefined ? { endTimeUs: Math.max(note.endTimeUs, timeUs) } : {}),
     },
     taken: false,
-    entry: { ...entry, fromUs: Math.max(entry.fromUs, movedFrom[index - 1]?.untilUs ?? -Infinity), untilUs },
+    entry: readPlaceEntry(entry, movedFrom[index - 1]?.untilUs, untilUs),
   }));
+}
+
+/** `entry` of a note at a place it was at from chart µs `sinceUs` to `untilUs`, in play or waiting for its block. */
+function readPlaceEntry(entry: SimEntry, sinceUs = -Infinity, untilUs: number): SimEntry {
+  return { ...entry, fromUs: Math.max(entry.fromUs, sinceUs), awaitedFromUs: sinceUs, untilUs };
+}
+
+/** `note` with only those of its {@link ReplayNote.movedFrom} at which it was in play. */
+function keepPlayedPlaces(note: ReplayNote, blocks: readonly ReplayConditionalBlock[]): ReplayNote {
+  if (note.movedFrom === undefined) return note;
+  const fromUs = resolveReplayNoteEntry({ ...note, movedAtUs: undefined }, blocks)?.fromUs ?? -Infinity;
+  return { ...note, movedFrom: note.movedFrom.filter(({ untilUs }) => untilUs > fromUs) };
 }
 
 /** `entry` of a note that leaves its place at the block of its tag, or at `movedUs` when a branch moves it before. */

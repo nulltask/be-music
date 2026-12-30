@@ -61,7 +61,7 @@ import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
-import { isTwoPlayerChart } from './two-player.ts';
+import { isSideChannel, isTwoPlayerChart } from './two-player.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
@@ -952,7 +952,9 @@ function moveNotesToClock(
       const seconds = secondsOnClock(timing, beat, start.timing, laidOut);
       if (seconds !== note.seconds) {
         (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-        rememberPlace(conditional, note, index);
+        // The 2P player takes branches of their own.
+        const isOther = conditional.shared !== undefined && isSideChannel(note.channel, 2);
+        rememberPlace(isOther ? conditional.shared!.second : conditional, note, index);
       }
       note.seconds = seconds;
     }

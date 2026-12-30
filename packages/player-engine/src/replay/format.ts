@@ -193,14 +193,15 @@ export interface ReplayNote {
    */
   movedAtUs?: number;
   /**
-   * The places the `#CONDITIONAL` blocks moved the note or mine from, the oldest first: the chart µs it was at, until the
-   * chart µs of the block. A press before the block can have met the mine there, or drawn the note's miss. The list ends
-   * with the last place within the reach of such a press.
+   * The places the note or mine was at before a `#CONDITIONAL` block moved it, or took it away after another had moved it,
+   * the oldest first: the chart µs of the place, until that of the block. A press before the block can have met the mine
+   * there, drawn the note's miss, or waited for one that a block had yet to decide. The list ends with the last place
+   * within the reach of such a press, and has only the last of several in a row beyond it.
    */
   movedFrom?: ReplayNotePlace[];
   /**
-   * On a note of the default chart that one `#CONDITIONAL` block took away and a later one brought back: when it was out
-   * of play. The notes of the branches taken no longer show it. Only the last time, if there were more.
+   * On a note of the default chart that one `#CONDITIONAL` block took away and a later one brought back, or could have:
+   * when it was out of play. The notes of the branches taken no longer show it. Only the last time, if there were more.
    */
   absence?: ReplayNoteAbsence;
 }
@@ -211,7 +212,7 @@ export interface ReplayNoteAbsence {
   untilUs: number;
 }
 
-/** Where a note was until a `#CONDITIONAL` block moved it. */
+/** Where a note was until a `#CONDITIONAL` block moved it or took it away. */
 export interface ReplayNotePlace {
   timeUs: number;
   untilUs: number;
