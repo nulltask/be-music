@@ -106,9 +106,9 @@ export interface DecideRouteDeps {
     'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'
   >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
-  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
   /** The signed-in player's name, which a classic skin shows. */
-  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'playerName'>;
   readonly audio: AudioService;
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
@@ -333,8 +333,8 @@ export class DecideRoute {
       },
       savesScore: this.sceneSettings.savesScore({ practice }),
       judgeRuleset: this.guiState.judgeRuleset,
-      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
-      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
+      chartFacts: this.chartFacts(chartEntry),
+      ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       ...(then?.course !== undefined ? { course: then.course } : {}),
       ...(then?.replay === true ? { replay: true } : {}),
     };
