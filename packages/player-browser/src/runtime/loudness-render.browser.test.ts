@@ -28,7 +28,6 @@ function inputOf(): LoudnessMixInput {
   // `#VOLWAV` 80 is not rendered: the analysis measures before it and applies it to the measurement.
   chart.bms.volWAV = 80;
   return {
-    chart,
     resolved: resolveChart(chart, { inferBmsLNTypeWhenMissing: false }),
     decodedSamples: new Map([
       [decodedSampleKey('bgm.wav'), constantBuffer(0.5, 2)],
@@ -86,15 +85,15 @@ test('renders at the play tempo', async () => {
 test('queues the sounds of a long mix as the render reaches them, each on time', async () => {
   // 120 BPM over four measures: keysounds at 0.5 s, then every 2 s up to 6.5 s, past several queueing stops.
   const input = inputOf();
-  input.chart.measures = [0, 1, 2, 3].map((index) => ({ index, length: 1 }));
-  input.chart.events = [0, 1, 2, 3].map((measure) => ({
+  input.resolved.source.measures = [0, 1, 2, 3].map((index) => ({ index, length: 1 }));
+  input.resolved.source.events = [0, 1, 2, 3].map((measure) => ({
     measure,
     channel: '11',
     position: [1, 4] as [number, number],
     value: 'BB',
   }));
   const short = { ...input, decodedSamples: new Map([[decodedSampleKey('key.wav'), constantBuffer(0.25, 0.5)]]) };
-  const timed = { ...short, resolved: resolveChart(short.chart, { inferBmsLNTypeWhenMissing: false }) };
+  const timed = { ...short, resolved: resolveChart(short.resolved.source, { inferBmsLNTypeWhenMissing: false }) };
   const plan = planLoudnessMix(timed);
   expect(plan.endSeconds).toBeCloseTo(7, 5);
   const left = (await renderLoudnessMix(timed, plan)).getChannelData(0);
@@ -119,8 +118,8 @@ function sineBuffer(level: number, seconds: number): AudioBuffer {
 function longInputOf(mode: LoudnessMixInput['bus']['mode'], count = 31): LoudnessMixInput {
   const input = inputOf();
   const measures = Array.from({ length: count }, (_, index) => index);
-  input.chart.measures = measures.map((index) => ({ index, length: 1 }));
-  input.chart.events = [
+  input.resolved.source.measures = measures.map((index) => ({ index, length: 1 }));
+  input.resolved.source.events = [
     ...[0, 10, 20]
       .filter((measure) => measure < count)
       .map((measure) => ({ measure, channel: '01', position: [0, 1] as [number, number], value: 'AA' })),
@@ -129,7 +128,7 @@ function longInputOf(mode: LoudnessMixInput['bus']['mode'], count = 31): Loudnes
   ];
   return {
     ...input,
-    resolved: resolveChart(input.chart, { inferBmsLNTypeWhenMissing: false }),
+    resolved: resolveChart(input.resolved.source, { inferBmsLNTypeWhenMissing: false }),
     decodedSamples: new Map([
       [decodedSampleKey('bgm.wav'), sineBuffer(0.3, 25)],
       [decodedSampleKey('key.wav'), sineBuffer(0.2, 3)],

@@ -323,7 +323,6 @@ describe('ChartPreviewEngine', () => {
           .map((trigger: TimedSampleTrigger) => [trigger.event, synthesized]),
       ),
       byDefinition: new Map(),
-      voiceByEvent: new Map(),
     }));
     const { audioContext, output, sources } = makePreviewAudioMocks();
     const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
@@ -885,32 +884,31 @@ describe('selectChartWindowTriggers', () => {
 describe('selectChartWindowCarryOvers', () => {
   const trigger = (seconds: number, sampleKey: string) =>
     ({ seconds, sampleKey, event: {} }) as unknown as TimedSampleTrigger;
+  const bySlot = (t: TimedSampleTrigger): string => t.sampleKey;
+  const bySlotOf =
+    (sampleKey: string) =>
+    (t: TimedSampleTrigger): string | undefined =>
+      t.sampleKey === sampleKey ? sampleKey : undefined;
   const triggers = [trigger(0, 'AA'), trigger(1, 'BB'), trigger(1.5, 'AA'), trigger(2, 'CC')];
 
   test('keeps each slot’s last trigger before the window when a retrigger cuts the slot', () => {
     expect(
-      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, true).map((t) => [t.seconds, t.sampleKey]),
+      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, bySlot).map((t) => [t.seconds, t.sampleKey]),
     ).toEqual([
       [1, 'BB'],
       [1.5, 'AA'],
     ]);
   });
 
-  test('cuts only the slots the predicate names monophonic', () => {
+  test('cuts only the slots that have a voice', () => {
     expect(
-      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, (key) => key === 'AA').map((t) => [
-        t.seconds,
-        t.sampleKey,
-      ]),
+      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, bySlotOf('AA')).map((t) => [t.seconds, t.sampleKey]),
     ).toEqual([
       [1, 'BB'],
       [1.5, 'AA'],
     ]);
     expect(
-      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, (key) => key === 'BB').map((t) => [
-        t.seconds,
-        t.sampleKey,
-      ]),
+      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, bySlotOf('BB')).map((t) => [t.seconds, t.sampleKey]),
     ).toEqual([
       [0, 'AA'],
       [1, 'BB'],
@@ -921,7 +919,7 @@ describe('selectChartWindowCarryOvers', () => {
   test('cuts within a voice when a slot has several', () => {
     const voiceOf = (t: TimedSampleTrigger): string => `${t.sampleKey}/${t.seconds < 1 ? 'long' : 'short'}`;
     expect(
-      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, true, voiceOf).map((t) => [t.seconds, t.sampleKey]),
+      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, voiceOf).map((t) => [t.seconds, t.sampleKey]),
     ).toEqual([
       [0, 'AA'],
       [1, 'BB'],
@@ -939,7 +937,7 @@ describe('selectChartWindowCarryOvers', () => {
     // The slices of one bmson sample, a new one each half second: only the last still sounds, a continued note's.
     const slices = [slice(0.8, false), slice(1.3, true), slice(1.8, true)];
     const all = [...triggers, ...slices].sort((left, right) => left.seconds - right.seconds);
-    expect(selectChartWindowCarryOvers(all, { startSeconds: 2 }, false).map((t) => t.seconds)).toEqual([
+    expect(selectChartWindowCarryOvers(all, { startSeconds: 2 }, () => undefined).map((t) => t.seconds)).toEqual([
       0, 1, 1.5, 1.8,
     ]);
   });
