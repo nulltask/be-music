@@ -342,7 +342,7 @@ its end (`playOptions`, `target`), whether the play skin flips the result (`flip
 belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
 `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
-What follows from the play and not from a skin is worked out once, by the two builders below, and is required on every
+What follows from the play and not from a skin is worked out once, by the builders below, and is required on every
 result: the lamp (`lamp`), the BP (`missCount`), the gauge on its own scale (`finalGauge`), whether the play was assisted
 (`assisted`), whether its score may better a record (`savesScore`) and its BATTLE mode (`battleMode`). A replay played
 back says them of the play it recorded, not of the options selected now. A screen shows these and never works them out
@@ -354,6 +354,10 @@ fails on a difference that its list of exceptions does not explain.
   over the course's notes under LR2 (plugout's own score under plugout), the course under its first stage's chart, the stages reached, the trophy and the
   run's BP (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
   stage's joined (`joinCourseStageHistories`), as beatoraja draws one; `courseRun.stageHistories` keeps every stage's.
+- `playResultFromNonstopRun` reads a NONSTOP run, which is one play of its stitched chart: the result of that play, with
+  only what the course decides said over it (the lamp and the verdict, the BP, the course's name, the stages reached and
+  the trophy). A practice run leaves no course log and reads as its play. `playResultFromCourseRun` reads a NONSTOP run
+  whose play is not at hand from its course log alone.
 - `resolveResultPresentation` says how a run is shown, as LR2 does: a course run on the course-result skin with the
   course jingles and no quick retry; a NONSTOP run as a single play.
 

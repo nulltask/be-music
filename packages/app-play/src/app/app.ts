@@ -816,6 +816,7 @@ export class PlayApp {
       scoreboard: this.scoreboard,
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       playedReplay: () => this.playRoute.lastPlay?.overrides.replay,
+      playOptions: this.playOptions,
       testHook: this.testHook,
     };
   }
@@ -831,7 +832,6 @@ export class PlayApp {
       replaySlotsPanel: this.replaySlotsPanel,
       courses: this.courses,
       courseRoute: this.courseRoute,
-      playOptions: this.playOptions,
       familyKits: this.familyKits,
       lr2: this.lr2,
       beatoraja: this.beatoraja,

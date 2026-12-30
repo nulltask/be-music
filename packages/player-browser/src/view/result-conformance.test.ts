@@ -19,15 +19,18 @@ import { compareClearLamps, type ClearLamp, type RulesetId } from '@be-music/pla
 import {
   createPlayState,
   playResultFromCourseRun,
+  playResultFromNonstopRun,
   playResultFromPlayState,
+  playResultRun,
   reducePlayState,
   type LibraryChart,
   type LibraryCourse,
   type PlayResult,
   type PlayResultFacts,
 } from '@be-music/player-scene-model';
-import { resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
-import { LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
+import { resolveBeatorajaResultGraphValue, resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
+import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
+import type { LR2ResultState } from '@be-music/skin-lr2/state';
 import { describe, expect, it } from 'vite-plus/test';
 import { drawResult } from '../skins/plain/result.ts';
 import { readBeatorajaResult } from './beatoraja/result-view.ts';
@@ -62,6 +65,9 @@ interface Facts {
   readonly recordEXScore: number | undefined;
   readonly recordMaxCombo: number | undefined;
   readonly recordMissCount: number | undefined;
+  /** How full the score graph's bars of the target and of the record stand: their EX score over the highest one. */
+  readonly targetBar: number;
+  readonly recordBar: number;
 }
 type Fact = keyof Facts;
 const FACTS = Object.keys({
@@ -82,6 +88,8 @@ const FACTS = Object.keys({
   recordEXScore: 0,
   recordMaxCombo: 0,
   recordMissCount: 0,
+  targetBar: 0,
+  recordBar: 0,
 } satisfies Record<Fact, 0>) as Fact[];
 
 /** What a family shows: the lamp in its own words, and nothing (`undefined`) for a fact it has no place for. */
@@ -138,15 +146,20 @@ function showBuiltIn({ result }: Play): Shown {
     recordEXScore: undefined,
     recordMaxCombo: undefined,
     recordMissCount: undefined,
+    targetBar: undefined,
+    recordBar: undefined,
   };
 }
 
+/** The result as the host hands it over, on every family alike: a course run has a record, and no chart to have facts of. */
 const frameOf = ({ result, record }: Play): ResultFrame =>
   ({
     clock: { nowMs: 0, enteredAtMs: 0 },
     result,
-    ...(record !== undefined ? { previousBest: record, chartFacts: { record } } : {}),
+    ...(record !== undefined ? { previousBest: record } : {}),
+    ...(record !== undefined && !isCourseRun(result) ? { chartFacts: { record } } : {}),
   }) as ResultFrame;
+const isCourseRun = (result: PlayResult): boolean => playResultRun(result) !== 'single';
 
 /** The numbers LR2's and beatoraja's ids share. */
 function shownNumbers(number: (id: number) => number | undefined) {
@@ -167,6 +180,12 @@ function shownNumbers(number: (id: number) => number | undefined) {
   };
 }
 
+/** The bars of LR2's score graph, which a skin of beatoraja's dialect draws too. */
+const lr2Bars = ({ bargraph }: LR2ResultState) => ({
+  targetBar: bargraph(LR2_BARGRAPH.TARGET_SCORE_FINAL),
+  recordBar: bargraph(LR2_BARGRAPH.HIGH_SCORE_FINAL),
+});
+
 const LR2_LAMPS = ['NO PLAY', 'FAILED', 'EASY', 'NORMAL', 'HARD', 'FULL COMBO'];
 
 function showLR2(play: Play): Shown {
@@ -176,6 +195,7 @@ function showLR2(play: Play): Shown {
     lamp: LR2_LAMPS.find((_name, index) => ops.has(LR2_OP.LAMP_NO_PLAY + index)),
     cleared: ops.has(LR2_OP.RESULT_CLEAR),
     ...shownNumbers(state.number),
+    ...lr2Bars(state),
     assisted: undefined,
     savesScore: undefined,
   };
@@ -197,11 +217,16 @@ const BEATORAJA_LAMPS = [
 ];
 const SAVES_SCORE_OPS = [LR2_OP.SCORE_SAVE_OFF, LR2_OP.SCORE_SAVE_ON] as const;
 
-function showBeatorajaIds(ops: ReadonlySet<number>, number: (id: number) => number | undefined): Shown {
+function showBeatorajaIds(
+  ops: ReadonlySet<number>,
+  number: (id: number) => number | undefined,
+  bars: Pick<Shown, 'targetBar' | 'recordBar'>,
+): Shown {
   return {
     lamp: BEATORAJA_LAMPS[number(370)!],
     cleared: ops.has(LR2_OP.RESULT_CLEAR),
     ...shownNumbers(number),
+    ...bars,
     assisted: undefined,
     savesScore: ops.has(SAVES_SCORE_OPS[1]) ? true : ops.has(SAVES_SCORE_OPS[0]) ? false : undefined,
   };
@@ -212,12 +237,15 @@ const SHOWS: Readonly<Record<Family, (play: Play) => Shown>> = {
   lr2: showLR2,
   beatoraja: (play) => {
     const { input, ops } = readBeatorajaResult(play.result, undefined, { name: 'skin' }, frameOf(play));
-    return showBeatorajaIds(new Set(ops), (id) => resolveBeatorajaResultNumber(id, input));
+    return showBeatorajaIds(new Set(ops), (id) => resolveBeatorajaResultNumber(id, input), {
+      targetBar: resolveBeatorajaResultGraphValue(115, input),
+      recordBar: resolveBeatorajaResultGraphValue(113, input),
+    });
   },
   'beatoraja-csv': (play) => {
-    const skin = { customOps: [], numbers: [] } as never;
+    const skin = { customOps: [], numbers: [], dialect: 'beatoraja' } as never;
     const state = readLR2Result(frameOf(play), skin, new LR2FrameRate(), new ResultIds({ name: 'skin' }));
-    return showBeatorajaIds(new Set(state.ops), state.number);
+    return showBeatorajaIds(new Set(state.ops), state.number, lr2Bars(state));
   },
 };
 
@@ -316,7 +344,10 @@ interface PlayRow {
   readonly record?: Partial<BestRecord>;
 }
 
-function factsOf(row: Pick<PlayRow, 'counts' | 'maxCombo' | 'target' | 'record'>, says: Says): Facts {
+function factsOf(
+  row: Pick<PlayRow, 'counts' | 'maxCombo' | 'target' | 'record'> & { readonly notes: number },
+  says: Says,
+): Facts {
   const { perfect = 0, great = 0, good = 0, bad = 0, poor = 0 } = row.counts;
   return {
     exScore: perfect * 2 + great,
@@ -332,6 +363,8 @@ function factsOf(row: Pick<PlayRow, 'counts' | 'maxCombo' | 'target' | 'record'>
     recordEXScore: row.record?.exScore,
     recordMaxCombo: row.record?.maxCombo,
     recordMissCount: row.record?.missCount,
+    targetBar: (row.target ?? 0) / (row.notes * 2),
+    recordBar: (row.record?.exScore ?? 0) / (row.notes * 2),
     ...says,
   };
 }
@@ -339,7 +372,7 @@ function factsOf(row: Pick<PlayRow, 'counts' | 'maxCombo' | 'target' | 'record'>
 /** A play as its session ends it: the engine's last summary through the play state into the result. */
 function play(name: string, row: PlayRow, says: Says): Play {
   const { ruleset = 'lr2', notes = NOTES, counts, playedNotes, target } = row;
-  const facts = factsOf(row, says);
+  const facts = factsOf({ ...row, notes }, says);
   const { exScore, perfect, great, good, bad, poor } = facts;
   const emptyPoor = counts.emptyPoor ?? 0;
   const state = reducePlayState(createPlayState({ gauge: 20, totalSeconds: 100 }), {
@@ -398,14 +431,14 @@ interface CourseRow extends Pick<PlayRow, 'ruleset' | 'counts' | 'maxCombo' | 't
   readonly run: Partial<ReplayCourseResult>;
   /** The options every stage was played with. */
   readonly options?: Partial<BeMusicReplay['play']>;
-  /** The stitched play of a NONSTOP run. */
-  readonly stitched?: PlayResult;
+  /** The stitched play of a NONSTOP run, whose result the run's starts from. */
+  readonly stitched?: Play;
 }
 
 /** A course run as its course log tells it: three stages of ten notes. */
 function courseRun(name: string, row: CourseRow, says: Says): Play {
   const { ruleset = 'lr2', counts } = row;
-  const facts = factsOf(row, says);
+  const facts = factsOf({ ...row, notes: NOTES * 3 }, says);
   const native = {
     ruleset,
     judge: {
@@ -432,7 +465,15 @@ function courseRun(name: string, row: CourseRow, says: Says): Play {
   const log = {
     stages: MD5S.map(() => ({ played: true, replay: replayOf(ruleset, row.options) })),
   } as unknown as BeMusicCourseReplay;
-  const result = playResultFromCourseRun(courseOf(row.kind ?? 'expert'), native, log, row.stitched);
+  const course = courseOf(row.kind ?? 'expert');
+  const result =
+    row.stitched !== undefined
+      ? playResultFromNonstopRun(
+          course,
+          row.stitched.result,
+          row.stitched.result.practice === true ? undefined : native,
+        )
+      : playResultFromCourseRun(course, native, log);
   return {
     name,
     result: row.target !== undefined ? { ...result, target: { exScore: row.target, name: 'TARGET' } } : result,
@@ -454,6 +495,19 @@ const NINE_KEY_NONSTOP = play(
     gauge: { current: 114, max: 120, type: 'NORMAL', clearThreshold: 85 },
   },
   { lamp: 'NORMAL', cleared: true, missCount: 3, gauge: 95 },
+);
+
+/** Three stages stitched into one play under LR2's rules, kept and as a practice, which leaves no course log. */
+const NONSTOP_COUNTS: Counts = { perfect: 20, great: 6, bad: 3, poor: 1, emptyPoor: 2 };
+const NONSTOP = play(
+  'a NONSTOP run',
+  { notes: NOTES * 3, counts: NONSTOP_COUNTS },
+  { lamp: 'NORMAL', cleared: true, missCount: 6, gauge: 82 },
+);
+const PRACTISED_NONSTOP = play(
+  'a practised NONSTOP run',
+  { notes: NOTES * 3, counts: NONSTOP_COUNTS, facts: { practice: true } },
+  { lamp: 'NORMAL', cleared: true, missCount: 6, gauge: 82, savesScore: false },
 );
 
 const PLAYS: readonly Play[] = [
@@ -590,9 +644,21 @@ const PLAYS: readonly Play[] = [
       ruleset: 'beatoraja',
       counts: { perfect: 20, great: 7, bad: 3 },
       run: { gauge: { type: 'NORMAL', final: 95, cleared: true } },
-      stitched: NINE_KEY_NONSTOP.result,
+      stitched: NINE_KEY_NONSTOP,
     },
     { lamp: 'NORMAL', cleared: true, missCount: 3, gauge: 95 },
+  ),
+  courseRun(
+    'a course against a target and a record',
+    { counts: { perfect: 20, great: 6, bad: 3, poor: 1 }, run: {}, target: 40, record: RECORD },
+    { lamp: 'NORMAL', cleared: true, missCount: 4, gauge: 64 },
+  ),
+  ...[NONSTOP, PRACTISED_NONSTOP].map((stitched) =>
+    courseRun(
+      `${stitched.name}, against a target and a record`,
+      { kind: 'nonstop', counts: NONSTOP_COUNTS, run: {}, stitched, target: 40, record: RECORD },
+      { lamp: 'NORMAL', cleared: true, missCount: 6, gauge: 82, savesScore: stitched.says.savesScore },
+    ),
   ),
 ];
 
@@ -624,9 +690,8 @@ const EXCEPTIONS: readonly Exception[] = [
   {
     families: ['lr2'],
     facts: ['lamp'],
-    when: ({ result, record, says }) =>
-      !isSavedOnLR2(result) || compareClearLamps(record?.lamp ?? 'NO_PLAY', says.lamp) > 0,
-    shows: ({ record }) => LAMP_WORDS.lr2[record?.lamp ?? 'NO_PLAY'],
+    when: (played) => !isSavedOnLR2(played.result) || compareClearLamps(lampBefore(played), played.says.lamp) > 0,
+    shows: (played) => LAMP_WORDS.lr2[lampBefore(played)],
     why: 'LR2 has no lamp of the play: ops 100-105 are the best record’s, with the play in it once it is saved there',
   },
   // The counts and the gauge.
@@ -669,9 +734,23 @@ const EXCEPTIONS: readonly Exception[] = [
   {
     families: ['lr2', 'beatoraja-csv'],
     facts: ['target'],
-    when: ({ says }) => says.target === undefined,
+    when: ({ says, result }) => says.target === undefined && !isCourseRun(result),
     shows: () => 0,
     why: 'LR2 reads its second player as 0 when nobody fills it, and answers a number beatoraja leaves out',
+  },
+  {
+    families: BEATORAJA_FAMILIES,
+    facts: ['target'],
+    when: ({ says, result }) => says.target === undefined && isCourseRun(result),
+    shows: () => 0,
+    why: 'beatoraja always compares a course with a target: without a score for the course it reads NO DATA at 0',
+  },
+  {
+    families: ['lr2'],
+    facts: ['target', 'targetBar'],
+    when: ({ says, result }) => (says.target === undefined && isCourseRun(result)) || result.run === 'course',
+    shows: () => 0,
+    why: 'what LR2 shows of a target on an EXPERT / GRADE course result is not documented, so it shows none',
   },
   {
     families: ['lr2', 'beatoraja-csv'],
@@ -679,6 +758,13 @@ const EXCEPTIONS: readonly Exception[] = [
     when: ({ record }) => record === undefined,
     shows: () => 0,
     why: 'LR2 reads a chart without a record as 0, and answers a number beatoraja leaves out',
+  },
+  {
+    families: ['lr2'],
+    facts: [...RECORD_FACTS, 'recordBar'],
+    when: ({ record, result }) => record !== undefined && isCourseRun(result),
+    shows: () => 0,
+    why: 'what LR2 shows of a course’s record on its result is not documented, so it shows none',
   },
   {
     families: ['beatoraja'],
@@ -690,7 +776,7 @@ const EXCEPTIONS: readonly Exception[] = [
   // What a family has no place for.
   {
     families: ['built-in'],
-    facts: ['missCount', 'savesScore', 'target', ...RECORD_FACTS],
+    facts: ['missCount', 'savesScore', 'target', 'targetBar', ...RECORD_FACTS, 'recordBar'],
     shows: () => undefined,
     why: 'the plain built-in result has no BP, target or record on it',
   },
@@ -712,6 +798,10 @@ const EXCEPTIONS: readonly Exception[] = [
 function isSavedOnLR2({ practice, autoPlay, battleMode }: PlayResult): boolean {
   return practice !== true && autoPlay !== true && battleMode !== 'D-BATTLE';
 }
+
+/** The lamp of the best record an LR2 result shows: a course's is not shown there. */
+const lampBefore = ({ record, result }: Play): ClearLamp =>
+  record === undefined || isCourseRun(result) ? 'NO_PLAY' : record.lamp;
 
 /** A fact as `family` is to show it when nothing says otherwise. */
 function expected({ says }: Play, family: Family, fact: Fact): Shown[Fact] {

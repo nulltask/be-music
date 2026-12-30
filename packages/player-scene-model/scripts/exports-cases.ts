@@ -838,6 +838,12 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);
     },
   });
+  const stitchedPlay = sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG);
+  define('player-scene-model.playResultFromNonstopRun', {
+    run: () => {
+      sceneModelAPI.playResultFromNonstopRun(BENCH_COURSE, stitchedPlay, BENCH_COURSE_RESULT);
+    },
+  });
 
   // Course view
   define('player-scene-model.resolveCourseView', {

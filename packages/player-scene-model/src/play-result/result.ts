@@ -44,7 +44,8 @@ export type PlayRunKind = 'single' | 'stage' | 'course' | 'nonstop';
  *
  * What follows from the play rather than from a skin (the lamp, the BP, whether it was assisted and saves its score, the
  * BATTLE mode, the gauge it ended on) is worked out once, by the two builders ({@link playResultFromPlayState} and
- * `playResultFromCourseRun`), and required here: a screen shows it, and never works it out again.
+ * `playResultFromCourseRun`), and required here: a screen shows it, and never works it out again. A NONSTOP run is one
+ * play, so `playResultFromNonstopRun` starts from that play's result.
  */
 export interface PlayResult {
   /** A seek made this play practice: never save a record, rank it or auto-save its replay. */
@@ -81,7 +82,7 @@ export interface PlayResult {
   playSeconds: number;
   /**
    * The time the whole chart takes at the tempo it was played at, on the clock of {@link playSeconds}; absent when the
-   * chart's length is not known and for a course run. {@link chartSeconds} is the chart time of the same span.
+   * chart's length is not known and for an EXPERT / GRADE run. {@link chartSeconds} is the chart time of the same span.
    */
   playLengthSeconds?: number;
   /** The chart played: its metadata for the song info panel (a course run: the course under its first stage's chart). */
@@ -150,7 +151,10 @@ export interface PlayResult {
   slow?: number;
   /** The options the play ran with, as they stood at its end: the option readouts of a classic skin's result. */
   playOptions?: PlayOptions;
-  /** The target the play paced against at its end: its EX score over the chart, and its name when it has one. */
+  /**
+   * The target the play paced against at its end: its EX score over the chart, and its name when it has one. On a course
+   * run's result, the player's target over the whole course.
+   */
   target?: { readonly exScore: number; readonly name?: string };
   /** The LR2 play skin asked for the result on the 2P side (`#FLIPRESULT`); the result skin can take it back. */
   flipResult?: true;
