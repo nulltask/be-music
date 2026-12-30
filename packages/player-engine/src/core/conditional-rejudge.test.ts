@@ -826,6 +826,32 @@ describe('a press between a block that moves an object and the one that decides 
     ]);
   });
 
+  test('leaves a tap where its first block moved it, beyond the reach of a press before the next one', async () => {
+    // The first block, at 2.8 s, brings in the tap at 3.5 s and a stop, which moves the tap at 4.17 s to 4.83 s. The second
+    // block, at 3.6 s, moves it to 4.5 s. The second press is within a second of the first of those places alone.
+    const lines = [
+      '#BPM 150',
+      '#BPM07 90',
+      '#STOP01 48',
+      '#00212:00000000000000000001000000000000',
+      '#CONDITIONAL 1.75',
+      '#WHEN COMBO>=0',
+      '#00209:00000100',
+      '#00252:00000001000000000000000000000000',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2.25',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00208:0007',
+      '#ENDCONDITIONAL',
+    ];
+    const { counts, replay } = await play(lines, [...tap(3315, '12', 5), ...tap(3440, '12', 5)], 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1, poor: 1 });
+    expect(replay.chart.notes.find(({ movedFrom }) => movedFrom !== undefined)?.movedFrom).toEqual([
+      { timeUs: 4_166_667, untilUs: 2_800_000 },
+    ]);
+  });
+
   test('ends the chain of its BAD at a charge note that only the last block takes away', async () => {
     // The charge note is on the lane until the block at 2.5, which brings a tap to its place.
     const lines = [

@@ -512,7 +512,10 @@ function isInPressReach({ seconds, untilSeconds }: NotePlaceBeforeMove): boolean
   return toJudgeUs(seconds) - toJudgeUs(untilSeconds) <= EMPTY_POOR_REACH_US;
 }
 
-/** The places of `note` for the replay, up to the last one that a press can have reached. */
+/**
+ * The places of `note` for the replay, up to the last one that a press can have reached. Of a note that moved more than
+ * once, the first always tells when it left where it started.
+ */
 export function readEarlierPlaces(
   { movedFrom }: ConditionalPlay,
   note: TimedPlayableNote | TimedLandmineNote,
@@ -520,7 +523,7 @@ export function readEarlierPlaces(
   const places = movedFrom?.get(note) ?? [];
   let count = places.length;
   while (count > 0 && !isInPressReach(places[count - 1]!)) count -= 1;
-  return places.slice(0, count);
+  return places.slice(0, places.length > 1 ? Math.max(count, 1) : count);
 }
 
 /** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */

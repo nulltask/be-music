@@ -196,7 +196,8 @@ export interface ReplayNote {
    * The places the note or mine was at before a `#CONDITIONAL` block moved it, or took it away after another had moved it,
    * the oldest first: the chart µs of the place, until that of the block. A press before the block can have met the mine
    * there, drawn the note's miss, or waited for one that a block had yet to decide. The list ends with the last place
-   * within the reach of such a press, and has only the last of several in a row beyond it.
+   * within the reach of such a press, and has only the last of several in a row beyond it. One that moved more than once
+   * always has the first, as {@link movedAtUs} does not tell when it left that.
    */
   movedFrom?: ReplayNotePlace[];
   /**
