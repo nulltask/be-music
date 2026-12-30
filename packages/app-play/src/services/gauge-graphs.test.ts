@@ -79,6 +79,21 @@ describe('resolveResultGaugeGraphs', () => {
     expect(graphs[0]!.history.length).toBeLessThan(resolveResultGaugeGraphs(result())[0]!.history.length);
   });
 
+  test.each([
+    ['the end of its chart', { reason: 'complete' }, 1],
+    ['the reversal', { reason: 'complete-at-reversal' }, 0.375],
+    ['ESC after the reversal', { reason: 'quit-after-reversal', timeUs: 6_000_000 }, 0.5],
+  ] as const)('a play that left notes behind an LR2 reversal ends every graph at 0: at %s', (_, end, progress) => {
+    const reversed = replay({ rules: createReplayRules('lr2'), end });
+    Object.assign(reversed.chart, { reversalTimeUs: 4_500_000, reversalActivationUs: 4_500_000 });
+    const graphs = resolveResultGaugeGraphs(result({ replay: reversed, gaugeHistory: [{ progress, value: 0 }] }));
+    expect(graphs.map(({ history }) => history.at(-1))).toEqual(graphs.map(() => ({ progress, value: 0 })));
+    // It keeps the gauge of its last judgment until the play ends.
+    const groove = graphs.find(({ type }) => type === 'GROOVE')!.history;
+    expect(groove.at(-2)!.progress).toBe(progress);
+    expect(groove.at(-2)!.value).toBeGreaterThan(20);
+  });
+
   test('has none without a replay or a chart length, and for a course', () => {
     expect(resolveResultGaugeGraphs(result({ replay: undefined }))).toEqual([]);
     expect(resolveResultGaugeGraphs(result({ chartSeconds: undefined }))).toEqual([]);

@@ -122,9 +122,9 @@ export function resolveEnginePlaySettings(ctx: PlayEngineContext): EnginePlaySet
     // `resolveSelectedGauge` prefers the replay's recorded pick, so a played-back log runs its original gauge.
     gauge: ctx.resolveSelectedGauge(),
     gauge2P: replay !== undefined ? replay.gauge.p2 : options.gauge2P,
-    bottomShiftableGauge: replay?.bottomShiftableGauge ?? options.bottomShiftableGauge,
+    bottomShiftableGauge: replay !== undefined ? replay.bottomShiftableGauge : options.bottomShiftableGauge,
     gaugeAutoShift: replay !== undefined ? replay.gaugeAutoShift : options.gaugeAutoShift,
-    judgeAlgorithm: replay?.judgeAlgorithm ?? options.judgeAlgorithm,
+    judgeAlgorithm: replay !== undefined ? replay.judgeAlgorithm : options.judgeAlgorithm,
     bmsonTotalMode: replay !== undefined ? (replay.bmsonTotalMode ?? 'beatoraja') : options.bmsonTotalMode,
     customJudge: replay !== undefined ? replay.customJudge : options.customJudge,
     lr2Gambol: replay !== undefined ? replay.lr2Gambol : options.lr2Gambol,

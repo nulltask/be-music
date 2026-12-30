@@ -288,6 +288,65 @@ describe('two objects of one lane at one time', () => {
     expect(notes.map(({ channel }) => channel)).toEqual(['15', '13', '14']);
   });
 
+  test('a note and a copy of NOTES DOUBLE go to the lanes recorded for each', () => {
+    const notes = [{ ...note('11', 1), doubled: true }, note('11', 1)];
+    const invisibleNotes = [note('11', 1), { ...note('11', 1), doubled: true }];
+    const at = { sourceChannel: '11', timeUs: 1_000_000 };
+    const recorded = [
+      replayNote({ ...at, channel: '13', type: 'normal' }),
+      replayNote({ ...at, channel: '15', type: 'normal', doubled: true }),
+      replayNote({ ...at, channel: '12', type: 'invisible', doubled: true }),
+      replayNote({ ...at, channel: '14', type: 'invisible' }),
+    ];
+    expect(place({ notes, invisibleNotes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(['15', '13']);
+    expect(invisibleNotes.map(({ channel }) => channel)).toEqual(['14', '12']);
+  });
+
+  test.each([
+    ['the lanes recorded for each', 1, ['15', '13']],
+    ['the lanes in order, when the replay does not number them', undefined, ['13', '15']],
+  ] as const)('notes that share a place and a tag go to %s', (_, alternate, lanes) => {
+    const conditional = { block: 0, branch: 3 };
+    const event = { channel: '11', value: '0A', prepared: { conditional } };
+    const alternates = () => [
+      { ...note('11', 1), event },
+      { ...note('11', 1), event, alternate: 1 },
+    ];
+    const [notes, invisibleNotes, landmineNotes] = [alternates(), alternates(), alternates()];
+    const recorded = (['normal', 'invisible', 'mine'] as const).flatMap((type) => {
+      const at = { sourceChannel: '11', timeUs: 1_000_000, type, ...(type === 'mine' ? { damage: 10 } : {}) };
+      return [
+        replayNote({ ...at, channel: '13', conditional: { ...conditional, alternate } }),
+        replayNote({ ...at, channel: '15', conditional }),
+      ];
+    });
+    expect(place({ notes, invisibleNotes, landmineNotes }, recorded)).toEqual({ ok: true });
+    for (const list of [notes, invisibleNotes, landmineNotes])
+      expect(list.map(({ channel }) => channel)).toEqual(lanes);
+  });
+
+  test.each([
+    ['the lanes recorded for each', 1, ['15', '13']],
+    ['the lanes in order, when the replay does not number them', undefined, ['13', '15']],
+  ] as const)('notes without a tag that share a place go to %s', (_, alternate, lanes) => {
+    const notes = [note('11', 1), { ...note('11', 1), alternate: 1 }];
+    const at = { sourceChannel: '11', timeUs: 1_000_000, type: 'normal' } as const;
+    const recorded = [replayNote({ ...at, channel: '13', alternate }), replayNote({ ...at, channel: '15' })];
+    expect(place({ notes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(lanes);
+  });
+
+  test('a replay that does not mark the copies still tells long notes of two modes apart', () => {
+    const notes = [{ ...note('11', 1, 2), longNoteMode: 3 as const, doubled: true }, note('11', 1, 2)];
+    const recorded = [
+      replayNote({ ...long, channel: '13', lnMode: 2 }),
+      replayNote({ ...long, channel: '14', lnMode: 3 }),
+    ];
+    expect(place({ notes }, recorded)).toEqual({ ok: true });
+    expect(notes.map(({ channel }) => channel)).toEqual(['14', '13']);
+  });
+
   test('mines keep the damage and the silence recorded for their lanes', () => {
     const mine = { channel: '11', seconds: 1 };
     const landmineNotes = [
