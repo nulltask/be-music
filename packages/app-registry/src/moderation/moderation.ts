@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
+import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, requireAccount, type Actor, type AppContext } from '../context.ts';
 import { releases, REPORT_STATUSES } from '../db/schema.ts';
 import type { Env } from '../env.ts';
@@ -150,7 +151,6 @@ export async function decideReport(
   if (report.status !== 'open') throw new Problem(409, 'invalid-state', 'The report was already decided.');
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, report.release_id) });
   if (release === undefined) throw notFound('The release');
-  const now = c.get('deps').now();
   const status = input.decision === 'takedown' ? 'resolved' : 'dismissed';
   const DB = c.env.DB;
   const close = DB.prepare(`update reports set status = ? where id = ? and status = 'open'`).bind(status, reportId);
@@ -177,10 +177,7 @@ export async function decideReport(
          where id = ?1 and held_at is not null and changes() > 0
            and not exists (select 1 from reports where release_id = ?1 and category = 'rights' and status = 'open')`,
       ).bind(release.id),
-      DB.prepare(
-        `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-         select ?3, 'release.restored', ?4, 'pending', 0, ?2, ?2 where changes() > 0`,
-      ).bind(release.id, now, newId(c), JSON.stringify({ releaseId: release.id })),
+      outboxStatement(c, 'release.restored', { releaseId: release.id }, IF_CHANGED),
       auditStatement(c, actor, 'moderation.report.dismiss', reportId, detail),
     ]);
   }
