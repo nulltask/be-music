@@ -115,6 +115,7 @@ export function beatorajaPlayBridgeFrame(
 ): BeatorajaPlayBridgeFrame {
   const engine = engineInput(play, loaded);
   return {
+    autoState: { autoPlay: frame.autoPlay, bga: showsChartBGA(play.options?.bga, frame.autoPlay) },
     judgeTimingMs: frame.playOptions.judgeTimingMs,
     visualConstant: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
     judgeTimingAutoAdjust: frame.playOptions.judgeTimingAutoAdjust,

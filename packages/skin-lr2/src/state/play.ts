@@ -403,7 +403,9 @@ function lastFastSlow(frame: LR2PlayFrame, side: PlaySide): number {
       return 2;
     case 'EMPTY_POOR':
       return hit === undefined ? 0 : 1;
-    default:
+    case 'GREAT':
+    case 'GOOD':
+    case 'BAD':
       return hit === undefined ? 0 : hit < 0 ? 1 : 2;
   }
 }

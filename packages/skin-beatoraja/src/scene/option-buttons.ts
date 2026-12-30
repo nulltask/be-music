@@ -78,7 +78,7 @@ const GAUGE_OPTIONS: readonly GaugePick[] = [
   'beatoraja:DEATH',
 ];
 
-/** The gauge option's slot of a gauge pick: the gauge class it runs on; NORMAL for one beatoraja does not have. */
+/** The gauge option's slot of a gauge pick: the gauge class it runs on, the nearest one for a gauge beatoraja does not have. */
 function gaugeSlot(pick: GaugePick | undefined): number {
   const mode = beatorajaGaugeModeFromString(pick !== undefined ? gaugePickType(pick) : undefined);
   return mode < GAUGE_OPTIONS.length ? mode : BEATORAJA_GAUGE_MODE.NORMAL;

@@ -68,6 +68,11 @@ export function playViewEventFromMoment(event: PlayMoment): PlayViewEvent | unde
           return { kind: 'poor-bga', shown: true, seconds: command.seconds };
         case 'clear-poor-bga':
           return { kind: 'poor-bga', shown: false };
+        case 'judge-timing':
+        case 'note-passed':
+        case 'scratch-spin':
+        case 'seek':
+          return undefined;
       }
     }
   }

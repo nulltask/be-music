@@ -8,11 +8,14 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 const packageDir = resolve(import.meta.dirname, '..');
+// `prepare` runs this during an install, before any workspace package is built: read their sources, not their `dist`.
+const conditions = ['source', 'module'];
 const output = join(packageDir, 'src/pages/client.generated.ts');
 
 const result = await build({
   entryPoints: [join(packageDir, 'client/main.ts')],
   bundle: true,
+  conditions,
   minify: true,
   format: 'iife',
   platform: 'browser',
@@ -38,6 +41,7 @@ console.log(`wrote ${output} (${js.length} bytes, ${hash})`);
 const reader = await build({
   entryPoints: [join(packageDir, 'client/reference-worker.ts')],
   bundle: true,
+  conditions,
   minify: true,
   format: 'iife',
   platform: 'browser',

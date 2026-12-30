@@ -10,6 +10,7 @@ import {
   writeDeviceSettings,
 } from './device-settings.ts';
 import { readPageOptionSettings, writeOptionSettings, type OptionSettings } from './option-settings.ts';
+import { DATA_STORAGE_KEYS, OPTION_STORAGE_KEYS } from './player-storage.ts';
 import { setLibraryOwner } from './services/library-owner.ts';
 import { createPlayerGUIState } from './services/settings.ts';
 
@@ -49,32 +50,6 @@ const startedWith = (key: string, text: string) =>
 
 afterEach(() => setLibraryOwner(undefined));
 
-/** The other keys the sources name: the document itself, records, lists, caches and what a page remembers. */
-const NOT_OPTIONS = [
-  'be-music.app',
-  'be-music.bemuse-chunk-cache',
-  'be-music.bemuse-proxied-origins',
-  'be-music.bga-camera',
-  'be-music.chart-best-records',
-  'be-music.chart-level-edits',
-  'be-music.dan-ranks',
-  'be-music.favorites',
-  'be-music.kept-registry-charts',
-  'be-music.library-membership',
-  'be-music.local-only',
-  'be-music.lr2-skin-config',
-  'be-music.option-settings',
-  'be-music.overtaken-seen',
-  'be-music.player-totals',
-  'be-music.select-position',
-  'be-music.settings-acknowledged',
-  'be-music.settings-reset-pending',
-  'be-music.silent-mode-hint-seen',
-  'be-music.start-account-state',
-  'be-music.table-chart-picks',
-  'be-music.withdrawn-registry-charts',
-];
-
 describe('the shared keys', () => {
   test('stay the be-music.* keys returning players and the end-to-end suite rely on', () => {
     expect(DEVICE_SETTINGS.map(({ key }) => key)).toEqual([
@@ -97,22 +72,30 @@ describe('the shared keys', () => {
     ]);
   });
 
-  test('no other module names one, and a new key of the app is not an option', () => {
+  test('no other module names one, and every key of the app is listed as an option or as something else', () => {
     const listed = new Set<string>([...DEVICE_SETTINGS, ...FORMER_SHARED_KEYS].map(({ key }) => key));
     const names = new Map<string, string[]>();
     for (const file of readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })) {
-      // The local data viewer describes every key.
-      if (!file.endsWith('.ts') || file.endsWith('.test.ts') || /(^|[\\/])local-data\.ts$/.test(file)) continue;
+      // The lists themselves name every key.
+      if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file === 'player-storage.ts') continue;
       const source = readFileSync(`${import.meta.dirname}/${file}`, 'utf8');
-      for (const [, key] of source.matchAll(/['"`](be-music\.[a-z0-9-]+)['"`]/g)) {
-        names.set(key!, [...(names.get(key!) ?? []), file]);
+      for (const [, name] of source.matchAll(/['"`](?:be-music\.|\$\{PLAYER_STORAGE_PREFIX\})([a-z0-9-]+)['"`]/g)) {
+        const key = `be-music.${name}`;
+        // The site's host name.
+        if (key !== 'be-music.app') names.set(key, [...(names.get(key) ?? []), file]);
       }
     }
     for (const key of listed) expect(names.get(key), key).toEqual(['device-settings.ts']);
-    // None of these is an option of the Options dialog. Store one of those in the document (`OptionSettings`), and only
-    // for the reasons `DEVICE_SETTINGS` gives, a copy of it there.
-    const others = [...names.keys()].filter((key) => !listed.has(key));
-    expect(others.sort()).toEqual(NOT_OPTIONS);
+    // A new key goes on one of the lists, which decides what "Reset settings" does with it. An option of the Options
+    // dialog has no key: store it in the document (`OptionSettings`), and only for the reasons `DEVICE_SETTINGS` gives, a
+    // copy of it there.
+    expect([...names.keys()].sort()).toEqual(
+      [...Object.keys(OPTION_STORAGE_KEYS), ...Object.keys(DATA_STORAGE_KEYS)].sort(),
+    );
+    expect(Object.keys(OPTION_STORAGE_KEYS).filter((key) => !listed.has(key))).toEqual([
+      'be-music.lr2-skin-config',
+      'be-music.bga-camera',
+    ]);
   });
 });
 

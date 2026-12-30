@@ -26,8 +26,8 @@ describe('createPlaceholderGaugeState', () => {
   });
 });
 
-test('P.ATTACK and EX-HARD show a full survival gauge before the engine starts', () => {
-  for (const type of ['P-ATTACK', 'EX-HARD'] as const) {
+test('P.ATTACK, EX-HARD and plugout’s EXHAZARD show a full survival gauge before the engine starts', () => {
+  for (const type of ['P-ATTACK', 'EX-HARD', 'EX-DEATH'] as const) {
     expect(createPlaceholderGaugeState(type)).toMatchObject({
       type,
       current: 100,

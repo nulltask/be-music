@@ -98,7 +98,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     longHoldReleaseSeconds: new Map(),
     laneHolds: new Map(),
     anyKeyRoutes: new AnyKeyRoutes(),
-    advancedThroughSeconds: config.startSeconds ?? 0,
+    advancedThroughSeconds: config.startSeconds,
     settledThroughSeconds: Number.NEGATIVE_INFINITY,
     pendingAutoScratchLongNotes: [],
     autoScratchNotes: config.autoScratch

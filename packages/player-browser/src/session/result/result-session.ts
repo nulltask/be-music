@@ -283,7 +283,7 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
         if (this.options.on.saveReplay === undefined) return false;
         this.saveReplay(action.slot, event.timeStamp);
         return true;
-      default:
+      case undefined:
         return false;
     }
   }

@@ -1,37 +1,11 @@
+import { DATA_STORAGE_KEYS, OPTION_STORAGE_KEYS } from '../player-storage.ts';
 import { RECENT_DATABASE, recentDatabase, unscopedLibraryKey, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
 
 /** What each `localStorage` key of the player holds. */
-const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
-  'be-music.option-settings': 'Every Options dialog setting',
-  'be-music.settings-reset-pending': 'Settings reset pending server sync',
-  'be-music.chart-best-records': 'Best records of each chart, per judge ruleset',
-  'be-music.player-totals': 'How many plays, clears and judgments you have made, and how long you have played',
-  'be-music.hi-speed': 'Initial hi-speed for the next play',
-  'be-music.select-position': 'Last position on the select screen, restored on your next visit',
-  'be-music.play-tempo': 'Tempo settings',
-  'be-music.replay-view': 'Replay view settings',
-  'be-music.render-resolution': 'Render resolution',
-  'be-music.compressor-tuning': 'Audio compressor tuning',
-  'be-music.volumes': 'Volumes',
-  'be-music.lang': 'The language picked in the header or Help',
-  'be-music.built-in-skin': 'The built-in skin',
-  'be-music.skin-settings': 'Skin settings',
-  'be-music.lr2-skin-config': 'What you picked for each LR2 skin: options, files and offsets',
-  'be-music.skin-effects': 'Skin effects',
-  'be-music.play-layout': 'Play layout',
-  'be-music.renderer': 'Renderer',
-  'be-music.recording-format': 'Recording format',
-  'be-music.course-table-urls': 'Difficulty tables whose courses are imported on load',
-  'be-music.play-in-silent-mode': 'Play sound with the device in silent mode',
-  'be-music.silent-mode-hint-seen': 'The silent-mode hint was shown',
-  'be-music.worker-count': 'Background worker count',
-  'be-music.overtaken-seen': 'The latest rival record the Overtaken folder showed, to mark newer ones NEW',
-  'be-music.withdrawn-registry-charts': 'Kept Registry charts whose release is no longer delivered',
-  'be-music.start-account-state': 'The account state the start card last showed, to shape its loading placeholder',
-};
+const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = { ...OPTION_STORAGE_KEYS, ...DATA_STORAGE_KEYS };
 
 /** What each IndexedDB database and store of the player holds. */
 const DATABASES: Readonly<Record<string, { description: string; stores: Readonly<Record<string, string>> }>> = {
@@ -60,6 +34,13 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
     stores: {
       parsedCharts: 'Each chart’s parse result, by the SHA-256 of its file',
       meta: 'The build that parsed them',
+    },
+  },
+  'be-music-scoreboard-outbox': {
+    description: 'Plays waiting to be submitted to the Scoreboard, and the bests it has',
+    stores: {
+      plays: 'Each play as it is submitted: its replay and chart documents',
+      bests: 'The best EX-SCORE the Scoreboard has taken, by account, ruleset, ranking and chart',
     },
   },
   'be-music-loudness': {

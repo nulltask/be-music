@@ -44,7 +44,10 @@ export function pushJSValueAsLua(L: lua_State, value: unknown): void {
       return;
     case 'object':
       break;
-    default:
+    case 'undefined':
+    case 'function':
+    case 'symbol':
+    case 'bigint':
       lua_pushnil(L);
       return;
   }

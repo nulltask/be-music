@@ -347,6 +347,9 @@ export async function loadLR2ThemeSkinsFromFiles(
         case 'courseResult':
           resources = resultSkin?.resources;
           break;
+        case 'play':
+        case undefined:
+          break;
       }
       return loadLR2SkinFromSourceFiles(sharedFiles, { ...skinOptions, resources: skinOptions.resources ?? resources });
     },

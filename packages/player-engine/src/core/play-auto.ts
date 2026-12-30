@@ -87,7 +87,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     get reversalSeconds() {
       return session.chartInPlay.reversal?.seconds;
     },
-    ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
+    conditional: session.conditional,
   };
   let autoJudge = createAutoJudgeState(config, session.score);
   const empty: readonly PlayerHCNLaneState[] = [];

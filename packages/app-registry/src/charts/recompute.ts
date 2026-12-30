@@ -1,6 +1,7 @@
 import { computeManifestDigest, type BMSReleaseManifestV0, type CatalogChart } from '@be-music/registry-schema';
 import * as v from 'valibot';
 import { auditIfChangedStatement } from '../audit.ts';
+import { outboxStatement } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
 import {
   courseFingerprints,
@@ -11,7 +12,6 @@ import { chartHashKey, stageHashes, type ChartHash } from '../courses/resolve.ts
 import { Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
 import { releaseManifestKey } from '../releases/manifest-path.ts';
-import { outboxStatement } from '../releases/publish.ts';
 import { CHART_FORMATS } from '../scan/chart-format.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import { readBlob } from '../storage/blob-read.ts';
@@ -205,7 +205,12 @@ async function recomputeRelease(c: AppContext, actor: Actor, input: Input<'relea
       targetId: release.id,
       detail: { charts: result.changed },
     }),
-    outboxStatement(c, release.id, 'release.catalog-metadata-refreshed', { releaseId: release.id }),
+    outboxStatement(
+      c,
+      'release.catalog-metadata-refreshed',
+      { releaseId: release.id },
+      { sql: 'exists (select 1 from releases where id = ?1)', params: [release.id] },
+    ),
   ]);
   return result;
 }
