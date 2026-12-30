@@ -457,13 +457,14 @@ describe('resolveLR2ResultState ops off the play', () => {
     expect([...ops].some((op) => (op >= 210 && op <= 217) || (op >= 250 && op <= 260))).toBe(false);
   });
 
-  it('saves nothing of an AUTO play, and lights a saved play’s lamp over the record’s', () => {
+  it('saves nothing of an AUTO play or a practice, and lights a saved play’s lamp over the record’s', () => {
     const record = { lamp: 'EASY' as const, exScore: 100 };
     const lamps = (result: PlayResult) =>
       [...resolveLR2ResultState({ result, record }).ops].filter((op) => op >= 100 && op <= 105);
     const result = { ...makeResult({ exScore: 150, bad: 1 }), lamp: 'HARD' as const };
     expect(lamps(result)).toEqual([LR2_OP.LAMP_HARD]);
     expect(lamps({ ...result, autoPlay: true })).toEqual([LR2_OP.LAMP_EASY]);
+    expect(lamps({ ...result, practice: true })).toEqual([LR2_OP.LAMP_EASY]);
     expect(lamps({ ...result, lamp: 'FAILED' })).toEqual([LR2_OP.LAMP_EASY]);
   });
 });

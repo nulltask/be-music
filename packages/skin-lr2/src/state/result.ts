@@ -137,8 +137,10 @@ function resultScene(source: LR2ResultInput): ResultScene {
       : target !== undefined
         ? lr2TargetStats(target.exScore, own.rateNotes, own.total)
         : lr2EmptyStats(own.total);
-  // An AUTO play saves nothing. A replay's play is one of the record's already, so it stands for a record not passed.
-  const saved = !isAutoPlayResult(result) && (result.fromReplay !== true || before === undefined);
+  // An AUTO play and a practice save nothing. A replay's play is one of the record's already, so it stands for a record
+  // not passed.
+  const saved =
+    !isAutoPlayResult(result) && result.practice !== true && (result.fromReplay !== true || before === undefined);
   const { lamp, replay } = result;
   const ruleset =
     result.judgeRuleset !== undefined && isRulesetId(result.judgeRuleset) ? result.judgeRuleset : undefined;
