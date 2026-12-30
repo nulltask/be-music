@@ -137,7 +137,7 @@ describe.each([
     await second.sync.flush();
     const first = openTab(storage, doFetch);
     await first.sync.reset();
-    expect(stored(storage)).toBeUndefined();
+    for (const option of ['gauge', 'hiSpeed', 'autoPlay']) expect(stored(storage)).not.toHaveProperty(option);
     second.change({ autoPlay: true });
     await second.sync.flush();
     expect(stored(storage)).toMatchObject({ autoPlay: true });

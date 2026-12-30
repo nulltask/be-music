@@ -210,6 +210,8 @@ const en = {
     librarySourcesPending: 'Library source changes are waiting to sync with your account.',
     settingsTooLarge:
       'Your settings are too large for the server, so changes stay in this browser only. Remove some favorites or library sources to sync them again.',
+    confirmResetSettings:
+      'Reset every setting in the Options dialog to its default and reload? This includes the copy kept with your account. Your library, difficulty tables, favorites, level edits and records stay.',
     externalSourceUnreadable: (reason: string) => `Could not read the URL: ${reason}`,
     externalSourceFull: (max: number) => `At most ${max} catalogs can be added. Remove one first.`,
     externalURLProblems: {
@@ -862,6 +864,8 @@ const ja: typeof en = {
     librarySourcesPending: '選曲元の変更はまだアカウントに同期されていません。',
     settingsTooLarge:
       '設定が大きすぎてサーバーに保存できないため、変更はこのブラウザにだけ残ります。お気に入りか選曲元を減らすと、また同期されます。',
+    confirmResetSettings:
+      'オプションの設定をすべて既定値に戻して再読み込みしますか？アカウントに保存した設定も戻ります。ライブラリ、難易度表、お気に入り、書き換えたレベル、記録は残ります。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,
     externalSourceFull: (max: number) => `追加できるカタログは ${max} 件までです。先にどれかを削除してください。`,
     externalURLProblems: {
