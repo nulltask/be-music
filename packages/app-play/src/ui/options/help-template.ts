@@ -826,7 +826,10 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <h4 class="help-menu-folder-title">Scoreboard</h4>
         <dl class="help-menu-items">
           <dt>Submit to Scoreboard</dt>
-          <dd>Sends each finished play to the Scoreboard (off by default).</dd>
+          <dd>
+            Sends each finished play to the Scoreboard (off by default). A play made offline is kept in this browser and
+            sent once you are online again.
+          </dd>
           <dt>Submit when</dt>
           <dd>
             Sends a play only when it beats your best EX-SCORE on the chart, its first play always (default), or every

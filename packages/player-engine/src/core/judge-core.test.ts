@@ -11,7 +11,7 @@ import {
 import { simulateReplay } from '../replay/simulate.ts';
 import { type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary } from './judge-player-score.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
 import { readEmptyPoorNotes } from './judge-core-conditional.ts';
 import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
@@ -847,7 +847,7 @@ describe('practice start', () => {
       startSeconds: [3],
       lamp: 'NO_PLAY',
       auto: false,
-      selections: [undefined],
+      run: createConditionalRun(1),
     });
 
     test.each([
@@ -859,7 +859,7 @@ describe('practice start', () => {
     ])('leaves the notes of %s on', (_name, when, from, branch, left) => {
       const play = conditional(when);
       const state = createCore(branches, 'lr2', { practiceFromSeconds: from, conditional: play });
-      expect(play.selections).toEqual([branch]);
+      expect(play.run.selections).toEqual([branch]);
       expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual(left);
       const { scorableNotes, landmineNotes, invisibleNotes } = state.config;
       const unjudged = [scorableNotes, landmineNotes, invisibleNotes].map((notes) =>
@@ -877,12 +877,12 @@ describe('practice start', () => {
       const play = conditional('MISS<1');
       const state = createCore(branches, 'lr2', { practiceFromSeconds: 2.9, conditional: play });
       // Until then the default branch stands: its tap and the one at 5 s.
-      expect(play.selections).toEqual([undefined]);
+      expect(play.run.selections).toEqual([undefined]);
       expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual([
         2, 0, 0,
       ]);
       stepJudgeCore(state, advance(6));
-      expect(play.selections).toEqual([0]);
+      expect(play.run.selections).toEqual([0]);
       expect(state.summary.poor).toBe(3);
       expect(isJudgeCoreSettled(state)).toBe(true);
     });

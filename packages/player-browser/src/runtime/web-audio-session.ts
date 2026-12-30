@@ -76,27 +76,13 @@ export interface WebAudioMIDIFile extends AudioSessionBackgroundSound {
 }
 
 /**
- * Construction-time inputs for {@link createWebAudioSession}. Decoupled from `BeMusicJSON` resolution so the player's
- * existing prepare path can decode every `#WAVxx` to an `AudioBuffer` once and reuse the same buffer cache across
- * pause / restart / replay cycles without re-decoding.
+ * What a prepared chart sounds with: its decoded and rendered sounds, and how each plays. The engine's session, the
+ * loudness analysis and the end of a play's sound all take these, so a kind of sound added here reaches each of them.
  */
-export interface WebAudioSessionContext {
-  /** Live `AudioContext` shared with the rest of the player. The session never closes the context — that's the host's
-   *  responsibility, since `AudioContext.close()` is irreversible and would brick the select / decide BGM paths. */
-  audioContext: AudioContext;
-  /** Pre-built audio bus from {@link createAudioBus} — sample sources land at `keyMixer` (player input) or `bgmMixer`
-   *  (auto-triggered BGM) per the BMS channel routing rules below. */
-  audioBus: AudioBusHandle;
-  /**
-   * The chart the engine plays, whose events it triggers: its `source` looks up `event.value` → `#WAVxx` slot path, with
-   * the `#BASE` radix of `#BASE 62` charts, and it tells which sounds cut each other (`createSoundVoiceResolver`).
-   */
-  resolvedChart: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>;
+export interface ChartSounds {
   /** Decoded WAV cache, keyed by lower-cased `normalizePath(resourceWAVPath)`. The session reads from this map but
    *  never mutates it; the host keeps decoding ownership so cross-session caches stay possible. */
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  /** Native encoded rates for externally decoded/resampled buffers with EXWAV frequency, keyed by decodedSampleKey(path). */
-  nativeSampleRates?: ReadonlyMap<string, number>;
   /** Per-`#WAVxx` slot gain multiplier produced by `collectBmsWAVCmdVolumeMultipliers` /
    *  `collectBMSExWAVVolumeMultipliers`. Slots without an entry play at unity gain. */
   wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
@@ -115,6 +101,32 @@ export interface WebAudioSessionContext {
    * rate, and at the session's playback rate.
    */
   midiFiles?: readonly WebAudioMIDIFile[];
+  /**
+   * A stitched NONSTOP chart's stages (`createNonstopStageMixer`): each sample plays at its stage's rate (FIT changes
+   * the pitch), and a stage's background voices go through its fade instead of straight to the BGM bus.
+   */
+  stageMixer?: WebAudioStageMixer;
+}
+
+/**
+ * Construction-time inputs for {@link createWebAudioSession}. Decoupled from `BeMusicJSON` resolution so the player's
+ * existing prepare path can decode every `#WAVxx` to an `AudioBuffer` once and reuse the same buffer cache across
+ * pause / restart / replay cycles without re-decoding.
+ */
+export interface WebAudioSessionContext extends ChartSounds {
+  /** Live `AudioContext` shared with the rest of the player. The session never closes the context — that's the host's
+   *  responsibility, since `AudioContext.close()` is irreversible and would brick the select / decide BGM paths. */
+  audioContext: AudioContext;
+  /** Pre-built audio bus from {@link createAudioBus} — sample sources land at `keyMixer` (player input) or `bgmMixer`
+   *  (auto-triggered BGM) per the BMS channel routing rules below. */
+  audioBus: AudioBusHandle;
+  /**
+   * The chart the engine plays, whose events it triggers: its `source` looks up `event.value` → `#WAVxx` slot path, with
+   * the `#BASE` radix of `#BASE 62` charts, and it tells which sounds cut each other (`createSoundVoiceResolver`).
+   */
+  resolvedChart: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>;
+  /** Native encoded rates for externally decoded/resampled buffers with EXWAV frequency, keyed by decodedSampleKey(path). */
+  nativeSampleRates?: ReadonlyMap<string, number>;
   /** Lead-in (ms) the engine should wait between {@link AudioSession.start} and chart's note-zero timing. The web
    *  backend doesn't fill an output buffer before playback starts (Web Audio handles its own ring), so the default
    *  `0` is fine; exposed for parity with the engine's contract. */
@@ -139,11 +151,6 @@ export interface WebAudioSessionContext {
    * renderer and judge if the host's renderer references a different anchor.
    */
   getChartStartContextTime?: () => number;
-  /**
-   * A stitched NONSTOP chart's stages (`createNonstopStageMixer`): each sample plays at its stage's rate (FIT changes
-   * the pitch), and a stage's background voices go through its fade instead of straight to the BGM bus.
-   */
-  stageMixer?: WebAudioStageMixer;
   /**
    * The playback rate of every sample (`resolveSamplePlaybackRate`): the play tempo when a tempo change moves the pitch,
    * 1 when the samples were stretched to it. A NONSTOP stage's rate multiplies with it. Defaults to 1.

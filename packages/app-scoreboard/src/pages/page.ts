@@ -108,22 +108,42 @@ export function notFound(
   kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'table' | 'event' | 'page',
 ) {
   const t = pageMessages(c).notFound;
-  const title = t.titles[kind];
-  const description = kind === 'player' || kind === 'score' ? t[kind] : t.page;
+  return refusal(c, 404, t.titles[kind], kind === 'player' || kind === 'score' ? t[kind] : t.page);
+}
+
+/** What a page that needs the player, or a form they send, answers while Accounts cannot confirm who they are. */
+export function accountsUnavailablePage(c: Context<AppEnv>) {
+  const t = pageMessages(c).accountsUnavailable;
+  c.header('cache-control', 'private, no-store');
+  return refusal(c, 503, t.title, t.lead);
+}
+
+/**
+ * A page for the signed-in player alone, as someone signed out gets it: `children` invites them to sign in. While
+ * Accounts cannot confirm the viewer it tells them that instead, as they may be signed in already. Every page of the
+ * player's own answers a missing viewer through here.
+ */
+export function signInPage(c: Context<AppEnv>, pageMeta: PageMeta, children: PageContent) {
+  if (c.get('accountsUnavailable')) return accountsUnavailablePage(c);
+  return c.html(renderHTML(Layout({ meta: pageMeta, children })));
+}
+
+/** A page that says why the one asked for is not shown, with a way on. */
+function refusal(c: Context<AppEnv>, status: 404 | 503, title: string, description: string) {
   return c.html(
     renderHTML(
       Layout({
         meta: meta(c, title, description),
         children: html`<section class="flex min-h-[45vh] flex-col items-center justify-center py-12 text-center">
-          <p class="text-muted-foreground text-sm font-medium tracking-widest">404</p>
+          <p class="text-muted-foreground text-sm font-medium tracking-widest">${status}</p>
           <h1 class="mt-3 text-xl font-semibold sm:text-2xl">${title}</h1>
           <p class="text-muted-foreground mt-3 max-w-xl text-sm leading-relaxed text-balance">${description}</p>
           <a class="btn mt-6" href=${c.req.query('lang') ? `/?lang=${pageLocale(c)}` : '/'}
-            >${Icon({ svg: ArrowLeft })}${t.back}</a
+            >${Icon({ svg: ArrowLeft })}${pageMessages(c).notFound.back}</a
           >
         </section>`,
       }),
     ),
-    404,
+    status,
   );
 }
