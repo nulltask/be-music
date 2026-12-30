@@ -128,7 +128,7 @@ These gaps remain:
 - A single chart that gives hundreds of measures a length of their own leaves its last notes a tolerance of tens of milliseconds, wide enough to turn a GREAT into a PGREAT.
 - The document does not tell a chart that names LN from one that names no long-note mode, so a replay of a single chart can claim any mode for its LNs. A NONSTOP play is held to the rebuilt chart, which tells the two apart.
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
-- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board.
+- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board. It can also say that one block moved a note and the next moved it back: only where the notes end is compared.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
 - No layer distinguishes generated inputs from human input.
