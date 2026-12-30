@@ -1,6 +1,7 @@
 import type { BeMusicEvent } from '@be-music/chart-source';
 import {
   advanceConditionalPlay,
+  createConditionalRun,
   endBehindHead,
   isJudgedInPlay,
   keepsJudgedTail,
@@ -124,7 +125,7 @@ function createRecordedPlay(
     // Only the conditions read these two, and a replay takes the branches without them.
     lamp: 'NO_PLAY',
     auto: false,
-    selections: blocks.map(() => undefined),
+    run: createConditionalRun(blocks.length),
     forcedSelections: blocks.map(({ branch }) => branch),
     ...(player !== undefined ? { closesAlone: false as const } : {}),
     followRecording: (block) => {
@@ -212,7 +213,7 @@ function placeOf({ channel, event: { position } }: Note): string {
 /** Returns {@link ConditionalPlay.readDecidingBlocks} from what the replay holds. */
 function createDecidingBlocksReader(
   { noteOf }: ReplayJudgeNotes,
-  { selections }: ConditionalPlay,
+  conditional: ConditionalPlay,
 ): NonNullable<ConditionalPlay['readDecidingBlocks']> {
   const recorded = new Map<BeMusicEvent, NonNullable<ReplayNote['deciding']>>();
   for (const [{ deciding }, { event }] of noteOf) if (deciding !== undefined) recorded.set(event, deciding);
@@ -220,7 +221,7 @@ function createDecidingBlocksReader(
     const deciding = recorded.get(event);
     if (deciding === undefined) return undefined;
     const { blocks, leaves } = deciding;
-    return leaves !== undefined && selections[leaves] !== undefined ? { blocks, leaves } : { blocks };
+    return leaves !== undefined && conditional.run.selections[leaves] !== undefined ? { blocks, leaves } : { blocks };
   };
 }
 
