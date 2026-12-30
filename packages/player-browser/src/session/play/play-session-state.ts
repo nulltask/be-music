@@ -97,7 +97,8 @@ export class PlaySessionState extends PlayPresentation {
   resolvedChart: BeMusicJSON | undefined;
   /**
    * The Resolved layer of {@link resolvedChart} (`resolveChart`): its notes, tempo map, triggers, SCROLL / SPEED
-   * keyframes, bar lines and BGA cues are what this scene and the engine play.
+   * keyframes, bar lines and BGA cues are what this scene and the engine play. With `#CONDITIONAL` blocks it is the chart
+   * of their `#DEFAULT` branches; the objects of the others are in {@link preparedChart} (`everyBranch`).
    */
   resolvedPlayChart: ResolvedChart | undefined;
   /**

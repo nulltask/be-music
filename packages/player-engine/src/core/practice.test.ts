@@ -35,7 +35,7 @@ test('PracticeModifier moves every object outside the range to the background', 
     practicePlayStartSeconds: 0,
     totalSeconds: 8,
   });
-  const background = prepared.resolvedChart.sampleTriggers.filter((trigger) => trigger.channel === '01');
+  const background = prepared.everyBranch.sampleTriggers.filter((trigger) => trigger.channel === '01');
   expect(background.map((trigger) => [trigger.sampleKey, trigger.seconds])).toEqual([
     ['01', 2],
     ['01', 4],

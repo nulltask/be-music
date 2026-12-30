@@ -359,7 +359,12 @@ describe('startPlayLoudnessAnalysis', () => {
     const input = inputOf();
     return {
       options: { loudnessNormalization: true, ...options },
-      preparedChart: { resolvedChart: input.resolved, totalSeconds: 2 },
+      preparedChart: {
+        resolvedChart: input.resolved,
+        defaultChart: input.resolved,
+        everyBranch: input.resolved,
+        totalSeconds: 2,
+      },
       disposed: false,
       audioBus: {
         getMode: () => 'split',
