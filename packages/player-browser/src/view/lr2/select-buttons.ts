@@ -1,4 +1,4 @@
-import { gaugePickType, LR2_GAUGE_TYPES } from '@be-music/player-engine/ruleset';
+import { describeGauge, gaugePickType, LR2_GAUGE_TYPES } from '@be-music/player-engine/ruleset';
 import { HS_FIX_CYCLE, nextChoice, type PlayOptions } from '@be-music/player-scene-model';
 import type { LR2ButtonElement, LR2Skin } from '@be-music/skin-lr2';
 import {
@@ -107,9 +107,9 @@ function cycleOption(option: LR2CycledOption, options: PlayOptions, step: 1 | -1
     case 'gauge1P':
     case 'gauge2P': {
       // The button steps LR2's own cells: a source-qualified pick steps on from its gauge type, to a bare gauge.
-      const gauge = gaugePickType(options[option] ?? 'GROOVE');
-      // The corrected gauge shares the skin's HAZARD cell, so the button steps from that cell.
-      return setOption(option, nextChoice(LR2_GAUGE_TYPES, gauge === 'DEATH-CORRECTED' ? 'DEATH' : gauge, step));
+      // A gauge LR2 does not have, the corrected HAZARD among them, is drawn on the cell it is nearest to and steps from it.
+      const { lr2: gauge } = describeGauge(gaugePickType(options[option] ?? 'GROOVE'));
+      return setOption(option, nextChoice(LR2_GAUGE_TYPES, gauge, step));
     }
     case 'battleMode':
       return setOption(option, nextChoice(LR2_BATTLE_CYCLE, options.battleMode ?? 'OFF', step));

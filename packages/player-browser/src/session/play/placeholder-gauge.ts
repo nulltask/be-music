@@ -1,4 +1,4 @@
-import { gaugePickType, type GaugePick, type RulesetId } from '@be-music/player-engine/ruleset';
+import { describeGauge, gaugePickType, type GaugePick, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { resolveCourseStageStartGauge, type ReplayCourseStage } from '@be-music/player-engine/replay';
 
@@ -30,13 +30,7 @@ export function createPlaceholderGaugeState(
       failedMidPlay: false,
     };
   }
-  const survival =
-    type === 'HARD' ||
-    type === 'DEATH' ||
-    type === 'DEATH-CORRECTED' ||
-    type === 'EX-HARD' ||
-    type === 'P-ATTACK' ||
-    type === 'G-ATTACK';
+  const { survival } = describeGauge(type);
   return {
     current: survival ? 100 : 20,
     max: 100,
