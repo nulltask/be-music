@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
 import type { Env } from './env.ts';
-import { reassignScores } from './scores/reassign.ts';
+import { mergeAccount } from './merge-account.ts';
 import { recomputeBests } from './scoring/bests.ts';
 import { courseBody, courseRun, stageChart, submitCourse, type CourseOutcome } from './test-support/courses.ts';
 import { interceptCalls } from './test-support/database.ts';
@@ -175,7 +175,7 @@ test.each(['guest', 'receiver'])('the bests around a merge count a play the %s s
       await submitPlay(cookie, 20);
       await submitRun(cookie, 40);
     });
-    await reassignScores(openDatabase(DB), guest, receiver);
+    await mergeAccount(openDatabase(DB), guest, receiver);
     if (reached) steps += 1;
 
     // Whoever holds the late play now, recomputing every best changes none.
@@ -197,5 +197,6 @@ test.each(['guest', 'receiver'])('the bests around a merge count a play the %s s
     expect(merged, `stored at step ${storeAt}`).toEqual(await bests());
     expect(merged.every((rows) => rows.length > 0)).toBe(true);
   }
-  expect(steps).toBeGreaterThan(1);
+  // The merge is one transaction: a play is stored before it or after it.
+  expect(steps).toBe(1);
 });

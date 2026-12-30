@@ -1,3 +1,8 @@
+/**
+ * What a player's handle and display name may be. Accounts (the Dashboard) and the Scoreboard both take them from the
+ * player and check them here, so one never stores a name the other refuses.
+ */
+
 /** Handles: letters, digits and `_`, 3 to 15 characters, case-insensitive (stored in lower case). */
 const HANDLE_PATTERN = /^[A-Za-z0-9_]{3,15}$/;
 export const DISPLAY_NAME_MAX = 32;

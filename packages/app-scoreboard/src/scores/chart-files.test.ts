@@ -10,7 +10,7 @@ import { playFixtures, type Player } from '../test-support/plays.ts';
 import { runMigration } from '../test-support/migrations.ts';
 import { startTestBindings } from '../test-support/support.ts';
 import { chartFileStatements, confirmByRegistry, RECHECK_FILE_MS } from './chart-files.ts';
-import { reassignScores } from './reassign.ts';
+import { mergeAccount } from '../merge-account.ts';
 
 const NOW = Date.UTC(2026, 11, 28);
 const SHA: ChartHash = { kind: 'sha256', hash: 'a'.repeat(64) };
@@ -129,7 +129,7 @@ describe('a claimed chart file', () => {
     await claim(alice, genuine);
     await claim(bob, other, [MD5]);
     await claim(carol, genuine, [SHA, MD5]);
-    await reassignScores(db, carol.userId, bob.userId);
+    await mergeAccount(db, carol.userId, bob.userId);
     expect(await chartOf(SHA)).toMatchObject({ chart: genuine, by: 'players' });
     const { results } = await env.DB.prepare(
       'select user_id, kind, chart_fingerprint as chart from chart_file_claim where user_id in (?, ?) order by kind',

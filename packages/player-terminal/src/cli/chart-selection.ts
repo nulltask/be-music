@@ -3,7 +3,6 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { availableParallelism, homedir } from 'node:os';
 import { dirname, extname, relative, resolve } from 'node:path';
 import { isAbortError, throwIfAborted } from '@be-music/shared-utils/core';
-import { invokeWorkerizedFunction, workerize } from '@be-music/shared-utils/workerize';
 import { type BeMusicJSON, type BeMusicPlayLevel } from '@be-music/chart-source';
 import {
   decodeBMSText,
@@ -70,11 +69,6 @@ interface ResolvedChartSummaryCacheEntry {
   cacheHit: boolean;
 }
 
-type WorkerizedChartSelectionEntriesBuilder = ((
-  summaries: ChartSummaryItem[],
-  callback: (error: unknown, result: ChartSelectionEntry[]) => void,
-) => void) & { close: () => void };
-
 export type ChartSelectionEntry =
   | {
       kind: 'random';
@@ -84,30 +78,11 @@ export type ChartSelectionEntry =
       kind: 'group';
       label: string;
     }
-  | {
+  | ({
       kind: 'chart';
-      filePath: string;
-      fileLabel: string;
-      title?: string;
-      subtitle?: string;
-      artist?: string;
-      subartist?: string;
-      genre?: string;
-      comment?: string;
-      bannerPath?: string;
-      previewContinueKey?: string;
-      totalNotes?: number;
-      player?: number;
-      difficulty?: number;
       /** Where an estimated `difficulty` comes from (`resolveChartSummaryDifficulty`); absent for the chart's own. */
       difficultyBasis?: Exclude<DifficultyBasis, 'chart'>;
-      rank?: number;
-      rankLabel?: string;
-      playLevel?: BeMusicPlayLevel;
-      bpmInitial?: number;
-      bpmMin?: number;
-      bpmMax?: number;
-    };
+    } & Omit<ChartSummaryItem, 'relativePath' | 'directoryLabel'>);
 
 export interface ChartSummaryLoadingProgress {
   filePath: string;
@@ -127,7 +102,6 @@ export interface ListChartFilesOptions {
 const SELECTABLE_CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmc', '.bmd', '.bmson', '.n2s', '.lrs']);
 const CHART_SELECTION_CACHE_FORMAT = 'be-music-player-chart-selection-cache/8';
 const CHART_SELECTION_BUILD_CONCURRENCY = Math.max(1, Math.min(8, availableParallelism()));
-let buildChartSelectionEntriesWorker: WorkerizedChartSelectionEntriesBuilder | undefined;
 
 export async function listChartFiles(rootDir: string, options: ListChartFilesOptions = {}): Promise<string[]> {
   const files: string[] = [];
@@ -209,7 +183,7 @@ export async function buildChartSelectionEntries(
     await savePersistedChartSelectionCache(cache);
   }
   throwIfAborted(options.signal);
-  return buildChartSelectionEntriesFromSummariesOffThread(summaries, options.signal);
+  return summaries.length === 0 ? [] : buildChartSelectionEntriesFromSummaries(summaries);
 }
 
 async function buildChartSummaryWithCache(
@@ -293,44 +267,6 @@ async function mapWithConcurrency<TInput, TOutput>(
   return results;
 }
 
-async function buildChartSelectionEntriesFromSummariesOffThread(
-  summaries: ChartSummaryItem[],
-  signal?: AbortSignal,
-): Promise<ChartSelectionEntry[]> {
-  if (summaries.length === 0) return [];
-  const activeWorker = (buildChartSelectionEntriesWorker ??= createBuildChartSelectionEntriesWorker());
-  try {
-    const result = await invokeWorkerizedFunction(activeWorker, [summaries], {
-      signal,
-      onAbort: () => discardChartSelectionWorker(activeWorker),
-    });
-    if (!Array.isArray(result)) {
-      return buildChartSelectionEntriesFromSummaries(summaries);
-    }
-    return result;
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-    discardChartSelectionWorker(activeWorker);
-    return buildChartSelectionEntriesFromSummaries(summaries);
-  }
-}
-
-function discardChartSelectionWorker(activeWorker: WorkerizedChartSelectionEntriesBuilder): void {
-  if (buildChartSelectionEntriesWorker !== activeWorker) return;
-  buildChartSelectionEntriesWorker = undefined;
-  activeWorker.close();
-}
-
-function createBuildChartSelectionEntriesWorker(): WorkerizedChartSelectionEntriesBuilder {
-  return workerize(
-    (summaries: ChartSummaryItem[]) => buildChartSelectionEntriesFromSummaries(summaries),
-    () => [buildChartSelectionEntriesFromSummaries, compareOptionalNumber, compareOptionalPlayLevel],
-    true,
-  ) as WorkerizedChartSelectionEntriesBuilder;
-}
-
 function buildChartSelectionEntriesFromSummaries(summariesInput: readonly ChartSummaryItem[]): ChartSelectionEntry[] {
   const summaries = [...summariesInput];
   summaries.sort((left, right) => left.relativePath.localeCompare(right.relativePath, 'ja'));
@@ -388,29 +324,13 @@ function buildChartSelectionEntriesFromSummaries(summariesInput: readonly ChartS
     });
 
     for (const chart of sortedCharts) {
+      const { relativePath: _relativePath, directoryLabel: _directoryLabel, ...shown } = chart;
       const difficulty = difficulties.get(chart);
       entries.push({
         kind: 'chart',
-        filePath: chart.filePath,
-        fileLabel: chart.fileLabel,
-        title: chart.title,
-        subtitle: chart.subtitle,
-        artist: chart.artist,
-        subartist: chart.subartist,
-        genre: chart.genre,
-        comment: chart.comment,
-        bannerPath: chart.bannerPath,
-        previewContinueKey: chart.previewContinueKey,
-        totalNotes: chart.totalNotes,
-        player: chart.player,
+        ...shown,
         difficulty: difficulty?.value,
         ...(difficulty !== undefined && difficulty.basis !== 'chart' ? { difficultyBasis: difficulty.basis } : {}),
-        rank: chart.rank,
-        rankLabel: chart.rankLabel,
-        playLevel: chart.playLevel,
-        bpmInitial: chart.bpmInitial,
-        bpmMin: chart.bpmMin,
-        bpmMax: chart.bpmMax,
       });
     }
   }

@@ -770,20 +770,20 @@ function recordSelectedTimeline(
   }
   // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
   chart.conditionalBlocks?.forEach((block, index) => {
-    const branch = options.conditional?.selections[index];
+    const branch = options.conditional?.run.selections[index];
     if (branch !== undefined) block.branch = branch;
     // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
     if (options.conditional) {
       block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
-      const { previousReversals } = options.conditional;
-      const seconds = previousReversals?.get(index);
-      if (previousReversals?.has(index))
+      const { previousReversals } = options.conditional.run;
+      const seconds = previousReversals.get(index);
+      if (previousReversals.has(index))
         block.previousReversal = seconds === undefined ? {} : { timeUs: secondsToMicroseconds(seconds) };
       const earlierTimes = readEarlierTimes(options.conditional, index);
       if (earlierTimes !== undefined) block.earlierTimes = earlierTimes;
     }
     if (options.conditional2P === undefined) return;
-    const branch2P = options.conditional2P.selections[index];
+    const branch2P = options.conditional2P.run.selections[index];
     const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);
     block.secondPlayer = {
       ...(branch2P !== undefined ? { branch: branch2P } : {}),
@@ -846,7 +846,7 @@ function recordSelectedNotes(
   }
   if (recordDefaultTimes(options, branchHeads, arrangedOf)) changed = true;
   // Encode early hits as unconditional heads and remove the displaced alternatives.
-  const earlyHeads = [...(conditional?.earlyHeads ?? []), ...(conditional2P?.earlyHeads ?? [])];
+  const earlyHeads = [...(conditional?.run.earlyHeads ?? []), ...(conditional2P?.run.earlyHeads ?? [])];
   if (earlyHeads.length > 0) {
     const omitted = new Set<ReplayNote>();
     for (const [note, action] of earlyHeads) {
@@ -885,7 +885,7 @@ function recordSelectedNotes(
             entry.playedEndTimeUs = endTimeUs;
             continue;
           }
-          const taken = tag && player.selections[tag.block];
+          const taken = tag && player.run.selections[tag.block];
           // The block's branch replaces the notes from its time on; the ones before it are played.
           if (
             owner &&
@@ -928,9 +928,9 @@ function recordDefaultTimes(
   for (const [note, entry] of branchHeads) {
     const tag = note.event.prepared?.conditional;
     if (tag === undefined || 'mine' in note || entry.type === 'invisible') continue;
-    const { blocks, selections } = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+    const { blocks, run } = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
     const { defaultBranch, seconds } = blocks[tag.block]!;
-    const taken = selections[tag.block];
+    const taken = run.selections[tag.block];
     if (taken === undefined || taken === defaultBranch) continue;
     const arranged = arrangedOf.get(entry)!;
     if (tag.branch === taken) entering.push([chartPlaceOf(note), arranged]);
@@ -1022,7 +1022,10 @@ function recordSettledNotes(
       continue;
     }
     const block = inPlay ? settledAt : entry.conditional!.block;
-    entry.conditional = { block, branch: inPlay ? player.selections[block]! : unpickedBranch(player.blocks[block]!) };
+    entry.conditional = {
+      block,
+      branch: inPlay ? player.run.selections[block]! : unpickedBranch(player.blocks[block]!),
+    };
   }
   return changed;
 }

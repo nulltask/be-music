@@ -1,6 +1,6 @@
 import { settleWithTimeout as settleMaybeAsyncWithTimeout } from '@be-music/shared-utils/async';
 import { effect } from 'alien-signals';
-import { createAbortError } from '@be-music/shared-utils/core';
+import { createAbortError, withoutUndefined } from '@be-music/shared-utils/core';
 import type { LogEntry } from '@be-music/shared-utils/log';
 import type { RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
@@ -220,28 +220,7 @@ async function handleUIInit(
 ): Promise<void> {
   try {
     const runtime = await createNodeUIRuntime({
-      json: message.runtime.json,
-      mode: message.runtime.mode,
-      laneDisplayMode: message.runtime.laneDisplayMode,
-      laneBindings: message.runtime.laneBindings,
-      speed: message.runtime.speed,
-      uiFPS: message.runtime.uiFPS,
-      tuiVisibleNotesLimit: message.runtime.tuiVisibleNotesLimit,
-      tuiNoteHeight: message.runtime.tuiNoteHeight,
-      judgeWindowMs: message.runtime.judgeWindowMs,
-      judgeRuleset: message.runtime.judgeRuleset,
-      highSpeed: message.runtime.highSpeed,
-      imageResizeAlgorithm: message.runtime.imageResizeAlgorithm,
-      showLaneChannels: message.runtime.showLaneChannels,
-      randomPatternSummary: message.runtime.randomPatternSummary,
-      baseDir: message.runtime.baseDir,
-      kittyGraphics: message.runtime.kittyGraphics,
-      videoBGAStreaming: message.runtime.videoBGAStreaming,
-      keyBoundBGACues: message.runtime.keyBoundBGACues,
-      bmsonBGACues: message.runtime.bmsonBGACues,
-      initialFrame: message.runtime.initialFrame,
-      initialPaused: message.runtime.initialPaused,
-      initialJudgeCombo: message.runtime.initialJudgeCombo,
+      ...message.runtime,
       loadSignal: runtimeStore.loadSignal,
       onLog: runtimeStore.onLog,
       onBGALoadProgress: (progress) => {
@@ -296,15 +275,15 @@ async function handleUILifecycleAck(
 }
 
 function createWorkerInitData(options: NodeGameplayRuntimeOptions): NodeGameplayWorkerInitData {
-  return {
+  return withoutUndefined<NodeGameplayWorkerInitData>({
     json: options.json,
-    ...(options.randomDraws !== undefined ? { randomDraws: options.randomDraws } : {}),
-    ...(options.conditionalChart !== undefined ? { conditionalChart: options.conditionalChart } : {}),
+    randomDraws: options.randomDraws,
+    conditionalChart: options.conditionalChart,
     mode: options.mode,
     autoScratch: options.autoScratch,
     playOptions: options.playOptions,
-    ...(hasNegotiatedStatefulKeyboardProtocol() ? { inputReportsKeyReleases: true } : {}),
-  };
+    inputReportsKeyReleases: hasNegotiatedStatefulKeyboardProtocol() ? true : undefined,
+  });
 }
 
 function resolveNodeGameplayWorkerURL(): URL {

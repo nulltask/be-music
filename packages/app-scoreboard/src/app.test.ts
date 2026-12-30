@@ -716,9 +716,9 @@ describe('GET /api/v0/scores/:id', () => {
   });
 });
 
-describe('reassignScores', () => {
+describe('mergeAccount', () => {
   test('moves plays to the linked account and rebuilds its personal bests', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const chart = makeChart(['#00112:01010101', '#00212:01010101', '#00312:0101']);
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -726,7 +726,7 @@ describe('reassignScores', () => {
     await submitPlay(linked, chart, 4);
 
     const db = openDatabase(env.DB);
-    await reassignScores(db, await userIdOf(anonymous), await userIdOf(linked));
+    await mergeAccount(db, await userIdOf(anonymous), await userIdOf(linked));
 
     const me = await fetchApp(
       `/api/v0/charts/${encodeURIComponent(chart.chartFingerprint)}/scoreboard/me?ruleset=lr2`,
@@ -738,7 +738,7 @@ describe('reassignScores', () => {
   });
 
   test('moves a player with many charts, played under two rulesets', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const charts = makeCharts(30, '14');
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
@@ -756,7 +756,7 @@ describe('reassignScores', () => {
     const db = openDatabase(env.DB);
     const linkedId = await userIdOf(linked);
     const anonymousId = await userIdOf(anonymous);
-    await reassignScores(db, anonymousId, linkedId);
+    await mergeAccount(db, anonymousId, linkedId);
     // Every play is ranked under all three rulesets.
     const rows = await db.select().from(bestScore).where(eq(bestScore.userId, linkedId));
     expect(rows).toHaveLength(charts.length * RULESET_IDS.length);
@@ -772,7 +772,7 @@ describe('reassignScores', () => {
   });
 
   test('the linked account counts towards listing the charts it takes over', async () => {
-    const { reassignScores } = await import('./scores/reassign.ts');
+    const { mergeAccount } = await import('./merge-account.ts');
     const { claimAccount } = await import('./accounts.ts');
     const db = openDatabase(env.DB);
     const [shared, onlyAnonymous] = makeCharts(2, '17') as [TestChart, TestChart];
@@ -794,7 +794,7 @@ describe('reassignScores', () => {
       )?.status;
     expect(await status(shared)).toBe('provisional');
 
-    await reassignScores(db, await userIdOf(anonymous), await userIdOf(linked));
+    await mergeAccount(db, await userIdOf(anonymous), await userIdOf(linked));
     // Bob and the linked account have both played the shared chart now; the other one still has a single player.
     expect(await status(shared)).toBe('listed');
     expect(await status(onlyAnonymous)).toBe('provisional');

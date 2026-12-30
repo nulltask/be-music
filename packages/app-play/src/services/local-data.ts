@@ -36,6 +36,13 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
       meta: 'The build that parsed them',
     },
   },
+  'be-music-scoreboard-outbox': {
+    description: 'Plays waiting to be submitted to the Scoreboard, and the bests it has',
+    stores: {
+      plays: 'Each play as it is submitted: its replay and chart documents',
+      bests: 'The best EX-SCORE the Scoreboard has taken, by account, ruleset, ranking and chart',
+    },
+  },
   'be-music-loudness': {
     description: 'Loudness measurements, so a chart is analyzed once for loudness normalization',
     stores: { measurements: 'Each chart mix’s loudness and true peak, by a hash of its sounds and samples' },
