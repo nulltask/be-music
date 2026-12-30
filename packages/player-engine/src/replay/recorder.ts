@@ -831,8 +831,9 @@ function recordSelectedNotes(
   const arrangedOf = new Map(chart.notes.map((note) => [note, { ...note }]));
   let changed = false;
   const { conditional, conditional2P } = options;
+  const changesOf = conditional?.history?.readChanges();
   for (const [note, entry] of branchHeads) {
-    const changes = conditional?.history?.changes.get(note);
+    const changes = changesOf?.get(note);
     if (changes === undefined) continue;
     arrangedOf.get(entry)!.changes = changes.map(({ block, clock, place, inPlay }) => ({
       block,
@@ -946,7 +947,7 @@ function recordSettledNotes(
 ): boolean {
   const blocks = chart.conditionalBlocks;
   if (conditional?.settleNotes === undefined || blocks === undefined) return false;
-  const changes = conditional.history?.changes;
+  const changes = conditional.history?.readChanges();
   let changed = false;
   for (const [note, entry] of branchHeads) {
     const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;

@@ -20,6 +20,7 @@ import {
   type DocumentTime,
   type DocumentZoneObject,
 } from './chart-verification-zones.ts';
+import { findNoteTheBlocksDoNotGive } from './chart-verification-blocks.ts';
 import { isTwoPlayerReplay } from './modifiers.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import {
@@ -113,6 +114,9 @@ class DocumentError extends Error {}
  * A NONSTOP play ran on a chart no file holds, so it is compared only with `stitched`, the chart rebuilt from the course's
  * stages, whose document `playDocument` then is.
  *
+ * Re-judging a play with `#CONDITIONAL` blocks starts from the notes as the play first laid them out. Judged as it was
+ * played, the replay has to end on the notes compared here (`chart-verification-blocks.ts`).
+ *
  * Times are compared with a tolerance that covers the fingerprint's snapping of decimal values. It grows with every
  * measure length the document lists, to tens of milliseconds in a chart that lists hundreds, so the judged notes of a
  * NONSTOP play, whose chart is at hand, are held to its exact times as well.
@@ -120,9 +124,20 @@ class DocumentError extends Error {}
  * `playDocument` is the client's, so it is read defensively; the caller must have checked it against the play fingerprint.
  */
 export function verifyReplayChart(
-  replay: Pick<BeMusicReplay, 'chart' | 'play'>,
+  replay: BeMusicReplay,
   playDocument: unknown,
   stitched?: StitchedChart,
+): ReplayChartVerification {
+  const result = verifyAgainstDocument(replay, playDocument, stitched);
+  if (result.status === 'mismatch') return result;
+  const otherNote = findNoteTheBlocksDoNotGive(replay);
+  return otherNote === undefined ? result : mismatch('notes', otherNote);
+}
+
+function verifyAgainstDocument(
+  replay: Pick<BeMusicReplay, 'chart' | 'play'>,
+  playDocument: unknown,
+  stitched: StitchedChart | undefined,
 ): ReplayChartVerification {
   const { chart, play } = replay;
   if (play.course?.kind === 'nonstop' && stitched === undefined) return { status: 'unchecked', reason: 'nonstop' };

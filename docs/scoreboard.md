@@ -108,6 +108,8 @@ Times may differ by 100 µs plus 0.002 % of the time, plus the slack the fingerp
 
 What a modifier did decides the assist class of a play, and with it the board the play ranks on. The notes show most of it: a note names its own tail and mode changes, and they are compared above. A replay states only what its notes can no longer show, and the table compares that with the document too, so a compared replay cannot understate a modifier to stay on the main board. Behind the first `#CONDITIONAL` branch other than the default the document does not have the chart, and that part is not compared.
 
+The table compares the notes of `chart.notes`, but a play of `#CONDITIONAL` blocks is re-judged from `chart.arrangedNotes` and what each block did to them (`changesRecorded`). L5 therefore judges such a replay once as it was played, and the notes in play at the end must be the played notes of `chart.notes`, whichever branches it took. Without this, an edited replay could list every note of the chart and be judged on fewer.
+
 A play that passes is stored as `L5` when it also holds L4. These plays cannot be compared and keep their layer:
 
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;

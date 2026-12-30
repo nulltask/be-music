@@ -14,7 +14,7 @@ import { resolveReplayQuitUs } from './end.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
 import type { ReplayJudgmentKind, ReplayJudgmentObserver } from './judgment-event.ts';
 import { createReplayConditionalPlay } from './replay-conditional-play.ts';
-import { createReplayJudgeNotes } from './replay-judge-notes.ts';
+import { createReplayJudgeNotes, type ReplayJudgeNotes } from './replay-judge-notes.ts';
 import { buildRulesetResult } from './ruleset-result.ts';
 import { courseStageCarryCombo } from './rulesets.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
@@ -32,6 +32,8 @@ export interface ReplayJudgeOptions {
   readonly onFailure?: ((atUs: number) => void) | undefined;
   /** Replaces the score's gauge: hears the time of each judgment that is scored. */
   readonly gauges?: ReplayGaugeTracks | undefined;
+  /** Hears the notes as the judging left them: where they are and which are in play. */
+  readonly onNotes?: ((notes: ReplayJudgeNotes) => void) | undefined;
   /** The player of a two-player play whose notes and inputs the replay has. */
   readonly player?: 1 | 2 | undefined;
 }
@@ -163,6 +165,7 @@ export function judgeReplay(
     quitUs === undefined ||
     (play.end.reason === 'quit-after-reversal' && chart.reversalTimeUs !== undefined && quitUs >= chart.reversalTimeUs);
   runJudgeCoreStep(state, finished ? { kind: 'finish', totalSeconds: (untilUs ?? 0) / 1e6 } : { kind: 'abort' }, emit);
+  options.onNotes?.(notes);
 
   const verdict = recorded === undefined ? resolveFullComboVerdict(ruleset, summary, score.scoreTracker) : undefined;
   if (verdict !== undefined) summary.fullCombo = verdict;

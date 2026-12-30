@@ -43,8 +43,8 @@ export interface WatchedNote {
 
 /** The {@link ConditionalPlay.history} of a play that is recorded. The players of a two-player play share one. */
 export interface ConditionalHistory {
-  /** The changes of each note, in the order they were made. */
-  readonly changes: ReadonlyMap<Note, readonly ConditionalNoteChange[]>;
+  /** The changes of each note up to now, in the order they were made. They lead to where the notes in play are. */
+  readonly readChanges: () => ReadonlyMap<Note, readonly ConditionalNoteChange[]>;
   /** The earlier times of a player's blocks, by block, in the order they had them. */
   readonly times: (conditional: ConditionalPlay) => ReadonlyMap<number, readonly ConditionalBlockTime[]>;
   /** Forgets everything: the play starts over. */
@@ -60,6 +60,13 @@ export interface ConditionalChoiceWatch {
   readonly settled: () => void;
 }
 
+interface PendingMove {
+  /** The note that has its state, as in {@link WatchedNote}. */
+  readonly state: Note;
+  readonly from: ConditionalNotePlace;
+  readonly choice: Pick<ConditionalNoteChange, 'block' | 'clock'>;
+}
+
 /**
  * How far ahead a press can still see a note or a block, in chart time: the reach of the empty POOR of LR2 and plugout,
  * the longest of all.
@@ -69,8 +76,8 @@ const PRESS_REACH_US = 1_000_000;
 export function createConditionalHistory(watched: readonly WatchedNote[]): ConditionalHistory {
   const changes = new Map<Note, ConditionalNoteChange[]>();
   const times = new Map<ConditionalPlay, Map<number, ConditionalBlockTime[]>>();
-  /** The place last kept of a note that has moved since, where no press can tell yet. */
-  const pending = new Map<Note, ConditionalNotePlace>();
+  /** The notes that have moved where no press can tell yet, with the place last kept of each and the last choice made. */
+  const pending = new Map<Note, PendingMove>();
 
   const keepTimes = (play: ConditionalPlay, index: number, before: readonly number[]): void => {
     const chosenUs = toJudgeUs(before[index]!);
@@ -87,7 +94,7 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
   };
 
   return {
-    changes,
+    readChanges: () => withPendingMoves(changes, pending),
     times: (conditional) => times.get(conditional) ?? new Map(),
     clear: () => {
       changes.clear();
@@ -111,21 +118,21 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
           watched.forEach(({ note, state }, at) => {
             const { inPlay: wasInPlay, ...placeBefore } = before[at]!;
             const inPlay = isInPlay(state);
-            const from = pending.get(note) ?? placeBefore;
+            const from = pending.get(note)?.from ?? placeBefore;
             const place = readPlace(note);
             const player = second !== undefined && isSideChannel(note.channel, 2) ? second : conditional;
             let isMoved = !isSamePlace(from, place);
             const isUnseen =
               isMoved &&
               (Math.min(toJudgeUs(from.seconds), toJudgeUs(place.seconds)) > horizonUs || isOutForGood(player, state));
+            const choice = { block: index, ...(player === conditional ? {} : { clock: true as const }) };
             if (isUnseen) {
-              pending.set(note, from);
+              pending.set(note, { state, from, choice });
               isMoved = false;
             } else pending.delete(note);
             if (!isMoved && inPlay === wasInPlay) return;
             const change: ConditionalNoteChange = {
-              block: index,
-              ...(player === conditional ? {} : { clock: true }),
+              ...choice,
               ...(isMoved ? { place } : {}),
               ...(inPlay === wasInPlay ? {} : { inPlay }),
             };
@@ -137,6 +144,27 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
       };
     },
   };
+}
+
+/** `changes` with the moves no press could tell of the notes in play: a replay ends on the places the play ended on. */
+function withPendingMoves(
+  changes: ReadonlyMap<Note, readonly ConditionalNoteChange[]>,
+  pending: ReadonlyMap<Note, PendingMove>,
+): ReadonlyMap<Note, readonly ConditionalNoteChange[]> {
+  const all = new Map(changes);
+  for (const [note, { state, choice }] of pending) {
+    if (!isInPlay(state)) continue;
+    const kept = changes.get(note) ?? [];
+    const last = kept.at(-1);
+    const place = readPlace(note);
+    all.set(
+      note,
+      last?.block === choice.block && last.clock === choice.clock
+        ? [...kept.slice(0, -1), { ...last, place }]
+        : [...kept, { ...choice, place }],
+    );
+  }
+  return all;
 }
 
 /** Whether `note` is out of play wherever it is: no press waits for it, and no choice to come switches it by its tag. */
