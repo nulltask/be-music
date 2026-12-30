@@ -49,7 +49,7 @@ export function resolveBeatorajaPlayStyleOps(style: BeatorajaPlayStyle): number[
         BEATORAJA_OP.PLAYSTYLE_DOUBLE_OR_BATTLE,
         BEATORAJA_OP.PLAYSTYLE_BATTLE_OR_GHOST_BATTLE,
       ];
-    default:
+    case 'SINGLE':
       return [];
   }
 }
