@@ -1,7 +1,15 @@
 import { expect } from 'vite-plus/test';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../db/client.ts';
-import { makeChart, makeReplay, submissionBody, signInAnonymously, ORIGIN, startTestBindings } from './support.ts';
+import {
+  listChart,
+  makeChart,
+  makeReplay,
+  submissionBody,
+  signInAnonymously,
+  ORIGIN,
+  startTestBindings,
+} from './support.ts';
 
 export async function insightsFixture() {
   const { env, dispose } = await startTestBindings();
@@ -19,7 +27,6 @@ export async function insightsFixture() {
   });
   expect(response.status).toBe(201);
   const { scoreId } = (await response.json()) as { scoreId: string };
-  const list = () =>
-    env.DB.prepare("update chart set status='listed' where chart_fingerprint=?").bind(fingerprint).run();
+  const list = () => listChart(env, fingerprint);
   return { env, db, dispose, request, cookie, fingerprint, scoreId, list };
 }

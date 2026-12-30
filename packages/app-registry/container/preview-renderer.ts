@@ -5,7 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderJSON } from '@be-music/chart-audio-renderer';
-import { createMeasureTimeline, planBMDSynthesis, resolveChart, resolveChartAssetKey } from '@be-music/chart-model';
+import {
+  createMeasureTimeline,
+  listAutoPlaySounds,
+  planBMDSynthesis,
+  resolveChart,
+  resolveChartAssetKey,
+} from '@be-music/chart-model';
 import { chartFormatOf } from '../src/scan/chart-format.ts';
 import { caseInsensitiveLookup, parseChartBytes } from '../src/scan/analyze.ts';
 import { previewChart, withResolvedSounds } from '../src/convert/preview-chart.ts';
@@ -103,7 +109,7 @@ export async function renderPreview(input: string, directory: string): Promise<S
   if (planBMDSynthesis(resolved) !== undefined && fontName === undefined) {
     throw new Error('The chart plays synthesizer sounds and names no SoundFont of the draft.');
   }
-  const last = resolved.sampleTriggers.reduce((latest, trigger) => Math.max(latest, trigger.seconds), 0);
+  const last = listAutoPlaySounds(resolved).reduce((latest, trigger) => Math.max(latest, trigger.seconds), 0);
   if (!(last <= MAX_SONG_SECONDS)) throw new Error('The song is too long to render.');
   const warnings: string[] = [];
   const song = await renderJSON(chart, {

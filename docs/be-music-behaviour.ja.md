@@ -211,17 +211,17 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 
 詳細：[Player 実装仕様 — 音声処理](./player-runtime.ja.md#音声処理)、[互換性ノート §2.19](./format-compat-bms.ja.md#219-アセットファイルの探し方)。
 
-| 挙動                                                                                                                                                             | 参照実装                                                                     | 種別 | コード                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- | ----------------------------------------------------------- |
-| `#WAVCMD`、`#EXWAVxx`、`#PATH_WAV` が効く（[ADR 0024](./adr/0024-extended-bms-audio.ja.md)）。                                                                   | LR2 も beatoraja も読まない。                                                | 拡張 | [`wav-directives.ts`][wav]、[`sample-path.ts`][sample-path] |
-| BMS の `#WAV` スロットは同時に 1 音、bmson の切り出しは重ねて鳴らす。この規則はスロットごとに決まるので、混在の NONSTOP コースの中の BMS ステージも 1 音のまま。 | LR2 はスロットごとに 1 音。                                                  | 選択 | [`wav-directives.ts`][wav] `usesMonophonicWAVPlayback`      |
-| チャネル `97` と `98` は、そのあとに鳴り始める音の音量を決める。すでに鳴っている音の音量は変えない。                                                             | 未定義。                                                                     | 選択 | [`web-audio-session.ts`][web-audio]                         |
-| 途中で切る切り出しは 1 ms のフェードで終える。                                                                                                                   | 未定義。                                                                     | 選択 | [`audio-transform.ts`][audio-transform]                     |
-| ブラウザは、キー音と BGM を別々のコンプレッサーに通し、最後に 1 つのリミッターに通す。ターミナルは、リミッターを切ったとき BGM だけを下げる。                    | Be-Music 独自のミックス。                                                    | 選択 | [`audio-bus.ts`][audio-bus]、[`session.ts`][node-session]   |
-| 見つからないファイルは、書かれた名前を最初に、次に別の拡張子で探す。Be-Music 独自なのは順序だけで、web プレイヤーは `.opus` と `.webp` を先に試す。              | LR2 は `.ogg` と `.wav` を試す。beatoraja は書かれた名前を最初には試さない。 | 選択 | [`collection.ts`][collection]                               |
-| 見つからない動画は、譜面のフォルダと親フォルダで別の動画の拡張子を探し、そのあと静止画として探す。                                                               | LR2 は画像だけを試す。beatoraja は動画、次に画像を試す。                     | 選択 | [`collection.ts`][collection] `resolveChartBGAAsset`        |
-| プレビュー用のファイルがないか再生できなければ、ブラウザは譜面そのものを 30 秒鳴らし、最後の 3 秒でフェードアウトする。                                          | LR2 は何も鳴らさない。                                                       | 拡張 | [`preview.ts`][preview]                                     |
-| このプレビューと PRACTICE の小節の試聴は、プレイと同じ音で鳴らす（スロットの効果、`97` / `98` の音量、bmson のスライス、合成音）。                               | LR2 にはどちらもない。                                                       | 拡張 | [`preview-voices.ts`][preview-voices]                       |
+| 挙動                                                                                                                                                             | 参照実装                                                                     | 種別 | コード                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- | --------------------------------------------------------------------- |
+| `#WAVCMD`、`#EXWAVxx`、`#PATH_WAV` が効く（[ADR 0024](./adr/0024-extended-bms-audio.ja.md)）。                                                                   | LR2 も beatoraja も読まない。                                                | 拡張 | [`wav-directives.ts`][wav]、[`asset-resolution.ts`][asset-resolution] |
+| BMS の `#WAV` スロットは同時に 1 音、bmson の切り出しは重ねて鳴らす。この規則はスロットごとに決まるので、混在の NONSTOP コースの中の BMS ステージも 1 音のまま。 | LR2 はスロットごとに 1 音。                                                  | 選択 | [`sound-playback.ts`][sound] `createSoundVoiceResolver`               |
+| チャネル `97` と `98` は、そのあとに鳴り始める音の音量を決める。すでに鳴っている音の音量は変えない。                                                             | 未定義。                                                                     | 選択 | [`web-audio-session.ts`][web-audio]                                   |
+| 途中で切る切り出しは 1 ms のフェードで終える。                                                                                                                   | 未定義。                                                                     | 選択 | [`audio-transform.ts`][audio-transform]                               |
+| ブラウザは、キー音と BGM を別々のコンプレッサーに通し、最後に 1 つのリミッターに通す。ターミナルは、リミッターを切ったとき BGM だけを下げる。                    | Be-Music 独自のミックス。                                                    | 選択 | [`audio-bus.ts`][audio-bus]、[`session.ts`][node-session]             |
+| 見つからないファイルは、書かれた名前を最初に、次に別の拡張子で探す。Be-Music 独自なのは順序だけで、`.opus` と `.webp` を先に試す。                               | LR2 は `.ogg` と `.wav` を試す。beatoraja は書かれた名前を最初には試さない。 | 選択 | [`asset-resolution.ts`][asset-resolution]                             |
+| 見つからない動画は、譜面のフォルダと親フォルダで別の動画の拡張子を探し、そのあと静止画として探す。                                                               | LR2 は画像だけを試す。beatoraja は動画、次に画像を試す。                     | 選択 | [`asset-resolution.ts`][asset-resolution]                             |
+| プレビュー用のファイルがないか再生できなければ、ブラウザは譜面そのものを 30 秒鳴らし、最後の 3 秒でフェードアウトする。                                          | LR2 は何も鳴らさない。                                                       | 拡張 | [`preview.ts`][preview]                                               |
+| このプレビューと PRACTICE の小節の試聴は、プレイと同じ音で鳴らす（スロットの効果、`97` / `98` の音量、bmson のスライス、合成音）。                               | LR2 にはどちらもない。                                                       | 拡張 | [`preview-voices.ts`][preview-voices]                                 |
 
 ## 10. BGA
 
@@ -265,6 +265,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [bmson-keys]: ../packages/chart-parser/src/core/bmson-keys.ts
 [lrx]: ../packages/chart-parser/src/core/lrx.ts
 [cf-model]: ../packages/chart-model/src/control-flow.ts
+[sound]: ../packages/chart-model/src/sound-playback.ts
 [wav]: ../packages/chart-model/src/wav-directives.ts
 [channels]: ../packages/chart-model/src/channels.ts
 [resolved-notes]: ../packages/chart-model/src/resolved-notes.ts
@@ -318,7 +319,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [rejudge]: ../packages/player-engine/src/replay/rejudge.ts
 [course-run]: ../packages/player-engine/src/course/run.ts
 [nonstop-plan]: ../packages/player-engine/src/course/nonstop/plan.ts
-[sample-path]: ../packages/audio-sample/src/sample-path.ts
+[asset-resolution]: ../packages/chart-model/src/asset-resolution.ts
 [node-session]: ../packages/player-node-audio/src/session.ts
 [audio-transform]: ../packages/shared-utils/src/audio-transform.ts
 [web-input]: ../packages/player-browser/src/runtime/web-input-runtime.ts

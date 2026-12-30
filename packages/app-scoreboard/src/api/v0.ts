@@ -474,7 +474,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
       tags: ['Rankings'],
       summary: 'A chart’s ranking',
       description:
-        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.',
+        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included. A chart not listed yet has nobody but me on it, or my rivals once I have a record on it.',
       responses: {
         200: json('A page of the ranking.', rankingResponse),
         401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
@@ -494,6 +494,7 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
         // A rival is someone the player picked, guest or not.
         includeAnonymous: rivals || isOn(query.anonymous),
         playedHereOnly: isOn(query.played),
+        viewerId: userId,
         ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
       };
       const ranking = await loadRanking(c.get('db'), filter, { offset: query.offset, limit: query.limit });
@@ -506,7 +507,8 @@ function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
     describeRoute({
       tags: ['Rankings'],
       summary: 'My rank on a chart',
-      description: 'My best on the chart and my rank among every player, anonymous ones included.',
+      description:
+        'My best on the chart and my rank among every player, anonymous ones included; alone on a chart not listed yet.',
       responses: {
         200: json('My rank.', myRankResponse),
         401: signInRequired,

@@ -1,6 +1,5 @@
 import { monitorFrameRate } from '../../pane-controls.ts';
 import { getBrowserWorkerCount, setBrowserWorkerCount } from '@be-music/player-browser/compute';
-import { storeWorkerCount } from '../../worker-settings.ts';
 // The Options dialog's Advanced folder. It is built with the dialog as `this` (`OptionsDialog`).
 import type { OptionsDialog } from './index.ts';
 import { buildBGATranscodeFolder } from './library.ts';
@@ -17,14 +16,7 @@ export function buildDeveloperFolder(this: OptionsDialog): void {
       max: Math.max(1, navigator.hardwareConcurrency || 2),
       step: 1,
     })
-    .on('change', ({ value: count }) => {
-      setBrowserWorkerCount(count);
-      try {
-        storeWorkerCount(globalThis.localStorage, getBrowserWorkerCount());
-      } catch {
-        /* Storage can be disabled. */
-      }
-    });
+    .on('change', ({ value: count }) => setBrowserWorkerCount(count));
   this.place('autoPauseOnBlur')
     .addBinding(this.guiState, 'autoPauseOnBlur', { label: 'Auto pause on blur' })
     .on('change', ({ value }) => {

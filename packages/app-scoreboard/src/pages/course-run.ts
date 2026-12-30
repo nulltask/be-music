@@ -39,7 +39,7 @@ function RunVisibilityCard(props: { courseScoreId: string; hidden: boolean }, me
       >
         ${props.hidden ? t.show : t.hide}
       </button>
-      <p class="text-destructive text-sm" data-visibility-status role="status" hidden></p>
+      <be-music-status class="text-destructive text-sm" data-visibility-status role="status" hidden></be-music-status>
     </div>
   </section>`;
 }

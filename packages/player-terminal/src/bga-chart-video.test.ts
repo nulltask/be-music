@@ -1,6 +1,7 @@
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { openChartFolder } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { chartVideoSeconds, loadChartVideo } from './bga-chart-video.ts';
@@ -142,7 +143,7 @@ describe('#MOVIE in the terminal', () => {
 
 test('reduces the colours of the video to its #VIDEOCOLORS', async () => {
   const colours = async (lines: string) => {
-    const { source } = (await loadChartVideo(parseBMS(lines), { baseDir }))!;
+    const { source } = (await loadChartVideo(parseBMS(lines), { folder: openChartFolder(baseDir) }))!;
     if (source.kind !== 'video') throw new Error('not a video');
     return new Set(source.frames[0]!.frame.rgb);
   };

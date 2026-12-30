@@ -430,6 +430,7 @@ export type PlayViewEvent =
       readonly atMs: number;
     }
   | { readonly kind: 'full-combo'; readonly atMs: number }
+  /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly atMs: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly atMs: number }
   | { readonly kind: 'bomb-retired'; readonly channel: string }

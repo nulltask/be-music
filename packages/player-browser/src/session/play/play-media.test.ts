@@ -62,6 +62,7 @@ function context(
     chart: { chart: createEmptyJSON('bms'), chartPath: 'a/chart.bms' } as never,
     source: {} as never,
     resolvedChart: createEmptyJSON('bms'),
+    preparedChart: { resolvedChart: resolveChart(createEmptyJSON('bms')) },
     disposed: false,
     tempo: 1,
     playbackTempo: 1,

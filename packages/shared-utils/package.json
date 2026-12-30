@@ -35,11 +35,6 @@
       "types": "./dist/optional-node-module.d.ts",
       "default": "./dist/optional-node-module.js"
     },
-    "./path": {
-      "source": "./src/path.ts",
-      "types": "./dist/path.d.ts",
-      "default": "./dist/path.js"
-    },
     "./pcm": {
       "source": "./src/pcm.ts",
       "types": "./dist/pcm.d.ts",

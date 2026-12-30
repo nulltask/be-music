@@ -48,7 +48,7 @@ describe.each(CHANNELS)('a %s object at the position of one in a branch', (chann
   const branch = ['#RANDOM 1', '#IF 1', own, `#003${channel}:01`, '#ENDIF', '#ENDRANDOM'];
 
   test.each([
-    ['after', [...branch, shared], [shared]],
+    ['after', [...branch, shared], [own, shared]],
     ['before', [shared, ...branch], [shared, own]],
   ] as const)('keeps its place %s the branch when an edited chart is written', (_side, lines, written) => {
     const json = parse(lines);
@@ -66,9 +66,9 @@ describe('a measure length set in a branch and outside', () => {
   const branch = ['#RANDOM 1', '#IF 1', '#00202:0.5', '#00302:3', '#ENDIF', '#ENDRANDOM'];
 
   test.each([
-    ['after', [...branch, '#00202:2'], ['#00202:2']],
+    ['after', [...branch, '#00202:2'], ['#00202:0.5', '#00202:2']],
     ['before', ['#00202:2', ...branch], ['#00202:2', '#00202:0.5']],
-    ['of 1 after', [...branch, '#00202:1'], ['#00202:1']],
+    ['of 1 after', [...branch, '#00202:1'], ['#00202:0.5', '#00202:1']],
     ['of 1 before', ['#00202:1', ...branch], ['#00202:1', '#00202:0.5']],
   ] as const)('keeps the place of the line %s the branch when an edited chart is written', (_side, lines, written) => {
     const json = parse(lines);
@@ -78,10 +78,10 @@ describe('a measure length set in a branch and outside', () => {
     expect(objectLines(output, '02')).toEqual(written);
     expect(output).toContain('#00302:3');
     expect(timingOf(parseBMS(output))).toEqual(timingOf(json));
-    // With a moved note the lines are written anew, without the lengths of 1, which are what a measure has anyway.
+    // With a moved note the lines are written anew, without a length of 1 that no branch above it replaces.
     json.events.find((event) => event.channel === '11')!.channel = '12';
     const anew = stringifyBMS(json);
-    expect(objectLines(anew, '02')).toEqual(written.filter((line) => line !== '#00202:1'));
+    expect(objectLines(anew, '02')).toEqual(written[0] === '#00202:1' ? written.slice(1) : written);
     expect(timingOf(parseBMS(anew))).toEqual(timingOf(json));
   });
 

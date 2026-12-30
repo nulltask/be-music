@@ -11,7 +11,6 @@ import { resolvePlannedRecordPolicy, resolveReplayRecordPolicy } from '@be-music
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { PlayerGUIState } from '../types.ts';
 import { plannedPlayOf, type RecordConsequenceState } from './record-consequence.ts';
-import { storeVolumes } from './settings.ts';
 
 /** The volume options, in percent. */
 export type VolumeOption = 'masterVolume' | 'keyVolume' | 'bgmVolume';
@@ -34,7 +33,7 @@ export type SceneSettingOption = VolumeOption | (typeof REPLAY_AUTO_SAVE_OPTIONS
 
 type VolumeState = Pick<PlayerGUIState, VolumeOption | 'muted'>;
 
-/** Applies the volume `option` as the settings have it to what sounds now, and remembers the volumes. */
+/** Applies the volume `option` as the settings have it to what sounds now. The caller saves the settings. */
 export function applyVolumeOption(
   option: VolumeOption,
   settings: VolumeState,
@@ -42,12 +41,6 @@ export function applyVolumeOption(
 ): void {
   if (option === 'masterVolume') setMasterVolume(settings.muted ? 0 : settings.masterVolume / 100);
   else play?.setAudioVolume(option === 'keyVolume' ? 'key' : 'bgm', settings[option] / 100);
-  storeVolumes({
-    masterVolume: settings.masterVolume,
-    muted: settings.muted,
-    keyVolume: settings.keyVolume,
-    bgmVolume: settings.bgmVolume,
-  });
 }
 
 /** The settings the scenes take. */

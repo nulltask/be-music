@@ -221,6 +221,19 @@ export function isFullCombo(score: {
   return score.fullCombo ?? (score.total > 0 && score.perfect + score.great + score.good >= score.total);
 }
 
+/**
+ * Whether a combo of `combo` makes the play a full combo: it covers every note. A running play goes by its combo and not
+ * by its counts, which on 9 KEY may hold a BAD on a note hit afterwards, and which do not tell that an empty POOR cut the
+ * combo. The play's own verdict (`fullCombo`) stands where `total` is not the notes played, as in {@link isFullCombo}.
+ */
+export function reachesFullCombo(play: {
+  readonly total: number;
+  readonly combo: number;
+  readonly fullCombo?: boolean | undefined;
+}): boolean {
+  return play.fullCombo ?? (play.total > 0 && play.combo >= play.total);
+}
+
 /** What the clear lamp of a single play is read from. */
 export interface PlayClearLampFacts {
   /** The judge ruleset the play ran under (`lr2`, `beatoraja`, `dx`); an unknown or missing value uses the shared defaults. */
@@ -294,7 +307,7 @@ export function resolveCourseClearLamp(run: CourseClearLampFacts): ClearLamp {
     top: known ? topClearLamp(run.ruleset) : 'FULL_COMBO',
     cleared: run.cleared,
     gaugeLamp: courseGaugeClearLamp(run.gauge, run.gaugeSource ?? run.ruleset, run.gaugeType),
-    fullCombo: run.fullCombo ?? (run.noteCount > 0 && run.maxCombo >= run.noteCount),
+    fullCombo: reachesFullCombo({ total: run.noteCount, combo: run.maxCombo, fullCombo: run.fullCombo }),
     great: run.judge.great,
     good: run.judge.good,
   });

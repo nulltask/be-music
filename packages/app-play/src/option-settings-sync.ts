@@ -10,7 +10,7 @@ import {
   writeOptionSettings,
   type OptionSettingsDocument,
 } from './option-settings.ts';
-import { mergeOptionEdits } from './option-settings-merge.ts';
+import { hasOptionEdits, mergeOptionEdits, withoutLists } from './option-settings-merge.ts';
 import { clearPlayerSettings, type PlayerStorage } from './player-storage.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
@@ -87,6 +87,41 @@ function mergeSourceEdits(base: Settings, local: Settings, remote: Settings) {
   return edits;
 }
 
+/** The account's document as the server last acknowledged it. What this browser holds differently was changed on it since. */
+interface Checkpoint {
+  readonly document: OptionSettingsDocument;
+  /** Whether it holds every setting. Older versions kept only the favourites and the library's lists. */
+  readonly complete: boolean;
+}
+
+/**
+ * The settings to store when this browser and another device both changed the document since `base`: `remote`, with what
+ * `local` changed. Each option and each entry of a list counts on its own, and of two changes to the same option this
+ * one stands, since it reaches the server last.
+ */
+function mergeDeviceEdits(
+  base: Checkpoint | undefined,
+  local: OptionSettingsDocument,
+  remote: OptionSettingsDocument,
+): Settings {
+  const from = base?.document.settings ?? {};
+  // Without a checkpoint of the options, nothing tells which side changed one: the newer document has them all.
+  const options = base?.complete
+    ? mergeOptionEdits(remote.settings, from, local.settings)
+    : remote.updatedAt >= local.updatedAt
+      ? remote.settings
+      : local.settings;
+  return {
+    ...options,
+    ...(base?.complete || from.externalSources ? mergeSourceEdits(from, local.settings, remote.settings) : {}),
+    favorites: mergeFavoriteEdits(
+      from.favorites ?? emptyFavorites,
+      local.settings.favorites ?? from.favorites ?? emptyFavorites,
+      remote.settings.favorites ?? emptyFavorites,
+    ),
+  };
+}
+
 /** One owner for immediate browser persistence and ordered, debounced remote publication. */
 export class OptionSettingsSync {
   private readonly storage: PlayerStorage | undefined;
@@ -122,14 +157,8 @@ export class OptionSettingsSync {
    */
   public save(document: OptionSettingsDocument): void {
     if (this.resetting) return;
-    const base = this.base();
-    if (
-      currentLibraryOwner()?.startsWith('account-') &&
-      (!base || (!base.settings.externalSources && this.local()?.updatedAt === base.updatedAt))
-    ) {
-      this.acknowledge(this.local() ?? { version: 0, updatedAt: 0, settings: {} });
-    }
     const stored = this.local();
+    this.checkpointBeforeEdit(stored);
     const settings =
       this.saved && (stored || this.documentSeen)
         ? mergeOptionEdits(stored?.settings ?? {}, this.saved, document.settings)
@@ -188,8 +217,8 @@ export class OptionSettingsSync {
         const remote = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
         if (remote) this.clock = Math.max(this.clock, remote.updatedAt);
         if (generation !== this.generation || this.resetting || !sameDocument(this.local(), local)) return;
-        if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.updatedAt) this.apply(remote);
-        else if (remote && local && !remote.deleted && this.libraryEditsPending && this.base()) {
+        if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.document.updatedAt) this.apply(remote);
+        else if (remote && local && !remote.deleted && this.editsPending) {
           await this.publish(local);
         } else if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
         else if (local && (!remote || local.updatedAt > remote.updatedAt)) {
@@ -226,10 +255,12 @@ export class OptionSettingsSync {
     });
   }
 
-  private base(): OptionSettingsDocument | undefined {
+  private base(): Checkpoint | undefined {
     if (!currentLibraryOwner()?.startsWith('account-')) return undefined;
     try {
-      return parseOptionSettingsDocument(this.storage?.getItem(libraryKey(BASE_KEY)));
+      const text = this.storage?.getItem(libraryKey(BASE_KEY));
+      const document = parseOptionSettingsDocument(text);
+      return document && { document, complete: (JSON.parse(text!) as { complete?: unknown }).complete === true };
     } catch {
       return undefined;
     }
@@ -242,14 +273,8 @@ export class OptionSettingsSync {
         libraryKey(BASE_KEY),
         JSON.stringify({
           ...document,
-          settings: {
-            favorites: document.settings.favorites,
-            folderOnlySourceURLs: document.settings.folderOnlySourceURLs,
-            externalSources: document.settings.externalSources ?? [],
-            bemuseServerURLs: document.settings.bemuseServerURLs,
-            courseTableURLs: document.settings.courseTableURLs,
-            removedDefaultCourseTableURLs: document.settings.removedDefaultCourseTableURLs,
-          },
+          complete: true,
+          settings: { ...document.settings, externalSources: document.settings.externalSources ?? [] },
         }),
       );
     } catch {
@@ -257,16 +282,40 @@ export class OptionSettingsSync {
     }
   }
 
+  /** Makes sure the edit about to be stored can be told from what `stored`, the document it changes, already held. */
+  private checkpointBeforeEdit(stored: OptionSettingsDocument | undefined): void {
+    const base = this.base();
+    if (stored) {
+      // Nothing changed since an older version's checkpoint, so the document is what the server acknowledged.
+      if (!base || (!base.complete && stored.updatedAt === base.document.updatedAt)) this.acknowledge(stored);
+    } else if (!base || base.document.deleted) {
+      // The first document holds every option. Those the page opened with are defaults, which must not win over what
+      // another device chose.
+      this.acknowledge({
+        version: 0,
+        updatedAt: base?.document.updatedAt ?? 0,
+        settings: withoutLists(this.saved ?? {}),
+      });
+    }
+  }
+
   public get favoritesPending(): boolean {
     if (!currentLibraryOwner()?.startsWith('account-')) return false;
     return (
       JSON.stringify(this.local()?.settings.favorites ?? emptyFavorites) !==
-      JSON.stringify(this.base()?.settings.favorites ?? emptyFavorites)
+      JSON.stringify(this.base()?.document.settings.favorites ?? emptyFavorites)
     );
   }
 
-  private get libraryEditsPending(): boolean {
-    return this.favoritesPending || this.sourcesPending;
+  /** Whether this browser holds an edit of the account's settings that the server has not acknowledged. */
+  private get editsPending(): boolean {
+    const base = this.base();
+    if (!base) return false;
+    return (
+      this.favoritesPending ||
+      this.sourcesPending ||
+      (base.complete && hasOptionEdits(base.document.settings, this.local()?.settings ?? {}))
+    );
   }
 
   private readonly sourceListeners = new Set<(pending: boolean) => void>();
@@ -281,13 +330,14 @@ export class OptionSettingsSync {
   }
 
   public get sourcesPending(): boolean {
-    const base = this.base()?.settings;
+    const base = this.base()?.document.settings;
     const local = this.local()?.settings;
     // Older checkpoints only tracked favorites.
     return !!base?.externalSources && !!local && JSON.stringify(sources(local, base)) !== JSON.stringify(sources(base));
   }
 
-  public retryLibraryEdits(): Promise<void> {
+  /** Publishes the edits a request failed to, once the browser is online again. */
+  public retryPendingEdits(): Promise<void> {
     if (this.pending) return this.flush();
     const reset = this.resetPending();
     if (reset && !this.resetting) {
@@ -300,7 +350,7 @@ export class OptionSettingsSync {
         if (local && local.updatedAt > reset.updatedAt) await this.publish(local);
       });
     }
-    if (!this.resetting && this.libraryEditsPending) this.pending = {};
+    if (!this.resetting && this.editsPending) this.pending = {};
     return this.flush();
   }
 
@@ -390,24 +440,18 @@ export class OptionSettingsSync {
       !current ||
       current.deleted ||
       current.updatedAt <= outgoing.updatedAt ||
-      !sameDocument(base, this.base())
+      JSON.stringify(base) !== JSON.stringify(this.base())
     )
       return;
 
     // A second edit can undo the first while its PUT is in flight. Compare it against
     // the accepted write, including any other browser's changes from a conflict retry.
     if (!sameDocument(stored, outgoing)) {
-      const favorites = mergeFavoriteEdits(
-        outgoing.settings.favorites ?? emptyFavorites,
-        current.settings.favorites ?? outgoing.settings.favorites ?? emptyFavorites,
-        stored.settings.favorites ?? emptyFavorites,
-      );
-      const edits = mergeSourceEdits(outgoing.settings, current.settings, stored.settings);
       writeOptionSettings(
         {
           ...current,
           updatedAt: this.nextTimestamp(stored.updatedAt + 1),
-          settings: { ...current.settings, ...edits, favorites },
+          settings: mergeDeviceEdits({ document: outgoing, complete: true }, current, stored),
         },
         this.storage,
       );
@@ -431,7 +475,7 @@ export class OptionSettingsSync {
         headers: {
           'content-type': 'application/json',
           ...this.ownerHeaders(),
-          ...(conditional ? { 'be-music-settings-base': String(base?.updatedAt ?? -1) } : {}),
+          ...(conditional ? { 'be-music-settings-base': String(base?.document.updatedAt ?? -1) } : {}),
         },
         body: JSON.stringify(document),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -449,23 +493,14 @@ export class OptionSettingsSync {
         const remote = parseOptionSettingsDocument(await read.text());
         if (!remote || owner !== currentLibraryOwner() || this.resetting) return undefined;
         if (remote.deleted) return remote;
-        const favorites = mergeFavoriteEdits(
-          base?.settings.favorites ?? emptyFavorites,
-          document.settings.favorites ?? base?.settings.favorites ?? emptyFavorites,
-          remote.settings.favorites ?? emptyFavorites,
-        );
-        const settings = remote.updatedAt >= document.updatedAt ? remote.settings : document.settings;
-        const edits = base?.settings.externalSources
-          ? mergeSourceEdits(base.settings, document.settings, remote.settings)
-          : {};
         return this.request(
           'PUT',
           {
             version: 0,
             updatedAt: this.nextTimestamp(remote.updatedAt + 1),
-            settings: { ...settings, ...edits, favorites },
+            settings: mergeDeviceEdits(base, document, remote),
           },
-          remote,
+          { document: remote, complete: true },
           false,
         );
       }
