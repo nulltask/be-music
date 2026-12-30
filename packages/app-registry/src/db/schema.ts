@@ -607,8 +607,8 @@ export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
 /**
  * The current generation of each catalog and the R2 snapshot of it, once built. A publication change advances the
- * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The global Bemuse
- * catalog has the empty `target_id`.
+ * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The key names the
+ * builder of the snapshot (`CATALOG_BUILDER`). The global Bemuse catalog has the empty `target_id`.
  */
 export const catalogGenerations = sqliteTable(
   'catalog_generations',

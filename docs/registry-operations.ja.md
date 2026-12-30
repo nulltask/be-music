@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
+- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで使い回され、それで準備したドラフトのマニフェストも変わりません。新しいイメージの出力に置き換える必要があるときは、レシピに新しい ID を付けてください（[バージョンとマイグレーション](./versioning.ja.md#6-サービス)）。`recipes.test.ts` は、ツールチェーンの名前を Dockerfile が入れるものに合わせ、レシピの新しいダイジェストを記録するまで失敗します。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。新しいフィンガープリントをデプロイしたら、保存済みのものを計算し直します（§5.3）。
 
 ### 2.2 本番デプロイの前に
