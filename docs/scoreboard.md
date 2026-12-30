@@ -345,9 +345,11 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
   so they do not count), or once it appears in a difficulty table the Scoreboard follows. Until then nobody learns that
-  someone else played it: its ranking, its player and play counts and the ranks the API answers, the answer to a
-  submission among them, tell each player of their own plays alone (`toldTo` in `src/ranking.ts`). Only a player with a
-  record on it learns of their rivals' (section 9).
+  someone else played it: its ranking, its player and play counts, the place of a play in the lists of latest plays and
+  the ranks the API answers, the answer to a submission among them, tell each player of their own plays alone. Only a
+  player with a record on it learns of their rivals' (section 9). Every query that counts or names a chart's players
+  takes its condition from `src/told-plays.ts`, and `src/unlisted-charts.test.ts` asks every route before and after
+  another player plays such a chart: a new route has to be added to it.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
   progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
   tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`

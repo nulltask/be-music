@@ -4,6 +4,7 @@ import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { chartJudgmentCount } from './judgment-count.ts';
 import type { RulesetId } from './rulesets.ts';
+import { listedChart, toldOfRivals } from './told-plays.ts';
 
 /**
  * The charts on which a player and one of their rivals are compared, for the web player's Rivals folders
@@ -239,7 +240,7 @@ export async function listRivalCharts(
         and m.ruleset = t.ruleset and m.assisted = 0
       ${plays}
     where t.user_id = ${rival.user_id} and t.ruleset = ${query.ruleset} and t.assisted = 0
-      and (c.status = 'listed' or m.user_id is not null) and ${where} ${after}
+      and ${toldOfRivals(listedChart('c'), sql`m.user_id is not null`)} and ${where} ${after}
     order by order_first, order_second, t.chart_fingerprint limit ${query.limit + 1}`);
   return toChartPage(rows, query.limit, () => ({ handle: rival.handle, displayName: rival.display_name }));
 }
