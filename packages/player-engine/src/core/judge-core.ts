@@ -18,7 +18,7 @@ import {
 import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
 import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
-import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
+import { AnyKeyRoutes } from './any-key.ts';
 import {
   createInputSourceLookup,
   inputSourceKey,
@@ -141,8 +141,8 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
  * The keys an input is held and routed by: its source's key when it named one, else its tokens. A live play and a
  * replay of it name the same sources, so their lane holds and ANY KEY routes agree.
  */
-function inputKeys(tokens: readonly string[] | undefined, source: InputSource | undefined): readonly string[] {
-  return source === undefined ? (tokens ?? []) : [inputSourceKey(source)];
+function inputKeys(tokens: readonly string[], source: InputSource | undefined): readonly string[] {
+  return source === undefined ? tokens : [inputSourceKey(source)];
 }
 
 /**
@@ -203,14 +203,8 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       return;
     }
     case 'hold':
-      holdLanes(
-        state,
-        state.config.anyKey === true
-          ? state.anyKeyRoutes.routedLanes(anyKeyRouteKeys(inputKeys(input.tokens, input.source), input.channels))
-          : input.channels,
-        input.inferred === true,
-        emit,
-      );
+      // An ANY KEY press holds the lane it is routed to itself (`pressAnyKey`).
+      if (state.config.anyKey !== true) holdLanes(state, input.channels, input.inferred === true, emit);
       return;
     case 'release': {
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
@@ -356,7 +350,7 @@ function processReplayEventsUntil(
     // An event whose source the table does not hold is keyed by its id, so its press and release still pair up.
     const tokens = source === undefined ? [`#${event.source}`] : [];
     if (event.action === 'down') {
-      runJudgeCoreStep(state, { kind: 'hold', channels, tokens, ...(source !== undefined ? { source } : {}) }, emit);
+      runJudgeCoreStep(state, { kind: 'hold', channels }, emit);
       emit({ kind: 'input-time', seconds: eventSec });
       runJudgeCoreStep(
         state,

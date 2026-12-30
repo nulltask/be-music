@@ -238,9 +238,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
   };
   /** Holds the keys that went down, and lets those go that came up at chart second `nowSec`. */
   const changeKeys = (command: KeyStateCommand, nowSec: number, nowMs: number): void => {
-    const heldTokens = [...command.pressTokens, ...command.repeatTokens];
-    const heldChannels = mapInputChannels(command.pressTokens, command.repeatTokens);
-    step({ kind: 'hold', channels: heldChannels, tokens: heldTokens, ...sourceOf(command, heldTokens) });
+    step({ kind: 'hold', channels: mapInputChannels(command.pressTokens, command.repeatTokens) });
     const { releaseTokens: tokens } = command;
     const channels = mapInputChannels(tokens);
     if (channels.size === 0) return;

@@ -100,9 +100,9 @@ export function resolveAnyKeyPressRoute(
 
 /**
  * An ANY KEY press (#751): routed by {@link resolveAnyKeyPressRoute} to a lane, which its keys then hold down until
- * they come up. The key's own `hold` may arrive before the press (a replay) or after it (live input), so the press
- * holds the routed lane itself and a `hold` holds only lanes its keys were already routed to. The replay records the
- * keys' own lanes, so a simulation routes the press again.
+ * they come up. The press holds the routed lane itself, and the keys' own `hold` holds none: one that arrives before the
+ * press (a replay) would find the lane of the keys' last press, where a long note let go since would be picked up again.
+ * The replay records the keys' own lanes, so a simulation routes the press again.
  */
 export function pressAnyKey(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
   const own = input.recordedChannels;
