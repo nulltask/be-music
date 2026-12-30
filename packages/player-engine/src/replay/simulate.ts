@@ -251,6 +251,8 @@ interface SimRelease {
   readonly timeUs: number;
   /** The µs it happened at, on the running clock. */
   readonly clockUs: number;
+  /** The chart µs it is judged at: later for one that waited for a block behind a press. */
+  readonly viewUs: number;
 }
 
 /** A press on its way to a judgment. */
@@ -358,7 +360,7 @@ class ReplaySimulation {
         const view = this.viewAt(input.undecided === undefined ? SEES_EVERY_BRANCH : input.timeUs);
         this.handleDown(input, timeUs, view, reversalUs === undefined || input.timeUs <= reversalUs);
       } else {
-        this.handleUp({ input, timeUs, clockUs: input.timeUs });
+        this.handleUp({ input, timeUs, clockUs: input.timeUs, viewUs: input.timeUs });
       }
     }
     // ESC stops at the recorded instant.
@@ -901,7 +903,7 @@ class ReplaySimulation {
       return;
     }
     // A mine takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
-    const mines = pressMines(this.config, press, this.replay.chart.reversalTimeUs);
+    const mines = pressMines(this.config, press, this.waits.reversalAt(press.viewUs));
     if (mines === undefined) {
       this.waitForBranch(press, (waited) => this.takePress(waited));
       return;
@@ -1080,12 +1082,12 @@ class ReplaySimulation {
   /** The press waiting on `lane`, if there is one, may hit a long note, so its release waits with it. */
   private releaseWithWaitingPress(release: SimRelease, lane: SimLane): void {
     if (!this.waits.holdsLane([lane])) return;
-    this.waitForBlock(release.timeUs, [lane], () => {
-      if (lane.hold !== undefined) this.releaseLongNote(release, lane, lane.hold);
+    this.waitForBlock(release.timeUs, [lane], ({ viewUs }) => {
+      if (lane.hold !== undefined) this.releaseLongNote({ ...release, viewUs }, lane, lane.hold);
     });
   }
 
-  private releaseLongNote({ input, timeUs, clockUs }: SimRelease, lane: SimLane, hold: ActiveHold): void {
+  private releaseLongNote({ input, timeUs, clockUs, viewUs }: SimRelease, lane: SimLane, hold: ActiveHold): void {
     const source = this.sourceOf(input.source);
     const note = hold.note;
     // beatoraja: a scratch LN is let go only by the key that hit its head; another key's release is ignored.
@@ -1117,7 +1119,7 @@ class ReplaySimulation {
     const marginUs = note.scratch ? longNoteReleaseMarginUs.scratch : longNoteReleaseMarginUs.note;
     // A release at the tail is not early, whatever the timing of the head it is judged by.
     if (note.freeRelease !== true && dmUs > 0 && released.dmUs > 0) {
-      const waitsForTail = this.lnReleaseWaitsForTail(note);
+      const waitsForTail = this.lnReleaseWaitsForTail(note, viewUs);
       if (released.judge >= JUDGE_BAD && marginUs > 0) {
         // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).
         hold.pendingRelease = { atUs: clockUs + marginUs, tailDmUs: waitsForTail ? dmUs : undefined, ...released };
@@ -1132,9 +1134,9 @@ class ReplaySimulation {
   }
 
   /** Whether an LN let go early for a GOOD or better waits for its tail, as the engine's judge core has it. */
-  private lnReleaseWaitsForTail({ longStyle, endTimeUs }: SimNote): boolean {
-    const { reversalTimeUs = Number.POSITIVE_INFINITY } = this.replay.chart;
-    return this.config.lnReleaseWaitsForTail === true && longStyle === 1 && endTimeUs! < reversalTimeUs;
+  private lnReleaseWaitsForTail({ longStyle, endTimeUs }: SimNote, viewUs: number): boolean {
+    if (this.config.lnReleaseWaitsForTail !== true || longStyle !== 1) return false;
+    return endTimeUs! < (this.waits.reversalAt(viewUs) ?? Number.POSITIVE_INFINITY);
   }
 
   /**
@@ -1224,7 +1226,7 @@ class ReplaySimulation {
   /** Whether an ANY KEY press would wait on `lanes`, as the engine's judge core reads it (`awaitsBranchOnLanes`). */
   private awaitsBranchOnLanes(press: SimPress, lanes: readonly SimLane[]): boolean {
     if (press.decidedUs === SEES_EVERY_BRANCH) return false;
-    const mines = pressMines(this.config, { ...press, lanes }, this.replay.chart.reversalTimeUs);
+    const mines = pressMines(this.config, { ...press, lanes }, this.waits.reversalAt(press.viewUs));
     if (mines === undefined) return true;
     const judged = lanes.filter((lane) => lane.hold === undefined && !mines.absorbed.includes(lane));
     return judged.length > 0 && waitsForBranch(this.config, judged, press, selectCandidate(this.config, judged, press));
@@ -1241,7 +1243,12 @@ class ReplaySimulation {
     const keys = anyKeyRouteKeys([key], own);
     if (this.waits.holdsKey(keys)) {
       const lanes = this.resolveInputLanes(input);
-      this.waitForBlock(release.timeUs, lanes, () => this.releaseAnyKey(routes, release), keys);
+      this.waitForBlock(
+        release.timeUs,
+        lanes,
+        ({ viewUs }) => this.releaseAnyKey(routes, { ...release, viewUs }),
+        keys,
+      );
       return;
     }
     this.reopenedMines.release(key, release.timeUs);
@@ -1334,7 +1341,7 @@ class ReplaySimulation {
       });
     // Gives the press to the mine before `untilUs`, if one is next.
     const pressMineBefore = (untilUs: number): boolean => {
-      const mine = findChainedMine(this.config, lane, consumed, press, this.replay.chart.reversalTimeUs);
+      const mine = findChainedMine(this.config, lane, consumed, press, this.waits.reversalAt(press.viewUs));
       if (mine === undefined || mine.timeUs >= untilUs) return false;
       if (!isInReach(mine.timeUs)) return true;
       if (blockAheadUs(mine, press) !== undefined) waitForBranch();

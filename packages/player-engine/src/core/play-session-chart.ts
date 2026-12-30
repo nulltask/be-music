@@ -57,6 +57,7 @@ import {
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
@@ -654,6 +655,7 @@ function followBranchTiming(
     const selected = index === undefined ? resolvedChart : input.readBranchChart();
     const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
     const active = removed?.chart ?? selected;
+    if (index !== undefined) rememberReversal(conditional, index, taken.clock, active);
     taken = { chart: selected, clock: active };
     conditional.scrollModifierChanged = removed?.changed;
     const resolver = active.beatResolver;
@@ -712,6 +714,18 @@ function followBranchTiming(
     }
   };
   return (seconds) => currentBeat(seconds);
+}
+
+/** Keeps the reversal that block `index` changes, for the replay: an input before the block was judged by it. */
+function rememberReversal(
+  conditional: ConditionalPlay,
+  index: number,
+  { timing: { reversal: before } }: ResolvedChart,
+  { timing: { reversal: after } }: ResolvedChart,
+): void {
+  if (before === undefined ? after === undefined : after && toJudgeUs(before.seconds) === toJudgeUs(after.seconds))
+    return;
+  (conditional.previousReversals ??= new Map()).set(index, before?.seconds);
 }
 
 /**

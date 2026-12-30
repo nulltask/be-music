@@ -68,6 +68,32 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
   });
 
+  test.each([
+    ['brings one', REVERSING, {}, { timeUs: 2_500_000 }, 'conditional'],
+    [
+      'takes one away',
+      ['#CONDITIONAL 2', '#WHEN MISS>=1', '#DEFAULT', '#00308:01', '#ENDCONDITIONAL'],
+      { timeUs: 3_000_000 },
+      {},
+      'timing',
+    ],
+    [
+      'moves one by its tempo',
+      ['#00508:01', '#BPM02 120', '#CONDITIONAL 2', '#WHEN MISS>=1', '#00308:02', '#DEFAULT', '#ENDCONDITIONAL'],
+      { timeUs: 5_000_000 },
+      { timeUs: 7_000_000 },
+      'timing',
+    ],
+  ])('binds the reversal before a block that %s', async (_name, lines, previousReversal, forged, reason) => {
+    const { replay, document } = await playMissing(lines);
+    const block = replay.chart.conditionalBlocks![0]!;
+    expect(block.previousReversal).toEqual(previousReversal);
+    // A document whose `#DEFAULT` branches reverse has no timing to check the notes by.
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason });
+    block.previousReversal = forged;
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
+  });
+
   test('leaves the reversal unchecked where a nested block the play never reached decides its time', async () => {
     const { replay, document } = await playMissing([
       '#CONDITIONAL 2',

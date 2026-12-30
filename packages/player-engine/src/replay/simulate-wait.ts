@@ -1,4 +1,8 @@
-import { resolveReplayBlockTimes, resolveReplayConditionalBranch } from './conditional-blocks.ts';
+import {
+  resolveReplayBlockTimes,
+  resolveReplayConditionalBranch,
+  type ReplayConditionalBlock,
+} from './conditional-blocks.ts';
 import type { ReplayChart } from './format.ts';
 import type { SimLane, SimMine } from './simulate-lane.ts';
 
@@ -31,6 +35,9 @@ interface BlockStop {
  */
 export class ReplayBlockWaits {
   private readonly stops: readonly BlockStop[];
+  /** The reversals before those of the chart as played, each until the block that changed it, the oldest first. */
+  private readonly earlierReversals: readonly { readonly timeUs: number | undefined; readonly untilUs: number }[];
+  private readonly reversalTimeUs: number | undefined;
   private cursor = 0;
   private waiting: (WaitingInput & { readonly closed: boolean })[] = [];
   /** The input being judged waited: it counts though the gauge has emptied since it was made. */
@@ -38,14 +45,14 @@ export class ReplayBlockWaits {
   /** The chart µs the last inputs that waited were judged at: no later judgment comes before it. */
   judgedAtUs = Number.NEGATIVE_INFINITY;
 
-  constructor({ conditionalBlocks = [], reversalTimeUs = Infinity }: ReplayChart, channel: string, endUs = Infinity) {
+  constructor({ conditionalBlocks = [], reversalTimeUs }: ReplayChart, channel: string, endUs = Infinity) {
     const stops: BlockStop[] = [];
     // The 2P player's judge stops at the 1P player's blocks too: their branches move the clock of both.
     const clockUs = resolveReplayBlockTimes(conditionalBlocks, '');
     for (const [index, ownUs] of resolveReplayBlockTimes(conditionalBlocks, channel).entries()) {
       const ended = resolveReplayConditionalBranch(conditionalBlocks[index]!, channel) === undefined;
       // The judge never gets to a block past an LR2 negative-BPM reversal, so nothing waits for one.
-      if (ownUs > reversalTimeUs) break;
+      if (ownUs > (reversalTimeUs ?? Infinity)) break;
       // A nested block that closed with an outer one is no stop of its own.
       if (ownUs < (stops.at(-1)?.timeUs ?? ownUs)) continue;
       stops.push({ timeUs: ended ? Math.min(ownUs, endUs) : ownUs, ended });
@@ -53,6 +60,19 @@ export class ReplayBlockWaits {
       if (clockUs[index]! > ownUs) stops.push({ timeUs: clockUs[index]!, ended: false });
     }
     this.stops = stops;
+    this.reversalTimeUs = reversalTimeUs;
+    this.earlierReversals = conditionalBlocks.flatMap(({ previousReversal }, index) =>
+      previousReversal === undefined ? [] : [{ timeUs: previousReversal.timeUs, untilUs: clockUs[index]! }],
+    );
+  }
+
+  /**
+   * The chart µs of the LR2 reversal that an input judged at chart µs `viewUs` knows of: a block still ahead then can
+   * bring one, take it away or move it ({@link ReplayConditionalBlock.previousReversal}).
+   */
+  reversalAt(viewUs: number): number | undefined {
+    const earlier = this.earlierReversals.find(({ untilUs }) => viewUs < untilUs);
+    return earlier === undefined ? this.reversalTimeUs : earlier.timeUs;
   }
 
   /** The chart µs of the next block, or `undefined` when none is left to wait for. */

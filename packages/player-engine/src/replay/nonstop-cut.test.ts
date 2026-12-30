@@ -204,6 +204,8 @@ describe('a stage cut out of a NONSTOP play', () => {
       reversalActivationUs: 8_010_000,
       conditionalBlocks: [
         { timeUs: 5_500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 0, timeUs: 5_600_000 } },
+        { timeUs: 5_700_000, defaultBranch: 0, branch: 1, previousReversal: { timeUs: 7_500_000 } },
+        { timeUs: 5_800_000, defaultBranch: 0, branch: 1, previousReversal: {} },
       ],
       conditionalLamp: 'NO_PLAY',
       arrangedNotes: {
@@ -230,7 +232,11 @@ describe('a stage cut out of a NONSTOP play', () => {
       },
       reversalTimeUs: 4_000_000,
       reversalActivationUs: 4_010_000,
-      conditionalBlocks: [{ timeUs: 1_500_000, branch: 1, secondPlayer: { branch: 0, timeUs: 1_600_000 } }],
+      conditionalBlocks: [
+        { timeUs: 1_500_000, branch: 1, secondPlayer: { branch: 0, timeUs: 1_600_000 } },
+        { timeUs: 1_700_000, branch: 1, previousReversal: { timeUs: 3_500_000 } },
+        { timeUs: 1_800_000, branch: 1, previousReversal: {} },
+      ],
       conditionalLamp: 'NO_PLAY',
       notes: [{ timeUs: 2_000_000, endTimeUs: 3_000_000, playedEndTimeUs: 3_100_000, movedAtUs: 1_500_000 }],
       arrangedNotes: { removed: [0], added: [{ timeUs: 2_500_000 }] },

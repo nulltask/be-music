@@ -909,6 +909,18 @@ test('an LRX chart is recorded as LRX and read back', () => {
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, sourceFormat: 'lrs' } })).toThrow(/sourceFormat/);
 });
 
+test('replay chart: the reversal a #CONDITIONAL block changed round-trips, with and without a time', () => {
+  const parse = (previousReversal: unknown) => {
+    const replay = makeReplay();
+    const block = { timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal };
+    return parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [block] } }).chart.conditionalBlocks;
+  };
+  for (const previousReversal of [{}, { timeUs: 2_500_000 }])
+    expect(parse(previousReversal)).toEqual([{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal }]);
+  expect(() => parse({ timeUs: 'late' })).toThrow(/previousReversal\.timeUs/);
+  expect(() => parse({ time: 1 })).toThrow(/previousReversal/);
+});
+
 test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide which notes were played', () => {
   const replay = makeReplay();
   const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];

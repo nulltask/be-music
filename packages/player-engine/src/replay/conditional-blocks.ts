@@ -21,6 +21,12 @@ export interface ReplayConditionalBlock {
    * plays.
    */
   secondPlayer?: { branch?: number; timeUs?: number };
+  /**
+   * The LR2 negative-BPM reversal the chart had until this block, where the branch taken changed it: its chart µs, or no
+   * `timeUs` when there was none. `chart.reversalTimeUs` is the one after the last block. An input before the block was
+   * judged by the reversal of then: LR2 has no mine at or past it.
+   */
+  previousReversal?: { timeUs?: number };
 }
 
 /**
@@ -138,9 +144,12 @@ const BLOCK_FIELDS: FieldNames<ReplayConditionalBlock> = {
   defaultBranch: true,
   branch: true,
   secondPlayer: true,
+  previousReversal: true,
 };
 type SecondPlayerBlock = NonNullable<ReplayConditionalBlock['secondPlayer']>;
 const SECOND_PLAYER_BLOCK_FIELDS: FieldNames<SecondPlayerBlock> = { branch: true, timeUs: true };
+type PreviousReversal = NonNullable<ReplayConditionalBlock['previousReversal']>;
+const PREVIOUS_REVERSAL_FIELDS: FieldNames<PreviousReversal> = { timeUs: true };
 type ConditionalTag = NonNullable<ReplayNote['conditional']>;
 const CONDITIONAL_TAG_FIELDS: FieldNames<ConditionalTag> = {
   block: true,
@@ -170,6 +179,15 @@ export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[]
         ...(branch !== undefined ? { branch: expectNonNegativeInteger(branch, `${path}.secondPlayer.branch`) } : {}),
         ...(timeUs !== undefined ? { timeUs: expectFiniteNumber(timeUs, `${path}.secondPlayer.timeUs`) } : {}),
       };
+    }
+    if (record.previousReversal !== undefined) {
+      const { timeUs } = expectFields<PreviousReversal>(
+        record.previousReversal,
+        `${path}.previousReversal`,
+        PREVIOUS_REVERSAL_FIELDS,
+      );
+      block.previousReversal =
+        timeUs === undefined ? {} : { timeUs: expectFiniteNumber(timeUs, `${path}.previousReversal.timeUs`) };
     }
     return block;
   });

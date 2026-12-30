@@ -22,7 +22,13 @@ import {
 } from './chart-verification-zones.ts';
 import { isTwoPlayerReplay } from './modifiers.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
-import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
+import {
+  isReplayDefaultNote,
+  type BeMusicReplay,
+  type ReplayChart,
+  type ReplayConditionalBlock,
+  type ReplayNote,
+} from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
@@ -148,7 +154,7 @@ export function verifyReplayChart(
     reversalUnchecked = result !== undefined;
   } else {
     // A document that leaves out the table of a `#CONDITIONAL` chart cannot tell which branch leads to a reversal.
-    reversalUnchecked = recordsReversal(replay) && branchTimeUs !== undefined;
+    reversalUnchecked = branchTimeUs !== undefined && (recordsReversal(replay) || recordsPreviousReversal(replay));
   }
   if (
     document.bpm <= 0 ||
@@ -761,15 +767,52 @@ function checkScrollRemoval(
 }
 
 /**
- * Checks the recorded reversal against the paths of the document that take the branches the play took. A block the play
- * never reached was still on its default. Where no path has that default (a block inside a branch another choice opened),
- * the paths bind the reversal only if it precedes the block: `unchecked` otherwise.
+ * Checks the recorded reversal against the paths of the document that take the branches the play took, and the one before
+ * each block that changed it (`previousReversal`) against those with that block still on its default.
  */
 function checkConditionalReversal(
   { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
   paths: NonNullable<PlayDocument['conditionalReversals']>,
 ): ReplayChartVerification | undefined {
   const choices = chart.conditionalBlocks;
+  for (const [index, { previousReversal }] of (choices ?? []).entries()) {
+    if (previousReversal === undefined) continue;
+    const before = choices!.map(({ branch, ...block }, at) =>
+      at < index && branch !== undefined ? { ...block, branch } : block,
+    );
+    const expected = findTakenReversal(before, true, paths);
+    // No path has a block inside a branch taken still ahead, so nothing can be said of the reversal before that one.
+    if (expected === undefined || ('status' in expected && expected.status === 'unchecked')) continue;
+    if ('status' in expected) return expected;
+    if ((previousReversal.timeUs ?? null) !== expected.timeUs)
+      return mismatch('reversal', `block ${index} changed a different reversal`);
+  }
+  const taken = findTakenReversal(choices, recordsReversal({ chart, play }), paths);
+  if (taken === undefined || 'status' in taken) return taken;
+  const { timeUs } = taken;
+  if (timeUs === null)
+    return recordsReversal({ chart, play })
+      ? mismatch('reversal', 'a reversal on a path without a negative BPM')
+      : undefined;
+  if (chart.reversalTimeUs !== timeUs) return mismatch('reversal', 'the selected path has a different reversal');
+  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < timeUs)
+    return mismatch('reversal', 'activation precedes the selected reversal');
+  if (chart.reversalActivationUs === undefined && endsAtReversal(play))
+    return mismatch('reversal', 'missing reversal activation');
+  return undefined;
+}
+
+/**
+ * The reversal of the path that takes `choices`, `null` for a path without one. A block the play never reached was still
+ * on its default. Where no path has that default (a block inside a branch another choice opened), the paths bind the
+ * reversal only if it precedes the block: otherwise `unchecked` where the replay `records` one, and `undefined` where it
+ * does not.
+ */
+function findTakenReversal(
+  choices: readonly ReplayConditionalBlock[] | undefined,
+  records: boolean,
+  paths: NonNullable<PlayDocument['conditionalReversals']>,
+): { readonly timeUs: number | null } | ReplayChartVerification | undefined {
   const taken = paths.filter(
     (path) =>
       (!choices || choices.length === path.blocks.length) &&
@@ -795,24 +838,25 @@ function checkConditionalReversal(
         reversalTimeUs === expected &&
         blocks.every(({ timeUs }, i) => choices![i]!.branch !== undefined || timeUs >= (reversalTimeUs ?? Infinity)),
     );
-    if (!bound) return recordsReversal({ chart, play }) ? { status: 'unchecked', reason: 'timing' } : undefined;
+    if (!bound) return records ? { status: 'unchecked', reason: 'timing' } : undefined;
   }
-  if (expected === null) return checkReversal({ chart, play });
-  if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
-  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
-    return mismatch('reversal', 'activation precedes the selected reversal');
-  if (chart.reversalActivationUs === undefined && endsAtReversal(play))
-    return mismatch('reversal', 'missing reversal activation');
-  return undefined;
+  return { timeUs: expected };
 }
 
 /** A chart without a negative BPM has no LR2 reversal, which would stop the judging where it stands. */
 function checkReversal(replay: Pick<BeMusicReplay, 'chart' | 'play'>): ReplayChartVerification | undefined {
-  return recordsReversal(replay) ? mismatch('reversal', 'a reversal on a chart without a negative BPM') : undefined;
+  return recordsReversal(replay) || recordsPreviousReversal(replay)
+    ? mismatch('reversal', 'a reversal on a chart without a negative BPM')
+    : undefined;
 }
 
 function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
   return chart.reversalTimeUs !== undefined || chart.reversalActivationUs !== undefined || endsAtReversal(play);
+}
+
+/** Whether the chart had a reversal until a `#CONDITIONAL` block changed it. */
+function recordsPreviousReversal({ chart }: Pick<BeMusicReplay, 'chart'>): boolean {
+  return (chart.conditionalBlocks ?? []).some(({ previousReversal }) => previousReversal?.timeUs !== undefined);
 }
 
 function endsAtReversal({ end }: Pick<BeMusicReplay['play'], 'end'>): boolean {

@@ -855,7 +855,13 @@ function recordSelectedTimeline(
     const branch = options.conditional?.selections[index];
     if (branch !== undefined) block.branch = branch;
     // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
-    if (options.conditional) block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+    if (options.conditional) {
+      block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+      const { previousReversals } = options.conditional;
+      const seconds = previousReversals?.get(index);
+      if (previousReversals?.has(index))
+        block.previousReversal = seconds === undefined ? {} : { timeUs: secondsToMicroseconds(seconds) };
+    }
     if (options.conditional2P === undefined) return;
     const branch2P = options.conditional2P.selections[index];
     const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);

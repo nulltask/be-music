@@ -146,6 +146,8 @@ const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCu
   branch: 'keep',
   secondPlayer: (player, cut) =>
     player?.timeUs === undefined ? player : { ...player, timeUs: toStageClock(player.timeUs, cut) },
+  previousReversal: (reversal, cut) =>
+    reversal?.timeUs === undefined ? reversal : { timeUs: toStageClock(reversal.timeUs, cut) },
 };
 
 const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {

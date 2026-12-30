@@ -637,6 +637,38 @@ test('an empty POOR is charged against no note that one block took away and the 
   });
 });
 
+describe('an input before a block whose branch changes the reversal is judged by the one of then', () => {
+  const block = (when: readonly string[], otherwise: readonly string[] = []) => [
+    '#BPM05 -120',
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    ...when,
+    '#DEFAULT',
+    ...otherwise,
+    '#ENDCONDITIONAL',
+  ];
+  // Leaves the play, which a reversal keeps going.
+  const quit = command(9000, { kind: 'interrupt', reason: 'escape' });
+
+  test.each([
+    // The mine ahead takes the press before the block brings the reversal in front of it, and no note charges one.
+    ['brings one', block([at(3, '08', 0, '05')]), {}, 0],
+    // The mine is past the reversal the block takes away, so the press charges an empty POOR on the note behind it.
+    ['takes one away', block([], [at(3, '08', 0, '05')]), { timeUs: 3_000_000 }, 1],
+  ])('a press ahead of a mine: the block %s', async (_name, lines, previousReversal, emptyPoor) => {
+    const chart = [...lines, at(3, 'D3', 150), at(3, '13', 250), '#00511:01'];
+    const { counts, replay } = await play(chart, [...tap(2950, '13', 20), quit], 'lr2');
+    expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0, previousReversal }]);
+    expect(counts.emptyPoor).toBe(emptyPoor);
+  });
+
+  test('a long note let go before its tail waits for it, though the block then puts the reversal before the tail', async () => {
+    const lines = ['#RANK 3', '#LNMODE 1', at(2, '51', 0), at(3, '51', 100), ...block([at(3, '08', 0, '05')])];
+    const { replay } = await play([...lines, '#00511:01'], [...tap(2000, '11', 960), quit], 'beatoraja');
+    expect(replay.chart).toMatchObject({ reversalTimeUs: 3_000_000, conditionalBlocks: [{ previousReversal: {} }] });
+  });
+});
+
 describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
   // The missed first note takes the branch without the note the press was ahead of.
   const lines = ['#00011:01', '#CONDITIONAL 5', '#WHEN MISS>=1', '#DEFAULT', '#00511:01', '#ENDCONDITIONAL'];

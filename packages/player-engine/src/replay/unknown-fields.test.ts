@@ -83,7 +83,15 @@ const CHART: EveryField<ReplayChart> = {
   judgeRank: JUDGE_RANK,
   reversalTimeUs: 3_000_000,
   reversalActivationUs: 2_900_000,
-  conditionalBlocks: [{ timeUs: 500_000, defaultBranch: 0, branch: 1, secondPlayer: { branch: 1, timeUs: 600_000 } }],
+  conditionalBlocks: [
+    {
+      timeUs: 500_000,
+      defaultBranch: 0,
+      branch: 1,
+      secondPlayer: { branch: 1, timeUs: 600_000 },
+      previousReversal: { timeUs: 2_500_000 },
+    },
+  ],
   conditionalLamp: 'HARD',
   notes: [NOTE],
   arrangedNotes: { removed: [0], added: [NOTE] },

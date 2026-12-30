@@ -99,6 +99,11 @@ export interface ConditionalPlay {
   movedAtSeconds?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** The places blocks moved a note from, by note, the oldest first ({@link rememberPlace}). */
   movedFrom?: Map<TimedPlayableNote, NotePlaceBeforeMove[]>;
+  /**
+   * The chart second of the LR2 negative-BPM reversal until a block whose branch changed it, by block; `undefined` for a
+   * chart that had none until then.
+   */
+  previousReversals?: Map<number, number | undefined>;
   /** PRACTICE: the chart seconds the play and its loop start at, on the clock of the branches taken. */
   practiceStart?: { readonly play: number; readonly loop: number };
   /** The long notes that have settled, let go or held to their tail: no later block moves the tail they were judged at. */
@@ -202,6 +207,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.judgedTails?.clear();
   conditional.movedAtSeconds?.clear();
   conditional.movedFrom?.clear();
+  conditional.previousReversals?.clear();
   conditional.heardEarly?.clear();
   retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
