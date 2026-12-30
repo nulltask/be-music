@@ -605,6 +605,9 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      // A `default` would take a kind added later without a word, so every `switch` over a union names each of its members.
+      // Where the rest really is one case, disable the rule there and say why.
+      'typescript/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: false }],
       // A file budget (`scripts/lint/file-size-budget.ts`) does not stop one function from growing to fill its file.
       'max-lines-per-function': ['warn', { max: MAX_FUNCTION_LINES, skipBlankLines: true, skipComments: true }],
     },

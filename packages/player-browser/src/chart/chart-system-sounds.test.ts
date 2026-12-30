@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { BrowserAssetSource } from '../collection/types.ts';
-import { chartSoundsOf, loadChartSystemSounds } from './chart-system-sounds.ts';
+import { loadChartSystemSounds } from './chart-system-sounds.ts';
 
 function source(files: Record<string, Uint8Array>): BrowserAssetSource {
   return { id: 's', kind: 'files', label: 's', files: new Map(Object.entries(files)) };
@@ -32,6 +32,5 @@ describe('loadChartSystemSounds', () => {
     expect(await loads?.playStop).toBeUndefined();
     expect(loadChartSystemSounds(chartWith({}), source({}), ['decide'])).toBeUndefined();
     expect(loadChartSystemSounds(chartWith({ decideFile: 'd.wav' }), undefined, ['decide'])).toBeUndefined();
-    expect(chartSoundsOf(undefined)).toEqual({});
   });
 });

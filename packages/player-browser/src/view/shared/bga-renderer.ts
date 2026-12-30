@@ -30,7 +30,7 @@ import type { ChildPool } from '../../stage/pixi-utils.ts';
 import { setTextureSmoothing } from '../../stage/smooth-texture.ts';
 import type { BeMusicGameplayBinding } from '../../skin/be-music/binding.ts';
 import type { BeMusicImage } from '../../skin/be-music/types.ts';
-import type { PlayfieldBGATarget, PlayfieldSkin } from '../types.ts';
+import type { PlayfieldBGATarget, PlayfieldSkin, PlayFrame } from '../types.ts';
 import type { PlayfieldRuntime } from './playfield/context.ts';
 
 /** A plane of the BGA; `videoFile` is the chart's `#VIDEOFILE`, under the rest. */
@@ -39,7 +39,9 @@ type BGATrack = 'videoFile' | 'base' | 'layer' | 'layer2' | 'poor';
 /** The view's members the BGA passes use: a play view's members of these names. */
 export interface BGARendererContext {
   readonly play: PlayfieldRuntime;
-  readonly options: Readonly<Pick<PlaySessionOptions, 'bga' | 'autoPlay' | 'nonstop' | 'replay'>>;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'bga' | 'nonstop' | 'replay'>>;
+  /** The frame being drawn: AUTO may be switched during the play. */
+  readonly playFrame?: Pick<PlayFrame, 'autoPlay'> | undefined;
   readonly playfieldSkin: PlayfieldSkin;
   readonly bgaLayerPool: ChildPool;
   readonly bgaTargetsScratch: PlayfieldBGATarget[];
@@ -85,7 +87,7 @@ export function renderBGA(ctx: BGARendererContext, seconds: number, cueSeconds: 
     ctx.bgaLayerPool.end();
     return;
   }
-  if (bgaMode === 'AUTOPLAY_ONLY' && !ctx.options.autoPlay) {
+  if (bgaMode === 'AUTOPLAY_ONLY' && ctx.playFrame?.autoPlay !== true) {
     ctx.bgaLayerPool.end();
     return;
   }

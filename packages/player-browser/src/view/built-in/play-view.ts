@@ -92,22 +92,11 @@ export const BUILT_IN_PLAY_TIMING: PlayViewTiming = {
   closeMs: 0,
 };
 
-/** What the built-in play view draws with besides its kit: the options of the play that change what is drawn. */
-export type BuiltInPlayViewOptions = Pick<
-  PlaySessionOptions,
-  | 'bga'
-  | 'visualConstant'
-  | 'noteDurationMs'
-  | 'constantFadeMs'
-  | 'judgeTimingMs'
-  | 'judgeTimingAutoAdjust'
-  | 'bpmGuide'
-  | 'bpmGuideKinds'
-  | 'autoPlay'
-  | 'nonstop'
-  | 'showInvisibleNotes'
-  | 'layoutMode'
-> & {
+/**
+ * What the built-in play view draws with besides its kit and the frames: options that stay as the play started. One that
+ * can change during the play is read from the frame.
+ */
+export type BuiltInPlayViewOptions = Pick<PlaySessionOptions, 'bga' | 'nonstop' | 'layoutMode'> & {
   /** Where the chart's files are, for the skin's song images. */
   readonly source?: BrowserAssetSource;
 };
@@ -126,7 +115,6 @@ export class BuiltInPlayView
   }
   public readonly family = 'built-in' as const;
   public readonly timing: PlayViewTiming = BUILT_IN_PLAY_TIMING;
-  /** The play options the view draws with; the setters change them during the play. */
   public readonly options: BuiltInPlayViewOptions & { beMusicEffects?: BuiltInKit['effects'] };
   /** How the Be-Music Skin answers the shared playfield. */
   public readonly playfieldSkin: PlayfieldSkin;
@@ -138,8 +126,6 @@ export class BuiltInPlayView
   private kit: BuiltInKit;
   /** Shared only within one draw; published snapshots from earlier frames stay untouched. */
   private chromeRuntime: SkinlessGameplayChromeRuntime | undefined;
-  /** The frame being drawn: the chrome's runtime reads its best record, course and player from it. */
-  public playFrame: PlayFrame | undefined;
   public bgaResizeProgress = 0;
   public bgaVideoSize: ReturnType<typeof firstBGAVideoSize>;
   private hasBGALayout = false;
@@ -262,12 +248,6 @@ export class BuiltInPlayView
   public draw(frame: PlayFrame): void {
     this.play = frame.playfield;
     this.playFrame = frame;
-    this.playOptions = frame.playOptions;
-    this.options.judgeTimingMs = frame.playOptions.judgeTimingMs;
-    this.options.judgeTimingAutoAdjust = frame.playOptions.judgeTimingAutoAdjust;
-    this.options.visualConstant = frame.playOptions.visualConstant;
-    this.options.noteDurationMs = frame.playOptions.noteDurationMs;
-    this.options.constantFadeMs = frame.playOptions.constantFadeMs;
     this.root.visible = frame.shown;
     if (!frame.shown) this.displayInfo.hide();
     if (!frame.shown) this.bpmChangeWarning.hide();
