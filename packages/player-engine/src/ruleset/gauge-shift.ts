@@ -33,14 +33,19 @@ const CLASS_LADDER: readonly CourseGaugeId[] = ['CLASS', 'EXCLASS', 'EXHARDCLASS
  */
 export function resolveGaugeShiftLadder(ruleset: RulesetId, courseKind?: RulesetCourseKind): readonly GaugeId[] {
   if (courseKind === undefined) return SINGLE_LADDERS[ruleset];
-  if (ruleset === 'plugout') {
-    const prefix = courseKind === 'grade' ? 'GRADE' : 'COURSE';
-    return [`${prefix}-EASY`, prefix, `${prefix}-HARD`, `${prefix}-HAZARD`];
+  switch (ruleset) {
+    case 'lr2':
+      return courseKind === 'grade'
+        ? ['GRADE', 'GRADE-HARD', 'GRADE-DEATH']
+        : ['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH'];
+    case 'beatoraja':
+    case 'dx':
+      return CLASS_LADDER;
+    case 'plugout': {
+      const prefix = courseKind === 'grade' ? 'GRADE' : 'COURSE';
+      return [`${prefix}-EASY`, prefix, `${prefix}-HARD`, `${prefix}-HAZARD`];
+    }
   }
-  if (ruleset !== 'lr2') return CLASS_LADDER;
-  return courseKind === 'grade'
-    ? ['GRADE', 'GRADE-HARD', 'GRADE-DEATH']
-    : ['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH'];
 }
 
 /** The lowest auto-shift gauge pick, spelled in each ruleset's own gauge ids. */
@@ -69,5 +74,5 @@ export function resolveGaugeShiftBottomIndex(
 
 /** The gauge SURVIVAL TO GROOVE falls back to: the ruleset's own default recovery gauge (LR2 GROOVE, else NORMAL). */
 export function resolveGaugeShiftFallbackId(ruleset: RulesetId): SingleGaugeId {
-  return ruleset === 'lr2' ? 'GROOVE' : 'NORMAL';
+  return BOTTOM_GAUGE_IDS[ruleset].GROOVE;
 }
