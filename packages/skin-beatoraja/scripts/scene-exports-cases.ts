@@ -101,6 +101,8 @@ const BENCH_RESULT: sceneAPI.BeatorajaResultInput = {
     fast: 120,
     slow: 130,
     maxCombo: 654,
+    missCount: 40,
+    finalGauge: { current: BENCH_GAUGE.current, max: BENCH_GAUGE.max, border: 80, total: 300 },
     cleared: true,
     lamp: 'NORMAL',
     gaugeHistory: BENCH_GAUGE_HISTORY,
@@ -109,7 +111,6 @@ const BENCH_RESULT: sceneAPI.BeatorajaResultInput = {
     course: BENCH_COURSE_VIEW,
   },
   previousBest: { lamp: 'EASY', exScore: 1200, maxCombo: 500, missCount: 40 },
-  gauge: BENCH_GAUGE,
   chartTotal: 300,
   breakdown: BENCH_BREAKDOWN,
   chart: { title: 'Bench', subtitle: '[ANOTHER]', artist: 'be-music', genre: 'BENCH' },
@@ -895,6 +896,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
   define('skin-beatoraja.scene.planBMZKeyMode', {
     run: () => {
       sceneAPI.planBMZKeyMode('7', 'BATTLE', 0);
+    },
+  });
+  define('skin-beatoraja.scene.planBMZSessionMode', {
+    run: () => {
+      sceneAPI.planBMZSessionMode({ autoPlay: true, battle: true });
     },
   });
   define('skin-beatoraja.scene.bmzHiSpeedOfOptions', {

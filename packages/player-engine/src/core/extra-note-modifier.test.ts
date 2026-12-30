@@ -20,7 +20,7 @@ test('disabled EXTRA retains source chart, audio and note arrays', () => {
   const source = chart('#00101:01');
   const result = prepare(source, 0);
   expect(result.chart).toBe(source);
-  expect(result.changes).toBe(0);
+  expect(result.converted).toHaveLength(0);
   expect(result.notes).toHaveLength(0);
   expect(source.sampleTriggers[0]!.channel).toBe('01');
 });
@@ -28,7 +28,7 @@ test('disabled EXTRA retains source chart, audio and note arrays', () => {
 test('EXTRA converts the first BGM and keeps the rest as background, without changing the source', () => {
   const source = chart('#00101:01\n#00101:02\n#00111:03');
   const result = prepare(source);
-  expect(result.changes).toBe(1);
+  expect(result.converted).toHaveLength(1);
   expect(result.notes.map(({ channel, event }) => [channel, event.value])).toEqual([
     ['11', '03'],
     ['12', '01'],
@@ -44,7 +44,7 @@ test('EXTRA converts the first BGM and keeps the rest as background, without cha
 test('source depth iterations can overwrite a converted note and remove both background sounds', () => {
   const source = chart('#00101:01\n#00101:01');
   const result = prepare(source, 2);
-  expect(result.changes).toBe(2);
+  expect(result.converted).toHaveLength(2);
   expect(result.notes).toHaveLength(1);
   expect(result.notes[0]!.channel).toBe('11');
   expect(result.chart.sampleTriggers).toHaveLength(1);
@@ -83,7 +83,7 @@ test('a completely occupied row retains all background sounds and has no actual 
     ['11', '12', '13', '14', '15', '18', '19'].map((lane) => `#001${lane}:01`).join('\n') + '\n#00101:02',
   );
   const result = prepare(source, 100);
-  expect(result.changes).toBe(0);
+  expect(result.converted).toHaveLength(0);
   expect(result.chart).toBe(source);
 });
 
@@ -112,7 +112,7 @@ test('bmson conversion retains slice offsets, lengths and sample identity', () =
     ),
   );
   const result = prepare(source);
-  expect(result.changes).toBe(2);
+  expect(result.converted).toHaveLength(2);
   expect(result.chart.source).toBe(source.source);
   expect(result.chart.timing).toBe(source.timing);
   expect(

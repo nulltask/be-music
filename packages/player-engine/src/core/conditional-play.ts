@@ -24,6 +24,8 @@ export interface ConditionalPlayBlock {
    * with it, from the parent's second ({@link closingConditionalBlock}).
    */
   seconds: number;
+  /** Where the block is in the chart, in measures: no clock moves it. A block read from a replay does not have it. */
+  readonly measure?: number;
   readonly branches: readonly ConditionalBranch[];
   /** The `#DEFAULT` branch's index, or that of the empty branch past the last one without a `#DEFAULT`. */
   readonly defaultBranch: number;
@@ -56,10 +58,11 @@ export interface ConditionalPlay {
   followRecording?: (block: number) => void;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
-  /** The end of a PRACTICE range on the clock of the branches taken. */
+  /** The end of a PRACTICE range with an `END TIME`, on the clock of the branches taken. */
   endSeconds?: number;
   /**
-   * Where the play ends by the branches taken so far (`conditional-end.ts`). A host that waits for its last sound
+   * Where the play ends by the branches taken so far (`conditional-end.ts`); absent for a PRACTICE range with an
+   * `END TIME`, which has its own. A host that waits for its last sound
    * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
    */
   playEndSeconds?: (hostWaitsForSounds?: boolean) => number;
@@ -167,6 +170,7 @@ export function resolveConditionalPlayBlocks(
     const beat = resolved.beatResolver.measureToBeat(measure, block.measure - measure);
     return {
       seconds: resolved.timing.beatToSeconds(beat),
+      measure: block.measure,
       branches: block.branches,
       ...(block.parent ? { parent: block.parent } : {}),
       defaultBranch: baselineBranch(blocks, index),

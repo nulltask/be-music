@@ -1,44 +1,40 @@
-import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import htmx from 'htmx.org';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { mountInPlaceUpdates } from './in-place.ts';
 import { messages } from './messages.ts';
-import { holdRegistrationWhileUploading } from './registration.ts';
+import { hasUnsentRegistration } from './registration.ts';
+import { reloadLoses } from './reload.ts';
 
-// The registration dialog of the draft page (src/pages/draft-pages.ts), sent while the files are on their way.
+// The registration dialog of the draft page (src/pages/draft-pages.ts), sent through htmx as the page does.
 
 const ACTION = '/drafts/0190a0b0-0000-7000-8000-000000000000/settings';
-const form = (generation: number, title: string, error = '') => `
-  <form id="settings-form" method="post" action="${ACTION}">
-    ${error}
-    <input type="hidden" name="generation" value="${generation}">
-    <input name="title" value="${title}">
-  </form>`;
-const page = (settings: string) =>
-  `<!doctype html><main><dialog><section id="settings">${settings}</section></dialog></main>`;
+const settings = (generation: number, title: string, error = '') => `
+  <dialog id="settings-dialog">
+    <section id="settings">
+      <form id="settings-form" method="post" action="${ACTION}" hx-post="${ACTION}" hx-target="#main" hx-select="#main"
+        hx-swap="outerMorph">
+        ${error}
+        <input type="hidden" name="generation" value="${generation}">
+        <input name="title" value="${title}">
+      </form>
+    </section>
+    <footer>
+      <button form="settings-form" name="intent" value="publish" type="submit">Submit</button>
+      <button form="settings-form" type="submit" disabled data-locked>Locked</button>
+    </footer>
+  </dialog>`;
+const page = (main: string, saved = 0) =>
+  `<!doctype html><html><body><main id="main"><p data-saved>${saved}</p>${main}</main></body></html>`;
 
-let uploading = true;
-const onSent = vi.fn();
-// Listeners on the document outlive a test, so the page is wired once.
-const listening = new AbortController();
-holdRegistrationWhileUploading(
-  {
-    addEventListener: (type: string, listener: EventListener) =>
-      document.addEventListener(type, listener, { signal: listening.signal }),
-  } as unknown as Document,
-  () => uploading,
-  onSent,
-);
-afterAll(() => listening.abort());
+const updated = vi.fn();
+beforeAll(() => mountInPlaceUpdates(updated));
 
 beforeEach(() => {
-  uploading = true;
-  onSent.mockClear();
-  document.body.innerHTML = `
-    <dialog open>
-      <section id="settings">${form(1, 'typed')}</section>
-      <footer>
-        <button form="settings-form" name="intent" value="publish" type="submit">Submit</button>
-        <button form="settings-form" type="submit" disabled data-locked>Locked</button>
-      </footer>
-    </dialog>`;
+  updated.mockClear();
+  document.body.innerHTML = page(settings(1, 'scanned'));
+  htmx.process(document.body);
+  document.querySelector('dialog')!.showModal();
+  field('title').value = 'typed';
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,26 +44,25 @@ afterEach(() => {
 const submit = () => document.querySelector<HTMLButtonElement>('button[name=intent]')!;
 const field = (name: string) => document.querySelector<HTMLInputElement>(`#settings input[name=${name}]`)!;
 const alert = () => document.querySelector('#settings [role=alert]')?.textContent;
+const saved = () => document.querySelector('[data-saved]')?.textContent;
+const dialog = () => document.querySelector('dialog');
 
 /** Answers each post with the next of `answers`, and keeps what was posted. */
 function serve(...answers: (() => Response | Promise<Response>)[]) {
   const posted: Record<string, FormDataEntryValue>[] = [];
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-    posted.push(Object.fromEntries(init.body as FormData));
+    posted.push(Object.fromEntries(init.body as URLSearchParams));
     return answers.shift()!();
   });
   return posted;
 }
 
-function answer(body: string, { status = 200, notice = '' } = {}): Response {
-  const response = new Response(body, { status, headers: { 'content-type': 'text/html' } });
-  Object.defineProperty(response, 'url', { value: `${location.origin}/drafts/1${notice}` });
-  return response;
-}
+const answer = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html' } });
 
 test.each([
   ['the connection breaks', () => Promise.reject(new TypeError('Failed to fetch'))],
-  ['the server fails', () => answer('<h1>Bad gateway</h1>', { status: 502 })],
+  ['the server fails', () => answer('<h1>Bad gateway</h1>', 502)],
+  ['the server fails with a page of its own', () => answer(page('<h1>Error</h1>'), 500)],
   ['the answer is another page', () => answer('<main><h1>Sign in</h1></main>')],
   [
     'the answer breaks off',
@@ -78,19 +73,20 @@ test.each([
     },
   ],
 ])('says that the form was not sent when %s, and sends it again', async (_name, failure) => {
-  const posted = serve(failure, () => answer(page(form(2, 'typed')), { notice: '?notice=saved' }));
+  const posted = serve(failure, () => answer(page(settings(2, 'typed'), 1)));
   submit().click();
-  await vi.waitFor(() => expect(onSent).toHaveBeenCalledWith(false));
-  expect(alert()).toBe(messages().registrationNotSent);
-  expect(field('title').value).toBe('typed');
-  expect(submit().disabled).toBe(false);
+  await vi.waitFor(() => expect(alert()).toBe(messages().notSent));
+  // The page and what was typed are as they were.
+  expect([saved(), field('title').value, dialog()!.open]).toEqual(['0', 'typed', true]);
+  await vi.waitFor(() => expect(submit().disabled).toBe(false));
   // The button the page keeps off stays off.
   expect(document.querySelector<HTMLButtonElement>('[data-locked]')!.disabled).toBe(true);
+  expect(updated).not.toHaveBeenCalled();
 
   submit().click();
-  await vi.waitFor(() => expect(onSent).toHaveBeenLastCalledWith(true));
+  await vi.waitFor(() => expect(saved()).toBe('1'));
   expect(alert()).toBeUndefined();
-  expect(document.querySelector('#settings [role=status]')?.textContent).toBe(messages().registrationSaved);
+  expect(dialog()!.open).toBe(false);
   expect(posted).toEqual([
     { generation: '1', title: 'typed', intent: 'publish' },
     { generation: '1', title: 'typed', intent: 'publish' },
@@ -101,44 +97,82 @@ test('sends a form once while it waits for the answer, and the next edit with th
   let release = (_response: Response): void => {};
   const posted = serve(
     () => new Promise<Response>((resolve) => (release = resolve)),
-    () => answer(page(form(3, 'later')), { notice: '?notice=saved' }),
+    () => answer(page(settings(3, 'later'), 2)),
   );
   submit().click();
+  await vi.waitFor(() => expect(posted).toHaveLength(1));
   expect(submit().disabled).toBe(true);
   submit().click();
-  expect(posted).toHaveLength(1);
-  release(answer(page(form(2, 'typed')), { notice: '?notice=saved' }));
-  await vi.waitFor(() => expect(onSent).toHaveBeenCalledOnce());
+  release(answer(page(settings(2, 'typed'), 1)));
+  await vi.waitFor(() => expect(saved()).toBe('1'));
   expect(field('generation').value).toBe('2');
+  await vi.waitFor(() => expect(submit().disabled).toBe(false));
+  expect(posted).toHaveLength(1);
   field('title').value = 'later';
   submit().click();
-  await vi.waitFor(() => expect(onSent).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(saved()).toBe('2'));
   expect(posted[1]).toEqual({ generation: '2', title: 'later', intent: 'publish' });
 });
 
-test('shows what the server asks to fix', async () => {
-  serve(() => answer(page(form(1, '', '<div role="alert" data-form-error>Enter a title.</div>')), { status: 422 }));
+test('shows what the server asks to fix, with the dialog still open', async () => {
+  serve(() => answer(page(settings(1, '', '<div role="alert" data-form-error>Enter a title.</div>')), 422));
   submit().click();
-  await vi.waitFor(() => expect(onSent).toHaveBeenCalledWith(false));
-  expect(alert()).toBe('Enter a title.');
-  expect(submit().disabled).toBe(false);
+  await vi.waitFor(() => expect(alert()).toBe('Enter a title.'));
+  expect(dialog()!.open).toBe(true);
+  await vi.waitFor(() => expect(submit().disabled).toBe(false));
+  // The fields came back as sent, and the server holds none of it.
+  expect(reloadLoses()).toBe(true);
 });
 
-test('says that the registration was saved when its page has no form any more', async () => {
-  serve(() => answer('<main></main>', { notice: '?notice=saved' }));
+test('takes the page of a draft that offers no registration any more', async () => {
+  serve(() => answer(page('', 1)));
   submit().click();
-  await vi.waitFor(() => expect(onSent).toHaveBeenCalledWith(true));
-  expect(alert()).toBeUndefined();
-  expect(document.querySelector('#settings [role=status]')?.textContent).toBe(messages().registrationSaved);
+  await vi.waitFor(() => expect(saved()).toBe('1'));
+  expect(dialog()).toBeNull();
+  expect(updated).toHaveBeenCalledOnce();
 });
 
-test('leaves the form to the page once no upload runs', () => {
-  uploading = false;
-  const posted = serve();
-  const stop = vi.fn((event: Event) => event.preventDefault());
-  document.addEventListener('submit', stop, { once: true });
+test('a reload waits for a registration that is typed or on its way, and for no other', async () => {
+  let release = (_response: Response): void => {};
+  serve(() => new Promise<Response>((resolve) => (release = resolve)));
+  expect(reloadLoses()).toBe(true);
+  field('title').value = 'scanned';
+  expect(reloadLoses()).toBe(false);
+  // Sent as the scan filled it in: nothing was typed, and a reload would still stop it.
   submit().click();
-  expect(stop).toHaveBeenCalledOnce();
-  expect(posted).toEqual([]);
-  expect(submit().disabled).toBe(false);
+  await vi.waitFor(() => expect(submit().disabled).toBe(true));
+  expect(reloadLoses()).toBe(true);
+  release(answer(page(settings(2, 'scanned'), 1)));
+  await vi.waitFor(() => expect(saved()).toBe('1'));
+  await vi.waitFor(() => expect(reloadLoses()).toBe(false));
 });
+
+test.each([
+  ['a text', '<input name="a" value="x">', (form) => (form.querySelector('input')!.value = 'y')],
+  ['a checkbox', '<input name="a" type="checkbox">', (form) => (form.querySelector('input')!.checked = true)],
+  ['a text area', '<textarea name="a">x</textarea>', (form) => (form.querySelector('textarea')!.value = 'y')],
+  [
+    'a list with a chosen option',
+    '<select name="a"><option>x</option><option selected>y</option></select>',
+    (form) => (form.querySelector('select')!.selectedIndex = 0),
+  ],
+  [
+    'a list without one',
+    '<select name="a"><option>x</option><option>y</option></select>',
+    (form) => (form.querySelector('select')!.selectedIndex = 1),
+  ],
+] satisfies [string, string, (form: HTMLFormElement) => unknown][])(
+  'knows a registration whose %s was changed',
+  (_name, control, change) => {
+    const form = (action: string) => {
+      document.body.innerHTML = `<form method="post" action="${action}">${control}<button>Send</button></form>`;
+      return document.querySelector('form')!;
+    };
+    const registration = form(ACTION);
+    expect(hasUnsentRegistration(document)).toBe(false);
+    change(registration);
+    expect(hasUnsentRegistration(document)).toBe(true);
+    change(form('/drafts/0190a0b0-0000-7000-8000-000000000000/files/remove'));
+    expect(hasUnsentRegistration(document)).toBe(false);
+  },
+);

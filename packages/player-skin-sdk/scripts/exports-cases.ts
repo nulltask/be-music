@@ -81,7 +81,13 @@ const BENCH_SCORE = {
 const BENCH_RESULT = {
   score: BENCH_SCORE,
   maxCombo: 42,
+  missCount: 5,
   gauge: 82,
+  finalGauge: { current: 82, max: 100, border: 80 },
+  lamp: 'NORMAL',
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   cleared: true,
   playSeconds: 95,
   chart: BENCH_SONG,

@@ -98,6 +98,60 @@ describe('playResultFromCourseRun', () => {
     expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal', missCount: 0 });
   });
 
+  test('states the lamp, the BP and the gauge the run ended on, whatever its notes would tell', () => {
+    // 9 KEY: two empty POORs cut the combo of a run of nothing but PGREATs.
+    const run = { ...result, lamp: 'NORMAL' as const, missCount: 2, fullCombo: false };
+    const data = playResultFromCourseRun(course(), run, courseLog('beatoraja'), {
+      gaugeHistory: [],
+      scoreHistory: [],
+      finalGauge: { current: 12, max: 100, border: 0, total: 300 },
+    });
+    expect(data).toMatchObject({ lamp: 'NORMAL', missCount: 2, gaugeBorder: 0 });
+    // The run's own gauge, not the last stage's: it has no one TOTAL.
+    expect(data.finalGauge).toEqual({ current: 100, max: 100, border: 0 });
+    expect(data).not.toHaveProperty('gaugeTotal');
+  });
+
+  test('keeps the gauge of a NONSTOP run on the scale its stitched play ran it', () => {
+    const finalGauge = { current: 114, max: 120, border: 85, total: 300 };
+    const history = { gaugeHistory: [], scoreHistory: [], finalGauge };
+    const run = { ...result, gauge: { type: 'NORMAL', final: 95, cleared: true } };
+    expect(playResultFromCourseRun(course('nonstop'), run, courseLog(), history)).toMatchObject({
+      gauge: 95,
+      finalGauge,
+      gaugeTotal: 300,
+    });
+  });
+
+  test('is assisted when a stage was, saves no score then, and tells the BATTLE mode it was played in', () => {
+    const log = (...plays: object[]) =>
+      ({
+        stages: plays.map((play) => ({
+          played: true,
+          replay: {
+            play: {
+              rules: createReplayRules('lr2'),
+              mode: 'manual',
+              autoScratch: { p1: false, p2: false },
+              gauge: { p1: 'GROOVE' },
+              ...play,
+            },
+          },
+        })),
+      }) as unknown as BeMusicCourseReplay;
+    const read = (...plays: object[]) => {
+      const { assisted, savesScore, battleMode } = playResultFromCourseRun(course(), result, log(...plays));
+      return [assisted, savesScore, battleMode];
+    };
+    expect(read({}, {})).toEqual([false, true, 'OFF']);
+    expect(read({ autoScratch: { p1: true, p2: false } }, {})).toEqual([true, false, 'OFF']);
+    expect(read({ battle: { mode: 'BATTLE-AS' } }, { battle: { mode: 'BATTLE-AS' } })[2]).toBe('BATTLE-AS');
+    // A practice run keeps no log: its stages' results tell.
+    const stage = { gaugeHistory: [], scoreHistory: [], assisted: true, battleMode: 'D-BATTLE' as const };
+    const practice = playResultFromCourseRun(course(), result, undefined, stage, { practice: true });
+    expect(practice).toMatchObject({ assisted: true, savesScore: false, battleMode: 'D-BATTLE' });
+  });
+
   test('shows the song of the stage last played under the course’s name, when asked as beatoraja’s result is', () => {
     const played = course();
     const songs = ['a', 'b', 'c'].map((id) => ({

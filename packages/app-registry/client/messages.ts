@@ -18,7 +18,7 @@ const MESSAGES = {
     queued: 'Waiting',
     submitted: 'Registration submitted',
     registrationFailed: 'Could not submit the registration. Check the draft.',
-    registrationNotSent: 'Could not send the registration. What you entered is still here. Submit it again.',
+    notSent: 'Could not send this. What you entered is still here. Try again.',
     retryUploads: 'Retry failed uploads',
     bulkRunning: 'Keep this tab open until all uploads finish. You can open other Registry pages in it meanwhile.',
     pause: 'Pause',
@@ -33,8 +33,6 @@ const MESSAGES = {
       'Upload complete. The scan will continue on its own. Open the upload page to submit the registration.',
     dockedUpload: 'This upload goes on while you open other Registry pages in this tab.',
     openUploadPage: 'Open the upload page',
-    registrationSaved:
-      'Registration saved. Keep this tab open until the upload finishes. You can then close it while the Registry processes your files.',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
@@ -58,7 +56,7 @@ const MESSAGES = {
     queued: '待機中',
     submitted: '登録受付済み',
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
-    registrationNotSent: '登録内容を送信できませんでした。入力した内容は残っています。もう一度送信してください。',
+    notSent: '送信できませんでした。入力した内容は残っています。もう一度送信してください。',
     retryUploads: '失敗した曲を再試行',
     bulkRunning:
       'すべてのアップロードが終わるまで、このタブを開いたままにしてください。その間もこのタブで Registry のほかのページを開けます。',
@@ -74,8 +72,6 @@ const MESSAGES = {
       'アップロードが完了しました。スキャンはこのまま進みます。アップロードしたページを開いて、登録内容を送信してください。',
     dockedUpload: 'このアップロードは、このタブで Registry のほかのページを開いても続きます。',
     openUploadPage: 'アップロードしたページを開く',
-    registrationSaved:
-      '登録内容を受け付けました。アップロードが終わるまではこのタブを開いたままにしてください。その後はページを閉じても処理が進みます。',
     zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>

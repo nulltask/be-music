@@ -78,7 +78,7 @@ describe('KaleidBeat dummy notes and potions in a prepared chart', () => {
       ['13', true, undefined],
       ['15', true, true],
     ]);
-    expect(atSession.mineModifierChangeCount).toBe(1);
+    expect(atSession.removedMines).toHaveLength(1);
   });
 
   test('a lane option moves the dummies with the notes', () => {

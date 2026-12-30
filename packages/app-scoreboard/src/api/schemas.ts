@@ -5,8 +5,12 @@ import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts
 /**
  * Request and response schemas of `/api/v0`. The request schemas validate what comes in; the response schemas describe
  * what goes out. Both feed the OpenAPI document (`GET /api/v0/openapi.json`), so the document cannot drift from the
- * validation the routes run.
+ * validation the routes run. A route checks what it answers by type (`c.json(page satisfies Answer<typeof …>)`), so the
+ * document cannot drift from the answers either.
  */
+
+/** What a route described by the response schema `Schema` answers. */
+export type Answer<Schema extends v.GenericSchema> = v.InferOutput<Schema>;
 
 const described = <T extends v.GenericSchema>(schema: T, description: string) =>
   v.pipe(schema, v.description(description));
