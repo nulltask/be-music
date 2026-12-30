@@ -78,6 +78,15 @@ test('hands the frame’s best record, course, player and lane option to the ski
   expect(runtime.targetEXScore).toBeUndefined();
 });
 
+test('shows the lowest and highest BPM of the readout, and the main BPM the play scrolls at', () => {
+  const ctx = chromeContext();
+  Object.assign(ctx.play, {
+    chartBPMRange: { minBPM: 150, maxBPM: 150, mainBPM: 150 },
+    shownBPMRange: { minBPM: 174, maxBPM: 200 },
+  });
+  expect(resolveSkinlessGameplayChromeRuntime(ctx)).toMatchObject({ minBPM: 174, maxBPM: 200, mainBPM: 150 });
+});
+
 test('paces the target and the judgment’s difference by the notes judged, whatever the empty POORs and mine hits', () => {
   // Halfway through a 100-note chart, every note a PGREAT; LR2's POOR counts the presses that hit nothing and the mines.
   const runtimeOf = (emptyPoor: number, minePoor: number) => {

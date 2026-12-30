@@ -10,7 +10,14 @@
 // and `bpmgraph` destinations. Caches at the host level keyed by `song.id` — the analysis
 // is pure-data and stable for the chart's lifetime.
 
-import { isCountedNote, resolveChartMainBPM, type ResolvedChart } from '@be-music/chart-model';
+import {
+  countBeatorajaNote,
+  getPlayModeLayouts,
+  isCountedNote,
+  resolveChartMainBPM,
+  type ResolvedChart,
+  type ResolvedNote,
+} from '@be-music/chart-model';
 import {
   beatorajaNoteGraphHeight,
   BeatorajaJudgeStateTracker,
@@ -66,9 +73,8 @@ export interface BeatorajaChartNoteDistribution {
   /** The graph's height in notes ({@link beatorajaNoteGraphHeight}). */
   maxCount: number;
   /**
-   * The notes a judgment each falls to, in chart time: every tap, long note (from its head to its end) and, for a CN or
-   * HCN, its end as a note of its own. Mines are not among them. The judge graphs (`judgegraph[]` types 1 and 2) follow
-   * them.
+   * The notes a judgment each falls to, in chart time ({@link listJudgeGraphNotes}). The judge graphs (`judgegraph[]`
+   * types 1 and 2) follow them.
    */
   judgedNotes: readonly BeatorajaJudgeGraphNote[];
   /** Whether the chart is for 9 keys (`Mode.POPN_9K`), whose judge graphs have colours of their own. */
@@ -101,7 +107,8 @@ export function trackBeatorajaJudgeStates({
  * elements and the skin's BPM numbers. The bpmgraph elements plot `computeBeatorajaBPMGraph`.
  *
  * Mirrors `SkinNoteDistributionGraph.updateData()` for the categories: a long note's body counts in every second it
- * spans, and under LN its last second counts as the end instead. The main BPM is the chart's (`resolveChartMainBPM`).
+ * spans, and under LN its last second counts as the end instead. FREE ZONE, which beatoraja drops, is not in the note
+ * graph. The main BPM is the chart's (`resolveChartMainBPM`).
  */
 export function computeBeatorajaChartNoteDistribution(resolved: ResolvedChart): BeatorajaChartNoteDistribution {
   const initialBPM = resolveBeatorajaInitialBPM(resolved.source);
@@ -114,27 +121,22 @@ export function computeBeatorajaChartNoteDistribution(resolved: ResolvedChart): 
     cells.push({ second: Math.max(0, Math.floor(ms / 1000)), category });
   };
   for (const note of resolved.notes) {
-    const { channel } = note;
+    judgedNotes.push(...listJudgeGraphNotes(note, resolved));
+    const count = countBeatorajaNote(note);
+    if (count === 0) continue;
     const startMs = secondsToMs(note.seconds);
-    const scratch = isBeatorajaScratchLane(channel, resolved);
+    const scratch = isBeatorajaScratchLane(note.channel, resolved);
     if (note.kind !== 'ln' || note.endSeconds === undefined) {
       add(startMs, scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL : NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL);
-      if (isCountedNote(note)) judgedNotes.push({ channel, startMs, endMs: startMs });
       continue;
     }
     const endMs = secondsToMs(note.endSeconds);
-    // A CN's or HCN's end is judged on its own; under LN the head's judgment covers the whole note.
-    const endIsJudged = note.lnMode === 2 || note.lnMode === 3;
     const body = scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_BODY : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_BODY;
     const end = scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_END : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END;
     const endSecond = Math.floor(endMs / 1000);
     for (let second = Math.floor(startMs / 1000); second < endSecond; second += 1) add(second * 1000, body);
-    add(endMs, endIsJudged ? body : end);
-    if (endIsJudged) {
-      judgedNotes.push({ channel, startMs, endMs: startMs, head: true }, { channel, startMs: endMs, endMs });
-    } else {
-      judgedNotes.push({ channel, startMs, endMs });
-    }
+    // The end of a CN or HCN, a note of its own, counts with the body.
+    add(endMs, count === 2 ? body : end);
   }
   for (const mine of resolved.mines) add(secondsToMs(mine.seconds), NOTE_DISTRIBUTION_CATEGORIES.MINE);
 
@@ -153,6 +155,32 @@ export function computeBeatorajaChartNoteDistribution(resolved: ResolvedChart): 
   const mainBPM = resolveChartMainBPM(resolved) ?? initialBPM;
 
   return { buckets, maxCount, totalMs, bpmSegments, mainBPM, judgedNotes, popn };
+}
+
+/**
+ * The notes of the judge graphs that `note` gives, one for each judgment it gets in a play: a tap, a long note from its
+ * head to its end, and the end of a CN or HCN as a note of its own. A FREE ZONE and a tap inside a judged zone get no
+ * judgment. A judged zone gets one, at its end, on the scratch lane beside its column.
+ */
+function listJudgeGraphNotes(
+  note: ResolvedNote,
+  { playVariant }: Pick<ResolvedChart, 'playVariant'>,
+): BeatorajaJudgeGraphNote[] {
+  if (!isCountedNote(note)) return [];
+  const { channel } = note;
+  const startMs = secondsToMs(note.seconds);
+  if (note.kind !== 'ln' || note.endSeconds === undefined) return [{ channel, startMs, endMs: startMs }];
+  const endMs = secondsToMs(note.endSeconds);
+  if (note.judgedZone === true) {
+    const zone = getPlayModeLayouts(playVariant)[0]!.freeZones.find((column) => column.channel === channel);
+    return [{ channel: zone?.scratch ?? channel, startMs: endMs, endMs }];
+  }
+  // Under LN the head's judgment covers the whole note.
+  if (countBeatorajaNote(note) === 1) return [{ channel, startMs, endMs }];
+  return [
+    { channel, startMs, endMs: startMs, head: true },
+    { channel, startMs: endMs, endMs },
+  ];
 }
 
 /** Chart seconds in ms, without the float error that would put a note on a second's edge in the second before. */

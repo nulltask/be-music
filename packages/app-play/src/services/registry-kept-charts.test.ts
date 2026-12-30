@@ -1,5 +1,5 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
 import { RegistryReleaseError } from './registry-releases.ts';
 import { FAVORITES_STORAGE_KEY } from './favorites-storage.ts';
@@ -15,6 +15,10 @@ import {
   WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY,
 } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const origin = 'https://registry.example.com';
 const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;

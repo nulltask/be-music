@@ -327,6 +327,64 @@ describe('computeBeatorajaChartNoteDistribution', () => {
   });
 });
 
+describe('FREE ZONE', () => {
+  // 120 BPM: a key at 2 s and 2.5 s, a scratch at 3 s.
+  const PLAYED = [
+    { channel: '11', measure: 1 },
+    { channel: '11', measure: 1, pos: [1, 4] as [number, number] },
+    { channel: '16', measure: 1, pos: [2, 4] as [number, number] },
+  ];
+  const FREE_ZONES = [
+    { channel: '17', measure: 1 },
+    { channel: '17', measure: 1, pos: [2, 4] as [number, number] },
+  ];
+
+  it.each([1, 2, 3, 4] as const)('is in no graph and moves no main BPM under #LNMODE %i', (lnMode) => {
+    const chartOf = (events: typeof PLAYED) => {
+      const chart = makeChart([...events, { channel: '11', measure: 3 }]);
+      chart.metadata.lnMode = lnMode;
+      return computeBeatorajaChartNoteDistribution(chart);
+    };
+    const { judgedNotes, buckets, mainBPM } = chartOf([...PLAYED, ...FREE_ZONES]);
+    const without = chartOf(PLAYED);
+    expect({ judgedNotes, buckets, mainBPM }).toEqual({
+      judgedNotes: without.judgedNotes,
+      buckets: without.buckets,
+      mainBPM: without.mainBPM,
+    });
+  });
+
+  it('leaves no note waiting in the judge graphs once every note is judged', () => {
+    const states = trackBeatorajaJudgeStates(
+      computeBeatorajaChartNoteDistribution(makeChart([...PLAYED, ...FREE_ZONES])),
+    );
+    states.follow([
+      { seconds: 2, judge: 'PERFECT', deltaMs: 0, channel: '11' },
+      { seconds: 2.5, judge: 'PERFECT', deltaMs: 0, channel: '11' },
+      { seconds: 3, judge: 'PERFECT', deltaMs: 0, channel: '16' },
+    ]);
+    expect(states.graph(1)!.buckets.map((bucket) => bucket[0])).toEqual([0, 0, 0, 0]);
+  });
+
+  it.each([1, 2] as const)('is one judged note of the scratch at its end when judged, under #LNMODE %i', (lnMode) => {
+    const chart = makeChart([
+      { channel: 'SG', measure: 1 },
+      { channel: '16', measure: 1 },
+      { channel: '16', measure: 1, pos: [1, 4] },
+      { channel: 'SG', measure: 2 },
+      { channel: '11', measure: 3 },
+    ]);
+    chart.metadata.lnMode = lnMode;
+    const { judgedNotes, buckets } = computeBeatorajaChartNoteDistribution(chart);
+    expect(judgedNotes).toEqual([
+      { channel: '16', startMs: 4000, endMs: 4000 },
+      { channel: '11', startMs: 6000, endMs: 6000 },
+    ]);
+    // The note graph has beatoraja's reading of the chart: no zone, and the taps inside it.
+    expect(buckets.map((bucket) => bucket.reduce((sum, count) => sum + count, 0))).toEqual([0, 0, 2, 0, 0, 0, 1, 0]);
+  });
+});
+
 describe('trackBeatorajaJudgeStates', () => {
   it("starts with every judged note of the chart unjudged, in the note graph's seconds and height", () => {
     const distribution = computeBeatorajaChartNoteDistribution(

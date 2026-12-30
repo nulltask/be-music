@@ -1,5 +1,10 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { BGA_CAMERA_STORAGE_KEY } from '../bga-camera-settings.ts';
+import {
+  BGA_CAMERA_STORAGE_KEY,
+  parseStoredBGACameraSettings,
+  serializeBGACameraSettings,
+} from '../bga-camera-settings.ts';
+import { flushSharedStores } from '../shared-store.ts';
 import { BGACameraService, statusOfError, type BGACameraTarget } from './bga-camera.ts';
 
 class FakeTrack extends EventTarget {
@@ -98,6 +103,16 @@ function setup(options: { stored?: string; denied?: boolean } = {}) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('BGACameraService', () => {
+  test('keeps what another tab changed since, and follows its own settings', () => {
+    const { service, store } = setup();
+    const elsewhere = { ...service.settings, enabled: true, resolution: '720p' as const };
+    store.set(BGA_CAMERA_STORAGE_KEY, serializeBGACameraSettings(elsewhere));
+    service.setMirror(true);
+    flushSharedStores();
+    expect(parseStoredBGACameraSettings(store.get(BGA_CAMERA_STORAGE_KEY))).toEqual({ ...elsewhere, mirror: true });
+    expect(service.settings).toMatchObject({ enabled: false, resolution: 'auto', mirror: true });
+  });
+
   test('opens the camera only for a play, and only with the setting on', async () => {
     const { service, media, scene } = setup();
     service.follow(scene);
@@ -142,6 +157,7 @@ describe('BGACameraService', () => {
     service.setDevice('desk-id');
     await settle();
     expect(shown).toEqual(['front-id', undefined, 'desk-id']);
+    flushSharedStores();
     expect(JSON.parse(store.get(BGA_CAMERA_STORAGE_KEY)!)).toMatchObject({ deviceId: 'desk-id', label: 'Desk' });
   });
 

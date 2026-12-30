@@ -1,3 +1,4 @@
+import { SharedStore, type SharedStorage } from '../shared-store.ts';
 import { checkExternalURL } from './external-url.ts';
 // How Be-Music reads a Bemuse music server over the network. A request goes to the server first; when the browser
 // blocks it because the server does not let other sites read it (no CORS header), it goes again through the player's
@@ -102,21 +103,29 @@ const PROXIED_ORIGINS_LIMIT = 64;
  * storage (a private window, a worker test) the learned origins last for the session.
  */
 export function createStoredBemuseProxiedOrigins(
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+  storage: SharedStorage | undefined = defaultStorage(),
 ): BemuseProxiedOrigins {
-  const learned = readStoredOrigins(storage);
-  const origins = new Set([...KNOWN_PROXIED_BEMUSE_ORIGINS, ...learned]);
+  let learned: string[] = [];
+  const origins = new Set(KNOWN_PROXIED_BEMUSE_ORIGINS);
+  // Every open tab learns origins, and a full or blocked storage has them learned again on the next visit.
+  const store = new SharedStore({
+    key: BEMUSE_PROXIED_ORIGINS_STORAGE_KEY,
+    storage: () => storage,
+    read: (text) => {
+      learned = parseOrigins(text);
+      for (const origin of learned) origins.add(origin);
+    },
+    write: () => JSON.stringify(learned.slice(-PROXIED_ORIGINS_LIMIT)),
+  });
   return {
     has: (origin) => origins.has(origin),
     add(origin) {
       if (origins.has(origin)) return;
       origins.add(origin);
-      learned.push(origin);
-      try {
-        storage?.setItem(BEMUSE_PROXIED_ORIGINS_STORAGE_KEY, JSON.stringify(learned.slice(-PROXIED_ORIGINS_LIMIT)));
-      } catch {
-        // Full or blocked storage: the origin is learned again on the next visit.
-      }
+      store.change(() => {
+        if (!learned.includes(origin)) learned.push(origin);
+      });
+      store.save();
     },
   };
 }
@@ -129,10 +138,10 @@ function sharedProxiedOrigins(): BemuseProxiedOrigins {
   return pageProxiedOrigins;
 }
 
-function readStoredOrigins(storage: Pick<Storage, 'getItem'> | undefined): string[] {
+function parseOrigins(text: string | null): string[] {
   let value: unknown;
   try {
-    value = JSON.parse(storage?.getItem(BEMUSE_PROXIED_ORIGINS_STORAGE_KEY) ?? '[]');
+    value = JSON.parse(text ?? '[]');
   } catch {
     return [];
   }

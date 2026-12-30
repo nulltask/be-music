@@ -178,6 +178,7 @@ export {
   type FingerprintTimelineType,
   type FingerprintTotal,
 } from './fingerprint.ts';
+export { countBeatorajaNote } from './beatoraja-note-count.ts';
 export { resolveChartMainBPM, type MainBPMChart } from './main-bpm.ts';
 export { canonicalizeJSONValue } from './fingerprint-document.ts';
 export { sha256Hex } from '@be-music/shared-utils/hash';

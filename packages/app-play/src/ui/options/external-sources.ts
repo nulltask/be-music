@@ -1,7 +1,6 @@
 import { recordSourceAddition } from '../../services/source-additions.ts';
 import './catalog-settings.css';
-import { LOCAL_ONLY_KEY } from '../../services/library-owner.ts';
-import { localOnly } from '../../local-only.ts';
+import { localOnly, storeLocalOnly } from '../../local-only.ts';
 // The Options dialog's list of external sources, in the Library folder (docs/registry-spec.md §3.5): catalogs and
 // release manifests from other sites, each with a remove button, and a field that adds one. The field reads the URL
 // once to tell what it is. A Registry page or catalog URL opens the add dialog, and a Bemuse server joins the Bemuse servers.
@@ -186,7 +185,7 @@ export function mountExternalSourceManager(
               @change=${(event: Event) => {
                 const field = event.currentTarget as HTMLInputElement;
                 try {
-                  localStorage.setItem(LOCAL_ONLY_KEY, field.checked ? '1' : '0');
+                  storeLocalOnly(field.checked);
                   requestedLocalMode = field.checked;
                 } catch {
                   field.checked = requestedLocalMode;

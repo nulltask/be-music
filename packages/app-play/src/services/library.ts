@@ -23,20 +23,20 @@ import {
   type CourseDefinitionGroup,
   type LoadProgress,
 } from '@be-music/player-browser/collection';
-import { applyChartLevelEdits, readChartLevelEdits } from '../chart-level-edits.ts';
+import { applyChartLevelEdits, storedChartLevelEdits } from '../chart-level-edits.ts';
 import { createIndexedDBParsedChartCache, currentParsedChartBuildStamp } from './parsed-chart-database.ts';
 import { skinFamilyRegistry, summarizeBeatorajaPlaySkins, type SkinFamilyId } from '@be-music/player-browser/skin';
 import { summarizeLR2PlaySkins } from '@be-music/skin-lr2';
 import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import {
+  courseTableList,
   createCachedCourseTableFetchText,
   describeCourseTableImportError,
   importCourseTable,
   type ImportedCourseTable,
   isTableHeaderFilePath,
   mergeCourseGroup,
-  readStoredCourseTableURLs,
   readTableHeaderFile,
   rememberCourseTableURL,
 } from '../course-table-import.ts';
@@ -45,8 +45,8 @@ import type { CourseDefinition } from '@be-music/player-engine/course';
 import { navigationAfterDrop } from '../drop-navigation.ts';
 import { applyLoadProgress, hideLoadingOverlay, showLoadingOverlay } from '../loading-overlay.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
-import { bemuseServerLabel, readStoredBemuseServerURLs } from '../bemuse-server.ts';
-import { limitedFetch, readStoredExternalSources, previewStoredCatalogs } from './external-sources.ts';
+import { bemuseServerLabel, bemuseServerList } from '../bemuse-server.ts';
+import { externalSourceList, limitedFetch, previewStoredCatalogs } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -134,6 +134,7 @@ export class LibraryService {
   /** Whether the library read changed something its folders do not show yet, as a read a play interrupted leaves it. */
   private registryLibraryUnlisted = false;
   private readonly catalogCharts = new RegistryCatalogCharts();
+  public readonly levelEdits = storedChartLevelEdits();
   public readonly membership = new LibraryMembership(() => this.relistCourseFolders());
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
@@ -302,8 +303,8 @@ export class LibraryService {
     link?: { link: PlayLink; read: (failure: ReleaseLoadFailure | undefined) => void },
   ): Promise<void> {
     const mediaParams = parseURLMediaParams(href);
-    const storedCourseTables = readStoredCourseTableURLs();
-    const bemuseServers = readStoredBemuseServerURLs();
+    const storedCourseTables = courseTableList.current();
+    const bemuseServers = bemuseServerList.current();
     return ready.then(async () => {
       this.explore.start();
       void this.registryCourses.start();
@@ -347,14 +348,14 @@ export class LibraryService {
   }
 
   public async restoreStartupCache(): Promise<void> {
-    const urls = readStoredBemuseServerURLs();
+    const urls = bemuseServerList.current();
     this.startupBemuseServerURLs = urls;
     this.collection = { ...this.collection, bemuseServerFolders: urls.map(bemuseServerFolderLabel) };
     const tableFetch = createCachedCourseTableFetchText({ store: pageRemoteCacheStore(), cacheOnly: true });
     const [servers, tables] = await Promise.all([
       Promise.all(urls.map(async (url) => ({ url, index: await readBemuseLibraryIndex(url) }))),
       Promise.all(
-        readStoredCourseTableURLs().map(async (url) => ({
+        courseTableList.current().map(async (url) => ({
           url,
           table: await importCourseTable(url, tableFetch).catch(() => undefined),
         })),
@@ -713,14 +714,14 @@ export class LibraryService {
     { relist = true, refreshedSince, signal }: { relist?: boolean; refreshedSince?: number; signal?: AbortSignal } = {},
   ): Promise<string[]> {
     const imported: string[] = [];
-    const listed = readStoredCourseTableURLs();
+    const listed = courseTableList.current();
     for (const url of urls) {
       this.setStatus('Fetching course table…');
       try {
         const table = await importCourseTable(url, this.tableFetchText(refreshedSince, signal));
         signal?.throwIfAborted();
         // Removed while it was read.
-        if (listed.includes(url) && !readStoredCourseTableURLs().includes(url)) continue;
+        if (listed.includes(url) && !courseTableList.current().includes(url)) continue;
         this.installCourseTable(url, table);
         const { group } = table;
         if (remember) rememberCourseTableURL(url);
@@ -1144,7 +1145,7 @@ export class LibraryService {
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
     this.registrySubscriptions = await subscriptionsToList(this.registrySubscriptions);
-    const external = readStoredExternalSources();
+    const external = externalSourceList.current();
     const warn = (message: string, error: unknown) => dropLog.warn(message, error);
     const catalogs = await readLibraryCatalogs({
       subscriptions: this.registrySubscriptions,
@@ -1305,7 +1306,7 @@ export class LibraryService {
   }
 
   private async reloadChartsWhenIdle(signal: AbortSignal): Promise<void> {
-    const tables = readStoredCourseTableURLs();
+    const tables = courseTableList.current();
     const servers = new Set([
       ...this.startupBemuseServerURLs,
       ...this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL])),
@@ -1485,7 +1486,7 @@ export class LibraryService {
   }
 
   private applyChartSettings(): void {
-    applyChartLevelEdits(this.collection.charts, readChartLevelEdits(globalThis.localStorage));
+    applyChartLevelEdits(this.collection.charts, this.levelEdits.current);
     this.bemuseSongs.apply(this.collection.charts);
     markBemuseCharts(this.collection.charts, this.chartLoads, globalThis.navigator?.onLine !== false);
   }
