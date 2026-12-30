@@ -1,4 +1,5 @@
 import {
+  listAutoPlaySounds,
   playsAtKeysoundVolume,
   resolveChart,
   resolveChartMIDIFile,
@@ -471,7 +472,7 @@ async function resolveFallbackPreviewIdentity(
   throwIfAborted(signal);
   const resolved = resolveChart(chart);
   const resolver = resolved.timing;
-  const triggers = resolved.sampleTriggers;
+  const triggers = listAutoPlaySounds(resolved);
   const midiFile = resolveChartMIDIFile(chart);
   if (triggers.length === 0 && midiFile === undefined) {
     return undefined;

@@ -269,8 +269,8 @@ export function collectBmsWAVVolumeMultipliers(
  *
  * BMS uses the LR2-compatible monophonic policy: a retrigger stops the still-playing instance of that slot and plays
  * it again from the start. bmson layers sample slices / `c: true` continuation instead, so its slots are polyphonic.
- * Every audio backend (Node mixer, WebAudio session, offline renderer) must consult this single predicate rather than
- * encoding the per-format rule locally. With `sampleKey`, a slot listed in `prepared.wavSourceFormat` follows its own
+ * An audio backend asks `createSoundVoiceResolver`, which adds the voices of synthesized sounds, rather than this
+ * predicate. With `sampleKey`, a slot listed in `prepared.wavSourceFormat` follows its own
  * format's rule (a BMS stage's slot in a NONSTOP chart stitched as bmson stays monophonic).
  */
 export function usesMonophonicWAVPlayback(

@@ -117,7 +117,6 @@ export interface PlayMediaContext {
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   midiFiles: readonly WebAudioMIDIFile[];
   readonly hasBGA: boolean;
   /** Set by {@link prepareBGA}: the chart names a BGA, but none of its images or videos loaded. */
@@ -214,8 +213,9 @@ export async function decodePlayAudio(
   onDecodeProgress?: (fraction: number) => void,
   onStretchProgress?: (fraction: number) => void,
 ): Promise<void> {
-  if (!ctx.source || !ctx.chart || !ctx.audioContext) return;
+  if (!ctx.source || !ctx.chart || !ctx.audioContext || !ctx.preparedChart) return;
   const chart = ctx.resolvedChart ?? ctx.chart.chart;
+  const { resolvedChart } = ctx.preparedChart;
   const pitchMode = ctx.options.tempoPitchMode ?? 'pitch';
   // Keep pitch: the samples are stretched to the play tempo (times a NONSTOP FIT stage's rate) once, here, and then
   // play at their own pitch. LR2's SILENT loads none: the play runs without its keysounds and BGM.
@@ -225,18 +225,17 @@ export async function decodePlayAudio(
   // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
   // tempo's BPM instead of stretching them, so a gate still ends on its tick. The renders start now, while the
   // browser decodes the samples off the main thread.
-  const synthesizing =
-    silent || ctx.preparedChart === undefined
-      ? undefined
-      : loadBMDSynthSamples({
-          audioContext: ctx.audioContext,
-          resolved: ctx.preparedChart.resolvedChart,
-          keepPitch: pitchMode === 'keep-pitch',
-          source: ctx.source,
-          chartPath: ctx.chart.chartPath,
-          bpmScale: pitchMode === 'keep-pitch' ? ctx.playbackTempo : 1,
-          isCancelled: () => ctx.disposed,
-        });
+  const synthesizing = silent
+    ? undefined
+    : loadBMDSynthSamples({
+        audioContext: ctx.audioContext,
+        resolved: resolvedChart,
+        keepPitch: pitchMode === 'keep-pitch',
+        source: ctx.source,
+        chartPath: ctx.chart.chartPath,
+        bpmScale: pitchMode === 'keep-pitch' ? ctx.playbackTempo : 1,
+        isCancelled: () => ctx.disposed,
+      });
   // Awaited below; a failure of the samples first must not leave its rejection unhandled.
   synthesizing?.catch(() => undefined);
   // The chart's `#MIDIFILE`, rendered whole in a worker meanwhile. Keep pitch renders it at the play tempo too. A play
@@ -273,12 +272,10 @@ export async function decodePlayAudio(
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
   ctx.synthesizedSamples = undefined;
-  ctx.synthesizedVoices = undefined;
   if (synthesizing !== undefined) {
     const synthesized = await synthesizing;
     if (synthesized !== undefined && !ctx.disposed) {
       ctx.synthesizedSamples = synthesized.byEvent;
-      ctx.synthesizedVoices = synthesized.voiceByEvent;
       // The slot's first sound stands in where a sample is looked up by slot (lengths, the loudness cache's key).
       for (const [definition, buffer] of synthesized.byDefinition) {
         ctx.decodedSamples.set(decodedSampleKey(definition), buffer);
@@ -313,12 +310,11 @@ export async function decodePlayAudio(
     ctx.webAudioSession = createWebAudioSession({
       audioContext: ctx.audioContext,
       audioBus: ctx.audioBus,
-      chart: ctx.resolvedChart ?? ctx.chart!.chart,
+      resolvedChart,
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
       midiFiles: ctx.midiFiles,
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       ...(guideSounds.size > 0 ? { guideSounds } : {}),

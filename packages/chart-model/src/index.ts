@@ -231,6 +231,12 @@ export {
   type BMDSoundRender,
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
+export {
+  createSoundVoiceResolver,
+  listAutoPlaySounds,
+  listPlayedVolumeChanges,
+  type SoundVoiceResolver,
+} from './sound-playback.ts';
 export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
 export {
   chartVideoFileKey,

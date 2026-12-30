@@ -113,6 +113,7 @@ const BENCH_VIDEO_FILE = { command: 'VIDEOFILE', path: 'song.avi', framesPerSeco
 const BENCH_VIDEO_PIXELS = Uint8ClampedArray.from({ length: 256 * 256 * 4 }, (_, index) => (index * 7) & 255);
 
 let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
+let BENCH_SOUND_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
 BENCH_TEXT_CHART.events = [
@@ -1249,6 +1250,21 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     revision: 2,
     run: () => {
       chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
+    },
+  });
+  define('chart-model.listAutoPlaySounds', {
+    run: (fixtures) => {
+      chartAPI.listAutoPlaySounds((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.listPlayedVolumeChanges', {
+    run: (fixtures) => {
+      chartAPI.listPlayedVolumeChanges((BENCH_SOUND_RESOLVED ??= chartAPI.resolveChart(fixtures.largeBmsJSON)));
+    },
+  });
+  define('chart-model.createSoundVoiceResolver', {
+    run: () => {
+      chartAPI.createSoundVoiceResolver((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
     },
   });
   define('chart-model.isLongNoteMode', {

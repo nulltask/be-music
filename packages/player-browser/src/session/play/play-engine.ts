@@ -190,7 +190,6 @@ export interface PlayEngineContext
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
-  readonly synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   readonly midiFiles: readonly WebAudioMIDIFile[];
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */

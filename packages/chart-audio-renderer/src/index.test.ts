@@ -429,6 +429,32 @@ test('audio-renderer: startSeconds trims leading timeline before rendering', asy
   expect(shifted.durationSeconds).toBeLessThan(0.2);
 });
 
+test('audio-renderer: renderJSON leaves an invisible note silent, as AUTO play does', async () => {
+  const audible = createEmptyJSON('bms');
+  audible.metadata.bpm = 240;
+  audible.resources.wav['01'] = 'not-found.wav';
+  audible.events = [
+    { measure: 0, channel: '01', position: [0, 1], value: '01' },
+    { measure: 1, channel: '11', position: [0, 1], value: '01' },
+  ];
+  const withInvisible = structuredClone(audible);
+  withInvisible.events.push(
+    // Inside the song, on a 24 KEY lane, and past the last sound, which it must not lengthen.
+    { measure: 0, channel: '31', position: [1, 2], value: '01' },
+    { measure: 0, channel: '3A', position: [3, 4], value: '01' },
+    { measure: 3, channel: '41', position: [0, 1], value: '01' },
+  );
+  const renderOptions = { sampleRate: 44_100, normalize: false, tailSeconds: 0, fallbackToneSeconds: 0.05 };
+  const [reference, rendered] = await Promise.all([
+    renderJSON(audible, renderOptions),
+    renderJSON(withInvisible, renderOptions),
+  ]);
+
+  expect(reference.peak).toBeGreaterThan(0);
+  expect(rendered.left.length).toBe(reference.left.length);
+  expect(maxDeltaBetweenResults(rendered, reference, 0, reference.left.length)).toBe(0);
+});
+
 test('audio-renderer: renderJSON keeps BGM at the LR2 reversal tick and drops lane sounds there and behind it', async () => {
   // BPM 240 → measure = 1 s. The reversal (#BPM02 -240 via channel 08) sits at 2 s. LR2 sorts same-tick events by
   // op (`CMP_NotesByRealTimingOp`): BGM (op 1) fires BEFORE the negative BPM (op 8), lane sounds (op 10+) after it,

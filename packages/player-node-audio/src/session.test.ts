@@ -339,6 +339,39 @@ test('an object of a .bmd chart plays its synthesized sound, not the slot’s fi
   await session!.dispose();
 });
 
+test('a synthesized sound is cut by a later one of its voice, not by its whole slot', async () => {
+  vi.mocked(renderSingleSample).mockReset();
+  const json = createEmptyJSON('bms');
+  json.metadata.bpm = 120;
+  json.bms.bmd = true;
+  json.resources.wav = { '01': 'P0 N60 V100 G48' };
+  json.events = [
+    { measure: 0, channel: '11', position: [0, 1], value: '01' },
+    // 240 BPM: the same gate lasts half as long, so the slot plays in another voice.
+    { measure: 1, channel: '03', position: [0, 1], value: 'F0' },
+    { measure: 1, channel: '11', position: [0, 1], value: '01' },
+    { measure: 1, channel: '11', position: [1, 2], value: '01' },
+  ];
+  const [slow, , fast, fastAgain] = json.events;
+  const sound = { sampleRate: 44_100, left: new Float32Array(1000).fill(0.25), right: new Float32Array(1000) };
+  vi.mocked(synthesizeChartBMDSounds).mockResolvedValueOnce(
+    new Map([slow!, fast!, fastAgain!].map((event) => [event, sound])),
+  );
+  vi.mocked(createNodeAudioSink).mockResolvedValueOnce(silentSink());
+  const session = await createNodeAudioSession({
+    json,
+    resolvedChart: resolveChart(json),
+    options: { audioBaseDir: '/charts', writeOutput: () => undefined },
+    mode: 'manual',
+  });
+  session!.triggerEvent?.(slow!);
+  session!.triggerEvent?.(fast!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(2);
+  session!.triggerEvent?.(fastAgain!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(2);
+  await session!.dispose();
+});
+
 describe('the chart’s #MIDIFILE', () => {
   const midiChart = () => {
     const json = createEmptyJSON('bms');
