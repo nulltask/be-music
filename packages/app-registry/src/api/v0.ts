@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
-import { currentActor, requireAccount, type AppContext, type AppEnv } from '../context.ts';
+import { currentActor, requireAccount, signInRequired, type AppContext, type AppEnv } from '../context.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
@@ -78,16 +78,13 @@ export function createV0API() {
     return privateJSON(c, await updateMyArtist(c, actor, await readJSONBody(c.req.raw, artistPatchSchema)));
   });
 
-  // Read by the Dashboard's page from the browser (section 3.1): a 401 carries the CORS headers too, so it can tell a
-  // signed-out Registry from one that does not answer.
+  // Read by the Dashboard's page from the browser (section 3.1): a refusal carries the CORS headers too, so it can tell
+  // a signed-out Registry from one that does not answer.
   v0.get('/me/summary', async (c) => {
     const headers = { ...dashboardCORS(c), 'cache-control': 'private, no-store' };
     const actor = await currentActor(c);
     if (actor === null) {
-      const response = problemResponse(
-        new Problem(401, 'sign-in-required', 'Sign in to the Registry first.'),
-        c.get('requestId'),
-      );
+      const response = problemResponse(signInRequired(c), c.get('requestId'));
       for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
       return response;
     }

@@ -1,13 +1,5 @@
 import { Bench } from 'tinybench';
-import {
-  handleAuth,
-  readAccess,
-  readSession,
-  returnPath,
-  silentSignInPath,
-  verifyAccess,
-  type OIDCEnv,
-} from '../src/index.ts';
+import { handleAuth, readAccess, readSession, returnPath, silentSignInPath, type OIDCEnv } from '../src/index.ts';
 import {
   isSharedSignInDomain,
   readSharedSignIn,
@@ -40,9 +32,6 @@ bench.add('handleAuth: session endpoint for anonymous visitor', async () => {
 });
 bench.add('readAccess: missing bearer credentials', async () => {
   _sink = await readAccess(request, env);
-});
-bench.add('verifyAccess: missing bearer credentials', async () => {
-  _sink = await verifyAccess(request, env);
 });
 bench.add('handleAuth: browser visit suppressed after explicit sign-out', async () => {
   _sink = await handleAuth(

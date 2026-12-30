@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { readdir, readFile } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { handleAuth, readSession, verifyAccess, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, readAccess, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { handleAccounts } from './handler.ts';
 import type { Env } from './auth.ts';
 
@@ -101,14 +101,14 @@ describe('Accounts OIDC across unrelated domains', () => {
       );
       expect(session?.identity.sub).toBe(signInBody.user.id);
       expect(session?.identity.anonymous).toBe(true);
-      const access = await verifyAccess(
+      const access = await readAccess(
         new Request(`${config.API_AUDIENCE}/api/v0/me`, {
           headers: { authorization: `Bearer ${session!.accessToken}` },
         }),
         config,
       );
       expect(access?.sub).toBe(signInBody.user.id);
-      const lowerCaseBearer = await verifyAccess(
+      const lowerCaseBearer = await readAccess(
         new Request(`${config.API_AUDIENCE}/api/v0/me`, {
           headers: { authorization: `bearer ${session!.accessToken}` },
         }),
@@ -116,7 +116,7 @@ describe('Accounts OIDC across unrelated domains', () => {
       );
       expect(lowerCaseBearer?.sub).toBe(signInBody.user.id);
       expect(
-        await verifyAccess(
+        await readAccess(
           new Request(`${config.API_AUDIENCE}/api/v0/me`, {
             headers: { authorization: `Bearer ${session!.accessToken}` },
           }),
@@ -314,9 +314,9 @@ describe('Accounts OIDC across unrelated domains', () => {
       registry,
     );
     const bearer = { headers: { authorization: `Bearer ${session!.accessToken}` } };
-    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
+    expect((await readAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
     // The Scoreboard's audience does not accept the Registry's token.
-    expect(await verifyAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
+    expect(await readAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
     // A client still gets a token for the Scoreboard's audience.
     expect((await authorize(app, accounts)).callback.searchParams.get('error')).toBeNull();
     stubAccounts(env);

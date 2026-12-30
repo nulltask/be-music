@@ -1,14 +1,6 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import {
-  handleAuth,
-  IssuerUnavailableError,
-  readAccess,
-  readSession,
-  returnPath,
-  verifyAccess,
-  type OIDCEnv,
-} from './index.ts';
+import { handleAuth, IssuerUnavailableError, readAccess, readSession, returnPath, type OIDCEnv } from './index.ts';
 const env: OIDCEnv = {
   AUTH_ISSUER: 'https://accounts.example/api/auth',
   PUBLIC_ORIGIN: 'https://app.example',
@@ -31,7 +23,7 @@ describe('relying-party boundaries', () => {
   test('invalid or missing cookies and bearer tokens never authenticate', async () => {
     for (const cookie of ['', '__Host-be-music.session=forged'])
       expect(await readSession(new Request(env.PUBLIC_ORIGIN, { headers: { cookie } }), env)).toBeNull();
-    expect(await verifyAccess(new Request(env.API_AUDIENCE), env)).toBeNull();
+    expect(await readAccess(new Request(env.API_AUDIENCE), env)).toBeNull();
   });
   test('rejects missing transactions, unknown hosts and cross-origin sign-out', async () => {
     expect(
@@ -361,7 +353,6 @@ describe('access tokens', () => {
   test('name their account', async () => {
     const { settings, request } = await startIssuer();
     expect(await readAccess(await request(), settings)).toMatchObject({ sub: 'ann', name: 'Ann', anonymous: false });
-    expect(await verifyAccess(await request(), settings)).toMatchObject({ sub: 'ann' });
   });
 
   test('that are not valid name nobody', async () => {
@@ -382,7 +373,6 @@ describe('access tokens', () => {
       const working = answers[part];
       answers[part] = answer;
       await expect(readAccess(await request(), settings)).rejects.toThrow(IssuerUnavailableError);
-      expect(await verifyAccess(await request(), settings)).toBeNull();
       answers[part] = working;
       expect(await readAccess(await request(), settings)).toMatchObject({ sub: 'ann' });
     }
