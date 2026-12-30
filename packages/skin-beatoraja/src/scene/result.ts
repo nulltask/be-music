@@ -1,5 +1,5 @@
 import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
-import { resolveResultJudgments, type ClearLamp } from '@be-music/player-engine/ruleset';
+import { gaugePercent, resolveResultJudgments, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   ChartRanking,
   CourseView,
@@ -511,7 +511,7 @@ export function resolveBeatorajaResultGaugeState(input: BeatorajaResultInput): B
 /** The final gauge in percent of its maximum; 0 without a gauge. */
 export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput): number {
   const gauge = resultGauge(input);
-  return gauge !== undefined && gauge.max > 0 ? (gauge.current / gauge.max) * 100 : 0;
+  return gauge !== undefined ? gaugePercent(gauge) : 0;
 }
 
 /**
