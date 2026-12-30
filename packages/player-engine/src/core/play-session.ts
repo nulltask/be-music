@@ -2,7 +2,7 @@ import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
 import { resolveConditionalBranches } from './conditional-branches.ts';
 import { listNotesInPlay } from './notes-in-play.ts';
-import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
+import type { ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
 import { ChartTextController } from './chart-text.ts';
@@ -10,7 +10,6 @@ import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
-  firesBeforeTempoReversal,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -60,7 +59,11 @@ import type {
   PlayerSummary,
   PlayerUIRuntime,
 } from './engine-types.ts';
-import { createRealtimeAudioCursor, createVolumeChangeCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
+import {
+  createBackgroundSoundCursor,
+  createVolumeChangeCursor,
+  type RealtimeAudioCursor,
+} from './play-audio-cursor.ts';
 import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
 import { findChartModifierMismatch, resolveChartModifiers, resolvePracticeChartModifiers } from './chart-modifiers.ts';
 import type { JudgeStrategy } from './play-strategy.ts';
@@ -670,21 +673,17 @@ function createSessionRealtimeAudio(
     },
   );
   const added = new Map(audioSession?.backgroundSounds?.map((sound) => [sound.event, sound]));
-  const backgroundAudio = createRealtimeAudioCursor(
+  const backgroundAudio = createBackgroundSoundCursor(
     queuesAudio ? withSessionSounds(backgroundTriggers, [...added.values()]) : [],
+    conditional,
+    chartInPlay,
     (trigger) => {
-      // A `#CONDITIONAL` branch sounds only where it is played: the play loop queues these sounds after the judge on such
-      // a chart, so a block the tick reaches has taken its branch. In a two-player play they follow the 1P player's.
-      if (!firesBeforeTempoReversal(chartInPlay.reversal, trigger.seconds, trigger.channel)) return;
-      if (!isConditionalSoundPlayed(conditional, trigger.event, trigger.seconds)) return;
       if (!uiEnabled) {
         const path = added.get(trigger.event)?.path ?? wavResources[trigger.sampleKey];
         writeRealtimeTriggeredEventLog(writeOutput, trigger, path, 'realtime');
       }
       queueAudioEvent(trigger.event, trigger.seconds);
     },
-    undefined,
-    conditional,
   );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }

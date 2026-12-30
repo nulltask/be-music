@@ -1,6 +1,5 @@
 import {
   createSoundVoiceResolver,
-  firesBeforeTempoReversal,
   isPlayLaneSoundChannel,
   listAutoPlaySounds,
   type ResolvedChart,
@@ -171,30 +170,21 @@ export async function createDebugActiveAudioEstimator(
   };
 }
 /**
- * The chart's sample triggers on the channels `includeChannel` accepts, as realtime audio triggers. Under an LR2
- * negative-BPM reversal (#134) only what fires before LR2's event pump freezes is kept: everything strictly before the
- * reversal, and on its tick only what LR2 orders before the negative BPM (BGM, BGA) — see `firesBeforeTempoReversal`.
+ * Of the sounds of a chart that plays itself ({@link listAutoPlaySounds}), those on the channels `includeChannel`
+ * accepts, as realtime audio triggers. The rules of what such a chart sounds, an LR2 negative-BPM reversal (#134) among
+ * them, are that list's.
  */
 export function collectRealtimeAudioTriggers(
   resolved: ResolvedChart,
-  includeChannel: (channel: string) => boolean = () => true,
+  includeChannel: (channel: string) => boolean,
 ): Array<TimedSampleTrigger & RealtimeAudioTrigger> {
-  const filtered: Array<TimedSampleTrigger & RealtimeAudioTrigger> = [];
-  const { reversal } = resolved;
-  for (const trigger of resolved.sampleTriggers) {
-    if (!includeChannel(trigger.channel)) {
-      continue;
-    }
-    if (!firesBeforeTempoReversal(reversal, trigger.seconds, trigger.channel)) {
-      continue;
-    }
-    filtered.push({
+  return listAutoPlaySounds(resolved)
+    .filter((trigger) => includeChannel(trigger.channel))
+    .map((trigger) => ({
       ...trigger,
       seconds: Math.max(0, trigger.seconds),
       channel: normalizeChannel(trigger.channel),
-    });
-  }
-  return filtered;
+    }));
 }
 
 /**
