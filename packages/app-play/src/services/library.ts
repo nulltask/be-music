@@ -232,6 +232,7 @@ export class LibraryService {
     this.resolveChartHashes = options.resolveChartHashes;
     this.courseMaker = options.courseMaker;
     const lists = {
+      caches: options.scoreboardCaches,
       ruleset: options.judgeRuleset ?? (() => 'lr2'),
       bestRecord: options.bestRecord ?? (() => undefined),
       relist: () => void this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),

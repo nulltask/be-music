@@ -5,6 +5,7 @@ import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { pickedTableOf, resolveChartHostFacts } from '../services/chart-host-facts.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
+import { ScoreboardCaches } from '../services/scoreboard-caches.ts';
 import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
 import { revalidateOnReturn } from '../services/registry-revalidation.ts';
@@ -313,21 +314,14 @@ export class PlayApp {
     recorder: REPLAY_RECORDER,
     bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
     chartRanking: (chartEntry) => this.chartSummaries.ranking(chartEntry),
-    accountRead: (account) => {
-      this.library.rivals.setPlayer(account?.handle);
-      this.library.unachieved.setPlayer(account?.handle);
-      this.scoreboardSorts.setPlayer(account?.handle);
-      this.chartSummaries.setPlayer(account?.handle);
-    },
-    submitted: () => {
-      this.library.rivals.submitted();
-      this.library.unachieved.submitted();
-      this.scoreboardSorts.submitted();
-      this.chartSummaries.submitted();
-    },
+    accountRead: (account) => this.scoreboardCaches.setPlayer(account?.handle),
+    submitted: () => this.scoreboardCaches.submitted(),
   });
+  /** Everything kept of the Scoreboard's answers, here and in {@link library}. */
+  private readonly scoreboardCaches = new ScoreboardCaches();
   /** What the Scoreboard knows of the charts around the select screen's cursor. */
   private readonly chartSummaries = new ChartSummaries({
+    caches: this.scoreboardCaches,
     ruleset: () => this.guiState.judgeRuleset,
     opponentIn: (path) => this.library.rivals.opponentIn(path),
     redraw: () => this.selectView?.setLibrary(this.library.collection),
@@ -335,6 +329,7 @@ export class PlayApp {
   });
   /** The built-in select screen's orders by the Scoreboard's records. */
   private readonly scoreboardSorts = new ScoreboardSorts({
+    caches: this.scoreboardCaches,
     ruleset: () => this.guiState.judgeRuleset,
     ownEXScore: (chart) => this.records.peekChartBestRecord(chart)?.exScore,
     order: (order) => this.selectView?.setFolderOrder(order),
@@ -600,6 +595,7 @@ export class PlayApp {
     return {
       elements,
       resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
+      scoreboardCaches: this.scoreboardCaches,
       judgeRuleset: () => this.guiState.judgeRuleset,
       bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
       bemuseReplayGain: () => this.guiState.bemuseReplayGain,
@@ -1329,10 +1325,7 @@ export class PlayApp {
 
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
-    this.library.rivals.rulesetChanged();
-    this.library.unachieved.rulesetChanged();
-    this.scoreboardSorts.rulesetChanged();
-    this.chartSummaries.rulesetChanged();
+    this.scoreboardCaches.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }
 
