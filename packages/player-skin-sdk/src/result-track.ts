@@ -6,21 +6,35 @@ import { formatPlayVariantLabel } from './chart-stats.ts';
 import { COURSE_KIND_LABELS } from './select-list.ts';
 
 /**
- * The play's clear lamp as the result track column labels it: `PERFECT` (every note a PGREAT), `FULL COMBO` (no BAD /
- * POOR), `CLEAR`, or `FAILED`. Empty POORs never break a combo, so they don't cost a full combo either.
+ * The play's clear lamp as the result track column labels it: `PERFECT` (every note a PGREAT), `FULL COMBO`, `CLEAR` or
+ * `FAILED`.
  */
 export type ResultLamp = 'PERFECT' | 'FULL COMBO' | 'CLEAR' | 'FAILED';
 
 /**
- * The result track's label for the play's clear lamp, by the one clear-lamp rule (`resolveClearLamp` of
- * `@be-music/player-engine/ruleset`) on beatoraja's full set of lamps: MAX reads `PERFECT`, a PERFECT or FULL COMBO lamp
- * `FULL COMBO`, and any other clear `CLEAR`.
+ * The result track's label for the play's clear lamp, the one its record keeps (`result.lamp`): a full combo without a
+ * BAD or POOR reads `FULL COMBO` only where the play's rules gave it that lamp, so an assisted one reads `CLEAR`. A full
+ * combo of nothing but PGREATs reads `PERFECT` under every ruleset, though only beatoraja has a lamp for it (MAX).
+ *
+ * `lamp` is left out by callers that predate it: the label is then the clear-lamp rule's (`resolveClearLamp` of
+ * `@be-music/player-engine/ruleset`) over the score alone, which knows no assisted option.
  */
-export function resolveResultLamp(result: Pick<BeMusicResultData, 'score' | 'cleared'>): ResultLamp {
-  const lamp = resolveClearLamp({ cleared: result.cleared, score: result.score });
-  if (lamp === 'FAILED') return 'FAILED';
-  if (lamp === 'MAX') return 'PERFECT';
-  return lamp === 'PERFECT' || lamp === 'FULL_COMBO' ? 'FULL COMBO' : 'CLEAR';
+export function resolveResultLamp(
+  result: Pick<BeMusicResultData, 'score' | 'cleared'> & Partial<Pick<BeMusicResultData, 'lamp'>>,
+): ResultLamp {
+  const { cleared, score } = result;
+  const lamp = result.lamp ?? resolveClearLamp({ cleared, score });
+  switch (lamp) {
+    case 'FAILED':
+      return 'FAILED';
+    case 'MAX':
+      return 'PERFECT';
+    case 'PERFECT':
+    case 'FULL_COMBO':
+      return resolveClearLamp({ cleared: true, score }) === 'MAX' ? 'PERFECT' : 'FULL COMBO';
+    default:
+      return 'CLEAR';
+  }
 }
 
 /** The headline a result screen leads with. */
@@ -46,14 +60,15 @@ const ASSISTED_REPLAYS = new WeakMap<object, boolean>();
 /**
  * The tag a result screen shows beside its verdict, so an AUTO or assisted play's result never reads as a plain one: `AUTO
  * PLAY` for a full AUTO play (`isAutoPlayResult` of `@be-music/player-scene-model`, as LR2 keeps AUTOPLAY on through the
- * result), else `ASSIST` when the replay the play recorded used an assisted option by the assist policy the clear lamp and
- * the Scoreboard follow (`classifyReplayAssists`, #602), else none. A play without a recorded replay (a replay played
- * back, a course run) reads only its AUTO flag.
+ * result), else `ASSIST` when the play used an assisted option by the assist policy the clear lamp and the Scoreboard
+ * follow (`result.assisted`, #602), else none. `assisted` is left out by callers that predate it: the replay the play
+ * recorded then tells (`classifyReplayAssists`).
  */
 export function resolveResultPlayTag(
-  result: Pick<BeMusicResultData, 'autoPlay' | 'replay'>,
+  result: Pick<BeMusicResultData, 'autoPlay' | 'replay'> & Partial<Pick<BeMusicResultData, 'assisted'>>,
 ): ResultPlayTag | undefined {
   if (isAutoPlayResult(result)) return 'AUTO PLAY';
+  if (result.assisted !== undefined) return result.assisted ? 'ASSIST' : undefined;
   const { replay } = result;
   if (replay === undefined) return undefined;
   let assisted = ASSISTED_REPLAYS.get(replay);

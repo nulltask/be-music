@@ -65,7 +65,7 @@ export function readBMZDecideFacts(
 }
 
 /** The keys a result's play was judged on: as its replay recorded them, else as its options say. */
-function resultKeyMode({ chart, replay, playOptions, secondPlayer }: PlayResult): number | undefined {
+function resultKeyMode({ chart, replay, playOptions, battleMode }: PlayResult): number | undefined {
   if (replay !== undefined) {
     const { laneMode } = replay.chart;
     const recorded = PLAY_VARIANTS.find((variant) =>
@@ -73,11 +73,7 @@ function resultKeyMode({ chart, replay, playOptions, secondPlayer }: PlayResult)
     );
     if (recorded !== undefined) return bmzKeyMode(recorded);
   }
-  return planBMZKeyMode(
-    resolveLibraryChartPlayVariant(chart),
-    secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battle?.mode ?? playOptions?.battleMode),
-    playOptions?.sevenToNinePattern,
-  );
+  return planBMZKeyMode(resolveLibraryChartPlayVariant(chart), battleMode, playOptions?.sevenToNinePattern);
 }
 
 /** A course stage's figures, from its outcome, else from the ends of its graphs; none for a stage never reached. */

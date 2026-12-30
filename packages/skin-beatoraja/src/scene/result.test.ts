@@ -1,3 +1,4 @@
+import { recordPlayFromResult } from '@be-music/player-engine/records';
 import { describe, expect, it } from 'vite-plus/test';
 import { BEATORAJA_GAUGE_MODE } from '../elements/gauge.ts';
 import { BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT } from '../runtime-ids.ts';
@@ -25,14 +26,17 @@ const TIMINGS = [
   { deltaMs: 14, judge: 'BAD' },
 ];
 
+/** A run's result, with the BP the result builder reads off its score (`recordPlayFromResult`). */
 function facts(overrides: Partial<BeatorajaResultFacts> = {}): BeatorajaResultFacts {
-  return {
+  const run = {
     score: { total: 10, perfect: 6, great: 2, good: 1, bad: 0, poor: 1, exScore: 14, score: 140_000 },
     fast: 3,
     slow: 2,
     maxCombo: 8,
     cleared: true,
-    lamp: 'HARD',
+    lamp: 'HARD' as const,
+    finalGauge: { current: 64, max: 100, border: 0, total: 300 },
+    gaugeType: 'HARD',
     gaugeHistory: [
       { progress: 0, value: 100 },
       { progress: 1, value: 64 },
@@ -44,14 +48,18 @@ function facts(overrides: Partial<BeatorajaResultFacts> = {}): BeatorajaResultFa
     judgeTimings: TIMINGS,
     ...overrides,
   };
+  const { score, maxCombo, cleared, judgedPoor } = run;
+  const { missCount } = recordPlayFromResult({
+    score: { ...score, emptyPoor: score.emptyPoor ?? 0 },
+    maxCombo,
+    cleared,
+    ...(judgedPoor !== undefined ? { judgedPoor } : {}),
+  });
+  return { missCount, ...run };
 }
 
 function input(overrides: Partial<BeatorajaResultInput> = {}): BeatorajaResultInput {
-  return {
-    result: facts(),
-    gauge: { current: 64, max: 100, clearThreshold: 0, effectiveTotal: 300, type: 'HARD' },
-    ...overrides,
-  };
+  return { result: facts(), ...overrides };
 }
 
 describe('resolveBeatorajaResultNumber', () => {
@@ -152,10 +160,9 @@ describe('resolveBeatorajaResultNumber', () => {
   it("reads a course run's EX score, course max combo and BP on 71, 75 and 76", () => {
     const score = { total: 30, perfect: 10, great: 5, good: 1, bad: 2, poor: 2, emptyPoor: 1, exScore: 25, score: 25 };
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
-    const run = facts({ score, maxCombo: 12, course, courseRun: { missCount: 16 } });
+    // The summed judgments alone would tell 15: 5 and the 10 notes never judged.
+    const run = facts({ score, maxCombo: 12, course, courseRun: {}, missCount: 16 });
     expect([71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, input({ result: run })))).toEqual([25, 12, 16]);
-    // Without the run's own BP it is counted from the summed judgments: 5 and the 10 notes never judged.
-    expect(resolveBeatorajaResultNumber(76, input({ result: { ...run, courseRun: {} } }))).toBe(15);
   });
 
   it('compares the run with no record, as beatoraja does without a stored one', () => {
@@ -181,7 +188,7 @@ describe('resolveBeatorajaResultNumber', () => {
     // The run's own numbers stay the run's.
     expect(read([71, 75, 76, 171, 174, 177])).toEqual([14, 8, 1, 14, 8, 1]);
     // A course run is compared with the course's record by its own BP.
-    const course = facts({ courseRun: { missCount: 9 } });
+    const course = facts({ courseRun: {}, missCount: 9 });
     expect(read([152, 175, 178], { result: course })).toEqual([4, -1, 5]);
   });
 
@@ -304,8 +311,8 @@ describe('resolveBeatorajaResultNumber', () => {
     expect([10, 12, 21, 58].map((id) => resolveBeatorajaResultNumber(id, result))).toEqual([342, 4, 2026, 50]);
   });
 
-  it("falls back on the result's gauge percentage without the engine's gauge", () => {
-    const result = input({ gauge: undefined, result: facts({ gauge: 42.5, gaugeType: 'CLASS' }) });
+  it('reads a gauge without a clear border', () => {
+    const result = input({ result: facts({ finalGauge: { current: 42.5, max: 100 }, gaugeType: 'CLASS' }) });
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.GROOVEGAUGE, result)).toBe(42);
     expect(resolveBeatorajaResultGaugeState(result)).toEqual({
       value: 42.5,
@@ -315,11 +322,19 @@ describe('resolveBeatorajaResultNumber', () => {
     });
   });
 
-  it("reads the result's gauge border and TOTAL with its percentage", () => {
+  it("reads the value of a gauge that runs to 120 (107, 407), not a percentage of it, as the play's readouts do", () => {
     const result = input({
-      gauge: undefined,
-      result: facts({ gauge: 76.4, gaugeType: 'NORMAL', gaugeBorder: 80, gaugeTotal: 260 }),
+      result: facts({ finalGauge: { current: 114.5, max: 120, border: 85 }, gaugeType: 'NORMAL' }),
     });
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.GROOVEGAUGE, result)).toBe(114);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT, result)).toBe(5);
+    expect(resolveBeatorajaResultGaugeState(result)).toMatchObject({ value: 114.5, max: 120, border: 85 });
+    expect(resolveBeatorajaResultGaugePercent(result)).toBeCloseTo(95.417, 3);
+  });
+
+  it("reads the result's gauge border and TOTAL with its value", () => {
+    const finalGauge = { current: 76.4, max: 100, border: 80, total: 260 };
+    const result = input({ result: facts({ finalGauge, gaugeType: 'NORMAL' }) });
     expect(resolveBeatorajaResultGaugeState(result)).toMatchObject({ value: 76.4, max: 100, border: 80 });
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.BMS_TOTAL, { ...result, chartTotal: 300 })).toBe(260);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT, result)).toBe(4);
@@ -431,13 +446,13 @@ describe('resolveBeatorajaResultOps', () => {
     );
   });
 
-  it('lights RESULT_FAIL, rank F, NO PLAY without a lamp, and the course stage ops', () => {
+  it('lights RESULT_FAIL, rank F, a NO PLAY lamp, and the course stage ops', () => {
     const ops = resolveBeatorajaResultOps(
       input({
         result: facts({
           score: { total: 10, perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0, score: 0 },
           cleared: false,
-          lamp: undefined,
+          lamp: 'NO_PLAY',
           course: { kind: 'grade', title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }], stageIndex: 1 },
         }),
       }),
@@ -500,7 +515,7 @@ describe('the ops that compare a run with the record from before it', () => {
 
   it("compares a course run with the course's record by the run's own BP", () => {
     const score = { total: 30, perfect: 10, great: 5, good: 1, bad: 2, poor: 2, emptyPoor: 1, exScore: 25, score: 25 };
-    const run = { score, maxCombo: 12, courseRun: { missCount: 16 } };
+    const run = { score, maxCombo: 12, courseRun: {}, missCount: 16 };
     // 24 of 60 is rank D.
     const course = { lamp: 'NORMAL' as const, exScore: 24, maxCombo: 12, missCount: 16 };
     expect(lit(course, run)).toEqual([325, 330, 335, 1331, 1332]);
@@ -564,7 +579,8 @@ describe('resolveBeatorajaResultText', () => {
     expect([1, 2, 3].map((id) => resolveBeatorajaResultText(id, named))).toEqual(['RANK AAA', 'DJ', 'RANK AAA']);
     expect(resolveBeatorajaResultText(BEATORAJA_TEXT.RIVAL, input())).toBe('');
     // What the run was scored under (1014): its rule and its EX score out of the most.
-    expect(resolveBeatorajaResultText(BEATORAJA_TEXT.SCORING_RULE, input({ judgeRuleset: 'lr2' }))).toBe(
+    const scored = input({ judgeRuleset: 'lr2', result: facts({ gaugeType: undefined }) });
+    expect(resolveBeatorajaResultText(BEATORAJA_TEXT.SCORING_RULE, scored)).toBe(
       'Primary: Lunatic Rave 2 / SCORE 14 / 20',
     );
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
@@ -610,7 +626,8 @@ describe('result graphs', () => {
   });
 
   it("draws the gauge's graph over its border, as the gauge of the graph shown", () => {
-    const result = input();
+    const unreported = { gaugeType: undefined, finalGauge: { current: 64, max: 100 } };
+    const result = input({ result: facts(unreported) });
     const graph = resolveBeatorajaResultGaugeGraph(result);
     expect(graph).toEqual({
       mode: BEATORAJA_GAUGE_MODE.NORMAL,
@@ -624,12 +641,15 @@ describe('result graphs', () => {
     expect(resolveBeatorajaResultGaugeGraph(result)).toBe(graph);
     const graphOf = (overrides: Partial<BeatorajaResultFacts>) =>
       resolveBeatorajaResultGaugeGraph(input({ result: facts(overrides) }));
-    expect(graphOf({ gaugeType: 'EASY', gaugeBorder: 75 })).toMatchObject({
+    const finalGauge = { current: 64, max: 100, border: 75 };
+    expect(graphOf({ gaugeType: 'EASY', finalGauge })).toMatchObject({
       mode: BEATORAJA_GAUGE_MODE.EASY,
       border: 0.75,
     });
+    // The graph is of percentages, so a border of 90 on a gauge that runs to 120 is at 75 % too.
+    expect(graphOf({ gaugeType: 'EASY', finalGauge: { current: 64, max: 120, border: 90 } })?.border).toBe(0.75);
     // The graph of another gauge has that gauge's border, not the play's.
-    expect(graphOf({ gaugeType: 'EASY', gaugeBorder: 75, gaugeGraphType: 'HARD' })).toMatchObject({
+    expect(graphOf({ gaugeType: 'EASY', finalGauge, gaugeGraphType: 'HARD' })).toMatchObject({
       mode: BEATORAJA_GAUGE_MODE.HARD,
       border: 0,
     });
@@ -679,7 +699,7 @@ it.each([
   ['EXCLASS', [43, 1046]],
   ['EXHARDCLASS', [43, 1046]],
 ] as const)('uses the final %s gauge class for result ops', (type, expected) => {
-  const result = input({ gauge: undefined, result: facts({ gauge: 50, gaugeType: type }) });
+  const result = input({ result: facts({ finalGauge: { current: 50, max: 100 }, gaugeType: type }) });
   expect(resolveBeatorajaResultOps(result).filter((op) => [42, 43, 1046].includes(op))).toEqual(expected);
 });
 

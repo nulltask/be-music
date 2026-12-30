@@ -377,11 +377,6 @@ export function resolveLR2PaceBargraph(
   }
 }
 
-/** The BAD and POOR of a play with the empty POORs and the notes it has not reached, as LR2 keeps the fewest of. */
-export function lr2MissCount(player: LR2PlayerStats): number {
-  return player.total - player.rateNotes + player.bad + player.poor;
-}
-
 /**
  * The ops LR2 reads off the EX scores alike during a play and on its result (OpenLR2 `GetOptionFlag_dst`): the ranks
  * secured (220-227), each player's rank over every note (300-308, 310-318), which player is ahead (352-354), and the
