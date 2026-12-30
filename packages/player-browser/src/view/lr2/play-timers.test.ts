@@ -317,9 +317,9 @@ describe('LR2PlayTimers', () => {
 
   test('the first judgment below 100 % stops the timer a course stage started with', () => {
     const judge = { kind: 'judge', judge: 'GOOD', side: '1P', atMs: 40 } as const;
-    const enter = (current: number) => {
+    const enter = (current: number, max = 100) => {
       const { timers, play } = createPlay();
-      Object.assign(play, { gaugeState: { type: 'GRADE-HARD', current, max: 100 } });
+      Object.assign(play, { gaugeState: { type: 'GRADE-HARD', current, max } });
       timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
       return timers;
     };
@@ -333,6 +333,10 @@ describe('LR2PlayTimers', () => {
     const full = enter(100);
     full.handle(judge, undefined);
     expect(full.startedAt(LR2_TIMER.GAUGE_MAX_1P)).toBe(20);
+    // 100 is not the top of a gauge that runs to 120.
+    const ofNineKeys = enter(100, 120);
+    ofNineKeys.handle(judge, undefined);
+    expect(ofNineKeys.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(false);
   });
 
   test('a judgment of a two-player play stops the full gauge of its own side', () => {

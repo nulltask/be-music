@@ -20,7 +20,7 @@ import {
   type PlayedTempo,
   type ReplayTempoChange,
 } from '@be-music/player-engine/replay';
-import { resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
+import { poorCountsEmptyPoors, resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
 import { createHiSpeedState, createPlayState, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import type { BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Application, Texture } from 'pixi.js';
@@ -837,12 +837,9 @@ export class PlaySession extends PlaySessionState {
     return chartGauge ?? this.options.gauge ?? 'GROOVE';
   }
 
-  /**
-   * Does the ruleset this run judges under show empty POORs inside its POOR counter? LR2 does; beatoraja shows a
-   * figure of its own, and That-Which-Must-Not-Be-Named's counter is unmeasured, so both keep them apart.
-   */
+  /** Whether the ruleset this run judges under shows empty POORs inside its POOR counter. */
   resolveEmptyPoorCountsInPoorDisplay(): boolean {
-    return this.resolveJudgeRuleset() === 'lr2';
+    return poorCountsEmptyPoors(this.resolveJudgeRuleset());
   }
 
   /** The compat ruleset judging the play (a replay's recorded one wins). */

@@ -666,7 +666,7 @@ function drawGrooveGauge(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, gauge
     });
     return;
   }
-  renderGrooveGaugeElement(slice, gauge, gaugeState.current, ctx.textures, dst, {
+  renderGrooveGaugeElement(slice, gauge, gaugeState, ctx.textures, dst, {
     // Survival gauges (HARD / DEATH) and a course's have no 80 % clear border in LR2: the whole bar is red.
     survivalGauge: gaugeState.survival === true || ctx.courseKind !== undefined,
     flicker: resolveLR2GaugeFlicker(ctx.play.playClock()),
