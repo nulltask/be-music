@@ -46,3 +46,19 @@ describe.each(RULESETS)('%s: the replay of a FREE ZONE in a branch', (judgeRules
     expect(replay.chart.notes.filter(({ type }) => type === 'freezone')).toEqual([]);
   });
 });
+
+describe.each(RULESETS)('%s: a FREE ZONE of the branch taken', (judgeRuleset) => {
+  test('sounds under a press that judges nothing', async () => {
+    const lines = [
+      '#00111:01',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#003SG:00010001',
+      '#DEFAULT',
+      '#003SG:0202',
+      '#ENDCONDITIONAL',
+    ];
+    const { audio } = await playAsWritten({ lines, picks: [0], script: tap(3100, '16', 60), judgeRuleset });
+    expect(audio.some((entry) => entry.includes('SG:02'))).toBe(false);
+  });
+});

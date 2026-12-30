@@ -89,6 +89,7 @@ describe('listNotesInPlay', () => {
     const notes = [note(4, 3), note(2, 1), note(3, 2, true)];
     const next = note(9, 0.5);
     const listed = listNotesInPlay({
+      scorableNotes: notes,
       notes,
       renderNotes: [next, ...notes],
       renderLandmineNotes: [],
@@ -122,8 +123,8 @@ test('a chart without blocks plays all its notes', () => {
 
 describe('the frames of a play', () => {
   /** Each set of notes, mines and invisible objects the frames of a play show, in turn. */
-  async function shown(script: Parameters<typeof observePlay>[0]['script']) {
-    const { chart, conditionalChart } = prepare();
+  async function shown(script: Parameters<typeof observePlay>[0]['script'], lines?: readonly string[]) {
+    const { chart, conditionalChart } = prepare(lines);
     const seen: Array<ReturnType<typeof placesOf>> = [];
     await observePlay({
       driver: 'manual',
@@ -146,6 +147,25 @@ describe('the frames of a play', () => {
   test('show the notes of the branch a block takes in place of the default’s', async () => {
     expect(await shown(tap(1000, '11'))).toEqual([DEFAULT_PATH, WHEN_PATH]);
     expect(await shown([])).toEqual([DEFAULT_PATH]);
+  });
+
+  test('show the judged FREE ZONE of the branch a block takes', async () => {
+    const lines = [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#00111:01',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=1',
+      '#002SG:0101',
+      '#DEFAULT',
+      '#002SG:00010001',
+      '#ENDCONDITIONAL',
+    ];
+    const notes = (await shown(tap(1000, '11'), lines)).map(({ drawNotes }) => drawNotes);
+    expect(notes).toEqual([
+      ['11@4', '17@9'],
+      ['11@4', '17@8'],
+    ]);
   });
 
   test('show the default branch again once a seek goes back before the block', async () => {
