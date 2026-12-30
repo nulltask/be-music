@@ -138,6 +138,19 @@ describe('player chart preview', () => {
     expect(continueKey).toBe(changedKey);
   });
 
+  test('returns shared fallback continue key when only an invisible note, which stays silent, is added', async () => {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 130;
+    chart.resources.wav['01'] = 'same.ogg';
+    chart.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
+    const withInvisible = structuredClone(chart);
+    withInvisible.events.unshift({ measure: 0, channel: '31', position: [0, 1], value: '01' });
+
+    const continueKey = await resolvePreviewContinueKeyFromChart(chart, '/songs/example/base.bms');
+    expect(continueKey).toBeDefined();
+    expect(await resolvePreviewContinueKeyFromChart(withInvisible, '/songs/example/invisible.bms')).toBe(continueKey);
+  });
+
   test('returns different fallback continue key when sounding sample content differs', async () => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 130;
