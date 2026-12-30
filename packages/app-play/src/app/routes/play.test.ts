@@ -29,6 +29,7 @@ import type { PlayerGUIState, PlayerNavigation, PlayerScene, PlayAppElements } f
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { ResolvedPlayKit } from '../family-kits.ts';
 import { SceneRouter } from '../scene-router.ts';
+import { settlementHarness } from '../test-support.ts';
 import type { NonstopPlay } from './nonstop.ts';
 import { PlayRoute, type LastPlay, type PlayRouteDeps } from './play.ts';
 
@@ -176,6 +177,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
   const shell = { classList: { add: (name: string) => void classes.add(name) } } as unknown as HTMLDivElement;
   const family = options.family ?? 'built-in';
   const recording = {} as RecordingDeps;
+  const settling = settlementHarness();
   const deps = {
     router,
     selectRoute: {
@@ -193,8 +195,6 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       resolveChartHashes: vi.fn<PlayRouteDeps['records']['resolveChartHashes']>(async () => HASHES),
       activePlayRecordKey: undefined as string | undefined,
       activeStageRecordKey: undefined as string | undefined,
-      recordActivePlay: vi.fn<PlayRouteDeps['records']['recordActivePlay']>(),
-      recordActiveCourseStage: vi.fn<PlayRouteDeps['records']['recordActiveCourseStage']>(),
       takeActivePlayRecordKey: vi.fn<PlayRouteDeps['records']['takeActivePlayRecordKey']>(function (this: {
         activePlayRecordKey: string | undefined;
       }) {
@@ -205,7 +205,10 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
       countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
-    scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
+    // A stage passed over is settled as one shown is.
+    settlement: settling.settlement,
+    chartFacts: () => ({ siblings: [], readme: false, replayExists: false }),
+    scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>(), playerName: undefined },
     sceneSettings: {
       volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
       savesScore: vi.fn<PlayRouteDeps['sceneSettings']['savesScore']>(() => true),
@@ -271,7 +274,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     audio: {} as AudioService,
     sceneHost: {} as PixiSceneHost,
     replayRecorder: { name: 'be-music-web', version: '0.0.0', platform: 'web' as const },
-    testHook: { recordReplay: vi.fn() },
+    testHook: settling.testHook,
     recordingDeps: () => recording,
     setRecordingFilenameBase: vi.fn<PlayRouteDeps['setRecordingFilenameBase']>(),
     setStatus: vi.fn<PlayRouteDeps['setStatus']>(),
@@ -284,7 +287,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     setPlayOptions: vi.fn<PlayRouteDeps['setPlayOptions']>(),
   };
   const route = new PlayRoute({ ...deps, optionsDialog: deps.optionsDialog as unknown as OptionsDialog });
-  return { route, router, deps, select, plays, stage, classes, onInterrupt, recording };
+  return { route, router, deps, settling, select, plays, stage, classes, onInterrupt, recording };
 }
 
 type Harness = Awaited<ReturnType<typeof harness>>;
@@ -850,7 +853,7 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.finish(result, undefined);
     await vi.waitFor(() => expect(h.deps.courseRoute.continueCourse).toHaveBeenCalledOnce());
     expect(h.deps.testHook.recordReplay).toHaveBeenCalledWith(result.replay);
-    expect(h.deps.records.recordActiveCourseStage).toHaveBeenCalledOnce();
+    expect(h.settling.records.recordActiveCourseStage).toHaveBeenCalledOnce();
     expect(h.stage.at(-1)).toBeUndefined();
     expect(play.dispose).toHaveBeenCalledWith({ preserveAudioTail: true });
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
@@ -944,7 +947,6 @@ describe('PlayRoute: where a play leads', () => {
     h.deps.records.activePlayRecordKey = undefined;
     play.options.on.exit();
     await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 18));
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
   });
 
@@ -955,7 +957,6 @@ describe('PlayRoute: where a play leads', () => {
     play.waitForReplay.mockResolvedValue(REPLAY);
     play.options.on.exit();
     await settle();
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
@@ -972,7 +973,6 @@ describe('PlayRoute: where a play leads', () => {
     play.progress.mockReturnValue({ ...resultOf(chartEntry('a')), practice: true } as PlayResult);
     play.options.on.exit();
     await settle();
-    expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmit).not.toHaveBeenCalled();
   });
@@ -1373,6 +1373,5 @@ test('Escape from a zero-total spec play keeps no local best but still submits i
   play.waitForReplay.mockResolvedValue(replay);
   play.options.on.exit();
   await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('zero'), 18));
-  expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
   expect(h.deps.records.recordPlayUnder).not.toHaveBeenCalled();
 });
