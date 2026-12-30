@@ -117,6 +117,20 @@ describe('rejudgeReplay', () => {
     expect(rejudgeReplay(replay, { ruleset: 'lr2' }).status).toBe('simulated');
   });
 
+  test("reads LR2's DEATH-CORRECTED as the DEATH of the rulesets that have one, as a play does", () => {
+    for (const played of ['lr2', 'beatoraja', 'plugout'] as const) {
+      const [corrected, death] = (['DEATH-CORRECTED', 'DEATH'] as const).map((p1) =>
+        makeReplay({ gauge: { p1 }, rules: createReplayRules(played), endOnFailure: true }),
+      );
+      for (const ruleset of ['beatoraja', 'plugout'] as const) {
+        const outcome = rejudgeReplay(corrected!, { ruleset });
+        expect(outcome.status).not.toBe('not-simulated');
+        expect(outcome).toEqual(rejudgeReplay(death!, { ruleset }));
+      }
+      expect(rejudgeReplay(corrected!, { ruleset: 'dx' })).toEqual({ status: 'not-simulated', reason: 'gauge' });
+    }
+  });
+
   test('does not guess where a play stopped on a gauge its own rules lack', () => {
     const edited = makeReplay({ gauge: { p1: 'DEATH' }, rules: createReplayRules('dx'), endOnFailure: true });
     for (const ruleset of ['dx', 'beatoraja'] as const)
@@ -156,6 +170,22 @@ describe('rejudgeReplay', () => {
     const outcome = rejudgeReplay(replay, { ruleset: 'beatoraja' });
     expect(outcome.status).toBe('simulated');
     if (outcome.status === 'simulated') expect(outcome.result.gauge.failedMidPlay).toBe(true);
+  });
+
+  test('a run that ended on failure past an LR2 reversal is judged up to there, not up to the mirrored time', () => {
+    // 0.21 s past the reversal is 1.79 s on the mirrored clock: 110 ms before the note on lane 11, a BAD as above.
+    const replay = makeReplay({ gauge: { p1: 'DEATH' }, endOnFailure: true }, [
+      { timeUs: 1_850_000, action: 'down', channels: ['12'], source: 0 },
+      { timeUs: 2_210_000, action: 'down', channels: ['11'], source: 0 },
+    ]);
+    replay.chart.reversalTimeUs = 2_000_000;
+    replay.chart.notes = [
+      { channel: '12', type: 'normal', timeUs: 1_850_000 },
+      { channel: '11', type: 'normal', timeUs: 1_900_000 },
+    ];
+    const other = rejudgeReplay(replay, { ruleset: 'beatoraja' });
+    expect(other).toMatchObject({ status: 'truncated', stoppedAtUs: 2_210_000 });
+    if (other.status === 'truncated') expect(other.result.judge).toMatchObject({ pgreat: 1, good: 1, poor: 0 });
   });
 
   test('a run that did not end on failure is never truncated', () => {

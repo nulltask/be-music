@@ -41,10 +41,11 @@ async function record(
 async function recordArranged(
   lines: readonly string[],
   arrangement: Omit<Parameters<typeof arrangeChartLanes>[1], 'random'>,
+  randomSeed1P = '1234',
 ): Promise<Awaited<ReturnType<typeof record>>> {
   const source = bms(lines);
   const preparedChart = preparePlaybackChart(resolveChart(source), {}, 0, () => 0);
-  arrangeChartLanes(preparedChart, { ...arrangement, randomSeed1P: '1234', randomSeed2P: '5678', random: () => 0 });
+  arrangeChartLanes(preparedChart, { ...arrangement, randomSeed1P, randomSeed2P: '5678', random: () => 0 });
   return record(source, undefined, { preparedChart });
 }
 
@@ -372,6 +373,42 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(cut, playDocument)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
   });
 
+  test('a long note and a tap of one microsecond verify on whichever lanes a lane option put them', async () => {
+    // Measure 2 passes in a fraction of a microsecond, with a long note of key 2 before a tap of it.
+    const lines = ['#BPM05 1e12', '#00111:01', '#00208:05000000', '#00252:02010000', '#00212:00000001'];
+    const orders = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const { replay, playDocument } = await recordArranged(lines, { selection: { random1P: 'S-RANDOM' } }, `${seed}`);
+      const ofKey2 = replay.chart.notes.filter((note) => (note.sourceChannel ?? note.channel) === '12');
+      orders.add(ofKey2.map(({ type }) => type).join());
+      expect(verifyReplayChart(replay, playDocument), `seed ${seed}`).toEqual({ status: 'verified' });
+    }
+    expect([...orders].sort()).toEqual(['long,normal', 'normal,long']);
+  });
+
+  test('#EXRANK changes that a very fast tempo puts in one microsecond verify by the last of them', async () => {
+    const source = bms([
+      '#EXRANK01 50',
+      '#EXRANK02 120',
+      '#BPM05 1e12',
+      '#00111:01',
+      '#00208:0500',
+      '#002A0:02010000',
+      '#00411:01',
+    ]);
+    const { replay, playDocument } = await record(source, undefined);
+    const timeline = replay.chart.judgeRank.timeline!;
+    expect(timeline.map(({ exRankValue }) => exRankValue)).toEqual([120, 50]);
+    expect(timeline[1]!.timeUs).toBe(timeline[0]!.timeUs);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+
+    timeline.pop();
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({
+      reason: 'judge-rank',
+      detail: expect.stringMatching(/^no #EXRANK change to 50 at/),
+    });
+  });
+
   test.each([
     ['a tap', '#00117:01000100'],
     ['a long note', '#00157:01010000'],
@@ -469,6 +506,23 @@ describe('verifyReplayChart', () => {
     expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
     replay.chart.notes.push({ channel: '13', type: 'potion', timeUs: 2_000_000, recovery: 100 });
     expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
+  test('a bmson whose only object on a lane of 7 KEY is an end sound without a long note verifies as 5 KEY', async () => {
+    const notes = [
+      { x: 1, y: 960, l: 0, c: false },
+      { x: 7, y: 960, l: 0, c: false, up: true },
+    ];
+    const source = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, resolution: 240 },
+        sound_channels: [{ name: 'a.wav', notes }],
+      }),
+    );
+    const { replay, playDocument } = await record(source, 'chart.bmson');
+    expect(replay.chart.laneMode).toBe('5 KEY SP');
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
   });
 
   test('a v0.21 bmson with an absolute TOTAL verifies, and its unit is checked', async () => {
@@ -697,6 +751,18 @@ describe('verifyReplayChart', () => {
     });
   });
 
+  test("mine REMOVE also counts the mines an option added, and never fewer than the chart's", async () => {
+    const source = bms(['#00111:0101', '#002D2:0A000B00', '#00311:01']);
+    const options = { mineModifier: 'REMOVE' as const, lr2Mania: { addMines: 100, seed: '5' } };
+    const { replay, playDocument } = await record(source, undefined, options);
+    const mines = replay.play.mines as Extract<typeof replay.play.mines, { modifier: 'REMOVE' }>;
+    expect(mines.removed).toBeGreaterThan(2);
+    expect(replay.chart.notes.filter((note) => note.type === 'mine')).toEqual([]);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    replay.play.mines = { modifier: 'REMOVE', removed: 1 };
+    expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
+
   test('a replay holds the mines of its chart, without those a note takes the place of', async () => {
     // One mine on a tap, three inside a long note and at its end, two at one place, and one that stands alone.
     const source = bms([
@@ -877,6 +943,26 @@ describe('verifyReplayChart', () => {
     });
   });
 
+  test.each(['TWO-PLAYER', 'COUPLE'] as const)(
+    'a %s play of a chart for one player is left unchecked, one of a chart for two sides is compared',
+    async (battleMode) => {
+      const play = async (lines: readonly string[]) => {
+        const source = bms(lines);
+        const preparedChart = preparePlaybackChart(resolveChart(source), { battleMode }, 0, () => 0);
+        return await record(source, undefined, { battleMode, preparedChart });
+      };
+      const single = await play(['#00111:0101', '#00118:01']);
+      expect(single.replay.play.battle).toMatchObject({ mode: battleMode, sourceVariant: '7' });
+      expect(verifyReplayChart(single.replay, single.playDocument)).toEqual({
+        status: 'unchecked',
+        reason: 'assisted',
+      });
+      const double = await play(['#00111:0101', '#00118:01', '#00121:01', '#00128:01']);
+      expect(double.replay.play.battle).toMatchObject({ mode: battleMode, sourceVariant: '14' });
+      expect(verifyReplayChart(double.replay, double.playDocument)).toEqual({ status: 'verified' });
+    },
+  );
+
   test('a play with an option that builds another chart and a NONSTOP play are left unchecked', async () => {
     const { replay, playDocument } = await record(bms(['#00111:0101']), undefined);
     replay.chart.notes = [];
@@ -1017,6 +1103,63 @@ describe('verifyReplayChart of a NONSTOP play', () => {
     },
   );
 
+  test('two mines at the end of a long note, one of which the document leaves out, are both known', async () => {
+    // At BPM 99999 the second mine is half a millisecond behind the first, which stands on the note's end.
+    const before = bms(['#LNMODE 3', '#LNTYPE 1', '#00153:0000000000000202']);
+    const after = bms([
+      '#BPM 130.5',
+      '#LNTYPE 2',
+      '#BPM05 99999',
+      '#BPM06 150',
+      '#00316:0004000000',
+      '#00452:02000000',
+      '#004D2:00ZZ0200',
+      '#00408:00050600',
+    ]);
+    const { replay, playDocument, stitched } = await recordNonstop([before, after]);
+    expect((playDocument as { mines: unknown[] }).mines).toHaveLength(1);
+    expect(replay.chart.notes.filter(({ type }) => type === 'mine')).toHaveLength(2);
+    expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+  });
+
+  // A long note of a microsecond has no end in the document.
+  test.each(['OFF', 'LEGACY', 'REMOVE'] as const)(
+    'a long note too short for the document keeps its mode checked, long notes %s',
+    async (longNoteModifier) => {
+      const stage = (bpm: string) =>
+        bms(['#LNMODE 3', '#LNTYPE 1', `#BPM05 ${bpm}`, '#00211:01', '#00365:00000202', '#00308:00000500']);
+      const options = { longNoteModifier };
+      // This one has no length at all, and plays as a tap.
+      const tap = await recordNonstop([stage('1000000000000'), bmsStage], 'cut', options);
+      expect(verifyReplayChart(tap.replay, tap.playDocument, tap.stitched)).toEqual({ status: 'verified' });
+
+      const { replay, playDocument, stitched } = await recordNonstop([stage('1000000'), bmsStage], 'cut', options);
+      const notes = (playDocument as { notes: Array<{ lane: string; end?: unknown }> }).notes;
+      expect(notes.find(({ lane }) => lane === '25')!.end).toBeUndefined();
+      expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+
+      const short = replay.chart.notes.find(({ channel }) => channel === '25')!;
+      if (longNoteModifier === 'OFF') short.lnMode = 1;
+      else if (longNoteModifier === 'LEGACY') short.lnMode = 2;
+      else delete short.tailRemoved;
+      expect(verifyReplayChart(replay, playDocument, stitched)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    },
+  );
+
+  test('a long note that ends right where a STOP starts does not last as long as the STOP', async () => {
+    // At BPM 1e6 it takes 30 microseconds, less than the stitched chart tells apart.
+    const tempo = ['#BPM 130', '#BPM05 1e6', '#BPM06 150', '#STOP01 48', '#00408:00050600', '#00409:00000100'];
+    const longNote = `#00456:${'00'.repeat(6)}010001${'00'.repeat(7)}`;
+    const stage = bms([...tempo, '#LNMODE 2', longNote, '#00511:01']);
+    const { replay, playDocument, stitched } = await recordNonstop([stage]);
+    expect(stitched.chart.sourceFormat).toBe('bmson');
+    expect(replay.chart.notes.map(({ channel, type }) => [channel, type])).toEqual([
+      ['16', 'normal'],
+      ['11', 'normal'],
+    ]);
+    expect(verifyReplayChart(replay, playDocument, stitched)).toEqual({ status: 'verified' });
+  });
+
   describe('long-note modes', () => {
     const longNotes = (...lines: string[]) => bms([...lines, '#LNTYPE 1', '#00111:01', '#00251:0100010001000100']);
     const open = longNotes();
@@ -1152,7 +1295,7 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     '#ENDCONDITIONAL',
   ];
 
-  async function recordMissing(lines: string[]) {
+  async function recordMissing(lines: string[], options: Parameters<typeof runRecordedPlay>[3] = {}) {
     const source = bms(lines);
     const { chart, randomDraws, conditionalChart } = resolvePlayChart(source, {
       random: () => 0,
@@ -1162,12 +1305,25 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
       randomDraws,
       conditionalChart,
       recordReplay: { sourceChart: source },
+      ...options,
     });
     return {
       replay: parseReplay(serializeReplay(replay)),
       document: JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined }))),
     };
   }
+
+  test('mine REMOVE counts the mines of every branch, of which the document lists the #DEFAULT ones', async () => {
+    const lines = [
+      '#001D2:0A',
+      ...CONDITIONAL.map((line) => line.replace('>=4', '>=5').replace('#00312:01', '#003D4:0A0B')),
+    ];
+    const { replay, document } = await recordMissing(lines, { mineModifier: 'REMOVE' });
+    expect(replay.play.mines).toEqual({ modifier: 'REMOVE', removed: 3 });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    replay.play.mines = { modifier: 'REMOVE', removed: 0 };
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+  });
 
   test('a play that kept to the #DEFAULT branches matches the play document', async () => {
     const { replay, document } = await recordMissing(CONDITIONAL.map((line) => line.replace('>=4', '>=5')));

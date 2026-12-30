@@ -422,12 +422,14 @@ export function simulateCourseReplay(
 
 /**
  * A NONSTOP course result: the stitched play's own judgments, gauge and max combo (it was one play), BP with every note
- * it never judged, and the cut-out stages' results listed alongside.
+ * it never judged, and the cut-out stages' results listed alongside. The course rules are those of `ruleset`: the
+ * engine's own result does not name the ruleset it was judged under.
  */
 function nonstopCourseResult(
   courseLog: NonstopCourseReplay,
   run: ReplayRulesetResult,
   stageResults: readonly ReplayRulesetResult[],
+  ruleset: string = run.ruleset,
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
   const judged = countResultJudgedNotes(run);
@@ -440,7 +442,7 @@ function nonstopCourseResult(
     cleared:
       run.gauge.cleared &&
       !isReplayGivenUp(courseLog.nonstop.replay.play) &&
-      (run.ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
+      (ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
   };
   const result: ReplayCourseResult = {
     ruleset: run.ruleset,
@@ -459,7 +461,7 @@ function nonstopCourseResult(
     gauge,
     stagesPlayed: countNonstopStagesReached(courseLog.nonstop),
     lamp: resolveCourseLamp(
-      run.ruleset.split('/')[0]!,
+      ruleset,
       {
         judge,
         noteCount,
@@ -553,9 +555,8 @@ export function createNonstopCourseReplay(options: {
   };
   const { play, results } = options.nonstop.replay;
   if (results?.native !== undefined) {
-    const result = nonstopCourseResult(log, results.native, []);
-    // The engine judged the run under its judge ruleset: lamp it by that ruleset's lamps, as a re-simulation does.
-    log.results = { native: { ...result, lamp: resolveCourseLamp(play.rules.ruleset, result, play.gauge.p1) } };
+    // The engine judged the run under its judge ruleset: take that ruleset's course rules, as a re-simulation does.
+    log.results = { native: nonstopCourseResult(log, results.native, [], play.rules.ruleset) };
   }
   return log;
 }

@@ -204,10 +204,7 @@
       "channels": [
         "11"
       ],
-      "source": 0,
-      "undecided": {
-        "noteTimeUs": 1000000
-      }
+      "source": 0
     }
   },
   {

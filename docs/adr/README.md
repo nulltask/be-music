@@ -114,3 +114,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0075: Refuse a replay that holds a field its reader does not know](./0075-replay-unknown-fields.md)
 - [0076: Keep each fact of a play in one place in a replay](./0076-replay-one-place.md)
 - [0077: Keep the judge rank of a bmson chart apart in fingerprints](./0077-bmson-judge-rank-in-fingerprints.md)
+- [0078: Judge a replay with the judge of the play](./0078-one-judge-for-plays-and-replays.md)

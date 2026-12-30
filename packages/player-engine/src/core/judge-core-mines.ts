@@ -5,7 +5,9 @@ import { awaitsConditionalBlock, nextConditionalBlock } from './conditional-play
 import {
   applyGaugeDelta,
   compareJudgeChannels,
+  isFrozenByReversal,
   isJudgingClosed,
+  isPastReversal,
   markLandmineJudged,
   toJudgeUs,
   windowTablesAt,
@@ -33,9 +35,7 @@ export function laneHoldHistory(state: JudgeCoreState, channel: string): LaneHol
  */
 function wasLaneDownAtUs(state: JudgeCoreState, channel: string, atUs: number): boolean {
   const history = state.laneHolds.get(channel);
-  // A key-state hold that came without a press is only known to be down now.
-  if (history === undefined || history.spans.length === 0) return state.heldChannels.has(channel);
-  return wasLaneDownAt(history, atUs);
+  return history !== undefined && wasLaneDownAt(history, atUs);
 }
 
 /**
@@ -104,12 +104,10 @@ function detonateLandmine(
     }
     return;
   }
-  const landmineGaugeEffect = resolveLandmineGaugeEffect(
-    landmine.event,
-    config.idBase,
-    config.sourceFormat,
-    config.mineDamageBase,
-  );
+  const landmineGaugeEffect =
+    landmine.damage !== undefined
+      ? { damage: landmine.damage, gaugeDelta: -landmine.damage, objectValue: String(landmine.damage) }
+      : resolveLandmineGaugeEffect(landmine.event, config.idBase, config.sourceFormat, config.mineDamageBase);
   const explosionKey = landmine.silent
     ? undefined
     : resolveLandmineSampleKey(config.landmineSampleKeys, landmine.seconds);
@@ -185,17 +183,14 @@ export function nextLandmineCheckUs(
 export function processLandminePassage(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
   const landmineNotes = config.landmineNotes;
-  const reversalSeconds = config.reversalSeconds;
   const nowUs = toJudgeUs(nowSec);
   // Allocated only once a check falls due: most frames have none.
   let due: Array<{ atUs: number; landmine: TimedLandmineNote; phase: 2 | 3 }> | undefined;
   for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
-    if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) {
-      // Mines at or behind the LR2 reversal are frozen with the pump (#134) — they neither detonate nor retire.
-      break;
-    }
     const mineUs = toJudgeUs(landmine.seconds);
+    // Mines at or behind the LR2 reversal are frozen with the pump (#134) — they neither detonate nor retire.
+    if (isFrozenByReversal(config, mineUs)) break;
     if (mineUs - LANDMINE_SCAN_AHEAD_US >= nowUs) {
       break;
     }
@@ -205,6 +200,9 @@ export function processLandminePassage(state: JudgeCoreState, nowSec: number, em
     // Crossing (2) precedes retirement (3) when they coincide.
     if (mineUs < nowUs) {
       const phase = state.landminePhases.get(landmine) ?? 0;
+      // One still behind a note at the reversal stays there, whatever then becomes of the note. The end of the play steps
+      // through earlier instants again.
+      if (phase === 1 && isPastReversal(config, Math.max(nowSec, state.advancedThroughSeconds))) continue;
       // Each instant has a step of its own, so the note a mine waited behind was missed in this one.
       const crossingUs = phase === 1 ? nowUs - 1 : mineUs;
       if (phase < 2) {
@@ -340,20 +338,19 @@ export function findPressedLandmines(
   nowSec: number,
 ): { readonly taking: readonly TimedLandmineNote[]; readonly absorbed: ReadonlySet<string> } | 'undecided' | undefined {
   const { config } = state;
-  const { landmineNotes, reversalSeconds } = config;
+  const { landmineNotes } = config;
   const nowUs = toJudgeUs(nowSec);
   if (!mayPressLandmines(config.ruleset)) return undefined;
   // The press leg is dead past the reversal (#134); a press at the reversal itself still counts.
-  if (reversalSeconds !== undefined && nowUs > toJudgeUs(reversalSeconds)) return undefined;
+  if (isPastReversal(config, nowSec)) return undefined;
   let fronts: Map<string, TimedLandmineNote> | undefined;
   const taking: TimedLandmineNote[] = [];
   const start = undecidedScanStart(state, landmineNotes, state.landmineExpireCursor);
   for (let index = start; index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
-    // The early reach must not detonate mines positioned behind the reversal (#134).
-    if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) break;
     const mineUs = toJudgeUs(landmine.seconds);
-    if (mineUs - ITEM_REACH_US > nowUs) break;
+    // The early reach must not detonate mines positioned behind the reversal (#134).
+    if (isFrozenByReversal(config, mineUs) || mineUs - ITEM_REACH_US > nowUs) break;
     const { channel } = landmine;
     if (!channels.has(channel) || !isPressable(config, landmine)) continue;
     const awaited = awaitsConditionalBlock(config.conditional, state.conditionalCursor, landmine);
@@ -382,15 +379,15 @@ export function findPressedLandmines(
 /** The first mine left on `channel` from chart second `fromSeconds` on that LR2's rule gives a press to. */
 function findNextLandmine(state: JudgeCoreState, channel: string, fromSeconds: number): TimedLandmineNote | undefined {
   const { config } = state;
-  const { landmineNotes, reversalSeconds = Number.POSITIVE_INFINITY } = config;
+  const { landmineNotes } = config;
   const fromUs = toJudgeUs(fromSeconds);
   // One microsecond wider than the search: the mine and the note it comes after are compared in whole microseconds.
   const cursor = Math.max(state.landmineExpireCursor, lowerBoundBySeconds(landmineNotes, fromSeconds - 1e-6));
   for (let index = undecidedScanStart(state, landmineNotes, cursor); index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
-    if (landmine.seconds >= reversalSeconds) return undefined;
-    if (landmine.channel !== channel || toJudgeUs(landmine.seconds) < fromUs || !isPressable(config, landmine))
-      continue;
+    const mineUs = toJudgeUs(landmine.seconds);
+    if (isFrozenByReversal(config, mineUs)) return undefined;
+    if (landmine.channel !== channel || mineUs < fromUs || !isPressable(config, landmine)) continue;
     if (!landmine.judged || awaitsConditionalBlock(config.conditional, state.conditionalCursor, landmine))
       return landmine;
   }
@@ -402,8 +399,8 @@ function findNextLandmine(state: JudgeCoreState, channel: string, fromSeconds: n
  * ahead (`ProcSinglenote` returns before it plays the lane's sound).
  */
 export function isSilencedByLandmine(state: JudgeCoreState, channel: string, nowSec: number): boolean {
-  const { ruleset, reversalSeconds = Number.POSITIVE_INFINITY } = state.config;
-  if (ruleset.mineTrigger !== 'press-ahead-or-hold' || nowSec > reversalSeconds) return false;
+  const { config } = state;
+  if (config.ruleset.mineTrigger !== 'press-ahead-or-hold' || isPastReversal(config, nowSec)) return false;
   const next = findNextLandmine(state, channel, Number.NEGATIVE_INFINITY);
   return next?.judged === false && findWaitingNoteAtOrBefore(state, channel, next.seconds) === undefined;
 }
@@ -418,8 +415,7 @@ export function findChainedLandmine(
   nowSec: number,
 ): { readonly landmine: TimedLandmineNote; readonly awaited: boolean } | undefined {
   const { config } = state;
-  if (!mayPressLandmines(config.ruleset) || nowSec > (config.reversalSeconds ?? Number.POSITIVE_INFINITY))
-    return undefined;
+  if (!mayPressLandmines(config.ruleset) || isPastReversal(config, nowSec)) return undefined;
   const landmine = findNextLandmine(state, consumed.channel, consumed.seconds);
   return (
     landmine && {
@@ -462,7 +458,7 @@ export function settleLandminesBehind(
   emit: JudgeCoreEffectSink,
 ): void {
   const { config, landminePhases } = state;
-  if (nowSec > (config.reversalSeconds ?? Number.POSITIVE_INFINITY)) return;
+  if (isPastReversal(config, nowSec)) return;
   const throughSeconds = Math.max(nowSec, state.advancedThroughSeconds);
   for (let index = state.landmineExpireCursor; index < config.landmineNotes.length; index += 1) {
     const landmine = config.landmineNotes[index]!;

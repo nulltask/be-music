@@ -2,9 +2,9 @@ import { countReplayNotes } from './rulesets.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseBMSBytes } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { preparePlaybackChart } from '../index.ts';
+import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
-import { parseReplay, serializeReplay } from './format.ts';
+import { parseReplay, serializeReplay, type ReplayInputEvent } from './format.ts';
 import { simulateReplay } from './simulate.ts';
 
 const json = () =>
@@ -66,3 +66,44 @@ test('LR2 EXTRA plays under every judge ruleset, and the engine rejects mismatch
   );
   await expect(runRecordedPlay(chart, [], 'lr2', { preparedChart, lr2ExtraLevel: 2 })).rejects.toThrow(/EXTRA level/);
 });
+
+test.each(['lr2', 'beatoraja'] as const)(
+  '%s: an early press keeps the note in its place out of EXTRA MODE',
+  async (ruleset) => {
+    // The `#DEFAULT` branch of the block at 3 s puts a long note over the plain one, which EXTRA MODE plays as a tap. The
+    // block at 2 s makes the notes of both depend on more than their own tag.
+    const lines = [
+      '#BPM 240',
+      '#WAV01 ki-1.wav',
+      '#WAV02 ki-2.wav',
+      '#WAV03 ki-3.wav',
+      '#LNTYPE 1',
+      '#00101:00000001',
+      '#00311:03',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00611:000200',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 3',
+      '#WHEN COMBO>=0',
+      '#DEFAULT',
+      '#00351:02',
+      '#ENDCONDITIONAL',
+    ];
+    const source = parseBMSBytes(new TextEncoder().encode(lines.join('\n')));
+    const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+    const press: ReplayInputEvent = { timeUs: 2_990_000, action: 'down', channels: ['11'], source: 0 };
+    const { summary, replay } = await runRecordedPlay(chart, [press], ruleset, {
+      conditionalChart,
+      lr2ExtraMode: true,
+    });
+
+    expect(replay.chart.notes.filter(({ timeUs }) => timeUs === 3_000_000)).toHaveLength(1);
+    // Nobody hits the note of the added sound and the one at 6 s.
+    expect(summary).toMatchObject({ perfect: 1, poor: 2 });
+    expect(simulateReplay(parseReplay(serializeReplay(replay)), { ruleset }).judge).toMatchObject({
+      pgreat: 1,
+      poor: 2,
+    });
+  },
+);

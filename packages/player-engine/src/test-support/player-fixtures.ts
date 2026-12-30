@@ -220,6 +220,7 @@ export function createLandmineOnlyChart(options: { includeExplosionSound?: boole
 // passage at chart 2.0 s, then ends the run at 2.3 s. Mirrors the proven hold-through test timing so CI doesn't race.
 export const HELD_LANDMINE_INPUT: Array<{ delayMs: number; command: PlayerInputCommand }> = [
   { delayMs: 200, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+  { delayMs: 200, command: { kind: 'lane-input', tokens: ['z'] } },
   { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
 ];
 

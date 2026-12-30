@@ -8,7 +8,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { isReplayNotePlayed } from '../replay/conditional-blocks.ts';
 import { simulateReplay } from '../replay/index.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
-import { endBehindHead } from './conditional-settled-notes.ts';
+import { endBehindHead } from './conditional-play.ts';
 import { resolvePlayChart } from './play-chart.ts';
 
 /*

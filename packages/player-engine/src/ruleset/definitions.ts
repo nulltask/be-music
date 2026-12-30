@@ -55,7 +55,7 @@ import { resolvePlugoutDefaultTotal, resolvePlugoutGauge, resolvePlugoutGaugeId 
 import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
 
 /**
- * Ruleset tables for the replay simulators.
+ * The tables of the judge rulesets.
  *
  * Every numeric constant here was read from primary sources (2026-08 HEAD):
  * - beatoraja: `exch-bms2/beatoraja` — `play/JudgeProperty.java`, `play/JudgeAlgorithm.java`,
@@ -682,7 +682,7 @@ function resolveEffectiveTotal(rulesetId: RulesetId, chart: RulesetChartFacts, b
 /**
  * Builds the ruleset a play runs under, from chart facts plus the per-play choices.
  *
- * This is the single source of truth shared by the live engine and the replay simulator: both produce a
+ * This is the single source of truth shared by the live engine and replay re-judging: both produce a
  * {@link RulesetChartFacts} from their own chart representation and get back the same tables.
  */
 export function resolveRuleset(
@@ -829,7 +829,8 @@ function resolveRulesetTables(
       course === undefined ? singleGaugeOf(id) : courseGaugeOf(id, total, course, notes),
     );
   // Another source's gauges under this ruleset's judging: the source's own tables and TOTAL reading, over the number of
-  // judgments this ruleset issues (`notes`), so a play of PGREATs still recovers the source's TOTAL.
+  // judgments this ruleset issues (`notes`), so a play of PGREATs still recovers the source's TOTAL. They replace the
+  // ruleset's own as a whole: a gauge off its source's ladder has no parallel gauges.
   const borrowedGauges = (
     notes: number,
   ):
@@ -1014,12 +1015,13 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     emptyPoorOnNextNoteOnly: true,
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: true,
     emptyPoorCountsInPoorDisplay: true,
   };
@@ -1096,14 +1098,15 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     ...(mode === BEATORAJA_MODES.PMS ? { oneMissPerNote: true as const } : {}),
     mineTrigger: 'hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) =>
-      resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
-    ),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) =>
+        resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
+      ),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: false,
     emptyPoorCountsInPoorDisplay: false,
   };
@@ -1137,12 +1140,13 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     // AC has no mines: import LR2's policy, trigger and POOR accounting together (#1169).
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
-    gaugeSource,
-    gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveDXGauge(id, noteCount)),
+    ...(borrowedGauges(noteCount) ?? {
+      gaugeSource,
+      gauge: initialGauge,
+      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveDXGauge(id, noteCount)),
+      effectiveTotal,
+    }),
     noteCount,
-    effectiveTotal,
-    ...borrowedGauges(noteCount),
     moneyScore: false,
     emptyPoorCountsInPoorDisplay: false,
   };

@@ -16,6 +16,9 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
+import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 
 /*
  * What a branch of a `#CONDITIONAL` block does to the objects outside it. A lane holds one note at a position, and a long
@@ -427,6 +430,35 @@ function indexObjects(
 export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): string {
   const { prepared: { conditional: tag } = {} } = event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${key}`;
+}
+
+/**
+ * Numbers the notes of one list that share a microsecond, a lane of the chart and a tag, or have none
+ * (`TimedPlayableNote.alternate`). With a tag they are different objects, of which the play takes the one its branches
+ * together make: the tag has a branch no block takes. Without one the play has them all: LR2's EXTRA MODE can put a sound
+ * where a note is, and a very fast tempo several rows in a microsecond.
+ */
+export function numberAlternates(notes: ReadonlyArray<TimedPlayableNote | TimedLandmineNote>): void {
+  for (const [note, number] of rankAlternates(notes)) if (number > 0) note.alternate = number;
+}
+
+/** The number {@link numberAlternates} gives each note, 0 for the first of a place. */
+export function rankAlternates<Note extends TimedPlayableNote | TimedLandmineNote>(
+  notes: readonly Note[],
+): Map<Note, number> {
+  const counts = new Map<string, number>();
+  const ranks = new Map<Note, number>();
+  for (const note of notes) {
+    const tag = note.event.prepared?.conditional;
+    const isDoubled = 'doubled' in note && note.doubled === true;
+    const key = [tag?.block, tag?.branch, resolveReplaySourceChannel(note), toJudgeUs(note.seconds), isDoubled].join(
+      '/',
+    );
+    const count = counts.get(key) ?? 0;
+    counts.set(key, count + 1);
+    ranks.set(note, count);
+  }
+  return ranks;
 }
 
 function isLongNote(item: LaneObject): boolean {

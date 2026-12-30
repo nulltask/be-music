@@ -254,6 +254,7 @@ export async function createPlaySession(
     options,
     mode,
     ruleset: sessionRuleset,
+    secondPlayer,
     autoScratch: mode === 'manual' ? scratchSides : { p1: false, p2: false },
     anyKey,
     playerSpeed,

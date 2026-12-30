@@ -17,7 +17,6 @@ import {
   type ReplayConditionalBlock,
   type ReplayNote,
 } from './format.ts';
-import { resolveReplayBlockTimes, resolveReplayNoteEntry } from './conditional-blocks.ts';
 
 function makeReplay(): BeMusicReplay {
   return {
@@ -810,6 +809,22 @@ test("a long note that lost its tail and got LR2's keeps the mark, its NOTES DOU
     ).toThrow(ReplayParseError);
 });
 
+test('the mark of a NOTES DOUBLE copy survives the file, on the notes it can copy', () => {
+  const replay = makeReplay();
+  replay.chart.notes = [
+    { timeUs: 1_000_000, channel: '11', type: 'normal', doubled: true },
+    { timeUs: 1_000_000, channel: '12', type: 'long', endTimeUs: 1_500_000, lnMode: 1, doubled: true },
+    { timeUs: 1_000_000, channel: '13', type: 'invisible', doubled: true },
+  ];
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ doubled: false }, { type: 'mine', damage: 10 }, { type: 'freezone' }])
+    expect(() =>
+      parseReplay(
+        JSON.stringify({ ...replay, chart: { ...replay.chart, notes: [{ ...replay.chart.notes[0], ...bad }] } }),
+      ),
+    ).toThrow(ReplayParseError);
+});
+
 test('BEST CLEAR round-trips independent class gauges and the configured lower bound', () => {
   const replay = makeReplay();
   replay.play.gaugeAutoShift = 'BEST_CLEAR';
@@ -893,6 +908,18 @@ test('an LRX chart is recorded as LRX and read back', () => {
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, sourceFormat: 'lrs' } })).toThrow(/sourceFormat/);
 });
 
+test('replay chart: the reversal a #CONDITIONAL block changed round-trips, with and without a time', () => {
+  const parse = (previousReversal: unknown) => {
+    const replay = makeReplay();
+    const block = { timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal };
+    return parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [block] } }).chart.conditionalBlocks;
+  };
+  for (const previousReversal of [{}, { timeUs: 2_500_000 }])
+    expect(parse(previousReversal)).toEqual([{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, previousReversal }]);
+  expect(() => parse({ timeUs: 'late' })).toThrow(/previousReversal\.timeUs/);
+  expect(() => parse({ time: 1 })).toThrow(/previousReversal/);
+});
+
 test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide which notes were played', () => {
   const replay = makeReplay();
   const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
@@ -955,6 +982,27 @@ test('the notes as the play laid them out round-trip beside those a #CONDITIONAL
     [{ removed: [0, 0], added: [] }, /chart\.arrangedNotes\.removed\[1\]/],
   ] as const)
     expect(() => parseReplay({ ...replay, chart: { ...replay.chart, arrangedNotes } })).toThrow(error);
+});
+
+test('the long notes and mines added to a background scratch round-trip apart from the notes', () => {
+  const replay = makeReplay();
+  const backgroundNotes: ReplayNote[] = [
+    { channel: '16', type: 'long', timeUs: 0, endTimeUs: 1_000_000, lnMode: 1, generatedLongNote: true, alternate: 1 },
+    { channel: '16', type: 'mine', timeUs: 2_000_000, damage: 10, silent: true },
+  ];
+  replay.chart.backgroundNotes = backgroundNotes;
+  expect(parseReplay(serializeReplay(replay)).chart).toEqual({ ...makeReplay().chart, backgroundNotes });
+  // An empty list says that the options put none there.
+  replay.chart.backgroundNotes = [];
+  expect(parseReplay(serializeReplay(replay)).chart.backgroundNotes).toEqual([]);
+  const mine = backgroundNotes[1]!;
+  for (const [value, error] of [
+    [mine, /chart\.backgroundNotes: expected an array/],
+    [[mine, { ...mine, channel: '' }], /chart\.backgroundNotes\[1\]\.channel/],
+    [[{ channel: '16', type: 'normal', timeUs: 0 }], /chart\.backgroundNotes\[0\]\.type: expected 'long' \| 'mine'/],
+    [[{ ...mine, conditional: { block: 0, branch: 0 } }], /chart\.backgroundNotes\[0\]\.conditional\.block/],
+  ] as const)
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, backgroundNotes: value } })).toThrow(error);
 });
 
 test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {
@@ -1053,58 +1101,108 @@ test("replay chart: the 1P player's branch decides the notes its tempo moved, on
   expect(() => parseReplay(withNote('21', 0, 1))).toThrow(/conditional\.clock/);
 });
 
-test('replay chart: when a branch put a note where it is recorded', () => {
-  const blocks = [
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },
-    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
-  ];
-  const entry = (note: Partial<ReplayNote>) => resolveReplayNoteEntry({ channel: '11', timeUs: 0, ...note }, blocks);
-  expect(entry({})).toBeUndefined();
-  expect(entry({ conditional: { block: 0, branch: 1 } })).toBeUndefined();
-  // A `#DEFAULT` note was there from the start. At or after its block, the branch taken decides whether it stays.
-  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 1_999_999 })).toBeUndefined();
-  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 2_000_000 })).toEqual({
-    fromUs: -Infinity,
-    blockUs: 2_000_000,
-  });
-  expect(entry({ conditional: { block: 1, branch: 1 }, timeUs: 5_000_000, movedAtUs: 2_000_000 })).toEqual({
-    fromUs: 2_000_000,
-    blockUs: 4_000_000,
-  });
-  const taken = { conditional: { block: 0, branch: 0 }, timeUs: 5_000_000 };
-  expect(entry(taken)).toEqual({ fromUs: 2_000_000, blockUs: 2_000_000 });
-  // One before its block is never in play.
-  expect(entry({ ...taken, timeUs: 1_999_999 })).toBeUndefined();
-  // The 2P player reached the block of their own at another time.
-  expect(entry({ ...taken, channel: '21' })).toEqual({ fromUs: 3_000_000, blockUs: 3_000_000 });
-  // A later block moved the note its branch had brought in, or one that belongs to no branch.
-  expect(entry({ ...taken, movedAtUs: 4_000_000 })).toEqual({
-    fromUs: 4_000_000,
-    blockUs: 2_000_000,
-  });
-  expect(entry({ conditional: { block: 0, branch: 0, clock: true }, movedAtUs: 4_000_000 })).toEqual({
-    fromUs: 4_000_000,
-  });
-  // The blocks are taken in the order of the chart, so one stands back until those before it are past.
-  const outOfOrder = [
-    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
-    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
-  ];
-  expect(resolveReplayBlockTimes(outOfOrder, '11')).toEqual([4_000_000, 4_000_000]);
-  expect(resolveReplayBlockTimes(blocks, '21')).toEqual([3_000_000, 4_000_000]);
-  // A nested block closes with the outer one, whose branch it is not in, at once.
-  const closed = [
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 1 },
-    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
-    { timeUs: 2_000_000, defaultBranch: 1, branch: 2 },
-  ];
-  expect(resolveReplayBlockTimes(closed, '11')).toEqual([2_000_000, 3_000_000, 2_000_000]);
-  expect(
-    resolveReplayNoteEntry({ channel: '11', timeUs: 3_000_000, conditional: { block: 1, branch: 0 } }, outOfOrder),
-  ).toEqual({ fromUs: 4_000_000, blockUs: 4_000_000 });
+test('replay chart: the number of a note among those that share its place and its tag', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withAlternate = (alternate: unknown) => {
+    const note = { channel: '11', type: 'normal', timeUs: 0, conditional: { block: 0, branch: 3, alternate } };
+    return parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  };
+  const { chart } = parseReplay(serializeReplay(withAlternate(2)));
+  expect(chart.notes[0]!.conditional).toEqual({ block: 0, branch: 3, alternate: 2 });
+  for (const alternate of [0, -1, 1.5, true])
+    expect(() => withAlternate(alternate)).toThrow(/chart\.notes\[0\]\.conditional\.alternate/);
 });
 
-test('what a press near a block had ahead survives serialization, and bad values are refused', () => {
+test('replay chart: the number of a note without a tag among those that share its place', () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const note = { channel: '11', type: 'normal', timeUs: 0 };
+  expect(parseReplay(serializeReplay(withNote({ ...note, alternate: 2 }))).chart.notes[0]).toEqual({
+    ...note,
+    alternate: 2,
+  });
+  for (const wrong of [0, -1, 1.5, true])
+    expect(() => withNote({ ...note, alternate: wrong })).toThrow(/chart\.notes\[0\]\.alternate/);
+  const conditional = { block: 0, branch: 3 };
+  expect(() => withNote({ ...note, conditional, alternate: 2 })).toThrow(/chart\.notes\[0\]\.alternate/);
+});
+
+test("replay chart: the beat of an added mine's row", () => {
+  const replay = makeReplay();
+  const withNote = (note: object) => parseReplay({ ...replay, chart: { ...replay.chart, notes: [note] } });
+  const mine = { channel: '11', type: 'mine', timeUs: 0, damage: 10, silent: true };
+  const { chart } = parseReplay(serializeReplay(withNote({ ...mine, beat: 4.25 })));
+  expect(chart.notes[0]).toEqual({ ...mine, beat: 4.25 });
+  for (const beat of [-1, '4', null]) expect(() => withNote({ ...mine, beat })).toThrow(/chart\.notes\[0\]\.beat/);
+  expect(() => withNote({ channel: '11', type: 'normal', timeUs: 0, beat: 4 })).toThrow(/chart\.notes\[0\]\.beat/);
+});
+
+test('replay chart: what the blocks have to do with a note names blocks of the chart', () => {
+  const replay = makeReplay();
+  const conditionalBlocks = [
+    { timeUs: 0, defaultBranch: 1 },
+    { timeUs: 1, defaultBranch: 1 },
+  ];
+  const withNote = (facts: object) =>
+    parseReplay({
+      ...replay,
+      chart: { ...replay.chart, conditionalBlocks, notes: [{ channel: '11', type: 'normal', timeUs: 0, ...facts }] },
+    });
+  for (const facts of [
+    { deciding: { blocks: [] } },
+    { deciding: { blocks: [0, 1], leaves: 0 } },
+    {
+      changes: [
+        { block: 0, timeUs: 5, endTimeUs: 6 },
+        { block: 1, clock: true, inPlay: false },
+      ],
+    },
+  ] satisfies Partial<ReplayNote>[])
+    expect(parseReplay(serializeReplay(withNote(facts))).chart.notes[0]).toMatchObject(facts);
+  for (const block of [-1, 0.5, '0', 2]) {
+    expect(() => withNote({ deciding: { blocks: [block] } })).toThrow(/chart\.notes\[0\]\.deciding/);
+    expect(() => withNote({ deciding: { blocks: [], leaves: block } })).toThrow(/chart\.notes\[0\]\.deciding/);
+    expect(() => withNote({ changes: [{ block }] })).toThrow(/chart\.notes\[0\]\.changes/);
+  }
+  expect(() => withNote({ deciding: {} })).toThrow(/deciding\.blocks: expected an array/);
+  expect(() => withNote({ changes: {} })).toThrow(/changes: expected an array/);
+  expect(() => withNote({ changes: [{ block: 0, clock: false }] })).toThrow(/changes\[0\]\.clock/);
+  expect(() => withNote({ changes: [{ block: 0, inPlay: 1 }] })).toThrow(/changes\[0\]\.inPlay/);
+  expect(() => withNote({ changes: [{ block: 0, timeUs: 'soon' }] })).toThrow(/changes\[0\]\.timeUs/);
+});
+
+test('replay chart: the block a block is nested in and its earlier times', () => {
+  const replay = makeReplay();
+  const withBlock = (facts: object) =>
+    parseReplay({
+      ...replay,
+      chart: {
+        ...replay.chart,
+        conditionalBlocks: [
+          { timeUs: 0, defaultBranch: 1 },
+          { timeUs: 9, defaultBranch: 1, ...facts },
+        ],
+      },
+    });
+  const facts = {
+    parent: { block: 0, branch: 1 },
+    earlierTimes: [{ timeUs: 7, until: 0 }],
+    secondPlayer: { branch: 1, earlierTimes: [{ timeUs: 8, until: 1 }] },
+  };
+  expect(parseReplay(serializeReplay(withBlock(facts))).chart.conditionalBlocks![1]).toMatchObject(facts);
+  // A block comes after the one it is nested in.
+  expect(() => withBlock({ parent: { block: 1, branch: 1 } })).toThrow(/conditionalBlocks\[1\]\.parent\.block/);
+  expect(() => withBlock({ parent: { block: 0 } })).toThrow(/conditionalBlocks\[1\]\.parent\.branch/);
+  expect(() => withBlock({ earlierTimes: {} })).toThrow(/earlierTimes: expected an array/);
+  expect(() => withBlock({ earlierTimes: [{ timeUs: 7, until: 2 }] })).toThrow(/earlierTimes\[0\]\.until/);
+  expect(() => withBlock({ secondPlayer: { earlierTimes: [{ until: 0 }] } })).toThrow(
+    /secondPlayer\.earlierTimes\[0\]\.timeUs/,
+  );
+});
+
+test('the facts of older replays about blocks survive serialization, and bad values are refused', () => {
   const replay = makeReplay();
   const down = (undecided: unknown, action = 'down') => ({
     ...replay,

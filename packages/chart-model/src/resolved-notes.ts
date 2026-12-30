@@ -49,6 +49,11 @@ export interface ResolvedNote {
    */
   readonly judgedZone?: true;
   /**
+   * A {@link freeZone} or {@link judgedZone} only: it took the place of a note of its column, which still leaves none for
+   * a mine up to this beat.
+   */
+  readonly replacedUntilBeat?: number;
+  /**
    * `tap` only: the note lies inside a {@link judgedZone} of its lane. Hitting it counts towards the zone's judgment;
    * it has none of its own and is not counted as a note.
    */
@@ -156,6 +161,7 @@ interface MutableNote {
   lnMode?: LongNoteMode;
   freeZone?: true;
   judgedZone?: true;
+  replacedUntilBeat?: number;
   zoneInner?: true;
   tail?: JudgedNoteTail;
   soundEvents?: BeMusicEvent[];
@@ -531,18 +537,24 @@ function lineOrderOf(event: BeMusicEvent): number {
  * drops what falls in a long note; beatoraja drops the same mines. Which of a note and a mine at one position LR2 keeps
  * depends on its sort, so this follows beatoraja, where the note always stays.
  *
- * A FREE ZONE note only covers its own position, as its tail is no long note, and a judged zone, which sits beside the
- * lanes, covers nothing.
+ * A FREE ZONE note only covers its own position, as its tail is no long note. A judged zone, which sits beside the lanes,
+ * covers nothing. A note whose place one of them takes, such as a `5x` / `6x` long note, still covers what it did.
  */
 export function dropCoveredMines(mines: ResolvedNote[], notes: readonly ResolvedNote[]): ResolvedNote[] {
   if (mines.length === 0) return mines;
   const spans: MineCover<number>[] = [];
-  for (const { channel, beat, endBeat, freeZone, judgedZone } of notes) {
-    if (judgedZone !== true)
-      spans.push({ lane: channel, from: beat, to: freeZone === true ? beat : (endBeat ?? beat) });
+  for (const note of notes) {
+    const { channel: lane, beat: from, replacedUntilBeat } = note;
+    if (note.judgedZone !== true) spans.push({ lane, from, to: mineCoverEnd(note) });
+    if (replacedUntilBeat !== undefined) spans.push({ lane, from, to: replacedUntilBeat });
   }
   const isCovered = createMineCoverTest(spans, (left, right) => left - right);
   return mines.filter(({ channel, beat }) => !isCovered(channel, beat));
+}
+
+/** The last beat a note that is no judged zone leaves no place for a mine at. */
+function mineCoverEnd({ beat, endBeat, freeZone }: Pick<ResolvedNote, 'beat' | 'endBeat' | 'freeZone'>): number {
+  return freeZone === true ? beat : (endBeat ?? beat);
 }
 
 /** The stretch of a lane where a judged note leaves no place for a mine, both ends included. */
@@ -720,6 +732,7 @@ function freezeJudgedNote(note: MutableNote, idBase: 36 | 62, allowLongKeys: boo
   if (note.judgedZone) {
     resolved.judgedZone = true;
   }
+  if (note.replacedUntilBeat !== undefined) resolved.replacedUntilBeat = note.replacedUntilBeat;
   return resolved;
 }
 
@@ -766,6 +779,11 @@ function collapseSamePositionNotes(
       }
     }
     const kept = notes[keptIndex]!;
+    for (let index = groupStart; (kept.judgedZone ?? kept.freeZone) === true && index < groupEnd; index += 1) {
+      const note = notes[index]!;
+      if (index === keptIndex || note.judgedZone === true) continue;
+      kept.replacedUntilBeat = Math.max(kept.replacedUntilBeat ?? note.beat, mineCoverEnd(note));
+    }
     if (layered) {
       // Only notes of the kept length layer onto it. beatoraja warns about and drops a note of another length, sound
       // included (BMSONDecoder); it stays in `shadowed`, which bmson hosts never schedule.

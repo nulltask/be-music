@@ -47,7 +47,7 @@
 
 Every play uses the compat ruleset selected through `PlayerOptions.judgeRuleset`. The available values are `lr2` (the default), `beatoraja`, `dx`, or `plugout`. The ruleset determines judgment windows, which note a press judges, long-note behavior, empty POOR, gauge types and curves, and scoring. [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) · [`docs/replay.md`](./replay.md)
 
-The live engine and replay simulator read the same tables. An equivalence test suite checks that each judgment matches for the same recorded input stream.
+A live play and the re-judging of its replay run the same judge core on the same tables ([ADR 0078](./adr/0078-one-judge-for-plays-and-replays.md)). An equivalence test suite checks that each judgment matches for the same recorded input stream.
 
 `plugout` follows plugout4 -ARCADE EDITION-, the player of LRX charts: fixed windows by rank, charge long notes whose
 end is a release, NORMAL / EASY / HARD / HAZARD gauges with EX variants, a score out of 100,000 and lamps up to
@@ -65,7 +65,8 @@ per judge and gives long-note ends their own table.
 
 LR2 compares times in whole milliseconds. Be-Music compares them in microseconds under every ruleset, LR2's included: a
 replay records microseconds, lr2oraja judges LR2's windows in microseconds too, and the two never differ by more than
-1 ms.
+1 ms. The note's time and the input's are each rounded to a microsecond before they are compared, so an input on the very
+edge of a window gets the same judgment in the play and from its replay.
 
 ### Baseline widths
 
@@ -255,6 +256,7 @@ On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, fro
 - A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
 - From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
 - If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- A BAD judges its note all the same, so a `#DEFAULT` note that drew one before its `#CONDITIONAL` block stays on the lane when the block takes another branch. A note that drew an empty POOR leaves with its branch.
 - `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
 - A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
@@ -514,7 +516,8 @@ A release is settled at its own instant. The one exception is the ruleset's long
 (`longNoteReleaseMarginUs`, beatoraja's `longnoteMargin` / `longscratchMargin`): under beatoraja's PMS rule a release
 that would score an early `BAD` or worse before the tail waits 200 ms (for an LN the timing is the head's when the head
 was further off than the release, so a late `BAD` head settles at once), and pressing the lane again inside it resumes the hold as
-if it had never been let go. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
+if it had never been let go. When the late window of a mode `2` / `3` tail closes inside the margin, the tail is a missed `POOR`,
+as one still held (`JudgeManager` L642-L676): it does under HELLJUDGE, which narrows the windows and not the margin. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
 keyboard protocol) the engine infers the release: 120 ms after the key's last repeat, or 380 ms after the press that
 hit the long note's head when no repeat followed.
 

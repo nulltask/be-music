@@ -20,12 +20,22 @@ import {
   type DocumentTime,
   type DocumentZoneObject,
 } from './chart-verification-zones.ts';
+import { isTwoPlayerReplay } from './modifiers.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
-import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
+import {
+  isReplayDefaultNote,
+  type BeMusicReplay,
+  type ReplayChart,
+  type ReplayConditionalBlock,
+  type ReplayNote,
+} from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
-  /** A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...). */
+  /**
+   * A play with an option that builds another chart (EXTRA NOTE, BATTLE, 7 to 9, LR2's mania generators, ...), also one
+   * that put two players on a chart for one.
+   */
   | 'assisted'
   /** A NONSTOP run's stitched play, given without the chart rebuilt from its stage charts ({@link StitchedChart}). */
   | 'nonstop'
@@ -144,7 +154,7 @@ export function verifyReplayChart(
     reversalUnchecked = result !== undefined;
   } else {
     // A document that leaves out the table of a `#CONDITIONAL` chart cannot tell which branch leads to a reversal.
-    reversalUnchecked = recordsReversal(replay) && branchTimeUs !== undefined;
+    reversalUnchecked = branchTimeUs !== undefined && (recordsReversal(replay) || recordsPreviousReversal(replay));
   }
   if (
     document.bpm <= 0 ||
@@ -173,9 +183,9 @@ export function verifyReplayChart(
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkBPMRange(replay, document, timing) ??
     checkScrollRemoval(replay, document, timing, branchTimeUs) ??
-    checkNotes(defaultReplay, document, timing) ??
+    checkNotes(defaultReplay, { ...document, notes: listNotes(document, stitchedNotes) }, timing) ??
     checkStitchedNotes(replay, stitchedNotes) ??
-    checkMines(defaultReplay, listMines(document, stitchedNotes, timing), timing) ??
+    checkMines(defaultReplay, listMines(document, stitchedNotes), timing) ??
     checkPlayedEnds(chart) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
@@ -205,6 +215,10 @@ const CHART_BUILDING_ASSISTS: ReadonlySet<string> = new Set([
 ]);
 
 function buildsAnotherChart(replay: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
+  const { play } = replay;
+  // No assist, but it plays a chart for one player on the lanes of two.
+  if (isTwoPlayerReplay(play) && (play.battle?.sourceVariant === '5' || play.battle?.sourceVariant === '7'))
+    return true;
   return classifyReplayAssists(replay).some((finding) => CHART_BUILDING_ASSISTS.has(finding.option));
 }
 
@@ -555,51 +569,42 @@ function checkExRankChanges(
   timing: DocumentTiming,
   branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
-  // The document keeps the change applied at a position and drops a change to the value in force.
-  const expectedChanges = document.exRanks.map((change) => ({
-    at: change,
-    timeUs: timing.timeUs(change),
-    value: change.value,
+  interface RankChange {
+    readonly timeUs: number;
+    readonly toleranceUs: number;
+    readonly value: number;
+    readonly recorded: boolean;
+  }
+  const recorded = (chart.judgeRank.timeline ?? []).map(({ timeUs, exRankValue }): RankChange => ({
+    timeUs,
+    toleranceUs: 0,
+    value: exRankValue,
+    recorded: true,
   }));
-  expectedChanges.sort((left, right) => left.timeUs - right.timeUs);
-  // A change within the tolerance of the block can fall on either side of it.
-  const isBeforeBranch = (timeUs: number | undefined, toleranceUs: number): boolean =>
-    timeUs !== undefined && timeUs < branchTimeUs - toleranceUs;
-  let inForce: number | undefined;
-  let next = 0;
-  for (const { timeUs, exRankValue } of lastChangeOfEachTime(chart.judgeRank.timeline ?? [])) {
-    const expected = expectedChanges[next];
-    const toleranceUs = expected === undefined ? 0 : timing.toleranceUs(expected.at, expected.timeUs);
-    if (!isBeforeBranch(timeUs, toleranceUs) && !isBeforeBranch(expected?.timeUs, toleranceUs)) return undefined;
-    if (
-      expected !== undefined &&
-      Math.abs(timeUs - expected.timeUs) <= toleranceUs &&
-      sameValue(exRankValue, expected.value)
-    ) {
-      inForce = expected.value;
-      next += 1;
-      continue;
-    }
-    // The document compares values it has snapped, so it also drops a change to a value a little off the one in force.
-    if (inForce === undefined || !sameValue(exRankValue, inForce))
-      return mismatch('judge-rank', `#EXRANK change to ${exRankValue} at ${timeUs} us`);
+  const expected = document.exRanks.map((change): RankChange => {
+    const timeUs = timing.timeUs(change);
+    return { timeUs, toleranceUs: timing.toleranceUs(change, timeUs), value: change.value, recorded: false };
+  });
+  const changes = [...recorded, ...expected].sort((left, right) => left.timeUs - right.timeUs);
+  let recordedRank: number | undefined;
+  let expectedRank: number | undefined;
+  for (const [index, change] of changes.entries()) {
+    // A change within the tolerance of the block can fall on either side of it.
+    if (change.timeUs >= branchTimeUs - change.toleranceUs) return undefined;
+    if (change.recorded) recordedRank = change.value;
+    else expectedRank = change.value;
+    // The rank in force is compared once every change of the instant is in: a very fast tempo puts several there. The
+    // document also drops a change to the value in force, or to one a little off it, which its rounding makes the same.
+    const next = changes[index + 1];
+    if (next !== undefined && next.timeUs - change.timeUs <= Math.max(change.toleranceUs, next.toleranceUs)) continue;
+    if (recordedRank === expectedRank) continue;
+    if (recordedRank !== undefined && expectedRank !== undefined && sameValue(recordedRank, expectedRank)) continue;
+    const at = `${Math.round(change.timeUs)} us`;
+    return change.recorded
+      ? mismatch('judge-rank', `#EXRANK change to ${change.value} at ${at}`)
+      : mismatch('judge-rank', `no #EXRANK change to ${change.value} at ${at}`);
   }
-  const missing = expectedChanges[next];
-  if (missing !== undefined && isBeforeBranch(missing.timeUs, timing.toleranceUs(missing.at, missing.timeUs)))
-    return mismatch('judge-rank', `no #EXRANK change to ${missing.value} at ${Math.round(missing.timeUs)} us`);
   return undefined;
-}
-
-/** `#EXRANK` changes in time order, with the last one of each time. */
-function lastChangeOfEachTime(
-  timeline: ReadonlyArray<{ timeUs: number; exRankValue: number }>,
-): Array<{ timeUs: number; exRankValue: number }> {
-  const result: Array<{ timeUs: number; exRankValue: number }> = [];
-  for (const change of [...timeline].sort((left, right) => left.timeUs - right.timeUs)) {
-    if (result.at(-1)?.timeUs === change.timeUs) result.pop();
-    result.push(change);
-  }
-  return result;
 }
 
 /** Only a stitched NONSTOP play changes rank by stage. */
@@ -762,15 +767,52 @@ function checkScrollRemoval(
 }
 
 /**
- * Checks the recorded reversal against the paths of the document that take the branches the play took. A block the play
- * never reached was still on its default. Where no path has that default (a block inside a branch another choice opened),
- * the paths bind the reversal only if it precedes the block: `unchecked` otherwise.
+ * Checks the recorded reversal against the paths of the document that take the branches the play took, and the one before
+ * each block that changed it (`previousReversal`) against those with that block still on its default.
  */
 function checkConditionalReversal(
   { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
   paths: NonNullable<PlayDocument['conditionalReversals']>,
 ): ReplayChartVerification | undefined {
   const choices = chart.conditionalBlocks;
+  for (const [index, { previousReversal }] of (choices ?? []).entries()) {
+    if (previousReversal === undefined) continue;
+    const before = choices!.map(({ branch, ...block }, at) =>
+      at < index && branch !== undefined ? { ...block, branch } : block,
+    );
+    const expected = findTakenReversal(before, true, paths);
+    // No path has a block inside a branch taken still ahead, so nothing can be said of the reversal before that one.
+    if (expected === undefined || ('status' in expected && expected.status === 'unchecked')) continue;
+    if ('status' in expected) return expected;
+    if ((previousReversal.timeUs ?? null) !== expected.timeUs)
+      return mismatch('reversal', `block ${index} changed a different reversal`);
+  }
+  const taken = findTakenReversal(choices, recordsReversal({ chart, play }), paths);
+  if (taken === undefined || 'status' in taken) return taken;
+  const { timeUs } = taken;
+  if (timeUs === null)
+    return recordsReversal({ chart, play })
+      ? mismatch('reversal', 'a reversal on a path without a negative BPM')
+      : undefined;
+  if (chart.reversalTimeUs !== timeUs) return mismatch('reversal', 'the selected path has a different reversal');
+  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < timeUs)
+    return mismatch('reversal', 'activation precedes the selected reversal');
+  if (chart.reversalActivationUs === undefined && endsAtReversal(play))
+    return mismatch('reversal', 'missing reversal activation');
+  return undefined;
+}
+
+/**
+ * The reversal of the path that takes `choices`, `null` for a path without one. A block the play never reached was still
+ * on its default. Where no path has that default (a block inside a branch another choice opened), the paths bind the
+ * reversal only if it precedes the block: otherwise `unchecked` where the replay `records` one, and `undefined` where it
+ * does not.
+ */
+function findTakenReversal(
+  choices: readonly ReplayConditionalBlock[] | undefined,
+  records: boolean,
+  paths: NonNullable<PlayDocument['conditionalReversals']>,
+): { readonly timeUs: number | null } | ReplayChartVerification | undefined {
   const taken = paths.filter(
     (path) =>
       (!choices || choices.length === path.blocks.length) &&
@@ -796,24 +838,25 @@ function checkConditionalReversal(
         reversalTimeUs === expected &&
         blocks.every(({ timeUs }, i) => choices![i]!.branch !== undefined || timeUs >= (reversalTimeUs ?? Infinity)),
     );
-    if (!bound) return recordsReversal({ chart, play }) ? { status: 'unchecked', reason: 'timing' } : undefined;
+    if (!bound) return records ? { status: 'unchecked', reason: 'timing' } : undefined;
   }
-  if (expected === null) return checkReversal({ chart, play });
-  if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
-  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
-    return mismatch('reversal', 'activation precedes the selected reversal');
-  if (chart.reversalActivationUs === undefined && endsAtReversal(play))
-    return mismatch('reversal', 'missing reversal activation');
-  return undefined;
+  return { timeUs: expected };
 }
 
 /** A chart without a negative BPM has no LR2 reversal, which would stop the judging where it stands. */
 function checkReversal(replay: Pick<BeMusicReplay, 'chart' | 'play'>): ReplayChartVerification | undefined {
-  return recordsReversal(replay) ? mismatch('reversal', 'a reversal on a chart without a negative BPM') : undefined;
+  return recordsReversal(replay) || recordsPreviousReversal(replay)
+    ? mismatch('reversal', 'a reversal on a chart without a negative BPM')
+    : undefined;
 }
 
 function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
   return chart.reversalTimeUs !== undefined || chart.reversalActivationUs !== undefined || endsAtReversal(play);
+}
+
+/** Whether the chart had a reversal until a `#CONDITIONAL` block changed it. */
+function recordsPreviousReversal({ chart }: Pick<BeMusicReplay, 'chart'>): boolean {
+  return (chart.conditionalBlocks ?? []).some(({ previousReversal }) => previousReversal?.timeUs !== undefined);
 }
 
 function endsAtReversal({ end }: Pick<BeMusicReplay['play'], 'end'>): boolean {
@@ -983,7 +1026,10 @@ function checkNotes(
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
       .sort((left, right) => left.timeUs - right.timeUs);
-    const notes = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
+    // Rows that a very fast tempo put in one microsecond are in the order of the notes' numbers.
+    const notes = (recorded.get(lane) ?? []).sort(
+      (left, right) => left.timeUs - right.timeUs || (left.alternate ?? 0) - (right.alternate ?? 0),
+    );
     // No note on a FREE ZONE column is scored, whichever channel it is written on, and the engine plays several of them
     // at one time as one.
     if (zoneLanes.has(lane)) {
@@ -1051,37 +1097,39 @@ function isMine({ type, recovery = 0 }: ReplayNote, damage: number): boolean {
 }
 
 /**
- * The mines a play is held to: those of the document and, in a NONSTOP play, the ones it leaves out for its rounding. A
- * mine right behind the end of a long note, where one stage takes over from another, can fall under the note there.
+ * The notes a play is held to: those of the document. A long note of a NONSTOP play too short for its rounding has no end
+ * there, so it gets back the one the stitched chart has, at the note's own position.
  */
-function listMines(
-  { mines }: PlayDocument,
-  stitched: ResolvedChart | undefined,
-  timing: DocumentTiming,
-): PlayDocument['mines'] {
-  if (stitched === undefined) return mines;
-  const listed = byLane(mines, ({ lane }) => lane);
-  const played = byLane(
-    stitched.mines.filter(({ event }) => event.prepared?.conditional === undefined),
-    ({ channel }) => channel,
-  );
-  const leftOut = [...played].flatMap(([lane, inLane]) => {
-    const others = listed.get(lane) ?? [];
-    if (inLane.length <= others.length) return [];
-    return inLane
-      .map(({ event, damage = 0 }) => ({
-        measure: event.measure,
-        position: event.position[0] / event.position[1],
-        lane,
-        damage,
-      }))
-      .filter((mine) => {
-        const timeUs = timing.timeUs(mine);
-        const toleranceUs = timing.toleranceUs(mine, timeUs);
-        return others.every((other) => Math.abs(timing.timeUs(other) - timeUs) > toleranceUs);
+function listNotes({ notes }: PlayDocument, stitched: ResolvedChart | undefined): DocumentNote[] {
+  if (stitched === undefined) return notes;
+  const played = byLane(stitched.notes, ({ channel }) => channel);
+  return [...byLane(notes, ({ lane }) => lane)].flatMap(([lane, charted]) => {
+    const inLane = [...(played.get(lane) ?? [])].sort((left, right) => left.beat - right.beat);
+    if (inLane.length !== charted.length) return charted;
+    return [...charted]
+      .sort((left, right) => left.measure - right.measure || left.position - right.position)
+      .map((note, index) => {
+        const { seconds, endSeconds, lnMode = 1 } = inLane[index]!;
+        // One without any length is played as a tap.
+        return note.end === undefined && endSeconds !== undefined && endSeconds > seconds
+          ? { ...note, end: note, lnMode }
+          : note;
       });
   });
-  return [...mines, ...leftOut];
+}
+
+/**
+ * The mines a play is held to: those of the document, or of the stitched chart in a NONSTOP play. The document leaves one
+ * out where its rounding puts the mine under a note, such as right behind the end of a long note.
+ */
+function listMines({ mines }: PlayDocument, stitched: ResolvedChart | undefined): PlayDocument['mines'] {
+  if (stitched === undefined) return mines;
+  return stitched.mines.map(({ event, channel, damage = 0 }) => ({
+    measure: event.measure,
+    position: event.position[0] / event.position[1],
+    lane: channel,
+    damage,
+  }));
 }
 
 function checkMines(
@@ -1132,8 +1180,12 @@ function checkMines(
   }
   if (chart.notes.filter((note) => note.type === 'potion').length !== potions)
     return mismatch('mines', 'a potion the document does not have');
-  // The notes cannot show a mine that is gone, and the number of them decides the assist class.
-  if (play.mines?.modifier === 'REMOVE' && removed !== play.mines.removed)
-    return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${play.mines.removed}`);
+  // The notes cannot show a mine that is gone, and the number of them decides the assist class. The number also holds the
+  // mines the document does not list: those an option added and those of `#CONDITIONAL` branches.
+  if (play.mines?.modifier === 'REMOVE') {
+    const isExact = !adds && chart.conditionalBlocks === undefined;
+    if (isExact ? removed !== play.mines.removed : removed > play.mines.removed)
+      return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${play.mines.removed}`);
+  }
   return undefined;
 }

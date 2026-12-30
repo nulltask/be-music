@@ -9,6 +9,7 @@ import {
 } from './format.ts';
 import { resolveReplayGaugeHistories } from './gauge-histories.ts';
 import { resolveReplayJudgmentTimeline } from './judgment-timeline.ts';
+import { simulateReplay } from './simulate.ts';
 
 function makeReplay(
   notes: ReplayNote[],
@@ -163,10 +164,32 @@ describe('resolveReplayGaugeHistories', () => {
     }
   });
 
+  test.each([
+    ['a mine after the last note', { notes: [{ ...tap(11_000_000), type: 'mine', damage: 30 }] }],
+    ['notes left behind an LR2 reversal', { reversalTimeUs: 4_500_000 }],
+  ] as const)('ends at the gauge of the result past %s', (_, change) => {
+    const { notes = [], ...facts } = change as { notes?: ReplayNote[]; reversalTimeUs?: number };
+    const hold: ReplayInputEvent = { timeUs: 10_900_000, action: 'down', channels: ['11'], source: 0 };
+    const replay = makeReplay([...NOTES, ...notes], [...INPUTS, hold]);
+    Object.assign(replay.chart, facts);
+    const histories = resolveReplayGaugeHistories(replay);
+    for (const { gauge, samples, final } of histories) {
+      const alone = { ruleset: 'lr2', gauge, gaugeAutoShift: 'NONE', endOnFailure: false } as const;
+      expect(final, gauge).toBeCloseTo(simulateReplay(replay, alone).gauge.final, 9);
+      if (facts.reversalTimeUs !== undefined) expect(final).toBe(0);
+      expect(final).toBeLessThanOrEqual(samples.at(-1)!.gauge);
+    }
+    const groove = histories.find(({ gauge }) => gauge === 'GROOVE')!;
+    expect(groove.final).toBeLessThan(groove.samples.at(-1)!.gauge);
+  });
+
   test('leaves out the judgments after the play stopped', () => {
     const replay = makeReplay(NOTES, INPUTS, { rules: createReplayRules('beatoraja') });
     const stopped = resolveReplayGaugeHistories(replay, { untilUs: 5_500_000 });
-    for (const history of stopped) expect(history.samples.every((sample) => sample.atUs <= 5_500_000)).toBe(true);
+    for (const history of stopped) {
+      expect(history.samples.every((sample) => sample.atUs <= 5_500_000)).toBe(true);
+      expect(history.final).toBe(history.samples.at(-1)!.gauge);
+    }
     expect(stopped[0]!.samples.length).toBeLessThan(10);
     expect(stopped[0]!.samples.length).toBeGreaterThanOrEqual(4);
   });

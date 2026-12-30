@@ -15,7 +15,13 @@ import {
   nextTimedJudgmentUs,
   settleOverdueLongNotes,
 } from './judge-core-advance.ts';
-import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
+import {
+  isJudgingClosed,
+  markInvisibleJudged,
+  markLandmineJudged,
+  markScorableJudged,
+  toJudgeUs,
+} from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
 import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes } from './any-key.ts';
@@ -41,7 +47,7 @@ import {
  * ticks, mines, auto-scratch, misses, combo, score and gauge — lives in a {@link JudgeCoreState} that only
  * {@link runJudgeCoreStep} changes. A step takes one {@link JudgeCoreInput} stamped with chart time (and the
  * millisecond domain the release margins run in) and reports what happened as {@link JudgeCoreEffect}s, in order.
- * It takes key-state input only: lanes are down exactly between their `hold` and `release`. A driver whose input
+ * It takes key-state input only: lanes are down exactly between their `press` and `release`. A driver whose input
  * reports no key releases infers them before they reach the core (`play-key-inference.ts`).
  * The core never reads a clock, never touches audio, the UI or the log, and never schedules anything: the same
  * state and the same inputs always produce the same effects. Drivers own the rest:
@@ -83,6 +89,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     applyGaugeDelta: score.applyGaugeDelta,
     applyGaugeTick: score.applyGaugeTick,
     drainGaugeToZero: score.drainGaugeToZero,
+    onJudgment: score.onJudgment,
     combo: 0,
     heldChannels: new Set(),
     activeLongNotes: new Map(),
@@ -146,12 +153,13 @@ function inputKeys(tokens: readonly string[], source: InputSource | undefined): 
 }
 
 /**
- * The instant a key event stamped `atSec` is judged and recorded at: its own, or right after the last timed judgment a
+ * The instant a key event stamped `atSec` is judged and recorded at: its own, on the whole microseconds a replay records
+ * (a key's timestamp is finer, and a window edge can lie between the two), or right after the last timed judgment a
  * live play already settled when that lies later. A key event can reach the engine after a tick that ran past its stamp.
  * What the tick settled stays settled, as in LR2 and beatoraja, so the event comes after it here and in the replay.
  */
 export function resolveInputSeconds(state: JudgeCoreState, atSec: number): number {
-  return Math.max(atSec, state.settledThroughSeconds);
+  return Math.max(toJudgeUs(atSec) / 1e6, state.settledThroughSeconds);
 }
 
 /**
@@ -198,13 +206,18 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
         ...(input.code !== undefined ? { code: input.code } : {}),
       };
       if (state.config.anyKey === true) pressAnyKey(state, press, emit);
-      else handleLanePress(state, press, emit);
+      else {
+        // The key is down from here on: a long note pressed after its tail settles below.
+        for (const channel of input.channels) state.heldChannels.add(channel);
+        handleLanePress(state, press, emit);
+      }
       settleOverdueLongNotes(state, input.nowSec, emit);
       return;
     }
     case 'hold':
-      // An ANY KEY press holds the lane it is routed to itself (`pressAnyKey`).
-      if (state.config.anyKey !== true) holdLanes(state, input.channels, input.inferred === true, emit);
+      // An ANY KEY press lights the lane it is routed to itself (`pressAnyKey`).
+      if (state.config.anyKey === true || input.inferred === true) return;
+      for (const channel of input.channels) emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
       return;
     case 'release': {
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
@@ -223,21 +236,6 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       if (isJudgingClosed(state)) abandonConditionalBlocks(state, emit);
       finishJudgeState(state, input.totalSeconds, emit);
       return;
-  }
-}
-
-/** Holds `channels` down until their release; `inferred` holds show no lane cue. */
-function holdLanes(
-  state: JudgeCoreState,
-  channels: ReadonlySet<string>,
-  inferred: boolean,
-  emit: JudgeCoreEffectSink,
-): void {
-  for (const channel of channels) {
-    state.heldChannels.add(channel);
-    if (!inferred) {
-      emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
-    }
   }
 }
 
@@ -388,8 +386,8 @@ function processReplayEventsUntil(
 /**
  * Advances a replay's judge state up to `untilSec`, stepping from one instant to the next: to each replay event's own
  * microsecond, and to the microsecond after each timed judgment ({@link nextTimedJudgmentUs}) — a tail, a miss
- * deadline, an AUTO SCRATCH note, a mine check — so every step settles the judgments of exactly one instant, in the
- * order the replay simulator settles them. The state is stepped to each event's instant BEFORE the event is applied,
+ * deadline, an AUTO SCRATCH note, a mine check — so every step settles the judgments of exactly one instant. The
+ * state is stepped to each event's instant BEFORE the event is applied,
  * so a release resolves its long note before a later press on that lane can refresh the hold, and misses, tails and
  * presses reach the gauge in chart-time order — the gauge clamps at its bounds, so the order of judgments is part of
  * the result. The steps depend only on the chart and the inputs, never on how the calls are spaced.

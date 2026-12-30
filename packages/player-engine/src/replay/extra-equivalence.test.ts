@@ -48,6 +48,23 @@ test('EXTRA plays and records under every judge ruleset, including a host-prepar
   }
 });
 
+test('a battle that plays the scratch in the background records what the options added to it', async () => {
+  const json = parseChart('#BPM 240\n#00016:01\n#00001:03\n#00101:03\n#00101:04', 'bms');
+  const played = async (options: object) => {
+    const { replay } = await runRecordedPlay(json, [], 'lr2', { battleMode: 'BATTLE-AS', ...options });
+    expect(replay.chart.notes.filter(({ channel }) => channel === '16')).toEqual([]);
+    return parseReplay(serializeReplay(replay)).chart.backgroundNotes;
+  };
+  const extra = { extraNoteDepth: 2, extraNoteScratch: true };
+  expect(await played({ ...extra, longNoteModifier: 'ADD_LN', longNoteRate: 1 })).toEqual([
+    { channel: '16', type: 'long', timeUs: 0, endTimeUs: 1_000_000, lnMode: 1, generatedLongNote: true },
+  ]);
+  expect(await played({ longNoteModifier: 'ADD_LN', longNoteRate: 0 })).toEqual([]);
+  // Without an option that draws, the chart tells what is there.
+  expect(await played(extra)).toBeUndefined();
+  expect(await played({ ...extra, mineModifier: 'ADD_BLANK' })).toBeUndefined();
+});
+
 test('host-prepared EXTRA is recorded even when the host omits the duplicated engine selection', async () => {
   const json = parseChart('#BPM 240\n#00101:01', 'bms');
   const preparedChart = preparePlaybackChart(resolveChart(json), { extraNoteDepth: 1, extraNoteScratch: true });

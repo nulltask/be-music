@@ -164,6 +164,43 @@ describe.each(RULESETS)('a long note hit just before a block that speeds the tem
   });
 });
 
+describe.each(RULESETS)('a long note that a branch leaves without length (%s)', (judgeRuleset) => {
+  // The branch at measure 4 passes it in a fraction of a microsecond, and the note ends where it starts.
+  const HEADER = [
+    '#PLAYER 1',
+    '#BPM 150',
+    '#RANK 3',
+    '#TOTAL 200',
+    '#LNTYPE 1',
+    '#LNMODE 1',
+    '#BPM01 1e12',
+    '#BPM02 300',
+  ];
+  const block = (measure: number, bpm: string) => [
+    `#CONDITIONAL ${measure}`,
+    '#WHEN COMBO>=0',
+    `#00${measure}08:${bpm}`,
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+
+  test.each([
+    ['at the block', '#00452:0101', block(4, '01'), 6400],
+    // The branch of measure 2 saves 0.8 s, so the head moves with the clock.
+    ['behind the block', '#00452:00010001', [...block(2, '02'), ...block(4, '01')], 4800],
+  ] as const)('is a tap in the replay as in the play, with its head %s', async (_, object, blocks, headMs) => {
+    for (const lateMs of [0, 40, 90, 150]) {
+      const { replay } = await playConditional({
+        lines: [...HEADER, '#00111:01', object, '#00503:96', '#00614:01', ...blocks],
+        script: [...tap(1600, '11'), ...tap(headMs + lateMs, '12', 30)],
+        judgeRuleset,
+      });
+      const taps = replay.chart.notes.filter(({ timeUs, playedEndTimeUs }) => timeUs === playedEndTimeUs);
+      expect(taps).toMatchObject([{ type: 'long', channel: '12', timeUs: headMs * 1000 }]);
+    }
+  });
+});
+
 describe('the tempo of a branch goes on behind the next block', () => {
   // The STOP takes the quarter second that the BPM saves up to measure 6, so both branches reach the second block at 6 s.
   const FIRST = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00309:0001', '#00508:0002', '#DEFAULT', '#ENDCONDITIONAL'];

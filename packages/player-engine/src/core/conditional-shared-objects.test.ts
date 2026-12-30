@@ -10,6 +10,7 @@ import {
   createDecidingBlockReader,
   findDecidingBranch,
 } from './conditional-shared-objects.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
 import { resolvePlayChart } from './play-chart.ts';
 
 function play(lines: readonly string[]) {
@@ -189,4 +190,26 @@ describe('collectSharedObjects', () => {
     expect(byLane.settles).toBe(whole.settles);
     expect(read(whole).some(([owner]) => owner !== undefined) || whole.settles).toBe(true);
   });
+});
+
+test('the objects that share a place and a tag are numbered', () => {
+  const branches = ['#WHEN MISS>=3', '#00314:01', '#WHEN RATE<80', '#00314:02', '#ENDCONDITIONAL'];
+  const { chart, all } = play([
+    '#BPM 120',
+    '#00454:0001',
+    '#CONDITIONAL 1',
+    ...branches,
+    '#CONDITIONAL 2',
+    '#DEFAULT',
+    '#00254:0001',
+    '#ENDCONDITIONAL',
+  ]);
+  const { notes } = preparePlaybackChart(resolveChart(chart, { playVariant: '7' }), { conditionalChart: all }, 0);
+  const covered = notes.filter(({ endSeconds, event }) => endSeconds === undefined && event.measure === 3);
+  // The long note of block 1 covers both, so that no branch alone plays them.
+  expect(covered.map(({ event, alternate }) => [event.value, event.prepared?.conditional, alternate])).toEqual([
+    ['01', { block: 0, branch: 3 }, undefined],
+    ['02', { block: 0, branch: 3 }, 1],
+  ]);
+  expect(notes.filter((note) => !covered.includes(note)).every(({ alternate }) => alternate === undefined)).toBe(true);
 });

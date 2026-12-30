@@ -4,8 +4,8 @@
  * is released. A chord is taken by as many presses as it has notes, and a long note stays held until the key that took
  * its head comes up.
  *
- * The routing is an input-mapping step before judging: the judge core and the replay simulator each list the notes a
- * press could take (by their own windows), and this module picks the lane and remembers which keys hold which lanes.
+ * The routing is an input-mapping step before judging: the judge core lists the notes a
+ * press could take (by its windows), and this module picks the lane and remembers which keys hold which lanes.
  * It reads no clock and keeps no randomness, so the same inputs route the same way live, in a replay and in
  * `simulateReplay`.
  */

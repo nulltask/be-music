@@ -20,6 +20,7 @@ describe('player', () => {
       tui: false,
       createInputRuntime: createScheduledInputRuntime([
         { delayMs: 200, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+        { delayMs: 200, command: { kind: 'lane-input', tokens: ['z'] } },
         { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
       ]),
     });

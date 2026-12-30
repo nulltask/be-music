@@ -236,7 +236,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
     const spun = spin !== undefined ? { spin } : {};
     step({ kind: 'press', channels: candidateChannels, tokens, nowSec, nowMs, ...from, ...spun, ...codeOf(command) });
   };
-  /** Holds the keys that went down, and lets those go that came up at chart second `nowSec`. */
+  /** Shows the keys that went down, and lets those go that came up at chart second `nowSec`. */
   const changeKeys = (command: KeyStateCommand, nowSec: number, nowMs: number): void => {
     step({ kind: 'hold', channels: mapInputChannels(command.pressTokens, command.repeatTokens) });
     const { releaseTokens: tokens } = command;
