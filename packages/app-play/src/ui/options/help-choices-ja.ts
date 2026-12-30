@@ -513,7 +513,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     'Submit when': [
       [
         'EX-SCORE improves (first play always)',
-        'その譜面の自己ベスト EX-SCORE を超えたプレイだけ送ります。初回のプレイは必ず送ります (既定)。',
+        'このブラウザーから送ったその譜面の EX-SCORE の最高を超えたプレイだけ送ります。初回のプレイは必ず送ります (既定)。',
       ],
       ['Always', 'すべてのプレイを送ります。'],
     ],

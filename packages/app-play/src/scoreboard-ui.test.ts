@@ -33,7 +33,6 @@ describe('ScoreboardPanel', () => {
     const panel = new ScoreboardPanel({
       settings: () => ({ submitToScoreboard: false, scoreboardSubmitRule: 'improved' }),
       saveSettings: () => {},
-      bestEXScore: () => undefined,
       setStatus: () => {},
       warn: () => {},
       recorder: { name: 'be-music-web', version: '0', platform: 'web' },
@@ -146,7 +145,6 @@ describe('ScoreboardPanel', () => {
     const panel = new ScoreboardPanel({
       settings: () => settings,
       saveSettings: () => saved.push(settings.submitToScoreboard),
-      bestEXScore: () => undefined,
       setStatus: () => {},
       warn: () => {},
       recorder: { name: 'be-music-web', version: '0', platform: 'web' },
