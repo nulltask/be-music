@@ -901,6 +901,16 @@ describe('chart-writer', () => {
     ).toEqual(lanes);
   });
 
+  test('BMS stringify: refuses a measure BMS has no number for instead of writing it to the start', () => {
+    const write = (measure: number): string => {
+      const json = createEmptyJSON('bms');
+      json.events = [{ measure, channel: '11', position: [0, 1], value: '01' }];
+      return stringifyBMS(json);
+    };
+    expect(write(999)).toContain('#99911:01');
+    expect(() => write(1000)).toThrow(RangeError);
+  });
+
   test('BMS stringify: a branch header that a later top-level line overrides does not win, and only a #WAV line of them stays', () => {
     const json = parseChart(
       [
