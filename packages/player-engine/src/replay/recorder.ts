@@ -1,8 +1,8 @@
 import { buildRulesetResult } from './ruleset-result.ts';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
-import { createConditionalHistory, type WatchedNote } from '../core/conditional-history.ts';
-import type { ConditionalPlay } from '../core/conditional-play.ts';
+import { createConditionalHistory, PRESS_REACH_US, type WatchedNote } from '../core/conditional-history.ts';
+import { chartPlaceOf, type ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
 import { isReplayDefaultNote, isReplayNotePlayed, type ReplayBlockTime } from './conditional-blocks.ts';
@@ -844,6 +844,7 @@ function recordSelectedNotes(
     }));
     changed = true;
   }
+  if (recordDefaultTimes(options, branchHeads, arrangedOf)) changed = true;
   // Encode early hits as unconditional heads and remove the displaced alternatives.
   const earlyHeads = [...(conditional?.earlyHeads ?? []), ...(conditional2P?.earlyHeads ?? [])];
   if (earlyHeads.length > 0) {
@@ -909,6 +910,41 @@ function recordSelectedNotes(
   if (recordEndsAtHead(branchHeads)) changed = true;
   if (changed)
     chart.arrangedNotes = { ...diffArrangedNotes(chart.notes, [...arrangedOf.values()]), changesRecorded: true };
+}
+
+/**
+ * Tells of each note that a branch with a clock of its own brought in where the note of the `#DEFAULT` branches in its
+ * place was ({@link ReplayNote.defaultTimeUs}), when a press before the block could reach that one. A play that lays its
+ * notes out again after each choice has them on one clock until then. Returns whether it told any.
+ */
+function recordDefaultTimes(
+  { conditional, conditional2P }: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+  arrangedOf: ReadonlyMap<ReplayNote, ReplayNote>,
+): boolean {
+  if (conditional === undefined || conditional.rebuildTiming !== undefined) return false;
+  const leaving = new Map<string, number>();
+  const entering: Array<readonly [place: string, arranged: ReplayNote]> = [];
+  for (const [note, entry] of branchHeads) {
+    const tag = note.event.prepared?.conditional;
+    if (tag === undefined || 'mine' in note || entry.type === 'invisible') continue;
+    const { blocks, selections } = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+    const { defaultBranch, seconds } = blocks[tag.block]!;
+    const taken = selections[tag.block];
+    if (taken === undefined || taken === defaultBranch) continue;
+    const arranged = arrangedOf.get(entry)!;
+    if (tag.branch === taken) entering.push([chartPlaceOf(note), arranged]);
+    else if (tag.branch === defaultBranch && arranged.timeUs <= secondsToMicroseconds(seconds) + PRESS_REACH_US)
+      leaving.set(chartPlaceOf(note), arranged.timeUs);
+  }
+  let told = false;
+  for (const [place, arranged] of entering) {
+    const timeUs = leaving.get(place);
+    if (timeUs === undefined || timeUs === arranged.timeUs) continue;
+    arranged.defaultTimeUs = timeUs;
+    told = true;
+  }
+  return told;
 }
 
 /** Names the blocks that have a say in a note where its tag does not tell ({@link ReplayNote.deciding}). */
