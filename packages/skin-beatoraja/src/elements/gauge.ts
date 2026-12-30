@@ -116,6 +116,7 @@ export function beatorajaGaugeModeFromString(type: string | undefined): Beatoraj
       return BEATORAJA_GAUGE_MODE.EXHARDCLASS;
     case 'GROOVE':
     case 'NORMAL':
+    case undefined:
     default:
       return BEATORAJA_GAUGE_MODE.NORMAL;
   }

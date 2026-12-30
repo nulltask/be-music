@@ -90,7 +90,9 @@ function battleLabel(battle: PlayOptions['battleMode'], keyModeOp: number | unde
     case 'SP-TO-DP':
     case 'SP-TO-DP-CORRECTED':
       return double ? 'DP-TO-SP' : nine ? '9-TO-7' : 'SP-TO-DP';
-    default:
+    // beatoraja's BATTLE with AUTO SCRATCH has no LR2 label.
+    case 'BATTLE-AS':
+    case 'OFF':
       return 'OFF';
   }
 }
@@ -259,7 +261,12 @@ function clearSaveOp(options: LR2OpOptions, context: LR2OpContext): number {
     case 'EX-DEATH':
     case 'P-ATTACK':
       return LR2_OP.CLEAR_SAVE_FULL_COMBO;
-    default:
+    case 'ASSIST-EASY':
+    case 'EX-EASY':
+    case 'GROOVE':
+    case 'EX-GROOVE':
+    case 'EX-HARD':
+    case 'DEATH-CORRECTED':
       return LR2_OP.CLEAR_SAVE_NORMAL;
   }
 }
@@ -317,6 +324,7 @@ function playStyleLabel(keyModeOp: number | undefined): string {
       return '14KEYS';
     case LR2_OP.KEYS_9:
       return '9KEYS';
+    case undefined:
     default:
       return 'SINGLE';
   }
@@ -516,6 +524,8 @@ const FIRST_TARGET_CELL = 2;
  * RANK AA, RANK A, a score rate as `90%`, IR TOP and IR NEXT. `undefined` for a target LR2 does not have.
  */
 export function lr2TargetName(options: LR2TargetOptions): string | undefined {
+  // LR2 has these targets and no other.
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check
   switch (options.scoreTarget) {
     case 'RATE_AAA':
       return 'RANK AAA';

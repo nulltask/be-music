@@ -203,6 +203,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     case 'SP-TO-DP':
       add({ option: 'SP-TO-DP', source: 'lr2', assistClass: 'light', lr2Slot: 'sp-to-dp' });
       break;
+    case undefined:
     default:
       break;
   }

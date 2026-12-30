@@ -263,7 +263,14 @@ export class LR2PlayTimers {
       case 'seek':
         this.sought(event.gauge, event.atMs);
         return;
-      default:
+      case 'input-start':
+      case 'music-end':
+      case 'long-note-start':
+      case 'long-note-end':
+      case 'hell-charge':
+      case 'bomb-retired':
+      case 'poor-bga':
+      case 'view-setting':
         return;
     }
   }

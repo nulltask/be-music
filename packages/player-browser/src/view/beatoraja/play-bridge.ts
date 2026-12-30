@@ -836,7 +836,12 @@ export class BeatorajaPlayBridge {
       case 'seek':
         this.applySeek(event);
         return;
-      default:
+      // These change nothing the bridge keeps.
+      case 'bomb':
+      case 'bomb-retired':
+      case 'full-combo':
+      case 'gauge':
+      case 'view-setting':
         return;
     }
   }

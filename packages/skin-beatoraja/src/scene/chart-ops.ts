@@ -56,7 +56,7 @@ export function beatorajaKeysongOp(playVariant: string | undefined): number | un
       return BEATORAJA_OP.KEYSONG_24K;
     case '48':
       return BEATORAJA_OP.KEYSONG_24K_DP;
-    default:
+    case undefined:
       return undefined;
   }
 }
@@ -77,6 +77,7 @@ export function beatorajaDifficultyOps(difficulty: number | undefined): number[]
       return [BEATORAJA_OP.LEVEL_ANOTHER, BEATORAJA_OP.DIFFICULTY_ANOTHER];
     case 5:
       return [BEATORAJA_OP.LEVEL_INSANE, BEATORAJA_OP.DIFFICULTY_INSANE];
+    case undefined:
     default:
       return [BEATORAJA_OP.DIFFICULTY_UNDEFINED];
   }
