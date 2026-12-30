@@ -11,13 +11,7 @@ import {
   laneObjectKey,
   taggedKey,
 } from './conditional-shared-objects.ts';
-import {
-  endBehindHead,
-  followZonesInPlay,
-  isFromBlockOn,
-  isJudgedInPlay,
-  keepsJudgedHead,
-} from './conditional-play.ts';
+import { endBehindHead, isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes, moveJudgedZoneNotes } from './judged-zones.ts';
 import { withPlacedNote, type NoteWithState, type PlacedNote, type PlacedPlayableNote } from './note-state.ts';
@@ -169,13 +163,7 @@ export function createNoteSettler(
         if (versions === undefined) objects.set(object, [candidate]);
         else versions.push(candidate);
       }
-      const changed = settleObjects(objects, settled, occupied);
-      const { earlyHeads } = conditional.run;
-      // The tags leave out a judged FREE ZONE that starts where a press ahead of the block took a tap.
-      for (const { state } of changed)
-        if (state.conditionalHidden !== true && earlyHeads.get(state) === 'omit') earlyHeads.delete(state);
-      if (changed.some(({ state }) => 'zone' in state && state.zone !== undefined))
-        followZonesInPlay(conditional, notes.scorableNotes);
+      settleObjects(objects, settled, occupied);
     }
     settleTails(notes, index, chart, clock);
     settleSounds(chart, from);
@@ -299,27 +287,26 @@ function isJudgedCandidate({ state, judges }: Candidate): boolean {
   return judges && isJudgedInPlay(state);
 }
 
-function placeOf({ note: { channel, event } }: Candidate): string {
+/** Where a press judges the note; for a judged FREE ZONE, its start on the scratch lane. */
+function placeOf({ state: { channel, event } }: Candidate): string {
   return `${channel}/${chartPosition(event)}`;
 }
 
 /**
  * Shows the version of each object the chart has, and hides the others and the objects it does not have. No note comes
- * into play at a place in `occupied`. Returns the notes it brought in or took out.
+ * into play at a place in `occupied`.
  */
 function settleObjects(
   objects: ReadonlyMap<string, readonly Candidate[]>,
   settled: ReadonlyMap<string, readonly ResolvedNote[]>,
   occupied: ReadonlySet<string>,
-): Candidate[] {
-  const changed: Candidate[] = [];
+): void {
   const settle = (candidate: Candidate, shown: boolean): void => {
     const { state, judges } = candidate;
     if ((state.conditionalHidden !== true) === shown) return;
     if (shown) delete state.conditionalHidden;
     else state.conditionalHidden = true;
     if (judges) state.judged = !shown;
-    changed.push(candidate);
   };
   for (const [object, versions] of objects) {
     const charted = settled.get(object.slice(object.indexOf('/') + 1));
@@ -330,7 +317,6 @@ function settleObjects(
       settle(version, picked?.has(versionOf(version)) === true && !occupied.has(placeOf(version)));
     }
   }
-  return changed;
 }
 
 /** The branch that has the note and its kind: two that no branch alone has can share their tag. */

@@ -3,7 +3,8 @@ import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts'
 import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
 import { createConditionalHistory, PRESS_REACH_US } from '../core/conditional-history.ts';
 import { countChangedObjectsInPlay, type ChangedObject } from '../core/conditional-changed-objects.ts';
-import { chartPlaceOf, type ConditionalPlay } from '../core/conditional-play.ts';
+import { chartPlaceOf, hasRelinkedZoneNotes, type ConditionalPlay } from '../core/conditional-play.ts';
+import { collectZoneInnerNotes } from '../core/judged-zones.ts';
 import type { NoteWithState } from '../core/note-state.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
@@ -515,13 +516,8 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
     return entry;
   }
   // The judged FREE ZONEs as the play links them: the notes they are drawn as, and their inner notes.
-  const zoneColumns = new Set<TimedPlayableNote>();
-  const zoneInnerNotes = new Set<TimedPlayableNote>();
-  for (const note of chart.scorableNotes) {
-    if (note.zone === undefined) continue;
-    zoneColumns.add(note.zone.column);
-    for (const inner of note.zone.inner) zoneInnerNotes.add(inner);
-  }
+  const zoneColumns = new Set(chart.scorableNotes.flatMap(({ zone }) => (zone === undefined ? [] : [zone.column])));
+  const zoneInnerNotes = new Set(collectZoneInnerNotes(chart.scorableNotes));
 
   const toReplayMine = (mine: TimedLandmineNote): ReplayNote => ({
     channel: mine.channel,
@@ -928,6 +924,8 @@ function recordSelectedNotes(chart: ReplayChart, options: ReplayRecorderOptions,
   }
   if (recordSettledNotes(chart, options, recorded)) changed = true;
   if (recordEndsAtHead(recorded)) changed = true;
+  // The tags can tell all of it but that the taps followed the FREE ZONEs in play.
+  if ([conditional, conditional2P].some((play) => play !== undefined && hasRelinkedZoneNotes(play))) changed = true;
   if (changed)
     chart.arrangedNotes = { ...diffArrangedNotes(chart.notes, [...arrangedOf.values()]), changesRecorded: true };
 }

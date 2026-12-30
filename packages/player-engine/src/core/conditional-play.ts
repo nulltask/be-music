@@ -56,6 +56,11 @@ export interface ConditionalPlay {
    * {@link rebuildTiming} and {@link settleNotes}, which need the chart.
    */
   followRecording?: (block: number) => void;
+  /**
+   * In a play judged again whose replay does not tell that the taps follow the FREE ZONEs in play
+   * ({@link ReplayArrangedNotes.changesRecorded}): each stays with the zone it is in at the start, as it was played.
+   */
+  readonly keepsZoneLinks?: true | undefined;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
   /** The end of a PRACTICE range on the clock of the branches taken. */
@@ -125,12 +130,10 @@ export interface ConditionalRun {
    */
   readonly soundsInPlay: Map<BeMusicEvent, boolean>;
   /**
-   * The inner notes of each judged FREE ZONE at the start, from the first choice on that brought a zone in or took one
-   * out besides switching it by its tag: from there on the inner notes follow the zones in play
-   * ({@link relinkZoneInnerNotes}). A replay tells of such a choice in {@link ReplayNote.changes}, so one that tells of
-   * none is judged with the zones linked as they were at the start.
+   * The inner notes of each judged FREE ZONE at the start, from the first choice on: from there on they follow the zones
+   * in play ({@link relinkZoneInnerNotes}).
    */
-  innerNotesAtStart?: ReadonlyMap<JudgedZoneLink, TimedPlayableNote[]>;
+  innerNotesAtStart?: ReadonlyMap<JudgedZoneLink, Pick<JudgedZoneLink, 'inner' | 'waiting'>>;
   /**
    * The chart second of the LR2 negative-BPM reversal until a block whose branch changed it, by block; `undefined` for a
    * chart that had none until then.
@@ -246,7 +249,7 @@ export function conditionalPlayValues(
  * and hidden, in a new {@link ConditionalRun}. Call it before counting the notes left to judge.
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
-  for (const [link, inner] of conditional.run.innerNotesAtStart ?? []) link.inner = inner;
+  for (const [link, atStart] of conditional.run.innerNotesAtStart ?? []) Object.assign(link, atStart);
   conditional.run = createConditionalRun(conditional.blocks.length);
   conditional.history?.clear();
   // The clock of a two-player play can already stand past the start: the 1P judge is rebuilt before the 2P one.
@@ -519,15 +522,23 @@ function evaluateConditionalBlock(
     layOutConditionalBranch(conditional, notes, index);
   }
   followRecording?.(index);
-  if (conditional.run.innerNotesAtStart !== undefined) relinkZoneInnerNotes(notes.scorableNotes);
+  if (conditional.keepsZoneLinks !== true) followZonesInPlay(conditional, notes.scorableNotes);
   watch?.settled();
 }
 
-/** Has the inner notes of the judged FREE ZONEs follow the zones in play from here on ({@link ConditionalRun.innerNotesAtStart}). */
-export function followZonesInPlay({ run }: ConditionalPlay, scorableNotes: readonly TimedPlayableNote[]): void {
+/** Links the inner notes of the judged FREE ZONEs to those in play after a choice. */
+function followZonesInPlay({ run }: ConditionalPlay, scorableNotes: readonly TimedPlayableNote[]): void {
   run.innerNotesAtStart ??= new Map(
-    scorableNotes.flatMap(({ zone }) => (zone === undefined ? [] : [[zone, zone.inner] as const])),
+    scorableNotes.flatMap(({ zone }) =>
+      zone === undefined ? [] : [[zone, { inner: zone.inner, waiting: zone.waiting }] as const],
+    ),
   );
+  relinkZoneInnerNotes(scorableNotes);
+}
+
+/** Whether a tap of the run got into another FREE ZONE than the one it was linked to at the start. */
+export function hasRelinkedZoneNotes({ run }: Pick<ConditionalPlay, 'run'>): boolean {
+  return [...(run.innerNotesAtStart ?? [])].some(([link, atStart]) => link.inner !== atStart.inner);
 }
 
 /** Puts the notes on the clock and in the layout of the branch taken at block `index`, but for the ones judged by now. */

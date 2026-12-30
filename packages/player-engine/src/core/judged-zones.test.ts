@@ -2,23 +2,29 @@ import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { toTimedPlayableNote, type TimedPlayableNote } from '../playable-notes.ts';
-import { collectZoneInnerNotes, linkJudgedZones, relinkZoneInnerNotes } from './judged-zones.ts';
+import { collectZoneInnerNotes, linkJudgedZones, moveJudgedZoneNotes, relinkZoneInnerNotes } from './judged-zones.ts';
 
 function event(measure: number, channel: string, position: [number, number] = [0, 1]): BeMusicEvent {
   return { measure, channel, position, value: '01' };
 }
 
 /** BPM 240: measure `n` starts at `n` s. */
-function prepare(events: BeMusicEvent[], active = ['17', '27']) {
+function prepare(events: BeMusicEvent[], active = ['17', '27'], change?: (note: TimedPlayableNote) => void) {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
   json.events = events;
   const notes = resolveChart(json).notes.map(toTimedPlayableNote);
+  for (const note of notes) change?.(note);
   const activeFreeZoneChannels = new Set(active);
   const scorableNotes = notes.filter((note) => !activeFreeZoneChannels.has(note.channel));
   const chart = { notes, scorableNotes, activeFreeZoneChannels };
   linkJudgedZones(chart);
   return chart;
+}
+
+/** Makes the tap at 2 s one of a branch not in play, which its branch has in a zone. */
+function hideTap(note: TimedPlayableNote): void {
+  if (note.channel === '16' && note.seconds === 2) Object.assign(note, { conditionalHidden: true, zoneInner: true });
 }
 
 const describeNote = (note: TimedPlayableNote) => `${note.channel}@${note.seconds}${note.zone ? ' zone' : ''}`;
@@ -81,6 +87,23 @@ describe('linkJudgedZones', () => {
     expect(chart.scorableNotes[1]!.zone!.inner).toEqual([]);
   });
 
+  test('a tap of a branch not in play waits where no zone has it', () => {
+    const events = [event(1, 'SF'), event(2, '16'), event(3, '16')];
+    const chart = prepare(events, ['17', '27'], hideTap);
+    expect(chart.scorableNotes.map(describeNote)).toEqual(['16@1.25 zone', '16@3']);
+    const { inner, waiting } = chart.scorableNotes[0]!.zone!;
+    expect([inner, waiting].map((taps) => taps?.map(({ seconds }) => seconds))).toEqual([[], [2]]);
+    // Whoever visits the taps of the zones visits it too.
+    expect(collectZoneInnerNotes(chart.scorableNotes).map(({ seconds }) => seconds)).toEqual([2]);
+  });
+
+  test('the note of a zone not in play is not in play either', () => {
+    const chart = prepare([event(1, 'SF'), event(2, 'SF')], ['17', '27'], (note) => {
+      if (note.seconds === 2) note.conditionalHidden = true;
+    });
+    expect(chart.scorableNotes.map(({ conditionalHidden }) => conditionalHidden)).toEqual([undefined, true]);
+  });
+
   test('a lane mode without a FREE ZONE column has no zone', () => {
     const chart = prepare([event(1, 'SF'), event(1, '16')], []);
     expect(chart.scorableNotes.some((note) => note.zone !== undefined)).toBe(false);
@@ -125,5 +148,21 @@ describe('relinkZoneInnerNotes', () => {
     delete first.conditionalHidden;
     relinkZoneInnerNotes(scorableNotes);
     expect(innerSeconds(first)).toEqual([1, 1.1875, 1.5]);
+  });
+
+  test('gives a tap that waits to the zone a branch puts around it', () => {
+    const events = [event(1, 'SF'), event(2, '16')];
+    const { scorableNotes } = prepare(events, ['17', '27'], hideTap);
+    const zone = scorableNotes[0]!;
+    const [tap] = zone.zone!.waiting!;
+    // The branch with the tap alone does not put it in a zone.
+    delete tap!.conditionalHidden;
+    relinkZoneInnerNotes(scorableNotes);
+    expect([zone.zone!.inner, zone.zone!.waiting]).toEqual([[], [tap]]);
+    // One that moves the end of the zone behind it does.
+    zone.zone!.column.endSeconds = 3;
+    moveJudgedZoneNotes(scorableNotes);
+    relinkZoneInnerNotes(scorableNotes);
+    expect([zone.zone!.inner, zone.zone!.waiting]).toEqual([[tap], []]);
   });
 });

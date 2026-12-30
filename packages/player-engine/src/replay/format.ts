@@ -167,7 +167,8 @@ export interface ReplayNote {
   zone?: true;
   /**
    * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
-   * press that hits it counts towards the zone; it is not judged or counted itself.
+   * press that hits it counts towards the zone; it is not judged or counted itself. One of a `#CONDITIONAL` branch can lie
+   * in no zone at first: only the branches of several blocks together make it.
    */
   zoneInner?: true;
   /**
@@ -389,8 +390,9 @@ export interface ReplayArrangedNotes {
   removed: number[];
   added: ReplayNote[];
   /**
-   * The notes hold what each block did to them ({@link ReplayNote.changes}), so they follow the play from its start on.
-   * Absent in older replays, which only tell how the play laid them out and how it left them.
+   * The notes hold what each block did to them ({@link ReplayNote.changes}), so they follow the play from its start on,
+   * and after each block the taps inside a judged FREE ZONE belong to the zones then in play. Absent in older replays,
+   * which only tell how the play laid the notes out and how it left them, and where no block did any of that.
    */
   changesRecorded?: true;
 }
