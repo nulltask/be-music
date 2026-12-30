@@ -28,12 +28,12 @@ import type { BGACue, NonstopStageBGATimeline } from '../../../chart/bga-timelin
 import type { PlayTempoRange } from '../../../session/play/tempo-range.ts';
 import type { PlaySessionOptions } from '../../../session/play/play-options.ts';
 import type { LongNoteTracker } from '../../../session/play/long-note-tracker.ts';
-import type { GoneDrawObjects } from '../../../chart/note-draw-window.ts';
+import type { GoneDrawObjects, NoteDrawRules } from '../../../chart/note-draw-window.ts';
 import type { ChildPool } from '../../../stage/pixi-utils.ts';
 import type { BeMusicGameplayBinding } from '../../../skin/be-music/binding.ts';
 import type { BeMusicJudgmentKind, BeMusicLaneCover } from '../../../skin/be-music/types.ts';
 import type { LaneGeometryContext } from '../../built-in/play-chrome.ts';
-import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin } from '../../types.ts';
+import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin, PlayFrame } from '../../types.ts';
 import type { SideLaneRun } from './measure-line-runs.ts';
 import type { GhostLaneOverlay } from './ghost-lanes.ts';
 
@@ -76,6 +76,7 @@ export interface PlayfieldRuntime {
   readonly skinAdjust?: { readonly x: number; readonly y: number; readonly scale: number };
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
+  /** The chart the play starts on, with the `#DEFAULT` branches of its `#CONDITIONAL` blocks. */
   readonly resolvedPlayChart: ResolvedChart | undefined;
   /**
    * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
@@ -113,6 +114,7 @@ export interface PlayfieldRuntime {
   /** The chart's BPM GUIDE labels, BPM changes to `#SPEED` changes. */
   readonly bpmGuideEvents: readonly import('../../../chart/bpm-guide.ts').BPMGuideEvent[];
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
+  readonly noteDrawRules: NoteDrawRules;
   readonly laneTimelineBeats: Float64Array;
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly tempo: number;
@@ -291,22 +293,10 @@ export interface PlayChrome {
 
 /** The view's members the playfield passes use (a play view's members of these names), with the running play as `play`. */
 export interface PlayfieldContext extends LaneGeometryContext {
-  /** The frame's play options, for the options that only change what the playfield draws. */
-  playOptions?: import('@be-music/player-scene-model').PlayOptions;
+  /** The frame being drawn, for the options that only change what the playfield draws. */
+  readonly playFrame?: Pick<PlayFrame, 'playOptions' | 'viewPreferences' | 'autoPlay'> | undefined;
   readonly drawsLift?: boolean;
-  readonly options: Readonly<
-    Pick<
-      PlaySessionOptions,
-      | 'beMusicEffects'
-      | 'showInvisibleNotes'
-      | 'bpmGuide'
-      | 'bpmGuideKinds'
-      | 'judgeTimingMs'
-      | 'visualConstant'
-      | 'noteDurationMs'
-      | 'constantFadeMs'
-    >
-  >;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects'>>;
   /** How the family's skin answers the playfield: the stage, the lanes, the note and bomb cells, the effect lengths. */
   readonly playfieldSkin: PlayfieldSkin;
   readonly chrome: PlayChrome;
