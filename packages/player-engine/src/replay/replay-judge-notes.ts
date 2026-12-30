@@ -2,6 +2,7 @@ import type { LongNoteMode } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { linkJudgedZones } from '../core/judged-zones.ts';
 import { orderBySeconds } from '../core/note-order.ts';
+import { createNoteStateReader, type NoteWithState } from '../core/note-state.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { ReplayChart, ReplayNote } from './format.ts';
 
@@ -10,7 +11,7 @@ export interface ReplayJudgeNotes {
   readonly scorableNotes: TimedPlayableNote[];
   readonly landmineNotes: TimedLandmineNote[];
   /** The judge core's note of each note of the replay but the ones no judge takes. */
-  readonly noteOf: ReadonlyMap<ReplayNote, TimedPlayableNote | TimedLandmineNote>;
+  readonly noteOf: ReadonlyMap<ReplayNote, NoteWithState>;
 }
 
 /**
@@ -40,24 +41,26 @@ export function createReplayJudgeNotes(chart: Pick<ReplayChart, 'notes' | 'lnMod
   const notes: TimedPlayableNote[] = [];
   const landmineNotes: TimedLandmineNote[] = [];
   const zoneChannels = new Set<string>();
-  const noteOf = new Map<ReplayNote, TimedPlayableNote | TimedLandmineNote>();
+  const created = new Map<ReplayNote, TimedPlayableNote | TimedLandmineNote>();
   for (const note of chart.notes) {
     if (note.type === 'invisible' || (note.type === 'freezone' && note.zone !== true)) continue;
     if (note.type === 'mine' || note.type === 'potion') {
       const mine = createLandmine(note);
       landmineNotes.push(mine);
-      noteOf.set(note, mine);
+      created.set(note, mine);
       continue;
     }
     if (note.type === 'freezone') zoneChannels.add(note.channel);
     const played = note.type === 'freezone' ? createZone(note) : createNote(note, chart.lnMode);
     notes.push(played);
-    noteOf.set(note, played);
+    created.set(note, played);
   }
   orderBySeconds(notes);
   orderBySeconds(landmineNotes);
   const scorableNotes = notes.filter(({ judgedZone }) => judgedZone !== true);
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels: zoneChannels });
+  const withState = createNoteStateReader(scorableNotes);
+  const noteOf = new Map(Array.from(created, ([note, own]) => [note, withState(own)] as const));
   return { scorableNotes, landmineNotes, noteOf };
 }
 

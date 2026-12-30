@@ -2,6 +2,7 @@ import type { BMSConditionalBlock } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { resolveConditionalBranches } from './conditional-branches.ts';
 import { inBeatOrder, orderBySeconds } from './note-order.ts';
+import { createNoteStateReader } from './note-state.ts';
 
 /**
  * The notes a play has in play, for whoever draws or counts them.
@@ -31,6 +32,8 @@ export interface NotesInPlay {
 
 /** The lists of a prepared chart that {@link listNotesInPlay} reads. */
 export interface NotesOfEveryBranch {
+  /** The notes the judge judges, which tell whether a judged FREE ZONE among the others is in play. */
+  readonly scorableNotes: readonly TimedPlayableNote[];
   readonly notes: readonly TimedPlayableNote[];
   readonly renderNotes: readonly TimedPlayableNote[];
   readonly renderLandmineNotes: readonly TimedLandmineNote[];
@@ -49,14 +52,15 @@ export function isNoteInPlay(note: TimedPlayableNote | TimedLandmineNote): boole
  * tells a host when.
  */
 export function listNotesInPlay(chart: NotesOfEveryBranch): NotesInPlay {
-  const notes = chart.notes.filter((note) => isNoteInPlay(note));
+  const stateOf = createNoteStateReader(chart.scorableNotes);
+  const listInPlay = (list: readonly TimedPlayableNote[]): NoteInPlay[] =>
+    list.filter((note): note is NoteInPlay => stateOf(note).state.conditionalHidden !== true);
+  const notes = listInPlay(chart.notes);
   orderBySeconds(notes);
   return {
     notes,
     // One array where the two hold the same notes in the same order, as the prepared chart has it.
-    drawNotes: inBeatOrder(
-      chart.renderNotes === chart.notes ? notes : chart.renderNotes.filter((note) => isNoteInPlay(note)),
-    ),
+    drawNotes: inBeatOrder(chart.renderNotes === chart.notes ? notes : listInPlay(chart.renderNotes)),
     mineNotes: inBeatOrder(chart.renderLandmineNotes.filter((note) => isNoteInPlay(note))),
     invisibleNotes: inBeatOrder(chart.renderInvisibleNotes.filter((note) => isNoteInPlay(note))),
   };

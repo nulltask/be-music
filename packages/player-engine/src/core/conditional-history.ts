@@ -1,7 +1,7 @@
 import { isSideChannel } from './two-player.ts';
-import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { awaitedConditionalBlock, nextConditionalSeconds, type ConditionalPlay } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
+import type { NoteWithState, PlacedNote } from './note-state.ts';
 
 /*
  * What the choices of a play did to its notes, for its replay. A tag tells which branch a note is in, and the judge
@@ -9,8 +9,6 @@ import { toJudgeUs } from './judge-core-score.ts';
  * long note begun before it or bring in a note that no tag names. All of that is kept here as it happened, so a play
  * judged again has every note where the judge saw it at each input.
  */
-
-type Note = TimedPlayableNote | TimedLandmineNote;
 
 /** Where a note is in chart seconds; `endSeconds` is that of a long note only. */
 export interface ConditionalNotePlace {
@@ -35,16 +33,10 @@ export interface ConditionalBlockTime {
   readonly seconds: number;
 }
 
-/** A note a replay holds, with the one that has its state: the note a judged FREE ZONE is judged as, for its column. */
-export interface WatchedNote {
-  readonly note: Note;
-  readonly state: Note;
-}
-
 /** The {@link ConditionalPlay.history} of a play that is recorded. The players of a two-player play share one. */
 export interface ConditionalHistory {
   /** The changes of each note up to now, in the order they were made. They lead to where the notes in play are. */
-  readonly readChanges: () => ReadonlyMap<Note, readonly ConditionalNoteChange[]>;
+  readonly readChanges: () => ReadonlyMap<PlacedNote, readonly ConditionalNoteChange[]>;
   /** The earlier times of a player's blocks, by block, in the order they had them. */
   readonly times: (conditional: ConditionalPlay) => ReadonlyMap<number, readonly ConditionalBlockTime[]>;
   /** Forgets everything: the play starts over. */
@@ -61,8 +53,7 @@ export interface ConditionalChoiceWatch {
 }
 
 interface PendingMove {
-  /** The note that has its state, as in {@link WatchedNote}. */
-  readonly state: Note;
+  readonly state: NoteWithState['state'];
   readonly from: ConditionalNotePlace;
   readonly choice: Pick<ConditionalNoteChange, 'block' | 'clock'>;
 }
@@ -73,13 +64,13 @@ interface PendingMove {
  */
 export const PRESS_REACH_US = 1_000_000;
 
-export function createConditionalHistory(watched: readonly WatchedNote[]): ConditionalHistory {
+export function createConditionalHistory(watched: readonly NoteWithState[]): ConditionalHistory {
   // All it keeps, so that forgetting leaves nothing.
   const start = () => ({
-    changes: new Map<Note, ConditionalNoteChange[]>(),
+    changes: new Map<PlacedNote, ConditionalNoteChange[]>(),
     times: new Map<ConditionalPlay, Map<number, ConditionalBlockTime[]>>(),
     /** The notes that have moved where no press can tell yet, with the place last kept of each and the last choice made. */
-    pending: new Map<Note, PendingMove>(),
+    pending: new Map<PlacedNote, PendingMove>(),
   });
   let run = start();
 
@@ -150,9 +141,9 @@ export function createConditionalHistory(watched: readonly WatchedNote[]): Condi
 
 /** `changes` with the moves no press could tell of the notes in play: a replay ends on the places the play ended on. */
 function withPendingMoves(
-  changes: ReadonlyMap<Note, readonly ConditionalNoteChange[]>,
-  pending: ReadonlyMap<Note, PendingMove>,
-): ReadonlyMap<Note, readonly ConditionalNoteChange[]> {
+  changes: ReadonlyMap<PlacedNote, readonly ConditionalNoteChange[]>,
+  pending: ReadonlyMap<PlacedNote, PendingMove>,
+): ReadonlyMap<PlacedNote, readonly ConditionalNoteChange[]> {
   const all = new Map(changes);
   for (const [note, { state, choice }] of pending) {
     if (!isInPlay(state)) continue;
@@ -170,7 +161,7 @@ function withPendingMoves(
 }
 
 /** Whether `note` is out of play wherever it is: no press waits for it, and no choice to come switches it by its tag. */
-function isOutForGood(player: ConditionalPlay, note: Note): boolean {
+function isOutForGood(player: ConditionalPlay, note: NoteWithState['state']): boolean {
   const tag = note.event.prepared?.conditional;
   return (
     !isInPlay(note) &&
@@ -179,11 +170,11 @@ function isOutForGood(player: ConditionalPlay, note: Note): boolean {
   );
 }
 
-function isInPlay(note: Note): boolean {
+function isInPlay(note: NoteWithState['state']): boolean {
   return note.conditionalHidden !== true;
 }
 
-function readPlace(note: Note): ConditionalNotePlace {
+function readPlace(note: PlacedNote): ConditionalNotePlace {
   const endSeconds = 'endSeconds' in note ? note.endSeconds : undefined;
   return endSeconds === undefined ? { seconds: note.seconds } : { seconds: note.seconds, endSeconds };
 }

@@ -1,4 +1,4 @@
-import { collectZoneInnerNotes } from './judged-zones.ts';
+import { collectZoneInnerNotes, relinkZoneInnerNotes } from './judged-zones.ts';
 import {
   selectConditionalBranch,
   type ConditionalBranch,
@@ -10,7 +10,7 @@ import { baselineBranch } from './conditional-branches.ts';
 import type { ConditionalHistory } from './conditional-history.ts';
 import { laneObjectKey } from './conditional-shared-objects.ts';
 import { resolveMissCount, CLEAR_LAMPS, type ClearLamp } from '../ruleset/clear-lamp.ts';
-import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import type { JudgedZoneLink, TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
 import { rewindDummyNotes } from './dummy-notes.ts';
 import { toJudgeUs } from './judge-core-score.ts';
@@ -117,7 +117,7 @@ export interface ConditionalRun {
    */
   readonly earlyHeads: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
   /** The long notes that have settled, let go or held to their tail: no later block moves the tail they were judged at. */
-  readonly judgedTails: Set<TimedPlayableNote>;
+  readonly judgedTails: Set<TimedPlayableNote | TimedLandmineNote>;
   /** The objects of the notes judged before their block replaced them. They have sounded. */
   readonly heardEarly: Set<string>;
   /**
@@ -125,6 +125,13 @@ export interface ConditionalRun {
    * decided it.
    */
   readonly soundsInPlay: Map<BeMusicEvent, boolean>;
+  /**
+   * The inner notes of each judged FREE ZONE at the start, from the first choice on that brought a zone in or took one
+   * out besides switching it by its tag: from there on the inner notes follow the zones in play
+   * ({@link relinkZoneInnerNotes}). A replay tells of such a choice in {@link ReplayNote.changes}, so one that tells of
+   * none is judged with the zones linked as they were at the start.
+   */
+  innerNotesAtStart?: ReadonlyMap<JudgedZoneLink, TimedPlayableNote[]>;
   /**
    * The chart second of the LR2 negative-BPM reversal until a block whose branch changed it, by block; `undefined` for a
    * chart that had none until then.
@@ -240,6 +247,7 @@ export function conditionalPlayValues(
  * and hidden, in a new {@link ConditionalRun}. Call it before counting the notes left to judge.
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
+  for (const [link, inner] of conditional.run.innerNotesAtStart ?? []) link.inner = inner;
   conditional.run = createConditionalRun(conditional.blocks.length);
   conditional.history?.clear();
   // The clock of a two-player play can already stand past the start: the 1P judge is rebuilt before the 2P one.
@@ -312,7 +320,7 @@ export function keepJudgedTail(conditional: ConditionalPlay | undefined, note: T
 }
 
 /** Whether the clock of `conditional` leaves the tail of `note` where it was judged ({@link ConditionalRun.judgedTails}). */
-export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote): boolean {
+export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote | TimedLandmineNote): boolean {
   return conditional.run.judgedTails.has(note) || conditional.shared?.second.run.judgedTails.has(note) === true;
 }
 
@@ -323,7 +331,11 @@ const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
  * The tail of `note`, which a block moved to chart second `end`. A clock can bring it to the head or before: the note is
  * then a tap, also when only a rounding error keeps the two apart, or still a long one when its head was judged as such.
  */
-export function endBehindHead({ seconds }: TimedPlayableNote, end: number, headJudged: boolean): number {
+export function endBehindHead(
+  { seconds }: Pick<TimedPlayableNote, 'seconds'>,
+  end: number,
+  headJudged: boolean,
+): number {
   if (toJudgeUs(end) > toJudgeUs(seconds)) return end;
   return headJudged ? seconds + SHORTEST_LONG_NOTE_SECONDS : seconds;
 }
@@ -508,7 +520,15 @@ function evaluateConditionalBlock(
     layOutConditionalBranch(conditional, notes, index);
   }
   followRecording?.(index);
+  if (conditional.run.innerNotesAtStart !== undefined) relinkZoneInnerNotes(notes.scorableNotes);
   watch?.settled();
+}
+
+/** Has the inner notes of the judged FREE ZONEs follow the zones in play from here on ({@link ConditionalRun.innerNotesAtStart}). */
+export function followZonesInPlay({ run }: ConditionalPlay, scorableNotes: readonly TimedPlayableNote[]): void {
+  run.innerNotesAtStart ??= new Map(
+    scorableNotes.flatMap(({ zone }) => (zone === undefined ? [] : [[zone, zone.inner] as const])),
+  );
 }
 
 /** Puts the notes on the clock and in the layout of the branch taken at block `index`, but for the ones judged by now. */

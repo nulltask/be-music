@@ -723,6 +723,7 @@ function createSessionPlayEnd(
   const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
   const content: ConditionalPlayContent = {
     notes: playbackChart.notes,
+    scorableNotes: playbackChart.scorableNotes,
     // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
     objects: [playbackChart.landmineNotes, playbackChart.invisibleNotes],
     // PRACTICE runs to the chart's last sound whoever plays it (`layOutPlaybackChart`).

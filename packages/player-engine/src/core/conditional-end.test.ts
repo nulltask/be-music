@@ -43,6 +43,7 @@ describe('a play is as long as the chart its branches make', () => {
     ['a faster branch', ['#00208:02']],
     ['a branch with a late note', ['#01511:01']],
     ['a branch with a late long note', ['#00512:01', '#00912:ZZ']],
+    ['a branch with a late FREE ZONE', ['#009SG:01', '#010SG:01']],
     ['a branch with a late mine', ['#010D1:01']],
     ['a branch with a late invisible object', ['#01031:01']],
     ['a branch with a late sound', ['#01001:01']],
@@ -82,6 +83,21 @@ describe('a play is as long as the chart its branches make', () => {
       expect(taken.endedAtMs).toBeCloseTo(with_.endedAtMs!, 3);
     },
   );
+});
+
+test('a FREE ZONE of the branches not taken does not hold the play open', async () => {
+  // Two blocks have an end of it each, so the play settles which notes are left after each choice.
+  const inDefault = (measure: number, line: string) => [
+    `#CONDITIONAL ${measure}`,
+    '#WHEN COMBO>=0',
+    '#DEFAULT',
+    line,
+    '#ENDCONDITIONAL',
+  ];
+  const without = await playLength(['#00411:01']);
+  const left = await playLength([...inDefault(2, '#009SG:01'), ...inDefault(3, '#010SG:01'), '#00411:01']);
+  expect(left).toEqual({ ...without, first: left.first });
+  expect(left.first).toBeGreaterThan(without.first!);
 });
 
 test('a block past the last note keeps the play going until it picks', async () => {
@@ -166,6 +182,7 @@ test('the end is worked out once for each choice', () => {
   let changes = 0;
   const read = createConditionalPlayEnd(conditional, {
     notes,
+    scorableNotes: [],
     objects: [],
     changeTags: [],
     changesEnd: () => changes,
@@ -201,7 +218,14 @@ test('in a two-player play the notes, mines and invisible objects end with the b
   const read = (content: { notes?: object[]; objects?: object[][]; sounds?: object[] }) =>
     createConditionalPlayEnd(
       first,
-      { notes: [], objects: [], changeTags: [], changesEnd: () => 0, ...content } as unknown as Content,
+      {
+        notes: [],
+        scorableNotes: [],
+        objects: [],
+        changeTags: [],
+        changesEnd: () => 0,
+        ...content,
+      } as unknown as Content,
       second,
     )();
   first.run.selections[0] = 1;

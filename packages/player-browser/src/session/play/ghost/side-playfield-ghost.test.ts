@@ -271,6 +271,7 @@ describe('SidePlayfieldGhost', () => {
     const notes = [liveNote(1), ...hidden];
     const field = buildGhostField(timeline(), {
       ...listNotesInPlay({
+        scorableNotes: notes,
         notes,
         renderNotes: notes,
         renderLandmineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine],

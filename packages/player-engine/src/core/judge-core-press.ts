@@ -808,7 +808,7 @@ function playLaneSound(
           channels,
           judgeSec,
           maxJudgeEarlyReachSeconds(config, judgeSec),
-          (note) => note.conditionalHidden !== true,
+          (note) => state.withState(note).state.conditionalHidden !== true,
         ));
   if (fallback) {
     for (const event of fallback.soundEvents ?? [fallback.event])

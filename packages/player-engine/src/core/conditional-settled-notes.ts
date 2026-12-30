@@ -11,9 +11,16 @@ import {
   laneObjectKey,
   taggedKey,
 } from './conditional-shared-objects.ts';
-import { endBehindHead, isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
+import {
+  endBehindHead,
+  followZonesInPlay,
+  isFromBlockOn,
+  isJudgedInPlay,
+  keepsJudgedHead,
+} from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
-import { collectZoneInnerNotes } from './judged-zones.ts';
+import { collectZoneInnerNotes, moveJudgedZoneNotes } from './judged-zones.ts';
+import { withPlacedNote, type NoteWithState, type PlacedNote, type PlacedPlayableNote } from './note-state.ts';
 import { measurePosition } from './scroll-modifier.ts';
 
 /*
@@ -56,9 +63,11 @@ export interface SettledSound {
 
 type Note = TimedPlayableNote | TimedLandmineNote;
 
-/** A note with whether the judge judges it; an inner note of a judged FREE ZONE and a dummy note are only drawn. */
-interface Candidate {
-  readonly note: Note;
+/**
+ * A note of the play, by the object the chart has. `judges` tells whether the judge judges it; an inner note of a judged
+ * FREE ZONE and a dummy note are only drawn.
+ */
+interface Candidate extends NoteWithState {
   readonly judges: boolean;
 }
 
@@ -106,11 +115,11 @@ export function createNoteSettler(
   );
   /** The tails moved so far, as they were at the start. */
   const moved = new Map<
-    TimedPlayableNote,
+    PlacedPlayableNote,
     { readonly tail: Pick<TimedPlayableNote, 'endBeat' | 'endSeconds'>; readonly place: TailPlace | undefined }
   >();
   /** The long notes whose tail a play option did not change. */
-  let followed: Set<TimedPlayableNote> | undefined;
+  let followed: Set<PlacedPlayableNote> | undefined;
 
   const start = (notes: ConditionalPlayNotes): void => {
     for (const [note, { tail, place }] of moved) {
@@ -118,14 +127,17 @@ export function createNoteSettler(
       if (place !== undefined) tails.set(note, place);
     }
     moved.clear();
-    for (const { note } of collectCandidates(notes))
-      if (!note.event.prepared?.conditional) delete note.conditionalHidden;
+    moveJudgedZoneNotes(notes.scorableNotes);
+    for (const { state } of collectCandidates(notes))
+      if (!state.event.prepared?.conditional) delete state.conditionalHidden;
     followed ??= new Set(
-      notes.scorableNotes.filter((note) => {
-        if (note.endSeconds === undefined || note.generatedLongNote || note.zone || note.judgedZone) return false;
-        const key = keyOf(note.event);
-        return key !== undefined && chartedTails.has(`${key}/${toJudgeUs(note.endSeconds)}`);
-      }),
+      notes.scorableNotes
+        .map((judged) => withPlacedNote(judged).note)
+        .filter((note) => {
+          if (note.endSeconds === undefined || note.generatedLongNote) return false;
+          const key = keyOf(note.event);
+          return key !== undefined && chartedTails.has(`${key}/${toJudgeUs(note.endSeconds)}`);
+        }),
     );
   };
 
@@ -136,9 +148,9 @@ export function createNoteSettler(
     const mines = [chart.mines, chart.potions, chart.dummyNotes];
     const lists: ReadonlyArray<readonly [Iterable<Candidate>, ReadonlyArray<readonly ResolvedNote[]>]> = [
       [judgedCandidates(notes), [chart.notes]],
-      [notes.landmineNotes.map((note) => ({ note, judges: true })), mines],
-      [notes.invisibleNotes.map((note) => ({ note, judges: true })), [chart.invisibleNotes]],
-      [(notes.dummyNotes ?? []).map((note) => ({ note, judges: false })), [chart.dummyNotes]],
+      [notes.landmineNotes.map((note) => ownCandidate(note, true)), mines],
+      [notes.invisibleNotes.map((note) => ownCandidate(note, true)), [chart.invisibleNotes]],
+      [(notes.dummyNotes ?? []).map((note) => ownCandidate(note, false)), [chart.dummyNotes]],
     ];
     for (const [played, charts] of lists) {
       const settled = groupByObject(charts.flat());
@@ -149,7 +161,7 @@ export function createNoteSettler(
         if (chartPosition(event) < from) continue;
         const key = objectKeyOf(candidate.note);
         // One judged ahead of the block keeps its place, also when a play option made another object of it.
-        const keepsPlace = key !== undefined || conditional.run.earlyHeads.get(candidate.note) === 'keep';
+        const keepsPlace = key !== undefined || conditional.run.earlyHeads.get(candidate.state) === 'keep';
         if (keepsPlace && isJudgedCandidate(candidate)) occupied.add(placeOf(candidate));
         if (key === undefined) continue;
         const object = `${channel[0]}/${key}`;
@@ -157,7 +169,13 @@ export function createNoteSettler(
         if (versions === undefined) objects.set(object, [candidate]);
         else versions.push(candidate);
       }
-      settleObjects(objects, settled, occupied);
+      const changed = settleObjects(objects, settled, occupied);
+      const { earlyHeads } = conditional.run;
+      // The tags leave out a judged FREE ZONE that starts where a press ahead of the block took a tap.
+      for (const { state } of changed)
+        if (state.conditionalHidden !== true && earlyHeads.get(state) === 'omit') earlyHeads.delete(state);
+      if (changed.some(({ state }) => 'zone' in state && state.zone !== undefined))
+        followZonesInPlay(conditional, notes.scorableNotes);
     }
     settleTails(notes, index, chart, clock);
     settleSounds(chart, from);
@@ -167,10 +185,13 @@ export function createNoteSettler(
     const settled = new Map(chart.notes.map((note) => [laneObjectKey(note.event), note]));
     const block = blocks[index]!;
     const { seconds } = conditional.blocks[index]!;
-    for (const note of notes.scorableNotes) {
-      if (followed?.has(note) !== true || note.conditionalHidden || conditional.run.judgedTails.has(note)) continue;
+    for (const { note, state } of notes.scorableNotes.map(withPlacedNote)) {
+      if (followed?.has(note) !== true || state.conditionalHidden || conditional.run.judgedTails.has(state)) continue;
+      // A judged FREE ZONE is judged at its end.
+      if (state.zone !== undefined && state.judged) continue;
       // One that ended where it starts was judged as a tap, and stays one.
-      if (keepsJudgedHead(conditional, note) && note.endSeconds! <= note.seconds) continue;
+      const headJudged = keepsJudgedHead(conditional, state);
+      if (headJudged && note.endSeconds! <= note.seconds) continue;
       // One that ended before the block stays as it was played, also when the branch has an object it could end at.
       if (!isFromBlockOn({ seconds: note.endSeconds! }, seconds)) continue;
       const endBeat = settled.get(keyOf(note.event)!)?.endBeat;
@@ -190,9 +211,10 @@ export function createNoteSettler(
       }
       if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = beat;
       note.endBeat = beat;
-      note.endSeconds = endBehindHead(note, end, keepsJudgedHead(conditional, note));
+      note.endSeconds = endBehindHead(note, end, headJudged);
       if (tails.has(note)) tails.set(note, place);
     }
+    moveJudgedZoneNotes(notes.scorableNotes);
   }
 
   /** A lane object without a note sounds in the background, once however many blocks changed it. */
@@ -273,8 +295,8 @@ function createDecidingBlocksReader(
 }
 
 /** Whether the note is judged already. One judged ahead of a block keeps its place. */
-function isJudgedCandidate({ note, judges }: Candidate): boolean {
-  return judges && isJudgedInPlay(note);
+function isJudgedCandidate({ state, judges }: Candidate): boolean {
+  return judges && isJudgedInPlay(state);
 }
 
 function placeOf({ note: { channel, event } }: Candidate): string {
@@ -283,18 +305,21 @@ function placeOf({ note: { channel, event } }: Candidate): string {
 
 /**
  * Shows the version of each object the chart has, and hides the others and the objects it does not have. No note comes
- * into play at a place in `occupied`.
+ * into play at a place in `occupied`. Returns the notes it brought in or took out.
  */
 function settleObjects(
   objects: ReadonlyMap<string, readonly Candidate[]>,
   settled: ReadonlyMap<string, readonly ResolvedNote[]>,
   occupied: ReadonlySet<string>,
-): void {
-  const settle = ({ note, judges }: Candidate, shown: boolean): void => {
-    if ((note.conditionalHidden !== true) === shown) return;
-    if (shown) delete note.conditionalHidden;
-    else note.conditionalHidden = true;
-    if (judges) note.judged = !shown;
+): Candidate[] {
+  const changed: Candidate[] = [];
+  const settle = (candidate: Candidate, shown: boolean): void => {
+    const { state, judges } = candidate;
+    if ((state.conditionalHidden !== true) === shown) return;
+    if (shown) delete state.conditionalHidden;
+    else state.conditionalHidden = true;
+    if (judges) state.judged = !shown;
+    changed.push(candidate);
   };
   for (const [object, versions] of objects) {
     const charted = settled.get(object.slice(object.indexOf('/') + 1));
@@ -305,29 +330,36 @@ function settleObjects(
       settle(version, picked?.has(versionOf(version)) === true && !occupied.has(placeOf(version)));
     }
   }
+  return changed;
 }
 
 /** The branch that has the note and its kind: two that no branch alone has can share their tag. */
 function versionOf({ note }: Candidate): string {
   const { prepared: { conditional: tag } = {} } = note.event;
-  return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${isLong(note)}`;
+  return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${isLong(note)}/${isZoneInner(note)}`;
 }
 
-function isLong(note: Note): boolean {
+function isZoneInner(note: PlacedNote): boolean {
+  return 'zoneInner' in note && note.zoneInner === true;
+}
+
+function isLong(note: PlacedNote): boolean {
   return 'endBeat' in note && note.endBeat !== undefined;
 }
 
 /**
- * The versions of an object nearest to `charted`: of its kind first, with its sounds, and in play already. A lane keeps
- * every mine written at one place, also those written alike, so there can be more than one.
+ * The versions of an object nearest to `charted`: of its kind first, inside a judged FREE ZONE or not, with its sounds,
+ * and in play already. A lane keeps every mine written at one place, also those written alike, so there can be more than
+ * one.
  */
 function pickVersions(versions: readonly Candidate[], charted: readonly ResolvedNote[]): ReadonlySet<string> {
   const sounds = (events: readonly BeMusicEvent[] | undefined): string => events?.map(laneObjectKey).join() ?? '';
-  const [{ endBeat, soundEvents }] = charted as readonly [ResolvedNote];
-  const rankOf = ({ note }: Candidate): number =>
-    (isLong(note) === (endBeat !== undefined) ? 4 : 0) +
+  const [{ endBeat, soundEvents, zoneInner }] = charted as readonly [ResolvedNote];
+  const rankOf = ({ note, state }: Candidate): number =>
+    (isLong(note) === (endBeat !== undefined) ? 8 : 0) +
+    (isZoneInner(note) === (zoneInner === true) ? 4 : 0) +
     (sounds('soundEvents' in note ? note.soundEvents : undefined) === sounds(soundEvents) ? 2 : 0) +
-    (note.conditionalHidden === true ? 0 : 1);
+    (state.conditionalHidden === true ? 0 : 1);
   const picked = new Set<string>();
   const ranked = versions
     .map((version) => ({ version, rank: rankOf(version) }))
@@ -357,15 +389,19 @@ function groupByObject(notes: readonly ResolvedNote[]): Map<string, ResolvedNote
 }
 
 function* judgedCandidates(notes: ConditionalPlayNotes): Generator<Candidate> {
-  // The note a judged FREE ZONE is judged as stands for its column, which has the object.
-  for (const note of notes.scorableNotes) if (note.zone === undefined) yield { note, judges: true };
-  for (const note of collectZoneInnerNotes(notes.scorableNotes)) yield { note, judges: false };
+  for (const note of notes.scorableNotes) yield { ...withPlacedNote(note), judges: true };
+  for (const note of collectZoneInnerNotes(notes.scorableNotes)) yield ownCandidate(note, false);
+}
+
+/** The candidate of a note that is one object. */
+function ownCandidate(note: Note, judges: boolean): Candidate {
+  return { note, state: note, judges };
 }
 
 function* collectCandidates(notes: ConditionalPlayNotes): Generator<Candidate> {
   yield* judgedCandidates(notes);
   for (const list of [notes.landmineNotes, notes.invisibleNotes, notes.dummyNotes ?? []])
-    for (const note of list) yield { note, judges: true };
+    for (const note of list) yield ownCandidate(note, true);
 }
 
 /** The 1P lane channel a battle option copied a 2P one from. */

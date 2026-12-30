@@ -110,7 +110,7 @@ describe('createDecidingBlockReader', () => {
     const read = createDecidingBlockReader(all);
     return Object.fromEntries(
       all.events
-        .filter(({ channel }) => /^[15D]/u.test(channel))
+        .filter(({ channel }) => /^[15DS]/u.test(channel))
         .map((event) => [`${event.channel}@${event.measure}`, read(event)]),
     );
   };
@@ -143,6 +143,19 @@ describe('createDecidingBlockReader', () => {
       '51@6': [],
       '52@3': [],
     });
+  });
+
+  test('is a block that pairs up the FREE ZONE objects of the lane another way', () => {
+    const zones = ['#003SG:01', '#004SG:01', '#005SG:01'];
+    expect(deciding([...zones, ...block(2, ['#002SG:01'])])).toEqual({
+      'SG@2': [0],
+      'SG@3': [0],
+      'SG@4': [0],
+      'SG@5': [0],
+    });
+    expect(deciding([...zones, ...block(2, ['#002SG:0101'])])).toMatchObject({ 'SG@3': [0], 'SG@4': [] });
+    // Whether two `SF` objects join depends on how near they are: any of the lane can.
+    expect(deciding(['#003SF:01', '#004SF:01', ...block(2, ['#002SF:0101'])])).toMatchObject({ 'SF@4': [0] });
   });
 });
 

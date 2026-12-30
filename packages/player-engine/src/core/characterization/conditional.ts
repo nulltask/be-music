@@ -7,7 +7,7 @@ import type { PlayerOptions } from '../engine-types.ts';
 import { resolvePlayChart } from '../play-chart.ts';
 import { observePlay, type ScriptStep } from './harness.ts';
 
-export type ConditionalRuleset = 'lr2' | 'beatoraja';
+export type ConditionalRuleset = 'lr2' | 'beatoraja' | 'dx' | 'plugout';
 
 export interface ConditionalPlayRequest {
   readonly lines: readonly string[];
