@@ -49,7 +49,9 @@ export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
   const { config } = state;
   for (const zone of state.judgedZones ?? []) {
     const link = zone.note.zone;
-    if (link === undefined || zone.note.judged) continue;
+    if (link === undefined) continue;
+    if (zone.inner !== link.inner) takeInnerNotes(config, zone, link.inner);
+    if (zone.note.judged) continue;
     zone.startUs = toJudgeUs(link.column.seconds);
     zone.endUs = toJudgeUs(zone.note.seconds);
     zone.closeUs = resolveMissDeadlineUs(config, zone.note);
@@ -60,6 +62,20 @@ export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
         zone.pendingInnerDeadlinesUs[index] = deadlineUs;
     }
   }
+}
+
+/** Gives a zone the inner notes a block linked to it (`relinkZoneInnerNotes`). Those already hit stay hit. */
+function takeInnerNotes(config: JudgeCoreConfig, zone: JudgedZoneState, inner: readonly TimedPlayableNote[]): void {
+  const hit = new Set(
+    zone.inner.filter((_, index) => zone.pendingInnerDeadlinesUs[index] === Number.NEGATIVE_INFINITY),
+  );
+  zone.inner = inner;
+  zone.innerDeadlinesUs = inner.map((note) => resolveMissDeadlineUs(config, note));
+  zone.pendingInnerDeadlinesUs = inner.map((note, index) =>
+    hit.has(note) ? Number.NEGATIVE_INFINITY : zone.innerDeadlinesUs[index]!,
+  );
+  // The notes off the lane are judged, and are passed over again.
+  zone.retireCursor = 0;
 }
 
 /** The microsecond a zone's note is judged once time has moved past (`judgedZoneDueUs`). */

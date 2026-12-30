@@ -18,6 +18,7 @@ import {
 } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
+import { createZoneLookup, judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 
 /*
@@ -118,6 +119,8 @@ export function collectSharedObjects(
     return key;
   };
   const standing = new Map(LANE_OBJECT_LISTS.map((list) => [list, indexObjects(resolved[list], keyOf)]));
+  // A tap in a judged FREE ZONE belongs to that zone, so a branch that puts it in another one changes it.
+  const zoneOf = new Map(findZonesOfInnerNotes(resolved, keyOf));
   const roots = rootBlocks(blocks);
   const isInTree = (tag: BeMusicConditionalTag | undefined, block: number): boolean =>
     tag !== undefined && roots[tag.block] === roots[block];
@@ -144,7 +147,7 @@ export function collectSharedObjects(
       if (chartPosition(item.event) < from) {
         // Its head is past at the choice: the branch only decides where it ends.
         if (movesTail) settles = true;
-      } else if (other === undefined || !isSameShape(item, other)) {
+      } else if (other === undefined || !isSameShape(item, other) || zoneOf.get(item) !== zoneOf.get(other)) {
         decide(list, item, block);
         // A press ahead of the block can already hold it.
         if (movesTail && other !== undefined && isLongNote(other)) settles = true;
@@ -157,6 +160,7 @@ export function collectSharedObjects(
   };
   return {
     compare(block, alternative) {
+      for (const [item, zone] of findZonesOfInnerNotes(alternative, keyOf)) zoneOf.set(item, zone);
       for (const list of LANE_OBJECT_LISTS) {
         const before = standing.get(list)!;
         const after = indexObjects(alternative[list], keyOf);
@@ -424,6 +428,30 @@ function indexObjects(
     lanes.set(name, lane.set(keyOf(item.event), item));
   }
   return lanes;
+}
+
+/** The judged FREE ZONE each tap inside one belongs to in `chart`, by its key and end: the one that starts first. */
+function* findZonesOfInnerNotes(
+  chart: ResolvedChart,
+  keyOf: (event: BeMusicEvent) => string,
+): Generator<readonly [LaneObject, string]> {
+  const zones = chart.notes.flatMap(({ judgedZone, event, channel, seconds, endBeat, endSeconds = seconds }) =>
+    judgedZone === true
+      ? [{ lane: judgedZoneLane(channel), key: `${keyOf(event)}/${endBeat}`, ...toZoneSpan(seconds, endSeconds) }]
+      : [],
+  );
+  if (zones.length === 0) return;
+  zones.sort((left, right) => left.startUs - right.startUs);
+  const find = createZoneLookup(zones);
+  for (const note of chart.notes) {
+    if (note.zoneInner !== true) continue;
+    const zone = find(toJudgeUs(note.seconds), ({ lane }) => lane === note.channel);
+    if (zone !== undefined) yield [note, zone.key];
+  }
+}
+
+function toZoneSpan(seconds: number, endSeconds: number): { startUs: number; endUs: number } {
+  return { startUs: toJudgeUs(seconds), endUs: toJudgeUs(endSeconds) };
 }
 
 /** The version of a lane object `event` is: {@link laneObjectKey}, or `key` in its place, with the branch that has it. */

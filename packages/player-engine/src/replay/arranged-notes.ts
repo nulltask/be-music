@@ -26,7 +26,11 @@ function compareTypes(left: ReplayNote['type'], right: ReplayNote['type']): numb
   return left < right ? -1 : 1;
 }
 
-/** What tells `arranged`, the notes as a play laid them out, from the `notes` its replay holds. */
+/**
+ * What tells `arranged`, the notes as a play laid them out, from the `notes` its replay holds. The judge takes notes that
+ * {@link compareReplayNotes} does not order, such as two judged FREE ZONEs of different branches that start together, as
+ * they are listed, so {@link resolveReplayArrangedNotes} gives them back in the order of `arranged`.
+ */
 export function diffArrangedNotes(notes: readonly ReplayNote[], arranged: readonly ReplayNote[]): ReplayArrangedNotes {
   const unmatched = new Map<string, ReplayNote[]>();
   for (const note of arranged) {
@@ -35,11 +39,20 @@ export function diffArrangedNotes(notes: readonly ReplayNote[], arranged: readon
     if (same === undefined) unmatched.set(key, [note]);
     else same.push(note);
   }
+  /** The note of `arranged` that each of `notes` is. */
+  const kept = notes.map((note) => unmatched.get(keyOf(note))?.shift());
+  const added = new Set([...unmatched.values()].flat());
+  const listed = [...arranged].sort(compareReplayNotes);
+  const restored = [...kept.filter((note) => note !== undefined), ...added].sort(compareReplayNotes);
+  // Added notes come back after the kept ones of their place. Where that is not their order, the whole place is added.
+  const placeOf = ({ timeUs, channel, type }: ReplayNote): string => `${timeUs}/${channel}/${type}`;
+  const reordered = new Set(listed.filter((note, index) => note !== restored[index]).map(placeOf));
+  if (reordered.size > 0) for (const note of listed) if (reordered.has(placeOf(note))) added.add(note);
   const removed: number[] = [];
-  notes.forEach((note, index) => {
-    if (unmatched.get(keyOf(note))?.pop() === undefined) removed.push(index);
+  kept.forEach((note, index) => {
+    if (note === undefined || added.has(note)) removed.push(index);
   });
-  return { removed, added: [...unmatched.values()].flat().sort(compareReplayNotes) };
+  return { removed, added: listed.filter((note) => added.has(note)) };
 }
 
 /** `chart` with only the notes that `keeps` keeps, as played and as laid out. */

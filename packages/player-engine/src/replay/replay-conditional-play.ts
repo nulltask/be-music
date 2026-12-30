@@ -3,6 +3,7 @@ import {
   advanceConditionalPlay,
   createConditionalRun,
   endBehindHead,
+  followZonesInPlay,
   isJudgedInPlay,
   keepsJudgedTail,
   type ConditionalPlay,
@@ -60,7 +61,7 @@ export function createReplayConditionalPlay(
   const follow = (block: number, byClock: boolean): void => {
     const made = changes.get(changeKey(block, byClock));
     if (made === undefined) return;
-    applyChanges(conditional, made, innerNotes);
+    applyChanges(conditional, made, notes.scorableNotes, innerNotes);
     moveJudgedZoneNotes(notes.scorableNotes);
     orderNotesByTime({ ...notes, invisibleNotes: [] });
     // A tail taken back to its head makes the note count once.
@@ -167,9 +168,12 @@ function indexChanges({ noteOf }: ReplayJudgeNotes): ReadonlyMap<string, readonl
 function applyChanges(
   conditional: ConditionalPlay,
   made: readonly RecordedChange[],
+  scorableNotes: readonly TimedPlayableNote[],
   innerNotes: ReadonlySet<Note>,
 ): void {
   for (const change of made) moveNote(conditional, change);
+  if (made.some(({ state, change }) => change.inPlay !== undefined && 'zone' in state && state.zone !== undefined))
+    followZonesInPlay(conditional, scorableNotes);
   /** The places of the notes that stay, judged by now, though the play took them out here: no other comes in there. */
   const occupied = new Set<string>();
   for (const { state, change } of made) {

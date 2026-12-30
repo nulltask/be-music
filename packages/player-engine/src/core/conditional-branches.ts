@@ -532,7 +532,7 @@ function addUnmetObjects(
   if (objects.length === 0) return;
   const laneOf = objects.map(({ channel }) => laneName(channel));
   const kindOf = (item: LaneObject): string =>
-    `${laneObjectKey(item.event)}/${'kind' in item ? `${item.kind}/${item.endBeat !== undefined}` : ''}`;
+    `${laneObjectKey(item.event)}/${'kind' in item ? `${item.kind}/${item.endBeat !== undefined}/${item.zoneInner === true}` : ''}`;
   const known = new Map(LANE_OBJECT_LISTS.map((list) => [list, new Set(lists[list].map(kindOf))]));
   const first = Math.min(...blocks.map(({ measure }) => measure));
   const tags = new Map<string, BeMusicConditionalTag>();

@@ -266,7 +266,8 @@ export interface WaitingLaneInput {
 export interface JudgedZoneState {
   /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
   readonly note: TimedPlayableNote;
-  readonly inner: readonly TimedPlayableNote[];
+  /** Its inner notes ({@link JudgedZoneLink.inner}); a `#CONDITIONAL` block can link others. */
+  inner: readonly TimedPlayableNote[];
   startUs: number;
   endUs: number;
   /** The last microsecond a press still falls in the zone. */
@@ -274,7 +275,7 @@ export interface JudgedZoneState {
   /** The miss deadline of each inner note. */
   innerDeadlinesUs: readonly number[];
   /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
-  readonly pendingInnerDeadlinesUs: number[];
+  pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */
   pressed: boolean;
   /** Inner notes hit GOOD or better. */
