@@ -7,6 +7,7 @@ import {
   resolveLaneDisplayMode,
   type LaneKeyOverrides,
 } from './lane-layout.ts';
+import { orderBySeconds } from './note-order.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { flipDPChannel } from '../lane-random-mode.ts';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
@@ -125,6 +126,8 @@ export function applySevenToNine(chart: PreparedPlaybackChartData, options: Seve
   chart.inputTokenToChannels = createInputTokenToChannelsMap(chart.laneBindings);
   chart.activeFreeZoneChannels = new Set();
   chart.scorableNotes = [...chart.notes];
+  // The judge walks its list by time, which a `#STOP` that takes time back parts from the chart order.
+  orderBySeconds(chart.scorableNotes);
   chart.laneDisplayMode = resolveLaneDisplayMode(
     chart.laneBindings.map((lane) => lane.channel),
     { playVariant: '9' },
