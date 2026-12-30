@@ -1,5 +1,6 @@
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
+import { hideDormantBranches } from './notes-in-play.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
 import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
 import {
@@ -180,9 +181,10 @@ export interface PreparedPlaybackChartData {
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
   /**
-   * Refresh host timelines after a branch switch or seek. `branches` holds the branch in play of each `#CONDITIONAL`
-   * block, as `resolveConditionalBranches` gives it. In a two-player play it is the 1P player's, whose branches `active`
-   * is made of, and `secondPlayerBranches` holds the 2P player's, who plays the notes of their own.
+   * Refresh host timelines, and the notes in play (`listNotesInPlay`), after a branch switch or seek. `branches` holds
+   * the branch in play of each `#CONDITIONAL` block, as `resolveConditionalBranches` gives it. In a two-player play it is
+   * the 1P player's, whose branches `active` is made of, and `secondPlayerBranches` holds the 2P player's, who plays the
+   * notes of their own.
    */
   onConditionalTimeline?: (
     active: ResolvedChart,
@@ -805,6 +807,13 @@ function layOutPlaybackChart(
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   // The judge walks its lists by time.
   for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
+  hideDormantBranches(options.conditionalChart?.prepared?.conditionalBlocks, [
+    notes,
+    scorableNotes,
+    landmineNotes,
+    invisibleNotes,
+    dummyNotes,
+  ]);
 
   return {
     chart: resolved,

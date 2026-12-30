@@ -1,6 +1,6 @@
 import { resolveBmsWAVResources, type TimingResolver, type TimedSampleTrigger } from '@be-music/chart-model';
 import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveIdBase } from '@be-music/chart-source';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type { WebAudioStageMixer } from '../../runtime/nonstop-audio.ts';
 import {
   clampSampleDuration,
@@ -16,7 +16,7 @@ const AUDIO_TAIL_PAD_MS = 500;
 const AUDIO_TAIL_MAX_MS = 30_000;
 
 export function resolvePostChartResultDelayMs(
-  notes: ReadonlyArray<Pick<TimedPlayableNote, 'beat' | 'endBeat' | 'seconds' | 'endSeconds'>>,
+  notes: ReadonlyArray<Pick<NoteInPlay, 'beat' | 'endBeat' | 'seconds' | 'endSeconds' | 'conditionalHidden'>>,
   resolver: Pick<TimingResolver, 'beatToSeconds'> | undefined,
   currentSeconds: number,
 ): number {
@@ -42,7 +42,7 @@ export function resolvePostChartResultDelayMs(
 /** The sounds of a play: what triggers them, and the decoded samples behind them. */
 export interface PlaySounds {
   chart: BeMusicJSON;
-  notes: ReadonlyArray<Pick<TimedPlayableNote, 'event' | 'seconds'>>;
+  notes: ReadonlyArray<Pick<NoteInPlay, 'event' | 'seconds' | 'conditionalHidden'>>;
   autoSampleTriggers: ReadonlyArray<Pick<TimedSampleTrigger, 'event' | 'seconds'>>;
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;

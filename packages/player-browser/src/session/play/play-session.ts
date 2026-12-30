@@ -784,7 +784,7 @@ export class PlaySession extends PlaySessionState {
     this.notes = [];
     this.drawNotes = [];
     this.mineNotes = [];
-    this.invisibleNotes.length = 0;
+    this.invisibleNotes = [];
     this.preparedChart = undefined;
     this.engineFrame = undefined;
     this.touchTokenByChannel = undefined;

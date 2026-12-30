@@ -70,6 +70,7 @@ export function createUIFramePublisher(params: {
   summary: PlayerUIFramePayload['summary'];
   /** The 2P player's summary of a two-player play. */
   summary2P?: PlayerUIFramePayload['summary'];
+  /** The notes, mines and invisible objects in play. Each frame reads them again: a `#CONDITIONAL` branch changes them. */
   notes: PlayerUIFramePayload['notes'];
   landmineNotes?: PlayerUIFramePayload['landmineNotes'];
   invisibleNotes?: PlayerUIFramePayload['invisibleNotes'];
@@ -98,9 +99,6 @@ export function createUIFramePublisher(params: {
     uiSignals,
     summary,
     summary2P,
-    notes,
-    landmineNotes,
-    invisibleNotes,
     audioBackend,
     resolveDebugActiveAudioState,
     resolveClock,
@@ -130,14 +128,14 @@ export function createUIFramePublisher(params: {
       totalSeconds: params.totalSeconds,
       summary,
       ...(summary2P !== undefined ? { summary2P } : {}),
-      notes,
+      notes: params.notes,
       hcnLanes: resolveHCNLanes?.(seconds),
       ...(resolveKeyBoundBGA ? { keyBoundBGA: resolveKeyBoundBGA(seconds) } : {}),
       ...(resolveBmsonBGA ? { bmsonBGA: resolveBmsonBGA(seconds) } : {}),
       ...(resolveChartText ? { chartText: resolveChartText(seconds) } : {}),
       judgedNoteCount: resolveJudgedNoteCount?.(),
-      landmineNotes,
-      invisibleNotes,
+      landmineNotes: params.landmineNotes,
+      invisibleNotes: params.invisibleNotes,
       audioBackend,
       activeAudioFiles: debugState.activeAudioFiles,
       activeAudioVoiceCount: debugState.activeAudioVoiceCount,

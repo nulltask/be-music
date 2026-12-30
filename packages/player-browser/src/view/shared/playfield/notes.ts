@@ -15,7 +15,6 @@ import { drawLabel } from '../../../stage/draw-label.ts';
  */
 
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
-import type { TimedLandmineNote } from '@be-music/player-engine/display';
 import {
   advanceDrawCursor,
   isDrawnAtTime,
@@ -35,7 +34,7 @@ import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
-import type { PlayfieldContext, RuntimeNote } from './context.ts';
+import type { PlayfieldContext, RuntimeMineNote, RuntimeNote } from './context.ts';
 import { resolveHiddenNoteChannels } from './hidden-note-channels.ts';
 import { resolveLaneDim } from './lane-brightness.ts';
 import { resolveProcessedNoteAlpha } from './processed-note.ts';
@@ -64,7 +63,7 @@ type ChartVisualAt =
   | ((y: number, lane: PlayfieldLaneRect, channel: string, beat: number) => ChartNoteScreenVisual)
   | undefined;
 /** Whether a note or mine is gone from the playfield this frame. */
-type IsGone = (object: RuntimeNote | TimedLandmineNote) => boolean;
+type IsGone = (object: RuntimeNote | RuntimeMineNote) => boolean;
 /** Where LR2's mania drawing options put a note, when any is on. */
 type PlaceMania =
   | ((object: object, lane: PlayfieldLaneRect, laneIndex: number, y: number, yEnd?: number) => LR2ManiaNotePlacement)
@@ -152,7 +151,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   renderInvisibleNotes(ctx, drawWindow, currentBeat, beatDistance, pixelsPerBeat, opacity);
   // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
   // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
-  const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
+  const isGone = (object: RuntimeNote | RuntimeMineNote): boolean => {
     // A FREE ZONE column is never judged itself, so it goes once its end has passed, as a note of an auto lane does.
     const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || isFreeZoneNote(object as RuntimeNote);
     return ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
@@ -291,7 +290,6 @@ function renderInvisibleNotes(
       if (isPastDrawWindow(drawWindow, invisible.beat)) {
         break;
       }
-      if (invisible.conditionalHidden === true) continue;
       if (!isDrawnAtTime(drawWindow, invisible.seconds)) continue;
       const alpha = opacity(invisible.seconds);
       if (alpha <= 0) continue;
@@ -355,8 +353,6 @@ function renderPlayableNotes(
     if (isPastDrawWindow(drawWindow, note.beat)) {
       break;
     }
-    // A note of a `#CONDITIONAL` branch the play is not taking.
-    if (note.conditionalHidden === true) continue;
     if (missed !== undefined && isHitNoteGone(note, missed)) continue;
     const alpha = opacity(note.seconds);
     if (alpha <= 0) continue;
@@ -444,7 +440,7 @@ function renderPlayableNotes(
       continue;
     }
     // A judged note stays until its time, as in LR2 and beatoraja. Its `judged` flag is the engine's, read off the shared
-    // `TimedPlayableNote` (the renderer and the engine hold the same array), for mark processed notes below.
+    // `TimedPlayableNote` (the renderer and the engine hold the same note objects), for mark processed notes below.
     const noteLane = applyManiaLane(applyChartLaneVisual(lane, headVisual), maniaPlacement);
     const size = maniaSize(maniaPlacement);
     // beatoraja's mark processed note: a note judged before its time is drawn dimmed until it goes (#1130).
@@ -487,7 +483,6 @@ function renderMines(
     if (isPastDrawWindow(drawWindow, mine.beat)) {
       break;
     }
-    if (mine.conditionalHidden === true) continue;
     const alpha = opacity(mine.seconds);
     if (alpha <= 0) continue;
     if (drawWindow.rules === 'lr2') {
@@ -524,7 +519,7 @@ function renderMines(
 function advanceNoteDrawCursor(
   ctx: PlayfieldContext,
   seconds: number,
-  isGone: (object: RuntimeNote | TimedLandmineNote) => boolean,
+  isGone: (object: RuntimeNote | RuntimeMineNote) => boolean,
 ): { note: number; mine: number } {
   let cursor = ctx.drawCursor;
   if (

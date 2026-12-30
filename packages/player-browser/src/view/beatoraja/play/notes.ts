@@ -544,8 +544,6 @@ export class BeatorajaNoteLayer {
       const note = notes[noteIndex]!;
       if (scrolling && isPastDrawWindow(drawWindow, note.beat)) break;
       if (note.beat > lr2LastBeat) break;
-      // A note of a `#CONDITIONAL` branch the play is not taking.
-      if (note.conditionalHidden === true) continue;
       const isLongNote = note.endBeat !== undefined && Number.isFinite(note.endBeat);
       // Where missed notes fall, a note that was hit goes at once (`LaneRenderer` with `dst2`).
       if (falling && !isLongNote && !note.mine && note.judged && !this.missedNotes.has(note)) continue;
@@ -691,7 +689,7 @@ export class BeatorajaNoteLayer {
     for (let i = first; i < notes.length; i += 1) {
       const note = notes[i]!;
       if (isPastDrawWindow(drawWindow, note.beat)) break;
-      if (note.conditionalHidden === true || !isDrawnAtTime(drawWindow, note.seconds)) continue;
+      if (!isDrawnAtTime(drawWindow, note.seconds)) continue;
       const lane = resolveBeatorajaNoteLane(note.channel, this.variant, this.footPedal);
       const rect = lane === undefined ? undefined : rects[lane];
       if (rect === undefined) continue;
@@ -757,7 +755,7 @@ export class BeatorajaNoteLayer {
       const note = notes[i]!;
       const fall = beatorajaNoteFall(laneHeight, nowBeat - beatAtSeconds(note.seconds + fallAfterMs / 1000));
       if (fall > limit) break;
-      if (note.endBeat !== undefined || note.conditionalHidden === true) continue;
+      if (note.endBeat !== undefined) continue;
       // LR2's rules already hold a note no judgment has come for on the line.
       if (note.judged ? !this.missedNotes.has(note) : !lane.scrolling) continue;
       const index = resolveBeatorajaNoteLane(note.channel, this.variant, this.footPedal);
