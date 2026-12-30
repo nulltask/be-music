@@ -48,6 +48,28 @@ describe('placeReplayNotes', () => {
     ]);
   });
 
+  test('waits for a note that left its place while a later block can bring it back', () => {
+    const conditionalBlocks = [
+      { timeUs: BLOCK_US, defaultBranch: 1, branch: 0 },
+      { timeUs: 3_000_000, defaultBranch: 1, branch: 1 },
+    ];
+    const left = note('11', 3_400_000, { conditional: { block: 0, branch: 1 }, decidingBlock: 1 });
+    const chart = { notes: [left, note('12', 3_400_000, { decidingBlock: 1 })], conditionalBlocks };
+    const entry = { fromUs: -Infinity, blockUs: 3_000_000 };
+    const leaves = { ...entry, tagUs: BLOCK_US, untilUs: BLOCK_US, awaitedUntilUs: Infinity };
+    expect(placesOf(chart)).toEqual([
+      { at: '11@3400', taken: false, entry: leaves },
+      { at: '12@3400', taken: true, entry },
+    ]);
+    const isWaitedFor = (atUs: number) => isAwaited({ entry: leaves }, { viewUs: atUs, decidedUs: atUs });
+    expect([1_900_000, 2_500_000, 3_000_000].map(isWaitedFor)).toEqual([false, true, false]);
+    // The judge never gets to the later one past an LR2 negative-BPM reversal.
+    expect(placesOf({ ...chart, reversalTimeUs: 2_500_000 })).toEqual([
+      { at: '11@3400', taken: false, entry: { fromUs: -Infinity, blockUs: BLOCK_US, untilUs: BLOCK_US } },
+      { at: '12@3400', taken: true, entry: { fromUs: -Infinity } },
+    ]);
+  });
+
   test('has a note a branch moved where it stood first, with the block it belongs to', () => {
     const conditionalBlocks = [
       { timeUs: BLOCK_US, defaultBranch: 1, branch: 0 },

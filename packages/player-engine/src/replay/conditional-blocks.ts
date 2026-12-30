@@ -90,8 +90,13 @@ export function resolveReplayBlockTimes(blocks: readonly ReplayConditionalBlock[
 export interface ReplayNoteEntry {
   /** The chart µs the note came to the place it is recorded at; `-Infinity` when it was there from the start. */
   readonly fromUs: number;
-  /** The chart µs the play reaches the block that decides whether the note is in play. */
+  /** The chart µs the play reaches the last block that decides whether the note is in play. */
   readonly blockUs?: number;
+  /**
+   * The chart µs the play reaches the block of the note's tag, where a note of a branch not taken leaves the lane. Only
+   * where a later block can still bring it back.
+   */
+  readonly tagUs?: number;
 }
 
 /**
@@ -100,22 +105,22 @@ export interface ReplayNoteEntry {
  * may come in then, and a `#DEFAULT` one at or after the block may leave.
  */
 export function resolveReplayNoteEntry(
-  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs'>,
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs' | 'decidingBlock'>,
   blocks: readonly ReplayConditionalBlock[] = [],
 ): ReplayNoteEntry | undefined {
-  const { channel, conditional: tag, movedAtUs } = note;
-  const block = tag === undefined ? undefined : blocks[tag.block];
-  const isDefault = tag?.branch === block?.defaultBranch;
+  const { channel, conditional: tag, decidingBlock, movedAtUs = -Infinity } = note;
+  const block = tag === undefined || tag.clock === true ? undefined : blocks[tag.block];
   // The branches have no say before their block: a `#DEFAULT` note there is in play, and one of a `#WHEN` branch never is.
-  if (
-    tag === undefined ||
-    block === undefined ||
-    tag.clock === true ||
-    note.timeUs < readPlayerBlock(block, channel).timeUs
-  )
-    return movedAtUs === undefined ? undefined : { fromUs: movedAtUs };
-  const blockUs = resolveReplayBlockTimes(blocks, channel)[tag.block]!;
-  return { fromUs: Math.max(isDefault ? -Infinity : blockUs, movedAtUs ?? -Infinity), blockUs };
+  const isDecidedByTag = block !== undefined && note.timeUs >= readPlayerBlock(block, channel).timeUs;
+  const isDefault = block === undefined || tag?.branch === block.defaultBranch;
+  if (!isDecidedByTag && (decidingBlock === undefined || !isDefault))
+    return movedAtUs === -Infinity ? undefined : { fromUs: movedAtUs };
+  const times = resolveReplayBlockTimes(blocks, channel);
+  const lastUs = times[decidingBlock ?? -1] ?? -Infinity;
+  if (!isDecidedByTag) return { fromUs: movedAtUs, blockUs: lastUs };
+  const tagUs = times[tag!.block]!;
+  const fromUs = Math.max(isDefault ? -Infinity : tagUs, movedAtUs);
+  return lastUs > tagUs ? { fromUs, blockUs: lastUs, tagUs } : { fromUs, blockUs: tagUs };
 }
 
 const BLOCK_FIELDS: FieldNames<ReplayConditionalBlock> = {
@@ -161,17 +166,20 @@ export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[]
 }
 
 /**
- * Throws {@link ReplayParseError} when a note is tagged with a block the chart does not have. The simulation would leave
- * the note out as one of a branch not taken, while the chart verification finds it where the chart has it.
+ * Throws {@link ReplayParseError} when a note names a block the chart does not have. The simulation would leave one
+ * tagged with it out as a note of a branch not taken, while the chart verification finds it where the chart has it.
  */
 export function assertConditionalTags(
-  notes: readonly Pick<ReplayNote, 'conditional'>[],
+  notes: readonly Pick<ReplayNote, 'conditional' | 'decidingBlock'>[],
   blocks: readonly ReplayConditionalBlock[] = [],
   path = 'chart.notes',
 ): void {
-  const index = notes.findIndex((note) => note.conditional !== undefined && !(note.conditional.block < blocks.length));
-  if (index >= 0)
-    throw new ReplayParseError(`${path}[${index}].conditional.block: expected a block of chart.conditionalBlocks`);
+  for (const [index, { conditional, decidingBlock }] of notes.entries()) {
+    const named = { 'conditional.block': conditional?.block, decidingBlock };
+    for (const [field, block] of Object.entries(named))
+      if (block !== undefined && !(block < blocks.length))
+        throw new ReplayParseError(`${path}[${index}].${field}: expected a block of chart.conditionalBlocks`);
+  }
 }
 
 /** Reads the `conditional` of a note. Throws {@link ReplayParseError} on structural problems. */

@@ -399,6 +399,89 @@ describe('a press that waited for a block comes after the judgments made meanwhi
   });
 });
 
+test('under another ruleset, a press waits for a block that could have taken its note away and did not', async () => {
+  // The branch has the start of a long note alone, which would pair up with whatever long-note object is on the lane. LR2
+  // does not give the press to the mine or to the note in front of it before the block has decided about that note. The
+  // second block has a note on the lane too, so the tags alone do not tell which notes are in play.
+  const lines = [
+    '#RANK 3',
+    '#LNTYPE 1',
+    '#00211:01',
+    at(2, '13', 950),
+    '#00314:01',
+    '#003D4:0001',
+    '#CONDITIONAL 3',
+    '#WHEN POOR>=1',
+    '#00454:02000000',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 5',
+    '#WHEN POOR>=99',
+    '#00514:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+  const script = [...tap(2000, '11', 20), ...tap(2820, '14', 20), ...tap(2950, '13', 20)];
+  const [lr2, beatoraja] = [await play(lines, script, 'lr2'), await play(lines, script, 'beatoraja')];
+
+  // Its BAD comes after the hit on the other lane.
+  expect(lr2.replay.results!.native).toMatchObject({ judge: { pgreat: 2, bad: 1 }, maxCombo: 2 });
+  for (const { replay } of [lr2, beatoraja]) {
+    expect(simulateReplay(replay, { ruleset: 'lr2' })).toMatchObject({ judge: { pgreat: 2, bad: 1 }, maxCombo: 2 });
+    expect(replay.chart.notes.filter(({ decidingBlock }) => decidingBlock !== undefined)).toMatchObject([
+      { channel: '14', timeUs: 3_000_000, decidingBlock: 0 },
+      { channel: '14', type: 'mine', decidingBlock: 0 },
+    ]);
+  }
+});
+
+test('under another ruleset, a press waits for a block that has a note where one of a later block is in play', async () => {
+  // The default note of the second block stands before that block, so it is in play whatever happens. The first block has
+  // a note in the same place.
+  const lines = [
+    '#RANK 3',
+    '#00211:01',
+    at(2, '13', 950),
+    '#CONDITIONAL 3',
+    '#WHEN COMBO>=0',
+    '#00314:01',
+    '#003D4:0001',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 4',
+    '#DEFAULT',
+    '#00314:02',
+    '#ENDCONDITIONAL',
+  ];
+  const script = [...tap(2000, '11', 20), ...tap(2820, '14', 20), ...tap(2950, '13', 20)];
+  for (const { replay } of [await play(lines, script, 'lr2'), await play(lines, script, 'beatoraja')])
+    expect(simulateReplay(replay, { ruleset: 'lr2' })).toMatchObject({ judge: { pgreat: 2, bad: 1 }, maxCombo: 2 });
+});
+
+test('an empty POOR is measured against no note that a later block could still have brought back', async () => {
+  // The first block leaves the object at 3 s alone, so it is a note, and the second one could have ended a long note that
+  // it starts. The first press takes the note, and the second one has nothing ahead.
+  const lines = [
+    '#RANK 3',
+    '#LNTYPE 1',
+    '#CONDITIONAL 1',
+    '#WHEN COMBO>=0',
+    '#00353:02000000',
+    '#DEFAULT',
+    '#00311:0002',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 3',
+    '#WHEN POOR>=1',
+    '#00353:00020000',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00511:01',
+  ];
+  const { counts, replay } = await play(lines, [...tap(2900, '13', 20), ...tap(2990, '13', 5)], 'lr2');
+  expect(replay.chart.notes.filter(({ decidingBlock }) => decidingBlock === 1)).not.toHaveLength(0);
+  expect(counts).toMatchObject({ emptyPoor: 0 });
+});
+
 describe('a press before the tempo of a branch moves the notes sees them where they stood', () => {
   const strict = ['#BMD', '#OPTION STRICTMINE'];
   /** A block at `measure` whose branch makes the measure last half a second, and takes `lines`. */

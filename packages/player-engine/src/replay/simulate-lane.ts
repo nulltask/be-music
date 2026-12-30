@@ -67,6 +67,8 @@ export interface SimEntry extends ReplayNoteEntry {
   readonly untilUs?: number;
   /** A press before this chart µs waits for the note at its earlier place, which has an entry of its own. */
   readonly awaitedFromUs?: number;
+  /** A press before this chart µs waits for the note here, when a later block can bring it back after {@link untilUs}. */
+  readonly awaitedUntilUs?: number;
 }
 
 /** A note of a replay's chart at a place it had. Only a `taken` one is judged there. */
@@ -89,7 +91,9 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   const readEntry = (note: ReplayNote): SimEntry | undefined => {
     const entry = resolveReplayNoteEntry(note, blocks);
     // The judge never gets to a block past an LR2 negative-BPM reversal.
-    return entry?.blockUs !== undefined && entry.blockUs > reversalTimeUs ? { fromUs: entry.fromUs } : entry;
+    if (entry?.blockUs === undefined || entry.blockUs <= reversalTimeUs) return entry;
+    const { fromUs, tagUs = Infinity } = entry;
+    return tagUs > reversalTimeUs ? { fromUs } : { fromUs, blockUs: tagUs };
   };
   const placed: PlacedNote[] = [];
   const standing = new Set<string>();
@@ -107,7 +111,7 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     if (note.movedAtUs === undefined) standing.add(keyOf(note));
     else if (entry !== undefined && arrangedNotes.length > 0) entry = { ...entry, awaitedFromUs: movedUs };
     if (taken) placed.push({ note, taken, ...(entry !== undefined ? { entry } : {}) });
-    else if (entry?.blockUs !== undefined) placed.push({ note, taken, entry: { ...entry, untilUs: entry.blockUs } });
+    else if (entry?.blockUs !== undefined) placed.push({ note, taken, entry: leaveAt(entry) });
   }
   // `notes` has a `#DEFAULT` note hit before its block as one of no branch, and leaves out the note that the branch taken
   // has at that place. A press before the block could still wait for the one left out.
@@ -134,10 +138,17 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     if (read === undefined && !isReplayDefaultNote(note, blocks)) continue;
     const entry = read ?? { fromUs: -Infinity };
     const moved = isReplayNotePlayed(note, blocks) && !hitEarly.has(`${note.channel}/${note.timeUs}`);
-    const untilUs = moved ? movedUs : Math.min(movedUs, entry.blockUs ?? movedUs);
-    if (untilUs !== Infinity) placed.push({ note, taken: false, entry: { ...entry, untilUs } });
+    const left = moved ? { ...entry, untilUs: movedUs } : leaveAt(entry, movedUs);
+    if (left.untilUs !== Infinity) placed.push({ note, taken: false, entry: left });
   }
   return placed;
+}
+
+/** `entry` of a note that leaves its place at the block of its tag, or at `movedUs` when a branch moves it before. */
+function leaveAt(entry: SimEntry, movedUs = Infinity): SimEntry & { readonly untilUs: number } {
+  const { blockUs = movedUs, tagUs = blockUs } = entry;
+  const untilUs = Math.min(movedUs, tagUs);
+  return tagUs < blockUs ? { ...entry, untilUs, awaitedUntilUs: movedUs } : { ...entry, untilUs };
 }
 
 /** Every branch: what a press sees when no block is shortly ahead. */
@@ -160,8 +171,8 @@ export function isInView({ entry }: { readonly entry?: SimEntry }, viewUs: numbe
 /** The chart µs of the block that has yet to decide whether the note or mine of `entry` is in play, if one has. */
 export function blockAheadUs({ entry }: { readonly entry?: SimEntry }, { decidedUs }: SimView): number | undefined {
   if (entry?.blockUs === undefined || entry.blockUs <= decidedUs) return undefined;
-  const { awaitedFromUs = -Infinity, untilUs = Infinity } = entry;
-  return awaitedFromUs <= decidedUs && decidedUs < untilUs ? entry.blockUs : undefined;
+  const { awaitedFromUs = -Infinity, untilUs = Infinity, awaitedUntilUs = untilUs } = entry;
+  return awaitedFromUs <= decidedUs && decidedUs < awaitedUntilUs ? entry.blockUs : undefined;
 }
 
 /** Whether the note or mine of `entry` is off the lane only until a block ahead takes its branch. */

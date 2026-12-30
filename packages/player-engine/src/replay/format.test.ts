@@ -1128,6 +1128,22 @@ test("replay chart: the beat of an added mine's row", () => {
   expect(() => withNote({ channel: '11', type: 'normal', timeUs: 0, beat: 4 })).toThrow(/chart\.notes\[0\]\.beat/);
 });
 
+test('replay chart: the last block with a say in a note is one of the chart', () => {
+  const replay = makeReplay();
+  const conditionalBlocks = [{ timeUs: 0, defaultBranch: 1 }];
+  const withNote = (decidingBlock: unknown) =>
+    parseReplay({
+      ...replay,
+      chart: {
+        ...replay.chart,
+        conditionalBlocks,
+        notes: [{ channel: '11', type: 'normal', timeUs: 0, decidingBlock }],
+      },
+    });
+  expect(parseReplay(serializeReplay(withNote(0))).chart.notes[0]).toMatchObject({ decidingBlock: 0 });
+  for (const block of [-1, 0.5, '0', 1]) expect(() => withNote(block)).toThrow(/chart\.notes\[0\]\.decidingBlock/);
+});
+
 test('replay chart: when a branch put a note where it is recorded', () => {
   const blocks = [
     { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },
@@ -1160,6 +1176,18 @@ test('replay chart: when a branch put a note where it is recorded', () => {
   expect(entry({ conditional: { block: 0, branch: 0, clock: true }, movedAtUs: 4_000_000 })).toEqual({
     fromUs: 4_000_000,
   });
+  // A later block can have a say in a note whose tag names an earlier one or none.
+  expect(entry({ decidingBlock: 0, timeUs: 5_000_000 })).toEqual({ fromUs: -Infinity, blockUs: 2_000_000 });
+  expect(entry({ ...taken, decidingBlock: 1 })).toEqual({ fromUs: 2_000_000, blockUs: 4_000_000, tagUs: 2_000_000 });
+  expect(entry({ ...taken, conditional: { block: 1, branch: 0 }, decidingBlock: 0 })).toEqual({
+    fromUs: 4_000_000,
+    blockUs: 4_000_000,
+  });
+  expect(entry({ conditional: { block: 0, branch: 0, clock: true }, decidingBlock: 1 })).toEqual({
+    fromUs: -Infinity,
+    blockUs: 4_000_000,
+  });
+  expect(entry({ ...taken, timeUs: 1_999_999, decidingBlock: 1 })).toBeUndefined();
   // The blocks are taken in the order of the chart, so one stands back until those before it are past.
   const outOfOrder = [
     { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },

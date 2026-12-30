@@ -872,6 +872,7 @@ function recordSelectedNotes(
   options: ReplayRecorderOptions,
   branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
 ): void {
+  recordDecidingBlocks(options, branchHeads);
   // A playback lays its notes out before any branch is taken, so it needs them as they stood then.
   const arranged = chart.notes.map((note) => ({ ...note }));
   let changed = false;
@@ -945,8 +946,24 @@ function recordSelectedNotes(
     }
   }
   if (recordSettledNotes(chart, options, branchHeads)) changed = true;
+  // A tag can name the last block by now.
+  for (const note of branchHeads.values())
+    if (note.conditional?.clock !== true && note.conditional?.block === note.decidingBlock) delete note.decidingBlock;
   if (recordEndsAtHead(branchHeads)) changed = true;
   if (changed) chart.arrangedNotes = diffArrangedNotes(chart.notes, arranged);
+}
+
+/** Names the last block that had a say in each note where its tag does not ({@link ReplayNote.decidingBlock}). */
+function recordDecidingBlocks(
+  { conditional, conditional2P }: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): void {
+  for (const [note, entry] of branchHeads) {
+    const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+    // One that left for good was decided at that block, whatever those behind it change at its place.
+    const last = player?.readDecidingBlocks?.(note)?.at(-1) ?? player?.findLeavingBlock?.(note);
+    if (last !== undefined && last !== entry.conditional?.block) entry.decidingBlock = last;
+  }
 }
 
 /**
