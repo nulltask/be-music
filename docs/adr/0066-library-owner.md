@@ -12,6 +12,10 @@ At startup Be-Music Play reads `/api/auth/get-session`. A user ID identifies an 
 
 The browser keeps separate positions, favourite marks, Registry rows, settings documents and databases for recent charts and courses. The original `be-music-recent-plays` database stays intact. The player cannot infer ownership, so it leaves those entries out of Recent. This is display separation within one browser profile. Anyone with access to the profile can still inspect its storage.
 
+The owner's settings document is the only stored copy of a player's settings, and a page reads it once, when the owner is known. Seven settings of the device also have a copy under a key that all owners share: the volumes, silent mode, the renderer, the render resolution, the skin effects, the play layout and the number of CPU workers. Only a page that cannot verify the owner reads those copies, so a muted or slow device does not start at the defaults. `DEVICE_SETTINGS` in `device-settings.ts` names each key and its reason, and a test fails when another setting is stored outside the document. What such a page changes stays in a document of its own and reaches no account.
+
+Tabs and devices merge settings by one rule, option by option (`option-settings-merge.ts`). A tab finds its changes by comparing its settings with those of its last save, a device by comparing its document with the one the server last acknowledged. It writes only those changes over the stored document. When two sides changed the same option, the change that reaches the server last stands, so an edit made offline can replace a newer one from another device. Ordering the changes by time would rely on the devices' clocks. The library's lists and the favourites merge entry by entry.
+
 For `GET`, `PUT` and `DELETE /api/player-settings`, the player sends `Be-Music-Library-Owner` with `guest` or `account-` followed by the URL-encoded subject. The Worker derives the R2 key from the session and device cookie and rejects a mismatch with HTTP 409. Requests without the header use the previous contract.
 
 Play also sends this header on subscription and membership queries and on PUT and DELETE requests under `/api/v0/library/`. The Worker strips the header before forwarding the request. It returns HTTP 401 for an expired account session so the page can renew it, and HTTP 409 if the renewed subject differs. Web Locks orders changes to one subscription across tabs of the same origin. Without Web Locks the page queues its own changes.
@@ -25,5 +29,7 @@ Offline copies of user-selected local folders are shared within the browser prof
 ## Rollout and recovery
 
 Deploy the Worker before the browser bundle. Check that a guest and two accounts can keep different favourites, and that a delayed save after sign-out returns 409. On first read the Worker can recover earlier account settings from the account copy. Guest settings from a previous device copy omit favourites. Local legacy settings supply controls without assigning marks to a new owner.
+
+Earlier versions also kept settings under keys that all owners share. Those keys may hold the values of whoever used the browser last, so only the first owner to get a document in this browser takes them. Their checkpoint of the acknowledged document holds only the favourites and the library's lists. Until the server acknowledges a document again, the newer document supplies all other options.
 
 Keep the original keys during rollback. Reverting the browser restores the earlier shared view and leaves the separate stores in place. Roll back the Worker only after clients using the header have retired. A rollback does not copy new history into the shared database.

@@ -1,9 +1,13 @@
-import { LitElement, css, html, type PropertyDeclarations, type TemplateResult } from 'lit';
+import { LitElement, css, html, nothing, svg, type PropertyDeclarations, type TemplateResult } from 'lit';
 import { localTimePresentation, type LocalTimePrecision } from './local-time-model.ts';
 
 /** A client message with server-rendered fallback text, isolated from htmx's light-DOM morphs. */
 export class BeMusicStatusElement extends LitElement {
-  static override properties: PropertyDeclarations = { message: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    message: { attribute: false },
+    state: { attribute: false },
+    detail: { attribute: false },
+  };
   static override styles = css`
     :host {
       display: block;
@@ -11,11 +15,70 @@ export class BeMusicStatusElement extends LitElement {
     :host([hidden]) {
       display: none;
     }
+    .line {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .error {
+      color: var(--destructive);
+    }
+    svg {
+      flex-shrink: 0;
+      width: 1rem;
+      height: 1rem;
+      margin-top: 0.125rem;
+    }
+    details {
+      margin-top: 0.5rem;
+      color: var(--muted-foreground);
+    }
+    summary {
+      cursor: pointer;
+    }
+    .detail {
+      font-family: ui-monospace, monospace;
+      font-size: 0.75rem;
+      word-break: break-all;
+    }
   `;
   declare message: string | undefined;
+  /** Adds the icon of a finished action to the message. */
+  declare state: 'success' | 'error' | undefined;
+  /** Technical information, folded under the message. */
+  declare detail: { label: string; text: string } | undefined;
 
   protected override render(): TemplateResult {
-    return this.message === undefined ? html`<slot></slot>` : html`<span part="message">${this.message}</span>`;
+    if (this.message === undefined) return html`<slot></slot>`;
+    const message = html`<span part="message">${this.message}</span>`;
+    if (this.state === undefined && this.detail === undefined) return message;
+    const icon =
+      this.state === 'success' ? svg`<path d="m5 12 4 4L19 6"/>` : svg`<path d="M12 3 2 21h20L12 3ZM12 10v4m0 3v.1"/>`;
+    return html`<div class=${this.state === 'error' ? 'line error' : 'line'}>
+        ${
+          this.state === undefined
+            ? nothing
+            : html`<svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+              >
+                ${icon}
+              </svg>`
+        }${message}
+      </div>
+      ${
+        this.detail === undefined
+          ? nothing
+          : html`<details>
+              <summary>${this.detail.label}</summary>
+              <div class="detail">${this.detail.text}</div>
+            </details>`
+      }`;
   }
 }
 

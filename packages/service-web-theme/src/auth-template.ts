@@ -14,15 +14,17 @@ const ICONS = {
 const TEXT = {
   en: {
     signIn: 'Sign in',
-    signInLead: 'Sign in with a passkey, Google, or Discord.',
+    signInLead: 'Use the same account across all Be-Music services.',
     signInPasskey: 'Sign in with a passkey',
     signInGoogle: 'Sign in with Google',
     signInDiscord: 'Sign in with Discord',
-    noAccount: 'No account yet? Sign up',
+    noAccount: 'Don’t have an account?',
+    signUp: 'Sign up',
     cancel: 'Cancel',
     or: 'or',
-    signUpTitle: 'Create your account',
-    signUpLead: 'Choose a sign-in method. After you create your account, choose a handle and display name.',
+    signUpLead: 'Create an account to save your play history and compete in the rankings.',
+    passkeyHint: 'No email address required.',
+    hasAccount: 'Already have an account?',
     keepTitle: 'Add a sign-in method',
     keepLead:
       'Add a sign-in method to your guest account to join the rankings. Next, choose a handle and display name.',
@@ -32,15 +34,17 @@ const TEXT = {
   },
   ja: {
     signIn: 'ログイン',
-    signInLead: 'パスキー、Google、または Discord でログインします。',
+    signInLead: 'Be-Music の共通アカウントでログインできます。',
     signInPasskey: 'パスキーでログイン',
     signInGoogle: 'Google でログイン',
     signInDiscord: 'Discord でログイン',
-    noAccount: 'アカウントがまだない場合は登録',
+    noAccount: 'アカウントをお持ちでない方は',
+    signUp: '新規登録',
     cancel: 'キャンセル',
     or: 'または',
-    signUpTitle: 'アカウントを作成',
-    signUpLead: 'ログイン方法を選んでください。ユーザー名と表示名は、アカウントを作ったあとに決めます。',
+    signUpLead: 'アカウントを作成すると、プレイ記録を保存したり、ランキングに参加したりできます。',
+    passkeyHint: 'メールアドレスは不要です。',
+    hasAccount: 'アカウントをお持ちの方は',
     keepTitle: 'ログイン方法を追加',
     keepLead:
       'ゲストアカウントにログイン方法を追加すると、ランキングに参加できます。ユーザー名と表示名は、そのあとに決めます。',
@@ -81,7 +85,7 @@ export function authPanelTemplate(input: {
 }): TemplateResult {
   const t = TEXT[input.locale];
   const signingIn = input.mode === 'sign-in';
-  const title = signingIn ? t.signIn : input.mode === 'keep' ? t.keepTitle : t.signUpTitle;
+  const title = signingIn ? t.signIn : input.mode === 'keep' ? t.keepTitle : t.signUp;
   const lead = signingIn ? t.signInLead : input.mode === 'keep' ? t.keepLead : t.signUpLead;
   const heading = html`<header class="space-y-1">
     <h2 class="text-lg font-semibold" id=${input.id + '-title'}>${title}</h2>
@@ -115,21 +119,34 @@ export function authPanelTemplate(input: {
     hidden
   ></be-music-status>`;
   const cancel = authButtonTemplate({ action: 'close', label: t.cancel, variant: 'outline', className: 'btn' });
-  return signingIn
-    ? html`<div class="account-dialog-body max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto">
-        ${heading}
-        <section class="grid gap-3">
-          ${authButtonTemplate({ action: 'sign-in', method: 'passkey', label: t.signInPasskey })}${divider}${providers}${status}
-        </section>
-        <footer class="flex items-center justify-between gap-2">
-          ${authButtonTemplate({ action: 'open-sign-up', label: t.noAccount, variant: 'link', className: 'btn px-0' })}${cancel}
-        </footer>
-      </div>`
-    : html`<div class="account-dialog-body max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto">
-        ${heading}
-        <section class="grid gap-3">
-          ${authButtonTemplate({ action: 'sign-up', method: 'passkey', label: t.signUpPasskey })}${divider}${providers}${status}
-        </section>
-        <footer class="flex justify-end gap-2">${cancel}</footer>
-      </div>`;
+  const passkey = authButtonTemplate({
+    action: signingIn ? 'sign-in' : 'sign-up',
+    method: 'passkey',
+    label: signingIn ? t.signInPasskey : t.signUpPasskey,
+  });
+  return html`<div class="account-dialog-body whitespace-normal max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto">
+    ${heading}
+    <section class="grid gap-3">
+      ${
+        input.mode === 'sign-up'
+          ? html`<div class="space-y-1">
+              ${passkey}
+              <p class="text-muted-foreground text-center text-xs">${t.passkeyHint}</p>
+            </div>`
+          : passkey
+      }
+      ${divider}${providers}${status}
+    </section>
+    ${
+      input.mode === 'keep'
+        ? html`<footer class="flex justify-end gap-2">${cancel}</footer>`
+        : html` <footer class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-x-1 text-sm">
+              <span class="text-muted-foreground">${signingIn ? t.noAccount : t.hasAccount}</span>
+              ${authButtonTemplate({ action: signingIn ? 'open-sign-up' : 'open-sign-in', label: signingIn ? t.signUp : t.signIn, variant: 'link', className: 'btn px-0 font-semibold' })}
+            </div>
+            ${cancel}
+          </footer>`
+    }
+  </div>`;
 }

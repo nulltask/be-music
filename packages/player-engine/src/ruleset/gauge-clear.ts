@@ -21,6 +21,20 @@ function gaugeOf(source: RulesetId, gaugeId: string, laneMode: string): GaugeSpe
 }
 
 /**
+ * A gauge's value in percent (0..100) of its maximum; 0 for a gauge without one. The engine's frames carry the gauge's
+ * own value, which on beatoraja's 9 KEY gauges runs to 120, so whatever reads a percentage takes it from here. A whole
+ * value of a 100 gauge comes out whole: LR2 truncates the figure it draws.
+ */
+export function gaugePercent(gauge: { readonly current: number; readonly max: number }): number {
+  return gauge.max > 0 ? (gauge.current * 100) / gauge.max : 0;
+}
+
+/** Where a gauge clears, in percent of its maximum, as {@link gaugePercent} reads its value. */
+export function gaugeBorderPercent(gauge: { readonly clearThreshold: number; readonly max: number }): number {
+  return gaugePercent({ current: gauge.clearThreshold, max: gauge.max });
+}
+
+/**
  * Where a single play's recovery gauge clears, in percent of its maximum as a replay's result reports the final gauge
  * (`ReplayRulesetResult.gauge.final`). `gaugeId` is the gauge the play ended on (`gauge.type`) and `source` the ruleset
  * whose gauge it is; beatoraja's borders differ by `laneMode`. `undefined` for a gauge that clears by surviving, and for

@@ -185,7 +185,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   play, cleared, failed or given up.
 - **Score history**: every submission is kept, which gives progress graphs and "most improved" lists for free.
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
-  is kept but leaves the rankings, the personal bests (rebuilt from the plays still shown), the figures and every list,
+  is kept but leaves the rankings, the personal bests (recomputed from the plays still shown), the figures and every list,
   and only its player can open it.
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
@@ -279,8 +279,8 @@ with its own rankings per ruleset, and never as single-chart plays.
   the best; a tie keeps the earlier run. The name and the trophies are not part of the course fingerprint, so two
   definitions of one course could list different trophies: their places are compared as they are.
 - **Hidden runs.** A player can hide one of their course runs (`PATCH /api/v0/course-scores/:id`) and show it again,
-  as a play. A hidden run is kept but leaves the course rankings, the bests (rebuilt from the runs still shown, the
-  trophy best included), the figures and every list, and only its player can open it or its replay.
+  as a play. A hidden run is kept but leaves the course rankings, the bests (recomputed from the runs still shown,
+  the trophy best included), the figures and every list, and only its player can open it or its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
   run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
@@ -339,8 +339,15 @@ The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
 - Ranking queries use an index on `best_score (chart_fingerprint, ruleset, assisted, best_ex)`.
+- **Personal bests** (`best_score`, `course_best_score`) follow from the stored plays and runs, and only
+  `recomputeBests` (`src/scoring/bests.ts`) writes them. Every change that can move a best (submitting, hiding, showing,
+  holding, merging accounts) recomputes the bests it touches in the same D1 batch, after the change, so the two are
+  stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
-  so they do not count), or once it appears in a difficulty table the Scoreboard follows.
+  so they do not count), or once it appears in a difficulty table the Scoreboard follows. Until then nobody learns that
+  someone else played it: its ranking, its player and play counts and the ranks the API answers, the answer to a
+  submission among them, tell each player of their own plays alone (`toldTo` in `src/ranking.ts`). Only a player with a
+  record on it learns of their rivals' (section 9).
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
   progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
   tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`
@@ -384,7 +391,7 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 
 ## 8. API (`/api/v0`)
 
-The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
+The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
 
 | Method                   | Path                                         |
 | ------------------------ | -------------------------------------------- |
@@ -487,6 +494,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 The initial release hides events and difficulty table progress. Set `SHOW_EVENTS=true` to show the account menu link and event pages, or `SHOW_TABLE_PROGRESS=true` to show the profile links and progress pages. Hidden pages return HTTP 404. These settings leave the APIs and stored data unchanged.
 
+The initial release also hides course runs on the home and player pages. Set `SHOW_COURSE_RUNS=true` to list them. Direct links to courses and runs remain available.
+
 - `/` — recent scores and course runs, with a filter that adds guests. Plays of a chart not listed yet show only to the player who made them.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons), with the players of each listed one
@@ -546,6 +555,8 @@ The Scoreboard and Be-Music Registry ask each other over one service binding eac
 - **What the Registry reads** (`ScoreboardCharts`): the chart fingerprints of confirmed chart files, the chartset of a listed chart, and the LR2 players, plays and clears of each chart that has a page here (zero until it is listed). A provisional chart's chartset stays out.
 
 ### Public chart reads
+
+Routes under `/api/public/v0` return 404 by default. Set `ENABLE_PUBLIC_API=true` to publish them. Ranking embeds work with either setting.
 
 `GET /api/public/v0/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/public/v0/openapi.json` for the schema. Version 0 may change without its path moving. From `/api/public/v1` on, a breaking change gets a new path ([Versioning and migration](./versioning.md#6-services)). The version covers the shape of the response, not how long the beta keeps its rankings.
 

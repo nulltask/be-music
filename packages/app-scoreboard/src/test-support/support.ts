@@ -47,6 +47,11 @@ export async function startTestBindings(): Promise<{ env: Env; dispose: () => Pr
   };
 }
 
+/** Lists a chart publicly, as enough players or a difficulty table do. */
+export async function listChart(env: Env, chartFingerprint: string): Promise<void> {
+  await env.DB.prepare("update chart set status = 'listed' where chart_fingerprint = ?").bind(chartFingerprint).run();
+}
+
 /** Signs in anonymously and returns the session cookie. */
 export async function signInAnonymously(
   fetchApp: (path: string, init?: RequestInit) => Promise<Response>,

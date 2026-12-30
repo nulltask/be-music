@@ -1,8 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DEFAULT_SOUND_FONT, loadSoundBank, type SoundBank } from '@be-music/audio-synth';
+import { openChartFolder } from '@be-music/chart-model';
 import { throwIfAborted } from '@be-music/shared-utils/core';
-import { resolveFirstExistingPath } from '@be-music/shared-utils/path';
 import { resolveBeMusicCacheDir } from './cache-dir.ts';
 
 /** Where a chart's SoundFont comes from. */
@@ -25,8 +25,8 @@ export interface SoundFontSourceOptions {
 const SOUND_BANKS = new Map<string, Promise<SoundBank | undefined>>();
 
 /**
- * The font to render a chart's sounds with: the chart's `#SOUNDFONT` file in its folder, then `soundFontPath`, then the
- * default font. `undefined`, after a warning for each font that failed, when none loads.
+ * The font to render a chart's sounds with: the chart's `#SOUNDFONT` file, looked for as its MIDI file is, then
+ * `soundFontPath`, then the default font. `undefined`, after a warning for each font that failed, when none loads.
  */
 export async function resolveSoundBank(
   chartSoundFont: string | undefined,
@@ -34,7 +34,7 @@ export async function resolveSoundBank(
 ): Promise<SoundBank | undefined> {
   const { baseDir, signal, onWarning } = options;
   if (chartSoundFont !== undefined) {
-    const path = await resolveFirstExistingPath(baseDir, [chartSoundFont], signal);
+    const path = await openChartFolder(baseDir).findAsset(chartSoundFont, { signal });
     const bank = path === undefined ? undefined : await loadSoundBankFile(path, onWarning);
     if (bank !== undefined) return bank;
   }

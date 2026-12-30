@@ -3,8 +3,8 @@ import type { BeMusicSkinSetting } from '@be-music/player-skin-sdk';
 import {
   describeSkinSettingControllers,
   parseStoredSkinSettings,
-  serializeStoredSkinSettings,
   setStoredSkinSetting,
+  SkinSettingsStore,
   type StoredSkinSettings,
   type StoredSkinSettingValue,
 } from './skin-settings.ts';
@@ -26,22 +26,16 @@ const SCHEMA: readonly BeMusicSkinSetting[] = [
 ];
 
 describe('parseStoredSkinSettings', () => {
-  it('round-trips what serializeStoredSkinSettings writes', () => {
+  it('reads values per skin id from a versioned map', () => {
     const settings: StoredSkinSettings = new Map<string, Record<string, StoredSkinSettingValue>>([
       ['synesthesia', { theme: 'light', offset: -12, glow: false }],
       ['lattice', {}],
     ]);
-    expect(parseStoredSkinSettings(serializeStoredSkinSettings(settings))).toEqual(settings);
-  });
-
-  it('stores values per skin id under a versioned map', () => {
-    const settings: StoredSkinSettings = new Map<string, Record<string, StoredSkinSettingValue>>([
-      ['phantom', { glow: true }],
-    ]);
-    expect(JSON.parse(serializeStoredSkinSettings(settings))).toEqual({
+    const raw = JSON.stringify({
       version: 0,
-      skins: { phantom: { glow: true } },
+      skins: { synesthesia: { theme: 'light', offset: -12, glow: false }, lattice: {} },
     });
+    expect(parseStoredSkinSettings(raw)).toEqual(settings);
   });
 
   it('drops values that are not a string, a finite number, or a boolean', () => {
@@ -58,6 +52,20 @@ describe('parseStoredSkinSettings', () => {
     expect(parseStoredSkinSettings('"text"').size).toBe(0);
     expect(parseStoredSkinSettings(JSON.stringify({ version: 1, skins: { a: { x: 1 } } })).size).toBe(0);
     expect(parseStoredSkinSettings(JSON.stringify({ version: 2, skins: { a: { x: 1 } } })).size).toBe(0);
+  });
+});
+
+describe('SkinSettingsStore', () => {
+  it('starts from the saved settings and keeps each change for the page', () => {
+    const saved = { a: { theme: 'light' } };
+    const store = new SkinSettingsStore(saved);
+    expect(store.get('a')).toEqual({ theme: 'light' });
+    store.change((settings) => setStoredSkinSetting(settings, 'b', 'glow', false));
+    store.change((settings) => setStoredSkinSetting(settings, 'a', 'theme', 'dark'));
+    expect(Object.fromEntries(store.current)).toEqual({ a: { theme: 'dark' }, b: { glow: false } });
+    // The document the page opened with stays as it was read.
+    expect(saved).toEqual({ a: { theme: 'light' } });
+    expect(new SkinSettingsStore().get('a')).toBeUndefined();
   });
 });
 

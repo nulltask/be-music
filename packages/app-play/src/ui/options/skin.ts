@@ -5,9 +5,8 @@ import { selectBinding, paneOptions } from '../../pane-controls.ts';
 import { resolveBeMusicSkinSettings } from '@be-music/player-skin-sdk';
 import { hasAnyLR2Skin } from '../../family-dispatch.ts';
 import { playerFullscreenElement, toggleFullscreen } from '../../fullscreen.ts';
-import { renderResolutionLabel, renderResolutionSteps, storeRenderResolution } from '../../render-resolution.ts';
+import { renderResolutionLabel, renderResolutionSteps } from '../../render-resolution.ts';
 import { ADD_SKIN_ENABLED, BE_MUSIC_SKINS } from '../../services/built-in-skins.ts';
-import { storePlayLayout, storeRenderer, storeSkinEffects } from '../../services/settings.ts';
 import { describeSkinSettingControllers, setStoredSkinSetting } from '../../skin-settings.ts';
 import type { SkinFamilyOverride } from '../../types.ts';
 import type { OptionsDialog } from './index.ts';
@@ -56,8 +55,7 @@ export function buildSkinFolder(this: OptionsDialog): void {
     Full: 'full',
     Reduced: 'reduced',
     Off: 'off',
-  }).on('change', ({ value: level }) => {
-    storeSkinEffects(level);
+  }).on('change', () => {
     this.deps.handleSkinFamilyOverrideChange(this.guiState.skinFamilyOverride);
   });
   // Both make the select screen again, so they wait for the play to end.
@@ -72,7 +70,6 @@ export function buildSkinFolder(this: OptionsDialog): void {
     'Render resolution',
     Object.fromEntries(resolutionSteps.map((value) => [renderResolutionLabel(value), value])),
   ).on('change', ({ value }) => {
-    storeRenderResolution(value);
     this.sceneHost.setResolution(value);
   });
   // Measures the frame rate at each resolution on whatever screen is showing and keeps the highest that holds it.
@@ -84,13 +81,13 @@ export function buildSkinFolder(this: OptionsDialog): void {
   selectBinding(this.place('renderer'), this.guiState, 'renderer', 'Renderer (applies on reload)', {
     'WebGL 2': 'webgl',
     WebGPU: 'webgpu',
-  }).on('change', ({ value: renderer }) => storeRenderer(renderer));
+  });
   // Auto picks the touch layout on phones and the desktop one elsewhere; applies from the next play.
   selectBinding(this.place('playLayout'), this.guiState, 'playLayout', 'Play layout', {
     Auto: 'auto',
     Desktop: 'standard',
     Touch: 'touch',
-  }).on('change', ({ value: choice }) => storePlayLayout(choice));
+  });
   // The same toggle as double-clicking the playfield, for pointers where a double click is awkward.
   this.place('toggleFullscreen')
     .addButton({ title: 'Toggle fullscreen' })

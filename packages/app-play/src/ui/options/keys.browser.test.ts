@@ -5,7 +5,7 @@ import { OptionFolder } from '../options-controls.ts';
 import { OptionsDialog, type OptionsDialogDeps } from './index.ts';
 import { buildKeyConfigFolder } from './keys.ts';
 import { OptionLayout } from './layout.ts';
-import { storedSkinSettings } from '../../skin-settings.ts';
+import { SkinSettingsStore } from '../../skin-settings.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -14,6 +14,7 @@ afterEach(() => {
 
 test('one key press goes to the one row that waits for it', () => {
   const guiState = createPlayerGUIState({
+    settings: {},
     signals: {} as never,
     devicePixelRatio: 1,
     builtInSkinId: () => 'default',
@@ -21,7 +22,8 @@ test('one key press goes to the one row that waits for it', () => {
   });
   const menu = new OptionsDialog({
     settings: guiState,
-    skinSettings: storedSkinSettings(),
+    startSettings: {},
+    skinSettings: new SkinSettingsStore(),
     beatorajaSkinOverridesByType: new Map(),
     audioContext: () => undefined,
     gameplayView: () => undefined,

@@ -9,7 +9,7 @@ import { fitVideoBGARect, resizeVideoBGARect } from './bga-layout.ts';
  */
 
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import { resolveDXRankLabel } from '@be-music/player-engine/ruleset';
+import { gaugeBorderPercent, gaugePercent, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { resolveNonstopSongInfoState, type NonstopSongInfo } from '@be-music/player-engine/course';
 import {
   formatJudgeDetail,
@@ -285,8 +285,8 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     bad: ctx.play.score.bad,
     poor: ctx.play.score.shownPoor,
     judgmentTotals,
-    gauge: ctx.play.gaugeState.current,
-    clearThreshold: ctx.play.gaugeState.clearThreshold,
+    gauge: gaugePercent(ctx.play.gaugeState),
+    clearThreshold: gaugeBorderPercent(ctx.play.gaugeState),
     laneCount: ctx.play.laneChannels.length,
     laneChannels: ctx.play.laneChannels,
     playVariant: resolveLanePlayVariant(ctx.play.chartPlayVariant, ctx.play.footPedalChannel),
@@ -649,9 +649,7 @@ function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer'
     poor: second.score.shownPoor,
     judgmentTotals: countJudgmentTotals(second.score),
     gauge: second.playState.gauge,
-    ...(second.gauge !== undefined && second.gauge.max > 0
-      ? { clearThreshold: (second.gauge.clearThreshold / second.gauge.max) * 100 }
-      : {}),
+    ...(second.gauge !== undefined && second.gauge.max > 0 ? { clearThreshold: gaugeBorderPercent(second.gauge) } : {}),
     gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.playState.gaugeType) ?? 'GROOVE',
     gaugeSurvival: second.gauge?.survival === true,
     ...(second.name !== undefined ? { name: second.name } : {}),

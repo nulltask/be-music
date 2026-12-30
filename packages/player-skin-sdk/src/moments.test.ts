@@ -18,10 +18,7 @@ const base: MomentInput = {
   gauge: 20,
   clearThreshold: 80,
   survival: false,
-  judged: 0,
   totalNotes: 300,
-  bad: 0,
-  poor: 0,
 };
 
 describe('updateMoments', () => {
@@ -57,24 +54,27 @@ describe('updateMoments', () => {
     expect(state.clearAtMs).toBeUndefined();
   });
 
-  it('stamps a full combo once every note is judged without BAD / POOR', () => {
-    let state = updateMoments(createMomentState(), { ...base, judged: 299, nowMs: 1 });
+  it('stamps a full combo once the combo covers every note', () => {
+    let state = updateMoments(createMomentState(), { ...base, combo: 299, nowMs: 1 });
     expect(state.fullComboAtMs).toBeUndefined();
-    state = updateMoments(state, { ...base, judged: 300, nowMs: 2 });
+    state = updateMoments(state, { ...base, combo: 300, nowMs: 2 });
     expect(state.fullComboAtMs).toBe(2);
-    state = updateMoments(state, { ...base, judged: 300, nowMs: 9 });
+    state = updateMoments(state, { ...base, combo: 300, nowMs: 9 });
     expect(state.fullComboAtMs).toBe(2);
   });
 
   it("follows the play's own full-combo verdict over the note count", () => {
-    const longer = updateMoments(createMomentState(), { ...base, judged: 300, fullCombo: false, nowMs: 2 });
+    const longer = updateMoments(createMomentState(), { ...base, combo: 300, fullCombo: false, nowMs: 2 });
     expect(longer.fullComboAtMs).toBeUndefined();
-    const shorter = updateMoments(createMomentState(), { ...base, judged: 290, fullCombo: true, nowMs: 3 });
+    const shorter = updateMoments(createMomentState(), { ...base, combo: 290, fullCombo: true, nowMs: 3 });
     expect(shorter.fullComboAtMs).toBe(3);
   });
 
-  it('does not call a run with a POOR a full combo', () => {
-    const state = updateMoments(createMomentState(), { ...base, judged: 300, poor: 1, nowMs: 2 });
+  it('does not call a run whose combo was cut a full combo, though every note was hit', () => {
+    // A POOR on the first note, or under beatoraja's 5 KEY and 9 KEY rules an empty POOR at any time.
+    let state = updateMoments(createMomentState(), { ...base, combo: 120, nowMs: 1 });
+    state = updateMoments(state, { ...base, combo: 0, nowMs: 2 });
+    state = updateMoments(state, { ...base, combo: 180, nowMs: 3 });
     expect(state.fullComboAtMs).toBeUndefined();
   });
 });
