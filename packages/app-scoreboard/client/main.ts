@@ -1,6 +1,5 @@
 import { normalizeHandle, normalizeDisplayName } from '../src/profile-validation.ts';
-import { html, render, svg } from 'lit';
-import { live } from 'lit/directives/live.js';
+import { html, render } from 'lit';
 import './references.ts';
 import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
 /**
@@ -32,6 +31,8 @@ function say(message: string | undefined, selector: string | BeMusicStatusElemen
   const target = typeof selector === 'string' ? document.querySelector<BeMusicStatusElement>(selector) : selector;
   if (target === null) return;
   target.message = message;
+  target.state = undefined;
+  target.detail = undefined;
   target.hidden = message === undefined;
 }
 
@@ -87,7 +88,7 @@ async function request(path: string, init: RequestInit) {
   return response;
 }
 
-function unexpected(error: unknown, target: string | HTMLElement = '[data-account-status]') {
+function unexpected(error: unknown, target: string | BeMusicStatusElement = '[data-account-status]') {
   renderFeedback(target, error instanceof RequestFailure ? error.explanation : t.errors.unknown, 'error', error);
 }
 
@@ -334,10 +335,7 @@ async function saveRivalChange(button: HTMLButtonElement, path: string, init: Re
   } catch (cause) {
     if (line) unexpected(cause, line);
   } finally {
-    if (error && line) {
-      line.message = error;
-      line.hidden = false;
-    }
+    if (error && line) say(error, line);
     for (const control of controls) {
       if (control.dataset.accountAction !== 'reorder-rivals' || control.hasAttribute('data-rival-order'))
         control.disabled = false;
@@ -360,8 +358,7 @@ document.addEventListener('click', (event) => {
   if (button.closest('[data-rival-scope]')) {
     if (savingRivals) return;
     for (const line of document.querySelectorAll<BeMusicStatusElement>('[data-rival-status]:not([hidden])')) {
-      line.message = undefined;
-      line.hidden = true;
+      say(undefined, line);
     }
   }
   const dialog = button.closest('dialog');
@@ -593,36 +590,23 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * Shows a message with its icon and folded technical details. The status element draws them in its shadow root: an
+ * update in place morphs the page around it, and would remove nodes rendered straight into the page.
+ */
 function renderFeedback(
-  selector: string | HTMLElement,
+  target: string | BeMusicStatusElement,
   message: string,
   state: 'pending' | 'success' | 'error',
   error?: unknown,
 ) {
-  const root = typeof selector === 'string' ? document.querySelector<HTMLElement>(selector) : selector;
-  if (!root) return;
-  if (root.matches('be-music-status')) (root as BeMusicStatusElement).message = undefined;
-  const detail = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const icon =
-    state === 'success' ? svg`<path d="m5 12 4 4L19 6"/>` : svg`<path d="M12 3 2 21h20L12 3ZM12 10v4m0 3v.1"/>`;
-  root.hidden = false;
-  render(
-    html`<div class=${state === 'error' ? 'text-destructive' : ''}>
-      <div class="flex items-start gap-2">
-        ${state === 'pending' ? null : html`<svg aria-hidden="true" class="mt-0.5 size-4 shrink-0" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">${icon}</svg>`}
-        <span>${message}</span>
-      </div>
-      ${
-        detail
-          ? html`<details .open=${live(false)} class="mt-2 text-muted-foreground">
-              <summary class="cursor-pointer">${t.errorDetails}</summary>
-              <div class="break-all font-mono text-xs">${detail}</div>
-            </details>`
-          : null
-      }
-    </div>`,
-    root,
-  );
+  const line = typeof target === 'string' ? document.querySelector<BeMusicStatusElement>(target) : target;
+  if (!line) return;
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  line.message = message;
+  line.state = state === 'pending' ? undefined : state;
+  line.detail = text ? { label: t.errorDetails, text } : undefined;
+  line.hidden = false;
 }
 
 async function copyShareLink() {
@@ -696,8 +680,8 @@ function updateReport(field: HTMLTextAreaElement, submit = false) {
   const form = field.form!;
   const length = field.value.trim().length;
   const count = form.querySelector<HTMLElement>('[data-report-count]')!;
-  render(html`${length}`, count);
-  const line = form.querySelector<HTMLElement>('#report-error')!;
+  count.textContent = String(length);
+  const line = form.querySelector<BeMusicStatusElement>('#report-error')!;
   const message = length > 500 ? form.dataset.long : submit && !length ? form.dataset.required : undefined;
   if (message) {
     field.setAttribute('aria-invalid', 'true');
@@ -713,6 +697,12 @@ function updateReport(field: HTMLTextAreaElement, submit = false) {
 document.addEventListener('input', (event) => {
   const field = event.target;
   if (field instanceof HTMLTextAreaElement && field.form?.matches('[data-report-form]')) updateReport(field);
+});
+
+/** An update in place keeps the typed reason but resets the counter to the server's. */
+document.addEventListener('htmx:after:settle', () => {
+  const field = document.querySelector<HTMLTextAreaElement>('[data-report-form] textarea');
+  if (field) updateReport(field);
 });
 
 document.addEventListener('submit', (event) => {
@@ -737,7 +727,7 @@ document.addEventListener('submit', (event) => {
       root.querySelector<HTMLElement>('[data-report-receipt]')!.hidden = false;
     })
     .catch((error: unknown) =>
-      renderFeedback(form.querySelector<HTMLElement>('#report-error')!, form.dataset.failed!, 'error', error),
+      renderFeedback(form.querySelector<BeMusicStatusElement>('#report-error')!, form.dataset.failed!, 'error', error),
     )
     .finally(() => {
       button.disabled = false;

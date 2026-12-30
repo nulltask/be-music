@@ -267,6 +267,7 @@ function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: M
           <button type="button" class="btn" data-variant="ghost" data-account-action="close-dialogs" autofocus>
             ${t.account.cancel}
           </button>
+          <be-music-status class="text-destructive text-sm" data-auth-status role="status" hidden></be-music-status>
         </section>
       </div>
     </dialog>`;
