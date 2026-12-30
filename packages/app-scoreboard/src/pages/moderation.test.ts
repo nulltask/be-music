@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import { score, scoreResult } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
 import { reassignScores } from '../scores/reassign.ts';
-import { rebuildBestScores } from '../scores/bests.ts';
+import { recomputeBests } from '../scoring/bests.ts';
 import { insightsFixture } from '../test-support/insights.ts';
 import { ja } from './i18n/ja.ts';
 import { signInAnonymously, ORIGIN } from '../test-support/support.ts';
@@ -117,7 +117,7 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
 });
 
 test('a hold rolls back on failure and keeps the same independent bests as a full rebuild', async () => {
-  const { db, env, request, dispose, scoreId, fingerprint } = await insightsFixture();
+  const { db, env, request, dispose, scoreId } = await insightsFixture();
   try {
     const original = (await db.select().from(score))[0]!;
     const result = (await db.select().from(scoreResult))[0]!;
@@ -160,7 +160,7 @@ test('a hold rolls back on failure and keeps the same independent bests as a ful
     expect(actual).toMatchObject([
       { best_ex_score_id: 'copy0', best_lamp_score_id: 'copy1', min_miss_score_id: 'copy2', play_count: 3 },
     ]);
-    await rebuildBestScores(db, original.userId, [fingerprint], 500);
+    await db.batch(recomputeBests(db, 'chart', { userIds: [original.userId] }, 500));
     expect(actual).toEqual(await bests());
   } finally {
     await dispose();

@@ -1,5 +1,5 @@
 import { replayObservation } from './replay-reuse.ts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   checkReplayEligibility,
@@ -16,7 +16,7 @@ import { refreshChartListing } from '../charts.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, score, scoreResult } from '../db/schema.ts';
 import { rankOfExScore, countPlayers } from '../ranking.ts';
-import { mergeBestScores } from '../scoring/best.ts';
+import { improvedBests, recomputeBests } from '../scoring/bests.ts';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
@@ -31,7 +31,6 @@ import {
   putChartDocument,
 } from './played-chart.ts';
 import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
-import { mergedBestColumns, selectBestScores, toBestScoreRow, toBestScores } from './bests.ts';
 import { simulatePlay, type NotSimulatedOutcome } from './simulate-play.ts';
 import { storeOnce } from './store-once.ts';
 
@@ -148,8 +147,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       ),
     );
     const missCount = resolveRulesetResultMissCount(result);
-    const play = { scoreId, playedAt: now, exScore: result.exScore, lamp, missCount };
-    return { ruleset, outcome, result, lamp, missCount, play, failureSegment };
+    return { ruleset, outcome, result, lamp, missCount, failureSegment };
   });
   // A result with an outcome moves no personal best and takes no place in a ranking.
   const ranked = figures.filter(({ outcome }) => outcome === undefined);
@@ -184,36 +182,30 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
         failureSegment: failureSegment ?? null,
       }),
     ),
-    // An unranked play moves no personal best. The row holds this play alone; a stored best is merged with it.
-    ...(unranked !== undefined ? [] : ranked).map(({ ruleset, play }) =>
-      db
-        .insert(bestScore)
-        .values(
-          toBestScoreRow(
-            { userId: input.userId, chartFingerprint, ruleset, assisted },
-            mergeBestScores(undefined, play).next,
-            playedRuleset === ruleset,
-            now,
-          ),
-        )
-        .onConflictDoUpdate({
-          target: [bestScore.userId, bestScore.chartFingerprint, bestScore.ruleset, bestScore.assisted],
-          set: mergedBestColumns(bestScore, play.lamp),
-        }),
-    ),
+    ...recomputeBests(db, 'chart', { playId: scoreId }, now),
   ];
-  // The batch is one transaction, so the bests it reads first are the very ones its upserts merge the play into, even
-  // when another play of the same player is being stored at the same time.
+  // The batch is one transaction, so the bests it reads before and after the play differ by this play alone, even when
+  // another play of the same player is being stored at the same time.
+  const bests = db
+    .select()
+    .from(bestScore)
+    .where(
+      and(
+        eq(bestScore.userId, input.userId),
+        eq(bestScore.chartFingerprint, chartFingerprint),
+        eq(bestScore.assisted, assisted),
+      ),
+    );
   const batch = await storeOnce({
     id: scoreId,
-    store: () => db.batch([selectBestScores(db, input.userId, chartFingerprint, assisted), ...statements]),
+    store: () => db.batch([bests, ...statements, bests]),
     findStored: () => findStoredPlay(db, submissionId, input),
     blobs,
     replayKey,
   });
   if ('stored' in batch) return batch.stored;
   const [bestsBefore] = batch.rows;
-  const currentBests = new Map(bestsBefore.map((row) => [row.ruleset, toBestScores(row)]));
+  const bestsAfter = batch.rows.at(-1) as typeof bestsBefore;
   // The results that take no place in a ranking: every one of an unranked play, and those with an outcome.
   const unrankedOutcomes = figures.flatMap(({ ruleset, outcome, result, lamp, missCount }) =>
     outcome !== undefined || unranked !== undefined
@@ -235,11 +227,13 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   const [, rankedOutcomes] = await Promise.all([
     refreshChartListing(db, chartFingerprint),
     Promise.all(
-      ranked.map(async ({ ruleset, result, lamp, missCount, play }): Promise<RulesetOutcome> => {
-        const update = mergeBestScores(currentBests.get(ruleset), play);
+      ranked.map(async ({ ruleset, result, lamp, missCount }): Promise<RulesetOutcome> => {
+        const before = bestsBefore.find((row) => row.ruleset === ruleset);
+        // A ranked play counts, so its player has a best under the ruleset.
+        const after = bestsAfter.find((row) => row.ruleset === ruleset)!;
         const filter = { chartFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
         const [rank, players] = await Promise.all([
-          rankOfExScore(db, filter, update.next.bestEx, input.userId),
+          rankOfExScore(db, filter, after.bestEx, input.userId),
           countPlayers(db, filter),
         ]);
         return {
@@ -251,7 +245,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
           missCount,
           rank,
           players,
-          improved: update.improved,
+          improved: improvedBests(scoreId, before, after),
         };
       }),
     ),
