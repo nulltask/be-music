@@ -9,6 +9,7 @@ import {
   resolveVideoColorDepth,
   resolveVideoFilePlayback,
   resolveVideoFilePosition,
+  type ChartFolder,
   type VideoFilePlayback,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
@@ -24,11 +25,11 @@ export interface ChartVideo {
 /** Loads the chart's own video, or `undefined` where it has none, or none that can be read. */
 export async function loadChartVideo(
   chart: BeMusicJSON,
-  options: { readonly baseDir: string; readonly videoBGAStreaming?: boolean; readonly signal?: AbortSignal },
+  options: { readonly folder: ChartFolder; readonly videoBGAStreaming?: boolean; readonly signal?: AbortSignal },
 ): Promise<ChartVideo | undefined> {
   const file = resolveChartVideoFile(chart);
   if (file === undefined) return undefined;
-  const path = await resolveMediaPath(options.baseDir, file.path, options.signal);
+  const path = await resolveMediaPath(options.folder, file.path, options.signal);
   if (path === undefined) return undefined;
   const video = await loadVideoAsFrameSource(path, 'base', options.videoBGAStreaming, options.signal);
   throwIfAborted(options.signal);

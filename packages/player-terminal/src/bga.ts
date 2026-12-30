@@ -8,6 +8,8 @@ import {
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   type BmsonBGAEventCue,
+  type ChartFolder,
+  openChartFolder,
   pickBGAOpacity,
   pickBGATint,
   type BGAOpacityTimelines,
@@ -839,7 +841,8 @@ export async function createBgaANSIRenderer(
     });
   };
 
-  const chartVideo = await loadChartVideo(json, options);
+  const folder = openChartFolder(options.baseDir);
+  const chartVideo = await loadChartVideo(json, { ...options, folder });
   if (ownVideoPath !== undefined) reportLoadProgress(ownVideoPath);
   // A `#VIDEOFILE` shows through the black of the base and POOR images too, not of the layers alone.
   const isUnderImages = chartVideo?.playback.command === 'VIDEOFILE' && json.sourceFormat !== 'bmson';
@@ -855,7 +858,7 @@ export async function createBgaANSIRenderer(
       loadFramesByKeys({
         keys: baseKeys,
         resources: resourceDefinitions,
-        baseDir: options.baseDir,
+        folder,
         mode: isUnderImages ? 'keyed-base' : 'base',
         width: displaySize.width,
         height: displaySize.height,
@@ -868,7 +871,7 @@ export async function createBgaANSIRenderer(
       loadFramesByKeys({
         keys: poorKeys,
         resources: resourceDefinitions,
-        baseDir: options.baseDir,
+        folder,
         mode: isUnderImages ? 'keyed-base' : poorMode,
         width: displaySize.width,
         height: displaySize.height,
@@ -881,7 +884,7 @@ export async function createBgaANSIRenderer(
       loadFramesByKeys({
         keys: layerKeys,
         resources: resourceDefinitions,
-        baseDir: options.baseDir,
+        folder,
         mode: layerMode,
         width: displaySize.width,
         height: displaySize.height,
@@ -894,7 +897,7 @@ export async function createBgaANSIRenderer(
       loadFramesByKeys({
         keys: layer2Keys,
         resources: resourceDefinitions,
-        baseDir: options.baseDir,
+        folder,
         mode: layerMode,
         width: displaySize.width,
         height: displaySize.height,
@@ -958,7 +961,7 @@ export async function createBgaANSIRenderer(
 async function loadFramesByKeys(params: {
   keys: ReadonlySet<string>;
   resources: ReadonlyMap<string, BGAResource>;
-  baseDir: string;
+  folder: ChartFolder;
   mode: ResourceFrameMode;
   width: number;
   height: number;
@@ -971,7 +974,7 @@ async function loadFramesByKeys(params: {
   const {
     keys,
     resources,
-    baseDir,
+    folder,
     mode,
     width,
     height,
@@ -994,7 +997,7 @@ async function loadFramesByKeys(params: {
       }
       const resourcePath = definition.path;
       const preserveSourceGeometry = definition.regions.length > 0;
-      const resolved = await resolveMediaPath(baseDir, resourcePath, signal);
+      const resolved = await resolveMediaPath(folder, resourcePath, signal);
       if (!resolved) {
         onLoadProgress?.(resourcePath);
         return;
@@ -1095,7 +1098,7 @@ async function loadTerminalANSIImageInternal(
   throwIfAborted(options.signal);
   const displaySize = normalizeTerminalImageDisplaySize(options.width, options.height);
   const resizeAlgorithm = options.imageResizeAlgorithm ?? DEFAULT_IMAGE_RESIZE_ALGORITHM;
-  const sourceFrame = await loadTerminalImageSourceFrame(baseDir, mediaPath, options.signal);
+  const sourceFrame = await loadTerminalImageSourceFrame(openChartFolder(baseDir), mediaPath, options.signal);
   if (!sourceFrame) {
     return undefined;
   }
