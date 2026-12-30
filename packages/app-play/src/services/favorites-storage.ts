@@ -24,6 +24,13 @@ export function parseStoredFavorites(raw: string | null | undefined): BrowseFavo
   }
 }
 
+/** The lists of stored favourites that this version does not know, which {@link parseStoredFavorites} leaves out. */
+export function unknownFavorites(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const { music: _music, charts: _charts, courses: _courses, ...unknown } = value as Record<string, unknown>;
+  return unknown;
+}
+
 /**
  * The favourites as `storage` has them, or none when it is blocked or it is unknown whose they are. The page's own are
  * {@link storedFavorites}, where a mark just made counts before it is stored.

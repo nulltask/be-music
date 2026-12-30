@@ -2,15 +2,13 @@
 // (`option-settings.ts`) is the only stored copy of a player's settings: a second copy under a key every owner shares
 // brings one account's values to the next. The exceptions are the device settings below, for a page that cannot tell
 // whose settings to open. Nothing here copies them into another owner's document.
-import type { OptionSettings } from './option-settings.ts';
-
-/** Option values as a key's text holds them. `pickSettings` in `option-settings.ts` checks each one. */
-export type RawOptionSettings = Partial<Record<keyof OptionSettings, unknown>>;
+import type { OptionSettings, RawOptionSettings } from './option-settings.ts';
+import type { OptionStorageKey } from './player-storage.ts';
 
 /** One `localStorage` key that every owner on this browser shares. */
 interface SharedKey {
-  readonly key: `be-music.${string}`;
-  /** The options in `text`; none when it is unreadable. */
+  readonly key: OptionStorageKey;
+  /** The options in `text`, which `checkOptionSettings` checks; none when it is unreadable. */
   readonly read: (text: string) => RawOptionSettings;
 }
 

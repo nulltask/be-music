@@ -33,7 +33,7 @@ import { lookupCourseBestRecord } from '../../course-result.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { mergeFavoriteEdits, storedFavorites } from '../../services/favorites-storage.ts';
 import { afterListsStored } from '../../services/stored-list.ts';
-import { playerLang } from '../../player-copy.ts';
+import { playerLang, playerText } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
@@ -298,7 +298,8 @@ export class SelectRoute {
   private async syncFavorites(): Promise<void> {
     if (!optionSettingsSync.favoritesPending) return;
     await optionSettingsSync.flush();
-    if (optionSettingsSync.favoritesPending)
+    if (optionSettingsSync.tooLarge) this.setStatus(playerText().shell.settingsTooLarge);
+    else if (optionSettingsSync.favoritesPending)
       this.setStatus(
         playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
       );

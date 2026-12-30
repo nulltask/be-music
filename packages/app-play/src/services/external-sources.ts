@@ -95,6 +95,15 @@ export function parseExternalSources(value: unknown): ExternalSource[] {
   return sources;
 }
 
+/** The stored sources of a kind this version does not know, which {@link parseExternalSources} leaves out. */
+export function sourcesOfUnknownKind(value: unknown): { url: string; kind: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => {
+    const { url, kind } = (item ?? {}) as { url?: unknown; kind?: unknown };
+    return typeof kind === 'string' && kind !== 'catalog' && kind !== 'manifest' && typeof url === 'string';
+  });
+}
+
 /**
  * The registered external sources as `storage` has them ({@link externalSourceList} has the page's); none when nothing
  * is stored or storage is blocked.
