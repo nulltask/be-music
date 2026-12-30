@@ -74,7 +74,6 @@ export async function newestReleases(
     const { cursor, limit = NEWEST_PAGE_SIZE } = parsed.output;
     const conditions = [
       LISTED_RELEASE,
-      "p.status = 'active'",
       'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
     ];
     const params: (string | number)[] = [];

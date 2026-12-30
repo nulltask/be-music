@@ -228,8 +228,16 @@ export interface BeatorajaPlayEngineInput {
   readonly judgedNoteCount?: number;
 }
 
+/** Whether AUTO PLAY plays, and whether such a play shows its BGA. AUTO can be switched during a play. */
+interface AutoState {
+  readonly autoPlay: boolean;
+  readonly bga: boolean | undefined;
+}
+
 /** What the bridge reads of one frame of the play. */
 export interface BeatorajaPlayBridgeFrame {
+  /** Whether AUTO PLAY plays now. Omitted: as the play started. */
+  readonly autoState?: AutoState;
   /** The play clock, in ms: the skin's timers count on it. */
   readonly nowMs: number;
   readonly judgeTimingMs?: number;
@@ -382,6 +390,10 @@ export class BeatorajaPlayBridge {
   /** The FAST / SLOW op of each plate's keys and scratch ({@link resolveBeatorajaSplitJudge}), by their slot. */
   private readonly splitFastSlowOps: (number | undefined)[] = [];
   private screenOps: BeatorajaScreenOpInput = {};
+  /** What the start ops in force say of AUTO. */
+  private autoState: AutoState;
+  /** The ops the play starts with, in a state of AUTO. */
+  private readonly startOpsIn: (state: AutoState) => readonly number[];
   /** The POOR BGA ops lit on the last frame. */
   private poorBGAOps: readonly number[] = [];
   /** Two players play, so the 2P side has ops of its own. */
@@ -540,20 +552,22 @@ export class BeatorajaPlayBridge {
     };
     this.refreshClock();
     this.screenOps = options.playStyle !== undefined ? { playStyle: options.playStyle } : {};
-    const startOps = resolveBeatorajaPlayStartOps({
-      // Generic keyboards borrow an SP theme frame; their note geometry and judging keep the generic variant.
-      playVariant: this.chartPlayVariant.startsWith('generic-') ? '7' : this.chartPlayVariant,
-      autoPlay: options.autoPlay === true,
-      ...(options.replay !== undefined ? { replay: options.replay } : {}),
-      ...(options.bga !== undefined ? { bga: options.bga } : {}),
-      ...this.screenOps,
-      ...(this.startTraits !== undefined
-        ? { traits: { ...this.startTraits, random: options.chartFacts?.random } }
-        : {}),
-      ...(options.chartFacts?.difficulty !== undefined ? { difficulty: options.chartFacts.difficulty } : {}),
-      ...(options.chartFacts?.judgeRank !== undefined ? { judgeRank: options.chartFacts.judgeRank } : {}),
-    });
-    for (const op of startOps) this.activeOps.add(op);
+    this.autoState = { autoPlay: options.autoPlay === true, bga: options.bga };
+    this.startOpsIn = (state) =>
+      resolveBeatorajaPlayStartOps({
+        // Generic keyboards borrow an SP theme frame; their note geometry and judging keep the generic variant.
+        playVariant: this.chartPlayVariant.startsWith('generic-') ? '7' : this.chartPlayVariant,
+        autoPlay: state.autoPlay,
+        ...(options.replay !== undefined ? { replay: options.replay } : {}),
+        ...(state.bga !== undefined ? { bga: state.bga } : {}),
+        ...this.screenOps,
+        ...(this.startTraits !== undefined
+          ? { traits: { ...this.startTraits, random: options.chartFacts?.random } }
+          : {}),
+        ...(options.chartFacts?.difficulty !== undefined ? { difficulty: options.chartFacts.difficulty } : {}),
+        ...(options.chartFacts?.judgeRank !== undefined ? { judgeRank: options.chartFacts.judgeRank } : {}),
+      });
+    for (const op of this.startOpsIn(this.autoState)) this.activeOps.add(op);
   }
 
   /**
@@ -629,6 +643,7 @@ export class BeatorajaPlayBridge {
     this.chartPlayfield = frame.chartPlayfield ?? CHART_PLAYFIELD_IDENTITY;
     this.endDueLanes(frame.nowMs);
     this.applyFrameFacts(frame);
+    this.followAutoPlay(frame);
     if (frame.engine !== undefined) this.applyEngine(frame.engine, frame.hostNowMs ?? frame.nowMs);
     for (const event of frame.events) this.handle(event);
     // PLAY is the time played up to the engine's chart second, so it stands through a pause and moves with a seek; at
@@ -651,6 +666,17 @@ export class BeatorajaPlayBridge {
     this.judgeWindows = frame.judgeWindows;
     this.applyBMZ(frame);
     return this.renderContextAt(frame.nowMs);
+  }
+
+  /** Swaps the ops the play started with for those of AUTO PLAY, or of a manual play, once the play switches to it. */
+  private followAutoPlay({ autoState: next }: BeatorajaPlayBridgeFrame): void {
+    if (next === undefined || next.autoPlay === this.autoState.autoPlay) return;
+    const ops = this.startOpsIn(next);
+    const previous = this.startOpsIn(this.autoState);
+    for (const op of previous) if (!ops.includes(op)) this.activeOps.delete(op);
+    // Only what the switch brings: an op both have may have gone since the start, as NOW_LOADING has.
+    for (const op of ops) if (!previous.includes(op)) this.activeOps.add(op);
+    this.autoState = next;
   }
 
   /** What bmz-player's own ids read of the frame. */
@@ -836,7 +862,12 @@ export class BeatorajaPlayBridge {
       case 'seek':
         this.applySeek(event);
         return;
-      default:
+      // These change nothing the bridge keeps.
+      case 'bomb':
+      case 'bomb-retired':
+      case 'full-combo':
+      case 'gauge':
+      case 'view-setting':
         return;
     }
   }

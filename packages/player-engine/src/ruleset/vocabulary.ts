@@ -5,6 +5,7 @@
  * one rule that lamps a play or a course run.
  */
 export * from './clear-lamp.ts';
+export * from './gauge-id.ts';
 export * from './gauge-type.ts';
 export { isBmsonRecoveryDisabled, type BmsonTotalMode } from './bmson-total.ts';
 export * from './option-source.ts';

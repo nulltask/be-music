@@ -1,17 +1,8 @@
 /** Local ranking projection. Accounts owns profile edits in OIDC deployments. */
-import { generateHandle } from '@be-music/service-avatar';
+import { generateHandle, normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { handleHistory, profile } from './db/schema.ts';
-
-import { normalizeHandle, normalizeDisplayName } from './profile-validation.ts';
-export {
-  normalizeHandle,
-  normalizeDisplayName,
-  DISPLAY_NAME_MAX,
-  type HandleCheck,
-  type DisplayNameCheck,
-} from './profile-validation.ts';
 
 const HANDLE_ATTEMPTS = 5;
 

@@ -26,7 +26,10 @@ export const JUDGE_TIME_EPSILON_SECONDS = 1e-6;
 /** `#WAV00` — the sample a mine explosion plays, when the chart defines one. */
 export const LANDMINE_EXPLOSION_SAMPLE_KEY = '00';
 
-/** Everything about the play that stays fixed while it runs. */
+/**
+ * Everything about the play that stays fixed while it runs. No field is optional: live play and re-judging a replay each
+ * build one, and a field added here does not compile until both have decided on it (`undefined` where it has none).
+ */
 export interface JudgeCoreConfig {
   ruleset: RulesetConfig;
   /** Judged notes, sorted by time. The core marks them `judged` (and sets `visibleUntilBeat` on long notes). */
@@ -34,20 +37,20 @@ export interface JudgeCoreConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: TimedPlayableNote[] | undefined;
+  dummyNotes: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
   scratchChannels: ReadonlySet<string>;
   /** AUTO SCRATCH: the core plays the scratch lanes itself and ignores input on them. */
   autoScratch: boolean;
-  /** The assisted subset of scratchChannels; absent means all of them. */
-  autoScratchChannels?: ReadonlySet<string>;
+  /** The assisted subset of scratchChannels; `undefined` means all of them. */
+  autoScratchChannels: ReadonlySet<string> | undefined;
   /**
    * ANY KEY (#751): a press takes the nearest unjudged note in reach on any lane and holds that lane until its key comes
    * up (`any-key.ts`). Inputs keep naming the keys' own lanes; the core routes them.
    */
-  anyKey?: boolean;
+  anyKey: boolean;
   /**
    * Scale of the millisecond domain (`nowMs`, release-margin deadlines, lane press / release stamps) per chart second.
    * Live play runs it on the playback clock (`1000 / speed`, wall-clock milliseconds); a replay runs it on chart time
@@ -56,27 +59,27 @@ export interface JudgeCoreConfig {
   judgeMsPerChartSecond: number;
   /**
    * Skip building `trace` effects. Live play with a UI discards them (only the terminal log writes them), so it sets
-   * this to keep their objects off the judge path. Absent means they are emitted.
+   * this to keep their objects off the judge path.
    */
-  omitTraceEffects?: boolean;
+  omitTraceEffects: boolean;
   /** `#WAVxx` table, for the mine explosion sample. */
   wavResources: Readonly<Record<string, string>>;
   /**
    * The explosion slot by chart time in place of `#WAV00` (`PlayerPlayRuntime.landmineSampleKeys`), in time order: a
    * mine uses the last cue at or before its own time; a cue without `sampleKey` is silent.
    */
-  landmineSampleKeys?: ReadonlyArray<{ seconds: number; sampleKey?: string }>;
+  landmineSampleKeys: ReadonlyArray<{ seconds: number; sampleKey?: string }> | undefined;
   /** Object-id radix, for reading mine damage values. */
   idBase: 36 | 62;
   sourceFormat: BeMusicSourceFormat;
-  /** The base mine damage values are read in (`resolveLandmineDamageBase`): 62 for a `.bmd` chart; 36 when left out. */
-  mineDamageBase?: 36 | 62;
+  /** The base mine damage values are read in (`resolveLandmineDamageBase`): 62 for a `.bmd` chart. */
+  mineDamageBase: 36 | 62;
   /**
    * Authored time of the negative BPM that freezes chart events, autoplay, mines and miss sweeps.
    */
-  reversalSeconds?: number;
+  reversalSeconds: number | undefined;
   /** Observed activation tick used to mirror input times. */
-  reversalAnchor?: { readonly seconds: number };
+  reversalAnchor: { readonly seconds: number } | undefined;
   /**
    * The play ends the moment a survival gauge empties (`PlayerOptions.endOnFailure`): from the judgment that emptied
    * it on, nothing is scored (see `isJudgingClosed`).
@@ -86,11 +89,11 @@ export interface JudgeCoreConfig {
    * Practice starts here: earlier note heads (including their tails) are consumed without scoring, those of the branches
    * the `#CONDITIONAL` blocks passed take included.
    */
-  practiceFromSeconds?: number;
-  /** The chart second the play starts at: 0 when absent, below it for a play that starts before its chart. */
-  startSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
-  conditional?: ConditionalPlay;
+  practiceFromSeconds: number | undefined;
+  /** The chart second the play starts at: 0, or below it for a play that starts before its chart. */
+  startSeconds: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); `undefined` for a chart without any. */
+  conditional: ConditionalPlay | undefined;
 }
 
 /** The play's running result — the same shape as the engine's public `PlayerSummary`. */

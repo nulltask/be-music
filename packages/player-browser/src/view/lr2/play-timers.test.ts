@@ -308,11 +308,15 @@ describe('LR2PlayTimers', () => {
     expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 })).toBe(20);
     expect(startedOn({ type: 'GRADE-DEATH', current: 62, max: 100 })).toBe(20);
     expect(startedOn({ type: 'EXCLASS', current: 62, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'COURSE-HAZARD', current: 62, max: 100 })).toBe(20);
     expect(startedOn({ type: 'GRADE', current: 62, max: 100 })).toBeUndefined();
     expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 }, 'beatoraja')).toBeUndefined();
     // LR2 starts a course's GROOVE at 100 % without the timer; beatoraja runs it for any gauge at its top.
     expect(startedOn({ type: 'GRADE', current: 100, max: 100 })).toBeUndefined();
     expect(startedOn({ type: 'GRADE', current: 100, max: 100 }, 'beatoraja')).toBe(20);
+    // beatoraja's CLASS is the course gauge of the same picks.
+    expect(startedOn({ type: 'CLASS', current: 100, max: 100 })).toBeUndefined();
+    expect(startedOn({ type: 'CLASS', current: 100, max: 100 }, 'beatoraja')).toBe(20);
   });
 
   test('the first judgment below 100 % stops the timer a course stage started with', () => {

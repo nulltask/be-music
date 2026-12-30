@@ -32,6 +32,13 @@ const doc = (updatedAt = 20, gauge: 'HARD' | 'EASY' = 'HARD'): OptionSettingsDoc
 });
 const result = (value: unknown) =>
   new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+/** A server without a document, which takes what it is sent. */
+const echo = async (_url: unknown, init?: RequestInit) =>
+  init?.method === undefined ? new Response(null, { status: 204 }) : result(JSON.parse(init.body as string));
+const methodsOf = (doFetch: { mock: { calls: Parameters<typeof fetch>[] } }) =>
+  doFetch.mock.calls.map(([, init]) => init?.method ?? 'GET');
+const lastSent = (doFetch: { mock: { calls: Parameters<typeof fetch>[] } }) =>
+  JSON.parse(doFetch.mock.calls.at(-1)![1]!.body as string) as OptionSettingsDocument;
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -78,7 +85,7 @@ describe('OptionSettingsSync', () => {
     expect(doFetch).toHaveBeenCalledTimes(2);
   });
 
-  test('orders DELETE after an in-flight PUT and suppresses subsequent saves during reset', async () => {
+  test('sends a reset after an in-flight save and suppresses subsequent saves during it', async () => {
     vi.useFakeTimers();
     const storage = memory(),
       first = deferred<Response>();
@@ -86,7 +93,8 @@ describe('OptionSettingsSync', () => {
     const doFetch = vi
       .fn<typeof fetch>()
       .mockImplementationOnce(() => first.promise)
-      .mockImplementation(async (_url, init) => result(JSON.parse(init?.body as string)));
+      .mockImplementationOnce(async () => result(doc(25)))
+      .mockImplementation(echo);
     const sync = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
     sync.save(doc());
     const sending = sync.flush();
@@ -94,26 +102,28 @@ describe('OptionSettingsSync', () => {
     sync.save(doc(21, 'EASY'));
     const resetting = sync.reset();
     sync.save(doc(40));
-    expect(storage.getItem(OPTION_SETTINGS_STORAGE_KEY)).toBeNull();
+    expect(readStoredOptionSettings(storage)?.settings).toEqual({});
     expect(storage.getItem(RESET_PENDING_KEY)).not.toBeNull();
     first.resolve(result(doc(25)));
     await sending;
     await resetting;
     await vi.advanceTimersByTimeAsync(1000);
-    expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['PUT', 'DELETE']);
-    expect(storage.getItem(OPTION_SETTINGS_STORAGE_KEY)).toBeNull();
+    expect(methodsOf(doFetch)).toEqual(['PUT', 'GET', 'PUT']);
+    expect(lastSent(doFetch).settings).toEqual({});
+    expect(readStoredOptionSettings(storage)?.settings).toEqual({});
     expect(storage.getItem('be-music.chart-best-records')).toBe('keep');
     expect(storage.getItem(RESET_PENDING_KEY)).toBeNull();
   });
 
   test('reset cancels an unsent debounced save', async () => {
     vi.useFakeTimers();
-    const doFetch = vi.fn<typeof fetch>(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const doFetch = vi.fn<typeof fetch>(echo);
     const sync = new OptionSettingsSync({ storage: memory(), fetch: doFetch });
     sync.save(doc());
     await sync.reset();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['DELETE']);
+    expect(methodsOf(doFetch)).toEqual(['GET', 'PUT']);
+    expect(lastSent(doFetch).settings).toEqual({});
   });
 
   test('keeps an offline reset marker in local storage and retries it in a new page', async () => {
@@ -124,15 +134,13 @@ describe('OptionSettingsSync', () => {
     const first = new OptionSettingsSync({ storage, fetch: offline, now: () => 30 });
     await first.reset();
     expect(storage.getItem(RESET_PENDING_KEY)).not.toBeNull();
-    const online = vi.fn<typeof fetch>(async (_url, init) =>
-      init?.method === 'DELETE' ? result(JSON.parse(init.body as string)) : new Response(null, { status: 204 }),
-    );
+    const online = vi.fn<typeof fetch>(echo);
     await new OptionSettingsSync({ storage, fetch: online }).reconcile();
-    expect(online.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['DELETE', 'GET']);
+    expect(methodsOf(online)).toEqual(['GET', 'PUT']);
     expect(storage.getItem(RESET_PENDING_KEY)).toBeNull();
   });
 
-  test('retries deletion before publishing edits made after an offline reset', async () => {
+  test('sends the edits made after an offline reset with it, over a newer document', async () => {
     vi.useFakeTimers();
     const storage = memory();
     await new OptionSettingsSync({
@@ -142,18 +150,19 @@ describe('OptionSettingsSync', () => {
       },
       now: () => 30,
     }).reset();
-    const doFetch = vi.fn<typeof fetch>(async (_url, init) =>
-      init?.method === 'DELETE'
-        ? result({ version: 0, updatedAt: 500, settings: {}, deleted: true })
-        : result(JSON.parse(init?.body as string)),
+    const doFetch = vi.fn<typeof fetch>(async (url, init) =>
+      init?.method === undefined
+        ? result({ version: 0, updatedAt: 500, settings: { hiSpeed: 3, autoPlay: true } })
+        : echo(url, init),
     );
     const next = new OptionSettingsSync({ storage, fetch: doFetch });
     next.save(doc(31, 'EASY'));
     await next.flush();
-    expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['DELETE', 'PUT']);
-    expect(readStoredOptionSettings(storage)).toMatchObject({ settings: { gauge: 'EASY' } });
+    expect(methodsOf(doFetch)).toEqual(['GET', 'PUT']);
+    expect(lastSent(doFetch).settings).toEqual({ gauge: 'EASY' });
+    expect(readStoredOptionSettings(storage)?.settings).toEqual({ gauge: 'EASY' });
     expect(readStoredOptionSettings(storage)!.updatedAt).toBeGreaterThan(500);
-    expect(JSON.parse(doFetch.mock.calls[1]![1]!.body as string).updatedAt).toBeGreaterThan(500);
+    expect(lastSent(doFetch).updatedAt).toBeGreaterThan(500);
   });
 
   test('ignores a remote document stamped with an older version', async () => {
@@ -184,11 +193,16 @@ describe('OptionSettingsSync', () => {
       .mockImplementation(async (_url, init) => result(JSON.parse(init?.body as string)));
     const sync = new OptionSettingsSync({ storage, fetch: doFetch });
     await sync.reconcile();
-    expect(storage.getItem(OPTION_SETTINGS_STORAGE_KEY)).toBeNull();
+    expect(readStoredOptionSettings(storage)?.settings).toEqual({});
     expect(storage.getItem('be-music.chart-best-records')).toBe('keep');
+    const { updatedAt } = readStoredOptionSettings(storage)!;
+    expect(updatedAt).toBeGreaterThan(500);
     sync.save(doc(21, 'EASY'));
     await sync.flush();
-    expect(readStoredOptionSettings(storage)).toMatchObject({ updatedAt: 501, settings: { gauge: 'EASY' } });
+    expect(readStoredOptionSettings(storage)).toMatchObject({
+      updatedAt: updatedAt + 1,
+      settings: { gauge: 'EASY' },
+    });
   });
 
   test('does not publish or restore while reset retry is offline', async () => {
@@ -201,8 +215,7 @@ describe('OptionSettingsSync', () => {
     }).reset();
     const doFetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }));
     await new OptionSettingsSync({ storage, fetch: doFetch }).reconcile();
-    expect(doFetch).toHaveBeenCalledTimes(1);
-    expect(doFetch.mock.calls[0]![1]!.method).toBe('DELETE');
+    expect(methodsOf(doFetch)).toEqual(['GET']);
     expect(storage.getItem(RESET_PENDING_KEY)).not.toBeNull();
   });
 
@@ -295,7 +308,7 @@ test('replays only offline favorite edits after another browser removes a mark',
   }
 });
 
-test('retries a first offline favorite when the browser reconnects and respects an intervening reset', async () => {
+test('retries a first offline favorite when the browser reconnects, over an older version’s reset', async () => {
   setLibraryOwner('account-a');
   try {
     const storage = memory();
@@ -303,15 +316,17 @@ test('retries a first offline favorite when the browser reconnects and respects 
       .fn<typeof fetch>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(new Response(null, { status: 409 }))
-      .mockResolvedValueOnce(result({ version: 0, updatedAt: 10, settings: {}, deleted: true }));
+      .mockResolvedValueOnce(result({ version: 0, updatedAt: 10, settings: {}, deleted: true }))
+      .mockImplementationOnce(echo);
     const sync = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
-    sync.save({ ...doc(), settings: { favorites: { music: [], charts: ['new'] } } });
+    sync.save({ ...doc(), settings: { gauge: 'HARD', favorites: { music: [], charts: ['new'] } } });
     await sync.flush();
     expect(sync.favoritesPending).toBe(true);
     await sync.retryPendingEdits();
-    expect(doFetch).toHaveBeenCalledTimes(3);
+    expect(methodsOf(doFetch)).toEqual(['PUT', 'PUT', 'GET', 'PUT']);
+    expect(new Headers(doFetch.mock.calls.at(-1)?.[1]?.headers).get('be-music-settings-base')).toBe('10');
     expect(sync.favoritesPending).toBe(false);
-    expect(readStoredOptionSettings(storage)).toBeUndefined();
+    expect(readStoredOptionSettings(storage)?.settings.favorites).toEqual({ music: [], charts: ['new'] });
   } finally {
     setLibraryOwner(undefined);
   }
@@ -446,19 +461,15 @@ test.each([false, true])('retries a pending reset on reconnect with post-reset s
       throw new Error('offline');
     };
     await new OptionSettingsSync({ storage, fetch: offline, now: () => 30 }).reset();
-    const doFetch = vi
-      .fn<typeof fetch>()
-      .mockImplementationOnce(offline)
-      .mockImplementation(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const doFetch = vi.fn<typeof fetch>().mockImplementationOnce(offline).mockImplementation(echo);
     const next = new OptionSettingsSync({ storage, fetch: doFetch });
     if (edit) {
       next.save(doc(31, 'EASY'));
       await next.flush();
     } else await next.reconcile();
     await Promise.all([next.retryPendingEdits(), next.retryPendingEdits()]);
-    expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(
-      edit ? ['DELETE', 'DELETE', 'PUT'] : ['DELETE', 'DELETE'],
-    );
+    expect(methodsOf(doFetch)).toEqual(['GET', 'GET', 'PUT']);
+    expect(lastSent(doFetch).settings.gauge).toBe(edit ? 'EASY' : undefined);
     expect(readStoredOptionSettings(storage)?.settings.gauge).toBe(edit ? 'EASY' : undefined);
   } finally {
     setLibraryOwner(undefined);
@@ -469,32 +480,63 @@ test('a late reset acknowledgement cannot publish edits superseded by another ta
   const storage = memory();
   const reset = (updatedAt: number) => JSON.stringify({ version: 0, updatedAt, settings: {}, deleted: true });
   storage.setItem(RESET_PENDING_KEY, reset(30));
-  const doFetch = vi.fn<typeof fetch>(async (_url, init) => {
-    storage.removeItem(OPTION_SETTINGS_STORAGE_KEY);
-    storage.setItem(RESET_PENDING_KEY, reset(50));
-    return result(JSON.parse(init?.body as string));
+  const doFetch = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method !== undefined) {
+      storage.setItem(OPTION_SETTINGS_STORAGE_KEY, JSON.stringify({ version: 0, updatedAt: 50, settings: {} }));
+      storage.setItem(RESET_PENDING_KEY, reset(50));
+    }
+    return echo(url, init);
   });
   const sync = new OptionSettingsSync({ storage, fetch: doFetch });
   sync.save(doc(40));
   await sync.flush();
-  expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['DELETE']);
+  expect(methodsOf(doFetch)).toEqual(['GET', 'PUT']);
   expect(storage.getItem(RESET_PENDING_KEY)).toBe(reset(50));
+  expect(readStoredOptionSettings(storage)?.settings).toEqual({});
 });
 
 test.each([true, false])('a queued save cannot restore another tab’s reset (offline %s)', async (offline) => {
   const storage = memory();
-  const doFetch = vi.fn<typeof fetch>(async (_url, init) => result(JSON.parse(init?.body as string)));
+  const doFetch = vi.fn<typeof fetch>(echo);
   const sync = new OptionSettingsSync({ storage, fetch: doFetch });
   sync.save(doc(20));
   await new OptionSettingsSync({
     storage,
     now: () => 30,
-    fetch: async (_url, init) =>
-      offline ? new Response(null, { status: 503 }) : result(JSON.parse(init?.body as string)),
+    fetch: async (url, init) => (offline ? new Response(null, { status: 503 }) : echo(url, init)),
   }).reset();
   await sync.retryPendingEdits();
-  expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(offline ? ['DELETE'] : []);
-  expect(readStoredOptionSettings(storage)).toBeUndefined();
+  expect(methodsOf(doFetch)).toEqual(offline ? ['GET', 'PUT'] : ['PUT']);
+  expect(lastSent(doFetch).settings).toEqual({});
+  expect(readStoredOptionSettings(storage)?.settings).toEqual({});
+  expect(storage.getItem(RESET_PENDING_KEY)).toBeNull();
+});
+
+test('a save on its way does not bring back what another tab reset', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const read = deferred<Response>();
+    const asked = deferred<void>();
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockImplementationOnce(() => {
+        asked.resolve();
+        return read.promise;
+      });
+    const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+    sync.save(doc(20));
+    const sending = sync.flush();
+    await asked.promise;
+    await new OptionSettingsSync({ storage, fetch: echo, now: () => 30 }).reset();
+    read.resolve(result({ version: 0, updatedAt: 30, settings: {} }));
+    await sending;
+    expect(methodsOf(doFetch)).toEqual(['PUT', 'GET']);
+    expect(readStoredOptionSettings(storage)?.settings).not.toHaveProperty('gauge');
+  } finally {
+    setLibraryOwner(undefined);
+  }
 });
 
 test('still sends the in-memory edit when browser storage blocks writes', async () => {

@@ -356,6 +356,10 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       chart: play.chart ?? this.facts.chart,
       ...(this.facts.course !== undefined ? { course: this.facts.course } : {}),
       playOptions,
+      viewPreferences: {
+        showInvisibleNotes: play.options.showInvisibleNotes === true,
+        bpmGuideKinds: play.options.bpmGuideKinds,
+      },
       ...(scoreTargets !== undefined ? { scoreTargets } : {}),
       ...(this.facts.chartFacts !== undefined ? { chartFacts: this.facts.chartFacts } : {}),
       ...(this.facts.playerName !== undefined ? { playerName: this.facts.playerName } : {}),

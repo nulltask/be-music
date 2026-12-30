@@ -34,6 +34,7 @@ export function readBGAOverflowDeclaration(json: Pick<BeMusicJSON, 'bms' | 'bmso
       return { up: false, baseWidth: BMS_BGA_BASE_SIZE, baseHeight: BMS_BGA_BASE_SIZE };
     case 'Y':
       return { up: true, baseWidth: BMS_BGA_BASE_SIZE, baseHeight: BMS_BGA_BASE_SIZE };
+    case undefined:
     default:
       return undefined;
   }
