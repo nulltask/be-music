@@ -797,7 +797,7 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>Submit when</dt>
         <dd>
-          その譜面の自己ベスト EX-SCORE を超えたプレイだけ (初回は必ず、既定)
+          このブラウザーから Scoreboard に送ったその譜面の EX-SCORE の最高を超えたプレイだけ (初回は必ず、既定)
           か、毎回送るかを選びます。コースは常に送ります。
         </dd>
         <dt>Account</dt>
