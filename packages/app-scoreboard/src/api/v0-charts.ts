@@ -18,6 +18,7 @@ import {
   nearChartsResponse,
   opponentsQuery,
   opponentsResponse,
+  type Answer,
 } from './schemas.ts';
 
 /** The routes of the version 0 API that tell of charts for the web player's select screen. */
@@ -45,7 +46,9 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         c.env,
         bindingFingerprints(c.req.valid('json').chartFingerprints),
       );
-      return c.json({ available, offers: entries }, 200, { 'cache-control': 'private, no-store' });
+      return c.json({ available, offers: entries } satisfies Answer<typeof chartOffersResponse>, 200, {
+        'cache-control': 'private, no-store',
+      });
     },
   );
 
@@ -73,7 +76,9 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         ...c.req.valid('json'),
         ...(userId === undefined ? {} : { userId }),
       });
-      return c.json({ charts }, 200, { 'cache-control': 'private, no-store' });
+      return c.json({ charts } satisfies Answer<typeof chartSummariesResponse>, 200, {
+        'cache-control': 'private, no-store',
+      });
     },
   );
 
@@ -114,7 +119,7 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         limit,
         ...(after === undefined ? {} : { after }),
       });
-      return c.json(page, 200, noStore);
+      return c.json(page satisfies Answer<typeof nearChartsResponse>, 200, noStore);
     },
   );
 
@@ -148,7 +153,7 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         chartFingerprint: c.req.param('chartFingerprint'),
         ruleset: c.req.valid('query').ruleset,
       });
-      return c.json({ opponents }, 200, noStore);
+      return c.json({ opponents } satisfies Answer<typeof opponentsResponse>, 200, noStore);
     },
   );
 }

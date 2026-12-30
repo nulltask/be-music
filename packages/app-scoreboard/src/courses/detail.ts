@@ -9,7 +9,7 @@ import { countCoursePlayers, rankOfCourseExScore } from './ranking.ts';
 export interface CourseDetail {
   courseFingerprint: string;
   name: string;
-  kind: string;
+  kind: typeof course.$inferSelect.kind;
   constraints: string[];
   stages: Array<{
     chartFingerprint: string;

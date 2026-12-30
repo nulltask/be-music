@@ -3,7 +3,7 @@ import { describeRoute, resolver } from 'hono-openapi';
 import type { AppEnv } from '../app.ts';
 import { loadPlayer } from '../pages/data.ts';
 import { listDifficultyTables, loadTableProgress } from '../tables/progress.ts';
-import { errorResponse, tableProgressResponse, tablesResponse } from './schemas.ts';
+import { errorResponse, tableProgressResponse, tablesResponse, type Answer } from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   description,
@@ -23,7 +23,7 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
       description: 'The BMS difficulty tables the Scoreboard follows, by name. Each is read from its site once a day.',
       responses: { 200: json('The tables.', tablesResponse) },
     }),
-    async (c) => c.json({ tables: await listDifficultyTables(c.get('db')) }),
+    async (c) => c.json({ tables: await listDifficultyTables(c.get('db')) } satisfies Answer<typeof tablesResponse>),
   );
 
   v0.get(
@@ -43,7 +43,7 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
       if (player === undefined) return c.json({ error: 'not-found' }, 404);
       const progress = await loadTableProgress(c.get('db'), c.req.param('tableId'), player.userId);
       if (progress === undefined) return c.json({ error: 'not-found' }, 404);
-      return c.json({ handle: player.handle, ...progress });
+      return c.json({ handle: player.handle, ...progress } satisfies Answer<typeof tableProgressResponse>);
     },
   );
 }
