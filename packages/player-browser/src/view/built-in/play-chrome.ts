@@ -334,8 +334,8 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     lastJudgeDeltaMs: play.lastJudgeDeltaMs,
     judgeTimings: recentJudgeTimings(play),
     hidesJudgeCounts: ctx.playFrame?.playOptions.judgeCounts === false,
-    minBPM: ctx.play.chartBPMRange?.minBPM,
-    maxBPM: ctx.play.chartBPMRange?.maxBPM,
+    minBPM: ctx.play.shownBPMRange?.minBPM,
+    maxBPM: ctx.play.shownBPMRange?.maxBPM,
     mainBPM: ctx.play.chartBPMRange?.mainBPM,
     songLengthMs: ctx.play.chart ? chartLengthSeconds * 1000 : undefined,
     // Clamped to the length so the remaining time never runs negative through the audio tail.
