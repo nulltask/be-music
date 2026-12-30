@@ -557,6 +557,32 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(getResultData(createPlay({ total: 4, replay }).ctx)!.fromReplay).toBe(true);
   });
 
+  test('an assisted play gets the same lamp played back as it got live', () => {
+    const recorded = {
+      chart: { notes: [] },
+      play: {
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        randomLane: { p1: 'H-RANDOM' },
+        end: { reason: 'complete' },
+      },
+    } as unknown as BeMusicReplay;
+    const finish = (play: ReturnType<typeof createPlay>) => {
+      const full = summary({ perfect: 4, exScore: 8 }, 100);
+      applyFinalSummary(play.ctx, { ...full, gauge: { ...full.gauge!, cleared: true } });
+      return getResultData(play.ctx)!;
+    };
+    const live = createPlay({ total: 4 });
+    Object.assign(live.ctx, { replay: recorded });
+    expect(finish(live)).toMatchObject({ lamp: 'EASY', replay: recorded });
+    const playback = finish(createPlay({ total: 4, replay: recorded }));
+    expect(playback).toMatchObject({ lamp: 'EASY', fromReplay: true });
+    // The playback records nothing, so its result has no replay to save or send.
+    expect(playback.replay).toBeUndefined();
+  });
+
   test('under LR2 an empty POOR is in the POOR count, the POOR judgments alone beside it, and in the BP once', () => {
     const play = createPlay({ total: 4 });
     play.step(1, { counts: { perfect: 1, bad: 1, poor: 1, emptyPoor: 2 } });
