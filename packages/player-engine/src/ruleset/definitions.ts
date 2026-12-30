@@ -261,16 +261,6 @@ export interface RulesetConfig {
   laneSound?: 'plugout';
   /** plugout: AUTO SCRATCH notes only sound; they are neither judged nor counted. */
   autoScratchUnjudged?: boolean;
-  /**
-   * Whether the ruleset's own result screen folds empty POORs into its POOR counter. LR2 does — OpenLR2's
-   * `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch and LR2 exposes no separate stat —
-   * so a run judged under LR2 must display the sum to match the real thing. Purely a PRESENTATION rule: the
-   * counts stay separate in `PlayerSummary`, and EX-SCORE and combo are never affected either way.
-   *
-   * beatoraja and That-Which-Must-Not-Be-Named are left `false`: beatoraja shows an empty-POOR figure of its own, and no first-party
-   * measurement of That-Which-Must-Not-Be-Named's counter was found. Flip either one when a source turns up.
-   */
-  emptyPoorCountsInPoorDisplay: boolean;
 }
 
 export interface ResolveRulesetOptions {
@@ -1023,7 +1013,6 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     }),
     noteCount,
     moneyScore: true,
-    emptyPoorCountsInPoorDisplay: true,
   };
 }
 
@@ -1108,7 +1097,6 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     }),
     noteCount,
     moneyScore: false,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }
 
@@ -1148,6 +1136,5 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     }),
     noteCount,
     moneyScore: false,
-    emptyPoorCountsInPoorDisplay: false,
   };
 }

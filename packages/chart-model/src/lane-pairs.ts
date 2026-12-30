@@ -1,3 +1,5 @@
+import { compareLineOrders } from './beats.ts';
+
 /**
  * What an object does to the long notes of its lane: a `5x` / `6x` object starts and ends them in turn, `#LNOBJ` and
  * KaleidBeat's own end objects (`#CNOBJ`, `#HCNOBJ`, `#HLNOBJ`) end the ordinary object before them.
@@ -110,14 +112,19 @@ class LanePairing<T extends LaneSpot> {
  */
 function keepLaneObjects<T extends LaneSpot>(place: readonly T[], endSounds: Map<T, T>): readonly T[] {
   if (place.length === 1) return place;
-  let winner: T | undefined;
-  for (const object of place)
-    if (object.order !== undefined && (winner === undefined || object.order > winner.order!)) winner = object;
-  const kept = winner === undefined ? place : [winner];
+  const winner = place.reduce((last, object) => (isOfLaterLine(object, last) ? object : last));
+  const kept = winner.order === undefined ? place : [winner];
   const [end] = place.filter(({ role }) => role === 'end').slice(-1);
   const isNote = ({ role }: T): boolean => role === 'note';
   const [sound] = (kept.some(isNote) ? kept : place).filter(isNote).slice(-1);
   if (end === undefined || sound === undefined) return kept;
   endSounds.set(end, sound);
   return place.filter((object) => object === end || (object !== sound && kept.includes(object)));
+}
+
+/** Any lane does: only the lines of mines, which are never paired, are compared in another way. */
+const PLAY_LANE_CHANNEL = '11';
+
+function isOfLaterLine(left: LaneSpot, right: LaneSpot): boolean {
+  return compareLineOrders({ bmsLineOrder: left.order }, { bmsLineOrder: right.order }, PLAY_LANE_CHANNEL) > 0;
 }

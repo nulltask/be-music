@@ -29,9 +29,9 @@ import {
   createBeatResolver,
   createTimingResolver,
   createBeatAtSecondsResolverFromTimingResolver,
-  isInvisibleNoteChannel,
   isPlayLaneSoundChannel,
   isReversingBPMEvent,
+  listAutoPlaySounds,
   type ChartOptionDiagnostic,
   type ChartOptionProgram,
   type ChartPlayOptionProgram,
@@ -278,10 +278,10 @@ function reversalSongEnd(
   for (const note of playback.notes)
     if (note.conditionalHidden !== true) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
   for (const mine of playback.landmineNotes) if (mine.conditionalHidden !== true) end = Math.max(end, mine.seconds + 2);
-  for (const trigger of chart.sampleTriggers) {
-    if (trigger.channel === '01' || (auto && !isInvisibleNoteChannel(trigger.channel))) {
+  // The sounds past the reversal count too, though the play never reaches them.
+  for (const trigger of listAutoPlaySounds({ sampleTriggers: chart.sampleTriggers, reversal: undefined })) {
+    if (auto || trigger.channel === '01')
       end = Math.max(end, trigger.seconds + (durations?.get(trigger.sampleKey) ?? 0));
-    }
   }
   if (auto) for (const cues of [chart.bga.base, chart.bga.layer]) end = Math.max(end, cues.at(-1)?.seconds ?? 0);
   return end;
