@@ -12,7 +12,7 @@ import {
   type ResolveRulesetOptions,
   type RulesetConfig,
 } from '../ruleset/index.ts';
-import type { PracticeRules } from '../ruleset/definitions.ts';
+import type { LeftOutNotes, PracticeRules } from '../ruleset/definitions.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
@@ -115,7 +115,7 @@ function resolvePlayerJudging(
     rulesetChartFactsFromChart(resolvedJSON, chart, chartInPlay.judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
     withoutUndefined<ResolveRulesetOptions>({
-      ...countLeftOutNotes(resolvedJSON, chart, autoScratchChannels),
+      ...countLeftOutNotes(resolvedJSON, chart.scorableNotes, chart.resolvedChart, autoScratchChannels),
       bmsonTotalMode: options.bmsonTotalMode,
       // A play runs on the player's pick, which each ruleset reads as one of its own gauges.
       gauge: undefined,
@@ -127,7 +127,7 @@ function resolvePlayerJudging(
       customJudge: options.customJudge,
       lr2Gambol: options.lr2Gambol === 1 || options.lr2Gambol === 2 ? options.lr2Gambol : undefined,
       // PRACTICE and a course have one player.
-      practice: options.practice && resolvePracticeRules(options.practice, chart),
+      practice: options.practice && resolvePracticeRules(options.practice, resolvedJSON, chart, autoScratchChannels),
       course: options.course && courseStageRulesetOptions(options.course),
       chartJudge: chartJudge.chartJudge,
       strictMine: chartJudge.strictMine,
@@ -177,10 +177,19 @@ function resolvePlayRuleset(
 /** A PRACTICE play's own gauge, TOTAL and judge rank over the notes of its whole chart. */
 function resolvePracticeRules(
   { gauge, startGauge, gaugeCategory, total, judgeRank }: NonNullable<PlayerOptions['practice']>,
-  { practiceSourceNotes }: Pick<SessionPlaybackChart, 'practiceSourceNotes'>,
+  json: BeMusicJSON,
+  { practiceSourceNotes = [], resolvedChart }: Pick<SessionPlaybackChart, 'practiceSourceNotes' | 'resolvedChart'>,
+  autoScratchChannels: ReadonlySet<string> | undefined,
 ): PracticeRules {
   return withoutUndefined<PracticeRules>({
-    sourceNotes: practiceSourceNotes ?? { normal: 0, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+    sourceNotes: countChartNotes({
+      scorableNotes: practiceSourceNotes,
+      conditionalBlocks: json.prepared?.conditionalBlocks,
+      lnMode: resolvedChart.lnMode,
+    }),
+    sourceLeftOut: withoutUndefined<LeftOutNotes>(
+      countLeftOutNotes(json, practiceSourceNotes, resolvedChart, autoScratchChannels),
+    ),
     gauge,
     startGauge,
     gaugeCategory,
@@ -264,15 +273,16 @@ function createSecondPlayer(
 }
 
 /**
- * The notes a play leaves out of plugout's note count, as ruleset options: those AUTO SCRATCH plays, and the judged LRX
- * chain notes that start their lane, unless AUTO SCRATCH already leaves them out. They are taken out of the chart's
- * count, which holds only the `#DEFAULT` branches of its `#CONDITIONAL` blocks, so the other branches' are not counted.
+ * The ones of `scorableNotes` left out of plugout's note count: those AUTO SCRATCH plays, and the judged LRX chain notes
+ * that start their lane, unless AUTO SCRATCH already leaves them out. They are taken out of the chart's count, which
+ * holds only the `#DEFAULT` branches of its `#CONDITIONAL` blocks, so the other branches' are not counted.
  */
 function countLeftOutNotes(
   json: BeMusicJSON,
-  { scorableNotes, resolvedChart: { lnMode } }: Pick<SessionPlaybackChart, 'scorableNotes' | 'resolvedChart'>,
+  scorableNotes: readonly TimedPlayableNote[],
+  { lnMode }: Pick<SessionPlaybackChart['resolvedChart'], 'lnMode'>,
   autoScratchChannels: ReadonlySet<string> | undefined,
-): Pick<EveryField<ResolveRulesetOptions>, 'autoScratchNotes' | 'uncountedNotes'> {
+): EveryField<LeftOutNotes> {
   const conditionalBlocks = json.prepared?.conditionalBlocks;
   const autoScratch: TimedPlayableNote[] = [];
   const uncounted: TimedPlayableNote[] = [];

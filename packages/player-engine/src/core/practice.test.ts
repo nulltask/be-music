@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
 import { preparePlaybackChart } from './bootstrap.ts';
+import { observePlay } from './characterization/harness.ts';
+import type { PlayerOptions } from './engine-types.ts';
 import { resolvePlayChart } from './play-chart.ts';
 import {
   createPracticeLoopPreviewNotes,
@@ -10,7 +12,7 @@ import {
   resolvePracticeRange,
 } from './practice.ts';
 import { resolveRuleset } from '../ruleset/definitions.ts';
-import { rulesetChartFactsFromChart } from '../ruleset/chart-facts.ts';
+import { countChartNotes, rulesetChartFactsFromChart } from '../ruleset/chart-facts.ts';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
 
 // 120 BPM: measure n starts at 2n seconds.
@@ -32,11 +34,12 @@ test('PracticeModifier moves every object outside the range to the background', 
     practiceStartSeconds: 3,
     practiceEndSeconds: 6,
     practiceChangedObjectCount: 4,
-    practiceSourceNotes: { normal: 4, long: { 1: 1, 2: 0, 3: 0, 4: 0 } },
     // 3 s lies in bar 1 and 6 s in bar 3: the play runs from the head of bar 0 to the head of bar 4 (#954).
     practicePlayStartSeconds: 0,
     totalSeconds: 8,
   });
+  // The whole chart's, which PRACTICE's TOTAL scales against.
+  expect(prepared.practiceSourceNotes!.map(({ seconds }) => seconds)).toEqual([2, 4, 4, 4, 8]);
   const background = prepared.everyBranch.sampleTriggers.filter((trigger) => trigger.channel === '01');
   expect(background.map((trigger) => [trigger.sampleKey, trigger.seconds])).toEqual([
     ['01', 2],
@@ -52,7 +55,11 @@ function practiceTotal(lines: readonly string[], conditionalBranches = false) {
     practice: { startMs: 0, endMs: 60_000, gauge: 'NORMAL', startGauge: 20 },
     ...(conditionalChart !== undefined ? { conditionalChart } : {}),
   });
-  const sourceNotes = prepared.practiceSourceNotes!;
+  const sourceNotes = countChartNotes({
+    scorableNotes: prepared.practiceSourceNotes!,
+    conditionalBlocks: chart.prepared?.conditionalBlocks,
+    lnMode: prepared.resolvedChart.lnMode,
+  });
   const facts = rulesetChartFactsFromChart(chart, prepared);
   const { effectiveTotal } = resolveRuleset(facts, 'beatoraja', {
     practice: { sourceNotes, gauge: 'NORMAL', startGauge: 20 },
@@ -87,6 +94,43 @@ describe('PRACTICE of the whole chart has the whole TOTAL', () => {
       played: { normal: 5, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
       effectiveTotal: 200,
     });
+  });
+});
+
+describe('PRACTICE under plugout rules, which do not count the notes AUTO SCRATCH plays', () => {
+  // 16 notes, four of them on the scratch.
+  const NOTES = [
+    '#BPM 240',
+    '#WAV01 a.wav',
+    '#00111:01010101',
+    '#00116:01010101',
+    '#00212:01010101',
+    '#00311:01010101',
+  ];
+
+  async function playedTotal(lines: readonly string[], options: PlayerOptions): Promise<number | undefined> {
+    const chart = parseBMS([...NOTES, ...lines].join('\n'));
+    const { outcome, summary } = await observePlay({
+      driver: 'manual',
+      chart,
+      script: [],
+      options: { judgeRuleset: 'plugout', autoScratch: true, ...options },
+    });
+    expect(outcome).toBe('completed');
+    return summary?.gauge?.effectiveTotal;
+  }
+
+  test('a beatoraja gauge has the whole TOTAL over the whole chart, and the range’s share of it over a range', async () => {
+    const practice = { startMs: 0, gauge: 'beatoraja:NORMAL', startGauge: 20 } as const;
+    expect(await playedTotal(['#TOTAL 200'], { practice })).toBe(200);
+    // Bar 1 has 4 of the 12 notes a play counts.
+    expect(await playedTotal(['#TOTAL 300'], { practice: { ...practice, endMs: 2000 } })).toBeCloseTo(100, 6);
+  });
+
+  test('a chart without #TOTAL keeps the one a play of all of it has', async () => {
+    const whole = await playedTotal([], {});
+    const practice = { startMs: 0, endMs: 2000, gauge: 'NORMAL', startGauge: 20 } as const;
+    expect(await playedTotal([], { practice })).toBe(whole);
   });
 });
 
