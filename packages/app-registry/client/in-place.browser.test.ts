@@ -1,9 +1,7 @@
 import htmx from 'htmx.org';
 import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test';
-import { mountEditor } from './editor.ts';
+import { setUpElements } from './elements.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
-import { mountSuggest } from './suggest.ts';
-import { mountUpload } from './upload.ts';
 
 // The client's own templates and htmx's real morph, on the parts of the pages an in-place update meets.
 
@@ -21,28 +19,25 @@ const tablePage = (now: string, entries: string) =>
   </form>
   <p data-now>${now}</p>${inPlaceForm('')}`);
 
-/** A Package's edit page (src/pages/package-pages.ts): the Release search and the list of a bulk upload. */
-const packagePage = (now: string) =>
-  page(`<p data-now>${now}</p>
-  ${inPlaceForm(`<label>Release <input name="releaseId" data-suggest-url="/packages/p/release-suggestions"
-    data-suggest-list="release-suggestions" data-suggest-empty="No matches."></label>`)}
-  <div id="release-suggestions"></div>
-  <section>
+/** An upload's controls and the list of its bulk uploads (`uploadControls` in src/pages/draft-pages.ts). */
+const UPLOAD = `<section>
     <div data-upload data-publisher-id="p" data-package-id="p" data-terms-version="1">
       <div data-upload-picker><input type="file" multiple><div data-drop-zone></div></div>
       <form hidden data-bulk-form><ol data-bulk-folders></ol><button type="submit">Start</button></form>
       <div data-upload-status></div>
     </div>
     <div data-bulk-progress hidden></div>
-  </section>`);
+  </section>`;
 
-/** As client/main.ts sets a page's fields up, on load and after each update. */
-function mountFields() {
-  for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);
-  for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
-}
+/** A Package's edit page (src/pages/package-pages.ts): the Release search and an upload. */
+const packagePage = (now: string, upload = UPLOAD) =>
+  page(`<p data-now>${now}</p>
+  ${inPlaceForm(`<label>Release <input name="releaseId" data-suggest-url="/packages/p/release-suggestions"
+    data-suggest-list="release-suggestions" data-suggest-empty="No matches."></label>`)}
+  <div id="release-suggestions"></div>
+  ${upload}`);
 
-beforeAll(() => mountInPlaceUpdates(mountFields));
+beforeAll(() => mountInPlaceUpdates(() => setUpElements(document)));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -53,7 +48,7 @@ function open(content: string) {
   const main = new DOMParser().parseFromString(content, 'text/html').querySelector('main')!;
   document.body.replaceChildren(document.adoptNode(main));
   htmx.process(document.body);
-  mountFields();
+  setUpElements(document);
 }
 
 /** The server: `updated` for the form sent in place, and `answers` for the other requests by a part of their URL. */
@@ -130,6 +125,22 @@ const droppedFolder = (name: string) => {
   };
 };
 
+function dropFolders(...names: string[]) {
+  const items = names.map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
+  document
+    .querySelector('[data-drop-zone]')!
+    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items, files: [] } }));
+}
+
+test('an upload section an in-place update brings in takes files', async () => {
+  // A draft's poll: the page had no files section while the scan ran, and gets it back when the scan asks for fixes.
+  open(packagePage('scanning', ''));
+  serve(packagePage('needs a fix'));
+  await updateInPlace('needs a fix');
+  dropFolders('one', 'two');
+  await vi.waitFor(() => expect(document.querySelector<HTMLFormElement>('[data-bulk-form]')!.hidden).toBe(false));
+});
+
 test('a bulk upload keeps its progress and its Retry button through an in-place update', async () => {
   open(packagePage('0'));
   let refuse!: () => void;
@@ -140,11 +151,7 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
       return Response.json({ code: 'other', detail: 'Refused for the test.' }, { status: 403 });
     },
   });
-  mountUpload(document.querySelector<HTMLElement>('[data-upload]')!);
-  const items = ['one', 'two'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
-  document
-    .querySelector('[data-drop-zone]')!
-    .dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { items, files: [] } }));
+  dropFolders('one', 'two');
   const form = document.querySelector<HTMLFormElement>('[data-bulk-form]')!;
   await vi.waitFor(() => expect(form.hidden).toBe(false));
   form.requestSubmit();
