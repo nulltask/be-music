@@ -51,7 +51,11 @@ test('LR2 EXTRA remains selected outside a course but has no effective conversio
     lr2ExtraLevel: 2,
     course: { kind: 'expert' },
   });
-  expect(prepared).toMatchObject({ lr2ExtraMode: false, lr2ExtraLevel: 2, lr2ExtraConvertedObjectCount: 0 });
+  expect(prepared).toMatchObject({
+    modifiers: { lr2ExtraMode: true, lr2ExtraLevel: 2 },
+    lr2ExtraMode: false,
+    lr2ExtraConvertedObjectCount: 0,
+  });
   expect(prepared.notes).toHaveLength(1);
   expect(prepared.notes[0]!.endSeconds).toBeDefined();
 });
@@ -64,7 +68,7 @@ test('LR2 EXTRA plays under every judge ruleset, and the engine rejects mismatch
   await expect(runRecordedPlay(chart, [], 'lr2', { preparedChart, lr2ExtraMode: false })).rejects.toThrow(
     /shared prepared chart/,
   );
-  await expect(runRecordedPlay(chart, [], 'lr2', { preparedChart, lr2ExtraLevel: 2 })).rejects.toThrow(/EXTRA level/);
+  await expect(runRecordedPlay(chart, [], 'lr2', { preparedChart, lr2ExtraLevel: 2 })).rejects.toThrow(/lr2ExtraLevel/);
 });
 
 test.each(['lr2', 'beatoraja'] as const)(

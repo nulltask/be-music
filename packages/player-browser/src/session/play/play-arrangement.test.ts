@@ -427,8 +427,7 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
       original.notes.map((note) => [note.channel, note.event.value, note.seconds]),
     );
     expect(restored.preparedChart).toMatchObject({
-      extraNoteDepth: 2,
-      extraNoteScratch: true,
+      modifiers: { extraNoteDepth: 2, extraNoteScratch: true },
       extraNoteChangeCount: 3,
     });
     expect(
@@ -438,7 +437,7 @@ test('EXTRA replays and previous layouts retain converted keysounds and source p
     );
   }
   const lr2 = prepare({ judgeRuleset: 'lr2', extraNoteDepth: 1 }, entry);
-  expect(lr2.preparedChart).toMatchObject({ extraNoteDepth: 1 });
+  expect(lr2.preparedChart).toMatchObject({ modifiers: { extraNoteDepth: 1 } });
   expect(lr2.preparedChart!.extraNoteChangeCount).toBeGreaterThan(0);
 });
 
@@ -562,7 +561,11 @@ test('LR2 EXTRA replay reconstructs the recorded source tempo before restoring s
     ),
   );
   const restored = prepare({ judgeRuleset: 'lr2', replay, lr2ExtraMode: false, lr2ExtraLevel: 2, tempo: 0.5 }, entry);
-  expect(restored.preparedChart).toMatchObject({ lr2ExtraMode: true, lr2ExtraLevel: 0, lr2ExtraTempo: 2 });
+  expect(restored.preparedChart).toMatchObject({
+    modifiers: { lr2ExtraLevel: 0 },
+    lr2ExtraMode: true,
+    lr2ExtraTempo: 2,
+  });
   expect(restored.notes.map((note) => [note.channel, note.seconds, note.event.value])).toEqual(
     original.notes.map((note) => [note.channel, note.seconds, note.event.value]),
   );
@@ -662,9 +665,7 @@ test('7-to-9 runs after SP RANDOM and restores canonical conversion while curren
   ).toEqual(original.notes.map(({ channel, endSeconds, event }) => ({ channel, endSeconds, source: event.channel })));
   expect(restored.chartPlayVariant).toBe('9');
   expect(restored.preparedChart).toMatchObject({
-    sevenToNinePattern: 3,
-    sevenToNineType: 2,
-    sevenToNineThresholdBPM: 180,
+    modifiers: { sevenToNinePattern: 3, sevenToNineType: 2, hRandomThresholdBPM: 180 },
     sevenToNineApplied: true,
   });
   const fresh = prepare({ judgeRuleset: 'beatoraja', fixedArrangement: replay }, entry);

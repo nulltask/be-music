@@ -152,9 +152,7 @@ export interface PlayEndingContext {
   /** The tempo the play ran at, which turns its chart time into the time played. */
   readonly playedTempo: PlayedTempo;
   /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
-  readonly preparedChart?:
-    | Pick<PreparedPlaybackChartData, 'scrollModifierApplied' | 'scrollModifierTimeline'>
-    | undefined;
+  readonly preparedChart?: Pick<PreparedPlaybackChartData, 'modifiers' | 'scrollModifierTimeline'> | undefined;
   /** The ruleset's judge windows for the chart, once the engine told them. */
   readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
   playClock(): number;
@@ -286,9 +284,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.replay !== undefined ? { replay: ctx.replay } : {}),
     ...(ctx.options.replay !== undefined ? { fromReplay: true } : {}),
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
-    ...(ctx.preparedChart?.scrollModifierApplied !== undefined
-      ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
-      : {}),
+    ...(ctx.preparedChart !== undefined ? { scrollModifier: ctx.preparedChart.modifiers.scrollModifier } : {}),
     ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
       ? { scrollModifierTimeline: ctx.preparedChart.scrollModifierTimeline }
       : {}),

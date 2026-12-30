@@ -15,6 +15,7 @@ import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts'
 export type SevenToNinePattern = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type SevenToNineType = 0 | 1 | 2;
 export interface SevenToNineOptions {
+  /** The pattern, its scratch type and its threshold; what is left out is as the chart was prepared (`modifiers`). */
   sevenToNinePattern?: SevenToNinePattern;
   sevenToNineType?: SevenToNineType;
   hRandomThresholdBPM?: number;
@@ -45,15 +46,18 @@ const PATTERNS = [
  * Long-note tails release their reserved destination after that row's mapping.
  */
 export function applySevenToNine(chart: PreparedPlaybackChartData, options: SevenToNineOptions = {}): void {
-  const pattern = options.sevenToNinePattern ?? 0;
-  const type = options.sevenToNineType ?? 0;
+  const pattern = options.sevenToNinePattern ?? chart.modifiers.sevenToNinePattern;
+  const type = options.sevenToNineType ?? chart.modifiers.sevenToNineType;
   if (!Number.isInteger(pattern) || pattern < 0 || pattern > 6 || !Number.isInteger(type) || type < 0 || type > 2)
     throw new RangeError('Invalid beatoraja 7-to-9 pattern or scratch type.');
-  const bpm = options.hRandomThresholdBPM ?? 120;
+  const bpm = options.hRandomThresholdBPM ?? chart.modifiers.hRandomThresholdBPM;
   if (!Number.isFinite(bpm)) throw new RangeError('Invalid beatoraja 7-to-9 threshold BPM.');
-  chart.sevenToNinePattern = pattern;
-  chart.sevenToNineType = type;
-  chart.sevenToNineThresholdBPM = bpm;
+  chart.modifiers = {
+    ...chart.modifiers,
+    sevenToNinePattern: pattern,
+    sevenToNineType: type,
+    hRandomThresholdBPM: bpm,
+  };
   chart.sevenToNineApplied = pattern > 0 && chart.resolvedChart.playVariant === '7';
   if (!chart.sevenToNineApplied) return;
   if (options.flippedMerge === true)
