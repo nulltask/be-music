@@ -39,6 +39,7 @@ export type PlayMoment =
       readonly combo: number;
     }
   | { readonly kind: 'full-combo'; readonly at: number }
+  /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly at: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly at: number }
   | { readonly kind: 'lane-command'; readonly command: PlayerUICommand }

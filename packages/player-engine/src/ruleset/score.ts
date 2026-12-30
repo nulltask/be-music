@@ -39,9 +39,17 @@ export function createEmptyScore(total: number): ScoreSummary {
 }
 
 /**
- * The POOR figure a ruleset's own result screen shows. LR2 folds empty POORs into it (OpenLR2 `ApplyJudgeNote`
- * increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so a run judged under
- * LR2 must display the sum to match the real thing. Rulesets that report them apart pass `false`.
+ * Whether the POOR a play under `ruleset` shows counts its empty POORs. LR2's does (OpenLR2 `ApplyJudgeNote` increments
+ * `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat). beatoraja shows a figure of its own, and
+ * plugout and That-Which-Must-Not-Be-Named, whose counter is unmeasured, keep them apart too.
+ */
+export function poorCountsEmptyPoors(ruleset: string): boolean {
+  return ruleset === 'lr2';
+}
+
+/**
+ * The POOR to show for `score`: with its empty POORs where the ruleset's own counter has them
+ * ({@link poorCountsEmptyPoors}), else the engine's count. Every readout and result shows this one.
  */
 export function resolveDisplayedPoor(
   score: Pick<ScoreSummary, 'poor' | 'emptyPoor'>,
