@@ -1,0 +1,357 @@
+import { createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser/core';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import { expect } from 'vite-plus/test';
+import { prepareNonstopCourse } from '../../course/nonstop/pipeline.ts';
+import { verifyReplayChart, type StitchedChart } from '../../replay/chart-verification.ts';
+import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from '../../replay/index.ts';
+import type { PlayerOptions } from '../engine-types.ts';
+import { resolvePlayChart } from '../play-chart.ts';
+import { writeOutBranches, type ConditionalRuleset } from './conditional.ts';
+import { observePlay, type CharacterizationDriver, type ScriptStep } from './harness.ts';
+
+/**
+ * Random plays from fixed seeds, and what every replay has to agree with: the result of the play it records, its own
+ * file and the chart it was played on. A play that takes `#CONDITIONAL` branches is compared with the plain chart of
+ * those branches as well.
+ *
+ * The charts leave out what is known to differ from that plain chart:
+ *
+ * - No scratch tap outside the blocks stands where two blocks decide together how far a FREE ZONE goes. The taps inside a
+ *   zone are linked to it for the chart of every branch (`linkJudgedZones`), so such a tap can count for the wrong zone.
+ * - No FREE ZONE is over before a block that would give it another end. What a play has judged stays judged, while the
+ *   plain chart has the longer zone from the start.
+ * - No branch changes the tempo. It moves the blocks after it, and with them the time in which a press waits for a block
+ *   (`keepOffBlocks` reckons it from the opening tempo).
+ * - No branch holds a plain FREE ZONE object (`17`). Nothing judges one, but the play draws those of the `#DEFAULT` branch
+ *   whichever branch is taken.
+ */
+
+/** What a random chart holds besides its taps. */
+export type RandomChartPart =
+  | 'long-notes'
+  | 'mines'
+  | 'potions'
+  | 'stops'
+  | 'negative-bpm'
+  | 'zones'
+  /** `#CONDITIONAL` blocks, whose branches hold the taps, long notes and mines of lanes 14 and 15. */
+  | 'blocks'
+  /** FREE ZONEs with both ends in a branch, in one block or in both. */
+  | 'zones-of-blocks'
+  /** A FREE ZONE that starts in a branch of the first block and ends in a branch of the second. */
+  | 'zone-across-blocks';
+
+/** Who plays: a player who misses and presses at random, one who keeps off the keys ahead of a block, or AUTO. */
+export type RandomPlayer = 'manual' | 'manual-off-blocks' | 'auto';
+
+export interface RandomPlay {
+  readonly lines: readonly string[];
+  readonly script: ScriptStep[];
+  readonly driver: CharacterizationDriver;
+  /** Whether the plain chart of the branches taken has to give the same judgments. */
+  readonly comparesWithPlainChart: boolean;
+}
+
+export function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Cells of 50 ms at BPM 240, where a measure lasts one second. */
+const CELLS_PER_MEASURE = 20;
+const MEASURES = 4;
+const CELLS = CELLS_PER_MEASURE * MEASURES;
+/** The cells of a FREE ZONE with both ends in a branch, and of one without an end, which lasts a beat. */
+const ZONE_LENGTH = 6;
+const BEAT = 5;
+/** No FREE ZONE of the blocks goes on for longer than this after the last of them. */
+const ZONE_REACH = 18;
+const HEADERS = ['#PLAYER 1', '#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#BPM02 -240', '#STOP01 48', '#STOP02 12'];
+const CONDITIONS = ['COMBO>=0', 'COMBO>=2', 'MISS>0', 'MISS<1', 'GAUGE>=50', 'GREAT>0', 'MAXCOMBO<4', 'POOR>=1'];
+
+/** A list of objects by cell and channel, from measure 1 on, written a line per measure and channel. */
+function createObjects() {
+  const rows = new Map<string, string[]>();
+  return {
+    add(cell: number, channel: string, value = '01'): void {
+      const measure = String(1 + Math.floor(cell / CELLS_PER_MEASURE)).padStart(3, '0');
+      const name = `#${measure}${channel}`;
+      const row = rows.get(name) ?? Array.from({ length: CELLS_PER_MEASURE }, () => '00');
+      row[cell % CELLS_PER_MEASURE] = value;
+      rows.set(name, row);
+    },
+    lines: () => [...rows].map(([name, row]) => `${name}:${row.join('')}`),
+  };
+}
+
+type Objects = ReturnType<typeof createObjects>;
+
+/** A chart of four seconds with `parts`, and someone who plays it. The same seed gives the same play. */
+export function createRandomPlay(
+  seed: number,
+  parts: readonly RandomChartPart[],
+  player: RandomPlayer = 'manual',
+): RandomPlay {
+  const random = createSeededRandom(seed);
+  const has = (part: RandomChartPart) => parts.includes(part);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+  const below = (limit: number) => Math.floor(random() * limit);
+
+  /** Fills a key's lane from `from` up to `to`, an object in about `density` of its cells. */
+  const fillLane = (objects: Objects, key: string, density: number, from = 0, to = CELLS): void => {
+    for (let cell = from + below(4); cell < to; cell += 1) {
+      if (random() >= density) continue;
+      const roll = random();
+      const length = 1 + below(12);
+      if (has('long-notes') && key !== '6' && roll < 0.35 && cell + length < to) {
+        objects.add(cell, `5${key}`);
+        objects.add(cell + length, `5${key}`);
+        cell += length;
+      } else if (has('mines') && roll < 0.5) objects.add(cell, `D${key}`, pick(['0A', '02', '1E', 'ZZ']));
+      else if (has('potions') && roll < 0.65) objects.add(cell, `F${key}`, '0A');
+      else objects.add(cell, `1${key}`);
+    }
+  };
+
+  // Far enough apart that a zone can start in the first block and end in the second.
+  const firstBlock = CELLS_PER_MEASURE + below(10);
+  const blockCells = has('blocks') ? [firstBlock, firstBlock + 8 + below(14)] : [];
+  const blocksWithZones = has('zone-across-blocks') ? [0, 1] : has('zones-of-blocks') ? pick([[0], [1], [0, 1]]) : [];
+
+  const common = createObjects();
+  for (const key of ['1', '2', '8']) fillLane(common, key, pick([0.1, 0.2, 0.4]));
+  if (blocksWithZones.length < 2) fillLane(common, '6', pick([0.1, 0.2, 0.4]));
+  else {
+    // Before the zones that two blocks decide, and after them.
+    fillLane(common, '6', 0.2, 0, blockCells[0]);
+    fillLane(common, '6', 0.3, blockCells[1]! + ZONE_REACH);
+  }
+  if (has('zones')) {
+    const start = below(CELLS * 0.7);
+    common.add(start, 'SG');
+    common.add(Math.min(CELLS - 1, start + 4 + below(12)), 'SG');
+  }
+  if (has('stops')) for (let count = 0; count < 3; count += 1) common.add(below(CELLS), '09', pick(['01', '02']));
+  if (has('negative-bpm')) common.add(Math.floor(CELLS * (0.4 + random() * 0.5)), '08', '02');
+
+  const longNoteMode = has('long-notes') ? [`#LNMODE ${pick([1, 2, 3, 4])}`] : [];
+  const lines = [
+    ...HEADERS,
+    `#RANK ${below(4)}`,
+    `#TOTAL ${pick([80, 160, 300, 500])}`,
+    ...longNoteMode,
+    ...common.lines(),
+  ];
+
+  // Blocks with notes on one lane are settled together for those alone, whatever else they hold.
+  const blockKeys =
+    random() < 0.5
+      ? [
+          ['4', '5'],
+          ['4', '5'],
+        ]
+      : [['4'], ['5']];
+  for (const [block, cell] of blockCells.entries()) {
+    // The branches of this block that hold an end of the zone across the blocks.
+    const endBranches = pick([[0], [1], [0, 1]]);
+    const branches = [0, 1].map((branch) => {
+      const objects = createObjects();
+      for (const key of blockKeys[block]!) fillLane(objects, key, 0.35, cell);
+      const start = cell + 1 + below(6);
+      if (has('zone-across-blocks')) {
+        // The zone still goes on when the second block comes, which holds its end.
+        const at = blockCells[1]! + (block === 0 ? 1 - BEAT + below(BEAT) : BEAT + below(8));
+        if (endBranches.includes(branch)) objects.add(at, 'SG');
+      } else if (blocksWithZones.includes(block) && random() < 0.7) {
+        objects.add(start, 'SG');
+        objects.add(start + ZONE_LENGTH, 'SG');
+      }
+      return objects.lines();
+    });
+    lines.push(
+      `#CONDITIONAL ${1 + cell / CELLS_PER_MEASURE}`,
+      `#WHEN ${pick(CONDITIONS)}`,
+      ...branches[0]!,
+      '#DEFAULT',
+      ...branches[1]!,
+      '#ENDCONDITIONAL',
+    );
+  }
+
+  // The notes of every branch: the player does not know which one comes.
+  const everyBranch = lines.filter((line) => !/^#(?:CONDITIONAL|WHEN|DEFAULT|ENDCONDITIONAL)/u.test(line));
+  const blockTimesMs = blockCells.map((cell) => 1000 + (cell * 1000) / CELLS_PER_MEASURE);
+  const script = player === 'auto' ? [] : createPresses(random, parseBMS(everyBranch.join('\n')));
+  // A chart that turns back ends when its player leaves.
+  if (has('negative-bpm'))
+    script.push({ atMs: 5600 + random() * 1500, command: { kind: 'interrupt', reason: 'escape' } });
+  return {
+    lines,
+    script: player === 'manual-off-blocks' ? keepOffBlocks(script, blockTimesMs) : script,
+    driver: player === 'auto' ? 'auto' : 'manual',
+    comparesWithPlainChart: has('blocks') && player !== 'manual',
+  };
+}
+
+/** A key held from `downMs` to `upMs`, as {@link createPresses} writes it: the two steps next to each other. */
+function hold(lane: string, downMs: number, upMs: number): ScriptStep[] {
+  return [
+    { atMs: downMs, down: [lane] },
+    { atMs: upMs, up: [lane] },
+  ];
+}
+
+/** Presses the notes of `chart` early, late or not at all, lets long notes go at random, and adds stray presses. */
+function createPresses(random: () => number, chart: BeMusicJSON): ScriptStep[] {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+  const spread = (width: number) => (random() - 0.5) * 2 * width;
+  const presses: Array<{ lane: string; downMs: number; upMs: number }> = [];
+  for (const { channel, seconds, endSeconds } of resolveChart(chart).notes) {
+    // A FREE ZONE is played with the scratch.
+    const lane = channel === '17' ? '16' : channel;
+    if (random() < 0.15) continue;
+    const downMs = seconds * 1000 + spread(pick([4, 40, 120, 260]));
+    const releaseMs =
+      endSeconds === undefined
+        ? downMs + 15 + random() * 90
+        : random() < 0.6
+          ? endSeconds * 1000 + spread(pick([10, 60, 250]))
+          : downMs + 20 + random() * (endSeconds - seconds) * 1000;
+    presses.push({ lane, downMs, upMs: Math.max(downMs + 10, releaseMs) });
+  }
+  for (let stray = 0; stray < 6; stray += 1) {
+    const downMs = 900 + random() * 4200;
+    presses.push({ lane: pick(['11', '12', '16', '18']), downMs, upMs: downMs + 15 + random() * 400 });
+  }
+  const freeFromMs = new Map<string, number>();
+  return presses
+    .sort((left, right) => left.downMs - right.downMs)
+    .flatMap(({ lane, downMs, upMs }) => {
+      if (downMs < Math.max(20, freeFromMs.get(lane) ?? 0)) return [];
+      freeFromMs.set(lane, upMs + 5);
+      return hold(lane, downMs, upMs);
+    });
+}
+
+/**
+ * Leaves out the presses in the second ahead of a block and across it. A press there can reach a note the block decides,
+ * which waits for the block and so is not judged as the same note of a plain chart is.
+ */
+function keepOffBlocks(script: readonly ScriptStep[], blockTimesMs: readonly number[]): ScriptStep[] {
+  const kept: ScriptStep[] = [];
+  for (let index = 0; index + 1 < script.length; index += 2) {
+    const [down, up] = [script[index]!, script[index + 1]!];
+    if (blockTimesMs.every((atMs) => up.atMs < atMs - 1050 || down.atMs > atMs + 20)) kept.push(down, up);
+  }
+  return kept;
+}
+
+/** Without the digits that differ between a sum made live and the same one made again. */
+const comparable = (value: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(value, (_key, item) =>
+      typeof item === 'number' ? Math.round(item * 1e6) / 1e6 : (item as unknown),
+    ),
+  );
+
+const inTimeOrder = (script: readonly ScriptStep[]) => [...script].sort((left, right) => left.atMs - right.atMs);
+
+export interface ReplayAgreementRequest {
+  readonly driver: CharacterizationDriver;
+  readonly chart: BeMusicJSON;
+  readonly script: readonly ScriptStep[];
+  readonly options: PlayerOptions & { judgeRuleset: ConditionalRuleset };
+  /** The stitched chart, for a NONSTOP play. */
+  readonly stitched?: StitchedChart;
+}
+
+/**
+ * Plays `chart` and checks its replay: it reads back from its file as it was written, judging it again gives every field
+ * of the live result, and it verifies against the chart.
+ */
+export async function expectReplayAgrees(request: ReplayAgreementRequest): Promise<BeMusicReplay> {
+  const { driver, chart, script, options, stitched } = request;
+  const { outcome, replay } = await observePlay({ driver, chart, script: inTimeOrder(script), options });
+  expect(outcome).toMatch(/^(?:completed|interrupted: escape)$/u);
+  const native = replay!.results!.native!;
+
+  const read = parseReplay(serializeReplay(replay!));
+  expect(read).toEqual(JSON.parse(JSON.stringify(replay)));
+
+  // The live result names the engine it was made by, the other one the ruleset it was judged with.
+  const { ruleset: _engine, ...live } = native;
+  const { ruleset: _judged, ...again } = simulateReplay(read, { ruleset: options.judgeRuleset });
+  expect(comparable(again)).toEqual(comparable(live));
+
+  const document = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
+  const leavesDefault = read.chart.conditionalBlocks?.some(
+    ({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch,
+  );
+  const verification = verifyReplayChart(read, document, stitched);
+  // A fingerprint document holds the `#DEFAULT` branches, and no times past a negative BPM: there is less to check.
+  if (leavesDefault || read.chart.reversalActivationUs !== undefined)
+    expect(verification.status, JSON.stringify(verification)).not.toBe('mismatch');
+  else expect(verification).toEqual({ status: 'verified' });
+  return read;
+}
+
+/** {@link expectReplayAgrees} for a random play, and the plain chart of the branches it took. */
+export async function expectRandomPlayAgrees(
+  play: RandomPlay,
+  judgeRuleset: ConditionalRuleset,
+): Promise<BeMusicReplay> {
+  const { lines, script, driver, comparesWithPlainChart } = play;
+  const run = (source: readonly string[]) => {
+    const { chart, conditionalChart } = resolvePlayChart(parseBMS(source.join('\n')), { conditionalBranches: true });
+    return expectReplayAgrees({
+      driver,
+      chart,
+      script,
+      options: { judgeRuleset, endOnFailure: false, conditionalChart },
+    });
+  };
+  const replay = await run(lines);
+  if (comparesWithPlainChart) {
+    const taken = replay.chart.conditionalBlocks!.map(({ branch, defaultBranch }) => branch ?? defaultBranch);
+    const plain = await run(writeOutBranches(lines, taken));
+    const judged = ({ results }: BeMusicReplay) => ({
+      judge: results!.native!.judge,
+      maxCombo: results!.native!.maxCombo,
+    });
+    expect(judged(replay), 'the plain chart of the branches taken').toEqual(judged(plain));
+  }
+  return replay;
+}
+
+/** A NONSTOP course of two random charts, stitched and played as one. */
+export async function expectRandomCourseAgrees(
+  seed: number,
+  parts: readonly RandomChartPart[],
+  judgeRuleset: ConditionalRuleset,
+): Promise<BeMusicReplay> {
+  const random = createSeededRandom(seed);
+  const connections = ['fade', 'fade-fit', 'cut', 'cut-fit', 'blank1', 'blank2'] as const;
+  const stages = [0, 1].map((stage) => ({
+    chart: parseBMS(createRandomPlay(seed * 10 + stage, parts, 'auto').lines.join('\n')),
+  }));
+  const prepared = prepareNonstopCourse(stages, {
+    constraints: [],
+    connections: [connections[Math.floor(random() * connections.length)]!],
+    random,
+  });
+  if (!prepared.ok) throw new Error(prepared.reason);
+  const { chart, map } = prepared.course;
+  return expectReplayAgrees({
+    driver: 'manual',
+    chart,
+    script: createPresses(random, chart),
+    options: { judgeRuleset, endOnFailure: false, course: { kind: 'nonstop' }, stageRanks: map.stageRanks },
+    stitched: { chart, stageRanks: map.stageRanks },
+  });
+}
