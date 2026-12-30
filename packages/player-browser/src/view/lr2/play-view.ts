@@ -700,7 +700,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   private createSetup(source: LR2PlayView['setupSource']): LR2PlaySetup {
     const options = this.options;
     const play = this.play;
-    const bpmRange = play.chartBPMRange;
+    const bpmRange = play.shownBPMRange;
     const total = play.gaugeState.effectiveTotal;
     return {
       ...(source?.chartFacts !== undefined ? lr2ChartFactsOf(source.chartFacts) : {}),
