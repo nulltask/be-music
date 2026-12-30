@@ -50,7 +50,10 @@ export function collectChartVolumeMultipliers(chart: BeMusicJSON): Map<string, n
 
 export interface LoadPlaySamplesOptions {
   audioContext: BaseAudioContext;
-  /** The resolved chart (after `#RANDOM` / `#IF`), so `#IF`-gated `#WAV`s match the chosen branches. */
+  /**
+   * The resolved chart (after `#RANDOM` / `#IF`), so `#IF`-gated `#WAV`s match the chosen branches. A `#CONDITIONAL`
+   * play gives the chart with every branch: it picks them as it runs, after the samples are loaded.
+   */
   chart: BeMusicJSON;
   source: BrowserAssetSource;
   chartPath: string;
