@@ -50,7 +50,7 @@
 
 どのルールでも、Options ダイアログ の **Play options → Random 1P / Random 2P → R-RANDOM** を選択します。R-RANDOM は片側の鍵盤レーン全体を正順または逆順に回転させ、スクラッチは固定します。beatoraja 0.8.9 の `LaneRotateShuffleModifier` と同様に元の並びと MIRROR を除外し、残りの回転を等確率で選びます。どのルールでもこの回転の集合を使い、ルールを切り替えても選択を維持します。その側のシードで抽選します（「参照元のシードと前回の配置」を参照）。beatoraja は R-RANDOM をアシストなしのオプションとして扱い、`grade_random` 制約のコースでは beatoraja が先頭 6 種類のランダムを維持するのと同様に維持します。
 
-リプレイは選択を `play.randomLane` と `play.options.random1P` / `random2P` に、各ノートの最終的なレーンを元のレーン（`sourceChannel`）とともに記録します。そのためリプレイは再抽選せず、記録したレーンを適用します。内蔵の選曲画面の **Lanes** と共通のプレイオプション API はすべてのレーンオプション名を列挙し、実行中のルールにない選択でプレイを始めると明示的にエラーにします。LR2 スキンでは RANDOM のオプションテキストに選択した名前を参照元なしで表示し、RANDOM ボタン（42 / 43）は、ADR 0019 のとおりスキンが自分の参照元の値だけを切り替えるため、LR2 自身の 6 つのレーンオプション、OFF / MIRROR / RANDOM / S-RANDOM / SCATTER / CONVERGE のセル（`RANDOM`、`lr2:S-RANDOM`、`SCATTER`、`lr2:CONVERGE`）だけを切り替えます。ほかの参照元の S-RANDOM・CONVERGE はその名前のセルに表示し、そこから次へ進みます。それ以外の選択は最初のセルに表示し、クリックすると OFF になります。beatoraja スキンの RANDOM 1P / 2P ボタン（42 / 43）は、フォーカスした譜面のプレイモード（PMS かどうか）に応じた beatoraja 0.8.9 の 10 個のレーンオプション（RANDOM は共通のもの、S-RANDOM・CONVERGE は beatoraja 自身のもの）を切り替え、ラベルにはその枠を表示します。ほかの参照元の S-RANDOM はその名前の枠に表示します（[beatoraja スキン](./beatoraja-skin.ja.md)を参照）。それ以外の選択は Options ダイアログ で選びます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイは左右それぞれの選択を `play.randomLane` に、各ノートの最終的なレーンを元のレーン（`sourceChannel`）とともに記録します。そのためリプレイは再抽選せず、記録したレーンを適用します。内蔵の選曲画面の **Lanes** と共通のプレイオプション API はすべてのレーンオプション名を列挙し、実行中のルールにない選択でプレイを始めると明示的にエラーにします。LR2 スキンでは RANDOM のオプションテキストに選択した名前を参照元なしで表示し、RANDOM ボタン（42 / 43）は、ADR 0019 のとおりスキンが自分の参照元の値だけを切り替えるため、LR2 自身の 6 つのレーンオプション、OFF / MIRROR / RANDOM / S-RANDOM / SCATTER / CONVERGE のセル（`RANDOM`、`lr2:S-RANDOM`、`SCATTER`、`lr2:CONVERGE`）だけを切り替えます。ほかの参照元の S-RANDOM・CONVERGE はその名前のセルに表示し、そこから次へ進みます。それ以外の選択は最初のセルに表示し、クリックすると OFF になります。beatoraja スキンの RANDOM 1P / 2P ボタン（42 / 43）は、フォーカスした譜面のプレイモード（PMS かどうか）に応じた beatoraja 0.8.9 の 10 個のレーンオプション（RANDOM は共通のもの、S-RANDOM・CONVERGE は beatoraja 自身のもの）を切り替え、ラベルにはその枠を表示します。ほかの参照元の S-RANDOM はその名前の枠に表示します（[beatoraja スキン](./beatoraja-skin.ja.md)を参照）。それ以外の選択は Options ダイアログ で選びます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java) と [`LaneShuffleModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LaneShuffleModifier.java)、AC 34 の[プレイオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#693](https://github.com/nulltask/be-music/issues/693) です。
 
@@ -58,7 +58,7 @@
 
 どのルールでも **Random 1P / Random 2P → SPIRAL** を選択します。SPIRAL は 1〜N−1 レーンの刻みを 1 つ抽選し、タイムラインごとに鍵盤レーンを前のタイムラインよりその刻みだけ多く回転させます。ロングノートを押している間は、終点を過ぎるまで回転を止めます。beatoraja 0.8.9 の `SpiralRandomizer` と同様に、スクラッチ・地雷・不可視オブジェクト・反対側のオブジェクトだけのタイムラインや、ロングノートの終点だけのタイムラインもすべて数えます。スクラッチは固定し、刻みをその側のシードで抽選します。
 
-beatoraja は SPIRAL を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。`grade_random` 制約のコースでは維持します。リプレイは SPIRAL を `play.randomLane` と `play.options` に各ノートの最終的なレーンとともに記録するため、リプレイで再抽選しません。
+beatoraja は SPIRAL を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。`grade_random` 制約のコースでは維持します。リプレイは SPIRAL を `play.randomLane` に各ノートの最終的なレーンとともに記録するため、リプレイで再抽選しません。
 
 参照元：beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java) と [`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java)。対応 Issue は [#696](https://github.com/nulltask/be-music/issues/696) です。
 
@@ -66,7 +66,7 @@ beatoraja は SPIRAL を LIGHT_ASSIST とします。記録の扱いは[アシ�
 
 どのルールでも **Random 1P / Random 2P → H-RANDOM** を選び、**H-RANDOM threshold BPM (beatoraja)** を設定します。範囲は beatoraja 0.8.9 の `PlayerConfig` と同じ 1〜1000、既定は 120 です。H-RANDOM は S-RANDOM と同様にタイムラインごとにノートを配置しますが、各ノートは直前のノートがしきい値 BPM の 16 分音符 1 つ分（`ceil(15000 / BPM)` ミリ秒）より前にあるレーンを優先します。条件を満たす空きレーンがない場合は、最も長く空いているレーンを使います。押しているロングノートは終点までレーンを維持し、スクラッチは固定します。抽選にその側のシードを使います。beatoraja の `Randomizer.create` と同様に、同じしきい値を ALL-SCR、beatoraja の CONVERGE、S_RANDOM_PLAYABLE でも使います。
 
-beatoraja は H-RANDOM を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。リプレイは選択を `play.randomLane` と `play.options` に、範囲内に収めたしきい値を `play.options.hRandomThresholdBPM` に、各ノートの最終的なレーンとともに記録します。
+beatoraja は H-RANDOM を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。リプレイは選択を `play.randomLane` に、範囲内に収めたしきい値を `play.options.hRandomThresholdBPM` に、各ノートの最終的なレーンとともに記録します。
 
 参照元：beatoraja 0.8.9 の [`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java) と [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/PlayerConfig.java)。対応 Issue は [#697](https://github.com/nulltask/be-music/issues/697) です。
 
@@ -80,9 +80,9 @@ MIRROR はスクラッチと外端の鍵盤を入れ替えます。1P の RANDOM
 
 どのルールでも **Random 1P / Random 2P → CONVERGE (LR2)**（`lr2:CONVERGE`）を選び、**Fixed key 1P / Fixed key 2P (LR2; 0=default)** で集める先のレーンを選びます。1〜9 は鍵盤を、0 はモードの既定値（スクラッチ、9 鍵盤の譜面では鍵盤 5）を選びます。LR2 beta3 に従い、各ノートはまず集める先のレーンを試し、同じタイムラインのノートや押しているロングノート（終点まで）がすでにある場合は、空いている鍵盤レーンからランダムに選びます。[スクラッチを含める設定](#スクラッチを含めるlr2)がオフの場合、スクラッチのノートは元のレーンに残ります。2P 側では LR2 が固定鍵盤に 2P の開始レーンを足す（[L27374-L27380](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27374-L27380)）ため、CONVERGE (LR2) は 2P の集める先を 1 レーン右にずらします。0 はスクラッチではなく鍵盤 1、鍵盤 n は鍵盤 n + 1 になり、最後の鍵盤は鍵盤の外を指して、そのノートは叩けません（10 鍵盤では `28`、チャンネルの無い 14 鍵盤では `2A`）。**CONVERGE corrected (LR2)**（`CONVERGE-CORRECTED`）は 2P でも 1P と同じく選んだ鍵盤に集め、9 鍵盤の譜面の抽選も 9 鍵の中だけにします（[#1083](https://github.com/nulltask/be-music/issues/1083)）。記録の扱いは CONVERGE と同じです。LR2 の CONVERGE は 5・7・9・10・14 鍵盤の譜面で使え、それ以外の譜面では明示的にエラーにします。LR2 beta3 は CONVERGE でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
-14 KEY の LR2 S-RANDOM と CONVERGE では、並べ替え後にスクラッチが先に処理されると、その側の遠い鍵盤（1P の 4〜7、2P の 1〜4）に回避の印が付きます。印の付いた鍵盤は抽選範囲のすべてに印が付いた場合に選べます。CONVERGE の固定先にも同じ条件を適用します。共有の S-RANDOM はどの判定ルールでも LR2 の配置を使います。旧値 `dx:S-RANDOM` も同じオプションを指します。記録済みリプレイでは保存済みのノート配置を使います。配置可能なレーンがなく再抽選が終わらない場合、Be-Music は譜面準備をエラーにします。`#CONDITIONAL` の分岐がある譜面では、エラーにする前に、同じプレイに出ることのないノートどうしを[同じレーンにまとめて](./player-spec.ja.md#s-random-の配置)引き直します。この引き直しでは、ほかに空いている鍵盤がなければ印の付いた鍵盤も選べます。[配置の実装](../packages/player-engine/src/lane-lr2-double.ts)
+14 KEY の LR2 S-RANDOM と CONVERGE では、並べ替え後にスクラッチが先に処理されると、その側の遠い鍵盤（1P の 4〜7、2P の 1〜4）に回避の印が付きます。印の付いた鍵盤は抽選範囲のすべてに印が付いた場合に選べます。CONVERGE の固定先にも同じ条件を適用します。共有の S-RANDOM はどの判定ルールでも LR2 の配置を使います。記録済みリプレイでは保存済みのノート配置を使います。配置可能なレーンがなく再抽選が終わらない場合、Be-Music は譜面準備をエラーにします。`#CONDITIONAL` の分岐がある譜面では、エラーにする前に、同じプレイに出ることのないノートどうしを[同じレーンにまとめて](./player-spec.ja.md#s-random-の配置)引き直します。この引き直しでは、ほかに空いている鍵盤がなければ印の付いた鍵盤も選べます。[配置の実装](../packages/player-engine/src/lane-lr2-double.ts)
 
-**CONVERGE (beatoraja)**（`beatoraja:CONVERGE`）は、beatoraja 0.8.9 の別の PMS 用配置（`Random.OPTION_PMS`、`ConvergeRandomizer`）で、PMS 以外の譜面では明示的にエラーにします。H-RANDOM のしきい値を過ぎた空きレーンのうち、現在の連続回数が最も多いレーンにノートを置き、しきい値の 2 倍を超えて空いたレーンの連続回数はリセットします。その側のシードを使い、beatoraja はこれを LIGHT_ASSIST とします。AC に CONVERGE はありません。古いリプレイや設定にある参照元のない `CONVERGE` は判定ルール自身のものです。リプレイは選択を `play.randomLane` と `play.options` に、LR2 の集める先を `play.options.randomFixedLane1P` / `randomFixedLane2P` に、各ノートの最終的なレーンとともに記録します。
+**CONVERGE (beatoraja)**（`beatoraja:CONVERGE`）は、beatoraja 0.8.9 の別の PMS 用配置（`Random.OPTION_PMS`、`ConvergeRandomizer`）で、PMS 以外の譜面では明示的にエラーにします。H-RANDOM のしきい値を過ぎた空きレーンのうち、現在の連続回数が最も多いレーンにノートを置き、しきい値の 2 倍を超えて空いたレーンの連続回数はリセットします。その側のシードを使い、beatoraja はこれを LIGHT_ASSIST とします。AC に CONVERGE はありません。古いリプレイや設定にある参照元のない `CONVERGE` は判定ルール自身のものです。リプレイは選択を `play.randomLane` に、LR2 の集める先を `play.options.randomFixedLane1P` / `randomFixedLane2P` に、各ノートの最終的なレーンとともに記録します。
 
 参照元：OpenLR2 の [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27322-L27404) と[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L68-L79)、beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java) と [`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java)。対応 Issue は [#695](https://github.com/nulltask/be-music/issues/695) と [#701](https://github.com/nulltask/be-music/issues/701) です。
 
@@ -90,7 +90,7 @@ MIRROR はスクラッチと外端の鍵盤を入れ替えます。1P の RANDOM
 
 どのルールでも **Random 1P / Random 2P → ALL-SCR** を選択します。beatoraja 0.8.9 の `AllScratchRandomizer` に従い、各タイムラインでスクラッチが空いていて直前のノートが 40 ミリ秒より前にある場合、鍵盤のノートを 1 つスクラッチへ移します。残りのノートは H-RANDOM と同様に、そのしきい値で鍵盤とスクラッチに配置します。DP では各側が自分のスクラッチを使い、残りのノートはランダムではなく参照元の固定の側別順序でレーンを選びます。ALL-SCR にはスクラッチレーンが必要なため、PMS の譜面では明示的にエラーにします。抽選にその側のシードを使います。
 
-beatoraja は ALL-SCR を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりで、`grade_random` のコースでは OFF にします。リプレイは選択を `play.randomLane` と `play.options` に各ノートの最終的なレーンとともに記録します。
+beatoraja は ALL-SCR を LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりで、`grade_random` のコースでは OFF にします。リプレイは選択を `play.randomLane` に各ノートの最終的なレーンとともに記録します。
 
 参照元：beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java) と [`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java)。対応 Issue は [#698](https://github.com/nulltask/be-music/issues/698) です。
 
@@ -98,7 +98,7 @@ beatoraja は ALL-SCR を LIGHT_ASSIST とします。記録の扱いは[アシ�
 
 どのルールでも **Random 1P / Random 2P → RANDOM-EX** または **S-RANDOM-EX** を選択します。どちらも RANDOM と S-RANDOM が動かすレーンに、その側のスクラッチレーンを加えます。RANDOM-EX は、beatoraja 0.8.9 の `LaneRandomShuffleModifier` がスクラッチを含める場合と同様に、鍵盤とスクラッチの譜面全体の並べ替えを 1 つ抽選します。判定ルールに関係なく常に beatoraja の並べ替えです。S-RANDOM-EX は、beatoraja の S-RANDOM の 40 ミリ秒の縦連しきい値でタイムラインごとに鍵盤とスクラッチへノートを配置し、条件を満たさない場合は最も長く空いているレーンを使います。どちらもスクラッチレーンが必要なため PMS の譜面では明示的にエラーにし、その側のシードを使います。
 
-beatoraja はどちらも LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりで、`grade_random` のコースでは OFF にします。リプレイは選択を `play.randomLane` と `play.options` に各ノートの最終的なレーンとともに記録するため、移動したスクラッチのノートも記録したレーンで再生します。
+beatoraja はどちらも LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりで、`grade_random` のコースでは OFF にします。リプレイは選択を `play.randomLane` に各ノートの最終的なレーンとともに記録するため、移動したスクラッチのノートも記録したレーンで再生します。
 
 参照元：beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java)、[`LaneShuffleModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LaneShuffleModifier.java)、[`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java)。対応 Issue は [#699](https://github.com/nulltask/be-music/issues/699) と [#700](https://github.com/nulltask/be-music/issues/700) です。
 
@@ -106,7 +106,7 @@ beatoraja はどちらも LIGHT_ASSIST とします。記録の扱いは[アシ�
 
 どのルールでも **Random 1P / Random 2P → RANDOM PLAYABLE (beatoraja)** または **S-RANDOM PLAYABLE (beatoraja)** を選択します。どちらも beatoraja 0.8.9 の `Random.OPTION_PMS` にある PMS 用の配置で、他の譜面では明示的にエラーにします。RANDOM_PLAYABLE（`LanePlayableRandomShuffleModifier`）は、どの同時押しも参照元の 10 種類の無理な 3 鍵の形にならない並べ替えから、元の並びと MIRROR を除いて 9 鍵の譜面全体の並べ替えを等確率で 1 つ選びます。7 鍵以上の同時押しがある場合や条件を満たす並べ替えがない場合は、元の並びか MIRROR をランダムに使います。参照元の処理は変換のシードを使わないため、RANDOM_PLAYABLE ではその側の Seed を Options ダイアログ に表示しません。
 
-S_RANDOM_PLAYABLE（`NoMurioshiRandomizer`）はタイムラインごとにノートを配置し、押しているロングノートを含めて 3〜6 個のノートがあるタイムラインでは、押しているレーンを含む参照元の 10 種類の 6 鍵の押せる形のいずれかに、H-RANDOM のしきい値とあわせて収めます。しきい値を過ぎたレーンが足りる形がない場合は、beatoraja 0.9.0 と同じく、縦連になってもいずれかの形に置きます（0.8.9 は例外を投げていました）。抽選にその側のシードを使います。beatoraja はどちらも LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。リプレイは選択を `play.randomLane` と `play.options` に各ノートの最終的なレーンとともに記録します。
+S_RANDOM_PLAYABLE（`NoMurioshiRandomizer`）はタイムラインごとにノートを配置し、押しているロングノートを含めて 3〜6 個のノートがあるタイムラインでは、押しているレーンを含む参照元の 10 種類の 6 鍵の押せる形のいずれかに、H-RANDOM のしきい値とあわせて収めます。しきい値を過ぎたレーンが足りる形がない場合は、beatoraja 0.9.0 と同じく、縦連になってもいずれかの形に置きます（0.8.9 は例外を投げていました）。抽選にその側のシードを使います。beatoraja はどちらも LIGHT_ASSIST とします。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。リプレイは選択を `play.randomLane` に各ノートの最終的なレーンとともに記録します。
 
 参照元：beatoraja 0.8.9 の [`Random`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Random.java)、[`LaneShuffleModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LaneShuffleModifier.java)、[`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/Randomizer.java)、および 0.9.0 の [`Randomizer`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/pattern/Randomizer.java) の `NoMurioshiRandomizer`。対応 Issue は [#702](https://github.com/nulltask/be-music/issues/702) と [#703](https://github.com/nulltask/be-music/issues/703) です。
 
@@ -132,7 +132,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 **Gauge graph**（`result.change-graph`、**G**。beatoraja のキーマップでは 6 鍵も）は、ゲージグラフをそのプレイのルールの次のゲージに切り替えます。ルールごとの順で、最後まで行くと先頭に戻ります。beatoraja のルールでは ASSIST EASY から HAZARD、LR2 では EASY から DEATH、`dx` では ASSISTED EASY から EX-HARD、`plugout` では plugout のゲージです。ゲージの値、ランプ、判定数はプレイのままで、変わるのはグラフだけです。内蔵、LR2、beatoraja のどのリザルト画面でも切り替わります。プレイしたゲージに戻ると、プレイ自身のグラフを表示します。
 
 - beatoraja はプレイ中にすべてのゲージを記録し、選ばれたゲージの記録を描きます。Be-Music はプレイに必要なゲージしか動かさないため、ほかのゲージのグラフはリプレイから再シミュレーションします（`@be-music/player-engine/replay` の `resolveReplayGaugeHistories`）。各ゲージを単独で、それぞれの開始値から動かします。シミュレーションは決定的なので、そのゲージでプレイしたときに描かれるグラフと同じになります。
-- ゲージが尽きて止まったプレイでは、どのグラフもそこで終わります。beatoraja は残りを 0 で埋めますが、ここではグラフを止めます [I]。
+- ゲージが尽きて止まったプレイでは、どのグラフもそこで終わります。beatoraja は残りを 0 で埋めますが、ここではグラフを止めます [I]。LR2 の負の BPM による反転の先にノートを残したプレイでは、[ゲージそのもの](./player-runtime.ja.md#負の-bpm--lr2-逆スクロール)と同じく、どのグラフも 0 で終わります。
 - ゲージの自動切り替えを使ったプレイは、キーを押すまで、その時点で有効だったゲージに沿った自分のグラフを表示します。切り替えたあとのグラフは、それぞれ 1 つのゲージのものです。
 - コースでは使えません。ステージのほかのゲージは、記録されていない値から始まるためです。beatoraja はコースで段位ゲージ 3 種を切り替えます。LR2 の P-ATTACK と G-ATTACK は並びにないため、これらでプレイした場合は先頭のゲージから切り替わります。
 
@@ -142,7 +142,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 
 どのルールでも、**Random 1P / Random 2P** に **SCATTER (LR2)** と **SCATTER 9KEY corrected (LR2)** があり、それぞれ `SCATTER` と `SCATTER-CORRECTED` として記録します。SCATTER は LR2 beta3 の配置（LR2 beta3 100201、OpenLR2 による再構成）を再現します。各鍵盤ノートは、そのタイムラインでまだ使っておらずロングノートも押されていないレーンからランダムに選び、直前のタイムラインで使ったレーンを避けます。直前のレーンを再び使うのは、他に空きがない場合だけです。スクラッチのノートだけのタイムラインでも回避の対象は進みますが、不可視ノートやロングノートの終点だけでは進みません。スクラッチは固定し、14 鍵盤ではスクラッチのノートがあると参照元の決まった同じ側の鍵盤を回避の対象に加えます。DP FLIP を使う場合、タイムラインの管理は LR2 と同じく反転前の側に従います。SCATTER は 5・7・9・10・14 鍵盤の譜面で使えます。
 
-9 鍵盤の譜面では、LR2 beta3 の抽選は PMS のプレイエリア外にある 10 番目の行き先（2P のスクラッチ）に届くことがあります。**SCATTER (LR2)** はこれを再現し、そのノートはレーンを増やさず、叩けないため POOR になります。**SCATTER 9KEY corrected (LR2)** は 9 鍵の中だけで抽選する 9 鍵盤用のオプションで、他の譜面では明示的にエラーにします。LR2 の 9 鍵の S-RANDOM と CONVERGE も同じ引き方をする（`startlane + GetRand(9)`、[L27354](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27354)・[L27372](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27372)）ため、9 鍵盤の譜面では **S-RANDOM (LR2 / DX Mode)** と **CONVERGE (LR2)** もノートを 2P のスクラッチに置くことがあります。**S-RANDOM 9KEY corrected (LR2)**（`S-RANDOM-CORRECTED`、9 鍵盤用）と **CONVERGE corrected (LR2)**（[CONVERGE](#converge) を参照）は 9 鍵の中だけに置きます。リプレイは選択を `play.randomLane` と `play.options` に、叩けないノートも含めて各ノートの最終的なレーンとともに記録するため、リプレイのシミュレーションは同じ判定を再現します。LR2 beta3 は SCATTER でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+9 鍵盤の譜面では、LR2 beta3 の抽選は PMS のプレイエリア外にある 10 番目の行き先（2P のスクラッチ）に届くことがあります。**SCATTER (LR2)** はこれを再現し、そのノートはレーンを増やさず、叩けないため POOR になります。**SCATTER 9KEY corrected (LR2)** は 9 鍵の中だけで抽選する 9 鍵盤用のオプションで、他の譜面では明示的にエラーにします。LR2 の 9 鍵の S-RANDOM と CONVERGE も同じ引き方をする（`startlane + GetRand(9)`、[L27354](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27354)・[L27372](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27372)）ため、9 鍵盤の譜面では **S-RANDOM (LR2 / DX Mode)** と **CONVERGE (LR2)** もノートを 2P のスクラッチに置くことがあります。**S-RANDOM 9KEY corrected (LR2)**（`S-RANDOM-CORRECTED`、9 鍵盤用）と **CONVERGE corrected (LR2)**（[CONVERGE](#converge) を参照）は 9 鍵の中だけに置きます。リプレイは選択を `play.randomLane` に、叩けないノートも含めて各ノートの最終的なレーンとともに記録するため、リプレイのシミュレーションは同じ判定を再現します。LR2 beta3 は SCATTER でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：OpenLR2 の [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27270-L27404) と[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L68-L79)。対応 Issue は [#694](https://github.com/nulltask/be-music/issues/694) です。
 
@@ -150,7 +150,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 
 どのルールでも、**Play options → Battle** で譜面を両側に複製する 1 人用の **BATTLE (beatoraja)**・**BATTLE (DX Mode)**・**BATTLE AS**・**D-BATTLE** を選ぶと、**Random 1P** に **SYNCHRONIZE RANDOM** と **SYMMETRY RANDOM** が加わり、それぞれ `SYNCHRONIZE-RANDOM` と `SYMMETRY-RANDOM` として記録します。複製した譜面で、1P の鍵盤に RANDOM の並べ替えを 1 つ抽選します。AC 34 のオプションのページの説明どおり、SYNCHRONIZE RANDOM では 2P の鍵盤が同じレーン番号を、SYMMETRY RANDOM ではその鏡像を使います。スクラッチは固定し、Random 2P は適用しません。これらのモードをやめると Random 1P を OFF に戻します。
 
-リプレイは選択を `play.randomLane.p1` と `play.options.random1P` に、両側のノートの最終的なレーンとともに記録します。BATTLE を含め、記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイは選択を `play.randomLane.p1` に、両側のノートの最終的なレーンとともに記録します。BATTLE を含め、記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：AC 34 の[プレイオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#722](https://github.com/nulltask/be-music/issues/722) と [#723](https://github.com/nulltask/be-music/issues/723) です。
 
@@ -199,15 +199,15 @@ LR2 と beatoraja は、譜面を変えるオプションを適用する前に�
 
 どのルールでも、Options ダイアログ の **Mines (beatoraja)** で **OFF**（既定）、beatoraja の **REMOVE**・**ADD RANDOM**・**ADD NEAR**・**ADD ALL**（`ADD_BLANK`）を選びます。nanasigroove の **ADDMINE** は **nanasigroove** フォルダーにある別のオプションです。オンのあいだは、譜面の `774:CRAZY_ADDMINE` と同じく Mines の選択に代わり、ダイアログは Mines を使えない状態で表示します（[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)）。リプレイには地雷オプション `NANASI_ADD` として記録します。REMOVE はすべての地雷を取り除くため、地雷の爆発もゲージの減少も起きません。ADD は beatoraja 0.8.9 の `MineNoteModifier` に従い、参照元のタイムラインの各行をスクラッチを含むレーン順に調べ、ノート・地雷・押下中のロングノートがないセルを対象にします。ADD RANDOM はセルごとに独立した 10 分の 1 の抽選で、ADD NEAR はその行の追加前に隣のレーンが埋まっていた場合に、ADD ALL は対象のすべてのセルに地雷を置きます。追加した地雷のダメージは 10 % で、爆発音を鳴らしません。譜面にもともとある地雷は元の値を維持します。この変換はレーンオプションより前に譜面を準備するため、追加した地雷もレーンと一緒に移動します。
 
-リプレイには `play.mineModifier` と、実際に除去・追加した地雷の数を示す `play.mineModifierChangeCount` を記録します。beatoraja は実際に除去した場合だけアシスト扱いにするため、この数で地雷のない譜面を REMOVE で遊んだ場合と、地雷を実際に除去した場合を区別できます。実効譜面のノートには追加した地雷をダメージと `silent` フラグ付きで含め、リプレイを開く際は再抽選せずに記録した位置へ地雷を置きます。beatoraja スキンの地雷モードボタン（351）は 5 つの選択肢を参照元の順で巡回し、ラベル画像に表示します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.mines` を記録します。中身は `modifier` と、REMOVE では実際に除去した地雷の数 `removed` です。beatoraja は実際に除去した場合だけアシスト扱いにするため、この数で地雷のない譜面を REMOVE で遊んだ場合と、地雷を実際に除去した場合を区別できます。実効譜面のノートには追加した地雷をダメージと `silent` フラグ付きで含め、リプレイを開く際は再抽選せずに記録した位置へ地雷を置きます。beatoraja スキンの地雷モードボタン（351）は 5 つの選択肢を参照元の順で巡回し、ラベル画像に表示します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`MineNoteModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/MineNoteModifier.java)。対応 Issue は [#716](https://github.com/nulltask/be-music/issues/716)、[#717](https://github.com/nulltask/be-music/issues/717)、[#718](https://github.com/nulltask/be-music/issues/718)、[#719](https://github.com/nulltask/be-music/issues/719) です。
 
 ## ADD LN / ADD CN / ADD HCN / ADD ALL
 
-どのルールでも、Options ダイアログ の **Long notes** に **ADD LN (beatoraja)**、**ADD CN (beatoraja)**、**ADD HCN (beatoraja)**、**ADD ALL (beatoraja)** も表示します。いずれかを選んでいる間は **Long-note add rate (beatoraja)**（0〜1、既定 1）でノートごとの変換確率を設定します。beatoraja 0.8.9 の `LongNoteModifier` と同様に、通常ノートのレーンが譜面の次のタイムライン行で空いている場合、そのノートをその行で終わるロングノートに変えます。既存のロングノートは変えず、スクラッチも対象に含めます。ADD LN・ADD CN・ADD HCN は追加したノートをそれぞれのモードにし、ADD ALL はノートごとに LN・CN・HCN を抽選します。追加したノートは、どの判定ルールでもそのモードで判定します（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。確率の抽選にはブラウザの乱数を使います。
+どのルールでも、Options ダイアログ の **Long notes** に **ADD LN (beatoraja)**、**ADD CN (beatoraja)**、**ADD HCN (beatoraja)**、**ADD ALL (beatoraja)** も表示します。いずれかを選んでいる間は **Long-note add rate (beatoraja)**（0〜1、既定 1）でノートごとの変換確率を設定します。beatoraja 0.8.9 の `LongNoteModifier` と同様に、通常ノートのレーンが譜面の次のタイムライン行で空いている場合、そのノートをその行で終わるロングノートに変えます。既存のロングノートは変えず、スクラッチも対象に含めます。時刻を戻す `#STOP` のためにその行がノートより後ろに来ないときは、通常ノートのままにします。ADD LN・ADD CN・ADD HCN は追加したノートをそれぞれのモードにし、ADD ALL はノートごとに LN・CN・HCN を抽選します。追加したノートは、どの判定ルールでもそのモードで判定します（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。確率の抽選にはブラウザの乱数を使います。
 
-リプレイには `play.longNoteModifier`、`play.longNoteRate` と、変換したノート数を示す `play.longNoteModifierChangeCount` を記録します。実効譜面のノートでは、生成した始点ごとに `generatedLongNote`、終点の時刻、モードを保持し、リプレイを開く際は再抽選せずにその配置を復元します。beatoraja スキンのロングノートモードボタン（353）は OFF・REMOVE・ADD LN・ADD CN・ADD HCN・ADD ALL を巡回します。LEGACY NOTE は beatoraja のモードではないため Options ダイアログ で選びます。Native スキンのプレイ設定パネルには変換方式と変換確率を表示します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.longNotes` を記録します。中身は `modifier` と、ADD 系では `rate` です。何を変換したかはノートから分かり、終点を失ったノートは `tailRemoved` を持ちます。実効譜面のノートでは、生成した始点ごとに `generatedLongNote`、終点の時刻、モードを保持し、リプレイを開く際は再抽選せずにその配置を復元します。beatoraja スキンのロングノートモードボタン（353）は OFF・REMOVE・ADD LN・ADD CN・ADD HCN・ADD ALL を巡回します。LEGACY NOTE は beatoraja のモードではないため Options ダイアログ で選びます。Native スキンのプレイ設定パネルには変換方式と変換確率を表示します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`LongNoteModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LongNoteModifier.java)。対応 Issue は [#712](https://github.com/nulltask/be-music/issues/712)、[#713](https://github.com/nulltask/be-music/issues/713)、[#714](https://github.com/nulltask/be-music/issues/714)、[#715](https://github.com/nulltask/be-music/issues/715) です。
 
@@ -215,7 +215,7 @@ LR2 と beatoraja は、譜面を変えるオプションを適用する前に�
 
 どのルールでも、Options ダイアログ の **Scroll** で **OFF**（既定）、**REMOVE (beatoraja)**、**ADD (beatoraja)**、LR2 の [SOFTLANDING](#softlanding) を選びます。REMOVE と ADD は beatoraja 0.8.9 の `ScrollSpeedModifier` に従い、譜面の描画だけを変えます。判定時刻と音声は譜面のとおりです。REMOVE は各オブジェクトの時刻を維持したまま、BPM 変化・STOP・SCROLL 変化をなくし、最初の BPM と SCROLL で譜面を描画するため、ノートは一定の速度で流れます。ADD を選ぶと **Scroll section lines**（1〜1024、既定 4）と **Scroll rate**（0〜1、既定 0.5）を表示します。最初の小節線を 1 本目として N 本ごとの小節線で、SCROLL を最初の SCROLL の ±rate の範囲のランダムな値にし、譜面自身の SCROLL の値を置き換えます。
 
-リプレイには `play.scrollModifier` と、譜面が実際に変化したかを示す `play.scrollModifierChanged` を記録します。beatoraja は除去する変化があった場合だけ REMOVE をアシスト扱いにし、ADD ではアシストのフラグを立てません。ADD では `play.scrollSection`、`play.scrollRate` と実効的な `play.scrollModifierTimeline` も記録し、リプレイを開く際は再抽選せずにこれを使います。beatoraja スキンのスクロールモードボタン（352）は OFF・REMOVE・ADD を巡回します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.scroll` を記録します。中身は `modifier` と、REMOVE では譜面が実際に変化したかを示す `changed` です。beatoraja は除去する変化があった場合だけ REMOVE をアシスト扱いにし、ADD ではアシストのフラグを立てません。ADD では `section`、`rate` と実効的な `timeline` を記録し、リプレイを開く際は再抽選せずにこれを使います。beatoraja スキンのスクロールモードボタン（352）は OFF・REMOVE・ADD を巡回します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 KaleidBeat の動的分岐では、選択した経路の発音・判定時刻を保ちます。REMOVE はその時刻を初期 BPM の拍に換算し、LR2 の反転時刻を維持します。リプレイの REMOVE の変更フラグは選択した経路で実際に除去した変化を示します。ADD と SOFTLANDING は記録した速度を小節内の同じ位置に適用し、小節長が変わっても再抽選しません。これは Be-Music の組み合わせ規則です。練習では譜面オプションを適用しません。
 
@@ -239,7 +239,7 @@ LR2 との違いは次のとおりで、いずれも小さなものです。
 - LR2 は係数を掛けた BPM を最小・最大 BPM に含め、HS-FIX の MAX / MIN がそれを読みます。Be-Music の HS-FIX と BPM 表示は譜面自身の BPM のままです。
 - 抽選には seed がありません。スクロール ADD と同じです。
 
-リプレイには `play.scrollModifier`（`SOFTLANDING-1` か `SOFTLANDING-2`）、`play.scrollModifierChanged`、抽選した `play.scrollModifierTimeline` を記録し、リプレイを開く際は再抽選せずにそのタイムラインを再生します。LR2 は SOFTLANDING のプレイを通常のプレイとして保存する（[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L67-L79)に含まれない）ため、アシストなしです。beatoraja スキンのスクロールモードボタン（352）は、beatoraja 自身の OFF・REMOVE・ADD を巡回するままです。プレイ中は選択をロックします。
+リプレイには `play.scroll` として、`modifier`（`SOFTLANDING-1` か `SOFTLANDING-2`）と抽選した `timeline` を記録し、リプレイを開く際は再抽選せずにそのタイムラインを再生します。LR2 は SOFTLANDING のプレイを通常のプレイとして保存する（[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L67-L79)に含まれない）ため、アシストなしです。beatoraja スキンのスクロールモードボタン（352）は、beatoraja 自身の OFF・REMOVE・ADD を巡回するままです。プレイ中は選択をロックします。
 
 出典: OpenLR2 [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26591-L26610)。[#1116](https://github.com/nulltask/be-music/issues/1116) で追跡しています。
 
@@ -290,7 +290,7 @@ LR2 スキンのゲージボタンは 6 セルを巡回し、P.ATTACK と G.ATTA
 
 どのルールでも、Options ダイアログ の **EXTRA depth (beatoraja)**（0〜100、既定 0）と **EXTRA scratch (beatoraja)** を設定します。0 より大きい深さでは beatoraja 0.8.9 の `ExtraNoteModifier` に従い、背景のキー音がある各行で最大その数までのキー音を、その行で空いていてロングノートの押下中でもないレーンの通常ノートに変えます。レーンは同じキー音を最後に置いたレーンから探します。変換したキー音は背景では鳴らしません。スクラッチには EXTRA scratch がオンの場合だけノートを置きます。この変換は抽選を使わず、参照元の挙動を維持します。空きレーンは行ごとに一度だけ求めるため、後の変換が先の変換を上書きしてその音を失うことがあり、変換したノートはすべて通常ノートです。ロングノートと地雷の変換の後、レーンオプションの前に適用します。
 
-リプレイには `play.extraNoteDepth`、`play.extraNoteScratch` と、上書きされた分を含む実際の変換数 `play.extraNoteChangeCount` を記録し、実効譜面のノートに変換後のノートを含めます。beatoraja スキンの EXTRA 深さボタン（350）は、設定値は 100 まで持てますが、参照元と同様に 0〜3 を切り替えます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.extraNotes` として、深さ `depth`、`scratch` の選択、譜面を変えたか（上書きされた変換も含みます）を示す `changed` を記録し、実効譜面のノートに変換後のノートを含めます。beatoraja スキンの EXTRA 深さボタン（350）は、設定値は 100 まで持てますが、参照元と同様に 0〜3 を切り替えます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`ExtraNoteModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/ExtraNoteModifier.java)。対応 Issue は [#720](https://github.com/nulltask/be-music/issues/720) です。
 
@@ -298,7 +298,7 @@ LR2 スキンのゲージボタンは 6 セルを巡回し、P.ATTACK と G.ATTA
 
 どのルールでも、Options ダイアログ の **EXTRA MODE (LR2)** をオンにし、**EXTRA minimum level (LR2)** で **LEVEL 1**（既定）、**LEVEL 2**、**LEVEL 3** を選びます。変換は LR2 beta3 の `MakeExtraChart` を再現します。背景のキー音を、同じ音が最も多く使われているレーン（同数なら最も小さいレーン）に、そこが埋まっていれば近くの空きレーンにノートとして置き、レベルと BPM で既存のノートとの最小間隔を決めます。譜面で一度もレーンに置かれない音は、同じファミリーの音がレーンに置かれていれば、直前の音番号のレーンを使います。LR2 は `#WAV` のファイル名の先頭 2 バイトで音をファミリーに分けるため、パーサーはそのバイトを保持します（UTF-16 の譜面にはありません）。譜面のオブジェクト数に応じてレベルを上げます。LEVEL 1 は 1,000 個から LEVEL 2、1,200 個から LEVEL 3 として、LEVEL 2 は 1,000 個から LEVEL 3 として遊びます。DP の譜面ではスクラッチのノートを背景音にします。変換はプレイのテンポに従い、36 進の BMS 譜面が必要で、bmson とキーボードモードは受け付けず、コースでは適用しません。
 
-リプレイには `play.lr2ExtraMode`、`play.lr2ExtraLevel`、`play.lr2ExtraEffectiveLevel`、`play.lr2ExtraConvertedObjectCount`、`play.lr2ExtraTempo` を記録し、実効譜面のノートに変換後のノートを含めます。LR2 のプレイスキンには op 52 の代わりに op 53（EXTRA MODE オン）を渡します。LR2 自身のスコア保存条件は EXTRA のプレイを除外します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.lr2Extra` として、選択した `level` と変換に使った `tempo` を記録し、実効譜面のノートに変換後のノートを含めます。LR2 のプレイスキンには op 52 の代わりに op 53（EXTRA MODE オン）を渡します。LR2 自身のスコア保存条件は EXTRA のプレイを除外します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：OpenLR2 が再構成した [`MakeExtraChart`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L24799-L25088)、[レベルの説明](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L1391-L1404)、[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L68-L79)。対応 Issue は [#720](https://github.com/nulltask/be-music/issues/720) です。
 
@@ -316,20 +316,22 @@ LR2 スキンのゲージボタンは 6 セルを巡回し、P.ATTACK と G.ATTA
 `GetRand(100)` は 0 から 100 の整数です。ADD NOTES と LOUDNESS は 100 で必ず成立し、ADD LONGNOTES と ADD MINES は 100 でも 101 回に 100 回の成立です。
 
 - **ロングノート。** ADD NOTES と LOUDNESS は、最初に譜面のすべてのロングノートを始点だけに戻します。LR2 が追加の前に各オブジェクトの終点を始点に揃えるためです。
-- **追加したノーツ**には LR2 のキー音 1294、つまり `#WAV` の `ZY` が付きます。その定義がある譜面でだけ音が鳴ります。追加した地雷は値が 4 で、音はありません。
+- **追加したノーツ**には LR2 のキー音 1294、つまり `#WAV` の `ZY` が付きます。その定義がある譜面でだけ音が鳴ります。追加した地雷は値が 4 で、ゲージを 4% 減らします。音はありません。LR2 は bmson を読みませんが、Be-Music は bmson 譜面に追加した地雷でも同じ 4% を減らします。bmson の地雷は値ではなく `damage` でダメージを表すので、追加した地雷にも `damage` を持たせています。
 - **ADD MINES とロングノート。** 間隔はそのオブジェクト自身の時刻から測りますが、次のオブジェクトがロングノートのときは、LR2 はこのオブジェクトのロングノート終点から測ります。ロングノートでないオブジェクトの終点は LR2 では −1 ms なので、地雷は次のロングノートの時刻の半分の位置に置かれます。レーンのどこであってもそうなります。Be-Music はこの挙動を残します。ロングノートの次が通常ノーツのときは始点から測るので、地雷がそのロングノートの上に置かれることがあります。ADD LONGNOTES を併用すると、中間まで伸ばしたノーツの終点ちょうどに地雷が置かれます。
 - **スクラッチ。** ADD NOTES と LOUDNESS はスクラッチレーンにも追加します。ADD LONGNOTES と ADD MINES はスクラッチレーンには触れません。
 - **適用順。** LR2 は ADD NOTES と LOUDNESS をレーンオプションの前に、ADD LONGNOTES と ADD MINES を配置後のレーンに対して実行します。Be-Music は 4 つともレーンオプションの前に実行し、追加したものはレーンオプションがレーンごと動かします。MIRROR や RANDOM などレーン単位で動かすオプションでは結果は同じです。S-RANDOM などノーツ単位のオプションでは、LR2 はシャッフル後のレーンに対して伸ばしたり地雷を置いたりします [I]。
 - **9 KEY。** LR2 のレーン 0（スクラッチ）は 9 KEY 譜面のレーンではありません。LR2 がそこに追加するかどうかは確認していないため、Be-Music は 9 つの鍵盤にだけ追加します [I]。
 - **抽選。** 4 つとも 1 つの seed から抽選します。seed はプレイごとに 16,777,216 未満で決め、レーンオプションと同じく `java.util.Random` で抽選します。Be-Music の中で譜面を再現するためのもので、LR2 自身の抽選を再現するものではありません。
 
-リプレイには `play.lr2Mania` を記録します。4 つの確率、`seed`、そして各生成が行った数を示す `changes`（追加したノーツ、全押しにした同時押し、伸ばしたノーツ、追加した地雷）です。リプレイの譜面には生成したノーツと地雷が入り、リプレイを開く際は確率と seed から譜面を作り直します。作り直した結果の数が記録と違うときは失敗します。LR2 は 4 つのどれを使ってもスコアを保存せず（[`CheckScoreSaveConditon`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L67-L79)）、ADD NOTES と LOUDNESS はさらに保存しないフラグを立てます（[L27073-L27080](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27073-L27080)）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.lr2Mania` を記録します。中身は 4 つの確率と `seed` です。リプレイの譜面には生成したノーツと地雷が入り、リプレイを開く際は確率と seed から譜面を作り直します。作り直したノーツが記録と違うときは失敗します。作り直した地雷のダメージには、リプレイに記録された `damage` を使います。以前の Be-Music は、ADD MINES が bmson 譜面に追加した地雷の `damage` を 0 と記録していました。そのリプレイは、再生でも再判定でも、プレイしたときと同じく地雷でゲージが減りません。LR2 は 4 つのどれを使ってもスコアを保存せず（[`CheckScoreSaveConditon`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L67-L79)）、ADD NOTES と LOUDNESS はさらに保存しないフラグを立てます（[L27073-L27080](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27073-L27080)）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+
+同じプレイで beatoraja の ADD 系のオプションや nanasigroove の ADDMINE も使った場合、どのオプションがロングノートや地雷を作ったかは、リプレイの譜面に書かれていません。譜面を作り直すときは、beatoraja と nanasigroove が作ったものを記録から取り、LR2 が作ったものは seed から作ります。どちらが作ったかは、次の違いで見分けます。beatoraja のロングノートは次の行で終わり、オプションどおりのモードを持ちます。音のない地雷はゲージを 10% 減らします。LR2 のロングノートはモード 1 で、次のオブジェクトとの中間か譜面の終わりで終わります。音のない地雷はゲージを 4% 減らします（前述の以前のリプレイでは減らしません）。ADDMINE の地雷には音があります。
 
 出典: OpenLR2 [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26744-L26867)。[#1110](https://github.com/nulltask/be-music/issues/1110)、[#1111](https://github.com/nulltask/be-music/issues/1111)、[#1112](https://github.com/nulltask/be-music/issues/1112)、[#1113](https://github.com/nulltask/be-music/issues/1113) で追跡しています。
 
 ## LN MODE
 
-どのルールでも、Options ダイアログ の **LN MODE (beatoraja)** で **LONG NOTE**（既定）、**CHARGE NOTE**、**HELL CHARGE NOTE** を選びます。beatoraja 0.8.9 の `lnmode` と同様に、ロングノートのモードを指定していない譜面（`#LNMODE` がない、または bmson の `ln_type` がないか 0）だけに適用し、譜面自身のモードとコースの `ln` / `cn` / `hcn` 制約を優先します。ロングノートの追加や除去はしません。選択の意味はどのルールでも同じです（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。
+どのルールでも、Options ダイアログ の **LN MODE (beatoraja)** で **LONG NOTE**（既定）、**CHARGE NOTE**、**HELL CHARGE NOTE** を選びます。beatoraja 0.8.9 の `lnmode` と同様に、ロングノートのモードを指定していない譜面（`#LNMODE` がない、または bmson の `ln_type` がないか 0）だけに適用し、譜面自身のモードとコースの `ln` / `cn` / `hcn` 制約を優先します。NONSTOP コースではステージごとに適用し、モードが決まっているステージのロングノートは、ほかのステージがどうであっても変えません。ロングノートの追加や除去はしません。選択の意味はどのルールでも同じです（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。
 
 リプレイには実効的なモードを `chart.lnMode` に記録し、リプレイを開く際は現在の選択ではなくそのモードを適用します。beatoraja スキンの LN MODE ボタン（308）は 3 つの選択肢を巡回します。LNMODE の画像は、選曲画面と決定画面ではプレイヤーの選択を、プレイ画面とリザルト画面では遊んだ譜面が自身のモードを指定していればそのモードを表示します。これは通常のプレイ設定で、LN REMOVE や ADD の変換とは別です。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
@@ -364,7 +366,7 @@ Options ダイアログの **Long Note Override** は、判定するすべての
 
 LR2 は DP FLIP を譜面自身の鍵盤数で判定し（[L27318](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27318)）、Be-Music もこれに従います。SP TO DP では複製した譜面を FLIP しません。DP-TO-SP では DP FLIP が 1P 側にまとめたノートをすべて 2P 側へ移し、シングルのレーンからは叩けなくなります。これは LR2 のバグとみられます。**SP TO DP corrected (LR2)**（`SP-TO-DP-CORRECTED`）は DP-TO-SP を FLIP せず、それ以外は SP TO DP と同じです。リプレイには `SP-TO-DP` として記録し、FLIP の有無は譜面のノートに残ります（[#1084](https://github.com/nulltask/be-music/issues/1084)）。
 
-エンジンと描画は変換後の譜面を使います。リプレイには実効的な `play.battleMode`（適用できない譜面では `OFF`）を、`battleSourceVariant`、振り分けに使ったテンポ（`battleTempo`）、考慮した左右の AUTO SCRATCH（`battleAssist1P` / `battleAssist2P`）、変更・除去したオブジェクト数とともに記録します。リプレイの譜面には変換後のノートとレーンモードを保存し、選択した値はオプション一式に残ります。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+エンジンと描画は変換後の譜面を使います。リプレイには `play.battle` として、実効的な `mode`、`sourceVariant`、振り分けに使った `tempo`、考慮した左右の AUTO SCRATCH（`assist`）を記録します。モードを適用できない譜面では記録しません。リプレイの譜面には変換後のノートとレーンモードを保存します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：OpenLR2 の [`SPtoDP`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25553)、[`DPsplit`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L24753)、[`DPtoSP` と `PMStoSP`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25091-L25450)。対応 Issue は [#706](https://github.com/nulltask/be-music/issues/706) です。
 
@@ -372,7 +374,7 @@ LR2 は DP FLIP を譜面自身の鍵盤数で判定し（[L27318](https://githu
 
 どのルールでも、Options ダイアログ の **Play options → 7-to-9 (beatoraja)** で **OFF**（既定）、**SC1 KEY2–8**、**SC1 KEY3–9**、**SC2 KEY3–9**、**SC8 KEY1–7**、**SC9 KEY1–7**、**SC9 KEY2–8** を選びます。各パターンは 7 つのキーを 9 鍵盤の連続したレーンに置き、スクラッチのレーンを指定します。残る 1 レーンが予備です。**7-to-9 scratch** は各スクラッチの行き先を決めます。**Fixed** は常にスクラッチのレーン、**Alternate** はスクラッチのレーンと予備のうち前回の打鍵が古いほう、**Avoid repeated hits** はスクラッチのレーンを **H-RANDOM threshold BPM** での 16 分音符以内に叩いていて、かつ予備レーンよりも最近に叩いていた場合に予備のレーンを使います。押下中のロングノートはそのレーンを維持します。
 
-beatoraja 0.8.9 の `ModeModifier` に従い、7KEY の譜面にだけ、レーンのランダム配置の後で適用します。ほかの譜面は変化しません。FREE ZONE（`#17`）は beatoraja の 7 鍵盤モードにレーンがないため除去します。リプレイには `sevenToNinePattern`、`sevenToNineType`、`sevenToNineThresholdBPM` と変換の適用有無（`sevenToNineApplied`）を、変換後の 9 鍵盤のノートとともに記録します。リプレイを開く際は変換を適用してからレーン配置を復元します。beatoraja スキンではオプションボタン 360（`seventonine_pattern`）と 361（`seventonine_type`）で両方を切り替えられます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+beatoraja 0.8.9 の `ModeModifier` に従い、7KEY の譜面にだけ、レーンのランダム配置の後で適用します。ほかの譜面は変化しません。FREE ZONE（`#17`）は beatoraja の 7 鍵盤モードにレーンがないため除去します。リプレイには `play.sevenToNine` として、`pattern`、`type`、`thresholdBPM` と変換の適用有無 `applied` を、変換後の 9 鍵盤のノートとともに記録します。リプレイを開く際は変換を適用してからレーン配置を復元します。SP TO DP で 1P 側にまとめた 14KEY の譜面では、DP FLIP がすべてのノートを 2P 側へ移すため、変換の対象がなくなり、判定するノートのないプレイになります。そのリプレイを開くときも同じ結果になります。beatoraja スキンではオプションボタン 360（`seventonine_pattern`）と 361（`seventonine_type`）で両方を切り替えられます。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`ModeModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/ModeModifier.java) と [`BMSPlayer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/BMSPlayer.java)。対応 Issue は [#707](https://github.com/nulltask/be-music/issues/707) です。
 
@@ -392,7 +394,7 @@ Options ダイアログ の **Play options → Battle** は、どのルールで
 
 beatoraja の BATTLE（`doubleoption` 2）と AC の BATTLE は、地雷を含む SP 譜面を 2P 側へ複製します。複製はスクロール・ロングノート・地雷・EXTRA の変換の後、レーンのランダム配置の前に行い、各複製は 2P のチャンネルを持つ別のノートになります。**BATTLE AS**（`doubleoption` 3）はさらに、beatoraja の `AutoplayModifier` と同様に両側のスクラッチのノート（24KEY ではホイール）を背景音にします。LR2 の **D-BATTLE**（`battle` 2）は 1x・3x・5x のセルだけを複製するため、地雷は 1P 側に残ります。また、**D-BATTLE scratch (LR2)** が無効ならスクラッチのノートを背景音にします。このスイッチは、スクラッチを残す LR2 の隠しコマンド（`randSC`）の代わりです。LR2 では譜面を決定するときに、片側のボタン 12 と 13（おそらく START と SELECT）を同時に押します（[`Main.cpp` L1235-L1257](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/Main.cpp#L1235-L1257)）。スイッチは D-BATTLE を選んだ間だけ表示します。LR2 の同じコマンドはその側のレーンオプションでもスクラッチを動かします。これは [Include scratch (LR2)](#スクラッチを含めるlr2) に当たります（[#1077](https://github.com/nulltask/be-music/issues/1077)）。複製した譜面に DP FLIP は適用しません。
 
-リプレイには実効的な `play.battleMode`、`battleSourceVariant`、複製したオブジェクト数（`battleChangedObjectCount`）、D-BATTLE では `dBattleScratch` を記録します。リプレイの譜面には両側のノートを保存するため、リプレイでは各複製の配置を個別に復元します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+リプレイには `play.battle` として、実効的な `mode` と `sourceVariant`、D-BATTLE では `scratch` の選択を記録します。リプレイの譜面には両側のノートを保存するため、リプレイでは各複製の配置を個別に復元します。背景音にしたスクラッチのノートと地雷はリプレイの譜面に入らないため、再生するときに譜面とオプションから作り直します。ランダムなオプションがスクラッチに置いたものは作り直せません。D-BATTLE では、ADDMINE がスクラッチに置いた地雷の音が再生時に鳴らず、EXTRA NOTE を使ったプレイでは一部の音が変わることがあります。ノートと地雷、結果はプレイしたときと同じです。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`BMSPlayer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/BMSPlayer.java)、[`LaneShuffleModifier.PlayerBattleModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LaneShuffleModifier.java)、[`AutoplayModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/AutoplayModifier.java)、OpenLR2 の[譜面の読み込み](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26244)と [D-BATTLE のスクラッチ](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27433-L27436)、AC 34 の[プレイオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#704](https://github.com/nulltask/be-music/issues/704)、[#709](https://github.com/nulltask/be-music/issues/709)、[#705](https://github.com/nulltask/be-music/issues/705) です。
 
@@ -400,7 +402,7 @@ beatoraja の BATTLE（`doubleoption` 2）と AC の BATTLE は、地雷を含�
 
 LR2・beatoraja・plugout のルールでは **Play options → Battle → BATTLE (LR2)**、DX Mode ルールでは **2P PLAY (DX Mode)** を選びます。どちらも 2 人プレイ（`TWO-PLAYER`）で、LR2 の BATTLE（`battle` 1）と AC の 2 人プレイに当たります。beatoraja 0.9.0 は KEY MODE CONVERT に独自の 2 人プレイの BATTLE を加えました（[`KeyModeConvert`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/pattern/KeyModeConvert.java)）が、Be-Music では選べません。beatoraja ルールでは LR2 の BATTLE で譜面を作り、各プレイヤーを beatoraja の判定幅とゲージで判定します。あわせて表示する **Gauge 2P** で、**Gauge** と同じ選択肢から 2P 側のプレイヤーのゲージを選びます。5KEY・7KEY の譜面では各プレイヤーに譜面の複製を渡します。LR2 は 1x・3x・5x のセルを（beatoraja ルールでも同じ）、AC は地雷を含む譜面全体を複製します。両プレイヤーが同じレーンオプションを選んだ場合、2P 側は 1P 側と同じ配置で遊びます。LR2 の作り方ではこのとき 1P 側の地雷も 2P 側へ写します（LR2 は配置後のレーンを地雷ごと写すため、[L27473-L27492](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27473-L27492)）。LR2 と beatoraja のルールの 10KEY・14KEY の譜面は COUPLE になり、各プレイヤーが譜面の片側をそのまま遊びます。コースでは 1 人でプレイします。
 
-各プレイヤーは自分の側とキーで判定し、判定数・コンボ・スコア・TOTAL・ゲージをそれぞれ持ちます。譜面とその時計、音声は共有します。KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面では、各プレイヤーが自分の値で分岐を採り、BGM とテンポは 1P の分岐に従います（[`#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional)）。両プレイヤーがノートを終えるか、両方がプレイを終了するゲージで失敗するとプレイを終えます（LR2 は両プレイヤーの失敗で停止します）。リプレイには `play.battleMode: "TWO-PLAYER"` と `play.gauge2P` を記録します。`results.native` が 1P、`results.secondPlayer` が 2P の結果で、空 POOR もそれぞれの値です。2 人プレイの結果は自己ベストに記録せず、Scoreboard にも送信しません。リプレイは保存します。
+各プレイヤーは自分の側とキーで判定し、判定数・コンボ・スコア・TOTAL・ゲージをそれぞれ持ちます。譜面とその時計、音声は共有します。KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面では、各プレイヤーが自分の値で分岐を採り、BGM とテンポは 1P の分岐に従います（[`#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional)）。両プレイヤーがノートを終えるか、両方がプレイを終了するゲージで失敗するとプレイを終えます（LR2 は両プレイヤーの失敗で停止します）。リプレイには、モードを `play.battle`（`"TWO-PLAYER"`）に、2P のゲージを `play.gauge.p2` に記録します。`results.native` が 1P、`results.secondPlayer` が 2P の結果で、空 POOR もそれぞれの値です。2 人プレイの結果は自己ベストに記録せず、Scoreboard にも送信しません。リプレイは保存します。
 
 参照元：OpenLR2 の[譜面の読み込み](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26244)と[スコアの保存](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L9334-L9364)、AC 34 の[プレイオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#704](https://github.com/nulltask/be-music/issues/704) です。
 

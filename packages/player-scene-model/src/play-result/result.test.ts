@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import { createPlayState, reducePlayState, type PlayEvent, type PlayState } from '../play-state/state.ts';
 import { makeChart } from '../test-support/library.ts';
@@ -27,7 +28,13 @@ describe('playResultFromPlayState', () => {
     const state = played(frame(7, 82, true));
     const replay = {
       chart: { notes: [] },
-      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', randomLane: { p1: 'H-RANDOM' } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+        randomLane: { p1: 'H-RANDOM' },
+      },
     } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
     const facts = {
       chart: chartEntry,
@@ -41,6 +48,29 @@ describe('playResultFromPlayState', () => {
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'dx' }).lamp).toBe('ASSIST_EASY');
     // A course stage keeps the course's rules; its lamp is the gauge's.
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'beatoraja', run: 'stage' }).lamp).toBe('NORMAL');
+    // Played back, which records no replay, the play gets the lamp it got live.
+    const { replay: playedReplay, ...playback } = facts;
+    for (const judgeRuleset of ['beatoraja', 'lr2', 'dx'])
+      expect(playResultFromPlayState(state, { ...playback, playedReplay, judgeRuleset }).lamp).toBe(
+        playResultFromPlayState(state, { ...facts, judgeRuleset }).lamp,
+      );
+  });
+
+  test('marks the result of a replay played back, and does not pass the replay off as one the play recorded', () => {
+    const facts = { chart: chartEntry, score, seconds: 90, tempo: {} };
+    const playedReplay = {
+      chart: { notes: [] },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'GROOVE' },
+      },
+    } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
+    const result = playResultFromPlayState(played(), { ...facts, playedReplay });
+    expect(result.fromReplay).toBe(true);
+    expect(result).not.toHaveProperty('replay');
+    expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('fromReplay');
   });
 
   test('lamps a gauge of another source by that source, under the judge ruleset’s top lamp', () => {
@@ -194,7 +224,9 @@ describe('playResultFromPlayState', () => {
 
 describe('isAutoPlayResult', () => {
   const replayOf = (mode: 'manual' | 'auto') =>
-    ({ play: { mode } }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
+    ({
+      play: { autoScratch: { p1: false, p2: false }, gauge: { p1: 'GROOVE' }, rules: createReplayRules('lr2'), mode },
+    }) as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
 
   test('reads the AUTO flag the play carried, or the mode of the replay it recorded', () => {
     expect(isAutoPlayResult({ autoPlay: true })).toBe(true);

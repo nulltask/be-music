@@ -11,9 +11,19 @@ describe('session renewal', () => {
   });
 
   test('reads a session, and whether a silent sign-in would bring one', async () => {
-    expect(await readSession(answer({ user: { id: 'u' } }))).toEqual({ signedIn: true, renewable: false });
-    expect(await readSession(answer(null, true))).toEqual({ signedIn: false, renewable: true });
-    expect(await readSession(answer(null))).toEqual({ signedIn: false, renewable: false });
+    expect(await readSession(answer({ user: { id: 'u' } }))).toEqual({
+      answered: true,
+      signedIn: true,
+      owner: 'account-u',
+      renewable: false,
+    });
+    expect(await readSession(answer(null, true))).toEqual({ answered: true, signedIn: false, renewable: true });
+    expect(await readSession(answer(null))).toEqual({ answered: true, signedIn: false, renewable: false });
+  });
+
+  test('tells a service that fails from a player who signed out', async () => {
+    const failing = (async () => new Response(null, { status: 503 })) as typeof fetch;
+    expect(await readSession(failing)).toEqual({ answered: false, signedIn: false, renewable: false });
   });
 
   test('renews only an ended session someone could sign in to again', async () => {

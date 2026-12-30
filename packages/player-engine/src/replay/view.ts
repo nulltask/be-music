@@ -1,5 +1,13 @@
 import type { BeMusicReplay } from './format.ts';
-import { expectFiniteNumber, expectRecord, ReplayParseError } from './parse.ts';
+import {
+  expectFields,
+  expectFiniteNumber,
+  oneOf,
+  parseBoolean,
+  ReplayParseError,
+  type FieldNames,
+  type RawFields,
+} from './parse.ts';
 
 /**
  * What the player saw and how fast the play ran, apart from what was judged: the hi-speed, the lane covers (SUDDEN+,
@@ -19,6 +27,9 @@ export interface ReplayLaneCover {
   lift: number;
 }
 
+/** What the scene kept the scroll speed of: nothing, the chart's fastest, slowest, average or first BPM, or every BPM. */
+export type ReplayHSFix = 'OFF' | 'MAXBPM' | 'MINBPM' | 'AVERAGE' | 'CONSTANT' | 'STARTBPM';
+
 /** The view settings in force, or the ones that changed: every field is optional in a change. */
 export interface ReplayViewState {
   /** The scroll speed multiplier the scene drew with (its own hi-speed scale, {@link hiSpeedScale}). */
@@ -28,8 +39,10 @@ export interface ReplayViewState {
    * scenes, `beatoraja`): the same hi-speed scrolls at another speed on another scale. Absent = the viewer's own.
    */
   hiSpeedScale?: string;
-  /** The hi-speed fix the scene kept the scroll with: `OFF`, `MAXBPM`, `MINBPM`, `AVERAGE`, `CONSTANT` or `STARTBPM`. */
-  hsFix?: string;
+  /** The hi-speed fix the scene kept the scroll with. */
+  hsFix?: ReplayHSFix;
+  /** Whether the lanes showed where the BPM changes (beatoraja's BPM GUIDE). */
+  bpmGuide?: boolean;
   /**
    * How long a note stays visible below SUDDEN+, in ms (the white number; × 0.6 is the green number), at the chart's main
    * BPM and without `#SCROLL` / `#SPEED`, so the speed compares across scenes and hi-speed scales.
@@ -253,6 +266,10 @@ export function diffReplayView(previous: ReplayViewState, next: ReplayViewState)
     change.hsFix = next.hsFix;
     changed = true;
   }
+  if (next.bpmGuide !== undefined && next.bpmGuide !== previous.bpmGuide) {
+    change.bpmGuide = next.bpmGuide;
+    changed = true;
+  }
   if (next.visibleMs !== undefined && next.visibleMs !== previous.visibleMs) {
     change.visibleMs = next.visibleMs;
     changed = true;
@@ -355,8 +372,33 @@ function parseFraction(value: unknown, path: string): number {
   return fraction;
 }
 
-/** Reads a recorded view state (`play.view`, or a change without its `timeUs`). */
-export function parseReplayViewState(raw: Record<string, unknown>, path: string): ReplayViewState {
+const parseHSFix = oneOf<ReplayHSFix>({
+  OFF: true,
+  MAXBPM: true,
+  MINBPM: true,
+  AVERAGE: true,
+  CONSTANT: true,
+  STARTBPM: true,
+});
+
+const LANE_COVER_FIELDS: FieldNames<ReplayLaneCover> = { side: true, sudden: true, hidden: true, lift: true };
+const VIEW_FIELDS: FieldNames<ReplayViewState> = {
+  hiSpeed: true,
+  hiSpeedScale: true,
+  hsFix: true,
+  bpmGuide: true,
+  visibleMs: true,
+  covers: true,
+};
+const VIEW_CHANGE_FIELDS: FieldNames<ReplayViewChange> = { ...VIEW_FIELDS, timeUs: true };
+const TEMPO_CHANGE_FIELDS: FieldNames<ReplayTempoChange> = { timeUs: true, tempo: true };
+
+/** Reads the recorded view a play started with (`play.view`). */
+export function parseReplayViewState(raw: unknown, path: string): ReplayViewState {
+  return parseViewFields(expectFields<ReplayViewState>(raw, path, VIEW_FIELDS), path);
+}
+
+function parseViewFields(raw: RawFields<ReplayViewState>, path: string): ReplayViewState {
   const view: ReplayViewState = {};
   if (raw.hiSpeed !== undefined) {
     const hiSpeed = expectFiniteNumber(raw.hiSpeed, `${path}.hiSpeed`);
@@ -368,9 +410,9 @@ export function parseReplayViewState(raw: Record<string, unknown>, path: string)
     view.hiSpeedScale = raw.hiSpeedScale;
   }
   if (raw.hsFix !== undefined) {
-    if (typeof raw.hsFix !== 'string') throw new ReplayParseError(`${path}.hsFix: expected a string`);
-    view.hsFix = raw.hsFix;
+    view.hsFix = parseHSFix(raw.hsFix, `${path}.hsFix`);
   }
+  if (raw.bpmGuide !== undefined) view.bpmGuide = parseBoolean(raw.bpmGuide, `${path}.bpmGuide`);
   if (raw.visibleMs !== undefined) {
     const visibleMs = expectFiniteNumber(raw.visibleMs, `${path}.visibleMs`);
     if (visibleMs < 0) throw new ReplayParseError(`${path}.visibleMs: expected a non-negative number`);
@@ -380,7 +422,7 @@ export function parseReplayViewState(raw: Record<string, unknown>, path: string)
     if (!Array.isArray(raw.covers)) throw new ReplayParseError(`${path}.covers: expected an array`);
     view.covers = raw.covers.map((entry, index) => {
       const coverPath = `${path}.covers[${index}]`;
-      const cover = expectRecord(entry, coverPath);
+      const cover = expectFields<ReplayLaneCover>(entry, coverPath, LANE_COVER_FIELDS);
       if (typeof cover.side !== 'string' || !SIDES.has(cover.side)) {
         throw new ReplayParseError(`${coverPath}.side: expected '1P' | '2P'`);
       }
@@ -401,11 +443,11 @@ export function parseReplayViewChanges(raw: unknown, path: string): ReplayViewCh
   let last = -Infinity;
   return raw.map((entry, index) => {
     const changePath = `${path}[${index}]`;
-    const record = expectRecord(entry, changePath);
+    const record = expectFields<ReplayViewChange>(entry, changePath, VIEW_CHANGE_FIELDS);
     const timeUs = expectFiniteNumber(record.timeUs, `${changePath}.timeUs`);
     if (timeUs < last) throw new ReplayParseError(`${changePath}.timeUs: expected changes in time order`);
     last = timeUs;
-    return { timeUs, ...parseReplayViewState(record, changePath) };
+    return { timeUs, ...parseViewFields(record, changePath) };
   });
 }
 
@@ -415,7 +457,7 @@ export function parseReplayTempoChanges(raw: unknown, path: string): ReplayTempo
   let last = -Infinity;
   return raw.map((entry, index) => {
     const changePath = `${path}[${index}]`;
-    const record = expectRecord(entry, changePath);
+    const record = expectFields<ReplayTempoChange>(entry, changePath, TEMPO_CHANGE_FIELDS);
     const timeUs = expectFiniteNumber(record.timeUs, `${changePath}.timeUs`);
     if (timeUs < last) throw new ReplayParseError(`${changePath}.timeUs: expected changes in time order`);
     last = timeUs;

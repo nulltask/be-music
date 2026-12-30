@@ -1,15 +1,15 @@
-import { createAbortError, isAbortError } from '@be-music/shared-utils/core';
+import { createAbortError, isAbortError, withoutUndefined } from '@be-music/shared-utils/core';
 import type { LogLevel } from '@be-music/shared-utils/log';
 import { createBPMTimeline, createMeasureTimeline, createStopBeatWindows, resolveChart } from '@be-music/chart-model';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
-import { createBgaANSIRenderer } from '../bga.ts';
+import { createBgaANSIRenderer, type BgaANSIOptions } from '../bga.ts';
 import {
   resolveDisplayedJudgeRankLabel,
   resolveDisplayedJudgeRankValue,
   resolveDisplayedPlayLevelValue,
 } from '@be-music/player-engine/display';
 import type { PlayerUICommand, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import { PlayerTUI } from '../tui.ts';
+import { PlayerTUI, type PlayerTUIOptions } from '../tui.ts';
 import { supportsKittyGraphicsProtocol } from '../tui/kitty-graphics.ts';
 import { estimateBgaANSIDisplaySize as resolveBGADisplaySize, resolveLaneWidths } from '../tui/layout.ts';
 import { createDeferredUIFlush } from './deferred-ui-flush.ts';
@@ -260,63 +260,70 @@ function createWorkerTUI(): PlayerTUI {
   // The resolved chart's bar lines: none when a bmson chart suppresses them with `lines: []`.
   const measureBoundariesBeats = [...resolvedChart.barLines];
 
-  return new PlayerTUI({
-    mode: initData.mode,
-    laneDisplayMode: initData.laneDisplayMode,
-    title: initData.json.metadata.title ?? 'Untitled',
-    artist: initData.json.metadata.artist,
-    genre: initData.json.metadata.genre,
-    player: initData.json.bms.player,
-    rank: resolveDisplayedJudgeRankValue(resolvedChart),
-    rankLabel: resolveDisplayedJudgeRankLabel(resolvedChart),
-    playLevel: resolveDisplayedPlayLevelValue(initData.json),
-    lanes,
-    speed: initData.speed,
-    highSpeed: initData.highSpeed,
-    visibleNotesLimit: initData.tuiVisibleNotesLimit,
-    noteHeight: initData.tuiNoteHeight,
-    judgeWindowMs: initData.judgeWindowMs,
-    judgeRuleset: initData.judgeRuleset,
-    showLaneChannels: initData.showLaneChannels,
-    randomPatternSummary: initData.randomPatternSummary,
-    bpmTimeline,
-    scrollTimeline,
-    speedTimeline,
-    stopWindows,
-    measureTimeline,
-    measureLengths,
-    measureBoundariesBeats,
-    splitAfterIndex,
-    stdinIsTTY: initData.stdinIsTTY,
-    stdoutIsTTY: initData.stdoutIsTTY,
-    useAlternateScreen: initData.useAlternateScreen,
-    terminalImageProtocol:
-      Boolean(initData.kittyGraphics) && supportsKittyGraphicsProtocol(process.env) ? 'kitty' : 'none',
-  });
+  return new PlayerTUI(
+    withoutUndefined<PlayerTUIOptions>({
+      mode: initData.mode,
+      laneDisplayMode: initData.laneDisplayMode,
+      title: initData.json.metadata.title ?? 'Untitled',
+      artist: initData.json.metadata.artist,
+      genre: initData.json.metadata.genre,
+      player: initData.json.bms.player,
+      rank: resolveDisplayedJudgeRankValue(resolvedChart),
+      rankLabel: resolveDisplayedJudgeRankLabel(resolvedChart),
+      playLevel: resolveDisplayedPlayLevelValue(initData.json),
+      lanes,
+      speed: initData.speed,
+      highSpeed: initData.highSpeed,
+      visibleNotesLimit: initData.tuiVisibleNotesLimit,
+      noteHeight: initData.tuiNoteHeight,
+      judgeWindowMs: initData.judgeWindowMs,
+      judgeRuleset: initData.judgeRuleset,
+      showLaneChannels: initData.showLaneChannels,
+      randomPatternSummary: initData.randomPatternSummary,
+      bpmTimeline,
+      scrollTimeline,
+      speedTimeline,
+      stopWindows,
+      measureTimeline,
+      measureLengths,
+      measureBoundariesBeats,
+      splitAfterIndex,
+      stdinIsTTY: initData.stdinIsTTY,
+      stdoutIsTTY: initData.stdoutIsTTY,
+      useAlternateScreen: initData.useAlternateScreen,
+      terminalImageProtocol:
+        Boolean(initData.kittyGraphics) && supportsKittyGraphicsProtocol(process.env) ? 'kitty' : 'none',
+      // The signals stay in the engine's worker: what they say arrives in messages (`handleRenderMessage`).
+      stateSignals: undefined,
+    }),
+  );
 }
 
 /** Loads the chart's BGA for the terminal, reporting the load progress to the main thread. */
 function createWorkerBGARenderer(signal: AbortSignal): Promise<WorkerBGARenderer> {
   const initialBGASize = estimateBgaANSIDisplaySize(initData.laneBindings);
-  return createBgaANSIRenderer(initData.json, {
-    baseDir: initData.baseDir,
-    width: initialBGASize.width,
-    height: initialBGASize.height,
-    imageResizeAlgorithm: initData.imageResizeAlgorithm,
-    videoBGAStreaming: initData.videoBGAStreaming,
-    keyBoundBGACues: initData.keyBoundBGACues,
-    bmsonBGACues: initData.bmsonBGACues,
-    signal,
-    onLoadProgress: (progress) => {
-      postWorkerMessage({
-        kind: 'bga-load-progress',
-        progress: {
-          ratio: progress.ratio,
-          detail: progress.detail,
-        },
-      });
-    },
-  });
+  return createBgaANSIRenderer(
+    initData.json,
+    withoutUndefined<BgaANSIOptions>({
+      baseDir: initData.baseDir,
+      width: initialBGASize.width,
+      height: initialBGASize.height,
+      imageResizeAlgorithm: initData.imageResizeAlgorithm,
+      videoBGAStreaming: initData.videoBGAStreaming,
+      keyBoundBGACues: initData.keyBoundBGACues,
+      bmsonBGACues: initData.bmsonBGACues,
+      signal,
+      onLoadProgress: (progress) => {
+        postWorkerMessage({
+          kind: 'bga-load-progress',
+          progress: {
+            ratio: progress.ratio,
+            detail: progress.detail,
+          },
+        });
+      },
+    }),
+  );
 }
 
 /** Applies one queued engine UI command to the TUI's lanes or the BGA's POOR layer. */

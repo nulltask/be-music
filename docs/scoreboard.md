@@ -54,7 +54,19 @@ The official deployment uses **Workers Paid**. Self-hosted installations must st
 
 Accounts owns authentication, profiles and avatars. Scoreboard acts as an OIDC client and API resource server, mapping `(issuer, sub)` to a local player ID. Email does not link accounts. Public profiles are projected for ranking display. [Services](./services.md#3-sign-in) defines the authentication contract.
 
-Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account transfers scores idempotently on the next authenticated request using signed link claims. Former handles remain reserved for their owner and redirect to the current handle. Accounts decides who holds a handle: when it gives one to another account, after merging or deleting the earlier owner, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account merges it into that account on the next authenticated request, using signed link claims. Former handles redirect to the current handle. Accounts decides who holds a handle and how long a former one stays reserved ([Services](./services.md#handles)): when it gives one to another account, after the reservation ends or the earlier owner is merged or deleted, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
+
+A merge (`src/merge-account.ts`) moves what the guest has in one transaction and deletes the guest in the same one, so a merge that fails changes nothing and the next request does it whole:
+
+- its scores, course runs, reports and chart-file claims;
+- its rivals, after the account's own and up to the limit, and its followers, if the account allows rivals;
+- its blocks, which then hold for the account, so a rival on either side of one is dropped;
+- its event entries, the earlier entry where both joined;
+- its handle and former handles, which become former handles of the account.
+
+Its display name, icon and sign-in methods go with it. Every column that refers to an account has its place in the module, and a test fails for a new one that has none.
+
+Every signed-in request reads the player's profile from Accounts, and an access token is verified with Accounts' keys. When Accounts does not answer within five seconds, or answers with an error or something unusable, the Scoreboard signs nobody in. Pages and API reads that need no account answer as they do signed out. Whatever writes or shows the player's own data answers `503`, `accounts-unavailable` from the API, so a client can tell it from a missing sign-in. A play the player hid answers `404` meanwhile, as it does to anyone else.
 
 ## 4. Chart identity
 
@@ -79,11 +91,11 @@ trust. The service does not enforce a minimum client version.
 
 The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under three rulesets, then R2 and D1 storage.
 
-Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
+The submission id identifies the play whoever recorded it and whenever: it hashes the play fingerprint, the ruleset, the gauge of each side, how the play ended, and the time, action and lanes of every input (`identifyPlay`). Other fields are not part of it, so a changed display option or date does not make another play. A play without a press is the exception: it has no input times of its own, so the date it was recorded on (`createdAt`) tells it from the others. Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
 
 ### 5.3 Verification layers
 
-- L0 parses the replay (`parseReplay`), refusing a malformed one with `invalid-replay`. Every input must name a source in the replay's input-source table (`play.inputSources`, [`replay.md`](./replay.md#input-sources)), whose entries hold a coarse device class and a normalised label only; a replay recorded before input sources is refused rather than guessed. The table and the sources are part of the play's identity (`identifyPlay`), so they are stored as submitted. Rankings do not split by device class yet.
+- L0 parses the replay (`parseReplay`), refusing a malformed one with `invalid-replay`. Every input must name a source in the replay's input-source table (`play.inputSources`, [`replay.md`](./replay.md#input-sources)), whose entries hold a coarse device class and a normalised label only; a replay recorded before input sources is refused rather than guessed. The table and the sources are stored as submitted. Rankings do not split by device class yet.
 - L1 re-simulates inputs instead of trusting the replay’s result cache.
 - L2 rejects AUTO and classifies assists. Tempo changes and standalone course stages are stored as unranked; ESC aborts are ranked as failed plays.
 - L3 checks that the play document and, on registration, chart document hash to the claimed fingerprints. The play document then also checks the replay's chart gameplay program: `chart.chartPlayOptions` must be the document's `playOptions` narrowed to the play (a course stage leaves out NOTES COPY; a NONSTOP run applies none), or the play is rejected with `chart-play-options-mismatch` ([ADR 0035](./adr/0035-chart-authored-notes-options.md), `src/scores/chart-play-options.ts`). `play.playerChartPlayOptions` must name exactly the options the document's `playOptions` do not declare, so a player's NOTES COPY, which keeps no record, cannot pass for the chart's (#1243).
@@ -93,33 +105,42 @@ Resubmitting the same play from its owner returns the stored result, also when b
 
 L5 rebuilds each note's time from the document's exact positions, measure lengths, BPM changes, STOP and `#STP`, and compares:
 
-| Replay field    | Must equal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `laneMode`      | The document's `laneMode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Notes           | Per source lane (`sourceChannel`), the same count and head times, the type, the end time and the long-note mode. A chart that names no long-note mode may be played in another (beatoraja's LN MODE, a course's constraint). The Long Note Override may put a note in another mode if the note names its own (`sourceLNMode`). A long-note modifier may change only what it is defined to: REMOVE and LEGACY take tails away, ADD generates flagged long notes in its mode that end before the lane's next note. `freezone` only where the document marks one, and a judged FREE ZONE with the start, end and inner notes the document's objects give it |
-| Mines           | The same lanes and times. An option that adds mines may add among them; REMOVE may take them away                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `judgeRank`     | The document's `#RANK` or `#DEFEXRANK`, the percent that source gives, and the `#EXRANK` changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `total`         | The document's `#TOTAL` or bmson `total`, or none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Reversal fields | Absent: a chart that reverses is not compared                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Replay field          | Must equal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `laneMode`            | The document's `laneMode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Notes                 | Per source lane (`sourceChannel`), the same count and head times, the type, the end time and the long-note mode. A chart that names no long-note mode may be played in another (beatoraja's LN MODE, a course's constraint). In a NONSTOP play this goes only for the stages where neither the chart nor the course names a mode, and all of their long notes are played in one (section 6.1). The Long Note Override may put a note in another mode if the note names its own (`sourceLNMode`). A long-note modifier may change only what it is defined to: REMOVE and LEGACY take tails away, ADD generates flagged long notes in its mode that end before the lane's next note. A note on a FREE ZONE column of the document's lane mode is `freezone`, which is not scored, and no other note is; their number and times are not compared, because the engine plays several at one time as one. A judged FREE ZONE has the start, end and inner notes the document's objects give it, and no note outside a zone is marked as an inner note |
+| Mines                 | The same lanes and times. A potion only where the document has one, with its recovery. An option that adds mines may add among them. REMOVE may take them away, and `play.mines.removed` is the number it took, or a higher one when an option added mines or the chart has `#CONDITIONAL` branches, whose mines the document does not list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `bpmRange`            | The lowest and the highest BPM of the document, or the opening BPM under scroll REMOVE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `play.scroll.changed` | Under scroll REMOVE, `true` where the document has a BPM change, a STOP or a `#SCROLL` change to take out. A `true` that the document does not show passes: the document snaps values, and the claim only makes the play an assisted one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `judgeRank`           | The document's `#RANK`, `#DEFEXRANK` or bmson `judge_rank`, and the `#EXRANK` changes. A change to a value the document snaps to the one in force may stand in the replay alone. A bmson replay with a `#RANK` is refused                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `total`               | The document's `#TOTAL` or bmson `total`, or none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Reversal fields       | Absent: a chart that reverses is not compared                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-Times may differ by 100 µs plus 0.002 % of the time, plus the slack the fingerprint's measure-length snapping allows, because the document stores snapped decimal values ([fingerprint-spec.md](./fingerprint-spec.md)).
+Times may differ by 100 µs plus 0.002 % of the time, plus the slack the fingerprint's measure-length snapping allows, because the document stores snapped decimal values ([fingerprint-spec.md](./fingerprint-spec.md)). The slack adds up over the measures that have a length of their own: 300 of them allow about 30 ms at the end of a 400-second chart. A stitched NONSTOP chart has that many, so the judged notes of a NONSTOP play must also be at the exact times of the rebuilt chart.
 
-The counts a replay reports for its modifiers (`longNoteModifierChangeCount`, `longNoteOverrideChangeCount`, `mineModifierChangeCount`) decide its assist class, and with it the board the play ranks on. They must be the number of changes the notes show, so a replay cannot understate them to stay on the main board.
+What a modifier did decides the assist class of a play, and with it the board the play ranks on. The notes show most of it: a note names its own tail and mode changes, and they are compared above. A replay states only what its notes can no longer show, and the table compares that with the document too, so a compared replay cannot understate a modifier to stay on the main board. Behind the first `#CONDITIONAL` branch other than the default the document does not have the chart, and that part is not compared.
+
+The table compares the notes of `chart.notes`, but a play of `#CONDITIONAL` blocks is re-judged from `chart.arrangedNotes` and what each block did to them (`changesRecorded`). L5 therefore judges such a replay once as it was played, and the notes in play at the end must be the played notes of `chart.notes`, whichever branches it took. Without this, an edited replay could list every note of the chart and be judged on fewer.
 
 A play that passes is stored as `L5` when it also holds L4. These plays cannot be compared and keep their layer:
 
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;
-- a NONSTOP course run, whose chart the server rebuilds from the stage charts instead (section 6.1);
 - a chart whose NOTES option the play applied ([ADR 0035](./adr/0035-chart-authored-notes-options.md));
-- a chart with a negative BPM or STOP, whose progression the document does not fix;
+- a chart with a negative BPM or STOP, whose progression the document does not fix. Its judge rank and TOTAL are still compared, and so are the notes of a NONSTOP play, whose stitched chart is at hand;
 - a play that reversed in a `#CONDITIONAL` branch when the document leaves out its `conditionalReversals`, or when the reversal depends on a nested block the play did not reach. The notes, mines, judge rank and TOTAL are still compared;
 - a play that took a branch other than the `#DEFAULT` one of a `#CONDITIONAL` block. The document holds the `#DEFAULT` branches only, so the notes the play brought in from another branch cannot be checked. The rest is compared, and a note may have ended elsewhere than charted (`playedEndTimeUs`) only if a block at or before its end took such a branch.
+
+A NONSTOP run plays a chart no file holds, so it sends no play document. The server compares it in the same way with the document of the chart it rebuilds from the stage charts (section 6.1). That document leaves out the judge rank of each later stage and which long notes a stage gives a mode, so those are compared with the rebuilt chart itself. The run is stored as `L5` when its play passes, and as `L4` when it is one of the plays above.
+
+The document names no format, but only a bmson chart has a `bmson` judge rank in it ([ADR 0077](./adr/0077-bmson-judge-rank-in-fingerprints.md)). A replay of a bmson chart sent for any other chart, or the reverse, is refused, also when the play is one of those above that are not compared further: the rulesets choose the judgment windows by the format.
 
 These gaps remain:
 
 - The layer does not check where a lane arrangement puts a note, the end a long-note modifier generates beyond its bounds, or mine damage.
+- A single chart that gives hundreds of measures a length of their own leaves its last notes a tolerance of tens of milliseconds, wide enough to turn a GREAT into a PGREAT.
+- The document does not tell a chart that names LN from one that names no long-note mode, so a replay of a single chart can claim any mode for its LNs. A NONSTOP play is held to the rebuilt chart, which tells the two apart.
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
-- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board.
+- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board. It can also say that one block moved a note and the next moved it back: only where the notes end is compared.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
 - No layer distinguishes generated inputs from human input.
@@ -132,13 +153,13 @@ A match does not prove reuse. It leaves the API response, verification level, pe
 
 ## 6. Scoring rules
 
-**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). The player's **Submit when** option narrows this: by default a single play is sent only when it is the chart's first or its EX-SCORE beats the player's local best, and **Always** sends every play. Course runs are always sent ([Scoreboard submissions](./player-browser-media.md#scoreboard-submissions)). Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
+**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). The player's **Submit when** option narrows this: by default a single play is sent only when it is the chart's first or its EX-SCORE beats the player's local best, and **Always** sends every play. Course runs are always sent ([Scoreboard submissions](./player-browser-media.md#scoreboard-submissions)). A play that cannot be delivered, one made offline for example, is kept in the browser and sent later, so that a best the player already holds locally is not missing here. Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
 
 A manual play that seeks is practice (`PlayResult.practice`). Its first seek discards the replay recorder, and beatoraja PRACTICE records none, so neither has a replay to send: the web app skips best-record writes, Scoreboard submission and replay auto-save for that result, even if a host supplies replay data alongside it. Seeking a course stage or NONSTOP run also excludes the entire course and every later stage; course results remain available without a replay. Sending practice plays needs their range in the replay, and is left to a later change.
 
 - **Three rulesets.** Every play is re-simulated under `lr2`, `beatoraja` and `dx`, and appears in all
   three rankings. A play under another ruleset of the engine (`plugout`) is accepted and ranked under these three;
-  results and bests stored while `plugout` was ranked stay in D1, and the API and the pages leave them out. The ruleset the player actually played (`play.judgeRuleset`) is stored and shown as a mark, and a ranking
+  results and bests stored while `plugout` was ranked stay in D1, and the API and the pages leave them out. The ruleset the player actually played (`play.rules.ruleset`) is stored and shown as a mark, and a ranking
   can be filtered to "played under this ruleset" only.
 - **Re-judging outcomes** ([ADR 0019](./adr/0019-source-qualified-option-values.md), `rejudgeReplay` in
   [Replays](./replay.md#re-judging-under-another-ruleset)): a ruleset that cannot read the play (a gauge it does not
@@ -146,10 +167,6 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   with the reason. A play that ended where its gauge emptied is judged under another ruleset only up to that point; if
   that ruleset's gauge would have survived, its figures are stored with `outcome: 'truncated'` and, like an unranked
   play, move no personal best and stay out of the rankings and lists. Courses follow the same rules.
-- **Old long notes** ([ADR 0063](./adr/0063-long-note-kinds.md)): a replay from before long notes kept their kind is
-  judged as it was played. Where its ruleset had changed a note's number of judgments or its gauge ticks
-  (`hasLegacyLongNoteStructure`), the figures are stored with `outcome: 'legacy-long-notes'`, unranked like a truncated
-  result. Migration `0028_legacy_long_notes.sql` marks the results stored before this and rebuilds the bests.
 - **Gauges** map across rulesets as the replay already does (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its
   `HAZARD`, and so on).
 - **Assists** are classified by their option's source (`classifyReplayAssists`, [Assist and record policy](./play-options.md#assist-and-record-policy)) and stored with their flags.
@@ -166,7 +183,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   1 at any point): it is practice, as beatoraja's frequency trainer does not save its scores. The multiplier is relative
   to the chart's [BASE-SPEED](./adr/0041-chart-authored-base-speed.md).
   **Failed plays** (the gauge
-  emptied) are stored and count as plays. So are **plays given up with ESC** (`play.aborted`): a play quit mid-way is
+  emptied) are stored and count as plays. So are **plays given up with ESC** (`play.end`): a play quit mid-way is
   ranked as a failed play under every ruleset, whatever its gauge stood at, as LR2 and beatoraja save one.
 - **Plays on a KaleidBeat `.bmd` chart** (`chart.bmd` in the replay) are ranked like any other. KaleidBeat sends none
   of them to its own ranking; the Scoreboard keeps them and marks them instead: a `.bmd` tag in the lists and a chart
@@ -180,11 +197,11 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   play, cleared, failed or given up.
 - **Score history**: every submission is kept, which gives progress graphs and "most improved" lists for free.
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
-  is kept but leaves the rankings, the personal bests (rebuilt from the plays still shown), the figures and every list,
+  is kept but leaves the rankings, the personal bests (recomputed from the plays still shown), the figures and every list,
   and only its player can open it.
 - **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
   Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
-  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`, `legacy-long-notes`),
+  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`),
   though the play itself still counts. The latest plays and course runs show a player their own hidden ones. Every query
   takes the rule from `src/counted-plays.ts`.
 - **Score rate and DJ LEVEL**: a score is measured against its own result's judgments, two EX points each. A charge note
@@ -232,7 +249,7 @@ with its own rankings per ruleset, and never as single-chart plays.
   pedals and `#4K` / `#6K` / `#8K` keyboards hashes such a chart differently, so its run is refused with
   `stage-chart-fingerprint-mismatch` when one is an unreached stage or a NONSTOP stage; updating the client is enough.
 - **Failed and abandoned runs.** A run that failed a stage is stored and ranked like a failed play: its unreached
-  stages' notes count as BP. A run with a stage given up with ESC (`play.aborted`) is a failed run too, as LR2 records
+  stages' notes count as BP. A run with a stage given up with ESC (`play.end`) is a failed run too, as LR2 records
   it, whatever its gauge: the rest of that stage and the unreached stages count as BP. LR2's course gauge goes on to the
   next stage while it holds, so the stage given up may be any stage of the run. Each ruleset re-judges the run by its own
   rule: where its course ends on the stage given up, the result counts the stages up to there; where it would have gone
@@ -253,11 +270,13 @@ with its own rankings per ruleset, and never as single-chart plays.
   [Courses and dan certification](./course.md#nonstop-courses)). Each stage chart must hash to its stage's chart
   fingerprint, is resolved with the `#RANDOM` draws its stage recorded (`nonstop.stages[].randomDraws`), gets the
   course's long-note constraint, and the stages are stitched with the recorded connections, placement and stitching
-  rules (`nonstop.stitch`, version 1 when absent; rules the server does not know are `nonstop-stitch-unsupported`). The
+  rules (`nonstop.stitch`; a run stitched by rules the server does not have is `invalid-replay`). The
   stitched play must have been recorded on that chart — its play fingerprint is the rebuilt chart's
-  (`nonstop-chart-mismatch`) — and the stage map must be the rebuilt one (`resolveNonstopRun`): the stage
-  placements, the stage of every note, and the number of stages the play reached (`nonstop-stage-mismatch`). The
-  stitched play must pass the single-play eligibility check and play under the course's constraints; it is
+  (`nonstop-chart-mismatch`), and the notes, judge ranks and TOTAL it carries are that chart's
+  (`replay-chart-mismatch`, L5 in section 5.3) — and the stage map must be the rebuilt one (`resolveNonstopRun`): the
+  stage placements, the stage of every note, and the number of stages the play reached (`nonstop-stage-mismatch`). The
+  stitched play must pass the single-play eligibility check and play under the course's constraints. It is one play
+  from its start, so a carry-in or the note counts of another gauge in it are refused (`course-carry-in-mismatch`). It is
   re-simulated under every ruleset, and a play given up with ESC is a failed run. The run is ranked under the course
   fingerprint, like any course run. A NONSTOP run registers no stage charts: its cut-out stages carry the stitched
   play's judge rank and TOTAL, not their charts' own.
@@ -272,8 +291,8 @@ with its own rankings per ruleset, and never as single-chart plays.
   the best; a tie keeps the earlier run. The name and the trophies are not part of the course fingerprint, so two
   definitions of one course could list different trophies: their places are compared as they are.
 - **Hidden runs.** A player can hide one of their course runs (`PATCH /api/v0/course-scores/:id`) and show it again,
-  as a play. A hidden run is kept but leaves the course rankings, the bests (rebuilt from the runs still shown, the
-  trophy best included), the figures and every list, and only its player can open it or its replay.
+  as a play. A hidden run is kept but leaves the course rankings, the bests (recomputed from the runs still shown,
+  the trophy best included), the figures and every list, and only its player can open it or its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
   run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
@@ -316,22 +335,33 @@ flowchart TD
     ln --> stitch["stitch: connections,<br/>placement, stitch"]
   end
   prepare --> same{"play fingerprint ==<br/>nonstop.replay's?"}
-  same -->|yes| map{"stage map ==<br/>resolveNonstopRun's?"}
+  same -->|yes| facts{"notes, judge ranks, TOTAL ==<br/>the rebuilt chart's?"}
+  facts -->|yes| map{"stage map ==<br/>resolveNonstopRun's?"}
   map -->|yes| sim["simulateCourseReplay<br/>on the stitched play"]
   fp -->|no| refuse["422"]
   same -->|no| refuse
+  facts -->|no| refuse
   map -->|no| refuse
 ```
 
 ## 7. Data model (D1)
 
-The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, aliases and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; events, their charts and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
+The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts). It stores charts, chart files and chartsets; scores and per-ruleset results; personal bests; courses and their results; rivals and blocks; difficulty tables and their entries; events, their charts and their entries; and local user, public-profile and OIDC mappings. Accounts ownership follows [Services](./services.md).
 
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
 - Ranking queries use an index on `best_score (chart_fingerprint, ruleset, assisted, best_ex)`.
+- **Personal bests** (`best_score`, `course_best_score`) follow from the stored plays and runs, and only
+  `recomputeBests` (`src/scoring/bests.ts`) writes them. Every change that can move a best (submitting, hiding, showing,
+  holding, merging accounts) recomputes the bests it touches in the same D1 batch, after the change, so the two are
+  stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
-  so they do not count), or once it appears in a difficulty table the Scoreboard follows.
+  so they do not count), or once it appears in a difficulty table the Scoreboard follows. Until then nobody learns that
+  someone else played it: its ranking, its player and play counts, the place of a play in the lists of latest plays and
+  the ranks the API answers, the answer to a submission among them, tell each player of their own plays alone. Only a
+  player with a record on it learns of their rivals' (section 9). Every query that counts or names a chart's players
+  takes its condition from `src/told-plays.ts`, and `src/unlisted-charts.test.ts` asks every route before and after
+  another player plays such a chart: a new route has to be added to it.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
   progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
   tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`
@@ -348,10 +378,14 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   one chart for each file, the latest. A file is **confirmed** to be a chart in one of two ways:
   - Two players who are not guests claim it. When players disagree, the chart most of them claim has the file, and an
     even split changes nothing.
-  - The Registry has read the file: one a published Release delivers, or one identified for a Course or a table. The
-    Scoreboard asks it (`RegistryLibrary.chartFiles`) after a submission and once an hour, and again after a week about
-    files it did not know. Its answer overrides the players', so identifying the file on the Registry also corrects a
-    wrong one.
+  - The Registry has read the file: one a published Release delivers, or one identified for a Course or a table. Its
+    answer overrides the players', so identifying the file on the Registry also corrects a wrong one. The Scoreboard
+    asks it (`RegistryLibrary.chartFiles`) after a submission and once an hour. It asks again after a week about a file
+    the Registry did not know, and about one the Registry confirmed while a player claims another chart for it, as
+    happens when the chart's fingerprint has changed. A new claim is asked about without that wait, and a file whose
+    claims all agree with the Registry is not asked about again. A file the Registry confirmed moves only when the
+    Registry names another chart: the players' claims alone do not move it, nor does an answer that names no chart or
+    several.
 
   Only confirmed files list a chart through a difficulty table, look its work up on BMS Search, answer the Registry, and
   show on the chart's page. A player also sees their own claims there. A guest's claims count once the guest has an
@@ -367,11 +401,11 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
     after their last check and linked charts a month after theirs, since a link may be added or changed.
   - A chart BMS Search does not know, or has not linked, stays on its own. Calls identify the Scoreboard in their
     `User-Agent`.
-- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).
+- R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. Replays stored before may hold the chart's path on the player's disk (`play.native.chartPath`), which is not served; a submission that holds one is refused, as any with an unknown field is. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).
 
 ## 8. API (`/api/v0`)
 
-The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
+The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
 
 | Method                   | Path                                         |
 | ------------------------ | -------------------------------------------- |
@@ -413,7 +447,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 
 `PATCH /me` and `/me/avatar` edit the profile in standalone local development only: with Accounts configured, they answer `409` `managed-by-accounts` with the address to edit it at (`manageURL`). The `/library/*` routes forward the account's Registry subscriptions to the Registry (package README).
 
-`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/me/near`, `/me/overtaken`, `/charts/{chartFingerprint}/opponents`, `/charts/offers`, `/charts/summaries`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
+`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. A route that needs a session answers `401` `sign-in-required` without one, and `503` `accounts-unavailable` while Accounts cannot confirm the one it was sent ([section 3](#3-authentication-and-accounts)). `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/me/near`, `/me/overtaken`, `/charts/{chartFingerprint}/opponents`, `/charts/offers`, `/charts/summaries`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
 
 ## 9. Rivals, targets and ghosts
 
@@ -465,7 +499,7 @@ An **event** is a ranking over a few charts and a period, joined through its lin
 
 - **Creating**: `POST /events` takes a title, a description, one ruleset the Scoreboard ranks, a period (the end after the start and in the future, 92 days at most) and one to ten charts, as fingerprints or links to chart pages. Each chart needs at least one submitted play. A guest account cannot own an event, and a player owns at most 20. The owner is entered.
 - **Joining**: an event is listed nowhere, and its id (a UUID) is the secret part of its link. Whoever has the link reads the event and, signed in with any account, a guest one included, joins with `PUT /events/{id}/entry` until it ends (up to 500 players). `DELETE` leaves. `GET /me/events` lists the events a player owns or joined.
-- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results with an `outcome` (`truncated`, `legacy-long-notes`) under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
+- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results with an `outcome` (`truncated`) under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
 - **Deleting**: only the owner can (`DELETE /events/{id}`). The plays stay.
 
 ## 10. Pages (`scoreboard.be-music.app`)
@@ -473,6 +507,8 @@ An **event** is a ranking over a few charts and a period, joined through its lin
 The Scoreboard Worker's Hono routes read D1 directly and render Lit templates through `@be-music/service-web-theme/server`. Tailwind CSS v4 and Basecoat style the pages, following the system colour scheme. Shared service views use the same presentation models on the server and client; browser components import `@be-music/service-web-theme/client`, while htmx handles asynchronous requests and partial navigation.
 
 The initial release hides events and difficulty table progress. Set `SHOW_EVENTS=true` to show the account menu link and event pages, or `SHOW_TABLE_PROGRESS=true` to show the profile links and progress pages. Hidden pages return HTTP 404. These settings leave the APIs and stored data unchanged.
+
+The initial release also hides course runs on the home and player pages. Set `SHOW_COURSE_RUNS=true` to list them. Direct links to courses and runs remain available.
 
 - `/` — recent scores and course runs, with a filter that adds guests. Plays of a chart not listed yet show only to the player who made them.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
@@ -534,7 +570,9 @@ The Scoreboard and Be-Music Registry ask each other over one service binding eac
 
 ### Public chart reads
 
-`GET /api/v1/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/v1/openapi.json` for the schema. Breaking changes require a new API version. This version covers the response contract, independent of beta ranking retention.
+Routes under `/api/public/v0` return 404 by default. Set `ENABLE_PUBLIC_API=true` to publish them. Ranking embeds work with either setting.
+
+`GET /api/public/v0/charts/{chartFingerprint}?ruleset=lr2` returns up to ten non-guest, unassisted ranking entries and the ruleset's statistics for a listed chart. The player count at the top level follows the ranking filters. The count under `statistics` includes guests. Statistics are null without eligible plays. Reads allow cross-origin access without credentials. See `/api/public/v0/openapi.json` for the schema. Version 0 may change without its path moving. From `/api/public/v1` on, a breaking change gets a new path ([Versioning and migration](./versioning.md#6-services)). The version covers the shape of the response, not how long the beta keeps its rankings.
 
 Copy the iframe from the chart page or use `/embed/charts/{chartFingerprint}?ruleset=lr2&lang=ja`. The script-free ranking defaults to English and LR2.
 

@@ -38,7 +38,7 @@
     "@be-music/chart-parser": "workspace:*",
     "@be-music/player-scene-model": "workspace:*",
     "@tailwindcss/cli": "^4.3.5",
-    "basecoat-css": "^1.0.2",
+    "basecoat-css": "^1.5.2",
     "tailwindcss": "^4.3.3"
   }
 }

@@ -128,8 +128,7 @@ export interface PlayOptions {
   /**
    * The automatic judge-timing adjustment of a manual play: beatoraja 0.8.9's calibration on PG/GR/GD, or LR2's ON /
    * SILENT (`autojudge` 1 / 2: a 1 ms step per ten hits; SILENT also loads no keysounds, BGM or BGA and hides the judge
-   * display). Display-only; AUTO and replays never adjust. Stored settings and replays from before the modes hold a
-   * boolean, read as `'BEATORAJA'` / `'OFF'`.
+   * display). Display-only; AUTO and replays never adjust.
    */
   judgeTimingAutoAdjust: JudgeTimingAutoAdjust;
   /**
@@ -340,8 +339,7 @@ export interface PlayOptions {
    * - `SYMMETRY-RANDOM` — That-Which-Must-Not-Be-Named BATTLE: one RANDOM draw, mirrored on the 2P side
    *
    * S-RANDOM and CONVERGE name a different algorithm in each source, so they carry it (`lr2:S-RANDOM`,
-   * `beatoraja:CONVERGE`); a bare one runs the judge ruleset's own (ADR 0019). Older values `lr2:RANDOM`,
-   * `beatoraja:RANDOM`, `dx:RANDOM` and `dx:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM`.
+   * `beatoraja:CONVERGE`); a bare one runs the judge ruleset's own (ADR 0019).
    */
   random1P: RandomMode;
   /** beatoraja H-RANDOM jack threshold in 16th-note BPM units (1..1000, default 120). */

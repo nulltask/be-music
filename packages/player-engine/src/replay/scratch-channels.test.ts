@@ -9,16 +9,8 @@ describe('resolveScratchChannels', () => {
     expect([...resolveScratchChannels('9 KEY (PMS-STD)')]).toEqual([]);
   });
 
-  test('reads another spelling by its leading key count, and anything else as 7 KEY', () => {
-    expect([...resolveScratchChannels('14KEY')]).toEqual(['16', '26']);
-    expect([...resolveScratchChannels('9KEY')]).toEqual([]);
-    expect([...resolveScratchChannels('unknown')]).toEqual(['16']);
-  });
-
-  test('answers alike on every call, also after many labels have been resolved', () => {
-    const first = [...resolveScratchChannels('10KEY')];
-    for (let index = 0; index < 200; index += 1) resolveScratchChannels(`${index} lanes`);
-    expect([...resolveScratchChannels('10KEY')]).toEqual(first);
+  test('reads a layout without a scratch lane, and FOOTPEDAL as 7 KEY', () => {
     expect([...resolveScratchChannels('48 KEY DP')]).toEqual([]);
+    expect([...resolveScratchChannels('FOOTPEDAL')]).toEqual(['16']);
   });
 });

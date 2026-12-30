@@ -1,11 +1,18 @@
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
-import { diffReplayOptions, resolveReplayOptionsAt, type ReplayOptionState } from '@be-music/player-engine/replay';
+import {
+  diffReplayOptions,
+  resolveReplayOptionsAt,
+  selectReplayOptions,
+  type ReplayOptionState,
+} from '@be-music/player-engine/replay';
 import {
   parseRankingScoreTarget,
   pickLiveDisplayPlayOptions,
+  readRecordedPlayOptions,
   resolvePlayOptions,
   resolveScoreTarget,
   type RankingScoreTarget,
+  type RecordedPlayOptions,
 } from '@be-music/player-scene-model';
 /**
  * The play session as a scene session (`SceneSession`, `session/session-scene.ts`): what `createPlayScene` hands its
@@ -77,6 +84,8 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   public disposeOptions: PlayDisposeOptions = {};
   private readonly facts: PlaySceneFacts;
   private recordedOptions: ReplayOptionState | undefined;
+  /** What the replay played back ran with, which no option change of it moves. */
+  private replayedOptions: RecordedPlayOptions | undefined;
   private pending: PlayViewEvent[] = [];
   /** The play options the frames carry: the ones the play started with, and its display options as changed since. */
   private playOptions: PlayOptions;
@@ -274,15 +283,19 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const seconds = play.currentSeconds();
     const replay = play.options.replay;
     let playOptions = this.playOptions;
-    if (replay?.play.options !== undefined || replay?.play.optionChanges !== undefined) {
+    const userHiSpeed = play.playState.view.hiSpeed.chartBase ?? play.playState.view.hiSpeed;
+    if (replay !== undefined) {
       const recorded = resolveReplayOptionsAt(
         replay.play.options,
         replay.play.optionChanges,
         Math.round(seconds * 1_000_000),
       );
+      this.replayedOptions ??= readRecordedPlayOptions(replay.play);
       playOptions = resolvePlayOptions({
         ...playOptions,
+        ...this.replayedOptions,
         ...recorded,
+        hiSpeed: userHiSpeed.player,
       });
       if (
         playOptions.judgeTimingAutoAdjust !== 'OFF' &&
@@ -291,8 +304,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       ) {
         playOptions = { ...playOptions, judgeTimingMs: recorded.judgeTimingMs };
       }
-    } else if (replay === undefined && play.sharedEngineInputSignals !== undefined) {
-      const userHiSpeed = play.playState.view.hiSpeed.chartBase ?? play.playState.view.hiSpeed;
+    } else if (play.sharedEngineInputSignals !== undefined) {
       const liveOptions: PlayOptions = {
         ...playOptions,
         hiSpeed: userHiSpeed.player,
@@ -313,8 +325,9 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       const change = diffReplayOptions(this.recordedOptions ?? { ...playOptions }, current);
       // Calibration is recorded synchronously by the engine; do not echo a stale rendered value back to it.
       if (change && (play.options.judgeTimingAutoAdjust ?? 'OFF') !== 'OFF') delete change.judgeTimingMs;
-      if (change && Object.keys(change).length > 0)
-        play.sharedEngineInputSignals.pushCommand({ kind: 'options', values: change });
+      const values = change && selectReplayOptions(change);
+      if (values && Object.keys(values).length > 0)
+        play.sharedEngineInputSignals.pushCommand({ kind: 'options', values });
       this.recordedOptions = current;
     }
     if (!play.paused && !play.disposed) updateReplayView(play, seconds);
@@ -343,6 +356,10 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       chart: play.chart ?? this.facts.chart,
       ...(this.facts.course !== undefined ? { course: this.facts.course } : {}),
       playOptions,
+      viewPreferences: {
+        showInvisibleNotes: play.options.showInvisibleNotes === true,
+        bpmGuideKinds: play.options.bpmGuideKinds,
+      },
       ...(scoreTargets !== undefined ? { scoreTargets } : {}),
       ...(this.facts.chartFacts !== undefined ? { chartFacts: this.facts.chartFacts } : {}),
       ...(this.facts.playerName !== undefined ? { playerName: this.facts.playerName } : {}),

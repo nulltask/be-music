@@ -130,7 +130,8 @@ export function resolveHellChargeLook(state: BeMusicLongNoteState | undefined, n
         glow: 0,
         flow: 0,
       };
-    default:
+    case 'pending':
+    case undefined:
       return {
         phase: 'standby',
         color: HELL_CHARGE_STANDBY_COLOR,

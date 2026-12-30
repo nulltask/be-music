@@ -53,7 +53,7 @@ const TAP_HOLD_US = 40_000;
 
 /** Presses every note: taps are held 40 ms, long notes are held to their tail. */
 function buildInputs(replay: BeMusicReplay): ReplayInputEvent[] {
-  const events: Array<Omit<ReplayInputEvent, 'seq'>> = [];
+  const events: Array<ReplayInputEvent> = [];
   replay.chart.notes.forEach((note, index) => {
     if (note.type !== 'normal' && note.type !== 'long') {
       return;
@@ -64,7 +64,7 @@ function buildInputs(replay: BeMusicReplay): ReplayInputEvent[] {
     events.push({ timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
   });
   events.sort((left, right) => left.timeUs - right.timeUs);
-  return events.map((event, seq) => ({ ...event, seq }));
+  return events;
 }
 
 function scoreOf(summary: PlayerSummary) {

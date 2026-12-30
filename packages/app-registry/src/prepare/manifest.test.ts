@@ -17,7 +17,7 @@ const sha = (n: number) => n.toString(16).padStart(64, '0');
 const id = (n: number) => `0190a000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 
 const report: ScanReport = {
-  version: 1,
+  version: 0,
   generation: 1,
   files: [
     { path: 'song/a.bms', size: 10, sha256: sha(1), role: 'chart' },
@@ -87,18 +87,10 @@ describe('selectionStats', () => {
   const stats = { bpmMin: 150, bpmMax: 150, notes: 4, durationSeconds: 2.4 };
 
   test('names the algorithm the scan counted the notes with', () => {
-    const counted = { ...stats, noteCountAlgorithm: 'be-music-unconditional-v1' };
+    const counted = { ...stats, noteCountAlgorithm: 'be-music-unconditional-v0' };
     expect(selectionStats({ bpm: 150, stats: counted }).noteCount).toEqual({
       value: 4,
-      algorithm: 'be-music-unconditional-v1',
-    });
-  });
-
-  test('a report made before the scan recorded one counted without #CONDITIONAL blocks', () => {
-    expect(selectionStats({ bpm: 150, stats })).toEqual({
-      bpm: { initial: 150, min: 150, max: 150 },
-      durationMs: 2400,
-      noteCount: { value: 4, algorithm: 'be-music-unconditional-v0' },
+      algorithm: 'be-music-unconditional-v0',
     });
   });
 });
@@ -160,7 +152,7 @@ describe('buildManifest', () => {
     const converted = new Map([[sha(3), { sha256: sha(5), size: 2, mediaType: 'audio/ogg' }]]);
     const bundles = [{ id: bundleId(0), sha256: sha(7), size: 9, offsets: new Map([[sha(5), 3]]) }];
     const conversion = {
-      recipeId: 'web-opus-2',
+      recipeId: 'web-opus-0',
       toolchain: 'ffmpeg',
       parameters: { bitrate: 96000, monoBitrate: 48000 },
     };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicEvent } from '@be-music/chart-source';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import { listNotesInPlay, type NoteInPlay } from '@be-music/player-engine/display';
 import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts';
 import { resolveGhostSide } from './ghost-side.ts';
 import type { GhostTimeline } from './ghost-timeline.ts';
@@ -15,7 +15,7 @@ import {
 const EVENT: BeMusicEvent = { measure: 0, channel: '11', position: [0, 1], value: '01' };
 
 /** A live note at `seconds` on a 120 BPM chart (2 beats a second). */
-function liveNote(seconds: number, channel = '11'): TimedPlayableNote {
+function liveNote(seconds: number, channel = '11'): NoteInPlay {
   return { event: EVENT, channel, beat: seconds * 2, seconds, judged: false };
 }
 
@@ -268,12 +268,15 @@ describe('SidePlayfieldGhost', () => {
       conditionalHidden: true as const,
     }));
     const mine = { ...liveNote(2.5), mine: true as const };
+    const notes = [liveNote(1), ...hidden];
     const field = buildGhostField(timeline(), {
-      notes: [liveNote(1), ...hidden],
-      mineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine] as never,
+      ...listNotesInPlay({
+        notes,
+        renderNotes: notes,
+        renderLandmineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine],
+        renderInvisibleNotes: [],
+      }),
       timingResolver: { beatToSeconds: (beat) => beat / 2 },
-      conditionalChart: { bms: { conditionalBlocks: [] } } as never,
-      activePlayChart: {} as never,
     });
     expect(field.notes.map((note) => Number(note.beat.toFixed(6)))).toEqual([2, 4, 6]);
     expect(field.mines[0]!.beat).toBeCloseTo(5);

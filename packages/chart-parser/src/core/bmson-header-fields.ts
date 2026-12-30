@@ -64,9 +64,7 @@ export function applyBmsonHeaderFields(json: BeMusicJSON, info: unknown, bga: un
     if (soundMode === 'EXCLUSIVE' || soundMode === 'MIX') json.bms.songSoundMode = soundMode;
     const words = parseBmsonOptionWords(info);
     if (words.length > 0) {
-      const declaration = words.join(' ');
-      json.bms.options = [...(json.bms.options ?? []), declaration];
-      json.bms.option = declaration;
+      json.bms.options = [...(json.bms.options ?? []), words.join(' ')];
     }
   }
   if (isRecord(bga)) {

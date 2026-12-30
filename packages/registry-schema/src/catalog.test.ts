@@ -36,9 +36,9 @@ describe('validateBMSLibraryCatalog', () => {
     expect(parseBMSLibraryCatalog(JSON.stringify(sampleCatalog())).ok).toBe(true);
   });
 
-  it('reads a page published when a Package was a Compilation as a Package page', () => {
-    const legacy = { ...sampleCatalog(), target: { ...sampleCatalog().target, type: 'compilation' } };
-    expect(validateBMSLibraryCatalog(legacy)).toEqual({ ok: true, catalog: sampleCatalog() });
+  it('refuses a target type it does not know', () => {
+    const unknown = { ...sampleCatalog(), target: { ...sampleCatalog().target, type: 'compilation' } };
+    expect(validateBMSLibraryCatalog(unknown).ok).toBe(false);
   });
 
   it('checks the paths and selection of chart summaries', () => {

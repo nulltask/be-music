@@ -211,7 +211,7 @@ function buildInputs(
     byChannel.set(note.channel, lane);
   });
 
-  const events: Array<Omit<ReplayInputEvent, 'seq' | 'source'> & { key: string }> = [];
+  const events: Array<Omit<ReplayInputEvent, 'source'> & { key: string }> = [];
   for (const [channel, lane] of byChannel) {
     let lastUpUs = Number.NEGATIVE_INFINITY;
     lane.forEach(({ note, index }, position) => {
@@ -244,7 +244,7 @@ function buildInputs(
     });
   }
 
-  // Releases sort ahead of presses that share a timestamp, then lanes in channel order, so `seq` is stable.
+  // Releases sort ahead of presses that share a timestamp, then lanes in channel order, so the order is stable.
   events.sort(
     (left, right) =>
       left.timeUs - right.timeUs ||
@@ -253,14 +253,14 @@ function buildInputs(
   );
   const inputSources: ReplayInputSource[] = [];
   const ids = new Map<string, number>();
-  const inputs = events.map(({ key, ...event }, seq) => {
+  const inputs = events.map(({ key, ...event }) => {
     let source = ids.get(key);
     if (source === undefined) {
       source = inputSources.length;
       ids.set(key, source);
       inputSources.push({ id: source, kind: 'key', device: 'keyboard', label: key });
     }
-    return { seq, ...event, source };
+    return { ...event, source };
   });
   return { inputs, inputSources };
 }

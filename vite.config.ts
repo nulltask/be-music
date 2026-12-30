@@ -42,7 +42,7 @@ const MAX_FUNCTION_LINES = 200;
  * with the player entries a browser host imports (signals, lanes, display), the scene models and the LR2 and beatoraja
  * state resolvers run unchanged in the browser and in Node, so they import no
  * Node built-in and read no DOM or Node-only global. Runtime services reach them through adapters
- * (`PlayerOptions.createAudioSession`, `createUIRuntime`, the parser's `node-file.ts`) instead.
+ * (`PlayerOptions.createAudioSession`, `createUIRuntime`, the parser's `node-file.ts`, the chart model's `node-chart-folder.ts`) instead.
  */
 const runtimeNeutralSources = [
   'packages/shared-utils/src/core.ts',
@@ -91,10 +91,11 @@ const runtimeNeutralSources = [
 const runtimeAdapterSources = [
   'packages/chart-parser/src/cli.ts',
   'packages/chart-parser/src/node-file.ts',
+  'packages/chart-model/src/node-chart-folder.ts',
   'packages/audio-synth/src/ffmpeg.ts',
 ];
 /**
- * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and the replay simulator): the
+ * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and replay re-judging): the
  * same inputs must give the same judgments, so these files read no clock, set no timer and draw no random number. The
  * scene models and the LR2 and beatoraja state resolvers are held to the same rule: a scene's time comes in as an input.
  */
@@ -116,14 +117,21 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/ruleset/**/*.ts',
   'packages/player-engine/src/replay/judgment-event.ts',
   'packages/player-engine/src/replay/simulate.ts',
-  'packages/player-engine/src/replay/simulate-lane.ts',
-  'packages/player-engine/src/replay/simulate-mines.ts',
-  'packages/player-engine/src/replay/simulate-select.ts',
-  'packages/player-engine/src/replay/simulate-wait.ts',
-  'packages/player-engine/src/replay/simulate-zone.ts',
+  'packages/player-engine/src/replay/replay-*.ts',
+  'packages/player-engine/src/replay/ruleset-result.ts',
+  'packages/player-engine/src/core/conditional-*.ts',
+  'packages/player-engine/src/core/notes-in-play.ts',
   'packages/player-engine/src/replay/judged-time.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',
+  'packages/player-engine/src/replay/arranged-notes.ts',
+  'packages/player-engine/src/replay/course-carry.ts',
+  'packages/player-engine/src/replay/course-plays.ts',
+  'packages/player-engine/src/replay/end.ts',
+  'packages/player-engine/src/replay/modifiers.ts',
+  'packages/player-engine/src/replay/native-result.ts',
+  'packages/player-engine/src/replay/nonstop.ts',
+  'packages/player-engine/src/replay/rules.ts',
   'packages/player-scene-model/src/**/*.ts',
 ];
 const nodeBuiltinMessage = 'Runtime-neutral code must not import Node built-ins; use a runtime adapter.';
@@ -305,7 +313,7 @@ const coverageShard = process.env.BE_MUSIC_COVERAGE_SHARD === '1';
 export default defineConfig({
   // Workspace imports resolve to TypeScript sources through each package's `exports` `source` condition, so
   // `package.json` `exports` is the only list of entry points: a new subpath needs just a `"source"` entry there
-  // (listed before `"types"`, which `customConditions` in tsconfig.typecheck.json relies on). Setting conditions
+  // (listed before `"types"`, which `customConditions` in tsconfig.json relies on). Setting conditions
   // replaces Vite's defaults, so they are spread back in. For the `ssr` (Node) projects, Vitest's own
   // default drops `module` because a `module` build is not always native ESM that Node can load.
   resolve: {
@@ -571,6 +579,9 @@ export default defineConfig({
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      // A `default` would take a kind added later without a word, so every `switch` over a union names each of its members.
+      // Where the rest really is one case, disable the rule there and say why.
+      'typescript/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: false }],
       // A file budget (`scripts/lint/file-size-budget.ts`) does not stop one function from growing to fill its file.
       'max-lines-per-function': ['warn', { max: MAX_FUNCTION_LINES, skipBlankLines: true, skipComments: true }],
     },

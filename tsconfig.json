@@ -1,4 +1,23 @@
 {
-  "extends": "./tsconfig.typecheck.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "customConditions": ["source"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  },
+  "files": [
+    "packages/skin-beatoraja/src/fengari-types.d.ts",
+    "packages/player-terminal/src/audio-sink-modules.d.ts",
+    "packages/player-browser/src/vite-assets.d.ts"
+  ],
   "include": ["scripts/**/*.ts", "test/**/*.ts", "vite.config.ts", "vite.package.config.ts"]
 }

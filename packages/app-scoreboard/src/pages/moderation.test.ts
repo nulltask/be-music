@@ -1,9 +1,10 @@
 import { expect, test } from 'vite-plus/test';
 import { score, scoreResult } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
-import { reassignScores } from '../scores/reassign.ts';
-import { rebuildBestScores } from '../scores/bests.ts';
+import { mergeAccount } from '../merge-account.ts';
+import { recomputeBests } from '../scoring/bests.ts';
 import { insightsFixture } from '../test-support/insights.ts';
+import { ja } from './i18n/ja.ts';
 import { signInAnonymously, ORIGIN } from '../test-support/support.ts';
 
 test('reporting, dismissal, moderator hold and owner-controlled republication', async () => {
@@ -35,8 +36,36 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     expect((await post(reporter, report, { reason: 'a'.repeat(8200) })).status).toBe(413);
     expect((await post(reporter, report, { reason: ' ' })).status).toBe(400);
     expect((await post(reporter, report, reason, 'https://other.example')).status).toBe(403);
-    expect((await post(reporter, report, reason)).status).toBe(303);
-    await post(reporter, report, reason);
+    const form = await (await request(path + '?lang=ja', { headers: { cookie: reporter } })).text();
+    expect(form).toContain('このプレイ記録を通報');
+    expect(form).toContain('運営が内容を確認します。');
+    expect(form).toContain('placeholder="例：リプレイの内容とスコアが一致していません。"');
+    expect(form).toContain('通報する');
+    const english = await (await request(path + '?lang=en', { headers: { cookie: reporter } })).text();
+    expect(english).toContain('Report this play');
+    expect(english).toContain('Our team will review your report.');
+    expect(english).toContain('placeholder="Example: The score doesn’t match the replay."');
+    expect(english).toContain('Submit report');
+    expect(form).toContain('通報理由を入力してください。');
+    expect(form).toContain('通報理由は500文字以内で入力してください。');
+    const sent = await post(reporter, report, reason);
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get('location')).toBe(path);
+    // One report per viewer and play: the reporter reads that it was sent, and everyone else still gets the form.
+    const reported = await (await request(path + '?lang=ja', { headers: { cookie: reporter } })).text();
+    expect(reported).not.toContain('data-report-form');
+    expect(reported).toContain(ja.moderation.sent);
+    expect(await (await request(path, { headers: { cookie: moderator } })).text()).toContain('data-report-form');
+    expect((await post(reporter, report, { reason: 'a'.repeat(501) })).status).toBe(400);
+    expect(
+      (
+        await request(report, {
+          method: 'POST',
+          headers: { cookie: reporter, origin: ORIGIN, accept: 'application/json' },
+          body: new URLSearchParams(reason),
+        })
+      ).status,
+    ).toBe(204);
     expect((await (await queue()).text()).match(/please review &lt;script/g)).toHaveLength(1);
     expect((await post(reporter, review, { action: 'hold' })).status).toBe(403);
     const reporterId = (await env.DB.prepare('select reporter_id from score_report').first<string>('reporter_id'))!;
@@ -52,9 +81,20 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     expect((await post(moderator, review, { action: 'hold' })).status).toBe(303);
     for (const url of [path, path + '/card', '/api/v0' + path + '/replay'])
       expect((await request(url)).status).toBe(404);
+    for (const [lang, title, lead] of [
+      ['ja', '運営により非表示になっています', '運営が制限を解除するまで、表示に戻すことはできません。'],
+      ['en', 'A moderator has hidden this play', 'once a moderator lifts the restriction.'],
+    ] as const) {
+      const held = await (await request(path + '?lang=' + lang, { headers: { cookie } })).text();
+      expect(held.split(title)).toHaveLength(2);
+      expect(held).toContain(lead);
+      expect(held).not.toContain('data-account-action="show-score"');
+      expect(held).not.toContain('data-report-form');
+    }
     const own = await request('/api/v0' + path + '/replay', { headers: { cookie } });
     expect(own.headers.get('cache-control')).toBe('private, no-store');
-    const ranking = () => request('/api/v1/charts/' + fingerprint).then((r) => r.json());
+    env.ENABLE_PUBLIC_API = 'true';
+    const ranking = () => request('/api/public/v0/charts/' + fingerprint).then((r) => r.json());
     expect(await ranking()).toMatchObject({ entries: [], statistics: null });
     const show = () =>
       request('/api/v0' + path, {
@@ -65,6 +105,10 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
     expect((await show()).status).toBe(403);
     await post(moderator, review, { action: 'release' });
     expect((await request(path)).status).toBe(404);
+    const released = await (await request(path + '?lang=ja', { headers: { cookie } })).text();
+    expect(released).toContain('このプレイ記録を非表示にしています');
+    expect(released.match(/data-account-action="show-score"/gu)).toHaveLength(2);
+    expect(released).not.toContain('運営により非表示になっています');
     expect((await show()).status).toBe(200);
     expect(await ranking()).toMatchObject({ players: 1 });
   } finally {
@@ -73,7 +117,7 @@ test('reporting, dismissal, moderator hold and owner-controlled republication', 
 });
 
 test('a hold rolls back on failure and keeps the same independent bests as a full rebuild', async () => {
-  const { db, env, request, dispose, scoreId, fingerprint } = await insightsFixture();
+  const { db, env, request, dispose, scoreId } = await insightsFixture();
   try {
     const original = (await db.select().from(score))[0]!;
     const result = (await db.select().from(scoreResult))[0]!;
@@ -94,7 +138,7 @@ test('a hold rolls back on failure and keeps the same independent bests as a ful
     await env.DB.prepare('insert into score_report(score_id,reporter_id,reason) values (?,?,?)')
       .bind(scoreId, from, 'check')
       .run();
-    await reassignScores(db, from, to);
+    await mergeAccount(db, from, to);
     await env.DB.prepare('delete from user where id=?').bind(from).run();
     const report = () => env.DB.prepare('select reporter_id,resolved_at from score_report').first();
     expect(await report()).toMatchObject({ reporter_id: to, resolved_at: null });
@@ -116,7 +160,7 @@ test('a hold rolls back on failure and keeps the same independent bests as a ful
     expect(actual).toMatchObject([
       { best_ex_score_id: 'copy0', best_lamp_score_id: 'copy1', min_miss_score_id: 'copy2', play_count: 3 },
     ]);
-    await rebuildBestScores(db, original.userId, [fingerprint], 500);
+    await db.batch(recomputeBests(db, 'chart', { userIds: [original.userId] }, 500));
     expect(actual).toEqual(await bests());
   } finally {
     await dispose();

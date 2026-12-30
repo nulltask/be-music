@@ -6,12 +6,13 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseChart, parseBMS } from '@be-music/chart-parser';
 import { manualPlay } from '@be-music/player-engine';
 import {
+  applyUndefinedLongNoteMode,
   buildNonstopCourseReplay,
   NONSTOP_STITCH_VERSION,
   normalizeCourseConstraints,
   prepareNonstopCourse,
 } from '@be-music/player-engine/course';
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayInputEvent } from '@be-music/player-engine/replay';
+import type { NonstopCourseReplay, BeMusicReplay, ReplayInputEvent } from '@be-music/player-engine/replay';
 import { ORIGIN, signInAnonymously, startTestBindings } from './test-support/support.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
@@ -73,32 +74,35 @@ function presses(chart: Parameters<typeof resolveChart>[0], untilUs = Number.POS
     const timeUs = Math.round(note.seconds * 1_000_000);
     if (timeUs >= untilUs) continue;
     const upUs = note.endSeconds !== undefined ? Math.round(note.endSeconds * 1_000_000) : timeUs + 40_000;
-    events.push({ seq: 0, timeUs, action: 'down', channels: [note.channel], source: 0 });
-    events.push({ seq: 0, timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
+    events.push({ timeUs, action: 'down', channels: [note.channel], source: 0 });
+    events.push({ timeUs: upUs, action: 'up', channels: [note.channel], source: 0 });
   }
-  return events.sort((left, right) => left.timeUs - right.timeUs).map((event, seq) => ({ ...event, seq }));
+  return events.sort((left, right) => left.timeUs - right.timeUs);
 }
 
 /**
  * A NONSTOP run of {@link SOURCES} as the web client records it, on the shared NONSTOP pipeline: each stage resolved
  * (`#RANDOM` drawn) with the course's long-note constraint applied, stitched, played as one chart, and cut into its
- * stages. `untilUs` gives up (ESC) there; `stitch` is the stitching rule version of an older client.
+ * stages. `untilUs` gives up (ESC) there. `played` is what the player makes of the stitched chart (LN MODE).
  */
 async function nonstopRun(
   untilUs?: number,
   sources: readonly BeMusicJSON[] = SOURCES,
   chartPath?: string,
-  stitch?: number,
-): Promise<BeMusicCourseReplay> {
-  const constraints = normalizeCourseConstraints(COURSE.constraints);
+  {
+    longNote = [],
+    played = (chart) => chart,
+  }: { longNote?: string[]; played?: (chart: BeMusicJSON) => BeMusicJSON } = {},
+): Promise<NonstopCourseReplay> {
+  const constraints = normalizeCourseConstraints([...COURSE.constraints, ...longNote]);
   const prepared = prepareNonstopCourse(
     sources.map((chart) => ({ chart, ...(chartPath !== undefined ? { chartPath } : {}) })),
-    { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0, stitch },
+    { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0 },
   );
   if (!prepared.ok) throw new Error(`stitch failed: ${prepared.reason}`);
   const stitched = prepared.course;
   let recorded: BeMusicReplay | undefined;
-  await manualPlay(stitched.chart, {
+  await manualPlay(played(stitched.chart), {
     writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
@@ -107,22 +111,21 @@ async function nonstopRun(
     replayInputs: presses(stitched.chart, untilUs),
     course: { kind: 'nonstop', gaugeSet: 'lr2' },
     stageRanks: stitched.map.stageRanks,
-    recordReplay: {},
+    recordReplay: { sourceChart: stitched.chart },
     onReplayRecorded: (replay) => {
       recorded = replay;
     },
   });
   const replay = recorded!;
   if (untilUs !== undefined) {
-    replay.play.aborted = true;
-    replay.play.abortedAtUs = untilUs;
+    replay.play.end = { reason: 'quit', timeUs: untilUs };
   }
   return buildNonstopCourseReplay({ ...COURSE, constraints, release: true }, stitched, replay);
 }
 
 function submit(
   cookie: string,
-  log: BeMusicCourseReplay,
+  log: NonstopCourseReplay,
   charts: readonly unknown[] = SOURCES,
   flags: { pedal?: boolean } = {},
 ): Promise<Response> {
@@ -158,7 +161,7 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
   test('stitches the stage charts again and ranks the stitched play', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const log = await nonstopRun();
-    expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
+    expect(log.nonstop.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
     const response = await submit(cookie, log);
     expect(response.status).toBe(201);
     const body = (await response.json()) as Outcome;
@@ -171,7 +174,7 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
     const stored = await db.query.course.findFirst({ where: eq(course.courseFingerprint, body.courseFingerprint) });
     expect(stored).toMatchObject({ kind: 'nonstop', constraints: ['gauge_lr2'] });
     const run = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(run).toMatchObject({ stagesPlayed: 2, verification: 'L4' });
+    expect(run).toMatchObject({ stagesPlayed: 2, verification: 'L5' });
 
     const again = await submit(cookie, log);
     expect(again.status).toBe(200);
@@ -197,43 +200,150 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
 
     // The other branch of stage 1's `#RANDOM` is another chart than the one played.
     const redrawn = structuredClone(log);
-    redrawn.nonstop!.stages[0]!.randomDraws = [{ command: 'RANDOM', range: 2, value: 2 }];
+    redrawn.nonstop.stages[0]!.randomDraws = [{ command: 'RANDOM', range: 2, value: 2 }];
     expect(await (await submit(cookie, redrawn)).json()).toEqual({ error: 'nonstop-chart-mismatch' });
     // So are the stages placed apart by another connection.
     const blank = structuredClone(log);
-    blank.nonstop!.connections = ['blank2'];
+    blank.nonstop.connections = ['blank2'];
     expect(await (await submit(cookie, blank)).json()).toEqual({ error: 'nonstop-chart-mismatch' });
 
-    // A run stitched by rules this server does not know cannot be rebuilt.
-    const future = structuredClone(log);
-    future.nonstop!.stitch = 99;
-    expect(await (await submit(cookie, future)).json()).toEqual({ error: 'nonstop-stitch-unsupported' });
+    // A run stitched by another version of the rules, or by one it does not name, is not read.
+    for (const stitch of [1, 9, undefined]) {
+      const other = structuredClone(log) as unknown as { nonstop: { stitch?: number } };
+      other.nonstop.stitch = stitch;
+      const refused = await submit(cookie, other as unknown as NonstopCourseReplay);
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toMatchObject({ error: 'invalid-replay' });
+    }
 
     const reassigned = structuredClone(log);
-    reassigned.nonstop!.noteStages = reassigned.nonstop!.noteStages.map(() => 0);
+    reassigned.nonstop.noteStages = reassigned.nonstop.noteStages.map(() => 0);
     expect(await (await submit(cookie, reassigned)).json()).toEqual({ error: 'nonstop-stage-mismatch' });
   });
 
-  test('takes the stage list each stitching rule version gives two notes at one time at the seam', async () => {
+  test('takes the stage list that gives two notes at one time at the seam to their own stages', async () => {
     // Stage A ends on key 4 on its measure-2 line; stage B starts on key 2 on that same line.
     const seam = [
       parseBMS(['#PLAYER 1', '#BPM 240', '#WAV01 a.wav', '#00111:01', '#00214:01'].join('\n')),
       parseBMS(['#PLAYER 1', '#BPM 240', '#WAV01 b.wav', '#00112:01', '#00213:01'].join('\n')),
     ];
     const cookie = await signInAnonymously(fetchApp);
-    const former = await nonstopRun(undefined, seam, undefined, 5);
-    // Given up before the last note, so it is another run than the first.
-    const current = await nonstopRun(2_500_000, seam);
-    // A version before 6 matched a note by its time alone, so the list it recorded swaps the two.
-    expect(former.nonstop).toMatchObject({ stitch: 5, noteStages: [0, 0, 1, 1] });
-    expect(current.nonstop).toMatchObject({ stitch: NONSTOP_STITCH_VERSION, noteStages: [0, 1, 0, 1] });
-    const swapped = structuredClone(current);
-    swapped.nonstop!.noteStages = former.nonstop!.noteStages;
+    const log = await nonstopRun(undefined, seam);
+    expect(log.nonstop).toMatchObject({ stitch: NONSTOP_STITCH_VERSION, noteStages: [0, 1, 0, 1] });
+    // Matching the notes by time alone would swap the two.
+    const swapped = structuredClone(log);
+    swapped.nonstop!.noteStages = [0, 0, 1, 1];
     expect(await (await submit(cookie, swapped, seam)).json()).toEqual({ error: 'nonstop-stage-mismatch' });
-    for (const log of [former, current]) {
-      const response = await submit(cookie, log, seam);
-      expect(response.status, await response.clone().text()).toBe(201);
-    }
+    const response = await submit(cookie, log, seam);
+    expect(response.status, await response.clone().text()).toBe(201);
+  });
+});
+
+/** What an edited replay of a NONSTOP run claims, each of which would raise its result, and why it is refused. */
+const EDITS: Array<[string, string, (replay: BeMusicReplay, run: NonstopCourseReplay['nonstop']) => void]> = [
+  [
+    'a note left out',
+    'replay-chart-mismatch',
+    (replay, run) => {
+      replay.chart.notes.pop();
+      run.noteStages.pop();
+    },
+  ],
+  ['a note moved onto a press', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 60_000)],
+  ['a note moved a little', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.timeUs += 20)],
+  ['a note left out of the note count', 'replay-chart-mismatch', ({ chart }) => (chart.notes[1]!.zoneInner = true)],
+  ['a wider judge rank', 'replay-chart-mismatch', ({ chart }) => (chart.judgeRank.rank = { value: 4, unit: 'index' })],
+  [
+    'a wider judge rank of a later stage',
+    'replay-chart-mismatch',
+    ({ chart }) => (chart.judgeRank.stageRanks![0]!.rank = 4),
+  ],
+  ['no judge rank of a later stage', 'replay-chart-mismatch', ({ chart }) => delete chart.judgeRank.stageRanks],
+  [
+    'the judge rank of a later stage at another time',
+    'replay-chart-mismatch',
+    ({ chart }) => (chart.judgeRank.stageRanks![0]!.timeUs += 1_000_000),
+  ],
+  ['a larger TOTAL', 'replay-chart-mismatch', ({ chart }) => (chart.total = { value: 9999, unit: 'absolute' })],
+  ['another source format', 'replay-chart-mismatch', ({ chart }) => (chart.sourceFormat = 'bmson')],
+  [
+    'a combo and a gauge carried in',
+    'course-carry-in-mismatch',
+    ({ play }) => (play.course!.carryIn = { gauge: 100, combo: 500, maxCombo: 500 }),
+  ],
+  [
+    'the note counts of another gauge',
+    'course-carry-in-mismatch',
+    ({ play }) => (play.course!.gaugeNotes = { all: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } } }),
+  ],
+];
+
+describe('a NONSTOP run edited after the play', () => {
+  const sources = [
+    parseBMS(['#PLAYER 1', '#BPM 240', '#RANK 0', '#WAV01 a.wav', '#00111:01010101'].join('\n')),
+    parseBMS(['#PLAYER 1', '#BPM 240', '#RANK 1', '#WAV01 b.wav', '#00211:01010101'].join('\n')),
+  ];
+
+  test.each(EDITS)('refuses %s as %s', async (_name, error, edit) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources);
+    expect(log.nonstop.replay.chart.judgeRank.stageRanks).toHaveLength(1);
+    edit(log.nonstop.replay, log.nonstop);
+    const response = await submit(cookie, log, sources);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error });
+  });
+});
+
+describe('the long notes of a NONSTOP run', () => {
+  /** A stage of two long notes at `bpm`: no two courses here are the same play. */
+  const stage = (bpm: number, ...lines: string[]) =>
+    parseBMS(['#PLAYER 1', `#BPM ${bpm}`, '#WAV01 a.wav', '#LNTYPE 1', ...lines, '#00151:0000010001000101'].join('\n'));
+  const names = (bpm: number, mode: number) => [stage(bpm, `#LNMODE ${mode}`), stage(bpm, `#LNMODE ${mode}`)];
+  const open = (bpm: number) => [stage(bpm), stage(bpm)];
+
+  test.each<[string, BeMusicJSON[], string[], 1 | 2 | 3, number]>([
+    ['stages that name LN', names(200, 1), [], 2, 4],
+    ['a course that asks for LN', open(201), ['ln'], 2, 4],
+    ['stages that name none, under LN MODE LN', open(202), [], 1, 4],
+    ['stages that name none, under LN MODE CN', open(203), [], 2, 8],
+    ['stages that name none, under LN MODE HCN', open(204), [], 3, 8],
+    ['stages that name LN and none, under LN MODE CN', [stage(205, '#LNMODE 1'), stage(205)], [], 2, 6],
+    ['stages that name CN and none, under LN MODE HCN', [stage(206, '#LNMODE 2'), stage(206)], [], 3, 8],
+  ])('ranks %s', async (_name, sources, longNote, mode, noteCount) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources, undefined, {
+      longNote,
+      played: (chart) => applyUndefinedLongNoteMode(chart, mode),
+    });
+    const response = await submit(cookie, log, sources);
+    expect(response.status, await response.clone().text()).toBe(201);
+    const body = (await response.json()) as Outcome;
+    expect(body.results.find((result) => result.ruleset === 'lr2')).toMatchObject({
+      noteCount,
+      exScore: noteCount * 2,
+    });
+  });
+
+  // What the player recorded while LN MODE changed every long note of a course stitched as BMS.
+  test.each<[string, BeMusicJSON[], string[]]>([
+    ['stages that name LN', names(207, 1), []],
+    ['a course that asks for LN', open(208), ['ln']],
+    [
+      'stages that name LN, one with a negative BPM',
+      [stage(209, '#LNMODE 1', '#BPM01 -150', '#00408:01'), stage(209, '#LNMODE 1')],
+      [],
+    ],
+  ])('refuses CNs of %s', async (_name, sources, longNote) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = await nonstopRun(undefined, sources, undefined, {
+      longNote,
+      played: (chart) => ({ ...chart, metadata: { ...chart.metadata, lnMode: 2 } }),
+    });
+    expect(log.nonstop.replay.chart.notes.map((note) => note.lnMode)).toEqual([2, 2, 2, 2]);
+    const response = await submit(cookie, log, sources);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'replay-chart-mismatch' });
   });
 });
 
@@ -261,9 +371,9 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
   ]) {
     const cookie = await signInAnonymously(fetchApp);
     const log = await nonstopRun(undefined, sources);
-    expect(log.nonstop!.replay.chart.sourceFormat).toBe('bmson');
+    expect(log.nonstop.replay.chart.sourceFormat).toBe('bmson');
     expect(
-      log.nonstop!.replay.chart.judgeRank.stageRanks!.some((change) => change.table === 'bmson' && change.rank === 125),
+      log.nonstop.replay.chart.judgeRank.stageRanks!.some((change) => change.table === 'bmson' && change.rank === 125),
     ).toBe(true);
     const response = await submit(cookie, log, sources);
     expect(response.status, await response.clone().text()).toBe(201);
@@ -276,7 +386,7 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
     });
     const db = openDatabase(env.DB);
     const stored = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(stored?.verification).toBe('L4');
+    expect(stored?.verification).toBe('L5');
   }
 });
 
@@ -302,7 +412,7 @@ test('matches NONSTOP runs by their continuous input sequence', async () => {
     return ((await response.json()) as Outcome).courseScoreId;
   };
   const original = await post();
-  for (const input of log.nonstop!.replay.inputs) input.timeUs++;
+  for (const input of log.nonstop.replay.inputs) input.timeUs++;
   const shifted = await post();
   const db = openDatabase(env.DB);
   const row = await db.query.courseScore.findFirst({ where: eq(courseScore.id, shifted) });

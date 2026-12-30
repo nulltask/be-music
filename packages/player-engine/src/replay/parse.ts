@@ -1,6 +1,7 @@
-import type { RandomDraw } from '@be-music/chart-model';
-import type { ReplayGaugeNotes, ReplayRecorderInfo, ReplayRulesetResult } from './format.ts';
-import { isRulesetId, RULESET_IDS } from '../ruleset/definitions.ts';
+import type { BeMusicRank, BeMusicTotal } from '@be-music/chart-source';
+import { PLAY_MODE_LAYOUTS, type RandomDraw } from '@be-music/chart-model';
+import type { ReplayGaugeNotes, ReplayJudgeRank, ReplayRecorderInfo } from './format.ts';
+import { RULESET_IDS } from '../ruleset/definitions.ts';
 import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import { resolveGaugeShiftLadder } from '../ruleset/gauge-shift.ts';
 
@@ -12,82 +13,113 @@ export class ReplayParseError extends Error {
   }
 }
 
-const RECORDER_KEYS = ['name', 'version', 'build', 'engine', 'platform'] as const;
+/**
+ * The name of every field of `Shape`. A field added to the type does not compile until it is listed here, and a name the
+ * type does not have does not compile either.
+ */
+export type FieldNames<Shape> = { readonly [Field in keyof Shape]-?: true };
 
-export function parseRecorder(recorder: Record<string, unknown>): ReplayRecorderInfo {
-  const parsed: ReplayRecorderInfo = {};
-  for (const key of RECORDER_KEYS) {
-    const value = optionalString(recorder[key], `recorder.${key}`);
-    if (value !== undefined) parsed[key] = value;
+/** The fields of a `Shape` as a file has them: none is checked yet, and only the names of the type can be read. */
+export type RawFields<Shape> = { readonly [Field in keyof Shape]?: unknown };
+
+/**
+ * `record` as the fields of `Shape`, refused when it holds any other: the build that wrote one may have judged by it, so
+ * reading on without it could change a result silently (ADR 0075). `path` is empty for the root of a file.
+ */
+export function onlyKnownFields<Shape>(
+  record: Record<string, unknown>,
+  path: string,
+  names: { readonly [Field in keyof Shape]-?: unknown },
+): RawFields<Shape> {
+  for (const key of Object.keys(record)) {
+    // A value a host left `undefined` is not written to a file.
+    if (!Object.hasOwn(names, key) && record[key] !== undefined)
+      throw new ReplayParseError(`${path === '' ? '' : `${path}.`}${key}: unknown field`);
   }
-  return parsed;
+  return record as RawFields<Shape>;
 }
 
-export function parseResults(
-  results: Record<string, unknown>,
-  prefix = 'results',
-): Record<string, ReplayRulesetResult> {
-  const parsed: Record<string, ReplayRulesetResult> = {};
-  for (const [key, raw] of Object.entries(results)) {
-    // Assigning it would set the map's prototype instead of adding the result.
-    if (key === '__proto__') throw new ReplayParseError(`${prefix}: "__proto__" names no ruleset`);
-    const record = expectRecord(raw, `${prefix}.${key}`);
-    const judge = expectRecord(record.judge, `${prefix}.${key}.judge`);
-    const gauge = expectRecord(record.gauge, `${prefix}.${key}.gauge`);
-    const result: ReplayRulesetResult = {
-      ruleset: expectString(record.ruleset, `${prefix}.${key}.ruleset`),
-      judge: {
-        pgreat: expectFiniteNumber(judge.pgreat, `${prefix}.${key}.judge.pgreat`),
-        great: expectFiniteNumber(judge.great, `${prefix}.${key}.judge.great`),
-        good: expectFiniteNumber(judge.good, `${prefix}.${key}.judge.good`),
-        bad: expectFiniteNumber(judge.bad, `${prefix}.${key}.judge.bad`),
-        poor: expectFiniteNumber(judge.poor, `${prefix}.${key}.judge.poor`),
-        emptyPoor: expectFiniteNumber(judge.emptyPoor, `${prefix}.${key}.judge.emptyPoor`),
-      },
-      fast: expectFiniteNumber(record.fast, `${prefix}.${key}.fast`),
-      slow: expectFiniteNumber(record.slow, `${prefix}.${key}.slow`),
-      exScore: expectFiniteNumber(record.exScore, `${prefix}.${key}.exScore`),
-      noteCount: expectFiniteNumber(record.noteCount, `${prefix}.${key}.noteCount`),
-      maxCombo: expectFiniteNumber(record.maxCombo, `${prefix}.${key}.maxCombo`),
-      gauge: {
-        type: expectString(gauge.type, `${prefix}.${key}.gauge.type`),
-        final: expectFiniteNumber(gauge.final, `${prefix}.${key}.gauge.final`),
-        cleared: gauge.cleared === true,
-      },
-    };
-    if (record.minePoor !== undefined)
-      result.minePoor = expectNonNegativeInteger(record.minePoor, `${prefix}.${key}.minePoor`);
-    if (record.judgedNotes !== undefined)
-      result.judgedNotes = expectNonNegativeInteger(record.judgedNotes, `${prefix}.${key}.judgedNotes`);
-    if (record.fullCombo !== undefined) {
-      if (typeof record.fullCombo !== 'boolean')
-        throw new ReplayParseError(`${prefix}.${key}.fullCombo: expected a boolean`);
-      result.fullCombo = record.fullCombo;
-    }
-    if (record.playedNoteCount !== undefined) {
-      result.playedNoteCount = expectNonNegativeInteger(record.playedNoteCount, `${prefix}.${key}.playedNoteCount`);
-    }
+/** An object that holds the fields of `Shape` and no others ({@link onlyKnownFields}). */
+export function expectFields<Shape>(
+  value: unknown,
+  path: string,
+  names: { readonly [Field in keyof Shape]-?: unknown },
+): RawFields<Shape> {
+  return onlyKnownFields<Shape>(expectRecord(value, path), path, names);
+}
 
-    if (gauge.values !== undefined)
-      result.gauge.values = parseGaugeValues(gauge.values, `${prefix}.${key}.gauge.values`);
-    if (gauge.failedMidPlay !== undefined) result.gauge.failedMidPlay = gauge.failedMidPlay === true;
-    if (gauge.source !== undefined) {
-      if (!isRulesetId(gauge.source))
-        throw new ReplayParseError(`${prefix}.${key}.gauge.source: expected lr2, beatoraja or dx`);
-      result.gauge.source = gauge.source;
-    }
-    const score = optionalFiniteNumber(record.score, `${prefix}.${key}.score`);
-    if (score !== undefined) result.score = score;
-    const djLevel = optionalString(record.djLevel, `${prefix}.${key}.djLevel`);
-    if (djLevel !== undefined) result.djLevel = djLevel;
-    if (record.course !== undefined) {
-      const course = expectRecord(record.course, `${prefix}.${key}.course`);
-      result.course = {
-        combo: expectFiniteNumber(course.combo, `${prefix}.${key}.course.combo`),
-        maxCombo: expectFiniteNumber(course.maxCombo, `${prefix}.${key}.course.maxCombo`),
-      };
-    }
-    parsed[key] = result;
+/** Reads the value a replay file has for a field; `undefined` leaves the field out. */
+export type FieldParser<Value> = (raw: unknown, path: string) => Value;
+
+export function parseBoolean(raw: unknown, path: string): boolean {
+  if (typeof raw !== 'boolean') throw new ReplayParseError(`${path}: expected a boolean`);
+  return raw;
+}
+
+/** One of the names of a union, every one of which has to be given: a new one that a replay cannot read does not compile. */
+export function oneOf<Name extends string>(names: Readonly<Record<Name, true>>): FieldParser<Name> {
+  return (raw, path) => {
+    if (typeof raw !== 'string' || !Object.hasOwn(names, raw))
+      throw new ReplayParseError(`${path}: expected ${Object.keys(names).join(' | ')}`);
+    return raw as Name;
+  };
+}
+
+/** An integer whose every value has to be given, as {@link oneOf} takes the names of a union. */
+export function oneOfIntegers<Value extends number>(values: Readonly<Record<Value, true>>): FieldParser<Value> {
+  return (raw, path) => {
+    if (typeof raw !== 'number' || !Object.hasOwn(values, String(raw)))
+      throw new ReplayParseError(`${path}: expected ${Object.keys(values).join(' | ')}`);
+    return raw as Value;
+  };
+}
+
+/** A playable lane, as the notes and the inputs of a replay name it: `11`..`1Z` and `21`..`2Z`. */
+export function expectChannel(raw: unknown, path: string): string {
+  if (typeof raw !== 'string' || !/^[12][0-9A-Z]$/.test(raw))
+    throw new ReplayParseError(`${path}: expected a normalized playable lane`);
+  return raw;
+}
+
+const LANE_MODES: ReadonlySet<string> = new Set([
+  ...Object.values(PLAY_MODE_LAYOUTS).map(({ label }) => label),
+  'FOOTPEDAL',
+  // A chart without a note on a lane.
+  'UNKNOWN',
+]);
+
+/** A lane mode as the engine names it (`resolveLaneDisplayMode`): it picks the judge windows, the gauge and the scratch. */
+export function expectLaneMode(raw: unknown, path: string): string {
+  if (typeof raw !== 'string' || !LANE_MODES.has(raw)) {
+    throw new ReplayParseError(`${path}: unknown lane mode ${JSON.stringify(raw)}`);
+  }
+  return raw;
+}
+
+/** When the recording was made, as `Date.toISOString` writes it. */
+export function parseCreatedAt(raw: unknown): string | undefined {
+  if (raw === undefined) return undefined;
+  const createdAt = expectString(raw, 'createdAt');
+  const time = Date.parse(createdAt);
+  if (!Number.isFinite(time) || new Date(time).toISOString() !== createdAt)
+    throw new ReplayParseError('createdAt: expected an ISO 8601 time in UTC');
+  return createdAt;
+}
+
+const RECORDER_FIELDS: FieldNames<ReplayRecorderInfo> = {
+  name: true,
+  version: true,
+  build: true,
+  engine: true,
+  platform: true,
+};
+
+export function parseRecorder(raw: unknown): ReplayRecorderInfo {
+  const recorder = expectFields<ReplayRecorderInfo>(raw, 'recorder', RECORDER_FIELDS);
+  const parsed: ReplayRecorderInfo = {};
+  for (const key of Object.keys(RECORDER_FIELDS) as Array<keyof ReplayRecorderInfo>) {
+    const value = optionalString(recorder[key], `recorder.${key}`);
+    if (value !== undefined) parsed[key] = value;
   }
   return parsed;
 }
@@ -125,12 +157,32 @@ export function expectFiniteNumber(value: unknown, path: string): number {
   return value;
 }
 
+export function expectPositiveNumber(raw: unknown, path: string): number {
+  const value = expectFiniteNumber(raw, path);
+  if (!(value > 0)) throw new ReplayParseError(`${path}: expected a positive number`);
+  return value;
+}
+
+/** Reads a number from `first` to `last`, both included. */
+export function numberFrom(
+  first: number,
+  last: number,
+  parse: FieldParser<number> = expectFiniteNumber,
+): FieldParser<number> {
+  return (raw, path) => {
+    const value = parse(raw, path);
+    if (value < first || value > last) throw new ReplayParseError(`${path}: expected ${first}..${last}`);
+    return value;
+  };
+}
+
 export function optionalFiniteNumber(value: unknown, path: string): number | undefined {
   if (value === undefined) return undefined;
   return expectFiniteNumber(value, path);
 }
 
 const RANDOM_DRAW_COMMANDS: ReadonlySet<string> = new Set(['RANDOM', 'SETRANDOM', 'SWITCH', 'SETSWITCH']);
+const RANDOM_DRAW_FIELDS: FieldNames<RandomDraw> = { command: true, range: true, value: true };
 
 /** Parses a list of `#RANDOM` / `#SWITCH` draws (`play.randomDraws`, a NONSTOP stage's `randomDraws`) at `at`. */
 export function parseRandomDraws(value: unknown, at: string): RandomDraw[] {
@@ -139,8 +191,7 @@ export function parseRandomDraws(value: unknown, at: string): RandomDraw[] {
   }
   return value.map((entry: unknown, index): RandomDraw => {
     const path = `${at}[${index}]`;
-    const draw = expectRecord(entry, path);
-    const { command, range, value: drawn } = draw;
+    const { command, range, value: drawn } = expectFields<RandomDraw>(entry, path, RANDOM_DRAW_FIELDS);
     if (typeof command !== 'string' || !RANDOM_DRAW_COMMANDS.has(command)) {
       throw new ReplayParseError(`${path}.command: expected 'RANDOM' | 'SETRANDOM' | 'SWITCH' | 'SETSWITCH'`);
     }
@@ -191,27 +242,109 @@ export function parseGaugeValues(raw: unknown, path: string, courseOnly = false)
   return values;
 }
 
+const NOTE_COUNT_FIELDS: FieldNames<RulesetNoteCounts> = { normal: true, long: true };
+const LONG_NOTE_COUNT_FIELDS: FieldNames<RulesetNoteCounts['long']> = { 1: true, 2: true, 3: true, 4: true };
+
 /** A play's or an unreached stage's note counts by kind. */
 export function parseRulesetNoteCounts(raw: unknown, path: string): RulesetNoteCounts {
-  const notes = expectRecord(raw, path);
-  const long = expectRecord(notes.long, `${path}.long`);
+  const notes = expectFields<RulesetNoteCounts>(raw, path, NOTE_COUNT_FIELDS);
+  const long = expectFields<RulesetNoteCounts['long']>(notes.long, `${path}.long`, LONG_NOTE_COUNT_FIELDS);
   return {
     normal: expectFiniteNumber(notes.normal, `${path}.normal`),
     long: {
       1: expectFiniteNumber(long[1], `${path}.long.1`),
       2: expectFiniteNumber(long[2], `${path}.long.2`),
       3: expectFiniteNumber(long[3], `${path}.long.3`),
-      // Older course replays count their HLNs among the LNs.
-      4: long[4] === undefined ? 0 : expectFiniteNumber(long[4], `${path}.long.4`),
+      4: expectFiniteNumber(long[4], `${path}.long.4`),
     },
   };
 }
 
+const GAUGE_NOTE_FIELDS: FieldNames<ReplayGaugeNotes> = { all: true, autoScratch: true, uncounted: true };
+
 export function parseGaugeNotes(raw: unknown, path: string): ReplayGaugeNotes {
-  const notes = expectRecord(raw, path);
+  const notes = expectFields<ReplayGaugeNotes>(raw, path, GAUGE_NOTE_FIELDS);
   const parsed: ReplayGaugeNotes = { all: parseRulesetNoteCounts(notes.all, `${path}.all`) };
   for (const key of ['autoScratch', 'uncounted'] as const) {
     if (notes[key] !== undefined) parsed[key] = parseRulesetNoteCounts(notes[key], `${path}.${key}`);
   }
   return parsed;
+}
+
+type ReplayRankChange = NonNullable<ReplayJudgeRank['timeline']>[number];
+type ReplayStageRank = NonNullable<ReplayJudgeRank['stageRanks']>[number];
+
+const JUDGE_RANK_FIELDS: FieldNames<ReplayJudgeRank> = {
+  rank: true,
+  defExRank: true,
+  timeline: true,
+  stageRanks: true,
+};
+const RANK_CHANGE_FIELDS: FieldNames<ReplayRankChange> = { timeUs: true, exRankValue: true };
+const STAGE_RANK_FIELDS: FieldNames<ReplayStageRank> = { timeUs: true, rank: true, table: true };
+
+const RANK_FIELDS: FieldNames<BeMusicRank> = { value: true, unit: true };
+const TOTAL_FIELDS: FieldNames<BeMusicTotal> = { value: true, unit: true };
+
+function parseRank(raw: unknown, path: string): BeMusicRank {
+  const { value, unit } = expectFields<BeMusicRank>(raw, path, RANK_FIELDS);
+  if (unit !== 'index' && unit !== 'percent') throw new ReplayParseError(`${path}.unit: expected index or percent`);
+  return { value: expectFiniteNumber(value, `${path}.value`), unit };
+}
+
+/** The TOTAL of a replay's chart, or of an unreached stage's facts. */
+export function parseTotal(raw: unknown, path: string): BeMusicTotal {
+  const { value, unit } = expectFields<BeMusicTotal>(raw, path, TOTAL_FIELDS);
+  if (unit !== 'absolute' && unit !== 'percent')
+    throw new ReplayParseError(`${path}.unit: expected absolute or percent`);
+  return { value: expectFiniteNumber(value, `${path}.value`), unit };
+}
+
+/** The judge rank of a replay's chart, or of an unreached stage's facts. */
+export function parseJudgeRank(raw: unknown, path: string): ReplayJudgeRank {
+  const judgeRank = expectFields<ReplayJudgeRank>(raw, path, JUDGE_RANK_FIELDS);
+  const parsed: ReplayJudgeRank = {};
+  if (judgeRank.rank !== undefined) parsed.rank = parseRank(judgeRank.rank, `${path}.rank`);
+  const defExRank = optionalFiniteNumber(judgeRank.defExRank, `${path}.defExRank`);
+  if (defExRank !== undefined) parsed.defExRank = defExRank;
+  if (judgeRank.timeline !== undefined) parsed.timeline = parseRankTimeline(judgeRank.timeline, `${path}.timeline`);
+  if (judgeRank.stageRanks !== undefined)
+    parsed.stageRanks = parseStageRanks(judgeRank.stageRanks, `${path}.stageRanks`);
+  return parsed;
+}
+
+function parseRankTimeline(value: unknown, listPath: string): ReplayRankChange[] {
+  if (!Array.isArray(value)) throw new ReplayParseError(`${listPath}: expected an array`);
+  return value.map((entry, index) => {
+    const path = `${listPath}[${index}]`;
+    const change = expectFields<ReplayRankChange>(entry, path, RANK_CHANGE_FIELDS);
+    return {
+      timeUs: expectFiniteNumber(change.timeUs, `${path}.timeUs`),
+      exRankValue: expectFiniteNumber(change.exRankValue, `${path}.exRankValue`),
+    };
+  });
+}
+
+function parseStageRanks(value: unknown, listPath: string): ReplayStageRank[] {
+  if (!Array.isArray(value)) throw new ReplayParseError(`${listPath}: expected an array`);
+  return value.map((entry, index) => {
+    const path = `${listPath}[${index}]`;
+    const { timeUs, rank, table } = expectFields<ReplayStageRank>(entry, path, STAGE_RANK_FIELDS);
+    if (
+      table !== 'chart' &&
+      table !== 'lr2-nonstop' &&
+      table !== 'bmson' &&
+      table !== 'bms-exrank' &&
+      table !== 'bms-exrank-change'
+    ) {
+      throw new ReplayParseError(
+        `${path}.table: expected 'chart', 'lr2-nonstop', 'bmson', 'bms-exrank' or 'bms-exrank-change'`,
+      );
+    }
+    return {
+      timeUs: expectFiniteNumber(timeUs, `${path}.timeUs`),
+      rank: expectFiniteNumber(rank, `${path}.rank`),
+      table,
+    };
+  });
 }

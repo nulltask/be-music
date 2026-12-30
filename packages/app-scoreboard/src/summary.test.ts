@@ -73,7 +73,7 @@ describe('loadPlayerSummary', () => {
 
     const summary = await loadPlayerSummary(db, { userId, accountId: 'sub-1', now });
     expect(summary).toMatchObject({ plays: 3, charts: 2, playsThisWeek: 2, courseRuns: 0 });
-    expect(summary?.handle).toMatch(/^player_/);
+    expect(summary?.handle).toMatch(/^[a-z]+_[a-z]+_\d{4}$/);
     expect(summary?.lastPlayedAt).toBeGreaterThan(now - SUMMARY_WEEK_MS);
     expect(await loadPlayerSummary(db, { userId: 'nobody', accountId: 'sub-1', now })).toBeUndefined();
   });

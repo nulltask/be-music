@@ -49,15 +49,14 @@ test.each(['SCATTER', 'SCATTER-CORRECTED'] as const)(
             chart: original.preparedChart!,
             play: {
               mode: 'manual',
-              autoScratch: false,
+              autoScratch: { p1: false, p2: false },
               judgeRuleset: 'lr2',
               randomLane: { p1: mode, p2: 'OFF' },
-              options: { random1P: mode },
             },
           }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
         ),
       );
-      expect(replay.play.options?.random1P).toBe(mode);
+      expect(replay.play.randomLane?.p1).toBe(mode);
       expect(replay.chart.notes.some((note) => note.sourceChannel === '11')).toBe(true);
       const population = (play: PlaySession) => ({
         notes: play.notes.map((note) => [note.channel, note.seconds, note.endSeconds, note.event.value]),

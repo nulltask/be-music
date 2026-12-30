@@ -121,7 +121,7 @@ describe('analyzeDraftFiles', () => {
           bpmMax: 150,
           notes: expect.any(Number),
           durationSeconds: expect.any(Number),
-          noteCountAlgorithm: 'be-music-unconditional-v1',
+          noteCountAlgorithm: 'be-music-unconditional-v0',
         },
         features: ['bga'],
         requiredCapabilities: ['bms', 'event-bga'],
@@ -241,6 +241,30 @@ describe('analyzeDraftFiles', () => {
       expect.objectContaining({ severity: 'warning', code: 'missing-midi', path: 'other/b.bms' }),
     ]);
   });
+
+  test.each(['#VIDEOFILE', '#MOVIE'])(
+    'delivers the video a %s names, and warns of one that resolves to no file',
+    (command) => {
+      const lines = ['#TITLE Song', '#BPM 150', `${command} Opening.AVI`, '#WAV01 kick.wav', '#00111:01'];
+      const charts = ['song/a.bms', 'other/b.bms'].map((path) => chartFile(path, lines.join('\n')));
+      const report = analyzeDraftFiles({
+        generation: 1,
+        files: [
+          ...charts.map(({ file }) => file),
+          ...['song/opening.mp4', 'song/kick.wav', 'other/kick.wav'].map((path) => asset(path)),
+        ],
+        chartBytes: new Map(charts.map(({ file, bytes }) => [file.path, bytes])),
+      });
+      const [other, first] = report.charts;
+      expect(first).toMatchObject({
+        assetRefs: ['song/kick.wav', 'song/opening.mp4'],
+        features: ['bga'],
+        requiredCapabilities: ['bms'],
+        missingImages: [],
+      });
+      expect(other).toMatchObject({ assetRefs: ['other/kick.wav'], missingImages: ['Opening.AVI'] });
+    },
+  );
 
   test('warns of a .bmd SoundFont that resolves to no file, and ignores one a chart without definitions names', () => {
     const named = chartFile(

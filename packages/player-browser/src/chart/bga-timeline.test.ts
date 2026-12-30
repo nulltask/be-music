@@ -5,11 +5,13 @@ import {
   clipBGACuesToWindow,
   buildBGATimeline,
   buildSkinBGAFrame,
+  chartVideoFileCue,
   collectBGATextureLoadKeys,
   isMissLayerShown,
   isVideoExtension,
   pickActiveBGACue,
   pickActiveBGAKey,
+  placeChartVideo,
   resolveBGAImageRect,
   resolveBGAStacks,
   resolveOverflowBGAImageRect,
@@ -112,7 +114,7 @@ describe('collectBGATextureLoadKeys', () => {
 
   it('normalizes base-62 #BGA slots before matching timeline keys', () => {
     const chart = createEmptyJSON('bms');
-    chart.bms.base = 62;
+    chart.idBase = 62;
     chart.bms.bga = {
       a: 'Zz 0 0 64 64 0 0',
     };
@@ -573,5 +575,79 @@ describe('resolveOverflowBGAImageRect', () => {
         },
       ),
     ).toEqual({ x: -160, y: 0, w: 960, h: 540 });
+  });
+});
+
+describe("a chart's own video", () => {
+  const video = { seconds: 0, bmpKey: 'videofile:0' };
+  const still = { seconds: 0, bmpKey: '01' };
+  const stack = (base: typeof still | undefined) => ({
+    alpha: 1,
+    videoFileCue: video,
+    baseCue: base,
+    layerCue: undefined,
+    poorKey: undefined,
+  });
+  const videos = (command: 'VIDEOFILE' | 'MOVIE', loaded: readonly string[] = ['videofile:0']) => ({
+    playbackOf: (key: string) =>
+      key === 'videofile:0' && loaded.includes(key) ? { command, rate: 1, startSeconds: 0 } : undefined,
+    has: (key: string) => loaded.includes(key),
+  });
+
+  it('starts at the head of the chart', () => {
+    const chart = createEmptyJSON('bms');
+    expect(chartVideoFileCue(chart)).toBeUndefined();
+    chart.bms.movie = 'opening.mpg';
+    expect(chartVideoFileCue(chart)).toEqual(video);
+  });
+
+  it('is in the stack from its start, unless the base is hidden', () => {
+    const timeline = { videoFile: { ...video, seconds: 2 }, base: [], layer: [], poor: [] };
+    const cue = (seconds: number, noBase = false) =>
+      resolveBGAStacks({ seconds, timeline, inPoorWindow: false, noBase })[0]!.videoFileCue;
+    expect(cue(1)).toBeUndefined();
+    expect(cue(2)).toEqual({ ...video, seconds: 2 });
+    expect(cue(2, true)).toBeUndefined();
+  });
+
+  it('keeps a #VIDEOFILE under the images', () => {
+    expect(placeChartVideo(stack(still), videos('VIDEOFILE'))).toEqual(stack(still));
+  });
+
+  it('puts a #MOVIE in the place of still base images, but not of a base video', () => {
+    expect(placeChartVideo(stack(still), videos('MOVIE'))).toMatchObject({ baseCue: video });
+    expect(placeChartVideo(stack(undefined), videos('MOVIE'))).toMatchObject({ baseCue: video });
+    const over = placeChartVideo(stack(still), videos('MOVIE', ['videofile:0', '01']));
+    expect(over).toMatchObject({ baseCue: still });
+    expect(over.videoFileCue).toBeUndefined();
+  });
+
+  it('leaves out a video that did not load', () => {
+    const { videoFileCue: _, ...images } = stack(still);
+    expect(placeChartVideo(stack(still), videos('VIDEOFILE', []))).toEqual(images);
+  });
+
+  it("starts each NONSTOP stage's video at the stage's own time 0", () => {
+    const stage = { windowStart: 10, windowEnd: 20, bmpKeys: [] };
+    const file = { command: 'VIDEOFILE', path: 'a.mpg' } as const;
+    const split = splitNonstopBGATimeline({ base: [], layer: [], poor: [] }, [
+      { ...stage, windowStart: 0, windowEnd: 10 },
+      { ...stage, videoFile: file, placement: { offsetSeconds: 8, rate: 1 } },
+    ]);
+    expect(split.map((timeline) => timeline.videoFile)).toEqual([undefined, { seconds: 8, bmpKey: 'videofile:1' }]);
+  });
+
+  it('goes to a skin as an image of its own', () => {
+    const frame = buildSkinBGAFrame(
+      {
+        videoFile: 'videofile:0',
+        base: '01',
+        layer: undefined,
+        poor: undefined,
+        tint: { base: 1, layer: 2, layer2: 3, poor: 4 },
+      },
+      (key, track, tint) => `${track}/${key}/${tint}`,
+    );
+    expect(frame).toMatchObject({ videoFile: 'base/videofile:0/undefined', base: 'base/01/1' });
   });
 });

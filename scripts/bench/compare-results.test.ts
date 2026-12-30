@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   buildDiffMarkdown,
@@ -17,14 +20,14 @@ import {
   type ComparedRow,
 } from './compare-results.ts';
 import type { ExportsBenchmarkSnapshot } from './exports.types.ts';
-import { confirmBenchmarkRegressions, findBenchmarkRegressions } from './regressions.ts';
+import { confirmBenchmarkRegressions, findBenchmarkRegressions, loadComparison } from './regressions.ts';
 
 function createSnapshot(
   results: Record<string, number>,
   overrides: Partial<ExportsBenchmarkSnapshot> = {},
 ): ExportsBenchmarkSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 0,
     createdAt: '2026-03-09T00:00:00.000Z',
     gitSha: 'abc123',
     nodeVersion: 'v25.0.0',
@@ -89,6 +92,22 @@ function createSnapshot(
 }
 
 describe('regressions for automatic issue reporting', () => {
+  it('compares nothing when the base is missing or of another schema version', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'be-music-bench-'));
+    try {
+      const head = join(dir, 'head.json');
+      const base = join(dir, 'base.json');
+      await writeFile(head, JSON.stringify(createSnapshot({})), 'utf8');
+      await expect(loadComparison(base, head)).resolves.toBeUndefined();
+      await writeFile(base, JSON.stringify({ ...createSnapshot({}), schemaVersion: 1 }), 'utf8');
+      await expect(loadComparison(base, head)).resolves.toBeUndefined();
+      await writeFile(base, JSON.stringify(createSnapshot({})), 'utf8');
+      await expect(loadComparison(base, head)).resolves.toMatchObject({ base: { schemaVersion: 0 } });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   function snapshot(sha: string, rates: Record<string, number>, samples: Record<string, number[]> = {}) {
     const value = createSnapshot(rates, { gitSha: sha, aggregation: { strategy: 'median', runCount: 5 } });
     for (const [key, result] of Object.entries(value.results)) {

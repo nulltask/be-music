@@ -1,9 +1,17 @@
 import type { ResolvedChart, ResolvedNote } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import { unpickedBranch } from './conditional-branches.ts';
 import type { ConditionalPlay, ConditionalPlayNotes } from './conditional-play.ts';
-import { chartPosition, isLaneObject, laneObjectKey } from './conditional-shared-objects.ts';
-import { isFromBlockOn, keepsJudgedHead } from './conditional-play.ts';
+import {
+  chartPosition,
+  createDecidingBlockReader,
+  findDecidingBranch,
+  isLaneObject,
+  laneObjectKey,
+  taggedKey,
+} from './conditional-shared-objects.ts';
+import { endBehindHead, isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes } from './judged-zones.ts';
 import { measurePosition } from './scroll-modifier.ts';
@@ -46,9 +54,6 @@ export interface SettledSound {
   readonly shadowed: boolean;
 }
 
-/** How long a long note stays at least when a branch's clock or its end moves the tail to before the judged head. */
-export const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
-
 type Note = TimedPlayableNote | TimedLandmineNote;
 
 /** A note with whether the judge judges it; an inner note of a judged FREE ZONE and a dummy note are only drawn. */
@@ -62,14 +67,20 @@ export function createNoteSettler(
   conditional: ConditionalPlay,
   { all, candidates, tails, sounds = [], resolveCharts }: NoteSettlerInput,
 ): NonNullable<ConditionalPlay['settleNotes']> {
-  const blocks = all.bms.conditionalBlocks!;
-  const charted = new Set(all.events.filter(isLaneObject).map(laneObjectKey));
+  const blocks = all.prepared!.conditionalBlocks!;
+  const charted = new Map<string, BeMusicEvent[]>();
+  for (const event of all.events.filter(isLaneObject)) {
+    const key = laneObjectKey(event);
+    const same = charted.get(key);
+    if (same === undefined) charted.set(key, [event]);
+    else same.push(event);
+  }
   const chartedTails = new Set(
     candidates.notes.flatMap(({ event, endSeconds }) =>
       endSeconds === undefined ? [] : [`${laneObjectKey(event)}/${toJudgeUs(endSeconds)}`],
     ),
   );
-  /** The object of the chart `event` comes from; `undefined` for one a play option added. */
+  /** The object of the chart `event` comes from; `undefined` for one the chart has not. */
   const keyOf = (event: BeMusicEvent): string | undefined => {
     const key = laneObjectKey(event);
     if (charted.has(key)) return key;
@@ -77,6 +88,22 @@ export function createNoteSettler(
     const original = laneObjectKey({ ...event, channel: firstPlayerChannel(event.channel) });
     return charted.has(original) ? original : undefined;
   };
+  const { notes, mines, potions, dummyNotes, invisibleNotes, shadowedNotes } = candidates;
+  const chartedVersions = new Set(
+    [notes, mines, potions, dummyNotes, invisibleNotes, shadowedNotes].flat().map(({ event }) => taggedKey(event)),
+  );
+  /**
+   * {@link keyOf} of a note; `undefined` for one a play option added or made of another object, which can look like an
+   * object of the chart: LR2's ADD MINES gives a mine its value, and EXTRA MODE makes long-note objects taps.
+   */
+  const objectKeyOf = (note: Pick<Note, 'event'>): string | undefined => {
+    if ('silent' in note && note.silent === true) return undefined;
+    const key = keyOf(note.event);
+    return key !== undefined && chartedVersions.has(taggedKey(note.event, key)) ? key : undefined;
+  };
+  conditional.readDecidingBlocks = createDecidingBlocksReader(all, conditional, (note) =>
+    charted.get(objectKeyOf(note) ?? ''),
+  );
   /** The tails moved so far, as they were at the start. */
   const moved = new Map<
     TimedPlayableNote,
@@ -91,9 +118,8 @@ export function createNoteSettler(
       if (place !== undefined) tails.set(note, place);
     }
     moved.clear();
-    conditional.settledAt?.clear();
-    conditional.soundsInPlay?.clear();
-    for (const { note } of collectCandidates(notes)) if (!note.event.conditional) delete note.conditionalHidden;
+    for (const { note } of collectCandidates(notes))
+      if (!note.event.prepared?.conditional) delete note.conditionalHidden;
     followed ??= new Set(
       notes.scorableNotes.filter((note) => {
         if (note.endSeconds === undefined || note.generatedLongNote || note.zone || note.judgedZone) return false;
@@ -117,16 +143,21 @@ export function createNoteSettler(
     for (const [played, charts] of lists) {
       const settled = groupByObject(charts.flat());
       const objects = new Map<string, Candidate[]>();
+      const occupied = new Set<string>();
       for (const candidate of played) {
         const { event, channel } = candidate.note;
-        const key = chartPosition(event) < from ? undefined : keyOf(event);
+        if (chartPosition(event) < from) continue;
+        const key = objectKeyOf(candidate.note);
+        // One judged ahead of the block keeps its place, also when a play option made another object of it.
+        const keepsPlace = key !== undefined || conditional.run.earlyHeads.get(candidate.note) === 'keep';
+        if (keepsPlace && isJudgedCandidate(candidate)) occupied.add(placeOf(candidate));
         if (key === undefined) continue;
         const object = `${channel[0]}/${key}`;
         const versions = objects.get(object);
         if (versions === undefined) objects.set(object, [candidate]);
         else versions.push(candidate);
       }
-      settleObjects(conditional, index, objects, settled);
+      settleObjects(objects, settled, occupied);
     }
     settleTails(notes, index, chart, clock);
     settleSounds(chart, from);
@@ -137,20 +168,20 @@ export function createNoteSettler(
     const block = blocks[index]!;
     const { seconds } = conditional.blocks[index]!;
     for (const note of notes.scorableNotes) {
-      if (followed?.has(note) !== true || note.conditionalHidden || conditional.judgedTails?.has(note)) continue;
+      if (followed?.has(note) !== true || note.conditionalHidden || conditional.run.judgedTails.has(note)) continue;
+      // One that ended where it starts was judged as a tap, and stays one.
+      if (keepsJudgedHead(conditional, note) && note.endSeconds! <= note.seconds) continue;
+      // One that ended before the block stays as it was played, also when the branch has an object it could end at.
+      if (!isFromBlockOn({ seconds: note.endSeconds! }, seconds)) continue;
       const endBeat = settled.get(keyOf(note.event)!)?.endBeat;
       // Without an end in the branches taken, a long note begun before the block goes no further than it.
-      if (
-        endBeat === undefined &&
-        (isFromBlockOn(note, seconds) || !isFromBlockOn({ seconds: note.endSeconds! }, seconds))
-      )
-        continue;
+      if (endBeat === undefined && isFromBlockOn(note, seconds)) continue;
+      const settledPlace = endBeat === undefined ? undefined : measurePosition(chart.beatResolver, endBeat);
+      // The branch can have the end ahead of its block, where the play has been already.
+      const isAhead = settledPlace === undefined || settledPlace[0] + settledPlace[1] < block.measure;
       const measure = Math.floor(block.measure);
-      const place =
-        endBeat === undefined
-          ? ([measure, block.measure - measure] as const)
-          : measurePosition(chart.beatResolver, endBeat);
-      const beat = endBeat !== undefined && clock === chart ? endBeat : clock.beatResolver.measureToBeat(...place);
+      const place = isAhead ? ([measure, block.measure - measure] as const) : settledPlace;
+      const beat = !isAhead && clock === chart ? endBeat! : clock.beatResolver.measureToBeat(...place);
       const end = clock.timing.beatToSeconds(beat);
       if (toJudgeUs(end) === toJudgeUs(note.endSeconds!) && beat === note.endBeat) continue;
       if (!moved.has(note)) {
@@ -159,16 +190,14 @@ export function createNoteSettler(
       }
       if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = beat;
       note.endBeat = beat;
-      note.endSeconds = keepsJudgedHead(conditional, note)
-        ? Math.max(end, note.seconds + SHORTEST_LONG_NOTE_SECONDS)
-        : end;
+      note.endSeconds = endBehindHead(note, end, keepsJudgedHead(conditional, note));
       if (tails.has(note)) tails.set(note, place);
     }
   }
 
   /** A lane object without a note sounds in the background, once however many blocks changed it. */
   function settleSounds(chart: ResolvedChart, from: number): void {
-    const inPlay = (conditional.soundsInPlay ??= new Map());
+    const inPlay = conditional.run.soundsInPlay;
     const heard = new Set<string>();
     const keys = (notes: readonly ResolvedNote[]): Set<string> =>
       new Set(notes.map(({ event }) => laneObjectKey(event)));
@@ -185,30 +214,94 @@ export function createNoteSettler(
   }
 }
 
-/** Shows the version of each object the chart has, and hides the others and the objects it does not have. */
-function settleObjects(
+/**
+ * Returns {@link ConditionalPlay.readDecidingBlocks}. `objectsOf` gives the objects of the chart a note can come from:
+ * branches can have the same one.
+ */
+function createDecidingBlocksReader(
+  all: BeMusicJSON,
   conditional: ConditionalPlay,
-  index: number,
+  objectsOf: (note: Pick<Note, 'event'>) => readonly BeMusicEvent[] | undefined,
+): NonNullable<ConditionalPlay['readDecidingBlocks']> {
+  const blocks = all.prepared!.conditionalBlocks!;
+  const readBlocks = createDecidingBlockReader(all);
+  interface Known {
+    /** The branches that bring an object of the note into play, but for those the play never takes in time. */
+    readonly branches: ReadonlyArray<Exclude<ReturnType<typeof findDecidingBranch>, 'never'>>;
+    readonly blocks: readonly number[];
+  }
+  const known = new Map<BeMusicEvent, Known | null>();
+  const read = (note: Pick<Note, 'event'>): Known | null => {
+    const { event } = note;
+    let found = known.get(event);
+    if (found !== undefined) return found;
+    const objects = objectsOf(note);
+    if (objects === undefined) found = null;
+    else {
+      const { block, branch } = event.prepared?.conditional ?? {};
+      // The branch of a version no block has on its own names none that decides it, and one before its block has none.
+      const isOwn = block !== undefined && branch !== unpickedBranch(blocks[block]!);
+      const own = isOwn && blocks[block]!.measure <= chartPosition(objects[0]!) ? [block] : [];
+      found = {
+        branches: objects.map((object) => findDecidingBranch(all, object)).filter((decided) => decided !== 'never'),
+        blocks: [...new Set([...objects.flatMap(readBlocks), ...own])].sort((left, right) => left - right),
+      };
+    }
+    known.set(event, found);
+    return found;
+  };
+  const findLeavingBlock = ({ branches }: Known): number | undefined => {
+    let last: number | undefined;
+    for (const branch of branches) {
+      if (branch === 'always') return undefined;
+      let left: number | undefined;
+      // A block nested in a branch that was not taken closes with it.
+      for (let tag: typeof branch | undefined = branch; tag !== undefined; tag = blocks[tag.block]?.parent) {
+        const taken = conditional.run.selections[tag.block];
+        if (taken !== undefined && taken !== tag.branch) left = tag.block;
+      }
+      if (left === undefined) return undefined;
+      last = Math.max(left, last ?? left);
+    }
+    return last;
+  };
+  return (note) => {
+    const found = read(note);
+    if (found === null) return undefined;
+    return found.branches.length === 0 ? { blocks: [] } : { blocks: found.blocks, leaves: findLeavingBlock(found) };
+  };
+}
+
+/** Whether the note is judged already. One judged ahead of a block keeps its place. */
+function isJudgedCandidate({ note, judges }: Candidate): boolean {
+  return judges && isJudgedInPlay(note);
+}
+
+function placeOf({ note: { channel, event } }: Candidate): string {
+  return `${channel}/${chartPosition(event)}`;
+}
+
+/**
+ * Shows the version of each object the chart has, and hides the others and the objects it does not have. No note comes
+ * into play at a place in `occupied`.
+ */
+function settleObjects(
   objects: ReadonlyMap<string, readonly Candidate[]>,
   settled: ReadonlyMap<string, readonly ResolvedNote[]>,
+  occupied: ReadonlySet<string>,
 ): void {
   const settle = ({ note, judges }: Candidate, shown: boolean): void => {
     if ((note.conditionalHidden !== true) === shown) return;
     if (shown) delete note.conditionalHidden;
     else note.conditionalHidden = true;
     if (judges) note.judged = !shown;
-    (conditional.settledAt ??= new Map()).set(note, index);
   };
-  // A note judged ahead of the block keeps its place.
-  const isJudged = ({ note, judges }: Candidate): boolean => judges && note.judged && note.conditionalHidden !== true;
-  const placeOf = ({ note: { channel, event } }: Candidate): string => `${channel}/${chartPosition(event)}`;
-  const occupied = new Set([...objects.values()].flat().filter(isJudged).map(placeOf));
   for (const [object, versions] of objects) {
     const charted = settled.get(object.slice(object.indexOf('/') + 1));
-    const kept = versions.some(isJudged);
+    const kept = versions.some(isJudgedCandidate);
     const picked = charted === undefined || kept ? undefined : pickVersions(versions, charted);
     for (const version of versions) {
-      if (kept && isJudged(version)) continue;
+      if (kept && isJudgedCandidate(version)) continue;
       settle(version, picked?.has(versionOf(version)) === true && !occupied.has(placeOf(version)));
     }
   }
@@ -216,7 +309,7 @@ function settleObjects(
 
 /** The branch that has the note and its kind: two that no branch alone has can share their tag. */
 function versionOf({ note }: Candidate): string {
-  const { conditional: tag } = note.event;
+  const { prepared: { conditional: tag } = {} } = note.event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${isLong(note)}`;
 }
 

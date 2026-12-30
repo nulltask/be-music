@@ -17,8 +17,11 @@ import {
 } from '../../../skin/beatoraja/render.ts';
 import { BeatorajaClipMask, hasBeatorajaClip } from '../skin-view/clip.ts';
 
-/** The sprites of a stack an image can go to: the base (or the POOR image in its place), the overlays over it. */
-export type BGAImageSlot = 'sprite' | 'layer' | 'layer2' | 'poor';
+/**
+ * The sprites of a stack an image can go to: the chart's `#VIDEOFILE` at the bottom, the base (or the POOR image in its
+ * place), the overlays over it.
+ */
+export type BGAImageSlot = 'videoFile' | 'sprite' | 'layer' | 'layer2' | 'poor';
 
 /** One image of a frame, resolved to its texture. */
 export interface BGASurfaceImage {
@@ -42,7 +45,7 @@ export interface BGASurfacePicture {
   readonly clipped: boolean;
 }
 
-/** One stack's sprites: the black canvas behind a small base image, the base (or POOR) image and the layer images. */
+/** One stack's sprites, from the back: a black canvas behind the lowest image, then a sprite for each slot. */
 interface BGASpritePair extends Record<BGAImageSlot, Sprite> {
   readonly canvas: Sprite;
 }
@@ -146,7 +149,9 @@ export class BeatorajaBGASurface {
     this.keyBoundSprite.visible = false;
     if (this.background) this.background.visible = false;
     for (const pair of this.pairs) {
-      for (const sprite of [pair.canvas, pair.sprite, pair.layer, pair.layer2, pair.poor]) sprite.visible = false;
+      for (const sprite of [pair.canvas, pair.videoFile, pair.sprite, pair.layer, pair.layer2, pair.poor]) {
+        sprite.visible = false;
+      }
     }
     if (this.cameraSprite !== undefined) this.cameraSprite.visible = false;
   }
@@ -157,8 +162,9 @@ export class BeatorajaBGASurface {
     if (props.visible && !this.coversItself(picture, stretch)) this.drawBackground(props);
     picture.stacks.forEach((images, index) => {
       const pair = this.pairAt(index);
+      const lowest = lowestImage(images);
       for (const image of images) {
-        this.drawImage(pair[image.slot], image.slot === 'sprite' ? pair.canvas : undefined, image, props, stretch);
+        this.drawImage(pair[image.slot], image === lowest ? pair.canvas : undefined, image, props, stretch);
       }
     });
     if (picture.keyBound !== undefined) {
@@ -176,7 +182,7 @@ export class BeatorajaBGASurface {
    */
   private coversItself(picture: BGASurfacePicture, stretch: number): boolean {
     if (stretch === BEATORAJA_STRETCH.STRETCH || picture.clipped || picture.stacks.length !== 1) return false;
-    const base = picture.stacks[0]!.find((image) => image.slot === 'sprite');
+    const base = lowestImage(picture.stacks[0]!);
     return base?.texture !== undefined && base.texture !== Texture.EMPTY && base.alpha >= 1;
   }
 
@@ -242,20 +248,21 @@ export class BeatorajaBGASurface {
     while (this.pairs.length <= index) {
       const pair: BGASpritePair = {
         canvas: new Sprite({ texture: Texture.WHITE, tint: 0x000000, visible: false, label: 'bga/canvas' }),
+        videoFile: new Sprite({ visible: false, label: 'bga/video-file' }),
         sprite: new Sprite({ visible: false, label: 'bga/base' }),
         layer: new Sprite({ visible: false, label: 'bga/layer' }),
         layer2: new Sprite({ visible: false, label: 'bga/layer2' }),
         poor: new Sprite({ visible: false, label: 'bga/poor' }),
       };
       this.pairs.push(pair);
-      this.container.addChild(pair.canvas, pair.sprite, pair.layer, pair.layer2, pair.poor);
+      this.container.addChild(pair.canvas, pair.videoFile, pair.sprite, pair.layer, pair.layer2, pair.poor);
     }
     return this.pairs[index]!;
   }
 
   /**
    * Draws `image` on `sprite` into the destination `props`, at the image's alpha (a NONSTOP stage's crossfade) on top
-   * of its own. `canvas`, given for the base track, fills the image's rect black behind it, so that an image smaller than
+   * of its own. `canvas`, given for the lowest image, fills the image's rect black behind it, so that an image smaller than
    * the rect has black around it and the transparent parts of one (an alpha channel, an EXBMP colour key) show black and
    * not the skin. A destination that is itself see-through or blends gets no black behind an image that fills its rect,
    * since the black would change how the image looks there. The layer track's canvas stays transparent.
@@ -317,6 +324,11 @@ export class BeatorajaBGASurface {
     sprite.angle = props.angle;
     sprite.blendMode = props.blendMode;
   }
+}
+
+/** The image black goes behind: the chart's `#VIDEOFILE`, else the base (or POOR) image; a layer alone has none. */
+function lowestImage(images: readonly BGASurfaceImage[]): BGASurfaceImage | undefined {
+  return images.find(({ slot }) => slot === 'videoFile' || slot === 'sprite');
 }
 
 function multiplyTints(a: number, b: number): number {

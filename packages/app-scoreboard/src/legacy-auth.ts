@@ -6,7 +6,8 @@ import { drizzle } from 'drizzle-orm/d1';
 import * as schema from './db/schema.ts';
 import type { Env } from './env.ts';
 import { createProfile } from './profiles.ts';
-import { reassignScores } from './scores/reassign.ts';
+import { mergeAccount } from './merge-account.ts';
+import { resolveRivalLimit } from './rivals.ts';
 
 /**
  * Whether a request carries a Better Auth session cookie (`better-auth.session_token`, `__Secure-` prefixed over HTTPS).
@@ -137,9 +138,11 @@ function buildAuth(env: Env, origin: string) {
     session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
     plugins: [
       anonymous({
-        // Runs before the anonymous user is deleted, so its plays move instead of cascading away.
+        // Runs before the anonymous user is deleted, so what it has moves instead of cascading away.
         onLinkAccount: async ({ anonymousUser, newUser }) => {
-          await reassignScores(db, anonymousUser.user.id, newUser.user.id);
+          await mergeAccount(db, anonymousUser.user.id, newUser.user.id, {
+            rivalLimit: resolveRivalLimit(env.RIVAL_LIMIT),
+          });
         },
       }),
       passkey({ rpID: settings.rpID, rpName: 'Be-Music', origin: settings.trustedOrigins }),

@@ -75,7 +75,7 @@ describe('collectChartVolumeMultipliers', () => {
   test('preserves a composed stage gain below an integer percentage without rounding', () => {
     const chart = createEmptyJSON('bms');
     chart.bms.wavCmds = ['01 01 33'];
-    chart.resources.wavGain = { '01': 0.77 };
+    (chart.prepared ??= {}).wavGain = { '01': 0.77 };
     expect(collectChartVolumeMultipliers(chart).get('01')).toBe(0.33 * 0.77);
   });
   test('reads volume after pan in a whitespace-separated EXWAV declaration', () => {

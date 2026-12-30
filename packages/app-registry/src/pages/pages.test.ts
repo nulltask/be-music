@@ -58,8 +58,18 @@ describe('the chart list labels', () => {
     ]).toEqual(['7KEY', '14KEY', '9KEY', '6KEY', 'keyboard']);
     const stats = { notes: 1, durationSeconds: 1 };
     expect(bpmLabel({ bpm: 150 })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 150, bpmMax: 150 } })).toBe('150');
-    expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 75, bpmMax: 300.456 } })).toBe('75–300.46');
+    expect(
+      bpmLabel({
+        bpm: 150,
+        stats: { ...stats, bpmMin: 150, bpmMax: 150, noteCountAlgorithm: 'be-music-unconditional-v0' },
+      }),
+    ).toBe('150');
+    expect(
+      bpmLabel({
+        bpm: 150,
+        stats: { ...stats, bpmMin: 75, bpmMax: 300.456, noteCountAlgorithm: 'be-music-unconditional-v0' },
+      }),
+    ).toBe('75–300.46');
     expect([lengthLabel(0), lengthLabel(59.6), lengthLabel(125)]).toEqual(['0:00', '1:00', '2:05']);
   });
 });
@@ -295,11 +305,11 @@ describe('author pages', () => {
   });
 
   test('name a guest by its Accounts profile, never by its internal ID', async () => {
-    registry.profiles.set('guest-internal-id', { handle: 'player_abcd1234', displayName: 'Chosen name' });
+    registry.profiles.set('guest-internal-id', { handle: 'happy_note_0427', displayName: 'Chosen name' });
     const visit = async () =>
       (await registry.request('/', { as: 'guest-internal-id', headers: { 'x-test-guest': '1' } })).text();
     const named = await visit();
-    expect(named).toContain('@player_abcd1234');
+    expect(named).toContain('@happy_note_0427');
     expect(named).not.toContain('guest-internal-id');
     registry.state.accountsDown = true;
     try {

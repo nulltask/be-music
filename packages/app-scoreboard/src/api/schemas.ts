@@ -1,6 +1,5 @@
-import { MAX_BINDING_FINGERPRINTS } from '@be-music/registry-schema';
+import { MAX_BINDING_FINGERPRINTS, RIVAL_CHART_VIEWS } from '@be-music/registry-schema';
 import * as v from 'valibot';
-import { RIVAL_CHART_VIEWS } from '../rival-charts.ts';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts';
 
 /**
@@ -435,7 +434,7 @@ const rulesetOutcome = v.object({
   outcome: v.optional(
     described(
       v.picklist(RESULT_OUTCOMES),
-      '`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a play judged in full by today’s rules.',
+      '`truncated`: the play stopped where its played gauge emptied, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a play judged in full.',
     ),
   ),
 });
@@ -503,7 +502,7 @@ export const scoreResponse = v.object({
       judges: described(v.record(v.string(), v.number()), 'Judgment counts.'),
       outcome: described(
         v.nullable(v.picklist(RESULT_OUTCOMES)),
-        '`truncated` for figures judged only up to where the play stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result.',
+        '`truncated` for figures judged only up to where the play stopped (ADR 0019); null for a ranked result.',
       ),
     }),
   ),
@@ -567,7 +566,7 @@ const courseRulesetOutcome = v.object({
   outcome: v.optional(
     described(
       v.picklist(RESULT_OUTCOMES),
-      '`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). `legacy-long-notes`: an old replay whose ruleset changed the chart’s long notes, so its score counts other judgments than a play today (ADR 0063). Absent for a run judged in full by today’s rules.',
+      '`truncated`: the run stopped at a failed stage, and this ruleset’s gauge would have carried on: the figures go only up to that point, and it is not ranked (ADR 0019). Absent for a run judged in full.',
     ),
   ),
 });
@@ -650,7 +649,7 @@ export const courseScoreResponse = v.object({
       ),
       outcome: described(
         v.nullable(v.picklist(RESULT_OUTCOMES)),
-        '`truncated` for figures judged only up to where the run stopped (ADR 0019), `legacy-long-notes` for an old replay whose ruleset changed the chart’s long notes (ADR 0063); null for a ranked result.',
+        '`truncated` for figures judged only up to where the run stopped (ADR 0019); null for a ranked result.',
       ),
     }),
   ),

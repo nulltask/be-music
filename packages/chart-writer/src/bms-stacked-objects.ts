@@ -3,7 +3,7 @@ import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
-  resolveBMSBase,
+  resolveIdBase,
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
@@ -43,7 +43,7 @@ export function sourcePulsesPerBeat(json: BeMusicJSON): number {
   return resolution > 0 ? resolution : 240;
 }
 
-/** What the player makes of the lane objects of a BMS chart or Be-Music JSON. */
+/** What the player makes of the lane objects of a BMS chart. */
 interface HeardObjects {
   readonly judged: ReadonlySet<BeMusicEvent>;
   /** The objects that end an `#LNOBJ` long note. */
@@ -68,13 +68,13 @@ function resolveHeardObjects(json: BeMusicJSON): HeardObjects {
 /**
  * Places the notes of a chart on BMS lanes as the player resolves them (`resolveJudgedNotes`): of the notes at one place
  * bmson plays the first sound channel's with the sounds of those as long as it, LRX a long note before a tap with the
- * other sounds in the background. Of the objects of Be-Music JSON, or of a BMS chart where no line order is known (a note
- * added in the editor), the one with the lowest id is judged and the others sound in the background; where the order is
- * known, the object lines keep the last.
+ * other sounds in the background. Of the objects of a BMS chart where no line order is known (a note added in the
+ * editor), the one with the lowest id is judged and the others sound in the background; where the order is known, the
+ * object lines keep the last.
  *
  * A BMS lane takes no note until the long note before it has ended. bmson plays a note there in the background, and so
- * does the BMS chart. LRX and Be-Music JSON judge it: a long note ends one pulse before a long note that starts there, or
- * a tap at its end, and a tap inside becomes a background sound.
+ * does the BMS chart. LRX judges it: a long note ends one pulse before a long note that starts there, or a tap at its
+ * end, and a tap inside becomes a background sound.
  */
 export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnosticHandler): BMSNotePlacement {
   const { eventToBeat } = createBeatResolver(json);
@@ -112,8 +112,8 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
       while (end < lane.length && lane[end]!.beat === lane[start]!.beat) end += 1;
       const stack = lane.slice(start, end);
       let played = (json.sourceFormat === 'lrx' && stack.find(({ length }) => length > 0)) || stack[0]!;
-      if (stack.length > 1 && json.sourceFormat !== 'bmson' && json.sourceFormat !== 'lrx') {
-        if (json.sourceFormat === 'bms' && stack.some(({ event }) => event.bmsLineOrder !== undefined)) continue;
+      if (stack.length > 1 && json.sourceFormat === 'bms') {
+        if (stack.some(({ event }) => event.bmsLineOrder !== undefined)) continue;
         const { judged, longNoteEnds, sounded, endSounds } = (heard ??= resolveHeardObjects(json));
         // An end object and its end sound go on a line each.
         if (stack.some(({ event }) => endSounds.has(event))) continue;
@@ -149,7 +149,7 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
     }
   }
 
-  // The other sounds of an LRX, BMS or Be-Music JSON chart play in the background there too, so nothing is lost.
+  // The other sounds of an LRX or BMS chart play in the background there too, so nothing is lost.
   if (background.size > 0 && json.sourceFormat === 'bmson')
     report?.({
       code: 'layered-note',
@@ -183,7 +183,7 @@ const OBJECT_ID_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqr
 export function mergeStopsForBMS(json: BeMusicJSON): BeMusicJSON {
   if (json.sourceFormat === 'bms') return json;
   const { eventToBeat } = createBeatResolver(json);
-  const base = resolveBMSBase(json);
+  const base = resolveIdBase(json);
   const unitsOf = ({ value }: BeMusicEvent): number => {
     const units = json.resources.stop[normalizeObjectKey(value, base, json.sourceFormat === 'bmson')] ?? 0;
     return Number.isFinite(units) && units > 0 ? units : 0;

@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { createTimingResolver } from '../../chart-model/src/index.ts';
+import { createTimingResolver, resolveChart } from '../../chart-model/src/index.ts';
 import { parseBmson, parseChart, parseChartFile } from './index.ts';
 
 const document = (version: unknown) => JSON.stringify({ version, info: { init_bpm: 120 }, sound_channels: [] });
@@ -88,14 +88,17 @@ test('reads the TOTAL of a legacy v0.21 chart as absolute, and its judgeRank as 
   const legacy = (info: object) => JSON.stringify({ info: { initBPM: 120, ...info }, soundChannel: [] });
   for (const read of readers) {
     const chart = read(legacy({ total: 300, judgeRank: 80 }));
-    expect(chart.metadata).toMatchObject({ total: 300, rank: 80 });
-    expect(chart.bmson.info).toMatchObject({ total: 300, totalUnit: 'absolute', judgeRank: 80 });
+    const { metadata } = chart;
+    expect(metadata).toMatchObject({
+      total: { value: 300, unit: 'absolute' },
+      rank: { value: 80, unit: 'percent' },
+    });
     // Be-Music JSON keeps the unit.
-    expect(parseChart(JSON.stringify(chart), 'json').bmson.info.totalUnit).toBe('absolute');
+    expect(parseChart(JSON.stringify(chart), 'json').metadata.total).toEqual(metadata.total);
     // Without a TOTAL the chart plays at the ruleset's default, as a 1.0.0 one does.
     const bare = read(legacy({}));
-    expect(bare.metadata.total).toBe(100);
-    expect(bare.bmson.info.totalUnit).toBeUndefined();
+    expect(bare.metadata.total).toBeUndefined();
+    expect(resolveChart(bare).total).toEqual({ value: 100, unit: 'percent' });
   }
 });
 

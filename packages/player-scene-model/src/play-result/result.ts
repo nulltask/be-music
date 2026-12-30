@@ -23,6 +23,7 @@ import type {
   ScoreHistorySample,
 } from '../play-state/types.ts';
 import type { CourseStageHistory } from './course.ts';
+import { resultScoreOf } from './shown-score.ts';
 
 /**
  * Which play a result is of: a single play, one stage of an EXPERT / GRADE course, a whole EXPERT / GRADE course run,
@@ -206,9 +207,13 @@ export interface PlayResultFacts {
   judgeRuleset?: string;
   fast?: number;
   slow?: number;
+  /** The replay the play recorded ({@link PlayResult.replay}). */
   replay?: BeMusicReplay;
-  /** The play was a replay played back ({@link PlayResult.fromReplay}). */
-  fromReplay?: boolean;
+  /**
+   * The replay the play played back, which records none of its own: it marks the result ({@link PlayResult.fromReplay})
+   * and limits the lamp by the options it was recorded with.
+   */
+  playedReplay?: BeMusicReplay;
   /** The play was a full AUTO play ({@link PlayResult.autoPlay}). */
   autoPlay?: boolean;
   /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
@@ -226,7 +231,8 @@ export interface PlayResultFacts {
  * play (so they reach the right edge when the last judgment came well before the end), the clear lamp by the one
  * clear-lamp rule (`resolveClearLamp`), the timed judgments and their early / late counts. A single play's lamp is limited
  * by its assisted options (`resolveReplayRecordPolicy`, #602): an assisted clear is LIGHT ASSIST EASY or ASSIST EASY
- * under beatoraja rules, at most EASY under LR2's and ASSIST EASY under That-Which-Must-Not-Be-Named's.
+ * under beatoraja rules, at most EASY under LR2's and ASSIST EASY under That-Which-Must-Not-Be-Named's. A replay played
+ * back gets the lamp its play got.
  */
 export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts): PlayResult {
   const gaugeLamp = resolveClearLamp({
@@ -237,20 +243,20 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.judgeRuleset !== undefined ? { ruleset: facts.judgeRuleset } : {}),
   });
   const ruleset = facts.judgeRuleset !== undefined && isRulesetId(facts.judgeRuleset) ? facts.judgeRuleset : undefined;
+  const recorded = facts.playedReplay ?? facts.replay;
   const lamp =
     facts.practice !== true &&
-    facts.replay !== undefined &&
-    facts.replay.play.course === undefined &&
+    recorded !== undefined &&
+    recorded.play.course === undefined &&
     facts.course === undefined &&
     (facts.run === undefined || facts.run === 'single')
-      ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(facts.replay, ruleset))
+      ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(recorded, ruleset))
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
   const { shownPoor, ...score } = facts.score;
   const time = resolvePlayTime(facts.seconds, state.totalSeconds, facts.tempo);
   return {
-    score: { ...score, poor: shownPoor },
-    ...(shownPoor !== score.poor ? { judgedPoor: score.poor } : {}),
+    ...resultScoreOf(score, shownPoor),
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
     gauge: state.gauge,
@@ -261,7 +267,7 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(state.totalSeconds > 0 ? { chartSeconds: state.totalSeconds, playLengthSeconds: time.lengthSeconds } : {}),
     scoreHistory: [...state.scoreHistory, { progress, exScore: state.exScore }],
     ...(facts.practice !== true && facts.replay !== undefined ? { replay: facts.replay } : {}),
-    ...(facts.fromReplay === true ? { fromReplay: true } : {}),
+    ...(facts.playedReplay !== undefined ? { fromReplay: true } : {}),
     ...(facts.autoPlay === true ? { autoPlay: true } : {}),
     ...(facts.scrollModifier !== undefined && facts.scrollModifier !== 'OFF'
       ? { scrollModifier: facts.scrollModifier }

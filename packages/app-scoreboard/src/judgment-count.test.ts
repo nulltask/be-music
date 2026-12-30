@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import { claimAccount } from './accounts.ts';
 import { createApp } from './app.ts';
@@ -36,12 +37,12 @@ const chart = makeChart(['#LNMODE 2', '#00111:01010101', '#00251:01010101', '#00
 
 /** Plays the chart, hitting its first `hits` notes and holding each to its end. */
 async function play(cookie: string, hits: number) {
-  const replay = makeReplay(chart, { noteCount: 8, hits: 8, play: { longNoteSemantics: 1 } });
-  replay.inputs = replay.chart.notes.slice(0, hits).flatMap((note, index) => {
+  const replay = makeReplay(chart, { noteCount: 8, hits: 8, play: { rules: createReplayRules('lr2') } });
+  replay.inputs = replay.chart.notes.slice(0, hits).flatMap((note) => {
     const press = { channels: [note.channel], source: 0 };
     return [
-      { seq: index * 2, timeUs: note.timeUs, action: 'down' as const, ...press },
-      { seq: index * 2 + 1, timeUs: note.endTimeUs ?? note.timeUs + 50_000, action: 'up' as const, ...press },
+      { timeUs: note.timeUs, action: 'down' as const, ...press },
+      { timeUs: note.endTimeUs ?? note.timeUs + 50_000, action: 'up' as const, ...press },
     ];
   });
   const response = await fetchApp('/api/v0/scores', {
@@ -78,7 +79,7 @@ test('a play of a chart with charge notes is rated over the judgments of its own
   const everyPlay = await fetchApp(`${chartPath}?lang=en&ruleset=lr2&every=1`, { headers: { cookie } });
   expect((await everyPlay.text()).replace(/<!--.*?-->/gs, '')).toContain('60.00%');
 
-  const ranking = await fetchApp(`/api/v0${chartPath}/scoreboard?ruleset=lr2&anonymous=1`);
+  const ranking = await fetchApp(`/api/v0${chartPath}/scoreboard?ruleset=lr2&anonymous=1`, { headers: { cookie } });
   expect(await ranking.json()).toMatchObject({ entries: [{ exScore: 12, noteCount: 10 }] });
 
   const stats = await loadPlayerStats(openDatabase(env.DB), user.id, 'lr2');

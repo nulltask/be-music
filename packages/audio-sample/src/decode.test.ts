@@ -156,3 +156,10 @@ test('propagates cancellation before opening the audio decoder', async () => {
   const signal = AbortSignal.abort(reason);
   await expect(decodeAudioSample(wave(1, 8, [64]), 'sample.wav', signal)).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+test.each(['kick.wav', 'kick.ogg', 'kick.opus', 'kick.mp3', 'kick.m4a'])(
+  'refuses %s when it holds no sound, instead of decoding it to silence',
+  async (name) => {
+    await expect(decodeAudioSample(new TextEncoder().encode('not a sound'), name)).rejects.toThrow();
+  },
+);

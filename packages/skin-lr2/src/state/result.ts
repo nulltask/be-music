@@ -1,10 +1,10 @@
 import { resolveLR2ClearOptions, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
+  describeGauge,
   isRulesetId,
   resolveClearLamp,
   resolveResultJudgments,
   type ClearLamp,
-  type GaugeType,
 } from '@be-music/player-engine/ruleset';
 import { isAutoPlayResult, type PlayOptions, type PlayResult, type PlaySide } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
@@ -190,8 +190,9 @@ function resultScene(source: LR2ResultInput): ResultScene {
 /** The options the result was played with: those passed, with what the result itself says of the gauges and players. */
 function resultOptions(input: LR2ResultInput): Partial<PlayOptions> {
   const { result } = input;
-  const gauge1P = result.gaugeType as GaugeType | undefined;
-  const gauge2P = result.secondPlayer?.gaugeType as GaugeType | undefined;
+  // The result names the gauge by its ruleset's id (`HAZARD`, `NORMAL`), which LR2's options do not have.
+  const gauge1P = describeGauge(result.gaugeType)?.lr2;
+  const gauge2P = describeGauge(result.secondPlayer?.gaugeType)?.lr2;
   return {
     ...(result.secondPlayer !== undefined ? { battleMode: 'TWO-PLAYER' as const } : {}),
     ...input.options,

@@ -37,9 +37,7 @@ export function collectBMZBPMSegments({ timing, scroll }: Pick<ResolvedChart, 't
 
 /** The long-note mode a chart names for itself (`#LNMODE`, bmson `ln_type`), numbered from 1. */
 export function chartOwnLongNoteMode(json: BeMusicJSON): number | undefined {
-  if (json.sourceFormat === 'bms') return json.bms.lnMode;
-  const lnType = json.bmson.info.lnType;
-  return lnType === undefined || lnType === 0 ? undefined : lnType;
+  return json.metadata.lnMode;
 }
 
 /** The kinds of long note in `chart` as written, as the bits of `BMZ_LONG_NOTE_KIND`; 0 without any. */
@@ -52,7 +50,7 @@ export function resolveBMZLongNoteProfile({ source, notes }: Pick<ResolvedChart,
     else if (lnMode === 3) profile |= BMZ_LONG_NOTE_KIND.HCN;
     // The chart model reads a long note without a kind as an LN. bmz-player has no bit for any other kind.
     else if (lnMode === undefined || lnMode === 1) {
-      const open = defaultIsOpen && event.bmson?.t !== 1;
+      const open = defaultIsOpen && event.bmson?.t !== 1 && event.prepared?.lnMode !== 1;
       profile |= open ? BMZ_LONG_NOTE_KIND.UNDEFINED : BMZ_LONG_NOTE_KIND.LN;
     }
   }

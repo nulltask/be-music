@@ -34,6 +34,13 @@ function playDocument(text: string, chartPath?: string): BeMusicPlayFingerprintD
   return createPlayFingerprintDocument(parseBMS(text), { chartPath });
 }
 
+/** The play document of a bmson chart, with its `judge_rank` as the `#DEFEXRANK` a BMS chart would have. */
+function bmsonDocumentAsBMS(text: string): BeMusicPlayFingerprintDocument {
+  const document = createPlayFingerprintDocument(parseBmson(text), NO_PATH);
+  if (!('bmson' in document.judge)) throw new Error('not the judge rank of a bmson chart');
+  return { ...document, judge: { exRank: document.judge.bmson } };
+}
+
 function playFingerprint(text: string, chartPath?: string): string {
   return computePlayFingerprint(parseBMS(text), { chartPath });
 }
@@ -594,10 +601,13 @@ describe('positions are exact (findings A2 – A5)', () => {
     [1, 192, 240],
     [1, 48, 960],
     [5, 96, 960],
-  ])('cell %i/%i is exact at bmson resolution %i, so BMS and bmson match', (k, n, resolution) => {
-    const { bms, bmson } = pair(k, n, resolution);
-    expect(computePlayFingerprint(parseBmson(bmson), NO_PATH)).toBe(playFingerprint(bms));
-  });
+  ])(
+    'cell %i/%i is exact at bmson resolution %i, so BMS and bmson match but for the judge rank',
+    (k, n, resolution) => {
+      const { bms, bmson } = pair(k, n, resolution);
+      expect(bmsonDocumentAsBMS(bmson)).toEqual(playDocument(bms));
+    },
+  );
 
   test.each([
     [1, 7, 240],
@@ -607,7 +617,7 @@ describe('positions are exact (findings A2 – A5)', () => {
     [1, 144, 960],
   ])('cell %i/%i is not representable at bmson resolution %i, so they differ', (k, n, resolution) => {
     const { bms, bmson } = pair(k, n, resolution);
-    expect(computePlayFingerprint(parseBmson(bmson), NO_PATH)).not.toBe(playFingerprint(bms));
+    expect(bmsonDocumentAsBMS(bmson).notes).not.toEqual(playDocument(bms).notes);
   });
 
   test('keeps neighbouring cells of a long measure apart', () => {
@@ -793,9 +803,11 @@ describe('engine fallbacks (findings A10 – A13)', () => {
     expect(document(bmson({ total: 0 })).total).toBeNull();
     // v0.21's TOTAL is absolute, as `#TOTAL`.
     const legacy = { info: { initBPM: 120, total: 300, judgeRank: 80 }, soundChannel: [] };
-    expect(document(JSON.stringify(legacy))).toMatchObject({ total: { bms: '300' }, judge: { exRank: '80' } });
+    expect(document(JSON.stringify(legacy))).toMatchObject({ total: { bms: '300' }, judge: { bmson: '80' } });
     expect(document(bmson({ total: 120 })).total).toEqual({ bmson: '120' });
-    expect(document(bmson({})).judge).toEqual({ exRank: '100' });
+    expect(document(bmson({})).judge).toEqual({ bmson: '100' });
+    expect(document(bmson({ judge_rank: 0 })).judge).toEqual({ bmson: '100' });
+    expect(document(bmson({ judge_rank: 60 })).judge).toEqual({ bmson: '60' });
     const mines = { mine_channels: [{ name: 'mine.wav', notes: [{ x: 2, y: 960 }] }] };
     expect(document(bmson({}, mines)).mines).toEqual([{ m: '1', p: '0', lane: '12', damage: '0' }]);
     // Adding sound channels does not move the default damage.
@@ -834,10 +846,7 @@ describe('bmson lanes as the parser maps them', () => {
 
   test('reads beat-5k / beat-10k with the scratch on x 8 / 16', () => {
     const notes = [1, 5, 8].map((x) => ({ x, y: 960, l: 0, c: false }));
-    const fiveKeys = createPlayFingerprintDocument(
-      parseBmson(bmson('beat-5k', { sound_channels: [{ name: 'a.wav', notes }] })),
-      NO_PATH,
-    );
+    const fiveKeys = bmsonDocumentAsBMS(bmson('beat-5k', { sound_channels: [{ name: 'a.wav', notes }] }));
     expect(fiveKeys.laneMode).toBe('5');
     expect(fiveKeys.notes.map((note) => note.lane)).toEqual(['11', '15', '16']);
     expect(fiveKeys).toEqual(
@@ -907,18 +916,22 @@ describe('BMS against bmson', () => {
       stop_events: [{ y: 1920, duration: 240 }],
     });
 
-  test('gives the same play fingerprint', () => {
+  test('gives the same play document but for the judge rank, and so another fingerprint', () => {
     // bmson `total` 0, absent or 100 all mean 100 % of the ruleset's default TOTAL, like a BMS chart without #TOTAL.
     const fromBMS = createPlayFingerprintDocument(parseBMS(bms), NO_PATH);
-    const fromBmson = createPlayFingerprintDocument(parseBmson(bmson(0)), NO_PATH);
-    expect(fromBmson).toEqual(fromBMS);
+    expect(bmsonDocumentAsBMS(bmson(0))).toEqual(fromBMS);
+    // `#DEFEXRANK 100` and `judge_rank` 100 give different judgment windows.
+    expect(fromBMS.judge).toEqual({ exRank: '100' });
+    expect(createPlayFingerprintDocument(parseBmson(bmson(0)), NO_PATH).judge).toEqual({ bmson: '100' });
     expect(fromBMS.notes).toContainEqual({ m: '1', p: '1/2', lane: '13', end: { m: '2', p: '0' }, ln: '1' });
     expect(fromBMS.mines).toEqual([{ m: '1', p: '0', lane: '14', damage: '10' }]);
-    expect(computePlayFingerprint(parseBmson(bmson(0)), NO_PATH)).toBe(computePlayFingerprint(parseBMS(bms), NO_PATH));
-    expect(createPlayFingerprintDocument(parseBmson(bmson()), NO_PATH)).toEqual(fromBMS);
-    expect(createPlayFingerprintDocument(parseBmson(bmson(100)), NO_PATH)).toEqual(fromBMS);
+    expect(computePlayFingerprint(parseBmson(bmson(0)), NO_PATH)).not.toBe(
+      computePlayFingerprint(parseBMS(bms), NO_PATH),
+    );
+    expect(bmsonDocumentAsBMS(bmson())).toEqual(fromBMS);
+    expect(bmsonDocumentAsBMS(bmson(100))).toEqual(fromBMS);
     // Any other percentage scales the default, which no BMS #TOTAL matches.
-    expect(createPlayFingerprintDocument(parseBmson(bmson(150)), NO_PATH)).toEqual({
+    expect(bmsonDocumentAsBMS(bmson(150))).toEqual({
       ...fromBMS,
       total: { bmson: '150' },
     });
@@ -944,9 +957,8 @@ describe('BMS against bmson', () => {
       '#00311:01',
     ].join('\n');
     const original = parseBMS(text);
-    const converted = parseBmson(stringifyBmson(original));
     // The stringifier leaves out `total`, which bmson reads as 100 % of the default TOTAL, like a BMS without #TOTAL.
-    expect(createPlayFingerprintDocument(converted, NO_PATH)).toEqual(createPlayFingerprintDocument(original, NO_PATH));
+    expect(bmsonDocumentAsBMS(stringifyBmson(original))).toEqual(createPlayFingerprintDocument(original, NO_PATH));
   });
 });
 

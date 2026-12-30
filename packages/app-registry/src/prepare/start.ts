@@ -106,7 +106,7 @@ export async function loadPreparedGeneration(c: AppContext, draftId: string, gen
   }
   return {
     job: jobView(job),
-    manifest: await readStoredManifest(object, 'draft'),
+    manifest: await readStoredManifest(object),
     summary: JSON.parse(job.progressJSON) as PrepareSummary,
   };
 }

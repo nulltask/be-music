@@ -350,15 +350,19 @@ function replayEntries(
   const json: BeMusicJSON = {
     ...top,
     metadata: { ...top.metadata },
-    resources: { ...top.resources, bpm: { ...top.resources.bpm }, stop: { ...top.resources.stop } },
+    resources: {
+      ...top.resources,
+      bpm: { ...top.resources.bpm },
+      stop: { ...top.resources.stop },
+      scroll: { ...top.resources.scroll },
+      speed: { ...top.resources.speed },
+      exRank: { ...top.resources.exRank },
+    },
     measures: top.measures.map((measure) => ({ ...measure })),
     bms: {
       ...top.bms,
       lnObjs: [...(top.bms.lnObjs ?? [])],
       ...(top.bms.options !== undefined ? { options: [...top.bms.options] } : {}),
-      exRank: { ...top.bms.exRank },
-      scroll: { ...top.bms.scroll },
-      speed: { ...top.bms.speed },
       stp: [...top.bms.stp],
     },
   };
@@ -446,7 +450,7 @@ function applyFingerprintHeader(
     const key = normalizeObjectKey(keyRaw, base);
     if (directive === 'EXRANK') {
       if (value.length > 0) {
-        json.bms.exRank[key] = value;
+        json.resources.exRank[key] = value;
         touched.add('tl:exrank');
       }
       return;
@@ -467,11 +471,11 @@ function applyFingerprintHeader(
         return;
       }
       case 'SCROLL':
-        json.bms.scroll[key] = numeric;
+        json.resources.scroll[key] = numeric;
         touched.add('tl:scroll');
         return;
       default:
-        json.bms.speed[key] = numeric;
+        json.resources.speed[key] = numeric;
         touched.add('tl:speed');
         return;
     }
@@ -492,7 +496,7 @@ function applyFingerprintHeader(
       return;
     case 'RANK':
       if (Number.isFinite(numeric)) {
-        json.metadata.rank = numeric;
+        json.metadata.rank = { value: numeric, unit: 'index' };
         touched.add(HEADER_BUCKET);
       }
       return;
@@ -504,7 +508,7 @@ function applyFingerprintHeader(
       return;
     case 'TOTAL':
       if (Number.isFinite(numeric)) {
-        json.metadata.total = numeric;
+        json.metadata.total = { value: numeric, unit: 'absolute' };
         touched.add(HEADER_BUCKET);
       }
       return;
@@ -523,9 +527,7 @@ function applyFingerprintHeader(
     case 'OPTION': {
       const longNoteMode = parseHDXLongNoteMode(value) !== undefined;
       if (longNoteMode || isChartPlayOptionDeclaration(value)) {
-        const declarations = (json.bms.options ??= json.bms.option ? [json.bms.option] : []);
-        declarations.push(value);
-        json.bms.option = value;
+        (json.bms.options ??= []).push(value);
         // An HDX LONGMODE changes the long notes; a gameplay option, the header's `playOptions`.
         touched.add(longNoteMode ? ALL_LANES : HEADER_BUCKET);
       }
@@ -533,7 +535,7 @@ function applyFingerprintHeader(
     }
     case 'LNMODE':
       if (Number.isFinite(numeric) && numeric > 0) {
-        json.bms.lnMode = Math.floor(numeric);
+        json.metadata.lnMode = Math.floor(numeric);
         touched.add(ALL_LANES);
       }
       return;

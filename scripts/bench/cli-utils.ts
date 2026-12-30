@@ -52,11 +52,14 @@ export function runCLIMain(importMetaURL: string, main: () => Promise<unknown>):
   });
 }
 
+/** A snapshot this version of the tools cannot read, as the base of a comparison may be. */
+export class UnsupportedSnapshotError extends Error {}
+
 export async function loadExportsBenchmarkSnapshot(pathValue: string): Promise<ExportsBenchmarkSnapshot> {
   const raw = await readFile(pathValue, 'utf8');
   const parsed = JSON.parse(raw) as Partial<ExportsBenchmarkSnapshot>;
-  if (parsed.schemaVersion !== 1) {
-    throw new Error(`Unsupported snapshot schema at ${pathValue}`);
+  if (parsed.schemaVersion !== 0) {
+    throw new UnsupportedSnapshotError(`Unsupported snapshot schema at ${pathValue}`);
   }
   if (!parsed.results || typeof parsed.results !== 'object') {
     throw new Error(`Invalid snapshot (results is missing): ${pathValue}`);
@@ -67,6 +70,7 @@ export async function loadExportsBenchmarkSnapshot(pathValue: string): Promise<E
   return parsed as ExportsBenchmarkSnapshot;
 }
 
+/** The snapshot, or `undefined` when there is none or it is of another version. */
 export async function loadExportsBenchmarkSnapshotOrUndefined(
   pathValue: string,
 ): Promise<ExportsBenchmarkSnapshot | undefined> {
@@ -74,7 +78,7 @@ export async function loadExportsBenchmarkSnapshotOrUndefined(
     return await loadExportsBenchmarkSnapshot(pathValue);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('ENOENT')) {
+    if (error instanceof UnsupportedSnapshotError || message.includes('ENOENT')) {
       return undefined;
     }
     throw error;

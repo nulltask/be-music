@@ -18,7 +18,6 @@ import {
   GAUGE_AUTO_SHIFTS,
   LR2_GAUGE_TYPES,
   PRACTICE_GAUGE_TYPES,
-  canonicalOptionValue,
   clampCustomJudgeRate,
   gaugePickType,
   isGaugePick,
@@ -117,9 +116,11 @@ export function formatGaugeLabel(pick: string | undefined): string | undefined {
       return 'G.ATTACK';
     case 'DEATH-CORRECTED':
       return 'DEATH corrected';
+    case undefined:
+      return undefined;
   }
   // Only a source-qualified pick needs splitting; a bare one reads as it is.
-  if (pick === undefined || !pick.includes(':')) return pick;
+  if (!pick.includes(':')) return pick;
   const type = splitGaugePick(pick)?.type;
   return type === undefined ? pick : formatGaugeLabel(type);
 }
@@ -179,15 +180,13 @@ export function resolveRandomModes(ruleset: RulesetId, duplicatedBattle1P = fals
 }
 
 /**
- * Whether `mode` is one of {@link resolveRandomModes}'s choices, a bare colliding name (S-RANDOM, CONVERGE) that stored
- * settings and replays from before ADR 0019 hold, read as the judge ruleset's own, or a value since merged into one
- * (`lr2:RANDOM` is RANDOM, `dx:S-RANDOM` is `lr2:S-RANDOM`; `canonicalOptionValue` reads it).
+ * Whether `mode` is one of {@link resolveRandomModes}'s choices, or a bare colliding name (S-RANDOM, CONVERGE), which is
+ * the judge ruleset's own (ADR 0019).
  */
 export function isRandomModeChoice(mode: unknown, duplicatedBattle1P = false): mode is RandomMode {
   if (typeof mode !== 'string') return false;
-  const current = canonicalOptionValue(mode);
-  if (resolveRandomModes('lr2', duplicatedBattle1P).includes(current as RandomMode)) return true;
-  const parts = splitOptionSource(current);
+  if (resolveRandomModes('lr2', duplicatedBattle1P).includes(mode as RandomMode)) return true;
+  const parts = splitOptionSource(mode);
   return parts.source === undefined && isQualifiedOptionName(parts.name) && parts.name !== 'BATTLE';
 }
 
@@ -511,17 +510,13 @@ export function resolvePlayOptionValue<K extends keyof PlayOptions>(
   if (key === 'gauge1P' || key === 'gauge2P') return isGaugePick(value) ? (value as PlayOptions[K]) : undefined;
   // PRACTICE's GAUGE TYPE may name another source's gauge (`beatoraja:ASSIST-EASY`), as a gauge pick does.
   if (key === 'practiceGauge') return isPracticeGaugePick(value) ? (value as PlayOptions[K]) : undefined;
-  // A bare colliding name from before ADR 0019 stays valid: it is the judge ruleset's own. A merged value reads as the
-  // option it was merged into.
+  // A bare colliding name is valid too: it is the judge ruleset's own.
   if (key === 'random1P' || key === 'random2P')
-    return isRandomModeChoice(value, true) ? (canonicalOptionValue(value) as PlayOptions[K]) : undefined;
+    return isRandomModeChoice(value, true) ? (value as PlayOptions[K]) : undefined;
   if (key === 'battleMode' && value === 'BATTLE') return value as PlayOptions[K];
   // The built-in screen's, off LR2's cycle.
   if (key === 'keysFilter' && SUPPORTED_KEYS_FILTERS.some((choice) => choice === value)) return value as PlayOptions[K];
   if (key === 'sort' && isScoreboardSort(value)) return value as PlayOptions[K];
-  // Settings and replays from before the modes store beatoraja's switch as a boolean.
-  if (key === 'judgeTimingAutoAdjust' && typeof value === 'boolean')
-    return (value ? 'BEATORAJA' : 'OFF') as PlayOptions[K];
   const choices = PLAY_OPTION_CHOICES[key] as readonly unknown[] | undefined;
   if (choices) return choices.includes(value) ? (value as PlayOptions[K]) : undefined;
   const clamp = NUMERIC_PLAY_OPTION_CLAMPS[key];

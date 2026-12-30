@@ -1,3 +1,4 @@
+import { createReplayRules } from '@be-music/player-engine/replay';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { createPlayerInputSignalBus, type PlayerInputCommand } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
@@ -478,7 +479,7 @@ describe('stage-failure sound', () => {
   });
 });
 
-test('records actual hi-speed edits alongside the effective replay view', () => {
+test('records a hi-speed edit as no option change: the view holds it', () => {
   const { play, session } = createSceneSession({ initialHiSpeed: 2 });
   const commands: PlayerInputCommand[] = [];
   const bus = createPlayerInputSignalBus();
@@ -491,9 +492,8 @@ test('records actual hi-speed edits alongside the effective replay view', () => 
   session.frame(0);
   session.dispatch({ type: 'hi-speed', command: { type: 'hi-speed-set', value: 3 } });
   session.frame(1);
-  expect(commands).toContainEqual({ kind: 'options', values: { hiSpeed: 3 } });
   session.frame(2);
-  expect(commands.filter((command) => command.kind === 'options')).toHaveLength(1);
+  expect(commands.filter((command) => command.kind === 'options')).toEqual([]);
 });
 
 test('records accepted live CONSTANT duration and fade changes', () => {
@@ -539,7 +539,10 @@ test('records LIFT heights and enabled flags even when the effective cover is ze
 test('replay frames restore selected options at the playhead and after a backward seek', () => {
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
+      rules: createReplayRules('lr2'),
       options: { displayAreaInfo: 'ON', visualConstant: true, noteDurationMs: 500, constantFadeMs: 100 },
       optionChanges: [
         { timeUs: 2_000_000, values: { displayAreaInfo: 'SUDDEN_ONLY', noteDurationMs: 250, constantFadeMs: -200 } },
@@ -564,11 +567,13 @@ test('replay frames restore selected options at the playhead and after a backwar
 });
 
 test('automatic calibration restores unclamped offsets and rewinds without recalculating samples', () => {
-  // A replay recorded before the modes stores beatoraja's switch as a boolean.
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
-      options: { judgeTimingAutoAdjust: true, judgeTimingMs: 500 },
+      rules: createReplayRules('lr2'),
+      options: { judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 500 },
       optionChanges: [{ timeUs: 2000000, values: { judgeTimingMs: 505 } }],
     },
   } as unknown as import('@be-music/player-engine/replay').BeMusicReplay;
@@ -583,7 +588,10 @@ test('automatic calibration restores unclamped offsets and rewinds without recal
 test("an LR2 adjustment's recorded steps replay as recorded", () => {
   const replay = {
     play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
       mode: 'manual',
+      rules: createReplayRules('lr2'),
       options: { judgeTimingAutoAdjust: 'LR2-SILENT', judgeTimingMs: 120 },
       optionChanges: [
         { timeUs: 2000000, values: { judgeTimingMs: 121 } },

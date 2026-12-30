@@ -9,12 +9,19 @@
       "subtitle": "Strict",
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
-      "playLevel": 9,
-      "rank": 125,
-      "total": 340,
       "backBMP": "back.png",
+      "stageFile": "eye.png",
       "banner": "banner.png",
-      "stageFile": "eye.png"
+      "preview": "preview.ogg",
+      "playLevel": 9,
+      "rank": {
+        "value": 125,
+        "unit": "percent"
+      },
+      "total": {
+        "value": 340,
+        "unit": "percent"
+      }
     },
     "resources": {
       "wav": {
@@ -28,29 +35,20 @@
       "stop": {
         "01": 19.2
       },
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bmson": {
       "info": {
-        "title": "BMSON Strict Test",
-        "subtitle": "Strict",
-        "artist": "Be-Music Dev Team",
-        "genre": "TEST",
         "chartName": "HYPER",
         "modeHint": "beat-7k",
-        "backImage": "back.png",
-        "eyecatchImage": "eye.png",
-        "bannerImage": "banner.png",
-        "previewMusic": "preview.ogg",
         "subartists": [
           "Alice",
           "Bob"
         ],
-        "level": 9,
-        "initBPM": 160,
-        "judgeRank": 125,
-        "total": 340,
         "resolution": 240
       },
       "bga": {
@@ -87,7 +85,8 @@
           }
         ]
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 3
     },
     "controlFlow": [],
     "events": [
@@ -240,24 +239,27 @@
         "laneMode": "5 KEY SP",
         "lnMode": 1,
         "judgeRank": {
-          "percent": 93.75,
-          "sourceRank": 125,
-          "sourceExRank": 125
+          "rank": {
+            "value": 125,
+            "unit": "percent"
+          }
         },
-        "noteCount": 2,
         "headerBPM": 160,
         "bpmRange": {
           "min": 160,
           "max": 180
         },
-        "chartFingerprint": "bmfp0:dd03499350662256c9e9b295c67d19eaa88258b4fbb4d0909946bd8ad45509af",
-        "playFingerprint": "bmfp0:dd03499350662256c9e9b295c67d19eaa88258b4fbb4d0909946bd8ad45509af",
+        "chartFingerprint": "bmfp0:4aad78c7fb92a284e1f3b59924a90ddd60c3e24a4005c0d3ea60aea00ee63093",
+        "playFingerprint": "bmfp0:4aad78c7fb92a284e1f3b59924a90ddd60c3e24a4005c0d3ea60aea00ee63093",
         "title": "BMSON Strict Test",
         "subtitle": "Strict",
         "artist": "Be-Music Dev Team",
         "genre": "TEST",
         "playLevel": "9",
-        "total": 340
+        "total": {
+          "value": 340,
+          "unit": "percent"
+        }
       },
       "notes": [
         "0 11 long ->187500 ln1",

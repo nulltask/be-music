@@ -48,8 +48,8 @@ describe('resolveFreeZoneEndBeat', () => {
     expect([0, 2, 3, 4].map((index) => resolveFreeZoneEndBeat(notes, index))).toEqual([0.5, 1.5, 2.6, 3.6]);
   });
 
-  test('the other side and a branch not taken do not end a zone', () => {
-    const notes = [zone(0), zone(0.25, { channel: '27' }), zone(0.5, { conditionalHidden: true })];
+  test('the other side does not end a zone', () => {
+    const notes = [zone(0), zone(0.25, { channel: '27' })];
     expect(resolveFreeZoneEndBeat(notes, 0)).toBe(1);
   });
 

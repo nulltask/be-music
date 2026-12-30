@@ -2,6 +2,7 @@ import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { manualPlay } from '../test-support/virtual-player.ts';
 import type { PlayerOptions } from '../core/engine.ts';
+import { resolveLaneDisplayMode } from '../core/lane-layout.ts';
 import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import {
   aggregateCourseResult,
@@ -74,6 +75,7 @@ describe('course results', () => {
           ruleset,
           judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: missed, emptyPoor: 0 },
           fullCombo,
+          playedNoteCount: hits + missed,
           maxCombo: hits,
           course: { combo: missed > 0 ? 0 : 10 + hits, maxCombo: 10 + hits },
         });
@@ -122,7 +124,7 @@ describe('course results', () => {
       const unfinished = course(stage(9, 12));
       expect(unfinished.missCount).toBe(3);
       expect(unfinished.lamp).toBe(ruleset === 'lr2/0' ? 'FAILED' : 'NORMAL');
-      // An older result, which does not say how many notes it played, is still measured against its note count.
+      // A stage without `#CONDITIONAL` blocks has its note count to judge.
       expect(course(stage(6)).missCount).toBe(4);
     },
   );
@@ -198,7 +200,7 @@ describe('course results', () => {
 function stageChart(): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
-  json.metadata.rank = 2;
+  json.metadata.rank = { value: 2, unit: 'index' };
   json.events = Array.from({ length: 8 }, (_, index) => ({
     measure: 1 + Math.floor(index / 4),
     channel: '11',
@@ -213,8 +215,8 @@ function presses(hit: (index: number) => boolean): ReplayInputEvent[] {
   for (let index = 0; index < 8; index += 1) {
     if (!hit(index)) continue;
     const timeUs = 1_000_000 + index * 250_000;
-    events.push({ seq: events.length, timeUs, action: 'down', channels: ['11'], source: 0 });
-    events.push({ seq: events.length, timeUs: timeUs + 40_000, action: 'up', channels: ['11'], source: 0 });
+    events.push({ timeUs, action: 'down', channels: ['11'], source: 0 });
+    events.push({ timeUs: timeUs + 40_000, action: 'up', channels: ['11'], source: 0 });
   }
   return events;
 }
@@ -259,8 +261,7 @@ describe('course replays', () => {
       { kind: 'grade', carryIn: carryFrom(first) },
     );
     // Given up halfway through the last stage: the notes after 1.5 s were never judged.
-    second.play.aborted = true;
-    second.play.abortedAtUs = 1_500_000;
+    second.play.end = { reason: 'quit', timeUs: 1_500_000 };
     second.inputs = second.inputs.filter((input) => input.timeUs < 1_500_000);
     const log = createCourseReplay({
       course: COURSE,
@@ -398,6 +399,11 @@ describe('course replays', () => {
     const simulated = simulateCourseReplay(log, { ruleset: 'lr2' });
     expect(simulated).toMatchObject({ stagesPlayed: 2, missCount: 16, lamp: 'FAILED', judge: native.judge });
     expect(parseCourseReplay(JSON.parse(serializeCourseReplay(log)))).toEqual(log);
+    // A stage is named by its place in the course, whichever stages were played.
+    expect(extractCourseStage(log, 1)).toEqual(failing);
+    expect(extractCourseStage(log, 2)).toBeUndefined();
+    const { stages } = log;
+    expect(extractCourseStage({ ...log, stages: [stages[0]!, unreached, stages[1]!] }, 2)).toEqual(failing);
   });
 
   test('keeps an unreleased course marked, and rejects a release that is not a boolean', async () => {
@@ -418,9 +424,9 @@ describe('course replays', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7-key-sp',
+            laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },
@@ -434,19 +440,29 @@ describe('course replays', () => {
   });
 
   test('parseCourseReplay keeps every fact of a stage the run did not reach', () => {
-    // `beatorajaRules` names the release a play ran on, and this stage was not played.
-    const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
+    const facts: Required<RulesetChartFacts> = {
       sourceFormat: 'bmson',
-      laneMode: '7-key-sp',
-      total: 300,
-      totalUnit: 'absolute',
+      laneMode: '7 KEY SP',
+      total: { value: 300, unit: 'absolute' },
       lnMode: 1,
-      judgeRank: { percent: 75, sourceExRank: 100 },
+      judgeRank: { rank: { value: 100, unit: 'percent' } },
       notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     };
     const text = serializeCourseReplay(createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] }));
-    expect(parseCourseReplay(text).stages[0]).toMatchObject({ facts });
-    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.totalUnit');
+    expect(parseCourseReplay(text).stages?.[0]).toMatchObject({ facts });
+    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.total.unit');
+  });
+
+  test('parseCourseReplay reads a course with an unreached stage whose chart has no notes', () => {
+    const facts: RulesetChartFacts = {
+      sourceFormat: 'bms',
+      laneMode: resolveLaneDisplayMode([]),
+      lnMode: 1,
+      judgeRank: {},
+      notes: { normal: 0, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+    };
+    const log = createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] });
+    expect(parseCourseReplay(serializeCourseReplay(log))).toEqual(log);
   });
 
   test('parseCourseReplay names the stage and field of a structural problem', () => {
@@ -457,9 +473,9 @@ describe('course replays', () => {
           played: false,
           facts: {
             sourceFormat: 'bms',
-            laneMode: '7-key-sp',
+            laneMode: '7 KEY SP',
             lnMode: 1,
-            judgeRank: { percent: 75 },
+            judgeRank: {},
             notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },

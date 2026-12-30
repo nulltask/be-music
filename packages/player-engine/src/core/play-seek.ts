@@ -1,13 +1,12 @@
-import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
 import {
   advanceConditionalPlay,
   conditionalPlayValues,
-  isConditionalSoundPlayed,
   nextConditionalSeconds,
   resetConditionalPlay,
 } from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
+import { resolveReplayQuitUs } from '../replay/end.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
 import type { SessionPlaybackChart } from './chart-in-play.ts';
@@ -78,6 +77,7 @@ export function resetPlayNotes(chart: SessionPlaybackChart): void {
     for (const note of notes) {
       note.judged = false;
       delete note.missDeltaMs;
+      delete note.missIsBad;
       note.visibleUntilBeat = undefined;
     }
   }
@@ -90,18 +90,27 @@ export function resetPlayNotes(chart: SessionPlaybackChart): void {
  */
 const SEEK_JUDGE_FROM_EPSILON_SECONDS = 1e-4;
 
+/** The chart second a replay stops at, because the play it replays was given up there. */
+export function resolveReplayStopSeconds({
+  replay,
+  options: { replayEnd },
+}: Pick<PlaySession, 'replay' | 'options'>): number | undefined {
+  const quitUs = replay && replayEnd !== undefined ? resolveReplayQuitUs(replayEnd) : undefined;
+  return quitUs === undefined ? undefined : quitUs / 1_000_000;
+}
+
 /**
- * The seek target between the play's start and the chart's end, or an aborted replay's recorded end; a non-finite value
- * goes to the start.
+ * The seek target between the play's start and the chart's end, or where the play of a replay was given up; a non-finite
+ * value goes to the start.
  */
 export function clampSeekSeconds(session: PlaySession, seconds: number): number {
   const { chartStartSeconds } = session;
   if (!Number.isFinite(seconds)) return chartStartSeconds;
-  const replayEnd = session.replay ? session.options.replayAbortedAtUs : undefined;
+  const replayStop = resolveReplayStopSeconds(session);
   const endSeconds =
-    replayEnd !== undefined && Number.isFinite(replayEnd)
-      ? Math.min(session.totalSeconds, Math.max(chartStartSeconds, replayEnd / 1_000_000))
-      : session.totalSeconds;
+    replayStop === undefined
+      ? session.totalSeconds
+      : Math.min(session.totalSeconds, Math.max(chartStartSeconds, replayStop));
   return Math.max(chartStartSeconds, Math.min(seconds, endSeconds));
 }
 
@@ -168,13 +177,9 @@ export function applySeek(
   const rebuildTo =
     from < target ? Math.max(session.chartStartSeconds, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   const resumeBackground = (): void =>
-    session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) => {
-      if (
-        firesBeforeTempoReversal(session.chartInPlay.reversal, sound.seconds, sound.event.channel) &&
-        isConditionalSoundPlayed(session.conditional, sound.event, sound.seconds)
-      )
-        audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
-    });
+    session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) =>
+      audioSession?.triggerEventAt?.(sound.event, offsetSeconds),
+    );
   // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
   if (!session.conditional) {
     session.volumeChanges.seek(rebuildTo);

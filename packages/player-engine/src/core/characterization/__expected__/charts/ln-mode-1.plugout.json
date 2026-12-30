@@ -30,21 +30,20 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": {
         "sourceFormat": "bms",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {"percent":75,"sourceRank":2},
-        "noteCount": 6,
+        "judgeRank": {"rank":{"value":2,"unit":"index"}},
         "notes": [
-          {"id":0,"channel":"11","type":"long","timeUs":500000,"endTimeUs":1500000,"lnMode":1},
-          {"id":1,"channel":"12","type":"long","timeUs":1000000,"endTimeUs":2000000,"lnMode":1},
-          {"id":2,"channel":"13","type":"normal","timeUs":1250000},
-          {"id":3,"channel":"16","type":"long","timeUs":2000000,"endTimeUs":2500000,"lnMode":1},
-          {"id":4,"channel":"14","type":"long","timeUs":2500000,"endTimeUs":3500000,"lnMode":1},
-          {"id":5,"channel":"15","type":"normal","timeUs":3500000}
+          {"channel":"11","type":"long","timeUs":500000,"endTimeUs":1500000,"lnMode":1},
+          {"channel":"12","type":"long","timeUs":1000000,"endTimeUs":2000000,"lnMode":1},
+          {"channel":"13","type":"normal","timeUs":1250000},
+          {"channel":"16","type":"long","timeUs":2000000,"endTimeUs":2500000,"lnMode":1},
+          {"channel":"14","type":"long","timeUs":2500000,"endTimeUs":3500000,"lnMode":1},
+          {"channel":"15","type":"normal","timeUs":3500000}
         ],
         "headerBPM": 120,
         "bpmRange": {"min":120,"max":120},
@@ -54,16 +53,16 @@
         "artist": "Be-Music Dev Team"
       },
       "inputs": [
-        {"seq":0,"timeUs":500000,"action":"down","channels":["11"],"source":0},
-        {"seq":1,"timeUs":1010000,"action":"down","channels":["12"],"source":1},
-        {"seq":2,"timeUs":1250000,"action":"down","channels":["13"],"source":2},
-        {"seq":3,"timeUs":1310000,"action":"up","channels":["13"],"source":2},
-        {"seq":4,"timeUs":1500000,"action":"up","channels":["11"],"source":0},
-        {"seq":5,"timeUs":1600000,"action":"up","channels":["12"],"source":1},
-        {"seq":6,"timeUs":2000000,"action":"down","channels":["16"],"source":3,"spin":"cw"},
-        {"seq":7,"timeUs":2540000,"action":"up","channels":["16"],"source":3},
-        {"seq":8,"timeUs":3480000,"action":"down","channels":["15"],"source":4},
-        {"seq":9,"timeUs":3540000,"action":"up","channels":["15"],"source":4}
+        {"timeUs":500000,"action":"down","channels":["11"],"source":0},
+        {"timeUs":1010000,"action":"down","channels":["12"],"source":1},
+        {"timeUs":1250000,"action":"down","channels":["13"],"source":2},
+        {"timeUs":1310000,"action":"up","channels":["13"],"source":2},
+        {"timeUs":1500000,"action":"up","channels":["11"],"source":0},
+        {"timeUs":1600000,"action":"up","channels":["12"],"source":1},
+        {"timeUs":2000000,"action":"down","channels":["16"],"source":3,"spin":"cw"},
+        {"timeUs":2540000,"action":"up","channels":["16"],"source":3},
+        {"timeUs":3480000,"action":"down","channels":["15"],"source":4},
+        {"timeUs":3540000,"action":"up","channels":["15"],"source":4}
       ],
       "play": {
         "inputSources": [
@@ -74,11 +73,10 @@
           {"id":4,"kind":"key","device":"keyboard","label":"c"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {
@@ -158,7 +156,7 @@
     "judges": [
       "0.000 READY combo=0 gauge=20",
       "1250.000 PERFECT combo=1 ch=13 delta=0 gauge=53.5",
-      "1516.667 PERFECT combo=2 ch=11 delta=0 gauge=87",
+      "1500.000 PERFECT combo=2 ch=11 delta=0 gauge=87",
       "1600.000 BAD combo=0 ch=12 delta=-400 gauge=84",
       "2516.667 PERFECT combo=1 ch=16 delta=0 gauge=100",
       "2706.667 POOR combo=0 ch=14 delta=200.001 gauge=92",
@@ -181,9 +179,9 @@
       "1250.000 press-lane 13",
       "1310.000 release-lane 13",
       "1500.000 release-lane 11",
-      "1516.667 long-note-end 11 outcome=complete",
-      "1516.667 release-lane 11",
-      "1516.667 clear-poor-bga",
+      "1500.000 long-note-end 11 outcome=complete",
+      "1500.000 release-lane 11",
+      "1500.000 clear-poor-bga",
       "1600.000 release-lane 12",
       "1600.000 long-note-end 12 outcome=dropped",
       "1600.000 release-lane 12",
@@ -280,7 +278,7 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": "(same as manual)",
@@ -293,11 +291,10 @@
           {"id":4,"kind":"key","device":"keyboard","label":"c"}
         ],
         "mode": "manual",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"}
       },
       "results": "(same as manual)"
     },
@@ -317,7 +314,7 @@
     "judges": [
       "0.000 READY combo=0 gauge=20",
       "1250.000 PERFECT combo=1 ch=13 delta=0 gauge=53.5",
-      "1516.667 PERFECT combo=2 ch=11 delta=0 gauge=87",
+      "1500.000 PERFECT combo=2 ch=11 delta=0 gauge=87",
       "1600.000 BAD combo=0 ch=12 delta=-400 gauge=84",
       "2516.667 PERFECT combo=1 ch=16 delta=0 gauge=100",
       "2716.667 POOR combo=0 ch=14 delta=200.001 gauge=92",
@@ -340,9 +337,9 @@
       "1250.000 clear-poor-bga",
       "1316.667 release-lane 13",
       "1500.000 release-lane 11",
-      "1516.667 long-note-end 11 outcome=complete",
-      "1516.667 release-lane 11",
-      "1516.667 clear-poor-bga",
+      "1500.000 long-note-end 11 outcome=complete",
+      "1500.000 release-lane 11",
+      "1500.000 clear-poor-bga",
       "1600.000 release-lane 12",
       "1600.000 long-note-end 12 outcome=dropped",
       "1600.000 release-lane 12",
@@ -419,18 +416,17 @@
     },
     "replay": {
       "format": "be-music-replay",
-      "version": 0,
+      "version": "0.0.0",
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
       "play": {
         "inputSources": [],
         "mode": "auto",
-        "autoScratch": false,
-        "gauge": "GROOVE",
-        "longNoteSemantics": 1,
-        "beatorajaRules": "0.9.0",
-        "judgeRuleset": "plugout"
+        "rules": {"ruleset":"plugout","versions":{"lr2":"beta3 100201","beatoraja":"0.9.0","dx":"0","plugout":"0"},"longNotes":0},
+        "autoScratch": {"p1":false,"p2":false},
+        "gauge": {"p1":"GROOVE"},
+        "end": {"reason":"complete"}
       },
       "results": {
         "native": {

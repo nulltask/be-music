@@ -1,38 +1,29 @@
-import type { BmsonBGAEventCue, KeyBoundBGACue } from '@be-music/chart-model';
 import type { MessagePort } from 'node:worker_threads';
 import type { LogEntry } from '@be-music/shared-utils/log';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { CreatePlayerUIRuntimeContext } from '@be-music/player-engine';
 import type { PlayerJudgeComboSignalState, PlayerUICommand } from '@be-music/player-engine/signals';
-import type { LaneBinding } from '../manual-input.ts';
-import type { ImageResizeAlgorithm, TUINoteHeight } from '@be-music/player-engine/display';
 import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerUIFramePatch } from './ui-frame-patch.ts';
 
-export interface NodeUIWorkerInitData {
-  keyBoundBGACues?: readonly KeyBoundBGACue[];
-  bmsonBGACues?: readonly BmsonBGAEventCue[];
-  json: BeMusicJSON;
-  mode: 'AUTO' | 'MANUAL' | 'AUTO SCRATCH';
-  laneDisplayMode: string;
-  laneBindings: LaneBinding[];
-  speed: number;
-  uiFPS?: number;
-  tuiVisibleNotesLimit?: number;
-  tuiNoteHeight: TUINoteHeight;
-  judgeWindowMs: number;
+/**
+ * What a play's screen is made from. The engine's context goes from the gameplay worker to the main thread and on to the
+ * UI worker, without what cannot leave its thread: the signals, the abort signal and the callback. One type for the whole
+ * way, so that a field the engine adds does not compile until each of them hands it on.
+ */
+export interface PlayUIInit extends Omit<
+  CreatePlayerUIRuntimeContext,
+  'stateSignals' | 'uiSignals' | 'loadSignal' | 'onBGALoadProgress'
+> {
   judgeRuleset: RulesetId;
-  highSpeed: number;
-  imageResizeAlgorithm: ImageResizeAlgorithm;
-  showLaneChannels?: boolean;
-  randomPatternSummary?: string;
-  baseDir: string;
   kittyGraphics?: boolean;
-  videoBGAStreaming?: boolean;
+  initialPaused: boolean;
+  initialJudgeCombo: PlayerJudgeComboSignalState;
+}
+
+export interface NodeUIWorkerInitData extends PlayUIInit {
   useAlternateScreen?: boolean;
   stdinIsTTY: boolean;
   stdoutIsTTY: boolean;
-  initialPaused: boolean;
-  initialJudgeCombo: PlayerJudgeComboSignalState;
 }
 
 export type NodeUIWorkerInboundMessage =

@@ -75,7 +75,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。発行者、アップロード、リリース、カタログ、コース、難易度表を扱う
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
-- [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
+- [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定の画像とユーザー名の生成を担当します。
 - [`@be-music/registry-schema`](./packages/registry-schema/README.ja.md): Be-Music Registry の manifest とカタログの型、検証器、JSON Schema、digest、UUID v7
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.ja.md): 共通の OIDC クライアント、サービスセッション、API トークン検証
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
@@ -157,7 +157,7 @@ pnpm run check
 pnpm run test
 ```
 
-ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行してから、ファイルサイズの上限と文書の日英の対応を検査し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーの E2E テスト（`packages/app-play/e2e/*.spec.ts`）を Playwright で実行します（`pnpm run test` には含まれません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
+ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行してから、ファイルサイズの上限と文書の日英の対応を検査し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` はルートの `tsconfig.json` を継承し、型チェックとビルドの両方に使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーの E2E テスト（`packages/app-play/e2e/*.spec.ts`）を Playwright で実行します（`pnpm run test` には含まれません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
 
 依存関係のインストール後に `pnpm exec playwright install chromium` を実行してください。`pnpm run test` と `pnpm run test:coverage` は、DOM テストを Vitest Browser Mode で Chromium 上で実行します。
 

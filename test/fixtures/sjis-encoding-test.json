@@ -1,5 +1,5 @@
 {
-  "format": "be-music-json/0.1.0",
+  "format": "be-music-json/0.0.0",
   "sourceFormat": "bms",
   "metadata": {
     "bpm": 120,
@@ -14,6 +14,9 @@
     "bmp": {},
     "bpm": {},
     "stop": {},
+    "scroll": {},
+    "speed": {},
+    "exRank": {},
     "text": {}
   },
   "measures": [],
@@ -31,17 +34,14 @@
   "bms": {
     "controlFlow": [],
     "lnObjs": [],
-    "exRank": {},
     "argb": {},
     "stp": [],
     "wavCmds": [],
     "changeOption": {},
+    "songText": {},
     "exWAV": {},
     "exBMP": {},
     "bga": {},
-    "scroll": {},
-    "songText": {},
-    "speed": {},
     "swBGA": {}
   },
   "bmson": {
@@ -92,27 +92,9 @@
             }
           ]
         }
-      ],
-      "objectLines": [
-        {
-          "measure": 0,
-          "channel": "11",
-          "events": [
-            {
-              "measure": 0,
-              "channel": "11",
-              "position": [
-                0,
-                1
-              ],
-              "value": "01"
-            }
-          ]
-        }
       ]
     },
     "bmson": {
-      "lines": [],
       "bpmEvents": [],
       "stopEvents": [],
       "soundChannels": []

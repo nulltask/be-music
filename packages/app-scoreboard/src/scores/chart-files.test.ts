@@ -10,7 +10,7 @@ import { playFixtures, type Player } from '../test-support/plays.ts';
 import { runMigration } from '../test-support/migrations.ts';
 import { startTestBindings } from '../test-support/support.ts';
 import { chartFileStatements, confirmByRegistry, RECHECK_FILE_MS } from './chart-files.ts';
-import { reassignScores } from './reassign.ts';
+import { mergeAccount } from '../merge-account.ts';
 
 const NOW = Date.UTC(2026, 11, 28);
 const SHA: ChartHash = { kind: 'sha256', hash: 'a'.repeat(64) };
@@ -129,7 +129,7 @@ describe('a claimed chart file', () => {
     await claim(alice, genuine);
     await claim(bob, other, [MD5]);
     await claim(carol, genuine, [SHA, MD5]);
-    await reassignScores(db, carol.userId, bob.userId);
+    await mergeAccount(db, carol.userId, bob.userId);
     expect(await chartOf(SHA)).toMatchObject({ chart: genuine, by: 'players' });
     const { results } = await env.DB.prepare(
       'select user_id, kind, chart_fingerprint as chart from chart_file_claim where user_id in (?, ?) order by kind',
@@ -155,11 +155,9 @@ describe('confirmByRegistry', () => {
     expect(chartFiles).toHaveBeenCalledWith([SHA]);
     expect(await chartOf(SHA)).toEqual({ chart: genuine, by: 'registry', at: NOW + 1 });
     expect(await statusOf(genuine)).toBe('listed');
-    // Settled: more claims change nothing, and the Registry is not asked again.
+    // Settled: more claims change nothing.
     await claim(await member(), other);
     expect(await chartOf(SHA)).toMatchObject({ chart: genuine });
-    expect(await confirmByRegistry(db, bound, NOW + 2 * RECHECK_FILE_MS)).toBe(0);
-    expect(chartFiles).toHaveBeenCalledTimes(1);
   });
 
   test('keeps the time of a file the players had right', async () => {
@@ -199,6 +197,82 @@ describe('confirmByRegistry', () => {
     await confirmByRegistry(db, bound, NOW, { userId: alice.userId });
     expect(chartFiles.mock.calls[1]).toEqual([[SHA]]);
   });
+
+  describe('about a file it confirmed', () => {
+    /** Has the Registry confirm both files as `other`, by a player's claims, and returns that player. */
+    async function confirmedAsOther(): Promise<Player> {
+      const alice = await member();
+      await claim(alice, other, [SHA, MD5]);
+      const { env: bound } = registry(async () => answering([other]));
+      expect(await confirmByRegistry(db, bound, NOW)).toBe(2);
+      return alice;
+    }
+    const answering = (charts: string[]) => ({ [`sha256:${SHA.hash}`]: charts, [`md5:${MD5.hash}`]: charts });
+
+    test('follows an answer that changed, with the table entries that name the file', async () => {
+      const [alice, bob, visitor] = [await confirmedAsOther(), await member(), await member()];
+      expect(await entryFor(visitor)).toBe(other);
+      // The players' claims alone move nothing, however many agree.
+      await claim(alice, genuine, [SHA, MD5], NOW + 1);
+      await claim(bob, genuine, [SHA, MD5], NOW + 1);
+      expect(await chartOf(SHA)).toEqual({ chart: other, by: 'registry', at: NOW });
+      expect(await entryFor(visitor)).toBe(other);
+      expect(await statusOf(genuine)).toBe('provisional');
+
+      const { chartFiles, env: bound } = registry(async () => answering([genuine]));
+      expect(await confirmByRegistry(db, bound, NOW + 2, { chartFingerprint: genuine })).toBe(2);
+      expect(chartFiles).toHaveBeenCalledTimes(1);
+      expect(await chartOf(SHA)).toEqual({ chart: genuine, by: 'registry', at: NOW + 2 });
+      expect(await chartOf(MD5)).toEqual({ chart: genuine, by: 'registry', at: NOW + 2 });
+      expect(await entryFor(visitor)).toBe(genuine);
+      expect(await statusOf(genuine)).toBe('listed');
+      expect(await loadChartAliases(db, other, undefined)).toEqual([]);
+    });
+
+    test.each([
+      ['the same chart', () => [other]],
+      ['no chart', () => []],
+      ['several charts', () => [genuine, other]],
+      ['a chart nobody has played', () => ['bmfp0:unplayed']],
+    ])('keeps it when the answer is %s', async (_answer, charts) => {
+      const [alice, visitor] = [await confirmedAsOther(), await member()];
+      await claim(alice, genuine, [SHA, MD5]);
+      const { chartFiles, env: bound } = registry(async () => answering(charts()));
+      expect(await confirmByRegistry(db, bound, NOW + 1)).toBe(0);
+      expect(chartFiles).toHaveBeenCalledTimes(1);
+      expect(await chartOf(SHA)).toEqual({ chart: other, by: 'registry', at: NOW });
+      expect(await chartOf(MD5)).toEqual({ chart: other, by: 'registry', at: NOW });
+      expect(await entryFor(visitor)).toBe(other);
+      expect(await statusOf(genuine)).toBe('provisional');
+    });
+
+    test('does not ask again while the claims agree', async () => {
+      await confirmedAsOther();
+      // This claim has never been asked about itself.
+      await claim(await member(), other, [SHA, MD5]);
+      const { chartFiles, env: bound } = registry(async () => answering([genuine]));
+      expect(await confirmByRegistry(db, bound, NOW + 2 * RECHECK_FILE_MS)).toBe(0);
+      expect(chartFiles).not.toHaveBeenCalled();
+    });
+
+    test('asks at once about a claim that disagrees, and then once in a while', async () => {
+      const alice = await confirmedAsOther();
+      const { chartFiles, env: bound } = registry(async () => answering([other]));
+      await claim(alice, genuine);
+      await confirmByRegistry(db, bound, NOW + 1);
+      expect(chartFiles.mock.calls).toEqual([[[SHA]]]);
+      // The same claim again does not bring the next question forward.
+      await claim(alice, genuine);
+      await confirmByRegistry(db, bound, NOW + 1 + RECHECK_FILE_MS);
+      expect(chartFiles).toHaveBeenCalledTimes(1);
+      await confirmByRegistry(db, bound, NOW + 2 + RECHECK_FILE_MS);
+      expect(chartFiles).toHaveBeenCalledTimes(2);
+      // Another player's claim does.
+      await claim(await member(), genuine);
+      await confirmByRegistry(db, bound, NOW + 3 + RECHECK_FILE_MS);
+      expect(chartFiles).toHaveBeenCalledTimes(3);
+    });
+  });
 });
 
 test('the migration keeps the files two players with accounts reported', async () => {
@@ -212,13 +286,6 @@ test('the migration keeps the files two players with accounts reported', async (
   await env.DB.batch([
     env.DB.prepare('drop table chart_file_claim'),
     env.DB.prepare('drop table confirmed_chart_file'),
-    // What the Worker before it kept: the first chart each file was reported as, by anyone.
-    env.DB.prepare("insert into chart_alias values ('sha256', ?, ?), ('sha256', ?, ?)").bind(
-      SHA.hash,
-      other,
-      solo.hash,
-      other,
-    ),
   ]);
   await runMigration(env.DB, '0030_chart_file_claims');
   expect(await chartOf(SHA)).toEqual({ chart: genuine, by: 'players', at: 0 });

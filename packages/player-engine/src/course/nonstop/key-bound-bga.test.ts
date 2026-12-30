@@ -96,7 +96,7 @@ test.each([false, true])('stitches A5-only BMP00, EXBMP and aliases into stage-o
 
 test('keeps remapped frames structured past the two-character BMP namespace and fails bounded allocation', () => {
   const chart = createEmptyJSON('bmson');
-  chart.bms.base = 62;
+  chart.idBase = 62;
   chart.bms.swBGA['61'] = '100:0:11:0:0,0,0,0 0001';
   chart.events.push({ measure: 0, position: [0, 1], channel: 'A5', value: '61' });
   for (let index = 0; index < 4000; index++)

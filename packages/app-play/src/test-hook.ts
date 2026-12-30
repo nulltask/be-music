@@ -5,11 +5,18 @@
 //
 // The shape is a contract: bump `version` when the meaning of a field changes.
 
-import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
+import {
+  isReplayGivenUp,
+  type BeMusicCourseReplay,
+  type BeMusicReplay,
+  type ReplayCourseResult,
+  listCoursePlays,
+  countCourseStages,
+} from '@be-music/player-engine/replay';
 import type { LibraryEntry, PlayResult } from '@be-music/player-scene-model';
 
-/** The contract's revision. */
-export const TEST_HOOK_VERSION = 1;
+/** The contract's revision: `0` while the shape is unstable. */
+export const TEST_HOOK_VERSION = 0;
 
 /** The skin family drawing a scene: the built-in Be-Music Skins, an LR2 theme or a beatoraja skin. */
 export type TestHookFamily = 'built-in' | 'lr2' | 'beatoraja';
@@ -144,7 +151,7 @@ export interface TestHookState {
   loading: boolean;
   /** Drops (and file picks) finished so far. */
   loads: number;
-  /** Charts listed (`songs`, contract v1's name) and the course folders, those inside a folder of folders included. */
+  /** Charts listed (`songs`, contract v0's name) and the course folders, those inside a folder of folders included. */
   library: { charts: number; courseFolders: string[] };
   cursor?: TestHookCursor;
   play?: TestHookPlay;
@@ -245,7 +252,7 @@ export function describeBar(entry: LibraryEntry, record?: { lamp?: string; troph
     ...(record?.trophy !== undefined ? { trophy: record.trophy } : {}),
   };
   if (entry.kind === 'folder') return { kind: 'folder', title: entry.folder.label };
-  // Contract v1 names a chart bar `'song'`.
+  // Contract v0 names a chart bar `'song'`.
   if (entry.kind === 'chart') return { kind: 'chart', title: entry.chart.title, ...kept };
   const { course } = entry;
   return {
@@ -294,30 +301,26 @@ export function resultFromCourseLog(
   result: ReplayCourseResult,
   options: { family: TestHookFamily; playSeconds?: number; jingle?: string; fromReplay?: boolean },
 ): TestHookResult {
-  const stages = courseLog.stages.flatMap((entry): TestHookStageResult[] => {
-    if (!entry.played) return [];
-    const { replay } = entry;
+  const stages = listCoursePlays(courseLog).map((replay): TestHookStageResult => {
     const native = replay.results?.native;
     const start = replay.play.course?.carryIn?.gauge;
-    return [
-      {
-        ...(replay.chart.title !== undefined ? { title: replay.chart.title } : {}),
-        aborted: replay.play.aborted === true,
-        judged: {
-          pgreat: native?.judge.pgreat ?? 0,
-          great: native?.judge.great ?? 0,
-          good: native?.judge.good ?? 0,
-          bad: native?.judge.bad ?? 0,
-          poor: native?.judge.poor ?? 0,
-        },
-        exScore: native?.exScore ?? 0,
-        gauge: {
-          type: native?.gauge.type ?? '',
-          ...(start !== undefined ? { start } : {}),
-          final: native?.gauge.final ?? 0,
-        },
+    return {
+      ...(replay.chart.title !== undefined ? { title: replay.chart.title } : {}),
+      aborted: isReplayGivenUp(replay.play),
+      judged: {
+        pgreat: native?.judge.pgreat ?? 0,
+        great: native?.judge.great ?? 0,
+        good: native?.judge.good ?? 0,
+        bad: native?.judge.bad ?? 0,
+        poor: native?.judge.poor ?? 0,
       },
-    ];
+      exScore: native?.exScore ?? 0,
+      gauge: {
+        type: native?.gauge.type ?? '',
+        ...(start !== undefined ? { start } : {}),
+        final: native?.gauge.final ?? 0,
+      },
+    };
   });
   return {
     run: 'course',
@@ -340,7 +343,7 @@ export function resultFromCourseLog(
     course: {
       name: courseLog.course.name,
       kind: courseLog.course.kind,
-      stageCount: courseLog.stages.length,
+      stageCount: countCourseStages(courseLog),
       stagesPlayed: result.stagesPlayed,
       aborted: stages.some((stage) => stage.aborted),
       ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),

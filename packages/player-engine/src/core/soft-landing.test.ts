@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { addSoftLanding, isSoftLanding } from './scroll-modifier.ts';
+import { addSoftLanding, isSoftLanding, recordScrollTimeline } from './scroll-modifier.ts';
 
 // Three 4-beat measures and a half-length one: notes at beats 4 and 6, a mine at 9, a long note from 12 to 14.
 const source = () =>
@@ -66,16 +66,28 @@ test('multiplies the chart’s initial SCROLL and replaces its later values', ()
 
 test('plays a recorded timeline back without drawing, and rejects one that does not fit', () => {
   const chart = source();
-  const recorded = addSoftLanding(chart, { level: 1, random: () => 0.7 }).timeline;
+  const drawn = addSoftLanding(chart, { level: 1, random: () => 0.7 }).timeline;
+  const recorded = recordScrollTimeline(drawn, chart.timing);
   const random = vi.fn();
-  expect(addSoftLanding(chart, { level: 1, timeline: recorded, random }).timeline).toEqual(recorded);
+  expect(addSoftLanding(chart, { level: 1, timeline: recorded, random }).timeline).toEqual(drawn);
   expect(random).not.toHaveBeenCalled();
   expect(() => addSoftLanding(chart, { level: 2, timeline: recorded })).toThrow(/does not match/);
   expect(() =>
     addSoftLanding(chart, { level: 1, timeline: recorded.map((point) => ({ ...point, speed: 2.5 })) }),
   ).toThrow(/Invalid recorded/);
   expect(() =>
-    addSoftLanding(chart, { level: 1, timeline: recorded.map((point) => ({ ...point, beat: point.beat + 1 })) }),
+    addSoftLanding(chart, { level: 1, timeline: recorded.map((point) => ({ ...point, timeUs: point.timeUs + 1000 })) }),
+  ).toThrow(/Invalid recorded/);
+});
+
+test('plays back a chart that opens with a SCROLL of 0, which no factor moves', () => {
+  const chart = resolveChart(parseChart('#BPM 120\n#SCROLL01 0\n#000SC:01\n#00111:01', 'bms'));
+  const drawn = addSoftLanding(chart, { level: 1, random: () => 0.7 }).timeline;
+  expect(drawn.map(({ speed }) => speed)).toEqual([0, 0]);
+  const recorded = recordScrollTimeline(drawn, chart.timing);
+  expect(addSoftLanding(chart, { level: 1, timeline: recorded }).timeline).toEqual(drawn);
+  expect(() =>
+    addSoftLanding(chart, { level: 1, timeline: recorded.map((point) => ({ ...point, speed: 1 })) }),
   ).toThrow(/Invalid recorded/);
 });
 

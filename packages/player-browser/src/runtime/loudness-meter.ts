@@ -11,7 +11,7 @@
 import type { LoudnessMeasurement } from './loudness.ts';
 
 /** What measures, and how: part of what a measurement is kept under. Bump it when the meter's results change. */
-export const LOUDNESS_ANALYZER_VERSION = 'bs1770-js-v1';
+export const LOUDNESS_ANALYZER_VERSION = 'bs1770-js-v0';
 
 /** A gating block is four of these 100 ms sub-blocks. */
 const SUB_BLOCKS_PER_BLOCK = 4;

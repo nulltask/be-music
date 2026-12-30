@@ -10,14 +10,15 @@ import {
   stepAutoJudge,
   type AutoJudgeState,
 } from './auto-judge-core.ts';
-import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { createInitialPlayerSummary } from './judge-player-score.ts';
 import type { JudgeCoreEffect } from './judge-core.ts';
 import { createScoreTracker } from './scoring.ts';
 
 /** BPM 240 → one measure per second. A tap on `11` at 1 s, a long note of `lnMode` on `12` from 1.5 s to 2.5 s. */
 function longNoteChart(lnMode?: 1 | 2 | 3 | 4): BeMusicJSON {
   const json = createEmptyJSON('bms');
-  if (lnMode !== undefined) json.bms.lnMode = lnMode;
+  if (lnMode !== undefined) json.metadata.lnMode = lnMode;
   json.metadata.bpm = 240;
   json.bms.lnObjs = ['AA'];
   json.events = [
@@ -42,13 +43,15 @@ function createAuto(ruleset: RulesetId, chart: BeMusicJSON = CHART, omitTraceEff
       scorableNotes: prepared.scorableNotes,
       landmineNotes: prepared.landmineNotes,
       invisibleNotes: prepared.invisibleNotes,
+      dummyNotes: prepared.dummyNotes,
       keyLabels: new Map([
         ['11', 'z'],
         ['12', 's'],
         ['16', 'shift'],
       ]),
       reversalSeconds: resolved.reversal?.seconds,
-      ...(omitTraceEffects ? { omitTraceEffects: true } : {}),
+      omitTraceEffects,
+      conditional: undefined,
     },
     {
       ...createInitialPlayerSummary(config, config.noteCount),

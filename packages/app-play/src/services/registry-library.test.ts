@@ -59,11 +59,7 @@ describe('parseLibraryAddURL', () => {
       type: 'package',
       id: ID,
     });
-    // A Package's add link from before it was renamed from Compilation.
-    expect(parseLibraryAddURL(`https://play.example/library/add?type=compilation&id=${ID}`)).toEqual({
-      type: 'package',
-      id: ID,
-    });
+    expect(parseLibraryAddURL(`https://play.example/library/add?type=compilation&id=${ID}`)).toBeUndefined();
     expect(parseLibraryAddURL(`https://play.example/library/add?type=course&id=${ID}`)).toEqual({
       type: 'course',
       id: ID,

@@ -92,7 +92,7 @@ describe('resolveLR2SelectState ops', () => {
 
   it('lights the judge rank a #CONDITIONAL block’s #DEFAULT branch gives', () => {
     const chart = makeChart();
-    chart.chart.metadata.rank = 3;
+    chart.chart.metadata.rank = { value: 3, unit: 'index' };
     chart.chart.bms.controlFlow = [
       { kind: 'directive', command: 'CONDITIONAL', value: '1' },
       { kind: 'directive', command: 'WHEN', value: 'MISS>=1' },

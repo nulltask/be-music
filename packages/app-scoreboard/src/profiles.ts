@@ -1,83 +1,10 @@
 /** Local ranking projection. Accounts owns profile edits in OIDC deployments. */
+import { generateHandle, normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { handleHistory, profile } from './db/schema.ts';
 
-const HANDLE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const HANDLE_ATTEMPTS = 5;
-
-/** Handles: letters, digits and `_`, 3 to 15 characters, case-insensitive (stored in lower case). */
-const HANDLE_PATTERN = /^[A-Za-z0-9_]{3,15}$/;
-export const DISPLAY_NAME_MAX = 32;
-
-/** Handles nobody can take: they name the site, its pages, or look official. */
-const RESERVED_HANDLES = new Set([
-  'admin',
-  'administrator',
-  'anonymous',
-  'api',
-  'be_music',
-  'bemusic',
-  'chart',
-  'charts',
-  'chartset',
-  'chartsets',
-  'help',
-  'leaderboard',
-  'me',
-  'mod',
-  'moderator',
-  'null',
-  'official',
-  'player',
-  'players',
-  'root',
-  'score',
-  'scoreboard',
-  'scores',
-  'settings',
-  'staff',
-  'support',
-  'system',
-  'undefined',
-]);
-
-/** A random handle (`player_` and eight lowercase letters or digits) until the player picks one. */
-export function generateHandle(bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(8))): string {
-  let suffix = '';
-  for (const byte of bytes) suffix += HANDLE_ALPHABET[byte % HANDLE_ALPHABET.length];
-  return `player_${suffix}`;
-}
-
-export type HandleCheck = { ok: true; handle: string } | { ok: false; reason: 'format' | 'reserved' };
-
-/** Checks a handle the player typed and gives its stored form (lower case). */
-export function normalizeHandle(input: string): HandleCheck {
-  const handle = input.trim();
-  if (!HANDLE_PATTERN.test(handle)) return { ok: false, reason: 'format' };
-  const lower = handle.toLowerCase();
-  if (RESERVED_HANDLES.has(lower)) return { ok: false, reason: 'reserved' };
-  return { ok: true, handle: lower };
-}
-
-export type DisplayNameCheck =
-  | { ok: true; displayName: string }
-  | { ok: false; reason: 'empty' | 'length' | 'characters' };
-
-/**
- * Line breaks, other control characters and the bidirectional controls that can disguise a name (U+202A–U+202E,
- * U+2066–U+2069, U+200E, U+200F, U+061C).
- */
-const FORBIDDEN_IN_NAME = /[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩‎‏؜]/u;
-
-/** Checks a display name: 1 to 32 characters (code points) after trimming, Japanese and other scripts welcome. */
-export function normalizeDisplayName(input: string): DisplayNameCheck {
-  const displayName = input.normalize('NFC').trim();
-  if (displayName.length === 0) return { ok: false, reason: 'empty' };
-  if (FORBIDDEN_IN_NAME.test(displayName)) return { ok: false, reason: 'characters' };
-  if (Array.from(displayName).length > DISPLAY_NAME_MAX) return { ok: false, reason: 'length' };
-  return { ok: true, displayName };
-}
 
 /**
  * Creates the public profile of a new account with a generated handle (retrying on the rare collision). OAuth profile
@@ -125,6 +52,7 @@ export type ProfileUpdateResult =
 /**
  * Changes a player's handle and display name. The old handle is kept in `handle_history`: still reserved for the
  * player, and its pages redirect to the new one. Taking back a former handle of one's own removes it from the history.
+ * How often a handle may change is for Accounts to decide; local development, without Accounts, has no such rule.
  */
 export async function updateProfile(db: Database, userId: string, update: ProfileUpdate): Promise<ProfileUpdateResult> {
   const current = await db.query.profile.findFirst({ where: eq(profile.userId, userId) });
@@ -164,10 +92,10 @@ export async function updateProfile(db: Database, userId: string, update: Profil
 }
 
 /**
- * Follows the profile Accounts gives an account. Accounts decides who holds a handle, and it frees one when it deletes
- * or merges the account that had it, which this service hears of only when that player returns. So a player here who
- * still holds the handle, now or as a former one, gives it up: their profile takes a generated handle until their own
- * next sync, and the avatar Accounts served under the handle goes with it.
+ * Follows the profile Accounts gives an account. Accounts decides who holds a handle, and it frees one some time after
+ * its account left it, or when it deletes or merges that account. This service hears of that only when the player
+ * returns. So a player here who still holds the handle, now or as a former one, gives it up: their profile takes a
+ * generated handle until their own next sync, and the avatar Accounts served under the handle goes with it.
  */
 export async function followProfile(
   db: Database,

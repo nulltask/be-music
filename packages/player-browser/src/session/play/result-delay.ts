@@ -1,13 +1,12 @@
 import { resolveBmsWAVResources, type TimingResolver, type TimedSampleTrigger } from '@be-music/chart-model';
-import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
-import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveIdBase } from '@be-music/chart-source';
+import type { NoteInPlay } from '@be-music/player-engine/display';
 import type { WebAudioStageMixer } from '../../runtime/nonstop-audio.ts';
 import {
   clampSampleDuration,
   clampSampleOffset,
   decodedSampleKey,
-  type WebAudioMIDIFile,
-  type WebAudioSessionSlicePlayback,
+  type ChartSounds,
 } from '../../runtime/web-audio-session.ts';
 
 const RESULT_DELAY_BEATS = 8;
@@ -16,7 +15,7 @@ const AUDIO_TAIL_PAD_MS = 500;
 const AUDIO_TAIL_MAX_MS = 30_000;
 
 export function resolvePostChartResultDelayMs(
-  notes: ReadonlyArray<Pick<TimedPlayableNote, 'beat' | 'endBeat' | 'seconds' | 'endSeconds'>>,
+  notes: ReadonlyArray<Pick<NoteInPlay, 'beat' | 'endBeat' | 'seconds' | 'endSeconds' | 'conditionalHidden'>>,
   resolver: Pick<TimingResolver, 'beatToSeconds'> | undefined,
   currentSeconds: number,
 ): number {
@@ -39,17 +38,14 @@ export function resolvePostChartResultDelayMs(
   return Math.max(RESULT_DELAY_MIN_MS, remainingMs);
 }
 
-/** The sounds of a play: what triggers them, and the decoded samples behind them. */
-export interface PlaySounds {
+/**
+ * The sounds of a play: what triggers them, and what they sound with. How loud a slot plays (`wavCmdVolumeMultipliers`)
+ * says nothing of when it ends.
+ */
+export interface PlaySounds extends Omit<ChartSounds, 'wavCmdVolumeMultipliers' | 'stageMixer'> {
   chart: BeMusicJSON;
-  notes: ReadonlyArray<Pick<TimedPlayableNote, 'event' | 'seconds'>>;
+  notes: ReadonlyArray<Pick<NoteInPlay, 'event' | 'seconds' | 'conditionalHidden'>>;
   autoSampleTriggers: ReadonlyArray<Pick<TimedSampleTrigger, 'event' | 'seconds'>>;
-  decodedSamples: ReadonlyMap<string, AudioBuffer>;
-  bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
-  /** The synthesized sounds of a `.bmd` chart's objects, which come before the slots' decoded samples. */
-  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
-  /** The chart's rendered MIDI files, which no trigger names. */
-  midiFiles?: readonly WebAudioMIDIFile[];
   /** How fast the session plays each stage's samples in a NONSTOP play: FIT slows a stage down or speeds it up. */
   stageMixer?: Pick<WebAudioStageMixer, 'stageOf' | 'rate' | 'sliceRate'>;
 }
@@ -108,7 +104,7 @@ function resolveSamplePlaybackDurationSeconds(
 ): number | undefined {
   const sampleKey = normalizeObjectKey(
     event.value,
-    resolveBMSBase(context.chart),
+    resolveIdBase(context.chart),
     context.chart.sourceFormat === 'bmson',
   );
   const path = wavResources[sampleKey];

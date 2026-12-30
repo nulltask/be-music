@@ -1,33 +1,25 @@
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
-import type { ScrollModifier } from '@be-music/player-engine/lanes';
-import { createScrollDistanceMapper } from '@be-music/player-engine/display';
+import { resolveChartScroll } from '../../../session/play/play-chart.ts';
 import { followConditionalTimeline, type ConditionalTimeline } from './conditional-layout.ts';
 import { resolveBeatorajaPlayScroll } from './scroll-placement.ts';
 
 const LAYOUT = {
   variant: '7',
   scrollMapper: undefined,
+  noteDrawRules: 'lr2',
   timelineBeats: undefined,
   beatToSeconds: undefined,
   markers: { group: [0, 4, 8, 12], time: [], bpm: [2], stop: [] },
-  autoPlay: false,
 } as const;
 
 const chartOf = (lines: string) => resolveChart(parseChart(`#BPM 120\n#WAV01 a.wav\n${lines}`, 'bms'));
 
-function follow(
-  play: ConditionalTimeline,
-  options: { ignoreSpeed?: boolean; scrollModifierApplied?: ScrollModifier } = {},
-) {
-  const { scrollModifierApplied, ...scroll } = options;
+/** Follows `play`, whose session scrolls each path as a play with `options` does. */
+function follow(play: ConditionalTimeline, options: Parameters<typeof resolveChartScroll>[0] = {}) {
   return followConditionalTimeline(LAYOUT, play, (active) =>
-    resolveBeatorajaPlayScroll(
-      active.source,
-      { resolvedPlayChart: active, preparedChart: { scrollModifierApplied } },
-      scroll,
-    ),
+    resolveBeatorajaPlayScroll(active.source, { resolvedPlayChart: active, ...resolveChartScroll(options, active) }),
   );
 }
 
@@ -65,19 +57,20 @@ test('places the section lines by the measure lengths of the branch in play', ()
   expect(choose('#00111:01')).toEqual([0, 4, 8, 12]);
 });
 
-test('scrolls by the branch in play without the session’s own HS-FIX', () => {
-  const play: MutablePlay & { scrollMapper: unknown } = {
-    beatAtSeconds: (s) => 2 * s,
-    // What the session scrolls its other skins by under HS-FIX CONSTANT.
-    scrollMapper: createScrollDistanceMapper([{ beat: 0, speed: 3 }], [], { invalidDistance: 0 }),
-  };
+test('scrolls by the branch in play, as the session does', () => {
+  const play: MutablePlay = { beatAtSeconds: (s) => 2 * s };
   const read = follow(play);
-  const constant = follow(play, { ignoreSpeed: true });
+  const constant = follow(play, { visualConstant: true });
+  const fixed = follow(play, { hsFix: 'CONSTANT' });
   const choose = (scroll: string): ResolvedChart => (play.activePlayChart = chartOf(`#00111:01\n${scroll}`));
   choose('#00211:01');
   expect(read().scrollMapper).toBeUndefined();
   choose('#SCROLL01 2\n#000SC:01');
   expect(read().scrollMapper!.distanceBetween(0, 4)).toBe(8);
+  expect(read().noteDrawRules).toBe('beatoraja');
+  // HS-FIX CONSTANT leaves the branch's SCROLL out: four beats at 120 BPM are five at 150.
+  expect(fixed().scrollMapper!.distanceBetween(0, 4)).toBe(5);
+  expect(fixed().noteDrawRules).toBe('lr2');
   choose('#SPEED01 0.5\n#000SP:01');
   expect(read().scrollMapper!.distanceBetween(0, 4)).toBe(2);
   expect(constant().scrollMapper).toBeUndefined();

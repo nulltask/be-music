@@ -2,6 +2,8 @@
 
 # 0036: Execute chart-authored M-SUDDEN, the skin-level CRAZY options and the legacy aliases at the playfield level
 
+Status: superseded in part by [ADR 0072](./0072-versions-start-at-zero.md): the display program is version 0, and programs of the profile versions 1 to 3 described below are no longer read.
+
 ## Context
 
 [ADR 0032](./0032-chart-authored-visual-families.md) executes HIDDEN, CHANGE-HS and the CRAZY size / X-wave options at program profile version 2 and leaves the rest of nanasigroove's display options diagnosed: `HIDDEN_M-SUDDEN` (a lane cover the player moves with F3–F5), the CRAZY options `STAR`, `SPIN`, `CLONE*`, `S-CLONE`, `LINEMOVE*`, `YWAVE*`, `XYWAVE*`, `3DWAVE*`, `HIDJUDGE`, `DARK*` and `REVERSE`, and the legacy `774:HID-*` / `774:CRA-*` IDs. Issue #931 asks to execute them. The sources describe each in a sentence ([hitkey's catalog](https://hitkey.nekokan.dyndns.info/option.htm): "notes glitter in rainbow colors", "a translucent afterimage appears behind each note", "the judgment line keeps moving up and down", "some screen elements are not displayed", "the note-chart is displayed upside down") and give no period, amplitude, colour, layout or list of elements. The owner decided that an option the chart sets wins over the player's own setting for the same item.

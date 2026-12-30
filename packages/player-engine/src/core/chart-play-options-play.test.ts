@@ -23,7 +23,7 @@ test.each(['774:CRAZY_GOOD2BAD', '774:CRAZY_GREAT2BAD'] as const)(
     expect(result.summary?.bad).toBe(0);
     expect(result.summary!.gauge!.current).toBeLessThan(baseline.summary!.gauge!.current);
     const saved = parseReplay(serializeReplay(result.replay!));
-    expect(saved.chart.chartPlayOptions).toEqual({ version: 3, options: { judge: option.slice(10) } });
+    expect(saved.chart.chartPlayOptions).toEqual({ version: 0, options: { judge: option.slice(10) } });
     // Replay equivalence: the re-simulation applies the recorded modifier to the gauge.
     const simulated = simulateReplay(saved, { ruleset: 'lr2' });
     expect(simulated.judge).toMatchObject({ good: 1, bad: 0 });
@@ -40,23 +40,9 @@ test('774:CRAZY_HELLJUDGE narrows GOOD to a third and BAD to a quarter, and the 
   const result = await observePlay({ driver: 'manual', chart: chart('774:CRAZY_HELLJUDGE'), script: tap(2045, '11') });
   expect(result.summary).toMatchObject({ good: 0, bad: 1 });
   const saved = parseReplay(serializeReplay(result.replay!));
-  expect(saved.chart.chartPlayOptions).toEqual({ version: 3, options: { hellJudge: true } });
+  expect(saved.chart.chartPlayOptions).toEqual({ version: 0, options: { hellJudge: true } });
   expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toMatchObject({ good: 0, bad: 1 });
   expect(simulateReplay(saved, { ruleset: 'beatoraja' }).judge).toMatchObject({ good: 0 });
-});
-
-test('a replay recorded before version 3 keeps the earlier readings', async () => {
-  const result = await observePlay({
-    driver: 'manual',
-    chart: chart(),
-    script,
-    options: { chartPlayOptionProgram: { version: 1, options: { judge: 'GOOD2BAD' } } },
-  });
-  // The GOOD window collapsed onto GREAT: the late GOOD is a BAD.
-  expect(result.summary).toMatchObject({ good: 0, bad: 1 });
-  const saved = parseReplay(serializeReplay(result.replay!));
-  expect(saved.chart.chartPlayOptions).toEqual({ version: 1, options: { judge: 'GOOD2BAD' } });
-  expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toMatchObject({ good: 0, bad: 1 });
 });
 
 test("the player's own GOOD2BAD and HELLJUDGE join the chart's options, the chart winning within a family", async () => {
@@ -67,7 +53,7 @@ test("the player's own GOOD2BAD and HELLJUDGE join the chart's options, the char
     options: { playerChartPlayOptions: { judge: 'GREAT2BAD', hellJudge: true } },
   });
   expect(own.replay?.chart.chartPlayOptions).toEqual({
-    version: 3,
+    version: 0,
     options: { judge: 'GREAT2BAD', hellJudge: true },
   });
   const chartWins = await observePlay({
@@ -92,7 +78,7 @@ test('a recorded program wins over the source, so an older replay without one ke
     driver: 'manual',
     chart: chart('774:CRAZY_GOOD2BAD'),
     script,
-    options: { chartPlayOptionProgram: { version: 1, options: {} } },
+    options: { chartPlayOptionProgram: { version: 0, options: {} } },
   });
   expect(result.summary?.good).toBe(1);
   expect(result.replay?.chart.chartPlayOptions).toBeUndefined();
@@ -103,7 +89,7 @@ test('arrangement-only programs are recorded, arrange the engine-prepared chart 
   const result = await observePlay({ driver: 'manual', chart: chart('774:RANDOM_MIRROR'), script: tap(2055, '15') });
   expect(result.summary?.good).toBe(1);
   expect(result.replay?.chart.notes.map((note) => note.channel)).toEqual(['15']);
-  expect(result.replay?.chart.chartPlayOptions).toEqual({ version: 1, options: { random: 'MIRROR' } });
+  expect(result.replay?.chart.chartPlayOptions).toEqual({ version: 0, options: { random: 'MIRROR' } });
 });
 
 test("the engine-prepared chart takes the chart ADDMINE, nanasigroove's, in place of the mine option (#932, #1185)", async () => {
@@ -116,8 +102,8 @@ test("the engine-prepared chart takes the chart ADDMINE, nanasigroove's, in plac
     options: { mineModifier: 'REMOVE' },
   }).finally(() => random.mockRestore());
   expect(result.outcome).toBe('completed');
-  expect(result.replay?.play.mineModifier).toBe('NANASI_ADD');
-  expect(result.replay?.chart.chartPlayOptions).toEqual({ version: 3, options: { addMine: true } });
+  expect(result.replay?.play.mines?.modifier).toBe('NANASI_ADD');
+  expect(result.replay?.chart.chartPlayOptions).toEqual({ version: 0, options: { addMine: true } });
   const mines = result.replay!.chart.notes.filter((note) => note.type === 'mine');
   expect(mines.length).toBeGreaterThanOrEqual(5);
   for (const mine of mines) {
@@ -133,7 +119,7 @@ test('NOTES COPY plays the chart as double play, and the replay re-simulates it 
   const saved = parseReplay(serializeReplay(result.replay!));
   expect(saved.chart.laneMode).toBe('5 KEY DP');
   expect(saved.chart.notes.map((note) => note.channel).sort()).toEqual(['11', '16', '25', '26']);
-  expect(saved.chart.chartPlayOptions).toEqual({ version: 3, options: { notes: 'COPY' } });
+  expect(saved.chart.chartPlayOptions).toEqual({ version: 0, options: { notes: 'COPY' } });
   expect(result.summary?.perfect).toBe(4);
   expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 4 });
   expect(classifyReplayAssists(saved)).toEqual([]);
@@ -149,7 +135,7 @@ test("the player's NOTES COPY plays as double play but keeps no record of the si
   });
   const saved = parseReplay(serializeReplay(result.replay!));
   expect(saved.chart.laneMode).toBe('5 KEY DP');
-  expect(saved.chart.chartPlayOptions).toEqual({ version: 3, options: { notes: 'COPY' } });
+  expect(saved.chart.chartPlayOptions).toEqual({ version: 0, options: { notes: 'COPY' } });
   expect(saved.play.playerChartPlayOptions).toEqual({ notes: 'COPY' });
   expect(classifyReplayAssists(saved)).toEqual([
     { option: 'nanasi-notes:COPY', source: 'be-music', assistClass: 'no-save' },
@@ -178,22 +164,11 @@ test('NOTES DOUBLE copies the lanes as nanasigroove does, and the replay re-simu
   });
   expect(result.outcome).toBe('completed');
   const saved = parseReplay(serializeReplay(result.replay!));
-  expect(saved.chart.chartPlayOptions).toEqual({ version: 3, options: { notes: 'DOUBLE' } });
+  expect(saved.chart.chartPlayOptions).toEqual({ version: 0, options: { notes: 'DOUBLE' } });
   expect(saved.chart.notes.map((note) => note.channel).sort()).toEqual(['11', '12', '13', '14', '15']);
   expect(result.summary?.perfect).toBe(5);
   expect(simulateReplay(saved, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 5 });
   expect(simulateReplay(saved, { ruleset: 'beatoraja' }).judge).toMatchObject({ pgreat: 5 });
-});
-
-test('a NOTES DOUBLE replay recorded before version 3 keeps the mirror-lane reading', async () => {
-  const doubled = parseBMS(['#BPM 120', '#00111:01', ''].join('\n'));
-  const result = await observePlay({
-    driver: 'auto',
-    chart: doubled,
-    options: { chartPlayOptionProgram: { version: 1, options: { notes: 'DOUBLE' } } },
-  });
-  const saved = parseReplay(serializeReplay(result.replay!));
-  expect(saved.chart.notes.map((note) => note.channel).sort()).toEqual(['11', '15']);
 });
 
 test('a course keeps its key mode: NOTES COPY is diagnosed and not recorded there (#932)', async () => {

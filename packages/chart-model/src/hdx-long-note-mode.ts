@@ -9,7 +9,7 @@ export function parseHDXLongNoteMode(declaration: string): 2 | 3 | undefined {
 /** Last valid whole declaration; unrelated or malformed later options do not erase the earlier setting. */
 export function resolveHDXLongNoteMode(json: Pick<BeMusicJSON, 'bms'>): 2 | 3 | undefined {
   let mode: 2 | 3 | undefined;
-  for (const declaration of json.bms.options ?? (json.bms.option ? [json.bms.option] : [])) {
+  for (const declaration of json.bms.options ?? []) {
     const next = parseHDXLongNoteMode(declaration);
     if (next !== undefined) mode = next;
   }

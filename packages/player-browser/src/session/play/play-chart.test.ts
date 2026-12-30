@@ -4,7 +4,13 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay, preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
-import { createReplayRecorder, parseReplay, serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  createReplayRecorder,
+  parseReplay,
+  serializeReplay,
+  type BeMusicReplay,
+  resolveReplayArrangedNotes,
+} from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 
@@ -48,7 +54,7 @@ test('recorded arrangements preserve the resolved full-mode placement and old sp
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'MIRROR' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'MIRROR' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   expect(replay.chart.notes).toMatchObject([{ channel: '18', timeUs: 1_000_000, endTimeUs: 3_000_000 }]);
   const target = prepare();
@@ -76,7 +82,7 @@ test('R-RANDOM keeps LN ends, both DP sides and recorded arrangements stable', (
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'R-RANDOM', p2: 'R-RANDOM' } },
   }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
@@ -96,7 +102,11 @@ test('a replay of a DP FLIP play brings the FREE ZONE columns back on the side i
   const prepare = () => preparePlaybackChart(resolveChart(json, { playVariant: '14' }));
   const chart = prepare();
   arrangeChartLanes(chart, { selection: {}, dpFlip: true, random: () => 0 });
-  const replay = createReplayRecorder({ json, chart, play: { mode: 'auto', autoScratch: false } }).finalize({
+  const replay = createReplayRecorder({
+    json,
+    chart,
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false } },
+  }).finalize({
     summary: { ...createEmptyScore(1), fast: 0, slow: 0 },
   });
   expect(replay.chart.notes.filter((note) => note.type === 'freezone')).toMatchObject([
@@ -117,7 +127,7 @@ test('RANDOM-EX records the effective LN placement for replay without re-rolling
   const replay = createReplayRecorder({
     json,
     chart,
-    play: { mode: 'auto', autoScratch: false, randomLane: { p1: 'RANDOM-EX' } },
+    play: { mode: 'auto', autoScratch: { p1: false, p2: false }, randomLane: { p1: 'RANDOM-EX' } },
   }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } });
   const target = prepare();
   expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
@@ -241,7 +251,7 @@ describe('a #CONDITIONAL chart', () => {
   const channelsOf = (play: PlaySession, measure: number) =>
     play.resolvedChart?.events.filter((event) => event.measure === measure).map((event) => event.channel);
   const expectBranchesReady = (play: PlaySession): void => {
-    expect(play.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(play.conditionalChart?.prepared?.conditionalBlocks).toHaveLength(1);
     // The play runs on the `#DEFAULT` content; the engine keeps the other branch's note dormant as the play starts.
     expect(channelsOf(play, 2)).toEqual(['12']);
     const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
@@ -370,7 +380,7 @@ test('a play whose #CONDITIONAL branch moved its notes plays back and retries on
     expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0, defaultBranch: 1 }]);
     // The branch moved the notes the replay is judged by, so it also keeps them as they were laid out.
     expect(replay.chart.notes.map((note) => note.timeUs)).not.toEqual(
-      replay.chart.arrangedNotes?.map((note) => note.timeUs),
+      resolveReplayArrangedNotes(replay.chart).map((note) => note.timeUs),
     );
     expect(layoutOf(prepare({ replay }))).toEqual(layout);
     expect(layoutOf(prepare({ fixedArrangement: replay }))).toEqual(layout);
@@ -413,7 +423,10 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.hasBGA).toBe(true);
   expect(play.bgaTimeline.base).toEqual([]);
   const all = play.conditionalChart!;
-  const selected = resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) });
+  const selected = resolveChart({
+    ...all,
+    events: all.events.filter((event) => event.prepared?.conditional?.branch !== 1),
+  });
   const mounted = play.bgaTimeline;
   const refresh = play.preparedChart!.onConditionalTimeline!;
   // The engine reports the default path as the play starts: the BGA the branch may still bring keeps its place.
@@ -429,6 +442,26 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.beatAtSeconds!(2)).toBeCloseTo(8);
   expect(play.scrollMapper).toBeUndefined();
   expect(play.bgaTimeline.base).toEqual([]);
+});
+
+test.each(['VIDEOFILE', 'MOVIE'] as const)('a #%s alone counts as a BGA', (command) => {
+  const entry: LibraryChart = {
+    id: 'video',
+    sourceId: 'video',
+    sourceLabel: 'video',
+    sourceKind: 'directory',
+    chartPath: 'video.bms',
+    directoryLabel: '',
+    fileLabel: 'video.bms',
+    title: 'video',
+    totalNotes: 1,
+    chart: parseChart(`#BPM 120\n#WAV01 a.wav\n#${command} back.mpg\n#00111:01`, 'bms'),
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.hasBGA).toBe(true);
+  expect(play.bgaTimeline.videoFile).toMatchObject({ seconds: 0 });
 });
 
 test('a key-bound BGA only a branch names counts as a BGA', () => {
@@ -552,12 +585,112 @@ test('the play is as long as the #CONDITIONAL branches in play, their background
 
   const all = play.conditionalChart!;
   const take = play.preparedChart!.onConditionalTimeline!;
-  take(resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) }), [0]);
+  take(resolveChart({ ...all, events: all.events.filter((event) => event.prepared?.conditional?.branch !== 1) }), [0]);
   expect(sounds()).toEqual([10, 30]);
   expect(play.chartDurationSeconds).toBe(30);
   // A seek back before the block puts the default branch in play again.
   take(resolveChart(play.resolvedChart!), [1]);
   expect(sounds()).toEqual([4]);
+});
+
+describe('the notes in play of a chart with a #CONDITIONAL block', () => {
+  const LINES = [
+    '#BPM 240',
+    '#WAV01 a.wav',
+    '#00111:01',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=1',
+    '#00212:0101',
+    '#00213:01',
+    '#002D4:01',
+    '#00235:01',
+    '#DEFAULT',
+    '#00211:01',
+    '#002D6:01',
+    '#00237:01',
+    '#ENDCONDITIONAL',
+    '#00311:01',
+  ];
+  const load = (options: ConstructorParameters<typeof PlaySession>[0] = {}): PlaySession => {
+    const entry: LibraryChart = {
+      id: 'branches',
+      sourceId: 'branches',
+      sourceLabel: 'branches',
+      sourceKind: 'directory',
+      chartPath: 'branches.bms',
+      directoryLabel: '',
+      fileLabel: 'branches.bms',
+      title: 'branches',
+      totalNotes: 3,
+      chart: parseChart(LINES.join('\n'), 'bms'),
+    };
+    const play = new PlaySession({ judgeRuleset: 'lr2', ...options });
+    play.chart = entry;
+    prepareChart(play, entry);
+    return play;
+  };
+  const channelsOf = (play: PlaySession) => ({
+    notes: play.notes.map((note) => note.channel),
+    drawNotes: play.drawNotes.map((note) => note.channel),
+    mineNotes: play.mineNotes.map((mine) => mine.channel),
+    invisibleNotes: play.invisibleNotes.map((note) => note.channel),
+  });
+  const DEFAULT_PATH = {
+    notes: ['11', '11', '11'],
+    drawNotes: ['11', '11', '11'],
+    mineNotes: ['16'],
+    invisibleNotes: ['17'],
+  };
+
+  test('are those of the default branch until the engine plays, and so is their count', () => {
+    const play = load();
+    expect(channelsOf(play)).toEqual(DEFAULT_PATH);
+    expect(play.score.total).toBe(3);
+    // The lanes are there for every branch: a block does not add one during the play.
+    expect(play.laneChannels).toEqual(expect.arrayContaining(['11', '12', '13']));
+  });
+
+  test('are counted for each side of a two-player play', () => {
+    const play = load({ battleMode: 'TWO-PLAYER' });
+    expect(play.secondPlayer!.score.total).toBe(3);
+  });
+
+  test('are listed again when a block picks', async () => {
+    const play = load();
+    const shown: Array<ReturnType<typeof channelsOf>> = [];
+    const prepared = play.preparedChart!;
+    const refresh = prepared.onConditionalTimeline!;
+    prepared.onConditionalTimeline = (...path) => {
+      refresh(...path);
+      shown.push(channelsOf(play));
+    };
+    await autoPlay(play.resolvedChart!, {
+      auto: true,
+      speed: 8,
+      leadInMs: 0,
+      audio: false,
+      judgeRuleset: 'lr2',
+      conditionalChart: play.conditionalChart!,
+      preparedChart: prepared,
+      createUIRuntime: async () => ({
+        tuiEnabled: true,
+        start: () => undefined,
+        stop: () => undefined,
+        dispose: () => undefined,
+        triggerPoor: () => undefined,
+        clearPoor: () => undefined,
+      }),
+    });
+    expect(shown).toEqual([
+      DEFAULT_PATH,
+      {
+        notes: ['11', '12', '13', '12', '11'],
+        drawNotes: ['11', '12', '13', '12', '11'],
+        mineNotes: ['14'],
+        invisibleNotes: ['15'],
+      },
+    ]);
+  });
 });
 
 describe('a nanasi pedal chart', () => {

@@ -18,7 +18,7 @@ describe('player', () => {
     // another lane's BAD. The other lane and the later 19 note miss normally, as under beatoraja.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 240;
-    json.metadata.rank = 2;
+    json.metadata.rank = { value: 2, unit: 'index' };
     json.events = [
       { measure: 1, channel: '11', position: [0, 1], value: '01' },
       { measure: 1, channel: '12', position: [3, 10], value: '01' }, // +300 ms
@@ -29,7 +29,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      replayInputs: [{ seq: 0, timeUs: 1_150_000, action: 'down' as const, channels: ['11', '12'], source: 0 }],
+      replayInputs: [{ timeUs: 1_150_000, action: 'down' as const, channels: ['11', '12'], source: 0 }],
     };
 
     const lr2 = await manualPlay(json, { ...base });
@@ -63,10 +63,10 @@ describe('player', () => {
     });
 
     expect(replay!.chart.sha256).toBe('abcdef0123456789');
-    expect(replay!.play.judgeRuleset).toBe('dx');
+    expect(replay!.play.rules.ruleset).toBe('dx');
     const parsed = parseReplay(serializeReplay(replay!));
     expect(parsed.chart.sha256).toBe('abcdef0123456789');
-    expect(parsed.play.judgeRuleset).toBe('dx');
+    expect(parsed.play.rules.ruleset).toBe('dx');
   });
 
   test('player: ESC-interrupted play records an aborted replay', async () => {
@@ -89,7 +89,7 @@ describe('player', () => {
     });
 
     expect(replay).toBeDefined();
-    expect(replay!.play.aborted).toBe(true);
+    expect(replay!.play.end.reason).toBe('quit');
     expect(replay!.inputs).toHaveLength(0);
   });
 
@@ -294,7 +294,7 @@ describe('player', () => {
         '\n',
       ),
     );
-    expect(json.bms.base).toBe(62);
+    expect(json.idBase).toBe(62);
     expect(json.resources.wav['0a']).toBe('lower.wav');
     expect(json.resources.wav['0A']).toBe('upper.wav');
 

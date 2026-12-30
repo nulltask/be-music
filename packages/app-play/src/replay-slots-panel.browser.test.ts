@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { makeChartWith } from '../../player-scene-model/src/test-support/library.ts';
 import { setPlayerLang } from './player-copy.ts';
@@ -32,19 +32,25 @@ function setup() {
   const target = service.targetOf(entry)!;
   const replay: BeMusicReplay = {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     chart: {
       title: 'A: Take 1',
       chartFingerprint: target.id,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 1,
-      notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 500_000 }],
+      judgeRank: {},
+      notes: [{ channel: '11', type: 'normal', timeUs: 500_000 }],
     },
     clock: { unit: 'us', origin: 'chart-zero' },
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
+    },
     inputs: [],
   };
   const payload = { kind: 'chart' as const, replay };
@@ -99,7 +105,7 @@ test('saving from the result updates the slot button and plays that slot from se
   expect(playSlot).toHaveBeenCalledExactlyOnceWith(1);
   await expect(store.read(target, 1)).resolves.toMatchObject({
     kind: 'chart',
-    replay: { chart: { title: 'A: Take 1', noteCount: 1 } },
+    replay: { chart: { title: 'A: Take 1' } },
   });
 });
 

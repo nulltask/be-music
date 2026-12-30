@@ -1,4 +1,4 @@
-import { serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { serializeReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createIndexedDBReplaySlotBackend, REPLAY_SLOT_DB_NAME } from './replay-slot-database.ts';
 import { compressReplayText, ReplaySlotStore, type ReplaySlotTarget } from './replay-slots.ts';
@@ -16,20 +16,26 @@ function resetDatabase(): Promise<void> {
 function replay(title: string): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     chart: {
       title,
       chartFingerprint: CHART.id,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],
-    play: { inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: {
+      inputSources: [],
+      mode: 'manual',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
+    },
   };
 }
 
@@ -145,33 +151,31 @@ describe('replay history across IndexedDB sessions', () => {
     await expect(reopened.read(CHART, 0)).resolves.toEqual({ kind: 'chart', replay: replay(currentTitle) });
   });
 
-  test('opens a legacy database, retains a playable replay, and removes unrecognized and orphaned data', async () => {
-    const key = 'chart:bmfp0:aaaa#0';
-    const source = replay('Legacy take');
+  test('keeps what reads from a database of another revision, and removes the rest with its replay', async () => {
+    const key = 'history:kept';
+    const source = replay('Kept take');
     const compressed = await compressReplayText(serializeReplay(source));
-    // Version 1 held one slot per record and had no storage revision or meta store.
+    const record = {
+      version: 0,
+      key,
+      target: CHART,
+      slots: [0],
+      savedAt: '2026-10-26T00:00:00.000Z',
+      size: compressed.size,
+      title: 'Kept take',
+      exScore: 100,
+      exRate: 0.5,
+      lamp: 'NORMAL',
+    };
     await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open(REPLAY_SLOT_DB_NAME, 1);
+      const open = indexedDB.open(REPLAY_SLOT_DB_NAME, 2);
       open.onupgradeneeded = () => {
         const records = open.result.createObjectStore('replaySlots');
-        records.put(
-          {
-            version: 0,
-            key,
-            target: CHART,
-            slot: 0,
-            savedAt: '2026-10-26T00:00:00.000Z',
-            size: compressed.size,
-            title: 'Legacy take',
-            exScore: 100,
-            exRate: 0.5,
-            lamp: 'NORMAL',
-          },
-          key,
-        );
-        records.put({ version: 0, title: 'Broken' }, 'broken');
+        records.put(record, key);
+        records.put({ ...record, version: 1, key: 'other-version' }, 'other-version');
         const data = open.result.createObjectStore('replaySlotData');
-        for (const storedKey of [key, 'broken', 'orphan']) data.put(compressed, storedKey);
+        for (const storedKey of [key, 'other-version', 'orphan']) data.put(compressed, storedKey);
+        open.result.createObjectStore('meta').put(1, 'revision');
       };
       open.onsuccess = () => {
         open.result.close();
@@ -181,14 +185,12 @@ describe('replay history across IndexedDB sessions', () => {
     });
 
     const backend = createIndexedDBReplaySlotBackend();
-    const migrated = new ReplaySlotStore({ backend });
-    await migrated.load();
-    expect(migrated.history(CHART).map(({ title, slots }) => [title, slots])).toEqual([['Legacy take', [0]]]);
-    await expect(migrated.read(CHART, 0)).resolves.toEqual({ kind: 'chart', replay: source });
-    await expect(backend.listRecords()).resolves.toEqual([
-      expect.objectContaining({ key, slots: [0], title: 'Legacy take' }),
-    ]);
-    await expect(backend.readData('broken')).resolves.toBeUndefined();
+    const store = new ReplaySlotStore({ backend });
+    await store.load();
+    expect(store.history(CHART).map(({ title, slots }) => [title, slots])).toEqual([['Kept take', [0]]]);
+    await expect(store.read(CHART, 0)).resolves.toEqual({ kind: 'chart', replay: source });
+    await expect(backend.listRecords()).resolves.toEqual([record]);
+    await expect(backend.readData('other-version')).resolves.toBeUndefined();
     await expect(backend.readData('orphan')).resolves.toBeUndefined();
   });
 });

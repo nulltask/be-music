@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import * as v from 'valibot';
 import { catalogChartsOf } from '../catalogs/chart-summaries.ts';
+import { outboxStatement } from '../catalogs/events.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import {
@@ -112,7 +113,7 @@ async function preparedRelease(c: RegistryData, draftId: string, generation: num
   if (job === undefined || object === null || object === undefined) {
     throw new Problem(409, 'invalid-state', 'Prepare the draft before publishing it.');
   }
-  return { job, prepared: await readStoredManifest(object, 'draft') };
+  return { job, prepared: await readStoredManifest(object) };
 }
 
 /**
@@ -355,8 +356,8 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     // The compare-and-set: the draft unchanged and the revision still free.
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
-         state, visibility, rights_json, published_at, catalog_charts_json, catalog_metadata_due_at)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13, null where ${draftReady}
+         state, visibility, rights_json, published_at, catalog_charts_json)
+       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13 where ${draftReady}
          and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
     ).bind(
       draftId,
@@ -403,7 +404,12 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     ).bind(releaseId, distributionId, now, draftId),
     ...joinPackageStatements(c, actor, draftId, releaseId),
     ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
-    outboxStatement(c, releaseId, 'release.published', { releaseId, distributionId, revision, visibility }),
+    outboxStatement(
+      c,
+      'release.published',
+      { releaseId, distributionId, revision, visibility },
+      { sql: released, params: [releaseId] },
+    ),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?2, ?3, ?4, 'release.publish', ?1, ?5, ?6, ?7 where ${released}`,
@@ -572,15 +578,6 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
   ];
 }
 
-/** An outbox event, written only if the Release exists (the guard of the batch it runs in). */
-function outboxStatement(c: RegistryData, releaseId: string, eventType: string, payload: Record<string, unknown>) {
-  const now = c.get('deps').now();
-  return c.env.DB.prepare(
-    `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-     select ?2, ?3, ?4, 'pending', 0, ?5, ?5 where exists (select 1 from releases where id = ?1)`,
-  ).bind(releaseId, newId(c), eventType, JSON.stringify(payload), now);
-}
-
 export const yankSchema = v.strictObject({
   reason: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(500))),
 });
@@ -637,10 +634,12 @@ export function takedownStatements(
     DB.prepare(
       `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
     ).bind(row.id, now, row.draftId),
-    DB.prepare(
-      `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-       select ?3, 'release.yanked', ?4, 'pending', 0, ?2, ?2 where ${yanked}`,
-    ).bind(row.id, now, newId(c), JSON.stringify({ releaseId: row.id, distributionId: row.distributionId })),
+    outboxStatement(
+      c,
+      'release.yanked',
+      { releaseId: row.id, distributionId: row.distributionId },
+      { sql: yanked, params: [row.id, now] },
+    ),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?3, ?4, ?5, ?6, ?1, ?7, ?2, ?8 where ${yanked}`,

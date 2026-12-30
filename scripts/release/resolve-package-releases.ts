@@ -2,7 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { shouldReleasePackage, type ReleasablePackageJSON } from './package-release.ts';
+import {
+  releaseJobOutputs,
+  shouldReleasePackage,
+  type PackageRelease,
+  type ReleasablePackageJSON,
+} from './package-release.ts';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repositoryDir = resolve(scriptDir, '..', '..');
@@ -25,18 +30,6 @@ interface ResolveReleaseOptions {
 }
 
 type PackageJSONLike = ReleasablePackageJSON;
-
-interface PackageRelease {
-  packageSlug: string;
-  packageName: string;
-  packageDir: string;
-  version: string;
-  tagName: string;
-  releaseTitle: string;
-  notes: string;
-  isSEAPackage: boolean;
-  archiveBaseName: string;
-}
 
 function parseArgs(argv: string[]): ResolveReleaseOptions {
   const options: ResolveReleaseOptions = {
@@ -141,16 +134,6 @@ function extractReleaseNotes(changelogText: string, version: string): string {
   return sectionLines.join('\n').trim() || `Released ${version}.`;
 }
 
-function setGitHubOutput(lines: string[], name: string, value: string): void {
-  if (value.includes('\n')) {
-    lines.push(`${name}<<EOF`);
-    lines.push(value);
-    lines.push('EOF');
-    return;
-  }
-  lines.push(`${name}=${value}`);
-}
-
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const packageDirs = listPackageDirs(options.head);
@@ -193,25 +176,13 @@ async function main(): Promise<void> {
     });
   }
 
-  const seaReleases = releases.filter((release) => release.isSEAPackage);
-  const playerTUIRelease = seaReleases.find((release) => release.packageSlug === 'player-terminal');
-  const audioRendererRelease = seaReleases.find((release) => release.packageSlug === 'chart-audio-renderer');
-
   if (options.jsonOutput) {
-    await writeFile(options.jsonOutput, `${JSON.stringify({ releases, seaReleases }, null, 2)}\n`, 'utf8');
+    await writeFile(options.jsonOutput, `${JSON.stringify(releases, null, 2)}\n`, 'utf8');
   }
 
   if (options.githubOutput) {
-    const outputLines: string[] = [];
-    setGitHubOutput(outputLines, 'has_releases', releases.length > 0 ? 'true' : 'false');
-    setGitHubOutput(outputLines, 'has_sea_releases', seaReleases.length > 0 ? 'true' : 'false');
-    setGitHubOutput(outputLines, 'release_player_tui', playerTUIRelease ? 'true' : 'false');
-    setGitHubOutput(outputLines, 'release_audio_renderer', audioRendererRelease ? 'true' : 'false');
-    setGitHubOutput(outputLines, 'player_tui_version', playerTUIRelease?.version ?? '');
-    setGitHubOutput(outputLines, 'audio_renderer_version', audioRendererRelease?.version ?? '');
-    setGitHubOutput(outputLines, 'releases_json', JSON.stringify(releases));
-    setGitHubOutput(outputLines, 'sea_releases_json', JSON.stringify(seaReleases));
-    await writeFile(options.githubOutput, `${outputLines.join('\n')}\n`, { encoding: 'utf8', flag: 'a' });
+    const outputLines = Object.entries(releaseJobOutputs(releases)).map(([name, value]) => `${name}=${value}\n`);
+    await writeFile(options.githubOutput, outputLines.join(''), { encoding: 'utf8', flag: 'a' });
   }
 
   process.stdout.write(`${JSON.stringify(releases, null, 2)}\n`);

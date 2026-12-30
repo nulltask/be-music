@@ -1,6 +1,6 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import { CourseRunService } from './courses.ts';
@@ -38,7 +38,13 @@ function grade(): LibraryCourse {
 /** A stage's replay with a result: the gauge where the stage left it. */
 function stageLog(final = 80): BeMusicReplay {
   return {
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE' },
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+    },
     results: {
       native: {
         ruleset: 'be-music/native',
@@ -109,7 +115,9 @@ describe('CourseRunService', () => {
     // The class gauges end the run there, as beatoraja does: the course result shows it as a failed run.
     const beatoraja = courses.beginRun(grade());
     const log = stageLog(40);
-    expect(courses.giveUp(beatoraja, { ...log, play: { ...log.play, judgeRuleset: 'beatoraja' } })).toBe('finished');
+    expect(courses.giveUp(beatoraja, { ...log, play: { ...log.play, rules: createReplayRules('beatoraja') } })).toBe(
+      'finished',
+    );
     expect(beatoraja.run.finished).toBe(true);
   });
 

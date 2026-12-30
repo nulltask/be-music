@@ -1,4 +1,4 @@
-import { type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicCourseReplay, type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import type { RecordPlay } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
 import { computeChartFingerprint } from '@be-music/chart-model';
@@ -12,7 +12,6 @@ import {
   DEFAULT_REPLAY_AUTO_SAVE_RULES,
   decompressReplayText,
   normalizeReplayAutoSaveRules,
-  parseReplaySlotRecord,
   planReplayHistoryEviction,
   parseReplayHistoryRecord,
   qualifiesReplayAutoSave,
@@ -32,26 +31,26 @@ const OTHER: ReplaySlotTarget = { kind: 'chart', id: 'bmfp0:bbbb' };
 function replay(title = 'Fixture A', chartFingerprint = 'bmfp0:aaaa'): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: '2026-10-26T03:00:00.000Z',
     chart: {
       title,
       chartFingerprint,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
-    inputs: [{ seq: 0, timeUs: 1000, action: 'down', channels: ['11'], source: 0 }],
+    inputs: [{ timeUs: 1000, action: 'down', channels: ['11'], source: 0 }],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
     },
   };
 }
@@ -59,7 +58,7 @@ function replay(title = 'Fixture A', chartFingerprint = 'bmfp0:aaaa'): BeMusicRe
 function courseLog(): BeMusicCourseReplay {
   return {
     format: 'be-music-course-replay',
-    version: 0,
+    version: '0.0.0',
     createdAt: '2026-10-26T03:00:00.000Z',
     course: { name: 'FIX GRADE', kind: 'grade', constraints: [], trophies: [] },
     stages: [{ played: true, replay: replay() }],
@@ -199,15 +198,20 @@ describe('planReplayHistoryEviction', () => {
   });
 });
 
-describe('parseReplaySlotRecord', () => {
+describe('parseReplayHistoryRecord', () => {
   test('reads a record of this version back, and nothing else', () => {
-    const stored = { ...record(replaySlotKey(CHART, 0), 10, 0.5) };
-    expect(parseReplaySlotRecord(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
-    expect(parseReplaySlotRecord({ ...stored, version: 1 })).toBeUndefined();
-    expect(parseReplaySlotRecord({ ...stored, version: 2 })).toBeUndefined();
-    expect(parseReplaySlotRecord({ ...stored, slot: 4 })).toBeUndefined();
-    expect(parseReplaySlotRecord({ ...stored, key: 'chart:other#0' })).toBeUndefined();
-    expect(parseReplaySlotRecord(null)).toBeUndefined();
+    const { slot, ...metadata } = record(replaySlotKey(CHART, 0), 10, 0.5);
+    const stored = { ...metadata, slots: [slot] };
+    expect(parseReplayHistoryRecord(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+    for (const other of [
+      { ...stored, version: 1 },
+      { ...stored, version: undefined },
+      { ...stored, slots: [4] },
+      { ...stored, slots: [0, 0] },
+      { ...metadata, slot },
+      null,
+    ])
+      expect(parseReplayHistoryRecord(other)).toBeUndefined();
   });
 });
 
@@ -274,17 +278,17 @@ describe('ReplaySlotStore', () => {
     expect(backend.data.has(first.key)).toBe(false);
   });
 
-  test('reads legacy slot metadata using its original data key', async () => {
-    const backend = createMemoryReplaySlotBackend();
-    const stored = record(replaySlotKey(CHART, 0), 10, 0.5);
-    const parsed = parseReplayHistoryRecord(stored);
-    expect(parsed).toMatchObject({ key: stored.key, slots: [0] });
-    expect(parseReplayHistoryRecord({ ...parsed, slots: [4] })).toBeUndefined();
-    const store = new ReplaySlotStore({ backend: { ...backend, listRecords: async () => [stored] } });
-    backend.data.set(stored.key, await compressReplayText(JSON.stringify(replay())));
+  test('leaves out the records it cannot read, and says so of a replay it cannot', async () => {
+    const memory = createMemoryReplaySlotBackend();
+    const { slot, ...metadata } = record(replaySlotKey(CHART, 0), 10, 0.5);
+    const stored = { ...metadata, slots: [slot] };
+    const store = new ReplaySlotStore({
+      backend: { ...memory, listRecords: async () => [{ ...stored, version: 1 }, stored, { ...metadata, slot }] },
+    });
+    memory.data.set(stored.key, await compressReplayText(JSON.stringify({ ...replay(), version: 1 })));
     await store.load();
-    expect(store.history(CHART)).toEqual([parsed]);
-    expect(await store.read(CHART, 0)).toEqual({ kind: 'chart', replay: replay() });
+    expect(store.history(CHART)).toEqual([stored]);
+    await expect(store.read(CHART, 0)).rejects.toThrow('version');
   });
 
   test('refreshes selections before writing when two open stores share the backend', async () => {

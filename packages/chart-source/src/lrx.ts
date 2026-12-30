@@ -61,8 +61,6 @@ export interface LRXExtensions {
   laneType?: number;
   /** `.lrh` `category`: 0..4 official easy / normal / hard / lunatic / extra, 5 / 6 edit (extra), 7 / 8 remix (extra). */
   category?: number;
-  /** `.lrh` `lrslevel`, the native level (also `metadata.playLevel`). */
-  level?: number;
   /** `.lrh` `bmslevel`, the level on the BMS scale. */
   bmsLevel?: number;
   /** `.lrh` `sequencetitle`: the chart's own name. */

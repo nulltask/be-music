@@ -1,5 +1,5 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import {
   DEFAULT_PLAY_OPTIONS,
   type CourseView,
@@ -424,6 +424,17 @@ describe('resolveLR2ResultState ops off the play', () => {
     expect(ops.has(LR2_OP.LOADED)).toBe(false);
   });
 
+  it('lights the gauge op of the gauge played, by the name its ruleset gives it', () => {
+    const gaugeOps = (gaugeType: string) => {
+      const { ops } = resolveLR2ResultState({
+        result: { ...makeResult({ difficulty: 3, total: 100, exScore: 150 }), gaugeType },
+      });
+      return [ops.has(LR2_OP.GAUGE_1P_NORMAL), ops.has(LR2_OP.GAUGE_1P_RED)];
+    };
+    for (const id of ['NORMAL', 'ASSISTED-EASY', 'EX-NORMAL']) expect(gaugeOps(id), id).toEqual([true, false]);
+    for (const id of ['HAZARD', 'EX-HARD', 'EX-HAZARD']) expect(gaugeOps(id), id).toEqual([false, true]);
+  });
+
   it('lights the secured ranks, the gauge range and who won', () => {
     const { ops } = resolveLR2ResultState({
       result: makeResult({ total: 100, exScore: 120, perfect: 60 }),
@@ -608,7 +619,14 @@ describe('resolveLR2ResultState values', () => {
   it('lights the options the play cleared with beside the ones the record had', () => {
     const replay = {
       chart: { notes: [] },
-      play: { mode: 'manual', gauge: 'HARD', randomLane: { p1: 'MIRROR' } },
+      play: {
+        mode: 'manual',
+        rules: createReplayRules('lr2'),
+        autoScratch: { p1: false, p2: false },
+        gauge: { p1: 'HARD' },
+        randomLane: { p1: 'MIRROR' },
+        end: { reason: 'complete' },
+      },
     } as unknown as BeMusicReplay;
     const { ops } = resolveLR2ResultState({
       result: { ...makeResult({ cleared: true, total: 100, exScore: 150 }), lamp: 'HARD', replay },

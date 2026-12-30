@@ -8,6 +8,7 @@ import { assertPrepareSlotFree } from '../prepare/start.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
 import type { ScanReport } from '../scan/analyze.ts';
+import { readScanReport } from '../scan/stored-report.ts';
 import { loadDraftFor } from './drafts.ts';
 import { jobView, type JobView } from './inventory.ts';
 
@@ -145,6 +146,7 @@ export async function loadScanReport(
     throw notFound('A scan report of the current files');
   }
   const object = await c.env.STAGING?.get(job.reportKey);
-  if (object === undefined || object === null) throw notFound('A scan report of the current files');
-  return { job: jobView(job), report: (await object.json()) as ScanReport };
+  const report = object === undefined || object === null ? undefined : await readScanReport(object);
+  if (report === undefined) throw notFound('A scan report of the current files');
+  return { job: jobView(job), report };
 }

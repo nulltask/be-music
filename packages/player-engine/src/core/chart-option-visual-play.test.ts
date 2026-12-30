@@ -27,7 +27,6 @@ test('HIDDEN, CHANGE-HS and CRAZY reach engine frames and leave judging, audio, 
   });
   const plain = parseBMS(source);
   delete plain.bms.options;
-  delete plain.bms.option;
   plain.bms.changeOption = {};
   plain.events = plain.events.filter((event) => event.channel !== 'A6');
   plain.events.push({ measure: 2, channel: '99', position: [1, 2], value: '01' });
@@ -52,7 +51,7 @@ test('HIDDEN, CHANGE-HS and CRAZY reach engine frames and leave judging, audio, 
   expect(checkReplayEligibility(result.replay!)).toEqual(checkReplayEligibility(baseline.replay!));
   const saved = parseReplay(serializeReplay(result.replay!));
   expect(saved.chart.chartOptions).toEqual({
-    version: 3,
+    version: 0,
     initial: { hidden: 'SUDDEN', changeHS: 'NAZO' },
     cues: [
       { timeUs: 2000000, state: { hidden: 'STEALTH', changeHS: 'NAZO' } },
@@ -62,12 +61,12 @@ test('HIDDEN, CHANGE-HS and CRAZY reach engine frames and leave judging, audio, 
   });
 });
 
-test('a version-1 recorded program plays without the version-2 families the source now declares', async () => {
+test('a recorded program plays without the options the source declares beyond it', async () => {
   const states: (object | undefined)[] = [];
   await observePlay({
     driver: 'manual',
     chart: parseBMS(source),
-    options: { replayInputs: [], chartOptionProgram: { version: 1, initial: {}, cues: [] } },
+    options: { replayInputs: [], chartOptionProgram: { version: 0, initial: {}, cues: [] } },
     onFrame: (frame) => states.push(frame.chartOptions),
   });
   expect(states.length).toBeGreaterThan(0);
@@ -97,7 +96,7 @@ test('NONSTOP places a visual-only stage program and releases it at the next sta
   const plain = parseBMS('#BPM 120\n#00211:01');
   const stitched = stitchNonstopCourse([{ chart: first }, { chart: plain }], { connections: ['cut'] });
   if (!stitched.ok) throw new Error(stitched.reason);
-  expect(stitched.map.chartOptions?.version).toBe(3);
+  expect(stitched.map.chartOptions?.version).toBe(0);
   expect(stitched.map.chartOptions?.initial).toEqual({ hidden: 'HIDDEN' });
   const next = stitched.map.stages[1]!.windowStart;
   const states: { seconds: number; hidden?: string }[] = [];

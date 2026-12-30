@@ -1,4 +1,4 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { describeReplaySlotSave, ResultReplaySlots, type ResultReplaySave } from './replay-slot-service.ts';
 import { createMemoryReplaySlotBackend, ReplaySlotStore, type ReplaySlotTarget } from './replay-slots.ts';
@@ -8,26 +8,26 @@ const CHART: ReplaySlotTarget = { kind: 'chart', id: 'bmfp0:aaaa' };
 function replay(): BeMusicReplay {
   return {
     format: 'be-music-replay',
-    version: 0,
+    version: '0.0.0',
     clock: { unit: 'us', origin: 'chart-zero' },
     createdAt: '2026-10-26T03:00:00.000Z',
     chart: {
       title: 'Fixture A',
       chartFingerprint: CHART.id,
       sourceFormat: 'bms',
-      laneMode: '7keys',
+      laneMode: '7 KEY SP',
       lnMode: 1,
-      judgeRank: { percent: 75 },
-      noteCount: 0,
+      judgeRank: {},
       notes: [],
     },
     inputs: [],
     play: {
       inputSources: [{ id: 0, kind: 'key', device: 'keyboard', label: 'z' }],
       mode: 'manual',
-      autoScratch: false,
-      gauge: 'GROOVE',
-      judgeRuleset: 'lr2',
+      autoScratch: { p1: false, p2: false },
+      rules: createReplayRules('lr2'),
+      end: { reason: 'complete' },
+      gauge: { p1: 'GROOVE' },
     },
   };
 }

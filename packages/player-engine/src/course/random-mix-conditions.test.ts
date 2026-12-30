@@ -59,8 +59,6 @@ describe('RANDOM MIX conditions', () => {
         difficulties: [5, 9, 2],
         estimateDifficulty: false,
         count: 'infinity',
-        // An earlier version kept how many runs to play in a row; it is dropped.
-        loops: 500,
       }),
     ).toEqual({
       keyMode: 14,
@@ -72,19 +70,14 @@ describe('RANDOM MIX conditions', () => {
       allowBPMChanges: true,
       count: 'infinity',
     });
-    expect(normalizeRandomMixConditions({ count: 0, loops: 'infinity', by: 'other' })).toEqual({
+    expect(normalizeRandomMixConditions({ count: 0, by: 'other' })).toEqual({
       ...DEFAULT_RANDOM_MIX_CONDITIONS,
       count: 1,
     });
   });
 
-  test('normalize reads the key-mode set an earlier version kept as one key mode', () => {
-    // The fallback's key mode when the set holds it, else the set's lowest.
-    expect(normalizeRandomMixConditions({ keyModes: [14, 7, 'x', -1] }).keyMode).toBe(7);
-    expect(normalizeRandomMixConditions({ keyModes: [14, 10] }).keyMode).toBe(10);
-    expect(normalizeRandomMixConditions({ keyModes: [] }).keyMode).toBe(7);
-    // A stored key mode wins over a leftover set; a malformed one falls back.
-    expect(normalizeRandomMixConditions({ keyMode: 5, keyModes: [14] }).keyMode).toBe(5);
+  test('normalize falls back on a malformed key mode', () => {
+    expect(normalizeRandomMixConditions({ keyMode: 5 }).keyMode).toBe(5);
     expect(normalizeRandomMixConditions({ keyMode: 0 }).keyMode).toBe(7);
     expect(
       normalizeRandomMixConditions({ keyMode: 7.5 }, { ...DEFAULT_RANDOM_MIX_CONDITIONS, keyMode: 9 }).keyMode,

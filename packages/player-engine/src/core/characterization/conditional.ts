@@ -58,10 +58,20 @@ export async function playConditional(request: ConditionalPlayRequest) {
   const leavesDefault = replay.chart.conditionalBlocks?.some(
     ({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch,
   );
+  // A document whose `#DEFAULT` branches reverse has no timing to check the notes by.
+  const reverses = document.timeline.some(
+    ({ type, v }: { type: string; v: unknown }) => type === 'bpm' && String(v).startsWith('-'),
+  );
   expect(verifyReplayChart(replay, document)).toEqual(
-    leavesDefault ? { status: 'unchecked', reason: 'conditional' } : { status: 'verified' },
+    leavesDefault ? { status: 'unchecked', reason: reverses ? 'timing' : 'conditional' } : { status: 'verified' },
   );
   return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
+}
+
+/** A line with one object on `channel`, `atMs` into the measure (a second long). */
+export function at(measure: number, channel: string, atMs: number, value = '01'): string {
+  const cells = Array.from({ length: 1000 / 5 }, (_, index) => (index === atMs / 5 ? value : '00'));
+  return `#${String(measure).padStart(3, '0')}${channel}:${cells.join('')}`;
 }
 
 /**

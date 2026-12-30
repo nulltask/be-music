@@ -25,7 +25,6 @@ import {
   showsLR2RankingCounts,
   type LR2ResultState,
 } from '@be-music/skin-lr2/state';
-import type { GaugeType } from '@be-music/player-engine/ruleset';
 import { scrollCourseStages, type ChartRanking, type PlayResult } from '@be-music/player-scene-model';
 import { Color, Container, Graphics, type Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -397,7 +396,7 @@ export class LR2ResultView implements ResultView {
     if (shown === undefined) return;
     const { index } = chart.source;
     if (index !== 0 && index !== 1) return;
-    const single = result.course !== undefined || isLR2RedGauge((shown.gaugeType ?? 'GROOVE') as GaugeType);
+    const single = result.course !== undefined || isLR2RedGauge(shown.gaugeType ?? 'GROOVE');
     if (single && index === 0) return;
     this.drawChart(ctx, slice, chart, dst, {
       points: shown.gaugeHistory.map((sample) => ({ x: sample.progress, y: sample.value / 100 })),

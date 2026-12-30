@@ -9,8 +9,7 @@
       "subtitle": "",
       "artist": "Be-Music Dev Team",
       "genre": "TEST",
-      "playLevel": 5,
-      "total": 100
+      "playLevel": 5
     },
     "resources": {
       "wav": {
@@ -23,6 +22,9 @@
       "stop": {
         "01": 19.2
       },
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [
@@ -33,12 +35,6 @@
     ],
     "bmson": {
       "info": {
-        "title": "BMSON Lines Resolution Test",
-        "subtitle": "",
-        "artist": "Be-Music Dev Team",
-        "genre": "TEST",
-        "level": 5,
-        "initBPM": 150,
         "resolution": 240
       },
       "bga": {
@@ -47,7 +43,8 @@
         "layerEvents": [],
         "poorEvents": []
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 4
     },
     "controlFlow": [],
     "events": [
@@ -152,22 +149,22 @@
         "sourceFormat": "bmson",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 3,
+        "judgeRank": {},
         "headerBPM": 150,
         "bpmRange": {
           "min": 150,
           "max": 180
         },
-        "chartFingerprint": "bmfp0:593154f90f18ed4e7a4c6a8b857eb3c0ad224e355e406f574bd1d106959e562f",
-        "playFingerprint": "bmfp0:593154f90f18ed4e7a4c6a8b857eb3c0ad224e355e406f574bd1d106959e562f",
+        "chartFingerprint": "bmfp0:02d9ac496b46349892f09597125f4da4d19b203cf3f4978d191e1f6334b32c17",
+        "playFingerprint": "bmfp0:02d9ac496b46349892f09597125f4da4d19b203cf3f4978d191e1f6334b32c17",
         "title": "BMSON Lines Resolution Test",
         "artist": "Be-Music Dev Team",
         "genre": "TEST",
         "playLevel": "5",
-        "total": 100
+        "total": {
+          "value": 100,
+          "unit": "percent"
+        }
       },
       "notes": [
         "0 11 normal",

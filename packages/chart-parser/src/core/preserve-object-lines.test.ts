@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { parseBMS, parseBMSBytes } from '../index.ts';
+import { listObjectLinesOutsideControlFlow, parseBMS, parseBMSBytes } from '../index.ts';
 
 const FIXTURES = new URL('../../../../test/fixtures/', import.meta.url);
 const CHARTS = readdirSync(FIXTURES).filter((name) => /\.(bms|bme|bml|pms)$/i.test(name));
@@ -10,7 +10,7 @@ const CHARTS = readdirSync(FIXTURES).filter((name) => /\.(bms|bme|bml|pms)$/i.te
 function withoutObjectLines(chart: BeMusicJSON): BeMusicJSON {
   const captured = new Set<unknown>(chart.bms.controlFlow);
   const sourceLines = chart.preservation.bms.sourceLines.filter((line) => line.kind !== 'object' || captured.has(line));
-  return { ...chart, preservation: { ...chart.preservation, bms: { sourceLines, objectLines: [] } } };
+  return { ...chart, preservation: { ...chart.preservation, bms: { sourceLines } } };
 }
 
 describe('parseBMS without the object lines', () => {
@@ -43,6 +43,6 @@ describe('parseBMS without the object lines', () => {
     expect(chart.events.filter(({ channel }) => channel === '08').map((event) => event.bmsLineOrder)).toEqual([
       3, 6, 14,
     ]);
-    expect(chart.preservation.bms.objectLines).toEqual([]);
+    expect(listObjectLinesOutsideControlFlow(chart.preservation.bms.sourceLines)).toEqual([]);
   });
 });

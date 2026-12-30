@@ -9,6 +9,7 @@ import {
   type BeMusicReplay,
   type ReplayCourseStageEntry,
   type RulesetChartFacts,
+  createReplayRules,
 } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -39,7 +40,7 @@ function chartEntry(id: string, changes: Partial<LibraryChart> = {}): LibraryCha
   };
 }
 
-/** A replay recorded on `chart` (its SHA-256, path, title and artist as given), in `mode`. */
+/** A replay recorded on `chart` (its SHA-256, title and artist as given), in `mode`; `chartPath` as an old one has it. */
 function replay(
   chart: { sha256?: string; chartPath?: string; title?: string; artist?: string },
   mode: 'auto' | 'manual' = 'auto',
@@ -50,7 +51,13 @@ function replay(
       ...(chart.title !== undefined ? { title: chart.title } : {}),
       ...(chart.artist !== undefined ? { artist: chart.artist } : {}),
     },
-    play: { mode, ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}) },
+    play: {
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+      rules: createReplayRules('lr2'),
+      mode,
+      ...(chart.chartPath !== undefined ? { native: { chartPath: chart.chartPath } } : {}),
+    },
   } as unknown as BeMusicReplay;
 }
 
@@ -179,18 +186,27 @@ describe('ReplayRoute', () => {
     expect(await h.route.findRecordedChart(fingerprinted)).toBe(h.charts[0]);
   });
 
-  test('the chart is found by its file hash first, then by its recorded path, then by title and artist', async () => {
+  test('the chart is found by its file hash first, then by its fingerprint, then by title and artist', async () => {
     const h = harness();
-    // The hash wins over a path that names another chart.
-    vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-c', chartPath: 'a.bms' }));
+    // The hash wins over a title that names another chart.
+    vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-c', title: 'a' }));
     await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[2], expect.anything());
 
-    vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-gone', chartPath: 'b.bms', title: 'a' }));
+    // Of two charts of one title, the fingerprint finds the second.
+    h.charts[2]!.chart.events.push({ measure: 1, channel: '11', position: [0, 1], value: '01' });
+    const fingerprinted = replay({ sha256: 'sha-gone', title: 'Twin' });
+    fingerprinted.chart.chartFingerprint = computeChartFingerprint(h.charts[2]!.chart, { chartPath: 'c.bms' });
+    vi.mocked(parseReplay).mockReturnValueOnce(fingerprinted);
     await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[1], expect.anything());
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[2], expect.anything());
 
-    vi.mocked(parseReplay).mockReturnValueOnce(replay({ chartPath: 'gone.bms', title: 'Twin', artist: 'two' }));
+    // The path an old replay recorded names a folder of its player's, not a chart here.
+    vi.mocked(parseReplay).mockReturnValueOnce(replay({ chartPath: 'b.bms', title: 'a' }));
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[0], expect.anything());
+
+    vi.mocked(parseReplay).mockReturnValueOnce(replay({ title: 'Twin', artist: 'two' }));
     await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[2], expect.anything());
 
@@ -256,7 +272,7 @@ describe('ReplayRoute', () => {
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 0)).toBe(false);
     vi.mocked(h.deps.replaySlots.store.read).mockRejectedValueOnce(new Error('broken'));
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 1)).toBe(true);
-    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read'));
+    await vi.waitFor(() => expect(h.deps.setStatus).toHaveBeenCalledWith('Replay slot 2 could not be read: broken'));
     expect(h.deps.playChart).not.toHaveBeenCalled();
   });
 });
@@ -268,19 +284,44 @@ function courseReplay(
   kind: 'grade' | 'nonstop',
   stages: Array<{ sha256: string; title?: string } | { md5: string }>,
 ): BeMusicCourseReplay {
-  return {
+  const file = {
     format: 'be-music-course-replay',
-    version: 1,
+    version: '0.0.0',
     course: { name: 'Dan', kind, constraints: ['grade'], trophies: [] },
+  } as const;
+  if (kind === 'nonstop') {
+    const placement = { offsetUs: 0, windowStartUs: 0, rate: 1 };
+    return {
+      ...file,
+      nonstop: {
+        connections: ['cut'],
+        placement: 'intended',
+        stitch: 0,
+        replay: {
+          ...replay({}),
+          chart: { notes: [] },
+          inputs: [],
+          play: {
+            mode: 'manual',
+            rules: createReplayRules('lr2'),
+            autoScratch: { p1: false, p2: false },
+            gauge: { p1: 'GROOVE' },
+            end: { reason: 'complete' },
+          },
+        } as never,
+        stages: stages.map((chart) => ({ chart, ...placement })),
+        noteStages: [],
+      },
+    } as unknown as BeMusicCourseReplay;
+  }
+  return {
+    ...file,
     stages: stages.map((stage): ReplayCourseStageEntry =>
       'sha256' in stage
         ? { played: true, replay: replay({ sha256: stage.sha256, ...(stage.title ? { title: stage.title } : {}) }) }
         : { played: false, md5: stage.md5, facts: {} as RulesetChartFacts },
     ),
-    ...(kind === 'nonstop'
-      ? { nonstop: { connections: ['cut'], placement: 'intended', replay: replay({}), stages: [], noteStages: [] } }
-      : {}),
-  } as BeMusicCourseReplay;
+  } as unknown as BeMusicCourseReplay;
 }
 
 describe('ReplayRoute course replays', () => {

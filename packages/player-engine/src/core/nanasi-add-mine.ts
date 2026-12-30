@@ -17,7 +17,7 @@
  */
 
 /** nanasigroove positions per beat (192 to a 4/4 measure). */
-const UNITS_PER_BEAT = 48;
+export const NANASI_UNITS_PER_BEAT = 48;
 /** A candidate this close to a note on its lane (inclusive) is skipped. */
 const NOTE_CLEARANCE_UNITS = 12;
 /** Every step adds this much. */
@@ -78,10 +78,10 @@ export function addNanasiMines(
   random: NanasiRandom,
 ): NanasiMine[] {
   const mines: NanasiMine[] = [];
-  const endUnits = endBeat * UNITS_PER_BEAT;
+  const endUnits = endBeat * NANASI_UNITS_PER_BEAT;
   for (const lane of lanes) {
     const pattern = drawLanePattern(random);
-    const notes = (noteBeats.get(lane) ?? []).map((beat) => beat * UNITS_PER_BEAT).sort((a, b) => a - b);
+    const notes = (noteBeats.get(lane) ?? []).map((beat) => beat * NANASI_UNITS_PER_BEAT).sort((a, b) => a - b);
     // The first note not yet too far behind: the positions only move forward, so no note before it blocks one again.
     let near = 0;
     let position = draw(random, pattern.firstStep) + STEP_BASE_UNITS;
@@ -91,7 +91,7 @@ export function addNanasiMines(
         const blocked = near < notes.length && Math.abs(notes[near]! - position) <= NOTE_CLEARANCE_UNITS;
         if (!blocked) {
           const points = drawDamagePoints(random, pattern.thresholds);
-          mines.push({ lane, beat: position / UNITS_PER_BEAT, damage: points > 0 ? points / 2 : 0 });
+          mines.push({ lane, beat: position / NANASI_UNITS_PER_BEAT, damage: points > 0 ? points / 2 : 0 });
         }
       }
       position += draw(random, pattern.step) + STEP_BASE_UNITS;

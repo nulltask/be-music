@@ -18,14 +18,18 @@ import {
 
 describe('resolvePlugoutJudgeRank', () => {
   test('reads an authored rank as plugout does, 0–2 as written and anything else as 3', () => {
-    const rank = (sourceRank: number) => resolvePlugoutJudgeRank({ judgeRank: { percent: 75, sourceRank } });
+    const rank = (sourceRank: number) =>
+      resolvePlugoutJudgeRank({ judgeRank: { rank: { value: sourceRank, unit: 'index' } } });
     expect([0, 1, 2, 3, 4, -1, 2.7].map(rank)).toEqual([0, 1, 2, 3, 3, 3, 2]);
   });
 
   test('falls back to the nearest rank on the LR2 percent axis', () => {
-    const rank = (percent: number) => resolvePlugoutJudgeRank({ judgeRank: { percent } });
-    expect([25, 50, 75, 100, 125, 10].map(rank)).toEqual([0, 1, 2, 3, 3, 0]);
-    expect(rank(Number.NaN)).toBe(2);
+    // A `#DEFEXRANK` or bmson `judge_rank` of 100 is NORMAL, 75 % on that axis.
+    const rank = (defExRank: number) => resolvePlugoutJudgeRank({ judgeRank: { defExRank } });
+    expect([100 / 3, 200 / 3, 100, 400 / 3, 500 / 3, 40 / 3].map(rank)).toEqual([0, 1, 2, 3, 3, 0]);
+    const authored = (value: number) => resolvePlugoutJudgeRank({ judgeRank: { rank: { value, unit: 'percent' } } });
+    expect([200 / 3, 100].map(authored)).toEqual([1, 2]);
+    expect(resolvePlugoutJudgeRank({ judgeRank: {} })).toBe(2);
   });
 });
 
@@ -214,9 +218,9 @@ describe('plugout score and lamps', () => {
 describe("resolveRuleset('plugout')", () => {
   const chart: RulesetChartFacts = {
     sourceFormat: 'bms',
-    laneMode: '7keys',
+    laneMode: '7 KEY SP',
     lnMode: 1,
-    judgeRank: { percent: 75, sourceRank: 1 },
+    judgeRank: { rank: { value: 1, unit: 'index' } },
     notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 0, 2: 5, 3: 0, 4: 0 } },
   };
 

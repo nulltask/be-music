@@ -26,7 +26,7 @@ const files = {
   'song/snare.wav': 'RIFFsnare',
 };
 
-test('validates old drafts as 0.0.0 on read without relabeling stored objects or releases', async () => {
+test('refuses a stored manifest of another version and leaves it as it is', async () => {
   const env = bindings.env;
   const bucket = env.ARTIFACTS!;
   const draft = await steps.readyDraft('old', { files });
@@ -35,40 +35,24 @@ test('validates old drafts as 0.0.0 on read without relabeling stored objects or
     .first<string>('report_key'))!;
   const manifest = await (await bucket.get(key))!.json<Record<string, unknown>>();
   expect(manifest.schemaVersion).toBe('0.0.0');
-  const legacy = { ...manifest, schemaVersion: '1.0.0' };
   try {
-    await bucket.put(key, JSON.stringify(legacy));
-    expect((await reportBlobGC(env, Date.now())).blobs.referenced.objects).toBeGreaterThan(0);
-    const prepared = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'old' }));
-    expect(prepared.manifest.schemaVersion).toBe('0.0.0');
-    const preview = await steps.json(
-      await registry.request(`/v0/drafts/${draft.id}/previews`, { method: 'POST', as: 'old' }),
-    );
-    expect(await steps.json(await registry.request(new URL(preview.manifestURL).pathname))).toMatchObject({
-      schemaVersion: '0.0.0',
-    });
-    expect(await (await bucket.get(key))!.json()).toEqual(legacy);
-    await expect(storageManifest(bucket, key, false)).rejects.toMatchObject({ code: 'artifact-missing' });
-    for (const invalid of [
-      { ...legacy, profiles: null },
-      { ...legacy, schemaVersion: '1.0.1' },
+    for (const other of [
+      { ...manifest, schemaVersion: '1.0.0' },
+      { ...manifest, profiles: null },
     ]) {
-      await bucket.put(key, JSON.stringify(invalid));
-      await expect(reportBlobGC(env, Date.now())).rejects.toMatchObject({ code: 'artifact-missing' });
+      await bucket.put(key, JSON.stringify(other));
+      await expect(storageManifest(bucket, key)).rejects.toMatchObject({ code: 'artifact-missing' });
+      expect((await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'old' })).status).toBe(409);
+      const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
+        method: 'POST',
+        as: 'old',
+        key: steps.key(),
+        headers: { 'if-match': `"${draft.generation}"` },
+        json: { visibility: 'private' },
+      });
+      expect(published.status).toBe(409);
+      expect(await (await bucket.get(key))!.json()).toEqual(other);
     }
-    await bucket.put(key, JSON.stringify(legacy));
-    const published = await registry.request(`/v0/drafts/${draft.id}/publish`, {
-      method: 'POST',
-      as: 'old',
-      key: steps.key(),
-      headers: { 'if-match': `"${draft.generation}"` },
-      json: { visibility: 'private' },
-    });
-    expect(published.status).toBe(201);
-    const releaseKey = (await env.DB.prepare('select manifest_key from releases where draft_id=?')
-      .bind(draft.id)
-      .first<string>('manifest_key'))!;
-    expect(await (await bucket.get(releaseKey))!.json()).toMatchObject({ schemaVersion: '0.0.0' });
   } finally {
     await bucket.put(key, JSON.stringify(manifest));
   }

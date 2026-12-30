@@ -446,6 +446,11 @@ export const chartIdentities = sqliteTable(
     artist: text('artist'),
     identifiedByAccountSub: text('identified_by_account_sub').notNull(),
     createdAt: integer('created_at').notNull(),
+    /**
+     * Whether what a fingerprint covers has changed for this chart since: no lookup finds it until its file is
+     * identified again. A migration sets it, as the Registry has no file to compute the new fingerprint from.
+     */
+    outdated: integer('outdated', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('chart_identities_md5_idx').on(table.md5)],
 );
@@ -471,10 +476,10 @@ export const releases = sqliteTable(
     revision: integer('revision').notNull(),
     manifestKey: text('manifest_key').notNull(),
     catalogChartsJSON: text('catalog_charts_json'),
-    /** Existing releases are due immediately. New releases already have current metadata. */
+    /** No longer used; a later migration drops it (docs/registry-operations.md section 1). */
     catalogMetadataDueAt: integer('catalog_metadata_due_at').default(0),
     manifestDigest: text('manifest_digest').notNull(),
-    /** Digest of the immutable copy with regenerated chart metadata, when one exists. */
+    /** Digest of the immutable copy whose chart metadata was completed after publication, when one exists. */
     metadataManifestDigest: text('metadata_manifest_digest'),
     /** The R2 prefix of the Bemuse export, when the Release has one. */
     bemusePrefix: text('bemuse_prefix'),

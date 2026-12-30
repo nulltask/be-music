@@ -9,7 +9,6 @@ import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import { CalculatedScoreNote, courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
-import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { ShareCard } from './components/share-card.ts';
@@ -40,7 +39,7 @@ function RunVisibilityCard(props: { courseScoreId: string; hidden: boolean }, me
       >
         ${props.hidden ? t.show : t.hide}
       </button>
-      <p class="text-destructive text-sm" data-visibility-status role="status" hidden></p>
+      <be-music-status class="text-destructive text-sm" data-visibility-status role="status" hidden></be-music-status>
     </div>
   </section>`;
 }
@@ -155,7 +154,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                     </section>
                   </div>`
                 : null
-          }${CalculatedScoreNote(messages)}${LegacyLongNotesNote(found.results, t.courseRun)}${ResultCards(
+          }${CalculatedScoreNote(messages)}${ResultCards(
             {
               results: found.results,
               stageCount: course.stages.length,

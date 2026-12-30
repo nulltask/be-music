@@ -80,10 +80,9 @@ test('beatoraja keeps automatic updates within ±500 ms', () => {
   ).toEqual([-500, -500]);
 });
 
-test('reads every mode, and the boolean replays recorded before the modes', () => {
+test('reads every mode, and OFF for any other value', () => {
   for (const mode of JUDGE_TIMING_AUTO_ADJUST_MODES) expect(resolveJudgeTimingAutoAdjust(mode)).toBe(mode);
-  expect(resolveJudgeTimingAutoAdjust(true)).toBe('BEATORAJA');
-  for (const value of [false, undefined, null, 'ON', 1]) expect(resolveJudgeTimingAutoAdjust(value)).toBe('OFF');
+  for (const value of [true, false, undefined, null, 'ON', 1]) expect(resolveJudgeTimingAutoAdjust(value)).toBe('OFF');
   expect(isLR2JudgeTimingAutoAdjust('LR2-ON')).toBe(true);
   expect(isLR2JudgeTimingAutoAdjust('LR2-SILENT')).toBe(true);
   expect(isLR2JudgeTimingAutoAdjust('BEATORAJA')).toBe(false);

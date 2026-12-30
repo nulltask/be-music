@@ -32,12 +32,13 @@ export interface FamilyKitsOptions {
     BeatorajaThemeService,
     'beatorajaTheme' | 'loadBeatorajaPlayKit' | 'loadBeatorajaDecideKit' | 'selectSoundSet'
   >;
-  /** The Be-Music Skin the built-in family draws with. */
-  readonly builtIn: Pick<BuiltInThemeService, 'beMusicSkin' | 'builtInKit'> &
-    Partial<Pick<BuiltInThemeService, 'recordableKit'>>;
-  /** The Options dialog's "Skin system" pick (`skinFamilyOverride`) and the battle mode, which picks the LR2 play skin. */
-  readonly guiState: Pick<PlayerGUIState, 'skinFamilyOverride' | 'battleMode'> &
-    Partial<Pick<PlayerGUIState, 'judgeRuleset' | 'recordGameplay'>>;
+  /** The Be-Music Skin the built-in family draws with, and the one a video recording draws with. */
+  readonly builtIn: Pick<BuiltInThemeService, 'beMusicSkin' | 'builtInKit' | 'recordableKit'>;
+  /**
+   * The Options dialog's "Skin system" pick (`skinFamilyOverride`), the battle mode and the judge ruleset, which pick
+   * the LR2 play skin, and whether the play is recorded.
+   */
+  readonly guiState: Pick<PlayerGUIState, 'skinFamilyOverride' | 'battleMode' | 'judgeRuleset' | 'recordGameplay'>;
 }
 
 /** The kit a play is drawn with, and on a beatoraja theme the play entry it was loaded from. */
@@ -112,7 +113,7 @@ export class FamilyKits {
         return this.lr2.decideSkin !== undefined
           ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }
           : undefined;
-      default:
+      case 'default':
         return this.builtIn.beMusicSkin.decide !== undefined && !playsOnBeatoraja ? this.builtIn.builtInKit : undefined;
     }
   }
@@ -154,17 +155,16 @@ export class FamilyKits {
     const picked = { battleMode: this.guiState.battleMode };
     const battle = {
       battleMode: overrides.replay
-        ? (overrides.replay.play.battleMode ?? 'OFF')
+        ? (overrides.replay.play.battle?.mode ?? 'OFF')
         : (definition === undefined ? picked : resolveLR2GradeCoursePlaySettings(definition, picked)).battleMode,
-      judgeRuleset: overrides.replay?.play.judgeRuleset ?? this.guiState.judgeRuleset,
+      judgeRuleset: overrides.replay?.play.rules.ruleset ?? this.guiState.judgeRuleset,
       course: overrides.courseStage !== undefined || overrides.nonstop !== undefined,
     };
     // Without a decide screen's draws, the lanes are the listed chart's: a `#CONDITIONAL` default can add some.
     const skinChart = { ...chartEntry, chart: overrides.preResolved?.chart ?? resolveListedChart(chartEntry.chart) };
     const playSkin = gameplayFamily === 'lr2' ? pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle) : undefined;
     if (playSkin === undefined) {
-      const { builtInKit, recordableKit } = this.builtIn;
-      return { kit: this.guiState.recordGameplay ? (recordableKit ?? builtInKit) : builtInKit };
+      return { kit: this.guiState.recordGameplay ? this.builtIn.recordableKit : this.builtIn.builtInKit };
     }
     const invisibleNoteSkin = this.lr2.playSkins['9'];
     return {

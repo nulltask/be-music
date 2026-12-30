@@ -4,7 +4,7 @@
 // select, play and result screens, and the scene router's interrupt. What a course's flow decides is `course-flow.ts`'s,
 // and the run itself is `CourseRun` (`@be-music/player-engine/course`).
 
-import type { BeMusicCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
+import type { BeMusicReplay, StagedCourseReplay } from '@be-music/player-engine/replay';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { startCourseRun, type ActiveCourse, type EndlessRandomMix } from '../course-flow.ts';
 
@@ -68,7 +68,7 @@ export class CourseRunService {
    */
   public beginRun(
     course: LibraryCourse,
-    replay?: BeMusicCourseReplay,
+    replay?: StagedCourseReplay,
     options: { endless?: EndlessRandomMix; unkept?: boolean } = {},
   ): ActiveCourse {
     const active = startCourseRun(course, replay, options);

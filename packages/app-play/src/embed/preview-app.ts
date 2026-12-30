@@ -34,6 +34,7 @@ import {
   BeMusicPlaybackControlsElement,
   defineBeMusicElements,
   resolveSeekTarget,
+  type BeMusicPlaylist,
   type BeMusicPreviewSelectElement,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
@@ -112,6 +113,8 @@ export class PreviewApp {
   private courses: readonly LibraryCourse[] | undefined;
   private singleCourse: LibraryCourse | undefined;
   private courseRun: PreviewCourseRun | undefined;
+  /** The list's index of the chart or course picked from it; `undefined` while the page plays one on its own. */
+  private picked: number | undefined;
   /** Object URLs of the list's stage files and banners. Revoked when the list is built again. */
   private artworkUrls: string[] = [];
 
@@ -287,6 +290,7 @@ export class PreviewApp {
     this.revokeArtwork();
     const list = document.createElement('be-music-preview-select');
     this.courseRun = undefined;
+    this.picked = undefined;
     list.charts = this.courses === undefined ? this.charts : [];
     list.courses = this.courses;
     list.heading = this.trackName;
@@ -297,14 +301,8 @@ export class PreviewApp {
     const images = new Map<string, string>();
     list.images = images;
     list.addEventListener('activate-request', (event) => {
-      const index = (event as BeMusicUIEvent<'activate-request'>).detail.index;
-      if (this.courses !== undefined) {
-        const course = this.courses[index];
-        if (course !== undefined) void this.tryPlay(() => this.startCourse(course));
-      } else {
-        const chart = this.charts[index];
-        if (chart !== undefined) void this.tryPlay(() => this.play(chart));
-      }
+      const { index } = (event as BeMusicUIEvent<'activate-request'>).detail;
+      void this.tryPlay(() => this.pick(index));
     });
     this.showOverlay(list);
     if (this.courses === undefined) void this.fillArtwork(list, images);
@@ -333,27 +331,48 @@ export class PreviewApp {
     this.artworkUrls = [];
   }
 
+  /** Plays the list's chart or course at `index`, picked from the list or from the playlist of another one's play. */
+  private async pick(index: number): Promise<void> {
+    const course = this.courses?.[index];
+    const chart = this.courses === undefined ? this.charts[index] : undefined;
+    if (course === undefined && chart === undefined) return;
+    this.picked = index;
+    if (course !== undefined) await this.startCourse(course);
+    else if (chart !== undefined) await this.play(chart);
+  }
+
+  /** The list for the controls' playlist, or `undefined` for a chart or course the page plays on its own. */
+  private playlist(): BeMusicPlaylist | undefined {
+    if (this.picked === undefined) return undefined;
+    return {
+      heading: this.trackName,
+      current: this.picked,
+      ...(this.courses === undefined ? { charts: this.charts } : { courses: this.courses }),
+    };
+  }
+
   /** Plays `chart` at once: picking it from the list is the gesture that lets the audio start. */
   private async play(chart: LibraryChart): Promise<void> {
     this.showPreparing();
-    await this.prepare(chart, undefined);
-    this.begin();
+    if (await this.prepare(chart, undefined)) this.begin();
   }
 
   /**
    * Shows `chart`'s play loading, with the play (or replay) button over it when `button` is set: the button starts it
-   * once the play is loaded.
+   * once the play is loaded. The play shown before it stops first. Resolves `false` when the viewer left the play, for
+   * the list or for another chart, while it loaded: what the page shows by then is not this play's to change.
    */
   private async prepare(
     chart: LibraryChart,
     button: 'play' | 'replay' | undefined,
     overrides: PrepareOverrides = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // Reading a catalog's chart can take a while: the play it takes over from does not sound on meanwhile.
+    await this.closeScene();
     if (this.collection !== undefined && this.registryCharts.needsLoading(chart)) {
       await this.registryCharts.load(chart);
       this.collection = this.registryCharts.withCollection(this.collection);
     }
-    await this.closeScene();
     const scene = createPlayScene(
       {
         family: 'built-in',
@@ -365,6 +384,8 @@ export class PreviewApp {
           onPlaybackOptionChange: (change) => {
             this.playbackOptions = applyPlaybackOption(this.playbackOptions, change, scene);
           },
+          playlist: this.playlist(),
+          onPlaylistPick: (index) => void this.tryPlay(() => this.pick(index)),
         }),
       },
       {
@@ -397,6 +418,7 @@ export class PreviewApp {
     this.scene = scene;
     this.current = { chart, started: false, button, overrides };
     await this.host.setScene(scene);
+    if (this.scene !== scene) return false;
     let start: HTMLElement | undefined;
     if (button !== undefined) {
       start = document.createElement('be-music-preview-start');
@@ -414,9 +436,16 @@ export class PreviewApp {
       // The scene is on the stage: its HUD shows the rest of the loading.
       this.showOverlay(undefined);
     }
-    await scene.prepare();
-    if (this.scene !== scene) return;
+    try {
+      await scene.prepare();
+    } catch (error) {
+      // A play left while it loaded may fail on its way out.
+      if (this.scene !== scene) return false;
+      throw error;
+    }
+    if (this.scene !== scene) return false;
     if (start !== undefined) Object.assign(start, { disabled: false });
+    return true;
   }
 
   /**
@@ -434,13 +463,14 @@ export class PreviewApp {
     }
     const resumeSeconds = embedResumeSeconds(current.started, scene.controller.getSnapshot()?.seconds);
     this.mode = mode;
-    await this.prepare(
+    const shown = await this.prepare(
       current.chart,
       current.started ? undefined : current.button,
       resumeSeconds === undefined
         ? current.overrides
         : { ...current.overrides, allowSeek: 'practice', skipIntro: true },
     );
+    if (!shown) return;
     // The next switch, and a replay, start from the play's own options again.
     if (this.current !== undefined) this.current.overrides = current.overrides;
     if (!current.started) return;
@@ -459,7 +489,10 @@ export class PreviewApp {
   private async startCourse(course: LibraryCourse, button?: 'play' | 'replay'): Promise<void> {
     if (!course.playable) throw new Error(describeUnplayableCourse(course));
     this.showPreparing();
+    // Joining a NONSTOP course's charts takes a while too (see `prepare`).
+    await this.closeScene();
     this.courseRun = undefined;
+    let shown: boolean;
     if (course.definition.kind === 'nonstop') {
       const result = await prepareNonstopPlay(course, {
         sourceOf: (chart) => this.sourceOf(chart).source,
@@ -467,7 +500,7 @@ export class PreviewApp {
       if (!result.ok) throw new Error(describeNonstopPrepareFailure(course.definition.name, result));
       const { chart, source, stitched } = result.prepared;
       const options = previewCourseOptions(course);
-      await this.prepare(chart, button, {
+      shown = await this.prepare(chart, button, {
         ...options,
         source,
         settings: { ...options.settings, nonstop: stitched.map },
@@ -476,17 +509,18 @@ export class PreviewApp {
       this.courseRun = new PreviewCourseRun(course);
       const plan = this.courseRun.next();
       if (plan === undefined) throw new Error(playerText().embed.noStage);
-      await this.prepareCourseStage(plan, button);
+      shown = await this.prepareCourseStage(plan, button);
     }
-    if (button === undefined) this.begin();
+    if (shown && button === undefined) this.begin();
   }
 
-  private async prepareCourseStage(plan: CourseRunStagePlan<LibraryChart>, button?: 'play' | 'replay'): Promise<void> {
+  /** Prepares a course's stage as `prepare` does a chart, with its result. */
+  private prepareCourseStage(plan: CourseRunStagePlan<LibraryChart>, button?: 'play' | 'replay'): Promise<boolean> {
     const options = previewCourseOptions(this.courseRun!.course, plan);
-    await this.prepare(plan.stage, button, options);
+    return this.prepare(plan.stage, button, options);
   }
 
-  private async tryPlay(action: () => Promise<void>): Promise<void> {
+  private async tryPlay(action: () => Promise<unknown>): Promise<void> {
     try {
       await action();
     } catch (error) {
@@ -515,8 +549,7 @@ export class PreviewApp {
     if (this.courses !== undefined) {
       const next = result === undefined ? undefined : this.courseRun?.finish(result);
       if (next !== undefined) {
-        await this.prepareCourseStage(next);
-        this.begin();
+        if (await this.prepareCourseStage(next)) this.begin();
       } else if (this.singleCourse !== undefined) {
         await this.startCourse(this.singleCourse, 'replay');
       } else {
@@ -569,14 +602,23 @@ export class PreviewApp {
     const controls = event
       .composedPath()
       .find((node): node is BeMusicPlaybackControlsElement => node instanceof BeMusicPlaybackControlsElement);
-    // Escape closes the options menu before it leaves the play.
-    if (event.code === 'Escape' && controls?.optionsOpen) {
+    // Escape closes the options menu or the playlist before it leaves the play.
+    if (event.code === 'Escape' && controls?.menuOpen) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      controls.closeOptions();
+      controls.closeMenu();
       return;
     }
     const target = event.composedPath()[0];
+    // In an open menu Tab moves on to the next control and Space or Enter presses the focused one, instead of pausing
+    // the play or sounding a lane.
+    if (
+      controls?.menuOpen &&
+      (event.code === 'Tab' || (target instanceof HTMLButtonElement && /^(Space|Enter|NumpadEnter)$/u.test(event.code)))
+    ) {
+      event.stopImmediatePropagation();
+      return;
+    }
     if (
       target instanceof HTMLElement &&
       (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/u.test(target.tagName))
@@ -739,7 +781,7 @@ class LoadingProgress {
 
   public constructor() {
     this.element = document.createElement('div');
-    this.element.className = 'card preview-loading gap-2 p-4';
+    this.element.className = 'card preview-loading gap-2 p-4 [&>div]:px-0';
     this.downloading(0, 0);
   }
 

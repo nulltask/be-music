@@ -15,31 +15,25 @@ test('7-to-9 records effective nine-key input, source parameters and holds and r
   const preparedChart = preparePlaybackChart(resolveChart(json, { playVariant: '7' }));
   applySevenToNine(preparedChart, { sevenToNinePattern: 6, sevenToNineType: 2, hRandomThresholdBPM: 180 });
   const inputs = preparedChart.notes
-    .flatMap((note, index) => [
+    .flatMap((note) => [
       {
-        seq: index * 2,
         timeUs: Math.round(note.seconds * 1e6),
         action: 'down' as const,
         channels: [note.channel],
         source: 0,
       },
       {
-        seq: index * 2 + 1,
         timeUs: Math.round((note.endSeconds ?? note.seconds + 0.01) * 1e6),
         action: 'up' as const,
         channels: [note.channel],
         source: 0,
       },
     ])
-    .sort((a, b) => a.timeUs - b.timeUs)
-    .map((input, seq) => ({ ...input, seq }));
+    .sort((a, b) => a.timeUs - b.timeUs);
   const played = await runRecordedPlay(json, inputs, 'beatoraja', { preparedChart });
   const replay = parseReplay(serializeReplay(played.replay));
   expect(replay.play).toMatchObject({
-    sevenToNinePattern: 6,
-    sevenToNineType: 2,
-    sevenToNineThresholdBPM: 180,
-    sevenToNineApplied: true,
+    sevenToNine: { pattern: 6, type: 2, thresholdBPM: 180, applied: true },
   });
   expect(replay.chart.laneMode).toContain('9 KEY');
   expect(replay.chart.notes.some((note) => note.type === 'long')).toBe(true);
@@ -70,7 +64,7 @@ test('the engine applies 7-to-9 itself when a host does not supply prepared note
     },
   });
   expect(recorded?.chart.laneMode).toContain('9 KEY');
-  expect(recorded?.play).toMatchObject({ sevenToNinePattern: 3, sevenToNineApplied: true });
+  expect(recorded?.play).toMatchObject({ sevenToNine: { pattern: 3, applied: true } });
   // 7-to-9 builds a chart and judges nothing itself, so LR2 rules play it too (#774).
   await expect(
     autoPlay(chart(), {

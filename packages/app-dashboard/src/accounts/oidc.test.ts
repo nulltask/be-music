@@ -356,8 +356,10 @@ describe('Accounts-owned profiles and avatars', () => {
         }),
         profileEnv,
       );
-    // Past the welcome a new account sees first.
+    // Past the welcome a new account sees first, and kept: a guest cannot choose a handle.
     await call('/api/profile/onboarded', { method: 'POST' });
+    const keepAccounts = () => env.DB.prepare('update user set is_anonymous = 0').run();
+    await keepAccounts();
     const initial = await call('/api/profile');
     expect(initial.status).toBe(200);
     const formerHandle = ((await initial.json()) as { handle: string }).handle;
@@ -373,7 +375,7 @@ describe('Accounts-owned profiles and avatars', () => {
     expect(publicData).toEqual({
       handle: 'profile_owner',
       displayName: 'Profile Owner',
-      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g2`,
+      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g0`,
     });
     const otherSignIn = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
@@ -383,6 +385,7 @@ describe('Accounts-owned profiles and avatars', () => {
       }),
       profileEnv,
     );
+    await keepAccounts();
     const duplicate = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/profile`, {
         method: 'PATCH',

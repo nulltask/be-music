@@ -1,7 +1,8 @@
 import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
 import { resolveConditionalBranches } from './conditional-branches.ts';
-import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
+import { listNotesInPlay } from './notes-in-play.ts';
+import type { ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
 import { ChartTextController } from './chart-text.ts';
@@ -9,7 +10,6 @@ import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
-  firesBeforeTempoReversal,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -19,7 +19,7 @@ import {
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import { throwIfAborted } from '@be-music/shared-utils/core';
-import { type BeMusicEvent, type BeMusicJSON, resolveBMSBase } from '@be-music/chart-source';
+import { type BeMusicEvent, type BeMusicJSON, resolveIdBase } from '@be-music/chart-source';
 import { createPlayerStateSignals, type PlayerStateSignals } from '../state-signals.ts';
 import { resolveHighSpeedMultiplier } from './high-speed-control.ts';
 import { createPlayerUISignalBus, type PlayerUISignalBus, type PlayerHCNLaneState } from './ui-signal-bus.ts';
@@ -59,15 +59,15 @@ import type {
   PlayerSummary,
   PlayerUIRuntime,
 } from './engine-types.ts';
-import { createRealtimeAudioCursor, createVolumeChangeCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
-import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
-import type { JudgeStrategy } from './play-strategy.ts';
 import {
-  prepareSessionChart,
-  resolveTextPlaybackEndSeconds,
-  withPreparedChartCalibration,
-  type SessionChart,
-} from './play-session-chart.ts';
+  createBackgroundSoundCursor,
+  createVolumeChangeCursor,
+  type RealtimeAudioCursor,
+} from './play-audio-cursor.ts';
+import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
+import { findChartModifierMismatch, resolveChartModifiers, resolvePracticeChartModifiers } from './chart-modifiers.ts';
+import type { JudgeStrategy } from './play-strategy.ts';
+import { prepareSessionChart, resolveTextPlaybackEndSeconds, type SessionChart } from './play-session-chart.ts';
 import { createSessionReplayRecorder } from './play-session-replay.ts';
 import { createSessionScores, resolveSessionRuleset } from './play-session-ruleset.ts';
 
@@ -214,8 +214,8 @@ export async function createPlaySession(
   callerOptions: PlayerOptions,
   strategy: JudgeStrategy,
 ): Promise<PlaySession> {
-  // Effective calibration is local to this run, even when the caller reuses or freezes its settings.
-  const options = withPreparedChartCalibration(callerOptions);
+  // The run changes its own copy (LR2's automatic judge timing, a chart's ADDMINE), never the caller's.
+  const options = { ...callerOptions };
   const { mode } = strategy;
   if (options.practice !== undefined) assertPracticeOptions(options);
   throwIfAborted(options.signal);
@@ -226,14 +226,14 @@ export async function createPlaySession(
   const chartPlayOptions = chartPlay.program;
   const chartJudge = resolveChartJudgeOption(chartPlayOptions);
   const scratchSides = resolveAutoScratchSides(options);
-  const autoScratch = mode === 'manual' && (scratchSides.autoScratch1P || scratchSides.autoScratch2P);
+  const autoScratch = mode === 'manual' && (scratchSides.p1 || scratchSides.p2);
   const anyKey = mode === 'manual' && options.anyKey === true;
   const playerSpeed = options.speed ?? 1;
   const replay = options.replayInputs !== undefined;
   const chartBaseSpeed = chartPlayOptions.options.baseSpeed ?? 1;
   const speed = playerSpeed * chartBaseSpeed;
   // Constant for the whole play and read on every tick and judgment: hoisted out of the hot paths.
-  const idBase = resolveBMSBase(resolvedJSON);
+  const idBase = resolveIdBase(resolvedJSON);
   const wavResources = resolvedJSON.resources.wav;
 
   const rulesetInput = {
@@ -254,8 +254,8 @@ export async function createPlaySession(
     options,
     mode,
     ruleset: sessionRuleset,
-    autoScratch,
-    scratchSides,
+    secondPlayer,
+    autoScratch: mode === 'manual' ? scratchSides : { p1: false, p2: false },
     anyKey,
     playerSpeed,
     replay,
@@ -420,6 +420,7 @@ function createSessionSignals(
   playEndSeconds: number;
 } {
   const highSpeed = resolveHighSpeedMultiplier(options.highSpeed);
+  const inPlay = listNotesInPlay(playbackChart);
   const playEndSeconds =
     conditional?.playEndSeconds?.() ??
     Math.max(
@@ -434,9 +435,9 @@ function createSessionSignals(
       currentSeconds: chartStartSeconds,
       totalSeconds: playEndSeconds,
       summary,
-      notes: playbackChart.renderNotes,
-      landmineNotes: playbackChart.renderLandmineNotes,
-      invisibleNotes: playbackChart.renderInvisibleNotes,
+      notes: inPlay.drawNotes,
+      landmineNotes: inPlay.mineNotes,
+      invisibleNotes: inPlay.invisibleNotes,
     }),
     inputSignals: createPlayerInputSignalBus(),
     playEndSeconds,
@@ -511,6 +512,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const { playbackChart, chartInPlay, chartOptions } = chart;
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
+  let inPlay = listNotesInPlay(playbackChart);
   const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
@@ -518,9 +520,15 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       return current()?.totalSeconds ?? input.totalSeconds;
     },
     summary,
-    notes: playbackChart.renderNotes,
-    landmineNotes: playbackChart.renderLandmineNotes,
-    invisibleNotes: playbackChart.renderInvisibleNotes,
+    get notes() {
+      return inPlay.drawNotes;
+    },
+    get landmineNotes() {
+      return inPlay.mineNotes;
+    },
+    get invisibleNotes() {
+      return inPlay.invisibleNotes;
+    },
     audioBackend: input.audioBackendLabel,
     ...(input.secondPlayer !== undefined ? { summary2P: input.secondPlayer.summary } : {}),
     ...(bmsonBGA ? { resolveBmsonBGA: (seconds: number) => bmsonBGA.read(seconds) } : {}),
@@ -569,7 +577,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     },
   });
   const { conditional, conditional2P: second, readBranchChart } = chart;
-  const blocks = options.conditionalChart?.bms.conditionalBlocks;
+  const blocks = options.conditionalChart?.prepared?.conditionalBlocks;
   if (conditional === undefined || readBranchChart === undefined) return publish;
   let revision = conditional.revision;
   let secondRevision = second?.revision;
@@ -577,11 +585,12 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     if (revision !== conditional.revision || secondRevision !== second?.revision) {
       revision = conditional.revision;
       secondRevision = second?.revision;
+      inPlay = listNotesInPlay(playbackChart);
       input.presentation.follow(readBranchChart());
       playbackChart.onConditionalTimeline?.(
         applyBranchScroll(readBranchChart(), playbackChart),
-        resolveConditionalBranches(blocks, conditional.selections),
-        second && resolveConditionalBranches(blocks, second.selections),
+        resolveConditionalBranches(blocks, conditional.run.selections),
+        second && resolveConditionalBranches(blocks, second.run.selections),
       );
     }
     publish(seconds, beat);
@@ -664,21 +673,17 @@ function createSessionRealtimeAudio(
     },
   );
   const added = new Map(audioSession?.backgroundSounds?.map((sound) => [sound.event, sound]));
-  const backgroundAudio = createRealtimeAudioCursor(
+  const backgroundAudio = createBackgroundSoundCursor(
     queuesAudio ? withSessionSounds(backgroundTriggers, [...added.values()]) : [],
+    conditional,
+    chartInPlay,
     (trigger) => {
-      // A `#CONDITIONAL` branch sounds only where it is played: the play loop queues these sounds after the judge on such
-      // a chart, so a block the tick reaches has taken its branch. In a two-player play they follow the 1P player's.
-      if (!firesBeforeTempoReversal(chartInPlay.reversal, trigger.seconds, trigger.channel)) return;
-      if (!isConditionalSoundPlayed(conditional, trigger.event, trigger.seconds)) return;
       if (!uiEnabled) {
         const path = added.get(trigger.event)?.path ?? wavResources[trigger.sampleKey];
         writeRealtimeTriggeredEventLog(writeOutput, trigger, path, 'realtime');
       }
       queueAudioEvent(trigger.event, trigger.seconds);
     },
-    undefined,
-    conditional,
   );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }
@@ -744,7 +749,7 @@ function createChartPresentation(
     options.bmsonBGACues ?? buildBmsonBGAEventTimeline(source, timing, { includeOrdinaryLayerClears: true });
 
   const assistedChannels = resolveAutoScratchChannels(
-    options,
+    resolveAutoScratchSides(options),
     playbackChart.laneBindings.filter((lane) => lane.isScratch).map((lane) => lane.channel),
   );
   /** The key presses known ahead: a replay's, and those AUTO makes on the notes in play. */
@@ -801,14 +806,11 @@ function createChartPresentation(
  */
 function assertPracticeOptions(options: Readonly<PlayerOptions>): void {
   if (options.course !== undefined) throw new RangeError('PRACTICE plays a single chart.');
-  if (
-    (options.battleMode ?? 'OFF') !== 'OFF' ||
-    (options.scrollModifier ?? 'OFF') !== 'OFF' ||
-    (options.longNoteModifier ?? 'OFF') !== 'OFF' ||
-    (options.longNoteOverride ?? 'AUTO') !== 'AUTO' ||
-    (options.mineModifier ?? 'OFF') !== 'OFF' ||
-    (options.extraNoteDepth ?? 0) > 0 ||
-    options.lr2ExtraMode === true
-  )
-    throw new RangeError('PRACTICE applies no chart modifier.');
+  const modifiers = options.preparedChart?.modifiers ?? resolveChartModifiers(options);
+  // The preparation leaves LR2's generators out of a PRACTICE play itself.
+  const refused = findChartModifierMismatch(resolvePracticeChartModifiers(modifiers), {
+    ...modifiers,
+    lr2Mania: undefined,
+  });
+  if (refused !== undefined) throw new RangeError(`PRACTICE applies no chart modifier (${refused}).`);
 }

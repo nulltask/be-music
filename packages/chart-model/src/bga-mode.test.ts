@@ -18,7 +18,7 @@ test('keys out layer black for BMS images, and per slot in a chart of another fo
   expect(keysOutBGALayerBlack({ sourceFormat: 'bms' })).toBe(true);
   expect(keysOutBGALayerBlack({ sourceFormat: 'bmson' })).toBe(false);
   const stitched = createEmptyJSON('bmson');
-  stitched.resources.bmpSourceFormat = { a1: 'bms' };
+  (stitched.prepared ??= {}).bmpSourceFormat = { a1: 'bms' };
   expect(keysOutBGALayerBlack(stitched, 'a1')).toBe(true);
   expect(keysOutBGALayerBlack(stitched, 'a2')).toBe(false);
   expect(keysOutBGALayerBlack(stitched)).toBe(false);

@@ -23,15 +23,28 @@ export function isLongNoteMode(value: unknown): value is LongNoteMode {
  */
 export const DEFAULT_LONG_NOTE_MODE: LongNoteMode = 1;
 
-/** Chart-level mode: valid #LNMODE > initial HDX LONGMODE > LN; bmson retains its own ln_type rules. */
+/** Chart-level mode: the one the chart names, else that of a BMS chart's initial HDX LONGMODE, else LN. */
 export function resolveChartLongNoteMode(json: BeMusicJSON): LongNoteMode {
-  if (json.sourceFormat === 'bms') {
-    const mode = json.bms.lnMode;
-    if (isLongNoteMode(mode)) return mode;
-    return resolveHDXLongNoteMode(json) ?? DEFAULT_LONG_NOTE_MODE;
-  }
-  const lnType = json.bmson.info.lnType;
-  return isLongNoteMode(lnType) ? lnType : DEFAULT_LONG_NOTE_MODE;
+  const mode = json.metadata.lnMode;
+  if (isLongNoteMode(mode)) return mode;
+  const declared = json.sourceFormat === 'bms' ? resolveHDXLongNoteMode(json) : undefined;
+  return declared ?? DEFAULT_LONG_NOTE_MODE;
+}
+
+/**
+ * The mode a bmson note without a `t` of its own takes from its chart (`info.ln_type`). `undefined` for a chart of
+ * another format, whose `17` / `27` FREE ZONE objects have no mode.
+ */
+export function resolveBmsonChartLongNoteMode({ sourceFormat, metadata }: BeMusicJSON): LongNoteMode | undefined {
+  return sourceFormat === 'bmson' && isLongNoteMode(metadata.lnMode) ? metadata.lnMode : undefined;
+}
+
+/**
+ * The mode of a BMS long note, or of a dummy one, that starts at `event`: the one a stitched NONSTOP chart keeps from
+ * the note's stage (`prepared.lnMode`), else the chart's.
+ */
+export function resolveObjectLongNoteMode({ prepared }: BeMusicEvent, chartLongNoteMode: LongNoteMode): LongNoteMode {
+  return isLongNoteMode(prepared?.lnMode) ? prepared.lnMode : chartLongNoteMode;
 }
 
 /** Gauge damage (a percentage) of a mine whose value carries no usable damage. */

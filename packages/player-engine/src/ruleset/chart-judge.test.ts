@@ -67,29 +67,10 @@ test('GOOD2BAD gives GOOD the BAD gauge delta; GREAT2BAD gives it to GREAT and G
   expect(applyChartGaugeModifiers(gauge, undefined)).toBe(gauge);
 });
 
-test('a program before version 3 keeps the earlier readings: halved windows, collapsed GOOD / GREAT, gauge untouched', () => {
-  expect(applyChartJudgeModifiers(tables, { hellJudge: true, legacy: true }).note.judges).toEqual([
-    [-10_500, 10_500],
-    [-30_000, 30_000],
-    [-60_000, 60_000],
-    [-100_000, 100_000],
-  ]);
-  expect(applyChartJudgeModifiers(tables, { judge: 'GOOD2BAD', legacy: true }).note.judges[2]).toEqual([
-    -60_000, 60_000,
-  ]);
-  const great = applyChartJudgeModifiers(tables, { judge: 'GREAT2BAD', legacy: true }).note.judges;
-  expect(great[1]).toEqual([-21_000, 21_000]);
-  expect(great[2]).toEqual([-21_000, 21_000]);
-  expect(applyChartGaugeModifiers(gauge, { judge: 'GOOD2BAD', legacy: true })).toBe(gauge);
-});
-
 test('resolveChartJudgeOption picks only the judge modifiers', () => {
   expect(resolveChartJudgeOption(undefined)).toEqual({});
-  expect(resolveChartJudgeOption({ version: 1, options: { random: 'MIRROR', addMine: true } })).toEqual({});
-  expect(resolveChartJudgeOption({ version: 3, options: { judge: 'GOOD2BAD', hellJudge: true } })).toEqual({
+  expect(resolveChartJudgeOption({ version: 0, options: { random: 'MIRROR', addMine: true } })).toEqual({});
+  expect(resolveChartJudgeOption({ version: 0, options: { judge: 'GOOD2BAD', hellJudge: true } })).toEqual({
     chartJudge: { judge: 'GOOD2BAD', hellJudge: true },
-  });
-  expect(resolveChartJudgeOption({ version: 1, options: { judge: 'GOOD2BAD', hellJudge: true } })).toEqual({
-    chartJudge: { judge: 'GOOD2BAD', hellJudge: true, legacy: true },
   });
 });

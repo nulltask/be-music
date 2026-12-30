@@ -36,7 +36,7 @@ describe('profiles', () => {
   test('a player renames themselves; the old handle stays theirs and its page redirects', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const before = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as Account;
-    expect(before.handle).toMatch(/^player_[a-z0-9]{8}$/);
+    expect(before.handle).toMatch(/^[a-z]+_[a-z]+_\d{4}$/);
 
     const renamed = await patchMe(cookie, { handle: 'DJ_Taro', displayName: '  たろう ' });
     expect(renamed.status).toBe(200);
@@ -61,7 +61,7 @@ describe('profiles', () => {
     // Another player can take neither the new handle nor the old one.
     const other = await signInAnonymously(fetchApp);
     expect((await patchMe(other, { handle: 'dj_taro' })).status).toBe(409);
-    expect((await patchMe(other, { handle: before.handle.replace('player_', 'player_') })).status).toBe(409);
+    expect((await patchMe(other, { handle: before.handle })).status).toBe(409);
 
     // The player can take their old handle back.
     expect(await (await patchMe(cookie, { handle: before.handle })).json()).toMatchObject({ handle: before.handle });
@@ -89,7 +89,7 @@ describe('profiles', () => {
   test('an uploaded icon replaces the generated one until it is removed', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const me = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as Account;
-    expect(me.avatarUrl).toMatch(/\?v=g2$/);
+    expect(me.avatarUrl).toMatch(/\?v=g0$/);
     const generated = await fetchApp(me.avatarUrl);
     expect(generated.headers.get('content-type')).toBe('image/svg+xml');
 
@@ -124,7 +124,7 @@ describe('profiles', () => {
     const removed = (await (
       await fetchApp('/api/v0/me/avatar', { method: 'DELETE', headers: { cookie } })
     ).json()) as Account;
-    expect(removed.avatarUrl).toMatch(/\?v=g2$/);
+    expect(removed.avatarUrl).toMatch(/\?v=g0$/);
     expect((await fetchApp(removed.avatarUrl)).headers.get('content-type')).toBe('image/svg+xml');
   });
 });

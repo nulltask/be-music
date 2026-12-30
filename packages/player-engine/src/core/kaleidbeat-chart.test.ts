@@ -21,7 +21,7 @@ test('nested opening is ignored and the first end closes the block', () => {
     '#BPM 120\n#CONDITIONAL 1\n#WHEN AUTO==1\n#00111:01\n#CONDITIONAL 2\n#WHEN AUTO==1\n#00211:02\n#ENDCONDITIONAL\n#DEFAULT\n#00311:03\n#ENDCONDITIONAL',
   );
   const { conditionalChart, chart } = resolvePlayChart(source, native);
-  expect(conditionalChart?.bms.conditionalBlocks).toMatchObject([
+  expect(conditionalChart?.prepared?.conditionalBlocks).toMatchObject([
     { measure: 1, branches: [{ when: 'AUTO==1' }, { when: 'AUTO==1' }] },
   ]);
   expect(chart.events.map((e) => e.measure)).toEqual([3]);

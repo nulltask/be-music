@@ -9,8 +9,7 @@
       "subtitle": "",
       "artist": "Be-Music Dev Team",
       "genre": "",
-      "playLevel": 0,
-      "total": 100
+      "playLevel": 0
     },
     "resources": {
       "wav": {
@@ -21,18 +20,15 @@
         "01": 100
       },
       "stop": {},
+      "scroll": {},
+      "speed": {},
+      "exRank": {},
       "text": {}
     },
     "measures": [],
     "bmson": {
       "info": {
-        "title": "Sample",
-        "subtitle": "",
-        "artist": "Be-Music Dev Team",
-        "genre": "",
         "modeHint": "beat-5k",
-        "level": 0,
-        "initBPM": 120,
         "resolution": 240
       },
       "bga": {
@@ -41,7 +37,8 @@
         "layerEvents": [],
         "poorEvents": []
       },
-      "version": "1.0.0"
+      "version": "1.0.0",
+      "barLines": 4
     },
     "controlFlow": [],
     "events": [
@@ -210,21 +207,21 @@
         "sourceFormat": "bmson",
         "laneMode": "5 KEY SP",
         "lnMode": 1,
-        "judgeRank": {
-          "percent": 75
-        },
-        "noteCount": 12,
+        "judgeRank": {},
         "headerBPM": 120,
         "bpmRange": {
           "min": 100,
           "max": 120
         },
-        "chartFingerprint": "bmfp0:f389d618faf2d164642d5a50c999edcf3a68907fbeab7ebe01a52a0fb5859be5",
-        "playFingerprint": "bmfp0:f389d618faf2d164642d5a50c999edcf3a68907fbeab7ebe01a52a0fb5859be5",
+        "chartFingerprint": "bmfp0:3fd15c5b6b1f1220b58c52996e1aafc5d7d237994590ea4cb524112bd814a49b",
+        "playFingerprint": "bmfp0:3fd15c5b6b1f1220b58c52996e1aafc5d7d237994590ea4cb524112bd814a49b",
         "title": "Sample",
         "artist": "Be-Music Dev Team",
         "playLevel": "0",
-        "total": 100
+        "total": {
+          "value": 100,
+          "unit": "percent"
+        }
       },
       "notes": [
         "0 11 normal",

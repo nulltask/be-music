@@ -113,7 +113,7 @@ function sameStack(a: BGAStack, b: BGAStack): boolean {
     !sameOrigins(a.origins, b.origins)
   )
     return false;
-  return TRACKS.every((track) => {
+  return ([...TRACKS, 'videoFile'] as const).every((track) => {
     const image = a[track];
     return image === b[track] && (image === undefined || isStillImage(image));
   });

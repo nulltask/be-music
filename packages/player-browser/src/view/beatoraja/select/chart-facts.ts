@@ -5,7 +5,7 @@
  * `#RANDOM` draw (`resolveListedChart`).
  */
 
-import { resolveChartLongNoteMode } from '@be-music/chart-model';
+import { resolveChartLongNoteMode, resolveChartTotal } from '@be-music/chart-model';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { BeatorajaChartTraits, BeatorajaChartFacts } from '@be-music/skin-beatoraja/scene';
 import {
@@ -49,10 +49,10 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaChartFacts 
   let facts = kept?.chart === chartEntry.chart ? kept.facts : undefined;
   if (facts === undefined) {
     const listed = resolveListedChart(chartEntry.chart);
-    const { total } = listed.metadata;
+    const { value: total } = resolveChartTotal(listed);
     // `#DEFEXRANK` replaces `#RANK`, as beatoraja's `BMSModel` keeps one judge rank.
     const { defExRank } = listed.bms;
-    const rank = defExRank !== undefined && defExRank > 0 ? defExRank : listed.metadata.rank;
+    const rank = defExRank !== undefined && defExRank > 0 ? defExRank : listed.metadata.rank?.value;
     const declared = Number(listed.bms.displayBPM);
     const displayBPM = Number.isFinite(declared) && declared > 0 ? declared : undefined;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
@@ -65,7 +65,7 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaChartFacts 
       },
       ...(difficulty !== undefined ? { difficulty } : {}),
       ...(rank !== undefined ? { judgeRank: rank } : {}),
-      ...(typeof total === 'number' ? { total } : {}),
+      ...(total !== undefined ? { total } : {}),
       lnMode: resolveChartLongNoteMode(listed),
       get subartist(): string {
         return extractChartSubartist(chartEntry.chart);

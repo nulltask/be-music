@@ -1,12 +1,11 @@
 import { isPMSChartPath, type RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { resolveChartRulesetFacts, resolvePlayChart } from '../../core/play-chart.ts';
-import { createCourseReplay, type BeMusicCourseReplay, type ReplayCourseStageEntry } from '../../replay/course.ts';
+import { resolvePlayChart } from '../../core/play-chart.ts';
+import { createNonstopCourseReplay, type NonstopCourseReplay } from '../../replay/course.ts';
 import type { BeMusicReplay, ReplayRecorderInfo } from '../../replay/format.ts';
 import {
   resolveNonstopNoteStages,
   resolveNonstopReplayStages,
-  splitNonstopReplay,
   type NonstopStageChartFacts,
   type ReplayNonstopRun,
 } from '../../replay/nonstop.ts';
@@ -14,12 +13,12 @@ import { computeStageChartFingerprint, resolveReplayCourseInfo } from '../course
 import type { CourseConstraint, CourseDefinition, NonstopConnection } from '../definition.ts';
 import { applyCourseLongNoteConstraint } from '../long-note.ts';
 import {
-  NONSTOP_STITCH_VERSION,
   stitchNonstopCourse,
   type NonstopStitchMap,
   type StitchNonstopOptions,
   type StitchNonstopResult,
 } from './compose.ts';
+import { NONSTOP_STITCH_VERSION } from './stitch-version.ts';
 
 /*
  * The one NONSTOP pipeline: a host stitches a course to play it with these steps, and the Scoreboard rebuilds a run's
@@ -48,8 +47,6 @@ export interface PrepareNonstopCourseOptions {
   connections: readonly NonstopConnection[];
   /** `'intended'` (default) or `'lr2'` (`planNonstopCourse`). */
   placement?: 'intended' | 'lr2';
-  /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default; a rebuild passes the run's). */
-  stitch?: number;
   /** The stitched chart's title, e.g. the course name. */
   title?: string;
   /** Draws a stage's outcomes when it has no `randomDraws`, in `[0, 1)`. Defaults to `Math.random`. */
@@ -68,8 +65,6 @@ export interface PreparedNonstopCourse {
   map: NonstopStitchMap;
   connections: NonstopConnection[];
   placement: 'intended' | 'lr2';
-  /** The stitching rules the chart was built by. */
-  stitch: number;
   /** The stages as given. */
   stages: NonstopCourseStage[];
   /** Each stage chart as played: control flow resolved, the course's long-note constraint applied. */
@@ -91,7 +86,7 @@ export type PrepareNonstopCourseResult =
 /**
  * Stitches a NONSTOP course into one chart: resolves each stage chart's control flow (with its recorded draws, else
  * drawn with `options.random`), applies the course's long-note constraint to it, and stitches the stages with the
- * course's connections, placement and stitching rules ({@link stitchNonstopCourse}). Deterministic given the draws.
+ * course's connections and placement ({@link stitchNonstopCourse}). Deterministic given the draws.
  */
 export function prepareNonstopCourse(
   stages: readonly NonstopCourseStage[],
@@ -113,14 +108,12 @@ export function prepareNonstopCourse(
   }
   const connections = [...options.connections];
   const placement = options.placement ?? 'intended';
-  const stitch = options.stitch ?? NONSTOP_STITCH_VERSION;
   const assetPath = options.assetPath?.(stageCharts);
   const stitched = stitchNonstopCourse(
     stageCharts.map((chart, index) => ({ chart, pms: isPMSChartPath(stages[index]!.chartPath) })),
     {
       connections,
       placement,
-      stitch,
       ...(options.title !== undefined ? { title: options.title } : {}),
       ...(assetPath !== undefined ? { assetPath } : {}),
     },
@@ -133,7 +126,6 @@ export function prepareNonstopCourse(
       map: stitched.map,
       connections,
       placement,
-      stitch,
       stages: [...stages],
       stageCharts,
       stageDraws,
@@ -143,59 +135,39 @@ export function prepareNonstopCourse(
 
 /**
  * The NONSTOP run of a play of the stitched chart (`BeMusicCourseReplay.nonstop`): how the chart was stitched, where
- * each stage sat in the play with the draws its chart was resolved with ({@link resolveNonstopReplayStages}), and the
- * stage of every note ({@link resolveNonstopNoteStages}).
+ * each stage sat in the play with the draws its chart was resolved with ({@link resolveNonstopReplayStages}), the chart
+ * of each stage, and the stage of every note ({@link resolveNonstopNoteStages}).
  */
 export function resolveNonstopRun(course: PreparedNonstopCourse, replay: BeMusicReplay): ReplayNonstopRun {
   return {
     connections: [...course.connections],
     placement: course.placement,
-    stitch: course.stitch,
+    stitch: NONSTOP_STITCH_VERSION,
     replay,
-    stages: resolveNonstopReplayStages(course.map, course.stageDraws),
-    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes, { stitch: course.stitch }),
+    stages: resolveNonstopReplayStages(course.map, course.stageDraws).map((placement, index) => ({
+      chart: resolveStageChartFacts(course.stages[index]!),
+      ...placement,
+    })),
+    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes),
   };
 }
 
-/**
- * The course replay of a NONSTOP run: the stitched play ({@link resolveNonstopRun}), each reached stage cut out of it
- * ({@link splitNonstopReplay}, named by its facts and chart fingerprint), and every stage the run never reached with the
- * facts of its chart as played (`resolveChartRulesetFacts`), its file hashes and its chart fingerprint.
- */
+/** The course replay of a NONSTOP run: the stitched play, how it was stitched and its stages ({@link resolveNonstopRun}). */
 export function buildNonstopCourseReplay(
   definition: Pick<CourseDefinition, 'name' | 'kind' | 'constraints' | 'trophies' | 'release'>,
   course: PreparedNonstopCourse,
   replay: BeMusicReplay,
   options: { createdAt?: string; recorder?: ReplayRecorderInfo } = {},
-): BeMusicCourseReplay {
-  const nonstop = resolveNonstopRun(course, replay);
-  const stageFacts = course.stages.map(resolveStageChartFacts);
-  const cut = splitNonstopReplay(nonstop, stageFacts, { ruleset: replay.play.judgeRuleset ?? 'lr2' });
-  const stages = course.stageCharts.map((chart, index): ReplayCourseStageEntry => {
-    const stageLog = cut[index];
-    if (stageLog !== undefined) return { played: true, replay: stageLog };
-    const facts = stageFacts[index];
-    // The stitched chart has no path of its stages: a channel 17 that a stage's path marks as a foot pedal is a FREE ZONE
-    // there, and counts as one here too.
-    const laneModeExtension = isPMSChartPath(course.stages[index]?.chartPath) ? '.pms' : undefined;
-    return {
-      played: false,
-      facts: resolveChartRulesetFacts(chart, { laneModeExtension }),
-      ...(facts?.sha256 !== undefined ? { sha256: facts.sha256 } : {}),
-      ...(facts?.md5 !== undefined ? { md5: facts.md5 } : {}),
-      ...(facts?.chartFingerprint !== undefined ? { chartFingerprint: facts.chartFingerprint } : {}),
-    };
-  });
-  return createCourseReplay({
+): NonstopCourseReplay {
+  return createNonstopCourseReplay({
     course: resolveReplayCourseInfo(definition),
-    stages,
-    nonstop,
+    nonstop: resolveNonstopRun(course, replay),
     ...(options.createdAt !== undefined ? { createdAt: options.createdAt } : {}),
     ...(options.recorder !== undefined ? { recorder: options.recorder } : {}),
   });
 }
 
-/** What a stage's cut-out log names its chart by: the host's facts and the fingerprint of the chart as loaded. */
+/** What a NONSTOP run names a stage's chart by: the host's facts and the fingerprint of the chart as loaded. */
 function resolveStageChartFacts(stage: NonstopCourseStage): NonstopStageChartFacts {
   const { title, ...rest } = stage.facts ?? {};
   const chartFingerprint = computeStageChartFingerprint(stage.chart, stage.chartPath);

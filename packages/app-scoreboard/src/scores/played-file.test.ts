@@ -1,17 +1,21 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { fileHashAliases, laneOptionOf, playedFileOf } from './played-file.ts';
 
 function log(chart: Partial<BeMusicReplay['chart']>, inputs: Array<{ timeUs: number }> = []) {
   return {
     chart: { notes: [], ...chart } as unknown as BeMusicReplay['chart'],
-    inputs: inputs.map((input, seq) => ({
-      seq,
+    inputs: inputs.map((input) => ({
       action: 'down',
       channels: ['11'],
       ...input,
     })) as BeMusicReplay['inputs'],
-    play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE' } as BeMusicReplay['play'],
+    play: {
+      mode: 'manual',
+      rules: createReplayRules('lr2'),
+      autoScratch: { p1: false, p2: false },
+      gauge: { p1: 'GROOVE' },
+    } as BeMusicReplay['play'],
   };
 }
 
@@ -32,8 +36,8 @@ describe('playedFileOf', () => {
 
   test('runs to the last note end or the last input, whichever is later', () => {
     const notes = [
-      { id: 0, channel: '11', type: 'normal', timeUs: 1_000_000 },
-      { id: 1, channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 95_400_000 },
+      { channel: '11', type: 'normal', timeUs: 1_000_000 },
+      { channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 95_400_000 },
     ] as BeMusicReplay['chart']['notes'];
     expect(playedFileOf(log({ notes })).durationMs).toBe(95_400);
     expect(playedFileOf(log({ notes }, [{ timeUs: 97_000_400 }])).durationMs).toBe(97_000);
@@ -51,7 +55,7 @@ describe('playedFileOf', () => {
 describe('laneOptionOf', () => {
   test('names the arrangement of one side, OFF when none was applied', () => {
     expect(laneOptionOf({})).toBe('OFF');
-    expect(laneOptionOf({ randomLane: { p1: 'random' } })).toBe('RANDOM');
+    expect(laneOptionOf({ randomLane: { p1: 'RANDOM' } })).toBe('RANDOM');
     expect(laneOptionOf(log({}).play)).toBe('OFF');
   });
 

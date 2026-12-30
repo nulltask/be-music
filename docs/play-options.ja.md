@@ -65,7 +65,7 @@ Be-Music の既定ゲージは LR2 ルールでは **GROOVE**、beatoraja・AC�
 
 **参照元つきの値。** S-RANDOM・CONVERGE と 1 人用の BATTLE は参照元ごとに別のアルゴリズムや規則を指すため、値に参照元を付けます（[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)）。`lr2:S-RANDOM`・`beatoraja:S-RANDOM`、`lr2:CONVERGE`・`beatoraja:CONVERGE`、`beatoraja:BATTLE`・`dx:BATTLE` です。どれもどのルールでも選べ、その参照元の動作をします。Options ダイアログ はレーンとバトルの選択肢を参照元ごとにまとめて判定ルール自身の参照元を先頭に並べ、ラベルに **S-RANDOM (beatoraja)**・**BATTLE (DX Mode)** のように参照元を示します。古いリプレイや設定にある参照元のない値は、判定ルール自身のものとして読みます。保存した設定は読み込むときに移行し、参照元のない値を保存時のルールの参照元つきの値にします。リプレイは書き換えません。参照元のないリプレイは記録したルールのものとして読みます。
 
-**参照元が同じに定義するオプションは 1 つの値です。** RANDOM は 1 つのオプションです。LR2・beatoraja・AC はいずれも譜面全体で鍵盤を 1 回並べ替え、スクラッチは動かしません。beatoraja 0.8.9 の `LaneRandomShuffleModifier` と同じ手順で引くので、シードから beatoraja と同じ配置になります。そのあと **Fixed key 1P (LR2; 0=default)** が、1P の元の 1 鍵を選んだ鍵盤（1〜7）へ移します。0 では抽選結果を維持し、9 鍵では使いません。RANDOM は LR2 と同じく **Fixed key 2P** を無視します。2P では引き続き [CONVERGE と CONVERGE corrected](./play-options-modifiers.ja.md#converge) の行き先を指定できます。AC の S-RANDOM は LR2 のものと同じく縦連を避けずにノートを置くため、1 つの値 `lr2:S-RANDOM` にまとめ、**S-RANDOM (LR2 / DX Mode)** と表示します。AC のルールでの参照元のない S-RANDOM もこれとして読みます。以前の値 `lr2:RANDOM`・`beatoraja:RANDOM`・`dx:RANDOM`・`dx:S-RANDOM` は RANDOM と `lr2:S-RANDOM` として読みます。どの参照元でも同じ MIRROR と、AC のものと一致する R-RANDOM は、以前から 1 つの値です。
+**参照元が同じに定義するオプションは 1 つの値です。** RANDOM は 1 つのオプションです。LR2・beatoraja・AC はいずれも譜面全体で鍵盤を 1 回並べ替え、スクラッチは動かしません。beatoraja 0.8.9 の `LaneRandomShuffleModifier` と同じ手順で引くので、シードから beatoraja と同じ配置になります。そのあと **Fixed key 1P (LR2; 0=default)** が、1P の元の 1 鍵を選んだ鍵盤（1〜7）へ移します。0 では抽選結果を維持し、9 鍵では使いません。RANDOM は LR2 と同じく **Fixed key 2P** を無視します。2P では引き続き [CONVERGE と CONVERGE corrected](./play-options-modifiers.ja.md#converge) の行き先を指定できます。AC の S-RANDOM は LR2 のものと同じく縦連を避けずにノートを置くため、1 つの値 `lr2:S-RANDOM` にまとめ、**S-RANDOM (LR2 / DX Mode)** と表示します。AC のルールでの参照元のない S-RANDOM もこれとして読みます。どの参照元でも同じ MIRROR と、AC のものと一致する R-RANDOM は、以前から 1 つの値です。
 
 ブラウザは **Fixed key 1P** と **Fixed key 2P** をほかのプレイオプションとともに保存するため、別の譜面を選んだりブラウザを開き直したりしても引き継ぎます。LR2 は選曲を確定するたびに両方をリセットし、そのとき押しているボタンから設定し直します。[OpenLR2 Main.cpp](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/Main.cpp#L1235-L1257)
 
@@ -330,7 +330,7 @@ Options ダイアログ の Play options の一番上で **Judgment windows → 
 
 Options ダイアログ の **Long notes** は **OFF** が既定です。**LEGACY NOTE (AC 34)** はチャージノートとバックスピンスクラッチを始点だけにし、通常の LN は維持します。HCN はこの AC オプションの対象外として維持します。**LN REMOVE (beatoraja)** は、beatoraja 0.8.9 の REMOVE を除去率最大で適用した場合と同様に、スクラッチを含むすべての LN・CN・HCN を始点だけにします。始点のキー音と時刻を保持し、終点の判定と音声を除去します。FREE ZONE はロングノートではないため、そのまま残します。該当するノートがない譜面は変化しません。LEGACY NOTE がアシスト扱いになるのは実際に変換した譜面だけです。チャージノートのない譜面は通常のランプになります（RemyWiki の IIDX Glossary が AC について記録 [C]。公式ページはランプに触れていません。[#1139](https://github.com/nulltask/be-music/issues/1139)）。
 
-エンジンと描画は変換後のノートを共有します。リプレイには変換方式と変換後の始点だけのノートを記録し、元の譜面のフィンガープリントは読み込んだ譜面を識別する値として維持します。変換したノート数も `play.longNoteModifierChangeCount` に記録します。この値を持たない以前の LEGACY NOTE のリプレイは、変換したものとして扱います。リプレイを開く際は記録された変換を適用してからレーン配置を復元します。参照元でもプレイ前に譜面を変換する設定のため、プレイ中の選択はロックします。記録の扱いは[アシストと記録の方針](#アシストと記録の方針)のとおりです。
+エンジンと描画は変換後のノートを共有します。リプレイには変換方式と変換後の始点だけのノートを記録し、元の譜面のフィンガープリントは読み込んだ譜面を識別する値として維持します。変換したノートは `tailRemoved` を持ちます。リプレイを開く際は記録された変換を適用してからレーン配置を復元します。参照元でもプレイ前に譜面を変換する設定のため、プレイ中の選択はロックします。記録の扱いは[アシストと記録の方針](#アシストと記録の方針)のとおりです。
 
 参照元：AC 34 の[アシストオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)、beatoraja 0.8.9 の [`LongNoteModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/LongNoteModifier.java)。対応 Issue は [#710](https://github.com/nulltask/be-music/issues/710) です。
 
@@ -370,7 +370,7 @@ flowchart LR
 ```
 
 - **ルールを切り替えたとき。** 参照元つきのゲージは、ルールに依存しないので選択したまま維持します。参照元のないゲージは、新しいルールに同じ名前のゲージがあれば維持し、そのルールのゲージになります。なければ、これまでどおり通常ゲージに戻します。いま判定しているルールの参照元を付けたゲージ（LR2 ルールでの `lr2:HARD`）は参照元のないゲージとまったく同じ動作をし、選択している間は一覧に **HARD (LR2)** として残します。
-- **設定とリプレイ。** 保存する設定は選択した値をそのまま持ち、以前の設定にある参照元のない値の意味は変わりません。リプレイは `play.gauge` / `play.gauge2P` に記録します。
+- **設定とリプレイ。** 保存する設定は選択した値をそのまま持ち、以前の設定にある参照元のない値の意味は変わりません。リプレイは `play.gauge` に記録し、2P のゲージは `play.gauge.p2` です。
 - **スキン。** LR2 スキンのゲージボタンとオプションパネルのキーは、LR2 のセルと巡回順を維持します。参照元つきのゲージはゲージの種類で表示し（`beatoraja:EX-HARD` は EX-HARD と読み、HARD のセルを使います）、そこから次の参照元のないゲージへ進みます。進んだ先は判定ルール自身のゲージです。ほかの参照元のゲージは Options ダイアログで選びます。
 - **LR2 の段位認定コース。** LR2 が EASY と G.ATTACK を GROOVE に戻す処理は、ゲージの種類を見て参照元を保ちます。`beatoraja:EASY` はコースを `beatoraja:GROOVE` でプレイします。この組み合わせを定義する参照元はなく、Be-Music が決めたものです。
 - **プレイオプションの通知。** 選択したオプションで譜面を準備できないときの通知は、判定ルール自身のものではないゲージも `Gauge: HARD (LR2)` のように挙げます。
@@ -395,7 +395,7 @@ beatoraja のリプレイは実効アルゴリズムを `play.judgeAlgorithm` �
 
 **Normal HS level** では 20 段階から選びます。各段階は masaoblue 氏が AC 32 Lightning Model で計測した緑数字（2025-08-21 公開）に従い、レーン全体で 1200 から 260 までです。AC 34 での校正を主張するものではありません。倍率は譜面の開始 BPM で計算し、その後の BPM 変化でも維持します。ハイスピードキー 1 回で 1 段階動き、その時点の BPM で計算し直します。どちらのモードも計測したレーンの尺度で描画するため、どのスキンでも緑数字が参照元と一致します。
 
-リプレイには `play.options.classicHiSpeed` または `play.options.normalHiSpeedLevel` と `normalHiSpeedProfile: "AC32-measured"`、選択したハイスピード、OFF の HS-FIX を記録します。プレイ中の段階の変更は `play.optionChanges` に、実際の描画速度はリプレイの表示設定に記録します。どちらのモードにも専用のスキン表示はありません。どちらも通常の表示速度の設定で、スコアの記録条件は変更しません。
+リプレイには `play.options.classicHiSpeed` または `play.options.normalHiSpeedLevel` と `normalHiSpeedProfile: "AC32-measured"` を記録します。プレイ中の段階の変更は `play.optionChanges` に、実際の描画速度と OFF の HS-FIX はリプレイの表示設定に記録します。どちらのモードにも専用のスキン表示はありません。どちらも通常の表示速度の設定で、スコアの記録条件は変更しません。
 
 参照元：AC 34 の[スピードオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option_speed.html)。対応 Issue は [#734](https://github.com/nulltask/be-music/issues/734) と [#735](https://github.com/nulltask/be-music/issues/735) です。
 
@@ -434,7 +434,7 @@ View タブの HS-FIX の隣にある **WINDOW HOLD (beatoraja)** をオンに�
 
 レーン上のガイドは、Options ダイアログの View タブにある 4 つのスイッチで、どれも既定はオフです。**Guide: BPM** は beatoraja の BPM GUIDE（プレイオプション `bpmGuide`）で、オンにすると beatoraja 0.8.9 の `LaneRenderer` と同様に、この先のテンポ変化をレーン上に表示します。実際に BPM が変わる位置には緑の `BPM <n>`（現在と同じ BPM の指定は省略。beatoraja は `BPM<n>` と書きますが、Be-Music は `STOP <n>ms`、`SCROLL <x>`、`SPEED <x>` と同じく数字の前にスペースを入れます）を整数に切り捨てて表示します。プレイ開始時に確定します。**Guide: STOP** は beatoraja のガイドと同じく、正の STOP の位置に黄色の `STOP <n>ms`（切り捨て）を表示します。**Guide: SCROLL** と **Guide: SPEED** は Be-Music の機能で、`#SCROLL` / `#SPEED` が新しい倍率（1 から数えて）に変わる位置に `SCROLL <x>` / `SPEED <x>` を小数第 2 位まで表示します。最初の `#SPEED` は譜面の先頭から効くので、ラベルも先頭に置きます。この 3 つは表示の設定で、プレイ中も切り替えられ、リプレイには記録せず、記録も変えません。Guide: STOP が独立する前に BPM GUIDE をオンにしていた場合は、STOP のラベルを引き続き表示します。ラベルは STOP や負のスクロールを含めてノートと同じようにスクロールし、判定線を過ぎると消えます。
 
-内蔵スキンと LR2 のプレイフィールドは、プレイサイドごとに線とラベルを 1 つ描きます。beatoraja スキンは自身の BPM・STOP のマーカー画像を描き、それを Guide: BPM または Guide: STOP がオンの間だけ表示して、上にラベルを加えます。SCROLL と SPEED は線もガイドが描きます。ラベルはレーンの右端に寄せて線の上に置き、レーンが狭いときは縮め、同じ線上のラベルは短いものほど上に引き出し線でまとめます。数字は等幅です。内蔵スキンはスキン自身の書体と色で描き、LR2 と beatoraja のスキンは beatoraja の等幅フォントと緑・黄色、SCROLL はシアン、SPEED は紫で描きます。リプレイには `play.options.bpmGuide`（Guide: BPM）と、譜面のヘッダー BPM（`chart.headerBPM`）と解決後の BPM 範囲（`chart.bpmRange`）を記録します。これは beatoraja のライトアシストの規則が参照する情報で、その規則は BPM が変化する譜面にだけ適用されます。記録の扱いは[アシストと記録の方針](#アシストと記録の方針)のとおりです。
+内蔵スキンと LR2 のプレイフィールドは、プレイサイドごとに線とラベルを 1 つ描きます。beatoraja スキンは自身の BPM・STOP のマーカー画像を描き、それを Guide: BPM または Guide: STOP がオンの間だけ表示して、上にラベルを加えます。SCROLL と SPEED は線もガイドが描きます。ラベルはレーンの右端に寄せて線の上に置き、レーンが狭いときは縮め、同じ線上のラベルは短いものほど上に引き出し線でまとめます。数字は等幅です。内蔵スキンはスキン自身の書体と色で描き、LR2 と beatoraja のスキンは beatoraja の等幅フォントと緑・黄色、SCROLL はシアン、SPEED は紫で描きます。リプレイには、表示設定の `play.view.bpmGuide`（Guide: BPM）と、譜面のヘッダー BPM（`chart.headerBPM`）と解決後の BPM 範囲（`chart.bpmRange`）を記録します。これは beatoraja のライトアシストの規則が参照する情報で、その規則は BPM が変化する譜面にだけ適用されます。記録の扱いは[アシストと記録の方針](#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/LaneRenderer.java) と [`BMSPlayer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/BMSPlayer.java)。対応 Issue は [#745](https://github.com/nulltask/be-music/issues/745) です。
 
@@ -476,7 +476,7 @@ flowchart TD
   reset --> hit
 ```
 
-リプレイには `play.options.judgeTimingMs` と `judgeTimingAutoAdjust`（`"OFF"`、`"BEATORAJA"`、`"LR2-ON"`、`"LR2-SILENT"` のいずれか）を記録します。方式ができる前のリプレイは `true` か `false` を記録しており、それぞれ beatoraja と OFF として読みます。採用した自動更新（LR2 の 1 ms ごとの更新も含みます）とプレイ中の手動変更は、それぞれ譜面上の時刻とともに `play.optionChanges` に記録し、リプレイでは記録した値を表示します。LR2 自身はどちらも記録しません。LR2 SILENT のプレイのリプレイも、譜面の音と BGA なしで再生します。調整後の値は次のプレイに引き継ぎ、方式ができる前に保存した Options ダイアログ の設定は beatoraja のスイッチを **beatoraja** として引き継ぎます。beatoraja の選曲スキンの自動調整ボタン（75）と、beatoraja のオプションパネル 3 の鍵盤 3 は、OFF と beatoraja を切り替えます（LR2 の方式は OFF として読み、押すと OFF に戻します）。LR2 の選曲スキンのボタン 75 は OFF・ON・SILENT を順に切り替え、テキスト 80 が設定を表示します（beatoraja の方式は OFF と表示します）。
+リプレイには `play.options.judgeTimingMs` と `judgeTimingAutoAdjust`（`"OFF"`、`"BEATORAJA"`、`"LR2-ON"`、`"LR2-SILENT"` のいずれか）を記録します。採用した自動更新（LR2 の 1 ms ごとの更新も含みます）とプレイ中の手動変更は、それぞれ譜面上の時刻とともに `play.optionChanges` に記録し、リプレイでは記録した値を表示します。LR2 自身はどちらも記録しません。LR2 SILENT のプレイのリプレイも、譜面の音と BGA なしで再生します。調整後の値は次のプレイに引き継ぎ、方式ができる前に保存した Options ダイアログ の設定は beatoraja のスイッチを **beatoraja** として引き継ぎます。beatoraja の選曲スキンの自動調整ボタン（75）と、beatoraja のオプションパネル 3 の鍵盤 3 は、OFF と beatoraja を切り替えます（LR2 の方式は OFF として読み、押すと OFF に戻します）。LR2 の選曲スキンのボタン 75 は OFF・ON・SILENT を順に切り替え、テキスト 80 が設定を表示します（beatoraja の方式は OFF と表示します）。
 
 参照元：beatoraja 0.8.9 の [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/PlayerConfig.java)、[`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/LaneRenderer.java)、[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java)、OpenLR2 の[打鍵の集計](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L7463-L7535)、[1 ms の更新](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12620-L12647)、[SILENT の読み込み](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L24346-L24349)と[判定表示の非表示](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L2510-L2515)、[選曲画面のボタン](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L10617-L10625)。対応 Issue は [#741](https://github.com/nulltask/be-music/issues/741)、[#742](https://github.com/nulltask/be-music/issues/742)、[#777](https://github.com/nulltask/be-music/issues/777)、[#917](https://github.com/nulltask/be-music/issues/917) です。
 
@@ -502,7 +502,7 @@ LIFT を描くのは beatoraja スキンと内蔵の Plain・Native・Synesthesi
 
 **Fixed display area (AC 34)** もどのルールでも表示され、既定はオフです。プレイ中のカバーと LIFT の変更を、Options ダイアログ からの変更も含めてすべて無視します。リプレイでは記録したカバーを表示します。FLOATING HI-SPEED と組み合わせると、START（Enter）を 500 ms 以内に 2 回押すことで、オンにした時点の緑数字をその時点の BPM で計算し直して復元し、カバーは動かしません。コースのハイスピード固定はこれとは独立して働きます。
 
-リプレイには `play.options.floatingHiSpeed` と `floatingHiSpeedProfile: "AC32-measured"`、`fixedDisplayArea`、ハイスピード、OFF の HS-FIX を記録します。プレイ中のモード切り替えと速度の変更は `play.optionChanges` に、カバーと実際の描画速度はリプレイの表示設定に記録します。内蔵の Plain と Synesthesia は速度のラベルを FHS と表示します。どちらも表示のオプションで、出典のページはアシストや記録の規則を示していません。
+リプレイには `play.options.floatingHiSpeed` と `floatingHiSpeedProfile: "AC32-measured"`、`fixedDisplayArea` を記録します。プレイ中のモード切り替えと速度の変更は `play.optionChanges` に、カバー、実際の描画速度、OFF の HS-FIX はリプレイの表示設定に記録します。内蔵の Plain と Synesthesia は速度のラベルを FHS と表示します。どちらも表示のオプションで、出典のページはアシストや記録の規則を示していません。
 
 参照元：AC 34 の[スピードオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option_speed.html)と [BPM 変化曲対策オプション](https://p.eagate.573.jp/game/2dx/34/howto/new/bpm_option.html)。対応 Issue は [#733](https://github.com/nulltask/be-music/issues/733) と [#747](https://github.com/nulltask/be-music/issues/747) です。
 

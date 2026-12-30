@@ -66,8 +66,10 @@ export async function readThroughRemoteCache(
   return { bytes, source: 'network' };
 }
 
+/** What the name of the entries' cache starts with, before the version of what it holds. */
+const REMOTE_CACHE_PREFIX = 'be-music-remote-v';
 /** The Cache Storage cache the entries live in. */
-export const REMOTE_CACHE_NAME = 'be-music-remote-v1';
+export const REMOTE_CACHE_NAME = `${REMOTE_CACHE_PREFIX}0`;
 /** The made-up origin the keys are filed under, so a key is never a request the browser could match another way. */
 const KEY_ORIGIN = 'https://remote-cache.be-music.invalid/';
 const FETCHED_AT_HEADER = 'x-be-music-fetched-at';
@@ -77,13 +79,24 @@ function cacheRequestURL(key: string): string {
   return `${KEY_ORIGIN}?key=${encodeURIComponent(key)}`;
 }
 
+async function deleteOtherVersions(storage: CacheStorage, cacheName: string): Promise<void> {
+  const others = (await storage.keys()).filter((name) => name.startsWith(REMOTE_CACHE_PREFIX) && name !== cacheName);
+  await Promise.all(others.map((name) => storage.delete(name)));
+}
+
 /** A store over Cache Storage, or `undefined` where the page has none (an insecure origin, a worker test). */
 export function createCacheStorageRemoteStore(
   storage: CacheStorage | undefined = globalThis.caches,
   cacheName: string = REMOTE_CACHE_NAME,
 ): RemoteCacheStore | undefined {
   if (storage === undefined) return undefined;
-  const open = () => storage.open(cacheName);
+  // Nothing reads the cache of another version, so it goes before this one opens.
+  let cleared: Promise<unknown> | undefined;
+  const open = async () => {
+    cleared ??= deleteOtherVersions(storage, cacheName).catch(() => undefined);
+    await cleared;
+    return storage.open(cacheName);
+  };
   return {
     async get(key) {
       try {
@@ -126,22 +139,11 @@ export function createMemoryRemoteStore(): RemoteCacheStore & { readonly entries
   };
 }
 
-/**
- * Caches earlier builds kept and this store took over: `be-music-bemuse-charts` held Bemuse charts by their index MD5,
- * which some servers list for other bytes than they serve, so those charts were fetched on every visit.
- */
-export const RETIRED_CACHE_NAMES: readonly string[] = ['be-music-bemuse-charts'];
-
 let pageStore: RemoteCacheStore | null | undefined;
 
-/** The page's store, shared by every reader; `undefined` without Cache Storage. Its first use drops the retired caches. */
+/** The page's store, shared by every reader; `undefined` without Cache Storage. */
 export function pageRemoteCacheStore(): RemoteCacheStore | undefined {
-  if (pageStore === undefined) {
-    pageStore = createCacheStorageRemoteStore() ?? null;
-    if (pageStore !== null) {
-      for (const name of RETIRED_CACHE_NAMES) void globalThis.caches.delete(name).catch(() => false);
-    }
-  }
+  if (pageStore === undefined) pageStore = createCacheStorageRemoteStore() ?? null;
   return pageStore ?? undefined;
 }
 

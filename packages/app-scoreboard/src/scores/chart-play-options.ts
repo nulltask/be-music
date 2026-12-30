@@ -1,4 +1,9 @@
-import { canonicalizeJSONValue, type ChartPlayOptions, type ChartPlayVariant } from '@be-music/chart-model';
+import {
+  canonicalizeJSONValue,
+  CHART_PLAY_OPTION_PROGRAM_VERSION,
+  type ChartPlayOptions,
+  type ChartPlayVariant,
+} from '@be-music/chart-model';
 import { resolveChartPlayProgram, type BeMusicReplay } from '@be-music/player-engine/replay';
 
 export type ChartPlayOptionsCheck = { ok: true } | { ok: false; reason: 'chart-play-options-mismatch' };
@@ -31,7 +36,7 @@ function expectedChartPlayOptions(replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   if (typeof laneMode !== 'string') return undefined;
   const recorded = replay.chart.chartPlayOptions;
   const { program, playerOptions } = resolveChartPlayProgram(
-    { version: recorded?.version ?? 1, options: playOptions ?? {} },
+    { version: CHART_PLAY_OPTION_PROGRAM_VERSION, options: playOptions ?? {} },
     recorded?.options,
     { playVariant: laneMode as ChartPlayVariant, course: replay.play.course !== undefined },
   );

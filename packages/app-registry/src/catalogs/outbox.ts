@@ -6,6 +6,7 @@ import {
   type CatalogContext,
   type CatalogTarget,
 } from './build.ts';
+import { isOutboxEvent, OUTBOX_EVENTS } from './events.ts';
 
 /** Events handled per run, so a run stays well inside a Worker's limits; the rest wait for the next. */
 export const OUTBOX_BATCH = 25;
@@ -13,17 +14,6 @@ export const OUTBOX_BATCH = 25;
 export const MAX_OUTBOX_ATTEMPTS = 8;
 /** How long a claimed event stays out of other runs' reach. */
 const CLAIM_MS = 5 * 60 * 1000;
-
-/** Publication and permission changes that alter what catalogs list (docs/registry-spec.md section 8). */
-const RELEASE_EVENTS = new Set([
-  'release.published',
-  'release.yanked',
-  'release.held',
-  'release.restored',
-  'release.grants-changed',
-  'release.visibility-changed',
-]);
-const PACKAGE_EVENTS = new Set(['package.published', 'package.yanked', 'package.visibility-changed']);
 
 /** The wait before retrying an event: 30 seconds, doubling each attempt. */
 export const outboxBackoffMs = (attempts: number) => 30_000 * 2 ** Math.max(0, attempts - 1);
@@ -69,21 +59,24 @@ export async function processOutbox(ctx: CatalogContext): Promise<number> {
 }
 
 async function handleEvent(ctx: CatalogContext, type: string, payload: Record<string, unknown>): Promise<void> {
-  if (PACKAGE_EVENTS.has(type) && typeof payload.packageId === 'string') {
-    await refreshCatalogs(ctx, catalogsOfPackage(payload.packageId));
-    return;
+  await refreshCatalogs(ctx, await catalogsOfEvent(ctx, type, payload));
+}
+
+/** The catalogs an event has built again. One this version does not know fails, so it is retried and then set aside. */
+async function catalogsOfEvent(
+  ctx: CatalogContext,
+  type: string,
+  { releaseId, packageId }: Record<string, unknown>,
+): Promise<CatalogTarget[]> {
+  if (!isOutboxEvent(type)) throw new Error('unknown event');
+  const scope = OUTBOX_EVENTS[type];
+  if (scope === 'package') {
+    if (typeof packageId !== 'string') throw new Error('the event names no Package');
+    return catalogsOfPackage(packageId);
   }
-  if (typeof payload.releaseId !== 'string') return;
-  if (type === 'release.catalog-metadata-refreshed') {
-    await refreshCatalogs(
-      ctx,
-      (await catalogsOfRelease(ctx, payload.releaseId)).filter(({ kind }) => !kind.startsWith('bemuse')),
-    );
-    return;
-  }
-  if (!RELEASE_EVENTS.has(type)) return;
-  const targets = await catalogsOfRelease(ctx, payload.releaseId);
-  await refreshCatalogs(ctx, targets);
+  if (typeof releaseId !== 'string') throw new Error('the event names no Release');
+  const targets = await catalogsOfRelease(ctx, releaseId);
+  return scope === 'native-release' ? targets.filter(({ kind }) => !kind.startsWith('bemuse')) : targets;
 }
 
 /** Advances each catalog and builds its new snapshot now, so readers never wait on a build. */
