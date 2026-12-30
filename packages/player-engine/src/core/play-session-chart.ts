@@ -669,7 +669,7 @@ function rememberReversal(
 ): void {
   if (before === undefined ? after === undefined : after && toJudgeUs(before.seconds) === toJudgeUs(after.seconds))
     return;
-  (conditional.previousReversals ??= new Map()).set(index, before?.seconds);
+  conditional.run.previousReversals.set(index, before?.seconds);
 }
 
 /**
@@ -758,11 +758,11 @@ function resolveBranchChart(
   return resolveChart(
     {
       ...all,
-      measures: conditionalMeasures(all, clock.selections),
+      measures: conditionalMeasures(all, clock.run.selections),
       events: all.events.filter(({ channel, prepared: { conditional: tag } = {} }) => {
         if (tag === undefined) return true;
-        const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
-        return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
+        const { run, blocks } = isTempoChannel(channel) ? clock : conditional;
+        return tag.branch === (run.selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
       }),
     },
     options,
@@ -1003,7 +1003,7 @@ function resolveBranchBeatClock(
     : (seconds: number) => {
         if (conditional)
           for (const { block, choices } of branchBeats) {
-            const selected = conditional.selections[block];
+            const selected = conditional.run.selections[block];
             if (
               selected === undefined ||
               seconds < conditional.blocks[block]!.seconds ||
