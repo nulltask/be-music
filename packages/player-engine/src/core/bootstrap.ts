@@ -3,6 +3,7 @@ import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order
 import { hideDormantBranches } from './notes-in-play.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
 import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
+import { listChartObjects, selectDefaultObjects, type ChartObjects, type ChartWithoutObjects } from './every-branch.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -167,8 +168,21 @@ export interface PreparedPlaybackChartData {
    * `extractTimedNotes`). Manual play sounds them as background audio. Omitted means none.
    */
   shadowedNotes?: TimedPlayableNote[];
-  /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
-  resolvedChart: ResolvedChart;
+  /**
+   * The resolved chart the notes were prepared from (`resolveChart`), without its objects: its tempo map, timelines and
+   * chart facts. The objects are in {@link defaultChart} and {@link everyBranch}, which say what branches theirs are of.
+   */
+  resolvedChart: ChartWithoutObjects;
+  /**
+   * The chart of the `#DEFAULT` branches, objects included: what the play starts on and is counted by. For a chart
+   * without `#CONDITIONAL` blocks, the chart.
+   */
+  defaultChart: ResolvedChart;
+  /**
+   * The objects of every `#CONDITIONAL` branch, the ones the play never takes among them. For whoever loads what the play
+   * can come to sound; what is in play is `listNotesInPlay`'s and the `active` chart of {@link onConditionalTimeline}.
+   */
+  everyBranch: ChartObjects;
   /**
    * Refresh host timelines, and the notes in play (`listNotesInPlay`), after a branch switch or seek. `branches` holds
    * the branch in play of each `#CONDITIONAL` block, as `resolveConditionalBranches` gives it. In a two-player play it is
@@ -278,6 +292,7 @@ export function preparePlaybackChart(
     placed;
   const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
   resolved = laid.chart;
+  const defaultChart = selectDefaultObjects(resolved, options.conditionalChart?.prepared?.conditionalBlocks);
   const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
   const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
   const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
@@ -330,7 +345,9 @@ export function preparePlaybackChart(
     scorableNotes,
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
-    resolvedChart: resolved,
+    resolvedChart: defaultChart,
+    defaultChart,
+    everyBranch: listChartObjects(resolved),
     ...(conditionalTimeline ? { conditionalTimeline } : {}),
     ...(conditionalCandidates ? { conditionalCandidates } : {}),
     ...(conditionalTimings ? { conditionalTimings } : {}),
