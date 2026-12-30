@@ -31,8 +31,18 @@ export const CATALOG_PAGE_SIZE = 200;
 export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
   `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}.json`;
 
-/** The condition a Release must meet to be listed anywhere: published, public and not held for review. */
-export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null and ${addOnSourceAvailable('r')}`;
+/**
+ * The condition the Release `release` (its table or alias) must meet to be listed anywhere: published, public, not
+ * held for review, of an active Publisher, and, for an add-on, with its main BMS listed too. It reads the Publisher
+ * itself, so a query cannot forget to ask.
+ */
+export const listedRelease = (release: string) =>
+  `${release}.state = 'published' and ${release}.visibility = 'public' and ${release}.held_at is null and exists (
+  select 1 from distributions ld join publishers lp on lp.id = ld.publisher_id
+  where ld.id = ${release}.distribution_id and lp.status = 'active') and ${addOnSourceAvailable(release)}`;
+
+/** {@link listedRelease} of `r`, as most queries name the Release. */
+export const LISTED_RELEASE = listedRelease('r');
 
 export interface ListedRow {
   release_id: string;
@@ -133,7 +143,7 @@ export async function packageDraftCatalog(
 async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
   if (isPackage(target)) return packageReleases(ctx, target);
   if (target.kind === 'chart') return chartRelease(ctx, target.id);
-  const conditions = [LISTED_RELEASE, `p.status = 'active'`];
+  const conditions = [LISTED_RELEASE];
   const params: string[] = [];
   if (target.kind === 'track') {
     conditions.push('d.track_id = ?');
@@ -164,7 +174,7 @@ export async function chartRelease(ctx: CatalogContext, chartId: string): Promis
     `select ${LISTED_COLUMNS}, ?2 as selected_chart_ids_json
      from distributions d join releases r on r.id = d.current_release_id join tracks t on t.id = d.track_id
        join publishers p on p.id = d.publisher_id
-     where ${LISTED_RELEASE} and p.status = 'active' and exists (
+     where ${LISTED_RELEASE} and exists (
        select 1 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        where rc.release_id = r.id and cr.chart_id = ?1)`,
   )
@@ -368,17 +378,15 @@ export async function buildCatalogSnapshot(
  */
 export async function advanceCatalogs(ctx: CatalogContext, targets: readonly CatalogTarget[]): Promise<void> {
   if (targets.length === 0) return;
-  const now = ctx.now();
-  await ctx.env.DB.batch(
-    targets.map((target) =>
-      ctx.env.DB.prepare(
-        `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at)
-         values (?1, ?2, 1, null, ?3)
-         on conflict (target_kind, target_id) do update set generation = generation + 1, snapshot_key = null,
-           updated_at = ?3`,
-      ).bind(target.kind, target.id, now),
-    ),
-  );
+  // One statement however many there are. The `where true` keeps SQLite from reading `on conflict` as a join.
+  await ctx.env.DB.prepare(
+    `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at)
+     select json_extract(value, '$.kind'), json_extract(value, '$.id'), 1, null, ?2 from json_each(?1) where true
+     on conflict (target_kind, target_id) do update set generation = generation + 1, snapshot_key = null,
+       updated_at = ?2`,
+  )
+    .bind(JSON.stringify(targets.map(({ kind, id }) => ({ kind, id }))), ctx.now())
+    .run();
 }
 
 /**
@@ -460,6 +468,30 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
     );
   }
   return [...new Map(targets.map((target) => [`${target.kind}:${target.id}`, target])).values()];
+}
+
+/**
+ * The catalogs built so far that name a Publisher, its own first: every native one its Releases are listed in, as each
+ * entry names the Publisher of its Release. One never built takes the name when it is, and a Bemuse index names none.
+ */
+export async function catalogsNamingPublisher(ctx: CatalogContext, publisherId: string): Promise<CatalogTarget[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select g.target_kind as kind, g.target_id as id from catalog_generations g
+     where (g.target_kind in ('artist', 'team') and g.target_id = ?1)
+       or (g.target_kind = 'track' and g.target_id in (select track_id from distributions where publisher_id = ?1))
+       or (g.target_kind = 'package' and g.target_id in (
+         select c.id from distributions d join releases r on r.distribution_id = d.id
+           join package_entries e on e.release_id = r.id join packages c on c.current_edition_id = e.edition_id
+         where d.publisher_id = ?1))
+       or (g.target_kind = 'chart' and g.target_id in (
+         select cr.chart_id from distributions d join releases r on r.distribution_id = d.id
+           join release_charts rc on rc.release_id = r.id join chart_revisions cr on cr.id = rc.chart_revision_id
+         where d.publisher_id = ?1))
+     order by g.target_kind not in ('artist', 'team'), g.target_kind, g.target_id`,
+  )
+    .bind(publisherId)
+    .all<CatalogTarget>();
+  return rows.results;
 }
 
 /** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */

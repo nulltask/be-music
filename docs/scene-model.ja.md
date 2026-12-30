@@ -396,7 +396,6 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 | `CourseComboState`・`createCourseCombo`・`advanceCourseCombo`                     | `player-browser` の `scene/core/course-combo.ts` | 同じ名前。ただし `advanceCourseCombo` は純粋な `reduceCourseCombo` に置き換え          |
 | `ReplayViewCursor`・`resolveBeatorajaReplayView`                                  | `player-browser` の `scene/replay-view.ts`       | `ReplayViewCursor`。どのプレイのビューも `captureReplayView` で表示設定を求める        |
 | `buildCourseResultData`・`joinCourseStageHistories`・`resolveResultPresentation`  | `app-play` の `course-result.ts`                 | `playResultFromCourseRun` など（旧名で再 export）                                      |
-| `resolveResultViewJingles`                                                        | `app-play` の `result-jingles.ts`                | そのまま。`resolveResultJingles` の上に実装                                            |
 
 どの種類の選曲画面もこれらのモデル（`reduceBrowse`・`browseEntries`・`captureBrowse` / `restoreBrowse`・
 `browseSystemSound`）で一覧をたどります。どのプレイ画面も `PlayState` を一つ持ち、リザルトをそこから読みます

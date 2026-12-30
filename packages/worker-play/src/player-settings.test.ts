@@ -271,8 +271,24 @@ test('returns a conflict when conditional writes keep racing', async () => {
   expect((await put(store)).status).toBe(409);
 });
 
+/** Favourites as a Registry chart's row names them, which is most of what a player's document holds. */
+const registryCharts = (count: number) =>
+  Array.from({ length: count }, (_, index) => {
+    const id = `12345678-1234-1234-1234-${String(index).padStart(12, '0')}`;
+    return `registry:https://registry.be-music.app:${id}:${id}`;
+  });
+
+test('takes the document of a player with thousands of favourites', async () => {
+  const settings = { favorites: { charts: registryCharts(5000), music: [] } };
+  const response = await put(bucket(), { ...document, settings });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ settings });
+});
+
 test('limits UTF-8 request bytes rather than JavaScript character count', async () => {
-  expect((await put(bucket(), { ...document, settings: { text: 'あ'.repeat(23000) } })).status).toBe(413);
+  const text = (bytes: number) => ({ ...document, settings: { text: 'あ'.repeat(bytes / 3) } });
+  expect((await put(bucket(), text(900 * 1024))).status).toBe(200);
+  expect((await put(bucket(), text(1025 * 1024))).status).toBe(413);
 });
 
 test('keeps favourites separate on one device and rejects a stale session', async () => {
@@ -322,6 +338,16 @@ describe('account library preferences', () => {
       400,
     );
     expect(store.values.size).toBe(0);
+  });
+
+  test('takes thousands of hidden charts, and refuses more than a document may hold', async () => {
+    const store = bucket();
+    const hide = (count: number) =>
+      handlePlayerSettings(request('a', { ...base, excluded: registryCharts(count) }), store, 'a');
+    expect((await hide(12_000)).status).toBe(413);
+    const response = await hide(5000);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ...base, revision: 1, excluded: registryCharts(5000) });
   });
 
   test('pauses account sync independently of legacy settings and restores the same revision', async () => {

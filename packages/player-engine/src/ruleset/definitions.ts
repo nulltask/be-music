@@ -50,6 +50,7 @@ import {
   type RulesetChartFacts,
   type RulesetNoteCounts,
 } from './facts.ts';
+import type { GaugeId } from './gauge-id.ts';
 import { DEFAULT_LONG_NOTE_TICK, type LongNoteTickRule } from './long-note.ts';
 import { resolvePlugoutDefaultTotal, resolvePlugoutGauge, resolvePlugoutGaugeId } from './plugout.ts';
 import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
@@ -470,7 +471,7 @@ export interface PracticeRules {
 }
 
 /** Maps the replay's LR2-family gauge pick onto each ruleset's own gauge id. */
-function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string {
+function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): GaugeId {
   if (rulesetId === 'plugout') return resolvePlugoutGaugeId(playGauge);
   switch (playGauge) {
     case 'P-ATTACK':

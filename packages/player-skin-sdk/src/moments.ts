@@ -124,7 +124,8 @@ export function effectProfile(level: 'full' | 'reduced' | 'off' | undefined): {
       return { amount: 0, screenWide: false, enabled: false };
     case 'reduced':
       return { amount: 0.5, screenWide: false, enabled: true };
-    default:
+    case 'full':
+    case undefined:
       return { amount: 1, screenWide: true, enabled: true };
   }
 }

@@ -1,10 +1,11 @@
 import { optionDefault } from './option-defaults.ts';
+import type { OptionStorageKey } from './player-storage.ts';
 // The BGA camera's settings (Options → Camera): whether the play shows a camera in the BGA frame, which
 // camera, and whether it is mirrored. They belong to this browser's cameras, so they stay in this browser's
 // `localStorage` and are not part of the synced Options document (`option-settings.ts`).
 
-/** `localStorage` key of the BGA camera settings. Reset deletes it with the other `be-music.*` settings. */
-export const BGA_CAMERA_STORAGE_KEY = 'be-music.bga-camera';
+/** `localStorage` key of the BGA camera settings. */
+export const BGA_CAMERA_STORAGE_KEY = 'be-music.bga-camera' satisfies OptionStorageKey;
 
 export interface BGACameraSettings {
   /** Show the camera in the BGA frame during a play. The camera opens only then. */

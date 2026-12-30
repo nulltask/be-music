@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { ScoreboardOutbox, type OutboxStore, type ScoreboardOutboxOptions } from './scoreboard-outbox.ts';
+import {
+  ScoreboardOutbox,
+  type OutboxEntry,
+  type OutboxStore,
+  type ScoreboardOutboxOptions,
+} from './scoreboard-outbox.ts';
+import type { PlayStanding } from './scoreboard-submit-rule.ts';
 import type { CourseScoreboardSubmission, ScoreboardSubmission } from './scoreboard.ts';
 import { UNVERIFIED_OWNER } from './services/library-owner.ts';
 
@@ -13,12 +19,26 @@ const course = {
 
 function memoryStore(): OutboxStore & { readonly kept: Map<string, unknown> } {
   const kept = new Map<string, unknown>();
+  const bests = new Map<string, number>();
   return {
     kept,
     ids: async () => [...kept.keys()].sort(),
     read: async (id) => kept.get(id),
     write: async (id, entry) => void kept.set(id, structuredClone(entry)),
     remove: async (id) => void kept.delete(id),
+    waitingAt: async ([owner, ruleset, board, chartFingerprint]) =>
+      [...kept.values()].filter((entry) => {
+        const { owner: ofOwner, standing } = entry as OutboxEntry;
+        return (
+          ofOwner === owner &&
+          standing?.ruleset === ruleset &&
+          standing.board === board &&
+          standing.chartFingerprint === chartFingerprint
+        );
+      }),
+    best: async (place) => bests.get(place.join()),
+    raiseBest: async (place, exScore) =>
+      void bests.set(place.join(), Math.max(exScore, bests.get(place.join()) ?? exScore)),
   };
 }
 
@@ -28,6 +48,8 @@ let user: string | undefined;
 let answers: (number | 'unreachable')[];
 /** Whether the account service fails. */
 let accountsDown: boolean;
+/** What else the Scoreboard says of a play it takes. */
+let verdict: object;
 /** What the Scoreboard took, and for whom. */
 let taken: string[];
 let requests: number;
@@ -41,6 +63,7 @@ beforeEach(() => {
   user = 'a';
   answers = [201];
   accountsDown = false;
+  verdict = {};
   taken = [];
   requests = 0;
   // Each play ends at a time of its own.
@@ -56,7 +79,7 @@ beforeEach(() => {
     const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
     if (answer === 'unreachable') throw new TypeError('Failed to fetch');
     if (answer === 201) taken.push(`${user}:${await received(init)}`);
-    return Response.json(answer === 201 ? { scoreId: 's', results: [] } : { error: `error-${answer}` }, {
+    return Response.json(answer === 201 ? { scoreId: 's', results: [], ...verdict } : { error: `error-${answer}` }, {
       status: answer,
     });
   });
@@ -252,4 +275,79 @@ test('leaves alone what another version of the player wrote', async () => {
   await box.flush();
   expect(taken).toEqual(['a:one']);
   expect([...store.kept.keys()]).toEqual(['1', '2']);
+});
+
+describe('the best the Scoreboard is known to have', () => {
+  const at = (exScore: number, other: Partial<PlayStanding> = {}): PlayStanding => ({
+    chartFingerprint: 'chart',
+    ruleset: 'lr2',
+    board: 'main',
+    exScore,
+    ...other,
+  });
+
+  test('is that of the plays it took, for the same chart, ruleset, board and player', async () => {
+    const { outbox: box, options } = outbox();
+    expect(await box.best(at(0))).toBeUndefined();
+    await box.send('play', play('one'), at(200));
+    await box.send('play', play('two'), at(150));
+    expect(await box.best(at(0))).toBe(200);
+    for (const other of [{ chartFingerprint: 'other' }, { ruleset: 'dx' }, { board: 'assisted' }] as const) {
+      expect(await box.best(at(0, other))).toBeUndefined();
+    }
+    const otherPlayer = new ScoreboardOutbox({ ...options, owner: () => 'account-b' });
+    expect(await otherPlayer.best(at(0))).toBeUndefined();
+  });
+
+  test('counts a play that waits, and forgets one that is refused in the end', async () => {
+    answers = ['unreachable'];
+    const { outbox: box } = outbox();
+    await box.send('play', play('one'), at(200));
+    expect(await box.best(at(0))).toBe(200);
+    answers = [422];
+    await box.flush();
+    expect(await box.best(at(0))).toBeUndefined();
+    answers = ['unreachable'];
+    await box.send('play', play('two'), at(150));
+    answers = [201];
+    await box.flush();
+    expect(await box.best(at(0))).toBe(150);
+  });
+
+  test('is not a play it refused, nor one it keeps out of the ranking the player meant', async () => {
+    const { outbox: box } = outbox();
+    answers = [422];
+    await box.send('play', play('one'), at(200));
+    answers = [201];
+    verdict = { unranked: 'tempo' };
+    await box.send('play', play('two'), at(200));
+    verdict = { results: [{ ruleset: 'lr2', outcome: 'truncated' }] };
+    await box.send('play', play('three'), at(200));
+    expect(await box.best(at(0))).toBeUndefined();
+    verdict = { unranked: 'tempo' };
+    await box.send('play', play('four'), at(200, { board: 'unranked' }));
+    expect(await box.best(at(0, { board: 'unranked' }))).toBe(200);
+  });
+
+  test('is kept for the account a play of an unverified page went to', async () => {
+    answers = ['unreachable'];
+    const { outbox: box, options } = outbox({ owner: () => UNVERIFIED_OWNER });
+    await box.send('play', play('one'), at(200));
+    answers = [201];
+    await box.flush();
+    expect(await box.best(at(0))).toBeUndefined();
+    expect(await new ScoreboardOutbox({ ...options, owner: () => 'account-a' }).best(at(0))).toBe(200);
+  });
+
+  test('is not known to a guest, nor where nothing can be stored', async () => {
+    const guest = outbox({ owner: () => 'guest' }).outbox;
+    await guest.send('play', play('one'), at(200));
+    expect(await guest.best(at(0))).toBeUndefined();
+    const blocked = async () => Promise.reject(new Error('blocked'));
+    const { outbox: box } = outbox({
+      store: { ...memoryStore(), write: blocked, best: blocked, waitingAt: blocked, raiseBest: blocked },
+    });
+    expect(await box.send('play', play('one'), at(200))).toMatchObject({ result: { status: 'accepted' } });
+    expect(await box.best(at(0))).toBeUndefined();
+  });
 });

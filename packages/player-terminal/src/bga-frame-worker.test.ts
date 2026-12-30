@@ -40,3 +40,32 @@ test('preserves associated RGB and coverage through real worker conversion or it
   expect(output.alpha.slice(0, 100)).toEqual(Array.from({ length: 100 }, () => 128));
   expect(output.alpha.some((alpha: number) => alpha > 0 && alpha < 128)).toBe(true);
 });
+
+test('converts every kind of image in the worker, without falling back', () => {
+  const program = `
+    Promise.all([
+      import(${JSON.stringify(new URL('./bga-frame.ts', import.meta.url).href)}),
+      import(${JSON.stringify(new URL('../../shared-utils/src/workerize.ts', import.meta.url).href)}),
+    ]).then(async ([{ createConvertImageToSpecFrameWorker }, { invokeWorkerizedFunction }]) => {
+      const converted = [];
+      for (const mode of ['base', 'layer', 'bmson-layer', 'exbmp']) {
+        for (const format of ['png', 'bmp', 'video']) {
+          for (const algorithm of ['nearest', 'lanczos']) {
+            const worker = createConvertImageToSpecFrameWorker();
+            const data = new Uint8Array(300 * 200 * 4).fill(77);
+            const frame = await invokeWorkerizedFunction(worker, [{ width: 300, height: 200, data, format }, mode, algorithm]);
+            converted.push(frame.width);
+            worker.close();
+          }
+        }
+      }
+      console.log(JSON.stringify(converted));
+      process.exit(0);
+    });
+  `;
+  const output = execFileSync(process.execPath, ['--conditions=source', '--eval', program], {
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  expect(JSON.parse(output)).toEqual(Array.from({ length: 24 }, () => 256));
+});

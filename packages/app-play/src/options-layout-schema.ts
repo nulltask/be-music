@@ -190,7 +190,7 @@ export function parseOptionsLayout(json: unknown): OptionsLayout {
           items: items(entry.items, `${path}.items`),
         };
       }
-      default: {
+      case 'tabs': {
         const entry = object(value, path, ['tabs', 'hidden', 'pages']);
         return {
           tabs: id(entry.tabs, `${path}.tabs`),

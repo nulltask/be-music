@@ -1,4 +1,4 @@
-import { normalizeHandle, normalizeDisplayName } from '../src/profile-validation.ts';
+import { normalizeDisplayName, normalizeHandle } from '@be-music/service-avatar';
 import { html, render } from 'lit';
 import './references.ts';
 import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
