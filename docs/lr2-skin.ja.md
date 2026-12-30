@@ -122,6 +122,8 @@ LR2 は[シーンが始まるときにスキンを読む](#スキンの読み込
 
 コース用スキンが読む値（数値 250-259、テキスト 150-170、104 / 105 のコースのコンボ）はシーンの状態です。[`@be-music/skin-lr2/state`](#シーンの状態) がコースの `CourseView` から求めます。`CourseView` はホストが作り（`@be-music/player-scene-model` の `resolveCourseView`）、`@be-music/player-browser` のシーンに渡します。[コースと段位認定](./player-browser.ja.md#コースと段位認定) を参照してください。
 
+コースの結果で LR2 がコースの記録とターゲットをどう表示するかは、確認できる資料が見つかっていません。そのため、LR2 用のスキンのコースの結果には記録を表示せず（値は 0）、EXPERT / GRADE の結果にはターゲットも表示しません。NONSTOP は 1 回のプレイとして見せるので、ターゲットを表示します。beatoraja 用に書かれた LR2 形式のスキンは、beatoraja と同じく、どのコースの結果にも両方を表示します。
+
 ## 番号表
 
 スキンはエンジンの状態を番号で指します。`#DST_*` の行や `#IF` の op、その行が従う `timer`、`#SRC_NUMBER` の `num`、`#SRC_TEXT` の `st`、`#SRC_BUTTON` と `#SRC_SLIDER` の `type`、`#SRC_BAR_BODY` と `#SRC_BAR_LAMP` の番号、実行時に結び付ける画像の `gr` です。`@be-music/skin-lr2/ids` はこれらに種類ごとの表で名前を付け、各項目に意味を、節の見出しにそれを設定・参照する画面を書いています。
