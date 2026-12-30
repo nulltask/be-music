@@ -1175,10 +1175,9 @@ function releaseLongNote(
   // A release settles its long note at once, unless the ruleset lets it wait, for a margin (beatoraja's
   // `longnoteMargin`) or for the tail, while the lane can be pressed again.
   state.longNoteSettleMs.set(channel, marginMs > 0 ? input.nowMs + marginMs : Number.NEGATIVE_INFINITY);
-  if (marginMs > 0 && hold.mode === 1 && lnReleaseWaitsForTail(state.config, hold)) {
-    // The release was judged against this tail, though the judgment waits to be given. A tempo change of a
-    // `#CONDITIONAL` branch leaves the tail there, as it does one that settled, also when the lane is pressed again: a
-    // replay holds one tail for the note.
+  if (marginMs > 0) {
+    // The release was judged against this tail, though the judgment waits to be given. A `#CONDITIONAL` branch leaves the
+    // tail there, as it does one that settled, also when the lane is pressed again: a replay holds one tail for the note.
     keepJudgedTail(state.config.conditional, hold.note);
   }
   return marginMs === 0;

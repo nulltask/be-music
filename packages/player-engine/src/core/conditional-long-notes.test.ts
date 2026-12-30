@@ -163,6 +163,27 @@ describe('a long note let go just before a tempo change', () => {
   test('stops a Hell Charge note there too', async () => {
     for (const ruleset of RULESETS) await play(['#LNMODE 3', ...lines], script, ruleset);
   });
+
+  test.each(['#LNMODE 2', '#LNMODE 3'])('keeps the tail of a 9 KEY charge note in its margin: %s', async (mode) => {
+    // From 1 s to 3 s, let go at 1.95 s. Within the 200 ms that beatoraja gives to press a 9 KEY lane again, the branch
+    // moves the tail to 2.12 s, near enough to the release for a GOOD.
+    const keys = ['12', '13', '14', '15', '16', '17', '18', '19'].map((channel) => `#004${channel}:01`);
+    const charge = [mode, '#BPM01 2000', '#LNTYPE 1', '#00151:01', '#00351:01', ...lines.slice(3), ...keys];
+    const early = tap(1000, '11', 950);
+    const again = { never: [], shortly: tap(2050, '11', 30), untilTheTail: tap(2050, '11', 950) };
+    for (const ruleset of RULESETS) {
+      const pgreats: Record<string, number> = {};
+      for (const [pressed, steps] of Object.entries(again)) {
+        const { counts, replay } = await play(charge, [...early, ...steps], ruleset);
+        expect(counts.good).toBe(0);
+        pgreats[pressed] = counts.pgreat;
+        const long = replay.chart.notes.find((note) => note.type === 'long')!;
+        expect(long).toMatchObject({ timeUs: 1_000_000, endTimeUs: 3_000_000 });
+        expect(long.playedEndTimeUs).toBeUndefined();
+      }
+      expect(pgreats).toEqual({ never: 1, shortly: 1, untilTheTail: ruleset === 'beatoraja' ? 2 : 1 });
+    }
+  });
 });
 
 describe('the notes around a tempo change', () => {
