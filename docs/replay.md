@@ -213,11 +213,11 @@ a source into channels stays the host's job, and `channels` stays authoritative 
 | `anyKey`                                 | ANY KEY. The `inputs` keep each key's own lane and are routed again on replay                                                     |
 | `longNotes`                              | `{ modifier }`, with the `rate` of an ADD modifier                                                                                |
 | `longNoteOverride`                       | The [Long Note Override](./play-options-modifiers.md#long-note-override)                                                          |
-| `mines`                                  | `{ modifier }`, with the number of mines `removed` by REMOVE                                                                      |
+| `mines`                                  | `{ modifier }`, with the number of mines `removed` by REMOVE that the play would have had                                         |
 | `scroll`                                 | `{ modifier }`, with `changed` for REMOVE, `section`, `rate` and `timeline` for ADD, `timeline` for SOFTLANDING                   |
 | `sevenToNine`                            | `{ pattern, type, thresholdBPM, applied }`                                                                                        |
 | `battle`                                 | `{ mode, sourceVariant, tempo, assist: { p1, p2 }, scratch? }`: the battle mode the chart took and the play variant it had before |
-| `extraNotes`                             | `{ depth, scratch, changed }`: beatoraja's EXTRA NOTE                                                                             |
+| `extraNotes`                             | `{ depth, scratch, changed }`: beatoraja's EXTRA NOTE, and whether it gave the play a note                                        |
 | `lr2Extra`, `lr2Mania`, `lr2Gambol`      | LR2's EXTRA MODE `{ level, tempo }`, its four chart generators with their seed, and GAMBOL                                        |
 
 `chart.notes` is the chart after every one of them, so a replay or a simulation never rolls them again. The notes also tell what an option changed:

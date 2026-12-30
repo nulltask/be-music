@@ -708,6 +708,7 @@ export interface AudioSessionBackgroundSound {
  */
 export interface CreateAudioSessionContext {
   json: BeMusicJSON;
+  /** Its objects are those of every `#CONDITIONAL` branch: a session loads its samples before the play picks any. */
   resolvedChart: ResolvedChart;
   options: PlayerOptions;
   mode: 'auto' | 'manual';
