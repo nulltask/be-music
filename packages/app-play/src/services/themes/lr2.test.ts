@@ -9,6 +9,10 @@ import type { LoadingOverlayElements } from '../../loading-overlay.ts';
 import { nameJingle } from '../../test-hook.ts';
 import { LR2ThemeService, type LR2ThemeServiceOptions } from './lr2.ts';
 
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
+
 vi.mock('@be-music/skin-lr2', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@be-music/skin-lr2')>();
   return { ...actual, loadLR2ThemeSkinsFromFiles: vi.fn() };

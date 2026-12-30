@@ -7,13 +7,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 
 import type { AudioService } from '@be-music/player-browser/audio';
 import { describeChartCollection, type HostChartFacts } from '@be-music/player-browser/collection';
-import {
-  applyChartLevelEdits,
-  chartLevelKey,
-  readChartLevelEdits,
-  stepChartLevel,
-  writeChartLevelEdits,
-} from '../../chart-level-edits.ts';
+import { applyChartLevelEdits, chartLevelKey, stepChartLevel } from '../../chart-level-edits.ts';
 import { chartRankingURL } from '../../scoreboard.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import {
@@ -37,7 +31,8 @@ import {
 import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
-import { mergeFavoriteEdits, readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
+import { mergeFavoriteEdits, storedFavorites } from '../../services/favorites-storage.ts';
+import { afterListsStored } from '../../services/stored-list.ts';
 import { playerLang } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
@@ -84,6 +79,7 @@ export interface SelectRouteDeps {
     | 'noteRecentChart'
     | 'explore'
     | 'kept'
+    | 'levelEdits'
     | 'tableCharts'
     | 'registrySearch'
     | 'rivals'
@@ -298,6 +294,16 @@ export class SelectRoute {
     else await this.showSelect(navigation);
   }
 
+  /** Sends the favourites just marked, and says so when they stay on this browser. */
+  private async syncFavorites(): Promise<void> {
+    if (!optionSettingsSync.favoritesPending) return;
+    await optionSettingsSync.flush();
+    if (optionSettingsSync.favoritesPending)
+      this.setStatus(
+        playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
+      );
+  }
+
   /**
    * Shows the select screen: the one the router keeps, brought up to date, or a new one when none is kept or another
    * family draws it now. The cursor comes back where it was, or to the course bar a course was started from. The run
@@ -383,7 +389,7 @@ export class SelectRoute {
     this.recordConsequenceShown = this.optionsDialog.refreshRecordConsequence();
     // The select session plays through the audio service; its decide jingle plays out through the decide screen into
     // the play.
-    let displayedFavorites = readStoredFavorites();
+    let displayedFavorites = storedFavorites.current();
     const scene = createSelectScene(kit, {
       controls: this.controls(),
       library: this.library.collection,
@@ -412,18 +418,12 @@ export class SelectRoute {
         keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
-          const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
+          const before = displayedFavorites;
           displayedFavorites = favorites;
-          storeFavorites(merged);
+          const merged = storedFavorites.change((latest) => mergeFavoriteEdits(before, favorites, latest));
           this.library.kept.noteFavorites(merged);
           this.optionsDialog.scheduleSettingsSave();
-          if (optionSettingsSync.favoritesPending)
-            void optionSettingsSync.flush().then(() => {
-              if (optionSettingsSync.favoritesPending)
-                this.setStatus(
-                  playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
-                );
-            });
+          afterListsStored(() => void this.syncFavorites());
         },
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined
@@ -576,9 +576,9 @@ export class SelectRoute {
   /** One step of LR2's F3 on a chart's difficulty or level: kept for the next visit and shown at once. */
   private editChartLevel(chart: LibraryChart, part: 'difficulty' | 'level', step: 1 | -1): void {
     const edit = stepChartLevel(chart, part, step);
-    const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
-    writeChartLevelEdits(globalThis.localStorage, edits);
-    applyChartLevelEdits([chart], edits);
+    const { levelEdits } = this.library;
+    levelEdits.change((edits) => edits.set(chartLevelKey(chart), edit));
+    applyChartLevelEdits([chart], levelEdits.current);
     this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
     this.selectView?.setLibrary(this.library.collection);
   }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   EXTERNAL_SOURCES_STORAGE_KEY,
   MAX_EXTERNAL_SOURCES,
@@ -13,6 +13,10 @@ import {
   registryPagePathOf,
   registryRequestOf,
 } from './external-sources.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
 const REGISTRY = 'https://registry.be-music.app/';

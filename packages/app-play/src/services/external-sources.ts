@@ -95,18 +95,11 @@ export function parseExternalSources(value: unknown): ExternalSource[] {
   return sources;
 }
 
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The registered external sources; none when nothing is stored or storage is blocked. */
-export function readStoredExternalSources(
-  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
-): ExternalSource[] {
+/**
+ * The registered external sources as `storage` has them ({@link externalSourceList} has the page's); none when nothing
+ * is stored or storage is blocked.
+ */
+export function readStoredExternalSources(storage: Pick<Storage, 'getItem'> | undefined): ExternalSource[] {
   try {
     const raw = readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources');
     return raw == null ? [] : parseExternalSources(JSON.parse(raw));
@@ -190,7 +183,8 @@ export function previewStoredCatalogs(
     subscriptions,
     read,
     signal,
-    externalURLs: readStoredExternalSources()
+    externalURLs: externalSourceList
+      .current()
       .filter((item) => item.kind === 'catalog')
       .map((item) => item.url),
     externalFetch: limitedFetch((url, init) => fetch(url, init)),

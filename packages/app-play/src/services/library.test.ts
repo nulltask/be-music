@@ -11,6 +11,9 @@ import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
 import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
 vi.mock('../loading-overlay.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../loading-overlay.ts')>()),

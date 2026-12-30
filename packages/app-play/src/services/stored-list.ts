@@ -1,56 +1,83 @@
-// A list the player edits (the Bemuse servers, the difficulty tables, the external sources), kept under a `localStorage`
-// key every open tab writes. An edit is a function of the list and is made to the list as it is stored at that moment.
-// There is no way to store a list as such: a page that wrote back the list it drew would undo what another tab, or the
-// account's other browsers, added since.
-import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
+// The lists the player edits (the Bemuse servers, the difficulty tables, the external sources) and the favourites, each
+// kept under `localStorage` keys every open tab writes. An edit is a function of the value and is made to the value as it
+// is stored at that moment. There is no way to store a value as such: a page that wrote back the list it drew would undo
+// what another tab, or the account's other browsers, added since.
+import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from '../shared-store.ts';
+import { currentLibraryOwner, libraryKey, OPTION_SETTINGS_STORAGE_KEY, UNVERIFIED_OWNER } from './library-owner.ts';
 
 type ReadableStorage = Pick<Storage, 'getItem'>;
-type ListStorage = Pick<Storage, 'getItem' | 'setItem'>;
+type ListStorage = SharedStorage;
 
-export interface StoredListOptions<T> {
-  /** The list as it is stored, or what stands for one while none is; it does not throw where storage is blocked. */
-  readonly read: (storage: ReadableStorage | undefined) => T[];
-  /** What of a list is kept: its valid items, once each. */
-  readonly clean: (items: readonly T[]) => T[];
-  /** What is stored for a list, by `localStorage` key (the owner's scope is added). */
-  readonly keys: Readonly<Record<string, (items: readonly T[]) => unknown>>;
+/**
+ * The turn every value here is written in. The options document holds copies of them all and is written with them
+ * ({@link afterListsStored}), so they share one.
+ */
+const inListsTurn: ExclusiveRun = (_key, save) => withPageLock(libraryKey(OPTION_SETTINGS_STORAGE_KEY), save);
+
+/** The stores with an edit that waits for the turn. */
+const waiting = new Set<SharedStore>();
+
+/**
+ * Runs `action` once the edits made so far are stored, in the same turn; at once when none waits. For what stores copies
+ * of the lists: done before the turn, it would write them over an edit another tab stores in the same instant.
+ */
+export function afterListsStored(action: () => void): void {
+  const [store] = waiting;
+  if (store === undefined) action();
+  else store.whenSaved(action);
 }
 
-/** A list in browser storage that several tabs edit. */
-export class StoredList<T> {
-  private readonly options: StoredListOptions<T>;
-  private readonly listeners = new Set<() => void>();
-  /** The list of this visit, by the storage that did not take it (this object, where there is none). */
-  private readonly unsaved = new WeakMap<object, T[]>();
+export interface StoredValueOptions<T> {
+  /** The value as it is stored, or what stands for one while none is; it does not throw where storage is blocked. */
+  readonly read: (storage: ReadableStorage | undefined) => T;
+  /** What of a value is kept: a list's valid items, once each. */
+  readonly clean: (value: T) => T;
+  /** What is stored for a value, by `localStorage` key (the owner's scope is added). */
+  readonly keys: Readonly<Record<string, (value: T) => unknown>>;
+}
 
-  public constructor(options: StoredListOptions<T>) {
+interface Kept<T> {
+  value: T;
+  readonly store: SharedStore;
+}
+
+/** A value in browser storage that several tabs edit: plain JSON data. */
+export class StoredValue<T> {
+  private readonly options: StoredValueOptions<T>;
+  private readonly listeners = new Set<() => void>();
+  /** The value by the storage it is kept in (this object, where there is none) and by its owner: a page has one of each. */
+  private readonly kept = new WeakMap<object, Map<string, Kept<T>>>();
+
+  public constructor(options: StoredValueOptions<T>) {
     this.options = options;
   }
 
-  /** The list as it is stored now; where storage refuses it, as this visit left it. */
-  public current(storage: ReadableStorage | undefined = pageStorage()): T[] {
-    return this.unsaved.get(storage ?? this) ?? this.options.read(storage);
+  /** The value as it is stored now, with this page's edits; where storage refuses them, as this visit left it. */
+  public current(storage: ReadableStorage | undefined = pageStorage()): T {
+    const kept = this.keptIn(storage);
+    kept.store.refresh();
+    return kept.value;
   }
 
   /**
-   * Makes `edit` to the list as it is stored now, and returns the list it left. An edit that answers the list it was
-   * given stores nothing.
+   * Makes `edit` to the value as it is stored now, and returns the value it left. The edit is made again when another
+   * tab stores its own first. One that answers the value it was given stores nothing.
    */
-  public change(
-    edit: (items: readonly T[]) => readonly T[],
-    storage: ListStorage | undefined = pageStorage(),
-  ): readonly T[] {
+  public change(edit: (value: T) => T, storage: ListStorage | undefined = pageStorage()): T {
     const before = this.current(storage);
-    const edited = edit(before);
-    if (edited === before) return before;
-    const items = this.options.clean(edited);
-    if (this.store(items, storage)) this.unsaved.delete(storage ?? this);
-    else this.unsaved.set(storage ?? this, items);
+    if (edit(before) === before) return before;
+    const kept = this.keptIn(storage);
+    kept.store.change(() => {
+      kept.value = this.options.clean(edit(kept.value));
+    });
+    waiting.add(kept.store);
+    kept.store.save();
+    kept.store.whenSaved(() => waiting.delete(kept.store));
     for (const listener of this.listeners) listener();
-    return items;
+    return kept.value;
   }
 
-  /** Calls `listener` whenever the list changes, in this page or in another tab; returns the unsubscribe. */
+  /** Calls `listener` whenever the value changes, in this page or in another tab; returns the unsubscribe. */
   public subscribe(listener: () => void): () => void {
     const fromOtherTab = ({ key }: StorageEvent): void => {
       if (key === null || Object.keys(this.options.keys).some((name) => libraryKey(name) === key)) listener();
@@ -63,19 +90,48 @@ export class StoredList<T> {
     };
   }
 
-  /** Whether `items` are stored now: not in a private window, nor while it is unknown whose list it is. */
-  private store(items: readonly T[], storage: ListStorage | undefined): boolean {
-    if (storage === undefined || currentLibraryOwner() === UNVERIFIED_OWNER) return false;
-    try {
-      for (const [key, valueOf] of Object.entries(this.options.keys)) {
-        storage.setItem(libraryKey(key), JSON.stringify(valueOf(items)));
-      }
-      return true;
-    } catch {
-      return false;
-    }
+  private keptIn(storage: ReadableStorage | undefined): Kept<T> {
+    const owner = libraryKey('');
+    let owners = this.kept.get(storage ?? this);
+    if (owners === undefined) this.kept.set(storage ?? this, (owners = new Map()));
+    let kept = owners.get(owner);
+    if (kept === undefined) owners.set(owner, (kept = this.open(storage)));
+    return kept;
+  }
+
+  /**
+   * The value of the current owner in `storage`. Its store sees one text, the value as JSON, whichever keys hold it: the
+   * value may come from the options document, and be stored under several keys.
+   */
+  private open(storage: ReadableStorage | undefined): Kept<T> {
+    const { read, keys } = this.options;
+    const scoped = Object.entries(keys).map(([key, valueOf]) => [libraryKey(key), valueOf] as const);
+    // While it is unknown whose value it is, it lasts the visit.
+    const stored = currentLibraryOwner() === UNVERIFIED_OWNER ? undefined : storage;
+    const text: SharedStorage = {
+      getItem: () => JSON.stringify(read(stored)),
+      setItem: (_key, value) => {
+        for (const [key, valueOf] of scoped) {
+          (stored as ListStorage).setItem(key, JSON.stringify(valueOf(JSON.parse(value) as T)));
+        }
+      },
+    };
+    const kept: { value: T } = { value: read(storage) };
+    const store = new SharedStore({
+      key: libraryKey(Object.keys(keys)[0]!),
+      storage: () => (stored === undefined ? undefined : text),
+      read: (value) => {
+        kept.value = JSON.parse(value!) as T;
+      },
+      write: () => JSON.stringify(kept.value),
+      exclusive: inListsTurn,
+    });
+    return Object.assign(kept, { store });
   }
 }
+
+/** A list in browser storage that several tabs edit. */
+export class StoredList<T> extends StoredValue<readonly T[]> {}
 
 function pageStorage(): Storage | undefined {
   try {
