@@ -8,6 +8,7 @@ import type { GaugeJudgeIndex } from '../ruleset/gauge.ts';
 import type { HCNTickCounter } from '../ruleset/long-note.ts';
 import type { GrooveGaugeJudgmentKind } from './groove-gauge.ts';
 import type { AnyKeyRoutes } from './any-key.ts';
+import type { createNoteStateReader } from './note-state.ts';
 import type { LaneHoldHistory } from './lane-hold.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { PlugoutLaneSoundState } from './plugout-lane-sound.ts';
@@ -225,6 +226,8 @@ export interface JudgeCoreState {
   remainingScorableNotes: number;
   remainingLandmineNotes: number;
   remainingInvisibleNotes: number;
+  /** Finds the note that has the state of one a chart lists: the note a judged FREE ZONE is judged as, for its column. */
+  readonly withState: ReturnType<typeof createNoteStateReader>;
   /** Each lane's sound cursor under a ruleset that picks lane sounds as plugout does (`RulesetConfig.laneSound`). */
   readonly plugoutLaneSounds?: PlugoutLaneSoundState;
   /** The judged FREE ZONEs of the play, by start; absent for a chart without any (`judge-core-zone.ts`). */
