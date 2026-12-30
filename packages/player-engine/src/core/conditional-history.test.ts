@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { createConditionalHistory, type ConditionalHistory } from './conditional-history.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { createConditionalRun, type ConditionalPlay } from './conditional-play.ts';
 
 /** A play with a block at each of `seconds`. */
 function createPlay(...seconds: number[]): ConditionalPlay {
@@ -10,7 +10,7 @@ function createPlay(...seconds: number[]): ConditionalPlay {
     startSeconds: seconds,
     lamp: 'NO_PLAY',
     auto: false,
-    selections: seconds.map(() => undefined),
+    run: createConditionalRun(seconds.length),
   };
 }
 
@@ -28,7 +28,7 @@ function createNote(seconds: number, tag?: { block: number; branch: number }): T
 /** The choice at block `index`, whose layout makes `change`. */
 function choose(history: ConditionalHistory, play: ConditionalPlay, index: number, change: () => void): void {
   const watch = history.follow(play, index);
-  play.selections[index] = 0;
+  play.run.selections[index] = 0;
   watch.switched();
   change();
   watch.settled();
