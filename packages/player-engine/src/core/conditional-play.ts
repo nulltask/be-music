@@ -58,10 +58,11 @@ export interface ConditionalPlay {
   followRecording?: (block: number) => void;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
-  /** The end of a PRACTICE range on the clock of the branches taken. */
+  /** The end of a PRACTICE range with an `END TIME`, on the clock of the branches taken. */
   endSeconds?: number;
   /**
-   * Where the play ends by the branches taken so far (`conditional-end.ts`). A host that waits for its last sound
+   * Where the play ends by the branches taken so far (`conditional-end.ts`); absent for a PRACTICE range with an
+   * `END TIME`, which has its own. A host that waits for its last sound
    * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
    */
   playEndSeconds?: (hostWaitsForSounds?: boolean) => number;

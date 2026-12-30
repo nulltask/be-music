@@ -264,11 +264,15 @@ export interface RulesetConfig {
   autoScratchUnjudged?: boolean;
 }
 
-export interface ResolveRulesetOptions {
+/** Notes of a chart that plugout leaves out of its note count. */
+export interface LeftOutNotes {
   /** The notes AUTO SCRATCH plays. plugout leaves them out of judging and the note count (0x43e1a4). */
   autoScratchNotes?: RulesetNoteCounts;
   /** Judged notes plugout leaves out of its note count: LRX chain notes that start their lane (0x43c071). */
   uncountedNotes?: RulesetNoteCounts;
+}
+
+export interface ResolveRulesetOptions extends LeftOutNotes {
   /** bmson zero-total policy. Absent retains beatoraja-compatible recovery. */
   bmsonTotalMode?: BmsonTotalMode;
   /** Forces a specific ruleset-scoped gauge id (see the gauge tables), bypassing {@link selectedGauge} mapping. */
@@ -443,6 +447,8 @@ const DX_WINDOWS: RulesetWindowTables = {
 export interface PracticeRules {
   /** The scorable note counts before PracticeModifier moved the notes outside the range to the background. */
   sourceNotes: RulesetNoteCounts;
+  /** Those of {@link sourceNotes} that plugout does not count, as the play's own options name those of its range. */
+  sourceLeftOut?: LeftOutNotes;
   /**
    * `TOTAL`; absent keeps the whole chart's. beatoraja scales it by the notes left in the range for NORMAL and gentler
    * gauges; LR2 uses it as is. Ignored under That-Which-Must-Not-Be-Named.
@@ -534,9 +540,7 @@ function resolveSourcePracticeGauges(
   practice: PracticeRules,
 ): { effectiveTotal: number; gauge: GaugeSpec; gaugeOf: (id: string) => GaugeSpec } {
   if (source === 'lr2') {
-    const effectiveTotal =
-      practice.total ??
-      resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countJudgmentUnits(practice.sourceNotes));
+    const effectiveTotal = readPracticeTotal('lr2', chart, practice);
     const gaugeOf = (id: string): GaugeSpec => resolveLR2Gauge(id, effectiveTotal, noteCount);
     return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
   }
@@ -550,7 +554,7 @@ function resolveSourcePracticeGauges(
   }
   if (source === 'plugout') {
     // plugout has no PRACTICE: PRACTICE's TOTAL (else the chart's) over the judgments issued, starting at `GAUGE VALUE`.
-    const effectiveTotal = practice.total ?? resolveEffectiveTotal('plugout', chart, noteCount);
+    const effectiveTotal = readPracticeTotal('plugout', chart, practice);
     const gaugeOf = (id: string): GaugeSpec => resolvePlugoutGauge(id, effectiveTotal, noteCount);
     return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
   }
@@ -581,14 +585,19 @@ function beatorajaPracticeGaugeIndex(practice: PracticeRules): number {
   return (BEATORAJA_PRACTICE_GAUGE_TYPES as readonly string[]).indexOf(practice.gauge);
 }
 
+/** PRACTICE's TOTAL as `source` reads it: the set `TOTAL`, else the whole chart's (its notes before the range was cut). */
+function readPracticeTotal(source: RulesetId, chart: RulesetChartFacts, practice: PracticeRules): number {
+  const { total, sourceNotes: notes } = practice;
+  return total ?? resolveEffectiveTotal(source, { ...chart, notes }, countJudgmentUnits(notes));
+}
+
 /**
- * PRACTICE's TOTAL: the set `TOTAL` (else the whole chart's), scaled by the notes left in the range when the gauge is
+ * beatoraja's TOTAL of a PRACTICE: {@link readPracticeTotal}, scaled by the notes left in the range when the gauge is
  * NORMAL or gentler (`PracticeModifier`: `total × totalNotes / totalNotesBefore` for `gaugetype < 3`).
  */
 function resolvePracticeTotal(chart: RulesetChartFacts, noteCount: number, practice: PracticeRules): number {
-  const source = { ...chart, notes: practice.sourceNotes };
-  const sourceCount = countJudgmentUnits(source.notes);
-  const total = practice.total ?? resolveEffectiveTotal('beatoraja', source, sourceCount);
+  const sourceCount = countJudgmentUnits(practice.sourceNotes);
+  const total = readPracticeTotal('beatoraja', chart, practice);
   return beatorajaPracticeGaugeIndex(practice) < 3 && sourceCount > 0 ? (total * noteCount) / sourceCount : total;
 }
 
@@ -717,6 +726,14 @@ function withChartGaugeModifiers(config: RulesetConfig, modifiers: ChartJudgeMod
   };
 }
 
+/** `chart` without the notes plugout does not count. */
+function withoutLeftOutNotes(
+  chart: RulesetChartFacts,
+  { autoScratchNotes, uncountedNotes }: LeftOutNotes = {},
+): RulesetChartFacts {
+  return withoutRulesetNotes(withoutRulesetNotes(chart, autoScratchNotes), uncountedNotes);
+}
+
 function resolveRulesetTables(
   chart: RulesetChartFacts,
   rulesetId: RulesetId,
@@ -736,17 +753,24 @@ function resolveRulesetTables(
   const practiceSource = practicePick?.source ?? rulesetId;
   // The practice the judge ruleset's branch below reads: its own gauge, or its default one while another source's gauge
   // replaces it (`borrowedGauges`). `sourcePractice` names the gauge on its source's own list.
+  const picked = options.practice;
+  // The whole chart's notes, counted as the judge ruleset counts the range's.
+  const practiced: PracticeRules | undefined =
+    picked !== undefined && rulesetId === 'plugout'
+      ? {
+          ...picked,
+          sourceNotes: withoutLeftOutNotes({ ...chart, notes: picked.sourceNotes }, picked.sourceLeftOut).notes,
+        }
+      : picked;
   const practice: PracticeRules | undefined =
-    options.practice === undefined
+    practiced === undefined
       ? undefined
       : {
-          ...options.practice,
+          ...practiced,
           gauge: practiceSource === rulesetId ? practicePick!.type : resolveDefaultPracticeGauge(rulesetId),
         };
   const sourcePractice: PracticeRules | undefined =
-    options.practice === undefined || practiceSource === rulesetId
-      ? undefined
-      : { ...options.practice, gauge: practicePick!.type };
+    practiced === undefined || practiceSource === rulesetId ? undefined : { ...practiced, gauge: practicePick!.type };
   // A qualified pick (`lr2:HARD`) keeps its source's gauges under this ruleset's judging; a bare one is the ruleset's
   // own (ADR 0019, #1171). PRACTICE plays on its own GAUGE TYPE, so the play's own pick does not apply: a pick only
   // another source has (`beatoraja:ASSIST-EASY` under LR2) must not stop it.
@@ -865,9 +889,12 @@ function resolveRulesetTables(
   if (rulesetId === 'beatoraja') return resolveBeatorajaRulesetTables(ctx);
   if (rulesetId === 'plugout') {
     // Long notes count twice: the tail is a judgment of its own (0x43c050), and TOTAL's default counts it too.
-    const played = withoutRulesetNotes(withoutRulesetNotes(chart, options.autoScratchNotes), options.uncountedNotes);
+    const played = withoutLeftOutNotes(chart, options);
     const noteCount = countJudgmentUnits(played.notes);
-    const effectiveTotal = practice?.total ?? resolveEffectiveTotal('plugout', played, noteCount);
+    const effectiveTotal =
+      practice === undefined
+        ? resolveEffectiveTotal('plugout', played, noteCount)
+        : readPracticeTotal('plugout', played, practice);
     return resolvePlugoutRuleset({
       chart: played,
       practice,
@@ -920,10 +947,8 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
   // LR2 judges every note once, so its TOTAL, gauge recovery and HARD damage scale by the judgments: a CN or HCN, which
   // LR2 itself does not have, counts as the two judgments it yields.
   const noteCount = countJudgmentUnits(chart.notes);
-  // PRACTICE's TOTAL is used as is; without one, the whole chart's (its notes before the range was cut).
   const effectiveTotal = practice
-    ? (practice.total ??
-      resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countJudgmentUnits(practice.sourceNotes)))
+    ? readPracticeTotal('lr2', chart, practice)
     : resolveEffectiveTotal('lr2', chart, noteCount);
   // PRACTICE's JUDGERANK replaces the chart's rank for the whole play, `#EXRANKxx` changes included.
   const practiceRank = practice?.judgeRank;

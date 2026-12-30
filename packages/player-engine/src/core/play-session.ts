@@ -203,7 +203,7 @@ function resolveSessionEndSeconds(
   totalSeconds: number,
   hostEndSeconds: number | undefined,
 ): number {
-  if (options.practice) return conditional?.endSeconds ?? totalSeconds;
+  if (options.practice) return conditional?.playEndSeconds?.() ?? conditional?.endSeconds ?? totalSeconds;
   if (conditional?.playEndSeconds === undefined) return totalSeconds;
   return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
 }

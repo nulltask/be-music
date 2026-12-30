@@ -113,7 +113,8 @@ export interface PreparedPlaybackChartData {
   practiceLoopStartSeconds?: number;
   practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
-  practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
+  /** The judged notes of the whole chart, before the range was cut: PRACTICE's TOTAL scales against their count. */
+  practiceSourceNotes?: readonly TimedPlayableNote[];
   practiceChangedObjectCount?: number;
   battleSourceVariant?: import('@be-music/chart-model').ChartPlayVariant;
   battleTempo?: number;
@@ -317,7 +318,7 @@ export function preparePlaybackChart(
           practicePreviewShift: loopShift,
           practiceStartSeconds: practiceRange.startMs / 1000,
           practiceEndSeconds: practiceRange.endMs / 1000,
-          practiceSourceNotes: practice.sourceNotes,
+          practiceSourceNotes: laid.practiceSourceNotes,
           practiceChangedObjectCount: practice.changedObjectCount,
         }
       : {}),
@@ -696,6 +697,24 @@ export function resolveChartTextEndSeconds(chart: Pick<ResolvedChart, 'source' |
   return last === undefined ? 0 : last.seconds + 1;
 }
 
+/** Binds the lanes of a chart's notes, and lists the notes a play judges on them. */
+function bindJudgedNotes(
+  {
+    notes,
+    landmineNotes,
+    invisibleNotes,
+  }: Pick<ReturnType<typeof placePlaybackNotes>, 'notes' | 'landmineNotes' | 'invisibleNotes'>,
+  bindLanes: (channels: string[]) => LaneBinding[],
+) {
+  const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
+  const laneBindings = bindLanes(channels);
+  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
+  const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
+  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
+  return { channels, laneBindings, activeFreeZoneChannels, scorableNotes };
+}
+
 /** The play's length, its PRACTICE range and the lanes the notes are bound to. */
 function layOutPlaybackChart(
   { battleMode, chartNotes }: ReturnType<typeof convertPlaybackChart>,
@@ -716,6 +735,23 @@ function layOutPlaybackChart(
   // whatever still sounds or shows then. A note still to be judged keeps the play going (`play-loop.ts`).
   const lrxEndSeconds = resolveLRXPlayEndSeconds(resolved);
   if (lrxEndSeconds !== undefined) totalSeconds = lrxEndSeconds;
+  const laneModeOptions = {
+    player: resolved.source.bms.player,
+    chartExtension: options.laneModeExtension,
+    playVariant,
+    laneKeys: options.laneKeys,
+    playSide: options.playSide,
+  };
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const bindLanes = (channels: string[]): LaneBinding[] =>
+    pedal
+      ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
+      : createLaneBindings(channels, laneModeOptions);
+  const conditionalBlocks = options.conditionalChart?.prepared?.conditionalBlocks;
+  // Listed on the whole chart as a play of it does, before PRACTICE takes the notes outside its range out.
+  const practiceSourceNotes = options.practice ? bindJudgedNotes(placed, bindLanes).scorableNotes : undefined;
+  // Without an `END TIME` the range reaches the end of the longest branch, so the one taken keeps its notes. The play
+  // itself ends with the branches it takes (`createSessionPlayEnd`).
   const practiceRange =
     options.practice !== undefined
       ? resolvePracticeRange(
@@ -748,40 +784,20 @@ function layOutPlaybackChart(
       : undefined;
   const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
   const renderNotes = inBeatOrder(dummyNotes.length > 0 ? [...playedRenderNotes, ...dummyNotes] : playedRenderNotes);
-  const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
-  const laneModeOptions = {
-    player: resolved.source.bms.player,
-    chartExtension: options.laneModeExtension,
-    playVariant,
-    laneKeys: options.laneKeys,
-    playSide: options.playSide,
-  };
-  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
-  const laneBindings = pedal
-    ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
-    : createLaneBindings(channels, laneModeOptions);
+  const { channels, laneBindings, activeFreeZoneChannels, scorableNotes } = bindJudgedNotes(placed, bindLanes);
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
   const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
-  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
-  const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
-  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
-  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   // The judge walks its lists by time.
   for (const list of [scorableNotes, landmineNotes, invisibleNotes]) orderBySeconds(list);
-  hideDormantBranches(options.conditionalChart?.prepared?.conditionalBlocks, [
-    notes,
-    scorableNotes,
-    landmineNotes,
-    invisibleNotes,
-    dummyNotes,
-  ]);
+  hideDormantBranches(conditionalBlocks, [notes, scorableNotes, landmineNotes, invisibleNotes, dummyNotes]);
 
   return {
     chart: resolved,
     totalSeconds,
     practiceRange,
     practice,
+    practiceSourceNotes,
     practiceWindow,
     loopShift,
     fixedEnd,
