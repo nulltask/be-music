@@ -15,6 +15,7 @@ import {
 import type { BeMusicChartScoreboard } from '@be-music/player-skin-sdk';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCache, type ScoreboardCaches } from './scoreboard-caches.ts';
 import {
   fetchChartSummaries,
   rankedRuleset,
@@ -39,6 +40,7 @@ export interface FolderOpponent {
 }
 
 export interface ChartSummariesDeps {
+  readonly caches: ScoreboardCaches;
   readonly ruleset: () => string;
   /** The rival whose folder is among `path`, if any. */
   readonly opponentIn: (path: readonly LibraryFolder[]) => FolderOpponent | undefined;
@@ -60,7 +62,7 @@ interface KeptSummary {
   readonly readAt: number;
 }
 
-export class ChartSummaries {
+export class ChartSummaries extends ScoreboardCache {
   private readonly deps: Required<ChartSummariesDeps>;
   /** By ruleset and chart fingerprint. */
   private kept = new Map<string, KeptSummary>();
@@ -87,6 +89,7 @@ export class ChartSummaries {
   private shown: { state: ChartRankingState; chart: LibraryChart | undefined; sinceMs: number } | undefined;
 
   public constructor(deps: ChartSummariesDeps) {
+    super(deps.caches);
     this.deps = {
       now: () => Date.now(),
       screenNow: () => performance.now(),

@@ -13,6 +13,7 @@ import type { ScoreboardSortRequest, ScoreboardSortSource } from '@be-music/play
 import { playerText } from '../player-copy.ts';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
+import { ScoreboardCache, type ScoreboardCaches } from './scoreboard-caches.ts';
 import { fetchChartSummaries, rankedRuleset, type ChartSummary } from './scoreboard-lists.ts';
 
 /** How many charts one request names, as `POST /charts/summaries` takes at most. */
@@ -28,6 +29,7 @@ export const SORT_FRESH_MS = 5 * 60_000;
 const SLICE_MS = 8;
 
 export interface ScoreboardSortsDeps {
+  readonly caches: ScoreboardCaches;
   readonly ruleset: () => string;
   /** The player's own best EX score on a chart, as this device keeps it. */
   readonly ownEXScore: (chart: LibraryChart) => number | undefined;
@@ -73,7 +75,7 @@ export function scoreboardSortKey(
   }
 }
 
-export class ScoreboardSorts implements ScoreboardSortSource {
+export class ScoreboardSorts extends ScoreboardCache implements ScoreboardSortSource {
   private readonly deps: Required<ScoreboardSortsDeps>;
   private reached = false;
   private player: string | undefined;
@@ -82,8 +84,11 @@ export class ScoreboardSorts implements ScoreboardSortSource {
   /** The request being read for; a newer one, or a change of player or ruleset, replaces it. */
   private current: ScoreboardSortRequest | undefined;
   private pausedUntil = Number.NEGATIVE_INFINITY;
+  /** Moves when a play of the player's was sent: a folder being read since before is not kept. */
+  private epoch = 0;
 
   public constructor(deps: ScoreboardSortsDeps) {
+    super(deps.caches);
     this.deps = {
       now: () => Date.now(),
       pause: () => new Promise((resolve) => setTimeout(resolve)),
@@ -109,6 +114,7 @@ export class ScoreboardSorts implements ScoreboardSortSource {
 
   /** A play of the player's reached the Scoreboard: the next folder opened is read again. The one shown stays. */
   public submitted(): void {
+    this.epoch += 1;
     this.kept = undefined;
   }
 
@@ -160,6 +166,7 @@ export class ScoreboardSorts implements ScoreboardSortSource {
   private async read(request: ScoreboardSortRequest, ruleset: RankedRulesetId): Promise<void> {
     const copy = playerText().scoreboardSort;
     const readAt = this.deps.now();
+    const { epoch } = this;
     try {
       const named = await this.fingerprints(request);
       if (named === undefined) return;
@@ -171,9 +178,10 @@ export class ScoreboardSorts implements ScoreboardSortSource {
           return [id, fingerprint === undefined ? undefined : summaries.get(fingerprint)] as const;
         }),
       );
-      this.kept = { ruleset, folder: request.folder, readAt, byId };
+      const read = { ruleset, folder: request.folder, readAt, byId };
+      if (epoch === this.epoch) this.kept = read;
       this.current = undefined;
-      this.give(request, this.kept);
+      this.give(request, read);
       this.deps.say(copy.sorted);
     } catch (error) {
       if (this.current !== request) return;

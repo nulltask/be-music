@@ -5,6 +5,7 @@ import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { pickedTableOf, resolveChartHostFacts } from '../services/chart-host-facts.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
+import { ScoreboardCaches } from '../services/scoreboard-caches.ts';
 import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
 import { revalidateOnReturn } from '../services/registry-revalidation.ts';
@@ -78,6 +79,8 @@ import { showPlayOptionMismatch } from '../ui/play-option-mismatch.ts';
 import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { openTableChartDialog } from '../ui/table-chart-dialog.ts';
+import { usesBeatorajaIds } from '../family-dispatch.ts';
+import { TableLevels } from '../services/table-levels.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../types.ts';
@@ -312,21 +315,14 @@ export class PlayApp {
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
     chartRanking: (chartEntry) => this.chartSummaries.ranking(chartEntry),
-    accountRead: (account) => {
-      this.library.rivals.setPlayer(account?.handle);
-      this.library.unachieved.setPlayer(account?.handle);
-      this.scoreboardSorts.setPlayer(account?.handle);
-      this.chartSummaries.setPlayer(account?.handle);
-    },
-    submitted: () => {
-      this.library.rivals.submitted();
-      this.library.unachieved.submitted();
-      this.scoreboardSorts.submitted();
-      this.chartSummaries.submitted();
-    },
+    accountRead: (account) => this.scoreboardCaches.setPlayer(account?.handle),
+    submitted: () => this.scoreboardCaches.submitted(),
   });
+  /** Everything kept of the Scoreboard's answers, here and in {@link library}. */
+  private readonly scoreboardCaches = new ScoreboardCaches();
   /** What the Scoreboard knows of the charts around the select screen's cursor. */
   private readonly chartSummaries = new ChartSummaries({
+    caches: this.scoreboardCaches,
     ruleset: () => this.guiState.judgeRuleset,
     opponentIn: (path) => this.library.rivals.opponentIn(path),
     redraw: () => this.selectView?.setLibrary(this.library.collection),
@@ -334,6 +330,7 @@ export class PlayApp {
   });
   /** The built-in select screen's orders by the Scoreboard's records. */
   private readonly scoreboardSorts = new ScoreboardSorts({
+    caches: this.scoreboardCaches,
     ruleset: () => this.guiState.judgeRuleset,
     ownEXScore: (chart) => this.records.peekChartBestRecord(chart)?.exScore,
     order: (order) => this.selectView?.setFolderOrder(order),
@@ -370,6 +367,14 @@ export class PlayApp {
     store: new ReplaySlotStore({ backend: createIndexedDBReplaySlotBackend() }),
     // Read on use: `guiState` is initialized after this field.
     nonstopPlacement: () => this.guiState.nonstopPlacement,
+  });
+  /** The level of a chart in each difficulty table, for the skins that name them. */
+  private readonly tableLevels = new TableLevels({
+    tables: () => this.library.tableCharts.installed(readStoredCourseTableURLs()),
+    wanted: () => usesBeatorajaIds(this.familyKits.familyDispatchState()),
+    fetchText: (signal) => this.library.tableFetchText(undefined, signal),
+    run: (work) => this.library.runBackgroundRefresh(work),
+    warn: (message, error) => gamereplay.warn(message, error),
   });
   /** The replay file picked as a ghost (Options dialog → Replay / ghost → "Ghost replay file…"), for this visit. */
   private readonly ghostReplayFile = new GhostReplayFile();
@@ -481,6 +486,7 @@ export class PlayApp {
       guiState: this.guiState,
     });
     this.library = new LibraryService(this.libraryDeps(elements));
+    this.library.onCourseTablesChange(() => void this.tableLevels.refresh());
     this.dropTarget = new DropTarget({
       elements,
       leaveSelect: () => this.leaveSelect(),
@@ -599,6 +605,7 @@ export class PlayApp {
     return {
       elements,
       resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
+      scoreboardCaches: this.scoreboardCaches,
       judgeRuleset: () => this.guiState.judgeRuleset,
       bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
       bemuseReplayGain: () => this.guiState.bemuseReplayGain,
@@ -730,6 +737,7 @@ export class PlayApp {
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
       selectShown: () => {
         this.library.selectShown();
+        void this.tableLevels.refresh();
         void this.replayLink?.recheck();
         // A RANDOM MIX run that just ended offers to save its course over the select screen.
         void this.courseRoute.offerRandomMixSave();
@@ -744,10 +752,11 @@ export class PlayApp {
     // A course names no table for its stages.
     const path = this.courses.active === undefined ? (place?.folderPath ?? []) : [];
     const table = pickedTableOf(chart, path, this.library.collection.categories?.tables);
+    const host = this.hostChartFacts(chart);
     return resolveSceneChartFacts(this.library.collection, chart, {
       recordOf: (each) => this.records.peekChartBestRecord(each),
       replayExists: this.replaySlots.exists({ kind: 'chart', chart }).includes(true),
-      host: { ...this.hostChartFacts(chart), ...(table !== undefined ? { table } : {}) },
+      host: { ...host, tableLevels: this.tableLevels.of(host.hashes), ...(table !== undefined ? { table } : {}) },
     });
   }
 
@@ -761,6 +770,7 @@ export class PlayApp {
   private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
     return {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
+      practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
       scoreboard: this.scoreboard,
       controls: () => controlSettingsOf(this.guiState),
       sceneSettings: this.sceneSettings,
@@ -1328,10 +1338,7 @@ export class PlayApp {
 
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
-    this.library.rivals.rulesetChanged();
-    this.library.unachieved.rulesetChanged();
-    this.scoreboardSorts.rulesetChanged();
-    this.chartSummaries.rulesetChanged();
+    this.scoreboardCaches.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }
 

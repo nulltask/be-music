@@ -11,7 +11,7 @@ import { lr2RecordAfter, resolveLR2UpdateNumber, resolveLR2UpdateOps } from './u
 function played(exScore: number) {
   const perfect = exScore - 90;
   const score = { ...createEmptyScore(100), perfect, great: 90 - perfect, bad: 6, poor: 4, exScore, score: 123_456 };
-  return lr2PlayerStats(score, { combo: 0, maxCombo: 60, gauge: 80 });
+  return { ...lr2PlayerStats(score, { combo: 0, maxCombo: 60, gauge: 80 }), missCount: 10 };
 }
 
 const judgments = { perfect: 1, great: 2, good: 3, bad: 4, poor: 5 };

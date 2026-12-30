@@ -1,7 +1,8 @@
 /**
  * What bmz-player's own ids read on the decide, play and result screens, from the facts a screen has: the key modes, the
- * judge ruleset, the long-note policy, the hi-speed mode, the grades around the score, the first play and a course's
- * stages. A fact the screen does not have leaves its numbers without a value and its ops off.
+ * judge ruleset, the long-note policy, the hi-speed mode, the session mode, the grades around the score, the first play,
+ * the chart's difficulty tables and a course's stages. A fact the screen does not have leaves its numbers without a
+ * value and its ops off.
  *
  * bmz-player's setting for the direction of the grade difference has no counterpart here: the current, the next and the
  * nearest grade each have their own ids.
@@ -9,7 +10,7 @@
 
 import type { SevenToNinePattern } from '@be-music/player-engine/lanes';
 import type { HiSpeedState, PlayOptions } from '@be-music/player-scene-model';
-import { BMZ_NUM, BMZ_OP, isBMZIndexId } from '../bmz-ids.ts';
+import { BMZ_NUM, BMZ_OP, BMZ_TEXT, isBMZIndexId } from '../bmz-ids.ts';
 import { BEATORAJA_HIDDEN_INDEX } from './option-index.ts';
 import { beatorajaPlannedPlayStyle } from './play-style.ts';
 
@@ -43,6 +44,10 @@ export interface BMZFacts {
   readonly judgeRuleset?: string;
   readonly longNotes?: Pick<PlayOptions, 'longNoteMode' | 'longNoteOverride'>;
   readonly hiSpeed?: BMZHiSpeed;
+  /** How the play was started ({@link planBMZSessionMode}). */
+  readonly sessionMode?: number;
+  /** The chart's level in each difficulty table that lists it, with the table's symbol (`★11`). */
+  readonly tableLevels?: readonly string[];
   readonly score?: { readonly exScore: number; readonly total: number };
   /** The player had no record on the chart before the play. */
   readonly firstPlay?: boolean;
@@ -62,6 +67,8 @@ const LN_MODES = ['LN', 'CN', 'HCN'];
 const GRADE_NAMES = ['F', 'E', 'D', 'C', 'B', 'A', 'AA', 'AAA', 'MAX'];
 const HISPEED_SETTING_NAMES = ['NORMAL', 'CLASSIC', 'FLOATING', 'NORMAL+FLOATING', 'CLASSIC+FLOATING', 'LR2'];
 const COURSE_STAGE_IDS = 10;
+const DIFFICULTY_TABLE_IDS = 10;
+const SESSION_MODES = { NORMAL: 0, PRACTICE: 1, AUTOPLAY: 2, AUTOPLAY_BATTLE: 3 } as const;
 
 /** The key count of a play variant (`'7'`, `'generic-6'`); `undefined` for one BMZ has no mode for. */
 export function bmzKeyMode(variant: string | undefined): number | undefined {
@@ -78,6 +85,25 @@ export function planBMZKeyMode(
   if (sevenToNine > 0 && chartVariant === '7') return 9;
   const doubles = beatorajaPlannedPlayStyle(chartVariant, battleMode) !== 'SINGLE';
   return bmzKeyMode(doubles ? (DOUBLED[chartVariant] ?? chartVariant) : chartVariant);
+}
+
+/**
+ * bmz-player's SESSION MODE a play is started in: PRACTICE, AUTO PLAY, AUTO PLAY of a two-player BATTLE, else NORMAL. A
+ * replay played back is NORMAL, as is a course without AUTO PLAY, and a course's AUTO PLAY is never a BATTLE.
+ * bmz-player's G-BATTLE (4), a mode of its own there, has no counterpart: a ghost here leaves the mode as it is.
+ */
+export function planBMZSessionMode(play: {
+  readonly replay?: boolean;
+  readonly course?: boolean;
+  readonly practice?: boolean;
+  readonly autoPlay?: boolean;
+  /** Two players play the chart ({@link beatorajaPlannedPlayStyle}). */
+  readonly battle?: boolean;
+}): number {
+  if (play.replay === true) return SESSION_MODES.NORMAL;
+  if (play.practice === true && play.course !== true) return SESSION_MODES.PRACTICE;
+  if (play.autoPlay !== true) return SESSION_MODES.NORMAL;
+  return play.battle === true && play.course !== true ? SESSION_MODES.AUTOPLAY_BATTLE : SESSION_MODES.AUTOPLAY;
 }
 
 /** The hi-speed the player's options set, for a screen without a running play. */
@@ -179,6 +205,8 @@ export function resolveBMZNumber(id: number, facts: BMZFacts): number | undefine
       return hiSpeed?.normalLevel;
     case BMZ_NUM.HISPEED_SETTING:
       return hiSpeed !== undefined ? hiSpeedSetting(hiSpeed) : undefined;
+    case BMZ_NUM.SESSION_MODE:
+      return facts.sessionMode;
     case BMZ_NUM.KEYMODE:
       return keyMode;
     case BMZ_NUM.KEYMODE_LANES:
@@ -231,8 +259,20 @@ export function resolveBMZIndex(id: number, facts: BMZFacts): number | undefined
   return isBMZIndexId(id) ? (resolveBMZNumber(id, facts) ?? BEATORAJA_HIDDEN_INDEX) : undefined;
 }
 
-/** A text of BMZ's: the name of a number's value, empty without one, and `undefined` for an id that is no such text. */
+/** The chart's levels in the difficulty tables, one after another; empty for a chart no table lists. */
+function tableLevelsText({ tableLevels = [] }: BMZFacts): string {
+  return tableLevels.join(' ');
+}
+
+/**
+ * A text of BMZ's: the name of a number's value or the chart's difficulty tables, empty without one, and `undefined`
+ * for an id that is no such text.
+ */
 export function resolveBMZText(id: number, facts: BMZFacts): string | undefined {
+  if (id === BMZ_TEXT.DIFFICULTY_TABLES) return tableLevelsText(facts);
+  if (id >= BMZ_TEXT.DIFFICULTY_TABLE && id < BMZ_TEXT.DIFFICULTY_TABLE + DIFFICULTY_TABLE_IDS) {
+    return facts.tableLevels?.[id - BMZ_TEXT.DIFFICULTY_TABLE] ?? '';
+  }
   const named = (names: readonly string[]): string => names[resolveBMZNumber(id, facts) ?? -1] ?? '';
   switch (id) {
     case BMZ_NUM.HISPEED_MODE:
@@ -295,5 +335,6 @@ export function resolveBMZOps(facts: BMZFacts): number[] {
     if (current !== next && currentDiff === -nextDiff) ops.push(BMZ_OP.GRADES_EQUALLY_NEAR);
   }
   if (facts.firstPlay === true) ops.push(BMZ_OP.FIRST_PLAY);
+  if (tableLevelsText(facts) !== '') ops.push(BMZ_OP.DIFFICULTY_TABLES_VISIBLE);
   return ops;
 }

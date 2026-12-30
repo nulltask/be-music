@@ -4,6 +4,8 @@
  * Product names (Scoreboard, LR2, beatoraja, Google, Discord) and ruleset tokens stay as they are.
  */
 
+import type { ScoreboardUnrankedReason } from './scoreboard.ts';
+
 export type PlayerLang = 'en' | 'ja';
 
 const en = {
@@ -460,7 +462,8 @@ const en = {
       'course-stage': 'a course stage ranks with its course',
       'no-save': 'an option that saves no record was on',
       unreleased: 'a made course is ranked only once flagged for IR, and a random course never is',
-    },
+      assist: 'a stage was played with an assist option',
+    } satisfies Record<ScoreboardUnrankedReason, string>,
     skipped: {
       'two-player': 'Scoreboard: not submitted (two-player plays have no single-player ranking)',
       'auto-play': 'Scoreboard: not submitted (an auto play is not sent)',
@@ -1113,6 +1116,7 @@ const ja: typeof en = {
       'course-stage': 'コースの 1 ステージはコースといっしょに順位が付きます',
       'no-save': '記録を保存しないオプションを使いました',
       unreleased: '自作コースは IR に登録するまで、ランダムコースは常にランキングに入りません',
+      assist: 'アシストオプションを使ったステージがあります',
     },
     skipped: {
       'two-player': 'Scoreboard: 送信しませんでした（2 人プレイには 1 人用の順位がありません）',
