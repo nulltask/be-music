@@ -192,6 +192,12 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut & { chart: ReplayChar
     const arranged = resolveReplayArrangedNotes(cut.chart).filter((note) => isInWindow(note.timeUs, cut));
     return diffArrangedNotes(cutNotes(cut.notes, cut), cutNotes(arranged, cut));
   },
+  backgroundNotes: (notes, cut) =>
+    notes &&
+    cutNotes(
+      notes.filter((note) => isInWindow(note.timeUs, cut)),
+      cut,
+    ),
 };
 
 /** The end of the whole play for the stage it was given up in; the stages before it were played to their end. */

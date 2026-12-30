@@ -72,7 +72,13 @@ const ENGINE_VERSION = REPLAY_ENGINE_VERSION;
  */
 export type ReplayRecorderChartData = Pick<
   PreparedPlaybackChartData,
-  'notes' | 'landmineNotes' | 'invisibleNotes' | 'activeFreeZoneChannels' | 'scorableNotes' | 'laneDisplayMode'
+  | 'notes'
+  | 'landmineNotes'
+  | 'invisibleNotes'
+  | 'backgroundNotes'
+  | 'activeFreeZoneChannels'
+  | 'scorableNotes'
+  | 'laneDisplayMode'
 > &
   Partial<Pick<SessionPlaybackChart, 'resolvedChart'>>;
 
@@ -495,14 +501,17 @@ function buildReplayChart(
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
   const numbers = new Map<ReplayNote, number | undefined>();
-  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+  function writeConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): boolean {
     // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
     const tag = options.conditional && note.event.prepared?.conditional;
+    if (!tag) return false;
     const { alternate } = note;
-    if (!tag) numbers.set(entry, alternate);
-    else {
-      entry.conditional = { block: tag.block, branch: tag.branch, ...(alternate !== undefined ? { alternate } : {}) };
-    }
+    entry.conditional = { block: tag.block, branch: tag.branch, ...(alternate !== undefined ? { alternate } : {}) };
+    return true;
+  }
+  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+    const tag = writeConditionalTag(entry, note);
+    if (!tag) numbers.set(entry, note.alternate);
     if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
     return entry;
   }
@@ -514,6 +523,16 @@ function buildReplayChart(
     zoneColumns.add(note.zone.column);
     for (const inner of note.zone.inner) zoneInnerNotes.add(inner);
   }
+
+  const toReplayMine = (mine: TimedLandmineNote): ReplayNote => ({
+    channel: mine.channel,
+    ...(resolveReplaySourceChannel(mine) !== mine.channel ? { sourceChannel: resolveReplaySourceChannel(mine) } : {}),
+    type: 'mine',
+    timeUs: secondsToMicroseconds(mine.seconds),
+    damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json)).damage,
+    ...(mine.silent ? { silent: true } : {}),
+    ...(mine.recordsBeat ? { beat: mine.beat } : {}),
+  });
 
   for (const note of chart.notes) {
     const isFreeZone = chart.activeFreeZoneChannels.has(note.channel);
@@ -560,23 +579,7 @@ function buildReplayChart(
       );
       continue;
     }
-    notes.push(
-      withConditionalTag(
-        {
-          channel: mine.channel,
-          ...(resolveReplaySourceChannel(mine) !== mine.channel
-            ? { sourceChannel: resolveReplaySourceChannel(mine) }
-            : {}),
-          type: 'mine',
-          timeUs: secondsToMicroseconds(mine.seconds),
-          damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json))
-            .damage,
-          ...(mine.silent ? { silent: true } : {}),
-          ...(mine.recordsBeat ? { beat: mine.beat } : {}),
-        },
-        mine,
-      ),
-    );
+    notes.push(withConditionalTag(toReplayMine(mine), mine));
   }
   for (const invisible of chart.invisibleNotes) {
     notes.push(
@@ -623,6 +626,25 @@ function buildReplayChart(
       : {}),
     notes,
   };
+  if (chart.backgroundNotes !== undefined) {
+    const { longNotes, mines } = chart.backgroundNotes;
+    result.backgroundNotes = [
+      ...longNotes.map((note): ReplayNote => {
+        const entry: ReplayNote = {
+          channel: note.channel,
+          type: 'long',
+          timeUs: secondsToMicroseconds(note.seconds),
+          endTimeUs: secondsToMicroseconds(note.endSeconds!),
+          lnMode: note.longNoteMode ?? chartLNMode,
+          generatedLongNote: true,
+        };
+        // Nothing records the notes it shares a place with, so its number is always written.
+        if (!writeConditionalTag(entry, note) && note.alternate !== undefined) entry.alternate = note.alternate;
+        return entry;
+      }),
+      ...mines.map(toReplayMine),
+    ].sort(compareReplayNotes);
+  }
   if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;

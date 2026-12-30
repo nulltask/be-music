@@ -64,13 +64,18 @@ export function prepareMineModifier(
      * of the placements for its seed to rebuild.
      */
     lr2AddMines?: boolean;
-    /** The lanes whose mines the play moves to the background: a replay holds none of them. */
+    /** The lanes whose mines the play moves to the background: a replay holds only the added ones, if any. */
     unrecordedLanes?: ReadonlySet<string>;
   } = {},
-): { mines: TimedLandmineNote[]; changes: number } {
+): { mines: TimedLandmineNote[]; added: readonly TimedLandmineNote[]; changes: number } {
   const original = resolved.mines.map(toTimedLandmineNote);
-  if (mode === 'OFF') return { mines: original, changes: 0 };
-  if (mode === 'REMOVE') return { mines: [], changes: original.length };
+  if (mode === 'OFF') return { mines: original, added: [], changes: 0 };
+  if (mode === 'REMOVE') return { mines: [], added: [], changes: original.length };
+  const withAdded = (added: readonly TimedLandmineNote[]) => ({
+    mines: [...original, ...added].sort(byRow),
+    added,
+    changes: added.length,
+  });
   const notes = options.notes ?? resolved.notes.map((note) => ({ ...note, judged: false }));
   const lanes = resolveModifierLanes(resolved, options.laneModeExtension);
   const timelines = collectModifierTimelines(resolved, lanes);
@@ -113,13 +118,13 @@ export function prepareMineModifier(
         makeMine(row, placement.channel, seconds, damage, placement.silent === true, placement.sourceChannel),
       );
     });
-    // ADD NEAR and ADD BLANK draw nothing, so what they put on a lane the replay does not record is made again. Where the
-    // play had a long note the replay lacks, a mine can take the place of its hold: the cell is as full.
+    // ADD NEAR and ADD BLANK draw nothing, so what they put on a lane the replay does not record is made again. Where an
+    // older replay lacks a long note of the play, a mine can take the place of its hold: the cell is as full.
     if (options.unrecordedLanes !== undefined && (mode === 'ADD_NEAR' || mode === 'ADD_BLANK')) {
       const { mines } = prepareMineModifier(resolved, mode, { ...options, placements: undefined });
       added.push(...mines.filter((mine) => mine.silent && options.unrecordedLanes!.has(mine.channel)));
     }
-    return { mines: [...original, ...added].sort(byRow), changes: added.length };
+    return withAdded(added);
   }
   if ((mode === 'ADD_RANDOM' || mode === 'NANASI_ADD') && !options.random)
     throw new RangeError('Mine ADD RANDOM requires supplied randomness or recorded placements.');
@@ -144,7 +149,7 @@ export function prepareMineModifier(
         ),
       ),
     );
-    return { mines: [...original, ...added].sort(byRow), changes: added.length };
+    return withAdded(added);
   }
   const scoring = new Map<number, (typeof notes)[number][]>();
   for (const note of notes) {
@@ -159,7 +164,7 @@ export function prepareMineModifier(
     existing.set(mine.beat, row);
   }
   const held = new Map<string, number>();
-  const mines = [...original];
+  const added: TimedLandmineNote[] = [];
   for (const row of timelines) {
     for (const [lane, end] of held) if (end < row.beat) held.delete(lane);
     const occupied = new Set(existing.get(row.beat));
@@ -182,13 +187,12 @@ export function prepareMineModifier(
         add = draw > 0.9;
       }
       if (add)
-        mines.push(
+        added.push(
           markLostRow(makeMine(row, lane, resolved.timing.beatToSeconds(row.beat), BEATORAJA_MINE_DAMAGE, true)),
         );
     }
   }
-  mines.sort(byRow);
-  return { mines, changes: mines.length - original.length };
+  return withAdded(added);
 }
 
 const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);

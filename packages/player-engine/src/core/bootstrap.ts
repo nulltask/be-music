@@ -1,7 +1,7 @@
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder, orderBySeconds } from './note-order.ts';
 import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
-import { numberAlternates } from './conditional-shared-objects.ts';
+import { numberAlternates, rankAlternates } from './conditional-shared-objects.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -147,6 +147,8 @@ export interface PreparedPlaybackChartData {
   extraNoteDepth?: number;
   extraNoteScratch?: boolean;
   extraNoteChangeCount?: number;
+  /** See `ReplayChart.backgroundNotes`. Absent too in the playback of a replay that does not tell. */
+  backgroundNotes?: BackgroundNotes;
   longNoteModifierApplied?: LongNoteModifier;
   longNoteModifierRate?: number;
   longNoteModifierChangeCount?: number;
@@ -325,6 +327,14 @@ export interface RecordedChartObjects {
   notes: readonly RecordedObject[];
   longNotes: readonly RecordedLongNote[];
   mines: readonly (RecordedObject & Pick<MinePlacement, 'damage' | 'silent'>)[];
+  /** Whether the placements hold the replay's `ReplayChart.backgroundNotes`. Those are not among the objects above. */
+  tellsBackground?: boolean;
+}
+
+/** What the options put at random on the scratch lanes of a battle that plays those in the background. */
+export interface BackgroundNotes {
+  longNotes: readonly TimedPlayableNote[];
+  mines: readonly TimedLandmineNote[];
 }
 
 /** The play options {@link preparePlaybackChart} reads. */
@@ -398,6 +408,7 @@ export function preparePlaybackChart(
   const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, random);
   const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
+  const { backgroundNotes } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
     placed;
   const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
@@ -448,6 +459,7 @@ export function preparePlaybackChart(
           extraNoteChangeCount: extraResult.changes,
         }
       : {}),
+    ...(backgroundNotes !== undefined ? { backgroundNotes } : {}),
     notes,
     ...(options.longNoteModifier !== undefined
       ? {
@@ -654,7 +666,7 @@ function placePlaybackNotes(
   const mineMode = options.mineModifier ?? 'OFF';
   const dBattleScratch = battleMode === 'D-BATTLE' && options.dBattleScratch === true;
   const backgroundScratch = battleMode === 'BATTLE-AS' || (battleMode === 'D-BATTLE' && !dBattleScratch);
-  // The long notes and the mines that go to the background with the scratch are in no replay.
+  // The long notes and the mines that go to the background with the scratch are not among the notes of a replay.
   const addsLongNotes = longMode !== 'OFF' && longMode !== 'LEGACY' && longMode !== 'REMOVE';
   const unrecordedLanes =
     backgroundScratch && playVariant !== '9' && isDuplicatedBattleMode(battleMode, battleSourceVariant)
@@ -668,6 +680,12 @@ function placePlaybackNotes(
     lr2AddMines: (mania?.rates.addMines ?? 0) > 0,
     unrecordedLanes,
   });
+  const addsMinesAtRandom = mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD';
+  const tellsBackground = recordedObjects === undefined || recordedObjects.tellsBackground === true;
+  const backgroundNotes =
+    unrecordedLanes !== undefined && (addsLongNotes || addsMinesAtRandom) && tellsBackground
+      ? collectBackgroundNotes(notes, addsMinesAtRandom ? mineResult.added : [], unrecordedLanes)
+      : undefined;
   const landmineNotes = mineResult.mines;
   // KaleidBeat potions travel with the mines and outlive mine REMOVE; dummy mines leave with the mines, and every
   // potion and dummy leaves in LR2's EXTRA mode, whose chart is rebuilt from the notes, as the mines do.
@@ -719,7 +737,7 @@ function placePlaybackNotes(
     laneModeExtension: options.laneModeExtension,
     recorded: recordedObjects && {
       unrecordedLanes,
-      unsure: addsLongNotes || mineMode === 'ADD_RANDOM' || mineMode === 'NANASI_ADD',
+      unsure: (addsLongNotes || addsMinesAtRandom) && !tellsBackground,
       notes: recordedObjects.notes,
       resolveCopies: chartNotesDoubles(chartNotes)
         ? createDoubledKeyNoteResolver(
@@ -769,6 +787,7 @@ function placePlaybackNotes(
     longMode,
     longChanges,
     mineResult,
+    backgroundNotes,
     landmineNotes,
     dummyNotes,
     extraResult,
@@ -778,6 +797,19 @@ function placePlaybackNotes(
     duplicateBattle,
     longNoteOverrideChanges,
   };
+}
+
+/** The long notes the options made of `notes` on `lanes`, and those of `addedMines` there. */
+function collectBackgroundNotes(
+  notes: readonly TimedPlayableNote[],
+  addedMines: readonly TimedLandmineNote[],
+  lanes: ReadonlySet<string>,
+): BackgroundNotes {
+  const longNotes = notes.filter((note) => note.generatedLongNote === true && lanes.has(note.channel));
+  // They leave the notes before those are numbered.
+  const ranks = longNotes.length > 0 ? rankAlternates(notes) : new Map<TimedPlayableNote, number>();
+  for (const note of longNotes) if (ranks.get(note)! > 0) note.alternate = ranks.get(note)!;
+  return { longNotes, mines: addedMines.filter((mine) => lanes.has(mine.channel)) };
 }
 
 /** The 7-key bindings of a foot pedal chart, with the pedal on its own key and the scratch lane last. */

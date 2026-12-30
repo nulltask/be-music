@@ -84,6 +84,7 @@ const CHART: EveryField<ReplayChart> = {
   conditionalLamp: 'HARD',
   notes: [NOTE],
   arrangedNotes: { removed: [0], added: [NOTE] },
+  backgroundNotes: [NOTE],
 };
 const INPUT: EveryField<ReplayInputEvent> = {
   timeUs: 990_000,

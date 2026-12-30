@@ -25,7 +25,7 @@ const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 export interface RecordedExtraNotes {
   /** The lanes whose notes and mines the replay does not record. */
   unrecordedLanes?: ReadonlySet<string>;
-  /** Whether a random option filled cells of the unrecorded lanes, so which of them were open is unsure. */
+  /** Whether a random option filled cells of the unrecorded lanes and the replay does not tell which. */
   unsure?: boolean;
   /** The recorded notes without a tail. */
   notes: readonly RecordedObject[];

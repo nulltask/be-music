@@ -6,6 +6,7 @@ import {
   parseReplay,
   serializeReplay,
   type BeMusicReplay,
+  type ReplayNote,
 } from './format.ts';
 import { splitNonstopReplay, type ReplayNonstopStage } from './nonstop.ts';
 
@@ -249,6 +250,16 @@ describe('a stage cut out of a NONSTOP play', () => {
     const [note] = cut(replay)[1].chart.notes;
     expect(note).toMatchObject({ type: 'mine', damage: 10, silent: true });
     expect(note).not.toHaveProperty('beat');
+  });
+
+  test('has the long notes and mines added to its background scratch', () => {
+    const backgroundNotes: ReplayNote[] = [
+      { channel: '16', type: 'long', timeUs: 1_000_000, endTimeUs: 2_000_000, lnMode: 1, generatedLongNote: true },
+      { channel: '16', type: 'mine', timeUs: 7_000_000, damage: 10, silent: true },
+    ];
+    const [first, second] = cut(stitchedReplay({ backgroundNotes }));
+    expect(first.chart.backgroundNotes).toEqual([backgroundNotes[0]]);
+    expect(second.chart.backgroundNotes).toEqual([{ ...backgroundNotes[1], timeUs: 3_000_000 }]);
   });
 
   test('is given up only where the play was', () => {

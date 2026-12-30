@@ -363,6 +363,13 @@ export interface ReplayChart {
    * reads from them where a press before a block saw a note, but judges none of `added`.
    */
   arrangedNotes?: ReplayArrangedNotes;
+  /**
+   * The long notes and mines an option put at random on the scratch lanes, in a battle that plays those lanes in the
+   * background. {@link notes} has none of their notes and mines, and no judgment reads these. A playback needs them for the notes
+   * that EXTRA NOTE makes around them, and for the sound of LR2's mines. Absent where no option could put any, and in
+   * older replays, which do not tell.
+   */
+  backgroundNotes?: ReplayNote[];
 }
 
 /** See {@link ReplayChart.arrangedNotes}. */
@@ -756,6 +763,7 @@ const CHART_FIELDS: FieldNames<ReplayChart> = {
   conditionalLamp: true,
   notes: true,
   arrangedNotes: true,
+  backgroundNotes: true,
 };
 const BPM_RANGE_FIELDS: FieldNames<NonNullable<ReplayChart['bpmRange']>> = { min: true, max: true };
 
@@ -828,9 +836,11 @@ function parseChart(chart: RawFields<ReplayChart>): ReplayChart {
     if (parsed[key] === undefined) delete parsed[key];
   }
   if (chart.arrangedNotes !== undefined) parsed.arrangedNotes = parseArrangedNotes(chart.arrangedNotes, notes.length);
+  if (chart.backgroundNotes !== undefined) parsed.backgroundNotes = parseBackgroundNotes(chart.backgroundNotes);
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
   assertConditionalTags(parsed.arrangedNotes?.added ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes.added');
+  assertConditionalTags(parsed.backgroundNotes ?? [], parsed.conditionalBlocks, 'chart.backgroundNotes');
   if (chart.conditionalLamp !== undefined) {
     if (!isClearLamp(chart.conditionalLamp))
       throw new ReplayParseError(`chart.conditionalLamp: unknown lamp ${JSON.stringify(chart.conditionalLamp)}`);
@@ -861,6 +871,17 @@ function parseArrangedNotes(value: unknown, noteCount: number): ReplayArrangedNo
     }),
     added: added.map((note, index) => parseNote(note, `${path}.added[${index}]`)),
   };
+}
+
+function parseBackgroundNotes(value: unknown): ReplayNote[] {
+  const path = 'chart.backgroundNotes';
+  if (!Array.isArray(value)) throw new ReplayParseError(`${path}: expected an array`);
+  return value.map((raw, index) => {
+    const note = parseNote(raw, `${path}[${index}]`);
+    if (note.type !== 'long' && note.type !== 'mine')
+      throw new ReplayParseError(`${path}[${index}].type: expected 'long' | 'mine'`);
+    return note;
+  });
 }
 
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);

@@ -973,6 +973,27 @@ test('the notes as the play laid them out round-trip beside those a #CONDITIONAL
     expect(() => parseReplay({ ...replay, chart: { ...replay.chart, arrangedNotes } })).toThrow(error);
 });
 
+test('the long notes and mines added to a background scratch round-trip apart from the notes', () => {
+  const replay = makeReplay();
+  const backgroundNotes: ReplayNote[] = [
+    { channel: '16', type: 'long', timeUs: 0, endTimeUs: 1_000_000, lnMode: 1, generatedLongNote: true, alternate: 1 },
+    { channel: '16', type: 'mine', timeUs: 2_000_000, damage: 10, silent: true },
+  ];
+  replay.chart.backgroundNotes = backgroundNotes;
+  expect(parseReplay(serializeReplay(replay)).chart).toEqual({ ...makeReplay().chart, backgroundNotes });
+  // An empty list says that the options put none there.
+  replay.chart.backgroundNotes = [];
+  expect(parseReplay(serializeReplay(replay)).chart.backgroundNotes).toEqual([]);
+  const mine = backgroundNotes[1]!;
+  for (const [value, error] of [
+    [mine, /chart\.backgroundNotes: expected an array/],
+    [[mine, { ...mine, channel: '' }], /chart\.backgroundNotes\[1\]\.channel/],
+    [[{ channel: '16', type: 'normal', timeUs: 0 }], /chart\.backgroundNotes\[0\]\.type: expected 'long' \| 'mine'/],
+    [[{ ...mine, conditional: { block: 0, branch: 0 } }], /chart\.backgroundNotes\[0\]\.conditional\.block/],
+  ] as const)
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, backgroundNotes: value } })).toThrow(error);
+});
+
 test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {
   const replay = makeReplay();
   const note = { channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };

@@ -674,7 +674,9 @@ function resolvePlaybackPreparation(
       twoPlayerMines: (lanes.random1P ?? 'OFF') === (lanes.random2P ?? 'OFF'),
     };
   const { longNotes, mines, scroll, battle, lr2Extra, extraNotes } = play;
-  const numberedPlaces = new Set(modifierNotes!.filter(({ alternate }) => alternate !== undefined).map(placeOf));
+  const { backgroundNotes } = arrangement!.chart;
+  const placedNotes = [...modifierNotes!, ...(backgroundNotes ?? [])];
+  const numberedPlaces = new Set(placedNotes.filter(({ alternate }) => alternate !== undefined).map(placeOf));
   // The sides a battle took as assisted when it built the chart, else those AUTO SCRATCH plays.
   const assist = battle?.assist ?? play.autoScratch;
   return {
@@ -699,7 +701,7 @@ function resolvePlaybackPreparation(
     ...(longNotes !== undefined && 'rate' in longNotes
       ? {
           longNoteRate: longNotes.rate,
-          longNoteModifierPlacements: modifierNotes!
+          longNoteModifierPlacements: placedNotes
             .filter((note) => note.generatedLongNote)
             .map((note) => ({
               sourceChannel: note.sourceChannel ?? note.channel,
@@ -714,7 +716,7 @@ function resolvePlaybackPreparation(
       : {}),
     ...(mines !== undefined && mines.modifier !== 'REMOVE'
       ? {
-          mineModifierPlacements: modifierNotes!
+          mineModifierPlacements: placedNotes
             .filter((note) => note.type === 'mine')
             // On the lane each had before the lane options: LR2's generators, EXTRA NOTE and 7 TO 9 read the lanes there.
             .map((note) => ({
@@ -734,6 +736,7 @@ function resolvePlaybackPreparation(
       mines: modifierNotes!
         .filter((note) => note.type === 'mine')
         .map((note) => ({ ...toRecordedObject(note), damage: note.damage, silent: note.silent })),
+      tellsBackground: backgroundNotes !== undefined,
     },
     // A replay rebuilds its 2P mines only when it recorded them.
     twoPlayerMines: recordedNotes!.some(
