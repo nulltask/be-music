@@ -1,5 +1,6 @@
 import { artistAvatarURL } from '../browse/browse.ts';
 import type { Hono } from 'hono';
+import { deliverOutbox } from '../api/v0-releases.ts';
 import * as v from 'valibot';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
@@ -160,6 +161,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       displayName: text(form, 'displayName') ?? '',
     });
     await updateTeam(c, author.actor, id, patch);
+    deliverOutbox(c);
     return seeOther(c, `/teams/${id}/manage?notice=saved`);
   });
 

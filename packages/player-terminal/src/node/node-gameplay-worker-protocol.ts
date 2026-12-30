@@ -1,12 +1,6 @@
-import type {
-  ChartOptionDiagnostic,
-  ChartOptionProgram,
-  BmsonBGAEventCue,
-  KeyBoundBGACue,
-} from '@be-music/chart-model';
+import type { RandomDraws } from '@be-music/chart-model';
 import type { MessagePort } from 'node:worker_threads';
 import type { LogEntry } from '@be-music/shared-utils/log';
-import type { RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON, BeMusicPlayLevel } from '@be-music/chart-source';
 import type {
   PlayerInputCommand,
@@ -14,57 +8,60 @@ import type {
   PlayerUICommand,
   PlayerUIFramePayload,
 } from '@be-music/player-engine/signals';
-import type { ChartTextStage, PlayerInterruptReason, PlayerLoadProgress, PlayerSummary } from '@be-music/player-engine';
-import type { LaneBinding } from '../manual-input.ts';
-import type { ImageResizeAlgorithm, TUINoteHeight } from '@be-music/player-engine/display';
-import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
+import type { PlayerInterruptReason, PlayerLoadProgress, PlayerOptions, PlayerSummary } from '@be-music/player-engine';
+import type { PlayUIInit } from './node-ui-worker-protocol.ts';
 
-export interface NodeGameplayWorkerPlayOptions {
-  chartOptionProgram?: ChartOptionProgram;
-  chartOptionDiagnostics?: readonly ChartOptionDiagnostic[];
-  chartTextStages?: readonly ChartTextStage[];
-  keyBoundBGACues?: readonly KeyBoundBGACue[];
-  bmsonBGACues?: readonly BmsonBGAEventCue[];
-  inferBmsLNTypeWhenMissing?: boolean;
-  showInvisibleNotes?: boolean;
-  compressor?: boolean;
-  compressorThresholdDb?: number;
-  compressorRatio?: number;
-  compressorAttackMs?: number;
-  compressorReleaseMs?: number;
-  compressorMakeupDb?: number;
-  limiter?: boolean;
-  limiterCeilingDb?: number;
-  limiterReleaseMs?: number;
-  speed?: number;
-  uiFPS?: number;
-  tuiVisibleNotesLimit?: number;
-  tuiNoteHeight?: TUINoteHeight;
-  imageResizeAlgorithm?: ImageResizeAlgorithm;
-  highSpeed?: number;
-  judgeWindowMs?: number;
-  judgeRuleset?: RulesetId;
-  gauge?: GaugePick;
-  debugActiveAudio?: boolean;
-  leadInMs?: number;
-  /** How long before the chart the play starts, in chart seconds (`resolveOpeningMeasureSeconds`). */
-  openingMeasureSeconds?: number;
-  audio?: boolean;
-  volume?: number;
-  bgmVolume?: number;
-  playVolume?: number;
-  audioBaseDir?: string;
-  soundFontPath?: string;
-  audioTailSeconds?: number;
-  audioHeadPaddingMs?: number;
-  audioLeadMs?: number;
-  audioLeadMaxMs?: number;
-  audioLeadStepUpMs?: number;
-  audioLeadStepDownMs?: number;
-  laneModeExtension?: string;
-  tui?: boolean;
+/** The engine options that the command line sets, under the engine's names; they cross to the gameplay worker as they are. */
+export interface NodeGameplayWorkerPlayOptions extends Pick<
+  PlayerOptions,
+  | 'chartOptionProgram'
+  | 'chartOptionDiagnostics'
+  | 'chartTextStages'
+  | 'keyBoundBGACues'
+  | 'bmsonBGACues'
+  | 'inferBmsLNTypeWhenMissing'
+  | 'showInvisibleNotes'
+  | 'compressor'
+  | 'compressorThresholdDb'
+  | 'compressorRatio'
+  | 'compressorAttackMs'
+  | 'compressorReleaseMs'
+  | 'compressorMakeupDb'
+  | 'limiter'
+  | 'limiterCeilingDb'
+  | 'limiterReleaseMs'
+  | 'speed'
+  | 'uiFPS'
+  | 'tuiVisibleNotesLimit'
+  | 'tuiNoteHeight'
+  | 'imageResizeAlgorithm'
+  | 'highSpeed'
+  | 'judgeWindowMs'
+  | 'bmsonTotalMode'
+  | 'judgeRuleset'
+  | 'gauge'
+  | 'endOnFailure'
+  | 'debugActiveAudio'
+  | 'leadInMs'
+  | 'openingMeasureSeconds'
+  | 'audio'
+  | 'volume'
+  | 'bgmVolume'
+  | 'playVolume'
+  | 'audioBaseDir'
+  | 'soundFontPath'
+  | 'audioTailSeconds'
+  | 'audioHeadPaddingMs'
+  | 'audioLeadMs'
+  | 'audioLeadMaxMs'
+  | 'audioLeadStepUpMs'
+  | 'audioLeadStepDownMs'
+  | 'laneModeExtension'
+  | 'tui'
+  | 'videoBGAStreaming'
+> {
+  /** Draws images with the Kitty graphics protocol. The terminal's own: the engine has no such option. */
   kittyGraphics?: boolean;
-  videoBGAStreaming?: boolean;
 }
 
 export interface NodeGameplayWorkerInitData {
@@ -84,29 +81,8 @@ export interface NodeGameplayWorkerInitData {
   inputReportsKeyReleases?: boolean;
 }
 
-export interface NodeGameplayUIRuntimeInit {
-  keyBoundBGACues?: readonly KeyBoundBGACue[];
-  bmsonBGACues?: readonly BmsonBGAEventCue[];
-  json: BeMusicJSON;
-  mode: 'AUTO' | 'MANUAL' | 'AUTO SCRATCH';
-  laneDisplayMode: string;
-  laneBindings: LaneBinding[];
-  speed: number;
-  uiFPS?: number;
-  tuiVisibleNotesLimit?: number;
-  tuiNoteHeight: TUINoteHeight;
-  judgeWindowMs: number;
-  judgeRuleset: RulesetId;
-  highSpeed: number;
-  imageResizeAlgorithm: ImageResizeAlgorithm;
-  showLaneChannels: boolean;
-  randomPatternSummary?: string;
-  baseDir: string;
-  kittyGraphics?: boolean;
-  videoBGAStreaming?: boolean;
+export interface NodeGameplayUIRuntimeInit extends PlayUIInit {
   initialFrame: PlayerUIFramePayload;
-  initialPaused: boolean;
-  initialJudgeCombo: PlayerJudgeComboSignalState;
 }
 
 export interface NodeGameplayInputRuntimeInit {

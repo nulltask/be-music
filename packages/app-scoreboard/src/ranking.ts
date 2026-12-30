@@ -5,6 +5,7 @@ import type { Database } from './db/client.ts';
 import { bestScore, profile, score, scoreResult, user } from './db/schema.ts';
 import { rivalIdsOf } from './rivals.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from './play-info.ts';
+import { listedFingerprint, toldOfRivals, toldTo } from './told-plays.ts';
 
 export interface RankingFilter {
   chartFingerprint: string;
@@ -16,7 +17,7 @@ export interface RankingFilter {
   playedHereOnly: boolean;
   /**
    * Who is told, undefined for someone without a session. A chart not listed yet tells most of its plays to nobody else
-   * ({@link toldTo}), so whoever counts a chart's players has to say for whom.
+   * (`told-plays.ts`), so whoever counts a chart's players has to say for whom.
    */
   viewerId: string | undefined;
   /** Only the rivals of this player, ranked among themselves; the player is left out. */
@@ -41,20 +42,18 @@ export interface RankingEntry {
 }
 
 /**
- * Whether `viewerId` may learn of a play of the chart by the player in `userId`: of anyone's on a listed chart, and of
- * their own alone on one not listed yet, since nobody else may learn that it was played (docs/scoreboard.md section 7).
- * A ranking of their rivals tells of those too once they have a record on the chart, as `listOpponents` does. Every query
- * that counts or names a chart's players has this condition.
+ * Whether the filter's viewer may learn of a play of its chart by the player in `userId`. A ranking of their rivals
+ * tells of those too once they have a record on the chart, as `listOpponents` does.
  */
-export function toldTo(filter: RankingFilter, userId: SQLWrapper): SQL {
+export function toldOfRanking(filter: RankingFilter, userId: SQLWrapper): SQL {
   const { chartFingerprint, ruleset, viewerId, rivalsOf } = filter;
-  const listed = sql`exists (select 1 from chart where chart_fingerprint = ${chartFingerprint} and status = 'listed')`;
-  if (viewerId === undefined) return listed;
-  if (rivalsOf === undefined) return sql`(${listed} or ${userId} = ${viewerId})`;
-  return sql`(${listed} or ${userId} = ${viewerId} or (
-    ${userId} in (select rival_user_id from rival where user_id = ${rivalsOf})
-    and exists (select 1 from best_score mine where mine.user_id = ${viewerId}
-      and mine.chart_fingerprint = ${chartFingerprint} and mine.ruleset = ${ruleset} and mine.assisted = 0)))`;
+  const listed = listedFingerprint(chartFingerprint);
+  const told = toldTo(viewerId, listed, userId);
+  if (viewerId === undefined || rivalsOf === undefined) return told;
+  const hasRecord = sql`exists (select 1 from best_score mine where mine.user_id = ${viewerId}
+    and mine.chart_fingerprint = ${chartFingerprint} and mine.ruleset = ${ruleset} and mine.assisted = 0)`;
+  return sql`(${told} or (${userId} in (select rival_user_id from rival where user_id = ${rivalsOf})
+    and ${toldOfRivals(listed, hasRecord)}))`;
 }
 
 export function filterConditions(db: Database, filter: RankingFilter): SQL[] {
@@ -62,7 +61,7 @@ export function filterConditions(db: Database, filter: RankingFilter): SQL[] {
     eq(bestScore.chartFingerprint, filter.chartFingerprint),
     eq(bestScore.ruleset, filter.ruleset),
     eq(bestScore.assisted, filter.assisted),
-    toldTo(filter, bestScore.userId),
+    toldOfRanking(filter, bestScore.userId),
   ];
   if (!filter.includeAnonymous) conditions.push(eq(user.isAnonymous, false));
   if (filter.playedHereOnly) conditions.push(eq(bestScore.playedHere, true));

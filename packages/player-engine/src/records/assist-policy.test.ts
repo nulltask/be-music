@@ -22,18 +22,16 @@ const note = (channel: string, extra: Partial<ReplayNote> = {}): ReplayNote => (
 });
 
 function replay(play: Partial<BeMusicReplay['play']> = {}, chart: Partial<AssistReplay['chart']> = {}): AssistReplay {
-  return {
-    chart: { notes: [note('11'), note('16')], ...chart },
-    play: {
-      mode: 'manual',
-      autoScratch: { p1: false, p2: false },
-      rules: createReplayRules('lr2'),
-      end: { reason: 'complete' },
-      gauge: { p1: 'GROOVE' },
-      ...play,
-      inputSources: play.inputSources ?? [],
-    },
+  const recorded: BeMusicReplay['play'] = {
+    mode: 'manual',
+    autoScratch: { p1: false, p2: false },
+    rules: createReplayRules('lr2'),
+    end: { reason: 'complete' },
+    gauge: { p1: 'GROOVE' },
+    inputSources: [],
+    ...play,
   };
+  return { chart: { notes: [note('11'), note('16')], ...chart }, play: recorded };
 }
 
 const classOf = (play: Partial<BeMusicReplay['play']>, chart: Partial<AssistReplay['chart']> = {}) =>

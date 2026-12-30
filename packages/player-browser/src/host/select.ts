@@ -4,6 +4,7 @@
  */
 
 import { DOMSelectView } from '../view/built-in/dom-view.ts';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { BeatorajaSkinConfig } from '@be-music/skin-beatoraja';
 import type {
   BrowseFavorites,
@@ -22,6 +23,7 @@ import {
   type ScoreboardSortSource,
   type SelectCourseMaker,
   type SelectSessionEvents,
+  type SelectSessionOptions,
 } from '../session/select/select-session.ts';
 import type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
@@ -312,30 +314,30 @@ class FamilySelectScene extends SessionScene<SelectFrame, SelectIntent> implemen
 export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptions): SelectScene {
   // The session asks the view for its skin's launch outro, and a beatoraja view's skin sounds belong to the session.
   let familyView: FamilySelectView | undefined;
-  const session = new SelectSession({
-    library: options.library,
-    ...(options.browse !== undefined ? { browse: options.browse } : {}),
-    ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
-    ...(options.records !== undefined ? { records: options.records } : {}),
-    ...(options.favorites !== undefined ? { favorites: options.favorites } : {}),
-    sounds: options.sounds,
-    audio: options.audio,
-    ...(options.courseMaker !== undefined ? { courseMaker: options.courseMaker } : {}),
-    ...(options.scoreboardSorts !== undefined ? { scoreboardSorts: options.scoreboardSorts } : {}),
-    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
-    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
-    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
-    ...(options.replayAutoSave !== undefined ? { replayAutoSave: options.replayAutoSave } : {}),
-    policy: resolveSelectPolicy(kit.family, resolveControlScheme(kit.family, options.controls?.builtInScheme)),
-    actions: resolveFamilyControlActions(kit.family, options.controls),
-    launchOutroMs: () => familyView?.view.launchOutroMs ?? 0,
-    ...(options.now !== undefined ? { now: options.now } : {}),
-    on: options.on,
-  });
+  const session = new SelectSession(
+    withoutUndefined<SelectSessionOptions>({
+      library: options.library,
+      browse: options.browse,
+      playOptions: options.playOptions,
+      records: options.records,
+      favorites: options.favorites,
+      sounds: options.sounds,
+      audio: options.audio,
+      courseMaker: options.courseMaker,
+      scoreboardSorts: options.scoreboardSorts,
+      playerName: options.playerName,
+      volumes: options.volumes,
+      savesScore: options.savesScore,
+      replayAutoSave: options.replayAutoSave,
+      policy: resolveSelectPolicy(kit.family, resolveControlScheme(kit.family, options.controls?.builtInScheme)),
+      actions: resolveFamilyControlActions(kit.family, options.controls),
+      launchOutroMs: () => familyView?.view.launchOutroMs ?? 0,
+      now: options.now,
+      // The session draws with `Math.random`; only its own tests hand it a draw.
+      random: undefined,
+      on: options.on,
+    }),
+  );
   familyView = createSelectView(kit, session, options);
-  return new FamilySelectScene(session, familyView, {
-    ...(options.keyTarget !== undefined ? { keyTarget: options.keyTarget } : {}),
-    ...(options.controls !== undefined ? { controls: options.controls } : {}),
-    ...(options.now !== undefined ? { now: options.now } : {}),
-  });
+  return new FamilySelectScene(session, familyView, options);
 }

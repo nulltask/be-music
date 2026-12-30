@@ -1,3 +1,4 @@
+import type { GaugeName } from '../ruleset/gauge-id.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
@@ -71,9 +72,9 @@ export interface PlayerGaugeSummary {
   /**
    * Ruleset-scoped gauge id — `'GROOVE'` / `'EASY'` / `'HARD'` / `'DEATH'` under LR2, `'NORMAL'` /
    * `'ASSIST-EASY'` / `'EX-HARD'` / `'HAZARD'` under beatoraja, `'ASSISTED-EASY'` / `'EX-HARD'` under That-Which-Must-Not-Be-Named.
-   * Free-form because each ruleset has its own line-up.
+   * A host's placeholder names the player's pick. `describeGauge` tells what kind of gauge the name is.
    */
-  type?: string;
+  type?: GaugeName;
   /**
    * The source whose gauge {@link type} names, when the play runs another source's gauge than the judge ruleset's own
    * (`'lr2:HARD'` under beatoraja judging, #1171). Absent: the judge ruleset's own.
@@ -280,6 +281,41 @@ export interface PlayerUISignalBus {
   drainCommands: () => PlayerUICommand[];
 }
 
+/** The fields a published frame carries: every one of the payload, or this does not compile. */
+const FRAME_FIELDS = Object.keys({
+  chartText: true,
+  chartOptions: true,
+  keyBoundBGA: true,
+  bmsonBGA: true,
+  currentBeat: true,
+  currentSeconds: true,
+  displayBeat: true,
+  reversalSeconds: true,
+  reversalActivation: true,
+  totalSeconds: true,
+  summary: true,
+  summary2P: true,
+  notes: true,
+  hcnLanes: true,
+  judgedNoteCount: true,
+  landmineNotes: true,
+  invisibleNotes: true,
+  audioBackend: true,
+  activeAudioFiles: true,
+  activeAudioVoiceCount: true,
+  generation: true,
+  clock: true,
+} satisfies Record<keyof PlayerUIFramePayload, true>) as readonly (keyof PlayerUIFramePayload)[];
+
+/** Copies a field of `from`, which clears it when `from` has none. */
+function copyFrameField<Field extends keyof PlayerUIFramePayload>(
+  to: PlayerUIFramePayload,
+  from: PlayerUIFramePayload,
+  field: Field,
+): void {
+  to[field] = from[field];
+}
+
 export function createPlayerUISignalBus(initialFrame: PlayerUIFramePayload): PlayerUISignalBus {
   const frameTick = signal(0);
   const commandTick = signal(0);
@@ -287,28 +323,7 @@ export function createPlayerUISignalBus(initialFrame: PlayerUIFramePayload): Pla
   const commandQueue: PlayerUICommand[] = [];
 
   const publishFrame = (frame: PlayerUIFramePayload): void => {
-    frameState.chartText = frame.chartText;
-    frameState.chartOptions = frame.chartOptions;
-    frameState.keyBoundBGA = frame.keyBoundBGA;
-    frameState.bmsonBGA = frame.bmsonBGA;
-    frameState.currentBeat = frame.currentBeat;
-    frameState.currentSeconds = frame.currentSeconds;
-    frameState.displayBeat = frame.displayBeat;
-    frameState.reversalSeconds = frame.reversalSeconds;
-    frameState.reversalActivation = frame.reversalActivation;
-    frameState.totalSeconds = frame.totalSeconds;
-    frameState.summary = frame.summary;
-    frameState.summary2P = frame.summary2P;
-    frameState.notes = frame.notes;
-    frameState.hcnLanes = frame.hcnLanes;
-    frameState.judgedNoteCount = frame.judgedNoteCount;
-    frameState.landmineNotes = frame.landmineNotes;
-    frameState.invisibleNotes = frame.invisibleNotes;
-    frameState.audioBackend = frame.audioBackend;
-    frameState.activeAudioFiles = frame.activeAudioFiles;
-    frameState.activeAudioVoiceCount = frame.activeAudioVoiceCount;
-    frameState.generation = frame.generation;
-    frameState.clock = frame.clock;
+    for (const field of FRAME_FIELDS) copyFrameField(frameState, frame, field);
     frameTick(frameTick() + 1);
   };
 

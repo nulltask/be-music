@@ -7,7 +7,11 @@ import { renderNotes } from './notes.ts';
 const LANE = { x: 10, w: 20, top: 0, bottom: 400 };
 
 /** The long notes a Be-Music Skin is given at the start of a one-lane play at one beat per second, 100 px a beat. */
-function drawnLongNotes(longNotes: readonly { beat: number; endBeat: number }[], visualConstant: boolean) {
+function drawnLongNotes(
+  longNotes: readonly { beat: number; endBeat: number }[],
+  visualConstant: boolean,
+  noteDurationMs = 2000,
+) {
   const drawn: Pick<BeMusicLongNote, 'top' | 'bottom' | 'judgedTail' | 'releaseTail'>[] = [];
   const nothing = (): undefined => undefined;
   const context = {
@@ -38,8 +42,13 @@ function drawnLongNotes(longNotes: readonly { beat: number; endBeat: number }[],
       resolveLongNoteLook: () => ({ family: 'cn' }),
       resolveLongNoteMode: () => 2,
       resolveJudgeRuleset: () => 'beatoraja',
+      noteDrawRules: 'lr2',
     },
-    options: { visualConstant, constantFadeMs: 0, noteDurationMs: 2000 },
+    options: {},
+    playFrame: {
+      playOptions: { visualConstant, constantFadeMs: 0, noteDurationMs },
+      viewPreferences: { showInvisibleNotes: false, bpmGuideKinds: undefined },
+    },
     noteOverscan: 0,
     noteLayer: { position: { set: nothing } },
     noteLayerPool: { begin: nothing, end: nothing },
@@ -78,4 +87,10 @@ test('Visual CONSTANT cuts a long note at the note duration, where nothing is ju
     { top: 100, bottom: 300, releaseTail: true },
     { top: 100, bottom: 150, releaseTail: true },
   ]);
+});
+
+test('Visual CONSTANT cuts at the note duration of the frame, which the player can change during the play', () => {
+  const across = { beat: 1, endBeat: 3 };
+  expect(drawnLongNotes([across], true, 2500)).toEqual([{ top: 150, bottom: 300, judgedTail: false }]);
+  expect(drawnLongNotes([across], true, 500)).toEqual([]);
 });

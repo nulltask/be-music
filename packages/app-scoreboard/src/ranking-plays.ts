@@ -3,7 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import { countedPlay, countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
-import { toldTo, type RankingEntry, type RankingFilter } from './ranking.ts';
+import { toldOfRanking, type RankingEntry, type RankingFilter } from './ranking.ts';
 import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.ts';
 
 /** How a ranking built from the plays themselves (rather than the kept personal bests) is cut. */
@@ -48,7 +48,7 @@ export async function loadPlayRanking(
     sql`s.chart_fingerprint = ${filter.chartFingerprint}`,
     sql`s.assisted = ${filter.assisted ? 1 : 0}`,
     countedResult('s', 'r'),
-    toldTo(filter, sql`s.user_id`),
+    toldOfRanking(filter, sql`s.user_id`),
   ];
   if (!filter.includeAnonymous) conditions.push(sql`coalesce(u.is_anonymous, 0) = 0`);
   if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${filter.ruleset}`);
@@ -118,14 +118,14 @@ export interface ChartFile {
 /**
  * The chart files the plays of a chart came from (by SHA-256, with the MD5 the same plays reported), most played
  * first. One chart fingerprint can cover several files: re-saves, re-encodes, a fixed typo in the metadata. Only plays
- * the viewer may learn of count ({@link toldTo}).
+ * the viewer may learn of count ({@link toldOfRanking}).
  */
 export async function loadChartFiles(db: Database, filter: RankingFilter): Promise<ChartFile[]> {
   const rows = await db.all<{ sha256: string; md5: string | null; plays: number; players: number }>(sql`
     select file_sha256 as sha256, max(file_md5) as md5, count(*) as plays, count(distinct user_id) as players
     from score
     where chart_fingerprint = ${filter.chartFingerprint} and file_sha256 is not null and ${countedPlay('score')}
-      and ${toldTo(filter, sql`user_id`)}
+      and ${toldOfRanking(filter, sql`user_id`)}
     group by file_sha256
     order by plays desc, sha256 asc
   `);

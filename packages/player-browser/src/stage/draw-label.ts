@@ -101,7 +101,16 @@ export function drawLabel(owner: object, kind: DrawLabelKind, first: LabelValue,
     case 'bar-graph':
       label = `bar-graph[${first},cell=${second}]`;
       break;
-    default:
+    case 'note':
+    case 'note-fallback':
+    case 'mine':
+    case 'mine-fallback':
+    case 'free-zone':
+    case 'ln-start':
+    case 'ln-end':
+    case 'ln-body':
+    case 'ln-body-fallback':
+    case 'button':
       label = `${kind}[lane=${first},ch=${second}]`;
   }
   pairs.set(second, label);

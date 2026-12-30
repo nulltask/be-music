@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, releases, type ReleaseVisibility } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -37,10 +38,7 @@ export async function changeReleaseVisibility(
       releaseId,
       visibility,
     ),
-    DB.prepare(
-      `insert into outbox (id, event_type, payload_json, status, attempts, next_attempt_at, created_at)
-       select ?, 'release.visibility-changed', ?, 'pending', 0, ?, ? where changes() > 0`,
-    ).bind(newId(c), JSON.stringify({ releaseId, visibility }), now, now),
+    outboxStatement(c, 'release.visibility-changed', { releaseId, visibility }, IF_CHANGED),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?, ?, ?, 'release.visibility', ?, ?, ?, ? where changes() > 0`,

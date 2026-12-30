@@ -16,8 +16,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </li>
         <li>
           Every setting is remembered in this browser and restored on your next visit.
-          <strong>Advanced → Reset settings and reload</strong> returns them all to their defaults (your best records
-          stay).
+          <strong>Advanced → Reset settings and reload</strong> returns them all to their defaults. Your library,
+          favorites, level edits and records stay.
         </li>
         <li>
           Settings that shape a play (lane options, gauge, modifiers, judgment windows) are locked while it runs and
@@ -869,7 +869,10 @@ export const OPTIONS_HELP_TEMPLATE = html`
             (BGA video transcode) The size BGA videos are shrunk to; Off keeps theirs. Applies from the next chart.
           </dd>
           <dt>Reset settings and reload</dt>
-          <dd>Returns every setting to its default and reloads; best records stay.</dd>
+          <dd>
+            Returns every setting in this dialog to its default, on your account too, and reloads. Your library,
+            difficulty tables, favorites, level edits and records stay.
+          </dd>
         </dl>
       </section>
 

@@ -110,7 +110,7 @@ export async function suggestReleases(c: AppContext, q: string, limit = 8): Prom
   if (normalized === '') return [];
   const search = searchTextCondition('t', 'tracks_search', normalized);
   const rows = await c.env.DB.prepare(
-    `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE} and p.status = 'active'
+    `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE}
        and ${search.sql}
      order by r.published_at desc, r.id desc limit ?`,
   )
