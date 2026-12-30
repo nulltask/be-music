@@ -17,9 +17,16 @@ import { classifyExtensionChannel } from './extension-channels.ts';
 /** Generic variants retain their declared key count and never infer a beat-mode family. */
 export type ChartPlayVariant = '5' | '7' | '9' | '10' | '14' | '24' | '48' | GenericBmsonPlayVariant;
 
+/** What an object tells of the lanes a chart uses. */
+interface ChannelObject {
+  channel: string;
+  /** With `up`, the end sound of a long note (a beatoraja extension of bmson), which is on no lane of its own. */
+  bmson?: { up?: boolean };
+}
+
 export interface ChartPlayVariantInput {
   chartPath?: string;
-  events: ReadonlyArray<{ channel: string }>;
+  events: ReadonlyArray<ChannelObject>;
   bms?: {
     player?: number;
     keyMode?: 4 | 6 | 8;
@@ -108,14 +115,15 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
 
 /**
  * The channels `events` are on, as authored. A chart has thousands of events on a few dozen channels, so what depends on
- * the channels alone looks at each once. Not part of the package API.
+ * the channels alone looks at each once. The end sound of a long note is left out: the note itself is on the lane, and one
+ * without a note is neither judged nor heard. Not part of the package API.
  */
-export function collectAuthoredChannels(events: ReadonlyArray<{ channel: string }>): ReadonlySet<string> {
+export function collectAuthoredChannels(events: ReadonlyArray<ChannelObject>): ReadonlySet<string> {
   const channels = new Set<string>();
   // Objects of one channel follow each other in a chart, and comparing two strings costs less than looking one up.
   let previous: string | undefined;
-  for (const { channel } of events) {
-    if (channel === previous) continue;
+  for (const { channel, bmson } of events) {
+    if (channel === previous || bmson?.up === true) continue;
     channels.add(channel);
     previous = channel;
   }

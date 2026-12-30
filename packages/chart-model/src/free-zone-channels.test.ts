@@ -1,6 +1,6 @@
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { createChartFingerprintDocument } from './fingerprint.ts';
+import { createChartFingerprintDocument, createPlayFingerprintDocument } from './fingerprint.ts';
 import { countScoredNotes, resolveChart } from './resolved-chart.ts';
 import { isCountedNote, isHeldLongNote } from './resolved-notes.ts';
 
@@ -184,6 +184,27 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(resolved.notes.some((note) => note.zoneInner === true)).toBe(false);
     // 11, the scratch note and the SF zone.
     expect(countScoredNotes(json).notes).toBe(3);
+  });
+
+  test('a FREE ZONE note leaves no place for a mine, also where a zone takes its own place', () => {
+    const minesOf = (...events: BeMusicEvent[]) => {
+      const json = chart([event(0, '11'), event(1, 'D7'), ...events]);
+      const play = resolveChart(json).mines.map((mine) => mine.beat);
+      const listed = createPlayFingerprintDocument(json, { chartPath: undefined }).mines;
+      expect(listed).toHaveLength(play.length);
+      return play;
+    };
+    expect(minesOf(event(1, 'SF'))).toEqual([4]);
+    expect(minesOf(event(1, '17'))).toEqual([]);
+    expect(minesOf(event(1, '17', '02'), event(1, 'SF'))).toEqual([]);
+    expect(minesOf(event(1, '17'), event(1, 'SF'))).toEqual([]);
+    // The zone goes on past its start, where the note covers nothing.
+    expect(minesOf(event(0, '17', '02', [7, 8]), event(0, 'SF', '01', [7, 8]))).toEqual([4]);
+    // A long note covers all of its length, whichever object of its start is kept.
+    const long = [event(0, '57', '02', [1, 2]), event(1, '57', '02', [1, 2])];
+    expect(minesOf(...long)).toEqual([]);
+    for (const value of ['01', '03'])
+      for (const channel of ['17', 'SF']) expect(minesOf(...long, event(0, channel, value, [1, 2]))).toEqual([]);
   });
 
   test('a chart whose 17 is a key column has no FREE ZONE', () => {
