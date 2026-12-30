@@ -17,15 +17,12 @@ const LAYOUT = {
 
 const chartOf = (lines: string) => resolveChart(parseChart(`#BPM 120\n#WAV01 a.wav\n${lines}`, 'bms'));
 
-function follow(
-  play: ConditionalTimeline,
-  options: { ignoreSpeed?: boolean; scrollModifierApplied?: ScrollModifier } = {},
-) {
-  const { scrollModifierApplied, ...scroll } = options;
+function follow(play: ConditionalTimeline, options: { ignoreSpeed?: boolean; scrollModifier?: ScrollModifier } = {}) {
+  const { scrollModifier = 'OFF', ...scroll } = options;
   return followConditionalTimeline(LAYOUT, play, (active) =>
     resolveBeatorajaPlayScroll(
       active.source,
-      { resolvedPlayChart: active, preparedChart: { scrollModifierApplied } },
+      { resolvedPlayChart: active, preparedChart: { modifiers: { scrollModifier } } },
       scroll,
     ),
   );

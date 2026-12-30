@@ -130,6 +130,16 @@ export type { LR2ExtraLevel } from './core/lr2-extra-lanes.ts';
 export { removeSessionMines } from './core/play-session-chart.ts';
 
 export {
+  readRecordedChartModifiers,
+  resolveChartModifiers,
+  resolvePracticeChartModifiers,
+  withoutIdleChartSettings,
+  type ChartModifierOption,
+  type ChartModifiers,
+  type PickedChartModifiers,
+} from './core/chart-modifiers.ts';
+
+export {
   isDuplicatedBattleMode,
   isOnePlayerBattleMode,
   isSPToDPBattleMode,

@@ -41,7 +41,7 @@ export function mapBeatorajaScroll(
 export interface BeatorajaPreparedScroll {
   /** The chart the engine plays: its scroll modifier is applied, so its beats and timelines are the effective ones. */
   readonly resolvedPlayChart: ResolvedChart | undefined;
-  readonly preparedChart?: { readonly scrollModifierApplied?: ScrollModifier } | undefined;
+  readonly preparedChart?: { readonly modifiers: { readonly scrollModifier: ScrollModifier } } | undefined;
   /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
   readonly chartStartSeconds?: number;
 }
@@ -97,7 +97,7 @@ export function resolveBeatorajaPlayScroll(
     timelineBeats: scrollMapper !== undefined ? collectResolvedLaneTimelineBeats(resolved) : undefined,
     beatToSeconds: resolved.timing.beatToSeconds,
     barLines: resolved.barLines,
-    steadyBPM: play.preparedChart?.scrollModifierApplied === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
+    steadyBPM: play.preparedChart?.modifiers.scrollModifier === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
     source: resolved,
   };
 }

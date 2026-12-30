@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import { resolveChartModifiers, type PickedChartModifiers } from './chart-modifiers.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import { replayPlaySettings, type ReplayPlayFacts } from './play-session-replay.ts';
 
@@ -22,9 +23,13 @@ function facts(parts: Partial<ReplayPlayFacts> = {}, options: Partial<PlayerOpti
   };
 }
 
-/** A prepared chart with what the options did to it. */
-function chart(prepared: Partial<PreparedPlaybackChartData> = {}): PreparedPlaybackChartData {
+/** A chart prepared with `picked`, with what the options did to it. */
+function chart(
+  prepared: Partial<PreparedPlaybackChartData> = {},
+  picked: PickedChartModifiers = {},
+): PreparedPlaybackChartData {
   return {
+    modifiers: resolveChartModifiers(picked),
     resolvedChart: { playVariant: '7', timing: TIMING },
     ...prepared,
   } as unknown as PreparedPlaybackChartData;
@@ -39,8 +44,9 @@ describe('replayPlaySettings', () => {
       mineModifier: 'OFF',
       scrollModifier: 'OFF',
     } as const;
-    const prepared = { battleMode: 'OFF', extraNoteDepth: 0, sevenToNinePattern: 0, lr2ExtraMode: false } as const;
-    expect(replayPlaySettings(facts({ playbackChart: chart(prepared) }, off), {})).toEqual({
+    const prepared = { battleMode: 'OFF', lr2ExtraMode: false } as const;
+    const picked = { ...off, ...prepared, extraNoteDepth: 0, sevenToNinePattern: 0 } as const;
+    expect(replayPlaySettings(facts({ playbackChart: chart(prepared, picked) }, picked), {})).toEqual({
       mode: 'manual',
       autoScratch: { p1: false, p2: false },
     });
@@ -79,8 +85,8 @@ describe('replayPlaySettings', () => {
   });
 
   it('records an option of the chart with what it did to the chart', () => {
-    const recorded = (options: Partial<PlayerOptions>, prepared: Partial<PreparedPlaybackChartData> = {}) =>
-      replayPlaySettings(facts({ playbackChart: chart(prepared) }, options), {});
+    const recorded = (picked: PickedChartModifiers, prepared: Partial<PreparedPlaybackChartData> = {}) =>
+      replayPlaySettings(facts({ playbackChart: chart(prepared, picked) }), {});
     expect(recorded({ mineModifier: 'REMOVE' }).mines).toEqual({ modifier: 'REMOVE', removed: 0 });
     expect(recorded({ mineModifier: 'REMOVE' }, { mineModifierChangeCount: 3 }).mines).toEqual({
       modifier: 'REMOVE',
@@ -90,28 +96,30 @@ describe('replayPlaySettings', () => {
       modifier: 'ADD_NEAR',
     });
     expect(recorded({ longNoteModifier: 'REMOVE' }).longNotes).toEqual({ modifier: 'REMOVE' });
-    expect(recorded({ longNoteModifier: 'ADD_CN' }, { longNoteModifierRate: 0.5 }).longNotes).toEqual({
+    expect(recorded({ longNoteModifier: 'ADD_CN', longNoteRate: 0.5 }).longNotes).toEqual({
       modifier: 'ADD_CN',
       rate: 0.5,
     });
     expect(recorded({ longNoteOverride: 'FORCE_CN' }).longNoteOverride).toBe('FORCE_CN');
-    expect(recorded({}, { extraNoteDepth: 2, extraNoteChangeCount: 0 }).extraNotes).toEqual({
+    expect(recorded({ extraNoteDepth: 2 }, { extraNoteChangeCount: 0 }).extraNotes).toEqual({
       depth: 2,
       scratch: false,
       changed: false,
     });
-    expect(recorded({}, { extraNoteDepth: 2, extraNoteScratch: true, extraNoteChangeCount: 4 }).extraNotes).toEqual({
+    expect(recorded({ extraNoteDepth: 2, extraNoteScratch: true }, { extraNoteChangeCount: 4 }).extraNotes).toEqual({
       depth: 2,
       scratch: true,
       changed: true,
     });
-    expect(recorded({}, { sevenToNinePattern: 3, sevenToNineType: 1, sevenToNineApplied: true }).sevenToNine).toEqual({
+    expect(recorded({ sevenToNinePattern: 3, sevenToNineType: 1 }, { sevenToNineApplied: true }).sevenToNine).toEqual({
       pattern: 3,
       type: 1,
       thresholdBPM: 120,
       applied: true,
     });
-    expect(recorded({}, { lr2ExtraMode: true, lr2ExtraLevel: 2, lr2ExtraTempo: 1.5 }).lr2Extra).toEqual({
+    expect(
+      recorded({ lr2ExtraMode: true, lr2ExtraLevel: 2 }, { lr2ExtraMode: true, lr2ExtraTempo: 1.5 }).lr2Extra,
+    ).toEqual({
       level: 2,
       tempo: 1.5,
     });
@@ -126,9 +134,12 @@ describe('replayPlaySettings', () => {
       { timeUs: 0, speed: 1 },
       { timeUs: 1_500_000, speed: 0.75 },
     ];
-    const recorded = (scrollModifier: PlayerOptions['scrollModifier'], prepared: Partial<PreparedPlaybackChartData>) =>
-      replayPlaySettings(facts({ playbackChart: chart(prepared) }, { scrollModifier }), {}).scroll;
-    expect(recorded('ADD', { scrollModifierTimeline, scrollSection: 2, scrollRate: 0.25 })).toEqual({
+    const recorded = (
+      scrollModifier: PlayerOptions['scrollModifier'],
+      prepared: Partial<PreparedPlaybackChartData>,
+      picked: PickedChartModifiers = {},
+    ) => replayPlaySettings(facts({ playbackChart: chart(prepared, { scrollModifier, ...picked }) }), {}).scroll;
+    expect(recorded('ADD', { scrollModifierTimeline }, { scrollSection: 2, scrollRate: 0.25 })).toEqual({
       modifier: 'ADD',
       section: 2,
       rate: 0.25,

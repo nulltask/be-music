@@ -140,8 +140,30 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.lanes.removeSessionMines', {
     run: (fixtures) => {
-      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }));
-      lanesAPI.removeSessionMines(prepared, { mineModifier: 'REMOVE' });
+      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }), {
+        mineModifier: 'REMOVE',
+      });
+      lanesAPI.removeSessionMines(prepared);
+    },
+  });
+  define('player-engine.lanes.resolveChartModifiers', {
+    run: () => {
+      lanesAPI.resolveChartModifiers({ battleMode: 'D-BATTLE', lr2Mania: { addNotes: 50 } });
+    },
+  });
+  define('player-engine.lanes.resolvePracticeChartModifiers', {
+    run: () => {
+      lanesAPI.resolvePracticeChartModifiers(BENCH_CHART_MODIFIERS);
+    },
+  });
+  define('player-engine.lanes.withoutIdleChartSettings', {
+    run: () => {
+      lanesAPI.withoutIdleChartSettings(BENCH_CHART_MODIFIERS);
+    },
+  });
+  define('player-engine.lanes.readRecordedChartModifiers', {
+    run: () => {
+      lanesAPI.readRecordedChartModifiers(BENCH_REPLAY.play);
     },
   });
   define('player-engine.lanes.isDuplicatedBattleMode', {
@@ -2664,6 +2686,12 @@ const BENCH_CONDITIONAL_BLOCKS = Array.from({ length: 16 }, (_, measure) => ({
   branches: [{ when: 'COMBO>=10' }, { default: true as const }],
 }));
 const BENCH_BGA_CUES = Array.from({ length: 512 }, (_, index) => ({ seconds: index * 0.125, key: `${index}` }));
+
+const BENCH_CHART_MODIFIERS = lanesAPI.resolveChartModifiers({
+  battleMode: 'D-BATTLE',
+  longNoteModifier: 'ADD_CN',
+  lr2Mania: { addNotes: 50 },
+});
 
 const BENCH_REPLAY: BeMusicReplay = {
   format: 'be-music-replay',

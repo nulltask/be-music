@@ -40,8 +40,15 @@ import {
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import { resolveEffectiveBattleMode } from './battle-mode.ts';
-import { preparePlaybackChart, resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
+import {
+  preparePlaybackChart,
+  resolveChartTextEndSeconds,
+  type PreparedPlaybackChartData,
+  type PreparePlaybackChartOptions,
+} from './bootstrap.ts';
+import { findChartModifierMismatch, resolveChartModifiers } from './chart-modifiers.ts';
 import { chartNotesCopies } from './chart-notes-options.ts';
 import { arrangeChartPlayLanes } from './chart-play-lanes.ts';
 import { CHART_ADD_MINE_MODIFIER, resolveChartPlayProgram } from './chart-play-options.ts';
@@ -55,7 +62,6 @@ import {
 } from './engine-preparation.ts';
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
-import { clampExtraNoteDepth } from './extra-note-modifier.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
@@ -66,21 +72,6 @@ import { isTwoPlayerChart } from './two-player.ts';
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
  * that a host-prepared chart carries the options the player picked.
  */
-
-/**
- * A copy of the options for one run, with the calibration a host-prepared chart was built with filled in where the
- * player left it unset. The run may change its copy (LR2's automatic judge timing does), never the caller's.
- */
-export function withPreparedChartCalibration(options: PlayerOptions): PlayerOptions {
-  const run = { ...options };
-  run.scrollModifier ??= run.preparedChart?.scrollModifierApplied;
-  run.scrollSection ??= run.preparedChart?.scrollSection;
-  run.scrollRate ??= run.preparedChart?.scrollRate;
-  run.sevenToNinePattern ??= run.preparedChart?.sevenToNinePattern;
-  run.sevenToNineType ??= run.preparedChart?.sevenToNineType;
-  run.hRandomThresholdBPM ??= run.preparedChart?.sevenToNineThresholdBPM;
-  return run;
-}
 
 export interface SessionChartPlay {
   readonly program: ChartPlayOptionProgram;
@@ -101,42 +92,38 @@ export function resolveSessionChartPlay(resolvedChart: ResolvedChart, options: P
   );
 }
 
-/** The options {@link preparePlaybackChart} builds a play's notes with. */
+/**
+ * The options {@link preparePlaybackChart} builds a play's notes with. An option added to it does not compile until this
+ * names it.
+ */
 export function playbackChartPreparationOptions(
   options: PlayerOptions,
   chartPlayOptions: ChartPlayOptionProgram,
-): Parameters<typeof preparePlaybackChart>[1] {
-  return {
+): PreparePlaybackChartOptions {
+  return withoutUndefined<PreparePlaybackChartOptions>({
+    ...resolveChartModifiers(options),
     laneModeExtension: options.laneModeExtension,
-    longNoteModifier: options.longNoteModifier,
-    longNoteRate: options.longNoteRate,
-    battleMode: options.battleMode,
-    dBattleScratch: options.dBattleScratch,
     practice: options.practice,
     judgeRuleset: options.judgeRuleset,
     autoScratch: options.autoScratch,
     autoScratch1P: options.autoScratch1P,
     autoScratch2P: options.autoScratch2P,
-    lr2ExtraMode: options.lr2ExtraMode,
-    lr2ExtraLevel: options.lr2ExtraLevel,
-    lr2Mania: options.lr2Mania,
     speed: options.speed,
     course: options.course,
-    extraNoteDepth: options.extraNoteDepth,
-    extraNoteScratch: options.extraNoteScratch,
     openingMeasureSeconds: options.openingMeasureSeconds,
     longNoteModifierPlacements: options.longNoteModifierPlacements,
-    longNoteOverride: options.longNoteOverride,
-    mineModifier: options.mineModifier,
     mineModifierPlacements: options.mineModifierPlacements,
     recordedObjects: options.recordedObjects,
-    scrollModifier: options.scrollModifier,
-    scrollSection: options.scrollSection,
-    scrollRate: options.scrollRate,
     scrollModifierTimeline: options.scrollModifierTimeline,
     conditionalChart: options.conditionalChart,
     chartNotes: chartPlayOptions.options.notes,
-  };
+    // The host's own keys and side: a play it leaves to the engine has the default ones.
+    laneKeys: undefined,
+    playSide: undefined,
+    // LR2 copies the 1P's mines to the 2P player where both picked one lane option, and a play left to the engine has none
+    // to pick. A replay's 2P player has the mines it recorded.
+    twoPlayerMines: options.recordedObjects?.mines.some(({ channel }) => channel.startsWith('2')) ?? true,
+  });
 }
 
 /**
@@ -221,81 +208,39 @@ export function collectBackgroundTriggers(
   return chained.size > 0 ? triggers.filter((trigger) => !chained.has(trigger.event)) : triggers;
 }
 
-/** Throws unless the chart carries the battle mode and LR2 EXTRA mode the player picked. */
-export function assertPreparedBattleOptions(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
-  const resolvedChart = playbackChart.resolvedChart;
-  const battleRequested = options.battleMode ?? playbackChart.battleMode ?? 'OFF';
+/**
+ * Throws unless the chart is the one the play asks for: prepared with the options that change it as the player picked
+ * them, where the host names any beside a chart of its own, and under the judge rules and the course of the play, which
+ * decide the battle and EXTRA modes that take effect.
+ */
+export function assertPreparedChartModifiers(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
+  const { modifiers, resolvedChart } = playbackChart;
+  const mismatch = findChartModifierMismatch(modifiers, options);
+  if (mismatch !== undefined)
+    throw new RangeError(`The shared prepared chart must be prepared with the selected ${mismatch}.`);
   // A chart that copies itself onto the 2P side replaced the player's battle conversion (#932).
-  const expectedBattle = chartNotesCopies(playbackChart.chartNotes)
+  const battleMode = chartNotesCopies(playbackChart.chartNotes)
     ? 'OFF'
     : resolveEffectiveBattleMode(
-        battleRequested,
+        modifiers.battleMode,
         options.judgeRuleset ?? 'lr2',
         playbackChart.battleSourceVariant ?? resolvedChart.playVariant,
         options.course !== undefined,
         resolvedChart.sourceFormat === 'bms' ? resolvedChart.source.bms.player : undefined,
       );
-  if ((playbackChart.battleMode ?? 'OFF') !== expectedBattle)
-    throw new RangeError('The shared prepared chart must include the selected battle mode.');
-  const lr2ExtraRequested = options.lr2ExtraMode ?? playbackChart.lr2ExtraMode ?? false;
-  if ((playbackChart.lr2ExtraMode ?? false) !== (lr2ExtraRequested && options.course === undefined))
-    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA mode.');
-  if (lr2ExtraRequested && options.lr2ExtraLevel !== undefined && playbackChart.lr2ExtraLevel !== options.lr2ExtraLevel)
-    throw new RangeError('The shared prepared chart must include the selected LR2 EXTRA level.');
+  if ((playbackChart.battleMode ?? 'OFF') !== battleMode)
+    throw new RangeError("The shared prepared chart must have the battle mode of the play's judge rules and course.");
+  if ((playbackChart.lr2ExtraMode ?? false) !== (modifiers.lr2ExtraMode && options.course === undefined))
+    throw new RangeError("The shared prepared chart must have the LR2 EXTRA mode of the play's course.");
 }
 
-/** Applies beatoraja's 7-to-9 conversion to a chart prepared here, or checks that a host-prepared chart has it. */
-export function applySessionSevenToNine(playbackChart: PreparedPlaybackChartData, options: PlayerOptions): void {
-  if (!options.preparedChart) {
-    if (options.sevenToNinePattern !== undefined || options.sevenToNineType !== undefined)
-      applySevenToNine(playbackChart, options);
-    return;
-  }
-  if (
-    (options.sevenToNinePattern !== undefined &&
-      options.sevenToNinePattern !== (playbackChart.sevenToNinePattern ?? 0)) ||
-    (options.sevenToNineType !== undefined && options.sevenToNineType !== (playbackChart.sevenToNineType ?? 0)) ||
-    (options.hRandomThresholdBPM !== undefined &&
-      options.hRandomThresholdBPM !== (playbackChart.sevenToNineThresholdBPM ?? 120))
-  )
-    throw new RangeError('Prepared 7-to-9 conversion does not match selected options.');
-}
-
-/** Throws unless the chart carries the EXTRA note, scroll, long-note and mine modifiers the player picked. */
-export function assertPreparedChartModifiers(
-  playbackChart: PreparedPlaybackChartData,
-  options: Pick<
-    PlayerOptions,
-    'extraNoteDepth' | 'extraNoteScratch' | 'scrollModifier' | 'longNoteModifier' | 'longNoteOverride' | 'mineModifier'
-  >,
-): void {
-  const extraDepth = clampExtraNoteDepth(options.extraNoteDepth ?? playbackChart.extraNoteDepth ?? 0);
-  const extraScratch = options.extraNoteScratch ?? playbackChart.extraNoteScratch ?? false;
-  if ((playbackChart.extraNoteDepth ?? 0) !== extraDepth || (playbackChart.extraNoteScratch ?? false) !== extraScratch)
-    throw new RangeError('The shared prepared chart must include the selected EXTRA note options.');
-  if ((options.scrollModifier ?? 'OFF') !== (playbackChart.scrollModifierApplied ?? 'OFF'))
-    throw new RangeError('The shared prepared chart must include the selected scroll modifier.');
-  if (
-    options.longNoteModifier?.startsWith('ADD_') &&
-    playbackChart.longNoteModifierApplied !== options.longNoteModifier
-  )
-    throw new RangeError('The shared prepared chart must include the selected long-note modifier.');
-  if ((options.longNoteOverride ?? 'AUTO') !== (playbackChart.longNoteOverrideApplied ?? 'AUTO'))
-    throw new RangeError('The shared prepared chart must include the selected Long Note Override.');
-  if (options.mineModifier?.startsWith('ADD_') && playbackChart.mineModifierApplied !== options.mineModifier)
-    throw new RangeError('The shared prepared chart must include the selected mine modifier.');
-}
-
-/** Mine REMOVE: drops the chart's mines and counts them as the modifier's changes. */
-export function removeSessionMines(
-  playbackChart: PreparedPlaybackChartData,
-  options: Pick<PlayerOptions, 'mineModifier'>,
-): void {
-  if (options.mineModifier !== 'REMOVE') return;
+/** Mine REMOVE: drops the mines of a chart prepared with it and counts them as the modifier's changes. */
+export function removeSessionMines(playbackChart: PreparedPlaybackChartData): void {
+  if (playbackChart.modifiers.mineModifier !== 'REMOVE') return;
   // KaleidBeat potions stay, with the dummy potions; a dummy mine leaves with the mines without counting as one.
   const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true).length;
   playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
-  // Keep the shared array identity when the host prepared the chart before choosing REMOVE.
+  // The host shows the same arrays.
   for (const mines of new Set([playbackChart.landmineNotes, playbackChart.renderLandmineNotes])) {
     const kept = mines.filter((mine) => mine.potion === true);
     mines.length = 0;
@@ -477,9 +422,9 @@ export async function prepareSessionChart(
   const withoutSoundCut = (chart: ResolvedChart): ResolvedChart =>
     dynamicReversal ? withChartOverrides(chart, { reversal: undefined }) : chart;
   const backgroundTriggers = collectBackgroundTriggers(withoutSoundCut(playbackChart.resolvedChart), mode);
-  assertPreparedBattleOptions(playbackChart, options);
-  applySessionSevenToNine(playbackChart, options);
   assertPreparedChartModifiers(playbackChart, options);
+  // beatoraja's 7 TO 9 comes after the lane options, which a host that prepared the chart has applied itself.
+  if (playbackChart.sevenToNineApplied === undefined) applySevenToNine(playbackChart);
   // From here on the chart is the one played: arranged, converted and with its modifiers applied.
   const resolvedChart = playbackChart.resolvedChart;
   const compiledOptions =
@@ -500,7 +445,7 @@ export async function prepareSessionChart(
     dynamicReversal && !options.practice && mode === 'auto' && !replay
       ? await loadReversalDurations(resolvedChart, options)
       : undefined;
-  removeSessionMines(playbackChart, options);
+  removeSessionMines(playbackChart);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   const shadowedTriggers = appendShadowedNoteTriggers(
     backgroundTriggers,
@@ -621,7 +566,7 @@ function followBranchTiming(
     options.chartOptionProgram === undefined &&
     options.replayInputs === undefined &&
     all.events.some((event) => event.channel === 'A6');
-  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const remove = playbackChart.modifiers.scrollModifier === 'REMOVE';
   const resize = remove || blocks.some((block) => block.measureLengths);
   const defaultStart = { play: startAtSeconds, loop: practiceLoopStartSeconds };
   const practiceBeats = options.practice && {
@@ -1001,7 +946,7 @@ function conditionalTailPositions(
 ) {
   const resolvedChart = playbackChart.resolvedChart;
   // REMOVE stores display beats. Recover the original LN endpoint before changing clocks.
-  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const remove = playbackChart.modifiers.scrollModifier === 'REMOVE';
   const base = remove ? createBeatResolver(resolvedChart.source) : resolvedChart.beatResolver;
   const originalBeat = remove
     ? createBeatAtSecondsResolverFromTimingResolver(createTimingResolver(resolvedChart.source))
