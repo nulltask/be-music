@@ -11,8 +11,9 @@ import {
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
-import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { embedCode, listHref } from './browse-pages.ts';
+import { createTestRegistry, ORIGIN, startTestBindings } from '../test-support/support.ts';
+import { embedCode } from './browse-pages.ts';
+import { listHref } from './list-pagination.ts';
 import { authorSectionOf, sectionOf } from './layout.ts';
 
 let env: Env;
@@ -198,7 +199,10 @@ describe('public pages', () => {
         })
       ).status,
     ).toBe(200);
-    await published('crew-ann', 'Crew Track', 'public', team.id);
+    const teamTrack = await published('crew-ann', 'Crew Track', 'public', team.id);
+    const editorPage = await registry.request(`/drafts/${teamTrack.draftId}`, { as: 'crew-ben' });
+    expect(editorPage.status).toBe(200);
+    expect(await editorPage.text()).not.toContain('data-destructive-form');
     expect(ownerArtist).not.toBe(member);
     for (const path of ['/users/crew-ben', '/artists/crew-ann']) {
       const profile = await text(path);
@@ -495,8 +499,14 @@ describe('the draft page of a published release', () => {
   test('share a public release by its track page and Be-Music Play, an unlisted one by Be-Music Play only', async () => {
     const shown = await published('share-ada', 'Shared Zeta');
     const page = await draftPage('share-ada', shown.draftId);
-    expect(page).toContain(`href="${trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId)}"`);
+    const trackURL = ORIGIN + trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId);
+    expect(page).toContain(`href="${trackURL}"`);
+    expect(page).toContain(`readonly value="${trackURL}"`);
+    expect(page.match(/data-share-row/g)).toHaveLength(2);
+    expect(page).toContain('Copy track page link');
     expect(page).toContain('?release=');
+    expect(page).toContain('Anyone can play it in Be-Music Play.');
+    expect(page).toMatch(/data-share[^]*?readonly value="([^"]+\?release=[^"]+)"[^]*?href="\1"/);
     // A Package or a difficulty table names a release by its ID, so the pages show it.
     expect(page).toContain(`<code data-release-id>${shown.release.id}</code>`);
     const publicTrack = await text(trackPath({ kind: 'artist', slug: 'share-ada' }, shown.trackId));
@@ -511,6 +521,8 @@ describe('the draft page of a published release', () => {
     const hidden = await published('share-ada', 'Shared Eta', 'unlisted');
     const unlisted = await draftPage('share-ada', hidden.draftId);
     expect(unlisted).toContain('?release=');
+    expect(unlisted.match(/data-share-row/g)).toHaveLength(1);
+    expect(unlisted).toContain('Copy play link');
     expect(unlisted).not.toContain(`/tracks/${hidden.trackId}`);
   });
 
@@ -518,6 +530,11 @@ describe('the draft page of a published release', () => {
     const shown = await published('share-bea', 'Kept Theta');
     const page = await draftPage('share-bea', shown.draftId);
     expect(page).toContain('data-take-down');
+    expect(page).toContain('data-focus-visibility');
+    expect(page).toMatch(
+      /id="take-down-dialog"[^]*?Kept Theta[^]*?Revision 1[^]*?data-destructive-form[^]*?disabled[^>]*data-confirm-action/,
+    );
+    expect(page).toContain('Taking down…');
     expect(page).toMatch(/<input[^>]*name="confirm"[^>]*required/);
 
     const unconfirmed = await takeDown('share-bea', shown.draftId, { releaseId: shown.release.id });
@@ -539,11 +556,18 @@ describe('the draft page of a published release', () => {
     expect(page).toContain(`action="/drafts/${shown.draftId}/update"`);
     // A published draft stays as the record of its release.
     expect(page).not.toContain(`action="/drafts/${shown.draftId}/delete"`);
-    const started = await registry.request(`/drafts/${shown.draftId}/update`, {
-      method: 'POST',
-      as: 'share-cid',
-      redirect: 'manual',
-    });
+    const start = () =>
+      registry.request(`/drafts/${shown.draftId}/update`, {
+        method: 'POST',
+        as: 'share-cid',
+        redirect: 'manual',
+      });
+    const [started, concurrent] = await Promise.all([start(), start()]);
+    expect(concurrent.status).toBe(303);
+    expect(concurrent.headers.get('location')).toBe(started.headers.get('location'));
+    expect(page).toContain('Create update draft');
+    expect(page).toContain('Current revision: 1');
+    expect(page).toContain('Creating draft…');
     expect(started.status).toBe(303);
     const next = /\/drafts\/([0-9a-f-]+)$/.exec(started.headers.get('location')!)![1]!;
     const draft = (await (await registry.request(`/v0/drafts/${next}`, { as: 'share-cid' })).json()) as {
@@ -556,6 +580,37 @@ describe('the draft page of a published release', () => {
     expect(draft.config.rights?.['webPlayback']).toBe(true);
     expect(draft.rights.declaration).toBeNull();
     expect(await draftPage('share-cid', next)).toContain('data-update-of');
+    const resumed = await draftPage('share-cid', shown.draftId);
+    expect(resumed).toContain(`href="/drafts/${next}"`);
+    expect(resumed).toContain('Open update draft');
+    expect(resumed).not.toContain(`action="/drafts/${shown.draftId}/update"`);
+    expect((await start()).headers.get('location')).toBe(`/drafts/${next}`);
+    const archiveEnabled = createTestRegistry({ ...env, SHOW_REGISTRATION_ARCHIVE: 'true' });
+    const archived = await archiveEnabled.request(`/drafts/${next}/archive`, {
+      method: 'POST',
+      as: 'share-cid',
+      redirect: 'manual',
+    });
+    expect(archived.status).toBe(303);
+    expect(await draftPage('share-cid', shown.draftId)).toContain('Create update draft');
+    const replacement = await start();
+    expect(replacement.status).toBe(303);
+    expect(replacement.headers.get('location')).not.toBe(`/drafts/${next}`);
+    const path = replacement.headers.get('location')!;
+    const updatePage = await (await registry.request(path, { as: 'share-cid' })).text();
+    expect(updatePage).toMatch(
+      /id="delete-draft-dialog"[^]*?Updated Iota[^]*?Deleting this draft won’t affect the current release/,
+    );
+    const deleted = await registry.request(`${path}/delete`, {
+      as: 'share-cid',
+      method: 'POST',
+      body: new URLSearchParams({ confirm: 'yes' }),
+      redirect: 'manual',
+    });
+    expect(deleted.status).toBe(303);
+    expect((await registry.request(new URL(shown.release.manifestURL).pathname)).status).toBe(200);
+    expect(await draftPage('share-cid', shown.draftId)).toContain('Create update draft');
+
     expect(
       (
         await registry.request(`/drafts/${shown.draftId}/update`, {

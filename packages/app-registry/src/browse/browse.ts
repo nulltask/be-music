@@ -94,7 +94,8 @@ export async function releaseShareLinks(
   const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
     .bind(release.distributionId)
     .first<{ track_id: string }>();
-  return { trackURL: row === null ? null : trackPath(publisher, row.track_id), playURL };
+  const origin = c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+  return { trackURL: row === null ? null : new URL(trackPath(publisher, row.track_id), origin).href, playURL };
 }
 
 const text = v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64)));

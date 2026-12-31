@@ -105,10 +105,13 @@ test('sends a form once while it waits for the answer, and the next edit with th
   );
   submit().click();
   expect(submit().disabled).toBe(true);
+  expect(submit().getAttribute('aria-busy')).toBe('true');
+  submit().form!.requestSubmit();
   submit().click();
   expect(posted).toHaveLength(1);
   release(answer(page(form(2, 'typed')), { notice: '?notice=saved' }));
   await vi.waitFor(() => expect(onSent).toHaveBeenCalledOnce());
+  expect(submit().hasAttribute('aria-busy')).toBe(false);
   expect(field('generation').value).toBe('2');
   field('title').value = 'later';
   submit().click();

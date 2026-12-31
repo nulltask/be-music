@@ -121,12 +121,29 @@ describe('public list rows', () => {
 });
 
 describe('Studio list rows', () => {
-  test('a published work shows its visibility and last change, and no state badge', () => {
+  test('a published Package shows its size, revision and last change, and who can reach it', () => {
     const row = renderHTML(myPackageRow('en', pkg, undefined));
-    expect(row).toContain('Unlisted');
+    expect(row).toContain('3 tracks');
+    expect(row).toContain('Revision 2');
+    expect(row).toMatch(/Updated <\/span\s*><be-music-local-time/);
+    expect(row).toMatch(/lucide-link[^]*Unlisted/);
     expect(row).not.toContain('Published');
-    expect(row).not.toContain('class="badge"');
     expect(dates(row)).toBe(1);
+    const ja = renderHTML(myPackageRow('ja', pkg, undefined));
+    expect(ja).toContain('3曲');
+    expect(ja).toMatch(/<\/be-music-local-time\s*> 更新/);
+    expect(ja).toContain('限定公開');
+  });
+
+  test('a Package that is not published shows its state in place of who can reach it', () => {
+    const draft = renderHTML(myPackageRow('ja', { ...pkg, state: 'draft', currentEdition: null }, undefined));
+    expect(draft).toMatch(/class="badge"[^>]*>下書き</);
+    expect(draft).not.toContain('限定公開');
+    expect(draft).not.toContain('リビジョン');
+    // A taken-down Package keeps no revision to speak of, even while one is on record.
+    const down = renderHTML(myPackageRow('en', { ...pkg, state: 'yanked' }, undefined));
+    expect(down).toMatch(/class="badge"[^>]*>Taken down</);
+    expect(down).not.toContain('Revision');
   });
 
   test('a draft or taken-down work keeps its badge', () => {

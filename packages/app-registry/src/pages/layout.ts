@@ -24,6 +24,7 @@ import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
+import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
@@ -214,16 +215,30 @@ export function contextSwitcher(
         </button>
       </div>`,
   })}
-  ${newTeamDialog(t, returnTo)}`;
+  ${newTeamDialog(t)}`;
 }
 
 const NEW_TEAM_DIALOG = 'new-team-dialog';
 
+/** Opens the dialog that makes a Team, which every author page's switcher brings along. */
+export function newTeamButton(t: PublisherText): TemplateResult {
+  return html`<button
+    class="btn w-fit"
+    type="button"
+    aria-haspopup="dialog"
+    command="show-modal"
+    commandfor=${NEW_TEAM_DIALOG}
+    data-dialog-open=${NEW_TEAM_DIALOG}
+  >
+    ${actionIcon('Plus')} ${t.newTeam}
+  </button>`;
+}
+
 /**
- * The form that makes a Team, in a dialog the switcher opens (client/dialog.ts, or the browser's own `command`).
- * Making one acts as it at once and returns to the page the dialog was opened on.
+ * The form that makes a Team, in a dialog the switcher and the Teams page open (client/dialog.ts, or the browser's own
+ * `command`). Making one acts as it at once and opens its settings, where its members are invited.
  */
-function newTeamDialog(t: PublisherText, returnTo: string) {
+function newTeamDialog(t: PublisherText) {
   return html`<dialog class="dialog" id=${NEW_TEAM_DIALOG} aria-labelledby="new-team-title">
     <div class="max-w-md">
       <header>
@@ -231,8 +246,7 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
         <p>${t.newTeamLead}</p>
       </header>
       <section>
-        <form class="grid gap-3" method="post" action="/teams" id="new-team-form">
-          <input type="hidden" name="returnTo" value=${returnTo} />
+        <form class="grid gap-3" method="post" action="/teams" id="new-team-form" data-update>
           <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
@@ -240,7 +254,14 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
       </section>
       <footer>
         <form method="dialog"><button class="btn" data-variant="outline">${actionIcon('X')} ${t.cancel}</button></form>
-        <button class="btn" type="submit" form="new-team-form">${actionIcon('Plus')} ${t.create}</button>
+        <button class="btn group/submit" type="submit" form="new-team-form">
+          <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+            >${actionIcon('Plus')} ${t.create}</span
+          >
+          <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+            ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span>${t.creating}</span
+          >
+        </button>
       </footer>
     </div>
   </dialog>`;

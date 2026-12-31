@@ -1,5 +1,6 @@
 import { html, unsafeHTML } from '@be-music/service-web-theme/server';
 import {
+  Pencil,
   Archive,
   ArchiveRestore,
   ArrowDown,
@@ -48,6 +49,7 @@ import {
   UserRoundPlus,
 } from 'lucide-static';
 const icons = {
+  Pencil,
   Archive,
   ArchiveRestore,
   ArrowDown,

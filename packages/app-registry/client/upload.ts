@@ -1,5 +1,5 @@
 import { chartFolders, runBatch, type BulkItem } from './bulk.ts';
-import { Check, Clock, LoaderCircle, TriangleAlert, Folder, Pause, Play, RotateCw, Upload } from 'lucide-static';
+import { Check, Clock, ExternalLink, LoaderCircle, TriangleAlert, Folder, Play, RotateCw, Upload } from 'lucide-static';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
@@ -82,7 +82,7 @@ interface UploadState {
   notice?: string;
   /** The files the Registry held already, which were not sent (section 5.1). */
   reused: { files: number; bytes: number };
-  error?: string;
+  error?: ReturnType<typeof uploadFailure>;
   /** The session ended and could not be renewed: the upload waits for the author to sign in again. */
   signedOut?: boolean;
   committing: boolean;
@@ -107,6 +107,20 @@ async function requestError(response: Response): Promise<RequestError> {
   // In English the detail says more than the code's explanation; in Japanese only the explanation is readable.
   const message = locale === 'ja' ? (explained ?? problem.detail) : (problem.detail ?? explained);
   return new RequestError(response.status, message ?? `HTTP ${response.status}`, problem.code);
+}
+
+function uploadFailure(cause: unknown): { error: string; detail?: string } {
+  const t = messages();
+  const message = cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof RequestError) {
+    const explanation = cause.code && problemText(document.documentElement.lang === 'ja' ? 'ja' : 'en', cause.code);
+    const error =
+      explanation || (cause.status === 403 ? t.denied : cause.status >= 500 ? t.serverError : t.registrationFailed);
+    const status = `HTTP ${cause.status}`;
+    return { error, detail: message === error || message === status ? status : `${status} · ${message}` };
+  }
+  if (cause instanceof TypeError) return { error: t.networkError, detail: message };
+  return { error: message || t.failedUpload };
 }
 
 const renewSession = sharedRenewal(renewInFrame);
@@ -223,13 +237,14 @@ async function unzipFile(file: File): Promise<DistributionFile[]> {
  * Commits a draft's uploaded files at its current generation, which queues the scan. Returns why it failed, or
  * nothing; a draft committed already (another tab, or the registration sent with every file in) is not a failure.
  */
-async function commitFiles(draftId: string): Promise<string | undefined> {
+async function commitFiles(draftId: string, state: UploadState) {
   try {
     const draft = (await (await call(`/v0/drafts/${draftId}`)).json()) as { generation: number };
     await postJSON(`/v0/drafts/${draftId}/inventory/commit`, {}, { 'if-match': `"${draft.generation}"` });
   } catch (error) {
     if (error instanceof RequestError && error.status === 409) return undefined;
-    return error instanceof Error ? error.message : String(error);
+    if (error instanceof RequestError && error.status === 401) state.signedOut = true;
+    return uploadFailure(error);
   }
   return undefined;
 }
@@ -632,7 +647,7 @@ async function transferFiles(transfer: Transfer) {
         for (const index of job.indices) {
           state.files[index]!.state = 'failed';
         }
-        state.error ??= error instanceof Error ? error.message : String(error);
+        state.error ??= uploadFailure(error);
       }
       update();
     }
@@ -703,6 +718,39 @@ function renderUploadProgress(
   }
 }
 
+/** Coalesce frequent transfer updates into one render per frame. */
+function scheduleProgress(draw: () => void) {
+  let scheduled = false;
+  return () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      draw();
+    });
+  };
+}
+
+function bindUploadDialog(root: HTMLElement, busy: () => boolean, onClose: () => void) {
+  const dialog = root.closest('dialog');
+  dialog?.addEventListener('cancel', (event) => {
+    if (busy()) event.preventDefault();
+  });
+  dialog?.addEventListener('close', onClose);
+}
+
+/** Closing the dialog of a finished bulk upload makes room for the next, and the page lists what was registered. */
+function leaveBatch(upload: LiveUpload, form: HTMLFormElement | null) {
+  form?.reset();
+  reloadInto(upload);
+}
+
+function clearBatchList(list: HTMLElement | null) {
+  if (!list) return;
+  renderOwned(html``, list);
+  list.hidden = true;
+}
+
 export function mountUpload(root: HTMLElement): void {
   // A draft page uploads into its draft; the registrations page starts one with the first files chosen.
   let draftId = root.dataset['draftId'] ?? '';
@@ -713,6 +761,7 @@ export function mountUpload(root: HTMLElement): void {
   let active: BulkItem<DistributionFile> | undefined;
   let settings: Map<string, FormData> | undefined;
   let review: ReturnType<typeof reviewTracks> | undefined;
+  let resumedProgress = 0;
   let batch: 'running' | 'paused' | 'failed' | 'done' | undefined;
   /** Whether the files sent were committed, after which the Registry carries on without the page. */
   let committed = false;
@@ -747,19 +796,10 @@ export function mountUpload(root: HTMLElement): void {
     home: () => ({ draftId: items.length > 0 ? '' : draftId, path: startPath }),
   });
 
-  /** Renders at most once a frame: the requests report their progress far more often than the page can show it. */
-  let scheduled = false;
-  const update = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      renderNow();
-    });
-  };
+  const update = scheduleProgress(() => renderNow());
   const busy = () => isBusy() || batch === 'running';
-  root.closest('dialog')?.addEventListener('cancel', (event) => {
-    if (busy()) event.preventDefault();
+  bindUploadDialog(root, busy, () => {
+    if (batch === 'done') leaveBatch(upload, form);
   });
   const renderNow = () => {
     const modal = root.closest('dialog');
@@ -768,11 +808,11 @@ export function mountUpload(root: HTMLElement): void {
     const target = batch !== undefined && !modal && list ? list : status;
     target.hidden = false;
     const resume = () => void sendBatch();
-    const pause = () => controller?.abort();
+    const more = () => form?.reset();
     const content =
       batch !== undefined
-        ? batchView(items, active, batch === 'failed', state, { pause, start: resume, commit: resume })
-        : statusView(state, { pause, start: () => void start(), commit: () => void commit() });
+        ? batchView(items, active, batch === 'failed', state, { start: resume, commit: resume }, resumedProgress, more)
+        : statusView(state, { start: () => void start(), commit: () => void commit() });
     renderUploadProgress(upload, target, running, content, batch ? items.length : 0);
   };
 
@@ -794,7 +834,7 @@ export function mountUpload(root: HTMLElement): void {
       });
     } catch (error) {
       if (error instanceof RequestError && error.status === 401) state.signedOut = true;
-      else if (!controller.signal.aborted) state.error = error instanceof Error ? error.message : String(error);
+      else if (!controller.signal.aborted) state.error = uploadFailure(error);
     } finally {
       state.running = false;
       for (const file of state.files) {
@@ -815,7 +855,8 @@ export function mountUpload(root: HTMLElement): void {
     state.error = undefined;
     state.notice = messages().startingScan;
     renderNow();
-    const error = await protectUpload(() => commitFiles(draftId));
+    state.signedOut = false;
+    const error = await protectUpload(() => commitFiles(draftId, state));
     if (error !== undefined) {
       state.committing = false;
       state.notice = undefined;
@@ -850,7 +891,7 @@ export function mountUpload(root: HTMLElement): void {
       selectFiles(item.files);
       await start();
       if (state.signedOut || controller?.signal.aborted) return 'paused';
-      if (state.error !== undefined) return { error: state.error };
+      if (state.error !== undefined) return state.error;
       if (!state.files.every((file) => file.state === 'done')) return 'paused';
       state.committing = true;
       state.notice = messages().startingScan;
@@ -863,20 +904,29 @@ export function mountUpload(root: HTMLElement): void {
           state.signedOut = true;
           return 'paused';
         }
-        return { error: error instanceof Error ? error.message : String(error) };
+        return uploadFailure(error);
       } finally {
         state.committing = false;
         state.notice = undefined;
       }
     });
     if (batch !== 'paused') active = undefined;
-    if (batch !== 'done' || !reloadInto(upload)) renderNow();
+    resumedProgress = active ? batchProgress(items, state, resumedProgress).overall : 0;
+    renderNow();
   }
 
   if (form)
     bindBulkForm(form, {
       change: () => review?.changed(),
       reset: () => {
+        if (batch === 'done') {
+          batch = undefined;
+          draftId = '';
+          settings = undefined;
+          controller = undefined;
+          selectFiles([]);
+          clearBatchList(list);
+        }
         review = undefined;
         items = [];
         renderNow();
@@ -910,7 +960,7 @@ export function mountUpload(root: HTMLElement): void {
       }
       selectFiles(files);
     } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
+      state.error = uploadFailure(error);
       return;
     } finally {
       choosing = false;
@@ -1159,9 +1209,29 @@ function bindPicker(
 }
 
 interface StatusActions {
-  pause: () => void;
   start: () => void;
   commit: () => void;
+}
+
+// Rechecking a track starts its file counters at zero. Keep the last overall value until it catches up.
+function batchProgress(items: BulkItem<DistributionFile>[], state: UploadState, resumedProgress: number) {
+  const done = items.filter((item) => item.submitted).length;
+  const bar = uploadProgress(state.files);
+  return { done, bar, overall: Math.max(resumedProgress, done + (bar.max ? Math.min(0.99, bar.value / bar.max) : 0)) };
+}
+
+function failureReason(error: string, detail?: string) {
+  return html`<div class="grid gap-1 text-sm break-words [overflow-wrap:anywhere]">
+    <p role="alert">${error}</p>
+    ${
+      detail
+        ? html`<details class="text-muted-foreground">
+            <summary class="cursor-pointer">${messages().technical}</summary>
+            <code class="block max-h-24 overflow-auto whitespace-pre-wrap">${detail}</code>
+          </details>`
+        : nothing
+    }
+  </div>`;
 }
 
 function batchView(
@@ -1170,20 +1240,32 @@ function batchView(
   failed: boolean,
   state: UploadState,
   actions: StatusActions,
+  resumedProgress: number,
+  uploadMore: () => void,
 ) {
   const t = messages();
-  const done = items.filter((item) => item.submitted).length;
-  const bar = uploadProgress(state.files);
-  const fraction = active && !active.submitted && bar.max ? Math.min(0.99, bar.value / bar.max) : 0;
-  const percent = Math.floor(((done + fraction) / items.length) * 100);
+  const { done, bar, overall: progress } = batchProgress(items, state, resumedProgress);
+  const overall = active && !active.submitted ? progress : done;
+  const percent = Math.floor((overall / items.length) * 100);
+  const failures = items.length - done;
   const trackPercent = bar.max ? Math.floor((100 * bar.value) / bar.max) : 0;
   return html`<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
     <div class="flex justify-between text-sm font-medium"><span>${t.overall}</span><span>${percent}%</span></div>
-    ${progressTemplate({ value: done + fraction, max: items.length, label: t.overall, className: 'h-3! shrink-0' })}
-    <p class="text-muted-foreground text-sm" role="status">${t.bulkProgress(done, items.length)}</p>
+    ${progressTemplate({ value: overall, max: items.length, label: t.overall, className: 'h-3! shrink-0' })}
+    ${
+      failures === 0
+        ? html`<div class="flex items-start gap-2" role="status">
+            <span class="inline-flex text-emerald-600 dark:text-emerald-400">${uploadIcon(Check)}</span>
+            <div class="grid gap-1">
+              <strong>${t.accepted(done)}</strong>
+              <p class="text-muted-foreground text-sm">${t.processing}</p>
+            </div>
+          </div>`
+        : html`<p class="text-muted-foreground text-sm" role="status">${t.bulkProgress(done, items.length)}</p>`
+    }
     <ol
       data-batch-list
-      class="min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not(#new-track-dialog)_&]:max-h-[42vh]"
+      class="min-h-0 flex-auto divide-y overflow-y-auto text-sm [dialog:not([data-wide])_&]:max-h-[42vh]"
     >
       ${items.map((item) => {
         const current = item === active;
@@ -1195,22 +1277,63 @@ function batchView(
             : busy
               ? LoaderCircle
               : current
-                ? Pause
+                ? TriangleAlert
                 : Clock;
         return html`<li ?data-current-track=${current} class="grid min-w-0 gap-2 py-3">
           <div class="flex flex-wrap items-center gap-2">
-            <span class=${busy ? 'inline-flex animate-spin' : 'inline-flex'}>${uploadIcon(icon)}</span>
+            <span
+              class=${item.error ? 'inline-flex text-destructive' : busy ? 'inline-flex animate-spin' : 'inline-flex'}
+              >${uploadIcon(icon)}</span
+            >
             <span class="min-w-0 flex-1 break-all"
               >${item.draftId ? html`<a class="underline" href=${`/drafts/${item.draftId}`} target="_blank" rel="noopener">${item.folder}</a>` : item.folder}</span
             >
-            ${item.submitted ? t.submitted : item.error ? html`<span role="alert" class="text-destructive break-all">${item.error}</span>` : !current ? t.queued : state.committing ? t.startingScan : state.running ? `${t.uploading} ${trackPercent}%` : t.paused}
+            ${item.submitted ? t.submitted : item.error ? nothing : !current ? t.queued : state.committing ? t.registering : state.running ? `${t.uploading} ${trackPercent}%` : t.paused}
           </div>
+          ${item.error ? html`<div class="pl-6">${failureReason(item.error, item.detail)}</div>` : nothing}
           ${current ? statusView(state, actions, item.folder) : nothing}
         </li>`;
       })}
     </ol>
-    ${active && !state.committing ? html`<footer class="flex justify-end border-t pt-3"><button class="btn" data-variant="outline" type="button" @click=${state.running ? actions.pause : actions.start}>${uploadIcon(state.running ? Pause : Play)} ${state.running ? t.pause : t.resume}</button></footer>` : nothing}
-    ${failed ? html`<button class="btn w-fit" type="button" @click=${actions.start}>${t.retryUploads}</button>` : nothing}
+    ${
+      failures === 0
+        ? html`<footer class="flex flex-col justify-end gap-2 border-t pt-3 sm:flex-row">
+            <button type="button" class="btn" data-variant="outline" @click=${uploadMore}>
+              ${uploadIcon(Upload)} ${t.uploadMore}
+            </button>
+            <a class="btn" href="/studio/tracks">${t.manageTracks}</a>
+          </footer>`
+        : nothing
+    }
+    ${active && !state.running && !state.committing ? resumePanel(state, actions.start) : nothing}
+    ${
+      failed
+        ? html`<footer class="grid gap-2 border-t pt-3 text-sm">
+            <strong role="status">${t.failedCount(failures, items.length)}</strong>
+            ${done ? html`<p class="text-muted-foreground">${t.retryHint}</p>` : nothing}
+            <button class="btn justify-self-end" type="button" @click=${actions.start}>
+              ${uploadIcon(RotateCw)} ${t.retryUploads(failures, items.length)}
+            </button>
+          </footer>`
+        : nothing
+    }
+  </div>`;
+}
+
+function resumePanel(state: UploadState, resume: () => void) {
+  const t = messages();
+  return html`<div class="grid gap-3 border-t pt-3">
+    <div class="flex items-start gap-2 text-sm" role="alert">
+      ${uploadIcon(TriangleAlert)}
+      <div class="grid gap-1">
+        <strong>${state.signedOut ? t.expired : t.interrupted}</strong>
+        <p class="text-muted-foreground">${state.signedOut ? t.signedOut : t.resumeHint}</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap justify-end gap-2">
+      ${state.signedOut ? html`<a class="btn" data-variant="outline" href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.uploadLogin} ${uploadIcon(ExternalLink)}</a>` : nothing}
+      <button class="btn" type="button" @click=${resume}>${uploadIcon(Play)} ${t.resume}</button>
+    </div>
   </div>`;
 }
 
@@ -1236,18 +1359,15 @@ function statusView(state: UploadState, actions: StatusActions, folder?: string)
       )?.path
     : undefined;
   return html`
-    ${state.error === undefined ? nothing : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`}
     ${
-      state.signedOut
-        ? html`<div class="alert" data-variant="destructive" role="alert">
-            <section>
-              <p>
-                ${t.signedOut}
-                <a href=${SIGN_IN_AGAIN_PATH} target="_blank" rel="noopener">${t.signInAgain}</a>
-              </p>
-            </section>
+      folder || state.signedOut || state.error === undefined
+        ? nothing
+        : html`<div class="flex gap-2 text-sm">
+            <span class="text-destructive">${uploadIcon(TriangleAlert)}</span>
+            <div class="min-w-0">
+              <strong>${t.failedUpload}</strong>${failureReason(state.error.error, state.error.detail)}
+            </div>
           </div>`
-        : nothing
     }
     ${state.notice === undefined || state.committing ? nothing : waitingStatus(state.notice, true)}
     ${
@@ -1280,33 +1400,34 @@ function statusView(state: UploadState, actions: StatusActions, folder?: string)
                     ${t.reused(state.reused.files, state.reused.bytes)}
                   </p>`
             }
-            <div ?hidden=${!!folder} class="flex flex-wrap gap-2">
-              ${
-                state.running
-                  ? html`<button
-                      class="btn"
-                      data-variant="outline"
-                      data-size="sm"
-                      type="button"
-                      @click=${actions.pause}
-                    >
-                      ${uploadIcon(Pause)} ${t.pause}
-                    </button>`
-                  : done
-                    ? html`<button
-                        class="btn"
-                        data-size="sm"
-                        type="button"
-                        ?disabled=${state.committing}
-                        @click=${actions.commit}
-                      >
-                        ${uploadIcon(Check)} ${t.commit}
-                      </button>`
-                    : html`<button class="btn" data-size="sm" type="button" @click=${actions.start}>
-                        ${uploadIcon(failed > 0 ? RotateCw : Play)} ${failed > 0 ? t.retry(failed) : t.resume}
-                      </button>`
-              }
-            </div>
+            ${
+              folder || state.running
+                ? nothing
+                : state.signedOut || (!done && !failed && !state.error)
+                  ? resumePanel(state, done ? actions.commit : actions.start)
+                  : html`<div class="flex flex-wrap gap-2">
+                      ${
+                        done && !state.error
+                          ? html`<button
+                              class="btn"
+                              data-size="sm"
+                              type="button"
+                              ?disabled=${state.committing}
+                              @click=${actions.commit}
+                            >
+                              ${uploadIcon(Check)} ${t.commit}
+                            </button>`
+                          : html`<button
+                              class="btn"
+                              data-size="sm"
+                              type="button"
+                              @click=${done ? actions.commit : actions.start}
+                            >
+                              ${uploadIcon(RotateCw)} ${t.retry}
+                            </button>`
+                      }
+                    </div>`
+            }
           </div>`
     }
   `;

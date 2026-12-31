@@ -17,21 +17,25 @@ export function registrationDialog(
     submit?: TemplateResult;
     closeLabel: string;
     wide?: boolean;
+    /** The button that opens it; “New” when left out. */
+    opener?: { icon: 'Plus' | 'Upload'; label: string; variant?: 'outline' };
   },
 ): TemplateResult {
   const { id, title, body, submit, closeLabel, wide = false } = input;
+  const opener: NonNullable<typeof input.opener> = input.opener ?? { icon: 'Plus', label: pageText(locale).createNew };
   const headingId = `${id}-title`;
   return html`<button
       class="btn w-fit"
+      data-variant=${opener.variant ?? nothing}
       type="button"
       aria-haspopup="dialog"
       command="show-modal"
       commandfor=${id}
       data-dialog-open=${id}
     >
-      ${actionIcon('Plus')} ${pageText(locale).createNew}
+      ${actionIcon(opener.icon)} ${opener.label}
     </button>
-    <dialog class="dialog" id=${id} aria-labelledby=${headingId}>
+    <dialog class="dialog" id=${id} aria-labelledby=${headingId} ?data-wide=${wide}>
       <div
         class=${wide ? 'h-[min(47rem,calc(100dvh-2rem))] w-full max-w-2xl overflow-hidden gap-3! max-sm:p-4!' : 'max-w-md overflow-y-auto'}
       >
@@ -77,13 +81,20 @@ export function registrationDialog(
 /** Submitting the creation form takes the author to the new item's edit page. */
 export function createRegistrationDialog(
   locale: Locale,
-  input: { id: string; title: string; action: string; fields: TemplateResult },
+  input: {
+    id: string;
+    title: string;
+    action: string;
+    fields: TemplateResult;
+    opener?: { icon: 'Plus' | 'Upload'; label: string };
+  },
 ): TemplateResult {
-  const { id, title, action, fields } = input;
+  const { id, title, action, fields, opener } = input;
   const formId = `${id}-form`;
   return registrationDialog(locale, {
     id,
     title,
+    ...(opener === undefined ? {} : { opener }),
     body: html`<form class="grid gap-3" method="post" action=${action} id=${formId}>${fields}</form>`,
     submit: html`<button class="btn" type="submit" form=${formId}>
       ${actionIcon('Plus')} ${pageText(locale).create}

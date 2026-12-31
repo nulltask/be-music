@@ -5,6 +5,8 @@ import { searchPackages } from '../packages/packages.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+import { renderHTML } from '@be-music/service-web-theme/server';
+import { packageEditBody } from './package-pages.ts';
 import { changeEntries } from './package-routes.ts';
 
 let env: Env;
@@ -110,6 +112,10 @@ describe('Package pages', () => {
       page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
     }
     expect(page).toContain('data-package-move');
+    expect(page).toMatch(/data-entry-total>2 tracks</);
+    expect(page).toContain('Updating a track does not change the revision already in the package.');
+    expect(page).toContain('aria-label="Move up: Page Two"');
+    expect(page).not.toMatch(/· r1\b|, r1\)/);
     expect(page).toContain(`data-package-release="${second.release.id}"`);
     const drop = async (releaseId: string, targetId: string) => {
       const result = await post(`/packages/${id}/entries`, 'cpage-ann', {
@@ -154,7 +160,7 @@ describe('Package pages', () => {
     expect((await suggest('page')).map((item) => item.id).sort()).toEqual([first.release.id, second.release.id].sort());
     const [two] = await suggest('PAGE tw');
     expect(two).toMatchObject({ id: second.release.id });
-    expect(two!.label).toContain('Page Two');
+    expect(two!.label).toMatch(/^Page Two — .* · Revision 1\)$/);
     expect(await suggest('')).toEqual([]);
     expect(await suggest('nothing-like-it')).toEqual([]);
     expect((await registry.request(`${suggestions}?q=page`)).status).toBe(404);
@@ -357,6 +363,14 @@ describe('Package pages', () => {
     expect((await registry.request('/packages/page-pack')).status).toBe(404);
     expect((await post(`/packages/${id}/visibility`, 'cpage-ann', { visibility: 'public' })).status).toBe(303);
     expect((await registry.request('/packages/page-pack')).status).toBe(200);
+    // Its details save without a visibility and keep the one it has.
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    const details = { generation: generationOn(page), title: 'Page Pack', description: 'New words' };
+    expect((await post(`/packages/${id}/draft`, 'cpage-ann', details)).headers.get('location')).toContain(
+      'notice=saved',
+    );
+    const kept = await registry.request(`/v0/packages/${id}/draft`, { as: 'cpage-ann' });
+    expect(await kept.json()).toMatchObject({ description: 'New words', visibility: 'public' });
 
     expect((await post(`/packages/${id}/take-down`, 'cpage-ann', {})).status).toBe(400);
     expect((await registry.request('/packages/page-pack')).status).toBe(200);
@@ -406,10 +420,13 @@ describe('Package pages', () => {
   test('let every public Package list a Release from its draft page', async () => {
     const { draft, release } = await published('cpage-ben', 'Shared Page');
     let page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();
-    expect(page).toContain(`action="/drafts/${draft.id}/package-grant"`);
-    const allowed = await post(`/drafts/${draft.id}/package-grant`, 'cpage-ben', {
+    expect(page).not.toContain(`action="/drafts/${draft.id}/package-grant"`);
+    expect(page).toMatch(/data-visibility-control[^]*?name="publicPackageAllowed"[^]*?Save changes/);
+    const allowed = await post(`/drafts/${draft.id}/visibility`, 'cpage-ben', {
       releaseId: release.id,
-      allow: '1',
+      visibility: 'public',
+      editPublicSettings: 'yes',
+      publicPackageAllowed: 'yes',
     });
     expect(allowed.status).toBe(303);
     const grants = (await (
@@ -417,7 +434,7 @@ describe('Package pages', () => {
     ).json()) as { items: { scope: string }[] };
     expect(grants.items).toEqual([expect.objectContaining({ scope: 'public_packages' })]);
     page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();
-    expect(page).toContain('value="0"');
+    expect(page).toMatch(/name="publicPackageAllowed"[^>]*checked/);
     await post(`/drafts/${draft.id}/package-grant`, 'cpage-ben', { releaseId: release.id, allow: '0' });
     const after = (await (
       await registry.request(`/v0/releases/${release.id}/package-grants`, { as: 'cpage-ben' })
@@ -435,8 +452,8 @@ describe('Package pages', () => {
     });
     const edit = created.headers.get('location')!;
     const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
-    // The page's first section is the upload, which starts a registration for the Package under its owner; adding
-    // a Release that is already registered is folded away below the entries.
+    // The page starts with the tracks and offers both ways to add the first: a registered track, or an upload that
+    // starts a registration for the Package under its owner.
     const fresh = await (await registry.request(edit, { as: 'cpage-reg' })).text();
     expect(fresh).toMatch(
       new RegExp(
@@ -444,8 +461,18 @@ describe('Package pages', () => {
       ),
     );
     expect(fresh).toContain('href="/terms"');
-    expect(fresh.indexOf('id="uploads"')).toBeLessThan(fresh.indexOf('id="entries"'));
-    expect(fresh).toMatch(/<details[^>]*data-add-registered/);
+    expect(fresh).toContain('Add your first track');
+    expect(fresh).not.toContain('data-entry-total');
+    expect(fresh.indexOf('id="entries"')).toBeLessThan(fresh.indexOf('id="details"'));
+    expect(fresh).toMatch(/commandfor="add-registered-dialog"[^]*?Add a registered track\s*<\/button>/);
+    expect(fresh).toMatch(/commandfor="upload-entry-dialog"[^]*?Upload a new track\s*<\/button>/);
+    expect(fresh).toContain('A public package can include public tracks only.');
+    expect(fresh).toContain('You have no other tracks to add.');
+    const ja = await (await registry.request(`${edit}?lang=ja`, { as: 'cpage-reg' })).text();
+    expect(ja).toContain('最初の楽曲を追加しましょう');
+    expect(ja).toContain(
+      '公開した楽曲は、収録曲の最後に追加されます。公開パッケージには、公開中の楽曲だけを収録できます。',
+    );
     expect(fresh).not.toContain(`action="/packages/${id}/drafts"`);
     expect(fresh).not.toContain('data-package-uploads');
 
@@ -477,6 +504,111 @@ describe('Package pages', () => {
       json: { publisherId: ownerPublisherId, packageId: id, termsVersion },
     });
     expect([403, 404]).toContain(refused.status);
+  });
+});
+
+describe('the edit page of a Package', () => {
+  const release = (id: string, visibility: 'public' | 'unlisted') => ({
+    id,
+    title: `Track ${id}`,
+    artist: 'Ann',
+    revision: 2,
+    publisherName: 'Ann',
+    publisherKind: 'artist' as const,
+    publisherSlug: 'ann',
+    visibility,
+    state: 'published' as const,
+    held: false,
+  });
+  const edit = (
+    locale: 'en' | 'ja',
+    visibility: 'public' | 'unlisted',
+    state: 'draft' | 'published' | 'yanked' = 'draft',
+    options: { entries?: string[]; mayPublish?: boolean } = {},
+  ) =>
+    renderHTML(
+      packageEditBody(locale, {
+        package: {
+          id: 'k',
+          slug: 'k',
+          title: 'K',
+          description: '',
+          visibility,
+          state,
+          owner: { id: 'p', kind: 'artist', slug: 'ann', name: 'Ann' },
+          currentEdition:
+            state === 'draft' ? null : { id: 'e', revision: 1, digest: 'd', publishedAt: '2026-10-13T20:00:00.000Z' },
+          catalogURL: null,
+          bemuseURL: null,
+          createdAt: '2026-10-13T20:00:00.000Z',
+          updatedAt: '2026-10-13T20:00:00.000Z',
+        },
+        draft: {
+          generation: 1,
+          title: 'K',
+          description: '',
+          visibility,
+          entries: (options.entries ?? []).map((releaseId, position) => ({ releaseId, position, chartIds: null })),
+        } as never,
+        releases: new Map([['a', release('a', 'public')]]),
+        candidates: [release('a', 'public'), release('b', 'unlisted')],
+        uploads: [],
+        mayPublish: options.mayPublish ?? true,
+        locale,
+        termsVersion: '1',
+        draftStates: {} as never,
+      }).body,
+    );
+
+  test('offer an unlisted track to a public Package only as one it cannot take', () => {
+    const open = edit('ja', 'public');
+    expect(open).toMatch(/<option value="b"\s+disabled/);
+    expect(open).not.toMatch(/<option value="a"\s+disabled/);
+    expect(open).toContain('（限定公開のため追加できません）');
+    const unlisted = edit('en', 'unlisted');
+    expect(unlisted).not.toMatch(/<option value="b"\s+disabled/);
+    expect(unlisted).toContain('This package can include public and unlisted tracks.');
+  });
+
+  test('names the revision it publishes, and what keeps it from publishing', () => {
+    const publish = (page: string) => page.slice(page.indexOf('id="publish"'));
+    const empty = publish(edit('ja', 'public'));
+    expect(empty).toMatch(/type="submit"\s+disabled[^>]*aria-describedby="publish-blocked"[^]*?リビジョン 1 を公開/);
+    expect(empty).toContain('公開するには、楽曲を 1 曲以上追加してください。');
+    expect(empty).not.toContain('<iframe');
+    const ready = publish(edit('en', 'public', 'draft', { entries: ['a'] }));
+    expect(ready).toContain('Publish Revision 1');
+    expect(ready).not.toContain('publish-blocked');
+    expect(ready).toMatch(/<dialog[^>]*id="preview-dialog"[^]*?<iframe[^>]*loading="lazy"/);
+    const editor = publish(edit('en', 'public', 'published', { entries: ['a'], mayPublish: false }));
+    expect(editor).toContain('Only the team’s owners and admins can publish this package.');
+    expect(editor).toMatch(/<fieldset[^>]*disabled/);
+    expect(editor).not.toContain('data-take-down');
+  });
+
+  test('keeps one visibility field, and taking down apart from publishing', () => {
+    const draft = edit('en', 'public', 'draft', { entries: ['a'] });
+    expect(draft.match(/name="visibility"/g)).toHaveLength(1);
+    expect(draft).not.toContain('id="take-down"');
+    const published = edit('ja', 'public', 'published', { entries: ['a'] });
+    const at = ['entries', 'details', 'publish', 'take-down'].map((id) => published.indexOf(`id="${id}"`));
+    expect(at.every((index) => index > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(published.match(/name="visibility"/g)).toHaveLength(1);
+    expect(published.indexOf('name="visibility"')).toBeGreaterThan(at[2]!);
+    expect(published).toContain('リビジョン 1 を公開中です。');
+    expect(published).toContain('次のリビジョンを公開すると反映されます。');
+    expect(published).toContain('リビジョン 2 を公開');
+    const down = edit('ja', 'public', 'yanked', { entries: ['a'] });
+    expect(down).toContain('このパッケージは取り下げ済みです。');
+    expect(down).toContain('リビジョン 2 を公開');
+  });
+
+  test('close uploads to a taken-down Package and say why', () => {
+    const down = edit('ja', 'public', 'yanked');
+    expect(down).not.toContain('data-upload');
+    expect(down).toMatch(/disabled[^>]*aria-describedby="upload-closed"/);
+    expect(down).toContain('取り下げ済みのパッケージには、新しい楽曲をアップロードできません。');
   });
 });
 
