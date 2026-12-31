@@ -236,6 +236,8 @@ export interface OptionSettings {
   confirmDroppedSkin: boolean;
   skipDroppedSkin: boolean;
   skinFamilyOverride: SkinFamilyOverride;
+  lr2ThemeName: string;
+  beatorajaSkinPaths: Record<string, string>;
   masterVolume: number;
   muted: boolean;
   keyVolume: number;
@@ -555,6 +557,13 @@ function pickControlAndDisplaySettings(raw: RawOptionSettings, settings: Partial
   assign(settings, 'difficultyFilter', oneOf(raw.difficultyFilter, DIFFICULTY_FILTER_CYCLE));
   assign(settings, 'confirmDroppedSkin', booleanOf(raw.confirmDroppedSkin));
   assign(settings, 'skipDroppedSkin', booleanOf(raw.skipDroppedSkin));
+  if (typeof raw.lr2ThemeName === 'string') settings.lr2ThemeName = raw.lr2ThemeName;
+  const paths = raw.beatorajaSkinPaths;
+  if (paths && typeof paths === 'object' && !Array.isArray(paths)) {
+    settings.beatorajaSkinPaths = Object.fromEntries(
+      Object.entries(paths).filter(([type, path]) => /^\d+$/.test(type) && typeof path === 'string'),
+    );
+  }
   assign(settings, 'skinFamilyOverride', oneOf(raw.skinFamilyOverride, SKIN_FAMILIES));
   assign(settings, 'hiddenSudden1P', oneOf(raw.hiddenSudden1P, PLAY_OPTION_CHOICES.hiddenSudden1P!));
   assign(settings, 'hiddenSudden2P', oneOf(raw.hiddenSudden2P, PLAY_OPTION_CHOICES.hiddenSudden2P!));
@@ -885,6 +894,8 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('confirmDroppedSkin');
   assignState('skipDroppedSkin');
   assignState('skinFamilyOverride');
+  assignState('lr2ThemeName');
+  assignState('beatorajaSkinPaths');
   assignState('masterVolume');
   assignState('muted');
   assignState('keyVolume');
@@ -1082,6 +1093,8 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     difficultyFilter: state.difficultyFilter,
     confirmDroppedSkin: state.confirmDroppedSkin,
     skipDroppedSkin: state.skipDroppedSkin,
+    lr2ThemeName: state.lr2ThemeName,
+    beatorajaSkinPaths: state.beatorajaSkinPaths,
     skinFamilyOverride: state.skinFamilyOverride,
     masterVolume: state.masterVolume,
     muted: state.muted,

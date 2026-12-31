@@ -164,6 +164,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     selectSkin: () => undefined,
     resultSkin: () => undefined,
     beatorajaTheme: () => undefined,
+    restoreSkin: vi.fn(),
     confirmSkinDrop: vi.fn(async (families) => [...families][0]),
     applyDroppedSkin: vi.fn(),
     ...overrides,
@@ -444,6 +445,15 @@ describe('LibraryService drops', () => {
     expect(folders()).toEqual([]);
     expect(shown).toEqual([]);
     expect(options.loadTheme).not.toHaveBeenCalled();
+  });
+
+  test('loads remembered skins without asking for a drop decision', async () => {
+    const { library, options } = harness();
+    await library.processIncomingFiles([dropped('theme/select.lr2skin', '#INFORMATION,5,Example')], { startup: true });
+    expect(options.confirmSkinDrop).not.toHaveBeenCalled();
+    expect(options.loadTheme).toHaveBeenCalledOnce();
+    expect(options.restoreSkin).toHaveBeenCalledWith(new Set(['lr2']));
+    expect(options.applyDroppedSkin).not.toHaveBeenCalled();
   });
 
   test('offers a standalone JSON theme by its skin header instead of requiring a skin/ ancestor', async () => {

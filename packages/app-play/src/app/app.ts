@@ -462,6 +462,7 @@ export class PlayApp {
       rebuildLR2ThemePicker: () => this.optionsDialog.rebuildLR2ThemePicker(),
     });
     this.beatoraja = new BeatorajaThemeService({
+      skinPaths: () => this.guiState.beatorajaSkinPaths,
       elements,
       audio: this.audio,
       setStatus: (text) => this.status.set(text),
@@ -620,12 +621,13 @@ export class PlayApp {
         this.lastSelectNavigation = navigation;
       },
       startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(this.router.begin(), file),
-      loadTheme: (files) => this.lr2.loadTheme(files, false),
+      loadTheme: (files) => this.lr2.loadTheme(files, false, this.guiState.lr2ThemeName),
       loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
       playSkins: () => this.lr2.playSkins,
       selectSkin: () => this.lr2.selectSkin,
       resultSkin: () => this.lr2.resultSkin,
       beatorajaTheme: () => this.beatoraja.beatorajaTheme,
+      restoreSkin: (families) => this.skinFamily.restore(families),
       confirmSkinDrop: (families) => {
         const preferred = this.pendingSkinSystem;
         this.pendingSkinSystem = undefined;
@@ -641,7 +643,13 @@ export class PlayApp {
           this.optionsDialog.scheduleSettingsSave();
         });
       },
-      applyDroppedSkin: (family) => this.skinFamily.drop(family),
+      applyDroppedSkin: async (family) => {
+        await this.skinFamily.drop(family);
+        if (family === 'lr2' && this.guiState.skinFamilyOverride === family) {
+          this.guiState.lr2ThemeName = this.lr2.activeLR2ThemeName ?? '';
+        }
+        this.optionsDialog.scheduleSettingsSave();
+      },
     };
   }
 
@@ -1351,6 +1359,8 @@ export class PlayApp {
     const navigation = this.router.begin();
     await this.selectRoute.dropSelect();
     await this.lr2.mountLR2Theme(theme.files, theme.name);
+    this.guiState.lr2ThemeName = name;
+    this.optionsDialog.scheduleSettingsSave();
     await this.selectRoute.showSelect(navigation);
   }
 
