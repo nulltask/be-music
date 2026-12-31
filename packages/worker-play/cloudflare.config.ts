@@ -37,12 +37,12 @@ export default defineConfig(({ mode }) => {
       ...(customDomains ? (preview ? { workersDev: false } : {}) : { workersDev: true }),
       ...(preview ? { previewUrls: false } : {}),
       observability: { enabled: true },
-      // Static Assets host the built SPA; `single-page-application` returns index.html for any unmatched path.
+      // Static Assets host the built SPA. They answer a path they do not have with a 404, and the Worker answers the
+      // pages among those with the player's one page (src/static-files.ts), so a missing file stays a 404.
       // All requests pass through the Worker for automatic Accounts SSO. The FFmpeg and URL proxy routes ensure
       // the oversized ffmpeg core streams from R2 and URL auto-load archives bypass browser CORS, and send the
       // Scoreboard's API to it through the Service Binding.
       assets: {
-        notFoundHandling: 'single-page-application',
         runWorkerFirst: ['/*'],
       },
       env: {
