@@ -4,7 +4,7 @@
 // Registry release is no longer delivered.
 
 import { DATABASES } from '../player-storage.ts';
-import { databaseName, openPlayerDatabase } from './library-owner.ts';
+import { databaseName, deleteDatabaseOf, openDatabaseOf, openPlayerDatabase } from './library-owner.ts';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
@@ -174,6 +174,59 @@ export function runRecentPlays<T>(
         };
       }),
   );
+}
+
+/** The records of a store of the database, with their keys. */
+type StoredPlays = readonly (readonly [key: IDBValidKey, value: { readonly playedAt?: unknown }])[];
+
+/**
+ * Adds the charts and courses `guest` played lately to those of the page's owner, and deletes the guest's once they are
+ * stored. Of a chart both played the later play stays, and of all of them the newest {@link RECENT_PLAYS_LIMIT}. The
+ * records are taken as they are, a newer version's too.
+ */
+export async function takeOverRecentPlays(guest: string): Promise<void> {
+  const from = await openDatabaseOf('be-music-recent-plays', guest);
+  if (from === undefined) return;
+  const names = STORE_NAMES.filter((name) => from.objectStoreNames.contains(name));
+  let stored: (readonly [(typeof STORE_NAMES)[number], StoredPlays])[];
+  try {
+    stored = await Promise.all(names.map(async (name) => [name, await readStoredPlays(from, name)] as const));
+  } finally {
+    from.close();
+  }
+  for (const [name, plays] of stored) await addStoredPlays(name, plays);
+  deleteDatabaseOf('be-music-recent-plays', guest);
+}
+
+function readStoredPlays(db: IDBDatabase, name: string): Promise<StoredPlays> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(name, 'readonly');
+    const store = transaction.objectStore(name);
+    const [keys, values] = [store.getAllKeys(), store.getAll()];
+    transaction.oncomplete = () => resolve(keys.result.map((key, index) => [key, values.result[index]] as const));
+    transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB request failed'));
+  });
+}
+
+const playedAtOf = (value: { readonly playedAt?: unknown } | undefined): number =>
+  typeof value?.playedAt === 'number' ? value.playedAt : 0;
+
+async function addStoredPlays(name: (typeof STORE_NAMES)[number], plays: StoredPlays): Promise<void> {
+  if (plays.length === 0) return;
+  await runRecentPlays(name, 'readwrite', (store) => {
+    const [keys, values] = [store.getAllKeys(), store.getAll()];
+    values.onsuccess = () => {
+      const times = new Map(keys.result.map((key, index) => [key, playedAtOf(values.result[index])]));
+      for (const [key, value] of plays) {
+        if ((times.get(key) ?? -1) >= playedAtOf(value)) continue;
+        store.put(value, key);
+        times.set(key, playedAtOf(value));
+      }
+      const oldest = [...times].sort(([, a], [, b]) => b - a).slice(RECENT_PLAYS_LIMIT);
+      for (const [key] of oldest) store.delete(key);
+    };
+    return values;
+  });
 }
 
 export const indexedDBRecentPlayStore: RecentPlayStore = {

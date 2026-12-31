@@ -18,6 +18,38 @@ interface Preferences {
   excluded: string[];
 }
 
+/** The choices of `value`, as they are stored or as the server has them. */
+function choicesOf(value: unknown): Pick<Preferences, 'folders' | 'excluded'> {
+  const { folders, excluded } = (value ?? {}) as { folders?: unknown; excluded?: unknown };
+  const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []);
+  return { folders: ids(folders), excluded: ids(excluded) };
+}
+
+/**
+ * The choices to store for an account that a guest was merged into: its own, stored as `account`, with what the guest
+ * chose for charts and folders the account chose nothing for. They count as edits, for {@link LibraryMembership.sync}
+ * to send.
+ */
+export function withGuestMembership(account: string | null, guest: unknown): string {
+  const saved = (JSON.parse(account ?? '{}') ?? {}) as Record<string, unknown>;
+  const own = choicesOf(saved);
+  const theirs = choicesOf(guest);
+  const about = (id: string) => id.replace(/^include:/, '');
+  const chosen = new Set(own.excluded.map(about));
+  const folders = theirs.folders.filter((id) => !own.folders.includes(id));
+  const excluded = theirs.excluded.filter((id) => !chosen.has(about(id)));
+  if (account !== null && folders.length + excluded.length === 0) return account;
+  return JSON.stringify({
+    ...saved,
+    folders: [...own.folders, ...folders],
+    excluded: [...own.excluded, ...excluded],
+    revision: saved.revision ?? 0,
+    dirty: saved.dirty === true || folders.length + excluded.length > 0,
+    // What the server had before the guest's, which tells them from the account's.
+    base: saved.base ?? (saved.dirty === true ? undefined : saved.revision ? own : { folders: [], excluded: [] }),
+  });
+}
+
 /** Library choices on the built-in screen. Every subscribed catalog still supplies its source folders. */
 export class LibraryMembership {
   private readonly folders = new Set<string>();

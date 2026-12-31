@@ -41,6 +41,7 @@ export interface Identity {
   sub: string;
   name: string;
   anonymous: boolean;
+  /** The guests Accounts has merged into this account, by subject. */
   linkedGuests?: string[];
   passkeys?: number;
 }
@@ -345,10 +346,17 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     const shared = sharedSignIn(request, env);
     if (!session && shared?.state === 'signed-in' && !silentSignInPaused(request, shared))
       headers.set(SILENT_SIGN_IN_HEADER, 'available');
+    const linkedGuests = session?.identity.linkedGuests ?? [];
     return reply(
       session
         ? {
-            user: { id: session.identity.sub, name: session.identity.name, isAnonymous: session.identity.anonymous },
+            user: {
+              id: session.identity.sub,
+              name: session.identity.name,
+              isAnonymous: session.identity.anonymous,
+              // For a page that kept something of its own for a guest: only these may join the account's.
+              ...(linkedGuests.length > 0 ? { linkedGuests } : {}),
+            },
             session: { expiresAt: new Date(session.expiresAt).toISOString() },
           }
         : null,

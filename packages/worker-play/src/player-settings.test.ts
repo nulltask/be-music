@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { handlePlayerSettings, type PlayerSettingsBucket } from './player-settings.ts';
+import { handleLinkedGuest, handlePlayerSettings, type PlayerSettingsBucket } from './player-settings.ts';
 
 interface Stored {
   bytes: Uint8Array;
@@ -401,4 +401,91 @@ test('rejects a stale signed-in settings base even with a later client timestamp
   expect((await save(10, 20)).status).toBe(200);
   expect((await save(10, 100)).status).toBe(409);
   expect((await save(20, 21)).status).toBe(200);
+});
+
+describe('the copies of a guest merged into the account', () => {
+  const origin = 'https://play.be-music.app';
+  const membership = { revision: 3, folders: [], excluded: ['track:https://registry.example:1'] };
+  const own = 'player-settings/account/';
+  const call = (
+    store: PlayerSettingsBucket,
+    {
+      method = 'GET',
+      guest = 'g',
+      subject,
+      owner = 'account-a',
+      linked = ['g'],
+      from = origin,
+      sync = true,
+    }: Partial<Record<'method' | 'guest' | 'subject' | 'owner' | 'from', string>> & {
+      linked?: string[];
+      sync?: boolean;
+    } = { subject: 'a' },
+  ) =>
+    handleLinkedGuest(
+      new Request(`${origin}/api/linked-guests/${guest}`, {
+        method,
+        headers: { origin: from, 'be-music-library-owner': owner },
+      }),
+      store,
+      subject,
+      linked,
+      sync,
+    );
+  const seeded = () => {
+    const store = bucket();
+    for (const id of ['g', 'other']) {
+      store.seed(`${own}${id}/library`, JSON.stringify(document));
+      store.seed(`${own}${id}/membership`, JSON.stringify(membership));
+    }
+    store.seed(`${own}a/library`, JSON.stringify({ ...document, updatedAt: 1 }));
+    return store;
+  };
+
+  test('are read, and deleted without touching the account', async () => {
+    const store = seeded();
+    store.seed(`${own}g`, JSON.stringify(document));
+    const read = await call(store);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ settings: document, membership });
+    expect((await call(store, { subject: 'a', method: 'DELETE' })).status).toBe(204);
+    expect([...store.values.keys()].filter((key) => key.startsWith(`${own}g`))).toEqual([]);
+    expect(store.values.has(`${own}a/library`)).toBe(true);
+    expect((await call(store)).status).toBe(204);
+    expect((await call(store, { subject: 'a', method: 'DELETE' })).status).toBe(204);
+  });
+
+  test('come from the earlier place where the guest never saved again', async () => {
+    const store = bucket();
+    store.seed(`${own}g`, JSON.stringify(document));
+    expect(await (await call(store)).json()).toEqual({ settings: document, membership: null });
+  });
+
+  test.each([
+    ['a guest the session does not name', { linked: [] }, 403],
+    ['another guest', { guest: 'other' }, 403],
+    ['a path under a guest', { guest: 'g/library' }, 403],
+    ['the account itself', { guest: 'a', linked: ['a'] }, 403],
+    ['a page of another account', { owner: 'account-b' }, 409],
+    ['no session', { subject: undefined }, 401],
+    ['a pause of the sync', { sync: false }, 503],
+  ])('stay closed to %s', async (_what, options, status) => {
+    const store = seeded();
+    for (const method of ['GET', 'DELETE'])
+      expect((await call(store, { subject: 'a', ...options, method })).status).toBe(status);
+    expect(store.values.size).toBe(5);
+  });
+
+  test('are not deleted by another site, nor written', async () => {
+    const store = seeded();
+    expect((await call(store, { subject: 'a', method: 'DELETE', from: 'https://attacker.example' })).status).toBe(403);
+    expect((await call(store, { subject: 'a', method: 'PUT' })).status).toBe(405);
+    expect(store.values.size).toBe(5);
+  });
+
+  test('stay where a newer version stored them', async () => {
+    const store = seeded();
+    store.seed(`${own}g/library`, JSON.stringify({ ...document, version: 9 }));
+    expect((await call(store)).status).toBe(503);
+  });
 });
