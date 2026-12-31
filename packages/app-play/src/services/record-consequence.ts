@@ -147,13 +147,6 @@ function names(findings: readonly AssistFinding[]): string {
   return findings.map((finding) => FINDING_NAMES[finding.option] ?? finding.option).join(', ');
 }
 
-/** The lamps a lamp rule names, as the lamp lists show them. */
-const LAMP_NAMES: Readonly<Record<string, string>> = {
-  EASY: 'EASY',
-  LIGHT_ASSIST_EASY: 'LIGHT ASSIST EASY',
-  ASSIST_EASY: 'ASSIST EASY',
-};
-
 /** What `policy` keeps of a play, caused by `findings`: one line. */
 export function describeRecordPolicy(
   policy: RecordPolicy,
@@ -162,7 +155,7 @@ export function describeRecordPolicy(
 ): string {
   if (policy.assistClass === 'none') return copy.full;
   if (policy.assistClass === 'no-save') return copy.notSaved(names(findings));
-  const lampName = policy.lamp === undefined ? undefined : (LAMP_NAMES[policy.lamp.lamp] ?? policy.lamp.lamp);
+  const lampName = policy.lamp?.lamp.replaceAll('_', ' ');
   const lamp =
     policy.lamp === undefined || lampName === undefined
       ? copy.lampKept
