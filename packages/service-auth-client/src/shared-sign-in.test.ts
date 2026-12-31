@@ -73,9 +73,9 @@ describe('a service sharing the sign-in state', () => {
   const fingerprint = 's.AAAAAAAAAAAAAAAAAAAAAA';
 
   /** A session cookie as the callback seals it. */
-  async function session(signIn?: string) {
+  async function session(signIn?: string, claims: Record<string, unknown> = {}) {
     const key = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.SESSION_SECRET)));
-    const token = await new EncryptJWT({ subject: 'user-1', name: 'Ann', accessToken: 'token', signIn })
+    const token = await new EncryptJWT({ subject: 'user-1', name: 'Ann', accessToken: 'token', signIn, ...claims })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
       .setIssuer(env.AUTH_ISSUER)
       .setAudience(`${env.PUBLIC_ORIGIN}:${env.OIDC_CLIENT_ID}`)
@@ -148,6 +148,19 @@ describe('a service sharing the sign-in state', () => {
     expect(await ask(`${await session(fingerprint)}; ${NAME}=${fingerprint}`)).toBeNull();
     expect(silentSignInPath('/play?chart=1')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2Fplay%3Fchart%3D1');
     expect(silentSignInPath('//evil.example')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F');
+  });
+
+  test('names the guests merged into the account to its own page, from the session alone', async () => {
+    const ask = async (cookie: string) =>
+      (await handleAuth(
+        new Request(`${env.PUBLIC_ORIGIN}/api/auth/get-session?linkedGuests=other`, { headers: { cookie } }),
+        env,
+      ))!.json();
+    expect(await ask(await session(undefined, { linkedGuests: ['guest-1'] }))).toMatchObject({
+      user: { id: 'user-1', linkedGuests: ['guest-1'] },
+    });
+    expect(await ask(await session())).toMatchObject({ user: { id: 'user-1', name: 'Ann', isAnonymous: false } });
+    expect(JSON.stringify(await ask(await session()))).not.toContain('linkedGuests');
   });
 
   test('signs every host out when it signs out', async () => {

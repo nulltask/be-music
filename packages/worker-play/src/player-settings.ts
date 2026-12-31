@@ -10,6 +10,8 @@ import type { LOCAL_STORAGE } from '@be-music/app-play/player-storage';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
+/** What a guest merged into the account left here, by the guest's subject ({@link handleLinkedGuest}). */
+export const LINKED_GUEST_PATH = '/api/linked-guests/';
 const DEVICE_COOKIE = '__Host-be-music.device';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 /**
@@ -122,6 +124,50 @@ export async function handlePlayerSettings(
   if (stored === 'stale') return json({ error: 'stale-settings' }, 409, device.id);
   if (!stored) return json({ error: 'conflict' }, 409, device.id);
   return json(stored, 200, device.id);
+}
+
+/**
+ * Reads (`GET`) or deletes (`DELETE`) the copies of a guest that Accounts has merged into the account of the session.
+ * `linkedGuests` is the signed claim of that session, and nothing else opens a guest's copies: not the cookie of the
+ * browser it played in, nor the page's word. The page adds them to the account's and deletes them once the account's
+ * are stored (`@be-music/app-play` services/linked-guests.ts). A path of its own, which an earlier Worker does not take
+ * for the account's own copy.
+ */
+export async function handleLinkedGuest(
+  request: Request,
+  bucket: PlayerSettingsBucket,
+  subject: string | undefined,
+  linkedGuests: readonly string[],
+  syncLibrary = true,
+): Promise<Response> {
+  const device = deviceId(request);
+  if (!subject) return json({ error: 'sign-in-required' }, 401, device.id);
+  if (request.headers.get('be-music-library-owner') !== 'account-' + encodeURIComponent(subject))
+    return json({ error: 'session-changed' }, 409, device.id);
+  const { origin, pathname } = new URL(request.url);
+  const guest = linkedGuests.find((id) => pathname === LINKED_GUEST_PATH + encodeURIComponent(id));
+  if (guest === undefined || guest === subject) return json({ error: 'not-linked' }, 403, device.id);
+  // Not half of it: the page deletes all of it at once.
+  if (!syncLibrary) return json({ error: 'sync-paused' }, 503, device.id);
+  const own = accountKey(guest);
+  const [library, membership] = [own + '/library', own + '/membership'];
+  if (request.method === 'DELETE') {
+    if (request.headers.get('origin') !== origin) return json({ error: 'origin' }, 403, device.id);
+    await Promise.all([library, membership, own].map((key) => bucket.delete(key)));
+    return json(null, 204, device.id);
+  }
+  if (request.method !== 'GET') return json({ error: 'method' }, 405, device.id);
+  const [current, previous] = await snapshots(bucket, [library, own]);
+  // Written by a newer version: kept until this one can read it.
+  if (current?.etag !== undefined && !current.document) return json({ error: 'unreadable' }, 503, device.id);
+  const settings = current?.document ?? previous?.document;
+  const preferences = await bucket.get(membership);
+  if (!settings && !preferences) return json(null, 204, device.id);
+  return json(
+    { settings: settings ?? null, membership: preferences ? JSON.parse(await storedText(preferences)) : null },
+    200,
+    device.id,
+  );
 }
 
 /** The body of a write, or `undefined` when it is larger than {@link MAX_BODY_BYTES}. */

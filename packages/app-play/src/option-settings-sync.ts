@@ -2,7 +2,13 @@ import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
 import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { sourcesOfUnknownKind, type ExternalSource } from './services/external-sources.ts';
 import { mergeFavoriteEdits, unknownFavorites } from './services/favorites-storage.ts';
-import { LOCAL_OWNER, storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import {
+  LOCAL_OWNER,
+  OPTION_SETTINGS_STORAGE_KEY,
+  storageKey,
+  currentLibraryOwner,
+  UNVERIFIED_OWNER,
+} from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order. A reset takes the options out of the document, here and on
 // the server, and leaves a marker in this browser until the server has it, so a request that fails or comes late cannot
 // bring them back.
@@ -130,6 +136,60 @@ function mergeSourceEdits(stored: Record<'base' | 'local' | 'remote', RawOptionS
   return edits;
 }
 
+/** `account`, then those of `guest` that neither it nor `known` has. */
+function withNew<T extends string | { url: string }>(
+  account: readonly T[],
+  guest: readonly T[],
+  known: readonly string[] = [],
+): T[] {
+  const key = (item: T) => (typeof item === 'string' ? item : item.url);
+  const taken = new Set([...known, ...account.map(key)]);
+  return [...account, ...guest.filter((item) => !taken.has(key(item)))];
+}
+
+/**
+ * The lists to store for an account that Accounts has merged a guest into: its own, with what the guest added. A
+ * well-known table or server that the account lacks was removed there, and the guest having it says nothing: every
+ * player starts with them. Lists the guest adds nothing to are left out.
+ */
+function listsWithGuest(account: RawOptionSettings, guest: RawOptionSettings): RawOptionSettings {
+  const [own, theirs] = [sources(checkLibraryLists(account)), sources(checkLibraryLists(guest))];
+  const lists: RawOptionSettings = {};
+  // As they are stored, with the kinds of source this version cannot read.
+  const listed = [account, guest].map(({ externalSources }) => [
+    ...(checkLibraryLists({ externalSources }).externalSources ?? []),
+    ...(sourcesOfUnknownKind(externalSources) as ExternalSource[]),
+  ]);
+  const externalSources = withNew(listed[0]!, listed[1]!);
+  if (externalSources.length > listed[0]!.length) lists.externalSources = externalSources;
+  const bemuseServerURLs = withNew(own.bemuseServerURLs, theirs.bemuseServerURLs, DEFAULT_BEMUSE_SERVER_URLS);
+  if (bemuseServerURLs.length > own.bemuseServerURLs.length) lists.bemuseServerURLs = bemuseServerURLs;
+  const courseTableURLs = withNew(own.courseTableURLs, theirs.courseTableURLs, DEFAULT_COURSE_TABLE_URLS);
+  if (courseTableURLs.length > own.courseTableURLs.length) {
+    lists.courseTableURLs = courseTableURLs;
+    lists.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(courseTableURLs);
+  }
+  // Whether a source stays out of the everyday library is a choice about it, which only comes along with it.
+  const known = new Set([...own.bemuseServerURLs, ...listed[0]!.map(({ url }) => url)]);
+  const added = [...bemuseServerURLs, ...externalSources.map(({ url }) => url)].filter((url) => !known.has(url));
+  const folderOnly = theirs.folderOnlySourceURLs.filter((url) => added.includes(url));
+  if (folderOnly.length > 0) lists.folderOnlySourceURLs = withNew(own.folderOnlySourceURLs, folderOnly);
+  const [marks, more] = [account, guest].map(({ favorites }) => ({
+    ...emptyFavorites,
+    ...checkLibraryLists({ favorites }).favorites,
+  }));
+  const union = mergeFavoriteEdits(emptyFavorites, more!, marks!);
+  const [unread, unreadMore] = [unknownFavorites(account.favorites), unknownFavorites(guest.favorites)];
+  if (
+    (['music', 'charts', 'courses'] as const).some(
+      (kind) => (union[kind] ?? []).length > (marks![kind] ?? []).length,
+    ) ||
+    Object.keys(unreadMore).some((kind) => !Object.hasOwn(unread, kind))
+  )
+    lists.favorites = { ...unreadMore, ...unread, ...union };
+  return lists;
+}
+
 /** The account's document as the server last acknowledged it. What this browser holds differently was changed on it since. */
 interface Checkpoint {
   readonly document: OptionSettingsDocument;
@@ -198,6 +258,8 @@ export class OptionSettingsSync {
   /** Whether this page has seen a stored document. One that is gone since then was reset in another tab. */
   private documentSeen = false;
   private refusedForSize = false;
+  /** Whether the account had a document, here or on the server, when the page opened; unknown until the server says. */
+  private hadDocument: boolean | undefined;
 
   public constructor(options: { storage?: PlayerStorage; fetch?: typeof fetch; now?: () => number } = {}) {
     this.storage = options.storage ?? defaultStorage();
@@ -280,7 +342,10 @@ export class OptionSettingsSync {
       if (this.resetPending()) return this.carryReset();
       const local = this.local();
       const generation = this.generation;
+      const stored = this.ownDocument() !== undefined;
+      if (stored) this.hadDocument = true;
       const answer = await this.read();
+      if (answer) this.hadDocument = stored || answer.document !== undefined;
       // Offline: the immediate local copy remains authoritative for this visit.
       if (!answer) return;
       const remote = answer.document;
@@ -298,6 +363,41 @@ export class OptionSettingsSync {
         await this.publish(local);
       } else if (remote) this.acknowledge(remote);
     });
+  }
+
+  /**
+   * Adds to the account's document what the guests merged into it had in theirs, once {@link reconcile} has asked for the
+   * account's: their lists join its own, and their options are used where it had no document. Answers whether this
+   * browser holds the result, and whether the server does: until then the guests' own copies are needed.
+   */
+  public async takeOverGuests(guests: readonly OptionSettingsDocument[]): Promise<{ here: boolean; there: boolean }> {
+    const taken = { here: false, there: false };
+    await this.enqueue(async () => {
+      if (this.resetting || optionSettingsAreNewer(this.storage) || this.hadDocument === undefined) return;
+      const stored = this.ownDocument();
+      const newest = guests.reduce<OptionSettingsDocument | undefined>(
+        (best, guest) => (best && best.updatedAt >= guest.updatedAt ? best : guest),
+        undefined,
+      );
+      const before = stored?.settings ?? {};
+      let settings: RawOptionSettings =
+        this.hadDocument || !newest ? before : { ...before, ...withoutLists(newest.settings) };
+      this.hadDocument = true;
+      for (const guest of guests) settings = { ...settings, ...listsWithGuest(settings, guest.settings) };
+      if (JSON.stringify(settings) !== JSON.stringify(before)) {
+        // The options are no edit: the account's win where another device stores them before this gets there.
+        if (stored) this.checkpointBeforeEdit(stored);
+        else this.acknowledge({ version: 0, updatedAt: 0, settings: withoutLists(settings) });
+        const document = { version: 0, updatedAt: this.nextTimestamp(this.now()), settings } as const;
+        writeOptionSettings(document, this.storage);
+        if (this.ownDocument()?.updatedAt !== document.updatedAt) return;
+        await this.publish(document);
+      }
+      taken.here = true;
+      const own = this.ownDocument();
+      taken.there = own === undefined || own.updatedAt === this.base()?.document.updatedAt;
+    });
+    return taken;
   }
 
   /**
@@ -447,6 +547,15 @@ export class OptionSettingsSync {
 
   private local(): OptionSettingsDocument | undefined {
     return readStoredOptionSettings(this.storage);
+  }
+
+  /** The owner's document alone, without what {@link local} takes from earlier versions where there is none. */
+  private ownDocument(): OptionSettingsDocument | undefined {
+    try {
+      return parseOptionSettingsDocument(this.storage?.getItem(storageKey(OPTION_SETTINGS_STORAGE_KEY)));
+    } catch {
+      return undefined;
+    }
   }
 
   private resetPending(): OptionSettingsDocument | undefined {
