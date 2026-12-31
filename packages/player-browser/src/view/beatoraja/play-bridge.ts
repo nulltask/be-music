@@ -851,8 +851,7 @@ export class BeatorajaPlayBridge {
         this.openLongNotes.delete(event.channel);
         return;
       case 'poor-bga':
-        // beatoraja times its miss layer from the miss alone: a later judgment (`clear-poor-bga`) does not end it.
-        if (event.shown && event.seconds !== undefined) this.lastMissSeconds = event.seconds;
+        this.lastMissSeconds = event.shown ? event.seconds : undefined;
         return;
       case 'judge':
         this.applyJudge(event);

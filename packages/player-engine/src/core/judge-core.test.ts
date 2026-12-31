@@ -145,11 +145,9 @@ describe('judge core', () => {
       'ui',
       'sound',
       'gauge',
-      'poor-bga',
       'combo',
       'trace',
       'judge-combo',
-      'poor-trace',
     ]);
     expect(effects.find((effect) => effect.kind === 'judge-combo')).toMatchObject({
       judge: 'PERFECT',

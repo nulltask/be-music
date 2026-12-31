@@ -66,6 +66,7 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     headBadSkipsTail: true,
     scratchHoldsBySource: false,
     comboBreaksOnEmptyPoor: false,
+    poorBGAOnlyWithoutCombo: false,
     emptyPoorOnNextNoteOnly: true,
     // plugout has no mines: LR2's policy, as AC imports it.
     mineTrigger: 'press-ahead-or-hold',

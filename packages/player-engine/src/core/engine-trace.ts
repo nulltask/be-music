@@ -62,7 +62,6 @@ type RuntimeEventField = readonly [key: string, value: RuntimeEventFieldValue | 
 export interface NoTUIPlaybackEventTracer {
   flushUntil: (seconds: number) => void;
   logPoorTriggered: (seconds: number) => void;
-  logPoorCleared: (seconds: number) => void;
 }
 
 const BGA_BASE_CHANNEL = '04';
@@ -517,7 +516,6 @@ export function createNoopPlaybackEventTracer(): NoTUIPlaybackEventTracer {
   return {
     flushUntil: () => undefined,
     logPoorTriggered: () => undefined,
-    logPoorCleared: () => undefined,
   };
 }
 
@@ -696,7 +694,6 @@ export function createNoTUIPlaybackEventTracer(params: {
   const poorFallbackResourcePath = poorFallbackKey ? json.resources.bmp[poorFallbackKey] : undefined;
   const poorFallbackUntilSeconds = poorBGATimeline[0]?.seconds ?? Number.POSITIVE_INFINITY;
   let cursor = 0;
-  let poorActive = false;
 
   const resolvePoorCueAt = (seconds: number): LoggedBGACue | undefined => {
     const activeCue = findActiveLoggedBGACue(poorBGATimeline, seconds);
@@ -730,7 +727,6 @@ export function createNoTUIPlaybackEventTracer(params: {
       const cue = resolvePoorCueAt(seconds);
       const normalizedResourcePath =
         typeof cue?.resourcePath === 'string' ? normalizeLoggedResourcePath(cue.resourcePath) : undefined;
-      poorActive = true;
       writeOutput(
         createRuntimeEventLine('bga-poor', [
           ['time', formatSeconds(seconds)],
@@ -738,18 +734,6 @@ export function createNoTUIPlaybackEventTracer(params: {
           ['key', cue?.key],
           ['asset', normalizedResourcePath],
           ['file', normalizedResourcePath ? basename(normalizedResourcePath) : undefined],
-        ]),
-      );
-    },
-    logPoorCleared: (seconds) => {
-      if (!poorActive) {
-        return;
-      }
-      poorActive = false;
-      writeOutput(
-        createRuntimeEventLine('bga-poor', [
-          ['time', formatSeconds(seconds)],
-          ['state', 'clear'],
         ]),
       );
     },

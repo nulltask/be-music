@@ -56,14 +56,16 @@ describe('graphs', () => {
 
   test('sample an empty POOR, which moves the gauge without a judgment of a note', () => {
     const state = run(createPlayState({ gauge: 20, totalSeconds: 100 }), frame(0, 18), {
-      type: 'empty-poor',
+      type: 'judge',
+      judge: { judge: 'POOR', combo: 3, channel: '11', poor: 'empty' },
       seconds: 40,
+      atMs: 40000,
     });
     expect(state.gaugeHistory.at(-1)).toEqual({ progress: 0.4, value: 18 });
-    expect(playEventFromUICommand({ kind: 'trigger-poor-bga', seconds: 40 })).toEqual({
-      type: 'empty-poor',
-      seconds: 40,
-    });
+    expect(state.gaugeHistory).toHaveLength(2);
+    expect(state.judgments).toHaveLength(0);
+    // The POOR image's commands are about the picture alone.
+    expect(playEventFromUICommand({ kind: 'trigger-poor-bga' })).toBeUndefined();
     expect(playEventFromUICommand({ kind: 'clear-poor-bga' })).toBeUndefined();
   });
 
@@ -277,7 +279,7 @@ describe('reducePlayState', () => {
   test('never changes the state it is given', () => {
     const state = createPlayState({ gauge: 20, totalSeconds: 100 });
     const before = JSON.stringify(state);
-    run(state, frame(4, 30), judge('PERFECT', 1, 10, 3), { type: 'empty-poor', seconds: 20 });
+    run(state, frame(4, 30), judge('PERFECT', 1, 10, 3), judge('BAD', 0, 20, 90));
     expect(JSON.stringify(state)).toBe(before);
   });
 

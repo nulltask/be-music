@@ -13,7 +13,11 @@ import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
 import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
-import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
+import {
+  createPlayerStateSignals,
+  createPlayerUISignalBus,
+  type PlayerUIFramePayload,
+} from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { LR2PlayState } from '@be-music/skin-lr2/state';
 import type { Texture } from 'pixi.js';
@@ -663,10 +667,14 @@ describe('createPlayScene with a beatoraja kit', () => {
       summary: { ...play.score, fast: 0, slow: 0, emptyPoor: 1, gauge: { ...play.gaugeState, current: gauge } },
     });
     const uiSignals = createPlayerUISignalBus(frame(0.5, 18));
-    play.sharedEngineSignals = { uiSignals };
-    // An empty POOR at 0.5 s takes the gauge to 18 % with no judgment.
+    const stateSignals = createPlayerStateSignals(1);
+    play.sharedEngineSignals = { uiSignals, stateSignals };
+    // An empty POOR at 0.5 s takes the gauge to 18 %. Its judgment makes the sample; the POOR image it shows makes none.
+    stateSignals.publishJudgeCombo('POOR', 0, '11', undefined, undefined, 'empty');
     uiSignals.pushCommand({ kind: 'trigger-poor-bga', seconds: 0.5 });
+    const clock = vi.spyOn(play, 'currentSeconds').mockReturnValue(0.5);
     drainSharedEngineSignals(play);
+    clock.mockRestore();
     const result = scene.progress()!;
     expect(result.gaugeHistory[0]).toEqual({ progress: 0, value: 20 });
     expect(result.gaugeHistory).toContainEqual({ progress: 0.25, value: 18 });

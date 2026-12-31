@@ -64,7 +64,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **スロット固有ゲイン（intrinsic sample gain）**: 再生バスやユーザー音量とは独立して keysound のスロットが持つ線形ゲインです。合成時に元ステージの音量を保持するために使います。
 - **試聴音（audio preview）**: Music Select で再生する短い音です。デプロイ環境も扱う文脈では audio preview と明示します。`#PREVIEW` や bmson の `info.preview_music` を優先して使います。
 - **BGA**: gameplay 中に表示する背景画像/動画です。base、layer、layer2、POOR などの cue を持ちます。
-- **POOR BGA**: `POOR` 判定時に表示する専用 BGA です。譜面側で定義されている場合だけ使います。
+- **POOR BGA**（POOR 画像）: `BAD`、`POOR`、空 POOR のあと 0.5 秒間表示する専用 BGA です。譜面側で定義されている場合だけ使います。
 - **STAGEFILE**: chart 選択後の loading screen に表示する画像です。gameplay 中の BGA とは別用途です。
 - **BACKBMP**: BMS `#BACKBMP` または bmson の back-image metadata から解決する skin special graphic slot です。browser LR2 / beatoraja scene は chart imagery として解決できます。
 - **BANNER**: Music Select に表示する横長画像です。BMS では `#BANNER`、bmson では `info.banner_image` を使います。
