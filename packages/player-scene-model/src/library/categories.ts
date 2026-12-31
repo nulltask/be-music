@@ -38,6 +38,7 @@ export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 /** The names the categories and their fixed folders are listed by, in the player's language. */
 export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly library: string;
+  readonly groups?: Readonly<Record<'all' | 'title' | 'artist' | 'genre' | 'bpm' | 'other' | 'unknown', string>>;
   readonly favorites: string;
   readonly favoriteCharts: string;
   readonly favoriteMusic: string;
@@ -76,6 +77,15 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
 
 export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   library: 'Library',
+  groups: {
+    all: 'All tracks',
+    title: 'By title',
+    artist: 'By artist',
+    genre: 'By genre',
+    bpm: 'By BPM',
+    other: 'Other',
+    unknown: 'Unknown',
+  },
   favorites: 'Favorites',
   favoriteCharts: 'Charts',
   favoriteMusic: 'Music',
@@ -241,7 +251,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
   const listed = (folder: LibraryFolder | undefined) => (folder === undefined ? [] : [folder]);
   const near = nearGoalFolder(library, recordOf, labels);
   const folders: Record<LibraryCategory, LibraryFolder | undefined> = {
-    library: { label: labels.library, kind: 'library', charts: library },
+    library: libraryFolder(library, labels),
     favorites: favoritesFolder(input, labels, reachable),
     recent: recentFolder(input, labels, recent, library),
     challenge: groupFolder(labels.challenge, 'challenge', [
@@ -269,6 +279,86 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     ]),
   };
   return LIBRARY_CATEGORIES.flatMap((category) => listed(folders[category]));
+}
+
+const KANA_ROWS = [
+  'あぁいぃうぅえぇおぉゔ',
+  'かがきぎくぐけげこごゕゖ',
+  'さざしじすずせぜそぞ',
+  'ただちぢつっづてでとど',
+  'なにぬねの',
+  'はばぱひびぴふぶぷへべぺほぼぽ',
+  'まみむめも',
+  'やゃゆゅよょ',
+  'らりるれろ',
+  'わゎゐゑをん',
+];
+const INITIALS = ['0–9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), ...KANA_ROWS.map((row) => row.charAt(0) + '行')];
+
+function titleGroup(title: string, other: string): string {
+  const initial = title.trim().normalize('NFKC').charAt(0);
+  if (/^[0-9]$/u.test(initial)) return '0–9';
+  if (/^[a-zA-Z]$/u.test(initial)) return initial.toUpperCase();
+  if (!initial) return other;
+  const kana = /[ァ-ヶ]/u.test(initial) ? String.fromCharCode(initial.charCodeAt(0) - 0x60) : initial;
+  const row = KANA_ROWS.find((chars) => chars.includes(kana));
+  return row ? row.charAt(0) + '行' : other;
+}
+
+function bpmGroup(chart: LibraryChart): number | undefined {
+  const bpm = chart.catalogStats?.bpm?.initial ?? chart.bpm;
+  if (bpm === undefined || !Number.isFinite(bpm) || bpm <= 0) return undefined;
+  return bpm < 100 ? 0 : Math.floor(bpm / 20) * 20;
+}
+
+function libraryFolder(charts: readonly LibraryChart[], labels: LibraryCategoryLabels): LibraryFolder {
+  const names = labels.groups ?? DEFAULT_LIBRARY_CATEGORY_LABELS.groups!;
+  function grouped<T extends string | number>(
+    label: string,
+    keyOf: (chart: LibraryChart) => T | undefined,
+    compare: (a: T, b: T) => number,
+    display: (key: T) => string = String,
+  ): LibraryFolder {
+    const groups = new Map<T | undefined, LibraryChart[]>();
+    for (const chart of charts) {
+      const key = keyOf(chart);
+      const group = groups.get(key);
+      if (group) group.push(chart);
+      else groups.set(key, [chart]);
+    }
+    // Array.sort places undefined last.
+    const folders = [...groups.keys()]
+      .sort((a, b) => compare(a!, b!))
+      .map((key) => ({ label: key === undefined ? names.unknown : display(key), charts: groups.get(key)! }));
+    return { label, charts: [], descendantCharts: charts, ordered: true, folders };
+  }
+  const initials = [...INITIALS, names.other];
+  const collator = new Intl.Collator('ja', { numeric: true });
+  const byName = (a: string, b: string) =>
+    Number(a === names.unknown) - Number(b === names.unknown) || collator.compare(a, b);
+  return {
+    label: labels.library,
+    kind: 'library',
+    charts: [],
+    descendantCharts: charts,
+    ordered: true,
+    folders: [
+      { label: names.all, charts },
+      grouped(
+        names.title,
+        (chart) => titleGroup(chart.title, names.other),
+        (a, b) => initials.indexOf(a) - initials.indexOf(b),
+      ),
+      grouped<string>(names.artist, (chart) => chart.artist?.trim() || names.unknown, byName),
+      grouped<string>(names.genre, (chart) => chart.genre?.trim() || names.unknown, byName),
+      grouped(
+        names.bpm,
+        bpmGroup,
+        (a, b) => a - b,
+        (start) => (start === 0 ? '<100' : start + '–' + (start + 19)),
+      ),
+    ],
+  };
 }
 
 /** A category of `folders`, or `undefined` when none of them lists anything. */

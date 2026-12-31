@@ -81,6 +81,15 @@ const en = {
   },
   selectCategories: {
     library: 'Library',
+    groups: {
+      all: 'All tracks',
+      title: 'By title',
+      artist: 'By artist',
+      genre: 'By genre',
+      bpm: 'By BPM',
+      other: 'Other',
+      unknown: 'Unknown',
+    },
     favorites: 'Favorites',
     favoriteCharts: 'Charts',
     favoriteMusic: 'Music',
@@ -743,6 +752,15 @@ const ja: typeof en = {
   },
   selectCategories: {
     library: 'ライブラリ',
+    groups: {
+      all: '全曲',
+      title: 'タイトル別',
+      artist: 'アーティスト別',
+      genre: 'ジャンル別',
+      bpm: 'BPM別',
+      other: 'その他',
+      unknown: '不明',
+    },
     favorites: 'お気に入り',
     favoriteCharts: '譜面',
     favoriteMusic: '楽曲',

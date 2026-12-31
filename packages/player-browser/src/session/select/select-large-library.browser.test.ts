@@ -41,6 +41,7 @@ test('local navigation continues while a large Registry catalog loads and when i
   try {
     session.enter(0);
     session.dispatch({ type: 'activate' });
+    session.dispatch({ type: 'activate' });
     session.frame(performance.now());
     const times: number[] = [];
     for (let i = 1; i <= 500; i++) {

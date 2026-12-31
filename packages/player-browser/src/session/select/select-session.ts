@@ -418,7 +418,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const cursor = browseCursor(this.browse);
     this.folderOrder = order;
     if (order === undefined) this.reportedSort = undefined;
-    this.browseLibrary = this.createBrowseLibrary();
+    const { folderOrder: _previous, ...library } = this.browseLibrary;
+    this.browseLibrary = order === undefined ? library : { ...library, folderOrder: order };
     if (cursor > 0 && before !== undefined) {
       const key = libraryEntryKey(before);
       const index = browseEntries(this.browseLibrary, this.browse).findIndex((entry) => libraryEntryKey(entry) === key);
