@@ -212,7 +212,7 @@ const BMSON_OUTPUT_FATES: FormatFates = {
   },
   bms: {
     controlFlow: 'converted',
-    // The long notes, with the length of each.
+    // The long notes, with the length of each, and the kind (`t`) its end object names.
     lnType: 'converted',
     lnObjs: 'converted',
     cnObjs: 'converted',

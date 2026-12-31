@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { createBeatResolver, resolveBMSLongNotes, resolveLNOBJLongNotes } from '../../chart-model/src/index.ts';
+import {
+  createBeatResolver,
+  resolveBMSLongNotes,
+  resolveChart,
+  resolveLNOBJLongNotes,
+} from '../../chart-model/src/index.ts';
 import { resolveIdBase, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import { parseBMS, parseBmson } from '../../chart-parser/src/index.ts';
 import { resolveLandmineGaugeEffect } from '../../player-engine/src/core/landmine.ts';
@@ -82,6 +87,44 @@ describe('BMS → bmson conversion', () => {
       },
     ]);
     expect(bmsonLongNotes(parseBmson(JSON.stringify(output)))).toEqual(bmsLongNotes(source));
+  });
+
+  test('the end objects that name a mode, and the sound on them, keep the kind of their long notes', () => {
+    const source = bms(
+      '#BPM 120',
+      ...['01 key.wav', '02 end.wav', 'ZZ ln.wav', 'ZY cn.wav', 'ZX hcn.wav', 'ZW hln.wav'].map((wav) => `#WAV${wav}`),
+      '#LNMODE 1',
+      '#LNOBJ ZZ',
+      '#CNOBJ ZY',
+      '#HCNOBJ ZX',
+      '#HLNOBJ ZW',
+      '#00111:0100ZZ00',
+      '#00112:0100ZY00',
+      '#00112:00000200',
+      '#00113:0100ZX00',
+      '#00114:0100ZW00',
+    );
+    const output = toBmson(source);
+
+    expect(output.info.ln_type).toBe(1);
+    // The `#LNOBJ` note follows the chart, so it names no type of its own.
+    expect(output.sound_channels.find(({ name }) => name === 'key.wav')!.notes).toEqual([
+      { x: 1, y: 960, l: 480, c: false },
+      { x: 2, y: 960, l: 480, c: false, t: 2 },
+      { x: 3, y: 960, l: 480, c: false, t: 3 },
+      { x: 4, y: 960, l: 480, c: false, t: 4 },
+    ]);
+    const played = (json: BeMusicJSON) =>
+      resolveChart(json).notes.map(({ channel, kind, beat, endBeat, lnMode, endSoundEvent }) => ({
+        channel,
+        kind,
+        beat,
+        endBeat,
+        lnMode,
+        endSound: endSoundEvent && json.resources.wav[endSoundEvent.value],
+      }));
+    expect(played(parseBmson(JSON.stringify(output)))).toEqual(played(source));
+    expect(played(source).map(({ lnMode }) => lnMode)).toEqual([1, 2, 3, 4]);
   });
 
   test('#LNTYPE 1 `5x` / `6x` long notes land on their playable lanes with `l`', () => {
