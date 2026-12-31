@@ -29,7 +29,10 @@ export function audioOutputBufferLatencyHint(
 export interface PlayAudioGraphOptions {
   /** The context's buffer ({@link AudioOutputBuffer}); `'standard'` when omitted. */
   readonly outputBuffer?: AudioOutputBuffer;
-  /** Whether the play is paused: a context the browser has not started yet then waits for the play to go on. */
+  /**
+   * Whether the play is paused: its context then stays as it is until the play goes on. A context that does not run
+   * while the play is not paused is resumed, so a play that suspends its context has to say when it does.
+   */
   readonly isPaused?: () => boolean;
 }
 
@@ -45,32 +48,37 @@ export interface PlayAudioGraph {
  */
 const ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
 
+/** What tells that the page is in front again, where a browser may take back what stopped a context. */
+const RETURN_EVENTS = ['visibilitychange', 'pageshow', 'focus'] as const;
+
 /**
- * Starts a play's context, now or at the visitor's next activation. A play follows its context's clock, so one the
- * browser refuses to start would stay at its first second. Safari refuses while the finger that opened the play is
- * still down, and some seconds after the last touch, as when a replay is prepared at the end of a play.
+ * Keeps a play's context running while the play is not paused. A play follows its context's clock, so it stands still
+ * with a context that does not run:
+ *
+ * - The browser refuses to start it. Safari does while the finger that opened the play is still down, and some seconds
+ *   after the last touch, as when a replay is prepared at the end of a play.
+ * - The browser stops one that ran (`interrupted` or `suspended`): a phone call, Siri or another app takes the audio, or
+ *   the output device changes.
+ *
+ * The context is resumed at once, and where the browser refuses that, when the page is in front again and at each of
+ * the visitor's activations until it runs. `isPaused` tells a context the play suspended itself from one the browser
+ * stopped. The listeners end with the context.
  */
-export function startContextOnActivation(context: AudioContext, isPaused: () => boolean = () => false): void {
+export function keepContextRunning(context: AudioContext, isPaused: () => boolean = () => false): void {
   const resume = (): void => {
     void context.resume().catch(() => undefined);
   };
   resume();
-  if (context.state === 'running' || typeof window === 'undefined') return;
+  if (typeof window === 'undefined') return;
   const listening = new AbortController();
-  const onActivation = (): void => {
+  const check = (): void => {
     if (context.state === 'closed') listening.abort();
-    else if (!isPaused()) resume();
+    else if (context.state !== 'running' && !isPaused()) resume();
   };
-  for (const type of ACTIVATION_EVENTS) {
-    window.addEventListener(type, onActivation, { capture: true, passive: true, signal: listening.signal });
+  context.addEventListener('statechange', check, { signal: listening.signal });
+  for (const type of [...ACTIVATION_EVENTS, ...RETURN_EVENTS]) {
+    window.addEventListener(type, check, { capture: true, passive: true, signal: listening.signal });
   }
-  context.addEventListener(
-    'statechange',
-    () => {
-      if (context.state === 'running' || context.state === 'closed') listening.abort();
-    },
-    { signal: listening.signal },
-  );
 }
 
 /** How long {@link closePlayAudioGraph} waits for the bus to end before it closes the context anyway. */
@@ -122,7 +130,7 @@ export function createPlayAudioGraph(
   const audioContext = new AudioContext({ latencyHint });
   // Most browsers start a context suspended, and its first `node.start()` then waits while the graph ramps up. Inside
   // the gesture that started the play, resuming now pre-warms it.
-  startContextOnActivation(audioContext, graphOptions.isPaused);
+  keepContextRunning(audioContext, graphOptions.isPaused);
   log.info('AudioContext ready', {
     latencyHint,
     sampleRate: audioContext.sampleRate,
