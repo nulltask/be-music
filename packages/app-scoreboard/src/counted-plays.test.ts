@@ -1,3 +1,4 @@
+import { clearLampAtRank } from '@be-music/player-engine/ruleset';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import { loadRecentCourseRuns } from './courses/runs.ts';
@@ -62,6 +63,21 @@ describe('recent plays', () => {
     expect(newest!.previous?.exScore).toBe(50);
     expect(first).toMatchObject({ exScore: 50 });
     expect(first!.previous).toBeUndefined();
+  });
+
+  test('take the best earlier lamp by the lamps’ order, not by the rank a lamp is stored by', async () => {
+    const me = await signIn();
+    const chart = await addChart('recent-previous-lamp', 100);
+    const lamps = ['LIGHT_ASSIST_EASY', 'ASSIST_EASY', 'EASY', 'FAILED'] as const;
+    for (const [index, lamp] of lamps.entries()) await addPlay(me, chart, { ex: 10, lamp, at: index + 1 });
+
+    const newestFirst = await recentOf(me, 5);
+    expect(newestFirst.map(({ previous }) => previous && clearLampAtRank(previous.clearLamp))).toEqual([
+      'EASY',
+      'LIGHT_ASSIST_EASY',
+      'LIGHT_ASSIST_EASY',
+      undefined,
+    ]);
   });
 
   test('count the viewer in the place of their own play while guests are left out', async () => {

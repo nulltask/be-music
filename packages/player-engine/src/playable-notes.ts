@@ -74,6 +74,11 @@ export interface JudgedZoneLink {
   column: TimedPlayableNote;
   /** The taps inside the zone, by time: a press that hits one counts towards the zone and is not judged itself. */
   inner: TimedPlayableNote[];
+  /**
+   * Taps of the zone's lane that a `#CONDITIONAL` branch not in play yet puts in a zone, where none is so far: only the
+   * branches of several blocks together make it. They are in no zone until then, this one included.
+   */
+  waiting?: TimedPlayableNote[];
 }
 
 export interface TimedLandmineNote {

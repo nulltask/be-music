@@ -22,6 +22,7 @@ import { drawLaneRandomIndex } from './lane-random-source.ts';
 import { randomizeLR2ScatterNotes } from './lane-scatter.ts';
 import type { RulesetId } from './ruleset/definitions.ts';
 import { resolveOptionSource } from './ruleset/option-source.ts';
+import { toMicroseconds } from './microseconds.ts';
 
 /**
  * Swaps a BMS channel's side digit (1↔2) so a 1P-side channel becomes its 2P-side counterpart and vice versa. Used to
@@ -159,13 +160,26 @@ function validateRandomMode(
     throw new RangeError('Corrected SCATTER is a nine-key arrangement.');
   if (mode === 'S-RANDOM-CORRECTED' && options.playVariant !== '9')
     throw new RangeError(`${mode} is a nine-key arrangement.`);
-  if (mode === 'CONVERGE' && source === 'dx') throw new RangeError('CONVERGE is unavailable for this ruleset.');
-  if (mode === 'CONVERGE' && source === 'beatoraja' && options.playVariant !== '9')
-    throw new RangeError('beatoraja CONVERGE is a PMS arrangement.');
+  if (mode === 'CONVERGE') validateConverge(source, options.playVariant);
   if ((mode === 'RANDOM_PLAYABLE' || mode === 'S_RANDOM_PLAYABLE') && options.playVariant !== '9')
     throw new RangeError(`${mode} is a PMS arrangement.`);
   if (mode === 'S-RANDOM-EX' && allLanes.length > 0 && (options.scratchLanes?.length ?? 0) === 0)
     throw new RangeError('S-RANDOM-EX requires scratch lanes.');
+}
+
+/** Rejects the CONVERGE a source does not have on the key mode. */
+function validateConverge(source: RulesetId, playVariant: ChartPlayVariant | undefined): void {
+  switch (source) {
+    case 'lr2':
+    // plugout has none of its own and plays LR2's.
+    case 'plugout':
+      return;
+    case 'beatoraja':
+      if (playVariant !== '9') throw new RangeError('beatoraja CONVERGE is a PMS arrangement.');
+      return;
+    case 'dx':
+      throw new RangeError('CONVERGE is unavailable for this ruleset.');
+  }
 }
 
 /** The time-placed modes: each object's lane from its row, its held long notes and the source's rules. */
@@ -421,7 +435,7 @@ function resolveLR2SecondSideConvergeTarget(keys: readonly string[], fixedLane: 
 
 /** A time in seconds as the milliseconds of its whole-microsecond timeline. */
 function toTimelineMs(seconds: number): number {
-  return Math.round(seconds * 1_000_000) / 1000;
+  return toMicroseconds(seconds) / 1000;
 }
 
 /** The RANDOM-type lane options That-Which-Must-Not-Be-Named's M-RAN mirrors after. */

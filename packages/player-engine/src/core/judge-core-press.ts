@@ -68,8 +68,8 @@ import {
   lowerBoundByJudgeUs,
   resolveMissDeadlineUs,
   setCombo,
+  showPoorBGA,
   toJudgeClock,
-  toJudgeUs,
   isJudgingClosed,
 } from './judge-core-score.ts';
 import {
@@ -79,6 +79,7 @@ import {
   type JudgeCoreState,
   type JudgedZoneState,
 } from './judge-core-types.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Judgment-core input handling: which note a press resolves against, multi-BAD, empty POOR and
@@ -97,7 +98,7 @@ function scanStartIndex(notes: readonly TimedPlayableNote[], nowSec: number, rea
 
 /** True once a scan has passed every note a press at `inputTimeUs` can reach, compared in whole microseconds. */
 function isBeyondScanReach(note: TimedPlayableNote, inputTimeUs: number, reachSeconds: number): boolean {
-  return toJudgeUs(note.seconds) - inputTimeUs > Math.round(reachSeconds * 1e6);
+  return toMicroseconds(note.seconds) - inputTimeUs > toMicroseconds(reachSeconds);
 }
 
 /**
@@ -117,7 +118,7 @@ export function forEachReachableNote(
   const { config } = state;
   const { ruleset, scorableNotes } = config;
   const reachSeconds = maxJudgeReachSeconds(config, nowSec);
-  const inputTimeUs = Math.round(nowSec * 1e6);
+  const inputTimeUs = toMicroseconds(nowSec);
   for (let index = scanStartIndex(scorableNotes, nowSec, reachSeconds); index < scorableNotes.length; index += 1) {
     const note = scorableNotes[index]!;
     if (isBeyondScanReach(note, inputTimeUs, reachSeconds)) {
@@ -145,7 +146,7 @@ export function forEachReachableNote(
       continue;
     }
     visit(note, {
-      noteTimeUs: Math.round(note.seconds * 1e6),
+      noteTimeUs: toMicroseconds(note.seconds),
       dmUs: judgeDeltaUs(note.seconds, nowSec),
       judge,
       windows,
@@ -175,7 +176,7 @@ function selectPressCandidate(
   awaited = false,
 ): PressCandidate | undefined {
   const { ruleset } = state.config;
-  const inputTimeUs = Math.round(nowSec * 1e6);
+  const inputTimeUs = toMicroseconds(nowSec);
   if (state.judgedZones !== undefined) {
     // The inner notes of a judged FREE ZONE are picked among the lane's notes, by the ruleset's own selection.
     const candidates: PressCandidate[] = [];
@@ -250,10 +251,10 @@ function waitsForBranch(
     awaited.zone === undefined
       ? awaitedConditionalBlock(conditional, state.conditionalCursor, awaited.note)!
       : awaitedZoneBlock(state, awaited.zone, awaited.note)!;
-  const blockUs = toJudgeUs(conditional.blocks[block]!.seconds);
+  const blockUs = toMicroseconds(conditional.blocks[block]!.seconds);
   if (awaitedUs === selectedUs || resolveMissDeadlineUs(config, selected.note) < blockUs) return false;
   // The selection takes its candidates in time order.
-  const inputTimeUs = Math.round(judgeSec * 1e6);
+  const inputTimeUs = toMicroseconds(judgeSec);
   return awaitedUs < selectedUs
     ? !preferJudgeCandidate(ruleset.selection, awaited.selection, selected.selection, inputTimeUs)
     : preferJudgeCandidate(ruleset.selection, selected.selection, awaited.selection, inputTimeUs);
@@ -311,7 +312,7 @@ function applyLR2RejudgeChain(
   // Gives the press to the mine before chart second `untilSeconds`, if one is next.
   const pressMineBefore = (untilSeconds: number): boolean => {
     const next = findChainedLandmine(state, consumed, atSeconds);
-    if (next === undefined || toJudgeUs(next.landmine.seconds) >= toJudgeUs(untilSeconds)) return false;
+    if (next === undefined || toMicroseconds(next.landmine.seconds) >= toMicroseconds(untilSeconds)) return false;
     if (!isInRejudgeReach(state, channel, next.landmine.seconds, nowSec)) return true;
     if (next.awaited) waitForBranch();
     else pressChainedLandmine(state, next.landmine, nowSec, emit);
@@ -347,7 +348,7 @@ function applyLR2RejudgeChain(
     if (longNoteMode !== undefined) {
       // The LN is not held: it goes by like a missed one.
       note.visibleUntilBeat = note.endBeat;
-      startHCNPassing(state, note, toJudgeUs(atSeconds), emit);
+      startHCNPassing(state, note, toMicroseconds(atSeconds), emit);
     }
     const judge = resolveManualTimedJudge(judgeDeltaMs(note.seconds, nowSec), judgeWindowsFor(config, channel, nowSec));
     applyResolvedManualJudge(state, channel, judge, atSeconds, emit, { note, longNote: longNoteMode !== undefined });
@@ -364,10 +365,10 @@ function awaitsNoteBeside(state: JudgeCoreState, index: number): boolean {
   if (state.config.conditional === undefined) return false;
   const { scorableNotes } = state.config;
   const beside = scorableNotes[index]!;
-  const timeUs = toJudgeUs(beside.seconds);
+  const timeUs = toMicroseconds(beside.seconds);
   for (let next = index + 1; next < scorableNotes.length; next += 1) {
     const note = scorableNotes[next]!;
-    if (toJudgeUs(note.seconds) !== timeUs) return false;
+    if (toMicroseconds(note.seconds) !== timeUs) return false;
     if (note.channel !== beside.channel || note.zone !== undefined) continue;
     if (isLongPlayableNote(note) === isLongPlayableNote(beside) && awaitsBranch(state, note)) return true;
   }
@@ -529,12 +530,12 @@ export function handleLanePress(state: JudgeCoreState, input: LanePressInput, em
 
   // Record the press before settling any crossings: a mine at this instant finds the lane held.
   for (const channel of channels) {
-    recordLaneDown(laneHoldHistory(state, channel), input.tokens, toJudgeUs(nowSec));
+    recordLaneDown(laneHoldHistory(state, channel), input.tokens, toMicroseconds(nowSec));
   }
   processLandminePassage(state, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
   for (const channel of channels) {
-    setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
+    setHCNGaining(state, channel, toMicroseconds(nowSec), emit);
   }
 
   // Past an LR2 negative-BPM reversal the press is judged on the mirrored clock (#134; see `toJudgeClock`): note
@@ -808,7 +809,7 @@ function playLaneSound(
           channels,
           judgeSec,
           maxJudgeEarlyReachSeconds(config, judgeSec),
-          (note) => note.conditionalHidden !== true,
+          (note) => state.withState(note).state.conditionalHidden !== true,
         ));
   if (fallback) {
     for (const event of fallback.soundEvents ?? [fallback.event])
@@ -892,7 +893,7 @@ function judgeSelectedPress(
       const skipsTail = ruleset.headBadSkipsTail && (headJudge.kind === 'BAD' || headJudge.kind === 'POOR');
       const judged = { note: candidate, isHead: !skipsTail, longNote: true };
       applyResolvedManualJudge(state, channel, headJudge, nowSec, emit, judged);
-      startHCNPassing(state, candidate, toJudgeUs(nowSec), emit);
+      startHCNPassing(state, candidate, toMicroseconds(nowSec), emit);
       if (skipsTail) {
         // That-Which-Must-Not-Be-Named: a broken charge-note head cancels the tail; the note is finished with a single judgment.
         state.activeLongNotes.delete(channel);
@@ -920,7 +921,7 @@ function judgeSelectedPress(
     }
     if (isSingleJudgmentLongNoteMode(longNoteMode)) {
       // An HLN is held and judged as an LN, and its gauge ticks from the head on as an HCN's do.
-      startHCNPassing(state, candidate, toJudgeUs(nowSec), emit);
+      startHCNPassing(state, candidate, toMicroseconds(nowSec), emit);
       state.activeLongNotes.set(channel, {
         endSeconds,
         note: candidate,
@@ -1051,7 +1052,7 @@ function chargeEmptyPoor(
   }
   state.onJudgment?.({ kind: 'EMPTY_POOR', seconds: nowSec, channel: press.channel, settlesNote: false });
   emit({ kind: 'record-empty-poor' });
-  emit({ kind: 'poor-bga', action: 'trigger', seconds: nowSec });
+  showPoorBGA(state, nowSec, emit);
   if (!state.config.omitTraceEffects) {
     emit({
       kind: 'trace',
@@ -1095,8 +1096,8 @@ export function handleLaneRelease(
   let settleNow = false;
   for (const channel of input.channels) {
     const history = laneHoldHistory(state, channel);
-    recordLaneUp(history, input.tokens, toJudgeUs(input.nowSec));
-    setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
+    recordLaneUp(history, input.tokens, toMicroseconds(input.nowSec));
+    setHCNGaining(state, channel, toMicroseconds(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
     const { ruleset, scratchChannels } = state.config;
     const scratch = scratchChannels.has(channel);
@@ -1247,8 +1248,8 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
  */
 function hasNoteInLongNote(state: JudgeCoreState, channel: string, { note, endSeconds }: ActiveLongNoteState): boolean {
   const notes = state.emptyPoorNotesByChannel.get(channel) ?? [];
-  const headUs = toJudgeUs(note.seconds);
+  const headUs = toMicroseconds(note.seconds);
   let index = lowerBoundBySeconds(notes, note.seconds);
-  while (index < notes.length && toJudgeUs(notes[index]!.seconds) === headUs) index += 1;
-  return index < notes.length && toJudgeUs(notes[index]!.seconds) <= toJudgeUs(endSeconds);
+  while (index < notes.length && toMicroseconds(notes[index]!.seconds) === headUs) index += 1;
+  return index < notes.length && toMicroseconds(notes[index]!.seconds) <= toMicroseconds(endSeconds);
 }

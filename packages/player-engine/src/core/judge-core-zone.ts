@@ -9,10 +9,10 @@ import {
   markScorableJudged,
   maxJudgeReachSeconds,
   resolveMissDeadlineUs,
-  toJudgeUs,
 } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState, JudgedZoneState } from './judge-core-types.ts';
 import { judgeDeltaUs } from './judge-rules.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The judge core's side of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
@@ -30,28 +30,35 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
     (zones ??= []).push({
       note,
       inner: link.inner,
-      startUs: toJudgeUs(link.column.seconds),
-      endUs: toJudgeUs(note.seconds),
+      startUs: toMicroseconds(link.column.seconds),
+      endUs: toMicroseconds(note.seconds),
       // As late as a note at the zone's end could still be pressed.
       closeUs: resolveMissDeadlineUs(config, note),
       innerDeadlinesUs,
       pendingInnerDeadlinesUs: [...innerDeadlinesUs],
       pressed: false,
-      hits: 0,
+      hits: new Set(),
       retireCursor: 0,
     });
   }
   return zones?.sort((left, right) => left.startUs - right.startUs);
 }
 
-/** Reads the times of the zones not judged yet again, after a `#CONDITIONAL` branch moved their notes. */
+/**
+ * Reads the times of the zones not judged yet again, after a `#CONDITIONAL` branch moved their notes, and goes back to a
+ * zone the branch brought in: the cursor passes the zones that are judged, as those not in play are.
+ */
 export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
   const { config } = state;
+  const first = state.judgedZones?.findIndex(({ note }) => !note.judged) ?? -1;
+  if (first >= 0) state.judgedZoneCursor = Math.min(state.judgedZoneCursor, first);
   for (const zone of state.judgedZones ?? []) {
     const link = zone.note.zone;
-    if (link === undefined || zone.note.judged) continue;
-    zone.startUs = toJudgeUs(link.column.seconds);
-    zone.endUs = toJudgeUs(zone.note.seconds);
+    if (link === undefined) continue;
+    if (zone.inner !== link.inner) takeInnerNotes(config, zone, link.inner);
+    if (zone.note.judged) continue;
+    zone.startUs = toMicroseconds(link.column.seconds);
+    zone.endUs = toMicroseconds(zone.note.seconds);
     zone.closeUs = resolveMissDeadlineUs(config, zone.note);
     zone.innerDeadlinesUs = zone.inner.map((inner) => resolveMissDeadlineUs(config, inner));
     for (const [index, deadlineUs] of zone.innerDeadlinesUs.entries()) {
@@ -60,6 +67,20 @@ export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
         zone.pendingInnerDeadlinesUs[index] = deadlineUs;
     }
   }
+}
+
+/** Gives a zone the inner notes a block linked to it (`relinkZoneInnerNotes`). Those already hit stay hit. */
+function takeInnerNotes(config: JudgeCoreConfig, zone: JudgedZoneState, inner: readonly TimedPlayableNote[]): void {
+  const hit = new Set(
+    zone.inner.filter((_, index) => zone.pendingInnerDeadlinesUs[index] === Number.NEGATIVE_INFINITY),
+  );
+  zone.inner = inner;
+  zone.innerDeadlinesUs = inner.map((note) => resolveMissDeadlineUs(config, note));
+  zone.pendingInnerDeadlinesUs = inner.map((note, index) =>
+    hit.has(note) ? Number.NEGATIVE_INFINITY : zone.innerDeadlinesUs[index]!,
+  );
+  // The notes off the lane are judged, and are passed over again.
+  zone.retireCursor = 0;
 }
 
 /** The microsecond a zone's note is judged once time has moved past (`judgedZoneDueUs`). */
@@ -90,8 +111,8 @@ export function forEachReachableZoneInnerNote(
   const zones = state.judgedZones;
   if (zones === undefined) return;
   const { config } = state;
-  const nowUs = toJudgeUs(nowSec);
-  const reachUs = Math.round(maxJudgeReachSeconds(config, nowSec) * 1e6) + 1;
+  const nowUs = toMicroseconds(nowSec);
+  const reachUs = toMicroseconds(maxJudgeReachSeconds(config, nowSec)) + 1;
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
     if (zone.startUs - nowUs > reachUs) break;
@@ -104,7 +125,7 @@ export function forEachReachableZoneInnerNote(
       const dmUs = judgeDeltaUs(note.seconds, nowSec);
       const judge = classifyRulesetJudge(dmUs, windows);
       if (judge === RULESET_JUDGE_NONE) continue;
-      visit(note, zone, { noteTimeUs: Math.round(note.seconds * 1e6), dmUs, judge, windows });
+      visit(note, zone, { noteTimeUs: toMicroseconds(note.seconds), dmUs, judge, windows });
     }
   }
 }
@@ -134,7 +155,7 @@ export function findOpenJudgedZone(
 ): JudgedZoneState | undefined {
   const zones = state.judgedZones;
   if (zones === undefined) return undefined;
-  const atUs = toJudgeUs(judgeSec);
+  const atUs = toMicroseconds(judgeSec);
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
     if (zone.startUs > atUs) break;
@@ -158,7 +179,7 @@ export function hitZoneInnerNote(
 ): void {
   zone.pressed = true;
   zone.pendingInnerDeadlinesUs[zone.inner.indexOf(note)] = Number.NEGATIVE_INFINITY;
-  if (countsAsZoneHit(judge)) zone.hits += 1;
+  if (countsAsZoneHit(judge)) zone.hits.add(note);
   note.judged = true;
   const channel = note.channel;
   if (waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
@@ -180,7 +201,7 @@ export function settlePressedJudgedZone(
 ): boolean {
   const zone = state.judgedZoneByNote?.get(note);
   if (zone === undefined) return false;
-  const judge = judgedZoneJudge(zone.pressed, zone.hits, zone.inner.filter((inner) => !isHidden(inner)).length);
+  const judge = judgedZoneJudge(zone.pressed, zone.hits.size, zone.inner.filter((inner) => !isHidden(inner)).length);
   if (judge === 4 || !markScorableJudged(state, note)) return false;
   applyResolvedManualJudge(
     state,
@@ -207,6 +228,36 @@ export function skipZoneInnerNotes(state: JudgeCoreState, fromSeconds: number): 
   }
 }
 
+/** The inner notes of the zones hit GOOD or better so far. */
+export function collectZoneHits(state: JudgeCoreState): Set<TimedPlayableNote> {
+  const hits = new Set<TimedPlayableNote>();
+  for (const zone of state.judgedZones ?? []) for (const note of zone.hits) hits.add(note);
+  return hits;
+}
+
+/**
+ * Takes up the zones where AUTO leaves them at chart second `fromSeconds`. The inner notes judged by then are off the
+ * lane, and those in `hits` count towards their zone. AUTO turned the scratch in a zone that has started, as it holds a
+ * long note, so that zone is not missed any more.
+ */
+export function resumeJudgedZones(
+  state: JudgeCoreState,
+  hits: ReadonlySet<TimedPlayableNote>,
+  fromSeconds: number,
+): void {
+  const fromUs = toMicroseconds(fromSeconds);
+  for (const zone of state.judgedZones ?? []) {
+    if (zone.note.judged) continue;
+    if (zone.startUs <= fromUs) zone.pressed = true;
+    for (const [index, note] of zone.inner.entries()) {
+      if (!note.judged || isHidden(note)) continue;
+      zone.pressed = true;
+      zone.pendingInnerDeadlinesUs[index] = Number.NEGATIVE_INFINITY;
+      if (hits.has(note)) zone.hits.add(note);
+    }
+  }
+}
+
 /**
  * Takes the inner notes the play has passed off their lane: one nobody hit, once it can no longer be pressed (it is
  * not a miss of its own), and on an AUTO SCRATCH lane each one as it reaches the judgment line, with its keysound.
@@ -215,7 +266,7 @@ export function retireZoneInnerNotes(state: JudgeCoreState, nowSec: number, emit
   const zones = state.judgedZones;
   if (zones === undefined) return;
   const { config } = state;
-  const nowUs = toJudgeUs(nowSec);
+  const nowUs = toMicroseconds(nowSec);
   const autoChannels = config.autoScratch ? (config.autoScratchChannels ?? config.scratchChannels) : undefined;
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
@@ -223,7 +274,7 @@ export function retireZoneInnerNotes(state: JudgeCoreState, nowSec: number, emit
     while (zone.retireCursor < zone.inner.length) {
       const note = zone.inner[zone.retireCursor]!;
       const auto = autoChannels?.has(note.channel) === true;
-      const atUs = auto ? toJudgeUs(note.seconds) : zone.innerDeadlinesUs[zone.retireCursor]!;
+      const atUs = auto ? toMicroseconds(note.seconds) : zone.innerDeadlinesUs[zone.retireCursor]!;
       if (atUs >= nowUs) break;
       zone.retireCursor += 1;
       if (note.judged || isHidden(note)) continue;

@@ -73,7 +73,7 @@
 | linked login account / 外部ログイン連携 | `account`, `accountId`, `providerId` in Accounts schema | プロバイダーとの対応。Be-Music の別ユーザーや Cloudflare アカウントとは別。                          |
 | profile / プロフィール                  | `profile`, `handle`, `displayName`, `avatarKey`         | ユーザーの公開上の見せ方。変更しても同一性は変わらない。                                             |
 | authentication session / 認証セッション | `LoginSession`, Better Auth session                     | アプリ・Accounts の認証状態と、画面・音声のセッションを区別する。                                    |
-| guest / ゲスト                          | `isAnonymous`, `Identity.anonymous`, `linkedGuests`     | パスキー・Google・Discord をまだ持たないアカウントと、その統合先との対応。画面では「ゲスト」と書く。 |
+| guest / ゲスト                          | `isAnonymous`, `Identity.anonymous`, `linkedGuestCount` | パスキー・Google・Discord をまだ持たないアカウントと、その統合先との対応。画面では「ゲスト」と書く。 |
 
 ## API の命名
 

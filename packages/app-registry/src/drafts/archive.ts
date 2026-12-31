@@ -1,5 +1,6 @@
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { loadDraftFor } from './drafts.ts';
 
 /**
@@ -12,17 +13,19 @@ import { loadDraftFor } from './drafts.ts';
 export async function setDraftArchived(c: AppContext, actor: Actor, draftId: string, archived: boolean): Promise<void> {
   const { draft } = await loadDraftFor(c, actor, draftId);
   const db = c.env.DB;
-  await db.batch([
-    archived
+  await runChange(db, {
+    change: archived
       ? db
           .prepare('update drafts set archived_at = ?2 where id = ?1 and archived_at is null')
           .bind(draftId, c.get('deps').now())
       : db.prepare('update drafts set archived_at = null where id = ?1 and archived_at is not null').bind(draftId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: archived ? 'draft.archive' : 'draft.restore',
-      targetId: draftId,
-    }),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: archived ? 'draft.archive' : 'draft.restore',
+        targetId: draftId,
+      }),
+    ],
+  });
 }

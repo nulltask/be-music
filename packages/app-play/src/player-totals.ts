@@ -11,6 +11,7 @@ import {
   type RecordJudgments,
 } from '@be-music/player-engine/records';
 import type { PlayResult } from '@be-music/player-scene-model';
+import { LOCAL_STORAGE } from './player-storage.ts';
 
 /** `localStorage` key of the totals. */
 export const PLAYER_TOTALS_STORAGE_KEY = 'be-music.player-totals';
@@ -18,7 +19,7 @@ export const PLAYER_TOTALS_STORAGE_KEY = 'be-music.player-totals';
  * The stored totals' revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. Any other stamp is unreadable, and so is an absent store: both read as nothing played yet.
  */
-const STORAGE_VERSION = 0;
+const STORAGE_VERSION = LOCAL_STORAGE[PLAYER_TOTALS_STORAGE_KEY].document.version;
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;

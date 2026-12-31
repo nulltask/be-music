@@ -42,6 +42,8 @@ import { issuerOf } from '../prepare/run.ts';
 import { loadPrepared, loadPrepareSummary, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
+import { awaitDecision } from '../releases/automatic.ts';
+import { ReleaseHeld } from '../releases/holds.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
 import { listPackageGrants } from '../packages/grants.ts';
 import { embedReleaseURL, releaseShareLinks } from '../browse/browse.ts';
@@ -70,6 +72,7 @@ import {
   draftPageRefreshes,
   DRAFT_RELOAD_SECONDS,
   draftsBody,
+  type AutoPublication,
   type DraftFormState,
   type DraftPageInput,
 } from './draft-pages.ts';
@@ -216,6 +219,12 @@ const PAGE_GROUPS = [
   mountDraftSettingsPages,
 ];
 
+/** Where a registration sent to be published stands, as its page says it. */
+function autoPublicationOf({ blocked, heldBy }: NonNullable<StoredDraftConfig['publication']>): AutoPublication {
+  if (blocked !== undefined) return blocked === 'release-taken-down' ? 'taken-down' : 'blocked';
+  return heldBy === undefined ? 'pending' : 'held';
+}
+
 /** Everything one draft's page shows, loaded for the actor. */
 async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Promise<DraftPageInput> {
   const { draft, publisher } = await loadDraftFor(c, actor, draftId);
@@ -282,9 +291,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
           },
         }),
     mayPublish: mayPublish !== undefined,
-    ...(publication?.generation === view.generation
-      ? { autoPublication: publication.blocked === undefined ? ('pending' as const) : ('blocked' as const) }
-      : {}),
+    ...(publication?.generation === view.generation ? { autoPublication: autoPublicationOf(publication) } : {}),
     job,
     report,
     prepared,
@@ -465,7 +472,13 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
       // A prepared draft whose preparation still holds is published now, with the visibility just sent; otherwise it
       // is prepared again and published once that finishes.
       if (publishAfterPrepare && saved.state === 'READY' && settings.config.releaseVisibility !== undefined) {
-        await publishDraft(c, author.actor, draftId, saved.generation, settings.config.releaseVisibility);
+        try {
+          await publishDraft(c, author.actor, draftId, saved.generation, settings.config.releaseVisibility);
+        } catch (error) {
+          // It is saved, and waits as one whose preparation just ended does; its page says for what.
+          if (!(error instanceof ReleaseHeld)) throw error;
+          await awaitDecision(c.env.DB, draftId, saved.generation, error, c.get('deps').now());
+        }
         deliverOutbox(c);
       }
     });

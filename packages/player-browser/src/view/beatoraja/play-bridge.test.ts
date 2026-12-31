@@ -36,6 +36,7 @@ import {
   TIMER_ENDOFNOTE_1P,
   TIMER_ENDOFNOTE_2P,
   TIMER_FADEOUT,
+  TIMER_FULLCOMBO_1P,
   TIMER_PLAY,
   TIMER_PREVIEW,
   TIMER_READY,
@@ -143,7 +144,7 @@ function createHarness({
     update,
     /** An engine lane command, as the session hands it on (`lane-command` moment). */
     command(command: PlayerUICommand): void {
-      const event = playViewEventFromMoment({ kind: 'lane-command', command });
+      const event = playViewEventFromMoment({ kind: 'lane-command', command, at: now });
       update(event !== undefined ? [event] : []);
     },
     /** A judgment the engine published: the play state takes it, and the session's judge moment goes to the bridge. */
@@ -289,7 +290,8 @@ describe('BeatorajaPlayBridge — construction', () => {
     expect(previewAfter(1500, [{ kind: 'play-start', atMs: 1500 }])).toBeUndefined();
 
     const joined = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
-    joined.joinRunning(100, true);
+    const started = (['scene-start', 'load-end', 'play-start'] as const).map((kind) => ({ kind, atMs: 100 }));
+    joined.update({ nowMs: 2000, state, events: started });
     expect(joined.getTimerStart(TIMER_PLAY)).toBe(100);
     expect(joined.getTimerStart(TIMER_PREVIEW)).toBeUndefined();
   });
@@ -315,6 +317,86 @@ describe('BeatorajaPlayBridge — construction', () => {
     // A replay's mode can change back mid-play; the display returns with it.
     bridge.update({ nowMs: 32, state, events: [], judgeTimingAutoAdjust: 'OFF' });
     expect(bridge.hasOp(BEATORAJA_OP.JUDGE_DISPLAY_HIDDEN)).toBe(false);
+  });
+});
+
+describe('BeatorajaPlayBridge — a view that takes over a running play', () => {
+  const judge = (atMs: number, rest: Partial<Extract<PlayViewEvent, { kind: 'judge' }>>): PlayViewEvent => ({
+    kind: 'judge',
+    judge: 'PERFECT',
+    side: '1P',
+    channel: '11',
+    combo: 1,
+    ...rest,
+    atMs,
+  });
+  const EVENTS: readonly PlayViewEvent[] = [
+    { kind: 'scene-start', atMs: 10 },
+    { kind: 'input-start', atMs: 20 },
+    { kind: 'load-end', atMs: 30 },
+    { kind: 'play-start', atMs: 40 },
+    { kind: 'lane', channel: '11', action: 'flash', atMs: 1000 },
+    judge(1001, { judge: 'GREAT', deltaMs: -12 }),
+    { kind: 'lane', channel: '16', action: 'press', atMs: 1100 },
+    judge(1101, { judge: 'GOOD', channel: '16', deltaMs: 40, combo: 2 }),
+    { kind: 'lane', channel: '16', action: 'release', atMs: 1150 },
+    { kind: 'lane', channel: '13', action: 'press', atMs: 1200 },
+    { kind: 'long-note-start', channel: '13', beat: 4, mode: 'ln', atMs: 1200 },
+    { kind: 'lane-hold', channel: '13', untilBeat: 8, atMs: 1200 },
+    { kind: 'lane', channel: '14', action: 'press', atMs: 1300 },
+    { kind: 'hell-charge', channel: '14', beat: 5, state: 'gaining', atMs: 1310 },
+    judge(1400, { judge: 'POOR', channel: '15', combo: 0 }),
+    { kind: 'poor-bga', shown: true, seconds: 1.4, atMs: 1400 },
+    judge(1500, { channel: '15', deltaMs: 3, combo: 1 }),
+    { kind: 'full-combo', atMs: 1500 },
+    judge(1600, { judge: 'POOR', channel: '12', combo: 1, emptyPoor: true, emptyPoorDeltaMs: 90 }),
+    { kind: 'lane', channel: '12', action: 'flash', atMs: 1990 },
+  ];
+  const engine = engineOf({ currentSeconds: 1.9, currentBeat: 3.8, summary: { total: 9, fullCombo: true } });
+
+  /** What a skin reads at 2000 of a bridge that got `events` as they came, or all at once then. */
+  function shown(events: readonly PlayViewEvent[], frames: 'live' | 'taken-over') {
+    const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    const state = createPlayState({ totalSeconds: 100, view: { covers: [NO_COVER] } });
+    if (frames === 'live') {
+      for (const event of events) {
+        // The engine's verdict comes with the judgment that completes the full combo.
+        const summary = { ...engine.summary, fullCombo: event.atMs >= 1500 };
+        bridge.update({ nowMs: event.atMs, state, engine: { ...engine, summary }, events: [event] });
+      }
+    }
+    bridge.update({ nowMs: 2000, state, engine, events: frames === 'live' ? [] : events });
+    // The best score's timer and the character's follow the frames, not the events: they run from the take-over.
+    const ofFrames = new Set([351, 900, 905, 909]);
+    return {
+      timers: bridge.timerSnapshot().filter(([id]) => !ofFrames.has(id)),
+      ops: bridge.activeOpSnapshot(),
+      lanes: Array.from({ length: 10 }, (_, lane) => bridge.resolveRefValue(500 + lane)),
+      held: ['11', '13', '14', '16'].map((channel) => [
+        bridge.isLaneLNHeld(channel),
+        bridge.hellChargeState(channel, 5),
+      ]),
+      inputs: Array.from({ length: 9 }, (_, index) => bridge.isInputHeld(index)),
+      combo: bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_1P),
+      deltas: [525, 526, 527].map((ref) => bridge.resolveNumberValue(ref)),
+      poor: bridge.isPoorBGAActive(1.7),
+    };
+  }
+
+  it('shows what a view that was there from the start shows', () => {
+    const live = shown(EVENTS, 'live');
+    expect(live.timers).toContainEqual([lnHoldTimerId(1, 3), 1200]);
+    expect(live.timers).toContainEqual([TIMER_FULLCOMBO_1P, 1500]);
+    expect(live.timers).toContainEqual([judgeTimerId(1), 1600]);
+    expect(live.poor).toBe(true);
+    expect(shown(EVENTS, 'taken-over')).toEqual(live);
+  });
+
+  it('shows the same after a seek', () => {
+    const sought: PlayViewEvent = { kind: 'seek', seconds: 1, gauge: 20, judgments: [], atMs: 1700 };
+    const after: PlayViewEvent[] = [sought, judge(1800, { judge: 'BAD', channel: '14', deltaMs: 70, combo: 0 })];
+    // The session drops what the seek made void before it.
+    expect(shown([...EVENTS.slice(0, 4), ...after], 'taken-over')).toEqual(shown([...EVENTS, ...after], 'live'));
   });
 });
 
@@ -361,6 +443,13 @@ describe("BeatorajaPlayBridge — bmz-player's ids", () => {
     frame({ currentSeconds: 5 });
     expect([bridge.resolveNumberValue(19060), bridge.hasOp(19064)]).toEqual([undefined, false]);
     expect(bridge.getTimerStart(19069)).toBe(-1000);
+  });
+
+  it("names the chart's difficulty tables from the host's facts", () => {
+    const { bridge, state } = createHarness({ chart, scroll, bmz: { facts: { sessionMode: 2 } } });
+    bridge.update({ nowMs: 8, state: state(), events: [], hostFacts: { tableLevels: ['★11'] } });
+    expect([bridge.resolveTextContent(20400), bridge.hasOp(20411)]).toEqual(['★11', true]);
+    expect(bridge.resolveNumberValue(1970)).toBe(2);
   });
 
   it("splits the judgments of the keys and the scratch, and tells the 1P plate's direction", () => {
@@ -1111,7 +1200,7 @@ describe('BeatorajaPlayBridge — judgments', () => {
     harness.command({ kind: 'long-note-start', channel: '14', beat: 8, mode: 'ln' });
     harness.update([
       { kind: 'seek', seconds: 2, gauge: 50, judgments: [], atMs: 200 },
-      { kind: 'long-note-start', channel: '15', beat: 8, mode: 'ln' },
+      { kind: 'long-note-start', channel: '15', beat: 8, mode: 'ln', atMs: 200 },
     ]);
     expect([503, 504, 505].map((ref) => harness.bridge.resolveRefValue(ref))).toEqual([0, 0, 8]);
     // The long note dropped by the seek no longer holds its lane.
@@ -1892,13 +1981,16 @@ describe('BeatorajaPlayBridge — POOR BGA tracking', () => {
     expect(harness.bridge.isPoorBGAActive(12)).toBe(false);
     harness.command({ kind: 'trigger-poor-bga', seconds: 12 });
     expect(harness.bridge.isPoorBGAActive(12)).toBe(true);
-    // The next judgment's `clear-poor-bga` does not end it.
-    harness.command({ kind: 'clear-poor-bga' });
+    // The next judgment does not end it.
+    harness.judge({ judge: 'PERFECT', channel: '11', combo: 1 });
     expect(harness.bridge.isPoorBGAActive(12.2)).toBe(true);
     expect(harness.bridge.isPoorBGAActive(12.5)).toBe(false);
     // A later miss restarts the window.
     harness.command({ kind: 'trigger-poor-bga', seconds: 13 });
     expect(harness.bridge.isPoorBGAActive(13.4)).toBe(true);
+    // A seek does.
+    harness.command({ kind: 'clear-poor-bga' });
+    expect(harness.bridge.isPoorBGAActive(13.4)).toBe(false);
   });
 });
 
@@ -2638,7 +2730,7 @@ describe('what the play reads of the player', () => {
   it('reads the inputs of the lanes held', () => {
     const { bridge, state } = createHarness();
     const press = (channel: string, held: boolean): PlayViewEvent =>
-      ({ kind: 'lane', channel, action: held ? 'press' : 'release' }) as PlayViewEvent;
+      ({ kind: 'lane', channel, action: held ? 'press' : 'release', atMs: 0 }) as PlayViewEvent;
     bridge.update({ nowMs: 0, state: state(), events: [press('11', true), press('16', true)] });
     expect([0, 1, 7, 8].map((index) => bridge.isInputHeld(index))).toEqual([true, false, true, true]);
     bridge.update({ nowMs: 10, state: state(), events: [press('11', false)] });

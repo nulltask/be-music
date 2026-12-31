@@ -69,10 +69,15 @@ jobs:
               - 'vite.config.ts'
               - 'tsconfig*.json'
               - '.github/workflows/ci.yml'
+            # Every package an executable bundles (`scripts/lint/workflow-paths.test.ts` checks both lists).
             sea_player:
+              - 'packages/player-terminal/**'
+              - 'packages/player-node-audio/**'
               - 'packages/player-engine/**'
               - 'packages/audio-sample/**'
+              - 'packages/audio-synth/**'
               - 'packages/chart-audio-renderer/**'
+              - 'packages/chart-model/**'
               - 'packages/chart-parser/**'
               - 'packages/chart-source/**'
               - 'packages/shared-utils/**'
@@ -84,7 +89,9 @@ jobs:
               - 'packages/*/tsconfig*.json'
             sea_audio_renderer:
               - 'packages/audio-sample/**'
+              - 'packages/audio-synth/**'
               - 'packages/chart-audio-renderer/**'
+              - 'packages/chart-model/**'
               - 'packages/chart-parser/**'
               - 'packages/chart-source/**'
               - 'packages/shared-utils/**'
@@ -139,6 +146,30 @@ jobs:
           name: compatibility
           path: tmp/compatibility/
           if-no-files-found: error
+
+  # The Deploy workflow applies the migrations before it deploys any code, so none may take away what the code of `main`
+  # or `devel` still uses (docs/versioning.md section 6).
+  migrations:
+    name: Migrations fit the running code
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the deployed branches
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          +refs/heads/main:refs/remotes/origin/main +refs/heads/devel:refs/remotes/origin/devel
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
+        with:
+          node-version-file: .node-version
+          run-install: false
+      # It uses Node's own SQLite and no package, so nothing is installed.
+      - name: Compare the migrated databases
+        run: node scripts/database/check-migrations.ts
 
   coverage-shard:
     name: Test (${{ matrix.shard }}${{ matrix.shard != 'browser' && '/5' || '' }})

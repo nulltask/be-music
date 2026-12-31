@@ -101,6 +101,20 @@ export function isReplayNotePlayed(
   return tag.branch === (branch ?? block.defaultBranch);
 }
 
+/**
+ * The notes of a replay's chart the play played ({@link isReplayNotePlayed}). `chart.notes` holds the notes of every
+ * `#CONDITIONAL` branch, so what asks about the play reads this list.
+ */
+export function listReplayNotesPlayed<Note extends Parameters<typeof isReplayNotePlayed>[0]>({
+  notes,
+  conditionalBlocks,
+}: {
+  readonly notes: readonly Note[];
+  readonly conditionalBlocks?: readonly ReplayConditionalBlock[] | undefined;
+}): readonly Note[] {
+  return conditionalBlocks === undefined ? notes : notes.filter((note) => isReplayNotePlayed(note, conditionalBlocks));
+}
+
 /** `block` as the player of the lane `channel` played it. */
 function readPlayerBlock(
   { timeUs, branch, secondPlayer }: ReplayConditionalBlock,

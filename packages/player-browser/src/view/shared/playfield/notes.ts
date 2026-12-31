@@ -72,7 +72,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const overscan = ctx.noteOverscan;
   ctx.noteLayerPool.begin();
   // AC 34's lane brightness: a black layer over each lane, under everything that scrolls on it.
-  const laneDim = resolveLaneDim(ctx.playFrame?.playOptions.laneBrightness);
+  const laneDim = resolveLaneDim(ctx.playFrame.playOptions.laneBrightness);
   if (laneDim > 0) {
     for (const lane of ctx.play.laneX.values()) {
       ctx.noteLayerPool
@@ -88,14 +88,13 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     ctx.noteLayerPool.end();
     return;
   }
-  const displaySeconds = resolveNoteDisplaySeconds(seconds, ctx.playFrame?.playOptions.judgeTimingMs ?? 0);
+  const displaySeconds = resolveNoteDisplaySeconds(seconds, ctx.playFrame.playOptions.judgeTimingMs);
   const currentBeat = ctx.play.currentBeat(displaySeconds);
   const constant = resolveConstantVisibility({
-    enabled:
-      ctx.playFrame?.playOptions.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
+    enabled: ctx.playFrame.playOptions.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
     durationMs: resolvePlayfieldConstantDurationMs(ctx, seconds),
-    fadeMs: ctx.playFrame?.playOptions.constantFadeMs,
-    noSpeed: ctx.play.playState.view.hiSpeed.locked,
+    fadeMs: ctx.playFrame.playOptions.constantFadeMs,
+    noSpeed: ctx.playFrame.state.view.hiSpeed.locked,
   });
   const opacity = (eventSeconds: number) => resolveConstantAlpha(eventSeconds, displaySeconds, constant);
   // Chart-authored HIDDEN / CHANGE-HS / CRAZY (#843): each note's place, opacity, size and sway, from the engine frame.
@@ -163,11 +162,11 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     findFirstIndexAtOrAfter(ctx.play.drawNotes, currentBeat - ctx.play.maxLongNoteBeatSpan, (note) => note.beat);
   // AC 34's オートスクラッチ表示: the scratch notes AUTO SCRATCH plays are not drawn; they still play and count (#1137).
   const hiddenChannels = resolveHiddenNoteChannels(
-    ctx.playFrame?.playOptions.autoScratchNotes,
+    ctx.playFrame.playOptions.autoScratchNotes,
     ctx.play.autoScratchChannels,
   );
   // LR2's mania drawing options: each note's and mine's place, shift and size, after the chart's own options.
-  const mania = resolveLR2ManiaVisual(ctx.playFrame?.playOptions);
+  const mania = resolveLR2ManiaVisual(ctx.playFrame.playOptions);
   const maniaIndexes = mania !== undefined ? resolveLR2ManiaNoteIndexes(ctx.play.notes, ctx.play.mineNotes) : undefined;
   const maniaUnit = ctx.playfieldSkin.stage.height / LR2_SCREEN_HEIGHT;
   const maniaNowMs = ctx.play.playClock();
@@ -232,7 +231,7 @@ function renderJudgeAreaAndGuides(
   opacity: AlphaAt,
 ): void {
   // beatoraja's judge area: under the notes, so they stay readable.
-  if (ctx.playFrame?.playOptions.showJudgeArea === true && ctx.play.judgeWindows !== undefined) {
+  if (ctx.playFrame.playOptions.showJudgeArea === true && ctx.play.judgeWindows !== undefined) {
     const scrollScales = new Map<object, number>();
     renderJudgeArea({
       lanes: Array.from(ctx.play.laneX, ([channel, lane]) => {
@@ -250,8 +249,8 @@ function renderJudgeAreaAndGuides(
     });
   }
   const guideKinds = resolveShownGuideKinds(
-    ctx.playFrame?.playOptions.bpmGuide,
-    ctx.playFrame?.viewPreferences.bpmGuideKinds,
+    ctx.playFrame.playOptions.bpmGuide,
+    ctx.playFrame.viewPreferences.bpmGuideKinds,
   );
   if (showsAnyGuide(guideKinds) && ctx.play.bpmGuideEvents.length > 0) {
     const first = ctx.play.laneX.values().next().value;
@@ -286,7 +285,7 @@ function renderInvisibleNotes(
 ): void {
   const overscan = ctx.noteOverscan;
   const showInvisibleNotes =
-    ctx.playFrame?.viewPreferences.showInvisibleNotes === true ||
+    ctx.playFrame.viewPreferences.showInvisibleNotes === true ||
     chartDeclaredOptions(ctx.play.resolvedChart).displayInvisible;
   if (showInvisibleNotes && ctx.play.invisibleNotes.length > 0) {
     // Themes can supply a sprite for the overlay (the LR2 family uses the Pop'n green wide note of its 9-keys play
@@ -451,7 +450,7 @@ function renderPlayableNotes(
     const noteLane = applyManiaLane(applyChartLaneVisual(lane, headVisual), maniaPlacement);
     const size = maniaSize(maniaPlacement);
     // beatoraja's mark processed note: a note judged before its time is drawn dimmed until it goes (#1130).
-    const tapAlpha = noteAlpha * resolveProcessedNoteAlpha(ctx.playFrame?.playOptions.markProcessedNotes, note.judged);
+    const tapAlpha = noteAlpha * resolveProcessedNoteAlpha(ctx.playFrame.playOptions.markProcessedNotes, note.judged);
     const style = chartNoteStyle(headVisual);
     // CLONE afterimages go first, so the note draws over them.
     if (headVisual !== undefined && headVisual.clones.length > 0) {

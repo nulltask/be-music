@@ -11,7 +11,7 @@ import type { AddOnBase } from '../drafts/add-ons.ts';
 import type { JobView } from '../drafts/inventory.ts';
 import type { DraftSummary } from '../drafts/list.ts';
 import type { EarlierRevision, MyTrackPage } from '../drafts/tracks.ts';
-import { jobProgressView, preparationHint } from './job-progress.ts';
+import { jobProgressView, preparationHint, publicationStopped } from './job-progress.ts';
 import { RIGHTS_USES, type RightsUse } from '../drafts/rights-model.ts';
 import { UPLOAD_RIGHTS_USES } from '../drafts/start.ts';
 import type { UploadSessionView } from '../drafts/uploads.ts';
@@ -293,6 +293,9 @@ export function draftFormError(problem: {
   }
 }
 
+/** A publication the author sent: on its way, waiting for a moderator, or ended without a Release. */
+export type AutoPublication = 'pending' | 'held' | 'blocked' | 'taken-down';
+
 export interface DraftPageInput {
   showArchive?: boolean;
   issuer?: string | undefined;
@@ -300,7 +303,7 @@ export interface DraftPageInput {
   uploads: UploadSessionView[];
   addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
   mayPublish?: boolean;
-  autoPublication?: 'pending' | 'blocked';
+  autoPublication?: AutoPublication;
   job: JobView | null;
   report: ScanReport | null;
   /** The summary of the latest preparation of the current generation, once one succeeded: of a READY draft or a Release. */
@@ -1205,8 +1208,9 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
   const visibility = draft.config.releaseVisibility;
   const approval = input.addOn && !input.addOn.allowed ? input.addOn : undefined;
   const pending = input.autoPublication === 'pending';
-  const blocked = input.autoPublication === 'blocked';
-  const canReview = !approval && !pending && input.mayPublish === true;
+  const held = input.autoPublication === 'held';
+  const stopped = input.autoPublication !== undefined && !pending && !held;
+  const canReview = !approval && !pending && !held && input.mayPublish === true;
   const status = (message: string, warning = false) =>
     html`<p class="flex items-start gap-2 text-sm" role=${warning ? 'alert' : 'status'}>
       ${warning ? html`<span class="text-destructive shrink-0">${actionIcon('TriangleAlert')}</span>` : nothing}
@@ -1218,8 +1222,8 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
       if (!approval.base || approval.base.add_on_policy === 'closed') return status(t.settings.addOnClosed, true);
       return status(t.settings.addOnAwaiting);
     }
-    if (pending) return waitingStatus(t.settings.publishing);
-    if (blocked) return status(t.settings.publishBlocked, true);
+    if (input.autoPublication === 'pending') return waitingStatus(t.settings.publishing);
+    if (input.autoPublication !== undefined) return status(publicationStopped(t, input.autoPublication), stopped);
     return status(canReview ? t.settings.sendToPublish : t.settings.awaitingPublisher);
   };
   return section(
@@ -1235,7 +1239,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
             >
           </p>`
     }
-    ${notice()} ${canReview ? settingsOpener(t, blocked ? t.settings.reviewAgain : t.settings.review) : nothing}`,
+    ${notice()} ${canReview ? settingsOpener(t, stopped ? t.settings.reviewAgain : t.settings.review) : nothing}`,
   );
 }
 

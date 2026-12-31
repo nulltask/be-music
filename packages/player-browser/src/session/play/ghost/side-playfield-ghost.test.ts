@@ -128,13 +128,18 @@ describe('buildGhostField', () => {
 });
 
 describe('SidePlayfieldGhost', () => {
-  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2', name?: string) {
+  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2', name?: string, overrides?: Partial<GhostTimeline>) {
     const side = resolveGhostSide(SEVEN_KEY, '7')!;
     const notes = [liveNote(1), liveNote(2), liveNote(3)];
     const live = { notes, drawNotes: notes, mineNotes: [], timingResolver: undefined, maxLongNoteBeatSpan: 0 };
     const field = buildGhostField(timeline(), live);
     const effects = target();
-    return { ghost: new SidePlayfieldGhost(timeline({ ruleset }), side, field, effects, name), field, effects, live };
+    return {
+      ghost: new SidePlayfieldGhost(timeline({ ruleset, ...overrides }), side, field, effects, name),
+      field,
+      effects,
+      live,
+    };
   }
 
   test('settles the notes, lights the lanes and shows the plate as the play reaches them', () => {
@@ -157,23 +162,32 @@ describe('SidePlayfieldGhost', () => {
   });
 
   test('uses EX score for a beatoraja ghost and restores zero after rewinding', () => {
-    const { ghost, live } = makeGhost('beatoraja');
-    const play = live as unknown as PlayfieldRuntime;
+    const { ghost } = makeGhost('beatoraja');
     ghost.update(1.02, 0);
-    expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 2, score: 2 });
+    expect(ghost.second.score).toMatchObject({ exScore: 2, score: 2 });
     ghost.update(0, 0);
-    expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 0, score: 0 });
+    expect(ghost.second.score).toMatchObject({ exScore: 0, score: 0 });
+  });
+
+  test.each([
+    ['lr2', 3],
+    ['beatoraja', 1],
+  ] as const)('shows the POOR of a ghost of %s as its ruleset counts it', (ruleset, shownPoor) => {
+    const counts = { perfect: 1, great: 0, good: 0, bad: 0, poor: 1, emptyPoor: 2 };
+    const judgments = timeline().judgments.map((step) => ({ ...step, counts }));
+    const { ghost } = makeGhost(ruleset, undefined, { judgments });
+    expect(ghost.second.score.shownPoor).toBe(0);
+    ghost.update(2.21, 0);
+    expect(ghost.second.score).toMatchObject({ poor: 1, emptyPoor: 2, shownPoor });
   });
 
   test('names the 2P player after the ghost, through a rewind', () => {
     const named = makeGhost('lr2', 'Rival One');
-    const play = named.live as unknown as PlayfieldRuntime;
-    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
+    expect(named.ghost.second.name).toBe('Rival One');
     named.ghost.update(1.02, 0);
     named.ghost.update(0, 0);
-    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
-    const unnamed = makeGhost();
-    expect(unnamed.ghost.present(unnamed.live as unknown as PlayfieldRuntime).secondPlayer).not.toHaveProperty('name');
+    expect(named.ghost.second.name).toBe('Rival One');
+    expect(makeGhost().ghost.second).not.toHaveProperty('name');
   });
 
   test('catches up a jump ahead without the effects on the way, and rewinds a jump back', () => {
@@ -187,7 +201,7 @@ describe('SidePlayfieldGhost', () => {
     expect(effects.judgeSideState['2P'].judge).toBe('');
   });
 
-  test('presents the live play with the ghost’s lanes, notes and HUD in place', () => {
+  test('presents the live play with the ghost’s lanes and notes in place, and its figures as the 2P player’s', () => {
     const { ghost, live } = makeGhost();
     const laneX = new Map();
     const play = {
@@ -195,8 +209,8 @@ describe('SidePlayfieldGhost', () => {
       laneChannels: SEVEN_KEY,
       chartPlayVariant: '7',
       laneX,
-      secondPlayer: undefined,
-      currentSeconds() {
+      twoPlayer: false,
+      playClock() {
         return this === play ? 42 : -1;
       },
     } as unknown as PlayfieldRuntime;
@@ -208,14 +222,15 @@ describe('SidePlayfieldGhost', () => {
     expect(presented.drawNotes).toBe(presented.notes);
     expect(presented.laneX).toBe(laneX);
     // Methods run on the live play itself.
-    expect(presented.currentSeconds()).toBe(42);
-    expect(presented.secondPlayer?.score).toMatchObject({ total: 3, exScore: 0, score: 0 });
+    expect(presented.playClock()).toBe(42);
+    expect(presented.twoPlayer).toBe(true);
+    expect(ghost.second.score).toMatchObject({ total: 3, exScore: 0, score: 0 });
     ghost.update(2.21, 0);
     const later = ghost.present(play);
     expect(later).toBe(presented);
     expect(later.drawNotes.find((note) => note.channel === '21')?.judged).toBe(true);
-    expect(later.secondPlayer?.score).toMatchObject({ perfect: 1, poor: 1, exScore: 2, score: 66666 });
-    expect(later.secondPlayer?.playState).toMatchObject({ combo: 0, maxCombo: 1, gauge: 16, gaugeType: 'GROOVE' });
+    expect(ghost.second.score).toMatchObject({ perfect: 1, poor: 1, exScore: 2, score: 66666 });
+    expect(ghost.second.state).toMatchObject({ combo: 0, maxCombo: 1, gauge: 16, gaugeType: 'GROOVE' });
     // The live play's own arrays are untouched.
     expect(play.notes).toHaveLength(3);
   });
@@ -271,6 +286,7 @@ describe('SidePlayfieldGhost', () => {
     const notes = [liveNote(1), ...hidden];
     const field = buildGhostField(timeline(), {
       ...listNotesInPlay({
+        scorableNotes: notes,
         notes,
         renderNotes: notes,
         renderLandmineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine],

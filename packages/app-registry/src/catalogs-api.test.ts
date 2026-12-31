@@ -1,7 +1,7 @@
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
+import { advanceCatalogs, catalogSnapshotKey, type CatalogTarget } from './catalogs/build.ts';
 import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
@@ -190,6 +190,62 @@ describe('native catalogs', () => {
   });
 });
 
+describe('a catalog snapshot another builder made', () => {
+  /** Makes the current snapshot of `target` one another builder stored, saying `text`; its generation. */
+  async function storedByAnother(target: CatalogTarget, text: string): Promise<number> {
+    const row = await env.DB.prepare(
+      'select generation from catalog_generations where target_kind = ? and target_id = ?',
+    )
+      .bind(target.kind, target.id)
+      .first<{ generation: number }>();
+    // As the Registry named every snapshot before the name said who made it.
+    const key = `catalogs/${target.kind}/${target.id}/${row!.generation}.json`;
+    await env.ARTIFACTS!.delete(catalogSnapshotKey(target, row!.generation));
+    await env.ARTIFACTS!.put(key, text);
+    await env.DB.prepare(
+      'update catalog_generations set snapshot_key = ?, updated_at = 5 where target_kind = ? and target_id = ?',
+    )
+      .bind(key, target.kind, target.id)
+      .run();
+    return row!.generation;
+  }
+
+  test('is built again when it is next read, as a new generation, once', async () => {
+    const { release } = await published('cat-builder', titled('Rebuilt', BEMUSE));
+    const { id } = await json(await registry.request('/v0/me/artist', { as: 'cat-builder' }));
+    const url = `/v0/catalogs/artist/${id}`;
+    const target = { kind: 'artist' as const, id };
+    const before = await registry.request(url);
+    const catalog = await json(before);
+    const generation = await storedByAnother(target, JSON.stringify({ ...catalog, entries: [] }));
+
+    const headers = { 'if-none-match': before.headers.get('etag')! };
+    const reads = await Promise.all([1, 2, 3].map(async () => registry.request(url, { headers })));
+    expect(reads.map(({ status }) => status)).toEqual([200, 200, 200]);
+    for (const response of reads) {
+      expect(await json(response)).toMatchObject({ revision: generation + 1, entries: [{ releaseId: release.id }] });
+    }
+    // A walk through the other builder's snapshot starts again.
+    expect((await registry.request(`${url}?cursor=${generation}.0`)).status).toBe(409);
+    // Nothing was published, so an Account's summary counts no update (`updated_at`).
+    const row = await env.DB.prepare(
+      'select generation, snapshot_key as key, updated_at as updatedAt from catalog_generations where target_id = ?',
+    )
+      .bind(id)
+      .first();
+    expect(row).toEqual({
+      generation: generation + 1,
+      key: catalogSnapshotKey(target, generation + 1),
+      updatedAt: 5,
+    });
+
+    const bemuse = { kind: 'bemuse-artist' as const, id };
+    expect((await registry.request(`/bemuse/artists/${id}/index.json`)).status).toBe(200);
+    await storedByAnother(bemuse, '{"songs":[]}');
+    expect((await json(await registry.request(`/bemuse/artists/${id}/index.json`))).songs).toHaveLength(1);
+  });
+});
+
 describe('Bemuse catalogs', () => {
   test('list Releases with a Bemuse export, per Artist and in all', async () => {
     const plain = await published('bcat-ann', titled('Native Only'));
@@ -276,6 +332,52 @@ describe('moderation', () => {
       json: { decision: 'takedown' },
     });
     expect(again.status).toBe(409);
+  });
+
+  test('of two decisions racing on one report, the first stands and the other changes nothing', async () => {
+    const { release } = await published('mod-eve');
+    const file = async () =>
+      (
+        await json(
+          await registry.request('/v0/reports', {
+            method: 'POST',
+            as: 'mod-reporter',
+            key: steps.key(),
+            json: { releaseId: release.id, category: 'rights', details: 'Mine.', ...RIGHTS_REPORT },
+          }),
+        )
+      ).id as string;
+    const decide = (id: string, as: string, decision: string) =>
+      registry.request(`/v0/admin/reports/${id}/decision`, { method: 'POST', as, json: { decision } });
+    const audited = async (id: string) =>
+      (
+        await env.DB.prepare(`select action, actor_sub from audit_events where target_id = ? order by created_at, id`)
+          .bind(id)
+          .all()
+      ).results.filter((event) => (event.action as string).startsWith('moderation.'));
+
+    const id = await file();
+    // Both moderators read the report as open. The dismissal is written first.
+    const DB = env.DB;
+    let raced: Response | undefined;
+    env.DB = new Proxy(DB, {
+      get(target, property) {
+        const value = Reflect.get(target, property) as unknown;
+        if (typeof value !== 'function') return value;
+        if (property !== 'batch') return (value as (...args: unknown[]) => unknown).bind(target);
+        return async (statements: D1PreparedStatement[]) => {
+          env.DB = DB;
+          raced = await decide(id, 'mod-two', 'dismiss');
+          return target.batch(statements);
+        };
+      },
+    });
+    const late = await decide(id, 'mod-one', 'takedown').finally(() => void (env.DB = DB));
+    expect(raced?.status).toBe(200);
+    expect(late.status).toBe(409);
+    expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(200);
+    expect(await audited(id)).toEqual([{ action: 'moderation.report.dismiss', actor_sub: 'mod-two' }]);
+    expect(await audited(release.id)).toEqual([]);
   });
 
   test('the hold stays until every rights report on the Release is decided', async () => {

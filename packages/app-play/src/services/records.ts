@@ -52,7 +52,8 @@ import {
   type TotaledPlayResult,
 } from '../player-totals.ts';
 import { DAN_RANKS_STORAGE_KEY, listDanRanks, mergeDanRank, parseDanRanks, serializeDanRanks } from '../dan-ranks.ts';
-import { SharedStore, type ExclusiveRun } from '../shared-store.ts';
+import { SharedStore } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 
 export interface RecordsServiceOptions {
   /** The library the charts are hashed from: the sources their files are in. */
@@ -61,8 +62,6 @@ export interface RecordsServiceOptions {
   readonly judgeRuleset: () => RulesetId;
   /** The wall clock, in ms since the epoch, a record's last play is dated by. */
   readonly now?: () => number;
-  /** Runs a save while no other tab runs one (`withPageLock` in the page). Without it a save runs at once. */
-  readonly exclusive?: ExclusiveRun;
 }
 
 const LR2_RECORD_SLOTS: readonly LR2RecordSlot[] = ['d-battle', 'sp-to-dp', 'extra'];
@@ -80,7 +79,7 @@ const pageStorage = () => window.localStorage;
 
 /**
  * Makes `entries` the stored ones of `text`, in the same map. A text that holds none and does not read as an empty store
- * (`empty`) is another revision's, which leaves the entries as they are.
+ * (`empty`) is broken or of a retired version, which leaves the entries as they are.
  */
 function takeStoredEntries<T>(
   entries: Map<string, T>,
@@ -101,43 +100,40 @@ export class RecordsService {
   /** Finds the records of charts and courses that are not read yet. */
   private readonly recordKeys = new BestRecordKeyIndex(this.chartBestRecords);
   private readonly recordStore = new SharedStore({
-    key: CHART_BEST_RECORDS_STORAGE_KEY,
+    key: storageKey(CHART_BEST_RECORDS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       takeStoredEntries(this.chartBestRecords, text, parseChartBestRecords, serializeChartBestRecords(new Map()));
       this.recordKeys.reset();
     },
     write: () => serializeChartBestRecords(this.chartBestRecords),
-    exclusive: (name, action) => this.exclusive(name, action),
   });
   /** The highest dan cleared per judge ruleset and key mode (`danRankKey`), persisted in `localStorage`. */
   public readonly danRanks = new Map<string, DanRank>();
   /** {@link currentDanRanks}'s answer, kept until a rank changes or the judge ruleset does. */
   private danRankList: { ruleset: RulesetId; list: readonly BeMusicDanRank[] } | undefined;
   private readonly danRankStore = new SharedStore({
-    key: DAN_RANKS_STORAGE_KEY,
+    key: storageKey(DAN_RANKS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       takeStoredEntries(this.danRanks, text, parseDanRanks, serializeDanRanks(new Map()));
       this.danRankList = undefined;
     },
     write: () => serializeDanRanks(this.danRanks),
-    exclusive: (name, action) => this.exclusive(name, action),
   });
   /** What the player has played on this device over every chart and ruleset, persisted in `localStorage`. */
   private totals: PlayerTotals = EMPTY_PLAYER_TOTALS;
   private readonly totalsStore = new SharedStore({
-    key: PLAYER_TOTALS_STORAGE_KEY,
+    key: storageKey(PLAYER_TOTALS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       const stored = parsePlayerTotals(text);
-      // A text that cannot be read (another revision's) leaves the totals as they are.
+      // A text that cannot be read (broken, or of a retired version) leaves the totals as they are.
       if (stored === EMPTY_PLAYER_TOTALS && text !== null) return false;
       this.totals = stored;
       return true;
     },
     write: () => serializePlayerTotals(this.totals),
-    exclusive: (name, action) => this.exclusive(name, action),
   });
   /** The results counted into the totals, so that one shown on a second screen counts once. */
   private readonly totaled = new WeakSet<object>();
@@ -158,13 +154,11 @@ export class RecordsService {
   private readonly collection: () => BrowserChartCollection;
   private readonly judgeRuleset: () => RulesetId;
   private readonly now: () => number;
-  private readonly exclusive: ExclusiveRun;
 
   public constructor(options: RecordsServiceOptions) {
     this.collection = options.collection;
     this.judgeRuleset = options.judgeRuleset;
     this.now = options.now ?? Date.now;
-    this.exclusive = options.exclusive ?? ((_name, action) => action());
   }
 
   /** Takes over the records, dan ranks and totals another tab kept: call it when that tab's writes are announced. */
@@ -172,13 +166,6 @@ export class RecordsService {
     this.recordStore.refresh();
     this.danRankStore.refresh();
     this.totalsStore.refresh();
-  }
-
-  /** Stores what still waits for its turn to be stored: call it when the page is put away. */
-  public flush(): void {
-    this.recordStore.flush();
-    this.danRankStore.flush();
-    this.totalsStore.flush();
   }
 
   /** Makes a change to the records as every tab keeps them, and stores them. */

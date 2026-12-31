@@ -26,6 +26,7 @@ import {
   type LR2ResultState,
 } from '@be-music/skin-lr2/state';
 import { scrollCourseStages, type ChartRanking, type PlayResult } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { Color, Container, Graphics, type Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
@@ -114,10 +115,65 @@ export interface LR2ResultViewOptions {
 /** What the elements of a result read on one frame. */
 interface LR2ResultContext extends LR2SceneContext {
   readonly result: PlayResult;
-  /** The best record the play met. */
-  readonly record: { readonly exScore?: number } | undefined;
+  /** The best record the play met and its target ({@link lr2ResultComparison}). */
+  readonly comparison: ReturnType<typeof lr2ResultComparison>;
   /** The play stands on the 2P side. */
   readonly flipped: boolean;
+}
+
+/** Whether `result` shows on the 2P side: the result skin's own say, and without one the play skin's. */
+function isResultFlipped(skin: Pick<LR2Skin, 'scratchFlip'>, result: PlayResult): boolean {
+  return skin.scratchFlip?.flipResult ?? result.flipResult === true;
+}
+
+/**
+ * What `skin` compares a result with: the best record from before the play, and the target. A skin written for beatoraja
+ * reads both on every result, as beatoraja does. One written for LR2 reads the record off the chart's facts, and a course
+ * run has no one chart; a NONSTOP run is one play and has a play's target. What LR2 shows of a course's record and of a
+ * target on a course's result is not documented, so its skins show no record there, and no target of an EXPERT / GRADE
+ * course.
+ */
+export function lr2ResultComparison(
+  skin: Pick<LR2Skin, 'dialect'>,
+  { result, chartFacts, previousBest }: Pick<ResultFrame, 'result' | 'chartFacts' | 'previousBest'>,
+): { readonly record?: BeMusicChartBestRecord; readonly target?: NonNullable<PlayResult['target']> } {
+  const readsAsBeatoraja = skin.dialect === 'beatoraja';
+  const record = (readsAsBeatoraja ? previousBest : undefined) ?? chartFacts?.record;
+  const target = readsAsBeatoraja || result.run !== 'course' ? result.target : undefined;
+  return { ...(record !== undefined ? { record } : {}), ...(target !== undefined ? { target } : {}) };
+}
+
+/**
+ * What `skin` reads of the result `frame` shows: LR2's ids, and beatoraja's (`beatorajaIds`) over them for a skin of its
+ * dialect.
+ */
+export function readLR2Result(
+  frame: ResultFrame,
+  skin: Pick<LR2Skin, 'customOps' | 'dialect' | 'numbers' | 'scratchFlip'>,
+  frameRate: LR2FrameRate,
+  beatorajaIds?: ResultIds,
+): LR2ResultState {
+  const { result } = frame;
+  const state = resolveLR2ResultState({
+    ...lr2SceneInputs(frame, frame.playChart ?? result.chart.chart, frameRate),
+    ...lr2ResultRanking(frame.ranking),
+    result,
+    ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
+    ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
+    ...lr2ResultComparison(skin, frame),
+    ...(result.gaugeTotal !== undefined ? { gaugeTotal: result.gaugeTotal } : {}),
+    // A course run longer than LR2's five stage rows (texts 150-154) scrolls its stage list to show every stage.
+    ...(result.course !== undefined
+      ? {
+          course: scrollCourseStages(result.course, frame.clock.nowMs - frame.clock.enteredAtMs, LR2_COURSE_STAGE_ROWS),
+        }
+      : {}),
+    flipResult: isResultFlipped(skin, result),
+    rankingCounts: showsLR2RankingCounts(skin),
+    // The skin's own options: LITONE4-style result skins gate most of their chrome on them.
+    customOps: skin.customOps,
+  });
+  return beatorajaIds !== undefined ? withBeatorajaIds(state, beatorajaIds.read(frame)) : state;
 }
 
 /** The LR2 result view. See the module comment. */
@@ -259,36 +315,10 @@ export class LR2ResultView implements ResultView {
       this.cachedDesignWidth = designWidth;
       this.cachedDesignHeight = designHeight;
     }
-    const { result } = frame;
-    // The result skin's own say comes first; without one the play skin's stands.
-    const flipped = skin.scratchFlip?.flipResult ?? result.flipResult === true;
-    const state = resolveLR2ResultState({
-      ...lr2SceneInputs(frame, frame.playChart ?? result.chart.chart, this.frameRate),
-      ...lr2ResultRanking(frame.ranking),
-      result,
-      ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
-      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
-      ...(result.target !== undefined ? { target: result.target } : {}),
-      ...(result.gaugeTotal !== undefined ? { gaugeTotal: result.gaugeTotal } : {}),
-      // A course run longer than LR2's five stage rows (texts 150-154) scrolls its stage list to show every stage.
-      ...(result.course !== undefined
-        ? {
-            course: scrollCourseStages(
-              result.course,
-              frame.clock.nowMs - frame.clock.enteredAtMs,
-              LR2_COURSE_STAGE_ROWS,
-            ),
-          }
-        : {}),
-      flipResult: flipped,
-      rankingCounts: showsLR2RankingCounts(skin),
-      // The skin's own options: LITONE4-style result skins gate most of their chrome on them.
-      customOps: skin.customOps,
-    });
     this.drawSkin(
       frame,
-      flipped,
-      this.beatorajaIds !== undefined ? withBeatorajaIds(state, this.beatorajaIds.read(frame)) : state,
+      isResultFlipped(skin, frame.result),
+      readLR2Result(frame, skin, this.frameRate, this.beatorajaIds),
     );
   }
 
@@ -345,7 +375,7 @@ export class LR2ResultView implements ResultView {
     const context: LR2ResultContext = {
       skin,
       result,
-      record: frame.chartFacts?.record,
+      comparison: lr2ResultComparison(skin, frame),
       flipped,
       state,
       textures: this.skinTextures.asReadonlyMap(),
@@ -415,7 +445,7 @@ export class LR2ResultView implements ResultView {
     chart: LR2ScoreChartElement,
     dst: LR2DestinationRect,
   ): void {
-    const { result, record } = ctx;
+    const { result, comparison } = ctx;
     const { index } = chart.source;
     const exMax = result.score.total * 2;
     if (exMax <= 0) return;
@@ -423,7 +453,11 @@ export class LR2ResultView implements ResultView {
       points:
         index === 0
           ? result.scoreHistory.map((sample) => ({ x: sample.progress, y: sample.exScore / exMax }))
-          : paceLR2ScoreGraph(result.scoreHistory, (index === 1 ? record : result.target)?.exScore ?? 0, exMax),
+          : paceLR2ScoreGraph(
+              result.scoreHistory,
+              (index === 1 ? comparison.record : comparison.target)?.exScore ?? 0,
+              exMax,
+            ),
       label: `scorechart[idx=${index}]`,
     });
   }

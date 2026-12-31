@@ -270,7 +270,11 @@ describe('fetchScoreboardTopReplay', () => {
     await expect(
       fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl, rivals: true }),
     ).resolves.toBeUndefined();
-    expect(urls).toEqual(['/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1']);
+    expect(urls).toEqual([
+      '/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1',
+      // Refused, it asks whether the session has only ended.
+      '/api/auth/get-session',
+    ]);
   });
 
   test('has none for an unranked chart or a replay that cannot be read', async () => {
@@ -591,7 +595,7 @@ describe('describeScoreboardResult board', () => {
     expect(describeScoreboardResult(accepted, 'lr2', 'main')).toBe(`${plain} · main board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'assisted')).toBe(`${plain} · assisted board`);
     expect(describeScoreboardResult(accepted, 'lr2', 'unranked')).toBe(plain);
-    const stored = { ...accepted, unranked: 'no-save' };
+    const stored = { ...accepted, unranked: 'no-save' as const };
     expect(describeScoreboardResult(stored, 'lr2', 'assisted')).toBe(
       'Scoreboard: stored, not ranked (an option that saves no record was on)',
     );

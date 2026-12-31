@@ -93,6 +93,18 @@ export function pickActiveFamilyForScene(
 }
 
 /**
+ * Whether the skins in use may ask for the ids bmz-player adds to beatoraja's: a beatoraja theme's, and an LR2 decide,
+ * play or result skin written for beatoraja.
+ */
+export function usesBeatorajaIds(state: FamilyDispatchState): boolean {
+  const uses = (family: SkinFamilyId): boolean =>
+    state.skinFamilyOverride === 'auto' || state.skinFamilyOverride === family;
+  if (uses('beatoraja') && state.beatorajaTheme !== undefined) return true;
+  const skins = [state.decideSkin, state.resultSkin, ...Object.values(state.playSkins)];
+  return uses('lr2') && skins.some((skin) => skin?.dialect === 'beatoraja');
+}
+
+/**
  * Subset of {@link FamilyDispatchState} {@link hasAnyLR2Skin} actually reads. Lets callers pass a snapshot that
  * doesn't carry the beatoraja / override fields (e.g. when probing inside `rebuildSkinFamilyPicker`).
  */

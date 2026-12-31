@@ -414,11 +414,12 @@ test("a side's view of the chart holds its own notes, dummy notes included", () 
   const lists = { notes, scorableNotes: notes, landmineNotes: [], invisibleNotes: notes, laneSoundNotes: notes };
   const prepared = {
     ...lists,
+    freeZoneNotes: notes,
     laneBindings: [],
     inputTokenToChannels: new Map(),
   } as Partial<PreparedPlaybackChartData>;
   const side = selectPlaybackChartSide({ ...prepared, dummyNotes: notes } as PreparedPlaybackChartData, 2);
-  for (const list of [side.scorableNotes, side.invisibleNotes, side.dummyNotes!]) {
+  for (const list of [side.scorableNotes, side.invisibleNotes, side.dummyNotes!, side.freeZoneNotes]) {
     expect(list.map((note) => note.channel)).toEqual(['21', '26']);
   }
   expect(selectPlaybackChartSide(prepared as PreparedPlaybackChartData, 1)).not.toHaveProperty('dummyNotes');

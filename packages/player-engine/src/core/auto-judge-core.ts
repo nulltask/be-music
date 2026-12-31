@@ -1,4 +1,3 @@
-import { toJudgeUs } from './judge-core-score.ts';
 import { retireDummyNotes, rewindDummyNotes } from './dummy-notes.ts';
 import { compareJudgedNotes } from './note-order.ts';
 import {
@@ -31,6 +30,7 @@ import {
 } from './judge-rules.ts';
 import { clampToReversal } from './judge-core-score.ts';
 import { applyJudgeToSummary } from './scoring.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The judge core of AUTO play: every judgment resolves as a PGREAT when chart time reaches it — a tap note and a charge
@@ -52,6 +52,8 @@ export interface AutoJudgeConfig {
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
   dummyNotes: TimedPlayableNote[] | undefined;
+  /** The FREE ZONE notes of `17` and `27`, which are only drawn: a `#CONDITIONAL` block switches them with the others. */
+  freeZoneNotes: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
@@ -119,7 +121,7 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
   if (input.kind !== 'finish' && state.config.conditional) {
     const { conditional } = state.config;
     let block = nextConditionalSeconds(conditional, state.conditionalCursor);
-    while (block !== undefined && toJudgeUs(block) <= toJudgeUs(input.nowSec)) {
+    while (block !== undefined && toMicroseconds(block) <= toMicroseconds(input.nowSec)) {
       const at = clampToReversal(state.config, block);
       applyDueJudgements(state, at, emit);
       if (input.kind === 'advance') drainPendingLongNotes(state, at, emit);
@@ -287,7 +289,10 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
   const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   while (state.judgeCursor < scorableNotes.length) {
     const note = scorableNotes[state.judgeCursor]!;
-    if (note.seconds > safeReferenceSeconds || (block !== undefined && toJudgeUs(note.seconds) >= toJudgeUs(block))) {
+    if (
+      note.seconds > safeReferenceSeconds ||
+      (block !== undefined && toMicroseconds(note.seconds) >= toMicroseconds(block))
+    ) {
       break;
     }
     state.judgeCursor += 1;
@@ -344,7 +349,7 @@ function drainPendingLongNotes(state: AutoJudgeState, referenceSeconds: number, 
     const pending = pendingNotes[0]!;
     if (
       pending.endSeconds > safeReferenceSeconds ||
-      (block !== undefined && toJudgeUs(pending.endSeconds) >= toJudgeUs(block))
+      (block !== undefined && toMicroseconds(pending.endSeconds) >= toMicroseconds(block))
     ) {
       break;
     }

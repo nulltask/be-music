@@ -5,9 +5,11 @@ import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { INERT_HEADERS } from '../http/inert-headers.ts';
 import { Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, archiveStream, readArchiveIndex, type ArchiveIndex } from '../prepare/archive-run.ts';
 import { ARCHIVE_ALLOWED, isArchiveRole } from './archive-rights.ts';
+import type { Row } from '../db/rows.ts';
 
 /** A byte range of a file: `offset` and `length` within its size. */
 export interface ByteRange {
@@ -52,14 +54,12 @@ export function etagMatches(header: string | undefined, etag: string): boolean {
  */
 export const PUBLIC_MAX_AGE_SECONDS = 60;
 
-/** Headers every published file carries: readable from any page, never run, not cached for long. */
+/** Headers every published file carries: embeddable in any page, never run, not cached for long. */
 const contentHeaders = (contentType: string, etag: string) => ({
   'content-type': contentType,
   etag,
   'accept-ranges': 'bytes',
   'cache-control': `public, max-age=${PUBLIC_MAX_AGE_SECONDS}`,
-  'access-control-allow-origin': '*',
-  'access-control-expose-headers': 'accept-ranges, content-disposition, content-length, content-range, etag',
   'cross-origin-resource-policy': 'cross-origin',
   ...INERT_HEADERS,
 });
@@ -158,13 +158,7 @@ async function servableRelease(c: AppContext, releaseId: string): Promise<{ bemu
     `select state, visibility, bemuse_prefix, held_at, (${addOnSourceAvailable('r')}) as source_available from releases r where id = ?`,
   )
     .bind(releaseId)
-    .first<{
-      state: string;
-      visibility: string;
-      bemuse_prefix: string | null;
-      held_at: number | null;
-      source_available: number;
-    }>();
+    .first<Row<'releases', 'state' | 'visibility' | 'bemuse_prefix' | 'held_at'> & { source_available: number }>();
   if (row === null || row.visibility === 'private') throw new Problem(404, 'not-found', 'No such file.');
   if (row.state !== 'published' || row.held_at !== null || row.source_available !== 1) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
@@ -197,7 +191,7 @@ export function bemuseFileMediaType(path: string): string | undefined {
 export function createDeliveryRoutes() {
   const delivery = new Hono<AppEnv>();
 
-  delivery.get('/releases/:releaseId/files/:sha256', async (c) => {
+  publicRead(delivery, '/releases/:releaseId/files/:sha256', async (c) => {
     const releaseId = c.req.param('releaseId');
     const sha256 = c.req.param('sha256');
     if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
@@ -211,7 +205,7 @@ export function createDeliveryRoutes() {
        order by b.role in ('original-archive', 'compact-archive') desc limit 1`,
     )
       .bind(releaseId, sha256)
-      .first<{ media_type: string; role: string; title: string }>();
+      .first<Row<'release_blobs', 'media_type' | 'role'> & Row<'tracks', 'title'>>();
     if (listed === null) throw new Problem(404, 'not-found', 'No such file.');
     const fileName = { 'original-archive': `${listed.title}.zip`, 'compact-archive': `${listed.title} (compact).zip` }[
       listed.role
@@ -246,7 +240,7 @@ export function createDeliveryRoutes() {
     );
   });
 
-  delivery.get('/releases/:releaseId/bemuse/*', async (c) => {
+  publicRead(delivery, '/releases/:releaseId/bemuse/*', async (c) => {
     const releaseId = c.req.param('releaseId');
     const prefix = `/releases/${releaseId}/bemuse/`;
     const path = percentDecoded(c.req.path.slice(prefix.length)) ?? '';
@@ -256,15 +250,6 @@ export function createDeliveryRoutes() {
     if (bemusePrefix === null) throw new Problem(404, 'not-found', 'No such file.');
     return serveObject(c, `${bemusePrefix}${path}`, mediaType, (object) => object.httpEtag);
   });
-
-  delivery.options('/releases/*', (c) =>
-    c.body(null, 204, {
-      'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, HEAD',
-      'access-control-allow-headers': 'range, if-none-match',
-      'access-control-max-age': '86400',
-    }),
-  );
 
   return delivery;
 }

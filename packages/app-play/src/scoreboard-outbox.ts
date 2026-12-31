@@ -38,12 +38,15 @@ export interface OutboxEntry<K extends OutboxKind = OutboxKind> {
   readonly kind: K;
   readonly submission: Submissions[K];
   /**
-   * Whose play it is (`currentLibraryOwner`), and so the only account it is sent to. A page opened offline cannot tell
+   * Whose play it is (`currentLibraryOwner`), and so the only account it is sent to. A guest's become the account's that
+   * Accounts merges the guest into (`services/linked-guests.ts`). A page opened offline cannot tell
    * (`UNVERIFIED_OWNER`): its plays go to the account signed in once the player is online.
    */
   readonly owner: string;
   /** What the play is compared with; none for a course run, which is always sent. */
   readonly standing?: PlayStanding;
+  /** When the Scoreboard first and last answered that it cannot take the play as it is today (`Date.now`). */
+  readonly unread?: { readonly since: number; readonly last: number };
 }
 
 /** The plays of one player that one best is kept of: the owner, and a {@link PlayStanding} without its EX-SCORE. */
@@ -105,6 +108,38 @@ function mayPass(httpStatus: number): boolean {
   return httpStatus === 401 || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500;
 }
 
+/**
+ * The refusals that say what a play is, which no version of the Scoreboard takes. Any other one may be about the
+ * versions of the two sides: the formats change while they are at version 0 (docs/versioning.md), and a page can be
+ * older or newer than the Scoreboard. That includes a play that does not match its chart, since the page has compared
+ * the two itself before it sent them, and the Scoreboard's own comparison is corrected from time to time.
+ */
+export const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
+  'auto-play',
+  'two-player',
+  'missing-fingerprint',
+  'not-a-course-run',
+  'play-already-submitted',
+  'body-too-large',
+]);
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** How long a play the Scoreboard cannot read is kept for a version that can. */
+const UNREAD_KEPT_MS = 30 * DAY_MS;
+
+/** Whether a play is kept because the Scoreboard of today cannot read it, not because it could not be asked. */
+function isUnread({ result, kept }: Delivery): boolean {
+  return kept && result?.status === 'failed' && !mayPass(result.httpStatus);
+}
+
+/** Whether the Scoreboard may be another version by now: asked after an hour, then at twice the distance up to a day. */
+function isAskedAgain({ since, last }: NonNullable<OutboxEntry['unread']>): boolean {
+  const waited = Date.now() - last;
+  // A clock that was put back says nothing.
+  return waited < 0 || waited >= Math.min(Math.max(last - since, HOUR_MS), DAY_MS);
+}
+
 /** Whether a play of `owner` can be sent later. A signed-out player's cannot: it belongs to no account. */
 function isKeptFor(owner: string | undefined): owner is string {
   return owner === UNVERIFIED_OWNER || owner?.startsWith('account-') === true;
@@ -155,7 +190,9 @@ export class ScoreboardOutbox {
     const known = await Promise.all([store.best(place), store.waitingAt(place)]).catch(() => undefined);
     if (known === undefined) return undefined;
     const [taken, waiting] = known;
-    const exScores = [taken, ...waiting.map((stored) => readEntry(stored)?.standing?.exScore)].filter(
+    // A play the Scoreboard cannot read may never be taken, so it does not hold back a lower one.
+    const entries = waiting.map(readEntry).filter((entry) => entry?.unread === undefined);
+    const exScores = [taken, ...entries.map((entry) => entry?.standing?.exScore)].filter(
       (exScore) => typeof exScore === 'number',
     );
     return exScores.length === 0 ? undefined : Math.max(...exScores);
@@ -185,9 +222,10 @@ export class ScoreboardOutbox {
       const kept = await written;
       await this.noteTaken(owner, standing, sent);
       if (kept && !sent.kept) await this.strikeOff(id);
+      if (kept && isUnread(sent)) await this.keepUnread(id, entry);
       return { ...sent, kept: sent.kept && kept };
     });
-    if (delivery!.kept) this.retryLater();
+    if (delivery!.kept && !isUnread(delivery!)) this.retryLater();
     return delivery!;
   }
 
@@ -225,12 +263,15 @@ export class ScoreboardOutbox {
         // Gone: another tab has sent it.
         if (entry === undefined || (entry.owner !== session.owner && entry.owner !== UNVERIFIED_OWNER))
           return undefined;
-        const answer = await this.deliver(entry.kind, entry.submission, entry.owner);
+        if (entry.unread !== undefined && !isAskedAgain(entry.unread)) return undefined;
+        let answer = await this.deliver(entry.kind, entry.submission, entry.owner);
+        if (isUnread(answer)) answer = { ...answer, kept: await this.keepUnread(id, entry) };
         await this.noteTaken(session.owner, entry.standing, answer);
         if (!answer.kept) await this.strikeOff(id);
         return answer;
       });
       if (delivery === undefined) continue;
+      if (isUnread(delivery)) continue;
       if (delivery.kept) {
         left = true;
         // Too many at once: the others would be refused as well. After any other failure they may still go through.
@@ -256,7 +297,7 @@ export class ScoreboardOutbox {
         client: this.options.client,
         ...(owner !== undefined && owner !== UNVERIFIED_OWNER ? { owner } : {}),
       });
-      return { result, kept: result.status === 'failed' && mayPass(result.httpStatus) };
+      return { result, kept: result.status === 'failed' && !REFUSED_FOR_GOOD.has(result.error) };
     } catch (error) {
       return { error, kept: true };
     }
@@ -274,6 +315,19 @@ export class ScoreboardOutbox {
     await this.options.store
       .raiseBest(placeOf(owner, standing), standing.exScore)
       .catch((error: unknown) => this.options.warn('what the Scoreboard has taken could not be kept', error));
+  }
+
+  /** Notes that the Scoreboard could not read a play. Answers whether the play stays: it has waited too long otherwise. */
+  private async keepUnread(id: string, entry: OutboxEntry): Promise<boolean> {
+    const last = Date.now();
+    const since = entry.unread?.since ?? last;
+    if (last - since >= UNREAD_KEPT_MS) return false;
+    await this.options.store
+      .write(id, { ...entry, unread: { since, last } })
+      .catch((error: unknown) =>
+        this.options.warn('a play the Scoreboard cannot read is asked about too often', error),
+      );
+    return true;
   }
 
   /** A play that stays stored by mistake is only sent once more. */

@@ -111,11 +111,10 @@ test('effect mapping uses exactly successful combo judgments or explicit POOR tr
   expect(
     resolveBmsonBGAEventInput({ kind: 'combo', seconds: 2, value: 0, reason: 'judge', judge: 'BAD' }),
   ).toBeUndefined();
-  expect(resolveBmsonBGAEventInput({ kind: 'poor-bga', seconds: 2, action: 'trigger' })).toEqual({
+  expect(resolveBmsonBGAEventInput({ kind: 'poor-bga', seconds: 2 })).toEqual({
     seconds: 2,
     condition: 'miss',
   });
-  expect(resolveBmsonBGAEventInput({ kind: 'poor-bga', seconds: 2, action: 'clear' })).toBeUndefined();
 });
 
 test('absolute chart-time subtraction reaches authored millisecond boundaries without a floating-point delay', () => {

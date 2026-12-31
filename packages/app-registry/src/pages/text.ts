@@ -143,6 +143,10 @@ const TEXT = {
       publishing: 'Applying your visibility settings…',
       publishBlocked:
         'We couldn’t apply your visibility settings. Check your publishing permissions and package settings.',
+      publishHeld:
+        'A moderator is reviewing a report about a release in the same distribution, or one with the same chart file. If the report is dismissed, this registration is published without further action.',
+      publishTakenDown:
+        'The release under review was taken down, so this registration was not published. If you hold the rights to distribute it, submit the registration again.',
       awaitingPublisher:
         'Your visibility settings will take effect when a team owner or admin completes the registration.',
       sendToPublish: 'Review and submit your registration to apply your visibility settings.',
@@ -521,6 +525,10 @@ const TEXT = {
       reviewAgain: '登録内容をもう一度確認する',
       publishing: '公開範囲を反映しています。',
       publishBlocked: '公開範囲を反映できませんでした。公開権限とパッケージへの収録設定を確認してください。',
+      publishHeld:
+        '同じ配布のリリースか、同じ譜面ファイルを含むリリースが、通報により確認待ちになっています。通報が却下されれば、この登録は自動で公開されます。',
+      publishTakenDown:
+        '確認待ちだったリリースが取り下げられたため、この登録は公開しませんでした。配布する権利がある場合は、もう一度登録してください。',
       awaitingPublisher: 'チームのオーナーまたは管理者が登録を完了すると、公開範囲が反映されます。',
       sendToPublish: '登録内容を確認して送信すると、設定した公開範囲が反映されます。',
       background: '登録後はページを閉じても、配信準備が進みます。',

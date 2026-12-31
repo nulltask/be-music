@@ -1,6 +1,10 @@
 import * as v from 'valibot';
 import { searchTextCondition, searchTotal } from '../browse/search-text.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { toStatement } from '../d1.ts';
+import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -28,27 +32,29 @@ export const courseCreateSchema = v.strictObject({
   visibility: v.optional(v.picklist(COURSE_VISIBILITIES)),
 });
 
-interface CourseRow {
-  id: string;
-  owner_publisher_id: string;
-  slug: string;
-  name: string;
-  kind: CourseKindName;
-  visibility: CourseDraftDefinition['visibility'];
-  state: CourseState;
-  current_revision_id: string | null;
-  next_revision: number;
-  created_at: number;
-  updated_at: number;
-  owner_kind: 'artist' | 'team';
-  owner_slug: string;
-  owner_name: string;
-  owner_status: string;
-  revision: number | null;
-  course_fingerprint: string | null;
-  definition_json: string | null;
-  published_at: number | null;
-}
+type CourseRow = Row<
+  'courses',
+  | 'id'
+  | 'owner_publisher_id'
+  | 'slug'
+  | 'name'
+  | 'kind'
+  | 'visibility'
+  | 'state'
+  | 'current_revision_id'
+  | 'next_revision'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  owner_kind: Cell<'publishers', 'kind'>;
+  owner_slug: Cell<'publishers', 'slug'>;
+  owner_name: Cell<'publishers', 'display_name'>;
+  owner_status: Cell<'publishers', 'status'>;
+  revision: Cell<'course_revisions', 'revision'> | null;
+  course_fingerprint: Cell<'course_revisions', 'course_fingerprint'> | null;
+  definition_json: Cell<'course_revisions', 'definition_json'> | null;
+  published_at: Cell<'course_revisions', 'published_at'> | null;
+};
 
 export interface CourseRevisionView {
   id: string;
@@ -128,30 +134,6 @@ async function courseFor(c: AppContext, actor: Actor, courseId: string, action: 
   throw new Problem(403, 'forbidden', 'You cannot change this Course.');
 }
 
-function auditStatement(
-  c: AppContext,
-  actor: Actor,
-  publisherId: string,
-  action: string,
-  targetId: string,
-  detail: Record<string, unknown>,
-  condition = '1',
-) {
-  return c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
-  ).bind(
-    newId(c),
-    actor.sub,
-    publisherId,
-    action,
-    targetId,
-    c.get('requestId'),
-    c.get('deps').now(),
-    JSON.stringify(detail),
-  );
-}
-
 /** Creates a Course with a draft of no stages; nothing is public until its first revision. */
 export async function createCourse(
   c: AppContext,
@@ -185,7 +167,16 @@ export async function createCourse(
         `insert into course_drafts (course_id, generation, definition_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify(draft), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'course.create', id, { slug, kind: input.kind }),
+      toStatement(
+        c,
+        auditStatement(c, {
+          actorSub: actor.sub,
+          publisherId: publisher.id,
+          action: 'course.create',
+          targetId: id,
+          detail: { slug, kind: input.kind },
+        }),
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Course already uses this slug.');
@@ -267,7 +258,7 @@ async function readDraft(c: AppContext, courseId: string): Promise<CourseDraftVi
     'select generation, definition_json, updated_at from course_drafts where course_id = ?',
   )
     .bind(courseId)
-    .first<{ generation: number; definition_json: string; updated_at: number }>();
+    .first<Row<'course_drafts', 'generation' | 'definition_json' | 'updated_at'>>();
   if (draft === null) throw notFound('The Course draft');
   return {
     courseId,
@@ -306,22 +297,22 @@ export async function updateCourseDraft(
   if (draft.generation !== generation) throw draftChanged();
   const definition = normalizeCourseDraft({ ...draft.definition, ...patch });
   const DB = c.env.DB;
-  const [updated] = await DB.batch([
-    DB.prepare(
+  const updated = await runChange(DB, {
+    change: DB.prepare(
       `update course_drafts set generation = ?2 + 1, definition_json = ?3, updated_by_account_sub = ?4,
          updated_at = ?5 where course_id = ?1 and generation = ?2`,
     ).bind(courseId, generation, JSON.stringify(definition), actor.sub, c.get('deps').now()),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'course.draft.update',
-      courseId,
-      { generation: generation + 1, fields: Object.keys(patch) },
-      'changes() > 0',
-    ),
-  ]);
-  if (updated!.meta.changes === 0) throw draftChanged();
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'course.draft.update',
+        targetId: courseId,
+        detail: { generation: generation + 1, fields: Object.keys(patch) },
+      }),
+    ],
+  });
+  if (!updated) throw draftChanged();
   return readDraft(c, courseId);
 }
 
@@ -368,38 +359,40 @@ export async function publishCourse(
   const now = c.get('deps').now();
   const DB = c.env.DB;
   const published = `exists (select 1 from course_revisions where id = ?1)`;
-  const [inserted] = await DB.batch([
-    DB.prepare(
+  const inserted = await runChange(DB, {
+    change: DB.prepare(
       `insert into course_revisions (id, course_id, revision, course_fingerprint, definition_json,
          published_by_account_sub, published_at)
        select ?3, ?1, ?4, ?5, ?6, ?7, ?8
        where exists (select 1 from course_drafts where course_id = ?1 and generation = ?2)
          and exists (select 1 from courses where id = ?1 and next_revision = ?4)`,
     ).bind(courseId, generation, revisionId, revision, fingerprint, JSON.stringify(definition), actor.sub, now),
-    DB.prepare(
-      `update courses set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'course.publish',
+        targetId: courseId,
+        detail: { revisionId, revision, courseFingerprint: fingerprint },
+      }),
+    ],
+    after: [
+      DB.prepare(
+        `update courses set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
          kind = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${published}`,
-    ).bind(
-      revisionId,
-      courseId,
-      revision,
-      definition.name,
-      definition.kind,
-      visibility,
-      courseSearchText(searchableSlug(row.id, row.slug), definition.name),
-      now,
-    ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'course.publish',
-      courseId,
-      { revisionId, revision, courseFingerprint: fingerprint },
-      'changes() > 0',
-    ),
-  ]);
-  if (inserted!.meta.changes === 0) throw draftChanged();
+      ).bind(
+        revisionId,
+        courseId,
+        revision,
+        definition.name,
+        definition.kind,
+        visibility,
+        courseSearchText(searchableSlug(row.id, row.slug), definition.name),
+        now,
+      ),
+    ],
+  });
+  if (!inserted) throw draftChanged();
   return courseView((await loadCourseRow(c, courseId))!);
 }
 
@@ -408,13 +401,19 @@ export async function yankCourse(c: AppContext, actor: Actor, courseId: string):
   const row = await courseFor(c, actor, courseId, 'publish');
   if (row.state !== 'published') return courseView(row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(`update courses set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`).bind(
-      courseId,
-      c.get('deps').now(),
-    ),
-    auditStatement(c, actor, row.owner_publisher_id, 'course.yank', courseId, {}, 'changes() > 0'),
-  ]);
+  await runChange(DB, {
+    change: DB.prepare(
+      `update courses set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`,
+    ).bind(courseId, c.get('deps').now()),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'course.yank',
+        targetId: courseId,
+      }),
+    ],
+  });
   return courseView((await loadCourseRow(c, courseId))!);
 }
 
@@ -432,27 +431,29 @@ export async function changeCourseVisibility(
   const row = await courseFor(c, actor, courseId, 'publish');
   if (row.visibility === visibility) return courseView(row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(`update courses set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
+  await runChange(DB, {
+    change: DB.prepare(`update courses set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
       courseId,
       visibility,
       c.get('deps').now(),
     ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'course.visibility',
-      courseId,
-      { from: row.visibility, to: visibility },
-      'changes() > 0',
-    ),
-    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
-    DB.prepare(
-      `update course_drafts set generation = generation + 1,
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'course.visibility',
+        targetId: courseId,
+        detail: { from: row.visibility, to: visibility },
+      }),
+    ],
+    after: [
+      // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
+      DB.prepare(
+        `update course_drafts set generation = generation + 1,
          definition_json = json_set(definition_json, '$.visibility', ?2) where course_id = ?1`,
-    ).bind(courseId, visibility),
-  ]);
+      ).bind(courseId, visibility),
+    ],
+  });
   return courseView((await loadCourseRow(c, courseId))!);
 }
 

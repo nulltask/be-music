@@ -5,7 +5,9 @@
 // `localStorage`, since Cache Storage keeps no use times and reading every entry to size it would cost a download. The
 // open tabs share the chunks and their list.
 
-import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from '../shared-store.ts';
+import type { CacheName, PlayerCaches } from '../player-storage.ts';
+import { SharedStore, type SharedStorage } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 
 /** A chunk store by URL. */
 export interface BemuseChunkStore {
@@ -21,7 +23,7 @@ export interface BemuseChunkRecord {
   readonly usedAt: number;
 }
 
-export const BEMUSE_CHUNK_CACHE_NAME = 'be-music-bemuse-chunks';
+export const BEMUSE_CHUNK_CACHE_NAME = 'be-music-bemuse-chunks' satisfies CacheName;
 /** `localStorage` key of the kept chunks' list. */
 export const BEMUSE_CHUNK_LIST_STORAGE_KEY = 'be-music.bemuse-chunk-cache';
 /** The disk the chunks may take: about 700 chunks, a few dozen songs. */
@@ -87,15 +89,13 @@ function stringifyBemuseChunkRecords(records: readonly BemuseChunkRecord[]): str
  */
 export function createCacheStorageBemuseChunkStore(
   options: {
-    storage?: CacheStorage | undefined;
+    storage?: PlayerCaches | undefined;
     listStorage?: SharedStorage | undefined;
-    /** Runs a write of the list while no other tab runs one (`withPageLock` in the page). */
-    exclusive?: ExclusiveRun;
     budgetBytes?: number;
     now?: () => number;
   } = {},
 ): BemuseChunkStore | undefined {
-  const storage = 'storage' in options ? options.storage : globalThis.caches;
+  const storage: PlayerCaches | undefined = 'storage' in options ? options.storage : globalThis.caches;
   if (storage === undefined) return undefined;
   const listStorage = 'listStorage' in options ? options.listStorage : defaultStorage();
   const budgetBytes = options.budgetBytes ?? BEMUSE_CHUNK_BUDGET_BYTES;
@@ -103,14 +103,13 @@ export function createCacheStorageBemuseChunkStore(
   const open = () => storage.open(BEMUSE_CHUNK_CACHE_NAME);
   let records: BemuseChunkRecord[] = [];
   const list = new SharedStore({
-    key: BEMUSE_CHUNK_LIST_STORAGE_KEY,
+    key: storageKey(BEMUSE_CHUNK_LIST_STORAGE_KEY),
     storage: () => listStorage,
     read: (text) => {
       // A list that is gone (a settings reset in another tab) leaves the chunks it named, which this one still lists.
       if (text !== null) records = parseBemuseChunkRecords(text);
     },
     write: () => stringifyBemuseChunkRecords(records),
-    exclusive: options.exclusive,
   });
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -168,7 +167,7 @@ export function createCacheStorageBemuseChunkStore(
   };
 }
 
-function defaultStorage(): Storage | undefined {
+function defaultStorage(): SharedStorage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {
@@ -180,7 +179,6 @@ let pageChunkStore: BemuseChunkStore | null | undefined;
 
 /** The page's chunk store, shared by every server; `undefined` without Cache Storage. */
 export function pageBemuseChunkStore(): BemuseChunkStore | undefined {
-  if (pageChunkStore === undefined)
-    pageChunkStore = createCacheStorageBemuseChunkStore({ exclusive: withPageLock }) ?? null;
+  if (pageChunkStore === undefined) pageChunkStore = createCacheStorageBemuseChunkStore() ?? null;
   return pageChunkStore ?? undefined;
 }

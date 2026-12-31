@@ -204,6 +204,7 @@ bmson の `judge_rank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の
 - combo を 0 に戻す。
 - score を更新する。
 - 通常ノートの `BAD` では、ゲージの `BAD` の増減を適用する（`GROOVE` なら `-4`）。
+- [POOR 画像](#poor-画像)を表示する。
 
 ### `POOR`
 
@@ -215,8 +216,17 @@ bmson の `judge_rank` は `#DEFEXRANK` と同じ「`100` = `NORMAL`」基準の
 - `summary.poor` を加算する。
 - combo を 0 に戻す。
 - ゲージの `POOR` の増減を適用する（`GROOVE` なら `-6`）。
-- POOR BGA を発火する。miss レイヤーの表示時間は 500ms（LR2 同梱 `config.xml` の既定値 `<poorbga>500</poorbga>`、beatoraja の `misslayerDuration` の既定値に一致）。beatoraja スキンでは、その間に何が判定されてもミスから 500ms 表示し、それ以外のときは `BGAProcessor` と同じく base の上に layer を重ねる。
+- [POOR 画像](#poor-画像)を表示する。
 - judge/combo 表示を `POOR` に更新する。
+
+### POOR 画像
+
+BAD、POOR、空 POOR は POOR 画像（譜面のチャンネル `06`）を表示します。表示するかどうかは判定コア（`showPoorBGA`）だけが決め、`trigger-poor-bga` ですべてのホストに伝えます。bmson の `miss` イベントと `#TEXT00` も同じ合図で始まります。ホストは表示時間を計るだけです。
+
+- 判定から 500ms 表示します。LR2 の同梱 `config.xml` の既定値（`<poorbga>500</poorbga>`）と、beatoraja の `misslayerDuration` の既定値に一致します。次の合図が来ると、そこから計り直します。どちらの本家とも同じく、良い判定では消えません。シークでは消えます（`clear-poor-bga`）。
+- LR2 は 3 つのどれでも表示します（OpenLR2 `ApplyJudgeNote`、`LR2f.cpp:1937-1943`）。`dx` と `plugout` もこれに従います。beatoraja は判定後のコンボが 0 のときに表示します（`BMSPlayer.update`）。そのため `beatoraja` では、コンボが切れない空 POOR では表示しません（`poorBGAOnlyWithoutCombo`）。5 鍵と PMS の規則ではコンボが切れるので、空 POOR でも必ず表示します。
+- 地雷では、どちらの本家も表示しません。
+- beatoraja スキンでは、表示時間の外では `BGAProcessor` と同じく base の上に layer を重ねます。
 
 ### 空打鍵（candidate なし）— LR2 互換 空POOR
 
@@ -265,7 +275,7 @@ flowchart TD
 - EX-SCORE とスコアは **変化させない**。
 - combo はルールセットが指示する場合のみ切る（`comboBreaksOnEmptyPoor`）。beatoraja の 5 鍵 / PMS のみ切れ、LR2・DX Mode・plugout では切れません。
 - ゲージには `EMPTY_POOR` を適用する。デルタはルールセットのゲージ表（[`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)）にあり、`lr2` では GROOVE `-2`、HARD `-2`（TOTAL 補正対象）、EASY `-1.6`、DEATH `0`。GROOVE / EASY ではほぼ無害だが、HARD では実害が出る。
-- **POOR BGA を発火する** (`trigger-poor-bga`)。
+- [POOR 画像](#poor-画像)を表示する。`beatoraja` ではコンボが続いていないときだけ表示する。
 - **押したレーンの側の judge 表示に `POOR` を出す**。表示する長さはほかの判定と同じ（スキンが決める。ターミナルでは 1 秒）（`publishJudgeCombo` にレーンの `channel` と `poor: 'empty'`、範囲内で最も近いノートとのずれ `emptyPoorDeltaMs` を渡す。ずれは押下が遅いと正、早いと負で、FAST / SLOW には数えない）。2P 側のレーンを押した空POOR は、2 人プレイでも 1 人の DP でも 2P 側に出る。この点は LR2 と beatoraja で一致している。LR2 は空POOR を押したレーンとともに適用し、そのレーンから側を決める（OpenLR2 `LR2f.cpp:7525`、`7585`、`ApplyJudgeNote`）。beatoraja はレーンとともに `updateMicro` に渡し、レーンから判定表示の領域を選ぶ（`JudgeManager.java:440`、`452`、`458`、`677-692`）。1 回の押下が複数のレーンに届くときは、範囲内にノートがある最初のレーンとする。beatoraja スキンでは、[MISS の画像](./beatoraja-skin.ja.md#判定プレートの判定画像)を出し、そのレーンで押さえている LN を終わらせず、レーンの[判定値](./beatoraja-skin.ja.md#レーンの判定値)を 10 か 11 にする。画像が 2 枚のキービームは最初の画像に戻る。LR2 spec 上は op 246 (1P 空POOR) / 266 (2P 空POOR) と op 245 / 265 (見逃しPOOR) が分岐するが、本実装では NOWJUDGE index 0 / 1 を同じ `'poor'` skin slot に解決しているため、視覚上は同一の POOR 表示になる。
 
 ノートを判定しない押下も、LR2 や beatoraja と同じく音を鳴らします。

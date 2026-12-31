@@ -1,5 +1,6 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreState } from './judge-core-types.ts';
+import type { LaneHandback } from './play-takeover.ts';
 
 /**
  * The sound a press plays on a lane with nothing to judge, as plugout4 -ARCADE EDITION- picks it (`plugout4.exe`
@@ -9,6 +10,9 @@ import type { JudgeCoreState } from './judge-core-types.ts';
  *
  * Before any of that the cursor holds whatever its memory held: `operator new` leaves it uninitialized (0x4077d8,
  * 0x43b9d0). Be-Music starts it at the lane's first note.
+ *
+ * Only the notes in play are on a lane: where the cursor stands on one a `#CONDITIONAL` block took out, the lane's next
+ * note is found again.
  */
 export interface PlugoutLaneSoundState {
   /** The note each lane's cursor points at. */
@@ -36,16 +40,42 @@ export function notePlugoutLaneJudged(state: JudgeCoreState, channel: string, no
 export function notePlugoutLaneReleased(state: JudgeCoreState, channel: string): void {
   const lanes = state.plugoutLaneSounds;
   if (lanes === undefined) return;
+  const next = findNextNote(state, channel);
+  if (next !== undefined) lanes.cursor.set(channel, next);
+}
+
+/**
+ * Takes up the lane sounds where AUTO hands the lanes back: from where the player left them, each note AUTO played moved
+ * its lane's as a press does.
+ */
+export function resumePlugoutLaneSounds(
+  state: JudgeCoreState,
+  { fromSeconds, laneSounds, played }: LaneHandback,
+): void {
+  const lanes = state.plugoutLaneSounds;
+  if (lanes === undefined) return;
+  for (const [channel, note] of laneSounds?.cursor ?? []) lanes.cursor.set(channel, note);
+  for (const [channel, note] of laneSounds?.hidden ?? []) lanes.hidden.set(channel, note);
+  lanes.hiddenThroughSeconds = laneSounds?.hiddenThroughSeconds ?? lanes.hiddenThroughSeconds;
+  refreshPlugoutHiddenSounds(state);
+  for (const note of played) {
+    // No press is judged against a FREE ZONE.
+    if (note.zone !== undefined) continue;
+    advancePlugoutHiddenSounds(state, note.seconds);
+    notePlugoutLaneJudged(state, note.channel, note);
+    if (note.endSeconds !== undefined && note.endSeconds <= fromSeconds) notePlugoutLaneReleased(state, note.channel);
+  }
+}
+
+/** The first note of `channel` in play that is yet to be judged, or its last one. */
+function findNextNote({ config }: JudgeCoreState, channel: string): TimedPlayableNote | undefined {
   let last: TimedPlayableNote | undefined;
-  for (const note of state.config.scorableNotes) {
-    if (note.channel !== channel) continue;
-    if (!note.judged) {
-      lanes.cursor.set(channel, note);
-      return;
-    }
+  for (const note of config.scorableNotes) {
+    if (note.channel !== channel || note.conditionalHidden === true) continue;
+    if (!note.judged) return note;
     last = note;
   }
-  if (last !== undefined) lanes.cursor.set(channel, last);
+  return last;
 }
 
 /** The hidden notes that have played by chart second `seconds` become their lanes' sound. */
@@ -86,10 +116,13 @@ export function resolvePlugoutLaneSound(
   if (lanes === undefined) return undefined;
   advancePlugoutHiddenSounds(state, seconds);
   for (const channel of channels) {
+    const cursor = lanes.cursor.get(channel);
     const note =
       lanes.hidden.get(channel) ??
-      lanes.cursor.get(channel) ??
-      state.config.scorableNotes.find((candidate) => candidate.channel === channel);
+      (cursor?.conditionalHidden === true ? findNextNote(state, channel) : cursor) ??
+      state.config.scorableNotes.find(
+        (candidate) => candidate.channel === channel && candidate.conditionalHidden !== true,
+      );
     if (note !== undefined) return note;
   }
   return undefined;

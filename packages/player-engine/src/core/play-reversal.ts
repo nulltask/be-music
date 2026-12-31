@@ -1,4 +1,5 @@
 import type { PlaySession } from './play-session.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The LR2 negative-BPM reversal (#134) of a live or AUTO play: where the chart reverses, and the instant the play
@@ -19,7 +20,7 @@ export function activateReversal(session: PlaySession, seconds: number, sought =
   const reversalMs = reversal.seconds * 1000;
   const clockMs = Math.floor(seconds * 1000);
   if (clockMs <= reversalMs) return false;
-  anchor.seconds = Math.round((sought ? reversal.seconds : seconds) * 1e6) / 1e6;
+  anchor.seconds = toMicroseconds(sought ? reversal.seconds : seconds) / 1e6;
   anchor.beat = session.beatAtSeconds(anchor.seconds);
   return (
     reversalEndSeconds !== undefined && (sought ? Math.floor(reversalMs) + 1 : clockMs) > reversalEndSeconds * 1000

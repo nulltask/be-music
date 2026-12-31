@@ -7,6 +7,7 @@ export interface TimeOrderedNotes {
   readonly landmineNotes: TimedLandmineNote[];
   readonly invisibleNotes: TimedPlayableNote[];
   readonly dummyNotes?: TimedPlayableNote[] | undefined;
+  readonly freeZoneNotes?: TimedPlayableNote[] | undefined;
   readonly laneSoundNotes?: TimedPlayableNote[] | undefined;
 }
 
@@ -19,6 +20,7 @@ export function orderNotesByTime(notes: TimeOrderedNotes): void {
   notes.landmineNotes.sort(compareJudgedNotes);
   notes.invisibleNotes.sort(compareJudgedNotes);
   notes.dummyNotes?.sort(compareJudgedNotes);
+  notes.freeZoneNotes?.sort(compareJudgedNotes);
   notes.laneSoundNotes?.sort(compareLaneSoundNotes);
 }
 

@@ -1,6 +1,7 @@
 import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
 import type { LR2ManiaChartRates } from '../core/lr2-mania-chart.ts';
 import type { CourseLaneOption } from '../course/stage-rules.ts';
+import { listReplayNotesPlayed } from '../replay/conditional-blocks.ts';
 import type { BeMusicReplay, ReplayNote, ReplayPlay } from '../replay/format.ts';
 import type { ReplayLongNoteModifier, ReplayMineModifier, ReplayScrollModifier } from '../replay/modifiers.ts';
 import type { ReplayViewState } from '../replay/view.ts';
@@ -80,16 +81,30 @@ export interface AssistPlay extends Pick<
   longNotes?: Pick<ReplayLongNoteModifier, 'modifier'>;
 }
 
+type AssistNote = Pick<
+  ReplayNote,
+  'channel' | 'timeUs' | 'conditional' | 'generatedLongNote' | 'tailRemoved' | 'lnMode' | 'sourceLNMode'
+>;
+
 /** What the classification reads of a play's chart. */
-export type AssistChart = Pick<BeMusicReplay['chart'], 'bpmRange'> &
+export type AssistChart = Pick<BeMusicReplay['chart'], 'bpmRange' | 'conditionalBlocks'> &
   Partial<Pick<BeMusicReplay['chart'], 'laneMode' | 'chartPlayOptions'>> & {
-    notes: readonly Pick<ReplayNote, 'channel' | 'generatedLongNote' | 'tailRemoved' | 'lnMode' | 'sourceLNMode'>[];
+    notes: readonly AssistNote[];
   };
 
 /** The facts of a play the classification reads: its recorded options and chart. */
 export interface AssistReplay {
   play: AssistPlay;
   chart: AssistChart;
+}
+
+/**
+ * A play as the rules read it. Its chart has no `notes`: those hold every `#CONDITIONAL` branch, and what an option did
+ * to a branch the play did not take is no assist of the play.
+ */
+interface PlayedAssistReplay {
+  readonly play: AssistPlay;
+  readonly chart: Omit<AssistChart, 'notes' | 'conditionalBlocks'> & { readonly playedNotes: readonly AssistNote[] };
 }
 
 /** A lane option without the source it may carry. */
@@ -138,22 +153,22 @@ const VARIANT_BY_LANE_MODE = new Map(Object.values(PLAY_MODE_LAYOUTS).map((layou
  * Whether the chart has a 2P side, where the 2P AUTO SCRATCH plays a part: a note on a lane of that side. 9 KEY, a generic
  * keyboard and a foot pedal chart have none, though their lanes can be on 2P channels.
  */
-function hasSecondPlayerSide({ notes, laneMode }: Pick<AssistReplay['chart'], 'notes' | 'laneMode'>): boolean {
+function hasSecondPlayerSide({ playedNotes, laneMode }: PlayedAssistReplay['chart']): boolean {
   if (laneMode === 'FOOTPEDAL') return false;
   const variant = laneMode === undefined ? undefined : VARIANT_BY_LANE_MODE.get(laneMode);
-  return notes.some((note) => resolveLaneSide(note.channel, variant) === '2P');
+  return playedNotes.some((note) => resolveLaneSide(note.channel, variant) === '2P');
 }
 
 /** Whether a long-note modifier generated a CN or HCN (beatoraja `LongNoteModifier` marks only those ASSIST). */
-function generatedChargeNote(replay: AssistReplay): boolean {
-  return replay.chart.notes.some(
+function generatedChargeNote({ chart }: PlayedAssistReplay): boolean {
+  return chart.playedNotes.some(
     (note) => note.generatedLongNote === true && note.lnMode !== undefined && (note.sourceLNMode ?? note.lnMode) !== 1,
   );
 }
 
 /** Whether the long-note modifier took the tail of a long note. */
-function lostTail(replay: AssistReplay): boolean {
-  return replay.chart.notes.some((note) => note.tailRemoved === true);
+function lostTail({ chart }: PlayedAssistReplay): boolean {
+  return chart.playedNotes.some((note) => note.tailRemoved === true);
 }
 
 /** Which source a bare value or a ruleset-relative switch belongs to under `ruleset` (ADR 0019). */
@@ -205,14 +220,14 @@ const LR2_MANIA_ASSISTS: Readonly<Record<keyof LR2ManiaChartRates, AssistFinding
 };
 
 /** Finds what one recorded option of a play is an assist of. */
-type AssistRule = (replay: AssistReplay) => readonly (AssistFinding | undefined)[];
+type AssistRule = (replay: PlayedAssistReplay) => readonly (AssistFinding | undefined)[];
 
 /** An option of a play no source classifies as an assist, or a field that is no option of the player's. */
 const NO_ASSIST: AssistRule = () => [];
 
 /** A rule for an option whose value alone tells: the finding when `isAssist` holds. */
 const when =
-  (finding: AssistFinding, isAssist: (replay: AssistReplay) => boolean): AssistRule =>
+  (finding: AssistFinding, isAssist: (replay: PlayedAssistReplay) => boolean): AssistRule =>
   (replay) =>
     isAssist(replay) ? [finding] : [];
 
@@ -271,7 +286,7 @@ const PLAY_ASSIST_RULES: Readonly<Record<keyof ReplayPlay, AssistRule>> = {
     if (chart?.chartPlayOptions?.options.random !== undefined) return [];
     const secondSide = laneFinding(randomLane?.p2, rules.ruleset);
     // Without the chart's notes the side is unknown, so the option counts.
-    const counts = secondSide?.source === 'lr2' || chart?.notes === undefined || hasSecondPlayerSide(chart);
+    const counts = secondSide?.source === 'lr2' || chart?.playedNotes === undefined || hasSecondPlayerSide(chart);
     return [laneFinding(randomLane?.p1, rules.ruleset), counts ? secondSide : undefined];
   },
   battle: ({ play: { battle, rules } }) => {
@@ -333,7 +348,7 @@ const PLAY_ASSIST_RULES: Readonly<Record<keyof ReplayPlay, AssistRule>> = {
   // with no play of the chart: it keeps no record. Be-Music's rule, as no reference has the option; a chart whose long
   // notes are of the forced kind already keeps its record.
   longNoteOverride: ({ play: { longNoteOverride }, chart }) =>
-    longNoteOverride !== undefined && chart.notes.some((note) => note.sourceLNMode !== undefined)
+    longNoteOverride !== undefined && chart.playedNotes.some((note) => note.sourceLNMode !== undefined)
       ? [{ option: `long-note-override:${longNoteOverride}`, source: 'be-music', assistClass: 'no-save' }]
       : [],
 
@@ -372,17 +387,26 @@ const PLAY_ASSIST_RULES: Readonly<Record<keyof ReplayPlay, AssistRule>> = {
  * and That-Which-Must-Not-Be-Named AC 34 (its option page: assist options, and BATTLE saves no score). A bare value that two sources
  * define (BATTLE, CONVERGE, AUTO SCRATCH) is the played ruleset's own, as ADR 0019 reads it. Only recorded facts are read,
  * so the server's re-simulation classifies a play the same way: beatoraja's chart-dependent cases use what the notes show
- * of them, or the recorded fact where they cannot (mines removed, scroll changed, the chart's BPM range).
+ * of them, or the recorded fact where they cannot (mines removed, scroll changed, the chart's BPM range). What an option
+ * did to the notes of a `#CONDITIONAL` branch the play did not take is no assist, as the play had none of them.
  */
 export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   const findings: AssistFinding[] = [];
+  const played = readPlayedNotes(replay);
   for (const rule of Object.values(PLAY_ASSIST_RULES)) {
-    for (const finding of rule(replay)) {
+    for (const finding of rule(played)) {
       if (finding !== undefined && !findings.some((known) => known.option === finding.option))
         findings.push({ ...finding });
     }
   }
   return findings;
+}
+
+function readPlayedNotes({ play, chart }: AssistReplay): PlayedAssistReplay {
+  // A caller that asks about a play alone may have no chart: the rules then take the options as they are.
+  if (!chart) return { play, chart };
+  const { bpmRange, laneMode, chartPlayOptions } = chart;
+  return { play, chart: { bpmRange, laneMode, chartPlayOptions, playedNotes: listReplayNotesPlayed(chart) } };
 }
 
 /** The highest class among `findings` ({@link ASSIST_CLASSES}); `none` for none. */
@@ -430,7 +454,7 @@ export interface RecordPolicy {
  * - `beatoraja` (`BMSPlayer.createScoreData`, `PlayDataAccessor.updateScore`): a cleared LIGHT_ASSIST play is LIGHT ASSIST
  *   EASY and an ASSIST one ASSIST EASY; `updateScore` is off, so only the lamp and play count update.
  * - `dx`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
- *   score open and both LR2 and beatoraja block it.
+ *   score open and both LR2 and beatoraja block it. `plugout` follows it.
  *
  * `no-save` keeps nothing under any ruleset. A course run with any assisted stage keeps no course record (LR2's
  * `CheckScoreSaveConditon`, beatoraja's `updateCourseScore`). The Scoreboard ranks `none` on the main board, `light` and
@@ -464,25 +488,29 @@ export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset:
     keepsCourseRecord: false,
     scoreboard: 'assisted' as const,
   };
-  if (ruleset === 'lr2') {
-    const slot = findings.find((finding) => finding.lr2Slot !== undefined)?.lr2Slot;
-    if (slot === undefined) return { ...assisted, recordSlot: 'main', lamp: { rule: 'cap', lamp: 'EASY' } };
-    const forceEasy = findings.some(
-      (finding) => finding.lr2Slot === undefined && !(slot === 'd-battle' && finding.option === 'auto-scratch'),
-    );
-    return {
-      ...assisted,
-      recordSlot: slot,
-      ...(forceEasy ? { lamp: { rule: 'cap' as const, lamp: 'EASY' as const } } : {}),
-    };
+  switch (ruleset) {
+    case 'lr2': {
+      const slot = findings.find((finding) => finding.lr2Slot !== undefined)?.lr2Slot;
+      if (slot === undefined) return { ...assisted, recordSlot: 'main', lamp: { rule: 'cap', lamp: 'EASY' } };
+      const forceEasy = findings.some(
+        (finding) => finding.lr2Slot === undefined && !(slot === 'd-battle' && finding.option === 'auto-scratch'),
+      );
+      return {
+        ...assisted,
+        recordSlot: slot,
+        ...(forceEasy ? { lamp: { rule: 'cap' as const, lamp: 'EASY' as const } } : {}),
+      };
+    }
+    case 'beatoraja':
+      return {
+        ...assisted,
+        recordSlot: 'main',
+        lamp: { rule: 'replace', lamp: assistClass === 'light' ? 'LIGHT_ASSIST_EASY' : 'ASSIST_EASY' },
+      };
+    case 'dx':
+    case 'plugout':
+      return { ...assisted, recordSlot: 'main', lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } };
   }
-  if (ruleset === 'beatoraja')
-    return {
-      ...assisted,
-      recordSlot: 'main',
-      lamp: { rule: 'replace', lamp: assistClass === 'light' ? 'LIGHT_ASSIST_EASY' : 'ASSIST_EASY' },
-    };
-  return { ...assisted, recordSlot: 'main', lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } };
 }
 
 /** {@link resolveRecordPolicy} of a recorded play, under `ruleset` (the ruleset it was played under by default). */

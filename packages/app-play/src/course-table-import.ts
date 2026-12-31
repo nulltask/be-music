@@ -11,13 +11,13 @@ import {
   type RemoteCacheStore,
 } from './services/remote-cache.ts';
 import { StoredList } from './services/stored-list.ts';
-import { PLAYER_STORAGE_PREFIX } from './ui/options/folders.ts';
+import type { PlayerStorage } from './player-storage.ts';
 import { resolveURLLoadFetchURL } from './url-load.ts';
 
 /** `localStorage` key of the difficulty-table URLs whose courses are imported again on load. */
-export const COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}course-table-urls`;
+export const COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-urls';
 /** `localStorage` key of the well-known tables ({@link DEFAULT_COURSE_TABLE_URLS}) the player removed from the list. */
-export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}course-table-removed-defaults`;
+export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-removed-defaults';
 
 /**
  * Well-known difficulty tables whose headers list courses, imported until the player stores a list of their own. Each
@@ -83,12 +83,12 @@ export function parseStoredCourseTableURLs(raw: string | null | undefined): stri
 }
 
 /**
- * The remembered table URLs: the stored list, or {@link DEFAULT_COURSE_TABLE_URLS} while none is stored, less the
- * well-known tables the player removed. Empty when storage is blocked. A stored empty list reads as none: builds before
+ * The remembered table URLs as `storage` has them ({@link courseTableList} has the page's): the stored list, or
+ * {@link DEFAULT_COURSE_TABLE_URLS} while none is stored, less the well-known tables the player removed. Empty when storage is blocked. A stored empty list reads as none: builds before
  * the well-known tables stored one with every Options save (and synced it to their account), so it says nothing about
  * the tables the player wants; removing the last table records the removed well-known tables instead.
  */
-export function readStoredCourseTableURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
+export function readStoredCourseTableURLs(storage: Pick<PlayerStorage, 'getItem'> | undefined): string[] {
   if (storage === undefined) return [];
   try {
     const urls = parseStoredCourseTableURLs(
@@ -121,7 +121,7 @@ export const courseTableList = new StoredList<string>({
 /** Adds `url` to the remembered table URLs (once) and returns the new list; blocked storage keeps it for this session. */
 export function rememberCourseTableURL(
   url: string,
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+  storage?: Pick<PlayerStorage, 'getItem' | 'setItem'>,
 ): readonly string[] {
   return courseTableList.change((urls) => (urls.includes(url) ? urls : [...urls, url]), storage);
 }
@@ -228,14 +228,6 @@ export async function importCourseTable(
     ...(table.levelOrder !== undefined ? { levelOrder: table.levelOrder } : {}),
     ...(table.keyMode !== undefined ? { keyMode: table.keyMode } : {}),
   };
-}
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Whether a dropped file may be a saved difficulty-table header: a JSON file named `header.json`, as tables name it. */

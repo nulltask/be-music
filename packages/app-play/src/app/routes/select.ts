@@ -7,13 +7,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 
 import type { AudioService } from '@be-music/player-browser/audio';
 import { describeChartCollection, type HostChartFacts } from '@be-music/player-browser/collection';
-import {
-  applyChartLevelEdits,
-  chartLevelKey,
-  readChartLevelEdits,
-  stepChartLevel,
-  writeChartLevelEdits,
-} from '../../chart-level-edits.ts';
+import { applyChartLevelEdits, chartLevelKey, stepChartLevel } from '../../chart-level-edits.ts';
 import { chartRankingURL } from '../../scoreboard.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import {
@@ -26,6 +20,7 @@ import {
   type ControlSettings,
   type ScoreboardSortSource,
 } from '@be-music/player-browser/host';
+import { resolveBeMusicSkinFeatures } from '@be-music/player-browser/skin';
 import {
   canStartChart,
   canStartCourse,
@@ -40,7 +35,8 @@ import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
-import { mergeFavoriteEdits, readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
+import { mergeFavoriteEdits, storedFavorites } from '../../services/favorites-storage.ts';
+import { afterListsStored } from '../../services/stored-list.ts';
 import { playerLang, playerText } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
@@ -87,6 +83,7 @@ export interface SelectRouteDeps {
     | 'noteRecentChart'
     | 'explore'
     | 'kept'
+    | 'levelEdits'
     | 'tableCharts'
     | 'registrySearch'
     | 'rivals'
@@ -348,8 +345,9 @@ export class SelectRoute {
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
     this.elements.shell.classList.toggle('built-in-select', kit.family === 'built-in');
-    // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
-    setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
+    setAuxiliaryDockBelowStage(
+      kit.family === 'built-in' && resolveBeMusicSkinFeatures(kit.skin).selectControlsAtBottom,
+    );
     // The panels that act on the bar under the cursor: its replay slots, adding a Registry chart to the library, and
     // updating or removing a Registry course.
     const showReplaySlots = (entry: LibraryEntry | undefined): void => {
@@ -397,7 +395,7 @@ export class SelectRoute {
     this.recordConsequenceShown = this.optionsDialog.refreshRecordConsequence();
     // The select session plays through the audio service; its decide jingle plays out through the decide screen into
     // the play.
-    let displayedFavorites = readStoredFavorites();
+    let displayedFavorites = storedFavorites.current();
     const options = withoutUndefined<SelectSceneOptions>({
       // The scene's own: the window's keys, the page's clock and the pads.
       keyTarget: undefined,
@@ -423,12 +421,12 @@ export class SelectRoute {
         keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
-          const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
+          const before = displayedFavorites;
           displayedFavorites = favorites;
-          storeFavorites(merged);
+          const merged = storedFavorites.change((latest) => mergeFavoriteEdits(before, favorites, latest));
           this.library.kept.noteFavorites(merged);
           this.optionsDialog.scheduleSettingsSave();
-          void this.syncFavorites();
+          afterListsStored(() => void this.syncFavorites());
         },
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined
@@ -599,9 +597,9 @@ export class SelectRoute {
   /** One step of LR2's F3 on a chart's difficulty or level: kept for the next visit and shown at once. */
   private editChartLevel(chart: LibraryChart, part: 'difficulty' | 'level', step: 1 | -1): void {
     const edit = stepChartLevel(chart, part, step);
-    const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
-    writeChartLevelEdits(globalThis.localStorage, edits);
-    applyChartLevelEdits([chart], edits);
+    const { levelEdits } = this.library;
+    levelEdits.change((edits) => edits.set(chartLevelKey(chart), edit));
+    applyChartLevelEdits([chart], levelEdits.current);
     this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
     this.selectView?.setLibrary(this.library.collection);
   }

@@ -1,6 +1,6 @@
 import { resolveLibraryChartPlayVariant, type LibraryChart, type LibraryFolder } from '@be-music/player-scene-model';
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { FetchStatusError } from './bemuse-fetch.ts';
 import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
@@ -15,6 +15,10 @@ import {
   tableSongKey,
   type TableChartsDeps,
 } from './table-charts.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const origin = 'https://registry.example';
 const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
@@ -175,6 +179,16 @@ const levelCharts = (folders: LibraryFolder[], level = 0): readonly LibraryChart
   folders[0]!.folders![level]!.charts;
 
 describe('TableCharts', () => {
+  test("lists the tables imported in the player's order, one it does not keep last", () => {
+    const { charts } = tables(vi.fn(), []);
+    charts.install('b', { label: 'B' });
+    charts.install('a', { label: 'A' });
+    const labels = () => charts.installed(['a', 'gone', 'b']).map(({ label }) => label);
+    expect(labels()).toEqual(['A', 'B', 'Table']);
+    charts.remove('a');
+    expect(labels()).toEqual(['B', 'Table']);
+  });
+
   test('does not use a local MD5 hit when the supplied SHA-256 is missing', async () => {
     const { charts } = tables(vi.fn(), [{ level: 1, md5: md5(1), sha256: 'b'.repeat(64) }]);
     await charts.songIndex(DATA_URL);

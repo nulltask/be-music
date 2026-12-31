@@ -7,6 +7,9 @@ export interface CopyButton {
   setAttribute(name: string, value: string): void;
 }
 
+/** The buttons that say they copied: how often they were pressed since, and what their tooltip read before. */
+const saying = new WeakMap<CopyButton, { presses: number; tooltip: string }>();
+
 /**
  * Copies a copy button's `data-copy` and says so: its tooltip reads its `data-copied` for a while, and `status`, a
  * live region, announces it. A refused copy can display manual instructions. Resolves to whether it copied.
@@ -27,10 +30,16 @@ export async function copyFrom(
   } catch {
     return false;
   }
-  const tooltip = button.getAttribute('data-tooltip') ?? '';
+  const said = saying.get(button);
+  const presses = (said?.presses ?? 0) + 1;
+  const tooltip = said?.tooltip ?? button.getAttribute('data-tooltip') ?? '';
+  saying.set(button, { presses, tooltip });
   button.setAttribute('data-tooltip', copied);
   if (status !== null) status.textContent = copied;
   later(() => {
+    // Pressed again meanwhile: that press's own wait ends it.
+    if (saying.get(button)?.presses !== presses) return;
+    saying.delete(button);
     button.setAttribute('data-tooltip', tooltip);
     if (status !== null) status.textContent = '';
   }, COPIED_MS);

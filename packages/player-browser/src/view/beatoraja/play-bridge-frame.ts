@@ -11,7 +11,12 @@ import { chartToPlaySeconds, resolvePlayTime, type PlayedTempo } from '@be-music
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { resolveLibraryChartPlayVariant, type PlayOptions } from '@be-music/player-scene-model';
 import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
-import { beatorajaPlannedPlayStyle, beatorajaPlayStyle, bmzKeyMode } from '@be-music/skin-beatoraja/scene';
+import {
+  beatorajaPlannedPlayStyle,
+  beatorajaPlayStyle,
+  bmzKeyMode,
+  planBMZSessionMode,
+} from '@be-music/skin-beatoraja/scene';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import type { PlayFrame } from '../types.ts';
 import type { BeatorajaPlayBridgeFrame, BeatorajaPlayBridgeOptions, BeatorajaPlayEngineInput } from './play-bridge.ts';
@@ -32,8 +37,6 @@ export type BeatorajaPlayBridgeSource = Pick<
   | 'chartPlayVariant'
   | 'judgeWindows'
   | 'exiting'
-  | 'score'
-  | 'gaugeState'
   | 'playClock'
   | 'chartStartSeconds'
   | 'playedTempo'
@@ -45,6 +48,10 @@ export type BeatorajaPlayBridgeSource = Pick<
     readonly replay?: RecordedPlay;
     readonly fixedArrangement?: RecordedPlay;
     readonly nonstop?: { readonly chartText?: NonstopStitchMap['chartText'] };
+    /** Set for a stage of a course. */
+    readonly course?: object;
+    /** The bars a PRACTICE loops. */
+    readonly practiceRange?: object;
     readonly battleMode?: PlayOptions['battleMode'];
     readonly judgeRuleset?: string;
   };
@@ -80,10 +87,18 @@ export function beatorajaPlayBridgeStart(
   const keyMode = bmzKeyMode(play.chartPlayVariant);
   const sourceKeyMode =
     chart !== undefined ? bmzKeyMode(resolveLibraryChartPlayVariant(chart, play.resolvedChart)) : undefined;
+  const sessionMode = planBMZSessionMode({
+    replay: options?.replay !== undefined,
+    course: options?.course !== undefined || options?.nonstop !== undefined,
+    practice: options?.practiceRange !== undefined,
+    autoPlay,
+    battle: planned === 'BATTLE',
+  });
   const nonstopText = options?.nonstop?.chartText;
   return {
     bmz: {
       facts: {
+        sessionMode,
         ...(keyMode !== undefined ? { keyMode } : {}),
         ...(sourceKeyMode !== undefined ? { sourceKeyMode } : {}),
       },
@@ -113,7 +128,7 @@ export function beatorajaPlayBridgeFrame(
   frame: PlayFrame,
   loaded: boolean,
 ): BeatorajaPlayBridgeFrame {
-  const engine = engineInput(play, loaded);
+  const engine = engineInput(play, frame.standing, loaded);
   return {
     autoState: { autoPlay: frame.autoPlay, bga: showsChartBGA(play.options?.bga, frame.autoPlay) },
     judgeTimingMs: frame.playOptions.judgeTimingMs,
@@ -158,14 +173,18 @@ function speedAt(chartSeconds: number, { tempo = 1, changes = [], baseSpeed = 1 
 }
 
 /** The engine's latest frame; before its first one, a loaded chart stands where the play starts. */
-function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): BeatorajaPlayEngineInput | undefined {
+function engineInput(
+  play: BeatorajaPlayBridgeSource,
+  standing: PlayFrame['standing'],
+  loaded: boolean,
+): BeatorajaPlayEngineInput | undefined {
   const frame = play.engineFrame;
   if (frame === undefined && !loaded) return undefined;
   const totalSeconds = play.resolveChartDurationSeconds();
   const { chartStartSeconds, playedTempo } = play;
   const playSecondsAt = (seconds: number): number => chartToPlaySeconds(seconds, playedTempo, chartStartSeconds);
   if (frame === undefined) {
-    const summary = { ...play.score, gauge: play.gaugeState };
+    const summary = { ...standing.score, gauge: standing.gauge };
     return {
       runSeconds: 0,
       playSecondsAt,

@@ -6,6 +6,9 @@
 // `/__url-load-proxy`), the embed page (`/embed/`), the archives a `?music=` / `?skin=` link loads (through the proxy or
 // cross-origin), every request that is not a GET, range requests, and every cross-origin request.
 
+import type { CacheName } from '../player-storage.ts';
+import { isPagePath } from '../page-paths.ts';
+
 /** What the build hands the service worker (`scripts/service-worker-plugin.ts`). */
 export interface PrecacheManifest {
   /** Changes whenever a precached file's bytes change; names the shell cache, so each deploy gets its own. */
@@ -54,7 +57,7 @@ export const CACHE_PREFIX = 'be-music-play-';
  * a cache that outlives deploys instead of a place in each deploy's shell; activation drops the files a new build no
  * longer names ({@link staleFontURLs}).
  */
-export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v0`;
+export const FONT_CACHE_NAME = 'be-music-play-fonts-v0' satisfies CacheName;
 /** The cache key of the app shell's HTML. */
 export const SHELL_URL = '/';
 /**
@@ -62,7 +65,7 @@ export const SHELL_URL = '/';
  * carries what it was built from, so the cache outlives deploys and holds the one font fetched last
  * ({@link staleSoundFontURLs}).
  */
-export const SOUND_FONT_CACHE_NAME = `${CACHE_PREFIX}soundfont-v0`;
+export const SOUND_FONT_CACHE_NAME = 'be-music-play-soundfont-v0' satisfies CacheName;
 /** How long a page load waits for the network before it serves the cached shell. */
 export const NAVIGATION_TIMEOUT_MS = 5000;
 
@@ -71,8 +74,8 @@ const NETWORK_ONLY_PREFIXES = ['/api/', '/__url-load-proxy', '/embed/'];
 const NETWORK_ONLY_PATHS = new Set(['/api', '/embed', '/sw.js', '/session-renewed']);
 
 /** The cache of one deploy's shell. */
-export function shellCacheName(version: string): string {
-  return `${CACHE_PREFIX}shell-${version}`;
+export function shellCacheName(version: string): CacheName {
+  return `be-music-play-shell-${version}`;
 }
 
 /** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
@@ -84,12 +87,12 @@ export function ffmpegCoreURLs(ffmpegCoreVersion: string): string[] {
  * The cache of one `@ffmpeg/core` version. Named `ffmpeg-core-` rather than the earlier `ffmpeg-`, so activation drops
  * the caches that hold the core under its earlier URLs, which had no version.
  */
-export function ffmpegCoreCacheName(ffmpegCoreVersion: string): string {
-  return `${CACHE_PREFIX}ffmpeg-core-${ffmpegCoreVersion}`;
+export function ffmpegCoreCacheName(ffmpegCoreVersion: string): CacheName {
+  return `be-music-play-ffmpeg-core-${ffmpegCoreVersion}`;
 }
 
 /** The caches a worker built from `manifest` keeps; activation deletes every other cache of this worker. */
-export function currentCacheNames(manifest: PrecacheManifest): string[] {
+export function currentCacheNames(manifest: PrecacheManifest): CacheName[] {
   return [
     shellCacheName(manifest.version),
     ffmpegCoreCacheName(manifest.ffmpegCoreVersion),
@@ -100,18 +103,12 @@ export function currentCacheNames(manifest: PrecacheManifest): string[] {
 
 /** The caches to delete on activation: this worker's caches from earlier deploys. Other caches on the origin stay. */
 export function staleCacheNames(existing: readonly string[], manifest: PrecacheManifest): string[] {
-  const keep = new Set(currentCacheNames(manifest));
+  const keep = new Set<string>(currentCacheNames(manifest));
   return existing.filter((name) => name.startsWith(CACHE_PREFIX) && !keep.has(name));
 }
 
 function isNetworkOnlyPath(pathname: string): boolean {
   return NETWORK_ONLY_PATHS.has(pathname) || NETWORK_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-}
-
-/** A path that names a file (`/favicon.svg`) rather than a page of the app (`/`, `/anything`). */
-function looksLikeFile(pathname: string): boolean {
-  const last = pathname.slice(pathname.lastIndexOf('/') + 1);
-  return last.includes('.') && !last.endsWith('.html');
 }
 
 /**
@@ -132,7 +129,7 @@ export function routeRequest(request: RequestFacts, origin: string, precached: R
   const { pathname } = url;
   if (isNetworkOnlyPath(pathname)) return 'network';
   if (request.mode === 'navigate') {
-    return request.destination === 'document' && !looksLikeFile(pathname) ? 'shell-navigation' : 'network';
+    return request.destination === 'document' && isPagePath(pathname) ? 'shell-navigation' : 'network';
   }
   if (pathname.startsWith('/assets/')) return pathname.endsWith('.woff2') ? 'font-file' : 'hashed-asset';
   if (pathname.startsWith('/ffmpeg-core/')) return url.search === '' ? 'ffmpeg-core' : 'network';

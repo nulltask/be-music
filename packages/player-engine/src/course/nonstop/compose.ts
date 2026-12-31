@@ -30,6 +30,7 @@ import {
   type BeMusicJSON,
   type LRXEventExtensions,
 } from '@be-music/chart-source';
+import { withoutUndefined } from '@be-music/shared-utils/core';
 import type { NonstopConnection } from '../definition.ts';
 import { encodeNonstopKey, NONSTOP_KEY_SPACE, NonstopKeyAllocator } from './ids.ts';
 import {
@@ -829,7 +830,7 @@ function resolveStitchedReadouts(state: StitchState): {
   return { readouts, stageRanks };
 }
 
-/** The stitch map the host plays the stitched chart with. */
+/** The stitch map the host plays the stitched chart with. A field added to it does not compile until it is given here. */
 function buildStitchMap(
   state: StitchState,
   { readouts, stageRanks }: ReturnType<typeof resolveStitchedReadouts>,
@@ -838,23 +839,21 @@ function buildStitchMap(
   const { stages, options, placements, windows, stageOpacity, stageWAV, stageBMP, assetPath } = state;
   const { chartOptionCues, chartOptionDiagnostics, chartText, keyBoundBGA, bmsonBGA, landmineSampleKeys } = state;
   const { hasChartOptions } = state;
-  return {
-    ...(hasChartOptions
+  return withoutUndefined<NonstopStitchMap>({
+    chartOptions: hasChartOptions
       ? {
-          chartOptions: {
-            version: CHART_OPTION_PROGRAM_VERSION,
-            initial: { ...chartOptionCues[0]?.state },
-            cues: chartOptionCues.slice(1),
-          },
+          version: CHART_OPTION_PROGRAM_VERSION,
+          initial: { ...chartOptionCues[0]?.state },
+          cues: chartOptionCues.slice(1),
         }
-      : {}),
-    ...(chartOptionDiagnostics.length > 0 ? { chartOptionDiagnostics } : {}),
-    ...(chartText.some((stage) => stage.timeline.cues.length > 0 || stage.timeline.missText !== undefined)
-      ? { chartText }
-      : {}),
-    ...(keyBoundBGA.length > 0 ? { keyBoundBGA } : {}),
-    ...(bmsonBGA.some((cue) => cue.sequences.length > 0) ? { bmsonBGA } : {}),
-    ...(landmineSampleKeys.some((cue) => cue.sampleKey !== undefined) ? { landmineSampleKeys } : {}),
+      : undefined,
+    chartOptionDiagnostics: chartOptionDiagnostics.length > 0 ? chartOptionDiagnostics : undefined,
+    chartText: chartText.some((stage) => stage.timeline.cues.length > 0 || stage.timeline.missText !== undefined)
+      ? chartText
+      : undefined,
+    keyBoundBGA: keyBoundBGA.length > 0 ? keyBoundBGA : undefined,
+    bmsonBGA: bmsonBGA.some((cue) => cue.sequences.length > 0) ? bmsonBGA : undefined,
+    landmineSampleKeys: landmineSampleKeys.some((cue) => cue.sampleKey !== undefined) ? landmineSampleKeys : undefined,
     tempo: resolveNonstopTempo(readouts, placements, options),
     stageRanks,
     stages: placements.map((placement, index) => {
@@ -864,51 +863,43 @@ function buildStitchMap(
       const previousBoundary = index > 0 ? placements[index - 1]!.boundarySeconds : 0;
       const fadeOut = after !== undefined ? FADES[after].out : undefined;
       const fadeIn = before !== undefined ? FADES[before].in : undefined;
-      const midiFile = resolveChartMIDIFile(stages[index]!.chart);
-      const videoFile = resolveChartVideoFile(stages[index]!.chart);
-      return {
+      const { chart } = stages[index]!;
+      const poorBGAMode = resolvePoorBGAMode(chart.bms.poorBGA);
+      const midiFile = resolveChartMIDIFile(chart);
+      const videoFile = resolveChartVideoFile(chart);
+      return withoutUndefined<NonstopStitchStage>({
         placement,
         windowStart: Math.max(0, windows[index]!.start),
         windowEnd: windows[index]!.end,
         wavKeys: stageWAV[index]!,
         bmpKeys: stageBMP[index]!,
-        ...(hasBGAOpacity(stageOpacity[index]!) ? { bgaOpacity: stageOpacity[index]! } : {}),
-        ...(resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) !== 0
-          ? { poorBGAMode: resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) }
-          : {}),
-        ...(fadeOut !== undefined ? { soundFadeOut: { start: boundary, end: boundary + fadeOut } } : {}),
-        ...(fadeIn !== undefined ? { soundFadeIn: { start: previousBoundary - fadeIn, end: previousBoundary } } : {}),
-        ...(after !== undefined ? { bgaFadeOut: { start: boundary, end: boundary + BGA_FADE_SECONDS } } : {}),
-        ...(before !== undefined
-          ? { bgaFadeIn: { start: previousBoundary - BGA_FADE_SECONDS, end: previousBoundary } }
-          : {}),
+        bgaOpacity: hasBGAOpacity(stageOpacity[index]!) ? stageOpacity[index]! : undefined,
+        poorBGAMode: poorBGAMode !== 0 ? poorBGAMode : undefined,
+        soundFadeOut: fadeOut !== undefined ? { start: boundary, end: boundary + fadeOut } : undefined,
+        soundFadeIn: fadeIn !== undefined ? { start: previousBoundary - fadeIn, end: previousBoundary } : undefined,
+        bgaFadeOut: after !== undefined ? { start: boundary, end: boundary + BGA_FADE_SECONDS } : undefined,
+        bgaFadeIn:
+          before !== undefined ? { start: previousBoundary - BGA_FADE_SECONDS, end: previousBoundary } : undefined,
         lr2StageMarker: before === 'blank1' || before === 'blank2',
-        songInfo: stageSongInfo(stages[index]!.chart),
-        ...(backBMPs[index] !== undefined ? { backBMP: backBMPs[index] } : {}),
-        ...(stageFiles[index] !== undefined ? { stageFile: stageFiles[index] } : {}),
-        ...(banners[index] !== undefined ? { banner: banners[index] } : {}),
-        ...(stages[index]!.chart.metadata.playLevel !== undefined
-          ? { playLevel: stages[index]!.chart.metadata.playLevel }
-          : {}),
-        ...(stages[index]!.chart.metadata.difficulty !== undefined
-          ? { difficulty: stages[index]!.chart.metadata.difficulty }
-          : {}),
-        ...(midiFile !== undefined
-          ? {
-              midiFile: {
+        songInfo: stageSongInfo(chart),
+        backBMP: backBMPs[index],
+        stageFile: stageFiles[index],
+        banner: banners[index],
+        playLevel: chart.metadata.playLevel,
+        difficulty: chart.metadata.difficulty,
+        midiFile:
+          midiFile !== undefined
+            ? withoutUndefined<ChartMIDIFile>({
                 path: assetPath(index, 'midi', midiFile.path),
-                ...(midiFile.soundFont !== undefined
-                  ? { soundFont: assetPath(index, 'soundfont', midiFile.soundFont) }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(videoFile !== undefined
-          ? { videoFile: { ...videoFile, path: assetPath(index, 'bmp', videoFile.path) } }
-          : {}),
-      };
+                soundFont:
+                  midiFile.soundFont !== undefined ? assetPath(index, 'soundfont', midiFile.soundFont) : undefined,
+              })
+            : undefined,
+        videoFile:
+          videoFile !== undefined ? { ...videoFile, path: assetPath(index, 'bmp', videoFile.path) } : undefined,
+      });
     }),
-  };
+  });
 }
 
 /**
@@ -932,7 +923,7 @@ function addStageObjects(
     channel: string,
     value: string | undefined,
     event?: BeMusicEvent,
-    longNote: Pick<StageObjectFields, 'endSeconds' | 'longNoteMode'> = {},
+    { up, ...longNote }: Pick<StageObjectFields, 'endSeconds' | 'longNoteMode'> & { up?: true } = {},
   ): void => {
     const fields: StageObjectFields = { ...longNote };
     if (asBmson && event !== undefined) {
@@ -940,6 +931,8 @@ function addStageObjects(
       fields.bmson = { ...event.bmson, c: event.bmson?.c === true };
       // The mode of the note, which sounds of several channels share ({@link writeLongNoteModes}).
       delete fields.bmson.t;
+      // An end sound of a BMS note (`#CNOBJ` and the like) has no mark of its own: it is one by its place.
+      if (up) fields.bmson.up = true;
       fields.prepared = {
         sampleOffsetSeconds,
         ...(sampleDurationSeconds !== undefined ? { sampleDurationSeconds } : {}),
@@ -964,8 +957,9 @@ function addStageObjects(
     if (asBmson) {
       for (const event of note.soundEvents ?? [note.event])
         add(note.seconds, note.channel, wav(event.value, event), event, { endSeconds: note.endSeconds, longNoteMode });
-      if (note.endSoundEvent && note.endSeconds !== undefined)
-        add(note.endSeconds, note.channel, wav(note.endSoundEvent.value, note.endSoundEvent), note.endSoundEvent);
+      const { endSoundEvent } = note;
+      if (endSoundEvent && note.endSeconds !== undefined)
+        add(note.endSeconds, note.channel, wav(endSoundEvent.value, endSoundEvent), endSoundEvent, { up: true });
     } else if (note.kind === 'ln' && note.endSeconds !== undefined) {
       const lane = `${note.channel[0] === '2' ? '6' : '5'}${note.channel[1]}`;
       add(note.seconds, lane, key, undefined, { longNoteMode });

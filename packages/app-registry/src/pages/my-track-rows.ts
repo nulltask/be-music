@@ -36,6 +36,7 @@ export function stateBadge(t: PageText, state: DraftState, label: string = t.sta
 /** What an author does next with a draft, or what the Registry is doing with it. */
 function nextStep(t: PageText, draft: DraftSummary): string {
   if (draft.publishing) return t.states.PREPARING;
+  if (draft.held) return t.publish.review;
   return draft.state === 'SCANNED' ? t.myTracks.review : t.states[draft.state];
 }
 

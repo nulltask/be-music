@@ -1,8 +1,9 @@
 import { REGISTRY_LIMITS, type Rights } from '@be-music/registry-schema';
 import { desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { ChangeRecord } from '../db/change.ts';
 import { Problem } from '../http/problem.ts';
 import { RIGHTS_ROLES, rightsDeclarations } from '../db/schema.ts';
 
@@ -96,24 +97,11 @@ export function makeRightsDeclaration(
   };
 }
 
-/** Appends the declaration and its audit only when the preceding statement changed the draft. */
-export function draftRightsStatements(c: AppContext, row: DeclarationRow): D1PreparedStatement[] {
+/** The declaration and its audit event, for the change of the draft that they come with. */
+export function draftRightsRecords(c: AppContext, row: DeclarationRow): ChangeRecord[] {
   return [
-    c.env.DB.prepare(
-      `insert into rights_declarations (id, draft_id, publisher_id, account_sub, role, uses_json, source_url, terms_version, declared_at)
-       select ?, ?, ?, ?, ?, ?, ?, ?, ? where changes() > 0`,
-    ).bind(
-      row.id,
-      row.draftId,
-      row.publisherId,
-      row.accountSub,
-      row.role,
-      row.usesJSON,
-      row.sourceURL,
-      row.termsVersion,
-      row.declaredAt,
-    ),
-    auditIfChangedStatement(c, {
+    ChangeRecord.insert(c.env.DB, rightsDeclarations, row),
+    auditRecord(c, {
       actorSub: row.accountSub,
       publisherId: row.publisherId,
       action: 'draft.rights.declare',
@@ -138,6 +126,13 @@ export function missingRightsUses(
 ): RightsUse[] {
   return RIGHTS_USES.filter((use) => rights?.[use] === true && declaration?.uses[use] !== true);
 }
+
+/** The SQL condition that `missingRightsUses` finds nothing missing for the draft the SQL alias `draft` names. */
+export const rightsDeclared = (draft: string) => `not exists (
+  select 1 from json_each(${draft}.config_json, '$.rights') asked
+  where asked.key in (${RIGHTS_USES.map((use) => `'${use}'`).join(', ')}) and asked.value = 1
+    and json_extract((select r.uses_json from rights_declarations r where r.draft_id = ${draft}.id
+                      order by r.declared_at desc, r.id desc limit 1), '$.' || asked.key) is not 1)`;
 
 /** The draft's latest declaration, or null. Declarations are append-only: the latest one stands. */
 export async function latestRightsDeclaration(c: RegistryData, draftId: string): Promise<RightsDeclarationView | null> {

@@ -31,7 +31,6 @@ import {
 } from '../../random-mix-save.ts';
 import { playerText } from '../../player-copy.ts';
 import {
-  type BeMusicReplay,
   type ReplayRecorderInfo,
   type StagedCourseReplay,
   resolveCourseReplayNativeResult,
@@ -138,7 +137,7 @@ export interface CourseRouteDeps {
   readonly playChart: (
     navigation: PlayerNavigation,
     chartEntry: LibraryChart,
-    overrides: { courseStage: CourseStagePlay; autoPlay?: boolean; replay?: BeMusicReplay },
+    start: { courseStage: CourseStagePlay; autoPlay?: boolean },
   ) => Promise<void>;
   /** Shows the course result, on the family the result screen takes. */
   readonly showResult: ResultRoute['showResult'];
@@ -466,6 +465,7 @@ export class CourseRoute {
       this.setStatus(`${course.definition.name}: the course replay has no stage to play`);
       return;
     }
+    const recorded = active.replay?.stages[0];
     await this.showDecide(
       navigation,
       courseDecideSong(course, first),
@@ -475,6 +475,7 @@ export class CourseRoute {
         course: resolveCourseView(course, 0),
         definition: course.definition,
         replay: true,
+        ...(recorded !== undefined ? { playedReplay: recorded.replay } : {}),
         cancel: () => this.courses.cancelRun(active),
       },
     );
@@ -498,14 +499,6 @@ export class CourseRoute {
     const stageCount = active.endless !== undefined ? '∞' : stage.stageCount;
     this.setStatus(`${active.course.definition.name}: stage ${stage.index + 1} / ${stageCount}${replaying}`);
     // A course replay's stage plays its recorded replay (an AUTO stage as AUTO), as a dropped replay plays.
-    if (stage.replay !== undefined) {
-      await this.playChart(navigation, stage.stage, {
-        courseStage: stage,
-        replay: stage.replay,
-        autoPlay: stage.replay.play.mode === 'auto',
-      });
-      return;
-    }
     await this.playChart(navigation, stage.stage, {
       courseStage: stage,
       ...(this.courses.autoPlay !== undefined ? { autoPlay: this.courses.autoPlay } : {}),
@@ -562,7 +555,7 @@ export class CourseRoute {
       course,
       courseLog: courseLog !== undefined ? { log: courseLog, native: result } : undefined,
       fromReplay: replay,
-      judgeRuleset: data.judgeRuleset,
+      result: data,
       nonstop: undefined,
       stages: run.stages,
       unkept: active.unkept === true,

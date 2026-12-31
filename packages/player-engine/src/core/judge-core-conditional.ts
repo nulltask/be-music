@@ -1,11 +1,11 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { advanceConditionalPlay, conditionalPlayValues } from './conditional-play.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
 import { compareJudgedNotes } from './note-order.ts';
 import { refreshPlugoutHiddenSounds } from './plugout-lane-sound.ts';
 import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-rules.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Evaluates the KaleidBeat `#CONDITIONAL` blocks the judge has reached at `nowSec` and switches their notes
@@ -108,7 +108,7 @@ function refreshNoteTimes(state: JudgeCoreState): void {
   for (const first of state.hcnPassing.values()) {
     for (let passing: typeof first | undefined = first; passing !== undefined; passing = passing.next) {
       const endSeconds = resolveLongNoteEndSeconds(passing.note);
-      if (endSeconds !== undefined) passing.endUs = toJudgeUs(endSeconds);
+      if (endSeconds !== undefined) passing.endUs = toMicroseconds(endSeconds);
     }
   }
   refreshPendingAutoLongNotes(state.pendingAutoScratchLongNotes);

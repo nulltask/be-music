@@ -512,3 +512,32 @@ test('preloads without changing the active beatoraja theme or audio, then activa
   expect(service.hasPendingTheme()).toBe(false);
   expect(loadTheme).toHaveBeenCalledTimes(loads);
 });
+
+describe('BeatorajaThemeService with themes that load out of order', () => {
+  test('the theme dropped last is the one that waits', async () => {
+    const { service } = harness();
+    const [heavy, light] = [FULL(), FULL()];
+    const loads: ((theme: BeatorajaThemeBundle) => void)[] = [];
+    loadTheme.mockImplementation(() => new Promise((resolve) => loads.push(resolve)));
+    const drops = [service.loadBeatorajaTheme([], false), service.loadBeatorajaTheme([], false)];
+    loads[1]!(light);
+    await drops[1];
+    loads[0]!(heavy);
+    await drops[0];
+    await service.activatePendingTheme();
+    expect(service.beatorajaTheme).toBe(light);
+  });
+
+  test('a theme keeps its own BGM when the theme before it finds its BGM later', async () => {
+    const { service } = harness();
+    const [first, second] = [{ clear: new Uint8Array([1]) }, { clear: new Uint8Array([2]) }];
+    let findFirst!: (bgm: typeof first) => void;
+    findBGM.mockImplementationOnce(() => new Promise((resolve) => (findFirst = resolve))).mockResolvedValueOnce(second);
+    const slow = drop(service, FULL());
+    await vi.waitFor(() => expect(findBGM).toHaveBeenCalledOnce());
+    await drop(service, FULL());
+    findFirst(first);
+    await slow;
+    expect(service.beatorajaThemeBGM).toBe(second);
+  });
+});

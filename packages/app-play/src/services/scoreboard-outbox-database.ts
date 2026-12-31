@@ -1,10 +1,9 @@
 // Where the plays on their way to the Scoreboard, and the bests it has taken, are kept (`scoreboard-outbox.ts`): in
 // IndexedDB, since a replay with its chart documents is too large for `localStorage`.
 import type { OutboxStore } from '../scoreboard-outbox.ts';
+import { openPlayerDatabase } from './library-owner.ts';
 
 export const OUTBOX_DB_NAME = 'be-music-scoreboard-outbox';
-/** 2 adds the bests, and the index that finds the plays waiting beside them. */
-const OUTBOX_DB_VERSION = 2;
 const PLAYS_STORE = 'plays';
 const BESTS_STORE = 'bests';
 const PLACE_INDEX = 'place';
@@ -13,7 +12,7 @@ const PLACE_KEY_PATH = ['owner', 'standing.ruleset', 'standing.board', 'standing
 
 function openOutboxDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(OUTBOX_DB_NAME, OUTBOX_DB_VERSION);
+    const open = openPlayerDatabase(OUTBOX_DB_NAME);
     open.onupgradeneeded = () => {
       const stores = open.result.objectStoreNames;
       const plays = stores.contains(PLAYS_STORE)
@@ -42,6 +41,47 @@ async function run<T>(
       transaction.oncomplete = () => resolve(request.result);
       // A quota error aborts the transaction.
       transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB transaction aborted'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Makes the plays and bests of the guest `from` those of the account `to`, which the Scoreboard has given what the guest
+ * sent it. All at once or not at all, so a play waits under one of them only, and is sent once.
+ */
+export async function moveOutbox(from: string, to: string): Promise<void> {
+  const db = await openOutboxDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction([PLAYS_STORE, BESTS_STORE], 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB transaction aborted'));
+      const plays = transaction.objectStore(PLAYS_STORE).openCursor();
+      plays.onsuccess = () => {
+        const cursor = plays.result;
+        if (cursor === null) return;
+        const entry = cursor.value as { owner?: unknown } | null;
+        if (entry?.owner === from) cursor.update({ ...entry, owner: to });
+        cursor.continue();
+      };
+      const bests = transaction.objectStore(BESTS_STORE);
+      // An array sorts after every shorter one it starts with, and after every text.
+      const theirs = bests.openCursor(IDBKeyRange.bound([from], [from, []]));
+      theirs.onsuccess = () => {
+        const cursor = theirs.result;
+        if (cursor === null) return;
+        const exScore: unknown = cursor.value;
+        const place = [to, ...(cursor.key as string[]).slice(1)];
+        const read = bests.get(place);
+        read.onsuccess = () => {
+          if (typeof exScore === 'number' && !(typeof read.result === 'number' && read.result >= exScore))
+            bests.put(exScore, place);
+        };
+        cursor.delete();
+        cursor.continue();
+      };
     });
   } finally {
     db.close();

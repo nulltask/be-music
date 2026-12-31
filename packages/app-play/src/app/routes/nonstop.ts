@@ -14,6 +14,7 @@ import {
   resolveCourseReplayNativeResult,
 } from '@be-music/player-engine/replay';
 import {
+  playResultFromNonstopRun,
   resolveCourseView,
   type CourseView,
   type LibraryChart,
@@ -32,17 +33,28 @@ import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerGUIState, PlayerNavigation, PlayerRouter } from '../../types.ts';
+import type { NonstopRunPlay } from '../play-kind.ts';
 import type { PlaySettlement } from '../play-settlement.ts';
 
 const gameplay = logger('gameplay');
 
 /** A NONSTOP course being played as its stitched chart. */
-export interface NonstopPlay {
+interface NonstopRun {
   course: LibraryCourse;
   prepared: PreparedNonstopPlay;
-  /** Set when the run plays a NONSTOP course replay back: its stitched replay plays, and its course result shows. */
-  replay?: NonstopCourseReplay;
 }
+
+/** A NONSTOP run the player, or AUTO, plays. */
+export interface LiveNonstopPlay extends NonstopRun {
+  replay?: undefined;
+}
+
+/** A NONSTOP course replay played back: its stitched replay plays, and its course result shows. */
+export interface ReplayedNonstopPlay extends NonstopRun {
+  replay: NonstopCourseReplay;
+}
+
+export type NonstopPlay = LiveNonstopPlay | ReplayedNonstopPlay;
 
 export interface NonstopRouteDeps {
   /** The course run in progress: the AUTO the course was started with. */
@@ -76,7 +88,7 @@ export interface NonstopRouteDeps {
   readonly playChart: (
     navigation: PlayerNavigation,
     chartEntry: LibraryChart,
-    overrides: { nonstop: NonstopPlay; autoPlay?: boolean; replay?: BeMusicReplay },
+    start: { nonstop: NonstopPlay; autoPlay?: boolean },
   ) => Promise<void>;
   /** Shows the run's result, on the family the result screen takes. */
   readonly showResult: ResultRoute['showResult'];
@@ -192,8 +204,6 @@ export class NonstopRoute {
       run !== undefined
         ? this.playChart(started, prepared.prepared.chart, {
             nonstop: { course, prepared: prepared.prepared, replay: options.replay! },
-            replay: run.replay,
-            autoPlay: run.replay.play.mode === 'auto',
           })
         : this.playChart(started, prepared.prepared.chart, {
             nonstop: { course, prepared: prepared.prepared },
@@ -205,7 +215,11 @@ export class NonstopRoute {
         navigation,
         prepared.prepared.chart,
         {},
-        { start: play, course: resolveCourseView(course, 0), ...(run !== undefined ? { replay: true } : {}) },
+        {
+          start: play,
+          course: resolveCourseView(course, 0),
+          ...(run !== undefined ? { replay: true, playedReplay: run.replay } : {}),
+        },
       );
       return;
     }
@@ -222,12 +236,13 @@ export class NonstopRoute {
    */
   public async showNonstopCourseResult(
     navigation: PlayerNavigation,
-    nonstop: NonstopPlay,
+    run: NonstopRunPlay,
     replay: BeMusicReplay | undefined,
     play?: PlayResult,
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
     this.testHook?.recordReplay(replay);
+    const { nonstop } = run;
     const { course, prepared } = nonstop;
     const practice = play?.practice === true;
     const playedBack = practice ? undefined : nonstop.replay;
@@ -239,30 +254,24 @@ export class NonstopRoute {
         : playedBack !== undefined
           ? resolveCourseReplayNativeResult(courseLog)
           : courseLog.results?.native;
+    // A run given up reads its play before the play's replay is recorded.
+    const played = play !== undefined && replay !== undefined ? { ...play, replay } : play;
     let result: PlayResult;
-    if (courseLog !== undefined && native !== undefined) {
-      result = {
-        ...buildCourseResultData(course, native, courseLog, play),
-        ...(playedBack !== undefined ? { fromReplay: true } : {}),
-      };
-    } else if (practice) {
-      result = { ...play, run: 'nonstop' };
+    if (played !== undefined && (practice || native !== undefined)) {
+      result = playResultFromNonstopRun(course, played, native);
+    } else if (courseLog !== undefined && native !== undefined) {
+      result = buildCourseResultData(course, native, courseLog, undefined, { fromReplay: playedBack !== undefined });
     } else {
       // The stitched play left no course log: its own result shows.
-      await (play !== undefined
-        ? this.showPlayResult(navigation, play, { courseStage: false, played: resolved })
-        : this.showSelect(navigation));
+      await (play !== undefined ? this.showPlayResult(navigation, run, play, resolved) : this.showSelect(navigation));
       return;
     }
     const settled = this.settlement.settleCourseRun({
       course,
       courseLog: courseLog !== undefined && native !== undefined ? { log: courseLog, native } : undefined,
       fromReplay: playedBack !== undefined,
-      judgeRuleset: result.judgeRuleset,
-      nonstop: {
-        placement: prepared.stitched.placement,
-        play: play !== undefined && replay !== undefined ? { ...play, replay } : play,
-      },
+      result,
+      nonstop: { kind: run.kind, placement: prepared.stitched.placement, play: played },
       // The Scoreboard stitches the stage charts again to check the stitched play.
       stages: course.stages.flatMap((stage) => (stage.chart !== undefined ? [stage.chart] : [])),
       unkept: false,

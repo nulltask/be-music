@@ -1,6 +1,7 @@
 import type { ResolvedChart, TempoReversalPoint } from '@be-music/chart-model';
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
+import type { ChartWithoutObjects } from './every-branch.ts';
 
 /** Where the events of a chart stop: what is due after `freezeSeconds` never comes. */
 export interface ChartFreeze {
@@ -38,10 +39,10 @@ export interface ReversalInPlay {
 
 /**
  * A play's prepared chart without the facts {@link ChartInPlay} holds. Its `resolvedChart` has those of the `#DEFAULT`
- * branches only, so reading one there does not compile.
+ * branches only, so reading one there does not compile, and neither does reading the chart those branches make.
  */
-export type SessionPlaybackChart = Omit<PreparedPlaybackChartData, 'resolvedChart'> & {
-  readonly resolvedChart: Omit<ResolvedChart, 'reversal' | 'judgeRank'> & {
+export type SessionPlaybackChart = Omit<PreparedPlaybackChartData, 'resolvedChart' | 'defaultChart'> & {
+  readonly resolvedChart: Omit<ChartWithoutObjects, 'reversal' | 'judgeRank'> & {
     readonly judgeRank: Omit<ResolvedChart['judgeRank'], 'changes'>;
   };
 };

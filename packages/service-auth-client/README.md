@@ -9,8 +9,8 @@ Configure `AUTH_ISSUER`, `PUBLIC_ORIGIN`, `OIDC_CLIENT_ID`, `API_AUDIENCE` and a
 - `handleAuth`: local sign-in, callback, session inspection, account-management link and POST sign-out routes under `/api/auth/`, plus automatic SSO on top-level browser document requests.
 - `readSession`: decrypt the app's host-only session, returning server-only identity and access-token data.
 - `readAccess`: validate the configured issuer's resource-bound API bearer token and required scope. It returns `null` for a token that is not valid, and throws `IssuerUnavailableError` when the issuer's metadata or keys cannot be read.
-- `verifyAccess`: the same, returning `null` in both cases.
 - `returnPath`: constrain return destinations to local paths.
+- `SIGN_IN_SCOPES` and `API_SCOPE` (`@be-music/service-auth-client/scopes`): the scopes every sign-in asks for, which Accounts allows, and the one `readAccess` requires. A service that asks for a new scope is refused until Accounts runs with it, so deploy the Dashboard first.
 
 Never include `accessToken` in a browser response. Cookie-authenticated writes require an exact same-origin Origin check; service-to-service requests use Bearer credentials. Each app uses its own secret, and production and preview use different issuers/secrets.
 

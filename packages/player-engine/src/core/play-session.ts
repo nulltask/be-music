@@ -70,6 +70,7 @@ import type { JudgeStrategy } from './play-strategy.ts';
 import { prepareSessionChart, resolveTextPlaybackEndSeconds, type SessionChart } from './play-session-chart.ts';
 import { createSessionReplayRecorder } from './play-session-replay.ts';
 import { createSessionScores, resolveSessionRuleset } from './play-session-ruleset.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** A chart sound the realtime audio fires at its time. */
 type TimedChartSound = { readonly event: BeMusicEvent; readonly seconds: number };
@@ -203,7 +204,7 @@ function resolveSessionEndSeconds(
   totalSeconds: number,
   hostEndSeconds: number | undefined,
 ): number {
-  if (options.practice) return conditional?.endSeconds ?? totalSeconds;
+  if (options.practice) return conditional?.playEndSeconds?.() ?? conditional?.endSeconds ?? totalSeconds;
   if (conditional?.playEndSeconds === undefined) return totalSeconds;
   return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
 }
@@ -221,7 +222,7 @@ export async function createPlaySession(
   throwIfAborted(options.signal);
   const writeOutput = resolveOutputWriter(options);
   const chart = await prepareSessionChart(json, options, mode);
-  const { resolvedJSON, playbackChart, chartInPlay, startChart, chartPlay, chartOptions, beatAtSeconds } = chart;
+  const { resolvedJSON, playbackChart, chartInPlay, chartPlay, chartOptions, beatAtSeconds } = chart;
   const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds, reversalAnchor } = chart;
   const chartPlayOptions = chartPlay.program;
   const chartJudge = resolveChartJudgeOption(chartPlayOptions);
@@ -270,7 +271,7 @@ export async function createPlaySession(
   const { uiRuntime, totalSeconds, uiEnabled, activeStateSignals, audioSession } =
     await initializePlaybackRuntimeResources({
       resolvedJSON,
-      resolvedChart: startChart,
+      resolvedChart: chart.everyBranchChart,
       options,
       mode: uiModeLabel(strategy, autoScratch),
       laneDisplayMode,
@@ -288,11 +289,18 @@ export async function createPlaySession(
     });
 
   const inputRuntime = options.createInputRuntime?.({ mode, inputSignals, inputTokenToChannels });
-  const { tracer, stateLogger } = createSessionTraces(uiEnabled, startChart, writeOutput, options, summary, idBase);
+  const { tracer, stateLogger } = createSessionTraces(
+    uiEnabled,
+    chart.startChart,
+    writeOutput,
+    options,
+    summary,
+    idBase,
+  );
 
   throwIfAborted(options.signal);
   const audioBackendLabel = resolveAudioBackendLabel(options, audioSession);
-  const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, startChart, options);
+  const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, chart.everyBranchChart, options);
   reportPlaybackPrepared(options, { mode, uiEnabled, audioEnabled: audioSession !== undefined, totalSeconds });
   const tempoClock = createTempoClock(speed, chartStartSeconds);
   const clockSource = createAudioPlaybackClockSource(audioSession);
@@ -537,7 +545,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     playbackChart.conditionalTimeline?.events.some((event) => event.channel === 'A6')
       ? {
           resolveChartOptions: (seconds: number) =>
-            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, chartInPlay.freezeSeconds) * 1_000_000)),
+            resolveChartOptionsAt(chartOptions, toMicroseconds(Math.min(seconds, chartInPlay.freezeSeconds))),
         }
       : {}),
     ...(chartText ? { resolveChartText: (seconds: number) => chartText.read(seconds) } : {}),

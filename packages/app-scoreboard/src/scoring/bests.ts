@@ -1,6 +1,7 @@
 import { getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { CLEAR_LAMPS, clearLampRank } from '@be-music/player-engine/ruleset';
+import { clearLampOrderSQL } from '../clear-lamp-sql.ts';
+import { listPlayedCharts } from '../charts.ts';
 import { countedResultText } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, courseBestScore } from '../db/schema.ts';
@@ -63,9 +64,6 @@ const KINDS = {
   },
 };
 
-/** A stored lamp rank is not an order; a rank no lamp has orders as NO PLAY, the lowest. */
-const LAMP_ORDER = `case r.clear_lamp ${CLEAR_LAMPS.map((lamp, order) => `when ${clearLampRank(lamp)} then ${order}`).join(' ')} else 0 end`;
-
 /**
  * The statements that make the personal bests in `scope` those of the plays stored now, `kind` telling a chart's plays
  * from a course's runs. They are the only writer of `best_score` and `course_best_score`: put them in the batch that
@@ -75,13 +73,15 @@ const LAMP_ORDER = `case r.clear_lamp ${CLEAR_LAMPS.map((lamp, order) => `when $
  * Bests are kept beatoraja style: the best EX score, the best clear lamp, the fewest misses and a course's best trophy
  * are separate, each pointing at the play that set it. Plays that tie keep the one accepted first, then the lower id.
  * Every counted result (`counted-plays.ts`) counts towards the play count.
+ *
+ * The last statement lists the charts that now have enough players with a best (`charts.ts`).
  */
 export function recomputeBests(
   db: Database,
   kind: keyof typeof KINDS,
   scope: BestsScope,
   now: number,
-): [BatchItem<'sqlite'>, BatchItem<'sqlite'>] {
+): [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] {
   const { bests, plays, results, resultPlay, fingerprint, columns, trophy } = KINDS[kind];
   const inScope = (row: string): SQL =>
     'playId' in scope
@@ -102,13 +102,14 @@ export function recomputeBests(
         select p.user_id, ${sql.raw(`p.${fingerprint}`)}, p.assisted, p.id, p.created_at, p.played_ruleset,
           r.ruleset, r.ex_score, r.clear_lamp, r.miss_count,
           row_number() over (plays order by r.ex_score desc, p.created_at, p.id) as ex_place,
-          row_number() over (plays order by ${sql.raw(LAMP_ORDER)} desc, p.created_at, p.id) as lamp_place,
+          row_number() over (plays order by ${sql.raw(clearLampOrderSQL('r.clear_lamp'))} desc, p.created_at, p.id) as lamp_place,
           row_number() over (plays order by r.miss_count, p.created_at, p.id) as miss_place${sql.raw(trophy)}
         from ${sql.raw(plays)} p join ${sql.raw(results)} r on r.${sql.raw(resultPlay)} = p.id
         where ${inScope('p')} and ${sql.raw(countedResultText('p', 'r'))}
         window plays as (partition by p.user_id, ${sql.raw(`p.${fingerprint}`)}, r.ruleset, p.assisted)
       )
       group by user_id, ${sql.raw(fingerprint)}, ruleset, assisted`),
+    ...(kind === 'chart' ? [listPlayedCharts(db, scope)] : []),
   ];
 }
 

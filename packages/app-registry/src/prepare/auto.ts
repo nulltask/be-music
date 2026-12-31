@@ -1,6 +1,8 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
+import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
-import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
+import { missingRightsUses, rightsDeclared, type RightsUse } from '../drafts/rights-model.ts';
 import { systemAudit, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { readIntake } from '../operations/intake.ts';
 import { allPreparations, freePrepareSlot, prepareSlotsOf, publisherPreparations } from './slots.ts';
@@ -32,28 +34,38 @@ export async function queuePrepareAfterScan(
     `select uses_json from rights_declarations where draft_id = ? order by declared_at desc, id desc limit 1`,
   )
     .bind(scan.draft_id)
-    .first<{ uses_json: string }>();
+    .first<Row<'rights_declarations', 'uses_json'>>();
   const uses = declaration === null ? null : (JSON.parse(declaration.uses_json) as Record<RightsUse, boolean>);
   if (!preparesAfterScan(config, uses)) return undefined;
   if ((await readIntake(DB)).paused) return undefined;
   const now = runner.now();
   const jobId = createUUIDv7(now, runner.randomBytes(UUID_V7_RANDOM_BYTES));
-  const [moved] = await DB.batch([
-    DB.prepare(
+  const moved = await runChange(DB, {
+    change: DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
        where id = ?1 and generation = ?2 and state = 'SCANNED' and ${freePrepareSlot('?4', prepareSlotsOf(runner.env))}`,
     ).bind(scan.draft_id, scan.generation, now, publisherId),
-    systemAudit(runner, scan, 'draft.prepare', { generation: scan.generation, jobId }),
-    DB.prepare(
-      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
+    records: [systemAudit(runner, scan, 'draft.prepare', { generation: scan.generation, jobId })],
+    after: [
+      DB.prepare(
+        `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
        select ?1, ?2, ?3, 'prepare', 'queued', 0, '{}', ?4, ?4
        where exists (select 1 from drafts where id = ?2 and generation = ?3 and state = 'PREPARING')
          and not exists (select 1 from jobs where draft_id = ?2 and generation = ?3 and kind = 'prepare'
                          and state in ('queued', 'running'))`,
-    ).bind(jobId, scan.draft_id, scan.generation, now),
-  ]);
-  return moved!.meta.changes === 0 ? undefined : jobId;
+      ).bind(jobId, scan.draft_id, scan.generation, now),
+    ],
+  });
+  return moved ? jobId : undefined;
 }
+
+/**
+ * The SQL condition that the draft the alias `draft` names is a submitted registration whose preparation needs only a
+ * free slot and an open intake: nothing is left for its author to do.
+ */
+export const waitsForPreparation = (draft: string) => `${draft}.state = 'SCANNED'
+  and json_extract(${draft}.config_json, '$.releaseVisibility') is not null
+  and json_extract(${draft}.config_json, '$.rights.webPlayback') = 1 and ${rightsDeclared(draft)}`;
 
 /**
  * Queues the preparations of submitted registrations that wait for a slot (section 9.3) and returns the queued jobs'
@@ -77,9 +89,7 @@ export async function queueWaitingRegistrations(runner: JobRunner, limit: number
            + row_number() over (partition by registration.publisher_id order by registration.updated_at, registration.id)
            as slot
        from drafts registration join publishers p on p.id = registration.publisher_id
-       where registration.state = 'SCANNED' and p.status = 'active'
-         and json_extract(registration.config_json, '$.releaseVisibility') is not null
-         and json_extract(registration.config_json, '$.rights.webPlayback') = 1
+       where p.status = 'active' and ${waitsForPreparation('registration')}
      )
      select draft_id, publisher_id, generation, config_json, scan_id from waiting
      where slot <= ?2
@@ -87,7 +97,12 @@ export async function queueWaitingRegistrations(runner: JobRunner, limit: number
      limit ?1`,
   )
     .bind(free, slots.perPublisher)
-    .all<{ draft_id: string; publisher_id: string; generation: number; config_json: string; scan_id: string | null }>();
+    .all<
+      Row<'drafts', 'publisher_id' | 'generation' | 'config_json'> & {
+        draft_id: Cell<'drafts', 'id'>;
+        scan_id: Cell<'jobs', 'id'> | null;
+      }
+    >();
   const queued: string[] = [];
   for (const row of rows.results) {
     if (row.scan_id === null) continue;

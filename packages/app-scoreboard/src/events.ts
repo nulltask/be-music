@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
+import type { Cell, Row } from './db/rows.ts';
 import { chart, event, eventChart, eventEntry, profile, user } from './db/schema.ts';
 import { chartJudgmentCount } from './judgment-count.ts';
 import { isRuleset, type RulesetId } from './rulesets.ts';
@@ -226,7 +227,7 @@ export async function joinEvent(db: Database, eventId: string, userId: string, n
       and (select count(*) from event_entry where event_id = ${eventId}) < ${EVENT_LIMITS.entries}
     on conflict do nothing returning event_id`);
   if (added.length > 0) return { ok: true, created: true };
-  const [found] = await db.all<{ ends_at: number; joined: number }>(sql`
+  const [found] = await db.all<Row<'event', 'ends_at'> & { joined: number }>(sql`
     select ends_at, exists (select 1 from event_entry where event_id = ${eventId} and user_id = ${userId}) as joined
     from event where id = ${eventId}`);
   if (!found) return { ok: false, status: 404, error: 'not-found' };
@@ -350,7 +351,11 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
       .where(eq(eventEntry.eventId, eventId))
       .orderBy(asc(eventEntry.createdAt), asc(eventEntry.userId)),
     // SQLite takes the bare `s.id` from the row that holds the maximum.
-    db.all<{ user_id: string; position: number; ex_score: number; score_id: string }>(sql`
+    db.all<
+      Row<'event_entry', 'user_id'> &
+        Row<'event_chart', 'position'> &
+        Row<'score_result', 'ex_score'> & { score_id: Cell<'score', 'id'> }
+    >(sql`
       select en.user_id, ec.position, max(r.ex_score) as ex_score, s.id as score_id
       from event_entry en
       join event_chart ec on ec.event_id = en.event_id

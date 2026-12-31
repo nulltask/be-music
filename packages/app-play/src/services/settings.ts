@@ -7,12 +7,13 @@ import { parseRecordingFormatKey, recordingFormatKey } from '../recording-format
 import { DEFAULT_RENDER_RESOLUTION, nearestRenderResolution, renderResolutionSteps } from '../render-resolution.ts';
 import { parseStoredReplayView } from '../replay-view-settings.ts';
 import { overlayOptionSettings, type OptionSettings } from '../option-settings.ts';
+import type { PlayerStorage } from '../player-storage.ts';
 import type { PlayerGUIState } from '../types.ts';
 import { optionDefault } from '../option-defaults.ts';
 import { resolveDefaultSkinEffects, type DeviceSignals } from '../device-profile.ts';
 
 /** Where the settings are kept: `localStorage`, or a stand-in. */
-export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingStorage = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 /** `localStorage`, or `undefined` where there is none or it is blocked. */
 export function defaultSettingStorage(): SettingStorage | undefined {

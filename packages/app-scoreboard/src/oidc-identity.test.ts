@@ -1,7 +1,9 @@
+import { IssuerUnavailableError, type Identity } from '@be-music/service-auth-client';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { eq, count } from 'drizzle-orm';
 import { startTestBindings } from './test-support/support.ts';
-import { currentIdentity, syncIdentity, loadSession, oidcEnv } from './auth.ts';
+import { currentIdentity, syncIdentity as syncIdentityWith, loadSession, oidcEnv } from './auth.ts';
+import { SERVICE_ORIGIN, startTestAccounts } from './test-support/accounts.ts';
 import { openDatabase } from './db/client.ts';
 import {
   bestScore,
@@ -17,6 +19,11 @@ import {
 } from './db/schema.ts';
 import type { Env } from './env.ts';
 import { resolveFormerHandle } from './profiles.ts';
+/** As a request of an account does it into which Accounts merged `linkedGuests`. */
+const syncIdentity = (
+  settings: Env,
+  { linkedGuests = [], ...identity }: Identity & { linkedGuests?: readonly string[] },
+) => syncIdentityWith(settings, { ...identity, linkedGuestCount: linkedGuests.length }, async () => linkedGuests);
 let env: Env;
 let dispose: () => Promise<void>;
 beforeAll(async () => {
@@ -98,6 +105,66 @@ describe('OIDC player identities', () => {
     expect(mapping?.userId).toBe(target);
     expect((await db.select({ n: count() }).from(profile).where(eq(profile.userId, target)))[0].n).toBe(1);
   });
+  test('asks for the guests only when there are more than it merged, until it has them', async () => {
+    const issuer = 'https://accounts.example/api/auth';
+    const kept = { issuer, sub: 'asks-kept', name: 'Player', anonymous: false };
+    const guestOf = (sub: string) => syncIdentity(env, { issuer, sub, name: 'Guest', anonymous: true });
+    const guests = [await guestOf('asks-1')];
+    const ask = vi.fn(async (): Promise<readonly string[] | undefined> => ['asks-1']);
+    const visit = (linkedGuestCount: number) => syncIdentityWith(env, { ...kept, linkedGuestCount }, ask);
+    const left = async () => {
+      const db = openDatabase(env.DB);
+      const rows = await Promise.all(guests.map((id) => db.query.user.findFirst({ where: eq(user.id, id) })));
+      return rows.filter((row) => row !== undefined).length;
+    };
+    const target = await visit(0);
+    expect(ask).not.toHaveBeenCalled();
+    // Neither an outage nor a token Accounts refuses keeps the player out, and the next request asks again.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    ask.mockRejectedValueOnce(new IssuerUnavailableError('down')).mockResolvedValueOnce(undefined);
+    expect([await visit(1), await visit(1)]).toEqual([target, target]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    expect(await left()).toBe(1);
+    expect(await visit(1)).toBe(target);
+    expect(await left()).toBe(0);
+    expect(ask).toHaveBeenCalledTimes(3);
+    await visit(1);
+    expect(ask).toHaveBeenCalledTimes(3);
+    guests.push(await guestOf('asks-2'));
+    ask.mockResolvedValue(['asks-1', 'asks-2']);
+    await visit(2);
+    expect(await left()).toBe(0);
+    await visit(2);
+    expect(ask).toHaveBeenCalledTimes(4);
+  });
+  test('merges the guests Accounts names for the token of a session or an app', async () => {
+    const accounts = await startTestAccounts(env);
+    const visit = async (headers: Record<string, string>) =>
+      (await loadSession(accounts.env, new Request(`${SERVICE_ORIGIN}/api/v0/me`, { headers }))).session!.user.id;
+    for (const [sub, guest, headers] of [
+      ['by-session', 'guest-a', async (sub: string) => ({ cookie: await accounts.cookie(sub) })],
+      ['by-token', 'guest-b', async (sub: string) => ({ authorization: await accounts.bearer(sub) })],
+    ] as const) {
+      const { AUTH_ISSUER: issuer } = accounts.env;
+      const id = await syncIdentity(accounts.env, { issuer, sub: guest, name: 'Guest', anonymous: true });
+      const target = await visit(await headers(sub));
+      accounts.link(sub, guest);
+      expect(await visit(await headers(sub))).toBe(target);
+      expect(await openDatabase(env.DB).query.user.findFirst({ where: eq(user.id, id) })).toBeUndefined();
+    }
+  });
+  test('takes a token of a merged guest who comes for the first time for nobody', async () => {
+    const issuer = 'https://accounts.example/api/auth';
+    const late = { issuer, sub: 'late-guest', name: 'Guest', anonymous: true };
+    const kept = { issuer, sub: 'late-kept', name: 'Player', anonymous: false, linkedGuests: ['late-guest'] };
+    const target = await syncIdentity(env, kept);
+    expect(await currentIdentity(env, late)).toBeNull();
+    // Its request was already past that check.
+    expect(await syncIdentity(env, late)).toBe(target);
+    const row = await openDatabase(env.DB).query.user.findFirst({ where: eq(user.id, target) });
+    expect(row?.isAnonymous).toBe(false);
+  });
   test('finishes a merge that failed at any step on the next request', async () => {
     const db = openDatabase(env.DB);
     const issuer = 'https://accounts.example/api/auth';
@@ -123,7 +190,7 @@ describe('OIDC player identities', () => {
     };
     const figures = {
       ruleset: 'lr2' as const,
-      rulesetRevision: '1',
+      rulesetRevision: 'lr2/0',
       exScore: 14,
       noteCount: 10,
       clearLamp: 1,

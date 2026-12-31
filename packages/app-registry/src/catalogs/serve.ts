@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from '../releases/delivery.ts';
 import {
   CATALOG_PAGE_SIZE,
@@ -15,12 +16,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const contextOf = (c: AppContext): CatalogContext => ({ env: c.env, now: c.get('deps').now });
 
-/** Headers of a public catalog: any page may read it, and it is cached only briefly so takedowns show soon. */
+/** Headers of a public catalog: cached only briefly, so takedowns show soon. */
 const catalogHeaders = (etag: string) => ({
   'content-type': 'application/json; charset=utf-8',
   etag,
   'cache-control': `public, max-age=${PUBLIC_MAX_AGE_SECONDS}`,
-  'access-control-allow-origin': '*',
   'x-content-type-options': 'nosniff',
 });
 
@@ -89,7 +89,7 @@ const NATIVE_TYPES = new Set(['artist', 'team', 'package', 'track', 'chart']);
 
 /** `/v0/catalogs/:type/:id`: the native subscription catalogs. */
 export function mountCatalogRoutes(v0: Hono<AppEnv>): void {
-  v0.get('/catalogs/:type/:id', (c) => {
+  publicRead(v0, '/catalogs/:type/:id', (c) => {
     const type = c.req.param('type');
     const id = c.req.param('id');
     if (!NATIVE_TYPES.has(type) || !UUID.test(id)) throw notFound();
@@ -100,21 +100,13 @@ export function mountCatalogRoutes(v0: Hono<AppEnv>): void {
 /** `/bemuse/…`: the Bemuse catalogs of every compatible Release, and per Artist, Team and Package. */
 export function createBemuseCatalogRoutes() {
   const bemuse = new Hono<AppEnv>();
-  bemuse.get('/bemuse/index.json', (c) => serveBemuseCatalog(c, { kind: 'bemuse', id: '' }));
+  publicRead(bemuse, '/bemuse/index.json', (c) => serveBemuseCatalog(c, { kind: 'bemuse', id: '' }));
   for (const kind of ['artist', 'team', 'package'] as const) {
-    bemuse.get(`/bemuse/${kind}s/:id/index.json`, (c) => {
+    publicRead(bemuse, `/bemuse/${kind}s/:id/index.json`, (c) => {
       const id = c.req.param('id');
       if (!UUID.test(id)) throw notFound();
       return serveBemuseCatalog(c, { kind: `bemuse-${kind}`, id });
     });
   }
-  bemuse.options('/bemuse/*', (c) =>
-    c.body(null, 204, {
-      'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, HEAD',
-      'access-control-allow-headers': 'if-none-match',
-      'access-control-max-age': '86400',
-    }),
-  );
   return bemuse;
 }

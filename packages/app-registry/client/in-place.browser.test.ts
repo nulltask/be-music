@@ -360,11 +360,12 @@ test('track registration retains edits across steps and opens the step with a se
   const request = () => title.form!.dispatchEvent(new Event('htmx:before:request', { cancelable: true }));
   expect(request()).toBe(true);
   expect(submit.getAttribute('aria-busy')).toBe('true');
-  expect(submit.disabled).toBe(true);
+  // The in-place updates hold the button meanwhile (client/registration.browser.test.ts).
+  submit.disabled = true;
   expect(request()).toBe(false);
+  submit.disabled = false;
   title.form!.dispatchEvent(new Event('htmx:finally:request'));
   expect(submit.hasAttribute('aria-busy')).toBe(false);
-  expect(submit.disabled).toBe(false);
   click('Back');
   click('Back');
   expect(title.value).toBe('Edited');
@@ -372,4 +373,48 @@ test('track registration retains edits across steps and opens the step with a se
   setUpElements(document);
   expect(current()).toContain('Visibility');
   expect(submit.hidden).toBe(false);
+});
+
+/** A draft's page while a job runs (src/pages/draft-pages.ts): its poll, and a form in a dialog. */
+const draftPage = (now: string) =>
+  page(`<p data-now>${now}</p>
+  <div hidden data-poll hx-get="/drafts/d" hx-trigger="poll" hx-target="#main" hx-select="#main"
+    hx-swap="outerMorph"></div>
+  <dialog>${inPlaceForm('<input name="title">')}</dialog>`);
+const poll = () => document.querySelector('[data-poll]')!.dispatchEvent(new Event('poll'));
+
+test('a poll that a failing server answers leaves the page as it is, and the next one updates it', async () => {
+  open(draftPage('0'));
+  const answers = [new Response('<h1>Bad gateway</h1>', { status: 502 }), new Response(draftPage('1'))];
+  const fetch = vi.fn(async () => answers.shift()!);
+  vi.stubGlobal('fetch', fetch);
+  let polled = new Promise((resolve) => document.addEventListener('htmx:finally:request', resolve, { once: true }));
+  poll();
+  await polled;
+  expect(now()).toBe('0');
+  polled = new Promise((resolve) => document.addEventListener('htmx:finally:request', resolve, { once: true }));
+  poll();
+  await polled;
+  expect(now()).toBe('1');
+});
+
+test('a poll that answers while the form of a dialog is on its way leaves the dialog open', async () => {
+  open(draftPage('0'));
+  const held = new Map<string, (response: Response) => void>();
+  vi.stubGlobal(
+    'fetch',
+    (url: string) => new Promise<Response>((resolve) => held.set(url.includes('/act') ? 'form' : 'poll', resolve)),
+  );
+  poll();
+  await vi.waitFor(() => expect(held.has('poll')).toBe(true));
+  const dialog = document.querySelector('dialog')!;
+  dialog.showModal();
+  dialog.querySelector('button')!.click();
+  await vi.waitFor(() => expect(held.has('form')).toBe(true));
+  held.get('poll')!(new Response(draftPage('polled')));
+  await vi.waitFor(() => expect(now()).toBe('polled'));
+  expect(dialog.open).toBe(true);
+  held.get('form')!(new Response(draftPage('sent')));
+  await vi.waitFor(() => expect(now()).toBe('sent'));
+  expect(dialog.open).toBe(false);
 });

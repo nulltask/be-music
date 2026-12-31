@@ -3,9 +3,11 @@ import { currentActor, requireAccount, type AppEnv } from '../context.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
 import { visibilitySchema } from '../http/visibility.ts';
+import type { Row } from '../db/rows.ts';
 import { TABLE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { notFound, Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import { servedData } from '../tables/serve.ts';
 import {
@@ -25,9 +27,8 @@ import { privateJSON, uuidParam } from './v0.ts';
 
 /** Difficulty tables (docs/registry-spec.md sections 3.7 and 7). */
 export function mountTableRoutes(v0: Hono<AppEnv>): void {
-  v0.get('/tables', async (c) => {
+  publicRead(v0, '/tables', async (c) => {
     c.header('cache-control', 'public, max-age=60');
-    c.header('access-control-allow-origin', '*');
     return c.json(await searchTables(c, parseSearchQuery(c.req.query())));
   });
 
@@ -40,9 +41,9 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
     }));
   });
 
-  v0.get('/tables/:id', async (c) => {
-    // Another origin reads it without credentials (Be-Music Play's add link), so it sees only what anyone may.
-    c.header('access-control-allow-origin', '*');
+  publicRead(v0, '/tables/:id', async (c) => {
+    // A draft is shown to its editors, so the answer depends on who asks. Another origin (Be-Music Play's add link)
+    // sees only what anyone may.
     return privateJSON(c, await loadTable(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
@@ -81,11 +82,11 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
     return privateJSON(c, await yankTable(c, await requireAccount(c), uuidParam(c, 'id')));
   });
 
-  v0.get('/tables/:id/revisions', async (c) => {
+  publicRead(v0, '/tables/:id/revisions', async (c) => {
     return privateJSON(c, { items: await listTableRevisions(c, await currentActor(c), uuidParam(c, 'id')) });
   });
 
-  v0.get('/tables/:id/revisions/:revision/data.json', async (c) => {
+  publicRead(v0, '/tables/:id/revisions/:revision/data.json', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such revision.');
     const tableId = uuidParam(c, 'id');
@@ -94,7 +95,7 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
       'select data_key from difficulty_table_revisions where table_id = ? and revision = ?',
     )
       .bind(tableId, Number(revision))
-      .first<{ data_key: string }>();
+      .first<Row<'difficulty_table_revisions', 'data_key'>>();
     if (row === null) throw notFound('The revision');
     return privateJSON(c, await servedData(c, row.data_key));
   });

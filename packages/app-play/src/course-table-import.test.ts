@@ -1,5 +1,5 @@
 import type { CourseDefinitionGroup } from '@be-music/player-browser/collection';
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   COURSE_TABLE_URLS_STORAGE_KEY,
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
@@ -19,6 +19,10 @@ import {
   rememberCourseTableURL,
 } from './course-table-import.ts';
 import { createMemoryRemoteStore } from './services/remote-cache.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const MD5_A = '0123456789abcdef0123456789abcdef';
 

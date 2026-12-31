@@ -1,5 +1,5 @@
 import { OptionSettingsSync } from '../option-settings-sync.ts';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { bemuseServerList, readStoredBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import {
   readStoredCourseTableURLs,
@@ -14,7 +14,11 @@ import {
   writeOptionSettings,
 } from '../option-settings.ts';
 import { EXTERNAL_SOURCES_STORAGE_KEY, externalSourceList, readStoredExternalSources } from './external-sources.ts';
-import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { storageKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 function memory() {
   const values = new Map<string, string>();
@@ -69,10 +73,10 @@ test('switching profiles and resetting a guest cannot expose or remove other sub
 test('uses the matching older settings document instead of the last shared source lists', () => {
   const storage = memory();
   setLibraryOwner('account-a');
-  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
+  storage.setItem(storageKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
   setLibraryOwner('account-b');
   const empty = { externalSources: [], bemuseServerURLs: [], courseTableURLs: [] };
-  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify({ ...doc, settings: empty }));
+  storage.setItem(storageKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify({ ...doc, settings: empty }));
   storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
   storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(settings.bemuseServerURLs));
   storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(settings.courseTableURLs));
@@ -100,7 +104,7 @@ test('only migrates a device settings document before the first profile saves se
   setLibraryOwner('account-a');
   expect(read(storage)).toEqual(settings);
   expect(readStoredOptionSettings(storage)?.settings).toMatchObject(settings);
-  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
+  storage.setItem(storageKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
   storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
   setLibraryOwner('guest');
   expect(readStoredOptionSettings(storage)?.settings).toEqual({});
@@ -111,7 +115,7 @@ test('a broken profile document never falls back to shared URLs', () => {
   const storage = memory();
   storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
   setLibraryOwner('account-a');
-  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), '{');
+  storage.setItem(storageKey(OPTION_SETTINGS_STORAGE_KEY), '{');
   expect(readStoredExternalSources(storage)).toEqual([]);
   expect(readStoredOptionSettings(storage)).toBeUndefined();
 });

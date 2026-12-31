@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { audioOutputBufferLatencyHint, closePlayAudioGraph, startContextOnActivation } from './play-audio-graph.ts';
+import { audioOutputBufferLatencyHint, closePlayAudioGraph, keepContextRunning } from './play-audio-graph.ts';
 
 describe('audioOutputBufferLatencyHint', () => {
   it('asks for an interactive buffer by default and the smallest one with a small buffer', () => {
@@ -11,7 +11,7 @@ describe('audioOutputBufferLatencyHint', () => {
 
 /** A context that starts only while `activated`, as a browser's autoplay policy has it. */
 class FakeContext extends EventTarget {
-  state: 'suspended' | 'running' | 'closed' = 'suspended';
+  state: AudioContextState = 'suspended';
   activated = false;
   readonly resume = vi.fn(async () => {
     if (this.activated) this.enter('running');
@@ -32,20 +32,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('startContextOnActivation', () => {
+describe('keepContextRunning', () => {
   it.each(['pointerup', 'touchend', 'keydown', 'click'])('starts a refused context at the next %s', (type) => {
     const page = new EventTarget();
     vi.stubGlobal('window', page);
     const fake = new FakeContext();
-    startContextOnActivation(fake.context);
+    keepContextRunning(fake.context);
     expect(fake.resume).toHaveBeenCalledTimes(1);
     expect(fake.state).toBe('suspended');
 
     fake.activated = true;
     page.dispatchEvent(new Event(type));
     expect(fake.state).toBe('running');
-    // Once it has run, whether it runs is up to the play's pause.
-    fake.enter('suspended');
+    // A context that runs is left alone.
     page.dispatchEvent(new Event(type));
     expect(fake.resume).toHaveBeenCalledTimes(2);
   });
@@ -55,10 +54,51 @@ describe('startContextOnActivation', () => {
     vi.stubGlobal('window', page);
     const fake = new FakeContext();
     let paused = true;
-    startContextOnActivation(fake.context, () => paused);
+    keepContextRunning(fake.context, () => paused);
     fake.activated = true;
     page.dispatchEvent(new Event('click'));
     expect(fake.state).toBe('suspended');
+    paused = false;
+    page.dispatchEvent(new Event('click'));
+    expect(fake.state).toBe('running');
+  });
+
+  it.each(['suspended', 'interrupted'] as const)('runs a context again that the browser left %s', (state) => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    const fake = new FakeContext();
+    fake.activated = true;
+    keepContextRunning(fake.context);
+    expect(fake.state).toBe('running');
+    // At once where the browser lets it.
+    fake.enter(state);
+    expect(fake.state).toBe('running');
+    // Else once the page is back, or at the visitor's next activation, and as often as it stops.
+    for (const type of ['visibilitychange', 'pageshow', 'focus', 'touchend', 'keydown']) {
+      fake.activated = false;
+      fake.enter(state);
+      expect(fake.state).toBe(state);
+      fake.activated = true;
+      page.dispatchEvent(new Event(type));
+      expect(fake.state).toBe('running');
+    }
+  });
+
+  it('leaves a context alone that the paused play suspended after it ran', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    const fake = new FakeContext();
+    fake.activated = true;
+    let paused = false;
+    keepContextRunning(fake.context, () => paused);
+    paused = true;
+    fake.enter('suspended');
+    for (const type of ['visibilitychange', 'focus', 'keydown', 'click']) page.dispatchEvent(new Event(type));
+    expect(fake.state).toBe('suspended');
+    // Interrupted while it is paused, it waits for the play to go on too.
+    fake.enter('interrupted');
+    page.dispatchEvent(new Event('click'));
+    expect(fake.state).toBe('interrupted');
     paused = false;
     page.dispatchEvent(new Event('click'));
     expect(fake.state).toBe('running');
@@ -68,9 +108,11 @@ describe('startContextOnActivation', () => {
     const page = new EventTarget();
     vi.stubGlobal('window', page);
     const fake = new FakeContext();
-    startContextOnActivation(fake.context);
+    fake.activated = true;
+    keepContextRunning(fake.context);
     fake.enter('closed');
     page.dispatchEvent(new Event('click'));
+    fake.enter('suspended');
     expect(fake.resume).toHaveBeenCalledTimes(1);
   });
 });

@@ -72,17 +72,16 @@ export function mountRegistrationSteps(root: Document) {
   form.addEventListener(
     'htmx:before:request',
     (event) => {
+      // The page's in-place updates hold the form's buttons until the answer (client/in-place.ts).
       if (submit.disabled) {
         event.preventDefault();
         return;
       }
-      submit.disabled = true;
       submit.setAttribute('aria-busy', 'true');
       nav.inert = actions.inert = true;
       form.addEventListener(
         'htmx:finally:request',
         () => {
-          submit.disabled = false;
           submit.removeAttribute('aria-busy');
           nav.inert = actions.inert = false;
         },

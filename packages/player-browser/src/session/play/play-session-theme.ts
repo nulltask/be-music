@@ -37,12 +37,14 @@ export type PlayMoment =
       readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo: number;
+      /** The course's combo after the judgment, on a course stage. */
+      readonly courseCombo?: number;
     }
   | { readonly kind: 'full-combo'; readonly at: number }
   /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly at: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly at: number }
-  | { readonly kind: 'lane-command'; readonly command: PlayerUICommand }
+  | { readonly kind: 'lane-command'; readonly command: PlayerUICommand; readonly at: number }
   /**
    * The play sought to chart second `seconds`, its gauge `gauge` percent there: what the view showed of the run before
    * (its per-judgment timers, lane effects) is void, and `judgments` are the ones the engine rebuilt before `seconds`,

@@ -4,7 +4,8 @@ import { recordSourceAddition } from '../../services/source-additions.ts';
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
 // `this`, which places it by its id (`place`). The dialog reaches the app only through `OptionsDialogDeps`, which the
 // app (`app/app.ts`) builds.
-import { readStoredFavorites } from '../../services/favorites-storage.ts';
+import { storedFavorites } from '../../services/favorites-storage.ts';
+import { afterListsStored } from '../../services/stored-list.ts';
 import { pickLiveDisplayPlayOptions, SORT_CYCLE } from '@be-music/player-scene-model';
 import type { BeatorajaSkinConfig, BeatorajaSkinHeader } from '@be-music/skin-beatoraja';
 import type { LR2DiscoveredTheme } from '@be-music/skin-lr2';
@@ -35,9 +36,9 @@ import {
   type GaugePick,
 } from '@be-music/player-engine/ruleset';
 import { defaultCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
-import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
-import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
-import { readStoredExternalSources } from '../../services/external-sources.ts';
+import { courseTableList, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
+import { bemuseServerList } from '../../bemuse-server.ts';
+import { externalSourceList } from '../../services/external-sources.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
 import { captureOptionSettings, type OptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
@@ -650,19 +651,21 @@ export class OptionsDialog {
     for (const controller of this.recordingSettingControllers) controller.disabled = locked;
   }
   /**
-   * Writes every Options dialog setting locally immediately; remote publishing is debounced for slider changes.
-   * Status and the FPS graph are not settings and do not come through here.
+   * Writes every Options dialog setting locally immediately, or with an edit of a list that waits to be stored; remote
+   * publishing is debounced for slider changes. Status and the FPS graph are not settings and do not come through here.
    */
   public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
-    optionSettingsSync.save(this.captureSettings(mode));
     this.renderResolutionStored = true;
-    if (mode) this.library.membership.refreshSourceModes();
+    afterListsStored(() => {
+      optionSettingsSync.save(this.captureSettings(mode));
+      if (mode) this.library.membership.refreshSourceModes();
+    });
   }
   /** Every setting as it is now, with `mode` as where the songs of one source are listed. */
   private captureSettings(mode?: { url: string; folderOnly: boolean }): OptionSettingsDocument {
-    const courseTableURLs = readStoredCourseTableURLs();
-    const bemuseServerURLs = readStoredBemuseServerURLs();
-    const externalSources = readStoredExternalSources();
+    const courseTableURLs = courseTableList.current();
+    const bemuseServerURLs = bemuseServerList.current();
+    const externalSources = externalSourceList.current();
     const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     if (mode?.folderOnly) folders.add(mode.url);
     else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
@@ -675,7 +678,7 @@ export class OptionsDialog {
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
       bemuseServerURLs,
       externalSources,
-      favorites: readStoredFavorites(),
+      favorites: storedFavorites.current(),
       workerCount: getBrowserWorkerCount(),
     });
   }

@@ -356,6 +356,7 @@ function publishJudge(
   // sourcing channel — the LR2 9-key skin authors only the 1P judge plate (channels 22..25 belong to the central /
   // right half of the Pop'n nine-lane bank, not the second player). So are a generic keyboard and a foot pedal's chart.
   const side = resolvePlayLaneSide(ctx, channel);
+  const { combo, courseCombo } = playState;
   // The judgment goes with the moment, so a view keeps each lane's and each plate's own (a beatoraja skin's).
   ctx.theme.moment({
     kind: 'judge',
@@ -367,12 +368,12 @@ function publishJudge(
     ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
     ...(state.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: state.emptyPoorDeltaMs } : {}),
     combo: state.combo,
+    ...(courseCombo !== undefined ? { courseCombo: courseCombo.combo } : {}),
   });
   // Snapshot the verdict + combo for this side so DP rendering shows each lane group's *own* combo number — frozen at
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
   // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course. The
   // 2P player of a two-player play has none: one player plays a course.
-  const { combo, courseCombo } = playState;
   const timings = advanceJudgeSideTimings(
     ctx.judgeSideState[side].timings,
     judge,
@@ -389,11 +390,6 @@ function publishJudge(
     ...(courseCombo !== undefined ? { courseCombo: courseCombo.combo } : {}),
     ...(timings !== undefined ? { timings } : {}),
   };
-  // POOR / BAD judgements briefly swap the base BGA for the chart's POOR BGA. We trigger the same window for `BAD`
-  // because the LR2 spec doesn't distinguish the two for the BGA channel.
-  if (judge === 'POOR' || judge === 'BAD') {
-    ctx.lastPoorAt = ctx.playClock();
-  }
   maybeFireFullCombo(ctx);
 }
 
@@ -943,16 +939,10 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
     case 'note-passed':
       applyPlayEvent(ctx, playEventFromUICommand(command)!);
       break;
-    case 'trigger-poor-bga': {
+    case 'trigger-poor-bga':
       // Commands carry chart seconds, but the shared miss-image window runs on the pause-aware play clock.
       ctx.lastPoorAt = ctx.playClock();
-      // An empty POOR (the engine fires `trigger-poor-bga` for real POOR judgments too, and for empty presses and
-      // misses past the window) moves the gauge without a judgment: the play state samples its graphs here. A real
-      // POOR that also publishes a judgment gets a second sample at almost the same progress.
-      const event = playEventFromUICommand(command);
-      if (event !== undefined) applyPlayEvent(ctx, event);
       break;
-    }
     case 'clear-poor-bga':
       ctx.lastPoorAt = -Number.POSITIVE_INFINITY;
       break;
@@ -966,7 +956,7 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
       ctx.longNotes.hellCharge(command.channel, command.beat, command.state);
       break;
   }
-  ctx.theme.moment({ kind: 'lane-command', command });
+  ctx.theme.moment({ kind: 'lane-command', command, at: ctx.playClock() });
 }
 
 /**
@@ -1048,7 +1038,7 @@ function applyResolvedRuleset(ctx: PlayEngineContext, info: PlayerRulesetInfo): 
  *   `#DST_NOWJUDGE` / `#DST_NOWCOMBO` keyframe chains animate from time=0 on every hit (without this, the
  *   plate stays invisible because the timer's playhead is parked at scene start), latches `lastJudge` /
  *   `lastJudgeUntil` so the fallback `#SRC_TEXT` paints the verdict, snapshots `judgeSideState[side]` for DP
- *   per-side rendering, swaps to the POOR BGA on POOR/BAD, and fires `maybeFireFullCombo` for timers 48/49.
+ *   per-side rendering, and fires `maybeFireFullCombo` for timers 48/49.
  * - On PERFECT / GREAT we additionally fire the lane bomb (the engine's `flash-lane` command is severity-
  *   independent so we can't piggy-back on it; the bomb is a positive-feedback cue specifically for clean
  *   hits). The legacy `commitFinalJudge` ran the same gate.

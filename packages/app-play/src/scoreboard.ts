@@ -14,7 +14,7 @@ import {
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { readRenewedSession, renewSession } from './session-renewal.ts';
+import { readRenewedSession, renewSession, sendWithSession } from './session-renewal.ts';
 import { libraryChartFingerprint } from './services/library-chart-fingerprint.ts';
 import {
   checkCourseReplayEligibility,
@@ -24,6 +24,8 @@ import {
   type BeMusicReplay,
   parseReplay,
   type CourseReplayIneligibleReason,
+  type CourseReplayUnrankedReason,
+  type ReplayUnrankedReason,
   type RulesetId,
   listCoursePlays,
 } from '@be-music/player-engine/replay';
@@ -109,6 +111,9 @@ export interface ScoreboardNotSimulated {
   reason: string;
 }
 
+/** Why the Scoreboard stored a play or a course run without ranking it. */
+export type ScoreboardUnrankedReason = ReplayUnrankedReason | CourseReplayUnrankedReason;
+
 export type ScoreboardSubmitResult =
   | {
       status: 'accepted' | 'duplicate';
@@ -116,8 +121,8 @@ export type ScoreboardSubmitResult =
       results: ScoreboardRulesetResult[];
       /** The rulesets the Scoreboard cannot judge the play under. */
       notSimulated?: ScoreboardNotSimulated[];
-      /** Why the Scoreboard stored the play without ranking it (`tempo`, `course-stage`, ...). */
-      unranked?: string;
+      /** Why the Scoreboard stored the play without ranking it. */
+      unranked?: ReplayUnrankedReason;
     }
   | { status: 'failed'; httpStatus: number; error: string };
 
@@ -154,7 +159,7 @@ export async function submitToScoreboard(
       scoreId: string;
       results: ScoreboardRulesetResult[];
       notSimulated?: ScoreboardNotSimulated[];
-      unranked?: string;
+      unranked?: ReplayUnrankedReason;
     };
     return { status: response.status === 201 ? 'accepted' : 'duplicate', ...body };
   }
@@ -189,9 +194,13 @@ export async function fetchScoreboardTopReplay(
     return undefined;
   };
   const query = new URLSearchParams({ ruleset, limit: '1', ...(options.rivals === true ? { rivals: '1' } : {}) });
-  const ranking = await doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
-    credentials: 'same-origin',
-  });
+  const ranking = await sendWithSession(
+    () =>
+      doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
+        credentials: 'same-origin',
+      }),
+    { fetch: doFetch },
+  );
   if (!ranking.ok)
     return none(
       ranking.status === 401
@@ -237,9 +246,13 @@ export async function fetchScoreboardRankingPage(
     limit: String(limit),
     ...(options.rivals === true ? { rivals: '1' } : {}),
   });
-  const response = await doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
-    credentials: 'same-origin',
-  }).catch(() => undefined);
+  const response = await sendWithSession(
+    () =>
+      doFetch(`/api/v0/charts/${encodeURIComponent(chartFingerprint)}/scoreboard?${query}`, {
+        credentials: 'same-origin',
+      }),
+    { fetch: doFetch },
+  ).catch(() => undefined);
   if (response === undefined || !response.ok) return undefined;
   const body = (await response.json().catch(() => undefined)) as
     | { entries?: { exScore?: unknown; handle?: unknown }[]; players?: unknown }
@@ -266,7 +279,9 @@ export async function fetchScoreboardRivalOrder(
   options: Pick<ScoreboardClientOptions, 'fetch'> = {},
 ): Promise<string[] | undefined> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const response = await doFetch('/api/v0/me/rivals', { credentials: 'same-origin' }).catch(() => undefined);
+  const response = await sendWithSession(() => doFetch('/api/v0/me/rivals', { credentials: 'same-origin' }), {
+    fetch: doFetch,
+  }).catch(() => undefined);
   if (response === undefined || !response.ok) return undefined;
   const body = (await response.json().catch(() => undefined)) as { rivals?: { handle?: unknown }[] } | undefined;
   if (!Array.isArray(body?.rivals)) return undefined;
@@ -284,31 +299,32 @@ async function postWithChartDocuments(
   body: (withChartDocuments: boolean) => unknown,
 ): Promise<Response | { status: 'failed'; httpStatus: number; error: string }> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const renew = options.renewSession ?? (typeof document === 'undefined' ? async () => undefined : renewSession);
-  // A session ends ten minutes after it began; a player left open renews it instead of losing the play.
-  const signedIn = async (): Promise<boolean> => {
-    const session = await readRenewedSession(doFetch, renew);
-    // A failing service has not said that nobody is signed in: the play did not get through.
-    if (!session.answered) throw new Error('the session could not be read');
-    return session.signedIn && (options.owner === undefined || session.owner === options.owner);
-  };
-  if (!(await signedIn())) return { status: 'failed', httpStatus: 401, error: 'sign-in-required' };
+  const renew = options.renewSession ?? renewSession;
+  // Asked first: a signed-out player sends nothing, so the browser logs no 401.
+  const session = await readRenewedSession(doFetch, renew);
+  // A failing service has not said that nobody is signed in: the play did not get through.
+  if (!session.answered) throw new Error('the session could not be read');
+  if (!session.signedIn || (options.owner !== undefined && session.owner !== options.owner))
+    return { status: 'failed', httpStatus: 401, error: 'sign-in-required' };
 
-  const post = async (withChartDocuments: boolean): Promise<Response> =>
-    doFetch(path, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'content-type': 'application/json',
-        'content-encoding': 'gzip',
-        ...(options.client !== undefined ? { 'be-music-client': options.client } : {}),
-      },
-      body: await gzipJSON(body(withChartDocuments)),
-    });
+  const post = (withChartDocuments: boolean): Promise<Response> =>
+    sendWithSession(
+      async () =>
+        doFetch(path, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json',
+            'content-encoding': 'gzip',
+            ...(options.client !== undefined ? { 'be-music-client': options.client } : {}),
+          },
+          body: await gzipJSON(body(withChartDocuments)),
+        }),
+      // The play is of whoever was signed in just now, also on a page that could not tell whose it is.
+      { fetch: doFetch, renewSession: renew, ...(session.owner === undefined ? {} : { owner: session.owner }) },
+    );
 
-  let response = await post(false);
-  // The session ended between the check and the post.
-  if (response.status === 401 && (await signedIn())) response = await post(false);
+  const response = await post(false);
   if (response.status === 409 && (await readError(response.clone())) === 'chart-document-required') {
     return await post(true);
   }
@@ -404,8 +420,8 @@ export type CourseScoreboardSubmitResult =
       results: CourseScoreboardRulesetResult[];
       /** The rulesets the Scoreboard cannot judge the run under. */
       notSimulated?: ScoreboardNotSimulated[];
-      /** Why the Scoreboard stored the run without ranking it (`tempo`, `unreleased`). */
-      unranked?: string;
+      /** Why the Scoreboard stored the run without ranking it. */
+      unranked?: CourseReplayUnrankedReason;
     }
   | { status: 'failed'; httpStatus: number; error: string };
 
@@ -432,7 +448,7 @@ export async function submitCourseToScoreboard(
       courseScoreId: string;
       results: CourseScoreboardRulesetResult[];
       notSimulated?: ScoreboardNotSimulated[];
-      unranked?: string;
+      unranked?: CourseReplayUnrankedReason;
     };
     return { status: response.status === 201 ? 'accepted' : 'duplicate', ...body };
   }
@@ -466,7 +482,7 @@ function describeRankedResult(
     status: 'accepted' | 'duplicate';
     results: readonly ScoreboardRulesetResult[];
     notSimulated?: readonly ScoreboardNotSimulated[];
-    unranked?: string;
+    unranked?: ScoreboardUnrankedReason;
   },
   playedRuleset: string,
   course: boolean,
@@ -494,10 +510,13 @@ function describeRankedResult(
   return line(mine.ruleset, mine.rank, mine.players, mine.exScore, best + others, again);
 }
 
-/** Why the Scoreboard stored a play without ranking it, for the status line. */
-function describeUnranked(reason: string): string {
-  const reasons = playerText().lb.unranked;
-  return reason in reasons ? reasons[reason as keyof typeof reasons] : reason;
+/**
+ * Why the Scoreboard stored a play without ranking it, for the status line. A page older than the Scoreboard can meet a
+ * reason it has no text for, and shows it as it came.
+ */
+function describeUnranked(reason: ScoreboardUnrankedReason): string {
+  const texts: Partial<Record<string, string>> = playerText().lb.unranked;
+  return texts[reason] ?? reason;
 }
 
 /** Why a play was not sent, for the status line (a skipped play must never pass silently). */

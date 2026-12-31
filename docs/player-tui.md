@@ -185,6 +185,10 @@ The file stores:
 
 Command-line play-mode and high-speed flags override persisted values for the current run.
 
+An option `bms-player` does not know, a value an option does not take, and a second path are errors: the player prints the reason and exits with code 1 instead of playing with other settings than asked.
+A value can also follow an equals sign (`--gauge=HARD`), and after `--` a path may start with a hyphen.
+`--judge-window` and `--audio-offset-ms` of earlier versions are accepted with a warning and have no effect.
+
 Structured logs default to `~/.be-music/logs/player.ndjson`.
 Use `--log-file <path>` to write them elsewhere.
 

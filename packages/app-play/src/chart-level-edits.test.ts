@@ -3,10 +3,11 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import {
   applyChartLevelEdits,
   chartLevelKey,
-  readChartLevelEdits,
+  parseChartLevelEdits,
   stepChartLevel,
-  writeChartLevelEdits,
+  storedChartLevelEdits,
 } from './chart-level-edits.ts';
+import { flushSharedStores } from './shared-store.ts';
 
 const chart = (playLevel: number | string | undefined, difficulty?: number) =>
   ({
@@ -35,15 +36,29 @@ describe('the kept edits', () => {
       setItem: (key: string, value: string) => void values.set(key, value),
     };
     const target = chart(3, 2);
-    writeChartLevelEdits(storage, {
-      [chartLevelKey(target)]: { difficulty: 4, playLevel: 12 },
-      bad: { difficulty: 9 },
+    storedChartLevelEdits(() => storage).change((edits) => {
+      edits.set(chartLevelKey(target), { difficulty: 4, playLevel: 12 });
+      edits.set('bad', { difficulty: 9 });
     });
-    const edits = readChartLevelEdits(storage);
-    expect(edits).toEqual({ [chartLevelKey(target)]: { difficulty: 4, playLevel: 12 } });
+    flushSharedStores();
+    const edits = storedChartLevelEdits(() => storage).current;
+    expect(edits).toEqual(new Map([[chartLevelKey(target), { difficulty: 4, playLevel: 12 }]]));
     applyChartLevelEdits([target], edits);
     expect(target.playLevel).toBe(12);
     expect(target.chart.metadata.difficulty).toBe(4);
-    expect(readChartLevelEdits({ getItem: () => 'not json', setItem: () => {} })).toEqual({});
+    expect(parseChartLevelEdits('not json')).toEqual(new Map());
+  });
+
+  test('of two open tabs go over one another', () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+    const [first, second] = [storedChartLevelEdits(() => storage), storedChartLevelEdits(() => storage)];
+    first.change((edits) => edits.set('a', { playLevel: 1 }));
+    second.change((edits) => edits.set('b', { playLevel: 2 }));
+    flushSharedStores();
+    expect(Object.keys(JSON.parse([...values.values()][0]!) as object)).toEqual(['a', 'b']);
   });
 });

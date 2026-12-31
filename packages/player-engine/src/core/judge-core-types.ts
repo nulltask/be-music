@@ -8,6 +8,7 @@ import type { GaugeJudgeIndex } from '../ruleset/gauge.ts';
 import type { HCNTickCounter } from '../ruleset/long-note.ts';
 import type { GrooveGaugeJudgmentKind } from './groove-gauge.ts';
 import type { AnyKeyRoutes } from './any-key.ts';
+import type { createNoteStateReader } from './note-state.ts';
 import type { LaneHoldHistory } from './lane-hold.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { PlugoutLaneSoundState } from './plugout-lane-sound.ts';
@@ -37,6 +38,8 @@ export interface JudgeCoreConfig {
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
   dummyNotes: TimedPlayableNote[] | undefined;
+  /** The FREE ZONE notes of `17` and `27`, which are only drawn: a `#CONDITIONAL` block switches them with the others. */
+  freeZoneNotes: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
   laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
@@ -228,6 +231,8 @@ export interface JudgeCoreState {
   remainingScorableNotes: number;
   remainingLandmineNotes: number;
   remainingInvisibleNotes: number;
+  /** Finds the note that has the state of one a chart lists: the note a judged FREE ZONE is judged as, for its column. */
+  readonly withState: ReturnType<typeof createNoteStateReader>;
   /** Each lane's sound cursor under a ruleset that picks lane sounds as plugout does (`RulesetConfig.laneSound`). */
   readonly plugoutLaneSounds?: PlugoutLaneSoundState;
   /** The judged FREE ZONEs of the play, by start; absent for a chart without any (`judge-core-zone.ts`). */
@@ -266,7 +271,8 @@ export interface WaitingLaneInput {
 export interface JudgedZoneState {
   /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
   readonly note: TimedPlayableNote;
-  readonly inner: readonly TimedPlayableNote[];
+  /** Its inner notes ({@link JudgedZoneLink.inner}); a `#CONDITIONAL` block can link others. */
+  inner: readonly TimedPlayableNote[];
   startUs: number;
   endUs: number;
   /** The last microsecond a press still falls in the zone. */
@@ -274,11 +280,11 @@ export interface JudgedZoneState {
   /** The miss deadline of each inner note. */
   innerDeadlinesUs: readonly number[];
   /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
-  readonly pendingInnerDeadlinesUs: number[];
+  pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */
   pressed: boolean;
-  /** Inner notes hit GOOD or better. */
-  hits: number;
+  /** The inner notes hit GOOD or better. */
+  readonly hits: Set<TimedPlayableNote>;
   /** Inner notes before this index are off the lane. */
   retireCursor: number;
 }
@@ -394,10 +400,11 @@ export type JudgeCoreEffect =
     }
   /** A presentation cue for the gameplay UI (lane flashes, holds, long-note bars). */
   | { kind: 'ui'; command: PlayerUICommand }
-  /** The POOR BGA was triggered / cleared — delivered to every host, UI or not. */
-  | { kind: 'poor-bga'; action: 'trigger' | 'clear'; seconds: number }
-  /** The no-TUI trace's POOR BGA marker at this point of the output. */
-  | { kind: 'poor-trace'; action: 'trigger' | 'clear'; seconds: number }
+  /**
+   * The POOR image shows from here, for `DEFAULT_POOR_BGA_DISPLAY_SECONDS` (`showPoorBGA`). No later judgment ends it.
+   * Delivered to every host, UI or not.
+   */
+  | { kind: 'poor-bga'; seconds: number }
   /**
    * The judge readout: what the UI's judge / combo display shows. `longNote` marks a judgment of a long note (its head
    * in a charge mode, or the whole note), which LR2's automatic judge timing does not sample.
