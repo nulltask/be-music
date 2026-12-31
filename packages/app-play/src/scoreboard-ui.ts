@@ -420,7 +420,9 @@ export class ScoreboardPanel {
   async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
     const request = this.accountReads.begin();
     const { account, reached, silentSignIn, owner } = await readScoreboardAccount();
-    if (!request.current || (!reached && this.accountReady)) return;
+    if (!request.current) return;
+    const signIn = signInSilently && silentSignIn === true && window.top === window;
+    if (!reached && this.accountReady && !signIn) return;
     if (
       owner &&
       currentLibraryOwner() &&
@@ -430,7 +432,7 @@ export class ScoreboardPanel {
       location.reload();
       return;
     }
-    if (signInSilently && silentSignIn === true && window.top === window) {
+    if (signIn) {
       location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
       return;
     }

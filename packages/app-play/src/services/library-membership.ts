@@ -5,6 +5,7 @@ import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-own
 import { registryOrigin } from '../service-links.ts';
 import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
+import { sendWithSession } from '../session-renewal.ts';
 import { SharedStore } from '../shared-store.ts';
 
 const keyOf = (target: SubscriptionRequest) => target.type + ':' + target.id;
@@ -351,13 +352,17 @@ export class LibraryMembership {
       excluded: [...this.excluded].filter(shared),
     };
     const send = (write: boolean) =>
-      fetch(PATH, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(5000),
-        headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
-        ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
-      });
+      sendWithSession(
+        () =>
+          fetch(PATH, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(5000),
+            headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
+            ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
+          }),
+        { owner },
+      );
     const writing = this.dirty;
     let response = await send(writing);
     const conflict = writing && response.status === 409;
