@@ -1071,7 +1071,7 @@ The Registry Worker receives upload parts (`PUT /v0/uploads/:id/parts/:number`) 
 
 ### 7.1 Read a chart from a public catalog
 
-`/v0/openapi.json` documents the public reading API. Versioned JSON Schemas for catalogs and manifests are available under `/schemas/`.
+`/v0/openapi.json` documents the public reading API. Versioned JSON Schemas for catalogs and manifests are available under `/schemas/`. The other answers Be-Music Play and the Dashboard read are checked by the types the Registry answers with: `registry-answers.test.ts` of `app-play` and `registry-summary.test.ts` of `app-dashboard` fail when one renames a field the reader needs, and the first also when the player asks for a route it does not cover.
 
 Save this example as `read-registry.mjs` and run `node read-registry.mjs <catalog-url>`. Set `capabilities` to what the client supports. The example selects the first chart on the first page, downloads its delivery files and verifies their SHA-256 hashes. It obtains the original ZIP URL from the release details.
 

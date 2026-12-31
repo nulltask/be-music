@@ -382,7 +382,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 ## 8. API（`/api/v0`）
 
-リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`ENABLE_PUBLIC_API=true` の場合のみ、`GET /api/v0/openapi.json` と `/api-reference` で参照できます。コミットしている [`openapi.json`](../packages/app-scoreboard/openapi.json) は、別々にデプロイする Scoreboard と Be-Music Play の間の契約です。各ルートの応答はレスポンスのスキーマと型で照合し（`src/api/schemas.ts` の `Answer`）、プレーヤーがこのドキュメントにないルートを呼んだり、ないフィールドを読んだりすると `app-play` の `scoreboard-answers.test.ts` が失敗します。次のパスは `/api/v0` からの相対パスです。
+リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`ENABLE_PUBLIC_API=true` の場合のみ、`GET /api/v0/openapi.json` と `/api-reference` で参照できます。コミットしている [`openapi.json`](../packages/app-scoreboard/openapi.json) は、別々にデプロイする Scoreboard と Be-Music Play の間の契約です。各ルートの応答はレスポンスのスキーマと型で照合し（`src/api/schemas.ts` の `Answer`）、プレーヤーがこのドキュメントにないルートを呼んだり、ないフィールドを読んだりすると `app-play` の `scoreboard-answers.test.ts` が失敗します。`describeRoute` のないルートがあると `openapi.test.ts` が失敗するので、ドキュメントから漏れるルートはありません。Dashboard のカードは、`app-dashboard` の `scoreboard-summary.test.ts` が `GET /me/summary` の応答の型と照合します。次のパスは `/api/v0` からの相対パスです。
 
 | メソッド                 | パス                                         |
 | ------------------------ | -------------------------------------------- |
