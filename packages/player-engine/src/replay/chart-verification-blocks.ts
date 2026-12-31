@@ -4,6 +4,7 @@ import type { BeMusicReplay } from './format.ts';
 import { isTwoPlayerReplay } from './modifiers.ts';
 import { createReplayJudgeNotes, type ReplayJudgeNotes } from './replay-judge-notes.ts';
 import { judgePlayedNotes, replayForPlayer } from './simulate.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * What the `#CONDITIONAL` blocks of a replay did to its notes against the notes it was played with
@@ -49,8 +50,4 @@ function describeNote(note: PlacedNote): string {
   // A tail that a block took back to its head leaves a tap.
   if (note.endSeconds === undefined || note.endSeconds <= note.seconds) return `${kind}, ${at}`;
   return `${kind}, ${at} to ${toMicroseconds(note.endSeconds)} us (${note.longNoteMode ?? 'no mode'})`;
-}
-
-function toMicroseconds(seconds: number): number {
-  return Math.round(seconds * 1e6);
 }

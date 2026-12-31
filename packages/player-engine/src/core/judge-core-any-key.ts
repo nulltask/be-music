@@ -11,9 +11,10 @@ import {
   startWaiting,
   type LanePressInput,
 } from './judge-core-press.ts';
-import { resolveMissDeadlineUs, toJudgeClock, toJudgeUs } from './judge-core-score.ts';
+import { resolveMissDeadlineUs, toJudgeClock } from './judge-core-score.ts';
 import type { JudgeCoreEffectSink, JudgeCoreInput, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** Judgment-core input handling under ANY KEY (#751): the lane each press is routed to, and its release. */
 
@@ -79,7 +80,7 @@ export function resolveAnyKeyPressRoute(
   const leaves = best !== undefined && awaitsConditionalBlock(conditional, conditionalCursor, best.note);
   const undecided =
     waits || (bestAwaited !== undefined && (best === undefined || leaves || preferAnyKeyCandidate(best, bestAwaited)));
-  const decidedUs = toJudgeUs(
+  const decidedUs = toMicroseconds(
     bestAwaited === undefined || waits
       ? nextBlock.seconds
       : conditional!.blocks[awaitedConditionalBlock(conditional, conditionalCursor, bestAwaited.note)!]!.seconds,

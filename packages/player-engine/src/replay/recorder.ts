@@ -67,6 +67,7 @@ import {
   type ReplayPlay,
   type ReplayRecorderInfo,
 } from './format.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 export { REPLAY_NATIVE_RULESET_ID };
 
@@ -318,7 +319,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       }
       inputs.push(
         withoutUndefined<Omit<ReplayInputEvent, FormerInputField>>({
-          timeUs: secondsToMicroseconds(timeSeconds),
+          timeUs: toMicroseconds(timeSeconds),
           action,
           channels: channelList,
           source: inputSources.idOf(source ?? UNKNOWN_INPUT_SOURCE),
@@ -336,7 +337,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (discarded) return;
       const change = diffReplayOptions(currentOptions, parseReplayOptionState(selectReplayOptions(values)));
       if (!change) return;
-      const timeUs = secondsToMicroseconds(timeSeconds);
+      const timeUs = toMicroseconds(timeSeconds);
       if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? -Infinity))
         throw new RangeError('Option changes must use nondecreasing chart times.');
       optionChanges.push({ timeUs, values: change });
@@ -345,7 +346,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
     recordControlInput: (action, timeSeconds, button, code): void => {
       if (discarded || button === '') return;
       const event: ReplayControlInputEvent = {
-        timeUs: secondsToMicroseconds(timeSeconds),
+        timeUs: toMicroseconds(timeSeconds),
         action,
         button,
       };
@@ -356,7 +357,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (discarded) return;
       const entries = Object.entries(change).filter(([, value]) => value !== undefined);
       if (entries.length === 0) return;
-      const recorded: ReplayViewChange = { timeUs: secondsToMicroseconds(timeSeconds), ...change };
+      const recorded: ReplayViewChange = { timeUs: toMicroseconds(timeSeconds), ...change };
       if (change.covers !== undefined) recorded.covers = change.covers.map((cover) => ({ ...cover }));
       viewChanges.push(recorded);
     },
@@ -364,7 +365,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (discarded) return;
       if (!(tempo > 0) || tempo === currentTempo) return;
       currentTempo = tempo;
-      tempoChanges.push({ timeUs: secondsToMicroseconds(timeSeconds), tempo });
+      tempoChanges.push({ timeUs: toMicroseconds(timeSeconds), tempo });
     },
     finalize: ({ summary, maxCombo, end, reversalActivationSeconds, secondPlayer }): BeMusicReplay => {
       if (discarded) throw new Error('Cannot finalize a discarded practice replay');
@@ -453,13 +454,13 @@ function buildReplayPlay(
     dpFlip: settings.dpFlip === true ? true : undefined,
     judgeWindowOverrideMs: settings.judgeWindowOverrideMs,
     randomDraws: copyUnlessEmpty(settings.randomDraws),
-    end: 'seconds' in end ? { reason: end.reason, timeUs: secondsToMicroseconds(end.seconds) } : { ...end },
+    end: 'seconds' in end ? { reason: end.reason, timeUs: toMicroseconds(end.seconds) } : { ...end },
     bmsonTotalMode: settings.bmsonTotalMode,
     bottomShiftableGauge: settings.bottomShiftableGauge,
     gaugeAutoShift: recordedGaugeAutoShift(settings.gaugeAutoShift),
     endOnFailure: settings.endOnFailure === true ? true : undefined,
     course: structuredClone(settings.course),
-    openingMeasureUs: openingMeasureSeconds > 0 ? secondsToMicroseconds(openingMeasureSeconds) : undefined,
+    openingMeasureUs: openingMeasureSeconds > 0 ? toMicroseconds(openingMeasureSeconds) : undefined,
     tempo: settings.tempo === 1 ? undefined : settings.tempo,
     tempoChanges: copyUnlessEmpty(recorded.tempoChanges),
     view: structuredClone(settings.view),
@@ -542,7 +543,7 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
       channel: mine.channel,
       sourceChannel: readMovedFrom(mine),
       type: 'mine',
-      timeUs: secondsToMicroseconds(mine.seconds),
+      timeUs: toMicroseconds(mine.seconds),
       damage: resolveLandmineGaugeEffect(mine.event, idBase, json.sourceFormat, resolveLandmineDamageBase(json)).damage,
       silent: mine.silent ? true : undefined,
       beat: mine.recordsBeat ? mine.beat : undefined,
@@ -552,7 +553,7 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
       channel: potion.channel,
       sourceChannel: readMovedFrom(potion),
       type: 'potion',
-      timeUs: secondsToMicroseconds(potion.seconds),
+      timeUs: toMicroseconds(potion.seconds),
       recovery: potion.recovery ?? 0,
     });
 
@@ -565,8 +566,8 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
       channel: note.channel,
       sourceChannel: readMovedFrom(note),
       type: isFreeZone ? 'freezone' : hasTail ? 'long' : 'normal',
-      timeUs: secondsToMicroseconds(note.seconds),
-      endTimeUs: hasTail ? secondsToMicroseconds(note.endSeconds!) : undefined,
+      timeUs: toMicroseconds(note.seconds),
+      endTimeUs: hasTail ? toMicroseconds(note.endSeconds!) : undefined,
       lnMode: isLong ? (note.longNoteMode ?? chartLNMode) : undefined,
       sourceLNMode: isLong ? note.sourceLongNoteMode : undefined,
       generatedLongNote: isLong && note.generatedLongNote ? true : undefined,
@@ -588,7 +589,7 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
       channel: invisible.channel,
       sourceChannel: readMovedFrom(invisible),
       type: 'invisible',
-      timeUs: secondsToMicroseconds(invisible.seconds),
+      timeUs: toMicroseconds(invisible.seconds),
       doubled: invisible.doubled ? true : undefined,
     });
     notes.push(withConditionalTag(entry, invisible));
@@ -600,7 +601,7 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
   const judgeRank: ReplayChart['judgeRank'] = readChartJudgeRank(json);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
     judgeRank.stageRanks = options.stageRanks.map((change) => ({
-      timeUs: secondsToMicroseconds(change.seconds),
+      timeUs: toMicroseconds(change.seconds),
       rank: change.rank,
       table: change.table,
     }));
@@ -617,8 +618,8 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
       sourceLNMode: undefined,
       doubled: undefined,
       type: 'long',
-      timeUs: secondsToMicroseconds(note.seconds),
-      endTimeUs: secondsToMicroseconds(note.endSeconds!),
+      timeUs: toMicroseconds(note.seconds),
+      endTimeUs: toMicroseconds(note.endSeconds!),
       lnMode: note.longNoteMode ?? chartLNMode,
       generatedLongNote: true,
     });
@@ -641,7 +642,7 @@ function buildReplayChart(options: ReplayRecorderOptions, recorded?: RecordedNot
     lnMode: chartLNMode,
     judgeRank,
     conditionalBlocks: options.conditional?.blocks.map((block) => ({
-      timeUs: secondsToMicroseconds(block.seconds),
+      timeUs: toMicroseconds(block.seconds),
       defaultBranch: block.defaultBranch,
       ...(block.parent !== undefined ? { parent: { block: block.parent.block, branch: block.parent.branch } } : {}),
     })),
@@ -765,10 +766,6 @@ function numberPartedNotes(numbers: ReadonlyMap<ReplayNote, number | undefined>)
   }
 }
 
-function secondsToMicroseconds(seconds: number): number {
-  return Math.round(seconds * 1_000_000);
-}
-
 /** Records the facts of the chart that a `#CONDITIONAL` branch can change, as they stand. */
 function recordBranchFacts(
   chart: Pick<ReplayChart, 'judgeRank' | 'reversalTimeUs'>,
@@ -778,7 +775,7 @@ function recordBranchFacts(
   if (dynamicJudgeRankChanges.length > 0) chart.judgeRank.timeline = toRulesetRankTimeline(dynamicJudgeRankChanges);
   else delete chart.judgeRank.timeline;
   if (reversalSeconds !== undefined && Number.isFinite(reversalSeconds))
-    chart.reversalTimeUs = secondsToMicroseconds(reversalSeconds);
+    chart.reversalTimeUs = toMicroseconds(reversalSeconds);
   else delete chart.reversalTimeUs;
 }
 
@@ -797,7 +794,7 @@ function recordSelectedTimeline(
     Number.isFinite(reversalActivationSeconds) &&
     chart.reversalTimeUs !== undefined
   ) {
-    chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
+    chart.reversalActivationUs = toMicroseconds(reversalActivationSeconds);
   }
   // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
   chart.conditionalBlocks?.forEach((block, index) => {
@@ -805,17 +802,17 @@ function recordSelectedTimeline(
     if (branch !== undefined) block.branch = branch;
     // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
     if (options.conditional) {
-      block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+      block.timeUs = toMicroseconds(options.conditional.blocks[index]!.seconds);
       const { previousReversals } = options.conditional.run;
       const seconds = previousReversals.get(index);
       if (previousReversals.has(index))
-        block.previousReversal = seconds === undefined ? {} : { timeUs: secondsToMicroseconds(seconds) };
+        block.previousReversal = seconds === undefined ? {} : { timeUs: toMicroseconds(seconds) };
       const earlierTimes = readEarlierTimes(options.conditional, index);
       if (earlierTimes !== undefined) block.earlierTimes = earlierTimes;
     }
     if (options.conditional2P === undefined) return;
     const branch2P = options.conditional2P.run.selections[index];
-    const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);
+    const timeUs2P = toMicroseconds(options.conditional2P.blocks[index]!.seconds);
     block.secondPlayer = {
       ...(branch2P !== undefined ? { branch: branch2P } : {}),
       ...(timeUs2P !== block.timeUs ? { timeUs: timeUs2P } : {}),
@@ -830,7 +827,7 @@ function readEarlierTimes(conditional: ConditionalPlay, index: number): ReplayBl
   return conditional.history
     ?.times(conditional)
     .get(index)
-    ?.map(({ seconds, until }) => ({ timeUs: secondsToMicroseconds(seconds), until }));
+    ?.map(({ seconds, until }) => ({ timeUs: toMicroseconds(seconds), until }));
 }
 
 /** Follows what the choices of the play do to the notes the replay holds ({@link ReplayNote.changes}). */
@@ -860,8 +857,8 @@ function recordSelectedNotes(chart: ReplayChart, options: ReplayRecorderOptions,
     arrangedOf.get(entry)!.changes = changes.map(({ block, clock, place, inPlay }) => ({
       block,
       ...(clock === true ? { clock } : {}),
-      ...(place !== undefined ? { timeUs: secondsToMicroseconds(place.seconds) } : {}),
-      ...(place?.endSeconds !== undefined ? { endTimeUs: secondsToMicroseconds(place.endSeconds) } : {}),
+      ...(place !== undefined ? { timeUs: toMicroseconds(place.seconds) } : {}),
+      ...(place?.endSeconds !== undefined ? { endTimeUs: toMicroseconds(place.endSeconds) } : {}),
       ...(inPlay !== undefined ? { inPlay } : {}),
     }));
     changed = true;
@@ -886,10 +883,10 @@ function recordSelectedNotes(chart: ReplayChart, options: ReplayRecorderOptions,
     if (first >= 0) {
       const anchor = blocks[first]!;
       for (const { note, state, entry } of recorded) {
-        const timeUs = secondsToMicroseconds(note.seconds);
+        const timeUs = toMicroseconds(note.seconds);
         const endTimeUs =
           'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
-            ? secondsToMicroseconds(note.endSeconds)
+            ? toMicroseconds(note.endSeconds)
             : entry.endTimeUs;
         // A later branch can have brought the note back to where it started.
         if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) continue;
@@ -914,7 +911,7 @@ function recordSelectedNotes(chart: ReplayChart, options: ReplayRecorderOptions,
             taken !== undefined &&
             taken !== owner.defaultBranch &&
             state.conditionalHidden === true &&
-            timeUs >= secondsToMicroseconds(player.blocks[tag!.block]!.seconds)
+            timeUs >= toMicroseconds(player.blocks[tag!.block]!.seconds)
           ) {
             entry.conditional = onClock(anchor.defaultBranch);
             continue;
@@ -958,7 +955,7 @@ function recordDefaultTimes(
     if (taken === undefined || taken === defaultBranch) continue;
     const arranged = arrangedOf.get(entry)!;
     if (tag.branch === taken) entering.push([chartPlaceOf(note), arranged]);
-    else if (tag.branch === defaultBranch && arranged.timeUs <= secondsToMicroseconds(seconds) + PRESS_REACH_US)
+    else if (tag.branch === defaultBranch && arranged.timeUs <= toMicroseconds(seconds) + PRESS_REACH_US)
       leaving.set(chartPlaceOf(note), arranged.timeUs);
   }
   let told = false;
@@ -984,7 +981,7 @@ function recordDecidingBlocks({ conditional, conditional2P }: ReplayRecorderOpti
         ? blocks.length === 0
         : blocks.length === 1 &&
           blocks[0] === tag.block &&
-          entry.timeUs >= secondsToMicroseconds(player.startSeconds[tag.block]!);
+          entry.timeUs >= toMicroseconds(player.startSeconds[tag.block]!);
     if (isToldByTag) continue;
     // The blocks behind the one it left at would seem to have a say yet.
     const isLeft = leaves !== undefined && blocks.some((block) => block > leaves);
@@ -1011,9 +1008,9 @@ function recordSettledNotes(
     const isDefault = isReplayDefaultNote(entry, blocks);
     // The clock is the 1P player's, and only its moves are recorded above. The 2P player's branches can end a note too.
     // A note the clock moved off its default place, untaken, was played nowhere: its entry there keeps its own tail.
-    const isInPlace = entry.timeUs === secondsToMicroseconds(note.seconds);
+    const isInPlace = entry.timeUs === toMicroseconds(note.seconds);
     const endSeconds = isInPlace && 'endSeconds' in note ? note.endSeconds : undefined;
-    const endTimeUs = endSeconds === undefined ? undefined : secondsToMicroseconds(endSeconds);
+    const endTimeUs = endSeconds === undefined ? undefined : toMicroseconds(endSeconds);
     if (entry.endTimeUs !== undefined && endTimeUs !== undefined && endTimeUs !== readPlayedEndTimeUs(entry)) {
       if (isDefault) entry.playedEndTimeUs = endTimeUs;
       else entry.endTimeUs = endTimeUs;
@@ -1059,7 +1056,7 @@ function recordEndsAtHead(recorded: RecordedNotes): boolean {
   let changed = false;
   for (const { note, entry } of recorded) {
     if (entry.type !== 'long' || !('endSeconds' in note) || note.endSeconds === undefined) continue;
-    if (note.endSeconds > note.seconds || entry.timeUs !== secondsToMicroseconds(note.seconds)) continue;
+    if (note.endSeconds > note.seconds || entry.timeUs !== toMicroseconds(note.seconds)) continue;
     entry.playedEndTimeUs = entry.timeUs;
     changed = true;
   }
