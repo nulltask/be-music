@@ -180,6 +180,8 @@ export const drafts = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
     /** Set while the registration is archived: the author's lists leave it out, and nothing else changes. */
     archivedAt: integer('archived_at'),
+    /** When the hourly cleanup last found the draft waiting on somebody else, which its author's time runs from. */
+    waitedAt: integer('waited_at'),
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
@@ -607,8 +609,8 @@ export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
 /**
  * The current generation of each catalog and the R2 snapshot of it, once built. A publication change advances the
- * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The global Bemuse
- * catalog has the empty `target_id`.
+ * generation and clears the snapshot; the next read or the outbox builds it again (section 3.6). The key names the
+ * builder of the snapshot (`CATALOG_BUILDER`). The global Bemuse catalog has the empty `target_id`.
  */
 export const catalogGenerations = sqliteTable(
   'catalog_generations',

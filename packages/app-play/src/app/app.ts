@@ -107,6 +107,7 @@ import { BuiltInThemeService } from '../services/themes/built-in.ts';
 import type { LR2SkinConfig } from '@be-music/skin-lr2';
 import { LR2ThemeService } from '../services/themes/lr2.ts';
 import { FamilyKits } from './family-kits.ts';
+import { isAutoPlay, replayOf } from './play-kind.ts';
 import { controlSettingsOf } from '../control-keys.ts';
 import { showExitMenu } from '../ui/exit-menu.ts';
 import { PracticeBarsDialog } from '../ui/practice-bars.ts';
@@ -522,9 +523,10 @@ export class PlayApp {
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
       showDecide: (navigation, chartEntry, overrides, then) =>
         this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
-      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      playChart: (navigation, chartEntry, start) => this.playRoute.playChart(navigation, chartEntry, start),
       showResult: (navigation, shown) => this.resultRoute.showResult(navigation, shown),
-      showPlayResult: (navigation, data, options) => this.resultRoute.showPlayResult(navigation, data, options),
+      showPlayResult: (navigation, play, data, resolved) =>
+        this.resultRoute.showPlayResult(navigation, play, data, resolved),
       onRunResult: (course) => this.courseRoute.noteNonstopResult(course),
     });
     this.courseRoute = new CourseRoute({
@@ -551,7 +553,7 @@ export class PlayApp {
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
       showDecide: (navigation, chartEntry, overrides, then) =>
         this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
-      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      playChart: (navigation, chartEntry, start) => this.playRoute.playChart(navigation, chartEntry, start),
       showResult: (navigation, shown) => this.resultRoute.showResult(navigation, shown),
     });
     this.optionsDialog = new OptionsDialog(this.optionsDialogDeps());
@@ -578,7 +580,7 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       setPlayStatus: (text) => this.status.setPlay(text),
       router: this.router,
-      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      playChart: (navigation, chartEntry, start) => this.playRoute.playChart(navigation, chartEntry, start),
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
       startCourseReplay: (navigation, course, courseLog) =>
         this.courseRoute.startCourseReplay(navigation, course, courseLog),
@@ -792,7 +794,7 @@ export class PlayApp {
       lockReplayOptionsForPlay: (liveTempo) => this.lockReplayOptionsForPlay(liveTempo),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: (navigation) => this.selectRoute.showSelect(navigation),
-      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      playChart: (navigation, chartEntry, start) => this.playRoute.playChart(navigation, chartEntry, start),
       buildPlayScene: (chartEntry, kit, overrides) => this.playRoute.buildPlayScene(chartEntry, kit, overrides),
       latchPlay: (view) => this.playRoute.latchPlay(view),
     };
@@ -815,7 +817,6 @@ export class PlayApp {
       replayAutoSave: this.replayAutoSave,
       scoreboard: this.scoreboard,
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
-      playedReplay: () => this.playRoute.lastPlay?.overrides.replay,
       playOptions: this.playOptions,
       testHook: this.testHook,
     };
@@ -843,7 +844,7 @@ export class PlayApp {
       nameResultJingle: (bytes) => nameResultJingle(bytes, { lr2: this.lr2, beatoraja: this.beatoraja }),
       setPlayStatus: (text) => this.status.setPlay(text),
       goOn: (navigation) => this.selectRoute.goOn(navigation),
-      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      playChart: (navigation, chartEntry, start) => this.playRoute.playChart(navigation, chartEntry, start),
       unlockReplayOptions: () => this.unlockReplayOptions(),
     };
   }
@@ -1009,7 +1010,12 @@ export class PlayApp {
       records: this.records,
       courses: this.courses,
       courseMaker: this.courseMaker,
-      lastPlay: () => this.playRoute.lastPlay,
+      lastPlay: () => {
+        const { lastPlay } = this.playRoute;
+        if (lastPlay === undefined) return undefined;
+        const { chart, play } = lastPlay;
+        return { chart, autoPlay: isAutoPlay(play), replay: replayOf(play) !== undefined };
+      },
     };
   }
 

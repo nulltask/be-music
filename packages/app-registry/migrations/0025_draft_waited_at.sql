@@ -1,0 +1,1 @@
+ALTER TABLE `drafts` ADD `waited_at` integer;

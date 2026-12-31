@@ -3,6 +3,7 @@ import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import { resolveCourseRunAssistClass } from '@be-music/player-engine/records';
 import {
+  isRulesetId,
   poorCountsEmptyPoors,
   resolveDisplayedPoor,
   resolveLR2MoneyScore,
@@ -165,17 +166,23 @@ function scrollOf(
 
 /**
  * The score a course run's result shows, on the scale its stages' results use under the ruleset: LR2's money score over
- * the course's notes, plugout's 100000-point score, else the EX score.
+ * the course's notes, plugout's 100000-point score, else the EX score, which a ruleset this does not know shows too.
  */
 export function resolveCourseRunScore(
   result: Pick<ReplayCourseResult, 'judge' | 'noteCount' | 'exScore'>,
   judgeRuleset: string,
 ): number {
   const { judge, noteCount } = result;
-  if (judgeRuleset === 'lr2') {
-    return resolveLR2MoneyScore({ total: noteCount, perfect: judge.pgreat, great: judge.great, good: judge.good });
+  if (!isRulesetId(judgeRuleset)) return result.exScore;
+  switch (judgeRuleset) {
+    case 'lr2':
+      return resolveLR2MoneyScore({ total: noteCount, perfect: judge.pgreat, great: judge.great, good: judge.good });
+    case 'plugout':
+      return resolvePlugoutScore(judge, noteCount);
+    case 'beatoraja':
+    case 'dx':
+      return result.exScore;
   }
-  return judgeRuleset === 'plugout' ? resolvePlugoutScore(judge, noteCount) : result.exScore;
 }
 
 /**
@@ -226,16 +233,9 @@ export function playResultFromCourseRun(
       ? resolveCourseRunAssistClass(courseLog) !== 'none'
       : (options.stageHistories ?? [history]).some((stage) => stage.assisted === true);
   const battleMode = lastPlay !== undefined ? lastPlay.play.battle?.mode : history.battleMode;
-  const judgeRuleset =
-    lastPlay !== undefined
-      ? lastPlay.play.rules.ruleset
-      : result.ruleset.startsWith('beatoraja')
-        ? 'beatoraja'
-        : result.ruleset.startsWith('dx')
-          ? 'dx'
-          : result.ruleset.startsWith('plugout')
-            ? 'plugout'
-            : 'lr2';
+  // A result names its ruleset with the revision (`beatoraja/0`).
+  const resultRuleset = result.ruleset.split('/')[0];
+  const judgeRuleset = lastPlay?.play.rules.ruleset ?? (isRulesetId(resultRuleset) ? resultRuleset : 'lr2');
   const score: ScoreSummary = {
     total: result.noteCount,
     perfect: result.judge.pgreat,

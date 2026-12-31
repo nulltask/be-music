@@ -69,10 +69,15 @@ jobs:
               - 'vite.config.ts'
               - 'tsconfig*.json'
               - '.github/workflows/ci.yml'
+            # Every package an executable bundles (`scripts/lint/workflow-paths.test.ts` checks both lists).
             sea_player:
+              - 'packages/player-terminal/**'
+              - 'packages/player-node-audio/**'
               - 'packages/player-engine/**'
               - 'packages/audio-sample/**'
+              - 'packages/audio-synth/**'
               - 'packages/chart-audio-renderer/**'
+              - 'packages/chart-model/**'
               - 'packages/chart-parser/**'
               - 'packages/chart-source/**'
               - 'packages/shared-utils/**'
@@ -84,7 +89,9 @@ jobs:
               - 'packages/*/tsconfig*.json'
             sea_audio_renderer:
               - 'packages/audio-sample/**'
+              - 'packages/audio-synth/**'
               - 'packages/chart-audio-renderer/**'
+              - 'packages/chart-model/**'
               - 'packages/chart-parser/**'
               - 'packages/chart-source/**'
               - 'packages/shared-utils/**'

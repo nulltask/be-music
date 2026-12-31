@@ -23,6 +23,13 @@ import {
   fetchRivalCharts,
   fetchRivals,
 } from './services/scoreboard-lists.ts';
+import {
+  fetchLibraryReasons,
+  fetchSubscriptions,
+  putSubscription,
+  type LibrarySubscription,
+  type SubscriptionRequest,
+} from './services/registry-library.ts';
 
 interface Schema {
   readonly type?: string;
@@ -111,9 +118,12 @@ async function reading<Result>(
   const unknown = new Set<string>();
   const asked = vi.fn();
   const fetch = (async (input: string, init?: RequestInit) => {
-    if (input === '/api/auth/get-session') return Response.json({ user: { id: 'me' } });
-    if ((init?.method ?? 'GET') !== method || !pattern.test(input.split('?')[0]!)) {
-      return new Response(null, { status: 404 });
+    const { pathname } = new URL(input, 'http://localhost');
+    if (pathname === '/api/auth/get-session') return Response.json({ user: { id: 'me' } });
+    if (!pattern.test(pathname)) return new Response(null, { status: 404 });
+    if ((init?.method ?? 'GET') !== method) {
+      // A change of a subscription reads it first.
+      return init?.method === 'GET' ? Response.json(fullAnswer(`GET ${path}`)) : new Response(null, { status: 404 });
     }
     asked();
     return Object.assign(new Response(), { json: async () => watched(answer, answerSchema(route), '', unknown) });
@@ -128,6 +138,7 @@ const fullAnswer = (route: string): Record<string, any> => samplesOf(answerSchem
 
 const uuid = (n: number): string => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
 const page = { ruleset: 'lr2', cursor: undefined } as const;
+const target: SubscriptionRequest = { type: 'artist', id: uuid(1) };
 
 /** Every route whose answer the player reads field by field, and how much of a full answer it makes something of. */
 const READERS: Record<string, (fetch: typeof globalThis.fetch, answer: Record<string, any>) => Promise<void>> = {
@@ -148,6 +159,22 @@ const READERS: Record<string, (fetch: typeof globalThis.fetch, answer: Record<st
       rival: { displayName: 'text', exScore: 7, clearLamp: 7 },
       at: 7,
     });
+  },
+  'GET /library/subscriptions': async (fetch, { items }) => {
+    expect(await fetchSubscriptions(fetch)).toEqual({ ok: true, value: items });
+  },
+  // Each kind the Registry has gives a reason, so one the player does not know is missing here.
+  'GET /library/contains': async (fetch, { reasons }) => {
+    expect(await fetchLibraryReasons(target, fetch)).toEqual({ ok: true, value: reasons });
+  },
+  'GET /library/subscriptions/{type}/{id}': async (fetch) => {
+    // The revision goes back with the change; the change itself is another route's.
+    const sent = vi.fn();
+    await putSubscription(target, (async (input: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') sent(new Headers(init.headers).get('be-music-subscription-revision'));
+      return fetch(input, init);
+    }) as typeof globalThis.fetch);
+    expect(sent).toHaveBeenCalledExactlyOnceWith('7');
   },
   'GET /me/overtaken': async (fetch, { items }) => {
     expect((await fetchOvertaken(page, { fetch })).items).toHaveLength(items.length);
@@ -221,6 +248,13 @@ const RESULT = {
   improved: true,
   outcome: true,
 } satisfies Fields<ScoreboardRulesetResult>;
+const SUBSCRIPTION = {
+  type: true,
+  id: true,
+  name: true,
+  catalogURL: true,
+  subscribedAt: true,
+} satisfies Fields<LibrarySubscription>;
 const NOT_SIMULATED = { ruleset: true, reason: true } satisfies Fields<ScoreboardNotSimulated>;
 
 type Accepted<Submit extends (...args: never[]) => Promise<{ status: string }>> = Omit<
@@ -239,6 +273,8 @@ const TYPED: Record<string, Record<string, Record<string, true>>> = {
       avatarUrl: true,
     } satisfies Fields<ScoreboardAccount>,
   },
+  'GET /library/subscriptions': { items: SUBSCRIPTION },
+  'PUT /library/subscriptions/{type}/{id}': { '': SUBSCRIPTION },
   'POST /scores': {
     '': { scoreId: true, results: true, notSimulated: true, unranked: true } satisfies Fields<
       Accepted<typeof submitToScoreboard>
@@ -297,8 +333,7 @@ describe('the Scoreboard’s answers, by its OpenAPI document', () => {
       if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue;
       const source = readFileSync(`${import.meta.dirname}/${file}`, 'utf8');
       for (const [, path] of source.matchAll(/['"`]\/api\/v0(\/(?:\$\{[^}]*\}|[^'"`?$])*)/g)) {
-        // The player's library, which the page's own Worker asks the Registry for.
-        if (!path!.startsWith('/library/')) asked.add(path!.replaceAll(/\$\{[^}]*\}/g, '{}'));
+        asked.add(path!.replaceAll(/\$\{[^}]*\}/g, '{}'));
       }
     }
     const covered = [...Object.keys(READERS), ...Object.keys(TYPED), REPLAY].map((route) =>

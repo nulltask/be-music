@@ -165,13 +165,9 @@ async function livePreview(
   };
 }
 
-/**
- * Headers of what a preview serves: any page may fetch it (the player is on another origin, and the link is the
- * credential), nothing caches it, and the browser never runs it.
- */
+/** Headers of what a preview serves: nothing caches it, and the browser never runs it. */
 export const previewHeaders = (contentType: string) => ({
   'content-type': contentType,
-  'access-control-allow-origin': '*',
   'cache-control': 'private, no-store',
   ...INERT_HEADERS,
 });

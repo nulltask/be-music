@@ -356,12 +356,14 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   holding, merging accounts) recomputes the bests it touches in the same D1 batch, after the change, so the two are
   stored together or not at all. A new change of that kind does the same.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
-  so they do not count), or once it appears in a difficulty table the Scoreboard follows. Until then nobody learns that
-  someone else played it: its ranking, its player and play counts, the place of a play in the lists of latest plays and
-  the ranks the API answers, the answer to a submission among them, tell each player of their own plays alone. Only a
-  player with a record on it learns of their rivals' (section 9). Every query that counts or names a chart's players
-  takes its condition from `src/told-plays.ts`, and `src/unlisted-charts.test.ts` asks every route before and after
-  another player plays such a chart: a new route has to be added to it.
+  so they do not count), or once it appears in a difficulty table the Scoreboard follows. A play counts while it holds a
+  best, so `recomputeBests` lists the chart in the same batch, and showing a hidden play again lists it like a new play
+  does. A listed chart stays listed. Until then nobody learns that someone else played it: its ranking, its player and
+  play counts, the place of a play in the lists of latest plays and the ranks the API answers, the answer to a
+  submission among them, tell each player of their own plays alone. Only a player with a record on it learns of their
+  rivals' (section 9). Every query that counts or names a chart's players takes its condition from
+  `src/told-plays.ts`, and `src/unlisted-charts.test.ts` asks every route before and after another player plays such a
+  chart: a new route has to be added to it.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
   progress pages (section 10). The fixed list in `src/tables/sources.ts` matches the web player's default course
   tables; besides it, the Scoreboard follows every table Be-Music Registry publishes, under the id `registry-{slug}`
@@ -405,7 +407,7 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 
 ## 8. API (`/api/v0`)
 
-The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. The committed [`openapi.json`](../packages/app-scoreboard/openapi.json) is the contract between the Scoreboard and Be-Music Play, which are deployed apart: each route's answer is checked against its response schema by type (`Answer` in `src/api/schemas.ts`), and `scoreboard-answers.test.ts` of `app-play` fails when the player asks for a route or reads a field the document does not have. Paths below are relative to `/api/v0`.
+The request Valibot schemas generate OpenAPI 3.1. Only deployments with `ENABLE_PUBLIC_API=true` serve it at `GET /api/v0/openapi.json` and `/api-reference`. The committed [`openapi.json`](../packages/app-scoreboard/openapi.json) is the contract between the Scoreboard and Be-Music Play, which are deployed apart: each route's answer is checked against its response schema by type (`Answer` in `src/api/schemas.ts`), and `scoreboard-answers.test.ts` of `app-play` fails when the player asks for a route or reads a field the document does not have. A route without `describeRoute` fails `openapi.test.ts`, so the document leaves none out. `scoreboard-summary.test.ts` of `app-dashboard` ties the Dashboard's card to the type `GET /me/summary` answers by. Paths below are relative to `/api/v0`.
 
 | Method                   | Path                                         |
 | ------------------------ | -------------------------------------------- |

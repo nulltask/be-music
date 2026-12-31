@@ -92,12 +92,15 @@ A skin is built by its author, so a new API version cannot reach it by itself. T
 | Registry ZIP index                              | `0`              | `2`              | The ZIP is not served; preparing the same files writes the index again | Regenerate from the release's files, before the reader changes                |
 | Note count (`be-music-unconditional-v0`)        | `v0`             | `v2`             | Kept as published                                                      | Count again in new releases; a published manifest does not change             |
 | Conversion recipes (`web-opus-0` and others)    | `-0`             | `-4`             | Not reused; the file is converted again                                | Regenerate in new releases; a published release keeps its files               |
+| Registry catalog snapshots (`CATALOG_BUILDER`)  | `0`              | —                | The catalog is built again when it is next read                        | Regenerate                                                                    |
 | Registry API                                    | `/v0`            | `/v1`            | No route                                                               | Run both versions                                                             |
 | Scoreboard API                                  | `/api/v0`        | `/api/v1`        | No route                                                               | Run both versions                                                             |
 | Scoreboard public charts                        | `/api/public/v0` | `/api/public/v1` | No route                                                               | Run both versions                                                             |
 | Generated avatar (`?v=g0`)                      | `g0`             | `g4`             | The current image is served                                            | Regenerate; the version is only in the URL, to leave old caches behind        |
 
 **A published release never changes.** Its manifest is immutable and named by its digest, so no migration rewrites it. A reader of a new major version has to read the old one too, or the release has to be published again. The manifest's first stable version can be `1.0.0` because only drafts carried that label before; they have to be prepared again or deleted first.
+
+**Conversion recipes and catalog snapshots** number the code that made them, and what they made stays in use for as long as the number does. Rule 1 therefore does not cover them: a change of what they make needs a new number during development too. A recipe takes `-4`, then the numbers after it, which does not declare it stable. `CATALOG_BUILDER` rises by one. A test records a digest of each recipe and of what the catalogs list and say, and fails until the author has either raised the number or recorded that the output is the same. The digest of a recipe covers its parameters, FFmpeg arguments and toolchain, but not the code of the two Node commands that compress SoundFonts and render previews: a change there needs the author's own judgment.
 
 **Database tables** have no version in their rows. A table changes through a numbered SQL migration, which runs before the code that needs it. To drop a column, first deploy the code that no longer reads or writes it, and drop the column in a later migration.
 
@@ -119,7 +122,7 @@ A benchmark case's `revision` says which work the case measures. It rises as [AG
 1. Name the data, its strategy from section 2, and who still holds data of the old version.
 2. Change the constant, the writer and the reader in one pull request. For services, deploy a reader for both versions first and the new writer after it, so that a rollback can still read what was written.
 3. Add tests: the new version is written; the old version is converted, judged by its own rules or skipped, whichever the strategy says; a version above the newest is skipped; and one unreadable record leaves its neighbours alone.
-4. Keep an example file of every stable version that is still read, and never edit it.
+4. Keep an example file of every stable version that is still read, and never edit it. For replays, the judge rulesets and NONSTOP stitching, these are the [golden replays](../test/regression/README.md#golden-replays): their test fails when judging or stitching changes under the same version, and says whether to record them again or to raise the version.
 5. Update this page, the format's specification and the changeset. The changeset says what users lose or have to do again.
 6. When old support ends, first check that no data of that version is left, or announce its end. Then remove the reader, its example file and its row here.
 

@@ -21,6 +21,7 @@ import { visibilitySchema } from '../http/visibility.ts';
 import { PACKAGE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import { etagMatches } from '../releases/delivery.ts';
 import { libraryReasons } from '../library/contains.ts';
@@ -58,9 +59,8 @@ function subscriptionParams(c: AppContext) {
  * 3.4, 3.5 and 7).
  */
 export function mountPackageRoutes(v0: Hono<AppEnv>): void {
-  v0.get('/packages', async (c) => {
+  publicRead(v0, '/packages', async (c) => {
     c.header('cache-control', 'public, max-age=60');
-    c.header('access-control-allow-origin', '*');
     return c.json(await searchPackages(c, parseSearchQuery(c.req.query())));
   });
 
@@ -73,7 +73,7 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
     }));
   });
 
-  v0.get('/packages/:id', async (c) => {
+  publicRead(v0, '/packages/:id', async (c) => {
     // A draft is shown to its editors, so the answer depends on who asks.
     return privateJSON(c, await loadPackage(c, await currentActor(c), uuidParam(c, 'id')));
   });
@@ -118,7 +118,7 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
     return privateJSON(c, pkg);
   });
 
-  v0.get('/packages/:id/editions/:revision', async (c) => {
+  publicRead(v0, '/packages/:id/editions/:revision', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such Edition.');
     const edition = await loadEdition(c, uuidParam(c, 'id'), Number(revision));
@@ -127,7 +127,6 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
     const headers = {
       etag,
       'cache-control': 'public, max-age=60',
-      'access-control-allow-origin': '*',
     };
     if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
     return c.json(edition, 200, headers);

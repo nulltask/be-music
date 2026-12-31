@@ -467,9 +467,4 @@ export class PlayIds {
   public coverOffset(id: number): LR2SkinOffset | undefined {
     return this.bridge.resolveOffset(id === OFFSET_LANECOVER_2P ? OFFSET_LANECOVER : id);
   }
-
-  /** Joins a play that runs already, as {@link BeatorajaPlayBridge.joinRunning} does. */
-  public joinRunning(atMs: number, chartStarted: boolean): void {
-    this.bridge.joinRunning(atMs, chartStarted);
-  }
 }

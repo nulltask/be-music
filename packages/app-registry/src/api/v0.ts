@@ -5,6 +5,7 @@ import { TEAM_ROLES } from '../db/schema.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem, problemResponse } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import {
   artistPatchSchema,
   ensureArtist,
@@ -92,14 +93,14 @@ export function createV0API() {
   });
   v0.get('/me/publishers', async (c) => privateJSON(c, await listMyPublishers(c, await requireAccount(c))));
 
-  v0.get('/artists', async (c) => {
+  publicRead(v0, '/artists', async (c) => {
     const query = parseSearchQuery(c.req.query());
     return c.json(await searchArtists(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
   });
 
-  v0.get('/artists/:id', async (c) => c.json(await loadPublicArtist(c, uuidParam(c, 'id'))));
+  publicRead(v0, '/artists/:id', async (c) => c.json(await loadPublicArtist(c, uuidParam(c, 'id'))));
 
-  v0.get('/teams', async (c) => {
+  publicRead(v0, '/teams', async (c) => {
     const query = parseSearchQuery(c.req.query());
     return c.json(await searchTeams(c, query, query.limit ?? DEFAULT_PAGE_SIZE));
   });
@@ -113,7 +114,7 @@ export function createV0API() {
     }));
   });
 
-  v0.get('/teams/:id', async (c) => c.json(await loadPublicTeam(c, uuidParam(c, 'id'))));
+  publicRead(v0, '/teams/:id', async (c) => c.json(await loadPublicTeam(c, uuidParam(c, 'id'))));
 
   v0.patch('/teams/:id', async (c) => {
     const actor = await requireAccount(c);

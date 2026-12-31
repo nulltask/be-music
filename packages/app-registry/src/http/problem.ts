@@ -33,6 +33,7 @@ export type ProblemCode =
   | 'invalid-body'
   | 'accounts-unavailable'
   | 'release-taken-down'
+  | 'release-held'
   | 'artifact-missing'
   | 'invalid-course'
   | 'chart-not-found'

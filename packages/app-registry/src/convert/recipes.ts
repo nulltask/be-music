@@ -2,8 +2,9 @@
  * The conversions the Registry runs in its Containers (docs/registry-spec.md sections 5.3 and 5.4). A recipe is a pure
  * FFmpeg argument array over two local paths: no shell, no network protocol, one audio, image or video stream in and
  * one out.
- * A stored result is reused only for the same recipe ID and source. Version 0 of a recipe is unstable; from version 1 on,
- * its ID changes whenever its output would (docs/versioning.md).
+ * A stored result is reused for the same recipe ID and source, whatever made it, so a recipe takes a new ID whenever its
+ * output would change, also before its first stable version (docs/versioning.md section 6). `recipes.test.ts` notices a
+ * change that keeps the ID.
  */
 
 import { PREVIEW_SECONDS } from './preview-section.ts';

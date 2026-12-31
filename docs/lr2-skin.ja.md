@@ -312,7 +312,7 @@ TGA image は `tga.ts`、DDS image は `dds.ts` でデコードします（ブ�
 
 - `view/lr2/select-view.ts`（`select-bars.ts` とともに）
 - `view/lr2/decide-view.ts`
-- `view/lr2/play-view.ts`（`play-elements.ts`、`play-timers.ts`、`play-turntable.ts`、`play-hud.ts` とともに）
+- `view/lr2/play-view.ts`（`play-setup.ts`、`play-elements.ts`、`play-timers.ts`、`play-turntable.ts`、`play-hud.ts` とともに）
 - `view/lr2/result-view.ts`
 
 `skin/lr2/` の共有コードは、destination keyframe（`keyframes.ts`）と op による表示の有無（`scene-render.ts`）を評価し、source cell、number、slider、bargraph（`render.ts`）と text（`skin-text.ts`）を `LR2DrawSlice`（`draw-slice.ts`）に描きます。`LR2DrawSlice` はスキンの描画順を守り、前のフレームのスプライトを使い回します。

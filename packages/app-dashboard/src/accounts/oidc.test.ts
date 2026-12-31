@@ -333,6 +333,61 @@ describe('Accounts OIDC across unrelated domains', () => {
       .first<{ resourceId: string }>();
     expect(client?.resourceId).toBe('https://api.renamed.org');
   });
+  test('signs in on a database whose rows an earlier version wrote', async () => {
+    const accounts = { ...env, REGISTRY_API_AUDIENCE: 'https://registry.fourth.dev' };
+    const tables = ['oauthResource', 'oauthClient', 'oauthClientResource'];
+    const visit = (deployment: Env) => worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), deployment);
+    const rowsOf = async (table: string) =>
+      (await env.DB.prepare(`SELECT * FROM ${table} ORDER BY id`).all<Record<string, string | number | null>>())
+        .results;
+    for (const table of tables) await env.DB.prepare(`DELETE FROM ${table}`).run();
+    expect((await visit(accounts)).status).toBe(200);
+    const written: [string, Awaited<ReturnType<typeof rowsOf>>][] = [];
+    for (const table of tables) written.push([table, await rowsOf(table)]);
+
+    // Another value in every column the version now running writes: a shorter scope list and lifetime among them.
+    for (const [table, rows] of written)
+      for (const row of rows)
+        for (const [column, value] of Object.entries(row)) {
+          if (column === 'id' || column === 'clientId' || value === null) continue;
+          const earlier =
+            typeof value === 'number' ? (value > 1 ? 60 : 1 - value) : value.startsWith('[') ? '["openid"]' : row.id;
+          await env.DB.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).bind(earlier, row.id).run();
+        }
+    expect(await rowsOf('oauthResource')).toMatchObject([
+      { identifier: 'be-music-api', allowedScopes: '["openid"]', accessTokenTtl: 60 },
+      { identifier: 'be-music-registry-api', allowedScopes: '["openid"]', accessTokenTtl: 60 },
+    ]);
+
+    const deployed = { ...accounts };
+    expect((await visit(deployed)).status).toBe(200);
+    for (const [table, rows] of written) expect(await rowsOf(table), table).toEqual(rows);
+
+    stubAccounts(deployed);
+    const signIn = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      deployed,
+    );
+    const start = (await handleAuth(new Request(`${app.PUBLIC_ORIGIN}/api/auth/sign-in`), app))!;
+    const authorization = await worker.fetch(
+      new Request(start.headers.get('location')!, { headers: { cookie: cookies(signIn) } }),
+      deployed,
+    );
+    const callback = new URL(authorization.headers.get('location')!);
+    expect(callback.searchParams.get('error')).toBeNull();
+    const finish = (await handleAuth(new Request(callback, { headers: { cookie: cookies(start) } }), app))!;
+    expect(finish.status, await finish.clone().text()).toBe(302);
+    const session = await readSession(new Request(app.PUBLIC_ORIGIN, { headers: { cookie: cookies(finish) } }), app);
+    const authorizationHeader = { authorization: `Bearer ${session!.accessToken}` };
+    expect(
+      await readAccess(new Request(`${app.API_AUDIENCE}/me`, { headers: authorizationHeader }), app),
+    ).not.toBeNull();
+    stubAccounts(env);
+  });
 });
 
 describe('Accounts-owned profiles and avatars', () => {

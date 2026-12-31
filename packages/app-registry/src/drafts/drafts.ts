@@ -15,7 +15,7 @@ import {
   type ReleaseVisibility,
 } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
-import { notFound, Problem } from '../http/problem.ts';
+import { notFound, Problem, type ProblemCode } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
 import {
@@ -56,7 +56,14 @@ export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
 /** Consent to publish this generation with the settings the account submitted. */
 export type StoredDraftConfig = DraftConfig & {
-  publication?: { accountSub: string; generation: number; blocked?: string };
+  publication?: {
+    accountSub: string;
+    generation: number;
+    /** The problem that ended it; the author has to send the registration again. */
+    blocked?: ProblemCode;
+    /** The held Releases it waits for a moderator to decide on (`src/releases/holds.ts`). */
+    heldBy?: string[];
+  };
 };
 
 export const draftCreateSchema = v.strictObject({
@@ -273,6 +280,7 @@ export async function createDraft(
     createdAt: now,
     updatedAt: now,
     archivedAt: null,
+    waitedAt: null,
   };
   await db.batch([
     db.insert(drafts).values(row),

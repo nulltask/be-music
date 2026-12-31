@@ -23,12 +23,15 @@ function optionLabel(value: string): string {
   const { name } = splitOptionSource(value);
   const sources = optionValueSources(value);
   if (sources.length === 0) return name;
-  return `${name} (${sources.map(sourceLabel).join(' / ')})`;
+  return `${name} (${sources.map((source) => SOURCE_LABELS[source]).join(' / ')})`;
 }
 
-function sourceLabel(source: RulesetId): string {
-  return source === 'lr2' ? 'LR2' : source === 'dx' ? 'DX Mode' : source;
-}
+const SOURCE_LABELS: Readonly<Record<RulesetId, string>> = {
+  lr2: 'LR2',
+  beatoraja: 'beatoraja',
+  dx: 'DX Mode',
+  plugout: 'plugout',
+};
 
 /**
  * A gauge pick the judge ruleset does not define itself, as the Options dialog labels it: another source's gauge
@@ -39,7 +42,7 @@ function foreignGaugeLabel(pick: GaugePick | undefined, ruleset: RulesetId): str
   const parts = splitGaugePick(pick);
   if (parts === undefined) return undefined;
   if (parts.source === undefined) return resolveGaugeTypes(ruleset).includes(parts.type) ? undefined : parts.type;
-  return parts.source === ruleset ? undefined : `${parts.type} (${sourceLabel(parts.source)})`;
+  return parts.source === ruleset ? undefined : `${parts.type} (${SOURCE_LABELS[parts.source]})`;
 }
 
 /**

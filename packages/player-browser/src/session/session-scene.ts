@@ -155,6 +155,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
     this.controller = new SceneController(session);
     this.session = session;
     this.view = view;
+    session.drawnBy?.(view);
     this.keyTarget = options.keyTarget ?? defaultKeyTarget();
     this.now = options.now ?? defaultNow;
     this.controlButtons =
@@ -299,6 +300,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
 
   private installView(view: FamilyView<Frame, Intent>): void {
     this.view = view;
+    this.session.drawnBy?.(view);
     this.sceneIdentity.family = view.family;
     this.stageInfo = view.getStageInfo !== undefined ? () => view.getStageInfo!() : undefined;
   }
