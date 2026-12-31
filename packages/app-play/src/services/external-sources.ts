@@ -8,7 +8,7 @@ export { checkExternalURL, isPrivateHost, type ExternalURLProblem } from './exte
 // its proxy only when CORS blocks it, without credentials and within size and time limits.
 import { parseBMSLibraryCatalog, parseBMSReleaseManifest } from '@be-music/registry-schema';
 import { bemuseServerIndexURL } from '../bemuse-server.ts';
-import { PLAYER_STORAGE_PREFIX } from '../player-storage.ts';
+import type { PlayerStorage } from '../player-storage.ts';
 export { EXTERNAL_DOCUMENT_MAX_BYTES, EXTERNAL_FETCH_TIMEOUT_MS, limitedFetch } from './bemuse-fetch.ts';
 import { createBemuseFetcher, EXTERNAL_DOCUMENT_MAX_BYTES, limitedFetch, type Fetch } from './bemuse-fetch.ts';
 import {
@@ -19,7 +19,7 @@ import {
   type LibraryAddRequest,
 } from './registry-library.ts';
 
-export const EXTERNAL_SOURCES_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}external-sources`;
+export const EXTERNAL_SOURCES_STORAGE_KEY = 'be-music.external-sources';
 
 /** The most external sources one player keeps. */
 export const MAX_EXTERNAL_SOURCES = 50;
@@ -104,18 +104,11 @@ export function sourcesOfUnknownKind(value: unknown): { url: string; kind: strin
   });
 }
 
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The registered external sources; none when nothing is stored or storage is blocked. */
-export function readStoredExternalSources(
-  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
-): ExternalSource[] {
+/**
+ * The registered external sources as `storage` has them ({@link externalSourceList} has the page's); none when nothing
+ * is stored or storage is blocked.
+ */
+export function readStoredExternalSources(storage: Pick<PlayerStorage, 'getItem'> | undefined): ExternalSource[] {
   try {
     const raw = readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources');
     return raw == null ? [] : parseExternalSources(JSON.parse(raw));
@@ -199,7 +192,8 @@ export function previewStoredCatalogs(
     subscriptions,
     read,
     signal,
-    externalURLs: readStoredExternalSources()
+    externalURLs: externalSourceList
+      .current()
       .filter((item) => item.kind === 'catalog')
       .map((item) => item.url),
     externalFetch: limitedFetch((url, init) => fetch(url, init)),

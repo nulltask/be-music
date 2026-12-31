@@ -7,6 +7,8 @@ import {
   sharedSignInSetCookie,
   type SharedSignIn,
 } from './shared-sign-in.ts';
+import { LINKED_GUESTS_CLAIM, type TokenClaims } from './claims.ts';
+import { API_SCOPE, SIGN_IN_SCOPES } from './scopes.ts';
 import { applySocialSignInMethod, CHOOSE_ACCOUNT_PARAM } from './social-sign-in.ts';
 
 /** One relying party. Cookies never leave PUBLIC_ORIGIN; the issuer may be on an unrelated domain. */
@@ -41,8 +43,19 @@ export interface Identity {
   sub: string;
   name: string;
   anonymous: boolean;
-  linkedGuests?: string[];
+  /** How many guests Accounts has merged into this account; {@link readLinkedGuests} names them. */
+  linkedGuestCount?: number;
   passkeys?: number;
+}
+/**
+ * What Accounts answers `GET /api/profiles/{sub}` with, which the services show the player by. Accounts and the test
+ * Accounts of the services both answer by this type, so a field renamed at one end fails at the other.
+ */
+export interface PublicProfile {
+  handle: string;
+  displayName: string;
+  /** An address on the Accounts origin: `/profiles/{handle}/avatar`. */
+  avatarURL: string;
 }
 export interface LoginSession {
   identity: Identity;
@@ -70,7 +83,6 @@ export const SILENT_SIGN_IN_HEADER = 'be-music-sign-in';
 export function silentSignInPath(returnTo: string): string {
   return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo: returnPath(returnTo) })}`;
 }
-const CLAIM = 'https://be-music.app/anonymous';
 /** How long one question to the issuer may take while a request waits for the answer. */
 export const ISSUER_TIMEOUT_MS = 5000;
 /**
@@ -140,7 +152,18 @@ function cookieValue(request: Request, name: string): string | undefined {
     .find((s) => s.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
+/**
+ * The longest name and value a browser keeps together, in bytes. It drops a longer cookie without a word, and the page
+ * that set it cannot tell: a session that is lost this way would send every page through another silent sign-in.
+ */
+const MAX_COOKIE_BYTES = 4096;
+/** Whether a browser keeps the cookie. Everything a service puts in one is ASCII, so its length is its size. */
+function fitsCookie(name: string, value: string): boolean {
+  return name.length + 1 + value.length <= MAX_COOKIE_BYTES;
+}
+/** A `Set-Cookie` value. Throws for a cookie no browser would keep. */
 function cookie(name: string, value: string, maxAge: number): string {
+  if (!fitsCookie(name, value)) throw new Error(`The cookie ${name} is too large: ${value.length} bytes`);
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 /**
@@ -231,7 +254,7 @@ export async function readSession(request: Request, env: OIDCEnv): Promise<Login
         name: typeof data.name === 'string' ? data.name : 'Player',
         anonymous: data.anonymous === true,
         passkeys: typeof data.passkeys === 'number' ? data.passkeys : 0,
-        linkedGuests: Array.isArray(data.linkedGuests) ? (data.linkedGuests as string[]) : [],
+        linkedGuestCount: typeof data.linkedGuestCount === 'number' ? data.linkedGuestCount : 0,
       },
       accessToken: data.accessToken,
       expiresAt: data.exp * 1000,
@@ -241,22 +264,19 @@ export async function readSession(request: Request, env: OIDCEnv): Promise<Login
   }
 }
 function identityFromClaims(
-  claims: { iss?: string; sub?: string; name?: unknown; [key: string]: unknown },
+  claims: { iss?: string; sub?: string } & { readonly [Claim in keyof TokenClaims]?: unknown },
   issuer: string,
 ): Identity {
   if (claims.iss !== issuer || !claims.sub) throw new Error('Invalid identity');
+  const passkeys = claims['https://be-music.app/passkeys'];
+  const linkedGuestCount = claims['https://be-music.app/linked-guest-count'];
   return {
     issuer,
     sub: claims.sub,
     name: typeof claims.name === 'string' ? claims.name : 'Player',
-    anonymous: claims[CLAIM] === true,
-    passkeys:
-      typeof claims['https://be-music.app/passkeys'] === 'number'
-        ? (claims['https://be-music.app/passkeys'] as number)
-        : 0,
-    linkedGuests: Array.isArray(claims['https://be-music.app/linked-guests'])
-      ? (claims['https://be-music.app/linked-guests'] as unknown[]).filter((v): v is string => typeof v === 'string')
-      : [],
+    anonymous: claims['https://be-music.app/anonymous'] === true,
+    passkeys: typeof passkeys === 'number' ? passkeys : 0,
+    linkedGuestCount: typeof linkedGuestCount === 'number' ? linkedGuestCount : 0,
   };
 }
 /**
@@ -285,20 +305,37 @@ export async function readAccess(request: Request, env: OIDCEnv): Promise<Identi
       signal: () => AbortSignal.timeout(ISSUER_TIMEOUT_MS),
     });
     const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
-    if (!scopes.includes('be-music:api')) return null;
+    if (!scopes.includes(API_SCOPE)) return null;
     return identityFromClaims(claims, env.AUTH_ISSUER);
   } catch (cause) {
     if (!keysRead) throw new IssuerUnavailableError('The issuer’s keys could not be read', { cause });
     return null;
   }
 }
-/** {@link readAccess} for a caller to whom a token that cannot be verified is the same as one that is not valid. */
-export async function verifyAccess(request: Request, env: OIDCEnv): Promise<Identity | null> {
+/**
+ * The guests Accounts has merged into the account `accessToken` is of, by subject, from its UserInfo answer. The token
+ * is all the proof there is: nobody else learns of them. Undefined when Accounts no longer takes the token, as after
+ * the user signed out there; throws {@link IssuerUnavailableError} when it does not answer. Ask only for an identity
+ * whose `linkedGuestCount` says there is something to learn.
+ */
+export async function readLinkedGuests(accessToken: string, env: OIDCEnv): Promise<readonly string[] | undefined> {
+  let claims: Record<string, unknown> | null;
   try {
-    return await readAccess(request, env);
-  } catch {
-    return null;
+    const { userinfo_endpoint: endpoint } = await server(env);
+    if (endpoint === undefined) throw new Error('The issuer has no UserInfo endpoint');
+    const response = await issuerFetch(env)(endpoint, {
+      headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(ISSUER_TIMEOUT_MS),
+    });
+    if ([400, 401, 403].includes(response.status)) return undefined;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    claims = await response.json();
+  } catch (cause) {
+    throw new IssuerUnavailableError('The issuer did not name the linked guests', { cause });
   }
+  const guests = claims?.[LINKED_GUESTS_CLAIM];
+  if (!Array.isArray(guests)) throw new IssuerUnavailableError('The issuer’s UserInfo names no linked guests');
+  return guests.filter((guest): guest is string => typeof guest === 'string' && guest !== '');
 }
 /**
  * Start a silent sign-in for a page navigation that has no session but could pick one up, or decline a speculative
@@ -329,7 +366,8 @@ async function navigationSignIn(request: Request, env: OIDCEnv, url: URL): Promi
   start.searchParams.set('automatic', '1');
   start.searchParams.set('returnTo', url.pathname + url.search);
   try {
-    return await handleAuth(new Request(start), env);
+    // With the cookies, which say what sign-ins are open and whose sign-in a pause is of.
+    return await handleAuth(new Request(start, { headers: { cookie: request.headers.get('cookie') ?? '' } }), env);
   } catch {
     // An unavailable identity provider must not prevent browsing public pages.
     return null;
@@ -353,10 +391,17 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     const shared = sharedSignIn(request, env);
     if (!session && shared?.state === 'signed-in' && !silentSignInPaused(request, shared))
       headers.set(SILENT_SIGN_IN_HEADER, 'available');
+    const linkedGuestCount = session?.identity.linkedGuestCount ?? 0;
     return reply(
       session
         ? {
-            user: { id: session.identity.sub, name: session.identity.name, isAnonymous: session.identity.anonymous },
+            user: {
+              id: session.identity.sub,
+              name: session.identity.name,
+              isAnonymous: session.identity.anonymous,
+              // For a page that kept something of its own for a guest: whether there are any to ask for.
+              ...(linkedGuestCount > 0 ? { linkedGuestCount } : {}),
+            },
             session: { expiresAt: new Date(session.expiresAt).toISOString() },
           }
         : null,
@@ -393,7 +438,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       client_id: env.OIDC_CLIENT_ID,
       redirect_uri: `${env.PUBLIC_ORIGIN}/api/auth/callback`,
       response_type: 'code',
-      scope: 'openid profile be-music:api',
+      scope: SIGN_IN_SCOPES.join(' '),
       resource: env.API_AUDIENCE,
       state,
       nonce,
@@ -413,18 +458,21 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
     // Abandoned sign-ins expire on their own; past a few at once, drop them rather than grow every request.
     const open = transactionCookies(request);
     if (open.length >= MAX_TRANSACTIONS) for (const name of open) headers.append('set-cookie', cookie(name, '', 0));
-    headers.append(
-      'set-cookie',
-      cookie(
-        transactionCookie(state)!,
-        await seal(
-          env,
-          { state, nonce, verifier, automatic, returnTo: returnPath(url.searchParams.get('returnTo')) },
-          TRANSACTION_SECONDS,
-        ),
-        TRANSACTION_SECONDS,
-      ),
-    );
+    const returnTo = returnPath(url.searchParams.get('returnTo'));
+    const name = transactionCookie(state)!;
+    const transaction = (returnTo: string) =>
+      seal(env, { state, nonce, verifier, automatic, returnTo }, TRANSACTION_SECONDS);
+    let sealed = await transaction(returnTo);
+    if (!fitsCookie(name, sealed)) {
+      // An address too long to come back to. The user asked for that page and not for a sign-in: show it signed out.
+      if (automatic) {
+        headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, failedCheck(sharedSignIn(request, env)), 60));
+        headers.set('location', returnTo);
+        return new Response(null, { status: 302, headers });
+      }
+      sealed = await transaction('/');
+    }
+    headers.append('set-cookie', cookie(name, sealed, TRANSACTION_SECONDS));
     headers.set('location', target.href);
     return new Response(null, { status: 302, headers });
   }
@@ -497,7 +545,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       const accessRequest = new Request(`${env.API_AUDIENCE}/`, {
         headers: { authorization: `Bearer ${tokens.access_token}` },
       });
-      const access = await verifyAccess(accessRequest, env);
+      const access = await readAccess(accessRequest, env);
       if (!access || access.sub !== identity.sub) throw new Error('Invalid resource token');
       headers.append(
         'set-cookie',
@@ -509,7 +557,7 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
               subject: identity.sub,
               name: identity.name,
               anonymous: identity.anonymous,
-              linkedGuests: identity.linkedGuests,
+              linkedGuestCount: identity.linkedGuestCount,
               passkeys: identity.passkeys,
               accessToken: tokens.access_token,
               // The Accounts sign-in this session belongs to, as the shared cookie told it on the way back.
@@ -523,7 +571,8 @@ export async function handleAuth(request: Request, env: OIDCEnv): Promise<Respon
       headers.append('set-cookie', cookie(SSO_CHECK_COOKIE, '', 0));
       headers.set('location', returnTo);
       return new Response(null, { status: 302, headers });
-    } catch {
+    } catch (error) {
+      console.warn('A sign-in could not be finished', error);
       // Keep an unavailable provider or a lost transaction from sending every page through another attempt.
       // While someone is signed in, an older pause (an explicit sign-out, another sign-in) no longer holds: replace it.
       if (shared?.state === 'signed-in' || !cookieValue(request, SSO_CHECK_COOKIE))

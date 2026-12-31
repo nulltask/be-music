@@ -49,7 +49,7 @@ describe("the chart's text", () => {
 
   it('times the text of a miss while it shows, without starting the text again', () => {
     const { state, ops, at } = play({ chart: texts });
-    state.handle({ kind: 'poor-bga', shown: true, seconds: 3 });
+    state.handle({ kind: 'poor-bga', shown: true, seconds: 3, atMs: 3000 });
     at(3.2, { text: 'oops' });
     expect(state.readText(20103)).toBe('oops');
     expect(ops.has(20104)).toBe(true);
@@ -165,6 +165,19 @@ describe('the settled result', () => {
     const { state, at } = play({ chart: texts });
     at(9, { ...done, stopped: true });
     expect(state.timerStart(19075)).toBeUndefined();
+  });
+});
+
+describe("the chart's difficulty tables", () => {
+  it('are named once the frame has them', () => {
+    const { state, ops, at } = play({ facts: { sessionMode: 1 } });
+    at(0);
+    expect([state.readText(20400), state.readText(20401), ops.has(20411)]).toEqual(['', '', false]);
+    at(1, { tableLevels: ['★11', 'sl7'] });
+    expect([20400, 20401, 20402, 20403].map((id) => state.readText(id))).toEqual(['★11 sl7', '★11', 'sl7', '']);
+    expect(ops.has(20411)).toBe(true);
+    // The session mode holds for the whole play.
+    expect(state.number(1970, ops)).toBe(1);
   });
 });
 

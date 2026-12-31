@@ -38,6 +38,28 @@ describe('copyFrom', () => {
     expect(status.textContent).toBe('');
   });
 
+  test('reads as before after two copies in a row', async () => {
+    const button = fakeButton(attributes);
+    const status = { textContent: '' as string | null };
+    const scheduled: (() => void)[] = [];
+    const copy = () =>
+      copyFrom(
+        button,
+        status,
+        async () => {},
+        (run) => void scheduled.push(run),
+      );
+    await copy();
+    await copy();
+    // The first press's wait ends while the second still says it copied.
+    scheduled[0]!();
+    expect(button.values.get('data-tooltip')).toBe('Copied');
+    expect(status.textContent).toBe('Copied');
+    scheduled[1]!();
+    expect(button.values.get('data-tooltip')).toBe('Copy');
+    expect(status.textContent).toBe('');
+  });
+
   test('changes nothing when the browser refuses the copy', async () => {
     const button = fakeButton(attributes);
     const status = { textContent: '' as string | null };

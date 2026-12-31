@@ -4,9 +4,11 @@ import type { ChartPlayVariant } from '@be-music/chart-model';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import type { PlayViewEvent } from '../types.ts';
-import { LR2_BOMB_FALLBACK_MS, LR2PlayTimers, type LR2PlayTimerSource } from './play-timers.ts';
+import { LR2_BOMB_FALLBACK_MS, LR2PlayTimers, type LR2PlayTimerFrame, type LR2PlayTimerSource } from './play-timers.ts';
 
-/** A running play the timers read: its play clock, intro, beat and key beams are the test's to set. */
+type Gauge = LR2PlayTimerFrame['standing']['gauge'];
+
+/** A running play and the frame its timers read: the play clock, intro, beat, key beams and gauges are the test's to set. */
 function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: string } = {}) {
   const state = { now: 0, seconds: undefined as number | undefined, intro: false, beat: 0, disposed: false };
   const play: LR2PlayTimerSource = {
@@ -18,13 +20,19 @@ function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: 
     },
     keyBeamStartedAt: new Map<string, number>(),
     keyBeamFadeStartedAt: new Map<string, number>(),
-    pressedChannels: new Set<string>(),
     playClock: () => state.now,
     isIntroPlaying: () => state.intro,
-    currentSeconds: () => state.seconds ?? state.now / 1000,
     currentBeat: () => state.beat,
   };
-  return { play, state, timers: new LR2PlayTimers(play) };
+  const heldLanes = new Set<string>();
+  const frame: { -readonly [Key in keyof LR2PlayTimerFrame]: LR2PlayTimerFrame[Key] } = {
+    get seconds() {
+      return state.seconds ?? state.now / 1000;
+    },
+    heldLanes,
+    standing: { gauge: { type: 'GROOVE', current: 20, max: 100 } },
+  };
+  return { play, state, frame, heldLanes, timers: new LR2PlayTimers({ play, playFrame: frame }) };
 }
 
 /** A skin with one element on each of `timers`, whose keyframes end at `spanMs`. */
@@ -243,10 +251,10 @@ describe('LR2PlayTimers', () => {
     play.keyBeamStartedAt.set('11', 10);
     expect(timers.isActive(keyOn)).toBe(true);
     state.now = 20;
-    timers.handle({ kind: 'lane', channel: '11', action: 'release' }, undefined);
+    timers.handle({ kind: 'lane', channel: '11', action: 'release', atMs: state.now }, undefined);
     expect(timers.isActive(keyOn)).toBe(false);
     expect(timers.isActive(keyOff)).toBe(true);
-    timers.handle({ kind: 'lane', channel: '11', action: 'press' }, undefined);
+    timers.handle({ kind: 'lane', channel: '11', action: 'press', atMs: state.now }, undefined);
     expect(timers.isActive(keyOn)).toBe(true);
     expect(timers.isActive(keyOff)).toBe(false);
   });
@@ -254,12 +262,12 @@ describe('LR2PlayTimers', () => {
   test('starts a key-off timer on release and cancels it when the key is pressed again', () => {
     const { timers, state } = createPlay();
     state.now = 200;
-    timers.handle({ kind: 'lane', channel: '11', action: 'release' }, undefined);
+    timers.handle({ kind: 'lane', channel: '11', action: 'release', atMs: state.now }, undefined);
     expect(timers.isActive(LR2_TIMER.KEY_OFF_1P + 1)).toBe(true);
     expect(timers.elapsed(LR2_TIMER.KEY_OFF_1P + 1)).toBe(0);
     state.now = 250;
     expect(timers.elapsed(LR2_TIMER.KEY_OFF_1P + 1)).toBe(50);
-    timers.handle({ kind: 'lane', channel: '11', action: 'press' }, undefined);
+    timers.handle({ kind: 'lane', channel: '11', action: 'press', atMs: state.now }, undefined);
     expect(timers.isActive(LR2_TIMER.KEY_OFF_1P + 1)).toBe(false);
   });
 
@@ -292,10 +300,10 @@ describe('LR2PlayTimers', () => {
   });
 
   test('the timer of a full gauge runs from the start of a play whose gauge starts full', () => {
-    const startedOn = (gauge: { type: string; current: number; max: number }, dialect: 'lr2' | 'beatoraja' = 'lr2') => {
-      const { timers, play } = createPlay();
+    const startedOn = (gauge: Gauge, dialect: 'lr2' | 'beatoraja' = 'lr2') => {
+      const { timers, frame } = createPlay();
       timers.setSpans({ ...skinWithSpans([], 0), dialect });
-      Object.assign(play, { gaugeState: gauge });
+      frame.standing = { gauge };
       timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
       return timers.startedAt(LR2_TIMER.GAUGE_MAX_1P);
     };
@@ -322,8 +330,8 @@ describe('LR2PlayTimers', () => {
   test('the first judgment below 100 % stops the timer a course stage started with', () => {
     const judge = { kind: 'judge', judge: 'GOOD', side: '1P', atMs: 40 } as const;
     const enter = (current: number, max = 100) => {
-      const { timers, play } = createPlay();
-      Object.assign(play, { gaugeState: { type: 'GRADE-HARD', current, max } });
+      const { timers, frame } = createPlay();
+      frame.standing = { gauge: { type: 'GRADE-HARD', current, max } };
       timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
       return timers;
     };
@@ -344,11 +352,9 @@ describe('LR2PlayTimers', () => {
   });
 
   test('a judgment of a two-player play stops the full gauge of its own side', () => {
-    const { timers, play } = createPlay();
-    Object.assign(play, {
-      gaugeState: { type: 'HARD', current: 100, max: 100 },
-      secondPlayer: { playState: { gauge: 62 }, gauge: { type: 'HARD', current: 62, max: 100 } },
-    });
+    const { timers, frame } = createPlay();
+    frame.standing = { gauge: { type: 'HARD', current: 100, max: 100 } };
+    frame.second = { state: { gauge: 62 }, gauge: { type: 'HARD', current: 62, max: 100 } };
     const first = { notesDone: false, fullCombo: false, gauge: 100 };
     timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
     timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false } }, 0);
@@ -361,11 +367,25 @@ describe('LR2PlayTimers', () => {
     expect(running()).toEqual([true, false]);
   });
 
+  test('goes by the 2P player of the frame being drawn, who may join after the timers were made', () => {
+    const { timers, frame } = createPlay();
+    const running = () => [LR2_TIMER.FULL_COMBO_1P, LR2_TIMER.FULL_COMBO_2P].map((timer) => timers.isActive(timer));
+    timers.handle({ kind: 'full-combo', atMs: 10 }, undefined);
+    const alone = running();
+    timers.handle({ kind: 'seek', seconds: 0, gauge: 20, judgments: [], atMs: 20 }, undefined);
+    frame.second = { state: { gauge: 20 } };
+    timers.handle({ kind: 'full-combo', atMs: 30 }, undefined);
+    expect([alone, running()]).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+  });
+
   test('the first gauge of the 2P player is where it starts, not a rise', () => {
-    const { timers, play } = createPlay();
+    const { timers, frame } = createPlay();
     const first = { notesDone: false, fullCombo: false, gauge: 20 };
-    const start = (type: string, gauge: number) => {
-      Object.assign(play, { secondPlayer: { playState: { gauge }, gauge: { type, current: gauge, max: 100 } } });
+    const start = (type: Gauge['type'], gauge: number) => {
+      frame.second = { state: { gauge }, gauge: { type, current: gauge, max: 100 } };
       timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false } }, 0);
       timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge } }, 10);
     };
@@ -377,8 +397,8 @@ describe('LR2PlayTimers', () => {
   });
 
   test('the 2P player of a two-player play has timers of their own', () => {
-    const { timers, play } = createPlay();
-    Object.assign(play, { secondPlayer: { playState: { gauge: 100 } } });
+    const { timers, frame } = createPlay();
+    frame.second = { state: { gauge: 100 } };
     const first = { notesDone: false, fullCombo: false, gauge: 80 };
     timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge: 90 } }, 0);
     timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge: 94 } }, 100);
@@ -404,15 +424,80 @@ describe('LR2PlayTimers', () => {
     const { timers, state } = createPlay();
     const hold = LR2_TIMER.LN_HOLD_1P + 2;
     state.now = 1000;
-    timers.handle({ kind: 'lane-hold', channel: '12', untilBeat: 8 }, undefined);
+    timers.handle({ kind: 'lane-hold', channel: '12', untilBeat: 8, atMs: state.now }, undefined);
     expect(timers.startedAt(hold)).toBe(1000);
     expect(timers.releaseFadeAlpha(hold)).toBeUndefined();
     state.now = 2000;
-    timers.handle({ kind: 'lane', channel: '12', action: 'release' }, undefined);
+    timers.handle({ kind: 'lane', channel: '12', action: 'release', atMs: state.now }, undefined);
     state.now = 2000 + KEY_ON_FADE_OUT_MS / 2;
     expect(timers.releaseFadeAlpha(hold)).toBeCloseTo(0.5);
     vi.advanceTimersByTime(KEY_ON_FADE_OUT_MS);
     expect(timers.isActive(hold)).toBe(false);
+  });
+
+  test('a view that takes over a running play has the timers of one that was there from the start', () => {
+    vi.useFakeTimers();
+    const gone = LR2_TIMER.LN_HOLD_1P + 2;
+    const held = LR2_TIMER.LN_HOLD_1P + 3;
+    const fading = LR2_TIMER.LN_HOLD_1P + 4;
+    const events: readonly PlayViewEvent[] = [
+      { kind: 'scene-start', atMs: 100 },
+      { kind: 'load-end', atMs: 700 },
+      { kind: 'play-start', atMs: 800 },
+      { kind: 'gauge', previous: 98, next: 100, atMs: 900 },
+      { kind: 'lane-hold', channel: '12', untilBeat: 8, atMs: 1000 },
+      { kind: 'lane', channel: '12', action: 'release', atMs: 1100 },
+      { kind: 'lane-hold', channel: '13', untilBeat: 64, atMs: 1200 },
+      { kind: 'lane-hold', channel: '14', untilBeat: 10, atMs: 1300 },
+      { kind: 'judge', judge: 'GREAT', side: '1P', channel: '15', combo: 4, atMs: 1980 },
+      { kind: 'full-combo', atMs: 1980 },
+      { kind: 'lane', channel: '14', action: 'release', atMs: 1990 },
+    ];
+    const ids = Array.from({ length: 150 }, (_, id) => id);
+    const player = (notesDone: boolean) => ({ '1P': { notesDone, fullCombo: notesDone, gauge: 100 } });
+
+    const live = createPlay();
+    for (const event of events) {
+      while (live.state.now < event.atMs) {
+        live.state.now += 10;
+        vi.advanceTimersByTime(10);
+      }
+      live.timers.handle(event, 500);
+      live.timers.follow(player(event.atMs >= 1980), event.atMs);
+    }
+    const joined = createPlay();
+    live.state.now = joined.state.now = 2000;
+    vi.advanceTimersByTime(10);
+    for (const event of events) joined.timers.handle(event, 500);
+    joined.timers.follow(player(true), 2000);
+
+    const started = ({ timers }: typeof live) => ids.map((id) => [id, timers.startedAt(id)]);
+    expect(started(live)[LR2_TIMER.LAST_NOTE_1P]![1]).toBe(1980);
+    expect(started(live)[held]![1]).toBe(1200);
+    expect(started(live)[gone]![1]).toBeUndefined();
+    expect(started(joined)).toEqual(started(live));
+    expect(joined.timers.releaseFadeAlpha(fading)).toBeCloseTo(live.timers.releaseFadeAlpha(fading)!);
+    // The release's fade ends at its own time, not as long after the take-over.
+    vi.advanceTimersByTime(KEY_ON_FADE_OUT_MS - 10);
+    expect(joined.timers.isActive(fading)).toBe(false);
+    expect(joined.timers.isActive(held)).toBe(true);
+  });
+
+  test('a view that takes over a two-player play finds what the 2P player reached', () => {
+    const { timers, frame, state } = createPlay();
+    const hard = (current: number) => ({
+      state: { gauge: current },
+      gauge: { type: 'HARD', current, max: 100 } satisfies Gauge,
+    });
+    const first = { notesDone: false, fullCombo: false, gauge: 80 };
+    frame.second = hard(100);
+    state.now = 5000;
+    timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
+    timers.handle({ kind: 'judge', judge: 'PERFECT', side: '2P', atMs: 4000 }, undefined);
+    timers.follow({ '1P': first, '2P': { notesDone: true, fullCombo: true, gauge: 100 } }, 5000);
+    const { GAUGE_MAX_2P, LAST_NOTE_1P, LAST_NOTE_2P, FULL_COMBO_2P } = LR2_TIMER;
+    const of = (...ids: number[]) => ids.map((id) => timers.startedAt(id));
+    expect(of(GAUGE_MAX_2P, LAST_NOTE_1P, LAST_NOTE_2P, FULL_COMBO_2P)).toEqual([20, undefined, 4000, 4000]);
   });
 
   test("a seek stops the judgments' and the lanes' timers and their deferred work, and keeps the scene's", () => {
@@ -425,8 +510,8 @@ describe('LR2PlayTimers', () => {
     timers.handle({ kind: 'full-combo', atMs: 20 }, undefined);
     timers.handle({ kind: 'gauge', previous: 98, next: 100, atMs: 20 }, undefined);
     state.now = 30;
-    timers.handle({ kind: 'lane-hold', channel: '13', untilBeat: 8 }, undefined);
-    timers.handle({ kind: 'lane', channel: '13', action: 'release' }, undefined);
+    timers.handle({ kind: 'lane-hold', channel: '13', untilBeat: 8, atMs: state.now }, undefined);
+    timers.handle({ kind: 'lane', channel: '13', action: 'release', atMs: state.now }, undefined);
     state.now = 40;
     timers.handle({ kind: 'seek', seconds: 5, gauge: 80, judgments: [], atMs: 40 }, undefined);
     for (const timer of [
@@ -448,7 +533,7 @@ describe('LR2PlayTimers', () => {
   });
 
   test("reads the play's key beams on the key-on bank, and retires a faded beam unless its key is still down", () => {
-    const { timers, play, state } = createPlay();
+    const { timers, play, state, heldLanes } = createPlay();
     const keyOn = LR2_TIMER.KEY_ON_1P + 1;
     play.keyBeamStartedAt.set('11', 10);
     play.keyBeamFadeStartedAt.set('11', 20);
@@ -464,7 +549,7 @@ describe('LR2PlayTimers', () => {
     // A key held again keeps its beam through the cleanup.
     play.keyBeamStartedAt.set('11', 30);
     play.keyBeamFadeStartedAt.set('11', 30);
-    (play.pressedChannels as Set<string>).add('11');
+    heldLanes.add('11');
     state.now = 30 + KEY_ON_FADE_OUT_MS;
     expect(timers.releaseFadeAlpha(keyOn)).toBe(0);
     expect(timers.isActive(keyOn)).toBe(true);

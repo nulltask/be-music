@@ -33,6 +33,11 @@ const RESULT: PlayResult = {
   score: { total: 10, perfect: 10, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 20, score: 20 },
   maxCombo: 10,
   gauge: 76.4,
+  missCount: 0,
+  finalGauge: { current: 76.4, max: 100, border: 80 },
+  assisted: false,
+  savesScore: true,
+  battleMode: 'OFF',
   gaugeType: 'NORMAL',
   gaugeBorder: 80,
   cleared: false,
@@ -375,9 +380,9 @@ describe('readBeatorajaResult', () => {
     const numbersOf = (result: PlayResult) =>
       [71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, readBeatorajaResult(result, undefined, SKIN).input));
     // The 3 notes the failed play never judged count in its BP.
-    expect(numbersOf({ ...RESULT, score, maxCombo: 4 })).toEqual([8, 4, 7]);
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4, missCount: 7 })).toEqual([8, 4, 7]);
     const courseRun = { stagesPlayed: 1, missCount: 27 };
-    expect(numbersOf({ ...RESULT, score, maxCombo: 4, run: 'course', courseRun })).toEqual([8, 4, 27]);
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4, missCount: 27, run: 'course', courseRun })).toEqual([8, 4, 27]);
   });
 
   it('plots the chart as the play ran it: flat after scroll REMOVE, at the drawn SCROLL values after ADD', () => {
@@ -400,12 +405,26 @@ describe('readBeatorajaResult', () => {
       readBeatorajaResult({ ...RESULT, playOptions: DEFAULT_PLAY_OPTIONS, ...changes }, undefined, SKIN);
     const saveOps = (changes: Partial<PlayResult>) => read(changes).ops.filter((op) => op >= 60 && op <= 62);
     expect(saveOps({})).toEqual([61, 62]);
-    expect(saveOps({ practice: true })).toEqual([60]);
+    expect(saveOps({ practice: true, savesScore: false })).toEqual([60]);
     const { input, ops } = read({ judgeRuleset: 'beatoraja' });
     expect(input).toMatchObject({ options: DEFAULT_PLAY_OPTIONS, judgeRuleset: 'beatoraja' });
     expect(ops).not.toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
-    const battle = read({ playOptions: { ...DEFAULT_PLAY_OPTIONS, battleMode: 'D-BATTLE' } });
-    expect(battle.ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+    expect(read({ battleMode: 'D-BATTLE' }).ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+    // The option selected now does not matter to a replay played back.
+    const selected = { ...DEFAULT_PLAY_OPTIONS, battleMode: 'D-BATTLE' as const };
+    expect(read({ fromReplay: true, playOptions: selected }).ops).not.toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+  });
+
+  it('compares a course run without a score for its target with NO DATA, and a play without a target with none', () => {
+    const read = (changes: Partial<PlayResult>) =>
+      readBeatorajaResult({ ...RESULT, ...changes }, undefined, SKIN).input;
+    for (const run of ['course', 'nonstop'] as const) {
+      expect(read({ run }).target).toEqual({ name: 'NO DATA', exScore: 0 });
+      const target = { name: 'MAX', exScore: 20 };
+      expect(read({ run, target }).target).toBe(target);
+    }
+    expect(read({})).not.toHaveProperty('target');
+    expect(read({ run: 'stage' })).not.toHaveProperty('target');
   });
 
   it('reads nothing of the chart without the chart as played', () => {

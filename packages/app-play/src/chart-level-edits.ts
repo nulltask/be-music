@@ -2,6 +2,8 @@
 // BEGINNER … 5 INSANE) and level (`#PLAYLEVEL`) for a chart, kept in this browser and put over the chart's own each time
 // the library is read. A chart is known by its path and title, so the same folder dropped again keeps its edits.
 import type { LibraryChart } from '@be-music/player-scene-model';
+import { storageKey } from './services/library-owner.ts';
+import { SharedMap, type SharedStorage } from './shared-store.ts';
 
 /** Where the edits are kept. */
 export const CHART_LEVEL_EDITS_STORAGE_KEY = 'be-music.chart-level-edits';
@@ -13,21 +15,19 @@ export interface ChartLevelEdit {
 }
 
 /** Every chart's edit, by {@link chartLevelKey}. */
-export type ChartLevelEdits = Readonly<Record<string, ChartLevelEdit>>;
-
-type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type ChartLevelEdits = ReadonlyMap<string, ChartLevelEdit>;
 
 /** The key a chart's edit is kept under: its path in its source and its title. */
 export function chartLevelKey(chart: Pick<LibraryChart, 'chartPath' | 'title'>): string {
   return `${chart.chartPath}\u0000${chart.title}`;
 }
 
-/** The edits kept in `storage`, keeping only difficulties of 1-5 and whole levels of 0-99. */
-export function readChartLevelEdits(storage: KeyValueStorage | undefined): ChartLevelEdits {
+/** Stored edits, keeping only difficulties of 1-5 and whole levels of 0-99. */
+export function parseChartLevelEdits(text: string | null): Map<string, ChartLevelEdit> {
+  const edits = new Map<string, ChartLevelEdit>();
   try {
-    const raw: unknown = JSON.parse(storage?.getItem(CHART_LEVEL_EDITS_STORAGE_KEY) ?? '{}');
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
-    const edits: Record<string, ChartLevelEdit> = {};
+    const raw: unknown = JSON.parse(text ?? '{}');
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return edits;
     for (const [key, value] of Object.entries(raw)) {
       if (typeof value !== 'object' || value === null) continue;
       const { difficulty, playLevel } = value as Record<string, unknown>;
@@ -38,21 +38,24 @@ export function readChartLevelEdits(storage: KeyValueStorage | undefined): Chart
       if (Number.isInteger(playLevel) && (playLevel as number) >= 0 && (playLevel as number) <= 99) {
         edit.playLevel = playLevel as number;
       }
-      if (edit.difficulty !== undefined || edit.playLevel !== undefined) edits[key] = edit;
+      if (edit.difficulty !== undefined || edit.playLevel !== undefined) edits.set(key, edit);
     }
-    return edits;
   } catch {
-    return {};
+    // Not edits: the charts keep their own levels.
   }
+  return edits;
 }
 
-/** Keeps `edits` in `storage`. */
-export function writeChartLevelEdits(storage: KeyValueStorage | undefined, edits: ChartLevelEdits): void {
-  try {
-    storage?.setItem(CHART_LEVEL_EDITS_STORAGE_KEY, JSON.stringify(edits));
-  } catch {
-    // Storage full or blocked: the edit holds for this visit only.
-  }
+/** The edits this browser keeps, which every open tab makes. Blocked storage keeps them for this visit only. */
+export function storedChartLevelEdits(
+  storage: () => SharedStorage | undefined = () => globalThis.localStorage,
+): SharedMap<ChartLevelEdit> {
+  return new SharedMap({
+    key: storageKey(CHART_LEVEL_EDITS_STORAGE_KEY),
+    storage,
+    parse: parseChartLevelEdits,
+    serialize: (edits) => JSON.stringify(Object.fromEntries(edits)),
+  });
 }
 
 /** A chart's level as a number: its `#PLAYLEVEL`'s leading digits (`12`, `★5` → 5), 0 without one. */
@@ -86,7 +89,7 @@ export function stepChartLevel(
 /** Puts `edits` over the charts' own difficulty and level, in place. */
 export function applyChartLevelEdits(charts: readonly LibraryChart[], edits: ChartLevelEdits): void {
   for (const chart of charts) {
-    const edit = edits[chartLevelKey(chart)];
+    const edit = edits.get(chartLevelKey(chart));
     if (edit === undefined) continue;
     if (edit.playLevel !== undefined) chart.playLevel = edit.playLevel;
     if (edit.difficulty !== undefined) chart.chart.metadata.difficulty = edit.difficulty;

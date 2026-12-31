@@ -21,6 +21,7 @@ import type {
   BeMusicChartBestRecord,
   BeMusicDanRank,
 } from '@be-music/player-skin-sdk';
+import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
   ChartRanking,
   BrowseCommand,
@@ -28,6 +29,7 @@ import type {
   BrowseSort,
   BrowseState,
   CourseView,
+  DisplayedScore,
   HiSpeedCommand,
   JudgmentKind,
   LaneCoverCommand,
@@ -399,9 +401,8 @@ export interface PlayfieldNote {
 }
 
 /**
- * Something that happened in a play since the last frame, for the skin's timers and effects (the play session's
- * moments, and the engine's lane commands in the view's own words). `atMs` is on the
- * play clock.
+ * Something that happened in a play, for the skin's timers and effects (the play session's moments, and the engine's
+ * lane commands in the view's own words). `atMs` is when, on the play clock.
  */
 export type PlayViewEvent =
   | {
@@ -427,33 +428,47 @@ export type PlayViewEvent =
       readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo?: number;
+      /** The course's combo after the judgment, on a course stage. */
+      readonly courseCombo?: number;
       readonly atMs: number;
     }
   | { readonly kind: 'full-combo'; readonly atMs: number }
   /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly atMs: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly atMs: number }
-  | { readonly kind: 'bomb-retired'; readonly channel: string }
+  | { readonly kind: 'bomb-retired'; readonly channel: string; readonly atMs: number }
   /** A lane's key went down or up, or flashed (an auto lane). */
-  | { readonly kind: 'lane'; readonly channel: string; readonly action: 'press' | 'release' | 'flash' }
+  | {
+      readonly kind: 'lane';
+      readonly channel: string;
+      readonly action: 'press' | 'release' | 'flash';
+      readonly atMs: number;
+    }
   /** An auto lane is held until `untilBeat` (a long note played by AUTO). */
-  | { readonly kind: 'lane-hold'; readonly channel: string; readonly untilBeat: number }
+  | { readonly kind: 'lane-hold'; readonly channel: string; readonly untilBeat: number; readonly atMs: number }
   | {
       readonly kind: 'long-note-start';
       readonly channel: string;
       readonly beat: number;
       readonly mode: 'ln' | 'cn' | 'hcn';
+      readonly atMs: number;
     }
-  | { readonly kind: 'long-note-end'; readonly channel: string; readonly outcome: 'complete' | 'dropped' }
+  | {
+      readonly kind: 'long-note-end';
+      readonly channel: string;
+      readonly outcome: 'complete' | 'dropped';
+      readonly atMs: number;
+    }
   /** A hell charge note (its head at `beat`) started gaining or draining the gauge, or passed the judgement line. */
   | {
       readonly kind: 'hell-charge';
       readonly channel: string;
       readonly beat: number;
       readonly state: 'gaining' | 'draining' | 'passed';
+      readonly atMs: number;
     }
   /** The POOR image shows (a miss at chart time `seconds`) or clears. */
-  | { readonly kind: 'poor-bga'; readonly shown: boolean; readonly seconds?: number }
+  | { readonly kind: 'poor-bga'; readonly shown: boolean; readonly seconds?: number; readonly atMs: number }
   /** The player's keys changed a view setting (the hi-speed, a lane cover): the frame's state has the new value. */
   | { readonly kind: 'view-setting'; readonly setting: PlayViewSetting; readonly atMs: number }
   /**
@@ -492,6 +507,51 @@ export interface PlayViewPreferences {
   readonly bpmGuideKinds: BPMGuideKinds | undefined;
 }
 
+/** A judgment's timing on a side's plate: the signed offset (ms, > 0 late) and until when it shows (chart seconds). */
+export interface JudgeSideTiming {
+  judge: JudgmentKind;
+  deltaMs: number;
+  until: number;
+}
+
+/** A side's judgment plate: its last judgment, shown until chart second `until`. */
+export interface JudgeSideState {
+  judge: JudgmentKind | '';
+  /** The POOR is an empty one, for a press no note was near. */
+  emptyPoor?: true;
+  until: number;
+  combo: number;
+  courseCombo?: number;
+  /** The timings the judge detail reads: the plate's own judgment's, and the last of the keys and of the scratch. */
+  timings?: { last?: JudgeSideTiming; keys?: JudgeSideTiming; scratch?: JudgeSideTiming };
+}
+
+/** How the play stands, beside its `PlayState`: the engine's score and gauge, and the judgments the view shows. */
+export interface PlayStanding {
+  readonly score: DisplayedScore;
+  /** The score readout, easing toward the score after each judgment. */
+  readonly displayedScore: number;
+  readonly gauge: PlayerGaugeSummary;
+  readonly fastCount: number;
+  readonly slowCount: number;
+  readonly lastJudge: string;
+  /** The chart second the last judgment shows until. */
+  readonly lastJudgeUntil: number;
+  /** When the last judgment was, on the play clock. */
+  readonly lastJudgeAt: number | undefined;
+  readonly judgeSides: Readonly<Record<PlaySide, JudgeSideState>>;
+}
+
+/** The 2P player of a two-player play: LR2 BATTLE's, or a replay ghost on the 2P side. */
+export interface SecondPlayerStanding {
+  readonly state: PlayState;
+  readonly score: DisplayedScore;
+  /** Absent until the engine tells it, and for a ghost. */
+  readonly gauge?: PlayerGaugeSummary;
+  /** A ghost's name, such as the rival who set its run. */
+  readonly name?: string;
+}
+
 /**
  * What the play screen draws. What does not change during a play (the prepared chart, its measure lines and scroll
  * timeline, the BGA) goes to the view when the scene is made, not in every frame.
@@ -512,8 +572,9 @@ export interface PlayFrame {
   readonly viewPreferences: PlayViewPreferences;
   /** The running play: gauge, score, combo, judgments, hi-speed and lane covers. */
   readonly state: PlayState;
-  /** The 2P player of a two-player play (LR2 BATTLE): its gauge, score, combo and judgments. */
-  readonly state2P?: PlayState;
+  readonly standing: PlayStanding;
+  /** The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side). */
+  readonly second?: SecondPlayerStanding;
   /**
    * Optional personal best and target EX scores for skin comparison animations; missing values mean zero. A ghost
    * shown as a pacemaker (`session/play/ghost/`) is the target: its EX score over the chart, its EX score at the notes
@@ -544,18 +605,10 @@ export interface PlayFrame {
   readonly seconds: number;
   /** Whether a `seek` intent moves the play now: an AUTO play or replay whose chart is running (paused or not). */
   readonly seekable: boolean;
-  /** The beat the playfield scrolls from (mirrored past an LR2 negative-BPM reversal). */
-  readonly beat: number;
   /** The BPM shown now. */
   readonly bpm?: number;
   readonly autoPlay: boolean;
   readonly replay: boolean;
-  /** The chart's notes, mines and invisible notes as the engine judges them. */
-  readonly notes: {
-    readonly notes: readonly PlayfieldNote[];
-    readonly mines: readonly PlayfieldNote[];
-    readonly invisible: readonly PlayfieldNote[];
-  };
   /** The lanes held down now, by channel. */
   readonly heldLanes: ReadonlySet<string>;
   /** Whether the player holds START and SELECT now. */
@@ -569,7 +622,11 @@ export interface PlayFrame {
    * tells.
    */
   readonly volumes?: Omit<SceneVolumes, 'master'> & Partial<Pick<SceneVolumes, 'master'>>;
-  /** What happened since the last frame, oldest first. */
+  /**
+   * What happened since the last frame, oldest first. The first frame of a view that takes over a running play has all
+   * that happened before it, since the play's start or its last seek: a view times what an event starts by its `atMs`,
+   * and needs nothing else to show what the view before it did.
+   */
   readonly events: readonly PlayViewEvent[];
   /** The play's mix, analysed for audio-reactive skins. */
   readonly audio: BeMusicAudioFrame;

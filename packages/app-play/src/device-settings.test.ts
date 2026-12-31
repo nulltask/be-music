@@ -79,10 +79,10 @@ describe('the shared keys', () => {
       // The lists themselves name every key.
       if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file === 'player-storage.ts') continue;
       const source = readFileSync(`${import.meta.dirname}/${file}`, 'utf8');
-      for (const [, name] of source.matchAll(/['"`](?:be-music\.|\$\{PLAYER_STORAGE_PREFIX\})([a-z0-9-]+)['"`]/g)) {
+      for (const [, name] of source.matchAll(/['"`]be-music\.([a-z0-9-]+:?)['"`]/g)) {
         const key = `be-music.${name}`;
-        // The site's host name.
-        if (key !== 'be-music.app') names.set(key, [...(names.get(key) ?? []), file]);
+        // The site's host name, and what stands before an account's keys.
+        if (key !== 'be-music.app' && key !== 'be-music.owner:') names.set(key, [...(names.get(key) ?? []), file]);
       }
     }
     for (const key of listed) expect(names.get(key), key).toEqual(['device-settings.ts']);

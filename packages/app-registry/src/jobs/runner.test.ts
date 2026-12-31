@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { containerNotStarted, unknownRecipe } from '../convert/failures.ts';
 import type { Env } from '../env.ts';
 import {
   concurrencyLimit,
   isPassingFailure,
+  JobStoppedError,
   JOB_LEASE_MS,
   JOB_RETRY_DELAYS_MS,
   jobRetryDelay,
@@ -90,14 +92,19 @@ describe('concurrencyLimit', () => {
 
 describe('isPassingFailure', () => {
   test('takes a stopped Worker, an overloaded D1, no Container, one that did not start and an unknown recipe for passing', () => {
-    for (const message of [
-      'The job stopped before it finished.',
+    const overloaded = new Error(
       'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.',
-      'There is no container instance that can be provided to this Durable Object, try again later',
-      'The Container did not start: exited with 1',
-      'No such recipe: web-webp-0',
+    );
+    for (const error of [
+      new JobStoppedError(),
+      overloaded,
+      // As drizzle reports it.
+      new Error('Failed query: select 1', { cause: overloaded }),
+      new Error('There is no container instance that can be provided to this Durable Object, try again later'),
+      containerNotStarted('exited with 1'),
+      unknownRecipe('web-webp-0'),
     ]) {
-      expect(isPassingFailure(message)).toBe(true);
+      expect(isPassingFailure(error)).toBe(true);
     }
   });
 
@@ -108,7 +115,7 @@ describe('isPassingFailure', () => {
       'It failed.',
       'Worker exceeded memory limit.',
     ]) {
-      expect(isPassingFailure(message)).toBe(false);
+      expect(isPassingFailure(new Error(message))).toBe(false);
     }
   });
 });

@@ -19,6 +19,8 @@ import {
   type CameraDevice,
 } from '../bga-camera-settings.ts';
 import { playerText } from '../player-copy.ts';
+import { SharedStore } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 import { defaultSettingStorage, type SettingStorage } from './settings.ts';
 
 /**
@@ -53,7 +55,11 @@ export interface BGACameraServiceDeps {
 export type BGACameraDevice = CameraDevice;
 
 export class BGACameraService {
+  /** The settings this page's camera follows: a change in another tab does not turn this one's camera on or off. */
   private settingsValue: BGACameraSettings;
+  /** The settings as every open tab leaves them, for the next visit. Blocked storage leaves them to this visit. */
+  private keptSettings = parseStoredBGACameraSettings(null);
+  private readonly store: SharedStore;
   private camerasValue: BGACameraDevice[] = [];
   private statusValue: BGACameraStatus;
   private target: BGACameraTarget | undefined;
@@ -71,7 +77,15 @@ export class BGACameraService {
 
   public constructor(deps: BGACameraServiceDeps) {
     this.deps = deps;
-    this.settingsValue = parseStoredBGACameraSettings(this.storage()?.getItem(BGA_CAMERA_STORAGE_KEY));
+    this.store = new SharedStore({
+      key: storageKey(BGA_CAMERA_STORAGE_KEY),
+      storage: () => deps.storage ?? defaultSettingStorage(),
+      read: (text) => {
+        this.keptSettings = parseStoredBGACameraSettings(text);
+      },
+      write: () => serializeBGACameraSettings(this.keptSettings),
+    });
+    this.settingsValue = this.keptSettings;
     this.statusValue = deps.mediaDevices === undefined ? 'unsupported' : this.settingsValue.enabled ? 'standby' : 'off';
   }
 
@@ -184,7 +198,7 @@ export class BGACameraService {
   }
 
   public setEnabled(enabled: boolean): void {
-    this.save({ ...this.settingsValue, enabled });
+    this.save({ enabled });
     if (enabled) void this.open();
     else this.close('off');
   }
@@ -192,11 +206,7 @@ export class BGACameraService {
   /** Picks the camera by `deviceId` (`''` for the browser's default) and opens it in place of the one showing. */
   public setDevice(deviceId: string): void {
     const camera = this.camerasValue.find((device) => device.deviceId === deviceId);
-    this.save({
-      ...this.settingsValue,
-      deviceId,
-      label: deviceId === '' ? '' : (camera?.label ?? this.settingsValue.label),
-    });
+    this.save({ deviceId, label: deviceId === '' ? '' : (camera?.label ?? this.settingsValue.label) });
     if (this.stream !== undefined || this.statusValue === 'missing' || this.statusValue === 'busy') {
       this.close(this.idleStatus());
       void this.open();
@@ -210,7 +220,7 @@ export class BGACameraService {
 
   /** Sets the picture's resolution and aspect ratio, and opens the camera again with them where it is open. */
   public setFormat(format: Partial<Pick<BGACameraSettings, 'resolution' | 'aspect'>>): void {
-    this.save({ ...this.settingsValue, ...format });
+    this.save(format);
     if (this.stream !== undefined) {
       this.close(this.idleStatus());
       void this.open();
@@ -223,7 +233,7 @@ export class BGACameraService {
   }
 
   public setMirror(mirror: boolean): void {
-    this.save({ ...this.settingsValue, mirror });
+    this.save({ mirror });
     if (this.stream !== undefined) this.target?.setBGACamera({ stream: this.stream, mirror });
   }
 
@@ -284,7 +294,7 @@ export class BGACameraService {
     await this.refreshCameras();
     const picked = pickCamera(this.camerasValue, this.settingsValue);
     if (picked !== undefined && picked.deviceId !== this.settingsValue.deviceId && this.settingsValue.deviceId !== '')
-      this.save({ ...this.settingsValue, deviceId: picked.deviceId });
+      this.save({ deviceId: picked.deviceId, label: this.settingsValue.label });
   }
 
   /** Closes the camera and shows the chart's BGA again; `status` is where the camera stands after. */
@@ -402,13 +412,14 @@ export class BGACameraService {
     return this.settingsValue.enabled ? 'standby' : 'off';
   }
 
-  private save(settings: BGACameraSettings): void {
+  /** Makes `change` to this page's settings and to those kept, where what another tab changed stays. */
+  private save(change: Partial<BGACameraSettings>): void {
+    const settings = { ...this.settingsValue, ...change };
     this.settingsValue = settings;
-    try {
-      this.storage()?.setItem(BGA_CAMERA_STORAGE_KEY, serializeBGACameraSettings(settings));
-    } catch {
-      // Storage blocked — the settings last for this visit.
-    }
+    this.store.change(() => {
+      this.keptSettings = { ...this.keptSettings, ...change };
+    });
+    this.store.save();
     if (!settings.enabled && this.stream === undefined) this.statusValue = this.idleStatus();
     else if (settings.enabled && this.statusValue === 'off') this.statusValue = 'standby';
     this.emit();
@@ -422,10 +433,6 @@ export class BGACameraService {
 
   private emit(): void {
     for (const listener of this.listeners) listener();
-  }
-
-  private storage(): SettingStorage | undefined {
-    return this.deps.storage ?? defaultSettingStorage();
   }
 }
 

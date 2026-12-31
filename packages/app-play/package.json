@@ -7,6 +7,8 @@
   "exports": {
     "./external-url": "./src/services/external-url.ts",
     "./app-title": "./src/app-title.ts",
+    "./player-storage": "./src/player-storage.ts",
+    "./page-paths": "./src/page-paths.ts",
     "./service-origins": "./src/service-origins.ts"
   },
   "scripts": {

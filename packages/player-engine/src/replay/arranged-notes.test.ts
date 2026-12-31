@@ -41,6 +41,18 @@ describe('arranged notes', () => {
     expect(diffArrangedNotes([same], [same, { ...same }])).toEqual({ removed: [], added: [same] });
   });
 
+  test('come back in the order they were laid out where they start together on one lane', () => {
+    const zone = (endTimeUs: number, branch: number): ReplayNote =>
+      note('17', 1_000_000, { type: 'freezone', zone: true, endTimeUs, conditional: { block: 0, branch } });
+    const arranged = [zone(3_000_000, 1), zone(2_000_000, 0), note('18', 1_000_000)];
+    const notes = [zone(2_000_000, 0), note('18', 1_000_000)];
+    const change = diffArrangedNotes(notes, arranged);
+    expect(change).toEqual({ removed: [0], added: [arranged[0], arranged[1]] });
+    expect(resolveReplayArrangedNotes({ notes, arrangedNotes: change })).toEqual(arranged);
+    // Already in order: only what is missing is added.
+    expect(diffArrangedNotes([arranged[0]!, arranged[2]!], arranged)).toEqual({ removed: [], added: [arranged[1]] });
+  });
+
   test('stay with the notes of one side of a two-player chart', () => {
     const arranged = [note('11', 1_000_000), note('12', 2_500_000), note('21', 2_600_000)];
     const notes = [note('11', 1_000_000), note('21', 2_000_000), note('12', 2_100_000)];

@@ -3,6 +3,7 @@ import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import type { RulesetId } from './rulesets.ts';
 import { listedChart, toldOfRivals } from './told-plays.ts';
+import type { Row } from './db/rows.ts';
 
 /** A player whose best on a chart can be raced as a ghost: the replay of `scoreId` is public. */
 export interface Opponent {
@@ -34,17 +35,11 @@ export async function listOpponents(
   query: { chartFingerprint: string; ruleset: RulesetId },
 ): Promise<Opponent[]> {
   const { chartFingerprint, ruleset } = query;
-  const rows = await db.all<{
-    handle: string;
-    display_name: string;
-    is_anonymous: number | null;
-    avatar_key: string | null;
-    best_ex: number;
-    best_ex_score_id: string;
-    best_lamp: number;
-    rival: number;
-    above: number;
-  }>(sql`
+  const rows = await db.all<
+    Row<'profile', 'handle' | 'display_name' | 'avatar_key'> &
+      Row<'user', 'is_anonymous'> &
+      Row<'best_score', 'best_ex' | 'best_ex_score_id' | 'best_lamp'> & { rival: number; above: number }
+  >(sql`
     with mine as (
       select best_ex from best_score where user_id = ${userId} and chart_fingerprint = ${chartFingerprint}
         and ruleset = ${ruleset} and assisted = 0

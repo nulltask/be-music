@@ -11,6 +11,7 @@
     "check": "vp check && node scripts/lint/file-size-budget.ts && node scripts/lint/markdown-pairs.ts",
     "check:file-size": "node scripts/lint/file-size-budget.ts",
     "check:markdown": "node scripts/lint/markdown-pairs.ts",
+    "check:migrations": "node scripts/database/check-migrations.ts",
     "changeset": "changeset",
     "release:status": "changeset status --verbose",
     "release:version": "changeset version",

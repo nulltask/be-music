@@ -241,7 +241,7 @@ export します。
 プレイ状態（`PlayState`）は、どのプレイ画面も読むプレイの状態です。進行中のゲージと EX スコアとそのグラフ、コンボと
 最大コンボ（コースのステージではコース全体のコンボも）、判定タイミングつきのすべての判定と判定ごとの早い / 遅いの数、
 そして表示設定（ハイスピードとレーンカバー）です。状態はイミュータブルで、`reducePlayState` にイベントを渡して進めます。
-エンジンのフレームと判定、`trigger-poor-bga` コマンド（空 POOR。`playEventFromUICommand` で変換）、シーク（`seek`。
+エンジンのフレームと判定（空 POOR も含む）、`note-passed` コマンド（`playEventFromUICommand` で変換）、シーク（`seek`。
 エンジンの `PlaySeekSnapshot` を渡します）、最後の集計、
 プレイヤーとホストによるハイスピードとカバーの変更です。クロックは読みません。譜面上の時刻とプレイのクロックの時刻はイベントと
 一緒に渡します。
@@ -338,12 +338,23 @@ NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）の�
 全体の modifier は、最後に遊んだステージのものです。
 `@be-music/player-skin-sdk` はこれを `BeMusicResultData` として export します。
 
+スキンによらずプレイだけで決まる値は、下の `playResultFrom…` の関数だけが計算し、どの結果にも必ず入れます。ランプ（`lamp`）、BP
+（`missCount`）、元の目盛りでのゲージ（`finalGauge`）、アシスト系のオプションを使ったか（`assisted`）、スコアが記録の
+更新の対象になるか（`savesScore`）、BATTLE のモード（`battleMode`）です。再生したリプレイの結果では、いま選んでいる
+オプションではなく、記録したプレイの値になります。画面はこれらを表示するだけで、計算し直しません。
+`packages/player-browser/src/view/result-conformance.test.ts` は、表にしたプレイの結果をすべての skin family で読み、
+例外の一覧で説明していない違いがあると失敗します。
+
 - `playResultFromPlayState` はプレイの結果を最後のプレイ状態から読みます。
 - `playResultFromCourseRun` はコースの実行（`ReplayCourseResult`）を 1 回のプレイとして読みます。合計したスコア、
   LR2 ではコースのノーツに対する LR2 の点数（plugout では plugout の点数）、最初のステージの譜面の下のコース名、到達したステージ数・トロフィー・
   コース全体の BP（`courseRun`）です。グラフは渡された記録で、LR2 のコースの結果と同じく最後のステージのもの、または beatoraja と
   同じく全ステージをつないだもの（`joinCourseStageHistories`）です。`courseRun.stageHistories` に全ステージのグラフを
   残します。
+- `playResultFromNonstopRun` は NONSTOP の結果を作ります。NONSTOP はつないだ譜面の 1 回のプレイなので、そのプレイの
+  結果を使い、コースで決まる値（ランプとクリアの判定、BP、コース名、到達したステージ数、トロフィー）だけを置き換えます。
+  プラクティスにはコースの記録がないため、プレイの結果がそのまま残ります。プレイの結果がないときは、
+  `playResultFromCourseRun` がコースの記録だけから作ります。
 - `resolveResultPresentation` は結果の見せ方を LR2 と同じく決めます。コース全体はコース結果のスキンでコース用の
   ジングル、クイックリトライなし。NONSTOP は単独のプレイとして見せます。
 

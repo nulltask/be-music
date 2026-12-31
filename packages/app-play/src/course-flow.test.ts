@@ -27,11 +27,8 @@ import {
   describeRandomCourseDrawFailure,
   describeUnplayableCourse,
   planCourseStart,
-  playAgainOverrides,
   resolveCourseBestRecordUpdate,
   resolveCourseDanRankUpdate,
-  resolveGameplayExit,
-  resolveGameplayRestart,
   resolveResultRetry,
   nextCourseStagePlay,
   startCourseRun,
@@ -250,39 +247,6 @@ describe('resolveCourseDanRankUpdate', () => {
   test('certifies nothing when the key mode is unknown', () => {
     const missing = { ...graded('七段'), stages: [{ title: 'a' }] };
     expect(resolveCourseDanRankUpdate(missing, courseLog({}), RESULT)).toBeUndefined();
-  });
-});
-
-describe('gameplay exits', () => {
-  test('ESC gives a course up, shows a NONSTOP run’s result, and leaves a single chart for the select screen', () => {
-    expect(resolveGameplayExit({ courseStage: true, nonstop: false })).toBe('give-up-course');
-    expect(resolveGameplayExit({ courseStage: false, nonstop: true })).toBe('nonstop-result');
-    expect(resolveGameplayExit({ courseStage: false, nonstop: false })).toBe('select');
-  });
-
-  test('F5 restitches a NONSTOP course, abandons a course stage and replays a single chart', () => {
-    expect(resolveGameplayRestart({ courseStage: false, nonstop: true })).toBe('restitch');
-    expect(resolveGameplayRestart({ courseStage: true, nonstop: false })).toBe('abandon-course');
-    expect(resolveGameplayRestart({ courseStage: false, nonstop: false })).toBe('replay');
-  });
-
-  test('F5 plays a single chart again as it was played: AUTO stays AUTO and a replay stays a replay', () => {
-    const replay = {
-      play: {
-        autoScratch: { p1: false, p2: false },
-        gauge: { p1: 'GROOVE' },
-        mode: 'auto',
-        rules: createReplayRules('lr2'),
-        end: { reason: 'complete' },
-      },
-    };
-    expect(playAgainOverrides({ autoPlay: true })).toEqual({ autoPlay: true });
-    expect(playAgainOverrides({ autoPlay: true, replay })).toEqual({ autoPlay: true, replay });
-    expect(playAgainOverrides({ autoPlay: false, replay })).toEqual({ autoPlay: false, replay });
-    // A live play stays live: no `replay` key at all, so the restarted play records again.
-    const manual = playAgainOverrides({ autoPlay: false, replay: undefined });
-    expect(manual).toEqual({ autoPlay: false });
-    expect('replay' in manual).toBe(false);
   });
 });
 

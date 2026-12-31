@@ -1,9 +1,10 @@
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import * as v from 'valibot';
-import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { artists, TEAM_ROLES, teamInvitations, teamMembers, publishers, type TeamRole } from '../db/schema.ts';
 import { forbidden, notFound, Problem } from '../http/problem.ts';
 import { membershipRole, TEAM_PERMISSIONS, requireTeamRole } from './teams.ts';
@@ -167,9 +168,8 @@ export async function acceptInvitation(
   }
   const now = c.get('deps').now();
   if (invitation.expiresAt <= now) throw new Problem(409, 'invitation-expired', 'The invitation has expired.');
-  // The audit event follows the acceptance directly, so `changes()` is the acceptance's: a lost race records nothing.
-  const [accepted] = await c.env.DB.batch([
-    toStatement(
+  const accepted = await runChange(c.env.DB, {
+    change: toStatement(
       c,
       db
         .update(teamInvitations)
@@ -182,32 +182,36 @@ export async function acceptInvitation(
           ),
         ),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: invitation.teamId,
-      action: 'team.invitation.accept',
-      targetId: invitationId,
-      detail: { role: invitation.role },
-    }),
-    toStatement(
-      c,
-      db
-        .insert(teamMembers)
-        .select(
-          db
-            .select({
-              teamId: teamInvitations.teamId,
-              accountSub: teamInvitations.inviteeAccountSub,
-              role: teamInvitations.role,
-              joinedAt: sql<number>`${now}`.as('joined_at'),
-            })
-            .from(teamInvitations)
-            .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.status, 'accepted'))),
-        )
-        .onConflictDoNothing(),
-    ),
-  ]);
-  if (accepted!.meta.changes === 0) {
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: invitation.teamId,
+        action: 'team.invitation.accept',
+        targetId: invitationId,
+        detail: { role: invitation.role },
+      }),
+    ],
+    after: [
+      toStatement(
+        c,
+        db
+          .insert(teamMembers)
+          .select(
+            db
+              .select({
+                teamId: teamInvitations.teamId,
+                accountSub: teamInvitations.inviteeAccountSub,
+                role: teamInvitations.role,
+                joinedAt: sql<number>`${now}`.as('joined_at'),
+              })
+              .from(teamInvitations)
+              .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.status, 'accepted'))),
+          )
+          .onConflictDoNothing(),
+      ),
+    ],
+  });
+  if (!accepted) {
     throw new Problem(409, 'conflict', 'The invitation is no longer pending.');
   }
   return { teamId: invitation.teamId, role: invitation.role };

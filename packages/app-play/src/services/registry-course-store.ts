@@ -2,15 +2,15 @@
 // issuer, Course ID and revision, with the definition the Registry published, apart from the player's own courses
 // (`course-maker-store.ts`), so a reload lists it under the Registry's course folders again (ADR 0062).
 
+import { DATABASES } from '../player-storage.ts';
+import { openPlayerDatabase } from './library-owner.ts';
 import { registryCourseDefinition, type RegistryCourse } from './registry-library.ts';
 
 /**
  * The stored record's revision. `0` while the shape is still being defined: it may change incompatibly without the
  * number moving. Any other stamp is unreadable.
  */
-const STORE_VERSION = 0;
-const DB_NAME = 'be-music-registry-courses';
-const DB_VERSION = 1;
+const STORE_VERSION = DATABASES['be-music-registry-courses'].records;
 const STORE_NAME = 'courses';
 
 /** A Registry Course the player added: the revision kept, the Registry that issued it and when it was added. */
@@ -64,7 +64,7 @@ export function parseRegistryCourse(value: unknown): SavedRegistryCourse | undef
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = openPlayerDatabase('be-music-registry-courses');
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
     };

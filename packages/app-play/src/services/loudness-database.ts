@@ -3,10 +3,10 @@
 // a record the player can no longer use is measured again and overwritten, so nothing here needs clearing by build.
 
 import type { LoudnessCacheRecord, LoudnessMeasurementStore } from '@be-music/player-browser/audio';
+import { openPlayerDatabase } from './library-owner.ts';
 
 /** The loudness measurements' database. */
 export const LOUDNESS_DB_NAME = 'be-music-loudness';
-const LOUDNESS_DB_VERSION = 1;
 const MEASUREMENTS_STORE = 'measurements';
 
 function request<T>(target: IDBRequest<T>): Promise<T> {
@@ -18,7 +18,7 @@ function request<T>(target: IDBRequest<T>): Promise<T> {
 
 function openLoudnessDatabase(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = factory.open(LOUDNESS_DB_NAME, LOUDNESS_DB_VERSION);
+    const open = openPlayerDatabase(LOUDNESS_DB_NAME, factory);
     open.onupgradeneeded = () => {
       if (!open.result.objectStoreNames.contains(MEASUREMENTS_STORE)) open.result.createObjectStore(MEASUREMENTS_STORE);
     };

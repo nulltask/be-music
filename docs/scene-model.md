@@ -247,7 +247,7 @@ FLIP, note arrangement and gauge type per side. `@be-music/player-skin-sdk` expo
 The play state (`PlayState`) is what every gameplay screen reads of a play: the running gauge and EX score with their
 graphs, the combo and max combo (and a course stage's course-wide combo), every timed judgment with the early / late
 count of each judgment, and the view — the hi-speed and the lane covers. It is immutable and fed by events through
-`reducePlayState`: the engine's frames and judgments, its `trigger-poor-bga` command (an empty POOR, through
+`reducePlayState`: the engine's frames and judgments (an empty POOR's too), its `note-passed` command (through
 `playEventFromUICommand`), a seek (`seek`, with the engine's `PlaySeekSnapshot`), the final summary, and the player's and
 the host's hi-speed and cover changes. No clock is read: chart time and play-clock time come in with the events.
 
@@ -342,11 +342,22 @@ its end (`playOptions`, `target`), whether the play skin flips the result (`flip
 belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
 `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
+What follows from the play and not from a skin is worked out once, by the builders below, and is required on every
+result: the lamp (`lamp`), the BP (`missCount`), the gauge on its own scale (`finalGauge`), whether the play was assisted
+(`assisted`), whether its score may better a record (`savesScore`) and its BATTLE mode (`battleMode`). A replay played
+back says them of the play it recorded, not of the options selected now. A screen shows these and never works them out
+again. `packages/player-browser/src/view/result-conformance.test.ts` reads a table of plays through every skin family and
+fails on a difference that its list of exceptions does not explain.
+
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score
   over the course's notes under LR2 (plugout's own score under plugout), the course under its first stage's chart, the stages reached, the trophy and the
   run's BP (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
   stage's joined (`joinCourseStageHistories`), as beatoraja draws one; `courseRun.stageHistories` keeps every stage's.
+- `playResultFromNonstopRun` reads a NONSTOP run, which is one play of its stitched chart: the result of that play, with
+  only what the course decides said over it (the lamp and the verdict, the BP, the course's name, the stages reached and
+  the trophy). A practice run leaves no course log and reads as its play. `playResultFromCourseRun` reads a NONSTOP run
+  whose play is not at hand from its course log alone.
 - `resolveResultPresentation` says how a run is shown, as LR2 does: a course run on the course-result skin with the
   course jingles and no quick retry; a NONSTOP run as a single play.
 

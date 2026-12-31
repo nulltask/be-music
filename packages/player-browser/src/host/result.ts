@@ -29,7 +29,7 @@ import { SessionScene, type SessionSceneOptions } from '../session/session-scene
 import { logger } from '../logger.ts';
 import { BeatorajaResultView, resolveBeatorajaResultTiming } from '../view/beatoraja/result-view.ts';
 import { BUILT_IN_RESULT_TIMING, BuiltInResultView } from '../view/built-in/result-view.ts';
-import { LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
+import { lr2ResultComparison, LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
 import { readLR2ResultSkin } from '../view/lr2/scene-skin.ts';
 import type { ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../view/types.ts';
 import type { ResultKit } from './family-kit.ts';
@@ -130,13 +130,14 @@ interface FamilyResultView {
 }
 
 /** The kit the scene draws with: an LR2 skin is read for the result shown. */
-function sceneKitOf(kit: ResultSceneKit, { result, chartFacts }: ResultSceneOptions): ResultSceneKit {
+function sceneKitOf(kit: ResultSceneKit, options: ResultSceneOptions): ResultSceneKit {
   if (kit.family !== 'lr2') return kit;
+  const { result, chartFacts } = options;
   const skin = readLR2ResultSkin(kit.skin, {
     ...chartFacts,
     result,
     ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
-    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...lr2ResultComparison(kit.skin, options),
     ...(result.course !== undefined ? { course: result.course } : {}),
     ...(result.flipResult === true ? { flipResult: true } : {}),
   });

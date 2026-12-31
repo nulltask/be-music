@@ -7,6 +7,7 @@ import {
 import { toTimedPlayableNote, type TimedLandmineNote, type TimedPlayableNote } from '../playable-notes.ts';
 import { resolveModifierLanes } from './chart-modifier-timelines.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** beatoraja 0.8.9 PlayerConfig: default 0 (disabled), integer range 0..100. */
 export function clampExtraNoteDepth(value: number): number {
@@ -18,8 +19,6 @@ export interface RecordedObject {
   channel: string;
   timeUs: number;
 }
-
-const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 
 /** What a recorded play tells about the cells that were open in it. */
 export interface RecordedExtraNotes {
@@ -42,15 +41,16 @@ export interface RecordedExtraNotes {
  * converted note while removing its background sound. Preserve that behavior, including
  * the keyCount-1 WAV search and retaining the search offset rather than the chosen lane.
  * Source noteType is unused; every conversion remains a normal note.
+ * `converted` holds the background sounds taken, those of a note that another one replaced included.
  */
 export function addExtraNotes(
   source: ResolvedChart,
   notes: TimedPlayableNote[],
   mines: readonly TimedLandmineNote[],
   options: { depth?: number; scratch?: boolean; laneModeExtension?: string; recorded?: RecordedExtraNotes } = {},
-): { chart: ResolvedChart; changes: number } {
+): { chart: ResolvedChart; converted: readonly TimedSampleTrigger[] } {
   const depth = clampExtraNoteDepth(options.depth ?? 0);
-  if (depth === 0) return { chart: source, changes: 0 };
+  if (depth === 0) return { chart: source, converted: [] };
   const lanes = resolveModifierLanes(source, options.laneModeExtension);
   const scratch = new Set(
     (source.playVariant === '9' ? [] : PLAY_MODE_LAYOUTS[source.playVariant].lanes)
@@ -166,7 +166,7 @@ export function addExtraNotes(
       });
     }
   }
-  if (removed.size === 0) return { chart: source, changes: 0 };
+  if (removed.size === 0) return { chart: source, converted: [] };
   for (const { note } of added) notes.push(toTimedPlayableNote(note));
   notes.sort((a, b) => a.seconds - b.seconds || a.channel.localeCompare(b.channel));
   const converted = new Map(
@@ -185,7 +185,7 @@ export function addExtraNotes(
       sampleTriggers,
       lastNoteSeconds: added.reduce((last, { note }) => Math.max(last, note.seconds), source.lastNoteSeconds),
     }),
-    changes: removed.size,
+    converted: [...removed],
   };
 }
 

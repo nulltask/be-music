@@ -20,17 +20,26 @@ export function stagelessRouter(onInterrupt?: () => void): PlayerRouter {
 
 /**
  * What a play leaves, settled by the real {@link PlaySettlement} over records, auto-saves and a Scoreboard that keep
- * what they are handed. `playedReplay` is the replay the last play played back.
+ * what they are handed.
  */
 export function settlementHarness(
   options: {
     chartFacts?: PlaySettlementDeps['chartFacts'];
-    playedReplay?: BeMusicReplay;
     slotRules?: readonly ReplayAutoSaveRule[];
   } = {},
 ) {
   const deps = {
     records: {
+      /** The key the play in force is recorded under. */
+      activePlayRecordKey: undefined as string | undefined,
+      takeActivePlayRecordKey: vi.fn<PlaySettlementDeps['records']['takeActivePlayRecordKey']>(function (this: {
+        activePlayRecordKey: string | undefined;
+      }) {
+        const key = this.activePlayRecordKey;
+        this.activePlayRecordKey = undefined;
+        return key;
+      }),
+      recordPlayUnder: vi.fn<PlaySettlementDeps['records']['recordPlayUnder']>(),
       recordActivePlay: vi.fn<PlaySettlementDeps['records']['recordActivePlay']>(),
       recordActiveCourseStage: vi.fn<PlaySettlementDeps['records']['recordActiveCourseStage']>(),
       recordCourseResult: vi.fn<PlaySettlementDeps['records']['recordCourseResult']>(),
@@ -51,11 +60,14 @@ export function settlementHarness(
       saveCourse: vi.fn<PlaySettlementDeps['replayAutoSave']['saveCourse']>(),
     },
     scoreboard: {
+      submitTerms: { submit: true, rule: 'improved' } as PlaySettlementDeps['scoreboard']['submitTerms'],
       maybeSubmit: vi.fn<PlaySettlementDeps['scoreboard']['maybeSubmit']>(),
       maybeSubmitCourse: vi.fn<PlaySettlementDeps['scoreboard']['maybeSubmitCourse']>(),
     },
     chartFacts: options.chartFacts ?? (() => ({ siblings: [], readme: false, replayExists: false })),
-    playedReplay: () => options.playedReplay,
+    playOptions: {
+      current: { scoreTarget: 'MAX', scoreTargetRate: 100 } as PlaySettlementDeps['playOptions']['current'],
+    },
     testHook: { recordReplay: vi.fn<(replay: BeMusicReplay | undefined) => void>() },
   };
   return { ...deps, settlement: new PlaySettlement(deps) };

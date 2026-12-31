@@ -1,6 +1,6 @@
 import { html, nothing, progressTemplate } from '@be-music/service-web-theme/server';
 import type { JobView } from '../drafts/inventory.ts';
-import type { DraftPageInput } from './draft-pages.ts';
+import type { AutoPublication, DraftPageInput } from './draft-pages.ts';
 import type { PageText } from './text.ts';
 import { JOB_STAGES, jobProgressOf, type JobStage } from '../jobs/progress.ts';
 /**
@@ -30,6 +30,12 @@ export function jobProgressView(t: PageText, job: JobView) {
   </div>`;
 }
 
+/** Why a registration that was sent is not published yet, or no more. */
+export function publicationStopped(t: PageText, state: Exclude<AutoPublication, 'pending'>): string {
+  if (state === 'held') return t.settings.publishHeld;
+  return state === 'taken-down' ? t.settings.publishTakenDown : t.settings.publishBlocked;
+}
+
 export function preparationHint(t: PageText, input: Pick<DraftPageInput, 'mayPublish' | 'autoPublication' | 'addOn'>) {
   if (input.addOn && !input.addOn.allowed) {
     if (input.addOn.rejected) return t.settings.addOnRejected;
@@ -38,6 +44,6 @@ export function preparationHint(t: PageText, input: Pick<DraftPageInput, 'mayPub
       : t.prepare.approval;
   }
   if (input.autoPublication === 'pending') return t.prepare.automatic;
-  if (input.autoPublication === 'blocked') return t.settings.publishBlocked;
+  if (input.autoPublication !== undefined) return publicationStopped(t, input.autoPublication);
   return input.mayPublish ? t.prepare.manual : t.prepare.team;
 }

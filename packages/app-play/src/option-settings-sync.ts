@@ -2,12 +2,19 @@ import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
 import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { sourcesOfUnknownKind, type ExternalSource } from './services/external-sources.ts';
 import { mergeFavoriteEdits, unknownFavorites } from './services/favorites-storage.ts';
-import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import {
+  LOCAL_OWNER,
+  OPTION_SETTINGS_STORAGE_KEY,
+  storageKey,
+  currentLibraryOwner,
+  UNVERIFIED_OWNER,
+} from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order. A reset takes the options out of the document, here and on
 // the server, and leaves a marker in this browser until the server has it, so a request that fails or comes late cannot
 // bring them back.
 import {
   checkLibraryLists,
+  optionSettingsAreNewer,
   parseOptionSettingsDocument,
   readStoredOptionSettings,
   resetStoredOptions,
@@ -25,6 +32,8 @@ import {
   type LibraryList,
 } from './option-settings-merge.ts';
 import type { PlayerStorage } from './player-storage.ts';
+import { sendWithSession } from './session-renewal.ts';
+import { flushSharedStores } from './shared-store.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const RESET_PENDING_KEY = 'be-music.settings-reset-pending';
@@ -45,7 +54,7 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).byteLen
 const requestTimeout = (bytes: number): AbortSignal =>
   AbortSignal.timeout(REQUEST_TIMEOUT_MS + Math.ceil(bytes / SLOWEST_TRANSFER));
 
-function defaultStorage(): Storage | undefined {
+function defaultStorage(): PlayerStorage | undefined {
   try {
     return globalThis.localStorage;
   } catch {
@@ -128,6 +137,60 @@ function mergeSourceEdits(stored: Record<'base' | 'local' | 'remote', RawOptionS
   return edits;
 }
 
+/** `account`, then those of `guest` that neither it nor `known` has. */
+function withNew<T extends string | { url: string }>(
+  account: readonly T[],
+  guest: readonly T[],
+  known: readonly string[] = [],
+): T[] {
+  const key = (item: T) => (typeof item === 'string' ? item : item.url);
+  const taken = new Set([...known, ...account.map(key)]);
+  return [...account, ...guest.filter((item) => !taken.has(key(item)))];
+}
+
+/**
+ * The lists to store for an account that Accounts has merged a guest into: its own, with what the guest added. A
+ * well-known table or server that the account lacks was removed there, and the guest having it says nothing: every
+ * player starts with them. Lists the guest adds nothing to are left out.
+ */
+function listsWithGuest(account: RawOptionSettings, guest: RawOptionSettings): RawOptionSettings {
+  const [own, theirs] = [sources(checkLibraryLists(account)), sources(checkLibraryLists(guest))];
+  const lists: RawOptionSettings = {};
+  // As they are stored, with the kinds of source this version cannot read.
+  const listed = [account, guest].map(({ externalSources }) => [
+    ...(checkLibraryLists({ externalSources }).externalSources ?? []),
+    ...(sourcesOfUnknownKind(externalSources) as ExternalSource[]),
+  ]);
+  const externalSources = withNew(listed[0]!, listed[1]!);
+  if (externalSources.length > listed[0]!.length) lists.externalSources = externalSources;
+  const bemuseServerURLs = withNew(own.bemuseServerURLs, theirs.bemuseServerURLs, DEFAULT_BEMUSE_SERVER_URLS);
+  if (bemuseServerURLs.length > own.bemuseServerURLs.length) lists.bemuseServerURLs = bemuseServerURLs;
+  const courseTableURLs = withNew(own.courseTableURLs, theirs.courseTableURLs, DEFAULT_COURSE_TABLE_URLS);
+  if (courseTableURLs.length > own.courseTableURLs.length) {
+    lists.courseTableURLs = courseTableURLs;
+    lists.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(courseTableURLs);
+  }
+  // Whether a source stays out of the everyday library is a choice about it, which only comes along with it.
+  const known = new Set([...own.bemuseServerURLs, ...listed[0]!.map(({ url }) => url)]);
+  const added = [...bemuseServerURLs, ...externalSources.map(({ url }) => url)].filter((url) => !known.has(url));
+  const folderOnly = theirs.folderOnlySourceURLs.filter((url) => added.includes(url));
+  if (folderOnly.length > 0) lists.folderOnlySourceURLs = withNew(own.folderOnlySourceURLs, folderOnly);
+  const [marks, more] = [account, guest].map(({ favorites }) => ({
+    ...emptyFavorites,
+    ...checkLibraryLists({ favorites }).favorites,
+  }));
+  const union = mergeFavoriteEdits(emptyFavorites, more!, marks!);
+  const [unread, unreadMore] = [unknownFavorites(account.favorites), unknownFavorites(guest.favorites)];
+  if (
+    (['music', 'charts', 'courses'] as const).some(
+      (kind) => (union[kind] ?? []).length > (marks![kind] ?? []).length,
+    ) ||
+    Object.keys(unreadMore).some((kind) => !Object.hasOwn(unread, kind))
+  )
+    lists.favorites = { ...unreadMore, ...unread, ...union };
+  return lists;
+}
+
 /** The account's document as the server last acknowledged it. What this browser holds differently was changed on it since. */
 interface Checkpoint {
   readonly document: OptionSettingsDocument;
@@ -196,6 +259,8 @@ export class OptionSettingsSync {
   /** Whether this page has seen a stored document. One that is gone since then was reset in another tab. */
   private documentSeen = false;
   private refusedForSize = false;
+  /** Whether the account had a document, here or on the server, when the page opened; unknown until the server says. */
+  private hadDocument: boolean | undefined;
 
   public constructor(options: { storage?: PlayerStorage; fetch?: typeof fetch; now?: () => number } = {}) {
     this.storage = options.storage ?? defaultStorage();
@@ -212,10 +277,11 @@ export class OptionSettingsSync {
   /**
    * Stores what was changed on this page since its last save, over the document as it is stored now, so what another tab
    * changed stays and what it reset does not come back. The first document this browser gets holds all of `document`.
-   * Persists immediately, even when the page closes before the remote debounce expires.
+   * Persists immediately, even when the page closes before the remote debounce expires. Beside a newer player's document
+   * the changes last the visit.
    */
   public save(document: OptionSettingsDocument): void {
-    if (this.resetting) return;
+    if (this.resetting || optionSettingsAreNewer(this.storage)) return;
     const stored = this.local();
     this.checkpointBeforeEdit(stored);
     const settings =
@@ -273,11 +339,14 @@ export class OptionSettingsSync {
   /** Takes over the server's document, or sends this browser's when that one is newer or holds edits. */
   private exchange(): Promise<void> {
     return this.enqueue(async () => {
-      if (this.resetting) return;
+      if (this.resetting || optionSettingsAreNewer(this.storage)) return;
       if (this.resetPending()) return this.carryReset();
       const local = this.local();
       const generation = this.generation;
+      const stored = this.ownDocument() !== undefined;
+      if (stored) this.hadDocument = true;
       const answer = await this.read();
+      if (answer) this.hadDocument = stored || answer.document !== undefined;
       // Offline: the immediate local copy remains authoritative for this visit.
       if (!answer) return;
       const remote = answer.document;
@@ -298,10 +367,48 @@ export class OptionSettingsSync {
   }
 
   /**
+   * Adds to the account's document what the guests merged into it had in theirs, once {@link reconcile} has asked for the
+   * account's: their lists join its own, and their options are used where it had no document. Answers whether this
+   * browser holds the result, and whether the server does: until then the guests' own copies are needed.
+   */
+  public async takeOverGuests(guests: readonly OptionSettingsDocument[]): Promise<{ here: boolean; there: boolean }> {
+    const taken = { here: false, there: false };
+    await this.enqueue(async () => {
+      if (this.resetting || optionSettingsAreNewer(this.storage) || this.hadDocument === undefined) return;
+      const stored = this.ownDocument();
+      const newest = guests.reduce<OptionSettingsDocument | undefined>(
+        (best, guest) => (best && best.updatedAt >= guest.updatedAt ? best : guest),
+        undefined,
+      );
+      const before = stored?.settings ?? {};
+      let settings: RawOptionSettings =
+        this.hadDocument || !newest ? before : { ...before, ...withoutLists(newest.settings) };
+      this.hadDocument = true;
+      for (const guest of guests) settings = { ...settings, ...listsWithGuest(settings, guest.settings) };
+      if (JSON.stringify(settings) !== JSON.stringify(before)) {
+        // The options are no edit: the account's win where another device stores them before this gets there.
+        if (stored) this.checkpointBeforeEdit(stored);
+        else this.acknowledge({ version: 0, updatedAt: 0, settings: withoutLists(settings) });
+        const document = { version: 0, updatedAt: this.nextTimestamp(this.now()), settings } as const;
+        writeOptionSettings(document, this.storage);
+        if (this.ownDocument()?.updatedAt !== document.updatedAt) return;
+        await this.publish(document);
+      }
+      taken.here = true;
+      const own = this.ownDocument();
+      taken.there = own === undefined || own.updatedAt === this.base()?.document.updatedAt;
+    });
+    return taken;
+  }
+
+  /**
    * Returns the options to their defaults, here at once and on the server after any request in flight, and invalidates
    * queued saves. The page takes no change after it: it is to be loaded again.
    */
   public async reset(): Promise<void> {
+    // What still waits to be stored was changed before the reset: a list edit is kept with the document, which no save
+    // reaches afterwards, and a pick for a skin goes with the others instead of coming back.
+    flushSharedStores();
     const reset: OptionSettingsDocument = {
       version: 0,
       updatedAt: this.nextTimestamp(this.now()),
@@ -314,9 +421,9 @@ export class OptionSettingsSync {
     this.timer = undefined;
     this.pending = undefined;
     resetStoredOptions(reset.updatedAt, this.storage);
-    if (currentLibraryOwner() === LOCAL_OWNER) return;
+    if (currentLibraryOwner() === LOCAL_OWNER || optionSettingsAreNewer(this.storage)) return;
     try {
-      this.storage?.setItem(libraryKey(RESET_PENDING_KEY), JSON.stringify(reset));
+      this.storage?.setItem(storageKey(RESET_PENDING_KEY), JSON.stringify(reset));
     } catch {
       // Blocked storage cannot retain a retry marker, but still resets the current visit.
     }
@@ -326,7 +433,7 @@ export class OptionSettingsSync {
   private base(): Checkpoint | undefined {
     if (!currentLibraryOwner()?.startsWith('account-')) return undefined;
     try {
-      const text = this.storage?.getItem(libraryKey(BASE_KEY));
+      const text = this.storage?.getItem(storageKey(BASE_KEY));
       const document = parseOptionSettingsDocument(text);
       return (
         document && {
@@ -341,10 +448,10 @@ export class OptionSettingsSync {
   }
 
   private acknowledge(document: OptionSettingsDocument): void {
-    if (!currentLibraryOwner()?.startsWith('account-')) return;
+    if (!currentLibraryOwner()?.startsWith('account-') || optionSettingsAreNewer(this.storage)) return;
     try {
       this.storage?.setItem(
-        libraryKey(BASE_KEY),
+        storageKey(BASE_KEY),
         JSON.stringify({
           ...document,
           complete: true,
@@ -434,18 +541,39 @@ export class OptionSettingsSync {
     return this.flush();
   }
 
-  private ownerHeaders(): Record<string, string> {
+  /** Sends a request for the page's owner. `init` is made for each try, whose time starts with it. */
+  private send(
+    init: () => Omit<RequestInit, 'headers'> & { readonly headers?: Record<string, string> },
+  ): Promise<Response> {
     const owner = currentLibraryOwner();
-    return owner ? { 'be-music-library-owner': owner } : {};
+    const send = () => {
+      const { headers, ...rest } = init();
+      return this.doFetch(PLAYER_SETTINGS_PATH, {
+        credentials: 'same-origin',
+        headers: { ...headers, ...(owner ? { 'be-music-library-owner': owner } : {}) },
+        ...rest,
+      });
+    };
+    return sendWithSession(send, { fetch: this.doFetch });
   }
 
   private local(): OptionSettingsDocument | undefined {
     return readStoredOptionSettings(this.storage);
   }
 
-  private resetPending(): OptionSettingsDocument | undefined {
+  /** The owner's document alone, without what {@link local} takes from earlier versions where there is none. */
+  private ownDocument(): OptionSettingsDocument | undefined {
     try {
-      const document = parseOptionSettingsDocument(this.storage?.getItem(libraryKey(RESET_PENDING_KEY)));
+      return parseOptionSettingsDocument(this.storage?.getItem(storageKey(OPTION_SETTINGS_STORAGE_KEY)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private resetPending(): OptionSettingsDocument | undefined {
+    if (optionSettingsAreNewer(this.storage)) return undefined;
+    try {
+      const document = parseOptionSettingsDocument(this.storage?.getItem(storageKey(RESET_PENDING_KEY)));
       return document?.deleted ? document : undefined;
     } catch {
       return undefined;
@@ -513,7 +641,7 @@ export class OptionSettingsSync {
       if (!current || sameDocument(current, local)) this.apply(stored);
       else this.takeOver(local ?? { ...outgoing, settings: {} }, current, stored);
       try {
-        this.storage?.removeItem(libraryKey(RESET_PENDING_KEY));
+        this.storage?.removeItem(storageKey(RESET_PENDING_KEY));
       } catch {
         /* Retry again next visit if storage is blocked. */
       }
@@ -587,13 +715,11 @@ export class OptionSettingsSync {
     const owner = currentLibraryOwner();
     const local = this.local();
     try {
-      const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
-        headers: this.ownerHeaders(),
-        credentials: 'same-origin',
+      const response = await this.send(() => ({
         ...(cache ? { cache } : {}),
         // The server's document is about as large as the one this browser holds of it.
         signal: requestTimeout(local ? bytesOf(JSON.stringify(local)) : 0),
-      });
+      }));
       if (!response.ok) return undefined;
       const document = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
       if (owner !== currentLibraryOwner()) return undefined;
@@ -616,19 +742,17 @@ export class OptionSettingsSync {
       const conditional = owner?.startsWith('account-');
       const body = JSON.stringify(document);
       const bytes = bytesOf(body);
-      const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
+      const response = await this.send(() => ({
         method: 'PUT',
-        credentials: 'same-origin',
         headers: {
           'content-type': 'application/json',
-          ...this.ownerHeaders(),
           ...(conditional ? { 'be-music-settings-base': String(base?.document.updatedAt ?? -1) } : {}),
         },
         body,
         signal: requestTimeout(bytes),
         // A page that closes takes a larger document's request with it, and the next visit sends what is stored here.
         keepalive: bytes <= KEEPALIVE_MAX_BYTES,
-      });
+      }));
       if (owner !== currentLibraryOwner()) return undefined;
       if (response.ok || response.status === 413) this.refusedForSize = !response.ok;
       if (conditional && response.status === 409 && retry && !this.resetting) {

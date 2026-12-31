@@ -2,10 +2,11 @@
 // as the service pages. A pick in the header or Help is kept for the next visit.
 import { isLocale, resolveLocale } from '@be-music/service-web-theme';
 import type { PlayerLang } from './player-copy.ts';
-import { defaultStorage, PLAYER_STORAGE_PREFIX, type PlayerStorage } from './player-storage.ts';
+import { defaultStorage, type PlayerStorage } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
 
 /** `localStorage` key of the language picked in this browser. */
-export const PLAYER_LANGUAGE_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}lang`;
+export const PLAYER_LANGUAGE_STORAGE_KEY = 'be-music.lang';
 
 /** The query parameter that picks a language, as on the service pages. */
 const LANGUAGE_PARAM = 'lang';
@@ -15,7 +16,7 @@ export function readStoredPlayerLanguage(
   storage: Pick<PlayerStorage, 'getItem'> | undefined = defaultStorage(),
 ): PlayerLang | undefined {
   try {
-    const value = storage?.getItem(PLAYER_LANGUAGE_STORAGE_KEY);
+    const value = storage?.getItem(storageKey(PLAYER_LANGUAGE_STORAGE_KEY));
     return isLocale(value) ? value : undefined;
   } catch {
     return undefined;
@@ -28,7 +29,7 @@ export function storePlayerLanguage(
   storage: Pick<PlayerStorage, 'setItem'> | undefined = defaultStorage(),
 ): void {
   try {
-    storage?.setItem(PLAYER_LANGUAGE_STORAGE_KEY, lang);
+    storage?.setItem(storageKey(PLAYER_LANGUAGE_STORAGE_KEY), lang);
   } catch {
     // Private mode or a full quota.
   }

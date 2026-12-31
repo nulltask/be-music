@@ -24,6 +24,7 @@ import {
   rivalChartsQuery,
   rivalSettingsBody,
   rivalsResponse,
+  type Answer,
 } from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
@@ -43,7 +44,7 @@ const rivalsOf = async (
     listRivals(c.get('db'), userId),
     loadAllowRivals(c.get('db'), userId),
   ]);
-  return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
+  return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals } satisfies Answer<typeof rivalsResponse>;
 };
 
 /**
@@ -186,7 +187,9 @@ function mountRivalComparisonRoutes(v0: Hono<AppEnv>, options: { now: () => numb
         limit,
         ...(after === undefined ? {} : { after }),
       });
-      return page === undefined ? c.json({ error: 'not-found' }, 404, noStore) : c.json(page, 200, noStore);
+      return page === undefined
+        ? c.json({ error: 'not-found' }, 404, noStore)
+        : c.json(page satisfies Answer<typeof chartPageResponse>, 200, noStore);
     },
   );
 
@@ -218,7 +221,7 @@ function mountRivalComparisonRoutes(v0: Hono<AppEnv>, options: { now: () => numb
         now: now(),
         ...(after === undefined ? {} : { after }),
       });
-      return c.json(page, 200, noStore);
+      return c.json(page satisfies Answer<typeof chartPageResponse>, 200, noStore);
     },
   );
 }
@@ -237,7 +240,11 @@ function mountBlockRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
     async (c) => {
       const userId = c.get('userId');
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
-      return c.json({ blocks: await listBlocks(c.get('db'), userId) }, 200, noStore);
+      return c.json(
+        { blocks: await listBlocks(c.get('db'), userId) } satisfies Answer<typeof blocksResponse>,
+        200,
+        noStore,
+      );
     },
   );
 
@@ -260,7 +267,11 @@ function mountBlockRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const result = await blockPlayer(c.get('db'), userId, c.req.param('handle'), now());
       if (!result.ok) return c.json({ error: result.error }, result.status);
-      return c.json({ blocks: await listBlocks(c.get('db'), userId) }, result.created ? 201 : 200, noStore);
+      return c.json(
+        { blocks: await listBlocks(c.get('db'), userId) } satisfies Answer<typeof blocksResponse>,
+        result.created ? 201 : 200,
+        noStore,
+      );
     },
   );
 

@@ -161,10 +161,10 @@ function recordedLongNoteModifier({ modifiers }: SessionPlaybackChart): ReplayPl
   return { modifier, rate };
 }
 
-function recordedMineModifier(chart: SessionPlaybackChart): ReplayPlay['mines'] {
+function recordedMineModifier(chart: SessionPlaybackChart): ReplayRecorderPlaySettings['mines'] {
   const { mineModifier: modifier } = chart.modifiers;
   if (modifier === 'OFF') return undefined;
-  return modifier === 'REMOVE' ? { modifier, removed: chart.mineModifierChangeCount ?? 0 } : { modifier };
+  return modifier === 'REMOVE' ? { modifier, removed: chart.removedMines ?? [] } : { modifier };
 }
 
 /** The scroll modifier, with the speeds it drew in chart time: a replay plays them back instead of drawing again. */
@@ -195,9 +195,9 @@ function recordedSevenToNine(chart: SessionPlaybackChart): ReplayPlay['sevenToNi
   return { pattern, type, thresholdBPM, applied: chart.sevenToNineApplied ?? false };
 }
 
-function recordedExtraNotes(chart: SessionPlaybackChart): ReplayPlay['extraNotes'] {
+function recordedExtraNotes(chart: SessionPlaybackChart): ReplayRecorderPlaySettings['extraNotes'] {
   const { extraNoteDepth: depth, extraNoteScratch: scratch } = chart.modifiers;
-  return depth === 0 ? undefined : { depth, scratch, changed: (chart.extraNoteChangeCount ?? 0) > 0 };
+  return depth === 0 ? undefined : { depth, scratch, sounds: chart.extraNoteSounds ?? [] };
 }
 
 function recordedLR2Mania({ lr2Mania }: SessionPlaybackChart): ReplayPlay['lr2Mania'] {

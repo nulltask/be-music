@@ -1,4 +1,5 @@
 import { catalogTargetName, catalogTargetNames, chartRelease, type CatalogContext } from '../catalogs/build.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 
@@ -46,11 +47,7 @@ async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id:
   return row === null ? undefined : name;
 }
 
-interface SubscriptionRow {
-  target_kind: SubscriptionKind;
-  target_id: string;
-  created_at: number;
-}
+type SubscriptionRow = Row<'subscriptions', 'target_kind' | 'target_id' | 'created_at'>;
 
 function view(ctx: LibraryContext, row: SubscriptionRow, name: string | null): SubscriptionView {
   return {
@@ -86,7 +83,11 @@ export async function subscriptionRevision(
   kind: SubscriptionKind,
   id: string,
 ): Promise<number> {
-  return (await ctx.env.DB.prepare(revisionSQL).bind(accountSub, kind, id).first<number>('revision')) ?? 0;
+  return (
+    (await ctx.env.DB.prepare(revisionSQL)
+      .bind(accountSub, kind, id)
+      .first<Cell<'subscription_revisions', 'revision'>>('revision')) ?? 0
+  );
 }
 
 // D1 runs a batch in one transaction. Even an unconditional legacy write advances the revision.

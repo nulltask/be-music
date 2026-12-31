@@ -15,7 +15,6 @@ import {
   type ResultSceneOptions,
   type ControlSettings,
 } from '@be-music/player-browser/host';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { resolveReplayRecordPolicy, type BestRecord } from '@be-music/player-engine/records';
 import {
   resolveResultJingle,
@@ -23,14 +22,13 @@ import {
   systemSoundSetFromBeatoraja,
   type CourseView,
   type LibraryChart,
-  type PlayOptions,
   type PlayResult,
   type PlayRunKind,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import { withoutUndefined } from '@be-music/shared-utils/core';
 import { activeCourseInfo, resolveResultRetry } from '../../course-flow.ts';
-import { resolveCourseTarget, resolveResultPresentation } from '../../course-result.ts';
+import { resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { resolveResultSoundSet } from '../../result-jingles.ts';
@@ -45,6 +43,7 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import { resultFromCourseLog, resultFromData, type TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
+import { playAgain, type Play, type PlayStart } from '../play-kind.ts';
 import type { CourseResultLog, PlaySettlement, SettledPlay } from '../play-settlement.ts';
 import type { PlayDispose } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
@@ -97,8 +96,6 @@ export interface ResultRouteDeps {
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
   readonly courseRoute: Pick<CourseRoute, 'continueCourse'>;
-  /** The play options in force, whose target a beatoraja skin's course result is compared with. */
-  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** The family the result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** The LR2 theme's result and course-result skins, and its jingles. */
@@ -121,16 +118,7 @@ export interface ResultRouteDeps {
   /** Where the result leads when no course goes on: the next chart of beatoraja's F10, or the select screen. */
   readonly goOn: (navigation: PlayerNavigation) => Promise<void>;
   /** Plays a chart again (R on the result). */
-  readonly playChart: (
-    navigation: PlayerNavigation,
-    chartEntry: LibraryChart,
-    overrides: {
-      autoPlay: boolean;
-      replay?: BeMusicReplay;
-      /** The play whose note arrangement the chart is played on again. */
-      fixedArrangement?: Pick<BeMusicReplay, 'chart' | 'play'>;
-    },
-  ) => Promise<void>;
+  readonly playChart: (navigation: PlayerNavigation, chartEntry: LibraryChart, start: PlayStart) => Promise<void>;
   /** Re-enables the options a play latched, once its result shows. */
   readonly unlockReplayOptions: () => void;
 }
@@ -159,22 +147,21 @@ export class ResultRoute {
    */
   public async showPlayResult(
     navigation: PlayerNavigation,
+    play: Play,
     data: PlayResult,
-    options: {
-      courseStage: boolean;
-      /** The chart as the play played it, which a skin's graphs plot. */
-      played: ResolvedPlayChart | undefined;
-    },
+    /** The chart as the play played it, which a skin's graphs plot. */
+    resolved: ResolvedPlayChart | undefined,
   ): Promise<void> {
-    const active = options.courseStage ? this.deps.courses.active : undefined;
+    const active = play.courseStage !== undefined ? this.deps.courses.active : undefined;
     const { settlement } = this.deps;
-    const settled = active !== undefined ? settlement.settleStage(active, data) : settlement.settlePlay(data);
+    const settled =
+      active !== undefined ? settlement.settleStage(active, play, data) : settlement.settlePlay(play, data);
     await this.showResult(navigation, {
       run: active !== undefined ? 'stage' : 'single',
       data: () => data,
       course: active !== undefined ? activeCourseInfo(active) : undefined,
       courseLog: undefined,
-      playChart: options.played?.chart,
+      playChart: resolved?.chart,
       nonstopRetry: undefined,
       settled,
     });
@@ -257,11 +244,10 @@ export class ResultRoute {
     const { courseResultSkin } = resolveResultPresentation(shown.run);
     const family = pickActiveFamilyForScene(this.deps.familyKits.familyDispatchState(), 'result');
     if (family === 'beatoraja') {
-      const result = this.withCourseTarget(shown, resultOf(shown, 'beatoraja'));
-      const facts = this.factsOf(shown, result, 'beatoraja');
+      const facts = this.factsOf(shown, resultOf(shown, 'beatoraja'), 'beatoraja');
       // The skin loads with the result at hand, as beatoraja's does: its script may lay the screen out by the score.
       const kit = await this.deps.beatoraja.loadBeatorajaResultKit(
-        result.chart,
+        facts.result.chart,
         courseResultSkin,
         createBeatorajaResultLoadState(facts),
       );
@@ -291,8 +277,9 @@ export class ResultRoute {
   }
 
   /**
-   * What the skin shows of the play, by whose rules it reads: beatoraja's (its own skins, and LR2 CSV skins written for
-   * it), LR2's, or the Be-Music Skin's.
+   * What the skin is handed of the play. The record from before it and its target are the settled ones on every family,
+   * and the family's view decides what it shows of them. The library's facts of the chart are told by whose rules the
+   * skin reads: beatoraja's (its own skins, and LR2 CSV skins written for it), LR2's, or the Be-Music Skin's.
    */
   private factsOf(
     { run, playChart, settled }: ShownResult,
@@ -315,22 +302,9 @@ export class ResultRoute {
               readsAs === 'lr2' && playerTotals !== undefined
               ? { ...chartFacts, playerTotals }
               : chartFacts,
-      previousBest: comparesWithOldScore ? previousBest : undefined,
+      previousBest,
       playerName,
     });
-  }
-
-  /**
-   * The target a beatoraja skin compares a course's or a NONSTOP run's result with (`resolveCourseTarget`); a play
-   * carries the one it was paced against.
-   */
-  private withCourseTarget({ run, settled }: ShownResult, result: PlayResult): PlayResult {
-    if (run !== 'course' && run !== 'nonstop') return result;
-    const target = resolveCourseTarget(this.deps.playOptions.current, {
-      totalNotes: result.score.total,
-      ...(settled.previousBest?.exScore !== undefined ? { bestEXScore: settled.previousBest.exScore } : {}),
-    });
-    return { ...result, target };
   }
 
   /**
@@ -351,14 +325,14 @@ export class ResultRoute {
     });
     if (target === undefined) return undefined;
     if (target.kind === 'nonstop') return () => void this.leaveThen(target.retry);
-    const { chart, overrides } = target.play;
+    const { chart, play } = target.play;
     return (asked) =>
       void this.leaveThen(
         (next) =>
           void this.deps.playChart(
             next,
             chart,
-            withSameArrangement(overrides, asked?.sameArrangement === true ? result : undefined),
+            withSameArrangement(play, asked?.sameArrangement === true ? result : undefined),
           ),
       );
   }
@@ -407,10 +381,14 @@ export class ResultRoute {
   }
 }
 
-/** The result as a skin of `family` shows it, with the course it is of. */
-function resultOf({ data, course }: ShownResult, family: 'beatoraja' | 'classic'): PlayResult {
-  const result = data(family);
-  return course !== undefined && result.course === undefined ? { ...result, course } : result;
+/** The result as a skin of `family` shows it, with the course it is of and the target it was settled with. */
+function resultOf({ data, course, settled }: ShownResult, family: 'beatoraja' | 'classic'): PlayResult {
+  const { target: _own, ...result } = data(family);
+  return {
+    ...result,
+    ...(course !== undefined && result.course === undefined ? { course } : {}),
+    ...(settled.target !== undefined ? { target: settled.target } : {}),
+  };
 }
 
 /** The library's facts of a chart with `record` as the player's: a stage or a replay may be compared with another one. */
@@ -419,17 +397,18 @@ function factsWithRecord({ record: _own, ...facts }: SceneChartFacts, record: Be
 }
 
 /**
- * A retry's overrides on the note arrangement of the play just finished (`played`), as beatoraja's REPLAY_SAME plays
- * it: only a live play's (not a replay's or an AUTO play's), and not an assisted one's, which beatoraja plays again on
- * a new arrangement (`MusicResult`: "アシストモード時は同じ譜面でリプレイできません"). Otherwise the overrides as they are.
+ * The start that plays `play` again, on the note arrangement of the play just finished (`played`) as beatoraja's
+ * REPLAY_SAME plays it: only a live play's (not a replay's or an AUTO play's), and not an assisted one's, which beatoraja
+ * plays again on a new arrangement (`MusicResult`: "アシストモード時は同じ譜面でリプレイできません").
  */
-export function withSameArrangement<T extends { autoPlay: boolean; replay?: BeMusicReplay }>(
-  overrides: T,
+export function withSameArrangement(
+  play: Play,
   played: Pick<PlayResult, 'replay' | 'fromReplay' | 'autoPlay'> | undefined,
-): T & { fixedArrangement?: Pick<BeMusicReplay, 'chart' | 'play'> } {
+): PlayStart {
+  const again = playAgain(play);
   const replay = played?.replay;
-  if (replay === undefined || played?.fromReplay === true || played?.autoPlay === true) return overrides;
-  if (overrides.autoPlay || overrides.replay !== undefined) return overrides;
-  if (!resolveReplayRecordPolicy(replay).updatesScore) return overrides;
-  return { ...overrides, fixedArrangement: { chart: replay.chart, play: replay.play } };
+  if (replay === undefined || played?.fromReplay === true || played?.autoPlay === true) return again;
+  if (again.autoPlay === true || again.replay !== undefined || again.courseStage !== undefined) return again;
+  if (again.nonstop !== undefined || !resolveReplayRecordPolicy(replay).updatesScore) return again;
+  return { ...again, fixedArrangement: { chart: replay.chart, play: replay.play } };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { isPassingFailure } from '../jobs/runner.ts';
-import { isConverterUnavailable } from './converter.ts';
+import { isConverterUnavailable } from './failures.ts';
 import {
   CONVERTER_IMAGE,
   ScheduledContainer,
@@ -144,7 +144,7 @@ describe('ScheduledContainer', () => {
     );
     expect(error).toEqual(new Error('The Container did not start: The image could not be pulled.'));
     expect(isConverterUnavailable(error)).toBe(true);
-    expect(isPassingFailure((error as Error).message)).toBe(true);
+    expect(isPassingFailure(error)).toBe(true);
     container.refusal = undefined;
     await starter.ensureRunning();
     expect(container.starts).toHaveLength(2);

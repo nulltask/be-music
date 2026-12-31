@@ -1,8 +1,9 @@
 import { readStoredManifest } from './stored-manifest.ts';
 import { and, desc, eq } from 'drizzle-orm';
 import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { ChangeRecord, runChange } from '../db/change.ts';
 import { jobs } from '../db/schema.ts';
 import { generationMismatch, loadDraftFor, type DraftConfig } from '../drafts/drafts.ts';
 import { jobView, type JobView } from '../drafts/inventory.ts';
@@ -41,25 +42,31 @@ export async function startPrepare(c: AppContext, actor: Actor, draftId: string,
   const jobId = newId(c);
   const slots = prepareSlotsOf(c.env);
   // A free slot in all and for the Publisher (section 9.3): checked in the update itself, so two starts cannot both pass.
-  const [moved] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const moved = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
        where id = ?1 and generation = ?2 and state in ('SCANNED', 'READY')
          and ${freePrepareSlot('?4', slots)}`,
     ).bind(draftId, generation, now, draft.publisherId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'draft.prepare',
-      targetId: draftId,
-      detail: { generation, jobId },
-    }),
-    c.env.DB.prepare(
-      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
-       select ?1, ?2, ?3, 'prepare', 'queued', 0, '{}', ?4, ?4 where changes() > 0`,
-    ).bind(jobId, draftId, generation, now),
-  ]);
-  if (moved!.meta.changes === 0) {
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'draft.prepare',
+        targetId: draftId,
+        detail: { generation, jobId },
+      }),
+      ChangeRecord.insert(c.env.DB, jobs, {
+        id: jobId,
+        draftId,
+        generation,
+        kind: 'prepare',
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ],
+  });
+  if (!moved) {
     await assertPrepareSlotFree(c, draft.publisherId);
     throw generationMismatch();
   }

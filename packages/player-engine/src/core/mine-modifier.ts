@@ -8,6 +8,7 @@ import {
   type TimedLandmineNote,
   type TimedPlayableNote,
 } from '../playable-notes.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * `NANASI_ADD` is nanasigroove's ADDMINE (`addNanasiMines`), which a chart's `774:CRAZY_ADDMINE` selects; the others are
@@ -196,8 +197,6 @@ export function prepareMineModifier(
   }
   return withAdded(added);
 }
-
-const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 
 /** Beats nearer than this are one row: positions that mean the same can differ by a rounding error. */
 const SAME_BEAT = 1e-9;

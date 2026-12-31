@@ -39,7 +39,7 @@ const MESSAGES = {
     uploadMore: 'Upload more tracks',
     manageTracks: 'Manage tracks',
     registrationFailed: 'Could not submit the registration. Check the draft.',
-    registrationNotSent: 'Could not send the registration. What you entered is still here. Submit it again.',
+    notSent: 'Could not send this. What you entered is still here. Try again.',
     failedCount: (n: number, total: number) => `${n} of ${total} tracks failed to upload`,
     retryHint: 'Only failed tracks will be retried. Submitted tracks won’t be uploaded again.',
     retryUploads: (n: number, total: number) =>
@@ -71,8 +71,6 @@ const MESSAGES = {
       'Upload complete. We’ll keep checking your files. Return to the upload page to view progress.',
     dockedUpload: 'This upload goes on while you open other Registry pages in this tab.',
     openUploadPage: 'Open the upload page',
-    registrationSaved:
-      'Registration saved. Keep this tab open until the upload finishes. You can then close it while the Registry processes your files.',
     zipReadFailed: 'Could not open the ZIP.',
     zipTooLarge: 'This ZIP is over 512 MiB. Extract it and choose the folder instead.',
     unsupportedArchive: (path: string) => `${path} is an archive the Registry cannot open. Use ZIP or choose a folder.`,
@@ -117,7 +115,7 @@ const MESSAGES = {
     uploadMore: '続けてアップロード',
     manageTracks: '楽曲の管理に戻る',
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
-    registrationNotSent: '登録内容を送信できませんでした。入力した内容は残っています。もう一度送信してください。',
+    notSent: '送信できませんでした。入力した内容は残っています。もう一度送信してください。',
     failedCount: (n: number, total: number) => `${total}曲中${n}曲をアップロードできませんでした`,
     retryHint: '登録受付済みの曲はそのままに、失敗した曲だけを再試行できます。',
     retryUploads: (n: number, total: number) => (n === total ? 'すべての曲を再試行' : `失敗した${n}曲を再試行`),
@@ -147,8 +145,6 @@ const MESSAGES = {
     scanStartedElsewhere: 'アップロードが完了しました。ファイルの確認状況は、アップロードしたページで確認できます。',
     dockedUpload: 'このアップロードは、このタブで Registry のほかのページを開いても続きます。',
     openUploadPage: 'アップロードしたページを開く',
-    registrationSaved:
-      '登録内容を受け付けました。アップロードが終わるまではこのタブを開いたままにしてください。その後はページを閉じても処理が進みます。',
     zipReadFailed: 'ZIP を開けませんでした。',
     zipTooLarge: 'この ZIP は 512 MiB を超えています。展開してフォルダーを選んでください。',
     unsupportedArchive: (path: string) =>

@@ -89,7 +89,7 @@ function renderBombEffects(ctx: PlayfieldContext): void {
     pool: ctx.bombLayerPool,
     bombs,
     nowMs: now,
-    combo: ctx.play.playState.combo,
+    combo: ctx.playFrame.state.combo,
     effects: ctx.options.beMusicEffects ?? 'full',
     audio: ctx.audioFrame,
   });

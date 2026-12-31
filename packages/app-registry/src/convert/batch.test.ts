@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import {
-  isConversionRefusal,
-  readTarArchive,
-  runConversionBatch,
-  tarArchive,
-  type ContainerExec,
-  CONVERSION_TIMEOUT_MS,
-} from './batch.ts';
+import { readTarArchive, runConversionBatch, tarArchive, type ContainerExec, CONVERSION_TIMEOUT_MS } from './batch.ts';
 import { wavText } from '../test-support/support.ts';
 import { BEMUSE_OGG_RECIPE, WEB_OPUS_RECIPE } from './recipes.ts';
 
@@ -177,13 +170,5 @@ describe('runConversionBatch', () => {
     await expect(
       runConversionBatch(container.exec, '/tmp/c', [{ inputExtension: 'wav', bytes: bytesOf('a'), recipeIds: ['x'] }]),
     ).rejects.toThrow('No such recipe');
-  });
-});
-
-describe('isConversionRefusal', () => {
-  test('tells FFmpeg refusing a file from a Container that did not answer', () => {
-    expect(isConversionRefusal(new Error('ffmpeg exited with 1: bad'))).toBe(true);
-    expect(isConversionRefusal(new Error('Network connection lost.'))).toBe(false);
-    expect(isConversionRefusal('ffmpeg exited with 1')).toBe(false);
   });
 });

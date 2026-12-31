@@ -19,7 +19,7 @@ export interface BmsonBGAFrame {
 
 /** Shared by live judging and silent replay/AUTO seek reconstruction. */
 export function resolveBmsonBGAEventInput(effect: JudgeCoreEffect): BmsonBGAEventInput | undefined {
-  if (effect.kind === 'poor-bga' && effect.action === 'trigger') {
+  if (effect.kind === 'poor-bga') {
     return { seconds: effect.seconds, condition: 'miss' };
   }
   if (effect.kind === 'combo' && ['PERFECT', 'GREAT', 'GOOD'].includes(effect.judge ?? '')) {

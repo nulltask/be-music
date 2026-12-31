@@ -2,7 +2,6 @@ import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
-import { resolveBuiltInBPMChangeWarningStyle } from './bpm-change-warning-style.ts';
 import {
   resolveLR2Earthquake,
   resolveLR2ManiaVisual,
@@ -39,6 +38,7 @@ import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { BeMusicGameplayBinding, resolveBeMusicSkinStage } from '../../skin/be-music/binding.ts';
 import { ChartImageCache } from '../../skin/be-music/chart-images.ts';
 import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
+import { resolveBeMusicSkinFeatures } from '../../skins/built-in-features.ts';
 import type { BeMusicStage } from '../../skin/be-music/types.ts';
 import { DEFAULT_BOMB_DURATION_MS } from '../shared/playfield/default-playfield.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
@@ -80,11 +80,6 @@ const MAX_BGA_RESIZE_FRAME_MS = 90;
  * A Be-Music Skin's timing on the play screen: no load or play-start offsets of its own (the play's fallback intro
  * applies), and a 450 ms fade back to black, with the audio, before the result or select screen takes over.
  */
-/**
- * The built-in skins that draw each side's LIFT and take the lane cover keys: the ones brought up to the per-side covers.
- */
-export const LIFT_SKINS: ReadonlySet<string> = new Set(['plain', 'native', 'synesthesia']);
-
 export const BUILT_IN_PLAY_TIMING: PlayViewTiming = {
   loadEndOffsetMs: 0,
   playStartOffsetMs: 0,
@@ -109,9 +104,8 @@ export class BuiltInPlayView
   private readonly displayInfo = new DisplayAreaInfoOverlay();
   private readonly bpmChangeWarning = new BPMChangeWarningOverlay();
   private readonly chartText = new ChartTextOverlay();
-  /** LIFT integration is currently enabled for Plain and Native. */
   public get drawsLift(): boolean {
-    return LIFT_SKINS.has(this.kit.skin.id);
+    return resolveBeMusicSkinFeatures(this.kit.skin).drawsLift;
   }
   public readonly family = 'built-in' as const;
   public readonly timing: PlayViewTiming = BUILT_IN_PLAY_TIMING;
@@ -176,7 +170,7 @@ export class BuiltInPlayView
         playVariant: this.play.chartPlayVariant,
         ...(this.play.footPedalChannel !== undefined ? { footPedalChannel: this.play.footPedalChannel } : {}),
         layoutMode: this.layoutMode,
-        twoPlayer: this.play.secondPlayer !== undefined,
+        twoPlayer: this.play.twoPlayer,
       },
     );
   }
@@ -246,8 +240,7 @@ export class BuiltInPlayView
   }
 
   public draw(frame: PlayFrame): void {
-    this.play = frame.playfield;
-    this.playFrame = frame;
+    this.showFrame(frame);
     this.root.visible = frame.shown;
     if (!frame.shown) this.displayInfo.hide();
     if (!frame.shown) this.bpmChangeWarning.hide();
@@ -294,7 +287,7 @@ export class BuiltInPlayView
       this.app.screen,
       this.designRoot.alpha,
       // The readouts take the skin's type and panel frame, as its BPM-change warning does.
-      resolveBuiltInBPMChangeWarningStyle(this.kit.skin.id),
+      resolveBeMusicSkinFeatures(this.kit.skin).bpmChangeWarning,
       this.app.renderer.resolution,
     );
     this.chartText.show({
@@ -326,7 +319,7 @@ export class BuiltInPlayView
       stage: this.playfieldSkin.stage,
       screen: this.app.screen,
       opacity: this.designRoot.alpha,
-      style: resolveBuiltInBPMChangeWarningStyle(this.kit.skin.id),
+      style: resolveBeMusicSkinFeatures(this.kit.skin).bpmChangeWarning,
       resolution: this.app.renderer.resolution,
     });
     this.skinBindingInstance?.flush();
@@ -339,8 +332,8 @@ export class BuiltInPlayView
       state: skinPlayState(frame.state),
       runtime: this.resolveChromeRuntime(),
       playOptions: frame.playOptions,
-      emptyPoor: frame.playfield.score.emptyPoor,
-      ...(frame.state2P !== undefined ? { state2P: skinPlayState(frame.state2P) } : {}),
+      emptyPoor: frame.standing.score.emptyPoor,
+      ...(frame.second !== undefined ? { state2P: skinPlayState(frame.second.state) } : {}),
       course: frame.course,
       seconds: frame.seconds,
       bpm: frame.bpm,

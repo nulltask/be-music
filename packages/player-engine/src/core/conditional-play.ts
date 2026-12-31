@@ -1,4 +1,4 @@
-import { collectZoneInnerNotes } from './judged-zones.ts';
+import { collectZoneInnerNotes, relinkZoneInnerNotes } from './judged-zones.ts';
 import {
   selectConditionalBranch,
   type ConditionalBranch,
@@ -10,11 +10,12 @@ import { baselineBranch } from './conditional-branches.ts';
 import type { ConditionalHistory } from './conditional-history.ts';
 import { laneObjectKey } from './conditional-shared-objects.ts';
 import { resolveMissCount, CLEAR_LAMPS, type ClearLamp } from '../ruleset/clear-lamp.ts';
-import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import type { JudgedZoneLink, TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
 import { rewindDummyNotes } from './dummy-notes.ts';
-import { toJudgeUs } from './judge-core-score.ts';
+import { listJudgeNotes } from './note-lists.ts';
 import { orderNotesByTime, type TimeOrderedNotes } from './note-order.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
@@ -24,6 +25,8 @@ export interface ConditionalPlayBlock {
    * with it, from the parent's second ({@link closingConditionalBlock}).
    */
   seconds: number;
+  /** Where the block is in the chart, in measures: no clock moves it. A block read from a replay does not have it. */
+  readonly measure?: number;
   readonly branches: readonly ConditionalBranch[];
   /** The `#DEFAULT` branch's index, or that of the empty branch past the last one without a `#DEFAULT`. */
   readonly defaultBranch: number;
@@ -54,12 +57,18 @@ export interface ConditionalPlay {
    * {@link rebuildTiming} and {@link settleNotes}, which need the chart.
    */
   followRecording?: (block: number) => void;
+  /**
+   * In a play judged again whose replay does not tell that the taps follow the FREE ZONEs in play
+   * ({@link ReplayArrangedNotes.changesRecorded}): each stays with the zone it is in at the start, as it was played.
+   */
+  readonly keepsZoneLinks?: true | undefined;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
-  /** The end of a PRACTICE range on the clock of the branches taken. */
+  /** The end of a PRACTICE range with an `END TIME`, on the clock of the branches taken. */
   endSeconds?: number;
   /**
-   * Where the play ends by the branches taken so far (`conditional-end.ts`). A host that waits for its last sound
+   * Where the play ends by the branches taken so far (`conditional-end.ts`); absent for a PRACTICE range with an
+   * `END TIME`, which has its own. A host that waits for its last sound
    * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
    */
   playEndSeconds?: (hostWaitsForSounds?: boolean) => number;
@@ -114,7 +123,7 @@ export interface ConditionalRun {
    */
   readonly earlyHeads: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
   /** The long notes that have settled, let go or held to their tail: no later block moves the tail they were judged at. */
-  readonly judgedTails: Set<TimedPlayableNote>;
+  readonly judgedTails: Set<TimedPlayableNote | TimedLandmineNote>;
   /** The objects of the notes judged before their block replaced them. They have sounded. */
   readonly heardEarly: Set<string>;
   /**
@@ -122,6 +131,11 @@ export interface ConditionalRun {
    * decided it.
    */
   readonly soundsInPlay: Map<BeMusicEvent, boolean>;
+  /**
+   * The inner notes of each judged FREE ZONE at the start, from the first choice on: from there on they follow the zones
+   * in play ({@link relinkZoneInnerNotes}).
+   */
+  innerNotesAtStart?: ReadonlyMap<JudgedZoneLink, Pick<JudgedZoneLink, 'inner' | 'waiting'>>;
   /**
    * The chart second of the LR2 negative-BPM reversal until a block whose branch changed it, by block; `undefined` for a
    * chart that had none until then.
@@ -167,6 +181,7 @@ export function resolveConditionalPlayBlocks(
     const beat = resolved.beatResolver.measureToBeat(measure, block.measure - measure);
     return {
       seconds: resolved.timing.beatToSeconds(beat),
+      measure: block.measure,
       branches: block.branches,
       ...(block.parent ? { parent: block.parent } : {}),
       defaultBranch: baselineBranch(blocks, index),
@@ -236,26 +251,24 @@ export function conditionalPlayValues(
  * and hidden, in a new {@link ConditionalRun}. Call it before counting the notes left to judge.
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
+  for (const [link, atStart] of conditional.run.innerNotesAtStart ?? []) Object.assign(link, atStart);
   conditional.run = createConditionalRun(conditional.blocks.length);
   conditional.history?.clear();
   // The clock of a two-player play can already stand past the start: the 1P judge is rebuilt before the 2P one.
   timeConditionalBlocks(conditional, conditional.clock?.play.clockSeconds ?? conditional.startSeconds);
   conditional.revision = (conditional.revision ?? 0) + 1;
   retimeConditionalNotes(conditional, notes);
-  const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
-    if (note.event.prepared?.conditional === undefined) return;
-    if (isDormantConditionalTag(note.event.prepared?.conditional, conditional.blocks)) {
-      if (judges) note.judged = true;
-      note.conditionalHidden = true;
-    } else {
-      delete note.conditionalHidden;
+  for (const { notes: list, judges } of listJudgeNotes(notes)) {
+    for (const note of list) {
+      if (note.event.prepared?.conditional === undefined) continue;
+      if (isDormantConditionalTag(note.event.prepared?.conditional, conditional.blocks)) {
+        if (judges) note.judged = true;
+        note.conditionalHidden = true;
+      } else {
+        delete note.conditionalHidden;
+      }
     }
-  };
-  for (const note of notes.scorableNotes) reset(note, true);
-  for (const note of notes.landmineNotes) reset(note, true);
-  for (const note of notes.invisibleNotes) reset(note, true);
-  for (const note of notes.dummyNotes ?? []) reset(note, false);
-  for (const note of collectZoneInnerNotes(notes.scorableNotes)) reset(note, false);
+  }
 }
 
 /**
@@ -308,7 +321,7 @@ export function keepJudgedTail(conditional: ConditionalPlay | undefined, note: T
 }
 
 /** Whether the clock of `conditional` leaves the tail of `note` where it was judged ({@link ConditionalRun.judgedTails}). */
-export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote): boolean {
+export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote | TimedLandmineNote): boolean {
   return conditional.run.judgedTails.has(note) || conditional.shared?.second.run.judgedTails.has(note) === true;
 }
 
@@ -319,8 +332,12 @@ const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
  * The tail of `note`, which a block moved to chart second `end`. A clock can bring it to the head or before: the note is
  * then a tap, also when only a rounding error keeps the two apart, or still a long one when its head was judged as such.
  */
-export function endBehindHead({ seconds }: TimedPlayableNote, end: number, headJudged: boolean): number {
-  if (toJudgeUs(end) > toJudgeUs(seconds)) return end;
+export function endBehindHead(
+  { seconds }: Pick<TimedPlayableNote, 'seconds'>,
+  end: number,
+  headJudged: boolean,
+): number {
+  if (toMicroseconds(end) > toMicroseconds(seconds)) return end;
   return headJudged ? seconds + SHORTEST_LONG_NOTE_SECONDS : seconds;
 }
 
@@ -425,7 +442,7 @@ export function awaitsConditionalBlock(...input: Parameters<typeof awaitedCondit
  * that rounding in the seconds of either does not part a block from the notes at its position.
  */
 export function isFromBlockOn(note: { readonly seconds: number }, seconds: number): boolean {
-  return toJudgeUs(note.seconds) >= toJudgeUs(seconds);
+  return toMicroseconds(note.seconds) >= toMicroseconds(seconds);
 }
 
 /**
@@ -456,8 +473,8 @@ export function advanceConditionalPlay(
       continue;
     }
     const { seconds } = evaluates ? blocks[next]! : clock!.play.blocks[next]!;
-    if (toJudgeUs(seconds) > toJudgeUs(readReversalSeconds() ?? Infinity)) return blocks.length;
-    if (toJudgeUs(nowSec) < toJudgeUs(seconds)) break;
+    if (toMicroseconds(seconds) > toMicroseconds(readReversalSeconds() ?? Infinity)) return blocks.length;
+    if (toMicroseconds(nowSec) < toMicroseconds(seconds)) break;
     // A 2P player who failed looks whether the 1P one has by now, too.
     if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);
     // The play ended before this block, however far a seek or a late tick runs on.
@@ -504,7 +521,23 @@ function evaluateConditionalBlock(
     layOutConditionalBranch(conditional, notes, index);
   }
   followRecording?.(index);
+  if (conditional.keepsZoneLinks !== true) followZonesInPlay(conditional, notes.scorableNotes);
   watch?.settled();
+}
+
+/** Links the inner notes of the judged FREE ZONEs to those in play after a choice. */
+function followZonesInPlay({ run }: ConditionalPlay, scorableNotes: readonly TimedPlayableNote[]): void {
+  run.innerNotesAtStart ??= new Map(
+    scorableNotes.flatMap(({ zone }) =>
+      zone === undefined ? [] : [[zone, { inner: zone.inner, waiting: zone.waiting }] as const],
+    ),
+  );
+  relinkZoneInnerNotes(scorableNotes);
+}
+
+/** Whether a tap of the run got into another FREE ZONE than the one it was linked to at the start. */
+export function hasRelinkedZoneNotes({ run }: Pick<ConditionalPlay, 'run'>): boolean {
+  return [...(run.innerNotesAtStart ?? [])].some(([link, atStart]) => link.inner !== atStart.inner);
 }
 
 /** Puts the notes on the clock and in the layout of the branch taken at block `index`, but for the ones judged by now. */
@@ -552,7 +585,8 @@ export function isJudgedInPlay(
 
 /** Marks the notes judged ahead of `seconds`, where the clock is about to move, to stay where they were judged. */
 function holdJudgedNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, seconds: number): void {
-  for (const list of [notes.scorableNotes, collectZoneInnerNotes(notes.scorableNotes), notes.landmineNotes]) {
+  for (const { notes: list, ahead } of listJudgeNotes(notes)) {
+    if (!ahead) continue;
     for (const note of list) {
       if (!isJudgedEarly(note, seconds) || conditional.run.earlyHeads.has(note)) continue;
       conditional.run.earlyHeads.set(note, 'hold');
@@ -598,7 +632,7 @@ function switchConditionalBlocks(
     tag !== undefined && switched.has(tag.block) && tag.branch === conditional.blocks[tag.block]!.defaultBranch;
   const enters = (tag: BeMusicConditionalTag | undefined): boolean =>
     tag !== undefined && switched.get(tag.block) === tag.branch;
-  // A note that leaves play counts as judged, as nothing; the notes drawn only (`judges` false) are not judged.
+  // A note that leaves play counts as judged, as nothing, where the judge judges it (`judges`).
   const visit = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (!isFromBlockOn(note, seconds)) return;
     const tag = note.event.prepared?.conditional;
@@ -624,8 +658,7 @@ function switchConditionalBlocks(
     }
   }
   // The inner notes of a judged FREE ZONE are judged with their zone, not as notes of their own.
-  const zoneInnerNotes = collectZoneInnerNotes(notes.scorableNotes);
-  for (const note of zoneInnerNotes) {
+  for (const note of collectZoneInnerNotes(notes.scorableNotes)) {
     if (judgedEarly(note)) conditional.run.earlyHeads.set(note, 'hold');
   }
   for (const note of notes.landmineNotes) {
@@ -636,16 +669,16 @@ function switchConditionalBlocks(
   }
   for (const note of notes.scorableNotes) {
     if (conditional.run.earlyHeads.has(note)) continue;
-    if (enters(note.event.prepared?.conditional) && occupied.has(chartPlaceOf(note))) {
+    if (enters(note.event.prepared?.conditional) && occupied.has(chartPlaceOf(note)))
       conditional.run.earlyHeads.set(note, 'omit');
-      continue;
-    }
-    visit(note, true);
   }
-  for (const note of notes.landmineNotes) visit(note, true);
-  for (const note of notes.invisibleNotes) visit(note, true);
-  for (const note of notes.dummyNotes ?? []) visit(note, false);
-  for (const note of zoneInnerNotes) visit(note, false);
+  for (const { notes: list, judges } of listJudgeNotes(notes)) {
+    for (const note of list) {
+      // The judged notes settled above stay as they are; an inner note goes with its branch, hit or not.
+      if (list === notes.scorableNotes && conditional.run.earlyHeads.has(note)) continue;
+      visit(note, judges);
+    }
+  }
 }
 
 /**

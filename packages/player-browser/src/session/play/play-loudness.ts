@@ -343,7 +343,8 @@ export function startPlayLoudnessAnalysis(
   }
   return analyzePlayLoudness(
     {
-      resolved: ctx.preparedChart.resolvedChart,
+      // The mix of the `#DEFAULT` branches: which ones the play takes is not known before it starts.
+      resolved: ctx.preparedChart.defaultChart,
       ...playChartSounds(ctx),
       playbackRate: samplePlaybackRate(ctx),
       tempo: ctx.playbackTempo,

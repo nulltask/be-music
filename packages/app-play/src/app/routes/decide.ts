@@ -41,6 +41,8 @@ import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } 
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import { settleDecidePreload, type DecidePreload } from '../decide-handoff.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
+import { replayOf } from '../play-kind.ts';
+import type { LastPlay } from './play.ts';
 import type { SelectRoute } from './select.ts';
 
 const gamereplay = logger('gameplay');
@@ -82,6 +84,8 @@ export interface DecideContinuation {
   definition?: CourseDefinition;
   /** A recorded run is played back, which the skin shows. */
   replay?: boolean;
+  /** The recorded play of that run the screen leads to, whose options say whether its score is saved. */
+  playedReplay?: BeMusicReplay;
   cancel?: () => void;
   /** The decide screen mounted, or a direct play loaded successfully. */
   shown?: () => void;
@@ -120,13 +124,15 @@ export interface DecideRouteDeps {
   >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
   readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
+  /** Whether the chart plays without PRACTICE while the option is on, as picked on its bar picker (`PlayRouteDeps`). */
+  readonly practiceSkipped?: (chartEntry: LibraryChart) => boolean;
   /** The signed-in player's name, which a classic skin shows. */
   readonly scoreboard: Pick<ScoreboardPanel, 'playerName'>;
   readonly audio: AudioService;
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
   /** The play last made: whether it is a replay. */
-  readonly lastPlay: () => { readonly overrides: { readonly replay?: BeMusicReplay } } | undefined;
+  readonly lastPlay: () => Pick<LastPlay, 'play'> | undefined;
   /** The video recording's deps: automatic recording starts with the play. */
   readonly recordingDeps: () => RecordingDeps;
   /** Names the next saved recording after the chart. */
@@ -175,6 +181,7 @@ export class DecideRoute {
   private readonly playOptions: DecideRouteDeps['playOptions'];
   private readonly guiState: DecideRouteDeps['guiState'];
   private readonly chartFacts: DecideRouteDeps['chartFacts'];
+  private readonly practiceSkipped: DecideRouteDeps['practiceSkipped'];
   private readonly scoreboard: DecideRouteDeps['scoreboard'];
   private readonly audio: DecideRouteDeps['audio'];
   private readonly beatorajaSkinOptions: DecideRouteDeps['beatorajaSkinOptions'];
@@ -206,6 +213,7 @@ export class DecideRoute {
     this.playOptions = deps.playOptions;
     this.guiState = deps.guiState;
     this.chartFacts = deps.chartFacts;
+    this.practiceSkipped = deps.practiceSkipped;
     this.scoreboard = deps.scoreboard;
     this.audio = deps.audio;
     this.beatorajaSkinOptions = deps.beatorajaSkinOptions;
@@ -333,7 +341,9 @@ export class DecideRoute {
     // overlay so each scene transition consults the family helper afresh.
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
-    const practice = overrides.practice ?? this.playOptions.current.practice;
+    const practice =
+      this.practiceSkipped?.(chartEntry) !== true && (overrides.practice ?? this.playOptions.current.practice);
+    const replay = then?.playedReplay;
     /** What the screen shows of the play about to start. */
     const shownPlay = withoutUndefined<DecideShownPlay>({
       chart: chartEntry,
@@ -344,7 +354,7 @@ export class DecideRoute {
         autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
         practice,
       },
-      savesScore: this.sceneSettings.savesScore({ practice }),
+      savesScore: this.sceneSettings.savesScore({ practice, ...(replay !== undefined ? { replay } : {}) }),
       judgeRuleset: this.guiState.judgeRuleset,
       chartFacts: this.chartFacts(chartEntry),
       playerName: this.scoreboard.playerName,
@@ -506,19 +516,16 @@ export class DecideRoute {
     if (!(await navigation.show(view, { role: 'play' }))) return;
     // Only now does the play put what it was made with in force: a splash backed out of leaves it all as it was.
     this.latchPlay(view);
+    const lastPlay = this.lastPlay();
+    const replay = lastPlay !== undefined && replayOf(lastPlay.play) !== undefined;
     this.setPlayStatus(
       describePlayingStatus(chartEntry.title, {
         ...playingFamily(view),
         tempoPercent: this.guiState.tempoEnabled ? this.guiState.tempoPercent : 0,
-        replay: this.lastPlay()?.overrides.replay !== undefined,
+        replay,
       }),
     );
-    this.lockReplayOptionsForPlay(
-      allowsLiveTempo(this.guiState, {
-        replay: this.lastPlay()?.overrides.replay !== undefined,
-        tempo: view.getTempo(),
-      }),
-    );
+    this.lockReplayOptionsForPlay(allowsLiveTempo(this.guiState, { replay, tempo: view.getTempo() }));
     startAutomaticRecording(this.recordingDeps());
     view.start();
     this.beatorajaSkinOptions.refreshBeatorajaPlaySkinOptions();

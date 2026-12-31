@@ -5,8 +5,12 @@ import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts
 /**
  * Request and response schemas of `/api/v0`. The request schemas validate what comes in; the response schemas describe
  * what goes out. Both feed the OpenAPI document (`GET /api/v0/openapi.json`), so the document cannot drift from the
- * validation the routes run.
+ * validation the routes run. A route checks what it answers by type (`c.json(page satisfies Answer<typeof …>)`), so the
+ * document cannot drift from the answers either.
  */
+
+/** What a route described by the response schema `Schema` answers. */
+export type Answer<Schema extends v.GenericSchema> = v.InferOutput<Schema>;
 
 const described = <T extends v.GenericSchema>(schema: T, description: string) =>
   v.pipe(schema, v.description(description));
@@ -132,6 +136,30 @@ export const playerSummaryResponse = v.object({
   playTimeMs: described(v.pipe(v.number(), v.integer()), 'Time spent playing, in milliseconds.'),
   courseRuns: described(v.pipe(v.number(), v.integer()), 'Course runs, hidden and unranked ones left out.'),
   lastPlayedAt: v.nullable(epochMs('The newest play')),
+});
+
+/** What the Registry lets an account add to its library (`LibrarySubscription` of `@be-music/registry-schema`). */
+const subscriptionType = v.picklist(['artist', 'team', 'package', 'track', 'chart']);
+
+export const librarySubscriptionResponse = v.object({
+  type: subscriptionType,
+  id: v.string(),
+  name: described(v.nullable(v.string()), 'The target’s name now, or null once it can no longer be read.'),
+  catalogURL: described(v.string(), 'The target’s BMS Library Catalog on the Registry.'),
+  subscribedAt: described(v.string(), 'When it was added (ISO 8601).'),
+});
+
+export const librarySubscriptionsResponse = v.object({ items: v.array(librarySubscriptionResponse) });
+
+export const subscriptionRevisionResponse = v.object({
+  revision: described(v.pipe(v.number(), v.integer()), 'How many times the subscription changed.'),
+});
+
+export const libraryReasonsResponse = v.object({
+  reasons: described(
+    v.array(v.object({ kind: subscriptionType, id: v.string(), name: v.string() })),
+    'The subscriptions that bring the target in, oldest first; empty when it is not in the library.',
+  ),
 });
 
 const rivalPlayer = v.object({

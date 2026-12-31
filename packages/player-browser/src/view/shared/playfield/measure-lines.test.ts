@@ -3,19 +3,21 @@ import { renderMeasureLines } from './measure-lines.ts';
 import type { PlayfieldContext } from './context.ts';
 import { resolveNoteDrawWindow } from '../../../chart/note-draw-window.ts';
 
+const FRAME = { playOptions: {}, state: { view: { hiSpeed: { locked: false } } } };
+
 describe('skin measure-line alignment', () => {
   it("uses each side's LIFT scroll scale for measure lines just like notes", () => {
     const lines: unknown[] = [];
     const context = {
       play: {
         resolvedPlayChart: { barLines: [4] },
-        playState: { view: { hiSpeed: { locked: false } } },
         laneChannels: ['11', '21'],
         laneX: new Map([
           ['11', { x: 10, w: 40, top: 0, bottom: 300, baseBottom: 400, scrollScale: 0.75 }],
           ['21', { x: 100, w: 40, top: 0, bottom: 200, baseBottom: 400, scrollScale: 0.5 }],
         ]),
       },
+      playFrame: FRAME,
       playfieldSkin: { measureLines: () => undefined },
       skinBinding: { drawsMeasureLines: true, addMeasureLine: (line: unknown) => lines.push(line) },
     } as unknown as PlayfieldContext;
@@ -36,10 +38,10 @@ describe('skin measure-line alignment', () => {
     const context = {
       play: {
         resolvedPlayChart: { barLines: [4] },
-        playState: { view: { hiSpeed: { locked: false } } },
         laneChannels: ['11'],
         laneX: new Map([['11', { x: 75, w: 54, top: 0, bottom: 725 }]]),
       },
+      playFrame: FRAME,
       playfieldSkin: { measureLines: () => [{ cell: { texture: {} }, x: 75, width: 432, height: 3, yOffset: -3 }] },
       noteLayerPool: {
         acquireSprite() {
@@ -72,10 +74,10 @@ describe('skin measure-line alignment', () => {
     const context = {
       play: {
         resolvedPlayChart: { barLines: [4] },
-        playState: { view: { hiSpeed: { locked: false } } },
         laneChannels: ['11'],
         laneX: new Map([['11', { x: 10, w: 40, top: 0, bottom: 300, baseBottom: 400, scrollScale: 0.75 }]]),
       },
+      playFrame: FRAME,
       playfieldSkin: { measureLines: () => [{ cell: { texture: {} }, x: 10, width: 40, height: 3 }] },
       noteLayerPool: {
         acquireSprite: () => ({ position: { set: (x: number, y: number) => positions.push([x, y]) } }),
@@ -97,12 +99,12 @@ describe('skin measure-line alignment', () => {
     const play = {
       resolvedPlayChart: { barLines: [0, 4, 8] },
       activePlayChart: undefined as { barLines: number[] } | undefined,
-      playState: { view: { hiSpeed: { locked: false } } },
       laneChannels: ['11'],
       laneX: new Map([['11', { x: 10, w: 40, top: 0, bottom: 800 }]]),
     };
     const context = {
       play,
+      playFrame: FRAME,
       playfieldSkin: { measureLines: () => undefined },
       skinBinding: { drawsMeasureLines: true, addMeasureLine: (line: { y: number }) => lines.push(line) },
     } as unknown as PlayfieldContext;

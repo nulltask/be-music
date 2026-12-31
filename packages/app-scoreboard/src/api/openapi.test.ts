@@ -8,7 +8,15 @@ const api = createV0API({ now: Date.now, newId: () => 'id', chartsetLookup: bmsS
 describe('OpenAPI document', () => {
   test('describes every route of /api/v0 from its schemas', async () => {
     const spec = await generateSpecs(api, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] });
-    expect(Object.keys(spec.paths ?? {}).sort()).toEqual([
+    const documented = Object.keys(spec.paths ?? {}).sort();
+    // A route without `describeRoute` is left out of the document, and no client is checked against its answers.
+    const mounted = new Set(
+      api.routes
+        .filter(({ method, path }) => method !== 'ALL' && path !== '/openapi.json')
+        .map(({ path }) => path.replaceAll(/:(\w+)/g, '{$1}')),
+    );
+    expect(documented).toEqual([...mounted].sort());
+    expect(documented).toEqual([
       '/charts/offers',
       '/charts/summaries',
       '/charts/{chartFingerprint}/opponents',
@@ -24,6 +32,9 @@ describe('OpenAPI document', () => {
       '/events',
       '/events/{id}',
       '/events/{id}/entry',
+      '/library/contains',
+      '/library/subscriptions',
+      '/library/subscriptions/{type}/{id}',
       '/me',
       '/me/avatar',
       '/me/blocks',

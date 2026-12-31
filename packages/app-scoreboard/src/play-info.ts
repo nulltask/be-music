@@ -1,3 +1,4 @@
+import type { Cell, Row } from './db/rows.ts';
 import { score } from './db/schema.ts';
 
 /** What a score's info popover shows: how the play was made and which software recorded and sent it. */
@@ -42,20 +43,20 @@ export function toPlayInfo(row: Omit<PlayInfo, 'createdAt'> & { createdAt: Date 
 }
 
 /** The same columns in raw SQL over a `score` aliased `s`, for the hand-written ranking queries. */
-export interface RawPlayInfoRow {
-  score_id: string;
-  created_at: number;
-  played_ruleset: string;
-  gauge: string;
-  assist_flags: string;
-  lane_option: string | null;
-  bmd: number;
-  duration_ms: number | null;
-  verification: string;
-  recorded_by: string | null;
-  submitted_by: string | null;
-  server_engine: string;
-}
+export type RawPlayInfoRow = { score_id: Cell<'score', 'id'> } & Row<
+  'score',
+  | 'created_at'
+  | 'played_ruleset'
+  | 'gauge'
+  | 'assist_flags'
+  | 'lane_option'
+  | 'bmd'
+  | 'duration_ms'
+  | 'verification'
+  | 'recorded_by'
+  | 'submitted_by'
+  | 'server_engine'
+>;
 
 /** A play's info from a raw row: the JSON columns parsed as drizzle's `mode: 'json'` columns are. */
 export function rawToPlayInfo(row: RawPlayInfoRow): PlayInfo {

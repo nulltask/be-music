@@ -18,7 +18,8 @@ import {
 } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
-import { toJudgeUs } from './judge-core-score.ts';
+import { createZoneLookup, judgedZoneLane } from '../ruleset/judged-zone.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /*
  * What a branch of a `#CONDITIONAL` block does to the objects outside it. A lane holds one note at a position, and a long
@@ -118,6 +119,8 @@ export function collectSharedObjects(
     return key;
   };
   const standing = new Map(LANE_OBJECT_LISTS.map((list) => [list, indexObjects(resolved[list], keyOf)]));
+  // A tap in a judged FREE ZONE belongs to that zone, so a branch that puts it in another one changes it.
+  const zoneOf = new Map(findZonesOfInnerNotes(resolved, keyOf));
   const roots = rootBlocks(blocks);
   const isInTree = (tag: BeMusicConditionalTag | undefined, block: number): boolean =>
     tag !== undefined && roots[tag.block] === roots[block];
@@ -144,7 +147,7 @@ export function collectSharedObjects(
       if (chartPosition(item.event) < from) {
         // Its head is past at the choice: the branch only decides where it ends.
         if (movesTail) settles = true;
-      } else if (other === undefined || !isSameShape(item, other)) {
+      } else if (other === undefined || !isSameShape(item, other) || zoneOf.get(item) !== zoneOf.get(other)) {
         decide(list, item, block);
         // A press ahead of the block can already hold it.
         if (movesTail && other !== undefined && isLongNote(other)) settles = true;
@@ -157,6 +160,7 @@ export function collectSharedObjects(
   };
   return {
     compare(block, alternative) {
+      for (const [item, zone] of findZonesOfInnerNotes(alternative, keyOf)) zoneOf.set(item, zone);
       for (const list of LANE_OBJECT_LISTS) {
         const before = standing.get(list)!;
         const after = indexObjects(alternative[list], keyOf);
@@ -178,48 +182,95 @@ export function collectSharedObjects(
   };
 }
 
+/** Where on a lane the branches of `block` can put objects in play or take them out, in measures. */
+interface BlockSpan {
+  readonly block: number;
+  readonly from: number;
+  readonly to: number;
+}
+
 /** An object of a branch on a lane. */
 interface LanePlace extends LaneSpot {
   readonly block: number;
   readonly branch: number;
 }
 
-/**
- * The pairs of blocks of `all` that meet on a lane: they have objects at one position, or one has an object where a long
- * note of the other can be. No branch resolved on its own shows what two such branches make together.
- */
-export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, number]> {
-  const readRole = createLaneRoleReader(all);
-  // `#LNTYPE 2` joins the objects of the long-note channels that follow each other; without one a chart can read so.
-  const inPairs = all.bms.lnType === 1;
+/** The objects of a lane that branches have, and those outside the blocks, each by position. */
+interface LanePlaces {
+  readonly places: readonly LanePlace[];
+  readonly shared: readonly LaneSpot[];
+}
+
+/** The lane objects of `all`, by lane. Those that make long notes have the lane of their channel. */
+function groupLanePlaces(all: BeMusicJSON): ReadonlyMap<string, LanePlaces> {
+  const readRole = createZoneAndLaneRoleReader(all);
   const lanes = new Map<string, { places: LanePlace[]; shared: LaneSpot[] }>();
   for (const event of all.events) {
     const { prepared: { conditional: tag } = {} } = event;
     if (!isLaneObject(event)) continue;
     const channel = normalizeChannel(event.channel);
     const role = readRole(event);
-    const name = role === 'in-turn' ? `${Number(channel[0]) - 4}${channel[1]}` : channel;
+    const isLongLane = role === 'in-turn' && !channel.startsWith('S');
+    const name = isLongLane ? `${Number(channel[0]) - 4}${channel[1]}` : channel;
     const lane = lanes.get(name) ?? { places: [], shared: [] };
     lanes.set(name, lane);
     const place: LaneSpot = { at: chartPosition(event), role, order: event.bmsLineOrder };
     if (tag === undefined) lane.shared.push(place);
     else lane.places.push({ ...place, ...tag });
   }
+  for (const { places, shared } of lanes.values())
+    for (const list of [places, shared]) list.sort((left, right) => left.at - right.at);
+  return lanes;
+}
+
+/** The scratch lanes, each with the lanes whose objects place the judged FREE ZONEs beside it and with their column. */
+const ZONE_LANES = [
+  { scratch: '16', zones: ['SF', 'SG'], column: '17' },
+  { scratch: '26', zones: ['SH', 'SI'], column: '27' },
+] as const;
+
+/** Where each branch of a lane has an object, and where it changes the long notes or the zones of the lane. */
+function collectChangedSpans(all: BeMusicJSON, name: string, { places, shared }: LanePlaces): BlockSpan[] {
+  return [
+    ...places.map(({ at, block }) => ({ block, from: at, to: at })),
+    ...changedSpans(places, shared, isInPairs(all, name)),
+  ];
+}
+
+/**
+ * The pairs of blocks of `all` that meet on a lane: they have objects at one position, or one has an object where a long
+ * note of the other can be. Those that can put one tap in a judged FREE ZONE meet as well, and so do one that can and
+ * the block of the tap. No branch resolved on its own shows what two such branches make together.
+ */
+export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, number]> {
+  const lanes = groupLanePlaces(all);
   const pairs = new Map<string, readonly [number, number]>();
-  for (const { places, shared } of lanes.values()) {
+  const meet = (blocks: ReadonlySet<number>): void => {
+    const sorted = [...blocks].sort((left, right) => left - right);
+    for (const [index, block] of sorted.entries())
+      for (const other of sorted.slice(index + 1)) pairs.set(`${block}/${other}`, [block, other]);
+  };
+  const spansAt = (spans: readonly BlockSpan[], at: number): number[] =>
+    spans.filter(({ from, to }) => from <= at && at <= to).map(({ block }) => block);
+  for (const [name, lane] of lanes) {
+    const { places } = lane;
     if (places.every(({ block }) => block === places[0]!.block)) continue;
-    places.sort((left, right) => left.at - right.at);
-    shared.sort((left, right) => left.at - right.at);
-    const spans = [
-      ...places.map(({ at, block }) => ({ block, from: at, to: at })),
-      ...changedSpans(places, shared, inPairs),
-    ];
-    for (const { block, from, to } of spans)
-      for (const other of places) {
-        if (other.block === block || other.at < from || other.at > to) continue;
-        const pair = [Math.min(block, other.block), Math.max(block, other.block)] as const;
-        pairs.set(pair.join('/'), pair);
-      }
+    for (const { block, from, to } of collectChangedSpans(all, name, lane))
+      for (const other of places) if (from <= other.at && other.at <= to) meet(new Set([block, other.block]));
+  }
+  for (const { scratch, zones, column } of ZONE_LANES) {
+    // Where the branches change which taps are inside a zone.
+    const spans = zones.flatMap((name) => (lanes.has(name) ? collectChangedSpans(all, name, lanes.get(name)!) : []));
+    if (spans.length === 0) continue;
+    const { places = [], shared = [] } = lanes.get(scratch) ?? {};
+    for (const { at, block } of places) meet(new Set([block, ...spansAt(spans, at)]));
+    for (const { at } of shared) meet(new Set(spansAt(spans, at)));
+    // The column holds one zone or FREE ZONE at a position, whichever channel it is written on.
+    const starts = new Map<number, Set<number>>();
+    for (const name of [...zones, column])
+      for (const { at, block } of lanes.get(name)?.places ?? [])
+        starts.set(at, (starts.get(at) ?? new Set()).add(block));
+    for (const blocks of starts.values()) meet(blocks);
   }
   return [...pairs.values()];
 }
@@ -244,11 +295,19 @@ export function createDecidingBlockReader(all: BeMusicJSON): (event: BeMusicEven
   };
 }
 
-/** Where on a lane the branches of `block` can put objects in play or take them out, in measures. */
-interface BlockSpan {
-  readonly block: number;
-  readonly from: number;
-  readonly to: number;
+/** The role of a lane object, where the objects of a FREE ZONE channel count as those of a long-note channel. */
+function createZoneAndLaneRoleReader(all: BeMusicJSON): (event: BeMusicEvent) => LaneSpot['role'] {
+  const readRole = createLaneRoleReader(all);
+  return (event) => (normalizeChannel(event.channel).startsWith('S') ? 'in-turn' : readRole(event));
+}
+
+/**
+ * Whether each two objects of a lane's long-note channel make a long note. `#LNTYPE 2` joins the objects that follow each
+ * other, and without one a chart can read so. The objects of `SG` / `SI` are the start and the end of a FREE ZONE; those
+ * of `SF` / `SH` join when they are near.
+ */
+function isInPairs(all: BeMusicJSON, lane: string): boolean {
+  return lane.startsWith('S') ? /^S[GI]$/u.test(lane) : all.bms.lnType === 1;
 }
 
 type BranchTag = NonNullable<NonNullable<BeMusicEvent['prepared']>['conditional']>;
@@ -282,7 +341,7 @@ export function findDecidingBranch(all: BeMusicJSON, event: BeMusicEvent): Branc
  * chart: its branches differ by an odd number of long-note objects, or the pairs do not follow from their number.
  */
 function collectBlockSpans(all: BeMusicJSON): ReadonlyMap<string, readonly BlockSpan[]> {
-  const readRole = createLaneRoleReader(all);
+  const readRole = createZoneAndLaneRoleReader(all);
   interface Lane {
     readonly places: Array<BranchTag & Pick<LaneSpot, 'at' | 'role'>>;
     /** The objects of long notes before the block of their branch, at the block. */
@@ -301,7 +360,7 @@ function collectBlockSpans(all: BeMusicJSON): ReadonlyMap<string, readonly Block
     const branch = findDecidingBranch(all, event);
     const tag = event.prepared?.conditional;
     // The value of a mine or an invisible object is none of an end object.
-    const role = /^[1256]/u.test(event.channel) ? readRole(event) : 'note';
+    const role = /^[1256S]/iu.test(event.channel) ? readRole(event) : 'note';
     if (role !== 'note') lane.ends.push({ at, role });
     if (typeof branch !== 'string') lane.places.push({ block: branch.block, branch: branch.branch, at, role });
     if (role === 'note') continue;
@@ -315,8 +374,7 @@ function collectBlockSpans(all: BeMusicJSON): ReadonlyMap<string, readonly Block
     const lane: BlockSpan[] = places.map(({ block, at }) => ({ block, from: at, to: at }));
     spans.set(name, lane);
     if (ends.length === 0) continue;
-    // `#LNTYPE 2` joins the objects that follow each other; without one a chart can read so.
-    const isCounted = all.bms.lnType === 1 && ends.every(({ role }) => role === 'in-turn');
+    const isCounted = isInPairs(all, name) && ends.every(({ role }) => role === 'in-turn');
     const last = new Map<number, number>();
     const odd = new Set<string>();
     for (const { block, branch, at, role } of [...places, ...early]) {
@@ -334,19 +392,25 @@ function collectBlockSpans(all: BeMusicJSON): ReadonlyMap<string, readonly Block
 
 /**
  * The objects of the lanes that more than one block of `all` has objects on: only there can the branches of two blocks
- * do something to each other's objects. Every lane when a FREE ZONE channel is one of them, which other lanes can decide
- * the meaning of.
+ * do something to each other's objects. A scratch lane and the judged FREE ZONEs beside it count as one lane. Every lane
+ * when a FREE ZONE is on one of them, which other lanes can decide the meaning of.
  */
 export function selectContestedObjects(all: BeMusicJSON): BeMusicEvent[] {
   const objects = all.events.filter(isLaneObject);
   const blocks = new Map<string, Set<number>>();
+  const channels = new Set<string>();
   for (const { channel, prepared: { conditional: tag } = {} } of objects) {
-    if (tag === undefined) continue;
     const lane = laneName(channel);
-    blocks.set(lane, (blocks.get(lane) ?? new Set()).add(tag.block));
+    channels.add(lane);
+    if (tag !== undefined) blocks.set(lane, (blocks.get(lane) ?? new Set()).add(tag.block));
   }
-  const isContested = (lane: string): boolean => (blocks.get(lane)?.size ?? 0) > 1;
-  if (isContested('17') || isContested('27')) return objects;
+  const isContested = (...lanes: readonly string[]): boolean =>
+    new Set(lanes.flatMap((lane) => [...(blocks.get(lane) ?? [])])).size > 1;
+  const isZoneContested = ZONE_LANES.some(
+    ({ scratch, zones, column }) =>
+      isContested(column) || (zones.some((zone) => channels.has(zone)) && isContested(scratch, column, ...zones)),
+  );
+  if (isZoneContested) return objects;
   return objects.filter(({ channel }) => isContested(laneName(channel)));
 }
 
@@ -361,11 +425,7 @@ export function laneName(channel: string): string {
  * alone: the spans of those it adds and of those it takes away. Both are sorted by position. Where the objects of the
  * long-note channels are not known to be `inPairs`, a branch with one of them can change the whole lane.
  */
-function changedSpans(
-  places: readonly LanePlace[],
-  shared: readonly LaneSpot[],
-  inPairs: boolean,
-): Array<{ block: number; from: number; to: number }> {
+function changedSpans(places: readonly LanePlace[], shared: readonly LaneSpot[], inPairs: boolean): BlockSpan[] {
   const branches = new Map<string, LanePlace[]>();
   for (const place of places) {
     const key = `${place.block}/${place.branch}`;
@@ -426,8 +486,32 @@ function indexObjects(
   return lanes;
 }
 
+/** The judged FREE ZONE each tap inside one belongs to in `chart`, by its key and end: the one that starts first. */
+function* findZonesOfInnerNotes(
+  chart: ResolvedChart,
+  keyOf: (event: BeMusicEvent) => string,
+): Generator<readonly [LaneObject, string]> {
+  const zones = chart.notes.flatMap(({ judgedZone, event, channel, seconds, endBeat, endSeconds = seconds }) =>
+    judgedZone === true
+      ? [{ lane: judgedZoneLane(channel), key: `${keyOf(event)}/${endBeat}`, ...toZoneSpan(seconds, endSeconds) }]
+      : [],
+  );
+  if (zones.length === 0) return;
+  zones.sort((left, right) => left.startUs - right.startUs);
+  const find = createZoneLookup(zones);
+  for (const note of chart.notes) {
+    if (note.zoneInner !== true) continue;
+    const zone = find(toMicroseconds(note.seconds), ({ lane }) => lane === note.channel);
+    if (zone !== undefined) yield [note, zone.key];
+  }
+}
+
+function toZoneSpan(seconds: number, endSeconds: number): { startUs: number; endUs: number } {
+  return { startUs: toMicroseconds(seconds), endUs: toMicroseconds(endSeconds) };
+}
+
 /** The version of a lane object `event` is: {@link laneObjectKey}, or `key` in its place, with the branch that has it. */
-export function taggedKey(event: BeMusicEvent, key = laneObjectKey(event)): string {
+export function taggedKey(event: BeMusicEvent, key: string = laneObjectKey(event)): string {
   const { prepared: { conditional: tag } = {} } = event;
   return `${tag === undefined ? '' : `${tag.block}/${tag.branch}`}/${key}`;
 }
@@ -451,9 +535,13 @@ export function rankAlternates<Note extends TimedPlayableNote | TimedLandmineNot
   for (const note of notes) {
     const tag = note.event.prepared?.conditional;
     const isDoubled = 'doubled' in note && note.doubled === true;
-    const key = [tag?.block, tag?.branch, resolveReplaySourceChannel(note), toJudgeUs(note.seconds), isDoubled].join(
-      '/',
-    );
+    const key = [
+      tag?.block,
+      tag?.branch,
+      resolveReplaySourceChannel(note),
+      toMicroseconds(note.seconds),
+      isDoubled,
+    ].join('/');
     const count = counts.get(key) ?? 0;
     counts.set(key, count + 1);
     ranks.set(note, count);

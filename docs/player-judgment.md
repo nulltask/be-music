@@ -205,6 +205,7 @@ When the judgment is confirmed, do the following:
 - Set combo back to 0.
 - Update score.
 - For ordinary note `BAD`, apply the gauge's `BAD` change (`-4` on `GROOVE`).
+- Show the [POOR image](#poor-image).
 
 ### `POOR`
 
@@ -216,8 +217,17 @@ When `POOR` occurs, do the following:
 - Add `summary.poor`.
 - Set combo back to 0.
 - Apply the gauge's `POOR` change (`-6` on `GROOVE`).
-- Fire POOR BGA. The miss layer stays visible for 500 ms — the shipped default of LR2 (`<poorbga>500</poorbga>` in its `config.xml`) and of beatoraja (`misslayerDuration`). On a beatoraja skin the window runs from the miss whatever is judged meanwhile, and outside it the layer draws over the base, as `BGAProcessor` does.
+- Show the [POOR image](#poor-image).
 - Update judge/combo display to `POOR`.
+
+### POOR image
+
+A BAD, a POOR and an empty POOR show the POOR image (the chart's channel `06`). The judge core alone decides it (`showPoorBGA`) and tells every host with `trigger-poor-bga`, which also starts bmson `miss` events and `#TEXT00`; a host only times the image.
+
+- It shows for 500 ms from the judgment, the shipped default of LR2 (`<poorbga>500</poorbga>` in its `config.xml`) and of beatoraja (`misslayerDuration`). Another one starts the time again. A hit does not end it, as in both references; a seek does (`clear-poor-bga`).
+- LR2 shows it on every one of the three (OpenLR2 `ApplyJudgeNote`, `LR2f.cpp:1937-1943`), and `dx` and `plugout` follow it. beatoraja shows it after a judgment that leaves the combo at 0 (`BMSPlayer.update`), so under `beatoraja` an empty POOR that keeps a running combo shows none (`poorBGAOnlyWithoutCombo`). Its five-key and PMS rules cut the combo, so there every empty POOR shows it.
+- A mine shows none, in either.
+- On a beatoraja skin the layer draws over the base outside that time, as `BGAProcessor` does.
 
 ### Blank keystroke (no candidate) — LR2-compatible empty POOR
 
@@ -266,7 +276,7 @@ Empty POOR mirrors LR2's phantom-press behaviour:
 - Do NOT change EX-SCORE or the score.
 - Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do; LR2, DX Mode and plugout do not.
 - Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
-- Trigger POOR BGA (`trigger-poor-bga`).
+- Show the [POOR image](#poor-image), under `beatoraja` only when no combo is running.
 - Show `POOR` on the judge display of the lane pressed, for as long as the skin shows any judgment (1 s in the terminal) (`publishJudgeCombo`, with the lane as `channel`, `poor: 'empty'` and, as `emptyPoorDeltaMs`, how late the press is for the nearest note in reach, negative when early; it counts as neither FAST nor SLOW), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue shows the [MISS image](./beatoraja-skin.md#judgment-image-on-the-judge-plate), ends no long note held on the lane and gives the lane the [judgment value](./beatoraja-skin.md#lane-judgment-values) 10 or 11, which puts a key beam of two images back to its first one. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
 A press that judges no note still sounds, as in LR2 and beatoraja:

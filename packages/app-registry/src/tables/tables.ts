@@ -1,9 +1,13 @@
 import * as v from 'valibot';
 import { searchTextCondition, searchTotal } from '../browse/search-text.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { toStatement } from '../d1.ts';
+import { runChange } from '../db/change.ts';
 import { resolveChartHashes } from '../courses/resolve.ts';
 import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/definition.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
@@ -38,29 +42,31 @@ export const tableDraftPatchSchema = v.strictObject({
 });
 export type TableDraftPatch = v.InferOutput<typeof tableDraftPatchSchema>;
 
-interface TableRow {
-  id: string;
-  owner_publisher_id: string;
-  slug: string;
-  name: string;
-  symbol: string;
-  visibility: TableVisibility;
-  state: TableState;
-  current_revision_id: string | null;
-  next_revision: number;
-  created_at: number;
-  updated_at: number;
-  owner_kind: 'artist' | 'team';
-  owner_slug: string;
-  owner_name: string;
-  owner_status: string;
-  revision: number | null;
-  header_key: string | null;
-  data_key: string | null;
-  digest: string | null;
-  entry_count: number | null;
-  published_at: number | null;
-}
+type TableRow = Row<
+  'difficulty_tables',
+  | 'id'
+  | 'owner_publisher_id'
+  | 'slug'
+  | 'name'
+  | 'symbol'
+  | 'visibility'
+  | 'state'
+  | 'current_revision_id'
+  | 'next_revision'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  owner_kind: Cell<'publishers', 'kind'>;
+  owner_slug: Cell<'publishers', 'slug'>;
+  owner_name: Cell<'publishers', 'display_name'>;
+  owner_status: Cell<'publishers', 'status'>;
+  revision: Cell<'difficulty_table_revisions', 'revision'> | null;
+  header_key: Cell<'difficulty_table_revisions', 'header_key'> | null;
+  data_key: Cell<'difficulty_table_revisions', 'data_key'> | null;
+  digest: Cell<'difficulty_table_revisions', 'digest'> | null;
+  entry_count: Cell<'difficulty_table_revisions', 'entry_count'> | null;
+  published_at: Cell<'difficulty_table_revisions', 'published_at'> | null;
+};
 
 export interface TableView {
   id: string;
@@ -133,30 +139,6 @@ async function tableFor(c: AppContext, actor: Actor, tableId: string, action: 'a
   throw new Problem(403, 'forbidden', 'You cannot change this difficulty table.');
 }
 
-function auditStatement(
-  c: AppContext,
-  actor: Actor,
-  publisherId: string,
-  action: string,
-  targetId: string,
-  detail: Record<string, unknown>,
-  condition = '1',
-) {
-  return c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
-  ).bind(
-    newId(c),
-    actor.sub,
-    publisherId,
-    action,
-    targetId,
-    c.get('requestId'),
-    c.get('deps').now(),
-    JSON.stringify(detail),
-  );
-}
-
 export const tableSearchText = (slug: string, name: string) =>
   `${slug} ${name}`.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -199,7 +181,16 @@ export async function createTable(
         `insert into difficulty_table_drafts (table_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify(metadata), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'table.create', id, { slug }),
+      toStatement(
+        c,
+        auditStatement(c, {
+          actorSub: actor.sub,
+          publisherId: publisher.id,
+          action: 'table.create',
+          targetId: id,
+          detail: { slug },
+        }),
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -263,18 +254,10 @@ export interface TableDraftView extends TableMetadata {
   updatedAt: string;
 }
 
-interface DraftEntryRow {
-  md5: string;
-  sha256: string | null;
-  chart_fingerprint: string | null;
-  level: string;
-  title: string | null;
-  artist: string | null;
-  url: string | null;
-  url_diff: string | null;
-  comment: string | null;
-  release_id: string | null;
-}
+type DraftEntryRow = Row<
+  'difficulty_table_draft_entries',
+  'md5' | 'sha256' | 'chart_fingerprint' | 'level' | 'title' | 'artist' | 'url' | 'url_diff' | 'comment' | 'release_id'
+>;
 
 async function readDraft(c: AppContext, tableId: string): Promise<TableDraftView> {
   const DB = c.env.DB;
@@ -282,7 +265,7 @@ async function readDraft(c: AppContext, tableId: string): Promise<TableDraftView
     'select generation, metadata_json, updated_at from difficulty_table_drafts where table_id = ?',
   )
     .bind(tableId)
-    .first<{ generation: number; metadata_json: string; updated_at: number }>();
+    .first<Row<'difficulty_table_drafts', 'generation' | 'metadata_json' | 'updated_at'>>();
   if (draft === null) throw notFound('The difficulty table draft');
   const rows = await DB.prepare(
     `select md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id
@@ -330,7 +313,10 @@ async function listedReleaseCharts(c: AppContext, releaseIds: readonly string[])
      where r.id in (select value from json_each(?)) and ${LISTED_RELEASE}`,
   )
     .bind(JSON.stringify([...new Set(releaseIds)]))
-    .all<{ release_id: string; track_id: string; md5: string; sha256: string; chart_fingerprint: string }>();
+    .all<
+      Row<'distributions', 'track_id'> &
+        Row<'chart_revisions', 'md5' | 'sha256' | 'chart_fingerprint'> & { release_id: Cell<'releases', 'id'> }
+    >();
   for (const row of rows.results) {
     const release = found.get(row.release_id) ?? { trackId: row.track_id, charts: [] };
     release.charts.push({ md5: row.md5, sha256: row.sha256, fingerprint: row.chart_fingerprint });
@@ -350,7 +336,7 @@ async function headerCourses(c: AppContext, courseIds: readonly string[]) {
        and p.status = 'active'`,
   )
     .bind(JSON.stringify(courseIds))
-    .all<{ id: string; definition_json: string }>();
+    .all<Row<'courses', 'id'> & Row<'course_revisions', 'definition_json'>>();
   const byId = new Map(
     rows.results.map((row) => [row.id, JSON.parse(row.definition_json) as PublishedCourseDefinition]),
   );
@@ -422,9 +408,9 @@ export async function updateTableDraft(
   }
   const DB = c.env.DB;
   const unchanged = `exists (select 1 from difficulty_table_drafts where table_id = ?1 and generation = ?2)`;
-  const statements: D1PreparedStatement[] = [];
+  const entries: D1PreparedStatement[] = [];
   if (checked !== undefined) {
-    statements.push(
+    entries.push(
       DB.prepare(`delete from difficulty_table_draft_entries where table_id = ?1 and ${unchanged}`).bind(
         tableId,
         generation,
@@ -440,23 +426,23 @@ export async function updateTableDraft(
       ).bind(tableId, generation, JSON.stringify(checked.entries)),
     );
   }
-  statements.push(
-    DB.prepare(
+  const updated = await runChange(DB, {
+    before: entries,
+    change: DB.prepare(
       `update difficulty_table_drafts set generation = ?2 + 1, metadata_json = ?3, updated_by_account_sub = ?4,
          updated_at = ?5 where table_id = ?1 and generation = ?2`,
     ).bind(tableId, generation, JSON.stringify(metadata), actor.sub, c.get('deps').now()),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.draft.update',
-      tableId,
-      { generation: generation + 1, fields: Object.keys(patch) },
-      'changes() > 0',
-    ),
-  );
-  const results = await DB.batch(statements);
-  if (results.at(-2)!.meta.changes === 0) throw draftChanged();
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.draft.update',
+        targetId: tableId,
+        detail: { generation: generation + 1, fields: Object.keys(patch) },
+      }),
+    ],
+  });
+  if (!updated) throw draftChanged();
   return readDraft(c, tableId);
 }
 
@@ -501,38 +487,40 @@ export async function publishTable(c: AppContext, actor: Actor, tableId: string,
   const now = c.get('deps').now();
   const DB = c.env.DB;
   const published = `exists (select 1 from difficulty_table_revisions where id = ?1)`;
-  const [inserted] = await DB.batch([
-    DB.prepare(
+  const inserted = await runChange(DB, {
+    change: DB.prepare(
       `insert into difficulty_table_revisions (id, table_id, revision, header_key, data_key, digest, entry_count,
          published_by_account_sub, published_at)
        select ?3, ?1, ?4, ?5, ?6, ?7, ?8, ?9, ?10
        where exists (select 1 from difficulty_table_drafts where table_id = ?1 and generation = ?2)
          and exists (select 1 from difficulty_tables where id = ?1 and next_revision = ?4)`,
     ).bind(tableId, generation, revisionId, revision, headerKey, dataKey, digest, stored.length, actor.sub, now),
-    DB.prepare(
-      `update difficulty_tables set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.publish',
+        targetId: tableId,
+        detail: { revisionId, revision, digest, entries: stored.length },
+      }),
+    ],
+    after: [
+      DB.prepare(
+        `update difficulty_tables set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
          symbol = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${published}`,
-    ).bind(
-      revisionId,
-      tableId,
-      revision,
-      draft.name,
-      draft.symbol,
-      draft.visibility,
-      tableSearchText(searchableSlug(row.id, row.slug), draft.name),
-      now,
-    ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.publish',
-      tableId,
-      { revisionId, revision, digest, entries: stored.length },
-      'changes() > 0',
-    ),
-  ]);
-  if (inserted!.meta.changes === 0) {
+      ).bind(
+        revisionId,
+        tableId,
+        revision,
+        draft.name,
+        draft.symbol,
+        draft.visibility,
+        tableSearchText(searchableSlug(row.id, row.slug), draft.name),
+        now,
+      ),
+    ],
+  });
+  if (!inserted) {
     await bucket.delete([headerKey, dataKey]);
     throw draftChanged();
   }
@@ -544,12 +532,19 @@ export async function yankTable(c: AppContext, actor: Actor, tableId: string): P
   const row = await tableFor(c, actor, tableId, 'publish');
   if (row.state !== 'published') return tableView(c, row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `update difficulty_tables set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`,
     ).bind(tableId, c.get('deps').now()),
-    auditStatement(c, actor, row.owner_publisher_id, 'table.yank', tableId, {}, 'changes() > 0'),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.yank',
+        targetId: tableId,
+      }),
+    ],
+  });
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);
 }
 
@@ -567,27 +562,27 @@ export async function changeTableVisibility(
   const row = await tableFor(c, actor, tableId, 'publish');
   if (row.visibility === visibility) return tableView(c, row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(`update difficulty_tables set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
-      tableId,
-      visibility,
-      c.get('deps').now(),
-    ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.visibility',
-      tableId,
-      { from: row.visibility, to: visibility },
-      'changes() > 0',
-    ),
-    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
-    DB.prepare(
-      `update difficulty_table_drafts set generation = generation + 1,
+  await runChange(DB, {
+    change: DB.prepare(
+      `update difficulty_tables set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`,
+    ).bind(tableId, visibility, c.get('deps').now()),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.visibility',
+        targetId: tableId,
+        detail: { from: row.visibility, to: visibility },
+      }),
+    ],
+    after: [
+      // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
+      DB.prepare(
+        `update difficulty_table_drafts set generation = generation + 1,
          metadata_json = json_set(metadata_json, '$.visibility', ?2) where table_id = ?1`,
-    ).bind(tableId, visibility),
-  ]);
+      ).bind(tableId, visibility),
+    ],
+  });
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);
 }
 
@@ -606,7 +601,7 @@ export async function listTableRevisions(c: AppContext, actor: Actor | null, tab
      order by revision desc`,
   )
     .bind(tableId)
-    .all<{ revision: number; digest: string; entry_count: number; published_at: number }>();
+    .all<Row<'difficulty_table_revisions', 'revision' | 'digest' | 'entry_count' | 'published_at'>>();
   return rows.results.map((row): TableRevisionSummary => ({
     revision: row.revision,
     digest: row.digest,
@@ -622,7 +617,7 @@ export async function listedReleases(c: AppContext, releaseIds: readonly string[
     `select r.id from releases r where r.id in (select value from json_each(?)) and ${LISTED_RELEASE}`,
   )
     .bind(JSON.stringify([...new Set(releaseIds)]))
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   return new Set(rows.results.map((row) => row.id));
 }
 
@@ -663,7 +658,12 @@ export async function releaseEntries(c: AppContext, releaseId: string, level: st
      where r.id = ? and ${LISTED_RELEASE} order by rc.source_path`,
   )
     .bind(releaseId)
-    .all<{ md5: string; sha256: string; metadata_json: string; track_title: string; track_artist: string }>();
+    .all<
+      Row<'chart_revisions', 'md5' | 'sha256' | 'metadata_json'> & {
+        track_title: Cell<'tracks', 'title'>;
+        track_artist: Cell<'tracks', 'artist'>;
+      }
+    >();
   if (rows.results.length === 0) throw notFound('The Release');
   return rows.results.map((row) => {
     const metadata = JSON.parse(row.metadata_json) as { title?: string; subtitle?: string; artist?: string };

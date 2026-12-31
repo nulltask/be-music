@@ -1,7 +1,7 @@
 import type { ChartOptionProgram, ChartPlayOptionProgram, PlayerChartPlayOptions } from '@be-music/chart-model';
 import { parseChartOptionProgram, parseChartPlayOptionProgram } from './chart-options.ts';
 import {
-  isReplayNotePlayed,
+  listReplayNotesPlayed,
   assertConditionalTags,
   parseConditionalBlocks,
   parseConditionalTag,
@@ -167,7 +167,8 @@ export interface ReplayNote {
   zone?: true;
   /**
    * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
-   * press that hits it counts towards the zone; it is not judged or counted itself.
+   * press that hits it counts towards the zone; it is not judged or counted itself. One of a `#CONDITIONAL` branch can lie
+   * in no zone at first: only the branches of several blocks together make it.
    */
   zoneInner?: true;
   /**
@@ -215,8 +216,7 @@ export interface ReplayNote {
  */
 export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'conditionalBlocks'>): number | undefined {
   let last: number | undefined;
-  for (const note of chart.notes) {
-    if (!isReplayNotePlayed(note, chart.conditionalBlocks)) continue;
+  for (const note of listReplayNotesPlayed(chart)) {
     const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
     if (last === undefined || endUs > last) last = endUs;
   }
@@ -390,8 +390,9 @@ export interface ReplayArrangedNotes {
   removed: number[];
   added: ReplayNote[];
   /**
-   * The notes hold what each block did to them ({@link ReplayNote.changes}), so they follow the play from its start on.
-   * Absent in older replays, which only tell how the play laid them out and how it left them.
+   * The notes hold what each block did to them ({@link ReplayNote.changes}), so they follow the play from its start on,
+   * and after each block the taps inside a judged FREE ZONE belong to the zones then in play. Absent in older replays,
+   * which only tell how the play laid the notes out and how it left them, and where no block did any of that.
    */
   changesRecorded?: true;
 }

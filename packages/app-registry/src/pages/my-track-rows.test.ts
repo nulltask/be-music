@@ -52,6 +52,8 @@ describe('a track’s row in Studio', () => {
     const sent = { drafts: [draft('d', 'SCANNED', { publishing: true })] };
     expect(read('ja', sent)).toMatch(/ 配信準備中$/);
     expect(renderHTML(myTrackRow('ja', sent, undefined))).toContain('registry-waiting-ring');
+    // A moderator decides first, so the author has nothing to do.
+    expect(read('ja', { drafts: [draft('d', 'READY', { held: true })] })).toMatch(/ 確認待ち$/);
     const stopped = renderHTML(myTrackRow('ja', { drafts: [draft('d', 'NEEDS_FIX')] }, undefined));
     expect(stopped).toMatch(/data-variant="destructive"[^]*lucide-triangle[^]*要修正/);
   });

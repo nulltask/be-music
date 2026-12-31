@@ -2,8 +2,9 @@ import { distributionPathCollisionKey } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { unzipSync } from 'fflate';
 import { and, eq, ne } from 'drizzle-orm';
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { uploadSessions } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { assertIntakeOpen } from '../operations/intake.ts';
@@ -144,8 +145,8 @@ export async function createUploadBundle(
   const totalBytes = rows.reduce((sum, row) => sum + row.bytes.length, 0);
   const others = `from upload_sessions where draft_id = ?1 and state <> 'aborted'
     and path not in (select json_extract(value, '$.path') from json_each(?2))`;
-  const results = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const stored = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `insert into upload_sessions (id, draft_id, path, path_key, r2_key, upload_id, expected_size, sha256, modified_at, state, created_by_account_sub, created_at, expires_at)
        select json_extract(j.value, '$.id'), ?1, json_extract(j.value, '$.path'), json_extract(j.value, '$.pathKey'),
               json_extract(j.value, '$.r2Key'), '', json_extract(j.value, '$.size'), json_extract(j.value, '$.sha256'),
@@ -165,29 +166,33 @@ export async function createUploadBundle(
       rows.length,
       UPLOAD_LIMITS.files,
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'upload.bundle',
-      targetId: draftId,
-      detail: { draftId, files: rows.length, size: totalBytes },
-    }),
-    c.env.DB.prepare(
-      `update upload_sessions set state = 'aborted'
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'upload.bundle',
+        targetId: draftId,
+        detail: { draftId, files: rows.length, size: totalBytes },
+      }),
+    ],
+    after: [
+      c.env.DB.prepare(
+        `update upload_sessions set state = 'aborted'
        where draft_id = ?1 and state <> 'aborted'
          and path in (select json_extract(value, '$.path') from json_each(?2))
          and id not in (select json_extract(value, '$.id') from json_each(?2))
          and exists (select 1 from upload_sessions where id = ?3)`,
-    ).bind(draftId, listed, rows[0]!.id),
-    c.env.DB.prepare(
-      `update drafts set
+      ).bind(draftId, listed, rows[0]!.id),
+      c.env.DB.prepare(
+        `update drafts set
          state = 'UPLOADING',
          generation = generation + case when state in ('DRAFT', 'UPLOADING') then 0 else 1 end,
          updated_at = ?
        where id = ? and exists (select 1 from upload_sessions where id = ?)`,
-    ).bind(now, draftId, rows[0]!.id),
-  ]);
-  if (results[0]!.meta.changes === 0) {
+      ).bind(now, draftId, rows[0]!.id),
+    ],
+  });
+  if (!stored) {
     await Promise.allSettled(rows.map((row) => bucket.delete(row.r2Key)));
     throw new Problem(
       413,

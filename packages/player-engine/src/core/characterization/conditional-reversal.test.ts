@@ -209,4 +209,14 @@ describe('a reversed play ends at the reversal when no note is left ahead', () =
     expect(await play(block('COMBO>=0', [reversal], [FAR]), battleMode)).toBe(true);
     expect(await play(block('COMBO>=0', [reversal, FAR], []), battleMode)).toBe(false);
   });
+
+  test.each(['OFF', 'TWO-PLAYER'] as const)('whatever a branch not taken sounds (%s)', async (battleMode) => {
+    const reversal = '#00408:01';
+    const sound = '#00901:01';
+    expect(await play([reversal, sound], battleMode)).toBe(false);
+    expect(await play([reversal, ...block('COMBO>=99', [sound], [])], battleMode)).toBe(true);
+    expect(await play([reversal, ...block('COMBO>=0', [sound], [])], battleMode)).toBe(false);
+    expect(await play([reversal, ...block('COMBO>=0', [], [sound])], battleMode)).toBe(true);
+    expect(await play(block('COMBO>=0', [reversal], [sound]), battleMode)).toBe(true);
+  });
 });

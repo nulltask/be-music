@@ -254,6 +254,11 @@ export class TableCharts {
     this.tables.delete(url);
   }
 
+  /** The tables imported this visit: those of `urls` in its order, then the others as they were imported. */
+  public installed(urls: readonly string[]): TableInfo[] {
+    return [...new Set([...urls, ...this.tables.keys()])].flatMap((url) => this.tables.get(url) ?? []);
+  }
+
   /** The song list behind `dataURL`, read once a session (`undefined` when it cannot be read: it is asked again). */
   public async songIndex(dataURL: string): Promise<TableSongIndex | undefined> {
     return (await this.readSongs(dataURL))?.index;

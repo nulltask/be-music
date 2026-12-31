@@ -20,7 +20,6 @@ function drawnInvisibleNotes(invisibleNotes: readonly NoteInPlay[]): number[] {
       drawNotes: [],
       mineNotes: [],
       invisibleNotes,
-      playState: { view: { hiSpeed: { locked: false } } },
       isIntroPlaying: () => false,
       playClock: () => 0,
       maxLongNoteBeatSpan: 0,
@@ -31,7 +30,11 @@ function drawnInvisibleNotes(invisibleNotes: readonly NoteInPlay[]): number[] {
       noteDrawRules: 'lr2',
     },
     options: {},
-    playFrame: { playOptions: {}, viewPreferences: { showInvisibleNotes: true, bpmGuideKinds: undefined } },
+    playFrame: {
+      state: { view: { hiSpeed: { locked: false } } },
+      playOptions: {},
+      viewPreferences: { showInvisibleNotes: true, bpmGuideKinds: undefined },
+    },
     noteOverscan: 0,
     noteLayer: { position: { set: nothing } },
     noteLayerPool: { begin: nothing, end: nothing },
@@ -56,6 +59,7 @@ test('draws the invisible notes in play, not those of a #CONDITIONAL branch that
   const event = { measure: 0, position: [0, 1], channel: '31', value: '01' } as const;
   const note = (beat: number) => ({ channel: '11', beat, seconds: beat, judged: true, event });
   const { invisibleNotes } = listNotesInPlay({
+    scorableNotes: [],
     notes: [],
     renderNotes: [],
     renderLandmineNotes: [],

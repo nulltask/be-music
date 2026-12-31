@@ -1,6 +1,7 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { OccupiedSpans } from './occupied-spans.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * nanasigroove 1.552's NOTES DOUBLE (`774:NOTES_DOUBLE`, #1184; docs/adr/0035-chart-authored-notes-options.md).
@@ -78,11 +79,6 @@ interface LaneEntry<Source = TimedPlayableNote> {
 
 /** What tells the kind of an object: a long note, a key note or an invisible one. */
 type ObjectKind = Pick<TimedPlayableNote, 'invisible' | 'endSeconds'>;
-
-/** Whole microseconds, the unit replays and lane options group objects by. */
-function toMicroseconds(seconds: number): number {
-  return Math.round(seconds * 1_000_000);
-}
 
 function isLongNote(note: ObjectKind): boolean {
   return note.invisible !== true && note.endSeconds !== undefined;

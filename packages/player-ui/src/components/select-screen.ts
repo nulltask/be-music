@@ -1,6 +1,6 @@
 import { html, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { FrameElement } from '../base.ts';
-import type { BeMusicDOMSelectFrame } from '@be-music/player-skin-sdk';
+import { CLEAR_LAMPS, DX_RANK_LABELS, type BeMusicDOMSelectFrame } from '@be-music/player-skin-sdk';
 import { screenStyles } from '../styles/screen.ts';
 
 export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFrame> {
@@ -53,24 +53,8 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
       ['maxLevel', ja ? '譜面レベル 上限' : 'Maximum chart level'],
     ] as const;
     const choices = [
-      [
-        'lamp',
-        ja ? 'クリアランプ' : 'Clear lamp',
-        [
-          'NO_PLAY',
-          'FAILED',
-          'ASSIST_EASY',
-          'LIGHT_ASSIST_EASY',
-          'EASY',
-          'NORMAL',
-          'HARD',
-          'EX_HARD',
-          'FULL_COMBO',
-          'PERFECT',
-          'MAX',
-        ],
-      ],
-      ['djLevel', ja ? 'DJレベル' : 'DJ level', ['AAA', 'AA', 'A', 'B', 'C', 'D', 'E', 'F']],
+      ['lamp', ja ? 'クリアランプ' : 'Clear lamp', CLEAR_LAMPS],
+      ['djLevel', ja ? 'DJレベル' : 'DJ level', DX_RANK_LABELS],
     ] as const;
     const active = [
       ...choices.map(([key, label]) => (filter[key] ? label + ' ' + filter[key].replaceAll('_', ' ') : '')),

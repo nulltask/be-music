@@ -68,6 +68,11 @@ function draftSummary(row: TrackDraftRow): DraftSummary {
     ...(row.add_on_release_id === null && isPublishing(row.state, row.generation, publication)
       ? { publishing: true }
       : {}),
+    ...(publication?.generation === row.generation &&
+    publication.blocked === undefined &&
+    publication.heldBy !== undefined
+      ? { held: true }
+      : {}),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
 }

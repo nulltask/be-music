@@ -1,4 +1,5 @@
 import type { GaugeName } from '../ruleset/gauge-id.ts';
+import type { RulesetId } from '../ruleset/ruleset-id.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
@@ -79,7 +80,7 @@ export interface PlayerGaugeSummary {
    * The source whose gauge {@link type} names, when the play runs another source's gauge than the judge ruleset's own
    * (`'lr2:HARD'` under beatoraja judging, #1171). Absent: the judge ruleset's own.
    */
-  source?: 'lr2' | 'beatoraja' | 'dx' | 'plugout';
+  source?: RulesetId;
   /** True for gauges that fail at 0 % instead of clearing on a threshold (HARD / EX-HARD / HAZARD families). */
   survival?: boolean;
   /** True once a survival gauge bottomed out mid-play; the run keeps judging but can no longer clear. */
@@ -248,7 +249,12 @@ export type PlayerUICommand =
   | { kind: 'hold-lane-until-beat'; channel: string; beat: number }
   | { kind: 'press-lane'; channel: string }
   | { kind: 'release-lane'; channel: string }
+  /**
+   * The POOR image shows from chart second `seconds`, for `DEFAULT_POOR_BGA_DISPLAY_SECONDS`. The engine alone decides
+   * which judgments show it (`showPoorBGA`), so a host only times it; a later judgment does not end it.
+   */
   | { kind: 'trigger-poor-bga'; seconds: number }
+  /** A seek took the play away from the miss: the POOR image is gone at once. */
   | { kind: 'clear-poor-bga' }
   /**
    * A long note's head was hit (or autoplayed) and the hold began. `beat` is the head's beat, which identifies the long

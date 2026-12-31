@@ -2,9 +2,11 @@ import { rightsSchema, REGISTRY_LIMITS } from '@be-music/registry-schema';
 import { and, desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
-import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { runChange } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import {
   ADD_ON_POLICIES,
   distributions,
@@ -15,11 +17,11 @@ import {
   type ReleaseVisibility,
 } from '../db/schema.ts';
 import { hasControlCharacter } from '../http/body.ts';
-import { notFound, Problem } from '../http/problem.ts';
+import { notFound, Problem, type ProblemCode } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
 import {
-  draftRightsStatements,
+  draftRightsRecords,
   latestRightsDeclaration,
   makeRightsDeclaration,
   missingRightsUses,
@@ -56,7 +58,14 @@ export type DraftConfig = v.InferOutput<typeof draftConfigSchema>;
 
 /** Consent to publish this generation with the settings the account submitted. */
 export type StoredDraftConfig = DraftConfig & {
-  publication?: { accountSub: string; generation: number; blocked?: string };
+  publication?: {
+    accountSub: string;
+    generation: number;
+    /** The problem that ended it; the author has to send the registration again. */
+    blocked?: ProblemCode;
+    /** The held Releases it waits for a moderator to decide on (`src/releases/holds.ts`). */
+    heldBy?: string[];
+  };
 };
 
 export const draftCreateSchema = v.strictObject({
@@ -111,7 +120,12 @@ async function draftPackage(c: RegistryData, packageId: string) {
      from packages c left join package_drafts cd on cd.package_id = c.id where c.id = ?`,
   )
     .bind(packageId)
-    .first<DraftPackage & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }>();
+    .first<
+      Row<'packages', 'id' | 'slug' | 'title' | 'owner_publisher_id' | 'state'> & {
+        draft_visibility: string;
+        entries: number;
+      }
+    >();
 }
 
 /** The release visibilities a Package lists: a public one only public releases, an unlisted one unlisted too. */
@@ -258,7 +272,7 @@ export async function createDraft(
        where r.distribution_id = ? order by r.revision desc limit 1`,
     )
       .bind(input.distributionId)
-      .first<{ add_on_release_id: string | null }>();
+      .first<Row<'drafts', 'add_on_release_id'>>();
     mainReleaseId = previous?.add_on_release_id ?? mainReleaseId;
   }
   if (input.packageId !== undefined) {
@@ -286,24 +300,26 @@ export async function createDraft(
     createdAt: now,
     updatedAt: now,
     archivedAt: null,
+    waitedAt: null,
   };
   const audit = { actorSub: actor.sub, publisherId: publisher.id, action: 'draft.create', targetId: id };
   if (options.resumeUpdate && row.distributionId !== null) {
     // A second tab may have started an update since the lookup. Check again in the same write as the insert.
-    const [insert] = await c.env.DB.batch([
-      c.env.DB.prepare(`insert into drafts (publisher_id, distribution_id, id, created_by_account_sub, add_on_release_id, config_json, created_at, updated_at)
+    const inserted = await runChange(c.env.DB, {
+      change:
+        c.env.DB.prepare(`insert into drafts (publisher_id, distribution_id, id, created_by_account_sub, add_on_release_id, config_json, created_at, updated_at)
         select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 where not exists (${ACTIVE_UPDATE})`).bind(
-        publisher.id,
-        row.distributionId,
-        id,
-        actor.sub,
-        mainReleaseId,
-        row.configJSON,
-        now,
-      ),
-      auditIfChangedStatement(c, audit),
-    ]);
-    if (!insert.meta.changes) {
+          publisher.id,
+          row.distributionId,
+          id,
+          actor.sub,
+          mainReleaseId,
+          row.configJSON,
+          now,
+        ),
+      records: [auditRecord(c, audit)],
+    });
+    if (!inserted) {
       const existing = await activeUpdateId(c, publisher.id, row.distributionId);
       if (!existing) throw new Problem(409, 'invalid-state', 'The update changed. Reload the track and try again.');
       return draftView(c, (await loadDraftFor(c, actor, existing)).draft, publisher);
@@ -426,8 +442,8 @@ export async function updateDraftConfig(
   };
   const DB = c.env.DB;
   const moved = `exists (select 1 from drafts where id = ?1 and generation = ?3)`;
-  const [updated] = await DB.batch([
-    toStatement(
+  const updated = await runChange(DB, {
+    change: toStatement(
       c,
       db
         .update(drafts)
@@ -440,31 +456,34 @@ export async function updateDraftConfig(
         })
         .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration), eq(drafts.state, draft.state))),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'draft.update',
-      targetId: draftId,
-      detail: { generation: next.generation, fields: Object.keys(patch) },
-    }),
-    ...(declaration === undefined ? [] : draftRightsStatements(c, declaration)),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'draft.update',
+        targetId: draftId,
+        detail: { generation: next.generation, fields: Object.keys(patch) },
+      }),
+      ...(declaration === undefined ? [] : draftRightsRecords(c, declaration)),
+    ],
     // The stopped scan and the inventory it reads follow the draft to its new generation, or a retry would be refused
     // as a job of an older generation and the draft could only leave FAILED or CANCELLED by uploading again.
-    ...(stopped?.kind === 'scan'
-      ? [
-          DB.prepare(
-            `update jobs set generation = ?3
+    after:
+      stopped?.kind === 'scan'
+        ? [
+            DB.prepare(
+              `update jobs set generation = ?3
              where id = ?4 and draft_id = ?1 and generation = ?2 and state in ('failed', 'cancelled') and ${moved}`,
-          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
-          DB.prepare(
-            `update upload_inventory set generation = ?3
+            ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+            DB.prepare(
+              `update upload_inventory set generation = ?3
              where draft_id = ?1 and generation = ?2 and ${moved}
                and exists (select 1 from jobs where id = ?4 and generation = ?3)`,
-          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
-        ]
-      : []),
-  ]);
-  if (updated!.meta.changes === 0) {
+            ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+          ]
+        : [],
+  });
+  if (!updated) {
     // The scan started or finished between the read and the update: the draft is at the same generation in its next
     // state, so the edit is read again from there. A READY draft does not move without a new generation.
     if (scanning && retriesWhileScanning > 0) {

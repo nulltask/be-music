@@ -11,6 +11,7 @@ import type { RulesetConfig } from '../ruleset/definitions.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgmentKind } from './scoring.ts';
 import type { PlayerUILongNoteMode } from './ui-signal-bus.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Pure judgment rules of the live engine: timing classification, long-note judgment merging and a long
@@ -24,7 +25,7 @@ import type { PlayerUILongNoteMode } from './ui-signal-bus.ts';
  * instant is rounded on its own, as the replay holds them.
  */
 export function judgeDeltaUs(noteSeconds: number, inputSeconds: number): number {
-  return Math.round(noteSeconds * 1e6) - Math.round(inputSeconds * 1e6);
+  return toMicroseconds(noteSeconds) - toMicroseconds(inputSeconds);
 }
 
 /** How late (positive) or early an input is, in milliseconds that are whole microseconds like {@link judgeDeltaUs}. */

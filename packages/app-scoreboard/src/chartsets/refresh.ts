@@ -38,7 +38,8 @@ const confirmedSinceCheck = (db: Database) =>
 /**
  * Asks BMS Search which work a chart belongs to and files the chart under that chartset (or under none). A chart with
  * no confirmed file has nothing to look up: it stays where it is filed and is only marked checked. When BMS Search
- * cannot be reached the chart stays unchecked, so the next run tries again.
+ * cannot be reached the chart stays due, behind the other charts that are: it is marked asked first, so one that keeps
+ * failing, or that ends the run, never holds the others up.
  */
 export async function refreshChartset(
   db: Database,
@@ -46,6 +47,10 @@ export async function refreshChartset(
   chartFingerprint: string,
   now: number,
 ): Promise<void> {
+  await db
+    .update(chart)
+    .set({ chartsetAskedAt: new Date(now) })
+    .where(eq(chart.chartFingerprint, chartFingerprint));
   const aliases = await db
     .select({ kind: confirmedChartFile.kind, hash: confirmedChartFile.hash })
     .from(confirmedChartFile)
@@ -99,8 +104,9 @@ export async function refreshChartsetIfUnchecked(
 }
 
 /**
- * The scheduled run: asks BMS Search about up to {@link REFRESH_BATCH} charts, never-checked ones first, then, oldest
- * answer first, the ones past their re-check period or with a file confirmed since. Returns how many it asked about.
+ * The scheduled run: asks BMS Search about up to {@link REFRESH_BATCH} charts it owes an answer about: never checked, past
+ * their re-check period, or with a file confirmed since. The charts never asked about come first, then the ones asked
+ * longest ago, answered or not. Returns how many it asked about.
  */
 export async function refreshStaleChartsets(
   db: Database,
@@ -119,7 +125,7 @@ export async function refreshStaleChartsets(
         and(isNull(chart.chartsetId), lt(chart.chartsetCheckedAt, new Date(now - RECHECK_UNLINKED_MS))),
       ),
     )
-    .orderBy(asc(chart.chartsetCheckedAt))
+    .orderBy(asc(chart.chartsetAskedAt))
     .limit(limit);
   for (const { chartFingerprint } of due) {
     await refreshChartset(db, lookup, chartFingerprint, now);

@@ -51,9 +51,9 @@ describe('resolveCourseTarget', () => {
     expect(of('RANK_NEXT', 300)).toEqual({ name: 'NEXT RANK', exScore: 320 });
   });
 
-  test('reads NO DATA with a score of 0 for a target the course has no score for', () => {
+  test('gives none for a target the course has no score for', () => {
     const options = { scoreTarget: 'IR_RANK_1', scoreTargetRate: 90 } as const;
-    expect(resolveCourseTarget(options, { totalNotes: 270 })).toEqual({ name: 'NO DATA', exScore: 0 });
+    expect(resolveCourseTarget(options, { totalNotes: 270 })).toBeUndefined();
   });
 });
 

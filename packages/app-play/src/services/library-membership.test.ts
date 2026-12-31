@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
-import { LibraryMembership } from './library-membership.ts';
-import { libraryKey, setLibraryOwner } from './library-owner.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { LibraryMembership, withGuestMembership } from './library-membership.ts';
+import { storageKey, setLibraryOwner } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
 
 const uuid = '12345678-1234-1234-1234-123456789abc';
 const row = 'registry:' + registryOrigin(globalThis.location?.hostname ?? 'localhost') + ':' + uuid + ':' + uuid;
@@ -62,7 +65,7 @@ describe('library preference synchronization', () => {
     local.setExcluded(row, true);
     await Promise.resolve();
     expect(local.pending).toBe(true);
-    expect(map.get(libraryKey('be-music.library-membership'))).toContain('"dirty":true');
+    expect(map.get(storageKey('be-music.library-membership'))).toContain('"dirty":true');
     const next = new LibraryMembership(vi.fn());
     next.setExcluded('local:path', true);
     next.setExcluded('registry:https://external.example:' + uuid + ':' + uuid, true);
@@ -70,6 +73,25 @@ describe('library preference synchronization', () => {
     expect(data().excluded).toEqual([row]);
     expect(next.isExcluded('local:path')).toBe(true);
     expect(next.pending).toBe(false);
+  });
+  test('adds the choices of a merged guest to the account’s, whose own choice for a chart stays', async () => {
+    const { map, data } = setup();
+    const other = row.replace(/abc$/, 'abd');
+    const own = new LibraryMembership(vi.fn());
+    own.setExcluded('include:' + row, true);
+    await own.sync();
+    const key = storageKey('be-music.library-membership');
+    const guest = { folders: ['package:' + uuid], excluded: [row, other], revision: 7 };
+    const added = withGuestMembership(map.get(key)!, guest);
+    map.set(key, added);
+    const membership = new LibraryMembership(vi.fn());
+    expect(membership.pending).toBe(true);
+    await membership.sync();
+    expect(membership.pending).toBe(false);
+    expect(data()).toMatchObject({ folders: ['package:' + uuid], excluded: ['include:' + row, other] });
+    // Nothing is left to add.
+    expect(withGuestMembership(map.get(key)!, guest)).toBe(map.get(key));
+    expect(withGuestMembership(added, 'unreadable')).toBe(added);
   });
   test('does not apply a delayed response after an account switch', async () => {
     const { remote } = setup();
@@ -154,7 +176,7 @@ describe('library preference synchronization', () => {
     setLibraryOwner('guest');
     const membership = new LibraryMembership(vi.fn());
     membership.setExcluded(row, true);
-    map.set(libraryKey('be-music.library-membership'), '{');
+    map.set(storageKey('be-music.library-membership'), '{');
     membership.setFolderOnly(pack, true);
     const later = new LibraryMembership(vi.fn());
     expect(later.isExcluded(row)).toBe(true);

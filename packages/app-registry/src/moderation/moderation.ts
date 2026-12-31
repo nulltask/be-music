@@ -1,11 +1,14 @@
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
-import { newId, requireAccount, type Actor, type AppContext } from '../context.ts';
+import { auditRecord } from '../audit.ts';
+import { outboxRecord } from '../catalogs/events.ts';
+import { requireAccount, type Actor, type AppContext } from '../context.ts';
+import { NextChange, runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { releases, REPORT_STATUSES } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { releaseManifestURL, takedownStatements } from '../releases/publish.ts';
+import { releaseManifestURL, takeDown } from '../releases/publish.ts';
 
 /** The Accounts (OIDC `sub`) that moderate this Registry, from `MODERATOR_SUBS` (comma-separated). */
 export function moderatorsOf(env: Env): ReadonlySet<string> {
@@ -67,20 +70,11 @@ export async function listReports(
      where rp.status = ? order by rp.created_at, rp.id limit 100`,
   )
     .bind(parsed.output.status)
-    .all<{
-      id: string;
-      category: string;
-      status: string;
-      created_at: number;
-      reporter_sub: string | null;
-      evidence_key: string;
-      release_id: string;
-      distribution_id: string;
-      revision: number;
-      state: string;
-      held_at: number | null;
-      title: string;
-    }>();
+    .all<
+      Row<'reports', 'id' | 'category' | 'status' | 'created_at' | 'reporter_sub' | 'evidence_key'> &
+        Row<'releases', 'distribution_id' | 'revision' | 'state' | 'held_at'> &
+        Row<'tracks', 'title'> & { release_id: Cell<'releases', 'id'> }
+    >();
   const listings: ReportListing[] = [];
   for (const row of rows.results) {
     const evidence = (await (await c.env.ARTIFACTS?.get(row.evidence_key))?.json().catch(() => null)) as {
@@ -121,17 +115,7 @@ export const decisionSchema = v.strictObject({
   note: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(1000))),
 });
 
-const auditStatement = (
-  c: AppContext,
-  actor: Actor,
-  action: string,
-  targetId: string,
-  detail: Record<string, unknown>,
-) =>
-  c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     values (?, ?, null, ?, ?, ?, ?, ?)`,
-  ).bind(newId(c), actor.sub, action, targetId, c.get('requestId'), c.get('deps').now(), JSON.stringify(detail));
+const alreadyDecided = () => new Problem(409, 'invalid-state', 'The report was already decided.');
 
 /**
  * A moderator's decision on an open report (section 10.1). `takedown` takes the Release down for good (republishing
@@ -146,41 +130,47 @@ export async function decideReport(
 ): Promise<{ id: string; status: string }> {
   const report = await c.env.DB.prepare('select release_id, status from reports where id = ?')
     .bind(reportId)
-    .first<{ release_id: string; status: string }>();
+    .first<Row<'reports', 'release_id' | 'status'>>();
   if (report === null) throw notFound('The report');
-  if (report.status !== 'open') throw new Problem(409, 'invalid-state', 'The report was already decided.');
+  if (report.status !== 'open') throw alreadyDecided();
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, report.release_id) });
   if (release === undefined) throw notFound('The release');
   const status = input.decision === 'takedown' ? 'resolved' : 'dismissed';
   const DB = c.env.DB;
-  const close = DB.prepare(`update reports set status = ? where id = ? and status = 'open'`).bind(status, reportId);
-  const detail = { reportId, releaseId: release.id, note: input.note ?? null };
-  if (input.decision === 'takedown') {
-    await DB.batch([
-      close,
-      ...takedownStatements(c, release, {
+  const takedown = input.decision === 'takedown';
+  const closing = {
+    change: DB.prepare(`update reports set status = ? where id = ? and status = 'open'`).bind(status, reportId),
+    records: [
+      auditRecord(c, {
         actorSub: actor.sub,
-        publisherId: null,
-        action: 'moderation.takedown',
-        reason: input.note,
+        action: takedown ? 'moderation.report.resolve' : 'moderation.report.dismiss',
+        targetId: reportId,
+        detail: { reportId, releaseId: release.id, note: input.note ?? null },
       }),
-      auditStatement(c, actor, 'moderation.report.resolve', reportId, detail),
-    ]);
-  } else {
-    await DB.batch([
-      close,
-      // The hold belongs to the rights reports (section 10.1): it lifts only when this decision closed the report and
-      // no other rights report on the Release is still open. The outbox event right after it is written only if this
-      // lifted the hold (`changes()`).
-      DB.prepare(
-        `update releases set held_at = null
-         where id = ?1 and held_at is not null and changes() > 0
-           and not exists (select 1 from reports where release_id = ?1 and category = 'rights' and status = 'open')`,
-      ).bind(release.id),
-      outboxStatement(c, 'release.restored', { releaseId: release.id }, IF_CHANGED),
-      auditStatement(c, actor, 'moderation.report.dismiss', reportId, detail),
-    ]);
-  }
+    ],
+  };
+  const closed = await (takedown
+    ? takeDown(
+        c,
+        release,
+        { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason: input.note },
+        closing,
+      )
+    : runChange(DB, {
+        ...closing,
+        // The hold belongs to the rights reports (section 10.1): it lifts only when this decision closed the report
+        // and no other rights report on the Release is still open.
+        next: new NextChange(
+          DB,
+          `update releases set held_at = null
+           where id = ?1 and held_at is not null
+             and not exists (select 1 from reports where release_id = ?1 and category = 'rights' and status = 'open')`,
+          [release.id],
+          { records: [outboxRecord(c, 'release.restored', { releaseId: release.id })] },
+        ),
+      }));
+  // Another moderator decided meanwhile, and that decision stands.
+  if (!closed) throw alreadyDecided();
   return { id: reportId, status };
 }
 
@@ -193,9 +183,7 @@ export async function moderatorTakedown(c: AppContext, actor: Actor, releaseId: 
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (release === undefined) throw notFound('The release');
   if (release.state === 'published') {
-    await c.env.DB.batch(
-      takedownStatements(c, release, { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason }),
-    );
+    await takeDown(c, release, { actorSub: actor.sub, publisherId: null, action: 'moderation.takedown', reason });
   }
   return { id: releaseId, state: 'yanked' as const };
 }

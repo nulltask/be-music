@@ -1,5 +1,6 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import type { ResolvedChart, ResolvedNote, ScrollTimelinePoint, TimingResolver } from '@be-music/chart-model';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** A scroll speed a recorded play drew, from a chart time on (`ReplayScrollPoint`). */
 export interface RecordedScrollPoint {
@@ -15,7 +16,7 @@ export function recordScrollTimeline(
   timeline: readonly ScrollTimelinePoint[],
   timing: Pick<TimingResolver, 'beatToSeconds'>,
 ): Array<{ timeUs: number; speed: number }> {
-  return timeline.map(({ beat, speed }) => ({ timeUs: Math.round(timing.beatToSeconds(beat) * 1e6), speed }));
+  return timeline.map(({ beat, speed }) => ({ timeUs: toMicroseconds(timing.beatToSeconds(beat)), speed }));
 }
 
 /** Whether a recorded point stands at `beat` of the chart. */

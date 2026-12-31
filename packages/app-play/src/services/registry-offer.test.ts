@@ -1,5 +1,5 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
 import {
@@ -17,6 +17,10 @@ import {
   type OfferedPackage,
 } from './registry-offer.ts';
 import { LIST_RETRY_MS, type ListPage } from './paged-list.ts';
+
+// Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
+beforeEach(() => vi.stubGlobal('navigator', {}));
+afterEach(() => void vi.unstubAllGlobals());
 
 const origin = 'https://registry.example';
 const summary: CatalogChart = {
@@ -297,7 +301,7 @@ describe('RegistryExplore', () => {
     expect(folder(0)?.label).toBe('Pack 3');
   });
 
-  test('isolates feed snapshots, retains the last good page and starts a fresh generation on refresh', async () => {
+  test('isolates feed snapshots, and refreshes both from a fresh generation', async () => {
     const { explore, packages, pages, newest, folder, flush } = harness();
     explore.start();
     packages[0]!.resolve({ items: [pack(1)], snapshotId: 'packs', nextCursor: 'p' });
@@ -310,7 +314,6 @@ describe('RegistryExplore', () => {
     packages[1]!.resolve({ items: [pack(2)], snapshotId: 'packs' });
     pages[1]!.resolve({ items: [offered(2)], snapshotId: 'changed' });
     await flush();
-    expect(explore.needsRefresh).toBe(true);
     expect(newest()).toEqual(['01']);
     expect(folder(1)?.label).toBe('Pack 2');
     const refresh = explore.refresh();
@@ -538,17 +541,77 @@ describe('RegistryExplore', () => {
     expect(pages).toHaveLength(2);
   });
 
-  test('keeps the old page on conflict and waits for explicit refresh', async () => {
+  test('goes on by itself after the Registry changed the list', async () => {
+    const { explore, pages, packages, flush, newest } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [] });
+    pages[0]!.resolve({ items: [offered(3), offered(2)], snapshotId: 'old', nextCursor: 'old-1' });
+    await flush();
+    explore.more(NEWEST_MORE_ID);
+    pages[1]!.reject(
+      await readNewestPage(origin, 'old-1', { fetch: async () => new Response(null, { status: 409 }) }).then(
+        () => new Error('read'),
+        (error: Error) => error,
+      ),
+    );
+    await flush();
+    // The rows stay under the player, and the folder still says that there is more.
+    expect(newest()).toEqual(['03', '02']);
+    expect(explore.needsRefresh).toBe(false);
+    expect(explore.sources()?.newest).toMatchObject({ loading: false, moreId: NEWEST_MORE_ID });
+    explore.more(NEWEST_MORE_ID);
+    expect(pages[2]).toMatchObject({ cursor: undefined, snapshotId: undefined });
+    pages[2]!.resolve({ items: [offered(4), offered(3)], snapshotId: 'new', nextCursor: 'new-1' });
+    await flush();
+    expect(newest()).toEqual(['04', '03', '02']);
+    explore.more(NEWEST_MORE_ID);
+    expect(pages[3]).toMatchObject({ cursor: 'new-1', snapshotId: 'new' });
+    pages[3]!.resolve({ items: [offered(2), offered(1)], snapshotId: 'new' });
+    await flush();
+    expect(newest()).toEqual(['04', '03', '02', '01']);
+    expect(explore.sources()?.newest?.moreId).toBeUndefined();
+    expect(packages).toHaveLength(1);
+  });
+
+  test('keeps an opened Package open while the Packages are read again', async () => {
+    const { explore, packages, pages, opened, flush, chartsIn, folder } = harness();
+    explore.start();
+    pages[0]!.resolve({ items: [] });
+    packages[0]!.resolve({ items: [pack(2)], snapshotId: 'old', nextCursor: 'old-1' });
+    await flush();
+    explore.more(`${PACKAGE_MORE_PREFIX}p2`);
+    opened[0]!.resolve([offered(7)]);
+    await flush();
+    explore.more(PACKAGES_MORE_ID);
+    packages[1]!.resolve({ items: [pack(1)], snapshotId: 'new' });
+    await flush();
+    explore.more(PACKAGES_MORE_ID);
+    packages[2]!.resolve({ items: [pack(3), pack(2)], snapshotId: 'new' });
+    await flush();
+    expect(folder(1)?.label).toBe('Pack 2');
+    expect(chartsIn(1)).toEqual(['07']);
+    expect(opened).toHaveLength(1);
+  });
+
+  test('reports a list that starts over as one with more to read', async () => {
+    const { explore, pages, packages, flush } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [] });
+    pages[0]!.resolve({ items: [offered(1)], snapshotId: 'old', nextCursor: 'old-1' });
+    await flush();
+    const extended = explore.extendDiscovery();
+    pages[1]!.resolve({ items: [offered(2)], snapshotId: 'new' });
+    expect(await extended).toBe('more');
+  });
+
+  test('waits for an explicit refresh when a page names one read before as the next', async () => {
     const { explore, pages, packages, flush, newest, wait } = harness();
     explore.start();
     pages[0]!.resolve({ items: [offered(1)], nextCursor: 'old' });
     packages[0]!.resolve({ items: [] });
     await flush();
     explore.more(NEWEST_MORE_ID);
-    const failure = await readNewestPage(origin, 'old', {
-      fetch: async () => new Response(null, { status: 409 }),
-    }).catch((error) => error);
-    pages[1]!.reject(failure);
+    pages[1]!.resolve({ items: [offered(2)], nextCursor: 'old' });
     await flush();
     expect(explore.needsRefresh).toBe(true);
     expect(newest()).toEqual(['01']);

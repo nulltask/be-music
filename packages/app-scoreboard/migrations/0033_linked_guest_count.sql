@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `linked_guest_count` integer DEFAULT 0 NOT NULL;

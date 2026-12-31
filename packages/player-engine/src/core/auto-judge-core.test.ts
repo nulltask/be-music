@@ -43,6 +43,7 @@ function createAuto(ruleset: RulesetId, chart: BeMusicJSON = CHART, omitTraceEff
       scorableNotes: prepared.scorableNotes,
       landmineNotes: prepared.landmineNotes,
       invisibleNotes: prepared.invisibleNotes,
+      freeZoneNotes: prepared.freeZoneNotes,
       dummyNotes: prepared.dummyNotes,
       keyLabels: new Map([
         ['11', 'z'],

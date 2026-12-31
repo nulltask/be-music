@@ -18,6 +18,7 @@ import { createReplayJudgeNotes, type ReplayJudgeNotes } from './replay-judge-no
 import { buildRulesetResult } from './ruleset-result.ts';
 import { courseStageCarryCombo } from './rulesets.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Re-judges a replay with the judge core that judged the play (ADR 0078): the core is given the notes, the inputs and the
@@ -75,7 +76,7 @@ export function judgeReplay(
   // When a judgment is made: at the input it answers, at the block an input waited for, or as time falls due, which is
   // in the step to the microsecond after.
   const toHeardUs = (): number => {
-    const steppedUs = Math.round(state.advancedThroughSeconds * 1e6);
+    const steppedUs = toMicroseconds(state.advancedThroughSeconds);
     if (state.judgesWaitingInput) return steppedUs;
     return steppedUs > inputs.judgedThroughUs ? steppedUs - 1 : steppedUs;
   };
@@ -87,7 +88,7 @@ export function judgeReplay(
         atUs,
         judgment: JUDGMENT_KINDS[judgment.kind],
         channel: judgment.channel,
-        ...(judgment.note !== undefined ? { noteTimeUs: Math.round(judgment.note.seconds * 1e6) } : {}),
+        ...(judgment.note !== undefined ? { noteTimeUs: toMicroseconds(judgment.note.seconds) } : {}),
         settlesNote: judgment.settlesNote,
         ...(judgment.signedDeltaMs !== undefined ? { deltaUs: 0 - Math.round(judgment.signedDeltaMs * 1000) } : {}),
         combo: score.scoreTracker.combo,
@@ -133,6 +134,7 @@ export function judgeReplay(
       // the one it recorded.
       invisibleNotes: [],
       dummyNotes: undefined,
+      freeZoneNotes: undefined,
       laneSoundNotes: [],
       wavResources: {},
       landmineSampleKeys: undefined,
