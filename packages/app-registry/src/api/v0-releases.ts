@@ -9,6 +9,7 @@ import { requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { publishDraft, publishSchema, yankRelease, yankSchema } from '../releases/publish.ts';
 import {
   distributionView,
@@ -64,19 +65,18 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     return privateJSON(c, release);
   });
 
-  v0.get('/distributions/:id', async (c) => {
+  publicRead(v0, '/distributions/:id', async (c) => {
     // The answer depends on who asks (private Releases), so no shared cache keeps it.
     return privateJSON(c, await distributionView(c, uuidParam(c, 'id')));
   });
 
-  v0.get('/releases/:id', async (c) => {
-    c.header('access-control-allow-origin', '*');
+  publicRead(v0, '/releases/:id', async (c) => {
     const view = await publicReleaseView(c, uuidParam(c, 'id'));
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     return c.json(view);
   });
 
-  v0.get('/distributions/:id/releases/:revision/manifest', async (c) => {
+  publicRead(v0, '/distributions/:id/releases/:revision/manifest', async (c) => {
     const revision = c.req.param('revision');
     if (!/^[1-9]\d{0,8}$/.test(revision)) throw new Problem(404, 'not-found', 'No such release.');
     return serveReleaseManifest(c, uuidParam(c, 'id'), Number(revision));
@@ -84,7 +84,7 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
 
   // A Release by its ID alone, so a link or an embed (`/embed/?release=<id>` on Be-Music Play) needs no Distribution.
   // The manifest's URLs are absolute (section 4.4), so serving it here reads the same as from its canonical URL.
-  v0.get('/releases/:id/manifest', async (c) => {
+  publicRead(v0, '/releases/:id/manifest', async (c) => {
     const row = await c.env.DB.prepare('select distribution_id, revision from releases where id = ?')
       .bind(uuidParam(c, 'id'))
       .first<{ distribution_id: string; revision: number }>();
@@ -92,41 +92,36 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     return serveReleaseManifest(c, row.distribution_id, row.revision);
   });
 
-  v0.get('/charts/resolve', async (c) => {
+  publicRead(v0, '/charts/resolve', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
-    c.header('access-control-allow-origin', '*');
     return c.json(await resolveCharts(c, c.req.query()));
   });
 
   // A public page's URL has a slug; what follows or adds its subject needs the ID (section 3.5).
-  v0.get('/pages/resolve', async (c) => {
+  publicRead(v0, '/pages/resolve', async (c) => {
     const subject = await resolvePage(c, c.req.query());
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     return c.json(subject);
   });
 
-  v0.get('/tracks', async (c) => {
+  publicRead(v0, '/tracks', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
-    c.header('access-control-allow-origin', '*');
     return c.json(await searchTracks(c, c.req.query()));
   });
 
   // Be-Music Play's "Discover the Registry" folder (src/discover/discover.ts).
-  v0.get('/discover/new', async (c) => {
+  publicRead(v0, '/discover/new', async (c) => {
     c.header('cache-control', 'no-store');
-    c.header('access-control-allow-origin', '*');
     return c.json(await newestReleases({ env: c.env, now: c.get('deps').now }, c.req.query()));
   });
 
-  v0.get('/discover/packages', async (c) => {
+  publicRead(v0, '/discover/packages', async (c) => {
     c.header('cache-control', 'no-store');
-    c.header('access-control-allow-origin', '*');
     return c.json(await offeredPackages(c, c.req.query()));
   });
 
-  v0.get('/tracks/:id', async (c) => {
+  publicRead(v0, '/tracks/:id', async (c) => {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
-    c.header('access-control-allow-origin', '*');
     return c.json(await trackView(c, uuidParam(c, 'id')));
   });
 
