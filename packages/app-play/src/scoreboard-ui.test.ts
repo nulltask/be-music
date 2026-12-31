@@ -116,6 +116,24 @@ describe('ScoreboardPanel', () => {
     expect(accountRead.mock.calls.map(([account]) => account?.handle)).toEqual(['ann', 'ann']);
   });
 
+  test('goes to sign in again only where it may, once the session cannot be renewed on the page', async () => {
+    const { panel, session } = panelReading({ submitToScoreboard: false, scoreboardSubmitRule: 'improved' });
+    const location = { pathname: '/', search: '?a', hash: '', assign: vi.fn(), reload: vi.fn() };
+    vi.stubGlobal('location', location);
+    const window = {};
+    vi.stubGlobal('window', Object.assign(window, { top: window }));
+    session.mockResolvedValue(answer('ann'));
+    await panel.refreshAccount();
+    session.mockResolvedValue({ account: undefined, reached: false, silentSignIn: true });
+    // After a play: the result stays on screen.
+    await panel.refreshAccount();
+    expect(location.assign).not.toHaveBeenCalled();
+    await panel.refreshAccount({ signInSilently: true });
+    expect(location.assign).toHaveBeenCalledExactlyOnceWith('/api/auth/sign-in?automatic=1&returnTo=%2F%3Fa');
+    expect(location.reload).not.toHaveBeenCalled();
+    expect(panel.playerName).toBe('@ann');
+  });
+
   test('shows the account asked for last, whichever answer comes last', async () => {
     const { panel, session } = panelReading({ submitToScoreboard: false, scoreboardSubmitRule: 'improved' });
     const answers: ((read: ReturnType<typeof answer>) => void)[] = [];
