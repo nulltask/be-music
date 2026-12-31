@@ -1,22 +1,13 @@
-import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import { beatorajaClearType } from '@be-music/player-engine/course';
+import { CLEAR_LAMPS, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type { PlayOptions } from '@be-music/player-scene-model';
 import { BEATORAJA_BUTTON, BEATORAJA_NUM } from '../runtime-ids.ts';
 import { beatorajaClearLampOp } from './clear-lamp.ts';
 
 /** beatoraja's clear types (`ClearType.id`), which its lamp images and lamp numbers follow. */
-export const BEATORAJA_CLEAR_INDICES: Readonly<Record<ClearLamp, number>> = {
-  NO_PLAY: 0,
-  FAILED: 1,
-  ASSIST_EASY: 2,
-  LIGHT_ASSIST_EASY: 3,
-  EASY: 4,
-  NORMAL: 5,
-  HARD: 6,
-  EX_HARD: 7,
-  FULL_COMBO: 8,
-  PERFECT: 9,
-  MAX: 10,
-};
+export const BEATORAJA_CLEAR_INDICES = Object.fromEntries(
+  CLEAR_LAMPS.map((lamp) => [lamp, beatorajaClearType(lamp)]),
+) as Readonly<Record<ClearLamp, number>>;
 const LAMP_OP_INDICES = new Map(
   Object.entries(BEATORAJA_CLEAR_INDICES).map(([lamp, index]) => [beatorajaClearLampOp(lamp as ClearLamp), index]),
 );
