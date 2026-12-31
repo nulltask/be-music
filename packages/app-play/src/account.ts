@@ -1,6 +1,7 @@
 import { localOnly } from './local-only.ts';
-import { libraryOwner } from './services/library-owner.ts';
+import { currentLibraryOwner, libraryOwner } from './services/library-owner.ts';
 import { playerText } from './player-copy.ts';
+import { readRenewedSession, readSession, renewSession } from './session-renewal.ts';
 
 /** The player's Scoreboard account as `GET /api/v0/me` reports it. */
 export interface ScoreboardAccount {
@@ -47,24 +48,23 @@ export async function loadScoreboardAccount(doFetch: typeof fetch = fetch): Prom
 
 /**
  * {@link loadScoreboardAccount}, saying whether the Scoreboard answered: `reached` is false when a request failed (no
- * network, the page unloading), so the account is unknown rather than signed out.
+ * network, the page unloading), so the account is unknown rather than signed out. A page of an account renews a session
+ * that has ended, which is neither a sign-out nor another player; `silentSignIn` says that a navigation could sign in.
  */
 export async function readScoreboardAccount(
   doFetch: typeof fetch = fetch,
+  renew: () => Promise<void> = renewSession,
 ): Promise<{ account: ScoreboardAccount | undefined; reached: boolean; silentSignIn?: boolean; owner?: string }> {
   try {
     if (localOnly) return { account: undefined, reached: false };
-    const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
-    const data: unknown = session.ok ? await session.json() : undefined;
-    if (!session.ok || data === null)
-      return {
-        account: undefined,
-        reached: session.ok,
-        ...(session.ok ? { owner: libraryOwner(null)! } : {}),
-        // `SILENT_SIGN_IN_HEADER` of `@be-music/service-auth-client`, which this browser bundle does not import.
-        ...(session.headers.get('be-music-sign-in') === 'available' ? { silentSignIn: true } : {}),
-      };
-    const owner = libraryOwner(data);
+    const ofAccount = currentLibraryOwner()?.startsWith('account-') === true;
+    const session = await (ofAccount ? readRenewedSession(doFetch, renew) : readSession(doFetch));
+    if (!session.answered) return { account: undefined, reached: false };
+    const silentSignIn = session.renewable ? { silentSignIn: true } : {};
+    // Someone is still signed in to Accounts, but the session could not be renewed: that is not an answer.
+    if (ofAccount && session.renewable) return { account: undefined, reached: false, ...silentSignIn };
+    if (!session.signedIn) return { account: undefined, reached: true, owner: libraryOwner(null)!, ...silentSignIn };
+    const { owner } = session;
     const response = await doFetch('/api/v0/me', { credentials: 'same-origin' });
     return response.ok
       ? { account: (await response.json()) as ScoreboardAccount, reached: true, ...(owner ? { owner } : {}) }
