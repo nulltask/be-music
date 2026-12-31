@@ -520,3 +520,5 @@ An arrow is an import; a dotted one is for types only. The rules:
 - **Only the audio layer creates an audio context.** `runtime/` creates the system context (`audio-service.ts`), each play's graph (`play-audio-graph.ts`) and the offline contexts of the keep-pitch stretch (`time-stretch-signalsmith.ts`) and the loudness analysis (`loudness-render.ts`). Everything else, the web player included, plays through the audio service and names `AudioContext` only as a type.
 
 Tests are exempt. The built-in skins also keep their own, stricter boundary: `skins/boundary.test.ts` lets a skin import only the skin SDK, its rendering framework and its own files.
+
+What the player does around a skin and the skin API has no field for is in `skins/built-in-features.ts`: whether the skin draws the LIFT and takes the cover keys, the look of the BPM-change warning over it, and whether the web player keeps its panels below the select screen's stage. A built-in skin in `skins/built-in.ts` does not compile without its features; an added skin takes `ADDED_SKIN_FEATURES`.

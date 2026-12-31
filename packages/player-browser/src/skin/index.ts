@@ -46,6 +46,11 @@ export * from './be-music/index.ts';
 // The built-in Be-Music Skins, drawn when neither an LR2 nor a beatoraja theme is loaded, or when a loaded theme doesn't
 // cover the scene or the chart's variant. `BUILT_IN_BE_MUSIC_SKINS` is the default set, in picker order.
 export { BUILT_IN_BE_MUSIC_SKINS } from '../skins/built-in.ts';
+export {
+  resolveBeMusicSkinFeatures,
+  type BeMusicSkinFeatures,
+  type BPMChangeWarningStyle,
+} from '../skins/built-in-features.ts';
 export { plainSkin } from '../skins/plain/index.ts';
 export { synesthesiaSkin } from '../skins/synesthesia/index.ts';
 
