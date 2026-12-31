@@ -11,7 +11,6 @@ import {
   type ReplayRulesetResult,
   type ReplayUnrankedReason,
 } from '@be-music/player-engine/replay';
-import { refreshChartListing } from '../charts.ts';
 import { isListableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, score, scoreResult } from '../db/schema.ts';
@@ -223,8 +222,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     };
   }
 
-  // This play may be the one that lists the chart, which decides whom the ranks and player counts tell of: listed first.
-  await refreshChartListing(db, chartFingerprint);
+  // The batch may have listed the chart, which decides whom the ranks and player counts tell of: they are read after it.
   const rankedOutcomes = await Promise.all(
     ranked.map(async ({ ruleset, result, lamp, missCount }): Promise<RulesetOutcome> => {
       const before = bestsBefore.find((row) => row.ruleset === ruleset);

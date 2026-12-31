@@ -105,6 +105,10 @@ const TEXT = {
       publishing: 'The Registry is applying the visibility you chose.',
       publishBlocked:
         'The release could not be created. Check your publishing permissions and Package, then submit the registration again.',
+      publishHeld:
+        'A moderator is reviewing a report about a release in the same distribution, or one with the same chart file. If the report is dismissed, this registration is published without further action.',
+      publishTakenDown:
+        'The release under review was taken down, so this registration was not published. If you hold the rights to distribute it, submit the registration again.',
       awaitingPublisher: 'Preparation is complete. An owner or admin can set the release visibility.',
       sendToPublish: 'Preparation is complete. Send the registration to publish it with the visibility chosen in it.',
       waiting: 'The Registry will start preparation when capacity is available.',
@@ -405,6 +409,10 @@ const TEXT = {
       prepare: '保存して処理を開始',
       publishing: '選んだ公開範囲を反映しています。',
       publishBlocked: '公開範囲を反映できませんでした。公開権限と収録先を確認し、もう一度登録してください。',
+      publishHeld:
+        '同じ配布のリリースか、同じ譜面ファイルを含むリリースが、通報により確認待ちになっています。通報が却下されれば、この登録は自動で公開されます。',
+      publishTakenDown:
+        '確認待ちだったリリースが取り下げられたため、この登録は公開しませんでした。配布する権利がある場合は、もう一度登録してください。',
       awaitingPublisher: '配信準備が完了しました。公開範囲はチームのオーナーまたは管理者が確定できます。',
       sendToPublish: '配信準備が完了しました。登録内容を送信すると、そこで選んだ公開範囲で公開します。',
       waiting: '配信準備の順番が来ると、Registry が自動で処理を始めます。',

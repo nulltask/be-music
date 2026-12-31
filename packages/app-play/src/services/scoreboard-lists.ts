@@ -8,7 +8,8 @@ import {
   type RankedRulesetId,
   type RivalChartView,
 } from '@be-music/registry-schema';
-import { ensureSession, renewSession } from '../session-renewal.ts';
+import { sendWithSession, type SessionRequestOptions } from '../session-renewal.ts';
+import { currentLibraryOwner } from './library-owner.ts';
 import { RetryLaterError, type ListPage } from './paged-list.ts';
 import { absoluteCatalogEntry } from './registry-library.ts';
 import type { OfferedEntry } from './registry-offer.ts';
@@ -65,20 +66,12 @@ export const RIVAL_PAGE_SIZE = 50;
 /** The player named is not, or is no longer, a rival of the signed-in player. */
 export class NotARivalError extends Error {}
 
-export interface ScoreboardListsOptions {
-  readonly fetch?: typeof fetch;
-  /** Renews a session that ended while the player stayed open (`session-renewal.ts`). */
-  readonly renewSession?: () => Promise<void>;
-}
+export type ScoreboardListsOptions = Pick<SessionRequestOptions, 'fetch' | 'renewSession'>;
 
 /** Sends a request, again once the session is renewed when it had ended, and answers the body of a 200. */
-async function request(path: string, init: RequestInit, options: ScoreboardListsOptions): Promise<unknown> {
+async function request(path: string, init: RequestInit, options: SessionRequestOptions): Promise<unknown> {
   const doFetch = options.fetch ?? fetch.bind(globalThis);
-  const send = () => doFetch(path, { credentials: 'same-origin', ...init });
-  let response = await send();
-  if (response.status === 401 && (await ensureSession(doFetch, options.renewSession ?? renewSession))) {
-    response = await send();
-  }
+  const response = await sendWithSession(() => doFetch(path, { credentials: 'same-origin', ...init }), options);
   if (response.status === 429) {
     const seconds = Number(response.headers.get('retry-after'));
     throw new RetryLaterError(Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000);
@@ -292,7 +285,7 @@ export async function fetchChartSummaries(
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ ruleset: query.ruleset, chartFingerprints }),
         },
-        options,
+        { ...options, isSignedOut: isSignedOutSummary },
       ),
     );
     const answers = answersOf(body.charts, 'The summaries', chartFingerprints);
@@ -303,6 +296,17 @@ export async function fetchChartSummaries(
     for (const [fingerprint, summary] of read) found.set(fingerprint, summary);
   }
   return found;
+}
+
+/**
+ * Whether the summaries were made for nobody although the page has a player: the Scoreboard answers a signed-out player
+ * too, without the rivals and the player's own place.
+ */
+async function isSignedOutSummary(response: Response): Promise<boolean> {
+  if (!response.ok || currentLibraryOwner()?.startsWith('account-') !== true) return false;
+  const { charts } = recordOf(await response.json().catch(() => undefined));
+  const answers = Object.values(recordOf(charts)).map(recordOf);
+  return answers.length > 0 && answers.every(({ rivals }) => rivals === undefined);
 }
 
 function chartSummaryOf(answer: Record<string, unknown>): ChartSummary | undefined {

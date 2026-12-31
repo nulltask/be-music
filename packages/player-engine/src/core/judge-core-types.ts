@@ -283,8 +283,8 @@ export interface JudgedZoneState {
   pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */
   pressed: boolean;
-  /** Inner notes hit GOOD or better. */
-  hits: number;
+  /** The inner notes hit GOOD or better. */
+  readonly hits: Set<TimedPlayableNote>;
   /** Inner notes before this index are off the lane. */
   retireCursor: number;
 }

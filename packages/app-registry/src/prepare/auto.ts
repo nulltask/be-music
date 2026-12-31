@@ -1,6 +1,6 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { DraftConfig } from '../drafts/drafts.ts';
-import { missingRightsUses, type RightsUse } from '../drafts/rights-model.ts';
+import { missingRightsUses, rightsDeclared, type RightsUse } from '../drafts/rights-model.ts';
 import { systemAudit, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { readIntake } from '../operations/intake.ts';
 import { allPreparations, freePrepareSlot, prepareSlotsOf, publisherPreparations } from './slots.ts';
@@ -56,6 +56,14 @@ export async function queuePrepareAfterScan(
 }
 
 /**
+ * The SQL condition that the draft the alias `draft` names is a submitted registration whose preparation needs only a
+ * free slot and an open intake: nothing is left for its author to do.
+ */
+export const waitsForPreparation = (draft: string) => `${draft}.state = 'SCANNED'
+  and json_extract(${draft}.config_json, '$.releaseVisibility') is not null
+  and json_extract(${draft}.config_json, '$.rights.webPlayback') = 1 and ${rightsDeclared(draft)}`;
+
+/**
  * Queues the preparations of submitted registrations that wait for a slot (section 9.3) and returns the queued jobs'
  * IDs: as many as the free slots allow, at most `limit`. The slots go round the Publishers: each Publisher's oldest
  * waiting registration first, the Publishers with the fewest preparations under way before the others, so that one
@@ -77,9 +85,7 @@ export async function queueWaitingRegistrations(runner: JobRunner, limit: number
            + row_number() over (partition by registration.publisher_id order by registration.updated_at, registration.id)
            as slot
        from drafts registration join publishers p on p.id = registration.publisher_id
-       where registration.state = 'SCANNED' and p.status = 'active'
-         and json_extract(registration.config_json, '$.releaseVisibility') is not null
-         and json_extract(registration.config_json, '$.rights.webPlayback') = 1
+       where p.status = 'active' and ${waitsForPreparation('registration')}
      )
      select draft_id, publisher_id, generation, config_json, scan_id from waiting
      where slot <= ?2

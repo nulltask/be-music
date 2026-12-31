@@ -6,6 +6,7 @@
  */
 
 import { isJudgmentKind } from '@be-music/player-scene-model';
+import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
 import type { PlayViewEvent } from '../../view/types.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 
@@ -35,6 +36,7 @@ export function playViewEventFromMoment(event: PlayMoment): PlayViewEvent | unde
         ...(event.emptyPoor === true ? { emptyPoor: true } : {}),
         ...(event.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: event.emptyPoorDeltaMs } : {}),
         combo: event.combo,
+        ...(event.courseCombo !== undefined ? { courseCombo: event.courseCombo } : {}),
         atMs: event.at,
       };
     case 'full-combo':
@@ -48,26 +50,26 @@ export function playViewEventFromMoment(event: PlayMoment): PlayViewEvent | unde
     case 'seek':
       return { kind: 'seek', seconds: event.seconds, gauge: event.gauge, judgments: event.judgments, atMs: event.at };
     case 'lane-command': {
-      const command = event.command;
+      const { command, at: atMs } = event;
       switch (command.kind) {
         case 'flash-lane':
-          return { kind: 'lane', channel: command.channel, action: 'flash' };
+          return { kind: 'lane', channel: command.channel, action: 'flash', atMs };
         case 'press-lane':
-          return { kind: 'lane', channel: command.channel, action: 'press' };
+          return { kind: 'lane', channel: command.channel, action: 'press', atMs };
         case 'release-lane':
-          return { kind: 'lane', channel: command.channel, action: 'release' };
+          return { kind: 'lane', channel: command.channel, action: 'release', atMs };
         case 'hold-lane-until-beat':
-          return { kind: 'lane-hold', channel: command.channel, untilBeat: command.beat };
+          return { kind: 'lane-hold', channel: command.channel, untilBeat: command.beat, atMs };
         case 'long-note-start':
-          return { kind: 'long-note-start', channel: command.channel, beat: command.beat, mode: command.mode };
+          return { kind: 'long-note-start', channel: command.channel, beat: command.beat, mode: command.mode, atMs };
         case 'long-note-end':
-          return { kind: 'long-note-end', channel: command.channel, outcome: command.outcome };
+          return { kind: 'long-note-end', channel: command.channel, outcome: command.outcome, atMs };
         case 'hell-charge':
-          return { kind: 'hell-charge', channel: command.channel, beat: command.beat, state: command.state };
+          return { kind: 'hell-charge', channel: command.channel, beat: command.beat, state: command.state, atMs };
         case 'trigger-poor-bga':
-          return { kind: 'poor-bga', shown: true, seconds: command.seconds };
+          return { kind: 'poor-bga', shown: true, seconds: command.seconds, atMs };
         case 'clear-poor-bga':
-          return { kind: 'poor-bga', shown: false };
+          return { kind: 'poor-bga', shown: false, atMs };
         case 'judge-timing':
         case 'note-passed':
         case 'scratch-spin':
@@ -75,5 +77,56 @@ export function playViewEventFromMoment(event: PlayMoment): PlayViewEvent | unde
           return undefined;
       }
     }
+  }
+}
+
+/**
+ * Whether what each event stands for outlives a seek. The scene's stages do; what a view started for the judgments and
+ * the lanes before is void (the `seek` event), so those events are too.
+ */
+const OUTLIVES_SEEK = {
+  'scene-start': true,
+  'input-start': true,
+  'load-end': true,
+  'play-start': true,
+  'music-end': true,
+  'exit-fade-out': true,
+  'exit-close': true,
+  judge: false,
+  'full-combo': false,
+  gauge: false,
+  bomb: false,
+  'bomb-retired': false,
+  lane: false,
+  'lane-hold': false,
+  'long-note-start': false,
+  'long-note-end': false,
+  'hell-charge': false,
+  'poor-bga': false,
+  'view-setting': false,
+  seek: false,
+} satisfies Record<PlayViewEvent['kind'], boolean>;
+
+/**
+ * The view events of a play so far, for the views that draw it: each view gets every event once, in order, so one that
+ * takes over halfway has what the one before it had. A seek (a PRACTICE loop's too) drops what it makes void.
+ */
+export class PlayViewHistory {
+  private events: { readonly order: number; readonly event: PlayViewEvent }[] = [];
+  private added = 0;
+  /** The order of the last event each view got. */
+  private readonly given = new WeakMap<object, number>();
+
+  public add(event: PlayViewEvent): void {
+    if (event.kind === 'seek') this.events = this.events.filter((past) => OUTLIVES_SEEK[past.event.kind]);
+    this.added += 1;
+    this.events.push({ order: this.added, event });
+  }
+
+  /** The events `view` has not had yet, oldest first; it has them now. */
+  public take(view: object): PlayViewEvent[] {
+    const last = findLastIndexAtOrBefore(this.events, this.given.get(view) ?? 0, ({ order }) => order);
+    this.given.set(view, this.added);
+    return this.events.slice(last + 1).map(({ event }) => event);
   }
 }

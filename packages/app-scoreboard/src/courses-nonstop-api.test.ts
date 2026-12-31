@@ -347,6 +347,34 @@ describe('the long notes of a NONSTOP run', () => {
   });
 });
 
+test('rebuilds and verifies a NONSTOP course whose long notes have end sounds', async () => {
+  const stage = (bpm: number) =>
+    parseBMS(
+      [
+        '#PLAYER 1',
+        `#BPM ${bpm}`,
+        '#WAV01 a.wav',
+        '#WAV02 b.wav',
+        '#CNOBJ YY',
+        '#00202:0.7123',
+        '#00111:02',
+        '#00212:0100YY00',
+        '#00212:00000200',
+      ].join('\n'),
+    );
+  const sources = [stage(210), stage(211)];
+  const cookie = await signInAnonymously(fetchApp);
+  const response = await submit(cookie, await nonstopRun(undefined, sources), sources);
+  expect(response.status, await response.clone().text()).toBe(201);
+  const body = (await response.json()) as Outcome;
+  // In each stage a tap, and a CN whose head and end are judged.
+  expect(body.results.find((result) => result.ruleset === 'lr2')).toMatchObject({ noteCount: 6, exScore: 12 });
+  const stored = await openDatabase(env.DB).query.courseScore.findFirst({
+    where: eq(courseScore.id, body.courseScoreId),
+  });
+  expect(stored?.verification).toBe('L5');
+});
+
 test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', async () => {
   const bmson = parseChart(
     JSON.stringify({

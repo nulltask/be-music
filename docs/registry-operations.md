@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
-- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests. Under the Durable Object scheduling policy (§2.4) a running Container is replaced only when one of these toolchains changes; any other change to the image reaches it after it has stopped, which takes 5 minutes without work, or 20 for the video Container.
+- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid and are reused, and drafts prepared with it keep their manifests; if the new image makes files that must replace them, give the recipe a new ID ([Versioning](./versioning.md#6-services)). `recipes.test.ts` fails until the toolchains name what the Dockerfile installs and the recipes' new digests are recorded. Under the Durable Object scheduling policy (§2.4) a running Container is replaced only when one of these toolchains changes; any other change to the image reaches it after it has stopped, which takes 5 minutes without work, or 20 for the video Container.
 - **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten. Once the new fingerprints are deployed, compute the stored ones again (§5.3).
 
 ### 2.2 Before deploying production
@@ -137,7 +137,7 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
 | Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
 | Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
-| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                                    |
+| Staged files                      | deleted once the draft is published or taken down, or left 7 days idle (spec §9.3) | `discardStaleStaging`, hourly                                                    |
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
 | Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 
@@ -246,6 +246,21 @@ Start every incident by writing down when it began, what users see and what you 
 ### 6.2 A release must come down now
 
 Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+
+Until the rights report is decided, the release's distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so decide it promptly: a registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
+
+The hold covers the reported release alone. Other revisions of the distribution, and other publishers' releases, that already contain the same chart file stay available. List them, and take down those that infringe as well:
+
+```sql
+select distinct r.id, r.distribution_id, r.revision, r.visibility
+from releases held
+  join release_charts hc on hc.release_id = held.id
+  join chart_revisions hcr on hcr.id = hc.chart_revision_id
+  join chart_revisions cr on cr.sha256 = hcr.sha256
+  join release_charts rc on rc.chart_revision_id = cr.id
+  join releases r on r.id = rc.release_id
+where held.id = '<release ID>' and r.id <> held.id and r.state = 'published';
+```
 
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 

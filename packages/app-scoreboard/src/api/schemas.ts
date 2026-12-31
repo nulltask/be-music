@@ -138,6 +138,30 @@ export const playerSummaryResponse = v.object({
   lastPlayedAt: v.nullable(epochMs('The newest play')),
 });
 
+/** What the Registry lets an account add to its library (`LibrarySubscription` of `@be-music/registry-schema`). */
+const subscriptionType = v.picklist(['artist', 'team', 'package', 'track', 'chart']);
+
+export const librarySubscriptionResponse = v.object({
+  type: subscriptionType,
+  id: v.string(),
+  name: described(v.nullable(v.string()), 'The target’s name now, or null once it can no longer be read.'),
+  catalogURL: described(v.string(), 'The target’s BMS Library Catalog on the Registry.'),
+  subscribedAt: described(v.string(), 'When it was added (ISO 8601).'),
+});
+
+export const librarySubscriptionsResponse = v.object({ items: v.array(librarySubscriptionResponse) });
+
+export const subscriptionRevisionResponse = v.object({
+  revision: described(v.pipe(v.number(), v.integer()), 'How many times the subscription changed.'),
+});
+
+export const libraryReasonsResponse = v.object({
+  reasons: described(
+    v.array(v.object({ kind: subscriptionType, id: v.string(), name: v.string() })),
+    'The subscriptions that bring the target in, oldest first; empty when it is not in the library.',
+  ),
+});
+
 const rivalPlayer = v.object({
   handle: v.string(),
   displayName: v.string(),

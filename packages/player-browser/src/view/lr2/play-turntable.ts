@@ -78,6 +78,8 @@ export class LR2Turntable {
   public update(now: number, state: { readonly introPlaying: boolean; readonly paused: boolean }): void {
     if (this.lastUpdateAt === 0) {
       this.lastUpdateAt = now;
+      // A view that takes over a running play has all its presses behind it: the discs have recovered since.
+      for (const side of ['1', '2'] as const) this.recover(side, (now - this.lastImpulseAt[side]) / 1000);
       return;
     }
     if (state.introPlaying) {
@@ -87,11 +89,16 @@ export class LR2Turntable {
     const dt = Math.max(0, (now - this.lastUpdateAt) / 1000);
     this.lastUpdateAt = now;
     if (state.paused || dt <= 0) return;
-    const recovery = 1 - Math.exp(-TURNTABLE_RECOVERY_PER_SEC * dt);
     for (const side of ['1', '2'] as const) {
       this.angle[side] += this.velocity[side] * dt;
       if (now - this.lastImpulseAt[side] < TURNTABLE_STREAK_GAP_MS) continue;
-      this.velocity[side] += (TURNTABLE_BASELINE_RAD_PER_SEC - this.velocity[side]) * recovery;
+      this.recover(side, dt);
     }
+  }
+
+  /** Relaxes `side`'s velocity toward the baseline over `dt` seconds. */
+  private recover(side: LR2TurntableSide, dt: number): void {
+    const recovery = 1 - Math.exp(-TURNTABLE_RECOVERY_PER_SEC * dt);
+    this.velocity[side] += (TURNTABLE_BASELINE_RAD_PER_SEC - this.velocity[side]) * recovery;
   }
 }

@@ -22,7 +22,7 @@ import { createRealtimeAudioCursor } from './play-audio-cursor.ts';
 import type { PlaySession } from './play-session.ts';
 import { createSeekRebuildSink } from './play-seek.ts';
 import type { JudgeStrategy, PlayJudge, PlayJudgeSeek } from './play-strategy.ts';
-import type { LaneHandover } from './play-takeover.ts';
+import type { LaneHandback, LaneHandover } from './play-takeover.ts';
 
 /**
  * The AUTO judge strategy: the auto judge core (`auto-judge-core.ts`) resolves every note as chart time reaches it,
@@ -61,7 +61,7 @@ function rebuildSteps(config: AutoJudgeConfig, seconds: number): number[] {
 /** The judge of AUTO play, which can hand its lanes on (`play-takeover.ts`). */
 export interface AutoPlayJudge extends PlayJudge {
   /** What the judge taking the lanes at chart second `nowSec` goes on from. */
-  handOver(nowSec: number): LaneHandover;
+  handOver(nowSec: number): LaneHandback;
 }
 
 /**
@@ -109,12 +109,17 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
   const tailSounds = new Map<object, TimedPlayableNote>();
   // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
-  const soundingNotes = [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)];
+  const zoneInnerNotes = collectZoneInnerNotes(scorableNotes);
+  const soundingNotes = [...scorableNotes, ...zoneInnerNotes];
   // The notes the player hit before AUTO took the lanes have sounded. AUTO can judge a note before it sounds it, where a
   // `#CONDITIONAL` block brings the note in, and the notes of a branch not taken are marked judged as well.
   const playerNotes = new Set<object>(
     takeover === undefined ? [] : soundingNotes.filter((note) => note.judged && !note.conditionalHidden),
   );
+  const isPlayedByAuto = (note: TimedPlayableNote): boolean =>
+    note.judged && !note.conditionalHidden && !playerNotes.has(note);
+  /** What the player did before AUTO took the lanes that the hand-back needs; nothing after a seek. */
+  let player: Partial<Pick<LaneHandover, 'zoneHits' | 'laneSounds'>> = takeover ?? {};
   // Whether a keysound's note is in play. A tail belongs to the `#CONDITIONAL` branch its note is in.
   const isInPlay = (note: TimedPlayableNote): boolean => !(tailSounds.get(note) ?? note).conditionalHidden;
   const noteKeysounds = createRealtimeAudioCursor(
@@ -173,7 +178,9 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   /** A fresh judge re-simulated from the start to `seconds`, the keysounds still ringing there started partway. */
   const seek = (seconds: number): PlayJudgeSeek => {
     autoJudge = createAutoJudgeState(config, session.score);
+    // AUTO has played everything before the target.
     playerNotes.clear();
+    player = {};
     const rebuild = createSeekRebuildSink(session.summary);
     for (const at of [...rebuildSteps(config, seconds), seconds]) {
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
@@ -215,6 +222,9 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       fromSeconds: nowSec,
       combo: autoJudge.combo,
       longNotes: [...autoJudge.pendingLongNotes],
+      zoneHits: new Set([...(player.zoneHits ?? []), ...zoneInnerNotes.filter(isPlayedByAuto)]),
+      laneSounds: player.laneSounds,
+      played: scorableNotes.filter(isPlayedByAuto),
     }),
   };
 }

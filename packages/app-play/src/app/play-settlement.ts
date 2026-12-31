@@ -3,8 +3,11 @@
 // family, one that does not load, or no result at all costs none of it. The result route (`routes/result.ts`) shows
 // what comes out of it; the play, course and NONSTOP routes hand it what they played.
 
+import { resolveChart } from '@be-music/chart-model';
 import type { SceneChartFacts } from '@be-music/player-browser/collection';
+import type { PlayScene } from '@be-music/player-browser/host';
 import {
+  abortedRecordPlayFromResult,
   courseStageRecordPlayFromResult,
   isCourseRunAutoPlayed,
   recordPlayFromResult,
@@ -37,6 +40,7 @@ import { ResultReplaySlots } from '../services/replay-slot-service.ts';
 import { replaySlotTargetOfReplay, type ReplayAutoSaveRule, type ReplaySlotStore } from '../services/replay-slots.ts';
 import type { ReplayAutoSave } from '../services/replays.ts';
 import type { TestHookRecorder } from '../test-hook.ts';
+import { PLAY_RULES, replayOf, type NonstopRunPlay, type Play } from './play-kind.ts';
 
 /** A course run's replay and its native result. */
 export interface CourseResultLog {
@@ -90,6 +94,7 @@ export interface FinishedCourseRun {
   /** Set for a NONSTOP run, which is one play of its stitched chart. */
   readonly nonstop:
     | {
+        readonly kind: NonstopRunPlay['kind'];
         /** Where the stages were placed, which the record is kept under. */
         readonly placement: 'intended' | 'lr2';
         /** The stitched chart's play, which the player's totals count. */
@@ -106,6 +111,8 @@ export interface PlaySettlementDeps {
   readonly records: Pick<
     RecordsService,
     | 'recordActivePlay'
+    | 'takeActivePlayRecordKey'
+    | 'recordPlayUnder'
     | 'recordActiveCourseStage'
     | 'recordCourseResult'
     | 'recordDanRank'
@@ -124,11 +131,9 @@ export interface PlaySettlementDeps {
   readonly setStatus: (text: string) => void;
   /** The replay file's auto-save, by the setting latched at the play's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'savePlay' | 'saveCourse'>;
-  readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit' | 'maybeSubmitCourse'>;
+  readonly scoreboard: Pick<ScoreboardPanel, 'submitTerms' | 'maybeSubmit' | 'maybeSubmitCourse'>;
   /** What the player and the library have on a chart. */
   readonly chartFacts: (chartEntry: LibraryChart) => SceneChartFacts;
-  /** The replay the last play played back, when it was one: its options say which record and slots are its own. */
-  readonly playedReplay: () => BeMusicReplay | undefined;
   /** The play options in force, whose target a course run is compared with. */
   readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** `window.__beMusicTest`, when installed: the replay each play recorded. */
@@ -162,14 +167,17 @@ export class PlaySettlement {
     this.deps = deps;
   }
 
-  /** Settles a single play or a replay played back. */
-  public settlePlay(data: PlayResult): SettledPlay {
+  /** Settles `play`, a single play or a replay played back, by what its kind keeps and sends (`PLAY_RULES`). */
+  public settlePlay(play: Play, data: PlayResult): SettledPlay {
     const { records, replayAutoSave, scoreboard } = this.deps;
+    const rules = PLAY_RULES[play.kind];
+    // The next play may start before this one is sent.
+    const terms = scoreboard.submitTerms;
     this.deps.testHook?.recordReplay(data.replay);
     // Before the play is recorded: the result compares the play with the record it was played against.
     const chartFacts = this.deps.chartFacts(data.chart);
     const playsBefore = records.playerTotals.plays;
-    records.countPlay(data);
+    if (rules.totals !== 'none') records.countPlay(data, rules.totals);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = data.practice !== true && data.secondPlayer === undefined;
     const kept =
@@ -183,31 +191,72 @@ export class PlaySettlement {
       previousBest:
         kept !== undefined
           ? kept.previous
-          : records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.deps.playedReplay()),
+          : records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? replayOf(play)),
       target: data.target,
       firstPlay: kept !== undefined ? kept.previous === undefined : undefined,
       // Totals exclude practice, autoplay and replay viewing. A new chart alone is not a first play.
       firstResult: playsBefore === 0 && records.playerTotals.plays === 1 && data.secondPlayer === undefined,
       record: describeResultRecord(data, kept !== undefined),
-      replaySlots: this.playReplaySlots(data, kept),
+      replaySlots: rules.replaySlots === 'none' ? undefined : this.playReplaySlots(play, data, kept),
       ranking: () => sent?.(),
       send: () => {
-        if (data.practice !== true) replayAutoSave.savePlay(data.replay);
-        if (recorded) sent = scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
+        if (rules.replayFile && data.practice !== true) replayAutoSave.savePlay(data.replay);
+        if (rules.sent !== 'no' && recorded)
+          sent = scoreboard.maybeSubmit(terms, data.replay, data.chart, data.score.exScore);
       },
     };
+  }
+
+  /**
+   * Settles a single play given up with ESC, as a failed play, as LR2 and beatoraja save one: its record (the notes it
+   * never reached counted in its BP) and its Scoreboard entry. One that judged no note yet saves nothing. One that keeps
+   * no record but is the player's own (at another tempo) still goes to the Scoreboard, which decides whether it ranks.
+   *
+   * The record waits for the replay, whose options decide what the play keeps (#602). What the play was started with, its
+   * record's key and the terms it is sent by, is taken now: the next play may start before the replay is there.
+   */
+  public settleGivenUpPlay(
+    play: Play,
+    chartEntry: LibraryChart,
+    view: Pick<PlayScene, 'progress' | 'resolved' | 'waitForReplay'>,
+    { bmsonTotalMode }: Pick<PlayOptions, 'bmsonTotalMode'>,
+  ): void {
+    const { records, scoreboard } = this.deps;
+    const rules = PLAY_RULES[play.kind];
+    const progress = view.progress();
+    if (progress === undefined || progress.practice === true || progress.secondPlayer !== undefined) return;
+    const aborted = abortedRecordPlayFromResult(progress);
+    if (aborted === undefined) return;
+    const total = view.resolved === undefined ? undefined : resolveChart(view.resolved.chart).total;
+    const recoveryDisabled = bmsonTotalMode === 'spec' && total?.value === 0 && total.unit === 'percent';
+    const recordKey = recoveryDisabled ? undefined : records.takeActivePlayRecordKey();
+    const terms = scoreboard.submitTerms;
+    void view.waitForReplay().then((replay) => {
+      if (recordKey !== undefined) records.recordPlayUnder(recordKey, aborted, replay);
+      if (rules.totals !== 'none')
+        records.countPlay({ ...progress, cleared: false, ...(replay !== undefined ? { replay } : {}) }, rules.totals);
+      if (rules.sent === 'yes') scoreboard.maybeSubmit(terms, replay, chartEntry, aborted.exScore);
+    });
+  }
+
+  /** Counts a course stage given up with ESC, as far as it was played, when no result settles it. */
+  public countGivenUpStage(play: Play, progress: PlayResult | undefined, replay: BeMusicReplay | undefined): void {
+    const { totals } = PLAY_RULES[play.kind];
+    if (progress === undefined || totals === 'none') return;
+    this.deps.records.countPlay({ ...progress, ...(replay !== undefined ? { replay } : {}) }, totals);
   }
 
   /**
    * Settles a stage of the running course `active`, recording it on the run. The stage is neither saved nor sent: the
    * course is, as one run.
    */
-  public settleStage(active: ActiveCourse, data: PlayResult): SettledPlay {
+  public settleStage(active: ActiveCourse, play: Play, data: PlayResult): SettledPlay {
     const { records } = this.deps;
+    const { totals } = PLAY_RULES[play.kind];
     this.deps.testHook?.recordReplay(data.replay);
     const chartFacts = this.deps.chartFacts(data.chart);
     recordCourseStage(active, data);
-    records.countPlay(data, 'course-stage');
+    if (totals !== 'none') records.countPlay(data, totals);
     const givenUp = data.replay !== undefined && isReplayGivenUp(data.replay.play);
     const kept =
       data.practice === true || givenUp || recoversNothing(data)
@@ -257,7 +306,8 @@ export class PlaySettlement {
     }
     const cleared = native.lamp !== 'FAILED';
     if (nonstop !== undefined) {
-      if (nonstop.play !== undefined) records.countPlay({ ...nonstop.play, cleared });
+      const { totals } = PLAY_RULES[nonstop.kind];
+      if (nonstop.play !== undefined && totals !== 'none') records.countPlay({ ...nonstop.play, cleared }, totals);
     } else if (!isCourseRunAutoPlayed(log)) records.countCourseRun(cleared);
     const update = run.unkept
       ? undefined
@@ -280,14 +330,15 @@ export class PlaySettlement {
   }
 
   /** Keeps a finished manual replay and updates slots when the play is eligible for a record. */
-  private playReplaySlots(data: PlayResult, kept: { previous: BestRecord | undefined } | undefined): ResultReplaySlots {
-    const replay = data.replay ?? this.deps.playedReplay();
+  private playReplaySlots(
+    play: Play,
+    data: PlayResult,
+    kept: { previous: BestRecord | undefined } | undefined,
+  ): ResultReplaySlots {
+    const replay = data.replay ?? replayOf(play);
     const target = replay !== undefined ? replaySlotTargetOfReplay(replay) : undefined;
     const save =
-      data.replay !== undefined &&
-      data.practice !== true &&
-      data.fromReplay !== true &&
-      data.replay.play.mode !== 'auto'
+      PLAY_RULES[play.kind].replaySlots === 'saves' && data.replay !== undefined && data.practice !== true
         ? {
             payload: { kind: 'chart' as const, replay: data.replay },
             score: {

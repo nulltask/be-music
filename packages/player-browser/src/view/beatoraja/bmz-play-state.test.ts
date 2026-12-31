@@ -49,7 +49,7 @@ describe("the chart's text", () => {
 
   it('times the text of a miss while it shows, without starting the text again', () => {
     const { state, ops, at } = play({ chart: texts });
-    state.handle({ kind: 'poor-bga', shown: true, seconds: 3 });
+    state.handle({ kind: 'poor-bga', shown: true, seconds: 3, atMs: 3000 });
     at(3.2, { text: 'oops' });
     expect(state.readText(20103)).toBe('oops');
     expect(ops.has(20104)).toBe(true);
