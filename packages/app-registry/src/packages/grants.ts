@@ -1,5 +1,7 @@
-import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
-import { newId, type Actor, type AppContext } from '../context.ts';
+import { auditRecord } from '../audit.ts';
+import { outboxRecord } from '../catalogs/events.ts';
+import type { Actor, AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
 import type { GrantTarget } from './rules.ts';
@@ -44,29 +46,6 @@ export async function listPackageGrants(c: AppContext, actor: Actor, releaseId: 
 
 const packageIdOf = (target: GrantTarget) => (target.scope === 'specific_package' ? target.packageId : '');
 
-function auditStatement(
-  c: AppContext,
-  actor: Actor,
-  publisherId: string,
-  action: string,
-  releaseId: string,
-  detail: object,
-) {
-  return c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, ?, ?, ?, ?, ?, ? where changes() > 0`,
-  ).bind(
-    newId(c),
-    actor.sub,
-    publisherId,
-    action,
-    releaseId,
-    c.get('requestId'),
-    c.get('deps').now(),
-    JSON.stringify(detail),
-  );
-}
-
 /**
  * Allows other Publishers' Packages to list the Release: all public ones, or one (section 3.4). Granting what is
  * already granted changes nothing; granting a revoked permission again restores it. A specific Package must exist.
@@ -85,8 +64,8 @@ export async function grantPackage(
   }
   const now = c.get('deps').now();
   const packageId = packageIdOf(target);
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `insert into release_package_grants (release_id, scope, package_id, granted_by_account_sub, created_at,
          revoked_at)
        values (?1, ?2, ?3, ?4, ?5, null)
@@ -94,9 +73,17 @@ export async function grantPackage(
          granted_by_account_sub = excluded.granted_by_account_sub, created_at = excluded.created_at
        where revoked_at is not null`,
     ).bind(releaseId, target.scope, packageId, actor.sub, now),
-    outboxStatement(c, 'release.grants-changed', { releaseId }, IF_CHANGED),
-    auditStatement(c, actor, publisherId, 'release.package-grant', releaseId, target),
-  ]);
+    records: [
+      outboxRecord(c, 'release.grants-changed', { releaseId }),
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId,
+        action: 'release.package-grant',
+        targetId: releaseId,
+        detail: target,
+      }),
+    ],
+  });
   const row = await DB.prepare(
     `select created_at from release_package_grants where release_id = ? and scope = ? and package_id = ?`,
   )
@@ -122,12 +109,20 @@ export async function revokePackageGrant(
   const { publisherId } = await releaseFor(c, actor, releaseId);
   const DB = c.env.DB;
   const now = c.get('deps').now();
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `update release_package_grants set revoked_at = ?4
        where release_id = ?1 and scope = ?2 and package_id = ?3 and revoked_at is null`,
     ).bind(releaseId, target.scope, packageIdOf(target), now),
-    outboxStatement(c, 'release.grants-changed', { releaseId }, IF_CHANGED),
-    auditStatement(c, actor, publisherId, 'release.package-revoke', releaseId, target),
-  ]);
+    records: [
+      outboxRecord(c, 'release.grants-changed', { releaseId }),
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId,
+        action: 'release.package-revoke',
+        targetId: releaseId,
+        detail: target,
+      }),
+    ],
+  });
 }

@@ -1,6 +1,7 @@
 import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
+import { ChangeRecord, NextChange, runChange } from '../db/change.ts';
 import type { Env } from '../env.ts';
 import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
 
@@ -132,17 +133,17 @@ export async function claimJob(runner: JobRunner, jobId: string): Promise<Claime
   );
 }
 
-/** An audit event by the system, written only if the statement before it in the batch changed a row. */
+/** An audit event by the system, for the change it records. */
 export function systemAudit(
   runner: JobRunner,
   job: Pick<ClaimedJob, 'id' | 'draft_id' | 'kind'>,
   action: string,
   detail: Record<string, unknown>,
-) {
-  return runner.env.DB.prepare(
+): ChangeRecord {
+  return ChangeRecord.select(
+    runner.env.DB,
     `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ? and changes() > 0`,
-  ).bind(
+     select ?, ?, publisher_id, ?, ?, ?, ?, ? from drafts where id = ?`,
     createUUIDv7(runner.now(), runner.randomBytes(UUID_V7_RANDOM_BYTES)),
     `system:${job.kind}`,
     action,
@@ -248,29 +249,31 @@ export async function failJobAttempt(
     const delays = JOB_RETRY_DELAYS_MS.slice(0, -1)
       .map((delay, deferrals) => `when ${deferrals} then ${delay}`)
       .join(' ');
-    const [deferred] = await DB.batch([
+    const deferred = await runChange(DB, {
       // The draft keeps its running state: the job is still under way, only later.
-      DB.prepare(
+      change: DB.prepare(
         `update jobs set state = 'queued', attempts = 0, lease_until = null, updated_at = ?2, progress_json = ?3,
            retry_at = ?2 + case deferrals ${delays} else ${JOB_RETRY_DELAYS_MS.at(-1)} end,
            deferrals = deferrals + 1
          where id = ?1 and state = 'running' and attempts = ?4 and deferrals < ?5`,
       ).bind(job.id, now, progress, job.attempts, MAX_JOB_DEFERRALS),
-      systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message }),
-    ]);
-    if (deferred!.meta.changes > 0) return 'deferred';
+      records: [systemAudit(runner, job, `draft.${job.kind}.defer`, { generation: job.generation, error: message })],
+    });
+    if (deferred) return 'deferred';
   }
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `update jobs set state = 'failed', lease_until = null, retry_at = null, updated_at = ?2, progress_json = ?3
        where id = ?1 and state = 'running' and attempts = ?4`,
     ).bind(job.id, now, progress, job.attempts),
-    DB.prepare(
+    next: new NextChange(
+      DB,
       `update drafts set state = 'FAILED', updated_at = ?3
-       where id = ?1 and generation = ?2 and state = ?4 and changes() > 0`,
-    ).bind(job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]),
-    systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message }),
-  ]);
+       where id = ?1 and generation = ?2 and state = ?4`,
+      [job.draft_id, job.generation, now, RUNNING_DRAFT_STATE[job.kind]],
+      { records: [systemAudit(runner, job, `draft.${job.kind}.fail`, { generation: job.generation, error: message })] },
+    ),
+  });
   return 'failed';
 }
 

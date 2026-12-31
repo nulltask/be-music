@@ -11,9 +11,11 @@ import { eq } from 'drizzle-orm';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import * as v from 'valibot';
 import { catalogChartsOf } from '../catalogs/chart-summaries.ts';
-import { outboxStatement } from '../catalogs/events.ts';
+import { auditRecord } from '../audit.ts';
+import { outboxRecord, outboxStatement } from '../catalogs/events.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { ChangeRecord, changeStatements, NextChange, runChange, type Change } from '../db/change.ts';
 import {
   DEFAULT_ADD_ON_POLICY,
   distributions,
@@ -572,8 +574,8 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
     visibility: `json_extract(cd.metadata_json, '$.visibility')`,
     ownerPublisherId: 'co.owner_publisher_id',
   });
-  return [
-    DB.prepare(
+  return changeStatements({
+    change: DB.prepare(
       `insert or ignore into package_draft_entries (package_id, position, release_id, selected_chart_ids_json)
        select cd.package_id, coalesce((select max(position) + 1 from package_draft_entries e
            where e.package_id = cd.package_id), 0), r.id, null
@@ -582,16 +584,27 @@ function joinPackageStatements(c: RegistryData, actor: Actor, draftId: string, r
        where d.id = ?1 and co.state <> 'yanked' and ${allowed}
          and (select count(*) from package_draft_entries e where e.package_id = cd.package_id) < ?3`,
     ).bind(draftId, releaseId, MAX_PACKAGE_ENTRIES),
-    DB.prepare(
-      `update package_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
-       where package_id = (select package_id from drafts where id = ?1) and changes() > 0`,
-    ).bind(draftId, actor.sub, now),
-    DB.prepare(
-      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
+    records: [
+      ChangeRecord.select(
+        DB,
+        `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
        select ?2, ?3, co.owner_publisher_id, 'package.draft.update', co.id, ?4, ?5, ?6
-       from drafts d join packages co on co.id = d.package_id where d.id = ?1 and changes() > 0`,
-    ).bind(draftId, newId(c), actor.sub, c.get('requestId'), now, JSON.stringify({ addedReleaseId: releaseId })),
-  ];
+       from drafts d join packages co on co.id = d.package_id where d.id = ?1`,
+        draftId,
+        newId(c),
+        actor.sub,
+        c.get('requestId'),
+        now,
+        JSON.stringify({ addedReleaseId: releaseId }),
+      ),
+    ],
+    next: new NextChange(
+      DB,
+      `update package_drafts set generation = generation + 1, updated_by_account_sub = ?2, updated_at = ?3
+       where package_id = (select package_id from drafts where id = ?1)`,
+      [draftId, actor.sub, now],
+    ),
+  });
 }
 
 export const yankSchema = v.strictObject({
@@ -619,55 +632,48 @@ export async function yankRelease(
     distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
   if (row === undefined || publisher === undefined) throw notFound('The release');
   if (row.state === 'yanked') return releaseView(c, row);
-  await c.env.DB.batch(
-    takedownStatements(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason }),
-  );
+  await takeDown(c, row, { actorSub: actor.sub, publisherId: publisher.id, action: 'release.yank', reason });
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   return releaseView(c, after!);
 }
 
 /**
- * The statements that take a published Release down, for one D1 batch: the Release, its Distribution's latest, its
- * draft, an outbox event and an audit event. Every statement after the first runs only if the first took this Release
- * down now, so a second takedown racing the first changes nothing. `extra` statements run under the same condition.
+ * Takes a published Release down in one D1 batch: the Release, its Distribution's latest, its draft, an outbox event
+ * and an audit event. A second takedown racing the first changes nothing. `decision`, when given, is the change that
+ * calls for it: the Release goes down only if that changed a row, and the answer is whether it did.
  */
-export function takedownStatements(
+export function takeDown(
   c: AppContext,
   row: Pick<ReleaseRow, 'id' | 'distributionId' | 'draftId' | 'revision'>,
   input: { actorSub: string; publisherId: string | null; action: string; reason: string | undefined },
-): D1PreparedStatement[] {
+  decision?: Pick<Change, 'change' | 'records'>,
+): Promise<boolean> {
   const now = c.get('deps').now();
-  const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
   const DB = c.env.DB;
-  return [
-    DB.prepare(`update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`).bind(
-      row.id,
-      now,
-    ),
-    DB.prepare(
-      `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
-    ).bind(row.id, now, row.distributionId),
-    DB.prepare(
-      `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
-    ).bind(row.id, now, row.draftId),
-    outboxStatement(
-      c,
-      'release.yanked',
-      { releaseId: row.id, distributionId: row.distributionId },
-      { sql: yanked, params: [row.id, now] },
-    ),
-    DB.prepare(
-      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-       select ?3, ?4, ?5, ?6, ?1, ?7, ?2, ?8 where ${yanked}`,
-    ).bind(
-      row.id,
-      now,
-      newId(c),
-      input.actorSub,
-      input.publisherId,
-      input.action,
-      c.get('requestId'),
-      JSON.stringify({ distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null }),
-    ),
+  const sql = `update releases set state = 'yanked', yanked_at = ?2 where id = ?1 and state = 'published'`;
+  const params = [row.id, now];
+  const records = [
+    outboxRecord(c, 'release.yanked', { releaseId: row.id, distributionId: row.distributionId }),
+    auditRecord(c, {
+      actorSub: input.actorSub,
+      publisherId: input.publisherId,
+      action: input.action,
+      targetId: row.id,
+      detail: { distributionId: row.distributionId, revision: row.revision, reason: input.reason ?? null },
+    }),
   ];
+  const yanked = `exists (select 1 from releases where id = ?1 and state = 'yanked' and yanked_at = ?2)`;
+  return runChange(DB, {
+    ...(decision === undefined
+      ? { change: DB.prepare(sql).bind(...params), records }
+      : { ...decision, next: new NextChange(DB, sql, params, { records }) }),
+    after: [
+      DB.prepare(
+        `update distributions set current_release_id = null where id = ?3 and current_release_id = ?1 and ${yanked}`,
+      ).bind(row.id, now, row.distributionId),
+      DB.prepare(
+        `update drafts set state = 'YANKED', updated_at = ?2 where id = ?3 and state = 'PUBLISHED' and ${yanked}`,
+      ).bind(row.id, now, row.draftId),
+    ],
+  });
 }

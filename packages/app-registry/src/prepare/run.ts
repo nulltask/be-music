@@ -20,6 +20,7 @@ import {
 import { progressReporter, sequencedProgress, type ProgressReporter } from '../jobs/progress.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import { readScanReport } from '../scan/stored-report.ts';
+import { NextChange, runChange } from '../db/change.ts';
 import type { UploadSessionSource } from '../db/schema.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
@@ -824,16 +825,22 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
   }
   const finished = runner.now();
   const { DB } = runner.env;
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
        where id = ?1 and state = 'running' and attempts = ?5`,
     ).bind(job.id, key, JSON.stringify(summary), finished, job.attempts),
-    DB.prepare(
+    next: new NextChange(
+      DB,
       `update drafts set state = 'READY', updated_at = ?3
-       where id = ?1 and generation = ?2 and state = 'PREPARING' and changes() > 0`,
-    ).bind(job.draft_id, job.generation, finished),
-    systemAudit(runner, job, 'draft.prepare.finish', { generation: job.generation, profiles: summary.profiles }),
-  ]);
+       where id = ?1 and generation = ?2 and state = 'PREPARING'`,
+      [job.draft_id, job.generation, finished],
+      {
+        records: [
+          systemAudit(runner, job, 'draft.prepare.finish', { generation: job.generation, profiles: summary.profiles }),
+        ],
+      },
+    ),
+  });
   return 'succeeded';
 }

@@ -1,3 +1,4 @@
+import { NextChange, runChange } from '../db/change.ts';
 import type { Env } from '../env.ts';
 import { readIntake } from '../operations/intake.ts';
 import { waitsForPreparation } from '../prepare/auto.ts';
@@ -22,15 +23,19 @@ export async function abortExpiredUploads(env: Env, now: number): Promise<number
     .all<{ id: string; draft_id: string; r2_key: string; upload_id: string }>();
   let aborted = 0;
   for (const session of results) {
-    const [marked] = await env.DB.batch([
-      env.DB.prepare(`update upload_sessions set state = 'aborted' where id = ? and state = 'open'`).bind(session.id),
-      env.DB.prepare(
+    const marked = await runChange(env.DB, {
+      change: env.DB.prepare(`update upload_sessions set state = 'aborted' where id = ? and state = 'open'`).bind(
+        session.id,
+      ),
+      next: new NextChange(
+        env.DB,
         `update drafts set state = 'DRAFT', updated_at = ?2
-         where id = ?1 and state = 'UPLOADING' and changes() > 0
+         where id = ?1 and state = 'UPLOADING'
            and not exists (select 1 from upload_sessions where draft_id = ?1 and state <> 'aborted')`,
-      ).bind(session.draft_id, now),
-    ]);
-    if (marked!.meta.changes === 0) continue;
+        [session.draft_id, now],
+      ),
+    });
+    if (!marked) continue;
     aborted += 1;
     try {
       await env.STAGING?.resumeMultipartUpload(session.r2_key, session.upload_id).abort();
