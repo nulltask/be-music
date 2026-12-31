@@ -1,6 +1,7 @@
 import { getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { CLEAR_LAMPS, clearLampRank } from '@be-music/player-engine/ruleset';
+import { listPlayedCharts } from '../charts.ts';
 import { countedResultText } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, courseBestScore } from '../db/schema.ts';
@@ -75,13 +76,15 @@ const LAMP_ORDER = `case r.clear_lamp ${CLEAR_LAMPS.map((lamp, order) => `when $
  * Bests are kept beatoraja style: the best EX score, the best clear lamp, the fewest misses and a course's best trophy
  * are separate, each pointing at the play that set it. Plays that tie keep the one accepted first, then the lower id.
  * Every counted result (`counted-plays.ts`) counts towards the play count.
+ *
+ * The last statement lists the charts that now have enough players with a best (`charts.ts`).
  */
 export function recomputeBests(
   db: Database,
   kind: keyof typeof KINDS,
   scope: BestsScope,
   now: number,
-): [BatchItem<'sqlite'>, BatchItem<'sqlite'>] {
+): [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] {
   const { bests, plays, results, resultPlay, fingerprint, columns, trophy } = KINDS[kind];
   const inScope = (row: string): SQL =>
     'playId' in scope
@@ -109,6 +112,7 @@ export function recomputeBests(
         window plays as (partition by p.user_id, ${sql.raw(`p.${fingerprint}`)}, r.ruleset, p.assisted)
       )
       group by user_id, ${sql.raw(fingerprint)}, ruleset, assisted`),
+    ...(kind === 'chart' ? [listPlayedCharts(db, scope)] : []),
   ];
 }
 
