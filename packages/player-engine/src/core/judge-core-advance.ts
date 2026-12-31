@@ -38,6 +38,7 @@ import {
   passChargedNote,
   resolveMissDeadlineUs,
   setCombo,
+  showPoorBGA,
   toJudgeClock,
   isJudgingClosed,
   waitForBlock,
@@ -198,7 +199,6 @@ function startAutoScratchNote(
     return;
   }
   applyAutoPerfect(state, note, referenceSeconds, emit);
-  emit({ kind: 'poor-trace', action: 'clear', seconds: referenceSeconds });
 }
 
 function applyAutoPerfect(
@@ -215,7 +215,6 @@ function applyAutoPerfect(
   applyJudgeToSummary(state.summary, 'PERFECT', state.scoreTracker);
   applyGaugeJudge(state, seconds, 'PERFECT', emit);
   state.onJudgment?.({ kind: 'PERFECT', seconds, channel, note, settlesNote: !isHead });
-  emit({ kind: 'poor-bga', action: 'clear', seconds });
   setCombo(state, seconds, state.combo + 1, 'judge', emit, 'PERFECT', channel);
   if (!state.config.omitTraceEffects) {
     emit({
@@ -344,7 +343,6 @@ function applyMissedScorableNotes(
       note,
       settlesNote: true,
     });
-    emit({ kind: 'poor-bga', action: 'trigger', seconds: referenceSeconds });
     if (!state.config.omitTraceEffects) {
       emit({
         kind: 'trace',
@@ -358,8 +356,8 @@ function applyMissedScorableNotes(
         ],
       });
     }
-    emit({ kind: 'poor-trace', action: 'trigger', seconds: referenceSeconds });
     setCombo(state, referenceSeconds, 0, 'miss', emit, 'POOR', note.channel);
+    showPoorBGA(state, referenceSeconds, emit);
     // Miss-without-press: positive `signedDeltaMs` because the deadline passed without an input — the "late" band.
     emit({
       kind: 'judge-combo',
@@ -1093,7 +1091,6 @@ function chargeRemainingNotes(
     applyJudgeToSummary(state.summary, 'POOR', state.scoreTracker);
     applyGaugeJudge(state, totalSeconds, 'POOR', emit, 'remaining-notes');
   }
-  emit({ kind: 'poor-bga', action: 'trigger', seconds: totalSeconds });
   if (!state.config.omitTraceEffects) {
     emit({
       kind: 'trace',
@@ -1106,8 +1103,8 @@ function chargeRemainingNotes(
       ],
     });
   }
-  emit({ kind: 'poor-trace', action: 'trigger', seconds: totalSeconds });
   setCombo(state, totalSeconds, 0, 'remaining-notes', emit, 'POOR');
+  showPoorBGA(state, totalSeconds, emit);
   emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, poor: 'remaining' });
   emit({ kind: 'frame', seconds: totalSeconds });
 }

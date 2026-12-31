@@ -204,6 +204,12 @@ export interface RulesetConfig {
   scratchHoldsBySource: boolean;
   comboBreaksOnEmptyPoor: boolean;
   /**
+   * Whether the POOR image shows only after a judgment that leaves the combo at 0, as in beatoraja
+   * (`BMSPlayer.update`): an empty POOR that keeps a running combo shows none. LR2 shows it on every BAD, POOR and
+   * empty POOR (OpenLR2 `ApplyJudgeNote`, `LR2f.cpp:1937-1943`), and the rulesets without a rule of their own follow it.
+   */
+  poorBGAOnlyWithoutCombo: boolean;
+  /**
    * beatoraja's 9 KEY rule (`JudgeProperty.PMS`: `MissCondition.ONE`, and a BAD not in `judgeVanish`): a note draws one
    * miss at most. An empty POOR or a BAD is charged to the note it is on and leaves it on the lane; from then on only a
    * press within GOOD takes the note, and if none does it goes by without another POOR. Absent: a BAD takes its note, and
@@ -1035,6 +1041,7 @@ function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     headBadSkipsTail: false,
     scratchHoldsBySource: false,
     comboBreaksOnEmptyPoor: false,
+    poorBGAOnlyWithoutCombo: false,
     emptyPoorOnNextNoteOnly: true,
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
@@ -1117,6 +1124,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     headBadSkipsTail: false,
     scratchHoldsBySource: true,
     comboBreaksOnEmptyPoor,
+    poorBGAOnlyWithoutCombo: true,
     ...(mode === BEATORAJA_MODES.PMS ? { oneMissPerNote: true as const } : {}),
     mineTrigger: 'hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
@@ -1158,6 +1166,7 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     headBadSkipsTail: true,
     scratchHoldsBySource: false,
     comboBreaksOnEmptyPoor: false,
+    poorBGAOnlyWithoutCombo: false,
     // AC has no mines: import LR2's policy, trigger and POOR accounting together (#1169).
     mineTrigger: 'press-ahead-or-hold',
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
