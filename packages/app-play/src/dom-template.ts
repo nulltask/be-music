@@ -237,7 +237,6 @@ export const PLAYER_APP_TEMPLATE = html`
                   </span>
                   <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
                   <span class="compat-panel-status" id="compat-panel-status"></span>
-                  <span class="compat-panel-chevron" aria-hidden="true"></span>
                 </summary>
                 <div class="compat-panel-sections">
                   <section class="compat-panel-section">

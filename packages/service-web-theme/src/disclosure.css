@@ -1,0 +1,21 @@
+/* Every fold shows a triangle before its label, turned down while it is open: Basecoat's collapsible hides the browser's
+   own. A summary that draws another sign of its own takes Tailwind's `list-none` and gets none. */
+@layer components {
+  details > summary:not(.list-none)::before {
+    content: '';
+    flex: none;
+    inline-size: 0.55em;
+    block-size: 0.65em;
+    margin-inline-end: 0.5em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    forced-color-adjust: none;
+  }
+  /* A button spaces its parts itself. */
+  details > summary.btn:not(.list-none)::before {
+    margin-inline-end: 0;
+  }
+  details[open] > summary:not(.list-none)::before {
+    rotate: 90deg;
+  }
+}

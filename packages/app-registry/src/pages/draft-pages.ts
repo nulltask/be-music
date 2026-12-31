@@ -387,13 +387,8 @@ export function uploadControls(t: PageText, target: { draftId: string } | NewUpl
         </div>
         ${
           'locale' in target
-            ? html`<details class="group text-sm">
-                <summary
-                  class="flex cursor-pointer list-none items-center gap-2 py-1 font-medium [&::-webkit-details-marker]:hidden"
-                >
-                  <span class="inline-flex group-open:rotate-90">${actionIcon('ChevronRight')}</span>
-                  ${t.bulkSummary}
-                </summary>
+            ? html`<details class="text-sm">
+                <summary class="cursor-pointer py-1 font-medium">${t.bulkSummary}</summary>
                 <div class="mt-2 grid gap-3 text-muted-foreground">
                   <p>${t.bulkHint}</p>
                   <div class="rounded-md border bg-muted/30 p-3 text-foreground">
