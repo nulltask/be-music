@@ -1,5 +1,6 @@
 import { blobSize } from '../storage/blob-read.ts';
 import type { Rights } from '@be-music/registry-schema';
+import { isConversionRefusal } from '../convert/failures.ts';
 import {
   BEMUSE_OGG_RECIPE,
   inputExtensionOf,
@@ -226,7 +227,7 @@ export async function startWebConversions(
         output = await converter.convert(recipe.recipeId, inputExtensionOf(item.path), bytes);
       } catch (error) {
         // FFmpeg refusing the file is final; anything else (a Container that did not answer) is tried again.
-        if (!(error instanceof Error) || !error.message.includes('ffmpeg exited with')) throw error;
+        if (!isConversionRefusal(error)) throw error;
       }
       if (output === undefined) {
         pointer = { kept: 'conversion-failed' };

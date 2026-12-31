@@ -1,3 +1,4 @@
+import { containerNotStarted } from './failures.ts';
 import { CONVERSION_RECIPES } from './recipes.ts';
 
 /** The named image both converters start (`images` in `cloudflare.config.ts`, built from `container/Dockerfile`). */
@@ -5,9 +6,6 @@ export const CONVERTER_IMAGE = 'converter';
 
 /** The label a Container carries from its start: which toolchains its image was built with (`toolchainLabel`). */
 export const TOOLCHAIN_LABEL = 'toolchain';
-
-/** How the error of a Container that did not start begins; `isConverterUnavailable` and the job runner look for it. */
-export const CONTAINER_NOT_STARTED = 'The Container did not start';
 
 /** What a scheduled Container needs of `ctx.container`. */
 export type SchedulableContainer = Pick<
@@ -68,7 +66,7 @@ export class ScheduledContainer {
   /** The error to report for a command that failed while the Container came up; undefined to try the command again. */
   startFailure(error: unknown): Error | undefined {
     if (this.container.running) return undefined;
-    return new Error(`${CONTAINER_NOT_STARTED}: ${error instanceof Error ? error.message : String(error)}`);
+    return containerNotStarted(error);
   }
 
   private async prepare(): Promise<void> {
