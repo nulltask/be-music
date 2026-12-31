@@ -109,20 +109,20 @@ export async function takeOverLinkedGuests(deps: Partial<LinkedGuestDeps> = {}):
     timer = setTimeout(resolve, START_WAIT_MS);
   });
   const work = (async () => {
-    const subjects = await readLinkedGuests(account, all).catch((error: unknown) => {
+    const guests = await readLinkedGuests(account, all).catch((error: unknown) => {
       all.warn('The guests merged into the account could not be read', error);
       return [];
     });
-    for (const subject of subjects) {
-      if (accountOwner(subject) !== account) await takeOverGuest(subject, account, all);
+    for (const guest of guests) {
+      if (accountOwner(guest.subject) !== account) await takeOverGuest(guest, account, all);
     }
   })();
   await Promise.race([work, waited]);
   clearTimeout(timer);
 }
 
-async function takeOverGuest(subject: string, account: string, deps: LinkedGuestDeps): Promise<void> {
-  const guest = accountOwner(subject);
+async function takeOverGuest(linked: LinkedGuest, account: string, deps: LinkedGuestDeps): Promise<void> {
+  const guest = accountOwner(linked.subject);
   /** Runs one part. The others do not depend on it. */
   const part = async (what: string, action: () => Promise<void>): Promise<void> => {
     try {
@@ -134,20 +134,26 @@ async function takeOverGuest(subject: string, account: string, deps: LinkedGuest
   await Promise.all([
     part('The waiting plays', () => deps.movePlays(guest, account)),
     ...Object.entries(deps.databases).map(([name, move]) => part(`The database ${name}`, () => move(guest))),
-    part('The library', () => takeOverLibrary(subject, account, deps)),
+    part('The library', () => takeOverLibrary(linked, account, deps)),
   ]);
 }
 
-async function takeOverLibrary(subject: string, account: string, deps: LinkedGuestDeps): Promise<void> {
+async function takeOverLibrary(
+  { subject, hasCopy }: LinkedGuest,
+  account: string,
+  deps: LinkedGuestDeps,
+): Promise<void> {
   const { storage } = deps;
   // Blocked storage has none of it, and could not hold what the server has.
   if (storage === undefined) return;
   const values = valuesOf(accountOwner(subject), storage);
   // Without the server's copy the one here still moves, and the next visit asks again.
-  const copy = await readGuestCopy(subject, account, deps).catch((error: unknown) => {
-    deps.warn('The server’s copy of a guest could not be read', error);
-    return undefined;
-  });
+  const copy: GuestCopy | undefined = hasCopy
+    ? await readGuestCopy(subject, account, deps).catch((error: unknown) => {
+        deps.warn('The server’s copy of a guest could not be read', error);
+        return undefined;
+      })
+    : {};
   const here = guestDocument(values, storage);
   const documents = [here, copy?.settings].filter((document) => document !== undefined);
   const taken = documents.length === 0 ? { here: true, there: true } : await deps.settings.takeOverGuests(documents);
@@ -235,11 +241,21 @@ const LIST_FIELDS: Readonly<Record<Exclude<ListName, typeof OPTION_SETTINGS_STOR
   'be-music.external-sources': 'externalSources',
 };
 
-/** The guests Accounts has merged into the account, by subject. Throws where the server does not say. */
-async function readLinkedGuests(account: string, deps: LinkedGuestDeps): Promise<readonly string[]> {
-  const { guests } = (await (await request('', account, deps, 'GET')).json()) as { guests?: unknown };
-  if (!Array.isArray(guests)) throw new Error('the answer names no guests');
-  return guests.filter((guest): guest is string => typeof guest === 'string' && guest !== '');
+/** A guest merged into the account. */
+interface LinkedGuest {
+  readonly subject: string;
+  /** Whether the server keeps something of theirs. */
+  readonly hasCopy: boolean;
+}
+
+/** The guests Accounts has merged into the account. Throws where the server does not say. */
+async function readLinkedGuests(account: string, deps: LinkedGuestDeps): Promise<readonly LinkedGuest[]> {
+  const answer = (await (await request('', account, deps, 'GET')).json()) as { guests?: unknown; copies?: unknown };
+  const { guests, copies } = answer;
+  if (!Array.isArray(guests) || !Array.isArray(copies)) throw new Error('the answer names no guests');
+  return guests
+    .filter((guest): guest is string => typeof guest === 'string' && guest !== '')
+    .map((subject) => ({ subject, hasCopy: copies.includes(subject) }));
 }
 
 const guestPath = (subject: string): string => `/${encodeURIComponent(subject)}`;
