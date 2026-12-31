@@ -1,6 +1,5 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { refreshPlayedChartListings } from './charts.ts';
 import type { Database } from './db/client.ts';
 import {
   courseScore,
@@ -70,11 +69,10 @@ const MERGE_STEPS: readonly MergeStep[] = [
     columns: ['score.user_id', 'best_score.user_id', 'course_score.user_id', 'course_best_score.user_id'],
     statements: (db, { from, to, now }) => [
       db.update(score).set({ userId: to }).where(eq(score.userId, from)),
+      // This also lists the guest's charts that the account now counts towards.
       ...recomputeBests(db, 'chart', { userIds: [from, to] }, now),
       db.update(courseScore).set({ userId: to }).where(eq(courseScore.userId, from)),
       ...recomputeBests(db, 'course', { userIds: [from, to] }, now),
-      // The account now counts towards listing the guest's charts.
-      refreshPlayedChartListings(db, to),
     ],
   },
   {
