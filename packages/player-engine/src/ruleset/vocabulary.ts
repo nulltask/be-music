@@ -27,6 +27,7 @@ export {
 export {
   isRulesetId,
   RULESET_IDS,
+  RULESET_REVISIONS,
   type BeatorajaGaugeCategory,
   type JudgeWindowSetUs,
   type RulesetId,

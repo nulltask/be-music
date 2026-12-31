@@ -15,6 +15,7 @@ import {
   resolveCourseStageChartFingerprints,
 } from '@be-music/player-engine/replay';
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
+import { isListableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { course, courseBestScore, courseScore, courseScoreResult } from '../db/schema.ts';
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
@@ -536,7 +537,7 @@ async function loadCourseOutcomes(
   const rows = await db.select().from(courseScoreResult).where(eq(courseScoreResult.courseScoreId, run.id));
   const outcomes = await Promise.all(
     rankedResults(rows).map(async (row): Promise<CourseRulesetOutcome> => {
-      if (run.unranked !== null || row.outcome !== null) {
+      if (!isListableResult(run, row)) {
         return { ...unrankedCourseOutcome(row), ...outcomeOf(row.outcome) };
       }
       const filter = {
