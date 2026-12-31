@@ -22,7 +22,7 @@ import {
   type ReleaseVisibility,
 } from '../db/schema.ts';
 import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
-import { publisherAllows } from '../drafts/access.ts';
+import { mayPublishFor, publisherAllows } from '../drafts/access.ts';
 import { checkDraftPackage, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
@@ -431,11 +431,7 @@ function draftReadyCondition(automatic: boolean): string {
   // Repeat the automatic publication guards at the write, since roles and the Package can change
   // while R2 artifacts are being checked.
   const autoGuard = automatic
-    ? `and exists (select 1 from publishers p where p.id = d.publisher_id and p.status = 'active'
-        and (exists (select 1 from artists a where a.publisher_id = p.id
-                     and a.account_sub = json_extract(d.config_json, '$.publication.accountSub'))
-          or exists (select 1 from team_members m where m.team_id = p.id and m.role in ('owner', 'admin')
-                     and m.account_sub = json_extract(d.config_json, '$.publication.accountSub'))))
+    ? `and ${mayPublishFor('d.publisher_id', `json_extract(d.config_json, '$.publication.accountSub')`)}
       and (d.package_id is null or exists (
         select 1 from packages c join package_drafts cd on cd.package_id = c.id
         where c.id = d.package_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'

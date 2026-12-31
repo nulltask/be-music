@@ -44,6 +44,16 @@ export async function publisherAllows(
   return role !== undefined && TEAM_ROLES_FOR[action].includes(role) ? view : undefined;
 }
 
+/**
+ * The SQL condition that the Account may publish for the Publisher, as `publisherAllows` decides it; both are SQL
+ * expressions of the statement around it.
+ */
+export const mayPublishFor = (publisherId: string, accountSub: string) =>
+  `exists (select 1 from publishers p where p.id = ${publisherId} and p.status = 'active'
+    and (exists (select 1 from artists a where a.publisher_id = p.id and a.account_sub = ${accountSub})
+      or exists (select 1 from team_members m where m.team_id = p.id and m.account_sub = ${accountSub}
+                 and m.role in (${TEAM_ROLES_FOR.publish.map((role) => `'${role}'`).join(', ')}))))`;
+
 /** Like `publisherAllows`, answering 404 for a Publisher that does not exist and 403 for one the actor cannot use. */
 export async function requirePublisher(c: AppContext, actor: Actor, publisherId: string, action: DraftAction) {
   const publisher = await publisherAllows(c, actor, publisherId, action);
