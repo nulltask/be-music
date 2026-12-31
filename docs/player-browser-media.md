@@ -129,7 +129,7 @@ Kept plays are sent, the oldest first:
 
 The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
-To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
+To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays to the account you sign into, those still waiting in this browser included. The guest’s favourites, library lists and recent plays are added to the account’s; the account’s options stay, and the guest’s are used only if it has none ([ADR 0066](./adr/0066-library-owner.md#a-guest-merged-into-an-account)).
 
 ### BGA video transcode
 

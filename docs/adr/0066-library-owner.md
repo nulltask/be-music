@@ -26,9 +26,20 @@ Apply Registry migration `0020_subscription_revisions` before deploying Registry
 
 Offline copies of user-selected local folders are shared within the browser profile, like saved folder handles. The player only opens a copy on explicit request. It checks all files on each open. The browser can evict the data.
 
+### A guest merged into an account
+
+A guest of Accounts is an account of its own here. When someone signs in to an existing account from it, Accounts records the merge and signs the guest's subject into the account's ID token (`https://be-music.app/linked-guests`). The Scoreboard moves the plays it holds. Play moves the rest at the start of a page, once the account's settings are in (`services/linked-guests.ts`):
+
+- `/api/auth/get-session` names the merged guests from the session, and nothing else counts as proof. A guest who only used the same browser is not named, and neither is the signed-out owner `guest`, so what they stored stays where it is. A page that cannot verify the owner moves nothing.
+- `/api/linked-guests/:subject` reads and deletes the guest's copies on the server. The Worker answers `403` unless the session names that guest.
+- The registry (`player-storage.ts`) says for each value of an account what a merge does with it, and the type check refuses an account's value without that. What the player collected is added: favourites, tables, servers, sources, folder choices, kept Registry charts, and the newest 200 recent charts and courses. Where both chose, the account's choice stays. Options, the select position and the times of sources come from the guest only where the account has none. A well-known table or server that the account removed does not come back.
+- Plays that wait to be sent change owner in one transaction, together with the bests sent before, so each play is sent once, for the account.
+
+The guest's copy in the browser is removed once the account's is stored there, and the copy on the server once the server has the account's. The session keeps naming the guest, so every visit looks again and adds only what is left. This covers a guest who played on another device, a visit that stopped halfway, two tabs at once, and an old tab that still stores for the guest. Until the guest's copy is gone, something that the account removes in between can come back once.
+
 ## Rollout and recovery
 
-Deploy the Worker before the browser bundle. Check that a guest and two accounts can keep different favourites, and that a delayed save after sign-out returns 409. On first read the Worker can recover earlier account settings from the account copy. Guest settings from a previous device copy omit favourites. Local legacy settings supply controls without assigning marks to a new owner.
+Deploy the Worker before the browser bundle. With an earlier Worker the page learns of no merged guest and moves nothing. Check that a guest and two accounts can keep different favourites, and that a delayed save after sign-out returns 409. On first read the Worker can recover earlier account settings from the account copy. Guest settings from a previous device copy omit favourites. Local legacy settings supply controls without assigning marks to a new owner.
 
 Earlier versions also kept settings under keys that all owners share. Those keys may hold the values of whoever used the browser last, so only the first owner to get a document in this browser takes them. Their checkpoint of the acknowledged document holds only the favourites and the library's lists. Until the server acknowledges a document again, the newer document supplies all other options.
 

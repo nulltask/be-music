@@ -31,7 +31,13 @@ import {
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
-import { handlePlayerSettings, PLAYER_SETTINGS_PATH, LIBRARY_PREFERENCES_PATH } from './player-settings.ts';
+import {
+  handleLinkedGuest,
+  handlePlayerSettings,
+  PLAYER_SETTINGS_PATH,
+  LIBRARY_PREFERENCES_PATH,
+  LINKED_GUEST_PATH,
+} from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
 import { serveStaticFile } from './static-files.ts';
@@ -149,6 +155,16 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.FFMPEG_CORE,
       session?.identity.sub,
       Date.now(),
+      env.LIBRARY_PREFERENCES_SYNC !== 'off',
+    );
+  }
+  if (pathname.startsWith(LINKED_GUEST_PATH)) {
+    const session = await readSession(request, env);
+    return handleLinkedGuest(
+      request,
+      env.FFMPEG_CORE,
+      session?.identity.sub,
+      session?.identity.linkedGuests ?? [],
       env.LIBRARY_PREFERENCES_SYNC !== 'off',
     );
   }

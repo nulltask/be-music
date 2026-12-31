@@ -47,6 +47,47 @@ async function run<T>(
   }
 }
 
+/**
+ * Makes the plays and bests of the guest `from` those of the account `to`, which the Scoreboard has given what the guest
+ * sent it. All at once or not at all, so a play waits under one of them only, and is sent once.
+ */
+export async function moveOutbox(from: string, to: string): Promise<void> {
+  const db = await openOutboxDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction([PLAYS_STORE, BESTS_STORE], 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB transaction aborted'));
+      const plays = transaction.objectStore(PLAYS_STORE).openCursor();
+      plays.onsuccess = () => {
+        const cursor = plays.result;
+        if (cursor === null) return;
+        const entry = cursor.value as { owner?: unknown } | null;
+        if (entry?.owner === from) cursor.update({ ...entry, owner: to });
+        cursor.continue();
+      };
+      const bests = transaction.objectStore(BESTS_STORE);
+      // An array sorts after every shorter one it starts with, and after every text.
+      const theirs = bests.openCursor(IDBKeyRange.bound([from], [from, []]));
+      theirs.onsuccess = () => {
+        const cursor = theirs.result;
+        if (cursor === null) return;
+        const exScore: unknown = cursor.value;
+        const place = [to, ...(cursor.key as string[]).slice(1)];
+        const read = bests.get(place);
+        read.onsuccess = () => {
+          if (typeof exScore === 'number' && !(typeof read.result === 'number' && read.result >= exScore))
+            bests.put(exScore, place);
+        };
+        cursor.delete();
+        cursor.continue();
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
+
 /** The outbox kept in its IndexedDB database. Every call rejects where IndexedDB is missing or blocked. */
 export function createIndexedDBOutboxStore(): OutboxStore {
   return {
