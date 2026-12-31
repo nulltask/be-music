@@ -1,5 +1,5 @@
 import { GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX } from '../core/judge-player-score.ts';
-import { resolveGaugeEndOnFailure, RulesetGauge } from '../ruleset/index.ts';
+import { resolveGaugeEndOnFailure, RULESET_IDS, RulesetGauge } from '../ruleset/index.ts';
 import { keepReplayNotes } from './arranged-notes.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
 import type { ReplayGaugeHistory } from './gauge-histories.ts';
@@ -38,12 +38,7 @@ export interface SimulateReplayOptions extends ResolveRulesetOptions {
 }
 
 /** The rulesets `simulateReplay` scores under, in display order. */
-export const REPLAY_SIMULATOR_RULESETS: readonly ['lr2', 'beatoraja', 'dx', 'plugout'] = [
-  'lr2',
-  'beatoraja',
-  'dx',
-  'plugout',
-];
+export const REPLAY_SIMULATOR_RULESETS: typeof RULESET_IDS = RULESET_IDS;
 
 /**
  * Re-derives one ruleset's judgments / EX-SCORE / combo / gauge from a replay's canonical data (resolved chart +

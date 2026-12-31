@@ -1,7 +1,7 @@
 import { auditIfChangedStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import type { AddOnPolicy } from '../db/schema.ts';
-import { publisherAllows } from './access.ts';
+import { mayPublishFor, publisherAllows } from './access.ts';
 import { notFound } from '../http/problem.ts';
 
 export interface AddOnBase {
@@ -49,6 +49,21 @@ export const ADD_ON_MAY_PUBLISH = `(d.add_on_release_id is null or exists (
     and (bt.add_on_policy = 'open' or (bt.add_on_policy = 'approval'
       and d.add_on_review_generation = d.generation and d.add_on_review = 'approved'))
 ))`;
+
+/**
+ * Whether a prepared add-on (`drafts d`) waits for somebody else's decision: the review of the main BMS's publisher,
+ * or a moderator's on a main BMS held for review. An author who may review it themself waits for nobody, and neither
+ * does an add-on that was declined or whose main BMS is taken down, private or closed to add-ons.
+ */
+export const ADD_ON_AWAITS_DECISION = `exists (
+  select 1 from releases base join distributions bd on bd.id = base.distribution_id
+    join tracks bt on bt.id = bd.track_id join publishers bp on bp.id = bt.publisher_id
+  where base.id = d.add_on_release_id and base.state = 'published' and base.visibility = 'public'
+    and bp.status = 'active' and bt.add_on_policy <> 'closed'
+    and not (d.add_on_review_generation is d.generation and d.add_on_review is 'rejected')
+    and (base.held_at is not null or (bt.add_on_policy = 'approval' and d.add_on_review_generation is not d.generation
+      and not ${mayPublishFor('bt.publisher_id', 'd.created_by_account_sub')}))
+)`;
 
 /** The track a Distribution publishes, or null for a registration not published yet. */
 export async function trackOfDistribution(c: AppContext, distributionId: string | null): Promise<string | null> {

@@ -2,6 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { observePlay, tap } from '../../core/characterization/harness.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { resolveRuleset } from '../../ruleset/index.ts';
 import { stitchNonstopCourse } from './compose.ts';
@@ -616,6 +617,59 @@ test('NONSTOP keeps an up sound on its LN tail with its source slice coordinates
   expect(result.chart.resources.wav[note.endSoundEvent!.value]).toBe('s0/end.wav');
   expect(note.endSoundEvent).toMatchObject({ bmson: { up: true }, prepared: { sampleOffsetSeconds: 0 } });
   expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toEqual([]);
+});
+
+describe('NONSTOP keeps the end sound of a BMS long note an end sound', () => {
+  const stage = (...lines: string[]) =>
+    bms(
+      '#PLAYER 1',
+      '#BPM 240',
+      '#WAV01 hold.wav',
+      '#WAV02 release.wav',
+      '#HLNOBJ YY',
+      ...lines,
+      '#00212:0100YY00',
+      '#00212:00000200',
+      '#00311:01',
+    );
+
+  test.each([
+    ['', ['#00111:01']],
+    // The stitched chart then has the sound before that of the note, whose place it took.
+    ['that sounds before the note too', ['#00111:02']],
+    // Its place then lies between two pulses, where it was a note beside the long one.
+    ['in a measure of an odd length', ['#00111:01', '#00202:0.7123']],
+  ])('%s', (_name, lines) => {
+    const chart = stage(...lines);
+    const result = stitchNonstopCourse([{ chart }, { chart }], { connections: ['blank2'] });
+    if (!result.ok) throw new Error(result.reason);
+    const { notes, coveredBmsonEvents } = resolveChart(result.chart);
+    expect(notes.map((note) => note.kind)).toEqual(['tap', 'ln', 'tap', 'tap', 'ln', 'tap']);
+    const ends = notes.flatMap(({ endSoundEvent }) => endSoundEvent ?? []);
+    expect(ends.map(({ value }) => result.chart.resources.wav[value])).toEqual(['release.wav', 'release.wav']);
+    expect(coveredBmsonEvents.size).toBe(0);
+  });
+
+  test('so it sounds when the note is let go, and not at all when nobody holds it', async () => {
+    const chart = stage('#00111:01');
+    const result = stitchNonstopCourse([{ chart }], { connections: [] });
+    if (!result.ok) throw new Error(result.reason);
+    const { chart: stitched } = result;
+    const releases = async (script: Parameters<typeof observePlay>[0]['script']) => {
+      const { audio } = await observePlay({
+        driver: 'manual',
+        chart: stitched,
+        options: { judgeRuleset: 'lr2' },
+        script,
+      });
+      return audio.filter((line) => line.includes(`:${releaseKey}@`)).map((line) => Number.parseInt(line, 10));
+    };
+    const releaseKey = Object.keys(stitched.resources.wav).find(
+      (key) => stitched.resources.wav[key] === 'release.wav',
+    )!;
+    expect(await releases([])).toEqual([]);
+    expect(await releases(tap(2000, '12', 200))).toEqual([2200]);
+  });
 });
 
 test('NONSTOP preserves source channels beyond the BMS capacity across bmson stages', () => {

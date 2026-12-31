@@ -62,11 +62,11 @@ describe('PlaySceneSession', () => {
     const { session } = createSceneSession();
     session.queueEvent({ kind: 'scene-start', at: 5 });
     session.queueEvent({ kind: 'gauge', previous: 20, next: 22, at: 8 });
-    session.queueEvent({ kind: 'lane-command', command: { kind: 'press-lane', channel: '11' } });
+    session.queueEvent({ kind: 'lane-command', command: { kind: 'press-lane', channel: '11' }, at: 9 });
     expect(session.frame(10).events).toEqual([
       { kind: 'scene-start', atMs: 5 },
       { kind: 'gauge', previous: 20, next: 22, atMs: 8 },
-      { kind: 'lane', channel: '11', action: 'press' },
+      { kind: 'lane', channel: '11', action: 'press', atMs: 9 },
     ]);
     expect(session.frame(20).events).toEqual([]);
   });

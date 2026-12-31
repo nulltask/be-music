@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
 import { notFound } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { frameFor } from '../pages/page-kit.ts';
 import { pageHeaders, renderPage } from '../pages/layout.ts';
 import { tablePublicBody } from '../pages/table-pages.ts';
@@ -8,10 +9,9 @@ import { serviceOrigins } from '@be-music/service-web-theme';
 import { servedEntries, type StoredTableEntry, type TableMetadata } from './format.ts';
 import { listedReleases, loadServedTable } from './tables.ts';
 
-/** Anyone may read a table, from any origin, and a minute-old copy is fine (section 3.7). */
+/** A table is the same for everyone, and a minute-old copy is fine (section 3.7). */
 const PUBLIC_HEADERS = {
   'cache-control': 'public, max-age=60',
-  'access-control-allow-origin': '*',
   'x-content-type-options': 'nosniff',
 };
 
@@ -51,9 +51,9 @@ const json = (body: unknown) =>
  * header, and the data its `data_url` names, all relative to `/tables/{slug}/`. A taken-down table answers 404.
  */
 export function mountTableDelivery(app: Hono<AppEnv>): void {
-  app.get('/tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
+  publicRead(app, '/tables/:slug{[a-z0-9-]+}', (c) => c.redirect(`/tables/${c.req.param('slug')}/`, 301));
 
-  app.get('/tables/:slug{[a-z0-9-]+}/', async (c) => {
+  publicRead(app, '/tables/:slug{[a-z0-9-]+}/', async (c) => {
     const { table, levelOrder, entries } = await servedTablePage(c, c.req.param('slug'));
     // The same page for everyone, so a shared cache may keep it: no account in its header.
     const frame = await frameFor(c, null, { bmstable: 'header.json' });
@@ -76,12 +76,12 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
     });
   });
 
-  app.get('/tables/:slug{[a-z0-9-]+}/header.json', async (c) => {
+  publicRead(app, '/tables/:slug{[a-z0-9-]+}/header.json', async (c) => {
     const { headerKey } = await loadServedTable(c, c.req.param('slug'));
     return json(await readJSON(c, headerKey));
   });
 
-  app.get('/tables/:slug{[a-z0-9-]+}/data.json', async (c) => {
+  publicRead(app, '/tables/:slug{[a-z0-9-]+}/data.json', async (c) => {
     const { dataKey } = await loadServedTable(c, c.req.param('slug'));
     return json(await servedData(c, dataKey));
   });

@@ -1,5 +1,6 @@
-import type { RulesetId } from './definitions.ts';
 import type { GaugeId } from './gauge-id.ts';
+import { resolveGaugeShiftFallbackId } from './gauge-shift.ts';
+import { RULESET_IDS, type RulesetId } from './ruleset-id.ts';
 
 /**
  * PRACTICE's `GAUGE TYPE` per judge ruleset (#933). PRACTICE is beatoraja's mode (`PracticeConfiguration`), usable under
@@ -79,7 +80,7 @@ export function resolvePracticeGaugeTypes(ruleset: RulesetId): readonly Practice
 
 /** The PRACTICE gauge a ruleset starts with: its default recovery gauge (LR2 GROOVE, else NORMAL). */
 export function resolveDefaultPracticeGauge(ruleset: RulesetId): PracticeGaugeType {
-  return ruleset === 'lr2' ? 'GROOVE' : 'NORMAL';
+  return resolveGaugeShiftFallbackId(ruleset);
 }
 
 /** Whether `value` is a PRACTICE gauge type: of `ruleset` when given, else of any ruleset. */
@@ -91,9 +92,6 @@ export function isPracticeGaugeType(value: unknown, ruleset?: RulesetId): value 
 }
 
 const PRACTICE_GAUGE_TYPE_SET: ReadonlySet<string> = new Set(PRACTICE_GAUGE_TYPES);
-
-/** The rulesets whose PRACTICE gauges a pick can name. */
-const PRACTICE_GAUGE_SOURCES: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
 /**
  * A PRACTICE `GAUGE TYPE` of one source, whatever ruleset judges the play: `beatoraja:ASSIST-EASY` under LR2 plays on
@@ -127,7 +125,7 @@ const PRACTICE_GAUGE_PICK_PARTS: ReadonlyMap<string, Readonly<PracticeGaugePickP
   Readonly<PracticeGaugePickParts>
 >([
   ...PRACTICE_GAUGE_TYPES.map((type) => [type, Object.freeze({ source: undefined, type })] as const),
-  ...PRACTICE_GAUGE_SOURCES.flatMap((source) =>
+  ...RULESET_IDS.flatMap((source) =>
     resolvePracticeGaugeTypes(source).map(
       (type) => [qualifyPracticeGaugePick(source, type), Object.freeze({ source, type })] as const,
     ),

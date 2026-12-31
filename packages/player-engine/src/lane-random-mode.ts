@@ -159,13 +159,26 @@ function validateRandomMode(
     throw new RangeError('Corrected SCATTER is a nine-key arrangement.');
   if (mode === 'S-RANDOM-CORRECTED' && options.playVariant !== '9')
     throw new RangeError(`${mode} is a nine-key arrangement.`);
-  if (mode === 'CONVERGE' && source === 'dx') throw new RangeError('CONVERGE is unavailable for this ruleset.');
-  if (mode === 'CONVERGE' && source === 'beatoraja' && options.playVariant !== '9')
-    throw new RangeError('beatoraja CONVERGE is a PMS arrangement.');
+  if (mode === 'CONVERGE') validateConverge(source, options.playVariant);
   if ((mode === 'RANDOM_PLAYABLE' || mode === 'S_RANDOM_PLAYABLE') && options.playVariant !== '9')
     throw new RangeError(`${mode} is a PMS arrangement.`);
   if (mode === 'S-RANDOM-EX' && allLanes.length > 0 && (options.scratchLanes?.length ?? 0) === 0)
     throw new RangeError('S-RANDOM-EX requires scratch lanes.');
+}
+
+/** Rejects the CONVERGE a source does not have on the key mode. */
+function validateConverge(source: RulesetId, playVariant: ChartPlayVariant | undefined): void {
+  switch (source) {
+    case 'lr2':
+    // plugout has none of its own and plays LR2's.
+    case 'plugout':
+      return;
+    case 'beatoraja':
+      if (playVariant !== '9') throw new RangeError('beatoraja CONVERGE is a PMS arrangement.');
+      return;
+    case 'dx':
+      throw new RangeError('CONVERGE is unavailable for this ruleset.');
+  }
 }
 
 /** The time-placed modes: each object's lane from its row, its held long notes and the source's rules. */
