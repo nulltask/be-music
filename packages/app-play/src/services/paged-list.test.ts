@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { LIST_RETRY_MS, PagedList, RetryLaterError } from './paged-list.ts';
+import { LIST_RETRY_MS, PagedList, RetryLaterError, StaleCursorError } from './paged-list.ts';
 
 describe('PagedList', () => {
   const list = () => new PagedList('The list', false, (item: string) => item);
@@ -91,7 +91,7 @@ test('indexes each incoming row once across 100,000 entries and keeps earlier sn
 });
 
 test.each(['changed', undefined])(
-  'rejects a continuation with snapshot %s before committing any rows',
+  'rejects a continuation with snapshot %s before committing any rows, and starts over',
   async (snapshotId) => {
     const list = new PagedList('test', false, (item: string) => item);
     const deps = { now: () => 0, warn: vi.fn() };
@@ -100,14 +100,104 @@ test.each(['changed', undefined])(
       list: vi
         .fn()
         .mockResolvedValueOnce({ items: ['first'], snapshotId: 'original', nextCursor: 'c1' })
-        .mockResolvedValueOnce({ items: ['second'], snapshotId }),
+        .mockResolvedValueOnce({ items: ['second'], snapshotId })
+        .mockResolvedValueOnce({ items: ['new', 'first'], snapshotId: 'changed' }),
     };
     await list.readDirectory(provider, deps, signal);
     expect(provider.list).toHaveBeenCalledWith({}, signal);
     expect(await list.readDirectory(provider, deps, signal)).toBeUndefined();
     expect(provider.list).toHaveBeenLastCalledWith({ cursor: 'c1', snapshotId: 'original' }, signal);
     expect(list.items).toEqual(['first']);
-    expect(list.stale).toBe(true);
-    expect(list.hasMore).toBe(false);
+    expect(list).toMatchObject({ stale: false, failed: false, hasMore: true, complete: false });
+    await list.readDirectory(provider, deps, signal);
+    expect(provider.list).toHaveBeenLastCalledWith({}, signal);
+    expect(list.items).toEqual(['new', 'first']);
+    expect(list.complete).toBe(true);
   },
 );
+
+describe('a list whose service changes while it is read', () => {
+  /** A service of `rows`, two to a page, whose cursors end with every {@link change}. */
+  function service(rows: string[]) {
+    let generation = 0;
+    let now = 0;
+    const reads: string[] = [];
+    const list = new PagedList('test', false, (item: string) => item);
+    const deps = { now: () => now, warn: vi.fn() };
+    const read = async (cursor: string | undefined) => {
+      reads.push(cursor ?? 'start');
+      const [of, offset] = (cursor ?? `${generation}:0`).split(':').map(Number) as [number, number];
+      if (of !== generation) throw new StaleCursorError('changed');
+      const next = offset + 2;
+      return { items: rows.slice(offset, next), ...(next < rows.length ? { nextCursor: `${of}:${next}` } : {}) };
+    };
+    return {
+      list,
+      reads,
+      /** Reads on as a player at the end of the list does; whether it could. */
+      more: async () => {
+        if (!list.canRead(now)) return false;
+        await list.read(read, deps);
+        return true;
+      },
+      change: (next: string[] = rows) => {
+        rows = next;
+        generation++;
+      },
+      wait: (ms: number) => (now += ms),
+    };
+  }
+
+  test('keeps every row in its place while it is read again, and lists none twice', async () => {
+    const { list, more, change } = service(['f', 'e', 'd', 'c', 'b', 'a']);
+    await more();
+    await more();
+    expect(list.items).toEqual(['f', 'e', 'd', 'c']);
+    // One came, and one of those listed has gone.
+    change(['g', 'f', 'd', 'c', 'b', 'a']);
+    const seen: string[] = [];
+    while (!list.complete) {
+      expect(await more()).toBe(true);
+      seen.push(list.items.join(''));
+    }
+    expect(seen).toEqual(['fedc', 'gfedc', 'gfdc', 'gfdcba']);
+  });
+
+  test('drops the rows that have gone once the new list ends', async () => {
+    const { list, more, change } = service(['f', 'e', 'd', 'c', 'b', 'a']);
+    await more();
+    await more();
+    change(['f', 'e']);
+    await more();
+    expect(list.items).toEqual(['f', 'e', 'd', 'c']);
+    await more();
+    expect(list.items).toEqual(['f', 'e']);
+    expect(list.complete).toBe(true);
+    expect(await more()).toBe(false);
+  });
+
+  test('starts over at once, but not in a loop when it gets no further', async () => {
+    const { list, more, change, wait, reads } = service(['f', 'e', 'd', 'c', 'b', 'a']);
+    await more();
+    /** Reads on until the list waits, changing it after every page. */
+    const untilItWaits = async () => {
+      reads.length = 0;
+      do change();
+      while (await more());
+      return reads.length;
+    };
+    // Refused, begun again at once, refused.
+    expect(await untilItWaits()).toBe(3);
+    for (const ms of [LIST_RETRY_MS, 2 * LIST_RETRY_MS, 4 * LIST_RETRY_MS]) {
+      wait(ms - 1);
+      expect(await untilItWaits()).toBe(0);
+      wait(1);
+      expect(await untilItWaits()).toBe(2);
+    }
+    expect(list.items).toEqual(['f', 'e']);
+    wait(8 * LIST_RETRY_MS);
+    // Left alone, it gets past the rows it had, so the next change is a new one.
+    while (list.items.length < 4) await more();
+    expect(await untilItWaits()).toBeGreaterThan(2);
+  });
+});
