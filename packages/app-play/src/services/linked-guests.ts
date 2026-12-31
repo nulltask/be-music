@@ -1,9 +1,9 @@
 // What a guest left when Accounts merged it into the account of the page. The Scoreboard moves the plays it has; the
 // plays still waiting here, and what the player collected as the guest, are Play's to move. Which guests those are comes
-// from the session alone (`readLibraryOwner`): Accounts signs the list, and a guest who merely used this browser before
-// is not on it. The list stays on every session of the account, so each visit looks again. That also takes what another
-// tab stored for the guest after the merge, what an earlier visit could not finish, and what the guest synced from
-// another device. With nothing left it changes nothing. A guest's copy goes once the account has what was in it.
+// from Accounts alone, through the Worker: a guest who merely used this browser before is not among them. They stay
+// linked to the account for good, so each visit looks again. That also takes what another tab stored for the guest after
+// the merge, what an earlier visit could not finish, and what the guest synced from another device. With nothing left it
+// changes nothing. A guest's copy goes once the account has what was in it.
 import {
   parseOptionSettingsDocument,
   type OptionSettingsDocument,
@@ -37,8 +37,8 @@ import { withGuestDiscovery } from './registry-offer.ts';
 import { moveOutbox } from './scoreboard-outbox-database.ts';
 import { parseTableChartPicks } from './table-chart-picks.ts';
 
-/** `LINKED_GUEST_PATH` of worker-play. */
-export const LINKED_GUEST_PATH = '/api/linked-guests/';
+/** `LINKED_GUESTS_PATH` of worker-play. */
+export const LINKED_GUESTS_PATH = '/api/linked-guests';
 const REQUEST_TIMEOUT_MS = 5000;
 /** How long a page's start waits. What takes longer comes in behind it, as another tab's changes do. */
 const START_WAIT_MS = 10_000;
@@ -97,21 +97,22 @@ const defaultDeps = (): LinkedGuestDeps => ({
 });
 
 /**
- * Gives the page's account what the guests `subjects` left, before the page reads any of it and after the account's
+ * Gives the page's account what the guests merged into it left, before the page reads any of it and after the account's
  * settings are in (`OptionSettingsSync.reconcile`). Never rejects: what fails stays with the guest for the next visit.
  */
-export async function takeOverLinkedGuests(
-  subjects: readonly string[],
-  deps: Partial<LinkedGuestDeps> = {},
-): Promise<void> {
+export async function takeOverLinkedGuests(deps: Partial<LinkedGuestDeps> = {}): Promise<void> {
   const account = currentLibraryOwner();
-  if (subjects.length === 0 || !account?.startsWith('account-')) return;
+  if (!account?.startsWith('account-')) return;
   const all = { ...defaultDeps(), ...deps };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, START_WAIT_MS);
   });
   const work = (async () => {
+    const subjects = await readLinkedGuests(account, all).catch((error: unknown) => {
+      all.warn('The guests merged into the account could not be read', error);
+      return [];
+    });
     for (const subject of subjects) {
       if (accountOwner(subject) !== account) await takeOverGuest(subject, account, all);
     }
@@ -161,7 +162,7 @@ async function takeOverLibrary(subject: string, account: string, deps: LinkedGue
     if (!(await deps.syncMembership())) return;
   }
   if (taken.there && (copy.settings !== undefined || copy.membership !== undefined))
-    await request(subject, account, deps, 'DELETE');
+    await request(guestPath(subject), account, deps, 'DELETE');
 }
 
 /** Gives the account a value of the guest's as the registry says, and removes the guest's once it is stored. */
@@ -234,9 +235,18 @@ const LIST_FIELDS: Readonly<Record<Exclude<ListName, typeof OPTION_SETTINGS_STOR
   'be-music.external-sources': 'externalSources',
 };
 
+/** The guests Accounts has merged into the account, by subject. Throws where the server does not say. */
+async function readLinkedGuests(account: string, deps: LinkedGuestDeps): Promise<readonly string[]> {
+  const { guests } = (await (await request('', account, deps, 'GET')).json()) as { guests?: unknown };
+  if (!Array.isArray(guests)) throw new Error('the answer names no guests');
+  return guests.filter((guest): guest is string => typeof guest === 'string' && guest !== '');
+}
+
+const guestPath = (subject: string): string => `/${encodeURIComponent(subject)}`;
+
 /** What the server has of the guest. Throws where it does not say. */
 async function readGuestCopy(subject: string, account: string, deps: LinkedGuestDeps): Promise<GuestCopy> {
-  const response = await request(subject, account, deps, 'GET');
+  const response = await request(guestPath(subject), account, deps, 'GET');
   if (response.status === 204) return {};
   const { settings, membership } = (await response.json()) as { settings?: unknown; membership?: unknown };
   const document = parseOptionSettingsDocument(JSON.stringify(settings ?? null));
@@ -247,13 +257,14 @@ async function readGuestCopy(subject: string, account: string, deps: LinkedGuest
   };
 }
 
+/** Asks `path` under {@link LINKED_GUESTS_PATH}, for the page's account alone. */
 async function request(
-  subject: string,
+  path: string,
   account: string,
   { fetch: doFetch }: LinkedGuestDeps,
   method: 'GET' | 'DELETE',
 ): Promise<Response> {
-  const response = await doFetch(LINKED_GUEST_PATH + encodeURIComponent(subject), {
+  const response = await doFetch(LINKED_GUESTS_PATH + path, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',

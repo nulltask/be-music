@@ -1,4 +1,5 @@
 import type { OIDCEnv, PublicProfile } from '../index.ts';
+import { LINKED_GUESTS_CLAIM, type TokenClaims, type UserInfoClaims } from '../claims.ts';
 import { API_SCOPE } from '../scopes.ts';
 
 const encode = (value: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(value));
@@ -17,8 +18,8 @@ export interface TestService {
 let issuers = 0;
 
 /**
- * An Accounts service for the tests: it answers discovery, its keys and the profiles of whoever signs in, and gives out
- * the session cookies and access tokens `service` accepts. `stop` takes it down in a way of the test's choice. Each one is
+ * An Accounts service for the tests: it answers discovery, its keys, UserInfo and the profiles of whoever signs in, and
+ * gives out the session cookies and access tokens `service` accepts. `stop` takes it down in a way of the test's choice. Each one is
  * an issuer of its own, as the relying party keeps what it learned of an issuer. The `env` it returns is the one given,
  * with the settings that sign in through this Accounts.
  */
@@ -34,6 +35,8 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
   let outage: ((request: Request) => Promise<Response>) | undefined;
   /** The paths asked for, in order. */
   const asked: string[] = [];
+  /** The guests merged into each account, by subject. */
+  const linked = new Map<string, string[]>();
 
   async function answer(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -45,7 +48,16 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
         authorization_endpoint: `${issuer}/oauth2/authorize`,
         token_endpoint: `${issuer}/oauth2/token`,
         jwks_uri: `${issuer}/jwks`,
+        userinfo_endpoint: `${issuer}/oauth2/userinfo`,
       });
+    if (pathname === '/api/auth/oauth2/userinfo') {
+      const payload = request.headers.get('authorization')?.split('.')[1];
+      if (payload === undefined) return Response.json({ error: 'invalid_token' }, { status: 401 });
+      const { sub } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub: string };
+      return Response.json({ sub, [LINKED_GUESTS_CLAIM]: linked.get(sub) ?? [] } satisfies UserInfoClaims & {
+        sub: string;
+      });
+    }
     if (pathname === '/api/auth/jwks') return Response.json({ keys: [{ ...publicKey, kid: 'test', use: 'sig' }] });
     const subject = pathname.split('/').at(-1)!;
     const handle = subject.replaceAll('-', '_');
@@ -70,6 +82,29 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
     return { iat, exp: iat + 600 };
   };
 
+  async function accessToken(sub: string): Promise<string> {
+    const claims = {
+      ...lifetime(),
+      iss: issuer,
+      aud: settings.API_AUDIENCE,
+      sub,
+      jti: crypto.randomUUID(),
+      client_id: 'play',
+      scope: API_SCOPE,
+      name: sub,
+      'https://be-music.app/anonymous': false,
+      'https://be-music.app/passkeys': 0,
+      'https://be-music.app/linked-guest-count': linked.get(sub)?.length ?? 0,
+    } satisfies TokenClaims & Record<string, unknown>;
+    const signed = [{ alg: 'RS256', typ: 'at+jwt', kid: 'test' }, claims].map((part) => base64URL(encode(part)));
+    const signature = await crypto.subtle.sign(
+      'RSASSA-PKCS1-v1_5',
+      signing.privateKey,
+      new TextEncoder().encode(signed.join('.')),
+    );
+    return [...signed, base64URL(signature)].join('.');
+  }
+
   return {
     env: { ...env, ...settings } as Env & typeof settings,
     asked,
@@ -79,6 +114,10 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
     },
     resume(): void {
       outage = undefined;
+    },
+    /** Merges `guests` into the account `sub`. What was given out before does not say so. */
+    link(sub: string, ...guests: string[]): void {
+      linked.set(sub, [...(linked.get(sub) ?? []), ...guests]);
     },
     /** The `cookie` header of a browser signed in to the service as `sub`: a session sealed as the callback does. */
     async cookie(sub: string, secret: string = settings.SESSION_SECRET): Promise<string> {
@@ -93,7 +132,8 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
         subject: sub,
         name: sub,
         anonymous: false,
-        accessToken: 'token',
+        linkedGuestCount: linked.get(sub)?.length ?? 0,
+        accessToken: await accessToken(sub),
       };
       const sealed = new Uint8Array(
         await crypto.subtle.encrypt(
@@ -107,23 +147,7 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
     },
     /** The `authorization` header of an app that calls the API for `sub`. */
     async bearer(sub: string): Promise<string> {
-      const claims = {
-        ...lifetime(),
-        iss: issuer,
-        aud: settings.API_AUDIENCE,
-        sub,
-        jti: crypto.randomUUID(),
-        client_id: 'play',
-        scope: API_SCOPE,
-        name: sub,
-      };
-      const signed = [{ alg: 'RS256', typ: 'at+jwt', kid: 'test' }, claims].map((part) => base64URL(encode(part)));
-      const signature = await crypto.subtle.sign(
-        'RSASSA-PKCS1-v1_5',
-        signing.privateKey,
-        new TextEncoder().encode(signed.join('.')),
-      );
-      return `Bearer ${[...signed, base64URL(signature)].join('.')}`;
+      return `Bearer ${await accessToken(sub)}`;
     },
   };
 }

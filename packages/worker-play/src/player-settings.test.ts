@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vite-plus/test';
-import { handleLinkedGuest, handlePlayerSettings, type PlayerSettingsBucket } from './player-settings.ts';
+import { IssuerUnavailableError } from '@be-music/service-auth-client';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { handleLinkedGuests, handlePlayerSettings, type PlayerSettingsBucket } from './player-settings.ts';
 
 interface Stored {
   bytes: Uint8Array;
@@ -414,16 +415,16 @@ describe('the copies of a guest merged into the account', () => {
       guest = 'g',
       subject,
       owner = 'account-a',
-      linked = ['g'],
+      linked = async () => ['g'],
       from = origin,
       sync = true,
     }: Partial<Record<'method' | 'guest' | 'subject' | 'owner' | 'from', string>> & {
-      linked?: string[];
+      linked?: () => Promise<readonly string[] | undefined>;
       sync?: boolean;
     } = { subject: 'a' },
   ) =>
-    handleLinkedGuest(
-      new Request(`${origin}/api/linked-guests/${guest}`, {
+    handleLinkedGuests(
+      new Request(`${origin}/api/linked-guests${guest && `/${guest}`}`, {
         method,
         headers: { origin: from, 'be-music-library-owner': owner },
       }),
@@ -455,6 +456,20 @@ describe('the copies of a guest merged into the account', () => {
     expect((await call(store, { subject: 'a', method: 'DELETE' })).status).toBe(204);
   });
 
+  test('are found by the names Accounts gives, for the account of the page alone', async () => {
+    const store = seeded();
+    const names = await call(store, { subject: 'a', guest: '', linked: async () => ['g', 'other'] });
+    expect(await names.json()).toEqual({ guests: ['g', 'other'] });
+    const asked = vi.fn(async () => ['g']);
+    const status = async (options: Parameters<typeof call>[1]) =>
+      (await call(store, { guest: '', linked: asked, ...options })).status;
+    expect(await status({ subject: undefined })).toBe(401);
+    expect(await status({ subject: 'a', owner: 'account-b' })).toBe(409);
+    expect(asked).not.toHaveBeenCalled();
+    expect(await status({ subject: 'a', method: 'DELETE' })).toBe(405);
+    expect(store.values.size).toBe(5);
+  });
+
   test('come from the earlier place where the guest never saved again', async () => {
     const store = bucket();
     store.seed(`${own}g`, JSON.stringify(document));
@@ -462,10 +477,16 @@ describe('the copies of a guest merged into the account', () => {
   });
 
   test.each([
-    ['a guest the session does not name', { linked: [] }, 403],
+    ['a guest Accounts does not name', { linked: async () => [] }, 403],
+    ['a session Accounts no longer takes', { linked: async () => undefined }, 401],
+    [
+      'a session Accounts cannot be asked about',
+      { linked: () => Promise.reject(new IssuerUnavailableError('down')) },
+      503,
+    ],
     ['another guest', { guest: 'other' }, 403],
     ['a path under a guest', { guest: 'g/library' }, 403],
-    ['the account itself', { guest: 'a', linked: ['a'] }, 403],
+    ['the account itself', { guest: 'a', linked: async () => ['a'] }, 403],
     ['a page of another account', { owner: 'account-b' }, 409],
     ['no session', { subject: undefined }, 401],
     ['a pause of the sync', { sync: false }, 503],

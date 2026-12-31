@@ -48,16 +48,16 @@ test('switching profiles and resetting the guest leaves another player’s marks
 });
 
 test('a failed session check never selects guest storage', async () => {
-  expect(await readLibraryOwner(async () => new Response('null'))).toEqual({ owner: 'guest', linkedGuests: [] });
+  expect(await readLibraryOwner(async () => new Response('null'))).toEqual({ owner: 'guest', hasLinkedGuests: false });
   expect(await readLibraryOwner(async () => new Response('null', { status: 503 }))).toBeUndefined();
   expect(await readLibraryOwner(async () => new Response('{}'))).toBeUndefined();
   expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a/b' } }))).toEqual({
     owner: 'account-a%2Fb',
-    linkedGuests: [],
+    hasLinkedGuests: false,
   });
-  expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a', linkedGuests: ['g', '', 1] } }))).toEqual({
+  expect(await readLibraryOwner(async () => Response.json({ user: { id: 'a', linkedGuestCount: 2 } }))).toEqual({
     owner: 'account-a',
-    linkedGuests: ['g'],
+    hasLinkedGuests: true,
   });
 });
 

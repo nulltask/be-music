@@ -16,7 +16,7 @@
 //
 // The deploy workflow uploads the core of the pinned `@ffmpeg/core` version when the bucket lacks it (`cf:r2:sync`).
 
-import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, readLinkedGuests, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
 import { playEnvironment } from './app-environment.ts';
 import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
@@ -32,11 +32,11 @@ import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
 import {
-  handleLinkedGuest,
+  handleLinkedGuests,
   handlePlayerSettings,
   PLAYER_SETTINGS_PATH,
   LIBRARY_PREFERENCES_PATH,
-  LINKED_GUEST_PATH,
+  LINKED_GUESTS_PATH,
 } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
@@ -158,13 +158,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.LIBRARY_PREFERENCES_SYNC !== 'off',
     );
   }
-  if (pathname.startsWith(LINKED_GUEST_PATH)) {
+  if (pathname === LINKED_GUESTS_PATH || pathname.startsWith(`${LINKED_GUESTS_PATH}/`)) {
     const session = await readSession(request, env);
-    return handleLinkedGuest(
+    return handleLinkedGuests(
       request,
       env.FFMPEG_CORE,
       session?.identity.sub,
-      session?.identity.linkedGuests ?? [],
+      async () => (session?.identity.linkedGuestCount ? readLinkedGuests(session.accessToken, env) : []),
       env.LIBRARY_PREFERENCES_SYNC !== 'off',
     );
   }

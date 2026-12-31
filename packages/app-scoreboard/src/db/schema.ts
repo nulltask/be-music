@@ -25,6 +25,8 @@ export const user = sqliteTable('user', {
   image: text('image'),
   isAnonymous: integer('is_anonymous', { mode: 'boolean' }).default(false),
   passkeyCount: integer('passkey_count'),
+  /** How many of the guests Accounts merged into this account have been merged here too (`mergeLinkedGuests`). */
+  linkedGuestCount: integer('linked_guest_count').notNull().default(0),
   ...timestamps,
 });
 

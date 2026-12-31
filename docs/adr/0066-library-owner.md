@@ -28,14 +28,14 @@ Offline copies of user-selected local folders are shared within the browser prof
 
 ### A guest merged into an account
 
-A guest of Accounts is an account of its own here. When someone signs in to an existing account from it, Accounts records the merge and signs the guest's subject into the account's ID token (`https://be-music.app/linked-guests`). The Scoreboard moves the plays it holds. Play moves the rest at the start of a page, once the account's settings are in (`services/linked-guests.ts`):
+A guest of Accounts is an account of its own here. When someone signs in to an existing account from it, Accounts records the merge. Its tokens say how many guests the account has taken in (`https://be-music.app/linked-guest-count`), and its UserInfo answer names them (`https://be-music.app/linked-guests`). The list grows with the account, and a session cookie holds at most 4096 bytes, so no token or cookie carries it. The Scoreboard moves the plays it holds, and asks for the list only when the count has grown. Play moves the rest at the start of a page, once the account's settings are in (`services/linked-guests.ts`):
 
-- `/api/auth/get-session` names the merged guests from the session, and nothing else counts as proof. A guest who only used the same browser is not named, and neither is the signed-out owner `guest`, so what they stored stays where it is. A page that cannot verify the owner moves nothing.
-- `/api/linked-guests/:subject` reads and deletes the guest's copies on the server. The Worker answers `403` unless the session names that guest.
+- `/api/auth/get-session` says whether there are merged guests, and `/api/linked-guests` names them: the Worker asks Accounts with the session's access token, and nothing else counts as proof. A guest who only used the same browser is not named, and neither is the signed-out owner `guest`, so what they stored stays where it is. A page that cannot verify the owner moves nothing.
+- `/api/linked-guests/:subject` reads and deletes the guest's copies on the server. The Worker answers `403` unless Accounts names that guest.
 - The registry (`player-storage.ts`) says for each value of an account what a merge does with it, and the type check refuses an account's value without that. What the player collected is added: favourites, tables, servers, sources, folder choices, kept Registry charts, and the newest 200 recent charts and courses. Where both chose, the account's choice stays. Options, the select position and the times of sources come from the guest only where the account has none. A well-known table or server that the account removed does not come back.
 - Plays that wait to be sent change owner in one transaction, together with the bests sent before, so each play is sent once, for the account.
 
-The guest's copy in the browser is removed once the account's is stored there, and the copy on the server once the server has the account's. The session keeps naming the guest, so every visit looks again and adds only what is left. This covers a guest who played on another device, a visit that stopped halfway, two tabs at once, and an old tab that still stores for the guest. Until the guest's copy is gone, something that the account removes in between can come back once.
+The guest's copy in the browser is removed once the account's is stored there, and the copy on the server once the server has the account's. Accounts keeps naming the guest, so every visit looks again and adds only what is left. This covers a guest who played on another device, a visit that stopped halfway, two tabs at once, and an old tab that still stores for the guest. Until the guest's copy is gone, something that the account removes in between can come back once.
 
 ## Rollout and recovery
 
