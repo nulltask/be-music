@@ -16,17 +16,38 @@ const GUEST = 'guest';
 export function libraryOwner(session: unknown): string | undefined {
   if (session === null) return GUEST;
   const id = (session as { user?: { id?: unknown } } | undefined)?.user?.id;
-  return typeof id === 'string' && id ? 'account-' + encodeURIComponent(id) : undefined;
+  return typeof id === 'string' && id ? accountOwner(id) : undefined;
 }
 
-export async function readLibraryOwner(doFetch: typeof fetch = fetch): Promise<string | undefined> {
+/** The owner of what the account or guest `subject` keeps. */
+export function accountOwner(subject: string): string {
+  return 'account-' + encodeURIComponent(subject);
+}
+
+/** Whose page it is, as the service answers. */
+export interface PageOwner {
+  readonly owner: string;
+  /** The guests Accounts has merged into the account, by subject: a signed claim, which the browser cannot make up. */
+  readonly linkedGuests: readonly string[];
+}
+
+export async function readLibraryOwner(doFetch: typeof fetch = fetch): Promise<PageOwner | undefined> {
   try {
     const response = await doFetch('/api/auth/get-session', {
       credentials: 'same-origin',
       cache: 'no-store',
       signal: AbortSignal.timeout(2500),
     });
-    return response.ok ? libraryOwner(await response.json()) : undefined;
+    const session: unknown = response.ok ? await response.json() : undefined;
+    const owner = libraryOwner(session);
+    if (owner === undefined) return undefined;
+    const linked = (session as { user?: { linkedGuests?: unknown } } | null)?.user?.linkedGuests;
+    return {
+      owner,
+      linkedGuests: Array.isArray(linked)
+        ? linked.filter((id): id is string => typeof id === 'string' && id !== '')
+        : [],
+    };
   } catch {
     return undefined;
   }
@@ -35,6 +56,11 @@ export async function readLibraryOwner(doFetch: typeof fetch = fetch): Promise<s
 export const LOCAL_OWNER = 'local-only';
 export const UNVERIFIED_OWNER = 'unverified';
 let owner: string | undefined;
+
+/** A database each owner has of their own. */
+export type AccountDatabase = {
+  [Name in DatabaseName]: (typeof DATABASES)[Name] extends { scope: 'account' } ? Name : never;
+}[DatabaseName];
 
 export function setLibraryOwner(value: string | undefined): void {
   owner = value;
@@ -57,6 +83,26 @@ export function openPlayerDatabase(name: DatabaseName, factory: IDBFactory = ind
   return factory.open(stored, DATABASES[name].version);
 }
 
+/** Opens an account's database as `of` left it; nothing when `of` has none, which is not made. */
+export function openDatabaseOf(name: AccountDatabase, of: string): Promise<IDBDatabase | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name + ':' + of);
+    let missing = false;
+    request.onupgradeneeded = () => {
+      missing = true;
+      request.transaction!.abort();
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      missing ? resolve(undefined) : reject(request.error ?? new Error('indexedDB open failed'));
+  });
+}
+
+/** Deletes an account's database of `of`, as soon as no tab has it open. */
+export function deleteDatabaseOf(name: AccountDatabase, of: string): void {
+  indexedDB.deleteDatabase(name + ':' + of);
+}
+
 const OWNER_PREFIX = 'be-music.owner:';
 
 function ownerPrefix(): string {
@@ -76,6 +122,28 @@ export function storageKey(name: StorageName, detail = ''): StorageKey {
  */
 export function formerSharedKey(name: Exclude<StorageName, StoragePrefix>): StorageKey {
   return name as string as StorageKey;
+}
+
+/** A value of another owner: its name, what a prefix is for, and the key it is stored under. */
+export interface OwnedValue {
+  readonly name: StorageName;
+  readonly detail: string;
+  readonly key: StorageKey;
+}
+
+/** The values of `of` in `storage` that the registry names. One it does not name is a newer player's. */
+export function valuesOf(of: string, storage: Pick<PlayerStorage, 'key' | 'length'>): OwnedValue[] {
+  const prefix = OWNER_PREFIX + of + ':';
+  const values: OwnedValue[] = [];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const text = key.slice(prefix.length);
+    const name = Object.hasOwn(LOCAL_STORAGE, text) ? text : text.slice(0, text.indexOf(':') + 1);
+    if (Object.hasOwn(LOCAL_STORAGE, name))
+      values.push({ name: name as StorageName, detail: text.slice(name.length), key: key as StorageKey });
+  }
+  return values;
 }
 
 export function visibleLibraryKey(key: string): boolean {

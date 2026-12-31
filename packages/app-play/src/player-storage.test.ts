@@ -16,6 +16,7 @@ import {
   setLibraryOwner,
   storageKey,
   UNVERIFIED_OWNER,
+  valuesOf,
 } from './services/library-owner.ts';
 
 afterEach(() => setLibraryOwner(undefined));
@@ -83,6 +84,18 @@ describe('a stored name', () => {
     setLibraryOwner('account-b');
     expect(registeredKey(own)).toBeUndefined();
     expect(registeredKey('other-app.key')).toBeUndefined();
+  });
+
+  test("is found again for another owner, and only what is that owner's and registered", () => {
+    const [favorites, discovery] = ['be-music.favorites', 'be-music.discovery:https://a.example.com'].map(
+      (name) => `be-music.owner:account-g:${name}`,
+    );
+    const others = ['be-music.owner:account-gg:be-music.favorites', 'be-music.favorites'];
+    const source = storage([favorites!, discovery!, 'be-music.owner:account-g:be-music.added-later', ...others]);
+    expect(valuesOf('account-g', source)).toEqual([
+      { name: 'be-music.favorites', detail: '', key: favorites },
+      { name: 'be-music.discovery:', detail: 'https://a.example.com', key: discovery },
+    ]);
   });
 
   test("an account's database has none while the owner is unknown", () => {

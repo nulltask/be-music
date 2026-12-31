@@ -15,13 +15,23 @@ export interface DocumentVersion {
   readonly firstStable: number;
 }
 
+/**
+ * What becomes of a guest's value once Accounts has merged the guest into the account (`services/linked-guests.ts`):
+ *
+ * - `'add'`: it holds what the player collected, which joins the account's.
+ * - `'keep'`: a single choice. The account's stays, and the guest's is used where the account has none.
+ * - `'settings'`: the Options document, or a list it holds as well. The lists join the account's, and the options are
+ *   used where the account has no document.
+ * - `'drop'`: how far the guest's document was synced, which says nothing of the account's.
+ */
+export type GuestMerge = 'add' | 'keep' | 'settings' | 'drop';
+
 /** What the registry says of a `localStorage` key. */
-export interface StoredKey {
+export type StoredKey = {
   readonly holds: string;
-  readonly scope: StorageScope;
   /** `'none'` for a value without a stamp, whose reader checks its shape alone. */
   readonly document: DocumentVersion | 'none';
-}
+} & ({ readonly scope: 'device' } | { readonly scope: 'account'; readonly guest: GuestMerge });
 
 /** A name that ends in `:` stands for one key per thing, which what follows it names. */
 type StoredKeys<Scope extends StorageScope = StorageScope> = Readonly<
@@ -67,16 +77,19 @@ export const DATA_STORAGE_KEYS = {
   'be-music.option-settings': {
     holds: 'Every Options dialog setting',
     scope: 'account',
+    guest: 'settings',
     document: { version: 0, firstStable: 2 },
   },
   'be-music.settings-acknowledged': {
     holds: 'The settings as the server last acknowledged them',
     scope: 'account',
+    guest: 'drop',
     document: { version: 0, firstStable: 2 },
   },
   'be-music.settings-reset-pending': {
     holds: 'Settings reset pending server sync',
     scope: 'account',
+    guest: 'drop',
     document: { version: 0, firstStable: 2 },
   },
   'be-music.local-only': {
@@ -103,6 +116,7 @@ export const DATA_STORAGE_KEYS = {
   'be-music.favorites': {
     holds: 'The tracks, charts and courses you marked as favorites',
     scope: 'account',
+    guest: 'settings',
     document: 'none',
   },
   'be-music.chart-level-edits': {
@@ -113,37 +127,49 @@ export const DATA_STORAGE_KEYS = {
   'be-music.table-chart-picks': {
     holds: 'The chart you picked for each entry of a difficulty table',
     scope: 'account',
+    guest: 'add',
     document: 'none',
   },
   'be-music.course-table-urls': {
     holds: 'Difficulty tables whose courses are imported on load',
     scope: 'account',
+    guest: 'settings',
     document: 'none',
   },
   'be-music.course-table-removed-defaults': {
     holds: 'The well-known difficulty tables you removed',
     scope: 'account',
+    guest: 'settings',
     document: 'none',
   },
-  'be-music.bemuse-server-urls': { holds: 'The Bemuse servers you registered', scope: 'account', document: 'none' },
+  'be-music.bemuse-server-urls': {
+    holds: 'The Bemuse servers you registered',
+    scope: 'account',
+    guest: 'settings',
+    document: 'none',
+  },
   'be-music.external-sources': {
     holds: 'The external catalogs and manifests you registered',
     scope: 'account',
+    guest: 'settings',
     document: 'none',
   },
   'be-music.library-membership': {
     holds: 'What you left out of the library, and the folders you subscribed to',
     scope: 'account',
+    guest: 'add',
     document: 'none',
   },
   'be-music.kept-registry-charts': {
     holds: 'Registry charts you favorited or played, so they stay listed',
     scope: 'account',
+    guest: 'add',
     document: 'none',
   },
   'be-music.withdrawn-registry-charts': {
     holds: 'Kept Registry charts whose release is no longer delivered',
     scope: 'account',
+    guest: 'add',
     document: 'none',
   },
   'be-music.bemuse-chunk-cache': {
@@ -159,6 +185,7 @@ export const DATA_STORAGE_KEYS = {
   'be-music.select-position': {
     holds: 'Last position on the select screen, restored on your next visit',
     scope: 'account',
+    guest: 'keep',
     document: 'none',
   },
   'be-music.overtaken-seen': {
@@ -175,11 +202,13 @@ export const DATA_STORAGE_KEYS = {
   'be-music.source-added:': {
     holds: 'When you added a source, by a hash of its URL',
     scope: 'account',
+    guest: 'keep',
     document: 'none',
   },
   'be-music.discovery:': {
     holds: 'What you chose of a Registry’s offer, by its origin',
     scope: 'account',
+    guest: 'add',
     document: 'none',
   },
 } as const satisfies StoredKeys;
@@ -213,16 +242,19 @@ export function isFromNewerPlayer(text: string | null | undefined, document: Doc
 }
 
 /** What the registry says of an IndexedDB database. */
-interface PlayerDatabase {
+type PlayerDatabase = {
   readonly holds: string;
-  readonly scope: StorageScope;
   /** The version it opens at, raised to add a store. */
   readonly version: number;
   /** What stamps its records: a version, the build, `player-browser` with the version of what it measured, or nothing. */
   readonly records: number | 'build' | 'player-browser' | 'none';
   /** What each of its stores holds. */
   readonly stores: Readonly<Record<string, string>>;
-}
+} & (
+  | { readonly scope: 'device' }
+  // No database holds a single choice.
+  | { readonly scope: 'account'; readonly guest: 'add' }
+);
 
 /** Every IndexedDB database of the player. */
 export const DATABASES = {
@@ -243,6 +275,7 @@ export const DATABASES = {
   'be-music-recent-plays': {
     holds: 'Charts and courses you played or opened lately',
     scope: 'account',
+    guest: 'add',
     version: 1,
     records: 0,
     stores: {

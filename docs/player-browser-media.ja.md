@@ -128,7 +128,7 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 
 デプロイ先の Worker は `/api/*` を Service Binding 経由で Scoreboard の Worker に転送します。プレイヤーの設定とライブラリの設定だけは、自分で応答します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 
-ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
+ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、ゲストのプレイがそのアカウントに移ります。このブラウザーで送信を待っているプレイも含みます。ゲストのお気に入り、ライブラリの一覧、最近のプレイは、アカウントのものに追加します。オプションはアカウントのものを残し、アカウントにないときだけゲストのものを使います（[ADR 0066](./adr/0066-library-owner.ja.md#アカウントに統合されたゲスト)）。
 
 ### BGA 動画の transcode
 

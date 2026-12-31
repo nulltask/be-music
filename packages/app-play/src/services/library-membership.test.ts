@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { LibraryMembership } from './library-membership.ts';
+import { LibraryMembership, withGuestMembership } from './library-membership.ts';
 import { storageKey, setLibraryOwner } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
 
@@ -73,6 +73,25 @@ describe('library preference synchronization', () => {
     expect(data().excluded).toEqual([row]);
     expect(next.isExcluded('local:path')).toBe(true);
     expect(next.pending).toBe(false);
+  });
+  test('adds the choices of a merged guest to the account’s, whose own choice for a chart stays', async () => {
+    const { map, data } = setup();
+    const other = row.replace(/abc$/, 'abd');
+    const own = new LibraryMembership(vi.fn());
+    own.setExcluded('include:' + row, true);
+    await own.sync();
+    const key = storageKey('be-music.library-membership');
+    const guest = { folders: ['package:' + uuid], excluded: [row, other], revision: 7 };
+    const added = withGuestMembership(map.get(key)!, guest);
+    map.set(key, added);
+    const membership = new LibraryMembership(vi.fn());
+    expect(membership.pending).toBe(true);
+    await membership.sync();
+    expect(membership.pending).toBe(false);
+    expect(data()).toMatchObject({ folders: ['package:' + uuid], excluded: ['include:' + row, other] });
+    // Nothing is left to add.
+    expect(withGuestMembership(map.get(key)!, guest)).toBe(map.get(key));
+    expect(withGuestMembership(added, 'unreadable')).toBe(added);
   });
   test('does not apply a delayed response after an account switch', async () => {
     const { remote } = setup();

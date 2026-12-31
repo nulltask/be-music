@@ -277,6 +277,17 @@ interface ExploreDeps {
 }
 
 /**
+ * What to store of a Registry's offer for an account that a guest was merged into: the charts either of them hid, and
+ * the account's own choices for the rest, where it made any.
+ */
+export function withGuestDiscovery(account: string | null, guest: string): string {
+  if (account === null) return guest;
+  const [own, theirs] = [account, guest].map((text) => (JSON.parse(text) ?? {}) as { hidden?: unknown });
+  const hidden = [own, theirs].flatMap((saved) => (Array.isArray(saved?.hidden) ? (saved.hidden as unknown[]) : []));
+  return JSON.stringify({ ...own, hidden: [...new Set(hidden)] });
+}
+
+/**
  * The Registry's offer as the select screen lists it: the first pages read once a session from {@link start}, what
  * follows on {@link more}. Every change lists the rows through `charts` and asks the host to relist.
  */

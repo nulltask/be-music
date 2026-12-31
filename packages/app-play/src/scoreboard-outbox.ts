@@ -38,7 +38,8 @@ export interface OutboxEntry<K extends OutboxKind = OutboxKind> {
   readonly kind: K;
   readonly submission: Submissions[K];
   /**
-   * Whose play it is (`currentLibraryOwner`), and so the only account it is sent to. A page opened offline cannot tell
+   * Whose play it is (`currentLibraryOwner`), and so the only account it is sent to. A guest's become the account's that
+   * Accounts merges the guest into (`services/linked-guests.ts`). A page opened offline cannot tell
    * (`UNVERIFIED_OWNER`): its plays go to the account signed in once the player is online.
    */
   readonly owner: string;
