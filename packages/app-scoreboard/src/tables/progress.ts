@@ -1,5 +1,6 @@
 import { asc, eq, gt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { difficultyTable } from '../db/schema.ts';
 import { isRuleset, RULESET_IDS, type RulesetId } from '../rulesets.ts';
 import { playerEntryChart } from './matching.ts';
@@ -71,10 +72,13 @@ export async function loadTableProgress(
   const [found] = await db.select().from(difficultyTable).where(eq(difficultyTable.id, tableId));
   if (found === undefined) return undefined;
   const [totals, lamps] = await Promise.all([
-    db.all<{ level: string; charts: number }>(sql`
+    db.all<Row<'difficulty_table_entry', 'level'> & { charts: number }>(sql`
       select e.level, count(*) as charts from difficulty_table_entry e
       where e.table_id = ${tableId} group by e.level order by min(e.position)`),
-    db.all<{ level: string; ruleset: string; lamp: number; count: number }>(sql`
+    db.all<
+      Row<'difficulty_table_entry', 'level'> &
+        Row<'best_score', 'ruleset'> & { lamp: Cell<'best_score', 'best_lamp'>; count: number }
+    >(sql`
       select m.level, b.ruleset, b.best_lamp as lamp, count(*) as count
       from (select e.level, ${playerEntryChart(userId)} as chart_fingerprint from difficulty_table_entry e
         where e.table_id = ${tableId}) m
@@ -114,14 +118,13 @@ export async function loadTableLevelCharts(
   level: string,
   userId: string,
 ): Promise<TableLevelChart[]> {
-  const rows = await db.all<{
-    position: number;
-    title: string;
-    artist: string;
-    chart_fingerprint: string | null;
-    ruleset: string | null;
-    lamp: number | null;
-  }>(sql`
+  const rows = await db.all<
+    Row<'difficulty_table_entry', 'position' | 'title' | 'artist'> & {
+      chart_fingerprint: Cell<'chart', 'chart_fingerprint'> | null;
+      ruleset: Cell<'best_score', 'ruleset'> | null;
+      lamp: Cell<'best_score', 'best_lamp'> | null;
+    }
+  >(sql`
     select m.position, m.title, m.artist, m.chart_fingerprint, b.ruleset, b.best_lamp as lamp
     from (select e.position, e.title, e.artist, ${playerEntryChart(userId)} as chart_fingerprint from difficulty_table_entry e
       where e.table_id = ${tableId} and e.level = ${level}) m

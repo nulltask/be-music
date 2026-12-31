@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import { changeReleaseVisibility } from '../releases/visibility.ts';
 import { visibilitySchema } from '../http/visibility.ts';
 import { resolvePage } from '../browse/page-subject.ts';
+import type { Row } from '../db/rows.ts';
 import { RELEASE_VISIBILITIES } from '../db/schema.ts';
 import { processOutbox } from '../catalogs/outbox.ts';
 import { requireAccount, type AppContext, type AppEnv } from '../context.ts';
@@ -87,7 +88,7 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
   publicRead(v0, '/releases/:id/manifest', async (c) => {
     const row = await c.env.DB.prepare('select distribution_id, revision from releases where id = ?')
       .bind(uuidParam(c, 'id'))
-      .first<{ distribution_id: string; revision: number }>();
+      .first<Row<'releases', 'distribution_id' | 'revision'>>();
     if (row === null) throw new Problem(404, 'not-found', 'No such release.');
     return serveReleaseManifest(c, row.distribution_id, row.revision);
   });

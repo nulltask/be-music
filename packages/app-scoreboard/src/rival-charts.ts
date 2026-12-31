@@ -6,6 +6,7 @@ import type { Database } from './db/client.ts';
 import { chartJudgmentCount } from './judgment-count.ts';
 import type { RulesetId } from './rulesets.ts';
 import { listedChart, toldOfRivals } from './told-plays.ts';
+import type { Cell, Row } from './db/rows.ts';
 
 /** How close two EX scores are for the `close` view (`RIVAL_CHART_VIEWS`), in percent of the chart's maximum (two per judgment). */
 export const CLOSE_GAP_PERCENT = 1;
@@ -108,31 +109,31 @@ function viewQuery(view: RivalChartView, ruleset: RulesetId): { where: SQL; firs
 }
 
 /** A chart as {@link chartColumns} selects it. */
-export interface ChartRow {
-  chart_fingerprint: string;
-  title: string | null;
-  subtitle: string | null;
-  artist: string | null;
-  genre: string | null;
-  play_level: string | null;
-  difficulty: number | null;
-  lane_mode: string | null;
-  note_count: number;
-  judgment_count: number;
-}
+export type ChartRow = Row<
+  'chart',
+  | 'chart_fingerprint'
+  | 'title'
+  | 'subtitle'
+  | 'artist'
+  | 'genre'
+  | 'play_level'
+  | 'difficulty'
+  | 'lane_mode'
+  | 'note_count'
+> & { judgment_count: number };
 
 /** A listed chart as the queries select it: {@link listedColumns}, and the order values of its page. */
-export interface ListedRow extends ChartRow {
-  my_ex: number | null;
-  my_lamp: number | null;
-  my_miss: number | null;
-  their_ex: number;
-  their_lamp: number;
-  their_miss: number;
+export type ListedRow = ChartRow & {
+  my_ex: Cell<'best_score', 'best_ex'> | null;
+  my_lamp: Cell<'best_score', 'best_lamp'> | null;
+  my_miss: Cell<'best_score', 'min_miss'> | null;
+  their_ex: Cell<'best_score', 'best_ex'>;
+  their_lamp: Cell<'best_score', 'best_lamp'>;
+  their_miss: Cell<'best_score', 'min_miss'>;
   order_first: number;
   order_second: number;
-  at: number | null;
-}
+  at: Cell<'score', 'created_at'> | null;
+};
 
 /** {@link chartJudgmentCount} of the chart `c`. */
 export const judgmentCountOfRow = (ruleset: RulesetId): SQL =>
@@ -162,10 +163,10 @@ export const listedColumns = (ruleset: RulesetId): SQL =>
       t.best_ex as their_ex, t.best_lamp as their_lamp, t.min_miss as their_miss`;
 
 /** The page of `limit` charts in `rows`, read with one more to tell whether another page follows. */
-export function toChartPage<Row extends ListedRow>(
-  rows: readonly Row[],
+export function toChartPage<Listed extends ListedRow>(
+  rows: readonly Listed[],
   limit: number,
-  rivalOf: (row: Row) => { handle: string; displayName: string },
+  rivalOf: (row: Listed) => { handle: string; displayName: string },
 ): ChartPage {
   const page = rows.slice(0, limit);
   const last = page.at(-1);
@@ -196,7 +197,7 @@ export async function listRivalCharts(
   handle: string,
   query: { view: RivalChartView; ruleset: RulesetId; limit: number; after?: ChartCursor },
 ): Promise<ChartPage | undefined> {
-  const [rival] = await db.all<{ user_id: string; handle: string; display_name: string }>(sql`
+  const [rival] = await db.all<Row<'profile', 'user_id' | 'handle' | 'display_name'>>(sql`
     select p.user_id, p.handle, p.display_name from rival r join profile p on p.user_id = r.rival_user_id
     where r.user_id = ${userId} and p.handle = ${handle.toLowerCase()}`);
   if (rival === undefined) return undefined;

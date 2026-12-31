@@ -5,6 +5,7 @@ import { countedPlay, countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { toldOfRanking, type RankingEntry, type RankingFilter } from './ranking.ts';
 import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.ts';
+import type { Cell, Row } from './db/rows.ts';
 
 /** How a ranking built from the plays themselves (rather than the kept personal bests) is cut. */
 export interface PlayRankingOptions {
@@ -16,20 +17,10 @@ export interface PlayRankingOptions {
   fileSha256?: string;
 }
 
-interface PlayRow extends RawPlayInfoRow {
-  ex_score: number;
-  note_count: number;
-  clear_lamp: number;
-  miss_count: number;
-  handle: string;
-  display_name: string;
-  is_anonymous: number | null;
-  avatar_key: string | null;
-  play_count: number;
-  rank: number;
-  total: number;
-  players: number;
-}
+type PlayRow = RawPlayInfoRow &
+  Row<'score_result', 'ex_score' | 'note_count' | 'clear_lamp' | 'miss_count'> &
+  Row<'profile', 'handle' | 'display_name' | 'avatar_key'> &
+  Row<'user', 'is_anonymous'> & { play_count: number; rank: number; total: number; players: number };
 
 /**
  * A chart's ranking read from its plays, for the cuts the kept personal bests cannot answer: every play on its own
@@ -121,7 +112,12 @@ export interface ChartFile {
  * the viewer may learn of count ({@link toldOfRanking}).
  */
 export async function loadChartFiles(db: Database, filter: RankingFilter): Promise<ChartFile[]> {
-  const rows = await db.all<{ sha256: string; md5: string | null; plays: number; players: number }>(sql`
+  const rows = await db.all<{
+    sha256: NonNullable<Cell<'score', 'file_sha256'>>;
+    md5: Cell<'score', 'file_md5'>;
+    plays: number;
+    players: number;
+  }>(sql`
     select file_sha256 as sha256, max(file_md5) as md5, count(*) as plays, count(distinct user_id) as players
     from score
     where chart_fingerprint = ${filter.chartFingerprint} and file_sha256 is not null and ${countedPlay('score')}

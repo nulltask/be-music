@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
+import type { Cell } from './db/rows.ts';
 import { profile, rival, rivalBlock, user } from './db/schema.ts';
 
 /** Rivals one player may have unless the deployment sets `RIVAL_LIMIT` (docs/scoreboard.md section 9). */
@@ -184,7 +185,7 @@ export async function addRival(
       and (select count(*) from rival where user_id = ${userId}) < ${options.limit}
     on conflict do nothing returning user_id`);
   if (added.length > 0) return { ok: true, created: true };
-  const [state] = await db.all<{ existing: number; blocked: number; allowed: number }>(sql`
+  const [state] = await db.all<{ existing: number; blocked: number; allowed: Cell<'profile', 'allow_rivals'> }>(sql`
     select allow_rivals as allowed,
       exists (select 1 from rival where user_id = ${userId} and rival_user_id = p.user_id) as existing,
       exists (select 1 from rival_block where user_id = p.user_id and blocked_user_id = ${userId}) as blocked

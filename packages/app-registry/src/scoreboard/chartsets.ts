@@ -3,6 +3,7 @@ import { trackPath } from '../browse/browse.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { Env } from '../env.ts';
 import { agreedChartset, scoreboardChartsets } from './lookups.ts';
+import type { Cell, Row } from '../db/rows.ts';
 
 /** How long a track's chartset stands before the Scoreboard is asked again: BMS Search files new charts over time. */
 export const CHARTSET_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,7 +31,7 @@ export async function sweepTrackChartsets(env: Pick<Env, 'DB' | 'SCOREBOARD'>, n
      order by t.chartset_checked_at is not null, t.chartset_checked_at, t.id limit ${CHARTSET_SWEEP_TRACKS}`,
   )
     .bind(now - CHARTSET_RECHECK_MS)
-    .all<{ id: string }>();
+    .all<Row<'tracks', 'id'>>();
   if (due.results.length === 0) return 0;
   const charts = await env.DB.prepare(
     `select distinct d.track_id, cr.chart_fingerprint from distributions d
@@ -39,7 +40,7 @@ export async function sweepTrackChartsets(env: Pick<Env, 'DB' | 'SCOREBOARD'>, n
      where d.track_id in (select value from json_each(?)) and ${LISTED_RELEASE}`,
   )
     .bind(JSON.stringify(due.results.map((row) => row.id)))
-    .all<{ track_id: string; chart_fingerprint: string }>();
+    .all<Row<'distributions', 'track_id'> & Row<'chart_revisions', 'chart_fingerprint'>>();
   // Whole tracks only, up to what one call takes; the rest wait for the next run.
   const fingerprintsOf = new Map<string, string[]>();
   for (const row of charts.results)
@@ -105,7 +106,10 @@ export async function sameWork(
      order by t.created_at, t.id limit ${MAX_SAME_WORK_TRACKS}`,
   )
     .bind(chartset.id, trackId ?? '')
-    .all<{ id: string; title: string; artist: string; kind: 'artist' | 'team'; slug: string; publisher: string }>();
+    .all<
+      Row<'tracks', 'id' | 'title' | 'artist'> &
+        Row<'publishers', 'kind' | 'slug'> & { publisher: Cell<'publishers', 'display_name'> }
+    >();
   return {
     chartset,
     tracks: rows.results.map((row) => ({

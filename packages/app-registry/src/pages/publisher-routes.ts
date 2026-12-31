@@ -3,6 +3,7 @@ import type { Hono } from 'hono';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import * as v from 'valibot';
 import type { Actor, AppContext, AppEnv } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { TEAM_ROLES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { artistPatchSchema, ensureArtist, searchArtists, updateMyArtist } from '../publishers/artists.ts';
@@ -235,7 +236,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       `select id, display_name as name from publishers where kind = 'artist' and slug = ? and status = 'active'`,
     )
       .bind(handle)
-      .first<{ id: string; name: string }>();
+      .first<Row<'publishers', 'id'> & { name: Cell<'publishers', 'display_name'> }>();
     if (artist === null) throw new Problem(404, 'not-found', 'No Artist has this handle.');
     const { role } = parse(v.strictObject({ role: v.picklist(TEAM_ROLES) }), { role: text(form, 'role') });
     const invitation = await createInvitation(c, author.actor, id, { artistId: artist.id, role });

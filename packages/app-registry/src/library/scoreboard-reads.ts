@@ -14,6 +14,7 @@ import {
 } from '../catalogs/build.ts';
 import type { Env } from '../env.ts';
 import { issuerOf } from '../prepare/run.ts';
+import type { Cell, Row } from '../db/rows.ts';
 
 /** The most tracks one chart names: the page links them, so a handful is plenty. */
 export const MAX_TRACKS_PER_CHART = 5;
@@ -45,14 +46,13 @@ export async function chartTracks(
      order by r.published_at desc, r.id desc`,
   )
     .bind(JSON.stringify(asked))
-    .all<{
-      chart_fingerprint: string;
-      track_id: string;
-      title: string;
-      artist: string;
-      publisher: string;
-      metadata_json: string;
-    }>();
+    .all<
+      Row<'chart_revisions', 'chart_fingerprint' | 'metadata_json'> &
+        Row<'tracks', 'title' | 'artist'> & {
+          track_id: Cell<'tracks', 'id'>;
+          publisher: Cell<'publishers', 'display_name'>;
+        }
+    >();
   const found: Record<string, RegistryChartTrack[]> = {};
   for (const row of rows.results) {
     const tracks = (found[row.chart_fingerprint] ??= []);
@@ -94,7 +94,7 @@ export async function chartEntries(
      ) where place = 1`,
   )
     .bind(JSON.stringify(asked))
-    .all<ListedRow & { chart_fingerprint: string }>();
+    .all<ListedRow & Row<'chart_revisions', 'chart_fingerprint'>>();
   const issuer = issuerOf(ctx.env.PUBLIC_ORIGIN);
   const found: Record<string, RegistryChartEntry> = {};
   for (const row of rows.results) {
@@ -118,7 +118,7 @@ export async function coursesByFingerprint(
      order by r.published_at desc, c.id limit ${MAX_COURSES_PER_FINGERPRINT}`,
   )
     .bind(courseFingerprint)
-    .all<RegistryCourseLink>();
+    .all<Row<'courses', 'slug' | 'name'> & { publisher: Cell<'publishers', 'display_name'> }>();
   return rows.results;
 }
 
@@ -129,7 +129,7 @@ export async function publishedTables(env: Pick<Env, 'DB'>): Promise<RegistryPub
      where t.state = 'published' and t.visibility = 'public' and t.current_revision_id is not null
        and p.status = 'active'
      order by t.created_at, t.id limit ${MAX_FOLLOWED_TABLES}`,
-  ).all<RegistryPublishedTable>();
+  ).all<Row<'difficulty_tables', 'slug' | 'name'>>();
   return rows.results;
 }
 

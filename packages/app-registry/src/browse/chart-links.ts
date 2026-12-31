@@ -1,6 +1,7 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
 import { playChartURL } from './browse.ts';
+import type { Cell, Row } from '../db/rows.ts';
 
 /** Where a chart the Registry hosts can be read about and tried: its track's page and Be-Music Play on its Release. */
 export interface ChartLink {
@@ -26,14 +27,8 @@ export interface ChartLinks {
   of(reference: ChartReference, from?: string): ChartLink | undefined;
 }
 
-interface LinkRow {
-  md5: string;
-  sha256: string;
-  track_id: string;
-  title: string;
-  release_id: string;
-  chart_id: string;
-}
+type LinkRow = Row<'chart_revisions', 'md5' | 'sha256' | 'chart_id'> &
+  Row<'tracks', 'title'> & { track_id: Cell<'tracks', 'id'>; release_id: Cell<'releases', 'id'> };
 
 /**
  * The listed Releases that hold the charts `references` name, for the pages of Courses and difficulty tables: a chart

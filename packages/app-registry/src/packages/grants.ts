@@ -2,6 +2,7 @@ import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { runChange } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound } from '../http/problem.ts';
 import type { GrantTarget } from './rules.ts';
@@ -22,7 +23,7 @@ async function releaseFor(c: AppContext, actor: Actor, releaseId: string) {
     `select r.id, d.publisher_id from releases r join distributions d on d.id = r.distribution_id where r.id = ?`,
   )
     .bind(releaseId)
-    .first<{ id: string; publisher_id: string }>();
+    .first<Row<'releases', 'id'> & Row<'distributions', 'publisher_id'>>();
   const publisher = row === null ? undefined : await publisherAllows(c, actor, row.publisher_id, 'publish');
   if (row === null || publisher === undefined) throw notFound('The release');
   return { releaseId: row.id, publisherId: publisher.id };
@@ -36,7 +37,7 @@ export async function listPackageGrants(c: AppContext, actor: Actor, releaseId: 
      where release_id = ? and revoked_at is null order by created_at, package_id`,
   )
     .bind(releaseId)
-    .all<{ scope: PackageGrantView['scope']; package_id: string; created_at: number }>();
+    .all<Row<'release_package_grants', 'scope' | 'package_id' | 'created_at'>>();
   return rows.results.map((row) => ({
     scope: row.scope,
     packageId: row.package_id === '' ? null : row.package_id,
@@ -88,7 +89,7 @@ export async function grantPackage(
     `select created_at from release_package_grants where release_id = ? and scope = ? and package_id = ?`,
   )
     .bind(releaseId, target.scope, packageId)
-    .first<{ created_at: number }>();
+    .first<Row<'release_package_grants', 'created_at'>>();
   return {
     scope: target.scope,
     packageId: packageId === '' ? null : packageId,

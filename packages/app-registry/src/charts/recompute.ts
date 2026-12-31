@@ -4,6 +4,7 @@ import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { changeStatements, runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import {
   courseFingerprints,
   type PublishedCourseDefinition,
@@ -79,21 +80,13 @@ export function recomputeFingerprints(
   return input.kind === 'releases' ? recomputeRelease(c, actor, input) : recomputeCourses(c, actor, input);
 }
 
-interface ReleaseRow {
-  id: string;
-  manifest_key: string;
-  manifest_digest: string;
-  metadata_manifest_digest: string | null;
-  catalog_charts_json: string | null;
-}
+type ReleaseRow = Row<
+  'releases',
+  'id' | 'manifest_key' | 'manifest_digest' | 'metadata_manifest_digest' | 'catalog_charts_json'
+>;
 
-interface ChartRow {
-  id: string;
-  chart_id: string;
-  sha256: string;
-  chart_fingerprint: string;
-  source_path: string;
-}
+type ChartRow = Row<'chart_revisions', 'id' | 'chart_id' | 'sha256' | 'chart_fingerprint'> &
+  Row<'release_charts', 'source_path'>;
 
 /**
  * The chart rows, the manifest and the catalog entry of one Release, in any state: a held one may be restored. The
@@ -241,12 +234,8 @@ async function readManifest(bucket: R2Bucket, release: ReleaseRow): Promise<BMSR
   return readStoredManifest(object);
 }
 
-interface CourseRevisionRow {
-  id: string;
-  revision_id: string;
-  course_fingerprint: string;
-  definition_json: string;
-}
+type CourseRevisionRow = Row<'courses', 'id'> &
+  Row<'course_revisions', 'course_fingerprint' | 'definition_json'> & { revision_id: Cell<'course_revisions', 'id'> };
 
 /**
  * The stages' chart fingerprints and the course fingerprint of each Course's latest revision, under the same revision
@@ -331,7 +320,7 @@ async function storedFingerprints(
      union select sha256, md5, iif(outdated, null, chart_fingerprint) from chart_identities where ${named}`,
   )
     .bind(values('sha256'), values('md5'))
-    .all<{ sha256: string; md5: string; chart_fingerprint: string | null }>();
+    .all<Row<'chart_revisions', 'sha256' | 'md5' | 'chart_fingerprint'>>();
   const known = new Map<string, Set<string | null>>();
   for (const row of results) {
     for (const kind of ['sha256', 'md5'] as const) {

@@ -1,4 +1,5 @@
 import type { CatalogContext } from '../catalogs/build.ts';
+import type { Row } from '../db/rows.ts';
 
 /** Objects listed per prefix and run (pages of 1,000), so a run stays bounded. */
 export const GC_LIST_LIMIT = 20_000;
@@ -72,7 +73,7 @@ async function staleSnapshots(ctx: CatalogContext, bucket: R2Bucket, now: number
       'select generation, updated_at from catalog_generations where target_kind = ? and target_id = ?',
     )
       .bind(kind, id)
-      .first<{ generation: number; updated_at: number }>();
+      .first<Row<'catalog_generations', 'generation' | 'updated_at'>>();
     const newest = snapshots.reduce((latest, { generation }) => Math.max(latest, generation), 0);
     for (const { key, generation } of snapshots) {
       if (row === null) stale.push(key);
