@@ -49,9 +49,6 @@ export const PLAYER_APP_TEMPLATE = html`
     <div class="player-service-header">
       <div id="player-service-header"></div>
       <div class="select-start">
-        <span class="registry-label">Registry</span>
-        <button class="btn" data-discover="exploreNewest">${localized('newestTracks')}</button>
-        <button class="btn" data-discover="explorePackages">${localized('publicPackages')}</button>
         <div class="local-actions">
           <span class="drag-hint">${localized('dragHint')}</span>
           ${loadButtons}
