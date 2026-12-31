@@ -29,22 +29,27 @@ export interface BulkItem<T> {
   draftId?: string;
   submitted?: boolean;
   error?: string;
+  detail?: string;
 }
 
 /** Resume the same drafts after a pause or a failure. Completed registrations are never sent twice. */
 export async function runBatch<T>(
   items: BulkItem<T>[],
-  send: (item: BulkItem<T>) => Promise<'submitted' | 'paused' | { error: string }>,
+  send: (item: BulkItem<T>) => Promise<'submitted' | 'paused' | { error: string; detail?: string }>,
 ) {
   for (const item of items) {
     if (item.submitted) continue;
     delete item.error;
+    delete item.detail;
     const result = await send(item);
     if (result === 'paused') return 'paused';
     if (result === 'submitted') {
       item.submitted = true;
       item.files = [];
-    } else item.error = result.error;
+    } else {
+      item.error = result.error;
+      if (result.detail) item.detail = result.detail;
+    }
   }
   return items.some((item) => item.error !== undefined) ? 'failed' : 'done';
 }

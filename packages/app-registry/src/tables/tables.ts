@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { searchTextCondition } from '../browse/search-text.ts';
+import { searchTextCondition, searchTotal } from '../browse/search-text.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
@@ -213,7 +213,11 @@ export async function loadTable(c: AppContext, actor: Actor | null, tableId: str
 }
 
 /** A page of public, published tables whose slug or name contains `q`, newest first (IDs are UUID v7). */
-export async function searchTables(c: AppContext, query: SearchQuery & { ownerPublisherId?: string }) {
+export async function searchTables(
+  c: AppContext,
+  query: SearchQuery & { ownerPublisherId?: string },
+  includeTotal = false,
+) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`t.state = 'published'`, `t.visibility = 'public'`, `p.status = 'active'`];
   const params: string[] = [];
@@ -231,13 +235,13 @@ export async function searchTables(c: AppContext, query: SearchQuery & { ownerPu
     conditions.push('t.id < ?');
     params.push(query.cursor);
   }
-  const rows = await c.env.DB.prepare(
-    `${TABLE_SELECT} where ${conditions.join(' and ')} order by t.id desc limit ${limit + 1}`,
-  )
+  const matches = `${TABLE_SELECT} where ${conditions.join(' and ')}`;
+  const rows = await c.env.DB.prepare(`${matches} order by t.id desc limit ${limit + 1}`)
     .bind(...params)
     .all<TableRow>();
   const items = rows.results.slice(0, limit);
   return {
+    ...(includeTotal ? { total: await searchTotal(c.env.DB, matches, params, rows.results.length, limit) } : {}),
     items: items.map((row) => tableView(c, row)),
     nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
   };

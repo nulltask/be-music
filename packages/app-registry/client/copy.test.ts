@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { COPIED_MS, copyFrom } from './copy.ts';
+import { COPIED_MS, copyEmbedCode, copyFrom } from './copy.ts';
 
 function fakeButton(attributes: Record<string, string>) {
   const values = new Map(Object.entries(attributes));
@@ -76,6 +76,13 @@ describe('copyFrom', () => {
     expect(status.textContent).toBe('');
   });
 
+  test('offers manual copying when a release ID cannot be copied', async () => {
+    const button = fakeButton({ ...attributes, 'data-manual': 'Copy manually' });
+    const status = { textContent: '' };
+    expect(await copyFrom(button, status, () => Promise.reject(new Error('denied')))).toBe(false);
+    expect(status.textContent).toBe('Copy manually');
+  });
+
   test('copies nothing from a button without a value', async () => {
     const written: string[] = [];
     expect(await copyFrom(fakeButton({ 'data-copied': 'Copied' }), null, async (text) => void written.push(text))).toBe(
@@ -83,4 +90,25 @@ describe('copyFrom', () => {
     );
     expect(written).toEqual([]);
   });
+});
+
+test('copies the exact embed code and selects it only when copying fails', async () => {
+  const calls: string[] = [];
+  const field = {
+    value: '<iframe src="a?x=1&amp;y=2"></iframe>',
+    focus: () => calls.push('focus'),
+    select: () => calls.push('select'),
+  };
+  expect(
+    await copyEmbedCode(field, async (value) => {
+      calls.push(value);
+    }),
+  ).toBe(true);
+  expect(calls).toEqual([field.value]);
+  expect(
+    await copyEmbedCode(field, () => {
+      throw new Error('denied');
+    }),
+  ).toBe(false);
+  expect(calls).toEqual([field.value, 'focus', 'select']);
 });

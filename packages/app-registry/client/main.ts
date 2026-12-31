@@ -1,13 +1,14 @@
+import './embed.ts';
 import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { startReorder } from './reorder.ts';
-import { mountDialogOpeners, openDialogOfFragment, openDialogsOnLoad } from './dialog.ts';
+import { mountDialogFrames, mountDialogOpeners, openDialogOfFragment, openDialogsOnLoad } from './dialog.ts';
 import { setUpElements } from './elements.ts';
 import { guardForms } from './forms.ts';
 import { mountInPlaceUpdates } from './in-place.ts';
 import { mountNavigation } from './navigation.ts';
+import { syncPublicSettings } from './upload.ts';
 import { dockUploads, returnUploads } from './upload-dock.ts';
 import { mountAvatarShrink } from './avatar.ts';
-import { mountCopyButtons } from './copy.ts';
 
 // Shared elements, among them the dates the pages show in the viewer's zone.
 defineServiceUI();
@@ -16,14 +17,22 @@ defineServiceUI();
 guardForms(document);
 // The dialogs' opening buttons, among them the Publisher switcher's that makes a Team.
 mountDialogOpeners(document);
+mountDialogFrames(document);
+document.addEventListener('change', (event) => {
+  const field = event.target;
+  if (field instanceof HTMLSelectElement && field.name === 'visibility') {
+    const options = field.form?.querySelector<HTMLFieldSetElement>('[data-public-settings]');
+    if (options) options.disabled = field.value !== 'public';
+  }
+  if (field instanceof HTMLInputElement && field.name === 'releaseVisibility' && field.form?.id === 'settings-form')
+    syncPublicSettings(field.form);
+});
 // Forms that act on the page and the poll of a page that waits for a job update it in place (src/pages/in-place.ts).
 mountInPlaceUpdates((opensDialog) => {
   returnUploads();
   setUpElements(document);
   if (opensDialog) openDialogsOnLoad(document);
 });
-// A copy button copies its value, such as a difficulty table's URL, and says so.
-mountCopyButtons(document);
 // A Team's avatar is shrunk before it is sent.
 mountAvatarShrink(document);
 // Links between the Registry's pages swap the page in, so an upload goes on in the dock (client/upload-dock.ts).
@@ -49,7 +58,7 @@ setUpPage();
 document.addEventListener('pointerdown', (event) => {
   const grip = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-package-release]') : null;
   const list = grip?.closest('ol');
-  const form = document.querySelector<HTMLFormElement>('form[data-package-move]');
+  const form = document.querySelector<HTMLFormElement>('[data-package-move] form');
   if (!grip || !list || !form) return;
   const rows = [...list.querySelectorAll<HTMLElement>(':scope > li')];
   startReorder(event, grip, rows, rows.indexOf(grip.closest('li')!), (to) => {

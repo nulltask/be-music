@@ -1,12 +1,12 @@
 import { actionIcon } from './action-icon.ts';
-import { publisherLabel, teamAvatar } from './publisher-label.ts';
+import { artistAvatar, publisherLabel, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { GENERATED_AVATAR_VERSION } from '@be-music/service-avatar';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
-import { publisherPath } from '../browse/browse.ts';
+import { artistAvatarURL, publisherPath } from '../browse/browse.ts';
 import { TEAM_ROLES, type TeamRole } from '../db/schema.ts';
-import type { ArtistView } from '../publishers/artists.ts';
+import { MAX_ARTIST_LINKS, MAX_BIO_LENGTH, type ArtistView } from '../publishers/artists.ts';
 import type { InvitationView } from '../publishers/invitations.ts';
 import {
   searchableSlug,
@@ -15,7 +15,7 @@ import {
   type MyPublishers,
   type TeamView,
 } from '../publishers/teams.ts';
-import { TEAMS_PATH, teamManagePath, type PageContent } from './layout.ts';
+import { newTeamButton, TEAMS_PATH, teamManagePath, type PageContent } from './layout.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { formatDate } from './format.ts';
 
@@ -34,6 +34,8 @@ const can = (role: TeamRole, action: keyof typeof TEAM_PERMISSIONS) =>
 export interface ProfileInput {
   issuer?: string | undefined;
   artist: ArtistView;
+  /** Whether the Account acts as this Artist, so the link above the page already leads to its public page. */
+  acting: boolean;
   notice?: 'saved';
 }
 
@@ -42,47 +44,55 @@ export function profileBody(locale: Locale, input: ProfileInput): TemplateResult
   const t = publisherText(locale);
   const { artist } = input;
   return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.settings}</h1>
+      <h1 class="text-2xl font-semibold tracking-tight" id="profile-heading">${t.settings}</h1>
       <p class="text-muted-foreground text-sm">${t.settingsLead}</p>
       ${status(input.notice === 'saved' ? t.saved : undefined)}
     </div>
-    ${card(
-      'profile',
-      t.profile,
-      html`<p class="text-sm">
-          <strong
-            >${publisherLabel({ kind: 'artist', slug: artist.slug, name: artist.displayName }, input.issuer)}</strong
-          >
-          <span class="text-muted-foreground">@${artist.slug}</span> ·
-          <a href=${publisherPath({ kind: 'artist', slug: artist.slug })}>${t.publicPage}</a>
-        </p>
-        <p class="text-muted-foreground text-sm">${t.profileLead} <a href="/api/auth/manage">${t.manageAccount}</a></p>
-        <form class="grid gap-3" method="post" action="/settings/artist">
+    <section class="card" data-size="sm" aria-labelledby="profile-heading" id="profile">
+      <section class="grid gap-5">
+        <div class="flex min-w-0 items-center gap-3">
+          ${artistAvatar({ name: artist.displayName, avatarURL: artistAvatarURL(input.issuer, artist.slug) }, 40)}
+          <div class="grid min-w-0 gap-1 text-sm">
+            <p class="flex min-w-0 flex-wrap gap-x-2">
+              <strong class="max-w-full truncate">${artist.displayName}</strong>
+              <span class="text-muted-foreground max-w-full truncate">@${artist.slug}</span>
+              ${input.acting ? nothing : html`<a href=${publisherPath(artist)}>${t.viewPublicPage}</a>`}
+            </p>
+            <p class="text-muted-foreground">
+              ${t.profileLead}
+              <a
+                class="inline-flex items-center gap-1 align-bottom"
+                href="/api/auth/manage"
+                target="_blank"
+                rel="noopener"
+                >${t.manageAccount} ${actionIcon('ExternalLink')}</a
+              >
+            </p>
+          </div>
+        </div>
+        <form class="grid gap-5" method="post" action="/settings/artist">
           <label class="grid gap-1 text-sm"
-            >${t.bio}
-            <textarea
-              class="textarea"
-              name="bio"
-              placeholder=${locale === 'ja' ? '活動内容や作品について' : 'Introduce yourself and your work'}
-              rows="4"
-              maxlength="2000"
-            >
+            ><span class="font-medium">${t.bio}</span>
+            <textarea class="textarea" name="bio" placeholder=${t.bioPlaceholder} rows="4" maxlength=${MAX_BIO_LENGTH}>
 ${artist.bio}</textarea
-            ><span class="text-muted-foreground text-xs"
-              >${locale === 'ja' ? '2000文字まで' : 'Up to 2000 characters'}</span
-            ></label
+            ><span class="text-muted-foreground text-xs">${t.bioLimit(MAX_BIO_LENGTH)}</span></label
           >
-          <div data-editor="links"></div>
+          <div
+            data-editor="links"
+            data-lead=${t.linksLead}
+            data-add=${t.addLink}
+            data-max=${String(MAX_ARTIST_LINKS)}
+            data-full=${t.linksFull(MAX_ARTIST_LINKS)}
+          ></div>
           <label class="grid gap-1 text-sm"
             >${t.links}
             <textarea class="textarea font-mono text-xs" name="links" rows="3">${artist.links.join('\n')}</textarea
-            ><span class="text-muted-foreground text-xs"
-              >${locale === 'ja' ? '2000文字まで' : 'Up to 2000 characters'}</span
-            ></label
+            ><span class="text-muted-foreground text-xs">${t.linksFull(MAX_ARTIST_LINKS)}</span></label
           >
           <div><button class="btn" type="submit">${actionIcon('Save')} ${t.save}</button></div>
-        </form>`,
-    )}`;
+        </form>
+      </section>
+    </section>`;
 }
 
 export interface TeamsInput {
@@ -90,48 +100,48 @@ export interface TeamsInput {
   notice?: 'joined' | 'left';
 }
 
-/** The Account's Teams, with a form to start one (docs/registry-spec.md section 3.4). */
+/** The Account's Teams, each row opening its settings, and the button that makes one (docs/registry-spec.md section 3.4). */
 export function teamsBody(locale: Locale, input: TeamsInput): TemplateResult {
   const t = publisherText(locale);
-  const { publishers } = input;
+  const { teams } = input.publishers;
   return html`<div class="grid gap-2">
-      <h1 class="text-2xl font-semibold tracking-tight">${t.teamsTitle}</h1>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight">${t.teamsTitle}</h1>
+        ${teams.length === 0 ? nothing : newTeamButton(t)}
+      </div>
       <p class="text-muted-foreground text-sm">${t.teamsLead}</p>
       ${status(input.notice === 'joined' ? t.joinedNotice : input.notice === 'left' ? t.left : undefined)}
     </div>
-    ${card(
-      'teams',
-      t.teams,
-      html`${
-          publishers.teams.length === 0
-            ? html`<p class="text-muted-foreground text-sm">${t.noTeams}</p>`
-            : compactList(
-                t.teams,
-                publishers.teams.map((team) =>
-                  compactRow({
-                    title: html`<span class="inline-flex max-w-full items-center gap-2"
-                      >${teamAvatar(team, 24)}<span class="truncate">${team.displayName}</span></span
-                    >`,
-                    href: publisherPath(team),
-                    titleHint: team.displayName,
-                    details: [t.roles[team.role]],
-                    end: html`<a
-                      class="text-sm font-medium underline underline-offset-4"
-                      href=${teamManagePath(team.id)}
-                      >${t.manage}</a
-                    >`,
-                  }),
-                ),
-              )
-        }
-        <h3 class="font-medium">${t.newTeam}</h3>
-        <form class="flex flex-wrap items-end gap-2" method="post" action="/teams">
-          <label class="grid gap-1 text-sm"
-            >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
-          /></label>
-          <button class="btn" type="submit">${actionIcon('Plus')} ${t.create}</button>
-        </form>`,
-    )}`;
+    ${
+      teams.length === 0
+        ? html`<div class="grid justify-items-center gap-1 py-8 text-center" data-empty-teams>
+            <p class="font-semibold">${t.noTeams}</p>
+            <p class="text-muted-foreground text-sm">${t.noTeamsLead}</p>
+            <div class="mt-3">${newTeamButton(t)}</div>
+          </div>`
+        : html`<section class="grid gap-2" aria-labelledby="teams-heading" id="teams">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 class="font-medium" id="teams-heading">${t.teams}</h2>
+              <span class="text-muted-foreground text-sm tabular-nums">${t.teamTotal(teams.length)}</span>
+            </div>
+            ${compactList(
+              t.teams,
+              teams.map((team) =>
+                compactRow({
+                  title: html`<span class="flex min-w-0 items-center gap-2"
+                    >${teamAvatar(team, 24)}<span class="truncate">${team.displayName}</span
+                    ><span class="badge shrink-0" data-variant="secondary">${t.roles[team.role]}</span></span
+                  >`,
+                  href: teamManagePath(team.id),
+                  titleHint: team.displayName,
+                  end: html`<a class="text-sm underline underline-offset-4" href=${publisherPath(team)}
+                    >${t.publicPage}</a
+                  >`,
+                }),
+              ),
+            )}
+          </section>`
+    }`;
 }
 
 export interface TeamManageInput {

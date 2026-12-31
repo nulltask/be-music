@@ -24,6 +24,7 @@ import { publisherPath } from '../browse/browse.ts';
 import { breadcrumbs, type Crumb } from './breadcrumbs.ts';
 import { browseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
+import { WAITING_RING_CLASS } from './waiting-status.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
 
@@ -44,6 +45,7 @@ export interface PageFrame {
   buildInfo?: BuildInfo;
   /** The client script's URL, on the signed-in author's pages: it uploads and keeps forms signed in. */
   clientScript?: string;
+  embedScript?: string;
   /**
    * Seconds between reads of the page while a job runs (polling, section 3.2). With the client script the page
    * polls itself in place (src/pages/in-place.ts); without it the page reloads itself.
@@ -213,16 +215,30 @@ export function contextSwitcher(
         </button>
       </div>`,
   })}
-  ${newTeamDialog(t, returnTo)}`;
+  ${newTeamDialog(t)}`;
 }
 
 const NEW_TEAM_DIALOG = 'new-team-dialog';
 
+/** Opens the dialog that makes a Team, which every author page's switcher brings along. */
+export function newTeamButton(t: PublisherText): TemplateResult {
+  return html`<button
+    class="btn w-fit"
+    type="button"
+    aria-haspopup="dialog"
+    command="show-modal"
+    commandfor=${NEW_TEAM_DIALOG}
+    data-dialog-open=${NEW_TEAM_DIALOG}
+  >
+    ${actionIcon('Plus')} ${t.newTeam}
+  </button>`;
+}
+
 /**
- * The form that makes a Team, in a dialog the switcher opens (client/dialog.ts, or the browser's own `command`).
- * Making one acts as it at once and returns to the page the dialog was opened on.
+ * The form that makes a Team, in a dialog the switcher and the Teams page open (client/dialog.ts, or the browser's own
+ * `command`). Making one acts as it at once and opens its settings, where its members are invited.
  */
-function newTeamDialog(t: PublisherText, returnTo: string) {
+function newTeamDialog(t: PublisherText) {
   return html`<dialog class="dialog" id=${NEW_TEAM_DIALOG} aria-labelledby="new-team-title">
     <div class="max-w-md">
       <header>
@@ -230,8 +246,7 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
         <p>${t.newTeamLead}</p>
       </header>
       <section>
-        <form class="grid gap-3" method="post" action="/teams" id="new-team-form">
-          <input type="hidden" name="returnTo" value=${returnTo} />
+        <form class="grid gap-3" method="post" action="/teams" id="new-team-form" data-update>
           <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
@@ -239,7 +254,14 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
       </section>
       <footer>
         <form method="dialog"><button class="btn" data-variant="outline">${actionIcon('X')} ${t.cancel}</button></form>
-        <button class="btn" type="submit" form="new-team-form">${actionIcon('Plus')} ${t.create}</button>
+        <button class="btn group/submit" type="submit" form="new-team-form">
+          <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
+            >${actionIcon('Plus')} ${t.create}</span
+          >
+          <span class="hidden items-center gap-2 group-aria-busy/submit:inline-flex"
+            ><span class=${WAITING_RING_CLASS} aria-hidden="true"></span>${t.creating}</span
+          >
+        </button>
       </footer>
     </div>
   </dialog>`;
@@ -308,7 +330,7 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
   const publicPath = SECTIONS.find(([name]) => name === current)?.[1] ?? '/';
   // From a public page, Studio opens on the same category; inside Studio, it leads back to Studio's overview.
   const authorPath = mine ? STUDIO_PATH : (CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH);
-  const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
+  const scope = (href: string, label: string, icon: 'Compass' | 'PanelsTopLeft', active: boolean) =>
     html`<a
       class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1.5 sm:pe-2.5 ${
         active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'
@@ -346,7 +368,7 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
     );
   const label = mine ? nav.studio : nav.explore;
   return html`<nav class="flex shrink-0 gap-1 text-sm sm:gap-3" aria-label=${nav.scope} data-registry-scope>
-      ${scope(publicPath, nav.explore, 'Search', !mine)} ${scope(authorPath, nav.studio, 'Settings', mine)}
+      ${scope(publicPath, nav.explore, 'Compass', !mine)} ${scope(authorPath, nav.studio, 'PanelsTopLeft', mine)}
     </nav>
     <nav class="hidden self-stretch text-sm lg:flex" aria-label=${label} data-registry-sections>
       <span class="me-4.5 h-5 self-center border-l" aria-hidden="true"></span>${links(false)}
@@ -466,6 +488,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
           <title>${title === t.service ? title : `${title} · ${t.service}`}</title>
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
+          ${frame.embedScript === undefined ? nothing : html`<script src=${frame.embedScript} defer></script>`}
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
         </head>
         <body class="bg-background text-foreground min-h-svh antialiased">

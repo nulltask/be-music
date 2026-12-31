@@ -1,6 +1,6 @@
 import { serviceOrigins } from '@be-music/service-web-theme';
 import { summarizeCharts, type ChartSummary } from './chart-summary.ts';
-import { searchTextCondition } from './search-text.ts';
+import { searchTextCondition, searchTotal } from './search-text.ts';
 import * as v from 'valibot';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
@@ -95,7 +95,8 @@ export async function releaseShareLinks(
   const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
     .bind(release.distributionId)
     .first<Row<'distributions', 'track_id'>>();
-  return { trackURL: row === null ? null : trackPath(publisher, row.track_id), playURL };
+  const origin = c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+  return { trackURL: row === null ? null : new URL(trackPath(publisher, row.track_id), origin).href, playURL };
 }
 
 const text = v.optional(v.pipe(v.string(), v.trim(), v.maxLength(64)));
@@ -170,7 +171,15 @@ export async function browseArtists(
   c: AppContext,
   query: Readonly<Record<string, string | undefined>>,
   limit = DEFAULT_PAGE_SIZE,
-): Promise<{ items: PublisherListing[]; nextCursor: string | null }> {
+  includeTotal = false,
+): Promise<{
+  items: PublisherListing[];
+  nextCursor: string | null;
+  total?: number;
+  page?: number;
+  pages?: number;
+  previousCursor?: string | null;
+}> {
   const { q, cursor } = parseQuery(artistQuerySchema, query);
   const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`];
   const params: string[] = [];
@@ -181,27 +190,48 @@ export async function browseArtists(
     );
     params.push(q, q);
   }
-  if (cursor !== undefined) {
-    conditions.push('p.id < ?');
-    params.push(cursor);
-  }
-  const rows = await c.env.DB.prepare(
-    `select p.id, p.kind, p.slug, p.display_name as name, count(distinct case when ${LISTED_RELEASE} then d.track_id end) as tracks
+  const matches = `select p.id as id, p.kind, p.slug, p.display_name as name, count(distinct case when ${LISTED_RELEASE} then d.track_id end) as tracks
      from publishers p left join distributions d on d.publisher_id = p.id left join releases r on r.id = d.current_release_id
      where ${conditions.join(' and ')} group by p.id having tracks > 0
        or exists(select 1 from courses where owner_publisher_id=p.id and state='published' and visibility='public')
        or exists(select 1 from packages where owner_publisher_id=p.id and state='published' and visibility='public')
-       or exists(select 1 from difficulty_tables where owner_publisher_id=p.id and state='published' and visibility='public')
-     order by p.id desc limit ${limit + 1}`,
-  )
-    .bind(...params)
+       or exists(select 1 from difficulty_tables where owner_publisher_id=p.id and state='published' and visibility='public')`;
+  const page = cursor === undefined ? matches : `select * from (${matches}) where id < ?`;
+  const rows = await c.env.DB.prepare(`${page} order by id desc limit ${limit + 1}`)
+    .bind(...(cursor === undefined ? params : [...params, cursor]))
     .all<Row<'publishers', 'id' | 'kind' | 'slug'> & { name: Cell<'publishers', 'display_name'>; tracks: number }>();
   const items = rows.results.slice(0, limit);
   const members = await teamMemberArtists(
     c,
     items.filter((row) => row.kind === 'team').map((row) => row.id),
   );
+  let pagination;
+  if (includeTotal) {
+    const total = await searchTotal(
+      c.env.DB,
+      matches,
+      params,
+      cursor === undefined ? rows.results.length : undefined,
+      limit,
+    );
+    const pages = Math.max(1, Math.ceil(total / limit));
+    let skipped = 0;
+    let previousCursor: string | null = null;
+    if (cursor !== undefined && pages > 1) {
+      const preceding = `select id from (${matches}) where id >= ?`;
+      const values = [...params, cursor];
+      skipped = await searchTotal(c.env.DB, preceding, values, undefined, limit);
+      if (skipped > limit) {
+        const before = await c.env.DB.prepare(`${preceding} order by id asc limit 1 offset ?`)
+          .bind(...values, limit)
+          .first<Row<'publishers', 'id'>>();
+        previousCursor = before?.id ?? null;
+      }
+    }
+    pagination = { total, pages, page: Math.min(pages, Math.floor(skipped / limit) + 1), previousCursor };
+  }
   return {
+    ...pagination,
     items: items.map((row) => (row.kind === 'team' ? { ...row, members: members.get(row.id) ?? [] } : row)),
     nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
   };
@@ -252,7 +282,15 @@ export async function browseTracks(
   c: AppContext,
   query: Readonly<Record<string, string | undefined>>,
   limit = DEFAULT_PAGE_SIZE,
-): Promise<{ items: TrackListing[]; nextCursor: string | null }> {
+  includeTotal = false,
+): Promise<{
+  items: TrackListing[];
+  nextCursor: string | null;
+  total?: number;
+  page?: number;
+  pages?: number;
+  previousCursor?: string | null;
+}> {
   const { q, cursor } = parseQuery(trackQuerySchema, query);
   const conditions = [
     LISTED_RELEASE,
@@ -265,15 +303,16 @@ export async function browseTracks(
     conditions.push(search.sql);
     params.push(search.param);
   }
+  const matches = `${TRACK_SELECT} where ${conditions.join(' and ')}`;
+  const pageParams = [...params];
+  let pageSQL = matches;
   if (cursor !== undefined) {
     const [time, id] = cursor.split('.') as [string, string];
-    conditions.push('(t.created_at < ? or (t.created_at = ? and t.id < ?))');
-    params.push(Number(time), Number(time), id);
+    pageSQL += ' and (t.created_at < ? or (t.created_at = ? and t.id < ?))';
+    pageParams.push(Number(time), Number(time), id);
   }
-  const rows = await c.env.DB.prepare(
-    `${TRACK_SELECT} where ${conditions.join(' and ')} order by t.created_at desc, t.id desc limit ${limit + 1}`,
-  )
-    .bind(...params)
+  const rows = await c.env.DB.prepare(`${pageSQL} order by t.created_at desc, t.id desc limit ${limit + 1}`)
+    .bind(...pageParams)
     .all<TrackRow>();
   const items = rows.results.slice(0, limit);
   const last = items.at(-1);
@@ -281,7 +320,38 @@ export async function browseTracks(
     c,
     items.map((row) => row.release_id),
   );
+  let pagination;
+  if (includeTotal) {
+    let total: number;
+    let skipped = 0;
+    let previousCursor: string | null = null;
+    if (cursor === undefined) {
+      total = await searchTotal(c.env.DB, matches, params, rows.results.length, limit);
+    } else {
+      // Count from the same public matches, including the cursor row on the preceding page.
+      const [time, id] = cursor.split('.');
+      const counts = await c.env.DB.prepare(
+        `select count(*) as total, count(*) filter (where (created_at, id) >= (?, ?)) as skipped from (${matches})`,
+      )
+        .bind(Number(time), id, ...params)
+        .first<{ total: number; skipped: number }>();
+      if (!counts) throw new Error('Missing track count');
+      total = counts.total;
+      skipped = counts.skipped;
+      if (skipped > limit) {
+        const before = await c.env.DB.prepare(
+          `${matches} and (t.created_at, t.id) >= (?, ?) order by t.created_at, t.id limit 1 offset ?`,
+        )
+          .bind(...params, Number(time), id, limit)
+          .first<Row<'tracks', 'created_at' | 'id'>>();
+        if (before) previousCursor = `${before.created_at}.${before.id}`;
+      }
+    }
+    const pages = Math.max(1, Math.ceil(total / limit));
+    pagination = { total, pages, page: Math.min(pages, Math.floor(skipped / limit) + 1), previousCursor };
+  }
   return {
+    ...pagination,
     items: items.map((row) => ({
       id: row.id,
       title: row.title,
@@ -346,6 +416,8 @@ export interface TrackRelease {
   manifestURL: string;
   publishedAt: string;
   charts: TrackChart[];
+  summary: ChartSummary;
+  bpm: string | null;
   /** The ZIP of the original files, when the Release lets them be downloaded. */
   originalArchive?: { url: string; size: number };
   /** The ZIP of the download profile's files, smaller than the originals', when the Release lets it be downloaded. */
@@ -402,11 +474,20 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
     rows.results.map((row) => row.release_id),
   );
   const archiveOf = (releaseId: string) => archives.get(releaseId) ?? {};
-  const chartsOf = (releaseId: string): TrackChart[] =>
-    charts.results
+  const chartsOf = (releaseId: string) => {
+    const sources: Record<string, unknown>[] = [];
+    const tempos: number[] = [];
+    const entries: TrackChart[] = charts.results
       .filter((chart) => chart.release_id === releaseId)
       .map((chart) => {
         const metadata = JSON.parse(chart.metadata_json) as Record<string, unknown>;
+        sources.push(metadata);
+        const bpm = metadata.bpm;
+        const range =
+          typeof bpm === 'object' && bpm !== null ? (bpm as { min?: unknown; max?: unknown }) : { min: bpm, max: bpm };
+        for (const value of [range.min, range.max]) {
+          if (typeof value === 'number' && Number.isFinite(value) && value > 0) tempos.push(value);
+        }
         return {
           chartId: chart.chart_id,
           md5: chart.md5,
@@ -420,6 +501,12 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
           bpm: metadataLabel(metadata.bpm),
         };
       });
+    return {
+      charts: entries,
+      summary: summarizeCharts(sources),
+      bpm: tempos.length ? metadataLabel({ min: Math.min(...tempos), max: Math.max(...tempos) }) : null,
+    };
+  };
   return {
     id: first.id,
     title: first.title,
@@ -432,7 +519,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
       revision: row.revision,
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
-      charts: chartsOf(row.release_id),
+      ...chartsOf(row.release_id),
       ...archiveOf(row.release_id),
     })),
   };

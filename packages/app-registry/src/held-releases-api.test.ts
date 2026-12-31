@@ -122,6 +122,34 @@ describe('while a rights report holds a Release', () => {
     const earlier = await released(as, files, undefined, 'unlisted');
     const report = await hold((await released(as, files, earlier.distributionId)).id);
     await expectHeld(await setVisibility(as, earlier.id, 'public'));
+    // What its page sends along for a public release stays as it was, too.
+    const { draft_id: draftId } = (await env.DB.prepare('select draft_id from releases where id = ?')
+      .bind(earlier.id)
+      .first<{ draft_id: string }>())!;
+    const options = () =>
+      env.DB.prepare(
+        `select r.visibility, t.add_on_policy, (select count(*) from release_package_grants g where g.release_id = r.id) as grants
+       from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id where r.id = ?`,
+      )
+        .bind(earlier.id)
+        .first();
+    const before = await options();
+    expect(before).toMatchObject({ visibility: 'unlisted', grants: 0 });
+    const policy = before!['add_on_policy'] === 'open' ? 'closed' : 'open';
+    const sent = await registry.request(`/drafts/${draftId}/visibility`, {
+      method: 'POST',
+      as,
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
+      body: new URLSearchParams({
+        releaseId: earlier.id,
+        visibility: 'public',
+        editPublicSettings: 'yes',
+        publicPackageAllowed: 'yes',
+        addOnPolicy: policy,
+      }).toString(),
+    });
+    expect(sent.status).toBe(409);
+    expect(await options()).toEqual(before);
     expect((await setVisibility(as, earlier.id, 'private')).status).toBe(200);
     await expectHeld(await setVisibility(as, earlier.id, 'unlisted'));
     await decide(report, 'dismiss');
@@ -203,6 +231,8 @@ describe('a registration sent to be published while a Release is held', () => {
     const page = await pageOf('held-hal', draft.id);
     expect(page).toContain('A moderator is reviewing a report');
     expect(page).not.toContain('http-equiv="refresh"');
+    const list = await (await registry.request('/studio/tracks', { as: 'held-hal' })).text();
+    expect(list).toMatch(new RegExp(`href="/drafts/${draft.id}"[^]*?Under review`));
 
     for (let week = 0; week < 3; week += 1) {
       registry.state.clock += 6 * DAY_MS;
