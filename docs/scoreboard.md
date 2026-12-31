@@ -35,7 +35,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 - **CI/CD**: the Deploy workflow (`.github/workflows/deploy.yml`) deploys every service on pushes to `main` and
   `devel` (docs/services.md section 2).
 - **Migrations run before the deploy**, so every migration must work with the code that is still running
-  (expand → switch → contract). D1 has no rollback.
+  (expand → switch → contract), which CI checks ([versioning.md section 6](./versioning.md#6-services)). D1 has no rollback.
 - **Previews must never reach production data.** The preview Workers bind the preview Scoreboard, and the
   Scoreboard Workers keep their Preview URLs off.
 - **Secrets** (`SESSION_SECRET`, and `MODERATOR_SUBS` when set) are set per environment; the sign-in providers' secrets and the signing keys belong to Accounts. Their values live in 1Password; the

@@ -104,7 +104,12 @@ A skin is built by its author, so a new API version cannot reach it by itself. T
 
 **Conversion recipes and catalog snapshots** number the code that made them, and what they made stays in use for as long as the number does. Rule 1 therefore does not cover them: a change of what they make needs a new number during development too. A recipe takes `-4`, then the numbers after it, which does not declare it stable. `CATALOG_BUILDER` rises by one. A test records a digest of each recipe and of what the catalogs list and say, and fails until the author has either raised the number or recorded that the output is the same. The digest of a recipe covers its parameters, FFmpeg arguments and toolchain, but not the code of the two Node commands that compress SoundFonts and render previews: a change there needs the author's own judgment.
 
-**Database tables** have no version in their rows. A table changes through a numbered SQL migration, which runs before the code that needs it. To drop a column, first deploy the code that no longer reads or writes it, and drop the column in a later migration.
+**Database tables** have no version in their rows. A table changes through a numbered SQL migration, which runs before the code that needs it. To drop a column, first deploy the code that no longer reads or writes it, and drop the column in a later migration. The Deploy workflow applies every migration before it deploys any code, so the code of the branch as it was runs on the new database for some minutes. CI therefore compares the database that the migrations leave with those of `main` and `devel` (`scripts/database/check-migrations.ts`, `pnpm run check:migrations`) and refuses a migration that drops or renames what that code declares, changes a column's type, makes one required, or adds a required one without a default. To drop a table or a column:
+
+1. Leave it out of the code and of the Drizzle schema, whose queries name every column, and list it under `retired` in the package's `database.json`. A required column first needs a default.
+2. Once `main` runs that code, drop it in a migration and take it off the list.
+
+A migration whose change the running code can take anyway says so in a comment: `-- running code may lose: table.column`. The check does not see a narrower `check` constraint, a new unique index or a trigger that refuses what the running code writes, nor a change of what a value means.
 
 **R2 objects** are not covered by a SQL migration. A change of their shape needs a job that rewrites them, or a reader for both shapes until the job has finished.
 

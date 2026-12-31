@@ -6,8 +6,9 @@ import * as schema from './schema.ts';
 
 test('the schema names the columns the migrations leave, with their types and whether they may be null', () => {
   const tables = Object.values(schema).flatMap((table) => (is(table, SQLiteTable) ? [getTableConfig(table)] : []));
-  const { declared, migrated, undeclared } = compareSchema('app-registry', tables);
+  const { declared, migrated, undeclared, noted, unfillable } = compareSchema('app-registry', tables);
   expect(declared).toEqual(migrated);
-  // Triggers keep it, and one raw query reads it (`discover/discover.ts`).
-  expect(undeclared).toEqual(['discovery_generations']);
+  // `database.json` names what the schema leaves out.
+  expect(undeclared).toEqual(noted);
+  expect(unfillable).toEqual([]);
 });
