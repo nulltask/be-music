@@ -1163,7 +1163,7 @@ console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
 
 ## 8. D1 データモデルと整合性
 
-Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。アーティストとチームは共通の publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
+Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。アーティストとチームは共通の publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。生の SQL が返す行の型はスキーマから導く（`db/rows.ts` の `Row` と `Cell`）。読んでいる列の改名、削除、null の許容は、クエリーのコンパイルエラーになる。スキーマがマイグレーション後のデータベースと一致することは `db/schema.test.ts` で確かめる。
 
 | テーブル                       | 主な列・制約                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

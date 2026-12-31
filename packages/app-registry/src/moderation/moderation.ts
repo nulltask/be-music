@@ -4,6 +4,7 @@ import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
 import { requireAccount, type Actor, type AppContext } from '../context.ts';
 import { NextChange, runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { releases, REPORT_STATUSES } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -69,20 +70,11 @@ export async function listReports(
      where rp.status = ? order by rp.created_at, rp.id limit 100`,
   )
     .bind(parsed.output.status)
-    .all<{
-      id: string;
-      category: string;
-      status: string;
-      created_at: number;
-      reporter_sub: string | null;
-      evidence_key: string;
-      release_id: string;
-      distribution_id: string;
-      revision: number;
-      state: string;
-      held_at: number | null;
-      title: string;
-    }>();
+    .all<
+      Row<'reports', 'id' | 'category' | 'status' | 'created_at' | 'reporter_sub' | 'evidence_key'> &
+        Row<'releases', 'distribution_id' | 'revision' | 'state' | 'held_at'> &
+        Row<'tracks', 'title'> & { release_id: Cell<'releases', 'id'> }
+    >();
   const listings: ReportListing[] = [];
   for (const row of rows.results) {
     const evidence = (await (await c.env.ARTIFACTS?.get(row.evidence_key))?.json().catch(() => null)) as {
@@ -138,7 +130,7 @@ export async function decideReport(
 ): Promise<{ id: string; status: string }> {
   const report = await c.env.DB.prepare('select release_id, status from reports where id = ?')
     .bind(reportId)
-    .first<{ release_id: string; status: string }>();
+    .first<Row<'reports', 'release_id' | 'status'>>();
   if (report === null) throw notFound('The report');
   if (report.status !== 'open') throw alreadyDecided();
   const release = await c.get('db').query.releases.findFirst({ where: eq(releases.id, report.release_id) });

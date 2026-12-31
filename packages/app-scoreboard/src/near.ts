@@ -15,6 +15,7 @@ import {
 } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
 import { listedChart } from './told-plays.ts';
+import type { Cell, Row } from './db/rows.ts';
 
 /** How far below its clear border a failed play's gauge may end and still count as near a clear, in percent. */
 export const NEAR_CLEAR_PERCENT = 10;
@@ -52,13 +53,12 @@ const byDistance = (left: Candidate, right: Candidate): number =>
  */
 async function nearClears(db: Database, userId: string, ruleset: RulesetId): Promise<Candidate[]> {
   // A play given up, or ended by a gauge that emptied, leaves notes unjudged; its gauge says nothing of a clear.
-  const rows = await db.all<{
-    chart_fingerprint: string;
-    lane_mode: string | null;
-    gauge: string;
-    gauge_type: string;
-    gauge_final: number;
-  }>(sql`
+  const rows = await db.all<
+    Row<'best_score', 'chart_fingerprint'> &
+      Row<'chart', 'lane_mode'> &
+      Row<'score', 'gauge'> &
+      Row<'score_result', 'gauge_type'> & { gauge_final: NonNullable<Cell<'score_result', 'gauge_final'>> }
+  >(sql`
     select m.chart_fingerprint, c.lane_mode, s.gauge, r.gauge_type, max(r.gauge_final) as gauge_final
     from best_score m
       join chart c on c.chart_fingerprint = m.chart_fingerprint
@@ -86,7 +86,7 @@ async function nearClears(db: Database, userId: string, ruleset: RulesetId): Pro
 
 /** The charts on which the next EX score above the player's is close. */
 async function nearRanks(db: Database, userId: string, ruleset: RulesetId): Promise<Candidate[]> {
-  const rows = await db.all<{ chart_fingerprint: string; distance: number }>(sql`
+  const rows = await db.all<Row<'best_score', 'chart_fingerprint'> & { distance: number }>(sql`
     select chart_fingerprint, (next_ex - best_ex) * 100.0 / (${NEAR_RANK_PERCENT} * 2 * judgment_count) as distance
     from (
       select m.chart_fingerprint, m.best_ex, ${judgmentCountOfRow(ruleset)} as judgment_count,
@@ -124,7 +124,7 @@ export async function listNearCharts(
   if (page.length === 0) return { items: [], nextCursor: null };
 
   const rows = await db.all<
-    ChartRow & { best_ex: number; best_lamp: number; min_miss: number; next_ex: number | null; next_rank: number }
+    ChartRow & Row<'best_score', 'best_ex' | 'best_lamp' | 'min_miss'> & { next_ex: number | null; next_rank: number }
   >(sql`
     select n.*, (select count(*) + 1 from best_score o where o.chart_fingerprint = n.chart_fingerprint
         and o.ruleset = ${ruleset} and o.assisted = 0 and o.best_ex > n.next_ex) as next_rank

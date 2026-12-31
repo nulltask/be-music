@@ -5,6 +5,7 @@ import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { toStatement } from '../d1.ts';
 import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
@@ -63,26 +64,28 @@ export const packageDraftPatchSchema = v.strictObject({
 });
 export type PackageDraftPatch = v.InferOutput<typeof packageDraftPatchSchema>;
 
-export interface PackageRow {
-  id: string;
-  owner_publisher_id: string;
-  slug: string;
-  title: string;
-  description: string;
-  visibility: PackageVisibility;
-  state: PackageState;
-  current_edition_id: string | null;
-  next_revision: number;
-  created_at: number;
-  updated_at: number;
-  owner_kind: 'artist' | 'team';
-  owner_slug: string;
-  owner_name: string;
-  owner_status: 'active' | 'suspended';
-  edition_revision: number | null;
-  edition_digest: string | null;
-  edition_published_at: number | null;
-}
+export type PackageRow = Row<
+  'packages',
+  | 'id'
+  | 'owner_publisher_id'
+  | 'slug'
+  | 'title'
+  | 'description'
+  | 'visibility'
+  | 'state'
+  | 'current_edition_id'
+  | 'next_revision'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  owner_kind: Cell<'publishers', 'kind'>;
+  owner_slug: Cell<'publishers', 'slug'>;
+  owner_name: Cell<'publishers', 'display_name'>;
+  owner_status: Cell<'publishers', 'status'>;
+  edition_revision: Cell<'package_editions', 'revision'> | null;
+  edition_digest: Cell<'package_editions', 'digest'> | null;
+  edition_published_at: Cell<'package_editions', 'published_at'> | null;
+};
 
 export interface PackageView {
   id: string;
@@ -274,14 +277,14 @@ export async function readDraft(c: AppContext, packageId: string): Promise<Packa
     'select generation, metadata_json, updated_at from package_drafts where package_id = ?',
   )
     .bind(packageId)
-    .first<{ generation: number; metadata_json: string; updated_at: number }>();
+    .first<Row<'package_drafts', 'generation' | 'metadata_json' | 'updated_at'>>();
   if (draft === null) throw notFound('The Package draft');
   const entries = await DB.prepare(
     `select position, release_id, selected_chart_ids_json from package_draft_entries where package_id = ?
      order by position`,
   )
     .bind(packageId)
-    .all<{ position: number; release_id: string; selected_chart_ids_json: string | null }>();
+    .all<Row<'package_draft_entries', 'position' | 'release_id' | 'selected_chart_ids_json'>>();
   return {
     packageId,
     generation: draft.generation,
@@ -318,14 +321,14 @@ async function entryIssues(
        and ${entryAllowed({ release: 'r', packageId: '?2', visibility: '?3', ownerPublisherId: '?4' })}`,
   )
     .bind(ids, pkg.id, pkg.visibility, pkg.ownerPublisherId)
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   const allowedIds = new Set(allowed.results.map((row) => row.id));
   const charts = await DB.prepare(
     `select rc.release_id, cr.chart_id from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
      where rc.release_id in (select value from json_each(?))`,
   )
     .bind(ids)
-    .all<{ release_id: string; chart_id: string }>();
+    .all<Row<'release_charts', 'release_id'> & Row<'chart_revisions', 'chart_id'>>();
   const chartsOf = new Map<string, Set<string>>();
   for (const row of charts.results) {
     chartsOf.set(row.release_id, (chartsOf.get(row.release_id) ?? new Set()).add(row.chart_id));
@@ -610,7 +613,7 @@ export async function loadEdition(c: AppContext, packageId: string, revision: nu
     `select id, revision, title, digest, published_at from package_editions where package_id = ? and revision = ?`,
   )
     .bind(packageId, revision)
-    .first<{ id: string; revision: number; title: string; digest: string; published_at: number }>();
+    .first<Row<'package_editions', 'id' | 'revision' | 'title' | 'digest' | 'published_at'>>();
   if (edition === null) throw notFound('The Edition');
   const allowed = entryAllowed({
     release: 'r',
@@ -626,16 +629,11 @@ export async function loadEdition(c: AppContext, packageId: string, revision: nu
      where e.edition_id = ?1 order by e.position`,
   )
     .bind(edition.id, packageId)
-    .all<{
-      position: number;
-      release_id: string;
-      selected_chart_ids_json: string | null;
-      distribution_id: string;
-      revision: number;
-      title: string;
-      artist: string;
-      available: number;
-    }>();
+    .all<
+      Row<'package_entries', 'position' | 'release_id' | 'selected_chart_ids_json'> &
+        Row<'releases', 'distribution_id' | 'revision'> &
+        Row<'tracks', 'title' | 'artist'> & { available: number }
+    >();
   return {
     id: edition.id,
     packageId,

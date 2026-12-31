@@ -1,6 +1,7 @@
 import { bindingHashes, chartHashKey, type ChartHash, type ScoreboardChartsAPI } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import type { CourseDraftStage, PublishedCourseStage } from './definition.ts';
+import type { Row } from '../db/rows.ts';
 
 export { chartHashKey, type ChartHash } from '@be-music/registry-schema';
 
@@ -27,7 +28,7 @@ async function registryFingerprints(
          and r.held_at is null`,
     )
       .bind(JSON.stringify(values))
-      .all<{ hash: string; chart_fingerprint: string }>();
+      .all<Row<'chart_revisions', 'chart_fingerprint'> & { hash: string }>();
     for (const row of rows.results) {
       const key = chartHashKey({ kind, hash: row.hash });
       found.set(key, (found.get(key) ?? new Set()).add(row.chart_fingerprint));
@@ -53,7 +54,7 @@ async function identifiedFingerprints(
        where ${kind} in (select value from json_each(?)) and outdated = 0`,
     )
       .bind(JSON.stringify(values))
-      .all<{ hash: string; chart_fingerprint: string }>();
+      .all<Row<'chart_identities', 'chart_fingerprint'> & { hash: string }>();
     for (const row of rows.results) {
       const key = chartHashKey({ kind, hash: row.hash });
       found.set(key, (found.get(key) ?? new Set()).add(row.chart_fingerprint));

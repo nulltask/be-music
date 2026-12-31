@@ -6,6 +6,7 @@ import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { runChange } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import {
   ADD_ON_POLICIES,
   distributions,
@@ -119,7 +120,12 @@ async function draftPackage(c: RegistryData, packageId: string) {
      from packages c left join package_drafts cd on cd.package_id = c.id where c.id = ?`,
   )
     .bind(packageId)
-    .first<DraftPackage & { owner_publisher_id: string; state: string; draft_visibility: string; entries: number }>();
+    .first<
+      Row<'packages', 'id' | 'slug' | 'title' | 'owner_publisher_id' | 'state'> & {
+        draft_visibility: string;
+        entries: number;
+      }
+    >();
 }
 
 /** The release visibilities a Package lists: a public one only public releases, an unlisted one unlisted too. */
@@ -253,7 +259,7 @@ export async function createDraft(
        where r.distribution_id = ? order by r.revision desc limit 1`,
     )
       .bind(input.distributionId)
-      .first<{ add_on_release_id: string | null }>();
+      .first<Row<'drafts', 'add_on_release_id'>>();
     mainReleaseId = previous?.add_on_release_id ?? mainReleaseId;
   }
   if (input.packageId !== undefined) {

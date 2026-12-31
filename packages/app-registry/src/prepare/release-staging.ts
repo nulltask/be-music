@@ -1,4 +1,5 @@
 import type { ClaimedJob, JobRunner } from '../jobs/runner.ts';
+import type { Row } from '../db/rows.ts';
 
 /** Sessions changed by one statement, and staged files deleted by one R2 call. */
 const CHUNK = 500;
@@ -26,7 +27,7 @@ export async function releaseStaging(
      where i.draft_id = ?1 and i.generation = ?2 and s.state = 'completed' and s.source = 'staging'`,
   )
     .bind(job.draft_id, input.generation)
-    .all<{ id: string; r2_key: string; path: string }>();
+    .all<Row<'upload_sessions', 'id' | 'r2_key'> & Row<'upload_inventory', 'path'>>();
   const sha256Of = new Map(input.files.map((file) => [file.path, file.sha256]));
   // A file the preparation did not store keeps its staged copy.
   const stored = results.flatMap((row) => {

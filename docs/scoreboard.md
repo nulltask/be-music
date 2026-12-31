@@ -27,7 +27,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
   re-simulate plays and verify fingerprints.
 - **Clients**: the web player (`packages/app-play/src/scoreboard.ts`) calls the API with `fetch`. The package exports `AppType` for Hono RPC (`hc<AppType>`), which no client uses yet. `player-terminal` does not call the Scoreboard.
 - **Validation**: Valibot through `@hono/standard-validator`.
-- **ORM**: Drizzle. drizzle-kit generates SQL migrations into the package. The Better Auth tables they still define serve
+- **ORM**: Drizzle. drizzle-kit generates SQL migrations into the package. The rows of raw SQL are typed from the schema (`db/rows.ts`). The Better Auth tables they still define serve
   standalone local development only ([ADR 0009](./adr/0009-accounts-profiles.md)).
 - **Hosts** (docs/services.md): the Scoreboard serves its pages and API on `scoreboard.be-music.app` (pages at the
   root). The Player Worker (`play`) forwards `/api/*` to it through a Service Binding, except sign-in, the player settings and the library preferences, which it answers itself, so the player's

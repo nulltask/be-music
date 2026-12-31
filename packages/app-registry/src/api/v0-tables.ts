@@ -3,6 +3,7 @@ import { currentActor, requireAccount, type AppEnv } from '../context.ts';
 import { draftETag, requireIfMatch } from '../drafts/drafts.ts';
 import { readJSONBody } from '../http/body.ts';
 import { visibilitySchema } from '../http/visibility.ts';
+import type { Row } from '../db/rows.ts';
 import { TABLE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -94,7 +95,7 @@ export function mountTableRoutes(v0: Hono<AppEnv>): void {
       'select data_key from difficulty_table_revisions where table_id = ? and revision = ?',
     )
       .bind(tableId, Number(revision))
-      .first<{ data_key: string }>();
+      .first<Row<'difficulty_table_revisions', 'data_key'>>();
     if (row === null) throw notFound('The revision');
     return privateJSON(c, await servedData(c, row.data_key));
   });

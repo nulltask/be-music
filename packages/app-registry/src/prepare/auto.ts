@@ -1,5 +1,6 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, rightsDeclared, type RightsUse } from '../drafts/rights-model.ts';
 import { systemAudit, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
@@ -33,7 +34,7 @@ export async function queuePrepareAfterScan(
     `select uses_json from rights_declarations where draft_id = ? order by declared_at desc, id desc limit 1`,
   )
     .bind(scan.draft_id)
-    .first<{ uses_json: string }>();
+    .first<Row<'rights_declarations', 'uses_json'>>();
   const uses = declaration === null ? null : (JSON.parse(declaration.uses_json) as Record<RightsUse, boolean>);
   if (!preparesAfterScan(config, uses)) return undefined;
   if ((await readIntake(DB)).paused) return undefined;
@@ -96,7 +97,12 @@ export async function queueWaitingRegistrations(runner: JobRunner, limit: number
      limit ?1`,
   )
     .bind(free, slots.perPublisher)
-    .all<{ draft_id: string; publisher_id: string; generation: number; config_json: string; scan_id: string | null }>();
+    .all<
+      Row<'drafts', 'publisher_id' | 'generation' | 'config_json'> & {
+        draft_id: Cell<'drafts', 'id'>;
+        scan_id: Cell<'jobs', 'id'> | null;
+      }
+    >();
   const queued: string[] = [];
   for (const row of rows.results) {
     if (row.scan_id === null) continue;

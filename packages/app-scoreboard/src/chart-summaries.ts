@@ -4,6 +4,7 @@ import type { Database } from './db/client.ts';
 import { isCleared, type ChartBest } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
 import { listedChart, toldTo } from './told-plays.ts';
+import type { Row } from './db/rows.ts';
 
 /** How many rivals a summary names, the best EX score first. */
 export const SUMMARY_RIVALS = 3;
@@ -40,14 +41,15 @@ export async function loadChartSummaries(
   const { userId } = query;
   // No user has an empty id, so signed out nothing is the viewer's.
   const me = userId ?? '';
-  const countsQuery = db.all<{
-    chart_fingerprint: string;
-    players: number;
-    cleared: number;
-    full_combo: number;
-    my_ex: number | null;
-    above: number | null;
-  }>(sql`
+  const countsQuery = db.all<
+    Row<'chart', 'chart_fingerprint'> & {
+      players: number;
+      cleared: number;
+      full_combo: number;
+      my_ex: number | null;
+      above: number | null;
+    }
+  >(sql`
     select c.chart_fingerprint, count(*) as players, sum(${isCleared(sql`b.best_lamp`)}) as cleared,
       sum(${isFullCombo(sql`b.best_lamp`)}) as full_combo, max(m.best_ex) as my_ex, sum(b.best_ex > m.best_ex) as above
     from chart c
@@ -60,14 +62,10 @@ export async function loadChartSummaries(
   const rivalsQuery =
     userId === undefined
       ? []
-      : db.all<{
-          chart_fingerprint: string;
-          handle: string;
-          display_name: string;
-          best_ex: number;
-          best_lamp: number;
-          min_miss: number;
-        }>(sql`
+      : db.all<
+          Row<'best_score', 'chart_fingerprint' | 'best_ex' | 'best_lamp' | 'min_miss'> &
+            Row<'profile', 'handle' | 'display_name'>
+        >(sql`
     select * from (
       select b.chart_fingerprint, p.handle, p.display_name, b.best_ex, b.best_lamp, b.min_miss,
         row_number() over (partition by b.chart_fingerprint order by b.best_ex desc, b.best_ex_at, p.handle) as place

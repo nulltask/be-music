@@ -5,6 +5,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { LISTED_RELEASE, listedRelease } from '../catalogs/build.ts';
 import * as v from 'valibot';
 import { currentActor, type AppContext } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { distributions, releases, tracks } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -128,7 +129,7 @@ export async function proxyUploadedReleases(c: AppContext, releaseIds: readonly 
             order by d.declared_at desc, d.id desc limit 1) = 'licensed-distributor'`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   return new Set(rows.results.map((row) => row.id));
 }
 
@@ -146,7 +147,7 @@ export async function releaseArchives(
      order by b.sha256`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ release_id: string; role: string; sha256: string; size: number; media_type: string }>();
+    .all<Row<'release_blobs', 'release_id' | 'role' | 'sha256' | 'media_type'> & Row<'blobs', 'size'>>();
   const origin = contentOriginOf(c.env);
   const archives = new Map<string, ReleaseArchives>();
   for (const { release_id, role, sha256, size, media_type } of rows.results) {
@@ -195,19 +196,11 @@ export interface ChartCandidate {
   release: { id: string; distributionId: string; revision: number; manifestURL: string; publishedAt: string };
 }
 
-interface CandidateRow {
-  chart_id: string;
-  sha256: string;
-  md5: string;
-  chart_fingerprint: string;
-  metadata_json: string;
-  source_path: string;
-  release_id: string;
-  distribution_id: string;
-  revision: number;
-  published_at: number;
-  metadata_manifest_digest: string | null;
-}
+type CandidateRow = Row<'chart_revisions', 'chart_id' | 'sha256' | 'md5' | 'chart_fingerprint' | 'metadata_json'> &
+  Row<'release_charts', 'source_path'> &
+  Row<'releases', 'distribution_id' | 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+    release_id: Cell<'releases', 'id'>;
+  };
 
 const CANDIDATE_SELECT = `select cr.chart_id, cr.sha256, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
     r.id as release_id, r.distribution_id, r.revision, r.published_at, r.metadata_manifest_digest
@@ -270,18 +263,12 @@ const trackSearchSchema = v.object({
   ),
 });
 
-interface TrackRow {
-  id: string;
-  title: string;
-  artist: string;
-  genre: string | null;
-  publisher_id: string;
-  distribution_id: string;
-  release_id: string;
-  revision: number;
-  published_at: number;
-  metadata_manifest_digest: string | null;
-}
+type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre'> &
+  Row<'distributions', 'publisher_id'> &
+  Row<'releases', 'revision' | 'published_at' | 'metadata_manifest_digest'> & {
+    distribution_id: Cell<'distributions', 'id'>;
+    release_id: Cell<'releases', 'id'>;
+  };
 
 /**
  * Public tracks, newest publication first (section 7): those whose Distribution's latest Release is published and
