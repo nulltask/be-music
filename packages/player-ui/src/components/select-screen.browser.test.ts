@@ -1,4 +1,5 @@
 import {
+  CLEAR_LAMPS,
   DEFAULT_PLAY_OPTIONS,
   type BeMusicDOMSelectFrame,
   type LibraryChart,
@@ -154,6 +155,9 @@ test('edits folder filters locally and sends only the query to global search', a
   query!.dispatchEvent(new CompositionEvent('compositionend'));
   source!.value = 'Local';
   source!.dispatchEvent(new InputEvent('input'));
+  const lamps = panel.querySelector<HTMLSelectElement>('select[aria-label="Clear lamp"]')!;
+  expect([...lamps.options].map((choice) => choice.value)).toEqual(['', ...CLEAR_LAMPS]);
+  expect(lamps.value).toBe('HARD');
   const rank = panel.querySelector<HTMLSelectElement>('select[aria-label="DJ level"]')!;
   rank.value = 'AAA';
   rank.dispatchEvent(new Event('change'));
