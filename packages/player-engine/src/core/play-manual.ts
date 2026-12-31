@@ -1,7 +1,7 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
-import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
+import { resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import { formatSeconds, resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -14,6 +14,8 @@ import {
   type JudgeCoreInput,
   type JudgeCoreState,
 } from './judge-core.ts';
+import { resumeJudgeCore } from './judge-core-handback.ts';
+import { collectZoneHits } from './judge-core-zone.ts';
 import { resolveJudgeNowMsFromPressedAt } from './engine-clock.ts';
 import { formatJudgeWindowSet, printLaneMap, writeRuntimeEventLog } from './engine-trace.ts';
 import { createAutoJudge, type AutoPlayJudge } from './play-auto.ts';
@@ -269,20 +271,15 @@ function createManualJudge(session: PlaySession): PlayJudge {
           ...[...judgeCore.activeLongNotes.values()].map(({ note, endSeconds }) => ({ note, endSeconds })),
           ...judgeCore.pendingAutoScratchLongNotes,
         ],
+        zoneHits: collectZoneHits(judgeCore),
+        laneSounds: judgeCore.plugoutLaneSounds,
       });
       return true;
     }
-    const handover = auto.handOver(nowSec);
+    const handback = auto.handOver(nowSec);
     auto = undefined;
-    // A fresh core: it judges the notes still unjudged, and nothing the player held before AUTO took the lanes.
     judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo);
-    judgeCore.combo = handover.combo;
-    judgeCore.advancedThroughSeconds = handover.fromSeconds;
-    judgeCore.settledThroughSeconds = handover.fromSeconds;
-    // The long notes AUTO was holding end by themselves, as AUTO SCRATCH's do.
-    for (const held of handover.longNotes) {
-      insertPendingAutoLongNote(judgeCore.pendingAutoScratchLongNotes, held.note, held.endSeconds);
-    }
+    resumeJudgeCore(judgeCore, handback);
     coreJudge = judgeCoreJudge(session, judgeCore);
     keyState = createKeyState();
     lastStampMs = Number.NEGATIVE_INFINITY;
