@@ -6,7 +6,9 @@ import * as schema from './schema.ts';
 
 test('the schema names the columns the migrations leave, with their types and whether they may be null', () => {
   const tables = Object.values(schema).flatMap((table) => (is(table, SQLiteTable) ? [getTableConfig(table)] : []));
-  const { declared, migrated, undeclared } = compareSchema('app-scoreboard', tables);
+  const { declared, migrated, undeclared, noted, unfillable } = compareSchema('app-scoreboard', tables);
   expect(declared).toEqual(migrated);
-  expect(undeclared).toEqual([]);
+  // `database.json` names what the schema leaves out.
+  expect(undeclared).toEqual(noted);
+  expect(unfillable).toEqual([]);
 });
