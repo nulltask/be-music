@@ -68,6 +68,7 @@ function harness() {
     selectSkin: () => undefined,
     resultSkin: () => undefined,
     beatorajaTheme: () => undefined,
+    restoreSkin: vi.fn(),
     confirmSkinDrop: vi.fn(async (families) => [...families][0]),
     applyDroppedSkin: vi.fn(),
   };

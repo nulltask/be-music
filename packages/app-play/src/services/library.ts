@@ -225,6 +225,7 @@ export class LibraryService {
   private readonly selectSkin: LibraryServiceOptions['selectSkin'];
   private readonly resultSkin: LibraryServiceOptions['resultSkin'];
   private readonly beatorajaTheme: LibraryServiceOptions['beatorajaTheme'];
+  private readonly restoreSkin: LibraryServiceOptions['restoreSkin'];
   private readonly confirmSkinDrop: LibraryServiceOptions['confirmSkinDrop'];
   private readonly applyDroppedSkin: LibraryServiceOptions['applyDroppedSkin'];
 
@@ -262,6 +263,7 @@ export class LibraryService {
     this.selectSkin = options.selectSkin;
     this.resultSkin = options.resultSkin;
     this.beatorajaTheme = options.beatorajaTheme;
+    this.restoreSkin = options.restoreSkin;
     this.confirmSkinDrop = options.confirmSkinDrop;
     this.applyDroppedSkin = options.applyDroppedSkin;
   }
@@ -513,15 +515,10 @@ export class LibraryService {
       ...(signal === undefined ? {} : { signal }),
       onError: (file, error) => dropLog.warn(`skipped (open failed): ${file.webkitRelativePath}`, error),
     });
-    // `splitDroppedChartAndThemeFiles` routes any non-chart files outside a chart directory into `themeFiles`. That
-    // includes stray `readme.txt` / `info.json` / album-art images sitting at the root of a BMS pack that isn't a real
-    // theme bundle. Funnel the detection through `skinFamilyRegistry` so each family's `matchesThemeFile` predicate
-    // owns its own decision — this keeps "what counts as an LR2 theme file?" colocated with the LR2 family metadata
-    // (and the same for beatoraja). Adding a fourth family in the future is a one-line registry edit instead of an
-    // edit here.
+    // Loose artwork and readmes also land in themeFiles. Only skin entries identify a family.
     signal?.throwIfAborted();
     const themeFamilies = await this.detectDroppedSkinFamilies(themeFiles, signal);
-    const confirmation = this.confirmSkinDrop(themeFamilies);
+    const confirmation = origin.startup ? undefined : this.confirmSkinDrop(themeFamilies);
     const carriesLR2Theme = themeFamilies.has('lr2');
     const carriesBeatorajaTheme = themeFamilies.has('beatoraja');
     const themeMarkers = [...themeFamilies];
@@ -592,6 +589,7 @@ export class LibraryService {
     // family (`applyDroppedSkin`) and leaves the chart running; the select screen takes the family when the play returns.
     const confirmedFamily = await confirmation;
     signal?.throwIfAborted();
+    if (origin.startup && themeFamilies.size > 0) await this.restoreSkin(themeFamilies);
     if (confirmedFamily !== undefined) await this.applyDroppedSkin(confirmedFamily);
     if (droppedFolder !== undefined) {
       const isInDroppedFolder = (path: string): boolean => {

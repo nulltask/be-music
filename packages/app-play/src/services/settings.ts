@@ -244,6 +244,8 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     // in the dropdown only when their theme is loaded (see `rebuildSkinFamilyPicker` in `ui/options/skin.ts`).
     confirmDroppedSkin: optionDefault('confirmDroppedSkin'),
     skipDroppedSkin: false,
+    lr2ThemeName: '',
+    beatorajaSkinPaths: {},
     skinFamilyOverride: optionDefault('skinFamilyOverride'),
     builtInSkin: inputs.builtInSkinId(undefined),
     // `'reduced'` on a phone or tablet, or when the OS asks for reduced motion, else `'full'`.

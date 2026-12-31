@@ -35,6 +35,7 @@ const MERGE_RULES = {
   laneKeys: 1,
   actionKeys: 1,
   controlKeys: 0,
+  beatorajaSkinPaths: 1,
   skinSettings: 2,
 } as const satisfies Record<OptionWithParts, 'list' | 0 | 1 | 2>;
 
