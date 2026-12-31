@@ -180,6 +180,8 @@ export const drafts = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
     /** Set while the registration is archived: the author's lists leave it out, and nothing else changes. */
     archivedAt: integer('archived_at'),
+    /** When the hourly cleanup last found the draft waiting on somebody else, which its author's time runs from. */
+    waitedAt: integer('waited_at'),
   },
   (table) => [
     index('drafts_publisher_idx').on(table.publisherId, table.updatedAt),
