@@ -8,6 +8,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
+import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
 import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
@@ -30,6 +31,7 @@ import { resolveBeatorajaPlayTiming } from '../view/beatoraja/play-view.ts';
 import { createDecideScene } from './decide.ts';
 import type { BeatorajaKit } from './family-kit.ts';
 import { resolveLR2LaneRect } from '../view/lr2/play-elements.ts';
+import type { LR2PlayTimers } from '../view/lr2/play-timers.ts';
 import { resolveLR2PlayTiming } from '../view/lr2/play-view.ts';
 import { createPlayScene, resolveGuideSounds, type PlaySceneOptions } from './play.ts';
 
@@ -188,6 +190,40 @@ describe('createPlayScene', () => {
     await scene.replaceFamily({ family: 'lr2', skin: lr2 });
     expect(scene.identity.family).toBe('lr2');
     expect(scene.progress()?.chart.title).toBe(title);
+    scene.dispose();
+  });
+
+  it('shows a family that takes a running play over what the play went through', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host });
+    await scene.prepare();
+    await scene.enter(fake.host);
+    scene.start();
+    const { playSession, familySlot } = scene as unknown as {
+      playSession: PlaySceneSession;
+      familySlot: { current: { view: { timers: LR2PlayTimers } } };
+    };
+    const at = playSession.play.playClock();
+    playSession.queueEvent({ kind: 'load-end', at: at + 1 });
+    playSession.queueEvent({ kind: 'play-start', at: at + 2 });
+    const hold = { kind: 'hold-lane-until-beat', channel: '12', beat: 64 } as const;
+    playSession.queueEvent({ kind: 'lane-command', command: hold, at: at + 3 });
+    playSession.queueEvent({ kind: 'judge', judge: 'GREAT', side: '1P', channel: '11', combo: 7, at: at + 4 });
+    playSession.queueEvent({ kind: 'full-combo', at: at + 5 });
+    const { SCENE_START, READY, PLAY, LN_HOLD_1P, JUDGE_1P, FULL_COMBO_1P } = LR2_TIMER;
+    const started = () =>
+      [SCENE_START, READY, PLAY, LN_HOLD_1P + 2, JUDGE_1P, FULL_COMBO_1P].map((timer) =>
+        familySlot.current.view.timers.startedAt(timer),
+      );
+    fake.tick();
+    // There and back: each view hears of the whole play once.
+    for (let turn = 0; turn < 2; turn += 1) {
+      await scene.replaceFamily({ family: 'lr2', skin: lr2PlaySkin() });
+      fake.tick();
+      expect(started()).toEqual([expect.any(Number), at + 1, at + 2, at + 3, at + 4, at + 5]);
+      await scene.replaceFamily({ family: 'built-in', skin: plainSkin });
+      fake.tick();
+    }
     scene.dispose();
   });
 

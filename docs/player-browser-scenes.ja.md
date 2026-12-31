@@ -231,7 +231,7 @@ flowchart LR
 - **フレーム**（`view/types.ts`）。セッションはティックごとに、シーンモデルの上に組んだフレームをビューに渡します。
   - `SelectFrame`: ライブラリ、`BrowseState`、一覧とカーソル、プレイオプション、記録
   - `DecideFrame`: 譜面、プレイが遊ぶとおりの譜面、コースのステージ、読み込みの進み具合
-  - `PlayFrame`: `PlayState`、譜面の時刻、ノート、押されているレーン、前のフレームからのできごと
+  - `PlayFrame`: `PlayState`、譜面の時刻、ノート、押されているレーン、前のフレームからのできごと。できごとはセッションが保つので（`PlayViewHistory`）、途中からプレイを引き継いだビューの最初のフレームには、開始か最後のシークからのできごとがすべて、1 回ずつ、起きた時刻（`atMs`）とともに入ります。ビューはタイマー、判定の表示、押しているノートをできごとだけから組み立てればよく、途中から加わるための処理は要りません
   - `ResultFrame`: `PlayResult`、プレイが遊んだとおりの譜面、その見せ方
 - **インテント。** ビューは、プレイヤーが求めたことを scene ごとに返します。
   - 選曲: 一覧の操作、開始、プレイオプション、パネル
@@ -481,7 +481,7 @@ sequenceDiagram
 
 - `session/play/`：
   - `play-session.ts`：`PlaySession`。部品の組み立て、クロック、一時停止、録画、後片付け。`play-session-state.ts`：その状態。`play-options.ts`：そのオプション（`PlaySessionOptions`）。`play-session-theme.ts`：ビューに求めるもの（`PlaySessionTheme`）と、知らせるきっかけ（`PlayMoment`）
-  - `play-scene-session.ts`：`SceneSession` としてのセッション、そのフレームとインテント。`play-view-events.ts`：ビューのイベントとしてのきっかけ
+  - `play-scene-session.ts`：`SceneSession` としてのセッション、そのフレームとインテント。`play-view-events.ts`：ビューのイベントとしてのきっかけと、引き継いだビューに渡す履歴
   - `play-chart.ts`：`prepareChart`、リプレイの配置、決定画面の抽選。レーンオプション（RANDOM、MIRROR、S-RANDOM、SCATTER、DP FLIP）はエンジンの `arrangeChartLanes`（`@be-music/player-engine/lanes`）が担います。配置はランタイムに依存せず、シードとセッションが渡す乱数だけから引きます
   - `play-media.ts`：オーディオグラフ、サンプル、BGA のテクスチャと動画、それらの後片付け
   - `play-engine.ts`：共通エンジンの起動、その UI シグナル、判定とレーンの演出、エンディングの開始
