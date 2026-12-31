@@ -11,14 +11,15 @@ import {
   type PlayOptions,
 } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { nextCourseStagePlay, startCourseRun } from '../course-flow.ts';
+import { nextCourseStagePlay, startCourseRun, type CourseStagePlay } from '../course-flow.ts';
+import { resolvePlay, type Play } from './play-kind.ts';
 import {
   resolvePlaySceneOptions,
   type PlaySceneGUIState,
   type PlaySceneOptionsInput,
   resolveBPMGuideKinds,
 } from './play-scene-options.ts';
-import type { NonstopPlay } from './routes/nonstop.ts';
+import type { LiveNonstopPlay } from './routes/nonstop.ts';
 
 function chartEntry(id: string): LibraryChart {
   return {
@@ -119,6 +120,7 @@ function input(changes: Partial<PlaySceneOptionsInput> = {}): PlaySceneOptionsIn
   return {
     guiState: gui(),
     playOptions: PLAY_OPTIONS,
+    play: { kind: 'single' },
     audioCompressorParams: COMPRESSOR_PARAMS,
     audioCompressorMode: 'split',
     replayRecorder: RECORDER,
@@ -140,6 +142,13 @@ function rereplay(tempo: number | null = 1.2): BeMusicReplay {
   } as unknown as BeMusicReplay;
 }
 
+/** `replay` played back. */
+const played = (replay: BeMusicReplay): Play => ({ kind: 'replay', replay });
+
+/** A course's stage played by hand. */
+const stagePlay = (courseStage: CourseStagePlay): Play =>
+  resolvePlay({ courseStage }, { autoPlay: false, practice: false });
+
 describe('resolvePlaySceneOptions: a single play', () => {
   test('records device names in the replay only when the player opted in', () => {
     expect(resolvePlaySceneOptions(input()).settings).not.toHaveProperty('replayDeviceNames');
@@ -152,8 +161,7 @@ describe('resolvePlaySceneOptions: a single play', () => {
   });
 
   test('takes the Options dialog’s picks, the play options in force and the slider’s tempo', () => {
-    const { autoPlay, tempo, settings, course } = resolvePlaySceneOptions(input({ chartHashes: HASHES }));
-    expect(autoPlay).toBe(false);
+    const { tempo, settings, course } = resolvePlaySceneOptions(input({ chartHashes: HASHES }));
     expect(tempo).toBe(0.9);
     expect(course).toBeUndefined();
     expect(settings).toEqual({
@@ -263,16 +271,16 @@ describe('resolvePlaySceneOptions: a single play', () => {
   test('bypasses the stored percentage when disabled but preserves replay tempo', () => {
     const guiState = gui({ tempoEnabled: false, tempoPercent: -20 });
     expect(resolvePlaySceneOptions(input({ guiState })).tempo).toBe(1);
-    expect(resolvePlaySceneOptions(input({ guiState, replay: rereplay(1.2) })).tempo).toBe(1.2);
+    expect(resolvePlaySceneOptions(input({ guiState, play: played(rereplay(1.2)) })).tempo).toBe(1.2);
     guiState.tempoEnabled = true;
     expect(resolvePlaySceneOptions(input({ guiState })).tempo).toBe(0.8);
   });
 
-  test('the start’s AUTO wins over the Options dialog’s; without one the Options dialog’s counts', () => {
-    expect(resolvePlaySceneOptions(input({ autoPlay: true })).autoPlay).toBe(true);
-    expect(resolvePlaySceneOptions(input({ autoPlay: true })).settings.autoPlay).toBe(true);
-    expect(resolvePlaySceneOptions(input({ autoPlay: false, guiState: gui({ autoPlay: true }) })).autoPlay).toBe(false);
-    expect(resolvePlaySceneOptions(input({ guiState: gui({ autoPlay: true }) })).autoPlay).toBe(true);
+  test('AUTO plays as the play was made, whatever the Options dialog says now', () => {
+    const autoOf = (play: Play, autoPlay: boolean) =>
+      resolvePlaySceneOptions(input({ play, guiState: gui({ autoPlay }) })).settings.autoPlay;
+    expect(autoOf({ kind: 'auto' }, false)).toBe(true);
+    expect(autoOf({ kind: 'single' }, true)).toBe(false);
   });
 
   test('a play with no chart hashes records none', () => {
@@ -299,11 +307,11 @@ describe('resolvePlaySceneOptions: ANY KEY', () => {
       resolvePlaySceneOptions(input({ guiState: gui({ anyKey: true, judgeRuleset: 'lr2' }) })).settings.anyKey,
     ).toBe(false);
     const recorded = rereplay();
-    expect(resolvePlaySceneOptions(input({ replay: recorded, guiState: gui({ anyKey: true }) })).settings.anyKey).toBe(
-      false,
-    );
+    expect(
+      resolvePlaySceneOptions(input({ play: played(recorded), guiState: gui({ anyKey: true }) })).settings.anyKey,
+    ).toBe(false);
     recorded.play.anyKey = true;
-    expect(resolvePlaySceneOptions(input({ replay: recorded })).settings.anyKey).toBe(true);
+    expect(resolvePlaySceneOptions(input({ play: played(recorded) })).settings.anyKey).toBe(true);
   });
 });
 
@@ -314,7 +322,7 @@ test('resolvePlaySceneOptions passes the player’s own lane keys to the play', 
 
 describe('resolvePlaySceneOptions: a replay', () => {
   test('plays the recorded setup: no lane transforms, the log’s auto scratch and gauge, no judge of its own', () => {
-    const { settings } = resolvePlaySceneOptions(input({ replay: rereplay() }));
+    const { settings } = resolvePlaySceneOptions(input({ play: played(rereplay()) }));
     expect(settings).toMatchObject({
       random1P: 'OFF',
       random2P: 'OFF',
@@ -327,10 +335,10 @@ describe('resolvePlaySceneOptions: a replay', () => {
   });
 
   test('runs at the tempo its log recorded, or the viewer’s own when the Replay / ghost options keep it', () => {
-    expect(resolvePlaySceneOptions(input({ replay: rereplay() })).tempo).toBe(1.2);
-    expect(resolvePlaySceneOptions(input({ replay: rereplay(null) })).tempo).toBe(1);
+    expect(resolvePlaySceneOptions(input({ play: played(rereplay()) })).tempo).toBe(1.2);
+    expect(resolvePlaySceneOptions(input({ play: played(rereplay(null)) })).tempo).toBe(1);
     const own = gui({ replayView: { tempo: false, hiSpeed: true, covers: true, lift: true } });
-    expect(resolvePlaySceneOptions(input({ replay: rereplay(), guiState: own })).tempo).toBe(0.9);
+    expect(resolvePlaySceneOptions(input({ play: played(rereplay()), guiState: own })).tempo).toBe(0.9);
   });
 });
 
@@ -338,7 +346,11 @@ describe('resolvePlaySceneOptions: a course', () => {
   test('a stage plays with the lane options its course allows, and is handed the stage and the course view', () => {
     const active = startCourseRun(course('grade', ['grade']));
     const courseStage = nextCourseStagePlay(active)!;
-    const { tempo, settings, course: stage } = resolvePlaySceneOptions(input({ courseStage, activeCourse: active }));
+    const {
+      tempo,
+      settings,
+      course: stage,
+    } = resolvePlaySceneOptions(input({ play: stagePlay(courseStage), activeCourse: active }));
     expect(settings).toMatchObject({ random1P: 'OFF', random2P: 'OFF', dpFlip: false, gauge: 'EASY' });
     expect(settings.hiSpeedLocked).toBe(false);
     expect(tempo).toBe(0.9);
@@ -348,13 +360,15 @@ describe('resolvePlaySceneOptions: a course', () => {
   test('a stage of a course that locks the hi-speed says so', () => {
     const active = startCourseRun(course('grade', ['grade', 'no_speed']));
     const courseStage = nextCourseStagePlay(active)!;
-    expect(resolvePlaySceneOptions(input({ courseStage, activeCourse: active })).settings.hiSpeedLocked).toBe(true);
+    expect(
+      resolvePlaySceneOptions(input({ play: stagePlay(courseStage), activeCourse: active })).settings.hiSpeedLocked,
+    ).toBe(true);
   });
 
   test('an LR2 GRADE course also turns off what LR2 turns off, the tempo included', () => {
     const active = startCourseRun(course('grade', [], LR2CRS));
     const courseStage = nextCourseStagePlay(active)!;
-    const { tempo, settings } = resolvePlaySceneOptions(input({ courseStage, activeCourse: active }));
+    const { tempo, settings } = resolvePlaySceneOptions(input({ play: stagePlay(courseStage), activeCourse: active }));
     expect(tempo).toBe(1);
     expect(settings).toMatchObject({
       tempo: 1,
@@ -380,7 +394,7 @@ describe('resolvePlaySceneOptions: a course', () => {
     const play = (source: CourseSource) => {
       const active = startCourseRun(course('grade', [], source));
       const courseStage = nextCourseStagePlay(active)!;
-      return resolvePlaySceneOptions(input({ playOptions, courseStage, activeCourse: active }));
+      return resolvePlaySceneOptions(input({ playOptions, play: stagePlay(courseStage), activeCourse: active }));
     };
     const grade = play(LR2CRS);
     expect(grade.settings).toMatchObject({ battleMode: 'OFF', lr2ExtraMode: false, lr2ExtraLevel: 0 });
@@ -405,8 +419,8 @@ describe('resolvePlaySceneOptions: a course', () => {
     const overrideIn = (constraints: CourseConstraint[]) => {
       const active = startCourseRun(course('grade', constraints));
       const courseStage = nextCourseStagePlay(active)!;
-      return resolvePlaySceneOptions(input({ playOptions, courseStage, activeCourse: active })).settings
-        .longNoteOverride;
+      return resolvePlaySceneOptions(input({ playOptions, play: stagePlay(courseStage), activeCourse: active }))
+        .settings.longNoteOverride;
     };
     expect(resolvePlaySceneOptions(input({ playOptions })).settings.longNoteOverride).toBe('FORCE_HCN');
     expect(overrideIn(['grade'])).toBe('FORCE_HCN');
@@ -415,15 +429,15 @@ describe('resolvePlaySceneOptions: a course', () => {
 
   test('a stage with no course running keeps the player’s picks', () => {
     const courseStage = nextCourseStagePlay(startCourseRun(course('grade', ['grade'])))!;
-    const { settings } = resolvePlaySceneOptions(input({ courseStage }));
+    const { settings } = resolvePlaySceneOptions(input({ play: stagePlay(courseStage) }));
     expect(settings).toMatchObject({ random1P: 'RANDOM', random2P: 'MIRROR', dpFlip: true });
   });
 
   test('a NONSTOP run is limited by its course too, and plays as its one stage with its stitched map', () => {
     const nonstopCourse = course('nonstop', ['grade_mirror']);
     const map = { stages: [] };
-    const nonstop = { course: nonstopCourse, prepared: { stitched: { map } } } as unknown as NonstopPlay;
-    const { settings, course: stage } = resolvePlaySceneOptions(input({ nonstop }));
+    const nonstop = { course: nonstopCourse, prepared: { stitched: { map } } } as unknown as LiveNonstopPlay;
+    const { settings, course: stage } = resolvePlaySceneOptions(input({ play: { kind: 'nonstop', nonstop } }));
     // `grade_mirror` keeps MIRROR only: RANDOM is turned off.
     expect(settings).toMatchObject({ random1P: 'OFF', random2P: 'OFF', dpFlip: false, nonstop: map });
     expect(settings).not.toHaveProperty('hiSpeedLocked');
@@ -434,7 +448,7 @@ describe('resolvePlaySceneOptions: a course', () => {
 test('replay setup retains an explicitly unassisted DP side', () => {
   const replay = rereplay();
   replay.play.autoScratch = { p1: false, p2: true };
-  const { settings } = resolvePlaySceneOptions(input({ replay }));
+  const { settings } = resolvePlaySceneOptions(input({ play: played(replay) }));
   expect(settings.autoScratch1P).toBe(false);
   expect(settings.autoScratch2P).toBe(true);
 });
@@ -443,7 +457,7 @@ test('previous arrangement is forwarded without enabling replay input or replaci
   const fixedArrangement = rereplay();
   const options = resolvePlaySceneOptions(input({ fixedArrangement }));
   expect(options.settings.fixedArrangement).toBe(fixedArrangement);
-  expect(options.autoPlay).toBe(false);
+  expect(options.settings.autoPlay).toBe(false);
 });
 
 test('passes scroll REMOVE into the scene separately from visual CONSTANT', () => {

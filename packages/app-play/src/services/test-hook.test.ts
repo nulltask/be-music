@@ -256,7 +256,7 @@ describe('liveTestHookState', () => {
     h.router.play = play;
     const deps: LiveTestHookDeps = {
       ...h.deps,
-      lastPlay: () => ({ chart: chartEntry('b'), overrides: { autoPlay: true, replay: {} } }),
+      lastPlay: () => ({ chart: chartEntry('b'), autoPlay: true, replay: true }),
       courses: {
         active: { course: dan(), run: { stagesPlayed: 1, stageCount: 3 } } as unknown as ActiveCourse,
       },
@@ -284,7 +284,7 @@ describe('liveTestHookState', () => {
     h.router.current = { identity: { kind: 'decide', family: 'beatoraja' } } as unknown as PlayerScene;
     const deps: LiveTestHookDeps = {
       ...h.deps,
-      lastPlay: () => ({ chart: chartEntry('b'), overrides: { autoPlay: false } }),
+      lastPlay: () => ({ chart: chartEntry('b'), autoPlay: false, replay: false }),
     };
     expect(liveTestHookState(deps).play).toBeUndefined();
   });
