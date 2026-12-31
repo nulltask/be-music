@@ -78,6 +78,28 @@ export const structureStyles: CSSResult = css`
     padding-left: 0;
     text-align: left;
   }
+  /* Every fold shows a triangle before its label, turned down while it is open: a theme or a summary that is no list item
+     loses the browser's own. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    flex: none;
+    width: 0.55em;
+    height: 0.65em;
+    margin-inline-end: 0.5em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    forced-color-adjust: none;
+  }
+  details[open] > summary::before {
+    rotate: 90deg;
+  }
   /* Graphs stretch to the panel's width at a fixed height; their strokes keep their width. */
   svg {
     display: block;

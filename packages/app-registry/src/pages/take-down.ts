@@ -20,9 +20,7 @@ export const TAKE_DOWN_CONFIRMATION = 'confirm';
  */
 export function takeDownControl(action: string, text: TakeDownText, hidden: Readonly<Record<string, string>> = {}) {
   return html`<details class="grid gap-3" data-take-down>
-    <summary class="btn w-fit list-none [&::-webkit-details-marker]:hidden" data-variant="outline">
-      ${actionIcon('CircleOff')} ${text.open}
-    </summary>
+    <summary class="btn w-fit" data-variant="outline">${actionIcon('CircleOff')} ${text.open}</summary>
     <form class="mt-3 grid max-w-prose gap-3" method="post" action=${action}>
       ${Object.entries(hidden).map(([name, value]) => html`<input type="hidden" name=${name} value=${value} />`)}
       <div class="alert" data-variant="destructive" role="note"><section>${text.warning}</section></div>
