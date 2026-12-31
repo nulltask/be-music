@@ -7,8 +7,8 @@ import {
   nextConditionalSeconds,
   type ConditionalPlay,
 } from './conditional-play.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import { REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS } from './engine-clock.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The realtime audio of a play: time-sorted lists (volume changes, background sounds, AUTO play's note keysounds)
@@ -62,7 +62,7 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
       const item = items[index]!;
       if (
         item.seconds > safeReferenceSeconds ||
-        (boundary !== undefined && toJudgeUs(item.seconds) >= toJudgeUs(boundary))
+        (boundary !== undefined && toMicroseconds(item.seconds) >= toMicroseconds(boundary))
       ) {
         break;
       }

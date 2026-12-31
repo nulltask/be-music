@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env.ts';
+import { commandFailure, unknownRecipe } from './failures.ts';
 import { runConversionBatch, type ContainerExec, type ConversionOutcome, type ConversionSource } from './batch.ts';
 import { CONVERSION_RECIPES, DETACHED_RECIPE_IDS, MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
@@ -34,7 +35,7 @@ export class ConverterContainer extends DurableObject<Env> {
     let total = 0;
     for (const source of sources) {
       for (const recipeId of source.recipeIds) {
-        if (CONVERSION_RECIPES[recipeId] === undefined) throw new Error(`No such recipe: ${recipeId}`);
+        if (CONVERSION_RECIPES[recipeId] === undefined) throw unknownRecipe(recipeId);
         if (DETACHED_RECIPE_IDS.has(recipeId)) throw new Error(`The recipe ${recipeId} runs in the video Container.`);
       }
       if (!SAFE_EXTENSION.test(source.inputExtension)) throw new Error('The input extension is not valid.');
@@ -85,7 +86,7 @@ export class ConverterContainer extends DurableObject<Env> {
         const result = await process.output();
         if (result.exitCode !== 0) {
           const stderr = new TextDecoder().decode(result.stderr).slice(0, 500);
-          throw new Error(`${command[0]} exited with ${result.exitCode}: ${stderr}`);
+          throw new Error(commandFailure(command[0]!, result.exitCode, stderr));
         }
         return result.stdout;
       } catch (error) {

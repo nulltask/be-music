@@ -7,6 +7,7 @@ import {
 import { toTimedPlayableNote, type TimedLandmineNote, type TimedPlayableNote } from '../playable-notes.ts';
 import { resolveModifierLanes } from './chart-modifier-timelines.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** beatoraja 0.8.9 PlayerConfig: default 0 (disabled), integer range 0..100. */
 export function clampExtraNoteDepth(value: number): number {
@@ -18,8 +19,6 @@ export interface RecordedObject {
   channel: string;
   timeUs: number;
 }
-
-const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);
 
 /** What a recorded play tells about the cells that were open in it. */
 export interface RecordedExtraNotes {

@@ -16,6 +16,7 @@ import {
   type JudgeCoreSummary,
   type WaitingLaneInput,
 } from './judge-core-types.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Judge-core scoring: the ruleset windows a judgment reads, and how a judgment moves the
@@ -36,9 +37,9 @@ export function toJudgeClock(
   seconds: number,
 ): number {
   const reversal = config.reversalAnchor?.seconds ?? config.reversalSeconds;
-  if (reversal === undefined || toJudgeUs(seconds) <= toJudgeUs(reversal)) return seconds;
+  if (reversal === undefined || toMicroseconds(seconds) <= toMicroseconds(reversal)) return seconds;
   // Mirrored in whole microseconds, as the replay mirrors its inputs.
-  return (2 * toJudgeUs(reversal) - toJudgeUs(seconds)) / 1e6;
+  return (2 * toMicroseconds(reversal) - toMicroseconds(seconds)) / 1e6;
 }
 
 /**
@@ -58,7 +59,7 @@ export function clampToReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>
  * vs long-note end, and (LR2 only) the `#EXRANKxx` timeline — so the core never derives a window itself.
  */
 export function windowTablesAt(config: JudgeCoreConfig, seconds: number): RulesetWindowTables {
-  return config.ruleset.windowsAt(Math.round(seconds * 1e6));
+  return config.ruleset.windowsAt(toMicroseconds(seconds));
 }
 
 export function judgeWindowsFor(
@@ -78,7 +79,7 @@ export function judgeWindowsFor(
  * the asymmetric legs are settled against each note's own window set.
  */
 export function maxJudgeReachSeconds(config: Pick<JudgeCoreConfig, 'ruleset'>, seconds: number): number {
-  const tables = config.ruleset.windowsAt(Math.round(seconds * 1e6));
+  const tables = config.ruleset.windowsAt(toMicroseconds(seconds));
   // Unrolled: a fresh array of the four sets on every press showed up in allocation profiles.
   return (
     Math.max(
@@ -123,36 +124,28 @@ function resolveNoteLateReachUs(config: JudgeCoreConfig, note: TimedPlayableNote
 }
 
 /**
- * A chart instant in whole microseconds, the replay's clock. Timed judgments (tails, misses, auto notes, mines) are
- * scheduled on it, so a play and the re-judging of its replay see the same instants and the same ties.
- */
-export function toJudgeUs(seconds: number): number {
-  return Math.round(seconds * 1e6);
-}
-
-/**
  * Whether what is due at `atUs` lies at or past the LR2 reversal, where the frozen event pump never comes. Compared in
  * whole microseconds, as the replay has both instants: in seconds a rounding error can put them the other way round.
  */
 export function isFrozenByReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, atUs: number): boolean {
-  return config.reversalSeconds !== undefined && atUs >= toJudgeUs(config.reversalSeconds);
+  return config.reversalSeconds !== undefined && atUs >= toMicroseconds(config.reversalSeconds);
 }
 
 /** Whether `seconds` is past the LR2 reversal, by at least a microsecond: a press at the reversal itself still counts. */
 export function isPastReversal(config: Pick<JudgeCoreConfig, 'reversalSeconds'>, seconds: number): boolean {
-  return config.reversalSeconds !== undefined && toJudgeUs(seconds) > toJudgeUs(config.reversalSeconds);
+  return config.reversalSeconds !== undefined && toMicroseconds(seconds) > toMicroseconds(config.reversalSeconds);
 }
 
 /** The microsecond past which a note can no longer be pressed: it is missed once time has moved beyond it. */
 export function resolveMissDeadlineUs(config: JudgeCoreConfig, note: TimedPlayableNote): number {
-  return toJudgeUs(note.seconds) + resolveNoteLateReachUs(config, note);
+  return toMicroseconds(note.seconds) + resolveNoteLateReachUs(config, note);
 }
 
 /** The first of `notes`, which are in time order, that is due at the microsecond of `seconds` or later. */
 export function lowerBoundByJudgeUs(notes: readonly JudgeCandidate[], seconds: number): number {
-  const atUs = toJudgeUs(seconds);
+  const atUs = toMicroseconds(seconds);
   let index = lowerBoundBySeconds(notes, seconds - 1e-6);
-  while (index < notes.length && toJudgeUs(notes[index]!.seconds) < atUs) index += 1;
+  while (index < notes.length && toMicroseconds(notes[index]!.seconds) < atUs) index += 1;
   return index;
 }
 

@@ -16,6 +16,7 @@ import type { BeMusicEvent } from '@be-music/chart-source';
 import { drawLaneRandomIndex, type LaneRandomSource } from '../lane-random-source.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { createLaneBindings, resolveLaneOptionChannels } from './lane-layout.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** Each generator's rate: 0 (off) or 10–100 in LR2's steps of 10. */
 export interface LR2ManiaChartRates {
@@ -97,7 +98,7 @@ function collectRows(
 ): { seconds: number; beat: number; event: BeMusicEvent; channels: string[] }[] {
   const rows = new Map<number, { seconds: number; beat: number; event: BeMusicEvent; channels: string[] }>();
   for (const object of [...notes, ...mines]) {
-    const key = Math.round(object.seconds * 1e6);
+    const key = toMicroseconds(object.seconds);
     const row = rows.get(key);
     if (row) row.channels.push(object.channel);
     else rows.set(key, { seconds: object.seconds, beat: object.beat, event: object.event, channels: [object.channel] });
@@ -308,7 +309,7 @@ export function addLR2Mines(
           : current.seconds;
         const gap = next.seconds - from;
         const seconds = (next.seconds + from) / 2;
-        const cell = `${lane}:${Math.round(seconds * 1e6)}`;
+        const cell = `${lane}:${toMicroseconds(seconds)}`;
         const wide =
           recorded !== undefined && Math.abs(gap - MINE_GAP_SECONDS) < 1e-6
             ? recorded.has(cell)
@@ -391,7 +392,7 @@ export function resolveRecordedLR2ManiaEndSeconds(
   keyLanes: ReadonlySet<string>,
 ): number | undefined {
   const end = resolveLR2ManiaEndSeconds(resolved, known);
-  const endUs = Math.round(end * 1e6);
+  const endUs = toMicroseconds(end);
   let lastUs = -Infinity;
   for (const { sourceChannel, endTimeUs } of recorded)
     if (keyLanes.has(sourceChannel)) lastUs = Math.max(lastUs, endTimeUs);
