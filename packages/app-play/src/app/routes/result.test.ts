@@ -45,6 +45,7 @@ import type { SettledPlay } from '../play-settlement.ts';
 import { SceneRouter } from '../scene-router.ts';
 import { settlementHarness } from '../test-support.ts';
 import type { LastPlay } from './play.ts';
+import type { Play } from '../play-kind.ts';
 import { ResultRoute, withSameArrangement, type ResultRouteDeps, type ShownResult } from './result.ts';
 
 vi.mock('@be-music/player-browser/host', () => ({
@@ -199,7 +200,6 @@ async function harness(
   const courses = new CourseRunService();
   const settling = settlementHarness({
     chartFacts: () => options.chartFacts ?? FACTS,
-    ...(options.lastPlay?.overrides.replay !== undefined ? { playedReplay: options.lastPlay.overrides.replay } : {}),
   });
   const deps = {
     router,
@@ -249,6 +249,9 @@ async function harness(
 
 type Harness = Awaited<ReturnType<typeof harness>>;
 
+/** What the harness's Scoreboard sends a play by. */
+const TERMS = { submit: true, rule: 'improved' };
+
 /** The navigation a call was handed: the newest one. */
 const CURRENT = expect.objectContaining({ current: true }) as PlayerNavigation;
 
@@ -261,13 +264,13 @@ function shown(h: Harness): FakeResult {
 function showPlay(
   h: Harness,
   data: PlayResult,
-  options: { courseStage?: boolean; played?: ResolvedPlayChart } = {},
+  options: { play?: Play; played?: ResolvedPlayChart } = {},
 ): Promise<void> {
-  return h.route.showPlayResult(h.over(), data, {
-    courseStage: options.courseStage ?? false,
-    played: options.played,
-  });
+  return h.route.showPlayResult(h.over(), options.play ?? { kind: 'single' }, data, options.played);
 }
+
+/** A stage of the running course, played by hand. */
+const STAGE = { kind: 'stage', courseStage: {} } as Play;
 
 /** What a settled run leaves: nothing but what a test says. */
 function settled(left: Partial<SettledPlay> = {}): SettledPlay {
@@ -323,7 +326,7 @@ describe('ResultRoute.showPlayResult: a single play', () => {
     expect(h.deps.testHook.recordResult).toHaveBeenCalledWith(resultFromData(data, 'single', 'built-in', 'jingle'));
     expect(h.deps.records.recordActivePlay).toHaveBeenCalledWith(recordPlayFromResult(data), data.replay);
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(TERMS, data.replay, chartEntry('a'), data.score.exScore);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
   });
 
@@ -402,7 +405,7 @@ describe('ResultRoute.showPlayResult: a single play', () => {
   });
 
   test('R plays the chart again as it was started, the result screen going first', async () => {
-    const lastPlay: LastPlay = { chart: chartEntry('a'), overrides: { autoPlay: true } };
+    const lastPlay: LastPlay = { chart: chartEntry('a'), play: { kind: 'auto' } };
     const h = await harness({ lastPlay });
     await showPlay(h, resultOf(chartEntry('a')));
     shown(h).options.on.retry!();
@@ -414,7 +417,7 @@ describe('ResultRoute.showPlayResult: a single play', () => {
   });
 
   test('R is offered only when the play last started is this chart’s', async () => {
-    const h = await harness({ lastPlay: { chart: chartEntry('b'), overrides: { autoPlay: false } } });
+    const h = await harness({ lastPlay: { chart: chartEntry('b'), play: { kind: 'single' } } });
     await showPlay(h, resultOf(chartEntry('a')));
     expect(shown(h).options.on.retry).toBeUndefined();
   });
@@ -447,10 +450,10 @@ describe('ResultRoute.showPlayResult: a single play', () => {
 
 describe('ResultRoute: a course', () => {
   test('a stage’s result records the stage on the run, shows the course, and leads to the next stage', async () => {
-    const h = await harness({ family: 'lr2', lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false } } });
+    const h = await harness({ family: 'lr2', lastPlay: { chart: chartEntry('a'), play: { kind: 'single' } } });
     const active = h.deps.courses.beginRun(course());
     const data = resultOf(chartEntry('a'));
-    await showPlay(h, data, { courseStage: true });
+    await showPlay(h, data, { play: STAGE });
     expect(h.deps.records.recordActiveCourseStage).toHaveBeenCalledWith(
       courseStageRecordPlayFromResult(data),
       data.replay,
@@ -485,7 +488,7 @@ describe('ResultRoute: a course', () => {
         gauge: { type: 'GRADE', final: 90, cleared: true },
       } as never,
     };
-    await showPlay(h, data, { courseStage: true });
+    await showPlay(h, data, { play: STAGE });
     expect(h.deps.records.recordActiveCourseStage).not.toHaveBeenCalled();
     expect(active.run.stagesPlayed).toBe(1);
     // Given up, the stage does not clear, whatever its gauge stood at.
@@ -551,7 +554,7 @@ describe('ResultRoute: the beatoraja result', () => {
       h.deps.beatoraja.loadBeatorajaResultKit.mockResolvedValue(undefined);
       if (run === 'stage') h.deps.courses.beginRun(course());
       if (run === 'single' || run === 'stage')
-        await showPlay(h, resultOf(chartEntry('a')), { courseStage: run === 'stage' });
+        await showPlay(h, resultOf(chartEntry('a')), run === 'stage' ? { play: STAGE } : {});
       else await h.route.showResult(h.over(), runResult(run));
       expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledOnce();
       expect(h.router.current).toBe(shown(h));
@@ -569,7 +572,7 @@ describe('ResultRoute: the beatoraja result', () => {
   test('it shows on the theme’s result skin, with the chart as the play played it', async () => {
     const h = await harness({
       family: 'beatoraja',
-      lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false } },
+      lastPlay: { chart: chartEntry('a'), play: { kind: 'single' } },
     });
     const data = resultOf(chartEntry('a'));
     await showPlay(h, data, { played: PLAYED });
@@ -669,7 +672,12 @@ describe('ResultRoute: the beatoraja result', () => {
       expect(h.deps.testHook.recordReplay).toHaveBeenCalledWith(data.replay);
       expect(h.deps.records.recordActivePlay).toHaveBeenCalledWith(recordPlayFromResult(data), data.replay);
       expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-      expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
+      expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(
+        TERMS,
+        data.replay,
+        chartEntry('a'),
+        data.score.exScore,
+      );
       expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     }
   });
@@ -678,7 +686,7 @@ describe('ResultRoute: the beatoraja result', () => {
     const h = await harness({ family: 'beatoraja' });
     const running = h.deps.courses.beginRun(course());
     const data = resultOf(chartEntry('a'));
-    await showPlay(h, data, { courseStage: true });
+    await showPlay(h, data, { play: STAGE });
     expect(h.deps.records.recordActiveCourseStage).toHaveBeenCalledWith(
       courseStageRecordPlayFromResult(data),
       data.replay,
@@ -785,13 +793,10 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
         battle: { mode: 'D-BATTLE', sourceVariant: '7', tempo: 1, assist: { p1: false, p2: false } },
       },
     } as unknown as BeMusicReplay;
-    const h = await harness({
-      family: 'beatoraja',
-      lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false, replay } },
-    });
+    const h = await harness({ family: 'beatoraja' });
     h.deps.records.peekPlayRecord.mockReturnValue(STORED);
     const { replay: _none, ...played } = resultOf(chartEntry('a'));
-    await showPlay(h, { ...played, fromReplay: true, judgeRuleset: 'beatoraja' });
+    await showPlay(h, { ...played, fromReplay: true, judgeRuleset: 'beatoraja' }, { play: { kind: 'replay', replay } });
     expect(h.deps.records.peekPlayRecord).toHaveBeenCalledWith(chartEntry('a'), 'beatoraja', replay);
     expect(shown(h).options.previousBest).toBe(STORED);
   });
@@ -802,10 +807,10 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
     h.deps.records.peekPlayRecord.mockReturnValue(STORED);
     h.deps.records.recordActiveCourseStage.mockReturnValueOnce({ previous: PREVIOUS });
     const data = { ...resultOf(chartEntry('a')), judgeRuleset: 'lr2' };
-    await showPlay(h, data, { courseStage: true });
+    await showPlay(h, data, { play: STAGE });
     expect(shown(h).options.previousBest).toBe(PREVIOUS);
     // A stage that counted for no record (an AUTO course) reads the stored one.
-    await showPlay(h, data, { courseStage: true });
+    await showPlay(h, data, { play: STAGE });
     expect(h.deps.records.peekPlayRecord).toHaveBeenCalledExactlyOnceWith(chartEntry('a'), 'lr2');
     expect(shown(h).options.previousBest).toBe(STORED);
   });
@@ -816,7 +821,7 @@ describe('ResultRoute: the record a beatoraja result is compared with', () => {
     h.deps.records.peekPlayRecord.mockReturnValue(STORED);
     const copied = chartEntry('a');
     copied.chart = parseChart('#OPTION 774:NOTES_COPY\n#00111:01', 'bms');
-    await showPlay(h, resultOf(copied), { courseStage: true });
+    await showPlay(h, resultOf(copied), { play: STAGE });
     expect(shown(h).options).not.toHaveProperty('previousBest');
   });
 
@@ -901,7 +906,7 @@ for (const family of ['none', 'lr2', 'beatoraja'] as const) {
     await showPlay(h, data);
     expect(h.deps.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
-    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, data.chart, data.score.exScore);
+    expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(TERMS, data.replay, data.chart, data.score.exScore);
   });
 }
 
@@ -918,11 +923,12 @@ describe('withSameArrangement', () => {
         ...play,
       },
     }) as unknown as BeMusicReplay;
-  const overrides = { autoPlay: false };
+  const single: Play = { kind: 'single' };
+  const again = { autoPlay: false };
 
   test('a live, unassisted play is played again on its own arrangement', () => {
     const played = replay({ randomLane: { p1: 'RANDOM' } });
-    expect(withSameArrangement(overrides, { replay: played })).toEqual({
+    expect(withSameArrangement(single, { replay: played })).toEqual({
       autoPlay: false,
       fixedArrangement: { chart: played.chart, play: played.play },
     });
@@ -930,14 +936,16 @@ describe('withSameArrangement', () => {
 
   test('an assisted play, a replay, an AUTO play and a retry that asked for none keep a new arrangement', () => {
     // beatoraja plays an assisted play again on a new arrangement.
-    expect(withSameArrangement(overrides, { replay: replay({ autoScratch: { p1: true, p2: false } }) })).toBe(
-      overrides,
-    );
-    expect(withSameArrangement(overrides, { replay: replay(), fromReplay: true })).toBe(overrides);
-    expect(withSameArrangement(overrides, { replay: replay(), autoPlay: true })).toBe(overrides);
-    expect(withSameArrangement(overrides, {})).toBe(overrides);
-    expect(withSameArrangement(overrides, undefined)).toBe(overrides);
-    const auto = { autoPlay: true };
-    expect(withSameArrangement(auto, { replay: replay() })).toBe(auto);
+    const assisted = replay({ autoScratch: { p1: true, p2: false } });
+    expect(withSameArrangement(single, { replay: assisted })).toEqual(again);
+    expect(withSameArrangement(single, { replay: replay(), fromReplay: true })).toEqual(again);
+    expect(withSameArrangement(single, { replay: replay(), autoPlay: true })).toEqual(again);
+    expect(withSameArrangement(single, {})).toEqual(again);
+    expect(withSameArrangement(single, undefined)).toEqual(again);
+    expect(withSameArrangement({ kind: 'auto' }, { replay: replay() })).toEqual({ autoPlay: true });
+    const recorded = replay();
+    expect(withSameArrangement({ kind: 'replay', replay: recorded }, { replay: replay() })).toEqual({
+      replay: recorded,
+    });
   });
 });

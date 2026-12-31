@@ -40,6 +40,7 @@ import {
 } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
+import { serveStaticFile } from './static-files.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
 
 interface Env extends OIDCEnv {
@@ -187,10 +188,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     url.host = new URL(env.API_AUDIENCE).host;
     return env.SCOREBOARD.fetch(new Request(url, new Request(request, { headers })));
   }
-  // Everything else: static assets, with `not_found_handling: single-page-application` serving index.html on a miss.
-  // The service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest
-  // the title of this deployment (`@be-music/app-play/app-title`).
-  const asset = await withEnvironmentTitle(pathname, await env.ASSETS.fetch(request), env);
+  // Everything else: static assets, with the player's page for every page they do not have (`static-files.ts`). The
+  // service worker and the web app manifest get their own headers (`pwa-assets.ts`), and the page and the manifest the
+  // title of this deployment (`@be-music/app-play/app-title`).
+  const asset = await withEnvironmentTitle(pathname, await serveStaticFile(request, env.ASSETS), env);
   return withPWAAssetHeaders(pathname, withServiceOrigins(asset, env));
 }
 

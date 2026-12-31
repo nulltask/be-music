@@ -454,7 +454,7 @@ export interface RecordPolicy {
  * - `beatoraja` (`BMSPlayer.createScoreData`, `PlayDataAccessor.updateScore`): a cleared LIGHT_ASSIST play is LIGHT ASSIST
  *   EASY and an ASSIST one ASSIST EASY; `updateScore` is off, so only the lamp and play count update.
  * - `dx`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
- *   score open and both LR2 and beatoraja block it.
+ *   score open and both LR2 and beatoraja block it. `plugout` follows it.
  *
  * `no-save` keeps nothing under any ruleset. A course run with any assisted stage keeps no course record (LR2's
  * `CheckScoreSaveConditon`, beatoraja's `updateCourseScore`). The Scoreboard ranks `none` on the main board, `light` and
@@ -488,25 +488,29 @@ export function resolveRecordPolicy(findings: readonly AssistFinding[], ruleset:
     keepsCourseRecord: false,
     scoreboard: 'assisted' as const,
   };
-  if (ruleset === 'lr2') {
-    const slot = findings.find((finding) => finding.lr2Slot !== undefined)?.lr2Slot;
-    if (slot === undefined) return { ...assisted, recordSlot: 'main', lamp: { rule: 'cap', lamp: 'EASY' } };
-    const forceEasy = findings.some(
-      (finding) => finding.lr2Slot === undefined && !(slot === 'd-battle' && finding.option === 'auto-scratch'),
-    );
-    return {
-      ...assisted,
-      recordSlot: slot,
-      ...(forceEasy ? { lamp: { rule: 'cap' as const, lamp: 'EASY' as const } } : {}),
-    };
+  switch (ruleset) {
+    case 'lr2': {
+      const slot = findings.find((finding) => finding.lr2Slot !== undefined)?.lr2Slot;
+      if (slot === undefined) return { ...assisted, recordSlot: 'main', lamp: { rule: 'cap', lamp: 'EASY' } };
+      const forceEasy = findings.some(
+        (finding) => finding.lr2Slot === undefined && !(slot === 'd-battle' && finding.option === 'auto-scratch'),
+      );
+      return {
+        ...assisted,
+        recordSlot: slot,
+        ...(forceEasy ? { lamp: { rule: 'cap' as const, lamp: 'EASY' as const } } : {}),
+      };
+    }
+    case 'beatoraja':
+      return {
+        ...assisted,
+        recordSlot: 'main',
+        lamp: { rule: 'replace', lamp: assistClass === 'light' ? 'LIGHT_ASSIST_EASY' : 'ASSIST_EASY' },
+      };
+    case 'dx':
+    case 'plugout':
+      return { ...assisted, recordSlot: 'main', lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } };
   }
-  if (ruleset === 'beatoraja')
-    return {
-      ...assisted,
-      recordSlot: 'main',
-      lamp: { rule: 'replace', lamp: assistClass === 'light' ? 'LIGHT_ASSIST_EASY' : 'ASSIST_EASY' },
-    };
-  return { ...assisted, recordSlot: 'main', lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } };
 }
 
 /** {@link resolveRecordPolicy} of a recorded play, under `ruleset` (the ruleset it was played under by default). */

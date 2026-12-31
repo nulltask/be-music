@@ -58,7 +58,8 @@ async function staleSnapshots(ctx: CatalogContext, bucket: R2Bucket, now: number
   const before = now - CATALOG_SNAPSHOT_GRACE_MS;
   const catalogs = new Map<string, { kind: string; id: string; snapshots: { key: string; generation: number }[] }>();
   for (const key of await listOld(bucket, 'catalogs/', before)) {
-    const match = /^catalogs\/([a-z-]+)\/([0-9a-f-]{36}|all)\/(\d+)\.json$/.exec(key);
+    // The builder is in the name (`catalogSnapshotKey`), except in those of before it was.
+    const match = /^catalogs\/([a-z-]+)\/([0-9a-f-]{36}|all)\/(\d+)(?:-\d+)?\.json$/.exec(key);
     if (match === null) continue;
     const [, kind = '', id = '', generation] = match;
     const catalog = catalogs.get(`${kind}/${id}`) ?? { kind, id: id === 'all' ? '' : id, snapshots: [] };

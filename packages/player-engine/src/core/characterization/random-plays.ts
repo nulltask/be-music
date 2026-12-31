@@ -33,6 +33,14 @@ export type RandomChartPart =
   | 'zones'
   /** FREE ZONE notes that nothing judges (`17`), in the branches of the blocks too. */
   | 'plain-zones'
+  /** Long notes that a `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ` ends, on lane 13, some with a sound of their end. */
+  | 'end-objects'
+  /** Several sounds at one place of lane 14: taps, and long notes that start on one. */
+  | 'stacked'
+  /** Invisible notes, on lanes 13 and 15. */
+  | 'invisible'
+  /** Dummy taps, long notes, mines and potions, on lane 15. */
+  | 'dummies'
   /** `#CONDITIONAL` blocks, whose branches hold the taps, long notes and mines of lanes 14 and 15. */
   | 'blocks'
   /** FREE ZONEs with both ends in a branch, in one block or in both. */
@@ -68,7 +76,17 @@ const CELLS = CELLS_PER_MEASURE * MEASURES;
 /** The cells of a FREE ZONE with both ends in a branch, and of one without an end, which lasts a beat. */
 const ZONE_LENGTH = 6;
 const BEAT = 5;
-const HEADERS = ['#PLAYER 1', '#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#BPM02 -240', '#STOP01 48', '#STOP02 12'];
+const HEADERS = [
+  '#PLAYER 1',
+  '#BPM 240',
+  '#LNTYPE 1',
+  '#WAV01 a.wav',
+  '#WAV03 b.wav',
+  '#BPM02 -240',
+  '#STOP01 48',
+  '#STOP02 12',
+];
+const END_OBJECTS = { YX: '#CNOBJ', YY: '#HCNOBJ', YZ: '#HLNOBJ' };
 const CONDITIONS = ['COMBO>=0', 'COMBO>=2', 'MISS>0', 'MISS<1', 'GAUGE>=50', 'GREAT>0', 'MAXCOMBO<4', 'POOR>=1'];
 
 /** A list of objects by cell and channel, from measure 1 on, written a line per measure and channel. */
@@ -133,13 +151,42 @@ export function createRandomPlay(
   if (has('stops')) for (let count = 0; count < 3; count += 1) common.add(below(CELLS), '09', pick(['01', '02']));
   if (has('negative-bpm')) common.add(Math.floor(CELLS * (0.4 + random() * 0.5)), '08', '02');
 
+  // A second line of a lane puts its objects on those of the first.
+  const second = createObjects();
+  for (let cell = below(4); has('end-objects') && cell < CELLS - 12; cell += 2 + below(8)) {
+    common.add(cell, '13');
+    cell += 1 + below(10);
+    common.add(cell, '13', pick(Object.keys(END_OBJECTS)));
+    if (random() < 0.6) second.add(cell, '13', pick(['01', '03']));
+  }
+  for (let cell = below(4); has('stacked') && cell < CELLS - 6; cell += 1 + below(8)) {
+    common.add(cell, '14');
+    if (random() < 0.5) second.add(cell, '14', '03');
+    else {
+      common.add(cell, '54', '03');
+      cell += 1 + below(5);
+      common.add(cell, '54', '03');
+    }
+  }
+  if (has('invisible'))
+    for (let count = 0; count < 8; count += 1) common.add(below(CELLS), pick(['33', '35']), pick(['01', '03']));
+  for (let cell = below(4); has('dummies') && cell < CELLS - 6; cell += 1 + below(8)) {
+    const family = pick(['H5', 'J5', 'L5', 'N5']);
+    common.add(cell, family);
+    if (family !== 'J5') continue;
+    cell += 1 + below(5);
+    common.add(cell, family);
+  }
+
   const longNoteMode = has('long-notes') ? [`#LNMODE ${pick([1, 2, 3, 4])}`] : [];
   const lines = [
     ...HEADERS,
     `#RANK ${below(4)}`,
     `#TOTAL ${pick([80, 160, 300, 500])}`,
     ...longNoteMode,
+    ...(has('end-objects') ? Object.entries(END_OBJECTS).map(([value, header]) => `${header} ${value}`) : []),
     ...common.lines(),
+    ...second.lines(),
   ];
 
   // Blocks with notes on one lane are settled together for those alone, whatever else they hold.

@@ -39,7 +39,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The player app and every workspace package it bundles, with the build and fixture inputs. Markdown is left out.
+      # The player app and every workspace package it is built from, with the build and fixture inputs
+      # (`scripts/lint/workflow-paths.test.ts` checks that none is missing). Markdown is left out.
       - name: Detect player changes
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -47,7 +48,7 @@ jobs:
           predicate-quantifier: every
           filters: |
             player:
-              - '{packages/{app-play,player-browser,player-engine,player-ui,player-scene-model,player-skin-sdk,skin-lr2,skin-beatoraja,chart-model,chart-parser,chart-source,shared-utils,service-web-theme}/**,scripts/course-checklist/**,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,.node-version,vite.config.ts,tsconfig*.json,.github/workflows/e2e.yml}'
+              - '{packages/{app-play,player-browser,player-engine,player-ui,player-scene-model,player-skin-sdk,skin-lr2,skin-beatoraja,chart-model,chart-parser,chart-source,audio-sample,audio-synth,registry-schema,shared-utils,service-web-theme}/**,scripts/{course-checklist,css,release}/**,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,.node-version,vite.config.ts,tsconfig*.json,.github/workflows/e2e.yml}'
               - '!**/*.md'
 
   e2e:

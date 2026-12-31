@@ -15,6 +15,7 @@ import {
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { CourseStagePlay } from '../course-flow.ts';
+import type { NonstopPlay } from './routes/nonstop.ts';
 import { prepareLR2DecideVideos } from '@be-music/player-browser/skin';
 import { FamilyKits, type FamilyKitsOptions } from './family-kits.ts';
 
@@ -200,10 +201,14 @@ describe('FamilyKits.resolvePlayKit', () => {
   test('a course stage and a NONSTOP run play on the LR2 skin the scene reads for the course', async () => {
     const play7 = skin('play7');
     const { kits } = fakes({ playSkins: { '7': play7 } });
-    const courseStage = { courseInfo: resolveCourseView(course(), 0) } as CourseStagePlay;
+    const courseStage = {
+      courseInfo: resolveCourseView(course(), 0),
+      definition: course().definition,
+    } as CourseStagePlay;
+    const nonstop = { course: course() } as NonstopPlay;
     const kit = { family: 'lr2', skin: play7 };
     expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({ kit });
-    expect(await kits.resolvePlayKit(chart(), { nonstop: { course: course() } })).toEqual({ kit });
+    expect(await kits.resolvePlayKit(chart(), { nonstop })).toEqual({ kit });
   });
 
   test('a battle mode plays on the converted chart’s LR2 skin, a replay on its recorded one', async () => {

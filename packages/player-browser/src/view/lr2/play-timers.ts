@@ -108,6 +108,8 @@ export class LR2PlayTimers {
   private readonly lnHoldFadeOutStart = new Map<number, number>();
   /** The players as the last frame showed them. */
   private players: Parameters<LR2PlayTimers['follow']>[0] | undefined;
+  /** When each player's latest judgment since the play's start or its last seek was. */
+  private readonly judgedAt = new Map<PlaySide, number>();
   private startInputTimeout: TimerHandle | undefined;
   private readonly lnHoldTimeouts = new Set<TimerHandle>();
   private disposed = false;
@@ -195,6 +197,8 @@ export class LR2PlayTimers {
       case 'play-start':
         this.apply(resolveLR2PlayTimers({ kind: 'play-start', at: event.atMs }));
         if (isFullFromStart(this.play.gaugeState, this.skin?.dialect)) this.startFullGauge('1P', event.atMs);
+        // The engine tells of the 2P gauge later (`follow`), unless this view takes over a play that has it.
+        if (isFullFromStart(this.play.secondPlayer?.gauge, this.skin?.dialect)) this.startFullGauge('2P', event.atMs);
         return;
       case 'load-end':
       case 'exit-fade-out':
@@ -219,6 +223,7 @@ export class LR2PlayTimers {
             ? resolveBeatorajaJudgeTimers(this.judgeRegion(event), this.judgeRegions, event.atMs)
             : resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }),
         );
+        this.judgedAt.set(this.play.secondPlayer === undefined ? '1P' : event.side, event.atMs);
         this.stopFullGaugeBelowTop(event);
         if (this.bombJudge !== undefined && event.channel !== undefined && this.setsBombOff(event)) {
           this.startBomb(event.channel, event.atMs);
@@ -234,14 +239,14 @@ export class LR2PlayTimers {
       case 'lane': {
         const timer = this.laneTimer('key-off', event.channel);
         if (timer !== undefined) {
-          if (event.action === 'release') this.started.set(timer, this.play.playClock());
+          if (event.action === 'release') this.started.set(timer, event.atMs);
           else this.started.delete(timer);
         }
-        if (event.action === 'release') this.releaseLNHold(event.channel);
+        if (event.action === 'release') this.releaseLNHold(event.channel, event.atMs);
         return;
       }
       case 'lane-hold':
-        this.startLNHold(event.channel);
+        this.startLNHold(event.channel, event.atMs);
         return;
       case 'seek':
         this.sought(event.gauge, event.atMs);
@@ -261,12 +266,16 @@ export class LR2PlayTimers {
   /**
    * Starts the timers the play raises no moment for, from the players as the frame at `at` shows them: the last note of
    * each (143 / 144), and the gauge rise, the full gauge and the full combo of the 2P player of a two-player play. A
-   * seek before the last note arms its timer again.
+   * seek before the last note arms its timer again. On the first frame of a view that takes over a running play they
+   * start at the player's latest judgment, which is what brought them.
    */
   public follow(players: { readonly '1P': LR2PlayTimerPlayer; readonly '2P'?: LR2PlayTimerPlayer }, at: number): void {
     const before = this.players;
     this.players = players;
-    if (before === undefined) return;
+    if (before === undefined) {
+      this.takeOver(players);
+      return;
+    }
     if (players['1P'].notesDone && !before['1P'].notesDone) this.apply(resolveLR2PlayTimers({ kind: 'last-note', at }));
     const second = players['2P'];
     const previous = before['2P'];
@@ -282,6 +291,19 @@ export class LR2PlayTimers {
     }
     if (second.fullCombo && !previous.fullCombo) {
       this.apply(resolveLR2PlayTimers({ kind: 'full-combo', side: '2P', at }));
+    }
+  }
+
+  /** Starts {@link follow}'s timers for what each player's judgments so far led to; nothing for one who made none. */
+  private takeOver(players: Parameters<LR2PlayTimers['follow']>[0]): void {
+    for (const side of ['1P', '2P'] as const) {
+      const at = this.judgedAt.get(side);
+      const player = players[side];
+      if (at === undefined || player === undefined) continue;
+      if (player.notesDone) this.apply(resolveLR2PlayTimers({ kind: 'last-note', side, at }));
+      if (side === '1P') continue;
+      if (player.fullCombo) this.apply(resolveLR2PlayTimers({ kind: 'full-combo', side, at }));
+      if ((player.gauge ?? 0) >= 100 && !this.started.has(LR2_TIMER.GAUGE_MAX_2P)) this.startFullGauge(side, at);
     }
   }
 
@@ -449,6 +471,7 @@ export class LR2PlayTimers {
     this.apply(resolveLR2PlayTimers({ kind: 'seek', gauge, ...(gauge2P !== undefined ? { gauge2P } : {}), at }));
     // The players jump with the seek: the next frame is what the timers go on from.
     this.players = undefined;
+    this.judgedAt.clear();
   }
 
   /** Cancels the timers' deferred work; the play is gone. */
@@ -463,41 +486,49 @@ export class LR2PlayTimers {
   }
 
   /**
-   * Timer 1 (`#STARTINPUT`) `startInputMs` after the scene start at `at`: at once without a delay, else once it has
-   * passed (stamped then, on the play clock).
+   * Timer 1 (`#STARTINPUT`) `startInputMs` after the scene start at `at`: at once without a delay or when it has passed
+   * already, else once it has passed (stamped then, on the play clock).
    */
   private seedStartInput(at: number, startInputMs: number | undefined): void {
     const offset = startInputMs === undefined ? 0 : Math.max(0, startInputMs);
-    if (offset <= 0) {
-      this.started.set(LR2_TIMER.START_INPUT, at);
+    const remainingMs = offset - (this.play.playClock() - at);
+    if (offset <= 0 || remainingMs <= 0) {
+      this.started.set(LR2_TIMER.START_INPUT, at + offset);
       return;
     }
     if (this.startInputTimeout !== undefined) clearTimeout(this.startInputTimeout);
-    this.startInputTimeout = this.after(offset - (this.play.playClock() - at), () => {
+    this.startInputTimeout = this.after(remainingMs, () => {
       this.startInputTimeout = undefined;
       this.started.set(LR2_TIMER.START_INPUT, this.play.playClock());
     });
   }
 
-  /** A long note's hold began on `channel`: its hold timer (70-89) starts, fully on. */
-  private startLNHold(channel: string): void {
+  /** A long note's hold began on `channel` at `at`: its hold timer (70-89) starts, fully on. */
+  private startLNHold(channel: string, at: number): void {
     const timer = this.laneTimer('ln-hold', channel);
     if (timer === undefined) return;
-    this.started.set(timer, this.play.playClock());
+    this.started.set(timer, at);
     this.lnHoldFadeOutStart.delete(timer);
   }
 
   /**
-   * `channel` was released: its hold timer fades out over the skin's span (`releaseFadeAlpha`), then stops. The fade
-   * starts even when the timer has already gone, so a sprite still showing tapers to nothing.
+   * `channel` was released at `at`: its hold timer fades out over the skin's span (`releaseFadeAlpha`), then stops. The
+   * fade starts even when the timer has already gone, so a sprite still showing tapers to nothing.
    */
-  private releaseLNHold(channel: string): void {
+  private releaseLNHold(channel: string, at: number): void {
     const timer = this.laneTimer('ln-hold', channel);
     if (timer === undefined) return;
-    this.lnHoldFadeOutStart.set(timer, this.play.playClock());
-    if (!this.started.has(timer)) return;
     const fadeMs = this.lnHoldSpans.get(timer) ?? KEY_ON_FADE_OUT_MS;
-    const timeout = this.after(fadeMs, () => {
+    const remainingMs = fadeMs - (this.play.playClock() - at);
+    if (remainingMs <= 0) {
+      // Faded out by now: a release from before this view took the play over.
+      this.started.delete(timer);
+      this.lnHoldFadeOutStart.delete(timer);
+      return;
+    }
+    this.lnHoldFadeOutStart.set(timer, at);
+    if (!this.started.has(timer)) return;
+    const timeout = this.after(remainingMs, () => {
       this.lnHoldTimeouts.delete(timeout);
       this.started.delete(timer);
       this.lnHoldFadeOutStart.delete(timer);

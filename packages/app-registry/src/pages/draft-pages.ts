@@ -254,13 +254,16 @@ export function draftFormError(problem: {
   }
 }
 
+/** A publication the author sent: on its way, waiting for a moderator, or ended without a Release. */
+export type AutoPublication = 'pending' | 'held' | 'blocked' | 'taken-down';
+
 export interface DraftPageInput {
   issuer?: string | undefined;
   draft: DraftView;
   uploads: UploadSessionView[];
   addOn?: { base: AddOnBase | null; rejected: boolean; allowed: boolean };
   mayPublish?: boolean;
-  autoPublication?: 'pending' | 'blocked';
+  autoPublication?: AutoPublication;
   job: JobView | null;
   report: ScanReport | null;
   /** The summary of the latest preparation of the current generation, once one succeeded: of a READY draft or a Release. */
@@ -1171,6 +1174,11 @@ function shareView(t: PageText, visibility: ReleaseView['visibility'], share: Dr
   </div>`;
 }
 
+function publicationStopped(t: PageText, state: Exclude<AutoPublication, 'pending'>): string {
+  if (state === 'held') return t.settings.publishHeld;
+  return state === 'taken-down' ? t.settings.publishTakenDown : t.settings.publishBlocked;
+}
+
 /**
  * Publishing a prepared draft, and the Release it became (docs/registry-spec.md section 3.1): the visibility to publish
  * with, then the Release's revision, its manifest and a way to take it down.
@@ -1250,7 +1258,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
       t.publish.heading,
       input.autoPublication === 'pending'
         ? waitingStatus(t.settings.publishing)
-        : html`<p class="text-sm" role="status">${t.settings.publishBlocked}</p>`,
+        : html`<p class="text-sm" role="status">${publicationStopped(t, input.autoPublication)}</p>`,
     );
   }
   // The registration's visibility is applied when the registration is sent: a draft that waits here waits for someone

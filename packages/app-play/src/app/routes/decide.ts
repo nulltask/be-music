@@ -41,6 +41,8 @@ import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } 
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import { settleDecidePreload, type DecidePreload } from '../decide-handoff.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
+import { replayOf } from '../play-kind.ts';
+import type { LastPlay } from './play.ts';
 import type { SelectRoute } from './select.ts';
 
 const gamereplay = logger('gameplay');
@@ -130,7 +132,7 @@ export interface DecideRouteDeps {
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
   /** The play last made: whether it is a replay. */
-  readonly lastPlay: () => { readonly overrides: { readonly replay?: BeMusicReplay } } | undefined;
+  readonly lastPlay: () => Pick<LastPlay, 'play'> | undefined;
   /** The video recording's deps: automatic recording starts with the play. */
   readonly recordingDeps: () => RecordingDeps;
   /** Names the next saved recording after the chart. */
@@ -514,19 +516,16 @@ export class DecideRoute {
     if (!(await navigation.show(view, { role: 'play' }))) return;
     // Only now does the play put what it was made with in force: a splash backed out of leaves it all as it was.
     this.latchPlay(view);
+    const lastPlay = this.lastPlay();
+    const replay = lastPlay !== undefined && replayOf(lastPlay.play) !== undefined;
     this.setPlayStatus(
       describePlayingStatus(chartEntry.title, {
         ...playingFamily(view),
         tempoPercent: this.guiState.tempoEnabled ? this.guiState.tempoPercent : 0,
-        replay: this.lastPlay()?.overrides.replay !== undefined,
+        replay,
       }),
     );
-    this.lockReplayOptionsForPlay(
-      allowsLiveTempo(this.guiState, {
-        replay: this.lastPlay()?.overrides.replay !== undefined,
-        tempo: view.getTempo(),
-      }),
-    );
+    this.lockReplayOptionsForPlay(allowsLiveTempo(this.guiState, { replay, tempo: view.getTempo() }));
     startAutomaticRecording(this.recordingDeps());
     view.start();
     this.beatorajaSkinOptions.refreshBeatorajaPlaySkinOptions();

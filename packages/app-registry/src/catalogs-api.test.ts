@@ -1,7 +1,7 @@
 import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
 import { sha256Hex } from '@be-music/shared-utils/hash';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { advanceCatalogs, catalogSnapshotKey } from './catalogs/build.ts';
+import { advanceCatalogs, catalogSnapshotKey, type CatalogTarget } from './catalogs/build.ts';
 import { outboxBackoffMs } from './catalogs/outbox.ts';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
@@ -187,6 +187,62 @@ describe('native catalogs', () => {
     const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
     expect(catalog.target).toMatchObject({ type: 'track', name: 'Track Catalog' });
     expect(catalog.entries).toHaveLength(1);
+  });
+});
+
+describe('a catalog snapshot another builder made', () => {
+  /** Makes the current snapshot of `target` one another builder stored, saying `text`; its generation. */
+  async function storedByAnother(target: CatalogTarget, text: string): Promise<number> {
+    const row = await env.DB.prepare(
+      'select generation from catalog_generations where target_kind = ? and target_id = ?',
+    )
+      .bind(target.kind, target.id)
+      .first<{ generation: number }>();
+    // As the Registry named every snapshot before the name said who made it.
+    const key = `catalogs/${target.kind}/${target.id}/${row!.generation}.json`;
+    await env.ARTIFACTS!.delete(catalogSnapshotKey(target, row!.generation));
+    await env.ARTIFACTS!.put(key, text);
+    await env.DB.prepare(
+      'update catalog_generations set snapshot_key = ?, updated_at = 5 where target_kind = ? and target_id = ?',
+    )
+      .bind(key, target.kind, target.id)
+      .run();
+    return row!.generation;
+  }
+
+  test('is built again when it is next read, as a new generation, once', async () => {
+    const { release } = await published('cat-builder', titled('Rebuilt', BEMUSE));
+    const { id } = await json(await registry.request('/v0/me/artist', { as: 'cat-builder' }));
+    const url = `/v0/catalogs/artist/${id}`;
+    const target = { kind: 'artist' as const, id };
+    const before = await registry.request(url);
+    const catalog = await json(before);
+    const generation = await storedByAnother(target, JSON.stringify({ ...catalog, entries: [] }));
+
+    const headers = { 'if-none-match': before.headers.get('etag')! };
+    const reads = await Promise.all([1, 2, 3].map(async () => registry.request(url, { headers })));
+    expect(reads.map(({ status }) => status)).toEqual([200, 200, 200]);
+    for (const response of reads) {
+      expect(await json(response)).toMatchObject({ revision: generation + 1, entries: [{ releaseId: release.id }] });
+    }
+    // A walk through the other builder's snapshot starts again.
+    expect((await registry.request(`${url}?cursor=${generation}.0`)).status).toBe(409);
+    // Nothing was published, so an Account's summary counts no update (`updated_at`).
+    const row = await env.DB.prepare(
+      'select generation, snapshot_key as key, updated_at as updatedAt from catalog_generations where target_id = ?',
+    )
+      .bind(id)
+      .first();
+    expect(row).toEqual({
+      generation: generation + 1,
+      key: catalogSnapshotKey(target, generation + 1),
+      updatedAt: 5,
+    });
+
+    const bemuse = { kind: 'bemuse-artist' as const, id };
+    expect((await registry.request(`/bemuse/artists/${id}/index.json`)).status).toBe(200);
+    await storedByAnother(bemuse, '{"songs":[]}');
+    expect((await json(await registry.request(`/bemuse/artists/${id}/index.json`))).songs).toHaveLength(1);
   });
 });
 

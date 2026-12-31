@@ -9,23 +9,19 @@ import {
   type BlobDescriptor,
   type BMSLibraryCatalogV0,
   type CatalogEntry,
+  type LibraryReason,
+  type LibrarySubscription,
 } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { ensureSession, readSession, renewSession } from '../session-renewal.ts';
+import { readSession, sendWithSession } from '../session-renewal.ts';
 import { currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import type { Fetch } from './bemuse-fetch.ts';
 
+/** What the Scoreboard passes on from the Registry. */
+export type { LibraryReason, LibrarySubscription };
+
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track', 'chart'] as const;
 export type SubscriptionType = (typeof SUBSCRIPTION_TYPES)[number];
-
-/** A subscription as the Scoreboard passes it on from the Registry. */
-export interface LibrarySubscription {
-  type: SubscriptionType;
-  id: string;
-  name: string | null;
-  catalogURL: string;
-  subscribedAt: string;
-}
 
 /** Where the player keeps the Account's subscriptions: the Scoreboard API on this origin. */
 export const LIBRARY_SUBSCRIPTIONS_PATH = '/api/v0/library/subscriptions';
@@ -107,10 +103,7 @@ async function call<T>(
           ...(revision === undefined ? {} : { 'be-music-subscription-revision': String(revision) }),
         },
       });
-    let response = await request();
-    if (response.status === 401 && (await ensureSession(doFetch as typeof fetch, renewSession))) {
-      response = await request();
-    }
+    const response = await sendWithSession(request, { fetch: doFetch as typeof fetch });
     if (!response.ok) return { ok: false, failure: failureOf(response.status) };
     return { ok: true, value: await read(response) };
   } catch {
@@ -140,13 +133,6 @@ export async function subscriptionsToList(
   if (answer.failure !== 'sign-in-required') return [];
   const session = await readSession(doFetch as typeof fetch).catch(() => undefined);
   return session === undefined || session.renewable ? listed : [];
-}
-
-/** A subscription that brings a target into the library, with its target's current name. */
-export interface LibraryReason {
-  kind: SubscriptionType;
-  id: string;
-  name: string;
 }
 
 /** Why `request` is in the Account's library: each subscription that brings it there, oldest first (ADR 0061). */
@@ -188,7 +174,7 @@ async function changeSubscription<T>(
   read: (response: Response) => Promise<T>,
 ): Promise<LibraryAnswer<T>> {
   if (!validTarget(request)) return { ok: false, failure: 'unavailable' };
-  const path = `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`;
+  const path = `/api/v0/library/subscriptions/${request.type}/${request.id}`;
   const key = 'be-music:' + currentLibraryOwner() + ':' + path;
   const apply = async (): Promise<LibraryAnswer<T>> => {
     const snapshot = await call(

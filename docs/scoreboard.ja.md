@@ -356,7 +356,9 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
   変更とベストは必ずそろって保存され、片方だけが残ることはありません。このような処理を新しく加えるときも、同じように
   します。
 - 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、Scoreboard が取り込む難易度表に
-  載った時点で**公開一覧に載ります**。それまでは、ほかの人がその譜面を遊んだことを誰にも知らせません。ランキング、
+  載った時点で**公開一覧に載ります**。人数に数えるのはベストになっているプレイなので、`recomputeBests` が同じ batch で
+  譜面を一覧に載せます。非表示にしたプレイを再表示したときも、新しいプレイと同じように載ります。一度載った譜面は外れません。
+  それまでは、ほかの人がその譜面を遊んだことを誰にも知らせません。ランキング、
   プレイヤー数とプレイ数、最近のプレイの一覧に出る順位、API が返す順位（スコア送信への応答を含む）は、どれも本人の
   プレイだけから出します。その譜面に記録があるプレイヤーには、ライバルの記録だけは知らせます（9 節）。譜面のプレイヤーを
   数えたり名前を出したりするクエリは、条件をすべて `src/told-plays.ts` から取ります。`src/unlisted-charts.test.ts` は、
@@ -380,7 +382,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 ## 8. API（`/api/v0`）
 
-リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`ENABLE_PUBLIC_API=true` の場合のみ、`GET /api/v0/openapi.json` と `/api-reference` で参照できます。コミットしている [`openapi.json`](../packages/app-scoreboard/openapi.json) は、別々にデプロイする Scoreboard と Be-Music Play の間の契約です。各ルートの応答はレスポンスのスキーマと型で照合し（`src/api/schemas.ts` の `Answer`）、プレーヤーがこのドキュメントにないルートを呼んだり、ないフィールドを読んだりすると `app-play` の `scoreboard-answers.test.ts` が失敗します。次のパスは `/api/v0` からの相対パスです。
+リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`ENABLE_PUBLIC_API=true` の場合のみ、`GET /api/v0/openapi.json` と `/api-reference` で参照できます。コミットしている [`openapi.json`](../packages/app-scoreboard/openapi.json) は、別々にデプロイする Scoreboard と Be-Music Play の間の契約です。各ルートの応答はレスポンスのスキーマと型で照合し（`src/api/schemas.ts` の `Answer`）、プレーヤーがこのドキュメントにないルートを呼んだり、ないフィールドを読んだりすると `app-play` の `scoreboard-answers.test.ts` が失敗します。`describeRoute` のないルートがあると `openapi.test.ts` が失敗するので、ドキュメントから漏れるルートはありません。Dashboard のカードは、`app-dashboard` の `scoreboard-summary.test.ts` が `GET /me/summary` の応答の型と照合します。次のパスは `/api/v0` からの相対パスです。
 
 | メソッド                 | パス                                         |
 | ------------------------ | -------------------------------------------- |

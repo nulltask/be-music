@@ -66,6 +66,12 @@ const SUBMIT_RULE_CHOICES: Record<string, ScoreboardSubmitRule> = {
   'EX-SCORE improves (first play always)': 'improved',
   Always: 'always',
 };
+/** What a play is sent by: the "Submit to Scoreboard" toggle and the "Submit when" rule as they were when it started. */
+export interface SubmitTerms {
+  readonly submit: boolean;
+  readonly rule: ScoreboardSubmitRule;
+}
+
 /** What the panel needs from the player: the remembered toggle, the status line and the recorder it names as client. */
 export interface ScoreboardPanelHost {
   /** The remembered settings holding the "Submit to Scoreboard" toggle (`guiState`), read on use. */
@@ -185,10 +191,13 @@ export class ScoreboardPanel {
   get playerName(): string | undefined {
     return this.signedInName;
   }
-  /** The toggle as it was when the current play started: a play is sent only if it was on at song start. */
-  private submitThisPlay = false;
-  /** The "Submit when" rule as it was when the current play started. */
-  private submitRuleThisPlay: ScoreboardSubmitRule = 'improved';
+  private latchedTerms: SubmitTerms = { submit: false, rule: 'improved' };
+  /**
+   * What the current play is sent by. Take it as the play ends, before any wait: the next play's start replaces it.
+   */
+  get submitTerms(): SubmitTerms {
+    return this.latchedTerms;
+  }
   private playing = false;
   /** The plays on their way to the Scoreboard, kept while it cannot be reached. */
   private readonly outbox: ScoreboardOutbox;
@@ -309,8 +318,7 @@ export class ScoreboardPanel {
   lockForPlay(): void {
     this.playing = true;
     const settings = this.host.settings();
-    this.submitThisPlay = !localOnly && settings.submitToScoreboard;
-    this.submitRuleThisPlay = settings.scoreboardSubmitRule;
+    this.latchedTerms = { submit: !localOnly && settings.submitToScoreboard, rule: settings.scoreboardSubmitRule };
     setDisabled(this.submitController, true);
     setDisabled(this.submitRuleController, true);
   }
@@ -322,33 +330,33 @@ export class ScoreboardPanel {
   }
   /**
    * Sends the play to the Scoreboard when "Submit to Scoreboard" was on at song start and the "Submit when" rule
-   * latched with it lets the play through (`shouldSubmitPlay`, for `exScore`, the play's own EX-SCORE). Runs in the
-   * background: the result screen never waits for it, and its outcome (rank, or why it was not sent) goes to the status
-   * line. A play the Scoreboard does not answer for is kept and sent later ({@link ScoreboardOutbox}). Returns the
-   * ranking the play was sent to as it stands whenever it is asked, for the result skins: offline until it is known
-   * whether the play is sent. `undefined` when plays are not submitted.
+   * latched with it (`terms`, the play's own {@link submitTerms}) lets the play through (`shouldSubmitPlay`, for
+   * `exScore`, the play's own EX-SCORE). Runs in the background: the result screen never waits for it, and its outcome
+   * (rank, or why it was not sent) goes to the status line. A play the Scoreboard does not answer for is kept and sent
+   * later ({@link ScoreboardOutbox}). Returns the ranking the play was sent to as it stands whenever it is asked, for the
+   * result skins: offline until it is known whether the play is sent. `undefined` when plays are not submitted.
    */
   maybeSubmit(
+    { submit, rule }: SubmitTerms,
     replay: BeMusicReplay | undefined,
     chartEntry: LibraryChart,
     exScore?: number,
   ): (() => ChartRanking) | undefined {
-    if (!this.submitThisPlay || replay === undefined) return undefined;
+    if (!submit || replay === undefined) return undefined;
     let shown = OFFLINE_RANKING;
-    this.submitPlay(replay, chartEntry, exScore, (ranking) => (shown = ranking)).catch((error: unknown) =>
+    this.submitPlay(rule, replay, chartEntry, exScore, (ranking) => (shown = ranking)).catch((error: unknown) =>
       this.host.warn('scoreboard submission failed', error),
     );
     return () => withSummaryCounts(shown, this.host.chartRanking?.(chartEntry));
   }
   /** {@link maybeSubmit} once the play is one to submit; `show` takes the ranking whenever it changes. */
   private async submitPlay(
+    rule: ScoreboardSubmitRule,
     replay: BeMusicReplay,
     chartEntry: LibraryChart,
     exScore: number | undefined,
     show: (ranking: ChartRanking) => void,
   ): Promise<void> {
-    // Read before the first wait: the next play may start meanwhile.
-    const rule = this.submitRuleThisPlay;
     const before = this.host.chartRanking?.(chartEntry);
     const notSent = (message: string): void => {
       this.host.setStatus(message);
@@ -391,7 +399,7 @@ export class ScoreboardPanel {
    * unreached ones, and all of a NONSTOP run). The course rank goes to the status line.
    */
   maybeSubmitCourse(courseReplay: BeMusicCourseReplay, stageSongs: readonly LibraryChart[]): void {
-    if (!this.submitThisPlay) return;
+    if (!this.latchedTerms.submit) return;
     const prepared = prepareCourseScoreboardSubmission(
       courseReplay,
       stageSongs.map((chartEntry) => ({ chart: chartEntry.chart, chartPath: chartEntry.chartPath })),
@@ -420,7 +428,9 @@ export class ScoreboardPanel {
   async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
     const request = this.accountReads.begin();
     const { account, reached, silentSignIn, owner } = await readScoreboardAccount();
-    if (!request.current || (!reached && this.accountReady)) return;
+    if (!request.current) return;
+    const signIn = signInSilently && silentSignIn === true && window.top === window;
+    if (!reached && this.accountReady && !signIn) return;
     if (
       owner &&
       currentLibraryOwner() &&
@@ -430,7 +440,7 @@ export class ScoreboardPanel {
       location.reload();
       return;
     }
-    if (signInSilently && silentSignIn === true && window.top === window) {
+    if (signIn) {
       location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
       return;
     }

@@ -51,9 +51,10 @@ import { PlaySession } from '../session/play/play-session.ts';
 import type { PlayReplayViewScale, PlaySessionTheme } from '../session/play/play-session-theme.ts';
 import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
+import { resolveBeMusicSkinFeatures } from '../skins/built-in-features.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaPlayView, type BeatorajaPlayViewOptions } from '../view/beatoraja/play-view.ts';
-import { BuiltInPlayView, LIFT_SKINS, type BuiltInPlayViewOptions } from '../view/built-in/play-view.ts';
+import { BuiltInPlayView, type BuiltInPlayViewOptions } from '../view/built-in/play-view.ts';
 import { LR2PlayView, type LR2PlayViewOptions } from '../view/lr2/play-view.ts';
 import { readLR2SongSkin } from '../view/lr2/scene-skin.ts';
 import { LR2TextureRetainer } from '../view/lr2/texture-retainer.ts';
@@ -705,7 +706,6 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     }
     this.play.options.coverKeys = takesCoverKeys(kit);
     this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
-    if (next.view instanceof LR2PlayView || next.view instanceof BeatorajaPlayView) next.view.joinRunningPlay();
     this.retire(current);
   }
 
@@ -919,7 +919,7 @@ const NO_KEYS = { addEventListener: (): void => {}, removeEventListener: (): voi
  * every family.
  */
 function takesCoverKeys(kit: PlaySceneKit): boolean {
-  return kit.family === 'beatoraja' || (kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id));
+  return kit.family === 'beatoraja' || (kit.family === 'built-in' && resolveBeMusicSkinFeatures(kit.skin).drawsLift);
 }
 
 /**

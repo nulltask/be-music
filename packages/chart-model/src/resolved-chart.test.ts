@@ -375,6 +375,16 @@ test('pairs bmson LN end sounds by pulse despite floating-point beat addition', 
   expect(note.endSoundEvent).toBe(source.events[1]);
 });
 
+test('pairs a bmson LN with an end sound between two pulses, a trace after its end', () => {
+  const source = createEmptyJSON('bmson');
+  source.bmson.info.resolution = 1;
+  source.events = [
+    { ...event(0, '11', '01', [0, 1]), bmson: { l: 2.4999 } },
+    { ...event(0, '11', '02', [5, 8]), bmson: { up: true } },
+  ];
+  expect(resolveChart(source).notes[0]!.endSoundEvent).toBe(source.events[1]);
+});
+
 describe('isHeldLongNote / isFreeZoneChannel', () => {
   test('a long note with a tail is held, a FREE ZONE note is not', () => {
     expect(isHeldLongNote({ kind: 'ln', endBeat: 4 })).toBe(true);

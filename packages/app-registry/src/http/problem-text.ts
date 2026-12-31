@@ -37,6 +37,8 @@ const PROBLEM_TEXT = {
     'invalid-body': 'Some fields are not valid. Check them and try again.',
     'accounts-unavailable': 'Be-Music Accounts did not answer. Try again in a moment.',
     'release-taken-down': 'This release was taken down.',
+    'release-held':
+      'A moderator is reviewing a report about a release in the same distribution, or one with the same chart file. You can publish this once that is decided.',
     'artifact-missing': 'A required file is missing. Prepare the registration again.',
     'invalid-course': 'The course is not valid. Check its charts and conditions.',
     'chart-not-found': 'No published chart matches.',
@@ -80,6 +82,8 @@ const PROBLEM_TEXT = {
     'invalid-body': '正しくない項目があります。確かめてから、もう一度試してください。',
     'accounts-unavailable': 'Be-Music Accounts が応答しませんでした。少ししてから試してください。',
     'release-taken-down': 'このリリースは取り下げられました。',
+    'release-held':
+      '同じ配布のリリースか、同じ譜面ファイルを含むリリースが、通報により確認待ちになっています。モデレーターが判断するまで公開できません。',
     'artifact-missing': '必要なファイルが見つかりません。もう一度配信準備してください。',
     'invalid-course': 'コースが正しくありません。譜面と条件を確かめてください。',
     'chart-not-found': '一致する公開済みの譜面がありません。',

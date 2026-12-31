@@ -357,7 +357,7 @@ export class PlaySession extends PlaySessionState {
     const now = this.playClock();
     this.sceneStartTime = now;
     // The gesture that starts a prepared play may be the first since its context was opened, and a host that takes the
-    // key for itself keeps it from the context's own listeners (`startContextOnActivation`).
+    // key for itself keeps it from the context's own listeners (`keepContextRunning`).
     void this.audioContext?.resume?.().catch(() => undefined);
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
@@ -851,11 +851,6 @@ export class PlaySession extends PlaySessionState {
   /** Whether the engine plays `channel`'s notes itself: every lane under autoplay, the scratch under auto-scratch. */
   isAutoplayedChannel(channel: string): boolean {
     return this.options.autoPlay === true || this.autoScratchChannels.has(channel);
-  }
-
-  /** True once {@link start} has begun the intro. A view that joins later reads this to seed its skin timers. */
-  public hasSceneStarted(): boolean {
-    return this.sceneStartTime !== 0;
   }
 
   /** True while the wall-clock playhead is still inside the intro buffer. */
