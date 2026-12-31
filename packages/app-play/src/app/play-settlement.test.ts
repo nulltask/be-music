@@ -12,6 +12,7 @@ import type { LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-s
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { CourseRunService } from '../services/courses.ts';
 import type { ReplaySlotTarget } from '../services/replay-slots.ts';
+import { PLAY_RULES, type Play } from './play-kind.ts';
 import type { FinishedCourseRun, SettledPlay } from './play-settlement.ts';
 import { settlementHarness } from './test-support.ts';
 
@@ -145,6 +146,12 @@ function finishedRun(options: Partial<FinishedCourseRun> & { play?: Partial<BeMu
 
 type Harness = ReturnType<typeof settlementHarness>;
 
+const SINGLE: Play = { kind: 'single' };
+const STAGE = { kind: 'stage', courseStage: {} } as Play;
+
+/** What the harness's Scoreboard sends a play by. */
+const TERMS = { submit: true, rule: 'improved' };
+
 /** Nothing was kept of a play: no record, no replay file and no Scoreboard entry. */
 function expectNothingKept(h: Harness): void {
   expect(h.records.recordActivePlay).not.toHaveBeenCalled();
@@ -167,9 +174,9 @@ describe('PlaySettlement.settlePlay', () => {
   test('counts and records the play as it is settled, and saves and sends it only when told to', () => {
     const h = settlementHarness();
     const data = resultOf();
-    const settled = h.settlement.settlePlay(data);
+    const settled = h.settlement.settlePlay(SINGLE, data);
     expect(h.testHook.recordReplay).toHaveBeenCalledExactlyOnceWith(data.replay);
-    expect(h.records.countPlay).toHaveBeenCalledExactlyOnceWith(data);
+    expect(h.records.countPlay).toHaveBeenCalledExactlyOnceWith(data, 'play');
     expect(h.records.recordActivePlay).toHaveBeenCalledOnce();
     expect(h.replayAutoSave.savePlay).not.toHaveBeenCalled();
     expect(h.scoreboard.maybeSubmit).not.toHaveBeenCalled();
@@ -179,7 +186,7 @@ describe('PlaySettlement.settlePlay', () => {
     h.scoreboard.maybeSubmit.mockReturnValue(() => sent);
     settled.send();
     expect(h.replayAutoSave.savePlay).toHaveBeenCalledExactlyOnceWith(data.replay);
-    expect(h.scoreboard.maybeSubmit).toHaveBeenCalledExactlyOnceWith(data.replay, data.chart, 18);
+    expect(h.scoreboard.maybeSubmit).toHaveBeenCalledExactlyOnceWith(TERMS, data.replay, data.chart, 18);
     expect(settled.ranking()).toBe(sent);
   });
 
@@ -191,7 +198,7 @@ describe('PlaySettlement.settlePlay', () => {
       expect(chartFacts).toHaveBeenCalledOnce();
       return undefined;
     });
-    expect(h.settlement.settlePlay(resultOf()).chartFacts).toBe(before);
+    expect(h.settlement.settlePlay(SINGLE, resultOf()).chartFacts).toBe(before);
     expect(h.records.recordActivePlay).toHaveBeenCalledOnce();
   });
 
@@ -199,12 +206,12 @@ describe('PlaySettlement.settlePlay', () => {
     const h = settlementHarness();
     h.records.peekPlayRecord.mockReturnValue(STORED);
     h.records.recordActivePlay.mockReturnValueOnce({ previous: PREVIOUS });
-    expect(h.settlement.settlePlay(resultOf())).toMatchObject({ previousBest: PREVIOUS, firstPlay: false });
+    expect(h.settlement.settlePlay(SINGLE, resultOf())).toMatchObject({ previousBest: PREVIOUS, firstPlay: false });
     h.records.recordActivePlay.mockReturnValueOnce({ previous: undefined });
-    expect(h.settlement.settlePlay(resultOf())).toMatchObject({ previousBest: undefined, firstPlay: true });
+    expect(h.settlement.settlePlay(SINGLE, resultOf())).toMatchObject({ previousBest: undefined, firstPlay: true });
     // The stored record holds the play by then.
     expect(h.records.peekPlayRecord).not.toHaveBeenCalled();
-    expect(h.settlement.settlePlay(resultOf())).toMatchObject({ previousBest: STORED, firstPlay: undefined });
+    expect(h.settlement.settlePlay(SINGLE, resultOf())).toMatchObject({ previousBest: STORED, firstPlay: undefined });
   });
 
   test('says whether it is the first play the player ever counted', () => {
@@ -218,14 +225,14 @@ describe('PlaySettlement.settlePlay', () => {
       const h = settlementHarness();
       h.records.playerTotals.plays = before;
       h.records.countPlay.mockImplementation(() => void (h.records.playerTotals.plays = after));
-      expect(h.settlement.settlePlay(resultOf(replayOf(), options)).firstResult).toBe(first);
+      expect(h.settlement.settlePlay(SINGLE, resultOf(replayOf(), options)).firstResult).toBe(first);
     }
   });
 
   test('a practice play keeps and sends nothing', () => {
     const h = settlementHarness();
     const saves = savesOf(h);
-    const settled = h.settlement.settlePlay(resultOf(undefined, { practice: true }));
+    const settled = h.settlement.settlePlay(SINGLE, resultOf(undefined, { practice: true }));
     settled.send();
     expectNothingKept(h);
     expect(saves()).toEqual([]);
@@ -234,7 +241,7 @@ describe('PlaySettlement.settlePlay', () => {
   test('two-player BATTLE keeps its replay, and no record or ranking', () => {
     const h = settlementHarness();
     const data = resultOf(replayOf(), { secondPlayer: {} as never });
-    h.settlement.settlePlay(data).send();
+    h.settlement.settlePlay(SINGLE, data).send();
     expect(h.records.recordActivePlay).not.toHaveBeenCalled();
     expect(h.scoreboard.maybeSubmit).not.toHaveBeenCalled();
     expect(h.replayAutoSave.savePlay).toHaveBeenCalledExactlyOnceWith(data.replay);
@@ -244,32 +251,52 @@ describe('PlaySettlement.settlePlay', () => {
     const h = settlementHarness({ slotRules: ['score-update', 'never', 'never', 'never'] });
     const saves = savesOf(h);
     h.records.recordActivePlay.mockReturnValueOnce({ previous: PREVIOUS });
-    const kept = h.settlement.settlePlay(resultOf());
+    const kept = h.settlement.settlePlay(SINGLE, resultOf());
     expect(saves()).toEqual([[CHART_SLOTS, [0]]]);
     await vi.waitFor(() => expect(kept.replaySlots?.states()).toEqual(['saved', 'none', 'none', 'none']));
     // It kept no record: the slots are not its to take.
-    expect(h.settlement.settlePlay(resultOf()).replaySlots?.saveable).toBe(false);
+    expect(h.settlement.settlePlay(SINGLE, resultOf()).replaySlots?.saveable).toBe(false);
     expect(saves().at(-1)).toEqual([CHART_SLOTS, []]);
   });
 
   test('an AUTO play and a replay played back show the slots of their chart and save into none', () => {
-    const played = replayOf();
-    for (const [data, playedReplay] of [
-      [resultOf(replayOf({ mode: 'auto' }), { autoPlay: true }), undefined],
-      [resultOf(undefined, { fromReplay: true }), played],
-    ] as const) {
-      const h = settlementHarness({
-        slotRules: ['always', 'never', 'never', 'never'],
-        ...(playedReplay !== undefined ? { playedReplay } : {}),
-      });
+    for (const [play, data] of [
+      [{ kind: 'auto' }, resultOf(replayOf({ mode: 'auto' }), { autoPlay: true })],
+      [
+        { kind: 'replay', replay: replayOf() },
+        { ...resultOf(), replay: undefined, fromReplay: true },
+      ],
+    ] as [Play, PlayResult][]) {
+      const h = settlementHarness({ slotRules: ['always', 'never', 'never', 'never'] });
       const saves = savesOf(h);
-      const settled = h.settlement.settlePlay({
-        ...data,
-        ...(playedReplay !== undefined ? { replay: undefined } : {}),
-      } as PlayResult);
+      const settled = h.settlement.settlePlay(play, data);
       expect(settled.replaySlots?.target).toEqual(CHART_SLOTS);
       expect(settled.replaySlots?.saveable).toBe(false);
       expect(saves()).toEqual([]);
+    }
+  });
+
+  test('is sent by the terms it was started with, though the next play starts before its result is up', () => {
+    const h = settlementHarness();
+    const settled = h.settlement.settlePlay(SINGLE, resultOf());
+    h.scoreboard.submitTerms = { submit: false, rule: 'always' };
+    settled.send();
+    expect(h.scoreboard.maybeSubmit.mock.calls[0]![0]).toEqual(TERMS);
+  });
+
+  test('does what the table says of its kind', () => {
+    const replay = replayOf();
+    for (const play of [SINGLE, { kind: 'auto' }, { kind: 'replay', replay }, STAGE] as Play[]) {
+      const rules = PLAY_RULES[play.kind];
+      const h = settlementHarness({ slotRules: ['always', 'never', 'never', 'never'] });
+      const saves = savesOf(h);
+      const settled = h.settlement.settlePlay(play, resultOf());
+      settled.send();
+      expect(h.records.countPlay.mock.calls.map(([, as]) => as)).toEqual(rules.totals === 'none' ? [] : [rules.totals]);
+      expect(h.scoreboard.maybeSubmit).toHaveBeenCalledTimes(rules.sent === 'no' ? 0 : 1);
+      expect(h.replayAutoSave.savePlay).toHaveBeenCalledTimes(rules.replayFile ? 1 : 0);
+      expect(settled.replaySlots !== undefined).toBe(rules.replaySlots !== 'none');
+      expect(saves()).toHaveLength(rules.replaySlots === 'saves' ? 1 : 0);
     }
   });
 });
@@ -285,7 +312,7 @@ describe('PlaySettlement.settleStage', () => {
     h.records.recordActiveCourseStage.mockReturnValueOnce({ previous: PREVIOUS });
     const active = running();
     const data = resultOf();
-    const settled: SettledPlay = h.settlement.settleStage(active, data);
+    const settled: SettledPlay = h.settlement.settleStage(active, STAGE, data);
     settled.send();
     expect(active.run.stagesPlayed).toBe(1);
     expect(h.testHook.recordReplay).toHaveBeenCalledExactlyOnceWith(data.replay);
@@ -301,9 +328,9 @@ describe('PlaySettlement.settleStage', () => {
   test('a stage is compared with the target it paced against, as a play is', () => {
     const target = { name: 'RANK AAA', exScore: 16 };
     const h = settlementHarness();
-    expect(h.settlement.settlePlay(resultOf(undefined, { target })).target).toBe(target);
-    expect(h.settlement.settlePlay(resultOf()).target).toBeUndefined();
-    expect(h.settlement.settleStage(running(), resultOf(undefined, { target })).target).toBe(target);
+    expect(h.settlement.settlePlay(SINGLE, resultOf(undefined, { target })).target).toBe(target);
+    expect(h.settlement.settlePlay(SINGLE, resultOf()).target).toBeUndefined();
+    expect(h.settlement.settleStage(running(), STAGE, resultOf(undefined, { target })).target).toBe(target);
   });
 
   test('a stage given up or practised is on the run and keeps no stage record', () => {
@@ -317,7 +344,7 @@ describe('PlaySettlement.settleStage', () => {
       const h = settlementHarness();
       h.records.peekPlayRecord.mockReturnValue(STORED);
       const active = running();
-      expect(h.settlement.settleStage(active, data).previousBest).toBe(STORED);
+      expect(h.settlement.settleStage(active, STAGE, data).previousBest).toBe(STORED);
       expect(active.run.stagesPlayed).toBe(1);
       expectNothingKept(h);
     }
@@ -327,7 +354,9 @@ describe('PlaySettlement.settleStage', () => {
     const h = settlementHarness();
     h.records.peekPlayRecord.mockReturnValue(STORED);
     const copied = { ...chartEntry('a'), chart: parseChart('#OPTION 774:NOTES_COPY\n#00111:01', 'bms') };
-    expect(h.settlement.settleStage(running(), resultOf(replayOf(), { chart: copied })).previousBest).toBeUndefined();
+    expect(
+      h.settlement.settleStage(running(), STAGE, resultOf(replayOf(), { chart: copied })).previousBest,
+    ).toBeUndefined();
   });
 });
 
@@ -370,7 +399,7 @@ describe('PlaySettlement.settleCourseRun', () => {
       const { previousBest, target: shown } = h.settlement.settleCourseRun(finishedRun(run).run);
       return { previousBest, target: shown };
     };
-    const nonstop = { placement: 'intended' as const, play: resultOf() };
+    const nonstop = { kind: 'nonstop' as const, placement: 'intended' as const, play: resultOf() };
     for (const run of [
       { kept: true },
       { kept: true, course: course('nonstop'), nonstop },
@@ -388,9 +417,12 @@ describe('PlaySettlement.settleCourseRun', () => {
     const h = settlementHarness();
     h.records.peekCourseRecord.mockReturnValue(STORED);
     const play = resultOf(replayOf(), { cleared: false });
-    const { run } = finishedRun({ course: course('nonstop'), nonstop: { placement: 'intended', play } });
+    const { run } = finishedRun({
+      course: course('nonstop'),
+      nonstop: { kind: 'nonstop', placement: 'intended', play },
+    });
     expect(h.settlement.settleCourseRun(run).previousBest).toBe(STORED);
-    expect(h.records.countPlay).toHaveBeenCalledExactlyOnceWith({ ...play, cleared: true });
+    expect(h.records.countPlay).toHaveBeenCalledExactlyOnceWith({ ...play, cleared: true }, 'play');
     expect(h.records.countCourseRun).not.toHaveBeenCalled();
     expect(h.records.peekCourseRecord).toHaveBeenCalledWith(run.course, 'lr2', 'intended');
   });
@@ -399,7 +431,10 @@ describe('PlaySettlement.settleCourseRun', () => {
     const h = settlementHarness({ slotRules: ['always', 'never', 'never', 'never'] });
     const saves = savesOf(h);
     h.records.peekCourseRecord.mockReturnValue(STORED);
-    for (const nonstop of [undefined, { placement: 'lr2' as const, play: resultOf() }]) {
+    for (const nonstop of [
+      undefined,
+      { kind: 'replay-nonstop' as const, placement: 'lr2' as const, play: resultOf() },
+    ]) {
       const { log, run } = finishedRun({ fromReplay: true, nonstop });
       const settled = h.settlement.settleCourseRun(run);
       settled.send();
@@ -435,6 +470,14 @@ describe('PlaySettlement.settleCourseRun', () => {
     expect(h.replayAutoSave.saveCourse).toHaveBeenCalledExactlyOnceWith(log);
     expect(saves()).toEqual([[slotsOf(log), []]]);
     expect(settled.replaySlots?.saveable).toBe(false);
+  });
+
+  test('an AUTO NONSTOP run is not counted', () => {
+    const h = settlementHarness();
+    const nonstop = { kind: 'auto-nonstop' as const, placement: 'lr2' as const, play: resultOf() };
+    h.settlement.settleCourseRun(finishedRun({ course: course('nonstop'), nonstop, play: { mode: 'auto' } }).run);
+    expect(h.records.countPlay).not.toHaveBeenCalled();
+    expect(h.records.countCourseRun).not.toHaveBeenCalled();
   });
 
   test('an AUTO run is neither counted nor kept in the history', () => {
