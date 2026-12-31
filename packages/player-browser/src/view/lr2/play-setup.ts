@@ -30,20 +30,22 @@ export interface LR2PlaySetupSource {
     | 'hasBGA'
     | 'shownBPMRange'
   > &
-    Partial<Pick<PlayFrame, 'chartFacts' | 'playerName' | 'autoPlay'>> & {
+    Pick<PlayFrame, 'chartFacts' | 'playerName' | 'autoPlay'> & {
       /** The 2P player is another object after each of its judgments. */
       readonly hasSecondPlayer: boolean;
       readonly gaugeTotal: number;
     };
   /** Told apart by their values: a running play hands them over anew every frame. */
-  readonly playOptions?: PlayFrame['playOptions'];
+  readonly playOptions: PlayFrame['playOptions'];
   readonly volumes?: PlayFrame['volumes'];
 }
 
-/** What `play` and its `frame` make a setup of; what `play` alone does before the first frame. */
+/** What `play` and its `frame` make a setup of. */
 export function readLR2PlaySetupSource(
   play: PlayfieldRuntime,
-  frame?: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes' | 'autoPlay'>,
+  frame: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes' | 'autoPlay' | 'second'> & {
+    readonly standing: { readonly gauge: Pick<PlayFrame['standing']['gauge'], 'effectiveTotal'> };
+  },
 ): LR2PlaySetupSource {
   return {
     facts: {
@@ -55,15 +57,15 @@ export function readLR2PlaySetupSource(
       timingResolver: play.timingResolver,
       hasBGA: play.hasBGA,
       shownBPMRange: play.shownBPMRange,
-      hasSecondPlayer: play.secondPlayer !== undefined,
-      gaugeTotal: play.gaugeState.effectiveTotal,
-      ...(frame?.chartFacts !== undefined ? { chartFacts: frame.chartFacts } : {}),
-      ...(frame?.playerName !== undefined ? { playerName: frame.playerName } : {}),
-      ...(frame !== undefined ? { autoPlay: frame.autoPlay } : {}),
+      hasSecondPlayer: frame.second !== undefined,
+      gaugeTotal: frame.standing.gauge.effectiveTotal,
+      ...(frame.chartFacts !== undefined ? { chartFacts: frame.chartFacts } : {}),
+      ...(frame.playerName !== undefined ? { playerName: frame.playerName } : {}),
+      autoPlay: frame.autoPlay,
     },
-    ...(frame !== undefined ? { playOptions: frame.playOptions } : {}),
+    playOptions: frame.playOptions,
     // The host's volumes change in place.
-    ...(frame?.volumes !== undefined ? { volumes: { ...frame.volumes } } : {}),
+    ...(frame.volumes !== undefined ? { volumes: { ...frame.volumes } } : {}),
   };
 }
 
@@ -71,7 +73,7 @@ export function readLR2PlaySetupSource(
 export function isSameLR2PlaySetupSource(left: LR2PlaySetupSource, right: LR2PlaySetupSource): boolean {
   return (
     hasSameValues(left.facts, right.facts) &&
-    hasSameValues(left.playOptions ?? {}, right.playOptions ?? {}) &&
+    hasSameValues(left.playOptions, right.playOptions) &&
     hasSameValues(left.volumes ?? {}, right.volumes ?? {})
   );
 }
@@ -112,7 +114,7 @@ export function createLR2PlaySetup(
     },
     options: {
       ...playOptions,
-      autoPlay: facts.autoPlay ?? options.autoPlay === true,
+      autoPlay: facts.autoPlay,
       autoScratch1P: options.autoScratch1P === true,
       autoScratch2P: options.autoScratch2P === true,
       scoreGraph: options.scoreGraph === true,

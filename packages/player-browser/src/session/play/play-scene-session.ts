@@ -26,7 +26,7 @@ import { SILENT_AUDIO } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { PlayDisposeOptions } from './play-options.ts';
-import type { PlayFrame, PlayIntent, PlayStage } from '../../view/types.ts';
+import type { PlayFrame, PlayIntent, PlayStage, SecondPlayerStanding } from '../../view/types.ts';
 import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
@@ -349,6 +349,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const running = ghost !== undefined && (shows || !ghost.drawsOnPlayfield) ? ghost : undefined;
     running?.update(seconds, play.playClock());
     const playfield = running !== undefined && shows ? running.present(play) : play;
+    const second = (shows ? running?.second : undefined) ?? secondPlayerOf(play);
     const paced = resolveFrameScoreTargets(
       this.resolveHostScoreTargets(playOptions, play.score.total),
       running,
@@ -370,17 +371,26 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       ...(this.facts.chartFacts !== undefined ? { chartFacts: this.facts.chartFacts } : {}),
       ...(this.facts.playerName !== undefined ? { playerName: this.facts.playerName } : {}),
       state: play.playState,
-      ...(playfield.secondPlayer !== undefined ? { state2P: playfield.secondPlayer.playState } : {}),
+      standing: {
+        score: play.score,
+        displayedScore: play.displayedScore,
+        gauge: play.gaugeState,
+        fastCount: play.fastCount,
+        slowCount: play.slowCount,
+        lastJudge: play.lastJudge,
+        lastJudgeUntil: play.lastJudgeUntil,
+        lastJudgeAt: play.lastJudgeAt,
+        judgeSides: play.judgeSideState,
+      },
+      ...(second !== undefined ? { second } : {}),
       stage,
       ...(stage === 'loading' ? { progress: this.play.loadProgress } : {}),
       seconds,
       chartText: play.engineFrame?.chartText,
       seekable: canSeekPlay(play),
-      beat: play.currentBeat(seconds),
       ...(bpm !== undefined ? { bpm } : {}),
       autoPlay: play.options.autoPlay === true,
       replay: play.options.replay !== undefined,
-      notes: { notes: play.notes, mines: play.mineNotes, invisible: play.invisibleNotes },
       heldLanes: play.pressedChannels,
       heldButtons: heldStartSelect(play),
       coverKeysHeld: heldCoverKeys(play),
@@ -430,6 +440,13 @@ export function resolveFrameScoreTargets(
 ): PlayFrame['scoreTargets'] {
   const pacemaker = ghost?.scoreTarget?.(score);
   return pacemaker === undefined ? host : { ...host, ...pacemaker };
+}
+
+/** The 2P player of a two-player play as the frame has it. */
+function secondPlayerOf({ secondPlayer }: Pick<PlaySession, 'secondPlayer'>): SecondPlayerStanding | undefined {
+  if (secondPlayer === undefined) return undefined;
+  const { playState: state, score, gauge } = secondPlayer;
+  return { state, score, ...(gauge !== undefined ? { gauge } : {}) };
 }
 
 /** Where a play is: paused, ending (the lead-out and fade), loading its assets, in its intro, or playing. */

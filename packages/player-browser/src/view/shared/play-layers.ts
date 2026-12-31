@@ -23,13 +23,9 @@ import type { PlayfieldRuntime, RuntimeMineNote, RuntimeNote } from './playfield
 export class PlayLayers {
   /** The host the layers draw on, from the first `attach`. */
   host: PixiSceneHost | undefined;
-  /** The running play the layers draw. */
+  /** The running play the layers draw: the frame's from the first one on, which has a ghost's lanes and notes in it. */
   play: PlayfieldRuntime;
-  /**
-   * The frame being drawn, set by the view at each draw. What can change during the play (its options, AUTO) is read
-   * from here and kept nowhere else.
-   */
-  playFrame: PlayFrame | undefined;
+  private drawnFrame: PlayFrame | undefined;
   /**
    * Top-level Container the scene host attaches to its `app.stage` while gameplay is active. All visible nodes
    * (`viewportBackground` + `designRoot`) live as children of this root, so the host can attach / detach the whole
@@ -188,5 +184,20 @@ export class PlayLayers {
 
   public constructor(play: PlayfieldRuntime) {
     this.play = play;
+  }
+
+  /** Moves on to `frame`, the one the view is about to draw. */
+  protected showFrame(frame: PlayFrame): void {
+    this.drawnFrame = frame;
+    this.play = frame.playfield;
+  }
+
+  /**
+   * The frame being drawn. What changes during the play (how it stands, the chart second, the options, AUTO) is read
+   * from here and kept nowhere else, so there is none of it before the first draw.
+   */
+  get playFrame(): PlayFrame {
+    if (this.drawnFrame === undefined) throw new Error('PlayLayers: the frame was read before the first draw');
+    return this.drawnFrame;
   }
 }

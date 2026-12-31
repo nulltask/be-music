@@ -21,6 +21,7 @@ import type {
   BeMusicChartBestRecord,
   BeMusicDanRank,
 } from '@be-music/player-skin-sdk';
+import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
   ChartRanking,
   BrowseCommand,
@@ -28,6 +29,7 @@ import type {
   BrowseSort,
   BrowseState,
   CourseView,
+  DisplayedScore,
   HiSpeedCommand,
   JudgmentKind,
   LaneCoverCommand,
@@ -505,6 +507,51 @@ export interface PlayViewPreferences {
   readonly bpmGuideKinds: BPMGuideKinds | undefined;
 }
 
+/** A judgment's timing on a side's plate: the signed offset (ms, > 0 late) and until when it shows (chart seconds). */
+export interface JudgeSideTiming {
+  judge: JudgmentKind;
+  deltaMs: number;
+  until: number;
+}
+
+/** A side's judgment plate: its last judgment, shown until chart second `until`. */
+export interface JudgeSideState {
+  judge: JudgmentKind | '';
+  /** The POOR is an empty one, for a press no note was near. */
+  emptyPoor?: true;
+  until: number;
+  combo: number;
+  courseCombo?: number;
+  /** The timings the judge detail reads: the plate's own judgment's, and the last of the keys and of the scratch. */
+  timings?: { last?: JudgeSideTiming; keys?: JudgeSideTiming; scratch?: JudgeSideTiming };
+}
+
+/** How the play stands, beside its `PlayState`: the engine's score and gauge, and the judgments the view shows. */
+export interface PlayStanding {
+  readonly score: DisplayedScore;
+  /** The score readout, easing toward the score after each judgment. */
+  readonly displayedScore: number;
+  readonly gauge: PlayerGaugeSummary;
+  readonly fastCount: number;
+  readonly slowCount: number;
+  readonly lastJudge: string;
+  /** The chart second the last judgment shows until. */
+  readonly lastJudgeUntil: number;
+  /** When the last judgment was, on the play clock. */
+  readonly lastJudgeAt: number | undefined;
+  readonly judgeSides: Readonly<Record<PlaySide, JudgeSideState>>;
+}
+
+/** The 2P player of a two-player play: LR2 BATTLE's, or a replay ghost on the 2P side. */
+export interface SecondPlayerStanding {
+  readonly state: PlayState;
+  readonly score: DisplayedScore;
+  /** Absent until the engine tells it, and for a ghost. */
+  readonly gauge?: PlayerGaugeSummary;
+  /** A ghost's name, such as the rival who set its run. */
+  readonly name?: string;
+}
+
 /**
  * What the play screen draws. What does not change during a play (the prepared chart, its measure lines and scroll
  * timeline, the BGA) goes to the view when the scene is made, not in every frame.
@@ -525,8 +572,9 @@ export interface PlayFrame {
   readonly viewPreferences: PlayViewPreferences;
   /** The running play: gauge, score, combo, judgments, hi-speed and lane covers. */
   readonly state: PlayState;
-  /** The 2P player of a two-player play (LR2 BATTLE): its gauge, score, combo and judgments. */
-  readonly state2P?: PlayState;
+  readonly standing: PlayStanding;
+  /** The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side). */
+  readonly second?: SecondPlayerStanding;
   /**
    * Optional personal best and target EX scores for skin comparison animations; missing values mean zero. A ghost
    * shown as a pacemaker (`session/play/ghost/`) is the target: its EX score over the chart, its EX score at the notes
@@ -557,18 +605,10 @@ export interface PlayFrame {
   readonly seconds: number;
   /** Whether a `seek` intent moves the play now: an AUTO play or replay whose chart is running (paused or not). */
   readonly seekable: boolean;
-  /** The beat the playfield scrolls from (mirrored past an LR2 negative-BPM reversal). */
-  readonly beat: number;
   /** The BPM shown now. */
   readonly bpm?: number;
   readonly autoPlay: boolean;
   readonly replay: boolean;
-  /** The chart's notes, mines and invisible notes as the engine judges them. */
-  readonly notes: {
-    readonly notes: readonly PlayfieldNote[];
-    readonly mines: readonly PlayfieldNote[];
-    readonly invisible: readonly PlayfieldNote[];
-  };
   /** The lanes held down now, by channel. */
   readonly heldLanes: ReadonlySet<string>;
   /** Whether the player holds START and SELECT now. */
