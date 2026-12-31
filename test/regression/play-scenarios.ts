@@ -1,6 +1,6 @@
 import { PLAY_MODE_LAYOUTS, type RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
+import { manualPlay, type PlayerOptions, type PlayerSummary } from '@be-music/player-engine';
 import { RULESET_IDS } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
@@ -78,6 +78,8 @@ export interface EngineReplayOptions {
   inputSources?: readonly ReplayInputSource[];
   judgeRuleset?: RulesetId;
   speed: number;
+  /** The play's other options, such as its gauge. */
+  play?: PlayerOptions;
 }
 
 export interface EngineReplay {
@@ -93,6 +95,7 @@ export interface EngineReplay {
 export async function replayEngine(json: BeMusicJSON, options: EngineReplayOptions): Promise<EngineReplay> {
   let replay: BeMusicReplay | undefined;
   const summary = await manualPlay(json, {
+    ...options.play,
     randomDraws: options.randomDraws,
     speed: options.speed,
     leadInMs: 0,
