@@ -1,6 +1,15 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { handleAuth, IssuerUnavailableError, readAccess, readSession, returnPath, type OIDCEnv } from './index.ts';
+import {
+  handleAuth,
+  IssuerUnavailableError,
+  readAccess,
+  readLinkedGuests,
+  readSession,
+  returnPath,
+  type OIDCEnv,
+} from './index.ts';
+import { startTestAccounts } from './test-support/accounts.ts';
 const env: OIDCEnv = {
   AUTH_ISSUER: 'https://accounts.example/api/auth',
   PUBLIC_ORIGIN: 'https://app.example',
@@ -298,6 +307,19 @@ describe('sign-ins at once', () => {
     expect(transaction).toBeDefined();
   });
 
+  test('comes back to the page it can, where the address is too long for a cookie', async () => {
+    const returnTo = `/tracks?q=${'x'.repeat(4000)}`;
+    // Nobody asked for this sign-in: the page is shown as it is, and the next ones wait.
+    const silent = (await handleAuth(new Request(env.PUBLIC_ORIGIN + returnTo, { headers: navigation }), bound))!;
+    expect(silent.headers.get('location')).toBe(returnTo);
+    expect(pairs(silent)).toEqual(['__Host-be-music.sso-check=checked']);
+    const paused = { ...navigation, cookie: pairs(silent)[0]! };
+    expect(await handleAuth(new Request(env.PUBLIC_ORIGIN + returnTo, { headers: paused }), bound)).toBeNull();
+    const manual = await start(new URLSearchParams({ returnTo }).toString());
+    expect(manual.transaction.length).toBeLessThan(4096);
+    expect(new URL(manual.response.headers.get('location')!).searchParams.get('prompt')).toBeNull();
+  });
+
   test('clears every transaction on sign-out', async () => {
     const response = (await handleAuth(
       new Request(`${env.PUBLIC_ORIGIN}/api/auth/sign-out`, {
@@ -376,5 +398,38 @@ describe('access tokens', () => {
       answers[part] = working;
       expect(await readAccess(await request(), settings)).toMatchObject({ sub: 'ann' });
     }
+  });
+});
+
+describe('the guests merged into an account', () => {
+  const start = () => startTestAccounts({}, { origin: env.PUBLIC_ORIGIN, clientId: 'app', audience: env.API_AUDIENCE });
+
+  test('are counted in the session and the access token, and named by the issuer', async () => {
+    const accounts = await start();
+    accounts.link('ann', 'guest-1', 'guest-2');
+    const cookie = await accounts.cookie('ann');
+    const session = (await readSession(new Request(env.PUBLIC_ORIGIN, { headers: { cookie } }), accounts.env))!;
+    expect(session.identity).toMatchObject({ sub: 'ann', linkedGuestCount: 2 });
+    const authorization = `Bearer ${session.accessToken}`;
+    const access = await readAccess(new Request(env.API_AUDIENCE, { headers: { authorization } }), accounts.env);
+    expect(access).toMatchObject({ sub: 'ann', linkedGuestCount: 2 });
+    expect(await readLinkedGuests(session.accessToken, accounts.env)).toEqual(['guest-1', 'guest-2']);
+  });
+
+  test('stay unknown to a token the issuer refuses, and while the issuer does not say', async () => {
+    const accounts = await start();
+    const answerWith = async (answer: () => Promise<Response>) => {
+      accounts.stop(answer);
+      return readLinkedGuests('token', accounts.env);
+    };
+    expect(await readLinkedGuests('token', accounts.env)).toBeUndefined();
+    expect(await answerWith(async () => Response.json({ error: 'invalid_token' }, { status: 401 }))).toBeUndefined();
+    for (const answer of [
+      async () => Promise.reject(new TypeError('fetch failed')),
+      async () => new Response(null, { status: 503 }),
+      async () => new Response('<!doctype html>'),
+      async () => Response.json({ sub: 'ann' }),
+    ])
+      await expect(answerWith(answer)).rejects.toThrow(IssuerUnavailableError);
   });
 });

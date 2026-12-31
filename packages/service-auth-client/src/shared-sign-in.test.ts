@@ -150,17 +150,17 @@ describe('a service sharing the sign-in state', () => {
     expect(silentSignInPath('//evil.example')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F');
   });
 
-  test('names the guests merged into the account to its own page, from the session alone', async () => {
+  test('tells its own page that guests were merged into the account, from the session alone', async () => {
     const ask = async (cookie: string) =>
       (await handleAuth(
-        new Request(`${env.PUBLIC_ORIGIN}/api/auth/get-session?linkedGuests=other`, { headers: { cookie } }),
+        new Request(`${env.PUBLIC_ORIGIN}/api/auth/get-session?linkedGuestCount=9`, { headers: { cookie } }),
         env,
       ))!.json();
-    expect(await ask(await session(undefined, { linkedGuests: ['guest-1'] }))).toMatchObject({
-      user: { id: 'user-1', linkedGuests: ['guest-1'] },
+    expect(await ask(await session(undefined, { linkedGuestCount: 2 }))).toMatchObject({
+      user: { id: 'user-1', linkedGuestCount: 2 },
     });
     expect(await ask(await session())).toMatchObject({ user: { id: 'user-1', name: 'Ann', isAnonymous: false } });
-    expect(JSON.stringify(await ask(await session()))).not.toContain('linkedGuests');
+    expect(JSON.stringify(await ask(await session()))).not.toContain('linkedGuest');
   });
 
   test('signs every host out when it signs out', async () => {

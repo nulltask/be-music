@@ -104,7 +104,7 @@ async function openLibrary(): Promise<void> {
   const page = await readLibraryOwner();
   setLibraryOwner(page?.owner ?? UNVERIFIED_OWNER);
   await optionSettingsSync.reconcile();
-  await takeOverLinkedGuests(page?.linkedGuests ?? []);
+  if (page?.hasLinkedGuests) await takeOverLinkedGuests();
 }
 
 void Promise.all([waitForDefaultUIFonts(), openLibrary()]).finally(() => {
