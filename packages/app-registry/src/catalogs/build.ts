@@ -58,6 +58,13 @@ export const listedRelease = (release: string) =>
 /** {@link listedRelease} of `r`, as most queries name the Release. */
 export const LISTED_RELEASE = listedRelease('r');
 
+/**
+ * Whether a profile of the Release `r` delivers the chart revision `cr`, so Be-Music Play can open it: a chart whose
+ * sounds did not all resolve is in the manifest but in no profile. A Release published before its catalog charts were
+ * kept does not say, and counts as delivering it. The ID is looked for as text, which parses no JSON per chart.
+ */
+export const DELIVERED_CHART = `(r.catalog_charts_json is null or instr(r.catalog_charts_json, cr.chart_id) > 0)`;
+
 export type ListedRow = Row<'distributions', 'track_id'> &
   Row<
     'releases',

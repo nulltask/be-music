@@ -8,6 +8,7 @@ import {
   publisherPath,
   trackPath,
 } from '../browse/browse.ts';
+import { listedChartLinks } from '../browse/chart-links.ts';
 import type { AppContext } from '../context.ts';
 import type { Env } from '../env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
@@ -430,6 +431,36 @@ describe('public pages', () => {
     expect(
       await (await registry.request(betaPath, { as: 'browse-fan', headers: { 'accept-language': 'ja' } })).text(),
     ).toMatch(/ライブラリにあります（Artist『[^』]+』）/);
+  });
+
+  test('offer Play on the charts the release delivers alone', async () => {
+    const silent = TEST_CHART.replace('kick.wav', 'missing.wav').replace('#TITLE Song', '#TITLE Silent');
+    const { release, trackId } = await published('browse-ann', 'Partly Silent', 'public', undefined, undefined, {
+      'song/a.bms': TEST_CHART,
+      'song/b.bms': silent,
+      'song/kick.wav': 'RIFF',
+    });
+    const charts = await env.DB.prepare(
+      `select rc.source_path, cr.chart_id, cr.md5 from release_charts rc
+       join chart_revisions cr on cr.id = rc.chart_revision_id where rc.release_id = ? order by rc.source_path`,
+    )
+      .bind(release.id)
+      .all<{ source_path: string; chart_id: string; md5: string }>();
+    const [played, unplayed] = charts.results;
+    expect(charts.results.map((chart) => chart.source_path)).toEqual(['song/a.bms', 'song/b.bms']);
+    const page = await text(`/artists/browse-ann/tracks/${trackId}`);
+    expect(page).toContain('song/b.bms');
+    expect(page).toContain(`&amp;chart=${played!.chart_id}"`);
+    expect(page).not.toContain(`chart=${unplayed!.chart_id}`);
+
+    // Courses and tables name the track of such a chart without offering to play it.
+    const links = await listedChartLinks(
+      { env, req: { url: ORIGIN } } as unknown as AppContext,
+      charts.results.map(({ md5 }) => ({ md5 })),
+    );
+    expect(links.of({ md5: played!.md5 })?.tryURL).toContain(`chart=`);
+    expect(links.of({ md5: unplayed!.md5 })).toMatchObject({ trackId });
+    expect(links.of({ md5: unplayed!.md5 })).not.toHaveProperty('tryURL');
   });
 
   test('search Artists by a text of any length, its wildcards taken literally', async () => {

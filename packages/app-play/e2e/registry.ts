@@ -168,6 +168,8 @@ export interface MockRegistry {
   subscribe(): void;
   /** Answers the release's manifest with this HTTP status until it is called with `undefined`. */
   failManifest(status: number | undefined): void;
+  /** Answers the release's chart files with this HTTP status until it is called with `undefined`. */
+  failFiles(status: number | undefined): void;
 }
 
 /**
@@ -189,12 +191,14 @@ export async function mockRegistry(
   let subscribed = options.subscribed ?? false;
   let reads = 0;
   let failure: number | undefined;
+  let fileFailure: number | undefined;
   const headers = { 'access-control-allow-origin': '*' };
   await page.route(`${REGISTRY}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
     const file = CHARTS.find(({ sha256 }) => pathname === `/files/${sha256}`);
     if (file !== undefined) {
       reads += 1;
+      if (fileFailure !== undefined) return route.fulfill({ status: fileFailure, json: {}, headers });
       return route.fulfill({ body: file.bytes, contentType: 'text/plain', headers });
     }
     if (pathname === MANIFEST_PATH && failure !== undefined) {
@@ -275,6 +279,9 @@ export async function mockRegistry(
     },
     failManifest(status) {
       failure = status;
+    },
+    failFiles(status) {
+      fileFailure = status;
     },
   };
 }

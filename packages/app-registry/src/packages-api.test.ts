@@ -265,6 +265,9 @@ describe('Packages', () => {
     const native = await json(await registry.request(`/v0/catalogs/package/${pkg.id}`));
     expect(native.entries[0].chartIds).toEqual([chart.chartId]);
     expect(native.entries[0].charts).toEqual([expect.objectContaining({ chartId: chart.chartId })]);
+    // The page's Play link opens on the chart picked, not on the Release's first.
+    const page = await (await registry.request('/packages/bemuse-pick')).text();
+    expect(page).toContain(`?release=${release.id}&amp;chart=${chart.chartId}&amp;from=package%3A${pkg.id}"`);
     const bemuse = await json(await registry.request(`/bemuse/packages/${pkg.id}/index.json`));
     expect(bemuse.songs).toHaveLength(1);
     expect(bemuse.songs[0].charts.map((entry: { md5: string }) => entry.md5)).toEqual([chart.md5]);
