@@ -530,3 +530,5 @@ flowchart TD
 - **オーディオコンテキストを作るのは音声レイヤーだけです。** `runtime/` が、システムのコンテキスト（`audio-service.ts`）、プレイごとのグラフ（`play-audio-graph.ts`）、ピッチを保つ伸縮（`time-stretch-signalsmith.ts`）とラウドネスの解析（`loudness-render.ts`）のオフラインのコンテキストを作ります。ほかはすべて、Web プレイヤー も含めてオーディオサービスを通して鳴らし、`AudioContext` は型としてだけ使います。
 
 テストは対象外です。組み込みスキンには、さらに厳しい独自の境界もあります。`skins/boundary.test.ts` は、スキンが import してよいものをスキン SDK、描画のフレームワーク、自分のファイルに限ります。
+
+スキン API に項目のないことのうち、プレイヤーがスキンごとに変えるものは `skins/built-in-features.ts` にあります。スキンが LIFT を描いてカバーの操作キーを受け付けるか、スキンの上に描く BPM 変化予告の見た目、Web player が選曲画面のパネルをステージの下に置くかの 3 つです。`skins/built-in.ts` の組み込みスキンは、これを書かないとコンパイルできません。追加したスキンには `ADDED_SKIN_FEATURES` を使います。
