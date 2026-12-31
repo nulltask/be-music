@@ -118,6 +118,8 @@ When the result scene mounts, the browser rebuilds the fingerprint documents fro
 
 The browser writes each play or course run to IndexedDB (`be-music-scoreboard-outbox`, `scoreboard-outbox.ts`) before it sends it, and removes it once the Scoreboard has accepted it or refused it for good. A play stays there when the connection fails, when the session has ended, or when the Scoreboard answers `429` or a `5xx`; the status line then says that it was kept.
 
+Only a refusal that says what the play is removes it for good (`REFUSED_FOR_GOOD`): an auto play or a two-player play, a play without fingerprints, a course replay that is no course run, a play another account sent, or one that is too large. Any other refusal can come from the versions of the two sides, since the page may be older or newer than the Scoreboard, for example while one of them is being deployed. Such a play stays for 30 days after the first refusal. It is sent again after an hour, then at growing intervals of up to a day, when kept plays are sent anyway; it neither delays the other plays nor counts as a better play for **Submit when**. After 30 days it is sent once more, and if it is refused again it is removed and the status line says why.
+
 Kept plays are sent, the oldest first:
 
 - when the browser comes online, a play ends, or the page opens with the player signed in, and after a wait that starts at one minute and doubles up to 16 minutes;
