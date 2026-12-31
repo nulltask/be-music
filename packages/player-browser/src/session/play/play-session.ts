@@ -357,7 +357,7 @@ export class PlaySession extends PlaySessionState {
     const now = this.playClock();
     this.sceneStartTime = now;
     // The gesture that starts a prepared play may be the first since its context was opened, and a host that takes the
-    // key for itself keeps it from the context's own listeners (`startContextOnActivation`).
+    // key for itself keeps it from the context's own listeners (`keepContextRunning`).
     void this.audioContext?.resume?.().catch(() => undefined);
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
