@@ -1,8 +1,9 @@
+import type { CatalogEntry } from '@be-music/registry-schema';
 import { serviceOrigins } from '@be-music/service-web-theme';
 import { summarizeCharts, type ChartSummary } from './chart-summary.ts';
 import { searchTextCondition, searchTotal } from './search-text.ts';
 import * as v from 'valibot';
-import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { DELIVERED_CHART, LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { PublisherKind } from '../db/schema.ts';
@@ -44,6 +45,19 @@ export function playChartURL(c: AppContext, link: { releaseId: string; chartId?:
   if (link.chartId !== undefined) url.searchParams.set('chart', link.chartId);
   if (link.from !== undefined) url.searchParams.set('from', link.from);
   return url.href;
+}
+
+/**
+ * Be-Music Play's link to a catalog entry's Release. Where the entry lists only some of its charts, as a Package's can,
+ * the link names the first of them: the Release's own first chart may not be one the page lists.
+ */
+export function playEntryURL(
+  c: AppContext,
+  entry: Pick<CatalogEntry, 'releaseId' | 'chartIds' | 'charts'>,
+  from: string,
+): string {
+  const chartId = entry.chartIds === undefined ? undefined : (entry.charts?.[0]?.chartId ?? entry.chartIds[0]);
+  return playChartURL(c, { releaseId: entry.releaseId, ...(chartId === undefined ? {} : { chartId }), from });
 }
 
 /** Be-Music Play's link to the Course `courseId`: the select screen on it, without adding it or starting it. */
@@ -407,6 +421,8 @@ export interface TrackChart {
   difficulty: string | null;
   level: string | null;
   bpm: string | null;
+  /** Whether Be-Music Play can open it: a profile of the Release delivers it. */
+  playable: boolean;
 }
 
 export interface TrackRelease {
@@ -460,14 +476,16 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
   const [first] = rows.results;
   if (first === undefined) throw notFound('The track');
   const charts = await c.env.DB.prepare(
-    `select rc.release_id, cr.chart_id, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path
+    `select rc.release_id, cr.chart_id, cr.md5, cr.chart_fingerprint, cr.metadata_json, rc.source_path,
+       ${DELIVERED_CHART} as playable
      from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+       join releases r on r.id = rc.release_id
      where rc.release_id in (select value from json_each(?)) order by rc.source_path`,
   )
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
     .all<
       Row<'release_charts', 'release_id' | 'source_path'> &
-        Row<'chart_revisions', 'chart_id' | 'md5' | 'chart_fingerprint' | 'metadata_json'>
+        Row<'chart_revisions', 'chart_id' | 'md5' | 'chart_fingerprint' | 'metadata_json'> & { playable: number }
     >();
   const archives = await releaseArchives(
     c,
@@ -499,6 +517,7 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
           difficulty: metadataLabel(metadata.difficulty),
           level: metadataLabel(metadata.level),
           bpm: metadataLabel(metadata.bpm),
+          playable: chart.playable !== 0,
         };
       });
     return {

@@ -1,6 +1,6 @@
 import { DEFAULT_PLAY_OPTIONS, nextChoice, SORT_CYCLE, type PlayOptions } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
+import { listOptionsOf, steppedListOption, steppedPlayOption, withListFilters } from './select-play-options.ts';
 
 const options = (changes: Partial<PlayOptions>): PlayOptions => ({ ...DEFAULT_PLAY_OPTIONS, ...changes });
 
@@ -33,5 +33,15 @@ describe('steppedListOption', () => {
     const listCycles = { sort: [SORT_CYCLE[2]!, SORT_CYCLE[0]!], keysFilter: ['ALL', 'KEYS_9'] } as const;
     expect(steppedListOption({ listCycles }, list, 'sort')).toEqual({ sort: SORT_CYCLE[2] });
     expect(steppedListOption({ listCycles }, list, 'keysFilter')).toEqual({ keysFilter: 'KEYS_9' });
+  });
+});
+
+describe('withListFilters', () => {
+  it('takes the filters of a list and nothing else, and gives the same options back when they have them', () => {
+    const before = options({ keysFilter: 'KEYS_14', sort: 'TITLE' });
+    const list = { sort: 'LEVEL', keysFilter: 'ALL', difficultyFilter: 'HYPER' } as const;
+    const after = withListFilters(before, list);
+    expect(listOptionsOf(after)).toEqual({ ...list, sort: 'TITLE' });
+    expect(withListFilters(after, list)).toBe(after);
   });
 });
