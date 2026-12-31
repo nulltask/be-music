@@ -11,7 +11,7 @@ import {
   type CatalogEntry,
 } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { ensureSession, readSession, renewSession } from '../session-renewal.ts';
+import { readSession, sendWithSession } from '../session-renewal.ts';
 import { currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import type { Fetch } from './bemuse-fetch.ts';
 
@@ -107,10 +107,7 @@ async function call<T>(
           ...(revision === undefined ? {} : { 'be-music-subscription-revision': String(revision) }),
         },
       });
-    let response = await request();
-    if (response.status === 401 && (await ensureSession(doFetch as typeof fetch, renewSession))) {
-      response = await request();
-    }
+    const response = await sendWithSession(request, { fetch: doFetch as typeof fetch });
     if (!response.ok) return { ok: false, failure: failureOf(response.status) };
     return { ok: true, value: await read(response) };
   } catch {

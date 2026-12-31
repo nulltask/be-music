@@ -270,7 +270,11 @@ describe('fetchScoreboardTopReplay', () => {
     await expect(
       fetchScoreboardTopReplay('bmfp0:chart', 'lr2', { fetch: fetchImpl, rivals: true }),
     ).resolves.toBeUndefined();
-    expect(urls).toEqual(['/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1']);
+    expect(urls).toEqual([
+      '/api/v0/charts/bmfp0%3Achart/scoreboard?ruleset=lr2&limit=1&rivals=1',
+      // Refused, it asks whether the session has only ended.
+      '/api/auth/get-session',
+    ]);
   });
 
   test('has none for an unranked chart or a replay that cannot be read', async () => {
