@@ -1,6 +1,8 @@
+import { sha256Hex } from '@be-music/shared-utils/hash';
 import { describe, expect, test } from 'vite-plus/test';
+import { CATALOG_KINDS } from '../db/schema.ts';
 import type { Env } from '../env.ts';
-import { bemuseSnapshot, type CatalogContext, type ListedRow } from './build.ts';
+import { bemuseSnapshot, buildCatalogSnapshot, CATALOG_BUILDER, type CatalogContext, type ListedRow } from './build.ts';
 
 const row = (id: string, selected?: readonly string[]): ListedRow =>
   ({
@@ -54,5 +56,81 @@ describe('bemuseSnapshot', () => {
       expect.objectContaining({ id: 'distribution-a', charts: [{ md5: 'md5-2' }] }),
       expect.objectContaining({ id: 'distribution-d', charts }),
     ]);
+  });
+});
+
+describe('CATALOG_BUILDER', () => {
+  /** What building every kind of catalog asks of the database, and the snapshot it writes of the same answers. */
+  async function everyCatalog(): Promise<unknown[]> {
+    const made: unknown[] = [];
+    const listed: ListedRow = {
+      release_id: 'release-a',
+      distribution_id: 'distribution-a',
+      track_id: 'track-a',
+      revision: 2,
+      manifest_digest: 'digest-a',
+      metadata_manifest_digest: null,
+      manifest_key: 'manifest-a',
+      catalog_charts_json: null,
+      bemuse_prefix: 'bemuse/a/',
+      title: 'Title',
+      artist: 'Artist',
+      publisher_id: 'publisher-a',
+      publisher_kind: 'artist',
+      publisher_name: 'Publisher',
+    };
+    const selected: ListedRow = {
+      ...listed,
+      release_id: 'release-b',
+      metadata_manifest_digest: 'digest-b',
+      catalog_charts_json: JSON.stringify([{ chartId: 'chart-1' }, { chartId: 'chart-2' }]),
+      position: 1,
+      selected_chart_ids_json: '["chart-2"]',
+    };
+    const rowsOf = (sql: string): unknown[] => {
+      if (sql.includes('as release_id')) return [listed, selected];
+      if (sql.includes('as name') || sql.includes(' name from ')) return [{ id: 'target', name: 'Name' }];
+      if (sql.includes('cr.md5')) return [{ md5: 'md5-2' }];
+      return [{ id: 'edition', revision: 3 }];
+    };
+    const prepare = (text: string) => {
+      const sql = text.replaceAll(/\s+/g, ' ');
+      const statement = {
+        bind: (...values: unknown[]) => {
+          made.push([sql, values]);
+          return statement;
+        },
+        all: async () => ({ results: rowsOf(sql) }),
+        first: async () => rowsOf(sql)[0],
+      };
+      return statement;
+    };
+    const env = {
+      DB: { prepare, batch: (statements: { all(): unknown }[]) => Promise.all(statements.map((each) => each.all())) },
+      ARTIFACTS: {
+        get: async () => ({ json: async () => ({ title: 'Song', charts: [{ md5: 'md5-1' }, { md5: 'md5-2' }] }) }),
+        put: async (_key: string, text: string) => made.push(JSON.parse(text)),
+      },
+      PUBLIC_ORIGIN: 'https://registry.example',
+    } as unknown as Env;
+    for (const kind of CATALOG_KINDS) {
+      made.push(kind);
+      await buildCatalogSnapshot({ env, now: () => 0 }, { kind, id: kind === 'bemuse' ? '' : 'target' }, 7);
+    }
+    return made;
+  }
+
+  test('is raised when a catalog would list or say something else', async () => {
+    const made = await everyCatalog();
+    // Each kind asks something and writes a snapshot.
+    expect(made.filter((entry) => typeof entry === 'object' && !Array.isArray(entry))).toHaveLength(
+      CATALOG_KINDS.length,
+    );
+    expect(
+      { builder: CATALOG_BUILDER, made: sha256Hex(JSON.stringify(made)).slice(0, 16) },
+      'What builds the catalogs changed. Snapshots already stored are served until the builder is another, so raise ' +
+        'CATALOG_BUILDER if a catalog would list or say something else, and then record both here. Record the digest ' +
+        'alone if every catalog stays the same.',
+    ).toEqual({ builder: 0, made: 'c4a4c34f75ec6348' });
   });
 });

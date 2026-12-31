@@ -27,9 +27,16 @@ export interface CatalogTarget {
 /** Entries per page of a native catalog. */
 export const CATALOG_PAGE_SIZE = 200;
 
-/** The R2 key of a catalog generation's snapshot. */
+/**
+ * The revision of the code that builds snapshots. Raise it when the same data would give another catalog: other fields,
+ * URLs or order, or other Releases listed. Each catalog is then built again as it is next read
+ * ({@link currentCatalog}). `build.test.ts` notices such a change.
+ */
+export const CATALOG_BUILDER = 0;
+
+/** The R2 key of a catalog generation's snapshot, which names the builder that made it. */
 export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
-  `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}.json`;
+  `catalogs/${target.kind}/${target.id === '' ? 'all' : target.id}/${generation}-${CATALOG_BUILDER}.json`;
 
 /**
  * The condition the Release `release` (its table or alias) must meet to be listed anywhere: published, public, not
@@ -393,6 +400,9 @@ export async function advanceCatalogs(ctx: CatalogContext, targets: readonly Cat
  * The current generation of a catalog and its snapshot's key, building the snapshot first if no one has yet. Two
  * builders of the same generation write the same content, so they need no lock; a builder that loses to a newer
  * generation leaves its snapshot for the GC.
+ *
+ * A snapshot of another builder is replaced under a new generation, since ETags and cursors name the generation. The
+ * catalog keeps its `updated_at`: nothing was published, and an Account's summary counts what was.
  */
 export async function currentCatalog(
   ctx: CatalogContext,
@@ -405,11 +415,20 @@ export async function currentCatalog(
   )
     .bind(target.kind, target.id, ctx.now())
     .run();
-  const row = await DB.prepare(
-    'select generation, snapshot_key from catalog_generations where target_kind = ? and target_id = ?',
-  )
-    .bind(target.kind, target.id)
-    .first<{ generation: number; snapshot_key: string | null }>();
+  const read = () =>
+    DB.prepare('select generation, snapshot_key from catalog_generations where target_kind = ? and target_id = ?')
+      .bind(target.kind, target.id)
+      .first<{ generation: number; snapshot_key: string | null }>();
+  let row = await read();
+  if (row !== null && row.snapshot_key !== null && row.snapshot_key !== catalogSnapshotKey(target, row.generation)) {
+    await DB.prepare(
+      `update catalog_generations set generation = generation + 1, snapshot_key = null
+       where target_kind = ? and target_id = ? and generation = ? and snapshot_key = ?`,
+    )
+      .bind(target.kind, target.id, row.generation, row.snapshot_key)
+      .run();
+    row = await read();
+  }
   if (row === null) return undefined;
   if (row.snapshot_key !== null) return { generation: row.generation, key: row.snapshot_key };
   const key = await buildCatalogSnapshot(ctx, target, row.generation);
