@@ -15,10 +15,24 @@ import {
   type GaugeType,
   type RulesetId,
 } from '@be-music/player-engine/ruleset';
+import {
+  cliNumberOption,
+  cliPathOption,
+  describeCLIOptions,
+  parseCLINumber,
+  parseCLIOptions,
+  type CLIOption,
+  type CLIOptionSection,
+} from '@be-music/shared-utils/cli';
 import { HIGH_SPEED_STEP, MAX_HIGH_SPEED, MIN_HIGH_SPEED } from './config.ts';
 
 export interface CLIArgs {
   input?: string;
+  help: boolean;
+  /** Every option the user gave, as spelled. */
+  given: ReadonlySet<string>;
+  /** The options given that an earlier version had and that change nothing any more. */
+  ignored: string[];
   logFile?: string;
   auto: boolean;
   autoScratch: boolean;
@@ -75,31 +89,11 @@ export interface CLIArgs {
 const DEFAULT_TUI_FPS = 60;
 const DEFAULT_TUI_VISIBLE_NOTES_LIMIT = 8192;
 
-export function parseArgs(rawArgs: string[]): CLIArgs {
+/** Reads the command line. Throws for an option it does not know and for a value the option does not take. */
+export function parseArgs(rawArgs: readonly string[]): CLIArgs {
   const args = createDefaultCLIArgs();
-  const positional: string[] = [];
-
-  for (let index = 0; index < rawArgs.length; index += 1) {
-    const token = rawArgs[index];
-    if (applyCLIToggleArg(args, token)) {
-      continue;
-    }
-    const nextIndex = consumeCLIValueArg(args, rawArgs, index);
-    if (nextIndex !== undefined) {
-      index = nextIndex;
-      continue;
-    }
-    if (consumeDeprecatedCLIArg(token)) {
-      if ((token === '--judge-window' || token === '--audio-offset-ms') && index + 1 < rawArgs.length) {
-        index += 1;
-      }
-      continue;
-    }
-    positional.push(token);
-  }
-
-  args.input = positional[0];
-  return args;
+  const { positional, given } = parseCLIOptions(rawArgs, CLI_OPTIONS, args, 1);
+  return { ...args, given, input: positional[0] };
 }
 
 /** The gauge types, in the order the CLI lists them. */
@@ -137,6 +131,9 @@ function parseCLIGauge(rawValue: string): GaugePick {
 
 function createDefaultCLIArgs(): CLIArgs {
   return {
+    help: false,
+    given: new Set(),
+    ignored: [],
     auto: false,
     autoScratch: false,
     kittyGraphics: true,
@@ -156,238 +153,8 @@ function createDefaultCLIArgs(): CLIArgs {
   };
 }
 
-function applyCLIToggleArg(args: CLIArgs, token: string): boolean {
-  switch (token) {
-    case '--auto':
-      args.auto = true;
-      args.autoScratch = false;
-      return true;
-    case '--auto-scratch':
-      args.auto = false;
-      args.autoScratch = true;
-      return true;
-    case '--ln-type-auto':
-      args.inferBmsLNTypeWhenMissing = true;
-      return true;
-    case '--no-ln-type-auto':
-      args.inferBmsLNTypeWhenMissing = false;
-      return true;
-    case '--show-invisible-notes':
-      args.showInvisibleNotes = true;
-      return true;
-    case '--no-show-invisible-notes':
-      args.showInvisibleNotes = false;
-      return true;
-    case '--compressor':
-      args.compressor = true;
-      return true;
-    case '--no-compressor':
-      args.compressor = false;
-      return true;
-    case '--limiter':
-      args.limiter = true;
-      return true;
-    case '--no-limiter':
-      args.limiter = false;
-      return true;
-    case '--debug-active-audio':
-      args.debugActiveAudio = true;
-      return true;
-    case '--no-audio':
-      args.audio = false;
-      return true;
-    case '--audio':
-      args.audio = true;
-      return true;
-    case '--no-end-on-failure':
-      args.endOnFailure = false;
-      return true;
-    case '--tui':
-      args.tui = true;
-      return true;
-    case '--no-tui':
-      args.tui = false;
-      return true;
-    case '--kitty-graphics':
-      args.kittyGraphics = true;
-      return true;
-    case '--no-kitty-graphics':
-      args.kittyGraphics = false;
-      return true;
-    case '--video-bga-streaming':
-      args.videoBGAStreaming = true;
-      return true;
-    case '--no-video-bga-streaming':
-      args.videoBGAStreaming = false;
-      return true;
-    default:
-      return false;
-  }
-}
-
-function consumeCLIValueArg(args: CLIArgs, rawArgs: string[], index: number): number | undefined {
-  const token = rawArgs[index];
-  const rawValue = rawArgs[index + 1];
-
-  switch (token) {
-    case '--speed':
-      args.speed = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--high-speed':
-      args.highSpeed = parseHighSpeedArg(rawValue);
-      return index + 1;
-    case '--tui-fps':
-      args.uiFPS = parseTuiFPSArg(rawValue);
-      return index + 1;
-    case '--tui-visible-notes-limit':
-      args.tuiVisibleNotesLimit = parseTUIVisibleNotesLimitArg(rawValue);
-      return index + 1;
-    case '--tui-note-height':
-      args.tuiNoteHeight = parseTUINoteHeightArg(rawValue);
-      return index + 1;
-    case '--image-resize-algorithm':
-      args.imageResizeAlgorithm = parseImageResizeAlgorithmArg(rawValue);
-      return index + 1;
-    case '--log-file':
-      args.logFile = readRequiredCLIPathArg(rawValue, '--log-file');
-      return index + 1;
-    case '--compressor-threshold-db':
-      args.compressorThresholdDb = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--compressor-ratio':
-      args.compressorRatio = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--compressor-attack-ms':
-      args.compressorAttackMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--compressor-release-ms':
-      args.compressorReleaseMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--compressor-makeup-db':
-      args.compressorMakeupDb = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--limiter-ceiling-db':
-      args.limiterCeilingDb = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--limiter-release-ms':
-      args.limiterReleaseMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--debug-judge-window':
-      args.judgeWindowMs = Number.parseInt(rawValue, 10);
-      return index + 1;
-    case '--chart-compatibility':
-      if (rawValue !== 'kaleidbeat-1.0.4') throw new Error('Expected --chart-compatibility kaleidbeat-1.0.4.');
-      args.chartCompatibility = rawValue;
-      return index + 1;
-    case '--ruleset':
-      args.judgeRuleset = parseCLIRuleset(rawValue);
-      return index + 1;
-    case '--bmson-total-mode':
-      if (rawValue !== 'beatoraja' && rawValue !== 'spec')
-        throw new Error('Expected --bmson-total-mode beatoraja or spec.');
-      args.bmsonTotalMode = rawValue;
-      return index + 1;
-    case '--opening-measure':
-      if (rawValue !== 'lr2' && rawValue !== 'off') throw new Error('Expected --opening-measure lr2 or off.');
-      args.openingMeasure = rawValue === 'off' ? 'OFF' : 'lr2';
-      return index + 1;
-    case '--gauge':
-      args.gauge = parseCLIGauge(rawValue);
-      return index + 1;
-    case '--render-audio':
-      args.renderAudioPath = rawValue;
-      return index + 1;
-    case '--soundfont':
-      args.soundFontPath = readRequiredCLIPathArg(rawValue, '--soundfont');
-      return index + 1;
-    case '--audio-tail':
-      args.audioTailSeconds = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--bgm-volume':
-      args.bgmVolume = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--volume':
-      args.volume = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--play-volume':
-    case '--key-volume':
-      args.playVolume = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--audio-head-padding-ms':
-      args.audioHeadPaddingMs = Number.parseInt(rawValue, 10);
-      return index + 1;
-    case '--audio-lead-ms':
-      args.audioLeadMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--audio-lead-max-ms':
-      args.audioLeadMaxMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--audio-lead-step-up-ms':
-      args.audioLeadStepUpMs = Number.parseFloat(rawValue);
-      return index + 1;
-    case '--audio-lead-step-down-ms':
-      args.audioLeadStepDownMs = Number.parseFloat(rawValue);
-      return index + 1;
-    default:
-      return undefined;
-  }
-}
-
-function consumeDeprecatedCLIArg(token: string): boolean {
-  if (token === '--audio-io-buffer-ms' || token === '--audio-io-high-water-ms' || token === '--audio-io-low-water-ms') {
-    throw new Error(`${token} is no longer supported; audio-io backend has been removed`);
-  }
-  if (token === '--audio-backend') {
-    throw new Error('--audio-backend is no longer supported; node-web-audio-api is always used');
-  }
-  if (token === '--audify-high-water-ms' || token === '--audify-low-water-ms') {
-    throw new Error(`${token} is no longer supported; audify backend has been removed`);
-  }
-  if (token === '--speaker-buffer-size' || token === '--speaker-samples-per-frame') {
-    throw new Error(`${token} is no longer supported; speaker backend has been removed`);
-  }
-  if (token === '--preview' || token === '--preview-audio') {
-    return true;
-  }
-  if (token === '--no-preview' || token === '--no-preview-audio') {
-    throw new Error(`${token} is no longer supported; music preview is always enabled`);
-  }
-  if (token === '--judge-window' || token === '--audio-offset-ms') {
-    return true;
-  }
-  if (token.startsWith('--audio-backend=')) {
-    throw new Error('--audio-backend is no longer supported; node-web-audio-api is always used');
-  }
-  if (token.startsWith('--judge-window=')) {
-    return true;
-  }
-  if (token.startsWith('--audio-offset-ms=')) {
-    return true;
-  }
-  if (token.startsWith('--audify-')) {
-    throw new Error(`${token.split('=')[0]} is no longer supported; audify backend has been removed`);
-  }
-  if (token.startsWith('--speaker-')) {
-    throw new Error(`${token.split('=')[0]} is no longer supported; speaker backend has been removed`);
-  }
-  return false;
-}
-
-function readRequiredCLIPathArg(raw: string | undefined, option: string): string {
-  if (typeof raw === 'string' && raw.length > 0) {
-    return raw;
-  }
-  throw new Error(`${option} expects a path`);
-}
-
-function parseHighSpeedArg(raw: string | undefined): number {
-  const parsed = Number.parseFloat(raw ?? '');
-  if (!Number.isFinite(parsed)) {
-    throw new Error('--high-speed expects a numeric value');
-  }
-  if (parsed < MIN_HIGH_SPEED || parsed > MAX_HIGH_SPEED) {
-    throw new Error(`--high-speed must be between ${MIN_HIGH_SPEED} and ${MAX_HIGH_SPEED}`);
-  }
+function parseHighSpeedArg(raw: string): number {
+  const parsed = parseCLINumber(raw, '--high-speed', { min: MIN_HIGH_SPEED, max: MAX_HIGH_SPEED });
   const steps = parsed / HIGH_SPEED_STEP;
   const roundedSteps = Math.round(steps);
   if (Math.abs(steps - roundedSteps) > 1e-9) {
@@ -396,115 +163,317 @@ function parseHighSpeedArg(raw: string | undefined): number {
   return roundedSteps * HIGH_SPEED_STEP;
 }
 
-function parseTuiFPSArg(raw: string | undefined): number {
-  const parsed = Number.parseFloat(raw ?? '');
-  if (!Number.isFinite(parsed)) {
-    throw new Error('--tui-fps expects a numeric value');
-  }
-  if (parsed <= 0) {
-    throw new Error('--tui-fps must be greater than 0');
-  }
-  return parsed;
-}
-
-function parseTUIVisibleNotesLimitArg(raw: string | undefined): number {
-  const parsed = Number.parseInt(raw ?? '', 10);
-  if (!Number.isFinite(parsed)) {
-    throw new Error('--tui-visible-notes-limit expects an integer value');
-  }
-  if (parsed <= 0) {
-    throw new Error('--tui-visible-notes-limit must be greater than 0');
-  }
-  return parsed;
-}
-
-function parseTUINoteHeightArg(raw: string | undefined): TUINoteHeight {
+function parseTUINoteHeightArg(raw: string): TUINoteHeight {
   if (raw === 'full') {
     return MAX_TUI_NOTE_HEIGHT;
   }
   if (raw === 'half') {
     return TUI_NOTE_HEIGHT_HALF;
   }
-  const parsed = Number.parseInt(raw ?? '', 10);
-  if (
-    Number.isFinite(parsed) &&
-    parsed >= MIN_TUI_NOTE_HEIGHT &&
-    parsed <= MAX_TUI_NOTE_HEIGHT &&
-    Number.isInteger(parsed)
-  ) {
+  const parsed = Number(raw);
+  if (Number.isInteger(parsed) && parsed >= MIN_TUI_NOTE_HEIGHT && parsed <= MAX_TUI_NOTE_HEIGHT) {
     return parsed as TUINoteHeight;
   }
   throw new Error('--tui-note-height must be an integer from 1 to 8, or the alias full or half');
 }
 
-function parseImageResizeAlgorithmArg(raw: string | undefined): ImageResizeAlgorithm {
-  if (typeof raw === 'string' && isImageResizeAlgorithm(raw)) {
-    return raw;
-  }
-  throw new Error('--image-resize-algorithm must be one of: nearest, lanczos');
+/** A pair that turns `member` on and off. */
+function toggle(name: string, member: ToggleName, help?: string | readonly string[]): CLIOption<CLIArgs> {
+  return {
+    switches: {
+      [`--${name}`]: (args) => void (args[member] = true),
+      [`--no-${name}`]: (args) => void (args[member] = false),
+    },
+    ...(help === undefined ? {} : { help }),
+  };
+}
+type ToggleName = {
+  [Name in keyof CLIArgs]-?: CLIArgs[Name] extends boolean ? Name : never;
+}[keyof CLIArgs];
+
+/** An option whose value is one of `values`, by the text that chooses each. */
+function choice<Value>(
+  name: string,
+  value: string,
+  values: Readonly<Record<string, Value>>,
+  store: (args: CLIArgs, value: Value) => void,
+  help: string | readonly string[],
+): CLIOption<CLIArgs> {
+  const expects = `one of: ${Object.keys(values).join(', ')}`;
+  return {
+    names: [name],
+    value,
+    expects,
+    read: (args, raw) => {
+      if (!Object.hasOwn(values, raw)) throw new Error(`Unknown ${name} "${raw}". Expected ${expects}.`);
+      store(args, values[raw]!);
+    },
+    help,
+  };
+}
+
+const number = cliNumberOption<CLIArgs>;
+const path = cliPathOption<CLIArgs>;
+
+/** Every option of `bms-player`. One that is not here is an error, and the usage lists what is. */
+const CLI_OPTIONS: readonly CLIOptionSection<CLIArgs>[] = [
+  {
+    title: 'Essential options:',
+    options: [
+      {
+        switches: {
+          '--auto': (args) => {
+            args.auto = true;
+            args.autoScratch = false;
+          },
+        },
+        help: 'Enable auto play mode (default: off)',
+      },
+      {
+        switches: {
+          '--auto-scratch': (args) => {
+            args.auto = false;
+            args.autoScratch = true;
+          },
+        },
+        help: 'Enable scratch auto mode (16ch/26ch only)',
+      },
+      number('--speed', '<rate>', 'speed', 'Playback speed multiplier (default: 1)', { above: 0 }),
+      number('--tui-fps', '<value>', 'uiFPS', `Target TUI refresh rate while playing (default: ${DEFAULT_TUI_FPS})`, {
+        above: 0,
+      }),
+      number(
+        '--tui-visible-notes-limit',
+        '<count>',
+        'tuiVisibleNotesLimit',
+        `Max notes considered in the visible render window (default: ${DEFAULT_TUI_VISIBLE_NOTES_LIMIT})`,
+        { integer: true, above: 0 },
+      ),
+      {
+        names: ['--tui-note-height'],
+        value: '<level>',
+        expects: 'an integer from 1 to 8, full or half',
+        read: (args, raw) => void (args.tuiNoteHeight = parseTUINoteHeightArg(raw)),
+        help: `Height of regular notes and judge line: 1-8, or full/half aliases (default: ${DEFAULT_TUI_NOTE_HEIGHT})`,
+      },
+      {
+        names: ['--high-speed'],
+        value: '<rate>',
+        expects: 'a numeric value',
+        read: (args, raw) => void (args.highSpeed = parseHighSpeedArg(raw)),
+        help: 'TUI note fall speed multiplier, 0.5-10.0 in 0.5 steps (default: 1.0)',
+      },
+      toggle('audio', 'audio', [
+        'Enable or disable in-game audio playback (default: on)',
+        'Audio backend: node-web-audio-api (fixed)',
+      ]),
+      path(
+        '--soundfont',
+        'soundFontPath',
+        'SoundFont for a .bmd chart or #MIDIFILE without one (default: fetched once and cached)',
+      ),
+      toggle('tui', 'tui', [
+        'Enable or disable TUI play screen (default: on in TTY)',
+        'When disabled, playback runs in AUTO mode and prints realtime trigger logs',
+      ]),
+      toggle('kitty-graphics', 'kittyGraphics', 'Kitty graphics protocol BGA rendering when supported (default: on)'),
+      toggle('video-bga-streaming', 'videoBGAStreaming', [
+        'Stream video BGA frames progressively (default: on)',
+        'When disabled, the full video BGA is decoded before playback (legacy behavior)',
+      ]),
+      {
+        names: ['--image-resize-algorithm'],
+        value: '<nearest|lanczos>',
+        expects: 'one of: nearest, lanczos',
+        read: (args, raw) => {
+          if (!isImageResizeAlgorithm(raw))
+            throw new Error('--image-resize-algorithm must be one of: nearest, lanczos');
+          args.imageResizeAlgorithm = raw;
+        },
+        help: `Resize algorithm for BGA/BANNER/STAGEFILE images (default: ${DEFAULT_IMAGE_RESIZE_ALGORITHM})`,
+      },
+      path('--log-file', 'logFile', [
+        'Write structured NDJSON logs to a file',
+        'Default: ~/.be-music/logs/player.ndjson',
+      ]),
+      { switches: { '--help': showHelp, '-h': showHelp }, help: 'Show this help' },
+    ],
+  },
+  {
+    title: 'Advanced tuning:',
+    options: [
+      toggle(
+        'show-invisible-notes',
+        'showInvisibleNotes',
+        'Show invisible channels (31-39/41-49) in TUI as green notes (default: off)',
+      ),
+      toggle('ln-type-auto', 'inferBmsLNTypeWhenMissing', 'Auto-detect omitted BMS #LNTYPE (default: off, Type 1)'),
+      path('--render-audio', 'renderAudioPath', 'Render audio preview before playing'),
+      number(
+        '--volume',
+        '<value>',
+        'volume',
+        'Global volume multiplier applied before bus-specific volumes (default: 1)',
+        { min: 0 },
+      ),
+      number(
+        '--bgm-volume',
+        '<value>',
+        'bgmVolume',
+        'Volume multiplier for non-play lanes (default: 1, 0 disables BGM)',
+        { min: 0 },
+      ),
+      number(
+        ['--key-volume', '--play-volume'],
+        '<value>',
+        'playVolume',
+        'Volume multiplier for playable/key sounds (default: 1)',
+        { min: 0 },
+      ),
+      number(
+        '--audio-tail',
+        '<seconds>',
+        'audioTailSeconds',
+        'Audio tail length when rendering playback buffer (default: 1.5)',
+        { min: 0 },
+      ),
+      toggle('compressor', 'compressor', 'Enable or disable output compressor (default: on)'),
+      number(
+        '--compressor-threshold-db',
+        '<db>',
+        'compressorThresholdDb',
+        'Compressor threshold in dBFS (default: -12)',
+        { max: 0 },
+      ),
+      number('--compressor-ratio', '<ratio>', 'compressorRatio', 'Compressor ratio (default: 2.5)', { min: 1 }),
+      number('--compressor-attack-ms', '<ms>', 'compressorAttackMs', 'Compressor attack time in ms (default: 8)', {
+        above: 0,
+      }),
+      number('--compressor-release-ms', '<ms>', 'compressorReleaseMs', 'Compressor release time in ms (default: 120)', {
+        above: 0,
+      }),
+      number('--compressor-makeup-db', '<db>', 'compressorMakeupDb', 'Compressor makeup gain in dB (default: 0)'),
+      toggle('limiter', 'limiter', 'Enable or disable output limiter (default: on)'),
+      number('--limiter-ceiling-db', '<db>', 'limiterCeilingDb', 'Limiter ceiling in dBFS (default: -0.3)', { max: 0 }),
+      number('--limiter-release-ms', '<ms>', 'limiterReleaseMs', 'Limiter release time in ms (default: 80)', {
+        above: 0,
+      }),
+      number(
+        '--audio-head-padding-ms',
+        '<ms>',
+        'audioHeadPaddingMs',
+        'Silent head padding before chart start (default: 0)',
+        { min: 0 },
+      ),
+      number('--audio-lead-ms', '<ms>', 'audioLeadMs', 'Base lead time for real-time mixer scheduling (default: 10)', {
+        above: 0,
+      }),
+      number(
+        '--audio-lead-max-ms',
+        '<ms>',
+        'audioLeadMaxMs',
+        'Maximum adaptive lead time under heavy load (default: 32)',
+        { above: 0 },
+      ),
+      number('--audio-lead-step-up-ms', '<ms>', 'audioLeadStepUpMs', 'Adaptive lead increment step (default: 1.5)', {
+        above: 0,
+      }),
+      number(
+        '--audio-lead-step-down-ms',
+        '<ms>',
+        'audioLeadStepDownMs',
+        'Adaptive lead decrement step (default: 0.5)',
+        { above: 0 },
+      ),
+    ],
+  },
+  {
+    title: 'Developer/debug:',
+    options: [
+      {
+        switches: { '--debug-active-audio': (args) => void (args.debugActiveAudio = true) },
+        help: 'Show currently sounding key-sound filenames on play screen (default: off)',
+      },
+      choice(
+        '--bmson-total-mode',
+        '<mode>',
+        { beatoraja: 'beatoraja', spec: 'spec' } as const,
+        (args, mode) => void (args.bmsonTotalMode = mode),
+        'bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
+      ),
+      choice(
+        '--opening-measure',
+        '<mode>',
+        { lr2: 'lr2', off: 'OFF' } as const,
+        (args, mode) => void (args.openingMeasure = mode),
+        'Chart with a note at its very start: lr2 (default, one measure later) | off',
+      ),
+      choice(
+        '--chart-compatibility',
+        '<version>',
+        { 'kaleidbeat-1.0.4': 'kaleidbeat-1.0.4' } as const,
+        (args, version) => void (args.chartCompatibility = version),
+        'kaleidbeat-1.0.4: use KaleidBeat branch and keyboard handling',
+      ),
+      {
+        names: ['--ruleset'],
+        value: '<name>',
+        expects: `one of: ${RULESET_IDS.join(', ')}`,
+        read: (args, raw) => void (args.judgeRuleset = parseCLIRuleset(raw)),
+        help: 'Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
+      },
+      {
+        names: ['--gauge'],
+        value: '<name>',
+        expects: `one of: ${CLI_GAUGES.join(', ')}`,
+        read: (args, raw) => void (args.gauge = parseCLIGauge(raw)),
+        help: [
+          `Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
+          "or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
+        ],
+      },
+      {
+        switches: { '--no-end-on-failure': (args) => void (args.endOnFailure = false) },
+        help: 'Keep playing after a survival gauge empties (default: the play ends there)',
+      },
+      number('--debug-judge-window', '<ms>', 'judgeWindowMs', 'Override BAD window for debugging', { above: 0 }),
+    ],
+  },
+  {
+    title: 'Options of earlier versions:',
+    options: [
+      // Music Select always plays the preview.
+      { switches: { '--preview': () => undefined, '--preview-audio': () => undefined } },
+      {
+        names: ['--judge-window', '--audio-offset-ms'],
+        value: '<ms>',
+        expects: 'a value',
+        read: (args, _raw, name) => void args.ignored.push(name),
+      },
+      { names: ['--no-preview', '--no-preview-audio'], removed: 'music preview is always enabled' },
+      { names: ['--audio-backend'], removed: 'node-web-audio-api is always used' },
+      {
+        names: ['--audio-io-buffer-ms', '--audio-io-high-water-ms', '--audio-io-low-water-ms'],
+        removed: 'audio-io backend has been removed',
+      },
+      { names: ['--audify-high-water-ms', '--audify-low-water-ms'], removed: 'audify backend has been removed' },
+      {
+        names: ['--speaker-buffer-size', '--speaker-samples-per-frame'],
+        removed: 'speaker backend has been removed',
+      },
+    ],
+  },
+];
+
+function showHelp(args: CLIArgs): void {
+  args.help = true;
 }
 
 export function printUsage(): void {
   process.stdout.write(
     [
       'Usage: bms-player <input.(bms|bme|bml|pms|bmc|bmd|bmson|n2s|lrs|json)|directory> [options]',
-      '',
-      'Essential options:',
-      '  --auto                    Enable auto play mode (default: off)',
-      '  --auto-scratch            Enable scratch auto mode (16ch/26ch only)',
-      '  --speed <rate>            Playback speed multiplier (default: 1)',
-      `  --tui-fps <value>        Target TUI refresh rate while playing (default: ${DEFAULT_TUI_FPS})`,
-      `  --tui-visible-notes-limit <count>  Max notes considered in the visible render window (default: ${DEFAULT_TUI_VISIBLE_NOTES_LIMIT})`,
-      `  --tui-note-height <level> Height of regular notes and judge line: 1-8, or full/half aliases (default: ${DEFAULT_TUI_NOTE_HEIGHT})`,
-      '  --high-speed <rate>       TUI note fall speed multiplier, 0.5-10.0 in 0.5 steps (default: 1.0)',
-      '  --audio / --no-audio      Enable or disable in-game audio playback (default: on)',
-      '                           Audio backend: node-web-audio-api (fixed)',
-      '  --soundfont <path>        SoundFont for a .bmd chart or #MIDIFILE without one (default: fetched once and cached)',
-      '  --tui / --no-tui          Enable or disable TUI play screen (default: on in TTY)',
-      '                           When disabled, playback runs in AUTO mode and prints realtime trigger logs',
-      '  --kitty-graphics          Enable Kitty graphics protocol BGA rendering when supported (default: on)',
-      '  --no-kitty-graphics       Disable Kitty graphics protocol BGA rendering',
-      '  --video-bga-streaming     Stream video BGA frames progressively (default: on)',
-      '  --no-video-bga-streaming  Decode full video BGA before playback (legacy behavior)',
-      `  --image-resize-algorithm <nearest|lanczos>  Resize algorithm for BGA/BANNER/STAGEFILE images (default: ${DEFAULT_IMAGE_RESIZE_ALGORITHM})`,
-      '  --log-file <path>         Write structured NDJSON logs to a file',
-      '                           Default: ~/.be-music/logs/player.ndjson',
-      '',
-      'Advanced tuning:',
-      '  --show-invisible-notes    Show invisible channels (31-39/41-49) in TUI as green notes',
-      '  --ln-type-auto            Auto-detect omitted BMS #LNTYPE (default: Type 1)',
-      '  --no-ln-type-auto         Disable BMS #LNTYPE auto-detection when omitted',
-      '  --render-audio <path>     Render audio preview before playing',
-      '  --volume <value>          Global volume multiplier applied before bus-specific volumes (default: 1)',
-      '  --bgm-volume <value>      Volume multiplier for non-play lanes (default: 1, 0 disables BGM)',
-      '  --key-volume <value>      Volume multiplier for playable/key sounds (alias: --play-volume, default: 1)',
-      '  --audio-tail <seconds>    Audio tail length when rendering playback buffer (default: 1.5)',
-      '  --compressor / --no-compressor',
-      '                            Enable or disable output compressor (default: on)',
-      '  --compressor-threshold-db Compressor threshold in dBFS (default: -12)',
-      '  --compressor-ratio        Compressor ratio (default: 2.5)',
-      '  --compressor-attack-ms    Compressor attack time in ms (default: 8)',
-      '  --compressor-release-ms   Compressor release time in ms (default: 120)',
-      '  --compressor-makeup-db    Compressor makeup gain in dB (default: 0)',
-      '  --limiter / --no-limiter  Enable or disable output limiter (default: on)',
-      '  --limiter-ceiling-db      Limiter ceiling in dBFS (default: -0.3)',
-      '  --limiter-release-ms      Limiter release time in ms (default: 80)',
-      '  --audio-head-padding-ms   Silent head padding before chart start (default: 0)',
-      '  --audio-lead-ms <ms>      Base lead time for real-time mixer scheduling (default: 10)',
-      '  --audio-lead-max-ms <ms>  Maximum adaptive lead time under heavy load (default: 32)',
-      '  --audio-lead-step-up-ms   Adaptive lead increment step (default: 1.5)',
-      '  --audio-lead-step-down-ms Adaptive lead decrement step (default: 0.5)',
-      '',
-      'Developer/debug:',
-      '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
-      '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
-      '  --opening-measure <mode>  Chart with a note at its very start: lr2 (default, one measure later) | off',
-      '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
-      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
-      `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
-      "                         or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
-      '  --no-end-on-failure    Keep playing after a survival gauge empties (default: the play ends there)',
-      '  --debug-judge-window <ms> Override BAD window for debugging',
+      ...describeCLIOptions(CLI_OPTIONS),
     ].join('\n') + '\n',
   );
 }
