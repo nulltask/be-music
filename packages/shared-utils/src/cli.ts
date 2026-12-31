@@ -22,3 +22,5 @@ export function isCLIEntryPoint(readModuleURL: () => unknown, options: CLIEntryP
   }
   return options.allowExecutableFallback === true && resolve(entry) === resolve(process.execPath);
 }
+
+export * from './cli-options.ts';
