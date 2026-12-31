@@ -99,7 +99,6 @@ export async function serveReleaseManifest(c: AppContext, distributionId: string
     'x-content-type-options': 'nosniff',
     'x-manifest-digest': digest,
   });
-  if (!isPrivate) headers.set('access-control-allow-origin', '*');
   if (etagMatches(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
   const object = await c.env.ARTIFACTS?.get(
     metadataDigest === undefined ? row.manifestKey : releaseManifestKey(row.id, digest),
