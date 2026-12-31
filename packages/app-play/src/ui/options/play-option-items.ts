@@ -155,13 +155,17 @@ const PLUGOUT_GAUGE_NAMES: Partial<Readonly<Record<GaugeType, string>>> = {
   'EX-EASY': 'EX EASY',
 };
 
+/** The gauges each source names other than {@link formatGaugeLabel} does. */
+const GAUGE_NAMES: Readonly<Record<RulesetId, Readonly<Partial<Record<GaugeType, string>>>>> = {
+  lr2: { 'ASSIST-EASY': 'ASSIST EASY' },
+  beatoraja: { 'ASSIST-EASY': 'ASSIST EASY', GROOVE: 'NORMAL', DEATH: 'HAZARD' },
+  dx: { 'ASSIST-EASY': 'ASSISTED EASY', GROOVE: 'NORMAL' },
+  plugout: PLUGOUT_GAUGE_NAMES,
+};
+
 /** A gauge's name as its source spells it: beatoraja's and AC's GROOVE is NORMAL, beatoraja's DEATH its HAZARD. */
 function gaugeName(source: RulesetId, type: GaugeType): string {
-  if (source === 'plugout') return PLUGOUT_GAUGE_NAMES[type] ?? formatGaugeLabel(type) ?? type;
-  if (type === 'ASSIST-EASY') return source === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY';
-  if (type === 'DEATH' && source === 'beatoraja') return 'HAZARD';
-  if (type === 'GROOVE' && source !== 'lr2') return 'NORMAL';
-  return formatGaugeLabel(type) ?? type;
+  return GAUGE_NAMES[source][type] ?? formatGaugeLabel(type) ?? type;
 }
 
 /**
@@ -245,21 +249,17 @@ export function practiceGaugeItems(
   ];
 }
 
-/**
- * The lowest auto-shift gauge under `ruleset`, named as the ruleset's own gauges (#933). LR2 and plugout have no ASSIST
- * EASY (the engine reads it as EASY), so their lowest choice is EASY.
- */
+/** LR2 and plugout have no ASSIST EASY (the engine reads it as EASY), so their lowest choice is EASY. */
+const BOTTOM_SHIFTABLE_GAUGES: Readonly<Record<RulesetId, readonly PlayOptions['bottomShiftableGauge'][]>> = {
+  lr2: ['EASY', 'GROOVE'],
+  beatoraja: ['ASSIST-EASY', 'EASY', 'GROOVE'],
+  dx: ['ASSIST-EASY', 'EASY', 'GROOVE'],
+  plugout: ['EASY', 'GROOVE'],
+};
+
+/** The lowest auto-shift gauge under `ruleset`, named as the ruleset's own gauges (#933). */
 export function bottomShiftableGaugeItems(ruleset: RulesetId): PlayOptionItem<PlayOptions['bottomShiftableGauge']>[] {
-  if (ruleset === 'lr2' || ruleset === 'plugout')
-    return [
-      { text: 'EASY', value: 'EASY' },
-      { text: ruleset === 'lr2' ? 'GROOVE' : 'NORMAL', value: 'GROOVE' },
-    ];
-  return [
-    { text: ruleset === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY', value: 'ASSIST-EASY' },
-    { text: 'EASY', value: 'EASY' },
-    { text: 'NORMAL', value: 'GROOVE' },
-  ];
+  return BOTTOM_SHIFTABLE_GAUGES[ruleset].map((value) => ({ text: gaugeName(ruleset, value), value }));
 }
 
 /**
