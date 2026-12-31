@@ -19,6 +19,7 @@ import { resolveGenericBmsonKeyCount } from '@be-music/chart-model';
  */
 
 import {
+  browseCursor,
   browseEntries,
   BUILT_IN_KEYS_FILTER_CYCLE,
   SUPPORTED_KEYS_FILTERS,
@@ -147,9 +148,38 @@ function openOffer(library: Library, state: BrowseState): BrowseState {
 }
 
 /**
+ * {@link restoreBrowse}, for a link's position (`locate`) on the chart or Course it names whatever the player searched
+ * for or filtered by before: what hides it is cleared, the search first and then as few of the filters as do. A bar
+ * nothing hides (the library does not list it) leaves them as they are.
+ */
+function restoreInSight(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
+  const restored = restoreBrowse(library, snapshot);
+  const { focusKey, otherFocusKey, list } = snapshot;
+  if (snapshot.locate !== true || focusKey === undefined) return restored;
+  const inSight = ({ state }: BrowseRestore): boolean => {
+    const entry = browseEntries(library, state)[browseCursor(state)];
+    const key = entry && libraryEntryKey(entry);
+    return key !== undefined && (key === focusKey || key === otherFocusKey);
+  };
+  if (inSight(restored)) return restored;
+  const cleared: readonly Partial<BrowseListOptions>[] = [
+    {},
+    { difficultyFilter: 'ALL' },
+    { keysFilter: 'ALL' },
+    { keysFilter: 'ALL', difficultyFilter: 'ALL' },
+  ];
+  for (const filters of cleared) {
+    const shown = restoreBrowse(library, { ...snapshot, searchText: '', list: { ...list, ...filters } });
+    if (inSight(shown)) return shown;
+  }
+  return restored;
+}
+
+/**
  * Takes a saved browse position back over `library` (`restoreBrowse`). What the snapshot does not say is taken from
  * `current`, the state in force: the search and the favourites, and the list options. Under a policy that keeps the
- * list options in the play options, those in force win over the snapshot's.
+ * list options in the play options, those in force win over the snapshot's. A link's position clears the search and the
+ * filters that hide its bar ({@link restoreInSight}); the caller takes the filters of the state returned.
  */
 export function restoreSelectBrowse(
   library: Library,
@@ -159,7 +189,7 @@ export function restoreSelectBrowse(
   previous?: Library,
 ): BrowseRestore {
   const list = policy.listOptions === 'play-options' ? current.list : (snapshot.list ?? current.list);
-  const restored = restoreBrowse(library, {
+  const restored = restoreInSight(library, {
     searchText: current.searchText,
     favorites: current.favorites,
     ...snapshot,
