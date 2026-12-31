@@ -2,13 +2,16 @@
 // what it read when it opened would undo what the others kept since, so the stored value is the one that counts: before
 // each change it is read again when another tab wrote it, and the change is made on top of it. Reading and writing are two
 // steps, so tabs that save at the same instant take turns through a lock (`withPageLock`). A value is therefore stored a
-// moment after it changed: read it from its store, which has the change at once, and not from storage.
+// moment after it changed: read it from its store, which has the change at once, and not from storage. A document that a
+// newer player wrote is left as it is (`isFromNewerPlayer`): the changes made here then last the visit.
+import { isFromNewerPlayer, type PlayerStorage, type StorageKey } from './player-storage.ts';
+import { registeredKey } from './services/library-owner.ts';
 
 /** The part of `localStorage` a {@link SharedStore} uses. */
-export type SharedStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SharedStorage = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 export interface SharedStoreOptions {
-  readonly key: string;
+  readonly key: StorageKey;
   /** The storage, looked up at each use: where it is blocked (this throws, or answers none) the value lasts the visit. */
   readonly storage: () => SharedStorage | undefined;
   /**
@@ -71,6 +74,8 @@ export class SharedStore {
   private readonly options: SharedStoreOptions;
   /** The stored text the value in memory was last read from or written as; `undefined` while storage is blocked. */
   private seen: string | null | undefined;
+  /** Whether {@link seen} is a newer player's document, which the value in memory is neither read from nor written over. */
+  private newer = false;
   /** The changes made since the value was last written, made again when another tab's value takes its place. */
   private unsaved: (() => unknown)[] = [];
   /** Whether a save waits for its turn. It writes every change made until then. */
@@ -80,17 +85,17 @@ export class SharedStore {
 
   public constructor(options: SharedStoreOptions) {
     this.options = options;
-    this.seen = this.storedText();
-    if (typeof this.seen === 'string') options.read(this.seen);
+    this.see(this.storedText());
+    if (typeof this.seen === 'string' && !this.newer) options.read(this.seen);
   }
 
   /** Takes over what another tab stored since this one last read or wrote the value, with the unsaved changes on top. */
   public refresh(): void {
     const text = this.storedText();
     if (text === undefined || this.seen === undefined || text === this.seen) return;
-    this.seen = text;
+    this.see(text);
     // A value left as it is has the unsaved changes already.
-    if (this.options.read(text) !== false) for (const change of this.unsaved) change();
+    if (!this.newer && this.options.read(text) !== false) for (const change of this.unsaved) change();
   }
 
   /** Makes a change to the value as it is stored now, for {@link save} to write. It may run again, so it takes no clock. */
@@ -142,6 +147,7 @@ export class SharedStore {
 
   private storeValue(): void {
     this.refresh();
+    if (this.newer) return;
     try {
       const storage = this.options.storage();
       if (storage === undefined) return;
@@ -152,6 +158,12 @@ export class SharedStore {
     } catch {
       // The changes stay unsaved, and are written with the next one.
     }
+  }
+
+  private see(text: string | null | undefined): void {
+    this.seen = text;
+    const document = registeredKey(this.options.key)?.document;
+    this.newer = typeof document === 'object' && isFromNewerPlayer(text, document);
   }
 
   private storedText(): string | null | undefined {

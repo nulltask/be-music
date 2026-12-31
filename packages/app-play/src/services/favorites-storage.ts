@@ -1,5 +1,6 @@
-import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { StoredValue } from './stored-list.ts';
+import type { PlayerStorage } from '../player-storage.ts';
 // The player's favourites, kept across visits: the charts and the music they marked on the select screen, by chart id
 // (`BrowseFavorites`). A favourite is a mark of the player's own, not a reason a chart is in the library.
 import type { BrowseFavorites } from '@be-music/player-scene-model';
@@ -35,10 +36,10 @@ export function unknownFavorites(value: unknown): Record<string, unknown> {
  * The favourites as `storage` has them, or none when it is blocked or it is unknown whose they are. The page's own are
  * {@link storedFavorites}, where a mark just made counts before it is stored.
  */
-export function readStoredFavorites(storage: Pick<Storage, 'getItem'> | undefined): BrowseFavorites {
+export function readStoredFavorites(storage: Pick<PlayerStorage, 'getItem'> | undefined): BrowseFavorites {
   if (currentLibraryOwner() === UNVERIFIED_OWNER) return NO_FAVORITES;
   try {
-    return parseStoredFavorites(storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)));
+    return parseStoredFavorites(storage?.getItem(storageKey(FAVORITES_STORAGE_KEY)));
   } catch {
     return NO_FAVORITES;
   }

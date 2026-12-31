@@ -1,5 +1,5 @@
 import { DEFAULT_COURSE_TABLE_URLS, readStoredCourseTableURLs } from './course-table-import.ts';
-import { LOCAL_OWNER, LOCAL_ONLY_KEY, setLibraryOwner } from './services/library-owner.ts';
+import { LOCAL_OWNER, setLibraryOwner } from './services/library-owner.ts';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
@@ -253,7 +253,7 @@ describe('OptionSettingsSync', () => {
 
 test('local mode saves and resets without enabling or contacting online services', async () => {
   const storage = memory();
-  storage.setItem(LOCAL_ONLY_KEY, '1');
+  storage.setItem('be-music.local-only', '1');
   const doFetch = vi.fn<typeof fetch>();
   const sync = new OptionSettingsSync({ storage, fetch: doFetch });
   setLibraryOwner(LOCAL_OWNER);
@@ -263,7 +263,7 @@ test('local mode saves and resets without enabling or contacting online services
     await sync.flush();
     expect(readStoredOptionSettings(storage)?.settings.gauge).toBe('HARD');
     await sync.reset();
-    expect(storage.getItem(LOCAL_ONLY_KEY)).toBe('1');
+    expect(storage.getItem('be-music.local-only')).toBe('1');
     expect(doFetch).not.toHaveBeenCalled();
   } finally {
     setLibraryOwner(undefined);

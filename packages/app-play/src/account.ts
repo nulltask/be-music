@@ -1,5 +1,6 @@
 import { localOnly } from './local-only.ts';
-import { libraryOwner } from './services/library-owner.ts';
+import type { PlayerStorage } from './player-storage.ts';
+import { libraryOwner, storageKey } from './services/library-owner.ts';
 import { playerText } from './player-copy.ts';
 
 /** The player's Scoreboard account as `GET /api/v0/me` reports it. */
@@ -280,10 +281,10 @@ export function shouldTurnOnSubmitting(
 export const START_ACCOUNT_STATE_KEY = 'be-music.start-account-state';
 
 /** The account state the start card last showed in this browser; signed out on a first visit or blocked storage. */
-export function readStartAccountState(storage: Pick<Storage, 'getItem'> | undefined): AccountChip['state'] {
+export function readStartAccountState(storage: Pick<PlayerStorage, 'getItem'> | undefined): AccountChip['state'] {
   let value: string | null = null;
   try {
-    value = storage?.getItem(START_ACCOUNT_STATE_KEY) ?? null;
+    value = storage?.getItem(storageKey(START_ACCOUNT_STATE_KEY)) ?? null;
   } catch {
     // Blocked storage: a first visit.
   }
@@ -293,10 +294,10 @@ export function readStartAccountState(storage: Pick<Storage, 'getItem'> | undefi
 /** Remembers the account state the start card shows (see {@link readStartAccountState}). */
 export function rememberStartAccountState(
   state: AccountChip['state'],
-  storage: Pick<Storage, 'setItem'> | undefined,
+  storage: Pick<PlayerStorage, 'setItem'> | undefined,
 ): void {
   try {
-    storage?.setItem(START_ACCOUNT_STATE_KEY, state);
+    storage?.setItem(storageKey(START_ACCOUNT_STATE_KEY), state);
   } catch {
     // Blocked storage: the next visit shapes the placeholder as a first one.
   }

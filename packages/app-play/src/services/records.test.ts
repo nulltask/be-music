@@ -10,6 +10,9 @@ import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
+import { CHART_BEST_RECORDS_STORAGE_KEY } from '../chart-best-records.ts';
+import { DAN_RANKS_STORAGE_KEY } from '../dan-ranks.ts';
+import { LOCAL_STORAGE } from '../player-storage.ts';
 import { PLAYER_TOTALS_STORAGE_KEY } from '../player-totals.ts';
 import { seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { RecordsService } from './records.ts';
@@ -805,5 +808,35 @@ describe('RecordsService in several tabs', () => {
     first.countPlay(played(true));
     expect([...first.chartBestRecords.keys()]).toEqual(['lr2:path:b.bms', 'lr2:path:c.bms']);
     expect(first.playerTotals.plays).toBe(2);
+    // They stay for the player that wrote them.
+    expect(new Set(stored.values())).toEqual(new Set(['{"version":99}']));
+  });
+
+  /** A play of each kind the three documents hold. */
+  const playOfEach = (service: RecordsService): void => {
+    service.recordPlayUnder('lr2:path:a.bms', PLAY);
+    service.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    service.countPlay(played(true));
+  };
+
+  test.each([CHART_BEST_RECORDS_STORAGE_KEY, DAN_RANKS_STORAGE_KEY, PLAYER_TOTALS_STORAGE_KEY] as const)(
+    'leaves the %s of a newer player as it is, and keeps the visit in memory',
+    (key) => {
+      const { version, firstStable } = LOCAL_STORAGE[key].document;
+      const newer = JSON.stringify({ version: Math.max(version + 1, firstStable), records: {} });
+      const stored = stubStorage({ [key]: newer });
+      const service = records(library({}));
+      playOfEach(service);
+      flushSharedStores();
+      expect(stored.get(key)).toBe(newer);
+      expect(stored.size).toBe(3);
+      expect([service.chartBestRecords.size, service.danRanks.size, service.playerTotals.plays]).toEqual([1, 1, 1]);
+    },
+  );
+
+  test('replaces the best records of a version from before versions started at 0', () => {
+    const stored = stubStorage({ [CHART_BEST_RECORDS_STORAGE_KEY]: '{"version":3,"records":{}}' });
+    playOfEach(records(library({})));
+    expect(JSON.parse(stored.get(CHART_BEST_RECORDS_STORAGE_KEY)!)).toMatchObject({ version: 0 });
   });
 });

@@ -20,6 +20,7 @@ import {
 } from '../bga-camera-settings.ts';
 import { playerText } from '../player-copy.ts';
 import { SharedStore } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 import { defaultSettingStorage, type SettingStorage } from './settings.ts';
 
 /**
@@ -77,7 +78,7 @@ export class BGACameraService {
   public constructor(deps: BGACameraServiceDeps) {
     this.deps = deps;
     this.store = new SharedStore({
-      key: BGA_CAMERA_STORAGE_KEY,
+      key: storageKey(BGA_CAMERA_STORAGE_KEY),
       storage: () => deps.storage ?? defaultSettingStorage(),
       read: (text) => {
         this.keptSettings = parseStoredBGACameraSettings(text);

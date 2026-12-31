@@ -2,6 +2,7 @@
 // BEGINNER … 5 INSANE) and level (`#PLAYLEVEL`) for a chart, kept in this browser and put over the chart's own each time
 // the library is read. A chart is known by its path and title, so the same folder dropped again keeps its edits.
 import type { LibraryChart } from '@be-music/player-scene-model';
+import { storageKey } from './services/library-owner.ts';
 import { SharedMap, type SharedStorage } from './shared-store.ts';
 
 /** Where the edits are kept. */
@@ -50,7 +51,7 @@ export function storedChartLevelEdits(
   storage: () => SharedStorage | undefined = () => globalThis.localStorage,
 ): SharedMap<ChartLevelEdit> {
   return new SharedMap({
-    key: CHART_LEVEL_EDITS_STORAGE_KEY,
+    key: storageKey(CHART_LEVEL_EDITS_STORAGE_KEY),
     storage,
     parse: parseChartLevelEdits,
     serialize: (edits) => JSON.stringify(Object.fromEntries(edits)),

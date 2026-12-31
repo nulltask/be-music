@@ -1,10 +1,9 @@
 // Where the plays on their way to the Scoreboard, and the bests it has taken, are kept (`scoreboard-outbox.ts`): in
 // IndexedDB, since a replay with its chart documents is too large for `localStorage`.
 import type { OutboxStore } from '../scoreboard-outbox.ts';
+import { openPlayerDatabase } from './library-owner.ts';
 
 export const OUTBOX_DB_NAME = 'be-music-scoreboard-outbox';
-/** 2 adds the bests, and the index that finds the plays waiting beside them. */
-const OUTBOX_DB_VERSION = 2;
 const PLAYS_STORE = 'plays';
 const BESTS_STORE = 'bests';
 const PLACE_INDEX = 'place';
@@ -13,7 +12,7 @@ const PLACE_KEY_PATH = ['owner', 'standing.ruleset', 'standing.board', 'standing
 
 function openOutboxDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open(OUTBOX_DB_NAME, OUTBOX_DB_VERSION);
+    const open = openPlayerDatabase(OUTBOX_DB_NAME);
     open.onupgradeneeded = () => {
       const stores = open.result.objectStoreNames;
       const plays = stores.contains(PLAYS_STORE)

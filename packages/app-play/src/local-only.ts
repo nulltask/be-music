@@ -1,8 +1,13 @@
 // A separate device preference: deciding whether to contact the account service cannot require a session.
-import { LOCAL_ONLY_KEY } from './services/library-owner.ts';
+import type { PlayerStorage } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
+
+const LOCAL_ONLY_KEY = 'be-music.local-only';
+
 export const localOnly = (() => {
   try {
-    return globalThis.localStorage?.getItem(LOCAL_ONLY_KEY) === '1';
+    const storage: PlayerStorage | undefined = globalThis.localStorage;
+    return storage?.getItem(storageKey(LOCAL_ONLY_KEY)) === '1';
   } catch {
     return false;
   }
@@ -10,7 +15,8 @@ export const localOnly = (() => {
 
 /** Keeps the choice for the next time the page opens. Throws where storage refuses it, for the control to say so. */
 export function storeLocalOnly(on: boolean): void {
-  localStorage.setItem(LOCAL_ONLY_KEY, on ? '1' : '0');
+  const storage: PlayerStorage = localStorage;
+  storage.setItem(storageKey(LOCAL_ONLY_KEY), on ? '1' : '0');
 }
 
 if (localOnly && typeof document !== 'undefined') {

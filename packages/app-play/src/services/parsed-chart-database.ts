@@ -5,10 +5,10 @@
 
 import type { ParseChartTaskResult } from '@be-music/player-browser';
 import type { ParsedChartCache } from '@be-music/player-browser/collection';
+import { openPlayerDatabase } from './library-owner.ts';
 
 /** The parsed charts' database. */
 export const PARSED_CHART_DB_NAME = 'be-music-charts';
-const PARSED_CHART_DB_VERSION = 1;
 /** Each chart's parse result (`ParseChartTaskResult`), by its cache key. */
 const PARSED_CHARTS_STORE = 'parsedCharts';
 /** The stamp of the build that wrote the parse results, under {@link BUILD_KEY}. */
@@ -53,7 +53,7 @@ function complete(transaction: IDBTransaction): Promise<void> {
 
 function openParsedChartDatabase(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const open = factory.open(PARSED_CHART_DB_NAME, PARSED_CHART_DB_VERSION);
+    const open = openPlayerDatabase(PARSED_CHART_DB_NAME, factory);
     open.onupgradeneeded = () => {
       for (const store of [PARSED_CHARTS_STORE, META_STORE]) {
         if (!open.result.objectStoreNames.contains(store)) open.result.createObjectStore(store);
