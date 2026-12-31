@@ -356,6 +356,7 @@ function publishJudge(
   // sourcing channel — the LR2 9-key skin authors only the 1P judge plate (channels 22..25 belong to the central /
   // right half of the Pop'n nine-lane bank, not the second player). So are a generic keyboard and a foot pedal's chart.
   const side = resolvePlayLaneSide(ctx, channel);
+  const { combo, courseCombo } = playState;
   // The judgment goes with the moment, so a view keeps each lane's and each plate's own (a beatoraja skin's).
   ctx.theme.moment({
     kind: 'judge',
@@ -367,12 +368,12 @@ function publishJudge(
     ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
     ...(state.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: state.emptyPoorDeltaMs } : {}),
     combo: state.combo,
+    ...(courseCombo !== undefined ? { courseCombo: courseCombo.combo } : {}),
   });
   // Snapshot the verdict + combo for this side so DP rendering shows each lane group's *own* combo number — frozen at
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
   // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course. The
   // 2P player of a two-player play has none: one player plays a course.
-  const { combo, courseCombo } = playState;
   const timings = advanceJudgeSideTimings(
     ctx.judgeSideState[side].timings,
     judge,
@@ -966,7 +967,7 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
       ctx.longNotes.hellCharge(command.channel, command.beat, command.state);
       break;
   }
-  ctx.theme.moment({ kind: 'lane-command', command });
+  ctx.theme.moment({ kind: 'lane-command', command, at: ctx.playClock() });
 }
 
 /**

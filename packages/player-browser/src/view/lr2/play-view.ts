@@ -23,7 +23,7 @@ import {
  * the play from the skin's timing ({@link resolveLR2PlayTiming}) and handles its input.
  */
 
-import { chartToPlaySeconds, resolvePlayTime } from '@be-music/player-engine/replay';
+import { resolvePlayTime } from '@be-music/player-engine/replay';
 import { OFFSET_ALL } from '@be-music/skin-beatoraja';
 import type { LR2JudgeRegion, LR2Skin } from '@be-music/skin-lr2';
 import { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic, loadedLR2Skin } from '@be-music/skin-lr2';
@@ -316,29 +316,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.textureRetainer = retainer;
   }
 
-  /**
-   * Starts the skin's scene, ready and play timers from the clock when this view joins a play already running.
-   * Those moments were delivered to the view it replaces.
-   */
-  public joinRunningPlay(): void {
-    if (this.play.hasSceneStarted?.() !== true) return;
-    const now = this.play.playClock();
-    const startInput = this.skin.timing.startInput;
-    if (this.play.isIntroPlaying()) {
-      this.loaded = false;
-      this.beatorajaIds?.joinRunning(now, false);
-      this.timers.handle({ kind: 'scene-start', atMs: now }, startInput);
-      return;
-    }
-    const { chartStartSeconds, playedTempo } = this.play;
-    const at = now - chartToPlaySeconds(this.play.currentSeconds(), playedTempo, chartStartSeconds) * 1000;
-    this.loaded = true;
-    this.beatorajaIds?.joinRunning(at, true);
-    this.timers.handle({ kind: 'scene-start', atMs: at }, startInput);
-    this.timers.handle({ kind: 'load-end', atMs: at }, startInput);
-    this.timers.handle({ kind: 'play-start', atMs: at }, startInput);
-  }
-
   /** Builds the layers on `host` ahead of the first frame (a play loading off stage), so its textures can upload. */
   public prepareOn(host: PixiSceneHost): void {
     this.buildLayers(host);
@@ -607,8 +584,12 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       case 'lane':
         // A scratch press (a key, AUTO, or the auto scratch) kicks the turntable.
         if (event.action !== 'release' && event.channel !== this.play.footPedalChannel) {
-          this.turntable.impulse(event.channel, this.play.playClock());
+          this.turntable.impulse(event.channel, event.atMs);
         }
+        return;
+      case 'bomb':
+        // A bomb that has gone out since, of a play this view took over: the playfield has none to retire.
+        if (!this.play.bombStartedAt.has(event.channel)) this.timers.bombRetired(event.channel);
         return;
       // These change nothing but the timers.
       case 'input-start':
@@ -618,7 +599,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       case 'exit-close':
       case 'full-combo':
       case 'gauge':
-      case 'bomb':
       case 'bomb-retired':
       case 'lane-hold':
       case 'long-note-start':
@@ -633,12 +613,11 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** Keeps a judgment for its place on a skin that splits one player's judgments by lane. */
   private keepRegionJudgment(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
     if (this.timers.judgeRegions === 1) return;
-    const { courseCombo } = this.play.judgeSideState[event.side];
     this.regionJudgments.set(this.timers.judgeRegion(event), {
       judge: event.judge,
       ...(event.emptyPoor ? { emptyPoor: true } : {}),
       combo: event.combo ?? 0,
-      ...(courseCombo !== undefined ? { courseCombo } : {}),
+      ...(event.courseCombo !== undefined ? { courseCombo: event.courseCombo } : {}),
     });
   }
 

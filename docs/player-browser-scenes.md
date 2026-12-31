@@ -229,7 +229,7 @@ flowchart LR
 - **Frames** (`view/types.ts`). On every tick the session gives its view a frame built over the scene models:
   - `SelectFrame`: the library, the `BrowseState`, the list and its cursor, the play options and the records;
   - `DecideFrame`: the chart, the chart as the play will play it, the course stage and the loading progress;
-  - `PlayFrame`: the `PlayState`, the chart time, the notes, the held lanes and the events since the last frame;
+  - `PlayFrame`: the `PlayState`, the chart time, the notes, the held lanes and the events since the last frame. The session keeps the events of the play (`PlayViewHistory`), so the first frame of a view that takes over a running play brings all of them since the play's start or its last seek, each once and with its time (`atMs`). A view therefore builds up timers, plates and held notes from events alone, and needs no code for joining a play;
   - `ResultFrame`: the `PlayResult`, the chart as the play played it and how the run is presented.
 - **Intents.** The view sends back what the player asked for, per scene:
   - select: a browse command, start, a play option or a panel;
@@ -472,7 +472,7 @@ sequenceDiagram
 
 - `session/play/`:
   - `play-session.ts`: `PlaySession`, the composition, the clocks, the pause, the recording and the teardown; `play-session-state.ts`: its state; `play-options.ts`: its options (`PlaySessionOptions`); `play-session-theme.ts`: what it asks of its view (`PlaySessionTheme`) and the moments it raises (`PlayMoment`);
-  - `play-scene-session.ts`: the session as a `SceneSession`, its frames and intents; `play-view-events.ts`: the moments as view events;
+  - `play-scene-session.ts`: the session as a `SceneSession`, its frames and intents; `play-view-events.ts`: the moments as view events, and the history a view that takes over gets;
   - `play-chart.ts`: `prepareChart`, a replay's arrangement and the decide screen's draws; the lane options (RANDOM, MIRROR, S-RANDOM, SCATTER, DP FLIP) are the engine's `arrangeChartLanes` (`@be-music/player-engine/lanes`), so the arrangement is runtime-neutral and draws only from its seeds and the random the session passes;
   - `play-media.ts`: the audio graph, the samples, the BGA textures and videos, and their teardown;
   - `play-engine.ts`: the shared engine's launch, its UI signals, the judgements and lane effects, a seek's snapshot and the start of the ending; `play-seek.ts`: the seek command and the seeks waiting on it; `play-clock.ts`: the chart clock run on from a frame; `play-presentation.ts`: what a run shows apart from the play state (`PlayPresentation`);

@@ -49,6 +49,14 @@ describe('LR2Turntable', () => {
     expect(turntable.angleOf('1')).toBe(0);
   });
 
+  test('a press from long before the first update no longer drives the disc', () => {
+    const turntable = new LR2Turntable();
+    turntable.impulse('16', 1000);
+    turntable.update(60_000, { introPlaying: false, paused: true });
+    turntable.update(60_500, PLAYING);
+    expect(turntable.angleOf('1')).toBeCloseTo(Math.PI);
+  });
+
   test('reset puts the disc back at angle 0 with no streak', () => {
     const turntable = started();
     turntable.impulse('16', 1000);
