@@ -30,7 +30,13 @@ import {
 } from '../beatoraja/play/note-geometry.ts';
 import { MissedNotes } from '../beatoraja/play/missed-notes.ts';
 import type { PlayfieldRuntime } from '../shared/playfield/context.ts';
-import type { PlayfieldCell, PlayfieldCoverKind, PlayfieldMeasureLine, PlayfieldMissedNotes } from '../types.ts';
+import type {
+  PlayfieldCell,
+  PlayfieldCoverKind,
+  PlayfieldMeasureLine,
+  PlayfieldMissedNotes,
+  PlayFrame,
+} from '../types.ts';
 import { LR2DialectCharacters } from './dialect-characters.ts';
 import {
   BeatorajaScratchDiscs,
@@ -78,6 +84,7 @@ export class LR2DialectPlay {
   private readonly quarterClock = new BeatorajaQuarterClock();
   private readonly missed = { '1P': new MissedNotes(), '2P': new MissedNotes() };
   private play: PlayfieldRuntime;
+  private heldLanes: ReadonlySet<string> = new Set();
   private fit: BeatorajaNoteFit = PLAIN_NOTE_FIT;
   private readonly characters: LR2DialectCharacters;
   private readonly source: LR2DialectPlaySource;
@@ -112,9 +119,11 @@ export class LR2DialectPlay {
     this.characters.destroy();
   }
 
-  /** Moves on to the frame at chart time `seconds`, before anything draws. */
-  public follow(play: PlayfieldRuntime, seconds: number): void {
+  /** Moves on to the frame, before anything draws. */
+  public follow(frame: Pick<PlayFrame, 'playfield' | 'seconds' | 'heldLanes' | 'state' | 'second'>): void {
+    const { playfield: play, seconds } = frame;
     this.play = play;
+    this.heldLanes = frame.heldLanes;
     const now = play.playClock();
     this.discs.follow(now, { '1P': this.holdOf('1P'), '2P': this.holdOf('2P') });
     this.fit = {
@@ -122,15 +131,15 @@ export class LR2DialectPlay {
       pulse: this.resolvePulse(seconds, now),
     };
     if (this.skin.dialectElements?.missedNoteY === undefined) return;
-    this.missed['1P'].follow(play.playState.judgments, play.notes);
-    this.missed['2P'].follow(play.secondPlayer?.playState.judgments ?? [], play.notes);
+    this.missed['1P'].follow(frame.state.judgments, play.notes);
+    this.missed['2P'].follow(frame.second?.state.judgments ?? [], play.notes);
   }
 
   /** Which way a side's scratch is held: clockwise unless its input told otherwise. */
   private holdOf(side: '1P' | '2P'): ScratchHold['1P'] {
     const channel = SCRATCH_CHANNELS[side];
     const { play } = this;
-    if (channel === play.footPedalChannel || !play.pressedChannels.has(channel)) return undefined;
+    if (channel === play.footPedalChannel || !this.heldLanes.has(channel)) return undefined;
     return play.scratchInputs?.get(channel)?.direction === -1 ? 'ccw' : 'cw';
   }
 

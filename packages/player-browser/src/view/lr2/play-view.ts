@@ -66,6 +66,7 @@ import type { PlayChrome, PlayfieldRuntime } from '../shared/playfield/context.t
 import { uploadTextures } from '../shared/texture-upload.ts';
 import type {
   IntentSink,
+  JudgeSideState,
   PlayFrame,
   PlayIntent,
   PlayView,
@@ -221,7 +222,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.options = { ...options };
     this.nonstopBackBMP = options.nonstop?.stages.some((stage) => stage.backBMP !== undefined) === true;
     this.timing = resolveLR2PlayTiming(kit.skin);
-    this.timers = new LR2PlayTimers(play);
+    this.timers = new LR2PlayTimers(this);
     this.text = new LR2SkinText(kit.skin.systemFonts);
     this.backLayer.label = 'gameplay/skin-back';
     this.backLayer.eventMode = 'none';
@@ -365,8 +366,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   }
 
   public draw(frame: PlayFrame): void {
-    this.play = frame.playfield;
-    this.playFrame = frame;
+    this.showFrame(frame);
     for (const event of frame.events) this.handleEvent(event);
     this.root.visible = frame.shown;
     if (!frame.shown) this.displayInfo.hide();
@@ -376,16 +376,16 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.perf.beginTick();
     this.frameRate.tick(performance.now());
     this.perf.time('updateScores', () => {
-      this.updateNonstopStage();
+      this.updateNonstopStage(frame.seconds);
       this.showNonstopBackBMP();
-      this.timers.follow(this.timerPlayers(), this.play.playClock());
+      this.timers.follow(timerPlayersOf(frame), this.play.playClock());
       this.refreshSetup(frame);
       this.refreshState(frame);
-      this.dialect?.follow(this.play, frame.seconds);
+      this.dialect?.follow(frame);
       // The disc's angle this frame, before it draws.
       this.turntable.update(this.play.playClock(), {
         introPlaying: this.play.isIntroPlaying(),
-        paused: this.play.paused,
+        paused: frame.stage === 'paused',
       });
     });
     this.perf.time('render', () =>
@@ -577,7 +577,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         this.keepRegionJudgment(event);
         // The miss layer is a player's, not a side's: one player on both sides has 1P's alone.
         if (event.judge === 'BAD' || event.judge === 'POOR') {
-          this.lastMissAt.set(this.play.secondPlayer === undefined ? '1P' : event.side, event.atMs);
+          this.lastMissAt.set(this.playFrame.second === undefined ? '1P' : event.side, event.atMs);
         }
         return;
       case 'seek':
@@ -627,7 +627,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** The last judgment of a place: a player's own, or that of its share of the lanes on a skin that splits them. */
   public judgeStateOf(region: LR2JudgeRegion): LR2JudgeRegionState | undefined {
     if (this.timers.judgeRegions > 1) return this.regionJudgments.get(region);
-    return region === '3P' ? undefined : this.play.judgeSideState[region];
+    return region === '3P' ? undefined : this.playFrame.standing.judgeSides[region];
   }
 
   /**
@@ -640,7 +640,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.nonstopStage = 0;
     this.lastMissAt.clear();
     this.regionJudgments.clear();
-    this.refreshSetup();
     if (this.skin.dialect === 'beatoraja') {
       const judgeTimer = this.skin.dialectElements?.judgeTimer;
       this.beatorajaIds = new PlayIds(this.skin, this.play, {
@@ -652,26 +651,14 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.dialectCharts?.destroy();
       this.dialectCharts = new LR2DialectCharts(this.beatorajaIds.charts);
     }
-    this.refreshState();
   }
 
-  /** Makes the setup again when the play or the frame has something else to make it of; without a frame, from the play. */
-  private refreshSetup(frame?: PlayFrame): void {
+  /** Makes the setup again when the play or the frame has something else to make it of. */
+  private refreshSetup(frame: PlayFrame): void {
     const source = readLR2PlaySetupSource(this.play, frame);
     if (this.setupSource !== undefined && isSameLR2PlaySetupSource(this.setupSource, source)) return;
     this.setupSource = source;
     this.lr2Setup = createLR2PlaySetup(source, this.options, this.skin);
-  }
-
-  /** Both players as the timers follow them; see {@link LR2PlayTimers.follow}. */
-  private timerPlayers(): Parameters<LR2PlayTimers['follow']>[0] {
-    const { score, playState, secondPlayer } = this.play;
-    return {
-      '1P': timerPlayerOf(score, playState),
-      ...(secondPlayer !== undefined
-        ? { '2P': timerPlayerOf(secondPlayer.score, secondPlayer.playState, secondPlayer.gauge !== undefined) }
-        : {}),
-    };
   }
 
   /**
@@ -679,16 +666,15 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
    * time and the frame rate. NOWBPM freezes at an LR2 negative-BPM reversal and shows a stitched NONSTOP play's stage
    * BPM (`displayBPM`).
    */
-  private refreshState(frame?: PlayFrame): void {
+  private refreshState(frame: PlayFrame): void {
     const setup = this.lr2Setup;
     if (setup === undefined) return;
     const play = this.play;
-    const seconds = play.currentSeconds();
-    const bpm = play.displayBPM(seconds);
-    const second = play.secondPlayer;
+    const { seconds, bpm, second, standing } = frame;
+    const { score } = standing;
     // The target (its EX score now and over the chart): numbers 151 / 153, bar graphs 14 / 15. A replay ghost paces as
     // it was played; a fixed target (a rank border, a score rate, a ranking place) advances with the notes judged.
-    const targets = frame?.scoreTargets;
+    const targets = frame.scoreTargets;
     const targetName = targets?.targetLabel !== undefined ? { name: targets.targetLabel } : {};
     const target =
       targets?.targetPaceEXScore !== undefined
@@ -699,14 +685,13 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
           }
         : targets?.targetEXScore !== undefined
           ? {
-              exScore: resolveLinearTargetPace(targets.targetEXScore, play.score),
+              exScore: resolveLinearTargetPace(targets.targetEXScore, score),
               finalEXScore: targets.targetEXScore,
               ...targetName,
             }
           : undefined;
     const best = targets?.bestEXScore;
     const now = play.playClock();
-    const { score } = play;
     this.timers.followScore(
       {
         exScore: score.exScore,
@@ -718,14 +703,14 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       now,
     );
     this.lr2State = resolveLR2PlayState(setup, {
-      play: frame?.state ?? play.playState,
-      score: play.score,
+      play: frame.state,
+      score,
       seconds,
       time: resolvePlayTime(seconds, play.resolveChartDurationSeconds(), play.playedTempo),
       loaded: this.loaded,
-      ...(frame?.progress !== undefined ? { loadProgress: frame.progress } : {}),
+      ...(frame.progress !== undefined ? { loadProgress: frame.progress } : {}),
       ...(this.options.nonstop !== undefined ? { nonstopStage: this.nonstopStage } : {}),
-      displayedScore: play.displayedScore,
+      displayedScore: standing.displayedScore,
       ...(bpm !== undefined ? { bpm } : {}),
       // LR2 draws a number of its own dice while the BPM is 0 or negative.
       rolledBPM: 1 + Math.floor(Math.random() * 998),
@@ -734,33 +719,33 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       ...(second !== undefined
         ? {
             secondPlayer: {
-              play: frame?.state2P ?? second.playState,
+              play: second.state,
               score: second.score,
             },
           }
         : {}),
-      judgeTimingMs: this.playFrame?.playOptions.judgeTimingMs ?? 0,
+      judgeTimingMs: frame.playOptions.judgeTimingMs,
       judgments: {
         '1P': lr2JudgmentOf(this.judgeStateOf('1P')),
         '2P': lr2JudgmentOf(this.judgeStateOf('2P')),
       },
       lastHitMs: {
-        ...lastHitOf('1P', play.judgeSideState['1P']),
-        ...lastHitOf('2P', play.judgeSideState['2P']),
+        ...lastHitOf('1P', standing.judgeSides['1P']),
+        ...lastHitOf('2P', standing.judgeSides['2P']),
       },
       missShown: { '1P': this.missShownAt('1P', now), '2P': this.missShownAt('2P', now) },
-      ...(frame?.coverKeysHeld !== undefined ? { coverKeysHeld: frame.coverKeysHeld } : {}),
+      ...(frame.coverKeysHeld !== undefined ? { coverKeysHeld: frame.coverKeysHeld } : {}),
       ...(best !== undefined
         ? {
             best: {
-              exScore: targets?.bestPaceEXScore ?? resolveLinearTargetPace(best, play.score),
+              exScore: targets?.bestPaceEXScore ?? resolveLinearTargetPace(best, score),
               finalEXScore: best,
             },
           }
         : {}),
       ...(target !== undefined ? { target } : {}),
     });
-    if (frame !== undefined && this.beatorajaIds !== undefined) {
+    if (this.beatorajaIds !== undefined) {
       this.lr2State = withBeatorajaIds(this.lr2State, this.beatorajaIds.read(play, frame, this.loaded));
     }
   }
@@ -770,10 +755,10 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
    * (`resolveLR2NonstopStage`). It moves the stage ops (280-289) and the title; the skin stays as parsed for the first
    * stage, as LR2 reads it once for the whole play.
    */
-  private updateNonstopStage(): void {
+  private updateNonstopStage(seconds: number): void {
     const nonstop = this.options.nonstop;
     if (nonstop === undefined || this.options.course === undefined) return;
-    this.nonstopStage = resolveLR2NonstopStage(nonstop.stages, this.play.currentSeconds());
+    this.nonstopStage = resolveLR2NonstopStage(nonstop.stages, seconds);
   }
 
   /**
@@ -915,18 +900,23 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 }
 
 /** How far off the last hit of `side` was, for one that has a timing. */
-function lastHitOf(
-  side: PlaySide,
-  state: PlayfieldRuntime['judgeSideState']['1P'],
-): NonNullable<LR2PlayFrame['lastHitMs']> {
+function lastHitOf(side: PlaySide, state: JudgeSideState): NonNullable<LR2PlayFrame['lastHitMs']> {
   const deltaMs = state.timings?.last?.deltaMs;
   return deltaMs !== undefined ? { [side]: deltaMs } : {};
 }
 
+/** Both players as the timers follow them; see {@link LR2PlayTimers.follow}. */
+function timerPlayersOf({ standing, state, second }: PlayFrame): Parameters<LR2PlayTimers['follow']>[0] {
+  return {
+    '1P': timerPlayerOf(standing.score, state),
+    ...(second !== undefined ? { '2P': timerPlayerOf(second.score, second.state, second.gauge !== undefined) } : {}),
+  };
+}
+
 /** A player as the timers follow them; `hasGauge` is whether the engine has given the gauge. */
 function timerPlayerOf(
-  score: PlayfieldRuntime['score'],
-  state: PlayfieldRuntime['playState'],
+  score: PlayFrame['standing']['score'],
+  state: PlayFrame['state'],
   hasGauge = true,
 ): LR2PlayTimerPlayer {
   const notesDone = score.total > 0 && countJudgmentTotals(score).judgedNotes >= score.total;

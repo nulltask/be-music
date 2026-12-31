@@ -21,37 +21,41 @@ import {
   type SkinlessGameplayChromeRuntime,
 } from './play-chrome.ts';
 
-function chromeContext(playFrame?: PlayChromeContext['playFrame']): PlayChromeContext {
+const STANDING = {
+  score: { total: 100, score: 0, exScore: 0, perfect: 0, great: 0, good: 0, bad: 0, poor: 0 },
+  gauge: { current: 20, max: 100, clearThreshold: 80, type: 'GROOVE' },
+  lastJudgeUntil: -1,
+  judgeSides: { '1P': { until: -1 } },
+};
+
+function chromeContext(frame: object = {}): PlayChromeContext {
   const play = {
-    score: { total: 100, score: 0, exScore: 0, perfect: 0, great: 0, good: 0, bad: 0, poor: 0 },
-    playState: { view: { hiSpeed: { player: 2 } }, combo: 0, maxCombo: 0, judgeTimings: [] },
-    currentSeconds: () => 0,
     resolveChartDurationSeconds: () => 60,
     chartPlayVariant: '7',
     laneChannels: ['11'],
-    pressedChannels: new Set(['11']),
     keyBeamStartedAt: new Map(),
     keyBeamFadeStartedAt: new Map(),
-    judgeSideState: { '1P': { until: -1 } },
     currentBeat: () => 0,
     nowBPM: () => 150,
-    displayBPM: () => 150,
     resolveLaneCovers: () => [],
     resolveVisibleMs: () => undefined,
-    gaugeState: { current: 20, max: 100, clearThreshold: 80, type: 'GROOVE' },
-    lastJudgeUntil: -1,
     playClock: () => 0,
     resolveJudgeRuleset: () => 'lr2',
     resolveChartMs: () => 0,
     playMoments: {},
     tempo: 1.25,
   };
-  return {
-    play,
-    options: {},
-    audioFrame: undefined,
-    ...(playFrame !== undefined ? { playFrame } : {}),
-  } as unknown as PlayChromeContext;
+  const playFrame = {
+    seconds: 0,
+    bpm: 150,
+    heldLanes: new Set(['11']),
+    state: { view: { hiSpeed: { player: 2 } }, combo: 0, maxCombo: 0, judgeTimings: [] },
+    standing: STANDING,
+    playOptions: { judgePosition: 0 },
+    autoPlay: false,
+    ...frame,
+  };
+  return { play, options: {}, audioFrame: undefined, playFrame } as unknown as PlayChromeContext;
 }
 
 test('hands the frame’s best record, course, player and lane option to the skin', () => {
@@ -61,7 +65,7 @@ test('hands the frame’s best record, course, player and lane option to the ski
       scoreTargets: { bestEXScore: 120 },
       course,
       playerName: 'Taro',
-      playOptions: { random1P: 'MIRROR' } as never,
+      playOptions: { random1P: 'MIRROR' },
       autoPlay: true,
     }),
   );
@@ -90,17 +94,13 @@ test('shows the lowest and highest BPM of the readout, and the main BPM the play
 test('paces the target and the judgment’s difference by the notes judged, whatever the empty POORs and mine hits', () => {
   // Halfway through a 100-note chart, every note a PGREAT; LR2's POOR counts the presses that hit nothing and the mines.
   const runtimeOf = (emptyPoor: number, minePoor: number) => {
-    const ctx = chromeContext({
-      scoreTargets: { targetEXScore: 180, targetLabel: 'RIVAL', bestEXScore: 160 },
-      playOptions: { random1P: 'OFF', judgeTargetDiff: true } as never,
-      autoPlay: false,
-    });
     const hits = { total: 100, score: 0, exScore: 100, perfect: 50, great: 0, good: 0, bad: 0 };
     const score = { ...hits, poor: minePoor, shownPoor: emptyPoor + minePoor, emptyPoor, minePoor };
-    Object.assign(ctx.play, {
-      score,
-      judgeSideState: { '1P': { judge: 'PERFECT', combo: 50, until: 1 } },
-      secondPlayer: { score, playState: ctx.play.playState },
+    const ctx = chromeContext({
+      scoreTargets: { targetEXScore: 180, targetLabel: 'RIVAL', bestEXScore: 160 },
+      playOptions: { random1P: 'OFF', judgeTargetDiff: true },
+      standing: { ...STANDING, score, judgeSides: { '1P': { judge: 'PERFECT', combo: 50, until: 1 } } },
+      second: { score, state: { gauge: 20, combo: 0, maxCombo: 0, judgeTimings: [] } },
     });
     return resolveSkinlessGameplayChromeRuntime(ctx);
   };
@@ -116,21 +116,18 @@ test('paces the target and the judgment’s difference by the notes judged, what
 });
 
 test('hands the skin a 9 KEY gauge and its clear border in percent, for either player', () => {
-  const ctx = chromeContext();
   const gauge = { current: 102, max: 120, clearThreshold: 84, type: 'NORMAL' };
-  const { score, playState } = ctx.play;
-  Object.assign(ctx.play, {
-    gaugeState: gauge,
-    secondPlayer: { score, playState: { ...playState, gauge: 85 }, gauge },
-  });
-  const runtime = resolveSkinlessGameplayChromeRuntime(ctx);
+  const state = { combo: 0, maxCombo: 0, judgeTimings: [], gauge: 85 };
+  const runtime = resolveSkinlessGameplayChromeRuntime(
+    chromeContext({ standing: { ...STANDING, gauge }, second: { score: STANDING.score, state, gauge } }),
+  );
   expect(runtime).toMatchObject({ gauge: 85, clearThreshold: 70 });
   expect(runtime.secondPlayer).toMatchObject({ gauge: 85, clearThreshold: 70 });
 });
 
 test('leaves out a best record of zero and what a frame does not carry', () => {
   const runtime = resolveSkinlessGameplayChromeRuntime(
-    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } as never, autoPlay: false }),
+    chromeContext({ scoreTargets: { bestEXScore: 0 }, playOptions: { random1P: 'OFF' } }),
   );
   expect(runtime.bestEXScore).toBeUndefined();
   expect(runtime.course).toBeUndefined();
@@ -185,15 +182,16 @@ test('keeps rendered lanes, chrome and BGA aligned when switching between DP and
     play: {
       laneChannels: ['16', '11', '12', '13', '14', '15', '18', '19', '21', '22', '23', '24', '25', '28', '29', '26'],
       chartPlayVariant: '14',
-      secondPlayer: undefined,
+      twoPlayer: false,
     },
+    playFrame: { playOptions: { judgePosition: 0 } },
     beMusicStage: cabinetStage,
     layoutMode: 'standard',
   } as unknown as LaneGeometryContext & BeMusicLayoutContext & BGATargetsContext;
   const dp = resolveLaneGeometry(ctx);
   const dpLayout = resolveBeMusicLayout(ctx);
-  const play = ctx.play as unknown as { secondPlayer: unknown };
-  play.secondPlayer = {};
+  const play = ctx.play as unknown as { twoPlayer: boolean };
+  play.twoPlayer = true;
   const battle = resolveLaneGeometry(ctx);
   const battleLayout = resolveBeMusicLayout(ctx);
   expect(battle).not.toBe(dp);
@@ -204,7 +202,7 @@ test('keeps rendered lanes, chrome and BGA aligned when switching between DP and
   const targets: Parameters<typeof collectBGATargets>[1] = [];
   collectBGATargets(ctx, targets);
   expect(targets[0]).toMatchObject(battleLayout.bga!);
-  play.secondPlayer = undefined;
+  play.twoPlayer = false;
   expect(resolveLaneGeometry(ctx)).toEqual(dp);
   expect(resolveBeMusicLayout(ctx)).toEqual(dpLayout);
 });
@@ -223,7 +221,6 @@ test('a video changes the monitor and target width together while keeping their 
     play: {
       laneChannels: ['16', '11', '12', '13', '14', '15', '18', '19'],
       chartPlayVariant: '7',
-      currentSeconds: () => seconds,
       bgaTimeline: {
         base: [
           { seconds: 0, bmpKey: 'image' },
@@ -232,6 +229,12 @@ test('a video changes the monitor and target width together while keeping their 
         ],
       },
       bgaVideos: new Map([['01', { video }]]),
+    },
+    playFrame: {
+      playOptions: { judgePosition: 0 },
+      get seconds() {
+        return seconds;
+      },
     },
     beMusicStage: cabinetStage,
     layoutMode: 'standard',
@@ -349,15 +352,15 @@ test.each([
   ['26', '14'],
   ['17', '7'],
 ] as const)('shows a foot pedal chart on %s as one 7 KEY side with one judgment plate', (pedal, chartPlayVariant) => {
-  const context = chromeContext();
+  const judgeSides = {
+    '1P': { until: 1, judge: 'GREAT', combo: 3, timings: {} },
+    '2P': { until: 1, judge: 'POOR', combo: 0, timings: {} },
+  };
+  const context = chromeContext({ standing: { ...STANDING, judgeSides } });
   Object.assign(context.play, {
     chartPlayVariant,
     footPedalChannel: pedal,
     laneChannels: ['11', '12', '13', '14', '15', '18', '19', pedal, '16'],
-    judgeSideState: {
-      '1P': { until: 1, judge: 'GREAT', combo: 3, timings: {} },
-      '2P': { until: 1, judge: 'POOR', combo: 0, timings: {} },
-    },
   });
   const runtime = resolveSkinlessGameplayChromeRuntime(context);
   expect(runtime.playVariant).toBe('7');

@@ -7,7 +7,7 @@
 import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts';
 
 /** The members of the live play a presented playfield answers in its place. */
-export type PlayfieldOverrides = Partial<Record<keyof PlayfieldRuntime, unknown>>;
+export type PlayfieldOverrides = Partial<PlayfieldRuntime>;
 
 /** One cached presented playfield: the overrides are rewritten each frame, the proxy kept while the play is the same. */
 export class PresentedPlayfield {

@@ -31,7 +31,6 @@ function drawnLongNotes(
       })),
       mineNotes: [],
       invisibleNotes: [],
-      playState: { view: { hiSpeed: { locked: false } } },
       longNotes: { stateOf: nothing, holdStateOf: nothing },
       isIntroPlaying: () => false,
       playClock: () => 0,
@@ -46,6 +45,7 @@ function drawnLongNotes(
     },
     options: {},
     playFrame: {
+      state: { view: { hiSpeed: { locked: false } } },
       playOptions: { visualConstant, constantFadeMs: 0, noteDurationMs },
       viewPreferences: { showInvisibleNotes: false, bpmGuideKinds: undefined },
     },

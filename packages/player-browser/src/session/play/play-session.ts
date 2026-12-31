@@ -1103,6 +1103,11 @@ export class PlaySession extends PlaySessionState {
     return this.chartStartSeconds + ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
   }
 
+  /** Whether two players play (`PlayfieldRuntime.twoPlayer`). */
+  get twoPlayer(): boolean {
+    return this.secondPlayer !== undefined;
+  }
+
   /** The physical rate, including the chart's authored standard speed. */
   get playbackTempo(): number {
     return this.tempo * this.chartBaseSpeed;
