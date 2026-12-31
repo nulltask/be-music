@@ -4,6 +4,7 @@ import type { LongNoteMode, ResolvedChart } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { resolveLR2ManiaEndSeconds, resolveRecordedLR2ManiaEndSeconds } from './lr2-mania-chart.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Applies the source's head-only modifier to fresh play notes, retaining the head's keysound and timing. A FREE ZONE has
@@ -297,5 +298,3 @@ function dropLR2LastHolds(
     toMicroseconds(resolveLR2ManiaEndSeconds(resolved, [{ seconds, endSeconds: undefined }])) > toMicroseconds(end);
   return additions.filter((addition) => !isEither(addition) || !moves(addition));
 }
-
-const toMicroseconds = (seconds: number): number => Math.round(seconds * 1e6);

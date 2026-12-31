@@ -22,6 +22,7 @@ import { drawLaneRandomIndex } from './lane-random-source.ts';
 import { randomizeLR2ScatterNotes } from './lane-scatter.ts';
 import type { RulesetId } from './ruleset/definitions.ts';
 import { resolveOptionSource } from './ruleset/option-source.ts';
+import { toMicroseconds } from './microseconds.ts';
 
 /**
  * Swaps a BMS channel's side digit (1↔2) so a 1P-side channel becomes its 2P-side counterpart and vice versa. Used to
@@ -434,7 +435,7 @@ function resolveLR2SecondSideConvergeTarget(keys: readonly string[], fixedLane: 
 
 /** A time in seconds as the milliseconds of its whole-microsecond timeline. */
 function toTimelineMs(seconds: number): number {
-  return Math.round(seconds * 1_000_000) / 1000;
+  return toMicroseconds(seconds) / 1000;
 }
 
 /** The RANDOM-type lane options That-Which-Must-Not-Be-Named's M-RAN mirrors after. */

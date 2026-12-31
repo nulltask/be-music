@@ -13,11 +13,11 @@ import {
   taggedKey,
 } from './conditional-shared-objects.ts';
 import { endBehindHead, isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes, moveJudgedZoneNotes } from './judged-zones.ts';
 import { listJudgeNotes, type JudgeListField } from './note-lists.ts';
 import { withPlacedNote, type NoteWithState, type PlacedNote, type PlacedPlayableNote } from './note-state.ts';
 import { measurePosition } from './scroll-modifier.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /*
  * The notes of a play whose `#CONDITIONAL` blocks change more than their own notes: a long note that began before a block
@@ -82,7 +82,7 @@ export function createNoteSettler(
   }
   const chartedTails = new Set(
     candidates.notes.flatMap(({ event, endSeconds }) =>
-      endSeconds === undefined ? [] : [`${laneObjectKey(event)}/${toJudgeUs(endSeconds)}`],
+      endSeconds === undefined ? [] : [`${laneObjectKey(event)}/${toMicroseconds(endSeconds)}`],
     ),
   );
   /** The object of the chart `event` comes from; `undefined` for one the chart has not. */
@@ -132,7 +132,7 @@ export function createNoteSettler(
         .filter((note) => {
           if (note.endSeconds === undefined || note.generatedLongNote) return false;
           const key = keyOf(note.event);
-          return key !== undefined && chartedTails.has(`${key}/${toJudgeUs(note.endSeconds)}`);
+          return key !== undefined && chartedTails.has(`${key}/${toMicroseconds(note.endSeconds)}`);
         }),
     );
   };
@@ -202,7 +202,7 @@ export function createNoteSettler(
       const place = isAhead ? ([measure, block.measure - measure] as const) : settledPlace;
       const beat = !isAhead && clock === chart ? endBeat! : clock.beatResolver.measureToBeat(...place);
       const end = clock.timing.beatToSeconds(beat);
-      if (toJudgeUs(end) === toJudgeUs(note.endSeconds!) && beat === note.endBeat) continue;
+      if (toMicroseconds(end) === toMicroseconds(note.endSeconds!) && beat === note.endBeat) continue;
       if (!moved.has(note)) {
         const { endBeat: startBeat, endSeconds: startSeconds } = note;
         moved.set(note, { tail: { endBeat: startBeat, endSeconds: startSeconds }, place: tails.get(note) });

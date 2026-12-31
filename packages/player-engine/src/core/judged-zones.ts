@@ -1,5 +1,6 @@
 import type { JudgedZoneLink, TimedPlayableNote } from '../playable-notes.ts';
 import { createZoneLookup, judgedZoneLane } from '../ruleset/judged-zone.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** The notes of a prepared chart {@link linkJudgedZones} reads and rewrites. */
 export interface JudgedZoneChart {
@@ -49,7 +50,7 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
     note.channel = judgedZoneLane(column.channel)!;
     note.beat = column.endBeat ?? column.beat;
     note.seconds = column.endSeconds!;
-    return { note, link, startUs: toUs(column.seconds), endUs: toUs(column.endSeconds!) };
+    return { note, link, startUs: toMicroseconds(column.seconds), endUs: toMicroseconds(column.endSeconds!) };
   });
 
   const zoneAt = new Map(
@@ -61,7 +62,10 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
   const inner = new Set<TimedPlayableNote>();
   for (const note of chart.notes) {
     if (note.zoneInner !== true || note.endSeconds !== undefined || note.endBeat !== undefined) continue;
-    const zone = zoneAt.get(note.channel)?.(toUs(note.seconds), ({ link }) => !inOtherBranch(link.column, note));
+    const zone = zoneAt.get(note.channel)?.(
+      toMicroseconds(note.seconds),
+      ({ link }) => !inOtherBranch(link.column, note),
+    );
     if (zone !== undefined) zone.link.inner.push(note);
     else {
       const other = note.conditionalHidden && zones.find((candidate) => candidate.note.channel === note.channel);
@@ -105,7 +109,14 @@ export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]
   const zones = scorableNotes.flatMap((note) =>
     note.zone === undefined
       ? []
-      : [{ note, link: note.zone, startUs: toUs(note.zone.column.seconds), endUs: toUs(note.seconds) }],
+      : [
+          {
+            note,
+            link: note.zone,
+            startUs: toMicroseconds(note.zone.column.seconds),
+            endUs: toMicroseconds(note.seconds),
+          },
+        ],
   );
   const inPlay = zones
     .filter(({ note }) => note.conditionalHidden !== true)
@@ -118,7 +129,9 @@ export function relinkZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[]
   );
   const linked = new Map<JudgedZoneLink, TimedPlayableNote[]>(zones.map(({ link }) => [link, []]));
   const findLink = (tap: TimedPlayableNote): JudgedZoneLink | undefined =>
-    tap.judged || tap.conditionalHidden === true ? undefined : zoneAt.get(tap.channel)?.(toUs(tap.seconds))?.link;
+    tap.judged || tap.conditionalHidden === true
+      ? undefined
+      : zoneAt.get(tap.channel)?.(toMicroseconds(tap.seconds))?.link;
   for (const { link } of zones) {
     for (const tap of link.inner) linked.get(findLink(tap) ?? link)!.push(tap);
     if (link.waiting === undefined) continue;
@@ -143,10 +156,6 @@ export function collectZoneInnerNotes(scorableNotes: readonly TimedPlayableNote[
     if (zone.waiting !== undefined) (inner ??= []).push(...zone.waiting);
   }
   return inner === undefined ? [] : inner.sort((left, right) => left.seconds - right.seconds);
-}
-
-function toUs(seconds: number): number {
-  return Math.round(seconds * 1e6);
 }
 
 function createZoneNote(column: TimedPlayableNote, link: JudgedZoneLink): TimedPlayableNote {

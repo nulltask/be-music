@@ -8,6 +8,7 @@ import type { PlayControls } from './play-controls.ts';
 import type { PlayOutcome } from './play-loop.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Ends a play the same way whatever judged it: an ESC returns the summary of an aborted play, a restart or Ctrl+C
@@ -39,7 +40,7 @@ export function finishPlay(
   const exitedReversal =
     aborted &&
     reversal !== undefined &&
-    Math.round(stoppedAt * 1e6) >= Math.round(reversal.seconds * 1e6) &&
+    toMicroseconds(stoppedAt) >= toMicroseconds(reversal.seconds) &&
     (!session.replay || options.replayEnd?.reason === 'quit-after-reversal');
   if (exitedReversal) judge.finish();
   else if (aborted) judge.abort?.();

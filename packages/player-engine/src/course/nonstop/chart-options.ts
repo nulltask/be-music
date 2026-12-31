@@ -8,6 +8,7 @@ import {
   type ResolvedChart,
 } from '@be-music/chart-model';
 import type { NonstopStagePlacement } from './plan.ts';
+import { toMicroseconds } from '../../microseconds.ts';
 
 export interface NonstopChartOptionDiagnostic extends ChartOptionDiagnostic {
   stage: number;
@@ -32,12 +33,12 @@ export function placeNonstopChartOptions(
     ...compiledDiagnostics,
   ];
   const place = (seconds: number) => placement.offsetSeconds + seconds / placement.rate;
-  const startUs = Math.max(0, Math.round(window.start * 1_000_000));
-  const endUs = Number.isFinite(window.end) ? Math.round(window.end * 1_000_000) : Infinity;
-  const freezeUs = chart.reversal ? Math.round(chart.reversal.seconds * 1_000_000) : Infinity;
+  const startUs = Math.max(0, toMicroseconds(window.start));
+  const endUs = Number.isFinite(window.end) ? toMicroseconds(window.end) : Infinity;
+  const freezeUs = chart.reversal ? toMicroseconds(chart.reversal.seconds) : Infinity;
   const placed = program.cues
     .filter((cue) => cue.timeUs <= freezeUs)
-    .map((cue) => ({ timeUs: Math.round(place(cue.timeUs / 1_000_000) * 1_000_000), state: { ...cue.state } }));
+    .map((cue) => ({ timeUs: toMicroseconds(place(cue.timeUs / 1_000_000)), state: { ...cue.state } }));
   let initial: ChartOptionState = { ...program.initial };
   for (const cue of placed) {
     if (cue.timeUs > startUs) break;
