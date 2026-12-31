@@ -13,9 +13,9 @@ import { resolveMissCount, CLEAR_LAMPS, type ClearLamp } from '../ruleset/clear-
 import type { JudgedZoneLink, TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
 import { rewindDummyNotes } from './dummy-notes.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import { listJudgeNotes } from './note-lists.ts';
 import { orderNotesByTime, type TimeOrderedNotes } from './note-order.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
@@ -337,7 +337,7 @@ export function endBehindHead(
   end: number,
   headJudged: boolean,
 ): number {
-  if (toJudgeUs(end) > toJudgeUs(seconds)) return end;
+  if (toMicroseconds(end) > toMicroseconds(seconds)) return end;
   return headJudged ? seconds + SHORTEST_LONG_NOTE_SECONDS : seconds;
 }
 
@@ -442,7 +442,7 @@ export function awaitsConditionalBlock(...input: Parameters<typeof awaitedCondit
  * that rounding in the seconds of either does not part a block from the notes at its position.
  */
 export function isFromBlockOn(note: { readonly seconds: number }, seconds: number): boolean {
-  return toJudgeUs(note.seconds) >= toJudgeUs(seconds);
+  return toMicroseconds(note.seconds) >= toMicroseconds(seconds);
 }
 
 /**
@@ -473,8 +473,8 @@ export function advanceConditionalPlay(
       continue;
     }
     const { seconds } = evaluates ? blocks[next]! : clock!.play.blocks[next]!;
-    if (toJudgeUs(seconds) > toJudgeUs(readReversalSeconds() ?? Infinity)) return blocks.length;
-    if (toJudgeUs(nowSec) < toJudgeUs(seconds)) break;
+    if (toMicroseconds(seconds) > toMicroseconds(readReversalSeconds() ?? Infinity)) return blocks.length;
+    if (toMicroseconds(nowSec) < toMicroseconds(seconds)) break;
     // A 2P player who failed looks whether the 1P one has by now, too.
     if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);
     // The play ended before this block, however far a seek or a late tick runs on.

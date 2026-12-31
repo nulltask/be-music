@@ -19,7 +19,7 @@ import {
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { resolveReplaySourceChannel } from '../replay/source-channel.ts';
 import { createZoneLookup, judgedZoneLane } from '../ruleset/judged-zone.ts';
-import { toJudgeUs } from './judge-core-score.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /*
  * What a branch of a `#CONDITIONAL` block does to the objects outside it. A lane holds one note at a position, and a long
@@ -501,13 +501,13 @@ function* findZonesOfInnerNotes(
   const find = createZoneLookup(zones);
   for (const note of chart.notes) {
     if (note.zoneInner !== true) continue;
-    const zone = find(toJudgeUs(note.seconds), ({ lane }) => lane === note.channel);
+    const zone = find(toMicroseconds(note.seconds), ({ lane }) => lane === note.channel);
     if (zone !== undefined) yield [note, zone.key];
   }
 }
 
 function toZoneSpan(seconds: number, endSeconds: number): { startUs: number; endUs: number } {
-  return { startUs: toJudgeUs(seconds), endUs: toJudgeUs(endSeconds) };
+  return { startUs: toMicroseconds(seconds), endUs: toMicroseconds(endSeconds) };
 }
 
 /** The version of a lane object `event` is: {@link laneObjectKey}, or `key` in its place, with the branch that has it. */
@@ -535,9 +535,13 @@ export function rankAlternates<Note extends TimedPlayableNote | TimedLandmineNot
   for (const note of notes) {
     const tag = note.event.prepared?.conditional;
     const isDoubled = 'doubled' in note && note.doubled === true;
-    const key = [tag?.block, tag?.branch, resolveReplaySourceChannel(note), toJudgeUs(note.seconds), isDoubled].join(
-      '/',
-    );
+    const key = [
+      tag?.block,
+      tag?.branch,
+      resolveReplaySourceChannel(note),
+      toMicroseconds(note.seconds),
+      isDoubled,
+    ].join('/');
     const count = counts.get(key) ?? 0;
     counts.set(key, count + 1);
     ranks.set(note, count);

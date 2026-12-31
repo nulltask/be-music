@@ -11,6 +11,7 @@ import { cutNonstopStage } from './nonstop-cut.ts';
 import { countReplayGaugeNotes } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * A NONSTOP course run (`BeMusicCourseReplay.nonstop`): the play of the stitched chart, which is what was judged, and
@@ -52,8 +53,6 @@ export interface ReplayNonstopStagePlacement {
   randomDraws?: RandomDraw[];
 }
 
-const toUs = (seconds: number): number => Math.round(seconds * 1_000_000);
-
 /**
  * The {@link ReplayNonstopStagePlacement}s of a stitched chart's map, with each stage's `#RANDOM` / `#SWITCH` draws when
  * `stageDraws` gives them (one list per stage; an empty list records none).
@@ -65,9 +64,9 @@ export function resolveNonstopReplayStages(
   return map.stages.map((stage, index) => {
     const draws = stageDraws[index];
     return {
-      offsetUs: toUs(stage.placement.offsetSeconds),
-      windowStartUs: toUs(stage.windowStart),
-      ...(Number.isFinite(stage.windowEnd) ? { windowEndUs: toUs(stage.windowEnd) } : {}),
+      offsetUs: toMicroseconds(stage.placement.offsetSeconds),
+      windowStartUs: toMicroseconds(stage.windowStart),
+      ...(Number.isFinite(stage.windowEnd) ? { windowEndUs: toMicroseconds(stage.windowEnd) } : {}),
       rate: stage.placement.rate,
       ...(draws !== undefined && draws.length > 0 ? { randomDraws: draws.map((draw) => ({ ...draw })) } : {}),
     };
@@ -97,7 +96,7 @@ export function resolveNonstopNoteStages(
   /** The stitched chart's notes no replay note was matched to yet, by time. */
   const pending = new Map<number, StitchedNote[]>();
   const add = (note: ResolvedNote, type: StitchedNote['type']): void => {
-    const timeUs = toUs(note.seconds);
+    const timeUs = toMicroseconds(note.seconds);
     // A judged FREE ZONE's value names no sound.
     const keyStage = note.judgedZone === true ? undefined : stageOfKey.get(note.sampleKey);
     const stitched = { type, lane: resolveReplaySourceChannel(note), stage: keyStage ?? stageAt(timeUs), taken: false };

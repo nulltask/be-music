@@ -71,11 +71,11 @@ import {
 } from './engine-preparation.ts';
 import { emitPlayerLog } from './engine-trace.ts';
 import type { PlayerOptions } from './engine-types.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import { resolvePracticeChartEndSeconds, resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { isTwoPlayerChart } from './two-player.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
@@ -659,7 +659,11 @@ function rememberReversal(
   { timing: { reversal: before } }: ResolvedChart,
   { timing: { reversal: after } }: ResolvedChart,
 ): void {
-  if (before === undefined ? after === undefined : after && toJudgeUs(before.seconds) === toJudgeUs(after.seconds))
+  if (
+    before === undefined
+      ? after === undefined
+      : after && toMicroseconds(before.seconds) === toMicroseconds(after.seconds)
+  )
     return;
   conditional.run.previousReversals.set(index, before?.seconds);
 }

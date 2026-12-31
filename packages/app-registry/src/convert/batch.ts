@@ -1,4 +1,5 @@
 import { soundChannels } from './source-probe.ts';
+import { isConversionRefusal, unknownRecipe } from './failures.ts';
 import { CONVERSION_RECIPES, conversionBatchArgs, type ConversionJob, type ConversionRecipe } from './recipes.ts';
 
 /** One file to convert, by each of the recipes named. */
@@ -26,10 +27,6 @@ export type ContainerExec = (
 
 /** How long one FFmpeg run may take for each file it converts. */
 export const CONVERSION_TIMEOUT_MS = 2 * 60 * 1000;
-
-/** Whether an error says FFmpeg ran and refused, which is final, and not that the Container did not answer. */
-export const isConversionRefusal = (error: unknown): boolean =>
-  error instanceof Error && error.message.includes('ffmpeg exited with');
 
 const BLOCK = 512;
 const encoder = new TextEncoder();
@@ -122,7 +119,7 @@ export async function runConversionBatch(
     const channels = soundChannels(source.bytes);
     for (const [slot, recipeId] of source.recipeIds.entries()) {
       const recipe = CONVERSION_RECIPES[recipeId];
-      if (recipe === undefined) throw new Error(`No such recipe: ${recipeId}`);
+      if (recipe === undefined) throw unknownRecipe(recipeId);
       outputs.push({
         source: index,
         channels,

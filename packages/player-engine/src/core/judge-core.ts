@@ -16,13 +16,7 @@ import {
   nextTimedJudgmentUs,
   settleOverdueLongNotes,
 } from './judge-core-advance.ts';
-import {
-  isJudgingClosed,
-  markInvisibleJudged,
-  markLandmineJudged,
-  markScorableJudged,
-  toJudgeUs,
-} from './judge-core-score.ts';
+import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
 import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes } from './any-key.ts';
@@ -40,6 +34,7 @@ import {
   type JudgeCoreScore,
   type JudgeCoreState,
 } from './judge-core-types.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The deterministic judge core of manual play.
@@ -161,7 +156,7 @@ function inputKeys(tokens: readonly string[], source: InputSource | undefined): 
  * What the tick settled stays settled, as in LR2 and beatoraja, so the event comes after it here and in the replay.
  */
 export function resolveInputSeconds(state: JudgeCoreState, atSec: number): number {
-  return Math.max(toJudgeUs(atSec) / 1e6, state.settledThroughSeconds);
+  return Math.max(toMicroseconds(atSec) / 1e6, state.settledThroughSeconds);
 }
 
 /**
@@ -401,7 +396,7 @@ export function advanceJudgeCoreReplay(
   emit: JudgeCoreEffectSink,
 ): void {
   const msPerSecond = state.config.judgeMsPerChartSecond;
-  const untilUs = Math.round(untilSec * 1e6);
+  const untilUs = toMicroseconds(untilSec);
   for (;;) {
     const nextEvent = replay.events[replay.cursor];
     const nextEventUs = nextEvent === undefined ? Number.POSITIVE_INFINITY : nextEvent.timeUs;

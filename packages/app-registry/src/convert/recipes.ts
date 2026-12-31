@@ -8,6 +8,7 @@
  */
 
 import { PREVIEW_SECONDS } from './preview-section.ts';
+import { unknownRecipe } from './failures.ts';
 
 /**
  * The toolchain every recipe runs on: the prebuilt FFmpeg the Container image pins (`container/Dockerfile`), the LGPL
@@ -321,6 +322,6 @@ function outputArgs(recipe: ConversionRecipe, index: number, channels: number | 
         '-y',
       ];
     default:
-      throw new Error(`No such recipe: ${recipe.recipeId}`);
+      throw unknownRecipe(recipe.recipeId);
   }
 }

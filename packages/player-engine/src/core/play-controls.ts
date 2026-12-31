@@ -12,6 +12,7 @@ import type { PlayerInterruptReason } from './engine-types.ts';
 import { resolvePracticeStart } from './play-seek.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Playback controls: the input commands every play takes the same way — pause, HIGH-SPEED, tempo changes (live, or a
@@ -140,7 +141,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
           if (
             resolveChartOptionsAt(
               session.chartOptions,
-              Math.round(Math.min(commandSeconds(), session.chartInPlay.freezeSeconds) * 1_000_000),
+              toMicroseconds(Math.min(commandSeconds(), session.chartInPlay.freezeSeconds)),
             ).hiSpeed !== undefined
           )
             return;

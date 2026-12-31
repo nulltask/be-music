@@ -70,6 +70,7 @@ import type { JudgeStrategy } from './play-strategy.ts';
 import { prepareSessionChart, resolveTextPlaybackEndSeconds, type SessionChart } from './play-session-chart.ts';
 import { createSessionReplayRecorder } from './play-session-replay.ts';
 import { createSessionScores, resolveSessionRuleset } from './play-session-ruleset.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** A chart sound the realtime audio fires at its time. */
 type TimedChartSound = { readonly event: BeMusicEvent; readonly seconds: number };
@@ -544,7 +545,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     playbackChart.conditionalTimeline?.events.some((event) => event.channel === 'A6')
       ? {
           resolveChartOptions: (seconds: number) =>
-            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, chartInPlay.freezeSeconds) * 1_000_000)),
+            resolveChartOptionsAt(chartOptions, toMicroseconds(Math.min(seconds, chartInPlay.freezeSeconds))),
         }
       : {}),
     ...(chartText ? { resolveChartText: (seconds: number) => chartText.read(seconds) } : {}),

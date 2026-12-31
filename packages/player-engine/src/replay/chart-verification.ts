@@ -31,6 +31,7 @@ import {
   type ReplayConditionalBlock,
   type ReplayNote,
 } from './format.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
 export type ReplayChartUncheckedReason =
@@ -651,12 +652,10 @@ function checkStitchedChart(
     return mismatch('judge-rank', `${recorded.length} stage ranks, stitched chart ${stageRanks.length}`);
   const differs = recorded.findIndex(({ timeUs, rank, table }, index) => {
     const expected = stageRanks[index]!;
-    return timeUs !== toUs(expected.seconds) || rank !== expected.rank || table !== expected.table;
+    return timeUs !== toMicroseconds(expected.seconds) || rank !== expected.rank || table !== expected.table;
   });
   return differs < 0 ? undefined : mismatch('judge-rank', `stage rank ${differs}`);
 }
-
-const toUs = (seconds: number): number => Math.round(seconds * 1_000_000);
 
 /**
  * Holds the judged notes of a NONSTOP play to those of the stitched chart: the exact times on their source lanes, and the
@@ -672,7 +671,7 @@ function checkStitchedNotes(
   const { source: chart } = stitched;
   const starts = new Map<string, ResolvedNote[]>();
   for (const note of stitched.notes) {
-    const start = `${resolveReplaySourceChannel(note)}|${toUs(note.seconds)}`;
+    const start = `${resolveReplaySourceChannel(note)}|${toMicroseconds(note.seconds)}`;
     const sameStart = starts.get(start);
     if (sameStart) sameStart.push(note);
     else starts.set(start, [note]);
@@ -685,7 +684,7 @@ function checkStitchedNotes(
       ({ endSeconds }) =>
         note.type === 'normal' ||
         note.generatedLongNote === true ||
-        (endSeconds !== undefined && toUs(endSeconds) === note.endTimeUs),
+        (endSeconds !== undefined && toMicroseconds(endSeconds) === note.endTimeUs),
     );
     if (charted.length === 0)
       return mismatch('notes', `lane ${lane}: no note at ${note.timeUs} us in the stitched chart`);

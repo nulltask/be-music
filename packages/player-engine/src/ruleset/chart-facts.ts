@@ -10,6 +10,7 @@ import {
   type RulesetJudgeRankFacts,
   type RulesetNoteTally,
 } from './facts.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * Chart-side inputs the engine already has when it builds a play: the resolved JSON plus the prepared note arrays.
@@ -54,7 +55,7 @@ export function readChartTotal({ total }: Pick<ResolvedChart, 'total'>): Ruleset
 export function toRulesetRankTimeline(
   changes: ReadonlyArray<{ seconds: number; exRankValue: number }>,
 ): Array<{ timeUs: number; exRankValue: number }> {
-  return changes.map(({ seconds, exRankValue }) => ({ timeUs: Math.round(seconds * 1_000_000), exRankValue }));
+  return changes.map(({ seconds, exRankValue }) => ({ timeUs: toMicroseconds(seconds), exRankValue }));
 }
 
 /** Chart-level long-note mode after `#LNMODE` / bmson `info.ln_type` resolution (`@be-music/chart-model`). */
@@ -89,7 +90,7 @@ export function rulesetChartFactsFromChart(
   }
   if (stageRanks.length > 0) {
     judgeRank.stageRanks = stageRanks.map((change) => ({
-      timeUs: Math.round(change.seconds * 1_000_000),
+      timeUs: toMicroseconds(change.seconds),
       rank: change.rank,
       table: change.table,
     }));

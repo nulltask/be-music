@@ -1,7 +1,7 @@
 import { isSideChannel } from './two-player.ts';
 import { awaitedConditionalBlock, nextConditionalSeconds, type ConditionalPlay } from './conditional-play.ts';
-import { toJudgeUs } from './judge-core-score.ts';
 import type { NoteWithState, PlacedNote } from './note-state.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /*
  * What the choices of a play did to its notes, for its replay. A tag tells which branch a note is in, and the judge
@@ -75,9 +75,9 @@ export function createConditionalHistory(watched: readonly NoteWithState[]): Con
   let run = start();
 
   const keepTimes = (play: ConditionalPlay, index: number, before: readonly number[]): void => {
-    const chosenUs = toJudgeUs(before[index]!);
+    const chosenUs = toMicroseconds(before[index]!);
     play.blocks.forEach(({ seconds }, block) => {
-      const [fromUs, toUs] = [toJudgeUs(before[block]!), toJudgeUs(seconds)];
+      const [fromUs, toUs] = [toMicroseconds(before[block]!), toMicroseconds(seconds)];
       if (fromUs === toUs || Math.min(fromUs, toUs) > chosenUs + PRESS_REACH_US) return;
       const kept = run.times.get(play) ?? new Map<number, ConditionalBlockTime[]>();
       run.times.set(play, kept);
@@ -107,7 +107,7 @@ export function createConditionalHistory(watched: readonly NoteWithState[]): Con
           players.forEach((play, player) => keepTimes(play, index, timesBefore[player]!));
           // Up to here the inputs before the next choice of either player can tell where a note is.
           const nextSeconds = nextConditionalSeconds(second ?? conditional);
-          const horizonUs = nextSeconds === undefined ? Infinity : toJudgeUs(nextSeconds) + PRESS_REACH_US;
+          const horizonUs = nextSeconds === undefined ? Infinity : toMicroseconds(nextSeconds) + PRESS_REACH_US;
           watched.forEach(({ note, state }, at) => {
             const { inPlay: wasInPlay, ...placeBefore } = before[at]!;
             const inPlay = isInPlay(state);
@@ -117,7 +117,8 @@ export function createConditionalHistory(watched: readonly NoteWithState[]): Con
             let isMoved = !isSamePlace(from, place);
             const isUnseen =
               isMoved &&
-              (Math.min(toJudgeUs(from.seconds), toJudgeUs(place.seconds)) > horizonUs || isOutForGood(player, state));
+              (Math.min(toMicroseconds(from.seconds), toMicroseconds(place.seconds)) > horizonUs ||
+                isOutForGood(player, state));
             const choice = { block: index, ...(player === conditional ? {} : { clock: true as const }) };
             if (isUnseen) {
               run.pending.set(note, { state, from, choice });
@@ -184,8 +185,8 @@ function isSamePlace(left: ConditionalNotePlace, right: ConditionalNotePlace): b
   const isLong = ({ seconds, endSeconds }: ConditionalNotePlace): boolean =>
     endSeconds !== undefined && endSeconds > seconds;
   return (
-    toJudgeUs(left.seconds) === toJudgeUs(right.seconds) &&
-    toJudgeUs(left.endSeconds ?? left.seconds) === toJudgeUs(right.endSeconds ?? right.seconds) &&
+    toMicroseconds(left.seconds) === toMicroseconds(right.seconds) &&
+    toMicroseconds(left.endSeconds ?? left.seconds) === toMicroseconds(right.endSeconds ?? right.seconds) &&
     isLong(left) === isLong(right)
   );
 }

@@ -9,10 +9,10 @@ import {
   markScorableJudged,
   maxJudgeReachSeconds,
   resolveMissDeadlineUs,
-  toJudgeUs,
 } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState, JudgedZoneState } from './judge-core-types.ts';
 import { judgeDeltaUs } from './judge-rules.ts';
+import { toMicroseconds } from '../microseconds.ts';
 
 /**
  * The judge core's side of a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects): the zones of a play, the inner notes a
@@ -30,8 +30,8 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
     (zones ??= []).push({
       note,
       inner: link.inner,
-      startUs: toJudgeUs(link.column.seconds),
-      endUs: toJudgeUs(note.seconds),
+      startUs: toMicroseconds(link.column.seconds),
+      endUs: toMicroseconds(note.seconds),
       // As late as a note at the zone's end could still be pressed.
       closeUs: resolveMissDeadlineUs(config, note),
       innerDeadlinesUs,
@@ -57,8 +57,8 @@ export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
     if (link === undefined) continue;
     if (zone.inner !== link.inner) takeInnerNotes(config, zone, link.inner);
     if (zone.note.judged) continue;
-    zone.startUs = toJudgeUs(link.column.seconds);
-    zone.endUs = toJudgeUs(zone.note.seconds);
+    zone.startUs = toMicroseconds(link.column.seconds);
+    zone.endUs = toMicroseconds(zone.note.seconds);
     zone.closeUs = resolveMissDeadlineUs(config, zone.note);
     zone.innerDeadlinesUs = zone.inner.map((inner) => resolveMissDeadlineUs(config, inner));
     for (const [index, deadlineUs] of zone.innerDeadlinesUs.entries()) {
@@ -111,8 +111,8 @@ export function forEachReachableZoneInnerNote(
   const zones = state.judgedZones;
   if (zones === undefined) return;
   const { config } = state;
-  const nowUs = toJudgeUs(nowSec);
-  const reachUs = Math.round(maxJudgeReachSeconds(config, nowSec) * 1e6) + 1;
+  const nowUs = toMicroseconds(nowSec);
+  const reachUs = toMicroseconds(maxJudgeReachSeconds(config, nowSec)) + 1;
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
     if (zone.startUs - nowUs > reachUs) break;
@@ -125,7 +125,7 @@ export function forEachReachableZoneInnerNote(
       const dmUs = judgeDeltaUs(note.seconds, nowSec);
       const judge = classifyRulesetJudge(dmUs, windows);
       if (judge === RULESET_JUDGE_NONE) continue;
-      visit(note, zone, { noteTimeUs: Math.round(note.seconds * 1e6), dmUs, judge, windows });
+      visit(note, zone, { noteTimeUs: toMicroseconds(note.seconds), dmUs, judge, windows });
     }
   }
 }
@@ -155,7 +155,7 @@ export function findOpenJudgedZone(
 ): JudgedZoneState | undefined {
   const zones = state.judgedZones;
   if (zones === undefined) return undefined;
-  const atUs = toJudgeUs(judgeSec);
+  const atUs = toMicroseconds(judgeSec);
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
     if (zone.startUs > atUs) break;
@@ -245,7 +245,7 @@ export function resumeJudgedZones(
   hits: ReadonlySet<TimedPlayableNote>,
   fromSeconds: number,
 ): void {
-  const fromUs = toJudgeUs(fromSeconds);
+  const fromUs = toMicroseconds(fromSeconds);
   for (const zone of state.judgedZones ?? []) {
     if (zone.note.judged) continue;
     if (zone.startUs <= fromUs) zone.pressed = true;
@@ -266,7 +266,7 @@ export function retireZoneInnerNotes(state: JudgeCoreState, nowSec: number, emit
   const zones = state.judgedZones;
   if (zones === undefined) return;
   const { config } = state;
-  const nowUs = toJudgeUs(nowSec);
+  const nowUs = toMicroseconds(nowSec);
   const autoChannels = config.autoScratch ? (config.autoScratchChannels ?? config.scratchChannels) : undefined;
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
@@ -274,7 +274,7 @@ export function retireZoneInnerNotes(state: JudgeCoreState, nowSec: number, emit
     while (zone.retireCursor < zone.inner.length) {
       const note = zone.inner[zone.retireCursor]!;
       const auto = autoChannels?.has(note.channel) === true;
-      const atUs = auto ? toJudgeUs(note.seconds) : zone.innerDeadlinesUs[zone.retireCursor]!;
+      const atUs = auto ? toMicroseconds(note.seconds) : zone.innerDeadlinesUs[zone.retireCursor]!;
       if (atUs >= nowUs) break;
       zone.retireCursor += 1;
       if (note.judged || isHidden(note)) continue;
