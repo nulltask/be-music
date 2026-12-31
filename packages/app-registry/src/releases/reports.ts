@@ -1,7 +1,10 @@
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
+import { auditStatement } from '../audit.ts';
+import { outboxRecord } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { toStatement } from '../d1.ts';
+import { changeStatements } from '../db/change.ts';
 import { distributions, REPORT_CATEGORIES, releases } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -86,28 +89,25 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
       `insert into reports (id, release_id, reporter_sub, category, status, evidence_key, created_at)
        values (?, ?, ?, ?, 'open', ?, ?)`,
     ).bind(id, release.id, actor.sub, input.category, evidenceKey, now),
-    DB.prepare(
-      `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-       values (?, ?, ?, 'report.file', ?, ?, ?, ?)`,
-    ).bind(
-      newId(c),
-      actor.sub,
-      distribution.publisherId,
-      id,
-      c.get('requestId'),
-      now,
-      JSON.stringify({ releaseId: release.id, category: input.category }),
+    toStatement(
+      c,
+      auditStatement(c, {
+        actorSub: actor.sub,
+        publisherId: distribution.publisherId,
+        action: 'report.file',
+        targetId: id,
+        detail: { releaseId: release.id, category: input.category },
+      }),
     ),
     // A rights report holds the Release until a moderator decides (section 10.1): nothing serves or lists it
-    // meanwhile. The outbox event right after it is written only if this put the hold on (`changes()`).
+    // meanwhile.
     ...(input.category === 'rights'
-      ? [
-          DB.prepare(`update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`).bind(
-            release.id,
-            now,
-          ),
-          outboxStatement(c, 'release.held', { releaseId: release.id, reportId: id }, IF_CHANGED),
-        ]
+      ? changeStatements({
+          change: DB.prepare(
+            `update releases set held_at = ?2 where id = ?1 and state = 'published' and held_at is null`,
+          ).bind(release.id, now),
+          records: [outboxRecord(c, 'release.held', { releaseId: release.id, reportId: id })],
+        })
       : []),
   ]);
   return { id, releaseId: release.id, category: input.category, status: 'open' as const };
