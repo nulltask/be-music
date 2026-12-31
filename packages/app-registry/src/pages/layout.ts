@@ -1,4 +1,4 @@
-import { publisherLabel, teamAvatar } from './publisher-label.ts';
+import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
 import {
   serviceOrigins,
@@ -253,7 +253,9 @@ function newTeamDialog(t: PublisherText) {
         </form>
       </section>
       <footer>
-        <form method="dialog"><button class="btn" data-variant="outline">${actionIcon('X')} ${t.cancel}</button></form>
+        <form method="dialog">
+          <button class="btn max-sm:w-full" data-variant="outline">${actionIcon('X')} ${t.cancel}</button>
+        </form>
         <button class="btn group/submit" type="submit" form="new-team-form">
           <span class="inline-flex items-center gap-2 group-aria-busy/submit:hidden"
             >${actionIcon('Plus')} ${t.create}</span
@@ -386,11 +388,10 @@ function registryNavigation(frame: PageFrame, pathname: string, authorSection: A
 }
 
 /** Publisher controls stay separate from the shared category links. */
-function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pathname: string, returnTo: string) {
+function authorNavigation(frame: PageFrame, returnTo: string) {
   const t = publisherText(frame.locale);
   const context = frame.context;
   if (context === undefined) return nothing;
-  const teams = context.options.filter((publisher) => publisher.kind === 'team');
   const nav = browseText(frame.locale).nav;
   const createNew = pageText(frame.locale).createNew;
   return html`<div class="grid gap-3 border-b pb-4" data-author-nav>
@@ -428,26 +429,6 @@ function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pat
         })}
       </div>
     </div>
-    ${
-      section !== 'teams' || teams.length === 0
-        ? nothing
-        : html`<nav
-            class="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-2 pl-3 text-sm"
-            aria-label=${t.teams}
-            data-team-nav
-          >
-            ${teams.map((team) => {
-              const current = pathname === teamManagePath(team.id);
-              return html`<a
-                class="hover:text-foreground inline-flex items-center gap-1.5 ${navLinkClass(current)}"
-                href=${teamManagePath(team.id)}
-                aria-current=${current ? 'page' : nothing}
-              >
-                ${teamAvatar(team, 18)}${team.displayName}
-              </a>`;
-            })}
-          </nav>`
-    }
   </div>`;
 }
 
@@ -534,8 +515,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ),
           )}
           <main class="mx-auto grid max-w-5xl gap-8 px-4 pt-8 pb-12" id="main">
-            ${authorSection === undefined ? nothing : authorNavigation(frame, authorSection, pathname, requestPath)}
-            ${body}
+            ${authorSection === undefined ? nothing : authorNavigation(frame, requestPath)} ${body}
           </main>
           ${
             frame.clientScript === undefined
