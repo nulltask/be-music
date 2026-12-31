@@ -47,7 +47,7 @@ function page(
   server: {
     settings?: OptionSettingsDocument;
     /** What Accounts answers the Worker. */
-    linked?: unknown;
+    linked?: readonly string[];
     guests?: Record<string, unknown>;
     offline?: boolean;
   } = {},
@@ -59,7 +59,8 @@ function page(
     if (server.offline) throw new TypeError('offline');
     const url = input as string;
     expect(new Headers(init?.headers).get('be-music-library-owner')).toBe('account-a');
-    if (url === LINKED_GUESTS_PATH) return Response.json({ guests: server.linked ?? ['g'] });
+    if (url === LINKED_GUESTS_PATH)
+      return Response.json({ guests: server.linked ?? ['g'], copies: [...copies.keys()] });
     if (url.startsWith(`${LINKED_GUESTS_PATH}/`)) {
       const guest = url.slice(LINKED_GUESTS_PATH.length + 1);
       if (init?.method === 'DELETE') {
@@ -86,6 +87,7 @@ function page(
   return {
     storage,
     server,
+    fetch: doFetch,
     deleted,
     beforeWrite,
     movePlays,
@@ -218,6 +220,26 @@ describe('a guest merged into the account', () => {
     expect(visited.json(account('be-music.library-membership'))).toMatchObject({ excluded: [row(1)] });
   });
 
+  test('costs one request a visit once they left nothing, however many there are', async () => {
+    const linked = Array.from({ length: 40 }, (_, n) => `g${n}`);
+    const kept = { settings: document({ favorites: { music: [], charts: ['guest'] } }) };
+    const visited = page({}, { settings: document({}), linked, guests: { g7: kept } });
+    const asked = () =>
+      visited.fetch.mock.calls.flatMap(([url]) =>
+        typeof url === 'string' && url.startsWith(LINKED_GUESTS_PATH) ? [url] : [],
+      );
+    await visited.visit();
+    expect(asked()).toEqual(['', '/g7', '/g7'].map((path) => LINKED_GUESTS_PATH + path));
+    expect(visited.deleted).toEqual(['g7']);
+    visited.fetch.mockClear();
+    await visited.visit();
+    expect(asked()).toEqual([LINKED_GUESTS_PATH]);
+    // What another tab stored for one of them still moves.
+    visited.storage.values.set(of('account-g9', 'be-music.table-chart-picks'), JSON.stringify({ late: 'guest' }));
+    await visited.visit();
+    expect(visited.json(account('be-music.table-chart-picks'))).toEqual({ late: 'guest' });
+  });
+
   test('changes nothing when there is nothing left', async () => {
     const visited = page({ [guests('be-music.favorites')]: { music: [], charts: ['guest'] } });
     await visited.visit();
@@ -284,7 +306,9 @@ test.each([
   await takeOverLinkedGuests({
     storage,
     fetch: async (input) =>
-      input === LINKED_GUESTS_PATH ? Response.json({ guests: linked }) : new Response(null, { status: 204 }),
+      input === LINKED_GUESTS_PATH
+        ? Response.json({ guests: linked, copies: linked })
+        : new Response(null, { status: 204 }),
     settings: new OptionSettingsSync({ storage, fetch: async () => new Response(null, { status: 204 }) }),
     movePlays,
     databases: { 'be-music-recent-plays': async () => undefined },

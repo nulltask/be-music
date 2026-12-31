@@ -29,6 +29,7 @@ function bucket(): PlayerSettingsBucket & {
         arrayBuffer: async () => stored.bytes.slice().buffer,
       };
     },
+    head: async (key) => values.get(key) ?? null,
     put: async (key, value, options) => {
       const current = values.get(key);
       if (options?.onlyIf.etagMatches !== undefined && current?.etag !== options.onlyIf.etagMatches) return null;
@@ -458,8 +459,15 @@ describe('the copies of a guest merged into the account', () => {
 
   test('are found by the names Accounts gives, for the account of the page alone', async () => {
     const store = seeded();
-    const names = await call(store, { subject: 'a', guest: '', linked: async () => ['g', 'other'] });
-    expect(await names.json()).toEqual({ guests: ['g', 'other'] });
+    const guests = ['g', 'other', 'moved', 'earlier', 'choices'];
+    store.seed(`${own}earlier`, JSON.stringify(document));
+    store.seed(`${own}choices/membership`, JSON.stringify(membership));
+    const names = async () =>
+      (await call(store, { subject: 'a', guest: '', linked: async () => guests })).json() as Promise<unknown>;
+    expect(await names()).toEqual({ guests, copies: ['g', 'other', 'earlier', 'choices'] });
+    for (const guest of ['earlier', 'choices'])
+      await call(store, { subject: 'a', method: 'DELETE', guest, linked: async () => guests });
+    expect(await names()).toEqual({ guests, copies: ['g', 'other'] });
     const asked = vi.fn(async () => ['g']);
     const status = async (options: Parameters<typeof call>[1]) =>
       (await call(store, { guest: '', linked: asked, ...options })).status;
