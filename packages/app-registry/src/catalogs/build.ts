@@ -494,6 +494,28 @@ export async function catalogsNamingPublisher(ctx: CatalogContext, publisherId: 
   return rows.results;
 }
 
+/**
+ * The catalogs built so far that name a Track, its own first: every native one that lists a Release of it, whichever
+ * revision and whosever add-on that is. A Bemuse index takes its names from each Release's export.
+ */
+export async function catalogsNamingTrack(ctx: CatalogContext, trackId: string): Promise<CatalogTarget[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select g.target_kind as kind, g.target_id as id from catalog_generations g
+     where (g.target_kind = 'track' and g.target_id = ?1)
+       or (g.target_kind in ('artist', 'team') and g.target_id in (
+         select publisher_id from distributions where track_id = ?1))
+       or (g.target_kind = 'package' and g.target_id in (
+         select c.id from distributions d join releases r on r.distribution_id = d.id
+           join package_entries e on e.release_id = r.id join packages c on c.current_edition_id = e.edition_id
+         where d.track_id = ?1))
+       or (g.target_kind = 'chart' and g.target_id in (select id from charts where track_id = ?1))
+     order by g.target_kind <> 'track', g.target_kind, g.target_id`,
+  )
+    .bind(trackId)
+    .all<CatalogTarget>();
+  return rows.results;
+}
+
 /** The current snapshot of a native catalog, whole, for a page to show; `undefined` when the target does not exist. */
 export async function readNativeCatalog(
   ctx: CatalogContext,
