@@ -222,13 +222,18 @@ describe('player cli', () => {
   });
 
   test('cli: detects explicit play-mode and high-speed override flags', () => {
-    expect(resolveCLIConfigOverrideFlags(['chart.bms'])).toEqual({
+    expect(resolveCLIConfigOverrideFlags(parseArgs(['chart.bms']))).toEqual({
       playMode: false,
       highSpeed: false,
     });
-    expect(resolveCLIConfigOverrideFlags(['chart.bms', '--auto', '--high-speed', '2.5'])).toEqual({
+    expect(resolveCLIConfigOverrideFlags(parseArgs(['chart.bms', '--auto', '--high-speed', '2.5']))).toEqual({
       playMode: true,
       highSpeed: true,
+    });
+    // The value of another option is not one.
+    expect(resolveCLIConfigOverrideFlags(parseArgs(['--log-file=--auto', '--', '--high-speed']))).toEqual({
+      playMode: false,
+      highSpeed: false,
     });
   });
 
@@ -249,7 +254,7 @@ describe('player cli', () => {
     const merged = applyPersistedPlayerConfigToArgs(
       parsed,
       { playMode: 'manual', highSpeed: 5 },
-      resolveCLIConfigOverrideFlags(rawArgs),
+      resolveCLIConfigOverrideFlags(parsed),
     );
     expect(resolvePlayModeFromArgs(merged)).toBe('auto');
     expect(merged.highSpeed).toBe(2);
@@ -895,6 +900,34 @@ describe('player cli', () => {
     expect(parsed.judgeWindowMs).toBe(280);
   });
 
+  test.each([
+    [['--guage', 'HARD', 'chart.bms'], 'Unknown option "--guage"'],
+    [['chart.bms', '--no-sound'], 'Unknown option "--no-sound"'],
+    [['My', 'Song.bms'], 'Unexpected argument "Song.bms"'],
+    [['chart.bms', '--ruleset'], '--ruleset expects one of: lr2'],
+    [['chart.bms', '--gauge', '--auto'], '--gauge expects one of: GROOVE'],
+    [['chart.bms', '--render-audio'], '--render-audio expects a path'],
+    [['chart.bms', '--volume', 'loud'], '--volume expects a numeric value'],
+    [['chart.bms', '--key-volume', '-1'], '--key-volume must be at least 0'],
+    [['chart.bms', '--speed', '0'], '--speed must be greater than 0'],
+    [['chart.bms', '--audio-lead-ms', '10ms'], '--audio-lead-ms expects a numeric value'],
+    [['chart.bms', '--limiter-ceiling-db', '1'], '--limiter-ceiling-db must be at most 0'],
+    [['chart.bms', '--debug-judge-window'], '--debug-judge-window expects a numeric value'],
+    [['chart.bms', '--tui-note-height', '4.5'], '--tui-note-height must be an integer'],
+    [['chart.bms', '--high-speed', '11'], '--high-speed must be between 0.5 and 10'],
+    [['chart.bms', '--bmson-total-mode', 'toString'], 'Unknown --bmson-total-mode "toString"'],
+  ])('cli: refuses %j instead of playing without it', (rawArgs, message) => {
+    expect(() => parseArgs(rawArgs)).toThrow(message);
+  });
+
+  test('cli: takes a value after an equals sign, and a file after --', () => {
+    expect(parseArgs(['--gauge=HARD', '--limiter-ceiling-db=-1', '--', '--song.bms'])).toMatchObject({
+      gauge: 'HARD',
+      limiterCeilingDb: -1,
+      input: '--song.bms',
+    });
+  });
+
   test('cli: enables active audio debug overlay', () => {
     const parsed = parseArgs(['chart.bms', '--debug-active-audio']);
     expect(parsed.debugActiveAudio).toBe(true);
@@ -936,6 +969,8 @@ describe('player cli', () => {
   test('cli: ignores legacy --judge-window without affecting positional args', () => {
     const parsed = parseArgs(['--judge-window', '260', 'chart.bms']);
     expect(parsed.input).toBe('chart.bms');
+    // The player says so.
+    expect(parsed.ignored).toEqual(['--judge-window']);
     expect(parsed.judgeWindowMs).toBeUndefined();
   });
 

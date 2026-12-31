@@ -12,7 +12,7 @@
 | `./log`、`./cli-path`                   | Node             | ファイルへのログ、CLI のパス引数。パッケージのルートからも使える                 |
 | `./workerize`、`./optional-node-module` | Node             | ワーカーの起動と、省略可能なネイティブモジュール。パッケージのルートには含まない |
 | `./async`                               | ブラウザー・Node | タイマーを注入できる、期限付きの終了待ち                                         |
-| `./cli`                                 | Node             | 通常の CLI と SEA の起動判定                                                     |
+| `./cli`                                 | Node             | 通常の CLI と SEA の起動判定、CLI のオプションの読み取り                         |
 | `./pcm`                                 | Node             | バッファーへのステレオ PCM16 出力                                                |
 | `./zip`                                 | ブラウザー・Node | 元の文字コードでファイル名を読む ZIP の展開                                      |
 
@@ -33,6 +33,12 @@
 ## CLI 起動
 
 `isCLIEntryPoint(() => import.meta.url, options?)` はプロセスのエントリファイルを確認し、ワーカースレッドでは起動しません。モジュール URL をコールバック内で読むため、SEA/CJS バンドルで `import.meta` が使えない場合も扱えます。`allowExecutableFallback: true` はモジュール URL を使えない場合に限り `process.execPath` との一致を許可します。有効なモジュール URL が別ファイルを指す場合、このフォールバックは使いません。
+
+## CLI のオプション
+
+コマンドラインのツールは、オプションを `CLIOptionSection` の表に一度だけ書きます。`parseCLIOptions(rawArgs, sections, args, maxPositional)` は表を使って引数を読み、`describeCLIOptions(sections)` は同じ表から使い方を書き出します。そのため、読めるのに使い方に載っていないオプションはできません。表の項目は、スイッチの組、値を取るオプション、理由を添えた廃止済みのオプションのどれかです。
+
+表にないものは無視せず、必ずエラーにします。知らないオプション、値の不足、そのオプションが受け付けない値、`maxPositional` を超える引数が対象です。値はオプションの次か等号の後に書き（`--gauge HARD`、`--gauge=HARD`）、`--` より後ろはオプションとして読みません。`parseCLINumber` は全体が数値の文字列だけを受け付け（`12ms` はエラー）、範囲も確かめます。`cliNumberOption` と `cliPathOption` は、数値やパスを保存する項目を作ります。
 
 ## 既存の数値ヘルパー
 

@@ -125,21 +125,21 @@ const DIRECTORY_CHART_EXTENSIONS_LABEL = '.bms, .bme, .bml, .pms, .bmc, .bmd, .b
 let activePlayerLogger: Logger = createNoopLogger();
 
 export async function main(): Promise<void> {
-  const rawArgs = process.argv.slice(2);
-  if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
-    printUsage();
-    return;
-  }
-  const overrideFlags = resolveCLIConfigOverrideFlags(rawArgs);
   let args: CLIArgs;
   try {
-    args = parseArgs(rawArgs);
+    args = parseArgs(process.argv.slice(2));
   } catch (error) {
     process.stdout.write(`${formatCLIParseError(error)}\n\n`);
     printUsage();
     process.exitCode = 1;
     return;
   }
+  if (args.help) {
+    printUsage();
+    return;
+  }
+  for (const option of args.ignored) process.stderr.write(`Warning: ${option} no longer has any effect.\n`);
+  const overrideFlags = resolveCLIConfigOverrideFlags(args);
 
   let persistedConfig = createDefaultPersistedPlayerConfig();
   try {
@@ -897,6 +897,9 @@ async function renderPlayPreviewAudio(
 /** The arguments that the command line reads itself. Every other one is an option of the play, under the same name. */
 type CommandLineArg =
   | 'input'
+  | 'help'
+  | 'given'
+  | 'ignored'
   | 'logFile'
   | 'auto'
   | 'autoScratch'
