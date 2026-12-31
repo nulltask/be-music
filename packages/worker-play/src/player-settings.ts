@@ -55,6 +55,8 @@ export interface PlayerSettingsObject {
 
 export interface PlayerSettingsBucket {
   get(key: string): Promise<PlayerSettingsObject | null>;
+  /** Whether there is an object, without reading it. */
+  head(key: string): Promise<unknown>;
   put(
     key: string,
     value: ArrayBuffer | string,
@@ -155,17 +157,20 @@ export async function handleLinkedGuests(
   }
   // Accounts no longer takes the session's token, as after a sign-out there.
   if (guests === undefined) return json({ error: 'sign-in-required' }, 401, device.id);
-  if (pathname === LINKED_GUESTS_PATH)
-    return request.method === 'GET' ? json({ guests }, 200, device.id) : json({ error: 'method' }, 405, device.id);
+  if (pathname === LINKED_GUESTS_PATH) {
+    if (request.method !== 'GET') return json({ error: 'method' }, 405, device.id);
+    // The page looks for all of them in the browser, at every visit, and asks here only for those with a copy.
+    const kept = await Promise.all(guests.map((id) => hasCopies(bucket, id)));
+    return json({ guests, copies: guests.filter((_, index) => kept[index]) }, 200, device.id);
+  }
   const guest = guests.find((id) => pathname === `${LINKED_GUESTS_PATH}/${encodeURIComponent(id)}`);
   if (guest === undefined || guest === subject) return json({ error: 'not-linked' }, 403, device.id);
   // Not half of it: the page deletes all of it at once.
   if (!syncLibrary) return json({ error: 'sync-paused' }, 503, device.id);
-  const own = accountKey(guest);
-  const [library, membership] = [own + '/library', own + '/membership'];
+  const { library, membership, own } = accountCopies(guest);
   if (request.method === 'DELETE') {
     if (request.headers.get('origin') !== origin) return json({ error: 'origin' }, 403, device.id);
-    await Promise.all([library, membership, own].map((key) => bucket.delete(key)));
+    await Promise.all(Object.values(accountCopies(guest)).map((key) => bucket.delete(key)));
     return json(null, 204, device.id);
   }
   if (request.method !== 'GET') return json({ error: 'method' }, 405, device.id);
@@ -180,6 +185,17 @@ export async function handleLinkedGuests(
     200,
     device.id,
   );
+}
+
+/** Where each copy of an account is kept: its settings, its library choices, and its settings as first stored. */
+function accountCopies(subject: string) {
+  const own = accountKey(subject);
+  return { library: own + '/library', membership: own + '/membership', own };
+}
+
+async function hasCopies(bucket: PlayerSettingsBucket, subject: string): Promise<boolean> {
+  const copies = await Promise.all(Object.values(accountCopies(subject)).map((key) => bucket.head(key)));
+  return copies.some((copy) => copy !== null);
 }
 
 /** The body of a write, or `undefined` when it is larger than {@link MAX_BODY_BYTES}. */
