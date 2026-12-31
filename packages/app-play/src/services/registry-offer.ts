@@ -1,5 +1,5 @@
 import { localOnly } from '../local-only.ts';
-import { libraryKey } from './library-owner.ts';
+import { storageKey } from './library-owner.ts';
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
 import {
   levelFolders,
@@ -388,7 +388,7 @@ export class RegistryExplore {
     };
     this.origin = this.deps.origin();
     this.preferences = new SharedStore({
-      key: libraryKey(`be-music.discovery:${this.origin}`),
+      key: storageKey('be-music.discovery:', String(this.origin)),
       storage: () => globalThis.localStorage,
       read: (text) => this.readPreferences(text),
       write: () => JSON.stringify({ enabled: this.enabled, range: this.range, hidden: [...this.hidden] }),

@@ -1,6 +1,7 @@
 // Which of the charts a rival passed the player on the player has seen, kept across visits: the latest passing the
 // Overtaken folder listed when it was last opened, per account and judge ruleset. Later ones are marked NEW.
 import { SharedMap, type SharedStorage } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 
 /** `localStorage` key of the latest passings seen. */
 export const OVERTAKEN_SEEN_STORAGE_KEY = 'be-music.overtaken-seen';
@@ -22,7 +23,7 @@ export class OvertakenSeen {
 
   public constructor(storage: () => SharedStorage | undefined = () => globalThis.localStorage) {
     this.seen = new SharedMap({
-      key: OVERTAKEN_SEEN_STORAGE_KEY,
+      key: storageKey(OVERTAKEN_SEEN_STORAGE_KEY),
       storage,
       parse: parseOvertakenSeen,
       serialize: (seen) => JSON.stringify(Object.fromEntries(seen)),

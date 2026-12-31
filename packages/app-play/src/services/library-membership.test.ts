@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { LibraryMembership } from './library-membership.ts';
-import { libraryKey, setLibraryOwner } from './library-owner.ts';
+import { storageKey, setLibraryOwner } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
 
 // Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
@@ -65,7 +65,7 @@ describe('library preference synchronization', () => {
     local.setExcluded(row, true);
     await Promise.resolve();
     expect(local.pending).toBe(true);
-    expect(map.get(libraryKey('be-music.library-membership'))).toContain('"dirty":true');
+    expect(map.get(storageKey('be-music.library-membership'))).toContain('"dirty":true');
     const next = new LibraryMembership(vi.fn());
     next.setExcluded('local:path', true);
     next.setExcluded('registry:https://external.example:' + uuid + ':' + uuid, true);
@@ -157,7 +157,7 @@ describe('library preference synchronization', () => {
     setLibraryOwner('guest');
     const membership = new LibraryMembership(vi.fn());
     membership.setExcluded(row, true);
-    map.set(libraryKey('be-music.library-membership'), '{');
+    map.set(storageKey('be-music.library-membership'), '{');
     membership.setFolderOnly(pack, true);
     const later = new LibraryMembership(vi.fn());
     expect(later.isExcluded(row)).toBe(true);

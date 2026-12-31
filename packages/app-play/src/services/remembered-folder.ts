@@ -1,3 +1,5 @@
+import { openPlayerDatabase } from './library-owner.ts';
+
 interface LocalDirectoryHandle extends FileSystemDirectoryHandle {
   queryPermission(options: { mode: 'read' }): Promise<PermissionState>;
   requestPermission(options: { mode: 'read' }): Promise<PermissionState>;
@@ -34,7 +36,7 @@ export async function captureDroppedFolders(transfer: DataTransfer): Promise<Rem
 
 export async function storedFolders(folders?: readonly RememberedFolder[]): Promise<RememberedFolder[]> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('be-music-folders', 1);
+    const request = openPlayerDatabase('be-music-folders');
     request.onupgradeneeded = () => request.result.createObjectStore('folders');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

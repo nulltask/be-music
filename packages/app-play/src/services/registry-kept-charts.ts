@@ -1,6 +1,7 @@
-import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { validateCatalogEntries } from '@be-music/registry-schema';
 import type { BrowseFavorites, LibraryCategorySources, LibraryChart } from '@be-music/player-scene-model';
+import type { PlayerStorage } from '../player-storage.ts';
 import { isRegistryIssuer } from '../service-links.ts';
 import { storedFavorites } from './favorites-storage.ts';
 import { SharedMap } from '../shared-store.ts';
@@ -31,7 +32,7 @@ import { readRegistryReleaseSummary } from './registry-releases.ts';
  */
 
 type Fetch = typeof fetch;
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
+type Store = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 /** `localStorage` key of the kept charts' entries. */
 export const KEPT_REGISTRY_CHARTS_STORAGE_KEY = 'be-music.kept-registry-charts';
@@ -255,13 +256,13 @@ export class RegistryKeptCharts {
     const { storage } = this.deps;
     this.favorites = storedFavorites.current(storage);
     this.storedEntries = new SharedMap({
-      key: libraryKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY),
+      key: storageKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY),
       storage: () => storage,
       parse: (text) => byRowId(parseKeptRegistryCharts(text)),
       serialize: (entries) => JSON.stringify([...entries.values()]),
     });
     this.storedWithdrawn = new SharedMap({
-      key: libraryKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY),
+      key: storageKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY),
       storage: () => storage,
       parse: parseWithdrawnCharts,
       serialize: (withdrawn) => JSON.stringify(Object.fromEntries(withdrawn)),

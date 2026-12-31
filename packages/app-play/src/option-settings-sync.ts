@@ -2,12 +2,13 @@ import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
 import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { sourcesOfUnknownKind, type ExternalSource } from './services/external-sources.ts';
 import { mergeFavoriteEdits, unknownFavorites } from './services/favorites-storage.ts';
-import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { LOCAL_OWNER, storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order. A reset takes the options out of the document, here and on
 // the server, and leaves a marker in this browser until the server has it, so a request that fails or comes late cannot
 // bring them back.
 import {
   checkLibraryLists,
+  optionSettingsAreNewer,
   parseOptionSettingsDocument,
   readStoredOptionSettings,
   resetStoredOptions,
@@ -46,7 +47,7 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).byteLen
 const requestTimeout = (bytes: number): AbortSignal =>
   AbortSignal.timeout(REQUEST_TIMEOUT_MS + Math.ceil(bytes / SLOWEST_TRANSFER));
 
-function defaultStorage(): Storage | undefined {
+function defaultStorage(): PlayerStorage | undefined {
   try {
     return globalThis.localStorage;
   } catch {
@@ -213,10 +214,11 @@ export class OptionSettingsSync {
   /**
    * Stores what was changed on this page since its last save, over the document as it is stored now, so what another tab
    * changed stays and what it reset does not come back. The first document this browser gets holds all of `document`.
-   * Persists immediately, even when the page closes before the remote debounce expires.
+   * Persists immediately, even when the page closes before the remote debounce expires. Beside a newer player's document
+   * the changes last the visit.
    */
   public save(document: OptionSettingsDocument): void {
-    if (this.resetting) return;
+    if (this.resetting || optionSettingsAreNewer(this.storage)) return;
     const stored = this.local();
     this.checkpointBeforeEdit(stored);
     const settings =
@@ -274,7 +276,7 @@ export class OptionSettingsSync {
   /** Takes over the server's document, or sends this browser's when that one is newer or holds edits. */
   private exchange(): Promise<void> {
     return this.enqueue(async () => {
-      if (this.resetting) return;
+      if (this.resetting || optionSettingsAreNewer(this.storage)) return;
       if (this.resetPending()) return this.carryReset();
       const local = this.local();
       const generation = this.generation;
@@ -318,9 +320,9 @@ export class OptionSettingsSync {
     this.timer = undefined;
     this.pending = undefined;
     resetStoredOptions(reset.updatedAt, this.storage);
-    if (currentLibraryOwner() === LOCAL_OWNER) return;
+    if (currentLibraryOwner() === LOCAL_OWNER || optionSettingsAreNewer(this.storage)) return;
     try {
-      this.storage?.setItem(libraryKey(RESET_PENDING_KEY), JSON.stringify(reset));
+      this.storage?.setItem(storageKey(RESET_PENDING_KEY), JSON.stringify(reset));
     } catch {
       // Blocked storage cannot retain a retry marker, but still resets the current visit.
     }
@@ -330,7 +332,7 @@ export class OptionSettingsSync {
   private base(): Checkpoint | undefined {
     if (!currentLibraryOwner()?.startsWith('account-')) return undefined;
     try {
-      const text = this.storage?.getItem(libraryKey(BASE_KEY));
+      const text = this.storage?.getItem(storageKey(BASE_KEY));
       const document = parseOptionSettingsDocument(text);
       return (
         document && {
@@ -345,10 +347,10 @@ export class OptionSettingsSync {
   }
 
   private acknowledge(document: OptionSettingsDocument): void {
-    if (!currentLibraryOwner()?.startsWith('account-')) return;
+    if (!currentLibraryOwner()?.startsWith('account-') || optionSettingsAreNewer(this.storage)) return;
     try {
       this.storage?.setItem(
-        libraryKey(BASE_KEY),
+        storageKey(BASE_KEY),
         JSON.stringify({
           ...document,
           complete: true,
@@ -448,8 +450,9 @@ export class OptionSettingsSync {
   }
 
   private resetPending(): OptionSettingsDocument | undefined {
+    if (optionSettingsAreNewer(this.storage)) return undefined;
     try {
-      const document = parseOptionSettingsDocument(this.storage?.getItem(libraryKey(RESET_PENDING_KEY)));
+      const document = parseOptionSettingsDocument(this.storage?.getItem(storageKey(RESET_PENDING_KEY)));
       return document?.deleted ? document : undefined;
     } catch {
       return undefined;
@@ -517,7 +520,7 @@ export class OptionSettingsSync {
       if (!current || sameDocument(current, local)) this.apply(stored);
       else this.takeOver(local ?? { ...outgoing, settings: {} }, current, stored);
       try {
-        this.storage?.removeItem(libraryKey(RESET_PENDING_KEY));
+        this.storage?.removeItem(storageKey(RESET_PENDING_KEY));
       } catch {
         /* Retry again next visit if storage is blocked. */
       }

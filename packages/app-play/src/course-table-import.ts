@@ -11,13 +11,13 @@ import {
   type RemoteCacheStore,
 } from './services/remote-cache.ts';
 import { StoredList } from './services/stored-list.ts';
-import { PLAYER_STORAGE_PREFIX } from './ui/options/folders.ts';
+import type { PlayerStorage } from './player-storage.ts';
 import { resolveURLLoadFetchURL } from './url-load.ts';
 
 /** `localStorage` key of the difficulty-table URLs whose courses are imported again on load. */
-export const COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}course-table-urls`;
+export const COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-urls';
 /** `localStorage` key of the well-known tables ({@link DEFAULT_COURSE_TABLE_URLS}) the player removed from the list. */
-export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}course-table-removed-defaults`;
+export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = 'be-music.course-table-removed-defaults';
 
 /**
  * Well-known difficulty tables whose headers list courses, imported until the player stores a list of their own. Each
@@ -88,7 +88,7 @@ export function parseStoredCourseTableURLs(raw: string | null | undefined): stri
  * the well-known tables stored one with every Options save (and synced it to their account), so it says nothing about
  * the tables the player wants; removing the last table records the removed well-known tables instead.
  */
-export function readStoredCourseTableURLs(storage: Pick<Storage, 'getItem'> | undefined): string[] {
+export function readStoredCourseTableURLs(storage: Pick<PlayerStorage, 'getItem'> | undefined): string[] {
   if (storage === undefined) return [];
   try {
     const urls = parseStoredCourseTableURLs(
@@ -119,7 +119,10 @@ export const courseTableList = new StoredList<string>({
 });
 
 /** Adds `url` to the remembered table URLs (once) and returns the new list; blocked storage keeps it for this session. */
-export function rememberCourseTableURL(url: string, storage?: Pick<Storage, 'getItem' | 'setItem'>): readonly string[] {
+export function rememberCourseTableURL(
+  url: string,
+  storage?: Pick<PlayerStorage, 'getItem' | 'setItem'>,
+): readonly string[] {
   return courseTableList.change((urls) => (urls.includes(url) ? urls : [...urls, url]), storage);
 }
 

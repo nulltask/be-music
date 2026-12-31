@@ -1,4 +1,5 @@
 import { SharedStore, type SharedStorage } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 import { checkExternalURL } from './external-url.ts';
 // How Be-Music reads a Bemuse music server over the network. A request goes to the server first; when the browser
 // blocks it because the server does not let other sites read it (no CORS header), it goes again through the player's
@@ -109,7 +110,7 @@ export function createStoredBemuseProxiedOrigins(
   const origins = new Set(KNOWN_PROXIED_BEMUSE_ORIGINS);
   // Every open tab learns origins, and a full or blocked storage has them learned again on the next visit.
   const store = new SharedStore({
-    key: BEMUSE_PROXIED_ORIGINS_STORAGE_KEY,
+    key: storageKey(BEMUSE_PROXIED_ORIGINS_STORAGE_KEY),
     storage: () => storage,
     read: (text) => {
       learned = parseOrigins(text);
@@ -159,7 +160,7 @@ function parseOrigins(text: string | null): string[] {
   return origins.slice(-PROXIED_ORIGINS_LIMIT);
 }
 
-function defaultStorage(): Storage | undefined {
+function defaultStorage(): SharedStorage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {

@@ -3,16 +3,18 @@
 // is stored at that moment. There is no way to store a value as such: a page that wrote back the list it drew would undo
 // what another tab, or the account's other browsers, added since.
 import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from '../shared-store.ts';
-import { currentLibraryOwner, libraryKey, OPTION_SETTINGS_STORAGE_KEY, UNVERIFIED_OWNER } from './library-owner.ts';
+import type { PlayerStorage, StorageName, StoragePrefix } from '../player-storage.ts';
+import { currentLibraryOwner, storageKey, OPTION_SETTINGS_STORAGE_KEY, UNVERIFIED_OWNER } from './library-owner.ts';
 
-type ReadableStorage = Pick<Storage, 'getItem'>;
+type ReadableStorage = Pick<PlayerStorage, 'getItem'>;
+type ListName = Exclude<StorageName, StoragePrefix>;
 type ListStorage = SharedStorage;
 
 /**
  * The turn every value here is written in. The options document holds copies of them all and is written with them
  * ({@link afterListsStored}), so they share one.
  */
-const inListsTurn: ExclusiveRun = (_key, save) => withPageLock(libraryKey(OPTION_SETTINGS_STORAGE_KEY), save);
+const inListsTurn: ExclusiveRun = (_key, save) => withPageLock(storageKey(OPTION_SETTINGS_STORAGE_KEY), save);
 
 /** The stores with an edit that waits for the turn. */
 const waiting = new Set<SharedStore>();
@@ -39,8 +41,8 @@ export interface StoredValueOptions<T> {
   readonly read: (storage: ReadableStorage | undefined) => T;
   /** What of a value is kept: a list's valid items, once each. */
   readonly clean: (value: T) => T;
-  /** What is stored for a value, by `localStorage` key (the owner's scope is added). */
-  readonly keys: Readonly<Record<string, (value: T) => unknown>>;
+  /** What is stored for a value, by the name of its `localStorage` key. */
+  readonly keys: Readonly<Partial<Record<ListName, (value: T) => unknown>>>;
 }
 
 interface Kept<T> {
@@ -88,7 +90,8 @@ export class StoredValue<T> {
   /** Calls `listener` whenever the value changes, in this page or in another tab; returns the unsubscribe. */
   public subscribe(listener: () => void): () => void {
     const fromOtherTab = ({ key }: StorageEvent): void => {
-      if (key === null || Object.keys(this.options.keys).some((name) => libraryKey(name) === key)) listener();
+      if (key === null || (Object.keys(this.options.keys) as ListName[]).some((name) => storageKey(name) === key))
+        listener();
     };
     this.listeners.add(listener);
     globalThis.window?.addEventListener('storage', fromOtherTab);
@@ -99,7 +102,7 @@ export class StoredValue<T> {
   }
 
   private keptIn(storage: ReadableStorage | undefined): Kept<T> {
-    const owner = libraryKey('');
+    const owner = currentLibraryOwner() ?? '';
     let owners = this.kept.get(storage ?? this);
     if (owners === undefined) this.kept.set(storage ?? this, (owners = new Map()));
     let kept = owners.get(owner);
@@ -113,20 +116,22 @@ export class StoredValue<T> {
    */
   private open(storage: ReadableStorage | undefined): Kept<T> {
     const { read, keys } = this.options;
-    const scoped = Object.entries(keys).map(([key, valueOf]) => [libraryKey(key), valueOf] as const);
+    const stores = (Object.entries(keys) as [ListName, (value: T) => unknown][]).map(
+      ([name, valueOf]) => [storageKey(name), valueOf] as const,
+    );
     // While it is unknown whose value it is, it lasts the visit.
     const stored = currentLibraryOwner() === UNVERIFIED_OWNER ? undefined : storage;
     const text: SharedStorage = {
       getItem: () => JSON.stringify(read(stored)),
       setItem: (_key, value) => {
-        for (const [key, valueOf] of scoped) {
+        for (const [key, valueOf] of stores) {
           (stored as ListStorage).setItem(key, JSON.stringify(valueOf(JSON.parse(value) as T)));
         }
       },
     };
     const kept: { value: T } = { value: read(storage) };
     const store = new SharedStore({
-      key: libraryKey(Object.keys(keys)[0]!),
+      key: stores[0]![0],
       storage: () => (stored === undefined ? undefined : text),
       read: (value) => {
         kept.value = JSON.parse(value!) as T;
@@ -141,7 +146,7 @@ export class StoredValue<T> {
 /** A list in browser storage that several tabs edit. */
 export class StoredList<T> extends StoredValue<readonly T[]> {}
 
-function pageStorage(): Storage | undefined {
+function pageStorage(): SharedStorage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {
