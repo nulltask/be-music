@@ -28,7 +28,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   `@be-music/player-engine/replay` と `@be-music/chart-model` を import します。
 - **クライアント**: Web プレイヤー（`packages/app-play/src/scoreboard.ts`）が `fetch` で API を呼びます。パッケージは Hono RPC（`hc<AppType>`）用に `AppType` を公開していますが、これを使うクライアントはまだありません。`player-terminal` は Scoreboard を呼びません。
 - **入力検証**: Valibot と `@hono/standard-validator`。
-- **ORM**: Drizzle。drizzle-kit で SQL のマイグレーションをパッケージ内に生成します。そこに残る Better Auth のテーブルは、
+- **ORM**: Drizzle。drizzle-kit で SQL のマイグレーションをパッケージ内に生成します。生の SQL が返す行の型はスキーマから導きます（`db/rows.ts`）。そこに残る Better Auth のテーブルは、
   単独でのローカル開発だけで使います（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。
 - **ホスト**（docs/services.ja.md）: Scoreboard は、ページと API を `scoreboard.be-music.app` で配信します（ページは
   ルートに置きます）。Player の Worker（`play`）が、自分で応答するサインイン、プレイヤーの設定、ライブラリの設定を除いて `/api/*` を Service Binding で転送するので、プレイヤーからの

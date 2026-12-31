@@ -4,6 +4,7 @@ import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { toStatement } from '../d1.ts';
 import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { COURSE_KINDS, COURSE_VISIBILITIES, type CourseKindName, type CourseState } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
@@ -31,27 +32,29 @@ export const courseCreateSchema = v.strictObject({
   visibility: v.optional(v.picklist(COURSE_VISIBILITIES)),
 });
 
-interface CourseRow {
-  id: string;
-  owner_publisher_id: string;
-  slug: string;
-  name: string;
-  kind: CourseKindName;
-  visibility: CourseDraftDefinition['visibility'];
-  state: CourseState;
-  current_revision_id: string | null;
-  next_revision: number;
-  created_at: number;
-  updated_at: number;
-  owner_kind: 'artist' | 'team';
-  owner_slug: string;
-  owner_name: string;
-  owner_status: string;
-  revision: number | null;
-  course_fingerprint: string | null;
-  definition_json: string | null;
-  published_at: number | null;
-}
+type CourseRow = Row<
+  'courses',
+  | 'id'
+  | 'owner_publisher_id'
+  | 'slug'
+  | 'name'
+  | 'kind'
+  | 'visibility'
+  | 'state'
+  | 'current_revision_id'
+  | 'next_revision'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  owner_kind: Cell<'publishers', 'kind'>;
+  owner_slug: Cell<'publishers', 'slug'>;
+  owner_name: Cell<'publishers', 'display_name'>;
+  owner_status: Cell<'publishers', 'status'>;
+  revision: Cell<'course_revisions', 'revision'> | null;
+  course_fingerprint: Cell<'course_revisions', 'course_fingerprint'> | null;
+  definition_json: Cell<'course_revisions', 'definition_json'> | null;
+  published_at: Cell<'course_revisions', 'published_at'> | null;
+};
 
 export interface CourseRevisionView {
   id: string;
@@ -251,7 +254,7 @@ async function readDraft(c: AppContext, courseId: string): Promise<CourseDraftVi
     'select generation, definition_json, updated_at from course_drafts where course_id = ?',
   )
     .bind(courseId)
-    .first<{ generation: number; definition_json: string; updated_at: number }>();
+    .first<Row<'course_drafts', 'generation' | 'definition_json' | 'updated_at'>>();
   if (draft === null) throw notFound('The Course draft');
   return {
     courseId,

@@ -1,6 +1,7 @@
 import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { Problem } from '../http/problem.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, loadDraftFor } from './drafts.ts';
 import { staging } from './uploads.ts';
@@ -31,11 +32,11 @@ export async function deleteDraft(c: AppContext, actor: Actor, draftId: string):
   const { results: sessions } = await db
     .prepare(`select r2_key, upload_id, state from upload_sessions where draft_id = ? and state <> 'aborted'`)
     .bind(draftId)
-    .all<{ r2_key: string; upload_id: string; state: string }>();
+    .all<Row<'upload_sessions', 'r2_key' | 'upload_id' | 'state'>>();
   const { results: reports } = await db
     .prepare(`select report_key from jobs where draft_id = ? and report_key is not null`)
     .bind(draftId)
-    .all<{ report_key: string }>();
+    .all<{ report_key: NonNullable<Cell<'jobs', 'report_key'>> }>();
   const guard = `exists (select 1 from drafts where id = ?1 and ${DELETABLE})`;
   const deleted = await runChange(db, {
     before: [

@@ -4,6 +4,7 @@ import { searchTextCondition } from './search-text.ts';
 import * as v from 'valibot';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { PublisherKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
@@ -93,7 +94,7 @@ export async function releaseShareLinks(
   if (release.visibility !== 'public') return { trackURL: null, playURL };
   const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
     .bind(release.distributionId)
-    .first<{ track_id: string }>();
+    .first<Row<'distributions', 'track_id'>>();
   return { trackURL: row === null ? null : trackPath(publisher, row.track_id), playURL };
 }
 
@@ -147,7 +148,9 @@ export async function teamMemberArtists(c: AppContext, teamIds: readonly string[
      where tm.team_id in (select value from json_each(?)) order by tm.joined_at, p.slug`,
   )
     .bind(JSON.stringify(teamIds))
-    .all<{ team_id: string; id: string; slug: string; name: string }>();
+    .all<
+      Row<'team_members', 'team_id'> & Row<'publishers', 'id' | 'slug'> & { name: Cell<'publishers', 'display_name'> }
+    >();
   const members = new Map<string, ArtistLink[]>();
   for (const { team_id, ...artist } of rows.results) {
     const avatarURL = artistAvatarURL(c.env.AUTH_ISSUER, artist.slug);
@@ -192,7 +195,7 @@ export async function browseArtists(
      order by p.id desc limit ${limit + 1}`,
   )
     .bind(...params)
-    .all<{ id: string; kind: PublisherKind; slug: string; name: string; tracks: number }>();
+    .all<Row<'publishers', 'id' | 'kind' | 'slug'> & { name: Cell<'publishers', 'display_name'>; tracks: number }>();
   const items = rows.results.slice(0, limit);
   const members = await teamMemberArtists(
     c,
@@ -218,21 +221,15 @@ export interface TrackListing {
   publishedAt: string;
 }
 
-interface TrackRow {
-  id: string;
-  title: string;
-  artist: string;
-  genre: string | null;
-  publisher_id: string;
-  publisher_kind: PublisherKind;
-  publisher_slug: string;
-  publisher_name: string;
-  distribution_id: string;
-  release_id: string;
-  revision: number;
-  published_at: number;
-  created_at: number;
-}
+type TrackRow = Row<'tracks', 'id' | 'title' | 'artist' | 'genre' | 'created_at'> &
+  Row<'releases', 'revision' | 'published_at'> & {
+    publisher_id: Cell<'publishers', 'id'>;
+    publisher_kind: Cell<'publishers', 'kind'>;
+    publisher_slug: Cell<'publishers', 'slug'>;
+    publisher_name: Cell<'publishers', 'display_name'>;
+    distribution_id: Cell<'distributions', 'id'>;
+    release_id: Cell<'releases', 'id'>;
+  };
 
 const TRACK_SELECT = `select t.id, t.title, t.artist, t.genre, p.id as publisher_id, p.kind as publisher_kind,
     p.slug as publisher_slug, p.display_name as publisher_name, d.id as distribution_id, r.id as release_id,
@@ -316,7 +313,7 @@ async function releaseChartSummaries(c: AppContext, releaseIds: readonly string[
      where rc.release_id in (select value from json_each(?)) group by rc.release_id, mode`,
   )
     .bind(JSON.stringify(releaseIds))
-    .all<{ release_id: string; mode: unknown; min_level: unknown; max_level: unknown }>();
+    .all<Row<'release_charts', 'release_id'> & { mode: unknown; min_level: unknown; max_level: unknown }>();
   const charts = new Map<string, { mode?: unknown; level?: unknown }[]>();
   for (const row of rows.results) {
     const list = charts.get(row.release_id) ?? [];
@@ -396,14 +393,10 @@ export async function loadPublicTrack(c: AppContext, trackId: string): Promise<P
      where rc.release_id in (select value from json_each(?)) order by rc.source_path`,
   )
     .bind(JSON.stringify(rows.results.map((row) => row.release_id)))
-    .all<{
-      release_id: string;
-      chart_id: string;
-      md5: string;
-      chart_fingerprint: string;
-      metadata_json: string;
-      source_path: string;
-    }>();
+    .all<
+      Row<'release_charts', 'release_id' | 'source_path'> &
+        Row<'chart_revisions', 'chart_id' | 'md5' | 'chart_fingerprint' | 'metadata_json'>
+    >();
   const archives = await releaseArchives(
     c,
     rows.results.map((row) => row.release_id),
@@ -455,6 +448,6 @@ export async function loadPublisherLink(
     `select id, kind, slug, display_name as name from publishers where id = ? and kind = ? and status = 'active'`,
   )
     .bind(id, kind)
-    .first<PublisherLink>();
+    .first<Row<'publishers', 'id' | 'kind' | 'slug'> & { name: Cell<'publishers', 'display_name'> }>();
   return row ?? undefined;
 }

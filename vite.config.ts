@@ -431,6 +431,7 @@ export default defineConfig({
             'scripts/cloudflare/**/*.test.ts',
             'scripts/course-checklist/**/*.test.ts',
             'scripts/css/**/*.test.ts',
+            'scripts/database/**/*.test.ts',
             'scripts/lint/**/*.test.ts',
             'scripts/performance/**/*.test.ts',
             'scripts/release/**/*.test.ts',

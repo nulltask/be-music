@@ -1,4 +1,5 @@
 import { Problem } from '../http/problem.ts';
+import type { Row } from '../db/rows.ts';
 
 /**
  * An SQL query for the held Releases that stop a publication (docs/registry-spec.md section 10.1). A rights report
@@ -37,6 +38,6 @@ export async function requireNoHold(db: D1Database, distributionId: string | nul
   const { results } = await db
     .prepare(holdsOn('?1', 'select value from json_each(?2)'))
     .bind(distributionId, JSON.stringify(charts))
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   if (results.length > 0) throw new ReleaseHeld([...new Set(results.map(({ id }) => id))]);
 }

@@ -16,6 +16,7 @@ import { outboxRecord, outboxStatement } from '../catalogs/events.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import { ChangeRecord, changeStatements, NextChange, runChange, type Change } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import {
   DEFAULT_ADD_ON_POLICY,
   distributions,
@@ -106,7 +107,12 @@ async function releasedCharts(c: RegistryData, distributionId: string): Promise<
      where r.distribution_id = ? order by r.revision desc, rc.source_path`,
   )
     .bind(distributionId)
-    .all<{ sourcePath: string; sha256: string; chartId: string }>();
+    .all<
+      Row<'chart_revisions', 'sha256'> & {
+        sourcePath: Cell<'release_charts', 'source_path'>;
+        chartId: Cell<'chart_revisions', 'chart_id'>;
+      }
+    >();
   return rows.results;
 }
 

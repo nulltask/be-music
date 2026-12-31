@@ -1,4 +1,5 @@
 import { NextChange, runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { Env } from '../env.ts';
 import { readIntake } from '../operations/intake.ts';
 import { waitsForPreparation } from '../prepare/auto.ts';
@@ -20,7 +21,7 @@ export async function abortExpiredUploads(env: Env, now: number): Promise<number
      where state = 'open' and expires_at <= ? order by expires_at limit ?`,
   )
     .bind(now, EXPIRED_UPLOADS_PER_RUN)
-    .all<{ id: string; draft_id: string; r2_key: string; upload_id: string }>();
+    .all<Row<'upload_sessions', 'id' | 'draft_id' | 'r2_key' | 'upload_id'>>();
   let aborted = 0;
   for (const session of results) {
     const marked = await runChange(env.DB, {
@@ -106,7 +107,7 @@ export async function discardStaleStaging(env: Env, now: number): Promise<number
      limit ?2`,
   )
     .bind(now - STAGING_GRACE_MS, STALE_STAGING_PER_RUN)
-    .all<{ id: string; draft_id: string; r2_key: string; final: number }>();
+    .all<Row<'upload_sessions', 'id' | 'draft_id' | 'r2_key'> & { final: number }>();
   if (results.length === 0) return 0;
   const abandoned = JSON.stringify([...new Set(results.filter((row) => row.final === 0).map((row) => row.draft_id))]);
   const reports = await env.DB.prepare(
@@ -114,7 +115,7 @@ export async function discardStaleStaging(env: Env, now: number): Promise<number
      where kind = 'scan' and report_key is not null and draft_id in (select value from json_each(?))`,
   )
     .bind(abandoned)
-    .all<{ report_key: string }>();
+    .all<{ report_key: NonNullable<Cell<'jobs', 'report_key'>> }>();
   // R2 first: a run that stops before the rows change deletes the same keys again, which R2 allows.
   const keys = [...results.map((row) => row.r2_key), ...reports.results.map((row) => row.report_key)];
   for (let start = 0; start < keys.length; start += 1000) await staging.delete(keys.slice(start, start + 1000));

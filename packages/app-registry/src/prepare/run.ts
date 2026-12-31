@@ -21,7 +21,7 @@ import { progressReporter, sequencedProgress, type ProgressReporter } from '../j
 import type { ScanReport } from '../scan/analyze.ts';
 import { readScanReport } from '../scan/stored-report.ts';
 import { NextChange, runChange } from '../db/change.ts';
-import type { UploadSessionSource } from '../db/schema.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
@@ -194,7 +194,7 @@ async function storeAndConvert(
      where i.draft_id = ? and i.generation = ?`,
   )
     .bind(job.draft_id, report.generation)
-    .all<{ path: string; r2_key: string; source: UploadSessionSource }>();
+    .all<Row<'upload_inventory', 'path'> & Row<'upload_sessions', 'r2_key' | 'source'>>();
   const keys = new Map(rows.results.map((row) => [row.path, row.r2_key]));
   // A claimed file is the blob already (section 5.1): nothing of it is in staging, and nothing is stored again.
   const claimed = new Set(rows.results.filter((row) => row.source === 'blob').map((row) => row.path));
@@ -418,16 +418,16 @@ async function loadDraftContext(runner: JobRunner, job: ClaimedJob): Promise<Dra
      from drafts d join publishers p on p.id = d.publisher_id where d.id = ?`,
   )
     .bind(job.draft_id)
-    .first<{
-      config: string;
-      distribution_id: string | null;
-      add_on_release_id: string | null;
-      publisher_id: string;
-      kind: 'artist' | 'team';
-      name: string;
-      uses: string | null;
-      report_key: string | null;
-    }>();
+    .first<
+      Row<'drafts', 'distribution_id' | 'add_on_release_id'> &
+        Row<'publishers', 'kind'> & {
+          config: Cell<'drafts', 'config_json'>;
+          publisher_id: Cell<'publishers', 'id'>;
+          name: Cell<'publishers', 'display_name'>;
+          uses: Cell<'rights_declarations', 'uses_json'> | null;
+          report_key: Cell<'jobs', 'report_key'>;
+        }
+    >();
   if (draft === null) throw new PermanentJobError('The draft is gone.');
   return {
     config: JSON.parse(draft.config) as DraftConfig,

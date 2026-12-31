@@ -8,6 +8,7 @@ import { Problem } from '../http/problem.ts';
 import { packageDraftCatalog } from '../catalogs/build.ts';
 import { originOf, previewHeaders, PREVIEW_TTL_MS, signPreviewToken, verifyPreviewToken } from '../prepare/preview.ts';
 import { loadPackageDraft, readDraft } from './packages.ts';
+import type { Row } from '../db/rows.ts';
 
 const PURPOSE = 'registry-package-preview';
 
@@ -40,7 +41,7 @@ export async function servePackagePreviewCatalog(c: AppContext, token: string): 
   const claims = await verifyPreviewToken<PackagePreviewClaims>(c, PURPOSE, token);
   const row = await c.env.DB.prepare('select owner_publisher_id from packages where id = ?')
     .bind(claims.c)
-    .first<{ owner_publisher_id: string }>();
+    .first<Row<'packages', 'owner_publisher_id'>>();
   if (row === null) throw new Problem(404, 'not-found', 'No such preview.');
   const draft = await readDraft(c, claims.c);
   if (draft.generation !== claims.g) {
