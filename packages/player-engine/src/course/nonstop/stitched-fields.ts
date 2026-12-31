@@ -1,3 +1,4 @@
+import type { ResolvedChart, ResolvedNote, ResolvedNoteKind } from '@be-music/chart-model';
 import type {
   BeMusicJSON,
   BeMusicMetadata,
@@ -196,6 +197,138 @@ export const STITCHED_BMSON_INFO_FIELDS: StitchedFields<BmsonInfoExtensions> = {
   chartName: 'left out',
   resolution: 'stitched',
   modeHint: 'stitched',
+};
+
+/** The fields of {@link ResolvedChart} that are lists of notes. */
+export type ResolvedNoteList = {
+  [Key in keyof ResolvedChart]-?: ResolvedChart[Key] extends readonly ResolvedNote[] ? Key : never;
+}[keyof ResolvedChart];
+
+/**
+ * What the stitched chart has of one field of its stages' resolved charts, once it is resolved itself:
+ *
+ * - `note by note`: a list with the notes of every stage's own ({@link STITCHED_NOTE_FIELDS});
+ * - `carried`: what every stage has, as objects of the stitched chart;
+ * - `made again`: what resolving the stitched chart gives;
+ * - `per stage`: the course says elsewhere what each stage has;
+ * - `left out`: nothing, for the reason written next to it.
+ */
+type StitchedResolvedField = 'carried' | 'made again' | 'per stage' | 'left out';
+
+/**
+ * A decision for every field of the charts the stages are stitched from ({@link ResolvedChart}). A field added there
+ * does not compile until it is given one here. `stitched-notes.test.ts` holds the lists of notes to it.
+ */
+export const STITCHED_RESOLVED_FIELDS: {
+  readonly [Key in keyof ResolvedChart]-?:
+    | StitchedResolvedField
+    | (Key extends ResolvedNoteList ? 'note by note' : never);
+} = {
+  // `STITCHED_CHART_FIELDS` says what it takes of the stages' sources.
+  source: 'made again',
+  sourceFormat: 'made again',
+  // They are about the stages' files, which the host has read already.
+  diagnostics: 'left out',
+  // `PreparedNonstopCourse.stageDraws`.
+  randomDraws: 'per stage',
+  // A stage is stitched with its control flow resolved.
+  hasUnresolvedControlFlow: 'left out',
+  idBase: 'made again',
+  // Channel 26: in bmson output by `channel26Role`. A 17 is a pedal by the path of its chart, which is lost.
+  footPedalChannel: 'carried',
+  // The layout that holds the notes of every stage.
+  playVariant: 'made again',
+  layouts: 'made again',
+  // Each long note has the mode of its stage: `lnMode` of `STITCHED_NOTE_FIELDS`.
+  lnMode: 'made again',
+  // The long notes of a stage are resolved already.
+  inferBmsLNTypeWhenMissing: 'left out',
+  // The grid of 150 BPM, with the STOPs `placeStageStopsAndBarLines` places. `map.tempo` has the stages' own BPMs.
+  beatResolver: 'made again',
+  timing: 'made again',
+  // `placeStageRules`.
+  reversal: 'carried',
+  sortedEvents: 'made again',
+  // `addStageObjects`, or `addLRXStageObjects` in a course of LRX charts.
+  notes: 'note by note',
+  // Background sounds in the course, by `addStageObjects`.
+  shadowedNotes: 'carried',
+  coveredBmsonEvents: 'carried',
+  // `addStageObjects`.
+  mines: 'note by note',
+  invisibleNotes: 'note by note',
+  // `placeStageExtensionNotes`.
+  potions: 'note by note',
+  dummyNotes: 'note by note',
+  // `addStageObjects`, each with the part of its file it plays.
+  sampleTriggers: 'carried',
+  // `placeNonstopVolumeChanges`.
+  volumeChanges: 'carried',
+  // `addStageObjects`.
+  bga: 'carried',
+  // `placeStageRules`.
+  scroll: 'carried',
+  speed: 'carried',
+  // The course has one wherever a stage has a measure (`placeStageStopsAndBarLines`), whatever lines its chart draws.
+  barLines: 'left out',
+  barLinesSuppressed: 'left out',
+  // `map.stageRanks`. The course opens with the first stage's.
+  judgeRank: 'per stage',
+  // `writeStitchedMetadata`: the last stage's that declares one.
+  total: 'carried',
+  lastNoteSeconds: 'made again',
+};
+
+/** The lists the notes of each kind are in. A new kind does not compile until it is given one here. */
+export const STITCHED_NOTE_KINDS: Readonly<Record<ResolvedNoteKind, readonly ResolvedNoteList[]>> = {
+  tap: ['notes', 'dummyNotes'],
+  ln: ['notes', 'dummyNotes'],
+  mine: ['mines', 'dummyNotes'],
+  potion: ['potions', 'dummyNotes'],
+  invisible: ['invisibleNotes'],
+};
+
+/**
+ * What a note of the stitched chart has of one field of the stage's note it stands for: the same (`carried`), what
+ * resolving the stitched chart gives (`made again`), or nothing, for the reason written next to it (`left out`).
+ *
+ * A field added to {@link ResolvedNote} does not compile until it is given one here, and `stitched-notes.test.ts`
+ * compares those that are carried.
+ */
+export const STITCHED_NOTE_FIELDS: {
+  readonly [Key in keyof ResolvedNote]-?: 'carried' | 'made again' | 'left out';
+} = {
+  // The channel family of the object, or the length of a bmson one.
+  kind: 'carried',
+  channel: 'carried',
+  // `layOnGrid`, from the seconds.
+  beat: 'made again',
+  endBeat: 'made again',
+  // On the clock of the course.
+  seconds: 'carried',
+  endSeconds: 'carried',
+  // `writeLongNoteModes`.
+  lnMode: 'carried',
+  // Nobody judges such a note, and its fixed beat would last another time in the course: the note itself is left out.
+  freeZone: 'left out',
+  // `SG` / `SI` objects (`claimStageZones`).
+  judgedZone: 'carried',
+  // The course does not have the note a FREE ZONE took the place of.
+  replacedUntilBeat: 'left out',
+  // By its place in a zone.
+  zoneInner: 'carried',
+  // Another key, for the same sound.
+  sampleKey: 'carried',
+  // The value of the object, and in bmson output the exact number.
+  damage: 'carried',
+  recovery: 'carried',
+  // `placeStageExtensionNotes`.
+  dummy: 'carried',
+  // Another object, which plays the same.
+  event: 'carried',
+  soundEvents: 'carried',
+  endSoundEvent: 'carried',
+  chainSounds: 'carried',
 };
 
 /** The fields a table takes from the first stage, listed once: a table has some dozen others. */
