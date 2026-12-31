@@ -9,7 +9,6 @@ import {
   type BestRecord,
   type RecordEarlyLate,
   type RecordJudgments,
-  type RecordPlayKind,
   type RecordSlot,
 } from '@be-music/player-engine/records';
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
@@ -28,11 +27,23 @@ const STORAGE_VERSION = 0;
 
 const JUDGE_RULESETS: readonly RulesetId[] = RULESET_IDS;
 
-/** How a play was played and judged, as far as which record it keeps goes. */
-export type RecordedPlayKind = RecordPlayKind & {
+/**
+ * Which rule a play's record is kept by, by its kind (`PLAY_RULES`): a play's own, a course stage's, or none. A course keeps
+ * its own record as a run.
+ */
+export type RecordRule = 'play' | 'course-stage' | 'none';
+
+/** What the key of a play's record is made of beside its chart. */
+export interface RecordedPlay {
+  readonly record: RecordRule;
+  /** The tempo the play ran at: another than the chart's own is practice. */
+  readonly tempo: number;
   /** The judge ruleset the play ran under: it keeps that ruleset's record. */
-  judgeRuleset: RulesetId;
-};
+  readonly judgeRuleset: RulesetId;
+}
+
+/** A play the player played: what else keeps no record is the {@link RecordRule}'s to say. */
+const PLAYED = { autoPlay: false, replay: false } as const;
 
 /**
  * The key a record is stored under: the judge ruleset it was played under, then the chart's key ({@link chartBestRecordKey})
@@ -103,31 +114,31 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
 
 /**
  * The key a play's result is recorded under — its chart's, under the judge ruleset the play ran under — or `undefined`
- * when the play leaves the records alone (`playKeepsRecord`): an auto play, a replay, a course stage (NONSTOP included —
- * the course keeps the record) and a play at another tempo (practice).
+ * when the play leaves the records alone: one whose kind keeps none, or keeps a stage's ({@link courseStageRecordKey}), and
+ * a play at another tempo (`playKeepsRecord`).
  */
 export function playRecordKey(
   chartEntry: RecordChart,
   chartSHA256: string | undefined,
-  play: RecordedPlayKind & { course: boolean },
+  { record, tempo, judgeRuleset }: RecordedPlay,
 ): string | undefined {
-  return playKeepsRecord(play)
-    ? rulesetRecordKey(play.judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
+  return record === 'play' && playKeepsRecord({ ...PLAYED, course: false, tempo })
+    ? rulesetRecordKey(judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
     : undefined;
 }
 
 /**
  * The key an EXPERT / GRADE course stage also updates its chart's record under (under the judge ruleset the stage ran
- * under), or `undefined` when it leaves the chart's record alone (`courseStageKeepsRecord`): an auto play, a replay and a
- * play at another tempo.
+ * under), or `undefined` when it leaves the chart's record alone: a play whose kind keeps no stage record, a play at
+ * another tempo, and a stage that plays without the chart's own NOTES COPY (`courseStageKeepsRecord`).
  */
 export function courseStageRecordKey(
   chartEntry: RecordChart,
   chartSHA256: string | undefined,
-  play: RecordedPlayKind,
+  { record, tempo, judgeRuleset, chartCopyLeftOut }: RecordedPlay & { readonly chartCopyLeftOut: boolean },
 ): string | undefined {
-  return courseStageKeepsRecord(play)
-    ? rulesetRecordKey(play.judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
+  return record === 'course-stage' && courseStageKeepsRecord({ ...PLAYED, tempo, chartCopyLeftOut })
+    ? rulesetRecordKey(judgeRuleset, chartBestRecordKey(chartEntry, chartSHA256))
     : undefined;
 }
 

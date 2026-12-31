@@ -753,7 +753,7 @@ function layOutPlaybackChart(
       : createLaneBindings(channels, laneModeOptions);
   const conditionalBlocks = options.conditionalChart?.prepared?.conditionalBlocks;
   // First of all: which taps a judged FREE ZONE holds depends on it.
-  hideDormantBranches(conditionalBlocks, [notes, landmineNotes, invisibleNotes, dummyNotes]);
+  hideDormantBranches(conditionalBlocks, { notes, landmineNotes, invisibleNotes, dummyNotes });
   // Listed on the whole chart as a play of it does, before PRACTICE takes the notes outside its range out.
   const practiceSourceNotes = options.practice ? bindJudgedNotes(placed, bindLanes).scorableNotes : undefined;
   // Without an `END TIME` the range reaches the end of the longest branch, so the one taken keeps its notes. The play

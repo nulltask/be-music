@@ -27,7 +27,9 @@ export interface TestHookScenes {
 /** The chart and play mode of the most recent play start (the play route's `lastPlay`). */
 export interface TestHookPlayStart {
   readonly chart: Pick<LibraryChart, 'title'>;
-  readonly overrides: { readonly autoPlay: boolean; readonly replay?: unknown };
+  readonly autoPlay: boolean;
+  /** Whether it plays a replay back. */
+  readonly replay: boolean;
 }
 
 export interface LiveTestHookDeps {
@@ -90,8 +92,8 @@ export function liveTestHookState(deps: LiveTestHookDeps): TestHookLiveState {
         : undefined,
     play: play && {
       title: play.chart.title,
-      autoPlay: play.overrides.autoPlay,
-      replay: play.overrides.replay !== undefined,
+      autoPlay: play.autoPlay,
+      replay: play.replay,
       ...(progress?.practice === true ? { practice: true as const } : {}),
       tempo: gameplay?.getTempo() ?? 1,
       hiSpeed: gameplay?.getHiSpeed(),

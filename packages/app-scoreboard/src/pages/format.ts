@@ -1,5 +1,6 @@
 import { clearLampRank, computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { en, type Messages } from './i18n/en.ts';
+import type { PlayedRulesetId } from '../rulesets.ts';
 
 /** Display name and colour of each clear lamp, LR2 / beatoraja style, by the rank the Scoreboard stores it as. */
 export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string; meaning: string }>> = {
@@ -48,7 +49,7 @@ export const RULESET_LABELS: Readonly<Record<string, string>> = {
   beatoraja: 'beatoraja',
   dx: 'DX Mode',
   plugout: 'plugout',
-};
+} satisfies Record<PlayedRulesetId, string>;
 
 /**
  * A ruleset as the pages name it: "LR2 rules". The bare name reads like the software a play came from; a ruleset is

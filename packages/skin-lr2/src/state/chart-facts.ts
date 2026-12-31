@@ -570,7 +570,7 @@ const KNOWN_NUMBERS: ReadonlySet<number> = new Set(Object.values(LR2_NUM));
  * What a number LR2 defines reads where nothing else answers it: 0, as LR2 draws a value it does not have (the
  * equalizer, the trial level), -1 for the level of a course stage there is none of (250-259), and nothing for the
  * clock and the frame rate, which only the host can pass. `undefined` for a number LR2 does not define, which stays
- * undrawn.
+ * undrawn. `unanswered-ids.ts` lists the numbers each screen leaves to it.
  */
 export function lr2UnansweredNumber(num: number): number | undefined {
   if (!KNOWN_NUMBERS.has(num) || isLR2HostNumber(num)) return undefined;
