@@ -705,7 +705,6 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     }
     this.play.options.coverKeys = takesCoverKeys(kit);
     this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
-    if (next.view instanceof LR2PlayView || next.view instanceof BeatorajaPlayView) next.view.joinRunningPlay();
     this.retire(current);
   }
 
