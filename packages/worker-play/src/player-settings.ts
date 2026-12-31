@@ -7,11 +7,12 @@
 // refuses because that route reaches only the core's own files.
 
 import type { LOCAL_STORAGE } from '@be-music/app-play/player-storage';
+import { IssuerUnavailableError } from '@be-music/service-auth-client';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
-/** What a guest merged into the account left here, by the guest's subject ({@link handleLinkedGuest}). */
-export const LINKED_GUEST_PATH = '/api/linked-guests/';
+/** The guests merged into the account, and under it what each left here, by its subject ({@link handleLinkedGuests}). */
+export const LINKED_GUESTS_PATH = '/api/linked-guests';
 const DEVICE_COOKIE = '__Host-be-music.device';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 /**
@@ -127,17 +128,17 @@ export async function handlePlayerSettings(
 }
 
 /**
- * Reads (`GET`) or deletes (`DELETE`) the copies of a guest that Accounts has merged into the account of the session.
- * `linkedGuests` is the signed claim of that session, and nothing else opens a guest's copies: not the cookie of the
+ * Names the guests that Accounts has merged into the account of the session, and reads (`GET`) or deletes (`DELETE`) the
+ * copies of one of them. `linkedGuests` asks Accounts, and nothing else opens a guest's copies: not the cookie of the
  * browser it played in, nor the page's word. The page adds them to the account's and deletes them once the account's
  * are stored (`@be-music/app-play` services/linked-guests.ts). A path of its own, which an earlier Worker does not take
  * for the account's own copy.
  */
-export async function handleLinkedGuest(
+export async function handleLinkedGuests(
   request: Request,
   bucket: PlayerSettingsBucket,
   subject: string | undefined,
-  linkedGuests: readonly string[],
+  linkedGuests: () => Promise<readonly string[] | undefined>,
   syncLibrary = true,
 ): Promise<Response> {
   const device = deviceId(request);
@@ -145,7 +146,18 @@ export async function handleLinkedGuest(
   if (request.headers.get('be-music-library-owner') !== 'account-' + encodeURIComponent(subject))
     return json({ error: 'session-changed' }, 409, device.id);
   const { origin, pathname } = new URL(request.url);
-  const guest = linkedGuests.find((id) => pathname === LINKED_GUEST_PATH + encodeURIComponent(id));
+  let guests: readonly string[] | undefined;
+  try {
+    guests = await linkedGuests();
+  } catch (error) {
+    if (!(error instanceof IssuerUnavailableError)) throw error;
+    return json({ error: 'accounts-unavailable' }, 503, device.id);
+  }
+  // Accounts no longer takes the session's token, as after a sign-out there.
+  if (guests === undefined) return json({ error: 'sign-in-required' }, 401, device.id);
+  if (pathname === LINKED_GUESTS_PATH)
+    return request.method === 'GET' ? json({ guests }, 200, device.id) : json({ error: 'method' }, 405, device.id);
+  const guest = guests.find((id) => pathname === `${LINKED_GUESTS_PATH}/${encodeURIComponent(id)}`);
   if (guest === undefined || guest === subject) return json({ error: 'not-linked' }, 403, device.id);
   // Not half of it: the page deletes all of it at once.
   if (!syncLibrary) return json({ error: 'sync-paused' }, 503, device.id);
