@@ -137,7 +137,7 @@ Production opened with its intake paused. Resume it only once the terms and the 
 | Preparations at a time            | 4 in all and 2 per Publisher, retries included                                     | `PREPARES_IN_TOTAL`, `PREPARES_PER_PUBLISHER` in `cloudflare.config.ts`          |
 | Files, sizes and charts per draft | spec §9.3                                                                          | `UPLOAD_LIMITS`, `src/scan/analyze.ts`                                           |
 | Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                                    |
-| Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                                    |
+| Staged files                      | deleted once the draft is published or taken down, or left 7 days idle (spec §9.3) | `discardStaleStaging`, hourly                                                    |
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                            |
 | Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `CONVERTER_INSTANCES`, `VIDEO_CONVERTER_INSTANCES` in `src/convert/converter.ts` |
 

@@ -6,7 +6,8 @@ import { Problem } from '../http/problem.ts';
 import type { JobRunner } from '../jobs/runner.ts';
 import { commitRelease } from './publish.ts';
 
-const PUBLICATION_PENDING = `json_extract(config_json, '$.publication.generation') = generation
+/** The SQL condition that a sent registration is to be published by itself, on the one draft of the statement. */
+export const PUBLICATION_PENDING = `json_extract(config_json, '$.publication.generation') = generation
   and json_extract(config_json, '$.publication.blocked') is null`;
 
 /**
