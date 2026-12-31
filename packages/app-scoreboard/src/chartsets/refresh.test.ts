@@ -136,6 +136,29 @@ describe('chartsets', () => {
     expect(row?.chartsetCheckedAt).toBeNull();
   });
 
+  test('asks about every chart that is due before it asks again about one that failed', async () => {
+    const db = openDatabase(env.DB);
+    await db.update(chart).set({ chartsetCheckedAt: null, chartsetAskedAt: null });
+    const everyChart = [original, addOn, unknown].sort();
+    const run = async (now: number): Promise<string[]> => {
+      const asked: string[] = [];
+      const failing: ChartsetLookup = async ([alias]) => {
+        asked.push(alias!.hash);
+        throw new Error('500');
+      };
+      expect(await refreshStaleChartsets(db, failing, now, 2)).toBe(2);
+      return asked;
+    };
+    const first = await run(NOW);
+    const second = await run(NOW + 1);
+    // The run after has the third chart, though BMS Search still owes an answer about the first two.
+    expect([...new Set([...first, ...second])].sort()).toEqual(everyChart);
+    // And the one after starts with the chart that run left out.
+    expect(await run(NOW + 2)).toContain(everyChart.find((hash) => !second.includes(hash)));
+    const rows = await db.select().from(chart);
+    expect(rows.map((row) => row.chartsetCheckedAt)).toEqual([null, null, null]);
+  });
+
   test('the chartset page lists the original charts before the add-ons, and the chart page links to it', async () => {
     const db = openDatabase(env.DB);
     const work = { id: 'work1', title: 'Work', event: 'BOF:TT' };
