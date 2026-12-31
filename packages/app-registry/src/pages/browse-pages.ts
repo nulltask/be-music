@@ -1383,7 +1383,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                   >
                 </div>
                 <div class="max-sm:col-start-2 max-sm:row-start-1 max-sm:row-span-2">
-                  ${playButton(t.playChart(title), input.playURL(release.id, chart.chartId), t.playLabel)}
+                  ${chart.playable ? playButton(t.playChart(title), input.playURL(release.id, chart.chartId), t.playLabel) : nothing}
                 </div>
                 <div class="col-span-full flex flex-wrap items-start gap-x-3 text-muted-foreground text-xs">
                   <details class="min-w-0">

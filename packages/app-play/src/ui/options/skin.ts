@@ -122,25 +122,15 @@ export function buildSkinFolder(this: OptionsDialog): void {
   );
 }
 /**
- * Rebuilds (or first-builds) the Options dialog's "Skin family" dropdown. Called once during `buildGUI` and again
- * after every theme load / wipe so the available options track the loaded asset state. When the user's
- * previously-selected override becomes unavailable, silently resets to `'auto'` before swapping options in so
- * the dropdown never displays a value that wouldn't actually be honoured.
- *
- * The native list's mutable options preserve its position and previously attached change handler.
+ * Rebuilds (or first-builds) the Options dialog's "Skin family" dropdown.
  */
 export function rebuildSkinFamilyPicker(this: OptionsDialog): void {
   if (this.layout === undefined) return;
   const lr2Available = hasAnyLR2Skin(this.deps.familyDispatchState()) || this.deps.hasPendingSkin?.('lr2') === true;
   const beatorajaAvailable =
     this.deps.beatorajaTheme() !== undefined || this.deps.hasPendingSkin?.('beatoraja') === true;
-  // Snap back to 'auto' BEFORE rebuilding options so the freshly-built controller initialises to a valid value.
-  // Without this guard a user-picked LR2 / beatoraja override that became unavailable mid-session would render
-  // as a phantom dropdown value the runtime silently ignored.
-  const override = this.guiState.skinFamilyOverride;
-  if ((override === 'lr2' && !lr2Available) || (override === 'beatoraja' && !beatorajaAvailable)) {
-    this.guiState.skinFamilyOverride = 'auto';
-  }
+  // Saved folders load after the picker. Keep the selection while their skins are unavailable.
+  this.activeSkinSystem = this.guiState.skinFamilyOverride;
   // The three skin systems are always listed; one without a loaded skin says so, and picking it asks for a drop.
   const options: Record<string, SkinFamilyOverride> = { 'Auto (prefer loaded theme)': 'auto' };
   options['Built-in'] = 'default';

@@ -56,7 +56,8 @@ export interface LibraryServiceOptions {
   readonly resultSkin: () => LR2Skin | undefined;
   /** The beatoraja theme. */
   readonly beatorajaTheme: () => BeatorajaThemeBundle | undefined;
-  /** Confirms a detected skin before replacing any loaded theme; cancellation leaves charts importable. */
+  /** Restores the selected family after a remembered folder loads. */
+  readonly restoreSkin: (families: ReadonlySet<SkinFamilyId>) => Promise<void>;
   readonly confirmSkinDrop: (families: ReadonlySet<SkinFamilyId>) => Promise<SkinFamilyId | undefined>;
   /** What the Scoreboard's lists join, to hear of the player, their plays and the judge ruleset. */
   readonly scoreboardCaches: ScoreboardCaches;

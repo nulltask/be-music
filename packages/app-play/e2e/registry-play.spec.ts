@@ -380,11 +380,35 @@ test('an IIDX controller retries a failed link and marks the chart without start
 
 test('a missing chart ID never selects another chart of the same release', async ({ player, page }) => {
   await mockRegistry(page);
+  player.expectedErrors.push(/Registry release load failed RegistryReleaseError/);
   await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: UNKNOWN_RELEASE_ID });
   await expect(page.locator('#release-link').getByRole('alert')).toContainText('does not exist');
   const state = await player.state();
   expect(state.scene.kind).toBe('select');
   expect(state.results).toHaveLength(0);
+});
+
+test('a chart file the Registry fails to send says so, and Try again opens the chart', async ({ player, page }) => {
+  const registry = await mockRegistry(page);
+  player.expectedErrors.push(/Registry release load failed FetchStatusError: .* HTTP 503/u);
+  registry.failFiles(503);
+  await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: SECOND.chartId });
+  const dialog = page.locator('#release-link');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('alert')).not.toContainText('does not exist');
+  registry.failFiles(undefined);
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'the retried chart', 10000);
+});
+
+test('a play link shows its chart past a key filter saved before', async ({ player, page }) => {
+  await mockRegistry(page, { subscribed: true });
+  await player.open({ 'be-music.lang': 'en' });
+  await player.setOption(['Select'], 'Key filter', 'KEYS_14');
+  await player.waitFor((state) => state.cursor?.list?.keysFilter === 'KEYS_14', 'the key filter');
+  await player.open({ 'be-music.lang': 'en' }, { release: RELEASE_ID, chart: SECOND.chartId });
+  const opened = await player.waitFor((state) => state.cursor?.bar?.title === SECOND.title, 'the linked chart');
+  expect(opened.cursor?.list?.keysFilter).toBe('ALL');
 });
 
 test('three registered level 12 charts are selectable by package, membership and level', async ({ player, page }) => {

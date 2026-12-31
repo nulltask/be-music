@@ -60,6 +60,15 @@ export class SkinFamilySwitch {
     await (play !== undefined ? this.deps.switchPlayFamily(play) : this.deps.selectRoute.dropSelect());
   }
 
+  /** The first select screen can already be showing when a remembered folder finishes loading. */
+  public async restore(families: ReadonlySet<SkinFamilyId>): Promise<void> {
+    const { guiState, router } = this.deps;
+    const family = guiState.skinFamilyOverride;
+    if (family === 'auto' || family === 'default' || !families.has(family)) return;
+    if (router.current?.identity.kind === 'select') await this.pick(family);
+    else await this.drop(family);
+  }
+
   /** Puts `value` in force once its theme has loaded; `false` when another switch has been asked for since. */
   private async install(value: SkinFamilyOverride): Promise<boolean> {
     const request = this.switches.begin();

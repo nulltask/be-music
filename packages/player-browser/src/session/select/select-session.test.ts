@@ -3,6 +3,7 @@ import type { BestRecord } from '@be-music/player-engine/records';
 import {
   DEFAULT_PLAY_OPTIONS,
   SCOREBOARD_SORT_LIMIT,
+  libraryEntryKey,
   type LibraryChart,
   type SystemSound,
   type SystemSoundSet,
@@ -317,6 +318,29 @@ describe('SelectSession browse position', () => {
     expect(focusedTitle(advance(10))).toBe('two');
     session.restore({ folderPath: ['gone'], cursors: [1, 0] });
     expect(focusedTitle(advance(10))).toBe('pack');
+  });
+
+  it('takes the filters a link’s chart was hidden by off the play options, and tells the host', () => {
+    const chart = makeLibrary().charts[1]!;
+    const link = {
+      folderPath: ['pack'],
+      cursors: [0, 0],
+      focusKey: libraryEntryKey({ kind: 'chart', chart }),
+      locate: true as const,
+    };
+    const playOptions = { keysFilter: 'KEYS_14', sort: 'TITLE' } as const;
+    const told = vi.fn();
+    const { session, advance } = createSession({ playOptions, on: { playOptions: told } });
+    session.restore(link);
+    expect(focusedTitle(advance(10))).toBe('b');
+    expect(session.getPlayOptions()).toMatchObject({ keysFilter: 'ALL', sort: 'TITLE' });
+    expect(told).toHaveBeenCalledExactlyOnceWith(session.getPlayOptions());
+    // A screen made for the link does the same.
+    const opened = createSession({ playOptions, browse: link, on: { playOptions: told } });
+    expect(focusedTitle(opened.advance(10))).toBe('b');
+    expect(told).toHaveBeenCalledTimes(2);
+    session.restore(link);
+    expect(told).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the place over a new library, and redraws for the same one', () => {

@@ -377,6 +377,8 @@ function everyOption() {
     laneCover: true,
     shutter: 0.4,
     builtInSkin: 'plain',
+    lr2ThemeName: 'Zeta',
+    beatorajaSkinPaths: { '5': 'skin/select.json' },
     confirmDroppedSkin: false,
     skipDroppedSkin: true,
     skinEffects: 'off',

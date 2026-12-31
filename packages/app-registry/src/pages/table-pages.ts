@@ -339,7 +339,7 @@ export function tablePublicBody(
                   : html`<div class="flex max-w-28 flex-wrap justify-end gap-x-2 gap-y-1 sm:max-w-none">
                       ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
                       ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                      ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
+                      ${link?.tryURL === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
                     </div>`,
             });
           }),
