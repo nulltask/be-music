@@ -80,6 +80,13 @@ beforeEach(() => {
 });
 
 describe('LR2ThemeService.loadTheme', () => {
+  test('restores the selected theme before falling back to alphabetical order', async () => {
+    const { service } = harness();
+    await service.loadTheme([...ALPHA, ...ZETA].map(dropped), false, 'Zeta');
+    service.activatePendingTheme();
+    expect(service.activeLR2ThemeName).toBe('Zeta');
+  });
+
   test("mounts the drop's first theme with the LR2files folders outside Theme/, and lists every theme", async () => {
     const { service, options } = harness();
     await service.loadTheme(

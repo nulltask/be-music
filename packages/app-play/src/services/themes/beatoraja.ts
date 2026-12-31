@@ -50,6 +50,7 @@ const dropLog = logger('drop');
 const gamereplay = logger('gameplay');
 
 export interface BeatorajaThemeServiceOptions {
+  readonly skinPaths?: () => Record<string, string>;
   /** The loading overlay a theme load reports its progress on. */
   readonly elements: LoadingOverlayElements;
   /**
@@ -181,7 +182,9 @@ export class BeatorajaThemeService {
   private readonly refreshBeatorajaPlaySkinOptions: BeatorajaThemeServiceOptions['refreshBeatorajaPlaySkinOptions'];
   private readonly refreshBeatorajaSelectSkinOptions: BeatorajaThemeServiceOptions['refreshBeatorajaSelectSkinOptions'];
 
+  private readonly skinPaths: BeatorajaThemeServiceOptions['skinPaths'];
   public constructor(options: BeatorajaThemeServiceOptions) {
+    this.skinPaths = options.skinPaths;
     this.elements = options.elements;
     this.audio = options.audio;
     this.setStatus = options.setStatus;
@@ -241,12 +244,14 @@ export class BeatorajaThemeService {
     // The skin sounds (`main_state.audio_*`) play through the audio service, which reads them from the theme's files:
     // those of the scenes made with `create*Scene` and those a skin starts at load time.
     this.audio.setTheme({ files: bundle.files });
-    // Drop overrides from the previous theme — entryPaths from the old bundle will no longer
-    // resolve against the new entries. Without this `pickBeatorajaSkinEntryWithOverride`'s
-    // self-clearing fallback would still kick in, but the picker dropdowns would briefly show
-    // stale labels until the user opened a scene that hit that fallback. Clearing eagerly keeps
-    // the GUI honest.
+    // Only restore entries that still belong to the same scene in this bundle.
     this.beatorajaSkinOverridesByType.clear();
+    const paths = this.skinPaths?.();
+    for (const entry of bundle.theme.entries) {
+      if (paths?.[entry.header.type] === entry.entryPath) {
+        this.beatorajaSkinOverridesByType.set(entry.header.type, entry.entryPath);
+      }
+    }
     this.rebuildBeatorajaSkinPickers();
     // The beatoraja entry just became selectable in the top-level "Skin family" dropdown.
     this.rebuildSkinFamilyPicker();
