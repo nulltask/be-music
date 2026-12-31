@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { clearLampRank } from '@be-music/player-engine/ruleset';
+import { CLEAR_LAMPS, clearLampRank } from '@be-music/player-engine/ruleset';
 import {
   chartTitle,
   difficultyName,
@@ -23,6 +23,7 @@ import {
   showsGauge,
   verificationMeaning,
 } from './format.ts';
+import { en } from './i18n/en.ts';
 import { ja } from './i18n/ja.ts';
 
 describe('page formatting', () => {
@@ -54,6 +55,14 @@ describe('page formatting', () => {
     expect(lampStyle(1).label).toBe('FAILED');
     expect(lampStyle(5).label).toBe('HARD CLEAR');
     expect(lampStyle(9).label).toBe('MAX');
+  });
+
+  test('names every lamp a result can be stored with and says what it means, in both languages', () => {
+    for (const lamp of CLEAR_LAMPS.filter((name) => name !== 'NO_PLAY')) {
+      const rank = clearLampRank(lamp);
+      expect(lampStyle(rank)).toMatchObject({ label: expect.stringMatching(/\S/), meaning: en.lampMeanings[rank] });
+      for (const messages of [en, ja]) expect(messages.lampMeanings[rank], lamp).toMatch(/\S/);
+    }
   });
 
   test('formats the score rate and DJ LEVEL from the EX score and note count', () => {
