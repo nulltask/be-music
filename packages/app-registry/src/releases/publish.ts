@@ -37,6 +37,7 @@ import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 import { releaseBlobRows, releaseChartRows } from './release-rows.ts';
+import { trackNameStatements } from './track-names.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
@@ -402,6 +403,8 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     DB.prepare(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
+    // A new Distribution's track was created with these names.
+    ...(newDistribution ? [] : trackNameStatements(c, { releaseId, trackId }, manifest.track)),
     ...joinPackageStatements(c, actor, draftId, releaseId),
     ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
     outboxStatement(
