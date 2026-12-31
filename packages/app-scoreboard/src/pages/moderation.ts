@@ -6,6 +6,7 @@ import { html, renderHTML } from '@be-music/service-web-theme/server';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AppEnv } from '../app.ts';
 import { openDatabase, type Database } from '../db/client.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { score, scoreReport } from '../db/schema.ts';
 import { holdReportedScore } from '../scores/hold.ts';
 import { scoreHref } from './components/basics.ts';
@@ -98,14 +99,14 @@ export function mountModeration(app: Hono<AppEnv>) {
     const page = Number(c.req.query('page') ?? 1);
     if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return notFound(c, 'page');
     const t = pageMessages(c).moderation;
-    const rows = await openDatabase(c.env.DB).all<{
-      id: string;
-      title: string | null;
-      handle: string;
-      reason: string | null;
-      reporter: string | null;
-      hidden: number;
-    }>(sql`
+    const rows = await openDatabase(c.env.DB).all<
+      Row<'score', 'id' | 'hidden'> &
+        Row<'chart', 'title'> &
+        Row<'profile', 'handle'> & {
+          reason: Cell<'score_report', 'reason'> | null;
+          reporter: Cell<'score_report', 'reporter_id'> | null;
+        }
+    >(sql`
  select s.id,c.title,p.handle,s.hidden,${held ? sql`null` : sql`r.reason`} as reason, ${held ? sql`null` : sql`r.reporter_id`} as reporter from score s
  join chart c on c.chart_fingerprint=s.chart_fingerprint join profile p on p.user_id=s.user_id
  ${held ? sql`where s.moderated=1 order by s.updated_at desc,s.id` : sql`join score_report r on r.score_id=s.id where r.resolved_at is null order by r.created_at,s.id,r.reporter_id`}

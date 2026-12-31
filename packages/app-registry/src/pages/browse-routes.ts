@@ -25,6 +25,7 @@ import { pageSlug } from '../browse/page-subject.ts';
 import { summarizeCharts } from '../browse/chart-summary.ts';
 import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
 import { addOnBaseForTrack, pendingAddOns, reviewAddOn, setAddOnPolicy } from '../drafts/add-ons.ts';
 import { publisherAllows } from '../drafts/access.ts';
@@ -304,7 +305,7 @@ async function packagePage(c: AppContext) {
         `select id,slug from publishers where id in (select value from json_each(?)) and status='active'`,
       )
         .bind(JSON.stringify([...new Set(entries.map((e) => e.publisher.id))]))
-        .all<{ id: string; slug: string }>()
+        .all<Row<'publishers', 'id' | 'slug'>>()
     ).results.map((row) => [row.id, row.slug]),
   );
   return publicPage(c, actor, {
@@ -354,7 +355,7 @@ async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
           where a.publisher_id=? and p.kind='team' and p.status='active'
           order by p.display_name collate nocase, p.slug`)
           .bind(publisher.id)
-          .all<{ slug: string; name: string }>()
+          .all<Row<'publishers', 'slug'> & { name: Cell<'publishers', 'display_name'> }>()
       : undefined,
     libraryStatus(c, actor, { kind, id: publisher.id }),
     publicationsOf(c, publisher.id),

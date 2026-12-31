@@ -8,6 +8,7 @@ import { releaseManifestKey } from '../releases/manifest-path.ts';
 import { sliceOf } from '../storage/blob-read.ts';
 import { PREPARATION_GRACE_MS } from './collect.ts';
 import { incompleteStorage, StorageMarks } from './marks.ts';
+import type { Row } from '../db/rows.ts';
 
 const PAGE = 1000;
 
@@ -103,7 +104,7 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
     // Held and yanked releases keep their blobs too.
     marks.markManifest(value);
   };
-  for await (const row of rows<{ id: string; manifest_key: string; metadata_manifest_digest: string | null }>(
+  for await (const row of rows<Row<'releases', 'id' | 'manifest_key' | 'metadata_manifest_digest'>>(
     DB,
     'select rowid as position,id,manifest_key,metadata_manifest_digest from releases where rowid > ? order by rowid limit ?',
   )) {
@@ -111,7 +112,7 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
     if (row.metadata_manifest_digest) await manifest(releaseManifestKey(row.id, row.metadata_manifest_digest));
   }
   // A ZIP may appear only in release_blobs.
-  for await (const row of rows<{ sha256: string; role: string; release_id: string }>(
+  for await (const row of rows<Row<'release_blobs', 'sha256' | 'role' | 'release_id'>>(
     DB,
     'select rowid as position,sha256,role,release_id from release_blobs where rowid > ? order by rowid limit ?',
   )) {
@@ -119,7 +120,7 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
     if (row.role === 'bundle') visitor?.bundle(row.sha256);
     marks.mark(row.sha256, isArchiveRole(row.role));
   }
-  for await (const row of rows<{ report_key: string | null }>(
+  for await (const row of rows<Row<'jobs', 'report_key'>>(
     DB,
     `select d.rowid as position,j.report_key from drafts d
     join jobs j on j.id = (select id from jobs where draft_id=d.id and generation=d.generation
@@ -129,13 +130,15 @@ export async function inspectStorage(env: Pick<Env, 'DB' | 'ARTIFACTS'>, now: nu
     if (!row.report_key) throw incompleteStorage();
     await manifest(row.report_key, true);
   }
-  for await (const row of rows<{ sha256: string }>(
+  for await (const row of rows<Row<'upload_sessions', 'sha256'>>(
     DB,
     `select s.rowid as position,s.sha256 from upload_sessions s
     join drafts d on d.id=s.draft_id where s.rowid > ? and s.source='blob' and s.state='completed'
     and d.state not in ('PUBLISHED','YANKED') order by s.rowid limit ?`,
-  ))
+  )) {
+    if (row.sha256 === null) throw incompleteStorage();
     marks.mark(row.sha256);
+  }
 
   // Old ZIPs live at blobs/<hash>. Where both forms exist, retain both pending a verified migration.
   const legacy = new Set(marks.zips);

@@ -7,6 +7,7 @@ import { toStatement } from '../d1.ts';
 import { runChange } from '../db/change.ts';
 import { resolveChartHashes } from '../courses/resolve.ts';
 import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/definition.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
@@ -41,29 +42,31 @@ export const tableDraftPatchSchema = v.strictObject({
 });
 export type TableDraftPatch = v.InferOutput<typeof tableDraftPatchSchema>;
 
-interface TableRow {
-  id: string;
-  owner_publisher_id: string;
-  slug: string;
-  name: string;
-  symbol: string;
-  visibility: TableVisibility;
-  state: TableState;
-  current_revision_id: string | null;
-  next_revision: number;
-  created_at: number;
-  updated_at: number;
-  owner_kind: 'artist' | 'team';
-  owner_slug: string;
-  owner_name: string;
-  owner_status: string;
-  revision: number | null;
-  header_key: string | null;
-  data_key: string | null;
-  digest: string | null;
-  entry_count: number | null;
-  published_at: number | null;
-}
+type TableRow = Row<
+  'difficulty_tables',
+  | 'id'
+  | 'owner_publisher_id'
+  | 'slug'
+  | 'name'
+  | 'symbol'
+  | 'visibility'
+  | 'state'
+  | 'current_revision_id'
+  | 'next_revision'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  owner_kind: Cell<'publishers', 'kind'>;
+  owner_slug: Cell<'publishers', 'slug'>;
+  owner_name: Cell<'publishers', 'display_name'>;
+  owner_status: Cell<'publishers', 'status'>;
+  revision: Cell<'difficulty_table_revisions', 'revision'> | null;
+  header_key: Cell<'difficulty_table_revisions', 'header_key'> | null;
+  data_key: Cell<'difficulty_table_revisions', 'data_key'> | null;
+  digest: Cell<'difficulty_table_revisions', 'digest'> | null;
+  entry_count: Cell<'difficulty_table_revisions', 'entry_count'> | null;
+  published_at: Cell<'difficulty_table_revisions', 'published_at'> | null;
+};
 
 export interface TableView {
   id: string;
@@ -247,18 +250,10 @@ export interface TableDraftView extends TableMetadata {
   updatedAt: string;
 }
 
-interface DraftEntryRow {
-  md5: string;
-  sha256: string | null;
-  chart_fingerprint: string | null;
-  level: string;
-  title: string | null;
-  artist: string | null;
-  url: string | null;
-  url_diff: string | null;
-  comment: string | null;
-  release_id: string | null;
-}
+type DraftEntryRow = Row<
+  'difficulty_table_draft_entries',
+  'md5' | 'sha256' | 'chart_fingerprint' | 'level' | 'title' | 'artist' | 'url' | 'url_diff' | 'comment' | 'release_id'
+>;
 
 async function readDraft(c: AppContext, tableId: string): Promise<TableDraftView> {
   const DB = c.env.DB;
@@ -266,7 +261,7 @@ async function readDraft(c: AppContext, tableId: string): Promise<TableDraftView
     'select generation, metadata_json, updated_at from difficulty_table_drafts where table_id = ?',
   )
     .bind(tableId)
-    .first<{ generation: number; metadata_json: string; updated_at: number }>();
+    .first<Row<'difficulty_table_drafts', 'generation' | 'metadata_json' | 'updated_at'>>();
   if (draft === null) throw notFound('The difficulty table draft');
   const rows = await DB.prepare(
     `select md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id
@@ -314,7 +309,10 @@ async function listedReleaseCharts(c: AppContext, releaseIds: readonly string[])
      where r.id in (select value from json_each(?)) and ${LISTED_RELEASE}`,
   )
     .bind(JSON.stringify([...new Set(releaseIds)]))
-    .all<{ release_id: string; track_id: string; md5: string; sha256: string; chart_fingerprint: string }>();
+    .all<
+      Row<'distributions', 'track_id'> &
+        Row<'chart_revisions', 'md5' | 'sha256' | 'chart_fingerprint'> & { release_id: Cell<'releases', 'id'> }
+    >();
   for (const row of rows.results) {
     const release = found.get(row.release_id) ?? { trackId: row.track_id, charts: [] };
     release.charts.push({ md5: row.md5, sha256: row.sha256, fingerprint: row.chart_fingerprint });
@@ -334,7 +332,7 @@ async function headerCourses(c: AppContext, courseIds: readonly string[]) {
        and p.status = 'active'`,
   )
     .bind(JSON.stringify(courseIds))
-    .all<{ id: string; definition_json: string }>();
+    .all<Row<'courses', 'id'> & Row<'course_revisions', 'definition_json'>>();
   const byId = new Map(
     rows.results.map((row) => [row.id, JSON.parse(row.definition_json) as PublishedCourseDefinition]),
   );
@@ -599,7 +597,7 @@ export async function listTableRevisions(c: AppContext, actor: Actor | null, tab
      order by revision desc`,
   )
     .bind(tableId)
-    .all<{ revision: number; digest: string; entry_count: number; published_at: number }>();
+    .all<Row<'difficulty_table_revisions', 'revision' | 'digest' | 'entry_count' | 'published_at'>>();
   return rows.results.map((row): TableRevisionSummary => ({
     revision: row.revision,
     digest: row.digest,
@@ -615,7 +613,7 @@ export async function listedReleases(c: AppContext, releaseIds: readonly string[
     `select r.id from releases r where r.id in (select value from json_each(?)) and ${LISTED_RELEASE}`,
   )
     .bind(JSON.stringify([...new Set(releaseIds)]))
-    .all<{ id: string }>();
+    .all<Row<'releases', 'id'>>();
   return new Set(rows.results.map((row) => row.id));
 }
 
@@ -656,7 +654,12 @@ export async function releaseEntries(c: AppContext, releaseId: string, level: st
      where r.id = ? and ${LISTED_RELEASE} order by rc.source_path`,
   )
     .bind(releaseId)
-    .all<{ md5: string; sha256: string; metadata_json: string; track_title: string; track_artist: string }>();
+    .all<
+      Row<'chart_revisions', 'md5' | 'sha256' | 'metadata_json'> & {
+        track_title: Cell<'tracks', 'title'>;
+        track_artist: Cell<'tracks', 'artist'>;
+      }
+    >();
   if (rows.results.length === 0) throw notFound('The Release');
   return rows.results.map((row) => {
     const metadata = JSON.parse(row.metadata_json) as { title?: string; subtitle?: string; artist?: string };

@@ -1,22 +1,17 @@
 import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { runChange } from '../db/change.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { AddOnPolicy } from '../db/schema.ts';
 import { mayPublishFor, publisherAllows } from './access.ts';
 import { notFound } from '../http/problem.ts';
 
-export interface AddOnBase {
-  release_id: string;
-  distribution_id: string;
-  revision: number;
-  manifest_key: string;
-  track_id: string;
-  title: string;
-  artist: string;
-  genre: string | null;
-  publisher_id: string;
-  add_on_policy: AddOnPolicy;
-}
+export type AddOnBase = Row<'releases', 'revision' | 'manifest_key'> &
+  Row<'tracks', 'title' | 'artist' | 'genre' | 'publisher_id' | 'add_on_policy'> & {
+    release_id: Cell<'releases', 'id'>;
+    distribution_id: Cell<'distributions', 'id'>;
+    track_id: Cell<'tracks', 'id'>;
+  };
 
 const BASE_SELECT = `select r.id as release_id, d.id as distribution_id, r.revision, r.manifest_key,
   t.id as track_id, t.title, t.artist, t.genre, t.publisher_id, t.add_on_policy
@@ -71,7 +66,7 @@ export async function trackOfDistribution(c: AppContext, distributionId: string 
   if (distributionId === null) return null;
   const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
     .bind(distributionId)
-    .first<{ track_id: string }>();
+    .first<Row<'distributions', 'track_id'>>();
   return row?.track_id ?? null;
 }
 
@@ -80,7 +75,7 @@ export async function addOnPolicyOf(db: D1Database, trackId: string): Promise<Ad
   const row = await db
     .prepare('select add_on_policy from tracks where id = ?')
     .bind(trackId)
-    .first<{ add_on_policy: AddOnPolicy }>();
+    .first<Row<'tracks', 'add_on_policy'>>();
   return row?.add_on_policy ?? null;
 }
 
@@ -88,7 +83,7 @@ export async function addOnPolicyOf(db: D1Database, trackId: string): Promise<Ad
 export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
   const track = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
     .bind(trackId)
-    .first<{ publisher_id: string }>();
+    .first<Row<'tracks', 'publisher_id'>>();
   if (track === null || (await publisherAllows(c, actor, track.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
@@ -122,7 +117,12 @@ export async function pendingAddOns(db: D1Database, trackId: string) {
      order by d.updated_at, d.id limit 50`,
     )
     .bind(trackId)
-    .all<{ id: string; generation: number; author: string; title: string }>();
+    .all<
+      Row<'drafts', 'id' | 'generation'> & {
+        author: Cell<'publishers', 'display_name'>;
+        title: Cell<'tracks', 'title'>;
+      }
+    >();
   return rows.results;
 }
 
@@ -136,7 +136,7 @@ export async function reviewAddOn(
 ) {
   const owner = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
     .bind(trackId)
-    .first<{ publisher_id: string }>();
+    .first<Row<'tracks', 'publisher_id'>>();
   if (owner === null || (await publisherAllows(c, actor, owner.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
@@ -177,7 +177,7 @@ export async function requireAddOnReviewer(
        and base.state = 'published' and base.held_at is null and base.visibility = 'public'`,
   )
     .bind(trackId, draftId, generation)
-    .first<{ publisher_id: string }>();
+    .first<Row<'tracks', 'publisher_id'>>();
   if (row === null || (await publisherAllows(c, actor, row.publisher_id, 'publish')) === undefined) {
     throw notFound('The pending add-on registration');
   }

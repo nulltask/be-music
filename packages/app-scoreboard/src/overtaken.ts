@@ -3,6 +3,7 @@ import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { listedColumns, toChartPage, type ChartCursor, type ChartPage, type ListedRow } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
+import type { Row } from './db/rows.ts';
 
 /** How long a chart on which a rival passed the player stays listed, in days. */
 export const OVERTAKEN_DAYS = 30;
@@ -33,7 +34,7 @@ export async function listOvertaken(
     query.after === undefined
       ? sql``
       : sql`and (order_first, chart_fingerprint) > (${query.after[0]}, ${query.after[2]})`;
-  const rows = await db.all<ListedRow & { handle: string; display_name: string }>(sql`
+  const rows = await db.all<ListedRow & Row<'profile', 'handle' | 'display_name'>>(sql`
     with passing as (
       select m.chart_fingerprint, t.user_id, t.best_ex, t.best_ex_at, m.best_ex_at as my_ex_at,
         (select min(+s.created_at) from score s join score_result r on r.score_id = s.id and r.ruleset = t.ruleset

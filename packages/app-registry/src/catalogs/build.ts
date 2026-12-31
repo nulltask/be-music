@@ -1,6 +1,7 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { CATALOG_SCHEMA_VERSION, type BMSLibraryCatalogV0, type CatalogEntry } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
+import type { Cell, Row } from '../db/rows.ts';
 import type { CatalogKind } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { entryAllowed } from '../packages/rules.ts';
@@ -23,6 +24,12 @@ export interface CatalogTarget {
   kind: CatalogKind;
   id: string;
 }
+
+/** A catalog as `catalog_generations` names it. */
+type TargetRow = {
+  kind: Cell<'catalog_generations', 'target_kind'>;
+  id: Cell<'catalog_generations', 'target_id'>;
+};
 
 /** Entries per page of a native catalog. */
 export const CATALOG_PAGE_SIZE = 200;
@@ -51,25 +58,26 @@ export const listedRelease = (release: string) =>
 /** {@link listedRelease} of `r`, as most queries name the Release. */
 export const LISTED_RELEASE = listedRelease('r');
 
-export interface ListedRow {
-  release_id: string;
-  distribution_id: string;
-  track_id: string;
-  revision: number;
-  manifest_digest: string;
-  metadata_manifest_digest: string | null;
-  manifest_key: string;
-  catalog_charts_json: string | null;
-  bemuse_prefix: string | null;
-  title: string;
-  artist: string;
-  publisher_id: string;
-  publisher_kind: 'artist' | 'team';
-  publisher_name: string;
-  /** A Package entry's place and selected charts (JSON, `null`: all). */
-  position?: number;
-  selected_chart_ids_json?: string | null;
-}
+export type ListedRow = Row<'distributions', 'track_id'> &
+  Row<
+    'releases',
+    | 'revision'
+    | 'manifest_digest'
+    | 'metadata_manifest_digest'
+    | 'manifest_key'
+    | 'catalog_charts_json'
+    | 'bemuse_prefix'
+  > &
+  Row<'tracks', 'title' | 'artist'> & {
+    release_id: Cell<'releases', 'id'>;
+    distribution_id: Cell<'distributions', 'id'>;
+    publisher_id: Cell<'publishers', 'id'>;
+    publisher_kind: Cell<'publishers', 'kind'>;
+    publisher_name: Cell<'publishers', 'display_name'>;
+    /** A Package entry's place and selected charts (JSON, `null`: all). */
+    position?: Cell<'package_entries', 'position'>;
+    selected_chart_ids_json?: Cell<'package_entries', 'selected_chart_ids_json'>;
+  };
 
 const isPackage = (target: CatalogTarget) => target.kind === 'package' || target.kind === 'bemuse-package';
 
@@ -341,7 +349,7 @@ async function selectedChartMD5s(ctx: CatalogContext, releaseId: string, chartId
      where rc.release_id = ? and cr.chart_id in (select value from json_each(?))`,
   )
     .bind(releaseId, JSON.stringify(chartIds))
-    .all<{ md5: string }>();
+    .all<Row<'chart_revisions', 'md5'>>();
   return new Set(rows.results.map((row) => row.md5));
 }
 
@@ -352,7 +360,7 @@ async function currentEdition(ctx: CatalogContext, packageId: string) {
      where c.id = ?`,
   )
     .bind(packageId)
-    .first<{ id: string; revision: number }>();
+    .first<Row<'package_editions', 'id' | 'revision'>>();
   return row ?? undefined;
 }
 
@@ -418,7 +426,7 @@ export async function currentCatalog(
   const read = () =>
     DB.prepare('select generation, snapshot_key from catalog_generations where target_kind = ? and target_id = ?')
       .bind(target.kind, target.id)
-      .first<{ generation: number; snapshot_key: string | null }>();
+      .first<Row<'catalog_generations', 'generation' | 'snapshot_key'>>();
   let row = await read();
   if (row !== null && row.snapshot_key !== null && row.snapshot_key !== catalogSnapshotKey(target, row.generation)) {
     await DB.prepare(
@@ -459,14 +467,14 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
      where e.release_id in (${affected}) order by c.id`,
   )
     .bind(releaseId)
-    .all<{ id: string }>();
+    .all<Row<'packages', 'id'>>();
   const targets = packages.results.flatMap(({ id }) => catalogsOfPackage(id));
   const rows = await ctx.env.DB.prepare(
     `select distinct d.publisher_id, d.track_id, p.kind from releases r join distributions d on d.id = r.distribution_id
        join publishers p on p.id = d.publisher_id where r.id in (${affected})`,
   )
     .bind(releaseId)
-    .all<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
+    .all<Row<'distributions', 'publisher_id' | 'track_id'> & Row<'publishers', 'kind'>>();
   // The chart catalogs built so far of every chart the Distributions ever delivered: an update may add or drop one.
   const charts = await ctx.env.DB.prepare(
     `select g.target_id from catalog_generations g where g.target_kind = 'chart' and g.target_id in (
@@ -476,7 +484,7 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
      order by g.target_id`,
   )
     .bind(releaseId)
-    .all<{ target_id: string }>();
+    .all<Row<'catalog_generations', 'target_id'>>();
   for (const { target_id } of charts.results) targets.push({ kind: 'chart', id: target_id });
   for (const row of rows.results) {
     targets.push(
@@ -509,7 +517,7 @@ export async function catalogsNamingPublisher(ctx: CatalogContext, publisherId: 
      order by g.target_kind not in ('artist', 'team'), g.target_kind, g.target_id`,
   )
     .bind(publisherId)
-    .all<CatalogTarget>();
+    .all<TargetRow>();
   return rows.results;
 }
 
@@ -531,7 +539,7 @@ export async function catalogsNamingTrack(ctx: CatalogContext, trackId: string):
      order by g.target_kind <> 'track', g.target_kind, g.target_id`,
   )
     .bind(trackId)
-    .all<CatalogTarget>();
+    .all<TargetRow>();
   return rows.results;
 }
 

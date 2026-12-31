@@ -17,7 +17,7 @@ import {
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
 import { NextChange, runChange } from '../db/change.ts';
-import type { UploadSessionSource } from '../db/schema.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { queuePrepareAfterScan } from '../prepare/auto.ts';
@@ -59,14 +59,12 @@ async function readInventory(runner: JobRunner, job: ClaimedJob, report: Progres
      where i.draft_id = ? and i.generation = ? order by i.path`,
   )
     .bind(draftId, generation)
-    .all<{
-      path: string;
-      r2_key: string;
-      size: number;
-      sha256: string | null;
-      source: UploadSessionSource;
-      modified_at: string | null;
-    }>();
+    .all<
+      Row<'upload_inventory', 'path'> &
+        Row<'upload_sessions', 'r2_key' | 'sha256' | 'source' | 'modified_at'> & {
+          size: Cell<'upload_sessions', 'expected_size'>;
+        }
+    >();
   const files: ScanFileInput[] = Array.from({ length: rows.results.length });
   const chartBytes = new Map<string, Uint8Array>();
   const readable = chartPathsToRead(rows.results);
@@ -126,7 +124,7 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     await progress('analyze', 0, 1);
     const draft = await DB.prepare('select add_on_release_id from drafts where id = ?')
       .bind(job.draft_id)
-      .first<{ add_on_release_id: string | null }>();
+      .first<Row<'drafts', 'add_on_release_id'>>();
     const releaseId = draft?.add_on_release_id;
     const base = releaseId == null ? null : await addOnBaseForRelease(DB, releaseId);
     const object = base === null ? null : await runner.env.ARTIFACTS?.get(base.manifest_key);
@@ -144,12 +142,12 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
   const nextState = report.summary.errors > 0 ? 'NEEDS_FIX' : 'SCANNED';
   // The author may save the settings while the scan runs, so the update only lands on the settings it read: when they
   // changed meanwhile it reads them again.
-  let draft: { config_json: string; publisher_id: string } | null = null;
+  let draft: Row<'drafts', 'config_json' | 'publisher_id'> | null = null;
   let config: DraftConfig | undefined;
   for (let attempt = 0; config === undefined; attempt += 1) {
     draft = await DB.prepare(`select config_json, publisher_id from drafts where id = ?`)
       .bind(job.draft_id)
-      .first<{ config_json: string; publisher_id: string }>();
+      .first<Row<'drafts', 'config_json' | 'publisher_id'>>();
     if (draft === null) return 'superseded';
     const saved = JSON.parse(draft.config_json) as DraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));

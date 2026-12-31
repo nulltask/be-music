@@ -1,5 +1,6 @@
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
+import type {} from '../db/rows.ts';
 
 /** How many of each kind the public lists hold, as the front page counts them. */
 export interface RegistryCounts {

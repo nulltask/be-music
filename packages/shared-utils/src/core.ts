@@ -1,6 +1,7 @@
 import { throwIfAborted } from './abort.ts';
 
 export { withoutUndefined, type EveryField, type NoneLeftOut } from './every-field.ts';
+export type { SQLRows } from './sql-rows.ts';
 
 /**
  * Browser-safe equivalent of `node:path.extname`. Returns the trailing-dot suffix of `path` (including the dot

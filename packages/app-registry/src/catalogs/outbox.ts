@@ -9,6 +9,7 @@ import {
   type CatalogTarget,
 } from './build.ts';
 import { isOutboxEvent, OUTBOX_EVENTS } from './events.ts';
+import type { Row } from '../db/rows.ts';
 
 /** Events handled per run, so a run stays well inside a Worker's limits; the rest wait for the next. */
 export const OUTBOX_BATCH = 25;
@@ -39,7 +40,7 @@ export async function processOutbox(ctx: CatalogContext): Promise<number> {
      order by created_at, id limit ${OUTBOX_BATCH}`,
   )
     .bind(now)
-    .all<{ id: string; event_type: string; payload_json: string; attempts: number }>();
+    .all<Row<'outbox', 'id' | 'event_type' | 'payload_json' | 'attempts'>>();
   let done = 0;
   for (const event of due.results) {
     const claimed = await DB.prepare(

@@ -6,6 +6,7 @@ import { notFound } from '../http/problem.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 import { entryAllowed } from './rules.ts';
 import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
+import type { Cell, Row } from '../db/rows.ts';
 
 /**
  * Every Package of the Publishers the Account may author for, newest first (the author pages); only those of
@@ -49,18 +50,12 @@ export interface ReleaseSummary {
   held: boolean;
 }
 
-interface SummaryRow {
-  id: string;
-  title: string;
-  artist: string;
-  revision: number;
-  publisher_name: string;
-  publisher_kind: 'artist' | 'team';
-  publisher_slug: string;
-  visibility: ReleaseSummary['visibility'];
-  state: ReleaseSummary['state'];
-  held_at: number | null;
-}
+type SummaryRow = Row<'releases', 'id' | 'revision' | 'visibility' | 'state' | 'held_at'> &
+  Row<'tracks', 'title' | 'artist'> & {
+    publisher_name: Cell<'publishers', 'display_name'>;
+    publisher_kind: Cell<'publishers', 'kind'>;
+    publisher_slug: Cell<'publishers', 'slug'>;
+  };
 
 const SUMMARY_SELECT = `select r.id, t.title, t.artist, r.revision, p.display_name as publisher_name,p.kind as publisher_kind,p.slug as publisher_slug, r.visibility,
     r.state, r.held_at
@@ -125,7 +120,7 @@ export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'team'
     `select id, display_name from publishers where kind = ? and slug = ? and status = 'active'`,
   )
     .bind(kind, slug)
-    .first<{ id: string; display_name: string }>();
+    .first<Row<'publishers', 'id' | 'display_name'>>();
   if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Team');
   return { id: row.id, name: row.display_name };
 }
@@ -161,7 +156,7 @@ export async function packageListedReleases(
      order by c.id, e.position`,
   )
     .bind(JSON.stringify(packageIds))
-    .all<{ package_id: string; release_id: string; title: string }>();
+    .all<Row<'tracks', 'title'> & { package_id: Cell<'packages', 'id'>; release_id: Cell<'releases', 'id'> }>();
   for (const row of rows.results) {
     const releases = listed.get(row.package_id) ?? [];
     releases.push({ releaseId: row.release_id, title: row.title });

@@ -6,6 +6,7 @@ import { Problem, type ProblemCode } from '../http/problem.ts';
 import type { JobRunner } from '../jobs/runner.ts';
 import { ReleaseHeld } from './holds.ts';
 import { commitRelease } from './publish.ts';
+import type { Row } from '../db/rows.ts';
 
 /** The SQL condition that a sent registration is to be published by itself, on the one draft of the statement. */
 export const PUBLICATION_PENDING = `json_extract(config_json, '$.publication.generation') = generation
@@ -61,7 +62,7 @@ export async function publishRegistration(
     `select config_json from drafts d where id = ?1 and generation = ?2 and state = 'READY' and ${PUBLICATION_PENDING} and ${ADD_ON_MAY_PUBLISH}`,
   )
     .bind(draftId, generation)
-    .first<{ config_json: string }>();
+    .first<Row<'drafts', 'config_json'>>();
   if (row === null) return;
   const { publication, releaseVisibility } = JSON.parse(row.config_json) as StoredDraftConfig;
   if (publication === undefined || releaseVisibility === undefined) return;
@@ -120,6 +121,6 @@ export async function publishWaitingRegistrations(runner: JobRunner, limit: numb
      order by d.updated_at, d.id limit ?1`,
   )
     .bind(limit, runner.now() - HELD_RETRY_MS)
-    .all<{ id: string; generation: number; job_id: string }>();
+    .all<Row<'drafts', 'id' | 'generation'> & { job_id: string }>();
   for (const { id, generation, job_id } of results) await publishRegistration(runner, id, generation, job_id);
 }

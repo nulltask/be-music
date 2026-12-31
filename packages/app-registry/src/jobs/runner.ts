@@ -2,6 +2,7 @@ import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
 import { ChangeRecord, NextChange, runChange } from '../db/change.ts';
+import type { Row } from '../db/rows.ts';
 import type { Env } from '../env.ts';
 import { freePrepareSlot, prepareSlotsOf } from '../prepare/slots.ts';
 
@@ -90,13 +91,7 @@ export interface JobRunner {
   startJob?: (jobId: string) => Promise<unknown>;
 }
 
-export interface ClaimedJob {
-  id: string;
-  draft_id: string;
-  generation: number;
-  attempts: number;
-  kind: JobKind;
-}
+export type ClaimedJob = Row<'jobs', 'id' | 'draft_id' | 'generation' | 'attempts' | 'kind'>;
 
 export type JobOutcome = 'succeeded' | 'superseded' | 'retry' | 'deferred' | 'failed';
 
@@ -317,7 +312,7 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
     `select id from jobs where state = 'queued' and retry_at <= ? order by retry_at, id limit ?`,
   )
     .bind(now, limit)
-    .all<{ id: string }>();
+    .all<Row<'jobs', 'id'>>();
   const slots = prepareSlotsOf(runner.env);
   for (const { id } of due.results) {
     // One at a time, so each preparation brought back sees the slots the ones before it took.
@@ -336,7 +331,7 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
      order by created_at, id limit ?`,
   )
     .bind(now, MAX_JOB_ATTEMPTS, limit)
-    .all<{ id: string }>();
+    .all<Row<'jobs', 'id'>>();
   return candidates.results.map(({ id }) => id);
 }
 

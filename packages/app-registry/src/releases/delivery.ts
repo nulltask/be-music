@@ -9,6 +9,7 @@ import { publicRead } from '../http/public-read.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, archiveStream, readArchiveIndex, type ArchiveIndex } from '../prepare/archive-run.ts';
 import { ARCHIVE_ALLOWED, isArchiveRole } from './archive-rights.ts';
+import type { Row } from '../db/rows.ts';
 
 /** A byte range of a file: `offset` and `length` within its size. */
 export interface ByteRange {
@@ -157,13 +158,7 @@ async function servableRelease(c: AppContext, releaseId: string): Promise<{ bemu
     `select state, visibility, bemuse_prefix, held_at, (${addOnSourceAvailable('r')}) as source_available from releases r where id = ?`,
   )
     .bind(releaseId)
-    .first<{
-      state: string;
-      visibility: string;
-      bemuse_prefix: string | null;
-      held_at: number | null;
-      source_available: number;
-    }>();
+    .first<Row<'releases', 'state' | 'visibility' | 'bemuse_prefix' | 'held_at'> & { source_available: number }>();
   if (row === null || row.visibility === 'private') throw new Problem(404, 'not-found', 'No such file.');
   if (row.state !== 'published' || row.held_at !== null || row.source_available !== 1) {
     throw new Problem(410, 'release-taken-down', 'This release was taken down.');
@@ -210,7 +205,7 @@ export function createDeliveryRoutes() {
        order by b.role in ('original-archive', 'compact-archive') desc limit 1`,
     )
       .bind(releaseId, sha256)
-      .first<{ media_type: string; role: string; title: string }>();
+      .first<Row<'release_blobs', 'media_type' | 'role'> & Row<'tracks', 'title'>>();
     if (listed === null) throw new Problem(404, 'not-found', 'No such file.');
     const fileName = { 'original-archive': `${listed.title}.zip`, 'compact-archive': `${listed.title} (compact).zip` }[
       listed.role

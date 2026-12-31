@@ -1,4 +1,5 @@
 import { catalogTargetNames, type CatalogContext } from '../catalogs/build.ts';
+import type { Row } from '../db/rows.ts';
 import type { SubscriptionKind } from '../db/schema.ts';
 
 /** Why something is in an Account's library: a subscription that lists it, with its target's current name. */
@@ -64,7 +65,7 @@ export async function libraryReasons(
      order by created_at, target_kind, target_id`,
   )
     .bind(...params)
-    .all<{ target_kind: SubscriptionKind; target_id: string }>();
+    .all<Row<'subscriptions', 'target_kind' | 'target_id'>>();
   const targets = rows.results.map((row) => ({ kind: row.target_kind, id: row.target_id }));
   const names = await catalogTargetNames(ctx, targets);
   return targets.flatMap((reason, index) => {
