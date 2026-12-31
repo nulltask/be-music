@@ -398,11 +398,13 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 - **Chartsets** group the charts of one work: the original package's charts and the add-ons (差分). The grouping
   comes from BMS Search (https://bmssearch.net), whose maintainers file each chart, by its file SHA-256 or MD5, under a
   work by hand. `chartset.id` is BMS Search's id for the work; `chart.chartset_id` and `chart.pack_type` (original or
-  add-on) hold the answer, and `chart.chartset_checked_at` says when BMS Search was asked.
+  add-on) hold the answer, `chart.chartset_checked_at` says when BMS Search last answered, and
+  `chart.chartset_asked_at` when it was last asked, answered or not.
   - A chart seen for the first time is looked up right after its submission (`waitUntil`), and again once a file of it
     is confirmed. A chart without a confirmed file is not looked up and stays where it is filed.
-  - An hourly Cron Trigger asks about up to 20 charts. It takes unchecked charts first, then unlinked charts a week
-    after their last check and linked charts a month after theirs, since a link may be added or changed.
+  - An hourly Cron Trigger asks about up to 20 charts. Due are the unchecked charts, unlinked charts a week after their
+    last answer and linked charts a month after theirs, since a link may be added or changed. The chart never asked about
+    or asked longest ago goes first. When BMS Search cannot answer about a chart, it stays due but goes behind the others.
   - A chart BMS Search does not know, or has not linked, stays on its own. Calls identify the Scoreboard in their
     `User-Agent`.
 - R2 stores single and course replays and canonical chart documents as gzip-compressed JSON (`Content-Encoding: gzip`). Score share images stay uncompressed. Download authorization is enforced by the replay routes. Replays stored before may hold the chart's path on the player's disk (`play.native.chartPath`), which is not served; a submission that holds one is refused, as any with an unknown field is. Ghosts have no storage of their own: a ghost plays a stored replay (section 9).

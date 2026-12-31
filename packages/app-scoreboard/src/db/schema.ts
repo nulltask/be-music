@@ -226,8 +226,10 @@ export const chart = sqliteTable(
     chartsetId: text('chartset_id').references(() => chartset.id),
     /** Whether the chart came in the work's package or as an add-on (差分), per BMS Search. */
     packType: text('pack_type', { enum: ['included', 'additional'] }),
-    /** When BMS Search was last asked about the chart; null until it has been. */
+    /** When BMS Search last answered about the chart; null until it has. What is due to be asked again goes by it. */
     chartsetCheckedAt: integer('chartset_checked_at', { mode: 'timestamp_ms' }),
+    /** When BMS Search was last asked about the chart, answered or not. The charts due are asked in this order. */
+    chartsetAskedAt: integer('chartset_asked_at', { mode: 'timestamp_ms' }),
     playFingerprints: text('play_fingerprints', { mode: 'json' }).$type<string[]>().notNull(),
     documentKey: text('document_key').notNull(),
     status: text('status', { enum: ['provisional', 'listed'] })
@@ -237,7 +239,7 @@ export const chart = sqliteTable(
   },
   (table) => [
     index('chart_chartset_idx').on(table.chartsetId),
-    index('chart_chartset_checked_idx').on(table.chartsetCheckedAt),
+    index('chart_chartset_asked_idx').on(table.chartsetAskedAt),
   ],
 );
 
