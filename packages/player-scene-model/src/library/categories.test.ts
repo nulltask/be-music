@@ -19,6 +19,32 @@ function labels(folders: readonly LibraryFolder[] | undefined): string[] {
 }
 
 describe('buildLibraryCategories', () => {
+  test('keeps All tracks first and groups only library charts, including those with missing metadata', () => {
+    const charts = [
+      makeChart('β', 'pack', { title: '漢字', artist: ' Z ', genre: 'Techno', bpm: 120 }),
+      makeChart('a', 'pack', { title: 'ａ', artist: 'A', genre: 'Techno', bpm: 99.9 }),
+      makeChart('b', 'pack', { title: 'が', artist: 'Z', genre: 'Pop', bpm: 119.9 }),
+      makeChart('c', 'pack', { title: 'ｷ', artist: ' ', bpm: 100 }),
+      makeChart('d', 'pack', { title: '３', bpm: 0 }),
+      makeChart('e', 'pack', { title: 'ワ', catalogStats: { bpm: { initial: 180, min: 90, max: 210 } } }),
+      makeChart('outside', 'pack'),
+    ];
+    const root = buildLibraryCategories({ charts, favorites: NO_FAVORITES, trialChartIds: new Set(['outside']) })[0]!;
+    expect(labels(root.folders)).toEqual(['All tracks', 'By title', 'By artist', 'By genre', 'By BPM']);
+    const [all, title, artist, genre, bpm] = root.folders!;
+    expect(all?.charts).toEqual(charts.slice(0, -1));
+    expect(labels(title?.folders)).toEqual(['0–9', 'A', 'か行', 'わ行', 'Other']);
+    expect(labels(artist?.folders)).toEqual(['A', 'Z', 'Unknown']);
+    expect(artist?.folders?.[1]?.charts.map((c) => c.id)).toEqual(['β', 'b']);
+    expect(labels(genre?.folders)).toEqual(['Pop', 'Techno', 'Unknown']);
+    expect(labels(bpm?.folders)).toEqual(['<100', '100–119', '120–139', '180–199', 'Unknown']);
+    for (const folder of root.folders!.slice(1)) {
+      expect(folder.folders?.flatMap((group) => group.charts.map((c) => c.id)).sort()).toEqual(
+        all?.charts.map((c) => c.id).sort(),
+      );
+    }
+  });
+
   test('always lists the library, and only the categories that list something', () => {
     expect(labels(buildLibraryCategories({ charts: [], favorites: NO_FAVORITES }))).toEqual([LABELS.library]);
     const charts = [makeChart('a', 'Pack/A', { playLevel: 3 })];
@@ -229,7 +255,7 @@ describe('buildLibraryCategories', () => {
       recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
-    expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
+    expect(byKind.get('library')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('records')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['tried']);
@@ -264,7 +290,7 @@ describe('buildLibraryCategories', () => {
     ]);
     expect(explore?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
     // The offer is not the library: neither the library nor its levels and records list it.
-    expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
+    expect(byKind.get('library')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-2']);
     // Without a Package, only the newest releases are listed.
@@ -330,7 +356,7 @@ describe('buildLibraryCategories', () => {
     expect(favorites?.[1]?.charts.map((chart) => chart.id)).toEqual(['offered', 'sibling']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept', 'owned', 'offered']);
     // Kept charts stay out of the library, its levels and its records.
-    expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['owned']);
+    expect(byKind.get('library')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['owned']);
     expect(byKind.get('records')?.folders?.flatMap((folder) => folder.charts.map((chart) => chart.id))).toEqual([
       'owned',
     ]);
@@ -422,11 +448,11 @@ describe('the categories as a library root', () => {
   });
 
   test('finds a chart from another tree where the library lists it first', () => {
-    expect(locateLibraryEntry(library, 'chart:b')).toEqual([LABELS.library]);
+    expect(locateLibraryEntry(library, 'chart:b')).toEqual([LABELS.library, 'All tracks']);
     expect(locateLibraryEntry(library, 'chart:none')).toBeUndefined();
     // A position from the LR2 tree (the chart folder Pack) is not there: the chart is found in the library.
     const { state } = restoreBrowse(library, { folderPath: ['Nowhere'], cursors: [0, 1], focusKey: 'chart:a' });
-    expect(state.path.map((folder) => folder.label)).toEqual([LABELS.library]);
+    expect(state.path.map((folder) => folder.label)).toEqual([LABELS.library, 'All tracks']);
     expect(captureBrowse(library, state).focusKey).toBe('chart:a');
   });
 
@@ -455,7 +481,7 @@ describe('the categories as a library root', () => {
     const position = { folderPath: [LABELS.level, '5'], cursors: [1, 0], focusKey: 'chart:a' };
     expect(captureBrowse(library, restoreBrowse(library, position).state).focusKey).toBe('chart:b');
     const linked = restoreBrowse(library, { ...position, locate: true }).state;
-    expect(linked.path.map((folder) => folder.label)).toEqual([LABELS.library]);
+    expect(linked.path.map((folder) => folder.label)).toEqual([LABELS.library, 'All tracks']);
     expect(captureBrowse(library, linked).focusKey).toBe('chart:a');
   });
 });

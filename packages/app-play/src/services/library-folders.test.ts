@@ -415,7 +415,7 @@ test('folder-only servers remain in Sources but not Library or Level, and can be
     const input = { charts, sources, trialChartIds: outside, favorites: { music: [], charts: [] } };
     expect(buildLibrarySearchSections(input).external).toContain(server);
     const categories = buildLibraryCategories(input);
-    expect(categories.find((folder) => folder.kind === 'library')?.charts).toEqual([local]);
+    expect(categories.find((folder) => folder.kind === 'library')?.folders?.[0]?.charts).toEqual([local]);
     expect(categories.find((folder) => folder.kind === 'level')?.folders?.flatMap((folder) => folder.charts)).toEqual([
       local,
     ]);
