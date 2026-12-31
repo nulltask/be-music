@@ -43,8 +43,11 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   `libraryRootFolders` lists those folders, then the course folders, and keeps the result per chart list. A library
   with `rootFolders` lists those instead, in their own order whatever the sort.
 - **Categories.** The built-in select screen lists the library by category (`buildLibraryCategories`), while the LR2
-  and beatoraja screens keep their own folders. Library is every chart except the ones only tried (a Registry
-  release opened by its own link); Favorites lists the charts marked and every chart of the music marked
+  and beatoraja screens keep their own folders. Library excludes charts only tried, such as a Registry release opened by link.
+  It lists All tracks first, then By title, By artist, By genre and By BPM. Titles group by digit (0–9), Latin initial
+  (A–Z), kana row or Other. Artist and genre use the chart's labels with surrounding whitespace removed.
+  Initial BPMs below 100 share a folder, followed by bands of 20 starting at 100. Missing values go under Unknown.
+  Favorites lists the charts marked and every chart of the music marked
   (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
   opened lately, the charts added lately and the courses played lately; Level groups the library by `#PLAYLEVEL` as
   written (`levelFolders`) and Records by best clear lamp (`recordFolders`), then by package. Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player

@@ -51,7 +51,7 @@ test('a folder filter stays local until an explicit global search and clears on 
   });
   await player.open({ 'be-music.lang': 'en', 'be-music.built-in-skin': 'native' });
   await player.waitFor((state) => state.library.charts === 2, 'package');
-  await player.openPath(['Library']);
+  await player.openPath(['Library', 'All tracks']);
   const select = page.locator('[data-be-music-screen="select"]');
   await select.getByText('Filter this folder', { exact: true }).click();
   await select.getByLabel('Clear lamp', { exact: true }).selectOption('HARD');
@@ -304,7 +304,7 @@ test('a folder-only Package remains playable from Added from across reloads', as
   await expect(choice).toBeChecked();
   await choice.uncheck();
   await page.keyboard.press('Escape');
-  const library = await player.openPath(['Library']);
+  const library = await player.openPath(['Library', 'All tracks']);
   expect(library.cursor?.bar?.title).toBe(FIRST.title);
 });
 
@@ -417,7 +417,7 @@ test('three registered level 12 charts are selectable by package, membership and
   await player.waitFor((state) => state.library.charts === 3, 'three registered charts');
   for (const path of [
     ['Added from', 'Packages', PACKAGE_NAME],
-    ['Library'],
+    ['Library', 'All tracks'],
     ['Level', '12'],
     ['Recent', 'Recently added'],
   ]) {
