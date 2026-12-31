@@ -4,6 +4,9 @@ import {
   browseCursor,
   captureBrowse,
   createBrowseState,
+  libraryEntryKey,
+  type BrowseSnapshot,
+  type BrowseState,
 } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES } from './select-policy.ts';
@@ -154,6 +157,50 @@ describe('restoreSelectBrowse', () => {
     const again = restoreSelectBrowse(library, captureBrowse(library, current.state), createBrowseState(), LR2);
     expect(again.restoredDepth).toBe(1);
     expect(browseCursor(again.state)).toBe(1);
+  });
+
+  describe('on a link’s chart', () => {
+    const target = makeChart('b', 'pack', { difficulty: 4 });
+    const listed = makeCollection([makeChart('a', 'pack', { difficulty: 4 }), target]);
+    const focusKey = libraryEntryKey({ kind: 'chart', chart: target });
+    const link = { folderPath: ['gone'], cursors: [0, 0], focusKey, locate: true as const };
+    const open = (current: BrowseState, snapshot: BrowseSnapshot = link, policy = LR2) => {
+      const { state } = restoreSelectBrowse(listed, snapshot, current, policy);
+      const entry = browseEntries(listed, state)[browseCursor(state)];
+      return { key: entry && libraryEntryKey(entry), searchText: state.searchText, list: state.list };
+    };
+
+    it.each([
+      [{ difficultyFilter: 'NORMAL' }, { keysFilter: 'ALL', difficultyFilter: 'ALL' }],
+      [{ keysFilter: 'KEYS_14' }, { keysFilter: 'ALL', difficultyFilter: 'ALL' }],
+      [
+        { keysFilter: 'KEYS_14', difficultyFilter: 'HYPER' },
+        { keysFilter: 'ALL', difficultyFilter: 'ALL' },
+      ],
+      [
+        { keysFilter: 'KEYS_7', difficultyFilter: 'NORMAL' },
+        { keysFilter: 'KEYS_7', difficultyFilter: 'ALL' },
+      ],
+    ] as const)('clears of %o what hides it', (list, left) => {
+      for (const policy of [LR2, BEATORAJA]) {
+        expect(open(createBrowseState({ list }), link, policy)).toMatchObject({ key: focusKey, list: left });
+      }
+    });
+
+    it('clears the search that hides it, and keeps the filters that do not', () => {
+      const current = createBrowseState({ searchText: 'zz', list: { keysFilter: 'KEYS_7' } });
+      expect(open(current)).toMatchObject({ key: focusKey, searchText: '', list: { keysFilter: 'KEYS_7' } });
+    });
+
+    it('keeps the filters when the library does not list it, and for a position that is not a link’s', () => {
+      const current = createBrowseState({ list: { keysFilter: 'KEYS_14' } });
+      expect(open(current, { ...link, focusKey: 'chart:none' }).list.keysFilter).toBe('KEYS_14');
+      const { locate: _locate, ...place } = link;
+      expect(open(current, place).list.keysFilter).toBe('KEYS_14');
+      // The other key a link gives for its chart will do.
+      const { list } = open(createBrowseState(), { ...link, focusKey: 'chart:none', otherFocusKey: focusKey });
+      expect(list.keysFilter).toBe('ALL');
+    });
   });
 });
 

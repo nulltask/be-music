@@ -112,3 +112,23 @@ test('a drop draws the play on the stage with its family, or releases the select
   await h.family.drop('default');
   expect(h.guiState.skinFamilyOverride).toBe('beatoraja');
 });
+
+test.each(['lr2', 'beatoraja'] as const)('restores %s over the initial select screen', async (family) => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = family;
+  await h.router.begin().show(scene<SelectScene>('select'), { role: 'select' });
+  h.loadTheme();
+  await h.family.restore(new Set(['lr2', 'beatoraja']));
+  expect(h.activatePendingTheme[family]).toHaveBeenCalledOnce();
+  expect(h.selectRoute.showSelect).toHaveBeenCalledExactlyOnceWith(CURRENT);
+  expect(h.guiState.skinFamilyOverride).toBe(family);
+});
+
+test.each(['default', 'auto', 'beatoraja'] as const)('a remembered LR2 folder leaves %s alone', async (family) => {
+  const h = harness();
+  h.guiState.skinFamilyOverride = family;
+  await h.family.restore(new Set(['lr2']));
+  expect(h.activatePendingTheme.lr2).not.toHaveBeenCalled();
+  expect(h.selectRoute.dropSelect).not.toHaveBeenCalled();
+  expect(h.guiState.skinFamilyOverride).toBe(family);
+});

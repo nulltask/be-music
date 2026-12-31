@@ -48,7 +48,6 @@ import {
   type BrowseCommand,
   type BrowseFavorites,
   type BrowseEvent,
-  type BrowseListOptions,
   type BrowseSnapshot,
   type BrowseSort,
   type BrowseState,
@@ -80,7 +79,7 @@ import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { AROUND_ROWS, chartsAround } from './charts-around.ts';
 import { pressHeldKey, RANKING_HOLD_MS, REPLAY_HOLD_MS, type HeldSelectKey } from './held-key.ts';
 import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
-import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
+import { listOptionsOf, steppedListOption, steppedPlayOption, withListFilters } from './select-play-options.ts';
 import {
   readSelectSettings,
   runSettingIntent,
@@ -244,16 +243,6 @@ export type SelectCourseMaker = Pick<
 /** The select BGM's level: about -6 dB, under the cues and the preview, as the select scenes always played it. */
 const SELECT_BGM_VOLUME = 0.5;
 
-const NO_RECORDS: SelectRecords = {
-  chart: () => undefined,
-  course: () => undefined,
-};
-
-/** The list options the play options hold. */
-function listOptionsOf(options: PlayOptions): BrowseListOptions {
-  return { sort: options.sort, keysFilter: options.keysFilter, difficultyFilter: options.difficultyFilter };
-}
-
 /** A launch waiting for the skin's outro to finish. */
 interface PendingLaunch {
   readonly atMs: number;
@@ -335,7 +324,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.policy.layout === 'categories' ? options.browse?.folderPositions : undefined,
     );
     this.library = options.library;
-    this.records = options.records ?? NO_RECORDS;
+    this.records = options.records ?? { chart: () => undefined, course: () => undefined };
     this.browseLibrary = this.createBrowseLibrary();
     this.sounds = options.sounds;
     this.playOptions = this.withOwnSort(resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions }));
@@ -349,7 +338,16 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       options.browse === undefined
         ? base
         : restoreSelectBrowse(this.browseLibrary, options.browse, base, this.policy).state;
+    this.takeListFilters();
     this.applyFolderSort(false);
+  }
+
+  /** Takes the filters a link's position cleared (`restoreSelectBrowse`) into the play options, and tells the host. */
+  private takeListFilters(): void {
+    const options = withListFilters(this.playOptions, this.browse.list);
+    if (this.policy.listOptions !== 'play-options' || options === this.playOptions) return;
+    this.playOptions = options;
+    this.options.on.playOptions?.({ ...options });
   }
 
   private applyFolderSort(notify = true, opening = false): void {
@@ -490,6 +488,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.browse = this.pastSearchHeading(
       restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state,
     );
+    this.takeListFilters();
     this.applyFolderSort();
     this.changed();
   }

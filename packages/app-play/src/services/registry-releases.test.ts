@@ -468,3 +468,99 @@ describe('planReleaseReads', () => {
     expect([slice('one', 1)].map(planReleaseReads(files, sizes, false))).toEqual(['bundle']);
   });
 });
+
+describe('a release read for the chart a link opens on', () => {
+  const ANOTHER = encode('#TITLE Another\n#WAV01 kick.wav\n');
+  const FIRST_URL = 'https://registry.example.com/v0/releases/r/files/chart';
+  const SECOND_URL = 'https://registry.example.com/v0/releases/r/files/another';
+  const SECOND_ID = '018bcfe5-6800-7000-8000-000000000011';
+
+  /** The release above with a second chart, in the original profile alone. */
+  function twoCharts() {
+    const document = manifest();
+    const [first] = document.charts;
+    const [original] = document.profiles;
+    document.sourceFiles.push({
+      path: 'song/another.bms',
+      role: 'chart',
+      ...descriptor(ANOTHER, 'files/another', 'text/plain'),
+    });
+    document.charts.push({
+      ...first!,
+      chartId: SECOND_ID,
+      sourcePath: 'song/another.bms',
+      sha256: sha256HexOfBytes(ANOTHER),
+      md5: md5HexOfBytes(ANOTHER),
+    });
+    document.profiles = [{ ...original!, chartIds: [first!.chartId, SECOND_ID] }];
+    return { document, firstId: first!.chartId, original: original! };
+  }
+
+  /** Reads `document` for a link, its files answered but for those of `statuses`. */
+  async function open(
+    document: BMSReleaseManifestV0,
+    chartId?: string,
+    statuses: Record<string, number> = {},
+    capabilities = ALL,
+  ) {
+    const { fetch } = fakeRegistry(document, { overrides: { [SECOND_URL]: ANOTHER } });
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, {
+      fetch: async (url, init) =>
+        statuses[url] === undefined ? fetch(url, init) : new Response('', { status: statuses[url] }),
+      capabilities,
+      opening: chartId === undefined ? {} : { chartId },
+    });
+    return {
+      profile: release.profileId,
+      charts: release.files.map(({ name }) => name).filter((name) => name.endsWith('.bms')),
+    };
+  }
+
+  test('throws why the chart named could not be read, and does without another', async () => {
+    const { document, firstId } = twoCharts();
+    await expect(open(document, SECOND_ID, { [SECOND_URL]: 503 })).rejects.toMatchObject({ status: 503 });
+    await expect(open(document, SECOND_ID, { [SECOND_URL]: 404 })).rejects.toMatchObject({ status: 404 });
+    expect((await open(document, firstId, { [SECOND_URL]: 503 })).charts).toEqual(['7key.bms']);
+  });
+
+  test('without a name, passes over a first chart that is gone, but not one that may be there on another try', async () => {
+    const { document } = twoCharts();
+    await expect(open(document, undefined, { [FIRST_URL]: 503 })).rejects.toMatchObject({ status: 503 });
+    expect((await open(document, undefined, { [FIRST_URL]: 404 })).charts).toEqual(['another.bms']);
+    await expect(open(document, undefined, { [FIRST_URL]: 404, [SECOND_URL]: 404 })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  test('takes the profile that delivers the chart named', async () => {
+    const { document, firstId, original } = twoCharts();
+    document.profiles = [
+      { ...original, chartIds: [firstId] },
+      { ...original, id: 'second', chartIds: [SECOND_ID] },
+    ];
+    expect(await open(document, SECOND_ID)).toEqual({ profile: 'second', charts: ['another.bms'] });
+    expect(await open(document, firstId)).toEqual({ profile: 'native-original', charts: ['7key.bms'] });
+    document.profiles.pop();
+    await expect(open(document, SECOND_ID)).rejects.toMatchObject({ kind: 'not-found' });
+  });
+
+  test('opens a chart without Opus of a release that needs it for another', async () => {
+    const { document, firstId } = twoCharts();
+    Object.assign(document.profiles[0]!, {
+      requiredCapabilities: ['audio-opus', 'bms'],
+      chartCapabilities: { [firstId]: ['audio-opus'], [SECOND_ID]: [] },
+    });
+    const withoutOpus = new Set([...ALL].filter((capability) => capability !== 'audio-opus'));
+    expect((await open(document, SECOND_ID, {}, withoutOpus)).charts).toEqual(['another.bms']);
+    await expect(open(document, firstId, {}, withoutOpus)).rejects.toMatchObject({ kind: 'unsupported' });
+    // Where the whole release plays, all of it is read.
+    expect((await open(document, SECOND_ID)).charts).toEqual(['7key.bms', 'another.bms']);
+  });
+
+  test('leaves out any chart that cannot be read when no link opens on it', async () => {
+    const { document } = twoCharts();
+    const { fetch } = fakeRegistry(document);
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch, capabilities: ALL });
+    expect(release.skipped.map(({ path }) => path)).toEqual(['song/another.bms']);
+  });
+});

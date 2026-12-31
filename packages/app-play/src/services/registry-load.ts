@@ -2,6 +2,7 @@
 // chart started from a list)
 // behind the loading overlay, with its progress and a way to cancel it (docs/player-browser.md, "Be-Music Registry releases").
 import { logger } from '@be-music/player-browser';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import {
@@ -11,8 +12,10 @@ import {
   showLoadingOverlay,
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
+import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import {
   readRegistryReleaseFiles,
+  releaseFingerprintMismatches,
   type RegistryReleaseFiles,
   type RegistryReleaseReadOptions,
 } from './registry-releases.ts';
@@ -34,6 +37,8 @@ export interface RegistryLoad {
    * button away, so a cancelled load leaves nothing behind.
    */
   commit: () => void;
+  /** The chart a play link opens its release on ({@link RegistryReleaseReadOptions.opening}). */
+  readonly opening?: RegistryReleaseReadOptions['opening'];
 }
 
 export interface RegistryLoadDeps {
@@ -85,18 +90,50 @@ export async function runRegistryLoad<T>(
   }
 }
 
+/** How long a play link waits for the library to be listed before it opens without it. */
+export const LIBRARY_WAIT_MS = 10_000;
+
+/**
+ * Waits for `listed`, the library being read, before a play link opens: a chart in the library opens on its own row. A
+ * library that cannot be read, or takes longer than `waitMs`, does not keep the link from opening.
+ */
+export async function waitForLibrary(listed: Promise<unknown>, waitMs = LIBRARY_WAIT_MS): Promise<true> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise((resolve) => (timer = setTimeout(resolve, waitMs)));
+  await Promise.race([listed.catch(() => undefined), waited]);
+  clearTimeout(timer);
+  return true;
+}
+
+/** Logs what a `release` was read without, and what its manifest was warned of. */
+export function logReleaseRead({ skipped, warnings }: RegistryReleaseFiles): void {
+  for (const { path, reason } of skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
+  for (const warning of warnings) dropLog.info(`Registry release: ${warning}`);
+}
+
+/** Logs the charts of a loaded `release` that this player reads otherwise than the publisher's did: they still play. */
+export function logFingerprintMismatches(release: RegistryReleaseFiles, charts: readonly LibraryChart[]): void {
+  const loaded = charts.map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
+  for (const { chartPath, actual, expected } of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
+    dropLog.warn(
+      `Registry release: ${chartPath} reads as ${actual ?? 'no fingerprint'}, the manifest says ${expected}`,
+    );
+  }
+}
+
 /**
  * Reads the releases at `manifestURLs`, a few at once, with the progress in releases, or in charts for a single one. One
  * that cannot be read stops the others.
  */
 export async function readRegistryReleases(
   manifestURLs: readonly string[],
-  { signal, progress }: Pick<RegistryLoad, 'signal' | 'progress'>,
+  { signal, progress, opening }: Pick<RegistryLoad, 'signal' | 'progress' | 'opening'>,
   read: typeof readRegistryReleaseFiles = readRegistryReleaseFiles,
 ): Promise<RegistryReleaseFiles[]> {
   const [only, ...others] = manifestURLs;
   if (only === undefined) return [];
-  if (others.length === 0) return [await read(only, { signal, onChartRead: progress })];
+  if (others.length === 0)
+    return [await read(only, { signal, onChartRead: progress, ...(opening === undefined ? {} : { opening }) })];
   const failed = new AbortController();
   const stop = AbortSignal.any([signal, failed.signal]);
   const releases = manifestURLs.map((): RegistryReleaseFiles | undefined => undefined);

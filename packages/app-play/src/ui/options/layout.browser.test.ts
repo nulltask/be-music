@@ -7,7 +7,7 @@ import { buildAudioFolder, refreshLoudnessOffsetVisibility } from './audio.ts';
 import { refreshCompressorStageVisibility } from './compressor.ts';
 import { OptionsDialog } from './index.ts';
 import { OptionLayout, parseOptionsLayout } from './layout.ts';
-import { rebuildSkinSettingsFolder } from './skin.ts';
+import { rebuildSkinFamilyPicker, rebuildSkinSettingsFolder } from './skin.ts';
 import { rebuildBeatorajaSkinPickers } from './skin-pickers.ts';
 import { runtimeOptionDefaults } from './runtime-defaults.ts';
 import { SkinSettingsStore } from '../../skin-settings.ts';
@@ -389,6 +389,7 @@ test('resetting the loaded beatoraja skin section removes the override and selec
   const liveSwitch = vi.fn();
   const menu = {
     ...mounted,
+    guiState: { beatorajaSkinPaths: Object.fromEntries(overrides) },
     beatorajaSkinPickerFolder: folder,
     beatorajaSkinPickerControllers: new Map(),
     beatorajaSkinOverridesByType: overrides,
@@ -403,6 +404,22 @@ test('resetting the loaded beatoraja skin section removes the override and selec
   expect(picker.selectedOptions[0]?.textContent).toContain('Custom');
   folder.element.querySelector<HTMLButtonElement>('.options-section-reset button')!.click();
   expect(overrides.has(type)).toBe(false);
+  expect(menu.guiState.beatorajaSkinPaths).toEqual({});
   expect(picker.selectedOptions[0]?.textContent).toContain('Default');
   expect(liveSwitch).toHaveBeenCalledExactlyOnceWith(type, base.entryPath, [base, other]);
+});
+
+test.each(['default', 'lr2', 'beatoraja'])('keeps %s selected while folders load', (family) => {
+  const mounted = mount([{ title: 'Skin', items: [{ option: 'skinFamilyOverride', kind: 'select' }] }]);
+  const menu = {
+    ...mounted,
+    guiState: { skinFamilyOverride: family },
+    deps: {
+      familyDispatchState: () => ({ playSkins: {} }),
+      beatorajaTheme: () => undefined,
+    },
+  } as unknown as OptionsDialog;
+  rebuildSkinFamilyPicker.call(menu);
+  expect(menu.guiState.skinFamilyOverride).toBe(family);
+  expect(menu.activeSkinSystem).toBe(family);
 });

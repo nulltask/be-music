@@ -123,7 +123,7 @@ export class LR2ThemeService {
    * Loads a drop's LR2 theme files: every `LR2files/Theme/<name>/` it carries joins the themes dropped so far, and one
    * of them is mounted (see {@link mountLR2Theme}).
    */
-  public async loadTheme(files: File[], activate = true): Promise<void> {
+  public async loadTheme(files: File[], activate = true, preferred?: string): Promise<void> {
     // Themes are discovered first so a multi-theme drop (e.g. `LR2files/Theme/{default,LITONE4}/...`) surfaces every
     // subtree to the picker. The picker UI then lets the user pick which one to mount; the rest of the dropped
     // files (BGM / Sound under `LR2files/`) stay accessible to the selected theme via the loader's shared file map.
@@ -153,7 +153,7 @@ export class LR2ThemeService {
     //   2. The first theme from the new drop (alphabetic) — gives a sensible default for fresh drops.
     //   3. Fall back to whatever was active before this drop, in case the user dropped a non-active theme just to
     //      populate the picker without forcing a swap.
-    const active = this.activeLR2ThemeName;
+    const active = preferred || this.activeLR2ThemeName;
     const refreshedActive = active !== undefined ? discovered.find((theme) => theme.name === active) : undefined;
     const next = refreshedActive ?? discovered[0]!;
     // Union the theme's own files with shared LR2files siblings (`WallPaper/`, `BGM/`, `Sound/`, etc.) so the loader

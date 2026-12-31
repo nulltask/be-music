@@ -20,16 +20,17 @@ import {
   type ResolvedReleaseFile,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
-import { createBemuseFetcher, limitedFetch, type Fetch } from './bemuse-fetch.ts';
+import { createBemuseFetcher, FetchStatusError, limitedFetch, type Fetch } from './bemuse-fetch.ts';
 
 /**
  * Why a Registry release cannot be played: its manifest or a file does not match what it says (`invalid`), or the
- * player supports none of its profiles (`unsupported`), or web playback is no longer authorized (`taken-down`).
+ * player supports none of its profiles (`unsupported`), or web playback is no longer authorized (`taken-down`), or it
+ * does not deliver the chart asked for (`not-found`).
  */
 export class RegistryReleaseError extends Error {
   public override readonly name = 'RegistryReleaseError';
 
-  public readonly kind: 'invalid' | 'unsupported' | 'taken-down';
+  public readonly kind: 'invalid' | 'unsupported' | 'taken-down' | 'not-found';
 
   public constructor(kind: RegistryReleaseError['kind'], message: string) {
     super(message);
@@ -87,7 +88,7 @@ export interface RegistryReleaseFiles {
   files: BrowserDroppedFile[];
   /** The chart fingerprint each chart file should have, by its library path. */
   chartFingerprints: Map<string, string>;
-  /** Charts left out, with why: their bytes did not match the manifest. */
+  /** Charts left out, with why: they could not be read, or their bytes did not match the manifest. */
   skipped: Array<{ path: string; reason: string }>;
   /** Warnings the manifest validation gave (an asset a profile does not map, …). */
   warnings: string[];
@@ -99,6 +100,11 @@ export interface RegistryReleaseReadOptions {
   /** The capabilities to pick a profile with; by default what this browser decodes (`playerReleaseCapabilities`). */
   capabilities?: ReadonlySet<string>;
   chartIds?: readonly string[];
+  /**
+   * Set for a play link, which opens on one chart: the one named, or without `chartId` the release's first. The read
+   * then throws where that chart cannot be opened, rather than leave it out for another to be opened in its place.
+   */
+  opening?: { readonly chartId?: string };
   expectedRelease?: Pick<BMSReleaseManifestV0, 'issuer' | 'releaseId'> & { manifestDigest: string };
   signal?: AbortSignal;
   /** Told how many of the release's chart files are read, of how many, as each one is. */
@@ -248,6 +254,45 @@ function requireSupportedProfile(
   throw new RegistryReleaseError('unsupported', `no profile of the release is supported: ${reasons.join('; ')}`);
 }
 
+/**
+ * The charts to read for a link to `chartId`: all of the profile a player of these capabilities plays (`undefined`), or
+ * that chart alone where the profile does not deliver it, or no profile can be played whole. Throws when none delivers it.
+ */
+function linkedChartIds(
+  manifest: BMSReleaseManifestV0,
+  capabilities: ReadonlySet<string>,
+  chartId: string | undefined,
+): readonly string[] | undefined {
+  if (chartId === undefined) return undefined;
+  if (!manifest.profiles.some((profile) => profile.chartIds.includes(chartId)))
+    throw new RegistryReleaseError('not-found', `the release does not deliver chart ${chartId}`);
+  const { profile } = selectManifestProfile(manifest, capabilities);
+  return profile?.chartIds.includes(chartId) === true ? undefined : [chartId];
+}
+
+/**
+ * Throws why the chart a link opens on could not be read (`errors`, by path), when it could not. Without `chartId` the
+ * link opens on the first chart there is, so one whose file is gone or is not the published one is passed over, as long
+ * as another was read; one that may be there on another try is not.
+ */
+function requireOpenedChart(
+  manifest: BMSReleaseManifestV0,
+  charts: readonly ResolvedReleaseFile[],
+  errors: ReadonlyMap<string, unknown>,
+  chartId: string | undefined,
+): void {
+  const read = new Set(charts.map(({ path }) => path));
+  const opened = manifest.charts.find((chart) =>
+    chartId === undefined ? read.has(chart.sourcePath) : chart.chartId === chartId,
+  );
+  if (opened === undefined || !errors.has(opened.sourcePath)) return;
+  const error = errors.get(opened.sourcePath);
+  const lasting =
+    error instanceof RegistryReleaseError ||
+    (error instanceof FetchStatusError && (error.status === 404 || error.status === 410));
+  if (chartId !== undefined || !lasting || errors.size === read.size) throw error;
+}
+
 function requireWebPlayback(manifest: BMSReleaseManifestV0): void {
   if (!manifest.rights.webPlayback)
     throw new RegistryReleaseError('taken-down', 'The publisher does not allow web playback.');
@@ -306,7 +351,8 @@ export async function readRegistryReleaseSummary(
 
 /**
  * Reads the release whose manifest is at `manifestURL` into a folder the library loads as a drop. Throws when the
- * manifest is invalid or no profile is supported, saying why; a chart whose bytes do not match is left out.
+ * manifest is invalid or no profile is supported, saying why; a chart that cannot be read, or whose bytes do not match,
+ * is left out, unless it is the one a link opens on (`opening`).
  */
 export async function readRegistryReleaseFiles(
   manifestURL: string,
@@ -330,9 +376,10 @@ export async function readRegistryReleaseFiles(
   requireExpectedRelease(manifest, manifestDigest, options.expectedRelease);
   requireWebPlayback(manifest);
   const capabilities = options.capabilities ?? (await playerReleaseCapabilities());
-  const profile = requireSupportedProfile(manifest, capabilities, options.chartIds);
+  const chartIds = options.chartIds ?? linkedChartIds(manifest, capabilities, options.opening?.chartId);
+  const profile = requireSupportedProfile(manifest, capabilities, chartIds);
   const folder = registryReleaseFolder(manifest);
-  const resolved = resolveProfileFiles(manifest, profile, manifestURL, options.chartIds);
+  const resolved = resolveProfileFiles(manifest, profile, manifestURL, chartIds);
   if (resolved.some((file) => !checkExternalURL(file.url).ok))
     throw new RegistryReleaseError('invalid', 'Invalid release file URL.');
   // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
@@ -341,7 +388,7 @@ export async function readRegistryReleaseFiles(
   const bundleSizes = new Map(
     (profile.bundles ?? []).map(({ blob }) => [new URL(blob.url, manifestURL).href, blob.size]),
   );
-  const wayOf = planReleaseReads(resolved, bundleSizes, options.chartIds?.length === 1);
+  const wayOf = planReleaseReads(resolved, bundleSizes, chartIds?.length === 1);
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
     const { range, url } = file;
     const way = wayOf(file);
@@ -364,7 +411,7 @@ export async function readRegistryReleaseFiles(
   };
 
   const files: BrowserDroppedFile[] = [];
-  const skipped: RegistryReleaseFiles['skipped'] = [];
+  const errors = new Map<string, unknown>();
   const chartFingerprints = new Map<string, string>();
   const fingerprintBySource = new Map(manifest.charts.map((chart) => [chart.sourcePath, chart.chartFingerprint]));
   const added = new Set<string>();
@@ -376,13 +423,14 @@ export async function readRegistryReleaseFiles(
         return await readVerified(file);
       } catch (error) {
         signal?.throwIfAborted();
-        skipped.push({ path: file.path, reason: error instanceof Error ? error.message : String(error) });
+        errors.set(file.path, error);
         return undefined;
       } finally {
         options.onChartRead?.(++read, charts.length);
       }
     }),
   );
+  if (options.opening !== undefined) requireOpenedChart(manifest, charts, errors, options.opening.chartId);
   charts.forEach((file, index) => {
     const bytes = chartBytes[index];
     if (bytes === undefined || added.has(file.path)) return;
@@ -404,7 +452,10 @@ export async function readRegistryReleaseFiles(
     folder,
     files,
     chartFingerprints,
-    skipped,
+    skipped: [...errors].map(([path, error]) => ({
+      path,
+      reason: error instanceof Error ? error.message : String(error),
+    })),
     warnings: parsed.issues.map((issue) => `${issue.code} ${issue.path}: ${issue.message}`),
   };
 }

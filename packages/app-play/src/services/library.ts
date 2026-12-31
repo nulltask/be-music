@@ -3,7 +3,6 @@ import { registryDownloadRows } from './registry-catalog-charts.ts';
 // the course folders matched against them: course files, difficulty tables (by URL or a dropped `header.json`) and
 // the player's own courses. A drop's theme files go to the theme loaders, its replays to the replay.
 
-import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import { logger } from '@be-music/player-browser';
 import {
   BrowserChartCollectionStore,
@@ -57,7 +56,7 @@ import {
   reusableChartKeys,
   type BemuseLibraryIndex,
 } from './bemuse-servers.ts';
-import { registryReleaseFolder, releaseFingerprintMismatches, type RegistryReleaseFiles } from './registry-releases.ts';
+import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 import { dateLibraryCharts } from './chart-additions.ts';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
@@ -72,10 +71,13 @@ import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
 import type { RegistryChartMiss, ReleaseLoadFailure } from './release-load-failure.ts';
 import {
   loadStartedChart,
+  logFingerprintMismatches,
+  logReleaseRead,
   readListedReleases,
   readRegistryReleases,
   runRegistryLoad,
   unreadCatalogReleases,
+  waitForLibrary,
   type RegistryLoad,
 } from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
@@ -119,6 +121,7 @@ type LibraryChartLoad = LibraryLoadOrigin & { files: BrowserDroppedFile[]; sourc
 /** The charts and courses the select screen lists, and the loads that add to them. */
 export class LibraryService {
   private folderRevision = 0;
+  private listedFolderRevision = 0; // The last one listed: a refresh overtaken by a newer one lists nothing.
   /** Replace the collection on each change so selection can distinguish updates from redraws. */
   public collection: BrowserChartCollection = { sources: [], charts: [], errors: [] };
   private startupBemuseServerURLs: readonly string[] = [];
@@ -225,6 +228,7 @@ export class LibraryService {
   private readonly selectSkin: LibraryServiceOptions['selectSkin'];
   private readonly resultSkin: LibraryServiceOptions['resultSkin'];
   private readonly beatorajaTheme: LibraryServiceOptions['beatorajaTheme'];
+  private readonly restoreSkin: LibraryServiceOptions['restoreSkin'];
   private readonly confirmSkinDrop: LibraryServiceOptions['confirmSkinDrop'];
   private readonly applyDroppedSkin: LibraryServiceOptions['applyDroppedSkin'];
 
@@ -262,6 +266,7 @@ export class LibraryService {
     this.selectSkin = options.selectSkin;
     this.resultSkin = options.resultSkin;
     this.beatorajaTheme = options.beatorajaTheme;
+    this.restoreSkin = options.restoreSkin;
     this.confirmSkinDrop = options.confirmSkinDrop;
     this.applyDroppedSkin = options.applyDroppedSkin;
   }
@@ -310,13 +315,11 @@ export class LibraryService {
       void this.registryCourses.start();
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
       const startedAt = Date.now();
+      const listed = this.refreshRegistryLibrary();
       await Promise.all([
+        listed.then(() => this.kept.start()),
         // A play link opens once the library is listed, so a chart already in it is opened on its own row.
-        this.refreshRegistryLibrary().then(async () => {
-          this.kept.start();
-          if (link === undefined) return;
-          link.read(await this.openPlayLink(link.link));
-        }),
+        link && this.openStartupLink(link.link, listed).then(link.read),
         this.loadBemuseServersInBackground(bemuseServers, startedAt),
         ...storedCourseTables.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
@@ -330,6 +333,12 @@ export class LibraryService {
         ),
       ]);
     });
+  }
+
+  /** Opens the link the page started with once the library is `listed`, showing that it loads from the start. */
+  private async openStartupLink(link: PlayLink, listed: Promise<void>): Promise<ReleaseLoadFailure | undefined> {
+    const waited = await this.runRegistryLoad('courseId' in link ? 'Course' : 'Release', () => waitForLibrary(listed));
+    return waited === true ? this.openPlayLink(link) : waited;
   }
 
   private async loadBemuseServersInBackground(urls: readonly string[], refreshedSince?: number): Promise<void> {
@@ -513,15 +522,10 @@ export class LibraryService {
       ...(signal === undefined ? {} : { signal }),
       onError: (file, error) => dropLog.warn(`skipped (open failed): ${file.webkitRelativePath}`, error),
     });
-    // `splitDroppedChartAndThemeFiles` routes any non-chart files outside a chart directory into `themeFiles`. That
-    // includes stray `readme.txt` / `info.json` / album-art images sitting at the root of a BMS pack that isn't a real
-    // theme bundle. Funnel the detection through `skinFamilyRegistry` so each family's `matchesThemeFile` predicate
-    // owns its own decision — this keeps "what counts as an LR2 theme file?" colocated with the LR2 family metadata
-    // (and the same for beatoraja). Adding a fourth family in the future is a one-line registry edit instead of an
-    // edit here.
+    // Loose artwork and readmes also land in themeFiles. Only skin entries identify a family.
     signal?.throwIfAborted();
     const themeFamilies = await this.detectDroppedSkinFamilies(themeFiles, signal);
-    const confirmation = this.confirmSkinDrop(themeFamilies);
+    const confirmation = origin.startup ? undefined : this.confirmSkinDrop(themeFamilies);
     const carriesLR2Theme = themeFamilies.has('lr2');
     const carriesBeatorajaTheme = themeFamilies.has('beatoraja');
     const themeMarkers = [...themeFamilies];
@@ -592,6 +596,7 @@ export class LibraryService {
     // family (`applyDroppedSkin`) and leaves the chart running; the select screen takes the family when the play returns.
     const confirmedFamily = await confirmation;
     signal?.throwIfAborted();
+    if (origin.startup && themeFamilies.size > 0) await this.restoreSkin(themeFamilies);
     if (confirmedFamily !== undefined) await this.applyDroppedSkin(confirmedFamily);
     if (droppedFolder !== undefined) {
       const isInDroppedFolder = (path: string): boolean => {
@@ -897,9 +902,15 @@ export class LibraryService {
     );
     signal?.throwIfAborted();
     if (revision !== this.folderRevision) return;
+    this.listedFolderRevision = revision;
     this.collection = { ...this.collection, courseFolders, categories };
     this.showDiscovery(categories.explore);
     this.listDrawnCourses();
+  }
+
+  /** Lists the folders again while a refresh begun meanwhile has overtaken the last one, for a link to open on its row. */
+  private async settleCourseFolders(): Promise<void> {
+    while (this.listedFolderRevision !== this.folderRevision) await this.refreshCourseFolders();
   }
 
   /** A course with its missing stages titled by its table's song list, once the list has arrived. */
@@ -976,17 +987,16 @@ export class LibraryService {
     link: Omit<ReleasePlayLink, 'manifestURL'> = {},
   ): Promise<ReleaseLoadFailure | undefined> {
     return this.openLinked('Release', async (load) => {
-      const [loaded] = await this.appendRegistryReleases([manifestURL], load);
+      const [loaded] = await this.appendRegistryReleases([manifestURL], { ...load, opening: link });
       if (loaded === undefined) return { kind: 'unsupported' };
       // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
       const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
-      if (!chart && link.chartId) return { kind: 'not-found' };
-      if (chart !== undefined) {
-        this.noteRecentChart(chart);
-        const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
-        const { artist } = loaded.release.manifest.track;
-        this.browseTo(linkedReleaseNavigation(artist, chart, context, this.recentIds.get(chart.id)));
-      }
+      if (chart === undefined) return { kind: link.chartId === undefined ? 'unsupported' : 'invalid' };
+      this.noteRecentChart(chart);
+      await this.settleCourseFolders();
+      const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
+      const { artist } = loaded.release.manifest.track;
+      this.browseTo(linkedReleaseNavigation(artist, chart, context, this.recentIds.get(chart.id)));
       await this.showSelect();
       return undefined;
     });
@@ -1002,6 +1012,7 @@ export class LibraryService {
       const lists = { added: this.registryCourses, recent: this.recentCourses };
       const navigation = await openLinkedCourse(link, lists, (url, init) => fetch(url, { ...init, signal }), commit);
       await this.refreshCourseFolders();
+      await this.settleCourseFolders();
       this.browseTo(navigation);
       await this.showSelect();
       return undefined;
@@ -1057,8 +1068,7 @@ export class LibraryService {
   private async appendRegistryRelease(
     release: RegistryReleaseFiles,
   ): Promise<{ release: RegistryReleaseFiles; sourceIds: ReadonlySet<string> } | undefined> {
-    for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
-    for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
+    logReleaseRead(release);
     if (release.files.length === 0) {
       this.setStatus('The release has no charts Be-Music can play');
       return undefined;
@@ -1069,12 +1079,7 @@ export class LibraryService {
     const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
     const own = this.collection.charts.filter((chart) => sourceIds.has(chart.sourceId));
     for (const [id, rowId] of releaseChartRowIds(release, own)) this.recentIds.set(id, rowId);
-    const loaded = own.map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
-    for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
-      dropLog.warn(
-        `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
-      );
-    }
+    logFingerprintMismatches(release, own);
     return { release, sourceIds };
   }
 
