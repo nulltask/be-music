@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { holdsOn, ReleaseHeld } from './holds.ts';
 import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { distributions, releases, type ReleaseVisibility } from '../db/schema.ts';
@@ -33,11 +34,14 @@ export async function changeReleaseVisibility(
   if (row.visibility === visibility) return releaseView(c, row);
   const now = c.get('deps').now();
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(`update releases set visibility = ?2 where id = ?1 and state = 'published' and visibility <> ?2`).bind(
-      releaseId,
-      visibility,
-    ),
+  // Until a moderator decides on a rights report, what its hold covers reaches nobody new.
+  const chartFiles = `select cr.sha256 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+    where rc.release_id = releases.id`;
+  const [changed] = await DB.batch([
+    DB.prepare(
+      `update releases set visibility = ?2 where id = ?1 and state = 'published' and visibility <> ?2
+         and (?2 = 'private' or visibility = 'public' or not exists (${holdsOn('releases.distribution_id', chartFiles)}))`,
+    ).bind(releaseId, visibility),
     outboxStatement(c, 'release.visibility-changed', { releaseId, visibility }, IF_CHANGED),
     DB.prepare(
       `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
@@ -53,5 +57,8 @@ export async function changeReleaseVisibility(
     ),
   ]);
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  if (changed!.meta.changes === 0 && after!.state === 'published' && after!.visibility !== visibility) {
+    throw new ReleaseHeld();
+  }
   return releaseView(c, after!);
 }
