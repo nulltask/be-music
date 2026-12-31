@@ -140,7 +140,7 @@ describe('parseChartBestRecords / serializeChartBestRecords', () => {
 
 describe('playRecordKey', () => {
   const chartEntry = { chartPath: 'Songs/a/main.bms' };
-  const played = { autoPlay: false, replay: false, course: false, tempo: 1, judgeRuleset: 'lr2' as const };
+  const played = { record: 'play' as const, tempo: 1, judgeRuleset: 'lr2' as const };
 
   it('records a played chart under its hash and the judge ruleset it ran under', () => {
     expect(playRecordKey(chartEntry, 'abc', played)).toBe('lr2:sha256:abc');
@@ -148,10 +148,9 @@ describe('playRecordKey', () => {
     expect(playRecordKey(chartEntry, 'abc', { ...played, judgeRuleset: 'dx' })).toBe('dx:sha256:abc');
   });
 
-  it('leaves the records alone for auto play, a replay, a course stage and another tempo', () => {
-    expect(playRecordKey(chartEntry, 'abc', { ...played, autoPlay: true })).toBeUndefined();
-    expect(playRecordKey(chartEntry, 'abc', { ...played, replay: true })).toBeUndefined();
-    expect(playRecordKey(chartEntry, 'abc', { ...played, course: true })).toBeUndefined();
+  it('leaves the records alone for a kind of play that keeps none, a course stage and another tempo', () => {
+    expect(playRecordKey(chartEntry, 'abc', { ...played, record: 'none' })).toBeUndefined();
+    expect(playRecordKey(chartEntry, 'abc', { ...played, record: 'course-stage' })).toBeUndefined();
     expect(playRecordKey(chartEntry, 'abc', { ...played, tempo: 1.1 })).toBeUndefined();
   });
 });
@@ -159,11 +158,17 @@ describe('playRecordKey', () => {
 describe('course stage records', () => {
   const chartEntry = { chartPath: 'Songs/a/main.bms' };
 
-  it('keys an EXPERT / GRADE stage under its chart, not when auto-played, replayed or at another tempo', () => {
-    const played = { autoPlay: false, replay: false, tempo: 1, judgeRuleset: 'beatoraja' as const };
+  it('keys an EXPERT / GRADE stage under its chart, not when its kind keeps none or at another tempo', () => {
+    const played = {
+      record: 'course-stage' as const,
+      tempo: 1,
+      judgeRuleset: 'beatoraja' as const,
+      chartCopyLeftOut: false,
+    };
     expect(courseStageRecordKey(chartEntry, 'abc', played)).toBe('beatoraja:sha256:abc');
-    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, autoPlay: true })).toBeUndefined();
-    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, replay: true })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, record: 'none' })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, record: 'play' })).toBeUndefined();
+    expect(courseStageRecordKey(chartEntry, 'abc', { ...played, chartCopyLeftOut: true })).toBeUndefined();
     expect(courseStageRecordKey(chartEntry, 'abc', { ...played, tempo: 0.9 })).toBeUndefined();
   });
 });

@@ -6,6 +6,7 @@ import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { accountsCookieOptions } from './cookies.ts';
 import { sessionReissue } from './session-reissue.ts';
+import { SIGN_IN_SCOPES } from '@be-music/service-auth-client/scopes';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq, count, notInArray } from 'drizzle-orm';
 import { createProfile, onAccountKept } from './profiles.ts';
@@ -136,7 +137,7 @@ function buildAuth(env: Env) {
       oauthProvider({
         loginPage: '/sign-in',
         consentPage: '/consent',
-        scopes: ['openid', 'profile', 'be-music:api'],
+        scopes: [...SIGN_IN_SCOPES],
         grantTypes: ['authorization_code'],
         allowDynamicClientRegistration: false,
         clientPrivileges: () => false,
@@ -177,18 +178,16 @@ export async function provisionClients(env: Env): Promise<void> {
         ]
       : []),
   ];
-  // Follow an audience when it changes (the Leaderboard became the Scoreboard): the row keeps its ID.
-  for (const resource of resources)
+  // Write every column on each deployment, not only on an empty database: a value an earlier version left would refuse
+  // what the services now ask for. The IDs stay the same, so a changed audience (the Leaderboard became the
+  // Scoreboard) moves its row instead of adding one.
+  for (const { id, identifier, name } of resources) {
+    const value = { id, identifier, name, allowedScopes: [...SIGN_IN_SCOPES], accessTokenTtl: 900 };
     await db
       .insert(schema.oauthResource)
-      .values({
-        id: resource.id,
-        identifier: resource.identifier,
-        name: resource.name,
-        allowedScopes: ['openid', 'profile', 'be-music:api'],
-        accessTokenTtl: 900,
-      })
-      .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: resource.identifier } });
+      .values(value)
+      .onConflictDoUpdate({ target: schema.oauthResource.id, set: value });
+  }
   for (const [clientId, origin] of Object.entries(clients)) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://'))
       throw new Error('Invalid OIDC client origin');
@@ -202,7 +201,7 @@ export async function provisionClients(env: Env): Promise<void> {
       applicationType: 'web',
       grantTypes: ['authorization_code'],
       responseTypes: ['code'],
-      scopes: ['openid', 'profile', 'be-music:api'],
+      scopes: [...SIGN_IN_SCOPES],
       requirePKCE: true,
       skipConsent: true,
       subjectType: 'public',
@@ -211,11 +210,13 @@ export async function provisionClients(env: Env): Promise<void> {
       .insert(schema.oauthClient)
       .values(value)
       .onConflictDoUpdate({ target: schema.oauthClient.clientId, set: value });
-    for (const resource of resources)
+    for (const resource of resources) {
+      const link = { id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier };
       await db
         .insert(schema.oauthClientResource)
-        .values({ id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier })
-        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: resource.identifier } });
+        .values(link)
+        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: link });
+    }
   }
   provisioned.add(env);
 }

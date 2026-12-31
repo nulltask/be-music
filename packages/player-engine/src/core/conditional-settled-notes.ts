@@ -14,6 +14,7 @@ import {
 import { endBehindHead, isFromBlockOn, isJudgedInPlay, keepsJudgedHead } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { collectZoneInnerNotes, moveJudgedZoneNotes } from './judged-zones.ts';
+import { listJudgeNotes, type JudgeListField } from './note-lists.ts';
 import { withPlacedNote, type NoteWithState, type PlacedNote, type PlacedPlayableNote } from './note-state.ts';
 import { measurePosition } from './scroll-modifier.ts';
 
@@ -122,8 +123,8 @@ export function createNoteSettler(
     }
     moved.clear();
     moveJudgedZoneNotes(notes.scorableNotes);
-    for (const { state } of collectCandidates(notes))
-      if (!state.event.prepared?.conditional) delete state.conditionalHidden;
+    for (const { notes: list } of listJudgeNotes(notes))
+      for (const note of list) if (!note.event.prepared?.conditional) delete note.conditionalHidden;
     followed ??= new Set(
       notes.scorableNotes
         .map((judged) => withPlacedNote(judged).note)
@@ -140,14 +141,18 @@ export function createNoteSettler(
     const { chart, clock } = resolveCharts();
     const from = blocks[index]!.measure;
     const mines = [chart.mines, chart.potions, chart.dummyNotes];
-    const lists: ReadonlyArray<readonly [Iterable<Candidate>, ReadonlyArray<readonly ResolvedNote[]>]> = [
-      [judgedCandidates(notes), [chart.notes]],
-      [notes.landmineNotes.map((note) => ownCandidate(note, true)), mines],
-      [notes.invisibleNotes.map((note) => ownCandidate(note, true)), [chart.invisibleNotes]],
-      [(notes.dummyNotes ?? []).map((note) => ownCandidate(note, false)), [chart.dummyNotes]],
-      [(notes.freeZoneNotes ?? []).map((note) => ownCandidate(note, false)), [chart.notes]],
-    ];
-    for (const [played, charts] of lists) {
+    // The inner notes of the zones are settled with the judged notes: a tap is the one or the other by the branch.
+    const lists = {
+      scorableNotes: [judgedCandidates(notes), [chart.notes]],
+      landmineNotes: [notes.landmineNotes.map((note) => ownCandidate(note, true)), mines],
+      invisibleNotes: [notes.invisibleNotes.map((note) => ownCandidate(note, true)), [chart.invisibleNotes]],
+      dummyNotes: [(notes.dummyNotes ?? []).map((note) => ownCandidate(note, false)), [chart.dummyNotes]],
+      freeZoneNotes: [(notes.freeZoneNotes ?? []).map((note) => ownCandidate(note, false)), [chart.notes]],
+    } satisfies Record<
+      Exclude<JudgeListField, 'zoneInnerNotes'>,
+      [played: Iterable<Candidate>, charts: ReadonlyArray<readonly ResolvedNote[]>]
+    >;
+    for (const [played, charts] of Object.values(lists)) {
       const settled = groupByObject(charts.flat());
       const objects = new Map<string, Candidate[]>();
       const occupied = new Set<string>();
@@ -383,12 +388,6 @@ function* judgedCandidates(notes: ConditionalPlayNotes): Generator<Candidate> {
 /** The candidate of a note that is one object. */
 function ownCandidate(note: Note, judges: boolean): Candidate {
   return { note, state: note, judges };
-}
-
-function* collectCandidates(notes: ConditionalPlayNotes): Generator<Candidate> {
-  yield* judgedCandidates(notes);
-  for (const list of [notes.landmineNotes, notes.invisibleNotes, notes.dummyNotes ?? [], notes.freeZoneNotes ?? []])
-    for (const note of list) yield ownCandidate(note, true);
 }
 
 /** The 1P lane channel a battle option copied a 2P one from. */

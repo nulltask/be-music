@@ -42,7 +42,7 @@ export interface ReplayRouteDeps {
   readonly playChart: (
     navigation: PlayerNavigation,
     chartEntry: LibraryChart,
-    overrides: { autoPlay: boolean; replay: BeMusicReplay },
+    start: { replay: BeMusicReplay },
   ) => Promise<void>;
   readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
   /** The replay slots a replay is played from. */
@@ -142,7 +142,7 @@ export class ReplayRoute {
     try {
       // A replay plays on the gameplay family's own play screen, whichever family recorded it: the play session
       // re-applies the recorded arrangement and the engine replays the inputs the same way on every family.
-      await this.playChart(navigation, chartEntry, { autoPlay: replay.play.mode === 'auto', replay: replay });
+      await this.playChart(navigation, chartEntry, { replay });
     } catch (error) {
       gamereplay.warn('replay replay failed', error);
       if (!navigation.current) return;
@@ -198,10 +198,7 @@ export class ReplayRoute {
       try {
         if (payload.kind === 'chart' && entry.kind === 'chart') {
           this.setPlayStatus(playerText().replay.replayingSlot(slot + 1, entry.chart.title));
-          await this.playChart(navigation, entry.chart, {
-            autoPlay: payload.replay.play.mode === 'auto',
-            replay: payload.replay,
-          });
+          await this.playChart(navigation, entry.chart, { replay: payload.replay });
         } else if (payload.kind === 'course' && entry.kind === 'course') {
           // As a dropped course replay plays: every stage's chart found, a NONSTOP course stitched again.
           await this.startCourseReplayFromLog(navigation, payload.replay);
