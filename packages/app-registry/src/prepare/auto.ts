@@ -1,4 +1,5 @@
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
+import { runChange } from '../db/change.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
 import { missingRightsUses, rightsDeclared, type RightsUse } from '../drafts/rights-model.ts';
 import { systemAudit, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
@@ -38,21 +39,23 @@ export async function queuePrepareAfterScan(
   if ((await readIntake(DB)).paused) return undefined;
   const now = runner.now();
   const jobId = createUUIDv7(now, runner.randomBytes(UUID_V7_RANDOM_BYTES));
-  const [moved] = await DB.batch([
-    DB.prepare(
+  const moved = await runChange(DB, {
+    change: DB.prepare(
       `update drafts set state = 'PREPARING', updated_at = ?3
        where id = ?1 and generation = ?2 and state = 'SCANNED' and ${freePrepareSlot('?4', prepareSlotsOf(runner.env))}`,
     ).bind(scan.draft_id, scan.generation, now, publisherId),
-    systemAudit(runner, scan, 'draft.prepare', { generation: scan.generation, jobId }),
-    DB.prepare(
-      `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
+    records: [systemAudit(runner, scan, 'draft.prepare', { generation: scan.generation, jobId })],
+    after: [
+      DB.prepare(
+        `insert into jobs (id, draft_id, generation, kind, state, attempts, progress_json, created_at, updated_at)
        select ?1, ?2, ?3, 'prepare', 'queued', 0, '{}', ?4, ?4
        where exists (select 1 from drafts where id = ?2 and generation = ?3 and state = 'PREPARING')
          and not exists (select 1 from jobs where draft_id = ?2 and generation = ?3 and kind = 'prepare'
                          and state in ('queued', 'running'))`,
-    ).bind(jobId, scan.draft_id, scan.generation, now),
-  ]);
-  return moved!.meta.changes === 0 ? undefined : jobId;
+      ).bind(jobId, scan.draft_id, scan.generation, now),
+    ],
+  });
+  return moved ? jobId : undefined;
 }
 
 /**

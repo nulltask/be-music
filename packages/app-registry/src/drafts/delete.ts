@@ -1,5 +1,6 @@
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import { Problem } from '../http/problem.ts';
 import { FINAL_DRAFT_STATES, JOB_HELD_DRAFT_STATES, loadDraftFor } from './drafts.ts';
 import { staging } from './uploads.ts';
@@ -36,26 +37,30 @@ export async function deleteDraft(c: AppContext, actor: Actor, draftId: string):
     .bind(draftId)
     .all<{ report_key: string }>();
   const guard = `exists (select 1 from drafts where id = ?1 and ${DELETABLE})`;
-  const results = await db.batch([
-    db
-      .prepare(
-        `delete from upload_parts where session_id in (select id from upload_sessions where draft_id = ?1) and ${guard}`,
-      )
-      .bind(draftId),
-    db.prepare(`delete from upload_inventory where draft_id = ?1 and ${guard}`).bind(draftId),
-    db.prepare(`delete from upload_sessions where draft_id = ?1 and ${guard}`).bind(draftId),
-    db.prepare(`delete from jobs where draft_id = ?1 and ${guard}`).bind(draftId),
-    db.prepare(`delete from rights_declarations where draft_id = ?1 and ${guard}`).bind(draftId),
-    db.prepare(`delete from drafts where id = ?1 and ${DELETABLE}`).bind(draftId),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'draft.delete',
-      targetId: draftId,
-      detail: { state: draft.state, files: sessions.length },
-    }),
-  ]);
-  if (results[5]!.meta.changes === 0) throw new Problem(409, 'invalid-state', 'The draft changed meanwhile.');
+  const deleted = await runChange(db, {
+    before: [
+      db
+        .prepare(
+          `delete from upload_parts where session_id in (select id from upload_sessions where draft_id = ?1) and ${guard}`,
+        )
+        .bind(draftId),
+      db.prepare(`delete from upload_inventory where draft_id = ?1 and ${guard}`).bind(draftId),
+      db.prepare(`delete from upload_sessions where draft_id = ?1 and ${guard}`).bind(draftId),
+      db.prepare(`delete from jobs where draft_id = ?1 and ${guard}`).bind(draftId),
+      db.prepare(`delete from rights_declarations where draft_id = ?1 and ${guard}`).bind(draftId),
+    ],
+    change: db.prepare(`delete from drafts where id = ?1 and ${DELETABLE}`).bind(draftId),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'draft.delete',
+        targetId: draftId,
+        detail: { state: draft.state, files: sessions.length },
+      }),
+    ],
+  });
+  if (!deleted) throw new Problem(409, 'invalid-state', 'The draft changed meanwhile.');
   if (c.env.STAGING === undefined) return;
   const bucket = staging(c);
   await Promise.allSettled([

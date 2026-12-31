@@ -16,6 +16,7 @@ import {
   type JobRunner,
 } from '../jobs/runner.ts';
 import { progressReporter, type ProgressReporter } from '../jobs/progress.ts';
+import { NextChange, runChange } from '../db/change.ts';
 import type { UploadSessionSource } from '../db/schema.ts';
 import { blobKey } from '../storage/blob-key.ts';
 import type { DraftConfig } from '../drafts/drafts.ts';
@@ -153,8 +154,8 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
     const saved = JSON.parse(draft.config_json) as DraftConfig;
     const track = fillTrackInformation(saved.track, inferTrackInformation(report.charts));
     const next: DraftConfig = track === undefined ? saved : { ...saved, track };
-    const [moved] = await DB.batch([
-      DB.prepare(
+    const moved = await runChange(DB, {
+      change: DB.prepare(
         `update drafts set state = ?3, config_json = ?5, updated_at = ?4
          where id = ?1 and generation = ?2 and state = 'SCANNING' and config_json = ?6
            and exists (select 1 from jobs where id = ?7 and state = 'running' and attempts = ?8)`,
@@ -168,18 +169,26 @@ export async function runScanJob(runner: JobRunner, job: ClaimedJob): Promise<Jo
         job.id,
         job.attempts,
       ),
-      DB.prepare(
+      next: new NextChange(
+        DB,
         `update jobs set state = 'succeeded', report_key = ?2, progress_json = ?3, lease_until = null, updated_at = ?4
-         where id = ?1 and state = 'running' and attempts = ?5 and changes() > 0`,
-      ).bind(job.id, key, JSON.stringify(report.summary), finished, job.attempts),
-      systemAudit(runner, job, 'draft.scan.finish', {
-        generation: job.generation,
-        state: nextState,
-        ...report.summary,
-        ...(track === undefined ? {} : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
-      }),
-    ]);
-    if (moved!.meta.changes > 0) {
+         where id = ?1 and state = 'running' and attempts = ?5`,
+        [job.id, key, JSON.stringify(report.summary), finished, job.attempts],
+        {
+          records: [
+            systemAudit(runner, job, 'draft.scan.finish', {
+              generation: job.generation,
+              state: nextState,
+              ...report.summary,
+              ...(track === undefined
+                ? {}
+                : { filled: Object.keys(track).filter((name) => !(name in (saved.track ?? {}))) }),
+            }),
+          ],
+        },
+      ),
+    });
+    if (moved) {
       config = next;
       break;
     }
