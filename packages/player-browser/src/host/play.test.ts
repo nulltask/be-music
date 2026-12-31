@@ -6,6 +6,7 @@ import {
   TIMER_SCENE_START,
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
@@ -13,6 +14,7 @@ import { autoPlay } from '@be-music/player-engine';
 import { type BeMusicReplay, createReplayRules } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
+import type { LR2PlayState } from '@be-music/skin-lr2/state';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -412,6 +414,48 @@ describe('createPlayScene with an LR2 kit', () => {
     );
     return { scene, on };
   }
+
+  it('shows the TOTAL the engine settles and the chart of the #CONDITIONAL branches taken', async () => {
+    const fake = createFakeHost();
+    const branch = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00203:F0', '#00251:01', '#00351:01', '#DEFAULT'];
+    const chart = parseChart(['#BPM 120', '#00111:01', ...branch, '#ENDCONDITIONAL'].join('\n'), 'bms');
+    const { scene } = createLR2({}, { chart: { ...CHART, chart } as LibraryChart, host: fake.host });
+    await scene.prepare();
+    await scene.enter(fake.host);
+    scene.start();
+    const { playSession, familySlot } = scene as unknown as {
+      playSession: PlaySceneSession;
+      familySlot: { current: { view: { lr2State: LR2PlayState } } };
+    };
+    const { play } = playSession;
+    const shown = () => {
+      fake.tick();
+      const { lr2State } = familySlot.current.view;
+      // The TOTAL, and the ops of a chart with long notes and of one with BPM changes.
+      return [lr2State.number(301), lr2State.ops.has(173), lr2State.ops.has(177)];
+    };
+    // A chart without `#TOTAL`: nothing to show before the engine's first frame.
+    expect(shown()).toEqual([0, false, false]);
+    play.gaugeState = { ...play.gaugeState, effectiveTotal: 260 };
+    expect(shown()).toEqual([260, false, false]);
+    const takeBranch = (taken: boolean): void => {
+      const prepared = play.preparedChart!;
+      for (const note of prepared.scorableNotes) {
+        if (note.endBeat === undefined) continue;
+        if (taken) delete note.conditionalHidden;
+        else note.conditionalHidden = true;
+      }
+      const { events } = play.conditionalChart!;
+      const inPlay = events.filter(({ prepared: source }) => taken || source?.conditional === undefined);
+      prepared.onConditionalTimeline!(resolveChart({ ...play.conditionalChart!, events: inPlay }), [taken ? 0 : 1]);
+    };
+    takeBranch(true);
+    expect(shown()).toEqual([260, true, true]);
+    // A seek to before the block takes the branch back.
+    takeBranch(false);
+    expect(shown()).toEqual([260, false, false]);
+    scene.dispose();
+  });
 
   it('is the LR2 play screen', async () => {
     const { scene } = createLR2();

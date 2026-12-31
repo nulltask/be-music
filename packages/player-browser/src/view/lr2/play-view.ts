@@ -1,5 +1,4 @@
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
-import { isFreeZoneChannel } from '@be-music/chart-model';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
@@ -34,7 +33,7 @@ import {
   type LR2PlayState,
   type LR2PlayFrame,
 } from '@be-music/skin-lr2/state';
-import { gaugePickType, reachesFullCombo, type GaugeType } from '@be-music/player-engine/ruleset';
+import { reachesFullCombo, type GaugeType } from '@be-music/player-engine/ruleset';
 import { countJudgmentTotals, type CourseView, type PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
@@ -94,7 +93,13 @@ import { LR2DialectCharts } from './dialect-charts.ts';
 import { moveByAllOffset, resolveBeatorajaLaneHeight } from './dialect-geometry.ts';
 import { listLR2OwnCovers, LR2DialectPlay } from './dialect-play.ts';
 import { PlayIds, withBeatorajaIds } from './dialect-state.ts';
-import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow } from './scene-inputs.ts';
+import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import {
+  createLR2PlaySetup,
+  isSameLR2PlaySetupSource,
+  readLR2PlaySetupSource,
+  type LR2PlaySetupSource,
+} from './play-setup.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
 import { LR2Turntable } from './play-turntable.ts';
 import { readLoadScreenImagePaths } from '../../chart/load-screen-images.ts';
@@ -192,12 +197,10 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   private beatorajaIds: PlayIds | undefined;
   public dialectCharts: LR2DialectCharts | undefined;
   public dialect: LR2DialectPlay | undefined;
-  /** What stays the same for the play: the LR2 state's setup. */
+  /** What stays the same from frame to frame: the LR2 state's setup. */
   private lr2Setup: LR2PlaySetup | undefined;
-  /** The frame's facts the setup was made of; it is made again when one changes. */
-  private setupSource:
-    | Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes' | 'autoPlay'>
-    | undefined;
+  /** What the setup was made of; it is made again when that changes. */
+  private setupSource: LR2PlaySetupSource | undefined;
   /** Whether the chart has loaded (LR2 op 81; op 80 before): off from the scene start until READY. */
   private loaded = true;
   /** The stage a stitched NONSTOP play shows. */
@@ -658,7 +661,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.nonstopStage = 0;
     this.lastMissAt.clear();
     this.regionJudgments.clear();
-    this.lr2Setup = this.createSetup(undefined);
+    this.refreshSetup();
     if (this.skin.dialect === 'beatoraja') {
       const judgeTimer = this.skin.dialectElements?.judgeTimer;
       this.beatorajaIds = new PlayIds(this.skin, this.play, {
@@ -673,77 +676,12 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.refreshState();
   }
 
-  /** Makes the setup again when the frame's options, facts on the chart, player or volumes are other ones. */
-  private refreshSetup(frame: PlayFrame): void {
-    const { playOptions, chartFacts, playerName, volumes, autoPlay } = frame;
-    const source = this.setupSource;
-    if (
-      source !== undefined &&
-      source.chartFacts === chartFacts &&
-      source.playerName === playerName &&
-      source.autoPlay === autoPlay &&
-      hasSameValues(source.playOptions, playOptions) &&
-      hasSameValues(source.volumes ?? {}, volumes ?? {})
-    ) {
-      return;
-    }
-    this.setupSource = {
-      playOptions,
-      autoPlay,
-      ...(chartFacts !== undefined ? { chartFacts } : {}),
-      ...(playerName !== undefined ? { playerName } : {}),
-      ...(volumes !== undefined ? { volumes: { ...volumes } } : {}),
-    };
-    this.lr2Setup = this.createSetup(this.setupSource);
-  }
-
-  private createSetup(source: LR2PlayView['setupSource']): LR2PlaySetup {
-    const options = this.options;
-    const play = this.play;
-    const bpmRange = play.shownBPMRange;
-    const total = play.gaugeState.effectiveTotal;
-    return {
-      ...(source?.chartFacts !== undefined ? lr2ChartFactsOf(source.chartFacts) : {}),
-      ...(bpmRange !== undefined ? { bpmRange: { min: bpmRange.minBPM, max: bpmRange.maxBPM } } : {}),
-      ...(source?.playerName !== undefined ? { playerName: source.playerName } : {}),
-      // A play whose host says nothing of the whole mix's volume plays it in full.
-      ...(source?.volumes !== undefined ? { volumes: { ...source.volumes, master: source.volumes.master ?? 1 } } : {}),
-      ...(total > 0 ? { gaugeTotal: total } : {}),
-      ...(play.chart !== undefined ? { chart: play.chart } : {}),
-      lanes: {
-        playVariant: play.chartPlayVariant,
-        channels: play.laneChannels,
-        ...(play.battleSourceVariant !== undefined ? { battleSourceVariant: play.battleSourceVariant } : {}),
-      },
-      features: {
-        // A FREE ZONE note's fixed tail is not a long note.
-        longNote: play.notes.some(
-          (note) => note.endBeat !== undefined && !isFreeZoneChannel(note.channel, play.chartPlayVariant),
-        ),
-        bpmChange: (play.timingResolver?.tempoPoints.length ?? 0) > 1,
-        bga: play.hasBGA,
-      },
-      options: {
-        ...source?.playOptions,
-        autoPlay: source?.autoPlay ?? options.autoPlay === true,
-        autoScratch1P: options.autoScratch1P === true,
-        autoScratch2P: options.autoScratch2P === true,
-        scoreGraph: options.scoreGraph === true,
-        bga: options.bga ?? 'ON',
-        bgaSize: options.bgaSize ?? 'NORMAL',
-        ...(options.battleMode !== undefined ? { battleMode: options.battleMode } : {}),
-        ...(options.lr2ExtraMode !== undefined ? { lr2ExtraMode: options.lr2ExtraMode } : {}),
-      },
-      gauge: options.gauge ?? 'GROOVE',
-      ...(play.secondPlayer !== undefined && options.gauge2P !== undefined
-        ? { gauge2P: gaugePickType(options.gauge2P) }
-        : {}),
-      courseGauge: options.courseGauge === true,
-      ...(options.replay === true ? { replay: true } : {}),
-      ...(options.course !== undefined ? { course: options.course } : {}),
-      customOps: this.skin.customOps,
-      flipResult: this.skin.scratchFlip?.flipResult === true,
-    };
+  /** Makes the setup again when the play or the frame has something else to make it of; without a frame, from the play. */
+  private refreshSetup(frame?: PlayFrame): void {
+    const source = readLR2PlaySetupSource(this.play, frame);
+    if (this.setupSource !== undefined && isSameLR2PlaySetupSource(this.setupSource, source)) return;
+    this.setupSource = source;
+    this.lr2Setup = createLR2PlaySetup(source, this.options, this.skin);
   }
 
   /** Both players as the timers follow them; see {@link LR2PlayTimers.follow}. */
@@ -1018,13 +956,6 @@ function timerPlayerOf(
     fullCombo: notesDone && reachesFullCombo({ total: score.total, combo: state.maxCombo, fullCombo: score.fullCombo }),
     ...(hasGauge ? { gauge: state.gauge } : {}),
   };
-}
-
-/** Whether two option sets hold the same values: a running play hands its options over anew every frame. */
-function hasSameValues<T extends object>(left: T, right: T): boolean {
-  if (left === right) return true;
-  const keys = Object.keys(right) as (keyof T)[];
-  return keys.length === Object.keys(left).length && keys.every((key) => left[key] === right[key]);
 }
 
 /** The judgment a side's judge ops (241-246 / 261-266) hold for: LR2 starts a play on the empty POOR. */
