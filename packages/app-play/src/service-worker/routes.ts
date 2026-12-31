@@ -6,6 +6,8 @@
 // `/__url-load-proxy`), the embed page (`/embed/`), the archives a `?music=` / `?skin=` link loads (through the proxy or
 // cross-origin), every request that is not a GET, range requests, and every cross-origin request.
 
+import { isPagePath } from '../page-paths.ts';
+
 /** What the build hands the service worker (`scripts/service-worker-plugin.ts`). */
 export interface PrecacheManifest {
   /** Changes whenever a precached file's bytes change; names the shell cache, so each deploy gets its own. */
@@ -108,12 +110,6 @@ function isNetworkOnlyPath(pathname: string): boolean {
   return NETWORK_ONLY_PATHS.has(pathname) || NETWORK_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-/** A path that names a file (`/favicon.svg`) rather than a page of the app (`/`, `/anything`). */
-function looksLikeFile(pathname: string): boolean {
-  const last = pathname.slice(pathname.lastIndexOf('/') + 1);
-  return last.includes('.') && !last.endsWith('.html');
-}
-
 /**
  * How the service worker answers `request` on the page origin `origin`, given the paths it precached.
  *
@@ -132,7 +128,7 @@ export function routeRequest(request: RequestFacts, origin: string, precached: R
   const { pathname } = url;
   if (isNetworkOnlyPath(pathname)) return 'network';
   if (request.mode === 'navigate') {
-    return request.destination === 'document' && !looksLikeFile(pathname) ? 'shell-navigation' : 'network';
+    return request.destination === 'document' && isPagePath(pathname) ? 'shell-navigation' : 'network';
   }
   if (pathname.startsWith('/assets/')) return pathname.endsWith('.woff2') ? 'font-file' : 'hashed-asset';
   if (pathname.startsWith('/ffmpeg-core/')) return url.search === '' ? 'ffmpeg-core' : 'network';
