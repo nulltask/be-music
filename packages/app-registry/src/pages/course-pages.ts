@@ -342,7 +342,7 @@ export function coursePublicBody(
           titleHint: title,
           details: [stage.artist],
           end:
-            link === undefined
+            link?.tryURL === undefined
               ? nothing
               : html`<a class="text-sm font-medium underline underline-offset-4" href=${link.tryURL} data-try
                   >${browse.try}</a
