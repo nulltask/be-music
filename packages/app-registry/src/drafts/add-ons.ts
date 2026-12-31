@@ -70,13 +70,17 @@ export async function addOnPolicyOf(db: D1Database, trackId: string): Promise<Ad
 
 /** Changes intake for a track owned by the actor's Publisher. */
 export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
+  await c.env.DB.batch(await addOnPolicyStatements(c, actor, trackId, policy));
+}
+
+export async function addOnPolicyStatements(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
   const track = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
     .bind(trackId)
     .first<{ publisher_id: string }>();
   if (track === null || (await publisherAllows(c, actor, track.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
-  await c.env.DB.batch([
+  return [
     c.env.DB.prepare('update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1').bind(
       policy,
       trackId,
@@ -88,7 +92,7 @@ export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: strin
       targetId: trackId,
       detail: { policy },
     }),
-  ]);
+  ];
 }
 
 export async function pendingAddOns(db: D1Database, trackId: string) {

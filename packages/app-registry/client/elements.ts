@@ -1,3 +1,4 @@
+import { mountRegistrationSteps } from './registration-steps.ts';
 import { mountEditor } from './editor.ts';
 import { animateJobProgress } from './job-progress.ts';
 import { mountSuggest } from './suggest.ts';
@@ -12,6 +13,7 @@ import { mountUpload } from './upload.ts';
 export function setUpElements(root: Document): void {
   // The upload sections; an upload that came back from the dock is running already.
   for (const upload of root.querySelectorAll<HTMLElement>('[data-upload]')) if (!isLive(upload)) mountUpload(upload);
+  mountRegistrationSteps(root);
   animateJobProgress(root);
   // The row editors, each of which mounts its own suggestions, and the suggestions of the other fields.
   for (const editor of root.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(editor);

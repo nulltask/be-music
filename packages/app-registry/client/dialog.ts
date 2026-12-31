@@ -14,9 +14,38 @@ export function mountDialogOpeners(root: Document): void {
     if (!(dialog instanceof HTMLDialogElement)) return;
     if (opener instanceof HTMLAnchorElement) event.preventDefault();
     opener.closest<HTMLElement>('[popover]')?.hidePopover();
+    for (const frame of dialog.querySelectorAll<HTMLIFrameElement>('iframe[data-src]')) {
+      frame.src = frame.dataset['src']!;
+      delete frame.dataset['src'];
+    }
     if (dialog.open) return;
     showDialog(dialog);
+    if (opener.hasAttribute('data-focus-visibility')) {
+      dialog.querySelector<HTMLSelectElement>('[data-visibility-control] select')?.focus();
+    }
   });
+}
+
+/**
+ * A frame in a dialog starts over once the dialog closes: an empty copy takes its place until a control opens the dialog
+ * again, so what it played stops, and a link handed out on loading is not reused. Before the first opening the browser
+ * holds the frame back itself (`loading="lazy"`); it does not while the dialog fades out.
+ */
+export function mountDialogFrames(root: Document): void {
+  root.addEventListener(
+    'close',
+    (event) => {
+      if (!(event.target instanceof HTMLDialogElement)) return;
+      for (const frame of event.target.querySelectorAll<HTMLIFrameElement>('iframe[loading="lazy"][src]')) {
+        const fresh = frame.cloneNode() as HTMLIFrameElement;
+        fresh.dataset['src'] = frame.getAttribute('src')!;
+        fresh.removeAttribute('src');
+        frame.replaceWith(fresh);
+      }
+    },
+    // `close` does not bubble.
+    true,
+  );
 }
 
 function showDialog(dialog: HTMLDialogElement): void {

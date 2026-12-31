@@ -1,3 +1,4 @@
+import { mountRegistrationSteps } from './registration-steps.ts';
 import { messages } from './messages.ts';
 
 /**
@@ -59,7 +60,10 @@ export async function sendRegistration(form: HTMLFormElement, submitter: HTMLEle
   } catch {
     // The connection broke: before the form arrived, or while the answer to a saved one was read.
   }
-  if (answer !== null) form.closest('section#settings')?.replaceWith(answer);
+  if (answer !== null) {
+    form.closest('section#settings')?.replaceWith(answer);
+    mountRegistrationSteps(document);
+  }
   if (saved) {
     const status = document.createElement('p');
     status.className = 'text-sm';
@@ -85,6 +89,9 @@ export function holdRegistrationWhileUploading(
     if (!isRegistrationForm(form)) return;
     event.preventDefault();
     const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+    if (form.getAttribute('aria-busy') === 'true') return;
+    form.setAttribute('aria-busy', 'true');
+    submitter?.setAttribute('aria-busy', 'true');
     // Reads the form first: a button that is off would leave its value (`intent`) out.
     const sending = sendRegistration(form, submitter);
     // The form's own buttons and the one in the dialog's footer, which outlives the form the server's answer replaces.
@@ -93,6 +100,8 @@ export function holdRegistrationWhileUploading(
     );
     for (const button of buttons) button.disabled = true;
     void sending.then((saved) => {
+      form.removeAttribute('aria-busy');
+      submitter?.removeAttribute('aria-busy');
       for (const button of buttons) button.disabled = false;
       onSent(saved);
     });

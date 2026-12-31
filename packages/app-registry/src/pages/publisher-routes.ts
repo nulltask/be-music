@@ -94,6 +94,7 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       profileBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         artist,
+        acting: frame.context?.current.id === artist.id,
         ...(c.req.query('notice') === 'saved' ? { notice: 'saved' as const } : {}),
       }),
     );
@@ -135,11 +136,9 @@ export function mountPublisherPages(pages: Hono<AppEnv>): void {
       displayName: text(form, 'displayName') ?? '',
     });
     const team = await createTeam(c, author.actor, input);
-    // Made from the switcher's dialog, the Team becomes who the Account acts as, on the page it was made from.
-    const returnTo = text(form, 'returnTo');
-    if (returnTo === undefined) return seeOther(c, `/teams/${team.id}/manage`);
+    // The Team becomes who the Account acts as, and its settings open to invite its members.
     c.header('set-cookie', publisherContextCookie(team.id, new URL(c.req.url).protocol === 'https:'));
-    return seeOther(c, contextReturnPath(returnTo));
+    return seeOther(c, teamManagePath(team.id));
   });
 
   pages.get('/teams/:id/manage', async (c) => {

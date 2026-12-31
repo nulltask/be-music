@@ -2,28 +2,98 @@ import { LISTED_RELEASE } from '../catalogs/build.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { publisherAllows } from '../drafts/access.ts';
+import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
 import { notFound } from '../http/problem.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 import { entryAllowed } from './rules.ts';
 import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
 
+/** Packages one page of the author's list shows at most; the newest first. */
+export const PACKAGES_PER_PAGE = 200;
+
+/** A Package as its author manages it. */
+export interface MyPackage extends PackageView {
+  /** How many tracks its latest Edition lists while published, or its draft otherwise. */
+  tracks: number;
+}
+
+/** One page of the author's Packages. */
+export interface MyPackagePage extends PageInfo {
+  packages: MyPackage[];
+}
+
+/** The Packages of the Publishers the Account (?1) may author for, or of one (?2). */
+const MY_PACKAGES = `with mine as (
+    select c.id, c.created_at from packages c join publishers p on p.id = c.owner_publisher_id
+    where p.status = 'active' and (?2 is null or c.owner_publisher_id = ?2) and (
+      exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
+      or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id and m.account_sub = ?1))
+  )`;
+
 /**
- * Every Package of the Publishers the Account may author for, newest first (the author pages); only those of
- * `publisherId` when given.
+ * The Packages the Account may author, newest first (the author pages): the page that `cursor` starts, or the first
+ * one. A cursor that nothing follows leads to the first page.
  */
-export async function listMyPackages(c: AppContext, actor: Actor, publisherId?: string): Promise<PackageView[]> {
-  const rows = await c.env.DB.prepare(
-    `${PACKAGE_SELECT}
-     where p.status = 'active' and (
-       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
-       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
-         and m.account_sub = ?1))
-       and (?2 is null or c.owner_publisher_id = ?2)
-     order by c.created_at desc, c.id desc limit 200`,
-  )
-    .bind(actor.sub, publisherId ?? null)
-    .all<PackageRow>();
-  return rows.results.map((row) => packageView(c, row));
+export async function listMyPackages(
+  c: AppContext,
+  actor: Actor,
+  options: { publisherId?: string | undefined; cursor?: string | undefined } = {},
+): Promise<MyPackagePage> {
+  const db = c.env.DB;
+  const after = parseListCursor(options.cursor);
+  const scope = [actor.sub, options.publisherId ?? null] as const;
+  const from = [after?.time ?? null, after?.id ?? null] as const;
+  const page = `${MY_PACKAGES}, page as (
+      select * from mine where ?3 is null or (created_at, id) < (?3, ?4)
+      order by created_at desc, id desc limit ${PACKAGES_PER_PAGE}
+    )`;
+  const [listed, entries, counted] = (await db.batch([
+    db
+      .prepare(`${page} ${PACKAGE_SELECT} where c.id in (select id from page) order by c.created_at desc, c.id desc`)
+      .bind(...scope, ...from),
+    db
+      .prepare(
+        `${page} select c.id, case when c.state = 'published'
+             then (select count(*) from package_entries e where e.edition_id = c.current_edition_id)
+             else (select count(*) from package_draft_entries e where e.package_id = c.id) end as tracks
+         from page join packages c on c.id = page.id`,
+      )
+      .bind(...scope, ...from),
+    // The Packages of the pages before this one, the cursor's own among them.
+    db
+      .prepare(
+        `${MY_PACKAGES} select count(*) as total,
+           count(*) filter (where ?3 is not null and (created_at, id) >= (?3, ?4)) as skipped from mine`,
+      )
+      .bind(...scope, ...from),
+  ])) as [D1Result<PackageRow>, D1Result<{ id: string; tracks: number }>, D1Result<{ total: number; skipped: number }>];
+  const rows = listed.results;
+  if (rows.length === 0 && after !== undefined) return listMyPackages(c, actor, { publisherId: options.publisherId });
+  const { total, skipped } = counted.results[0] ?? { total: 0, skipped: 0 };
+  const previous =
+    skipped > PACKAGES_PER_PAGE
+      ? await db
+          .prepare(
+            `${MY_PACKAGES} select id, created_at as time from mine where (created_at, id) >= (?3, ?4)
+             order by created_at, id limit 1 offset ${PACKAGES_PER_PAGE}`,
+          )
+          .bind(...scope, ...from)
+          .first<ListCursor>()
+      : null;
+  const tracks = new Map(entries.results.map((entry) => [entry.id, entry.tracks]));
+  const last = rows.at(-1);
+  return {
+    packages: rows.map((row) => ({ ...packageView(c, row), tracks: tracks.get(row.id) ?? 0 })),
+    ...pageInfo({
+      size: PACKAGES_PER_PAGE,
+      total,
+      skipped,
+      shown: rows.length,
+      paged: after !== undefined,
+      previous,
+      last: last && { time: last.created_at, id: last.id },
+    }),
+  };
 }
 
 /** A Package by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */

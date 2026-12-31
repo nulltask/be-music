@@ -29,6 +29,7 @@ import { formatBytes, formatRecent } from './format.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import type { PageContent } from './layout.ts';
+import { listHref, listPagination, type ListState, type PagedList } from './list-pagination.ts';
 import { playEmbedFrame } from './play-embed.ts';
 import { packageText } from './package-text.ts';
 import { courseText } from './course-text.ts';
@@ -183,24 +184,6 @@ function playButton(label: string, href: string, caption?: string): TemplateResu
     data-align="end"
     >${actionIcon('Play')}${caption ? html`<span class="hidden sm:inline">${caption}</span>` : nothing}</a
   >`;
-}
-
-/** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
-export function listHref(path: string, q: string | undefined, cursor?: string | null): string {
-  const params = new URLSearchParams();
-  if (q !== undefined && q.trim() !== '') params.set('q', q.trim());
-  if (cursor) params.set('cursor', cursor);
-  const query = params.toString();
-  return query === '' ? path : `${path}?${query}`;
-}
-
-/** What every public list shares: the search as it was asked and where its next page is. */
-export interface ListState {
-  issuer?: string | undefined;
-  q?: string;
-  /** Whether this is a page after the first. */
-  paged: boolean;
-  nextCursor: string | null;
 }
 
 interface ListPage extends ListState {
@@ -393,48 +376,6 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
       </div>`,
     end: html`<div class="flex items-center justify-end gap-2 sm:min-w-44">${trackRowActions(t, track)}</div>`,
   });
-}
-
-interface PagedList extends ListState {
-  total: number;
-  page: number;
-  pages: number;
-  previousCursor: string | null;
-}
-
-function listPagination(t: BrowseText, input: PagedList, path: '/tracks' | '/packages' | '/artists') {
-  if (input.pages <= 1 && !input.paged) return nothing;
-  const button = (
-    label: string,
-    icon: 'ChevronsLeft' | 'ChevronLeft' | 'ChevronRight',
-    cursor: string | null,
-    disabled: boolean,
-  ) => {
-    const next = icon === 'ChevronRight';
-    const first = icon === 'ChevronsLeft';
-    const content = html`${next ? nothing : actionIcon(icon)}<span class=${first ? 'max-sm:sr-only' : nothing}
-        >${label}</span
-      >${next ? actionIcon(icon) : nothing}`;
-    return disabled
-      ? html`<button class="btn" data-size="sm" data-variant="outline" disabled>${content}</button>`
-      : html`<a
-          class="btn"
-          data-size="sm"
-          data-variant="outline"
-          href=${listHref(path, input.q, cursor)}
-          rel=${next ? 'next' : first ? 'first' : 'prev'}
-          >${content}</a
-        >`;
-  };
-  return html`<nav
-    aria-label=${path === '/artists' ? t.creatorPages : path === '/tracks' ? t.trackPages : t.packagePages}
-    class="flex flex-wrap items-center justify-center gap-1 text-sm sm:gap-2"
-  >
-    ${button(t.pageFirst, 'ChevronsLeft', null, !input.paged)}
-    ${button(t.pagePrevious, 'ChevronLeft', input.previousCursor, !input.paged)}
-    <span class="px-1 text-xs tabular-nums sm:text-sm">${t.pagePosition(input.page, input.pages)}</span>
-    ${button(t.pageNext, 'ChevronRight', input.nextCursor, input.nextCursor === null)}
-  </nav>`;
 }
 
 function emptyList(t: BrowseText, input: ListState, path: '/tracks' | '/packages' | '/artists') {

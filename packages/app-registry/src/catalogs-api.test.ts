@@ -232,7 +232,7 @@ describe('visibility after publication', () => {
 
 describe('moderation', () => {
   test('a rights report holds the Release until a moderator dismisses it', async () => {
-    const { release } = await published('mod-ann');
+    const { draft, release } = await published('mod-ann');
     const report = (fields: Partial<typeof RIGHTS_REPORT>) =>
       registry.request('/v0/reports', {
         method: 'POST',
@@ -249,6 +249,9 @@ describe('moderation', () => {
     expect((await json(await report({}))).issues).toHaveLength(4);
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(200);
     const filed = await json(await report(RIGHTS_REPORT));
+    const held = await (await registry.request(`/drafts/${draft.id}`, { as: 'mod-ann' })).text();
+    expect(held).toMatch(/Under review[^]*?lucide-triangle-exclamation-point[^]*?Distribution is paused/);
+    expect(held).not.toContain('data-share');
     await registry.runBackground();
     expect((await registry.request(new URL(release.manifestURL).pathname)).status).toBe(410);
     expect((await registry.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(410);
@@ -396,7 +399,7 @@ describe('author pages', () => {
     const view = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
     const ready = await view.text();
     expect(ready).not.toContain(`action="/drafts/${draft.id}/publish"`);
-    expect(ready).toContain('Send the registration to publish it');
+    expect(ready).toContain('Review and submit your registration');
     const { config, generation } = await json(await registry.request(`/v0/drafts/${draft.id}`, { as: 'page-ann' }));
     const registration = (visibility: string) => {
       const form = new FormData();
@@ -419,10 +422,19 @@ describe('author pages', () => {
     expect(sent.status).toBe(303);
     const published = await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' });
     const text = await published.text();
-    expect(text).toContain('Published as revision 1 (Unlisted (link only)).');
+    expect(text).toMatch(
+      /Track registration complete[^]*?Only people with the link can play it[^]*?Revision 1[^]*?Unlisted \(link only\)/,
+    );
+    expect(text).toMatch(
+      /<details class="min-w-0 text-sm">[^]*?Technical information[^]*?Manifest[^]*?data-release-id[^]*?<\/details>/,
+    );
     const releaseId = /name="releaseId" value="([0-9a-f-]{36})"/.exec(text)?.[1];
     // Its visibility can change after publication, to private and back.
-    expect(text).toContain(`action="/drafts/${draft.id}/visibility"`);
+    const dialog = text.split('id="settings-dialog"')[1]!.split('</dialog>')[0]!;
+    expect(dialog).toContain(`action="/drafts/${draft.id}/visibility"`);
+    expect(dialog).toMatch(/data-visibility-control[^]*?value="unlisted" selected/);
+    expect(dialog).not.toContain('name="releaseVisibility"');
+    expect(text.match(/data-visibility-control/g)).toHaveLength(1);
     const visibility = new FormData();
     visibility.set('releaseId', releaseId ?? '');
     visibility.set('visibility', 'private');
@@ -432,9 +444,12 @@ describe('author pages', () => {
       body: visibility,
     });
     expect(changed.status).toBe(303);
-    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain(
-      'Published as revision 1 (Private).',
+    const privatePage = await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text();
+    expect(privatePage).toMatch(
+      /Other players can’t access this track. You can change its visibility[^]*?Revision 1[^]*?lucide-lock[^]*?Private/,
     );
+    expect(privatePage).not.toContain('data-share');
+    expect(privatePage).toMatch(/data-visibility-control[^]*?value="private" selected/);
     const takeDown = new FormData();
     takeDown.set('releaseId', releaseId ?? '');
     const unconfirmed = await registry.request(`/drafts/${draft.id}/take-down`, {
@@ -445,7 +460,9 @@ describe('author pages', () => {
     expect(unconfirmed.status).toBe(400);
     takeDown.set('confirm', 'yes');
     await registry.request(`/drafts/${draft.id}/take-down`, { method: 'POST', as: 'page-ann', body: takeDown });
-    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toContain('Taken down');
+    expect(await (await registry.request(`/drafts/${draft.id}`, { as: 'page-ann' })).text()).toMatch(
+      /Taken down[^]*?This track was taken down on <be-music-local-time[^>]*precision="date"[^>]*><time/,
+    );
   });
 });
 

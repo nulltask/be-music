@@ -52,8 +52,59 @@ function showSignedOut(form: HTMLFormElement, signedOut: boolean) {
   );
 }
 
+/** A form's submit button, also one outside it that names it with `form`, as a dialog's footer does. */
+const submitButton = (form: HTMLFormElement): HTMLButtonElement | null =>
+  [...form.elements].find(
+    (element): element is HTMLButtonElement => element instanceof HTMLButtonElement && element.type === 'submit',
+  ) ?? null;
+
 /** Holds each post to the Registry until the session is good for it. */
 export function guardForms(root: Document) {
+  const resetConfirmation = (form: HTMLFormElement) => {
+    form.querySelector<HTMLInputElement>('input[name="confirm"]')!.checked = false;
+    form.inert = false;
+    const button = form.querySelector<HTMLButtonElement>('[data-confirm-action]')!;
+    button.disabled = true;
+    button.removeAttribute('aria-busy');
+  };
+  root.addEventListener('change', (event) => {
+    const input = event.target;
+    if (
+      !(input instanceof HTMLInputElement) ||
+      !input.form?.matches('[data-destructive-form]') ||
+      input.name !== 'confirm'
+    )
+      return;
+    const button = input.form.querySelector<HTMLButtonElement>('[data-confirm-action]')!;
+    if (!button.hasAttribute('aria-busy')) button.disabled = !input.checked;
+  });
+  root.addEventListener(
+    'close',
+    (event) => {
+      if (event.target instanceof HTMLDialogElement) {
+        const form = event.target.querySelector<HTMLFormElement>('form[data-destructive-form]');
+        if (form) resetConfirmation(form);
+      }
+    },
+    true,
+  );
+  root.addEventListener(
+    'cancel',
+    (event) => {
+      if (event.target instanceof HTMLDialogElement && event.target.querySelector('[data-confirm-action][aria-busy]'))
+        event.preventDefault();
+    },
+    true,
+  );
+  root.defaultView?.addEventListener('pageshow', () => {
+    for (const form of root.querySelectorAll<HTMLFormElement>('form[data-destructive-form]')) resetConfirmation(form);
+    for (const form of root.querySelectorAll<HTMLFormElement>('form[data-update]')) {
+      const button = submitButton(form);
+      if (!button?.hasAttribute('aria-busy')) continue;
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  });
   const checked = new WeakSet<HTMLFormElement>();
   const waiting = new WeakSet<HTMLFormElement>();
   // Capturing, it runs before htmx sends a form in place (client/in-place.ts), and holds the form back until then.
@@ -68,13 +119,38 @@ export function guardForms(root: Document) {
       if (waiting.has(form)) return;
       waiting.add(form);
       const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+      const destructive = form.hasAttribute('data-destructive-form');
+      const navigating = destructive || form.hasAttribute('data-update');
+      const busyButton = navigating
+        ? destructive
+          ? form.querySelector<HTMLButtonElement>('[data-confirm-action]')
+          : submitButton(form)
+        : form.id === 'settings-form' && submitter instanceof HTMLButtonElement
+          ? submitter
+          : null;
+      if (busyButton?.disabled) {
+        waiting.delete(form);
+        return;
+      }
+      if (destructive) form.inert = true;
+      if (busyButton) {
+        busyButton.disabled = true;
+        busyButton.setAttribute('aria-busy', 'true');
+      }
       void ensureSession(sessionExpiry, renewSession, Date.now())
+        .catch(() => false)
         .then((ready) => {
+          if (destructive && !form.closest('dialog')?.open) return;
+          if (destructive && !ready) form.inert = false;
+          if (busyButton && (!ready || !navigating)) {
+            busyButton.disabled = false;
+            busyButton.removeAttribute('aria-busy');
+          }
           showSignedOut(form, !ready);
           if (!ready) return;
           checked.add(form);
           try {
-            form.requestSubmit(submitter);
+            form.requestSubmit(navigating ? undefined : submitter);
           } finally {
             checked.delete(form);
           }

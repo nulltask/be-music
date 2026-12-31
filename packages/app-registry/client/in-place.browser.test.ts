@@ -160,12 +160,16 @@ test('a bulk upload keeps its progress and its Retry button through an in-place 
   await vi.waitFor(() => expect(list().querySelectorAll('li')).toHaveLength(2));
   expect(list().querySelector('dialog')?.open).toBe(true);
   expect(list().querySelectorAll('[role=progressbar]')).toHaveLength(2);
+  expect(list().querySelector('button')).toBeNull();
   await updateInPlace('1');
   expect(list().hidden).toBe(false);
   refuse();
   await vi.waitFor(() => expect(list().querySelectorAll('[role=alert]')).toHaveLength(2));
   expect(list().querySelectorAll('[role=progressbar]')).toHaveLength(1);
   expect(list().querySelectorAll('button')).toHaveLength(1);
+  expect(list().querySelector('button')?.textContent).toContain('Retry all tracks');
+  expect(list().querySelector('details')?.open).toBe(false);
+  expect(list().querySelector('details')?.textContent).toContain('Refused for the test.');
 });
 
 test('the picker highlights drops and rejects multiple ZIPs before creating a draft', async () => {
@@ -179,7 +183,7 @@ test('the picker highlights drops and rejects multiple ZIPs before creating a dr
   await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('one ZIP at a time'));
 });
 
-test('the registration dialog stays open during a batch and unlocks after failure', async () => {
+test.each([401, 403])('the registration dialog unlocks after a %i response', async (status) => {
   open(
     packagePage('0')
       .replace('<section>', '<dialog><form method="dialog"><button>Close</button></form>')
@@ -194,7 +198,7 @@ test('the registration dialog stays open during a batch and unlocks after failur
   serve('', {
     '/v0/registrations': async () => {
       await pending;
-      return Response.json({ code: 'other', detail: 'Test error' }, { status: 403 });
+      return Response.json({ code: 'other', detail: 'Test error' }, { status });
     },
   });
   const items = ['first', 'second'].map((name) => ({ webkitGetAsEntry: () => droppedFolder(name) }));
@@ -212,7 +216,12 @@ test('the registration dialog stays open during a batch and unlocks after failur
   expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
   release();
   await vi.waitFor(() => expect(dialog.querySelector('button')!.disabled).toBe(false));
-  expect(dialog.querySelectorAll('[role=alert]')).toHaveLength(2);
+  if (status === 401) {
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain('Your session expired');
+    expect(dialog.querySelector('a[target="_blank"]')?.textContent).toContain('Sign in');
+    expect(dialog.textContent).toContain('Resume upload');
+    expect(dialog.querySelectorAll('[role=progressbar]')).toHaveLength(1);
+  } else expect(dialog.querySelectorAll('[role=alert]')).toHaveLength(2);
 });
 
 test.each([true, false])('uses the chosen settings for each track and retry (individual: %s)', async (individual) => {
@@ -239,6 +248,7 @@ test.each([true, false])('uses the chosen settings for each track and retry (ind
     if (path.endsWith('/settings')) {
       const values = init!.body as FormData;
       sent.push([path, ...values.values()].map(String));
+      if (sent.length > 2 || (!individual && path.endsWith('/1/settings'))) return new Response(null, { status: 204 });
       return new Response('failed', { status: 403 });
     }
     return Response.json({ generation: 1, state: 'UPLOADING' });
@@ -266,6 +276,11 @@ test.each([true, false])('uses the chosen settings for each track and retry (ind
   visibility.click();
   expect(policy.matches(':disabled')).toBe(true);
   expect(form.querySelector('[name=publicPackageAllowed]')!.matches(':disabled')).toBe(true);
+  const publicChoice = form.querySelector<HTMLInputElement>('[name=releaseVisibility][value=public]')!;
+  publicChoice.click();
+  expect(policy.matches(':disabled')).toBe(false);
+  expect(policy.value).toBe('open');
+  visibility.click();
   const track = form.querySelector('select')!;
   track.value = '1';
   track.dispatchEvent(new Event('change', { bubbles: true }));
@@ -292,7 +307,69 @@ test.each([true, false])('uses the chosen settings for each track and retry (ind
     ...(individual ? ['licensed-distributor', 'webPlayback', 'private', '1'] : shared),
   ]);
   expect(sent[1]).toEqual(['/drafts/2/settings', ...shared]);
-  document.querySelector<HTMLButtonElement>('[data-bulk-progress] button')!.click();
-  await vi.waitFor(() => expect(sent).toHaveLength(4));
-  expect(sent.slice(2)).toEqual(sent.slice(0, 2));
+  const retry = document.querySelector<HTMLButtonElement>('[data-bulk-progress] button')!;
+  expect(retry.textContent).toContain(individual ? 'Retry all tracks' : 'Retry 1 failed track');
+  retry.click();
+  await vi.waitFor(() => expect(sent).toHaveLength(individual ? 4 : 3));
+  expect(sent.slice(2)).toEqual(sent.slice(individual ? 0 : 1, 2));
+  const list = document.querySelector<HTMLElement>('[data-bulk-progress]')!;
+  await vi.waitFor(() => expect(list.textContent).toContain('Registrations received for 2 tracks'));
+  expect(list.textContent).toContain('100%');
+  expect(list.querySelectorAll('[role=progressbar]')).toHaveLength(1);
+  expect(list.querySelector('a[href="/studio/tracks"]')?.textContent).toContain('Manage tracks');
+  expect(list.querySelector('button')?.textContent).toContain('Upload more tracks');
+  list.querySelector('button')!.click();
+  expect(list.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('[data-upload-picker]')?.hidden).toBe(false);
+  dropFolders('next', 'another');
+  await vi.waitFor(() => expect(form.hidden).toBe(false));
+  expect(form.textContent).toContain('another');
+  expect(form.textContent).not.toContain('Collection/');
+  expect(visibility.checked).toBe(false);
+});
+
+test('track registration retains edits across steps and opens the step with a server error', () => {
+  open(
+    page(`<dialog><header><div data-registration-steps></div></header>
+    <section><form id="settings-form">
+    <fieldset data-information-panel><input name="title" value="Song"></fieldset>
+    <fieldset data-rights-panel><input type="radio" name="role" checked value="author"></fieldset>
+    <div data-visibility-panel><input name="releaseVisibility" value="public"></div>
+    </form></section>
+    <footer><div data-registration-notes></div><div data-registration-actions></div>
+    <button form="settings-form" type="submit">Register</button></footer></dialog>`),
+  );
+  const title = document.querySelector<HTMLInputElement>('[name=title]')!;
+  const submit = document.querySelector<HTMLButtonElement>('button[form="settings-form"]')!;
+  const current = () => document.querySelector('[aria-current=step]')?.textContent;
+  const click = (label: string) =>
+    [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+  const notes = document.querySelector<HTMLElement>('footer [data-registration-notes]')!;
+  expect(notes.hidden).toBe(true);
+  expect(current()).toContain('Track info');
+  expect(submit.hidden).toBe(true);
+  title.value = 'Edited';
+  expect(title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true }))).toBe(
+    false,
+  );
+  expect(current()).toContain('Rights');
+  click('Next');
+  expect(submit.hidden).toBe(false);
+  expect(notes.hidden).toBe(false);
+  expect(new FormData(title.form!).get('title')).toBe('Edited');
+  const request = () => title.form!.dispatchEvent(new Event('htmx:before:request', { cancelable: true }));
+  expect(request()).toBe(true);
+  expect(submit.getAttribute('aria-busy')).toBe('true');
+  expect(submit.disabled).toBe(true);
+  expect(request()).toBe(false);
+  title.form!.dispatchEvent(new Event('htmx:finally:request'));
+  expect(submit.hasAttribute('aria-busy')).toBe(false);
+  expect(submit.disabled).toBe(false);
+  click('Back');
+  click('Back');
+  expect(title.value).toBe('Edited');
+  document.querySelector('[name=releaseVisibility]')!.setAttribute('aria-invalid', 'true');
+  setUpElements(document);
+  expect(current()).toContain('Visibility');
+  expect(submit.hidden).toBe(false);
 });

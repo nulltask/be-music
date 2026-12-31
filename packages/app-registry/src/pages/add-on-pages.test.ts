@@ -120,7 +120,8 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   };
   const requested = await register('An add-on');
   const pending = await (await registry.request(`/drafts/${requested.id}`, { as: guest })).text();
-  expect(pending).toContain('Waiting for the Creator of the main BMS to approve this add-on.');
+  expect(pending).toContain('Waiting for the original track’s creator to approve this add-on chart.');
+  expect(pending).not.toContain('Review and submit your registration');
   const reviewPath = `/tracks/${trackId}/add-ons/${requested.id}/review`;
   const reviewing = await (await registry.request(trackPage, { as: main })).text();
   expect(reviewing).toContain(reviewPath);
@@ -254,7 +255,35 @@ test("applies the registration's add-on policy to its track, and changes it from
   expect(await policyOf()).toBe('approval');
 
   const page = await (await registry.request(`/drafts/${draft.id}`, { as: owner })).text();
-  expect(page).toContain(`action="/drafts/${draft.id}/add-on-policy"`);
+  expect(page).not.toContain(`action="/drafts/${draft.id}/add-on-policy"`);
+  expect(page).toMatch(/data-visibility-control[^]*?name="addOnPolicy"[^]*?Save changes/);
+  const { id: releaseId } = (await published.json()) as { id: string };
+  const save = (fields: Record<string, string>, as = owner) =>
+    post(`/drafts/${draft.id}/visibility`, as, {
+      releaseId,
+      editPublicSettings: 'yes',
+      visibility: 'public',
+      ...fields,
+    });
+  const settings = { publicPackageAllowed: 'yes', addOnPolicy: 'open' };
+  expect((await save(settings, 'add-on-policy-other')).status).toBe(404);
+  expect((await save({ visibility: 'private' })).status).toBe(303);
+  expect((await save({ ...settings, addOnPolicy: 'invalid' })).status).toBe(422);
+  const view = async () => (await registry.request(`/drafts/${draft.id}`, { as: owner })).text();
+  expect(await view()).toMatch(/value="private" selected[^]*?data-public-settings disabled/);
+  expect(await policyOf()).toBe('approval');
+  expect((await save(settings)).status).toBe(303);
+  expect(await view()).toMatch(
+    /value="public" selected[^]*?name="publicPackageAllowed"[^>]*checked[^]*?value="open" selected/,
+  );
+  expect(await policyOf()).toBe('open');
+  expect((await save({ visibility: 'unlisted' })).status).toBe(303);
+  expect(await view()).toMatch(
+    /data-public-settings disabled[^]*?name="publicPackageAllowed"[^>]*checked[^]*?value="open" selected/,
+  );
+  expect((await save({ addOnPolicy: 'approval' })).status).toBe(303);
+  expect(await policyOf()).toBe('approval');
+  expect(await view()).not.toMatch(/name="publicPackageAllowed"[^>]*checked/);
   // The published registration waits for nothing, so its dialog stays shut.
   expect(page).not.toContain('data-open-on-load');
   expect((await post(`/drafts/${draft.id}/add-on-policy`, 'add-on-policy-other', { addOnPolicy: 'open' })).status).toBe(

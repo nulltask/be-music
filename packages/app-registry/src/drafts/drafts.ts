@@ -226,11 +226,20 @@ async function assertDraftQuota(c: AppContext, actor: Actor, now: number): Promi
   }
 }
 
+// Only the author page resumes an existing update. The API can still create independent drafts.
+const ACTIVE_UPDATE = `select id from drafts where publisher_id = ?1 and distribution_id = ?2
+  and archived_at is null and state not in ('PUBLISHED', 'YANKED') order by updated_at desc, id desc limit 1`;
+
+export async function activeUpdateId(c: AppContext, publisherId: string, distributionId: string) {
+  return c.env.DB.prepare(ACTIVE_UPDATE).bind(publisherId, distributionId).first<string>('id');
+}
+
 export async function createDraft(
   c: AppContext,
   actor: Actor,
   input: v.InferOutput<typeof draftCreateSchema>,
   addOnReleaseId: string | null = null,
+  options: { resumeUpdate?: boolean } = {},
 ): Promise<DraftView> {
   const publisher = await requirePublisher(c, actor, input.publisherId, 'author');
   const db = c.get('db');
@@ -240,6 +249,10 @@ export async function createDraft(
       where: eq(distributions.id, input.distributionId),
     });
     if (distribution?.publisherId !== publisher.id) throw notFound('The distribution');
+    if (options.resumeUpdate) {
+      const existing = await activeUpdateId(c, publisher.id, input.distributionId);
+      if (existing) return draftView(c, (await loadDraftFor(c, actor, existing)).draft, publisher);
+    }
     const previous = await c.env.DB.prepare(
       `select d.add_on_release_id from releases r join drafts d on d.id = r.draft_id
        where r.distribution_id = ? order by r.revision desc limit 1`,
@@ -274,10 +287,30 @@ export async function createDraft(
     updatedAt: now,
     archivedAt: null,
   };
-  await db.batch([
-    db.insert(drafts).values(row),
-    auditStatement(c, { actorSub: actor.sub, publisherId: publisher.id, action: 'draft.create', targetId: id }),
-  ]);
+  const audit = { actorSub: actor.sub, publisherId: publisher.id, action: 'draft.create', targetId: id };
+  if (options.resumeUpdate && row.distributionId !== null) {
+    // A second tab may have started an update since the lookup. Check again in the same write as the insert.
+    const [insert] = await c.env.DB.batch([
+      c.env.DB.prepare(`insert into drafts (publisher_id, distribution_id, id, created_by_account_sub, add_on_release_id, config_json, created_at, updated_at)
+        select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 where not exists (${ACTIVE_UPDATE})`).bind(
+        publisher.id,
+        row.distributionId,
+        id,
+        actor.sub,
+        mainReleaseId,
+        row.configJSON,
+        now,
+      ),
+      auditIfChangedStatement(c, audit),
+    ]);
+    if (!insert.meta.changes) {
+      const existing = await activeUpdateId(c, publisher.id, row.distributionId);
+      if (!existing) throw new Problem(409, 'invalid-state', 'The update changed. Reload the track and try again.');
+      return draftView(c, (await loadDraftFor(c, actor, existing)).draft, publisher);
+    }
+  } else {
+    await db.batch([db.insert(drafts).values(row), auditStatement(c, audit)]);
+  }
   return draftView(c, row, publisher);
 }
 

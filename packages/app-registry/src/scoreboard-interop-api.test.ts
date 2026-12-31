@@ -305,5 +305,12 @@ describe('Tracks of the same work', () => {
     expect(page).toContain('data-same-work');
     expect(page).toContain('Shared Work');
     expect(page).toContain(`/artists/interop-fay/tracks/${other.trackId}`);
+    expect(page).toContain('Tracks from this work are already on the Registry.');
+
+    // Once published, the page lists the other tracks without asking to check for a duplicate.
+    await env.DB.prepare("update drafts set state = 'PUBLISHED' where id = ?").bind(draft.id).run();
+    const published = await (await registry.request(`/drafts/${draft.id}`, { as })).text();
+    expect(published).toContain('Other tracks from this work on the Registry.');
+    expect(published).not.toContain('Tracks from this work are already on the Registry.');
   });
 });

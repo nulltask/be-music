@@ -1,5 +1,7 @@
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
+import { actionIcon } from './action-icon.ts';
+import { entityIcon, type EntityKind } from './entity-icon.ts';
 import { formatRecent } from './format.ts';
 import { packageText } from './package-text.ts';
 import { publisherLabel } from './publisher-label.ts';
@@ -35,3 +37,24 @@ export function ownWorkState(locale: Locale, work: Pick<OwnWork, 'state'>): Temp
     ? nothing
     : html`<span class="badge" data-variant="secondary">${packageText(locale).states[work.state]}</span>`;
 }
+
+export const visibilityIcons = { public: 'Globe', unlisted: 'Link', private: 'Lock' } as const;
+
+/** Who can reach a published work, with the icon of that visibility. */
+export const visibilityBadge = (locale: Locale, visibility: OwnWork['visibility']): TemplateResult =>
+  html`<span class="badge gap-1 [&_svg]:size-3!" data-variant="secondary"
+    >${actionIcon(visibilityIcons[visibility])}${packageText(locale).visibilityShort[visibility]}</span
+  >`;
+
+/** A row's title with its kind's icon, on up to two lines on a phone; the row takes it with `wrapTitle`. */
+export const wrappedTitle = (kind: EntityKind, title: string): TemplateResult =>
+  html`<span class="flex items-start gap-1.5"
+    ><span class="inline-flex h-5 items-center">${entityIcon(kind)}</span
+    ><span class="line-clamp-2 min-w-0 wrap-anywhere sm:line-clamp-1">${title}</span></span
+  >`;
+
+/** When a work last changed. On a phone, English leaves the word to screen readers, so the time itself is not cut. */
+export const updatedDetail = (locale: Locale, at: string): TemplateResult =>
+  locale === 'ja'
+    ? html`${formatRecent(at, locale)} 更新`
+    : html`<span class="max-sm:sr-only">Updated </span>${formatRecent(at, locale)}`;

@@ -10,13 +10,13 @@ import { actionIcon } from './action-icon.ts';
 import {
   artistRow,
   courseRow,
-  listHref,
   packageRow,
   tableRow,
   trackRow,
   type PackageRowActions,
   type TrackRowItem,
 } from './browse-pages.ts';
+import { listHref } from './list-pagination.ts';
 import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';

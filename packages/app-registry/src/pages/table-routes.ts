@@ -37,6 +37,7 @@ import {
   frameFor,
   generationOf,
   idParam,
+  localeOf,
   page,
   parse,
   seeOther,
@@ -201,7 +202,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       });
     }
     const releases = await suggestReleases(c, q);
-    return c.json({ items: releases.map((release) => releaseSuggestion(release, c.env.AUTH_ISSUER)) });
+    return c.json({ items: releases.map((release) => releaseSuggestion(localeOf(c), release, c.env.AUTH_ISSUER)) });
   });
   pages.post('/tables/:id/release', async (c) => {
     const author = await authorOrSignIn(c);

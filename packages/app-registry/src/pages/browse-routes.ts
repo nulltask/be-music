@@ -42,10 +42,10 @@ import {
   trackBody,
   tracksBody,
   type LibraryStatus,
-  type ListState,
   type PackageRowActions,
   type TrackRowItem,
 } from './browse-pages.ts';
+import type { ListState } from './list-pagination.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
 import { libraryReasons, libraryTrackIds, type LibraryTarget } from '../library/contains.ts';
