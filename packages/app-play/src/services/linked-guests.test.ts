@@ -5,7 +5,7 @@ import { OptionSettingsSync } from '../option-settings-sync.ts';
 import type { PlayerStorage } from '../player-storage.ts';
 import { registryOrigin } from '../service-links.ts';
 import { setLibraryOwner } from './library-owner.ts';
-import { LINKED_GUEST_PATH, takeOverLinkedGuests } from './linked-guests.ts';
+import { LINKED_GUESTS_PATH, takeOverLinkedGuests } from './linked-guests.ts';
 
 // Without Web Locks a change is stored at once.
 beforeEach(() => vi.stubGlobal('navigator', {}));
@@ -44,7 +44,13 @@ function memory(entries: Record<string, unknown>): PlayerStorage & { values: Map
 /** The account's page, with the server's copies of the account and of the guests by subject. */
 function page(
   entries: Record<string, unknown>,
-  server: { settings?: OptionSettingsDocument; guests?: Record<string, unknown>; offline?: boolean } = {},
+  server: {
+    settings?: OptionSettingsDocument;
+    /** What Accounts answers the Worker. */
+    linked?: unknown;
+    guests?: Record<string, unknown>;
+    offline?: boolean;
+  } = {},
 ) {
   const storage = memory(entries);
   const copies = new Map(Object.entries(server.guests ?? {}));
@@ -53,8 +59,9 @@ function page(
     if (server.offline) throw new TypeError('offline');
     const url = input as string;
     expect(new Headers(init?.headers).get('be-music-library-owner')).toBe('account-a');
-    if (url.startsWith(LINKED_GUEST_PATH)) {
-      const guest = url.slice(LINKED_GUEST_PATH.length);
+    if (url === LINKED_GUESTS_PATH) return Response.json({ guests: server.linked ?? ['g'] });
+    if (url.startsWith(`${LINKED_GUESTS_PATH}/`)) {
+      const guest = url.slice(LINKED_GUESTS_PATH.length + 1);
       if (init?.method === 'DELETE') {
         deleted.push(guest);
         copies.delete(guest);
@@ -88,11 +95,11 @@ function page(
     copies,
     json: (key: string): unknown => JSON.parse(storage.values.get(key) ?? 'null'),
     left: () => [...storage.values.keys()].filter((key) => key.startsWith(guests(''))),
-    async visit(linked: readonly string[] = ['g']) {
+    async visit() {
       setLibraryOwner('account-a');
       const settings = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 100 });
       await settings.reconcile();
-      await takeOverLinkedGuests(linked, {
+      await takeOverLinkedGuests({
         storage,
         fetch: doFetch,
         settings,
@@ -261,8 +268,9 @@ describe('a guest merged into the account', () => {
 });
 
 test.each([
-  ['a guest the session does not name', 'account-a', []],
-  ['another guest than the session names', 'account-a', ['other']],
+  ['a guest Accounts does not name', 'account-a', []],
+  ['another guest than Accounts names', 'account-a', ['other']],
+  ['an answer that names no guests', 'account-a', undefined],
   ['a browser that is signed out', 'guest', ['g']],
   ['an offline page', 'unverified', ['g']],
 ])('leaves what is stored alone for %s', async (_what, owner, linked) => {
@@ -273,9 +281,10 @@ test.each([
   const storage = memory(entries);
   const movePlays = vi.fn(async (_from: string, _to: string) => undefined);
   setLibraryOwner(owner);
-  await takeOverLinkedGuests(linked, {
+  await takeOverLinkedGuests({
     storage,
-    fetch: async () => new Response(null, { status: 204 }),
+    fetch: async (input) =>
+      input === LINKED_GUESTS_PATH ? Response.json({ guests: linked }) : new Response(null, { status: 204 }),
     settings: new OptionSettingsSync({ storage, fetch: async () => new Response(null, { status: 204 }) }),
     movePlays,
     databases: { 'be-music-recent-plays': async () => undefined },

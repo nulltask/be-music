@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { readdir, readFile } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { handleAuth, readAccess, readSession, type OIDCEnv } from '@be-music/service-auth-client';
+import { handleAuth, readAccess, readLinkedGuests, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { handleAccounts } from './handler.ts';
 import type { Env } from './auth.ts';
 
@@ -387,6 +387,83 @@ describe('Accounts OIDC across unrelated domains', () => {
       await readAccess(new Request(`${app.API_AUDIENCE}/me`, { headers: authorizationHeader }), app),
     ).not.toBeNull();
     stubAccounts(env);
+  });
+});
+
+describe('what an account has collected', () => {
+  /** A browser with an account of its own, which keeps the cookies a real one would: none over 4096 bytes. */
+  async function browser() {
+    const jars = new Map<string, Map<string, string>>();
+    const jar = (origin: string) => jars.get(origin) ?? jars.set(origin, new Map()).get(origin)!;
+    const send = async (url: string, init: RequestInit = {}) => {
+      const { origin } = new URL(url);
+      const headers = new Headers(init.headers);
+      headers.set('cookie', [...jar(origin)].map((pair) => pair.join('=')).join('; '));
+      const request = new Request(url, { ...init, headers });
+      const response = origin === env.AUTH_ORIGIN ? await worker.fetch(request, env) : await handleAuth(request, app);
+      for (const line of response?.headers.getSetCookie() ?? []) {
+        const [pair, ...attributes] = line.split('; ');
+        const at = pair!.indexOf('=');
+        const [name, value] = [pair!.slice(0, at), pair!.slice(at + 1)];
+        if (attributes.includes('Max-Age=0')) jar(origin).delete(name);
+        else if (name.length + value.length <= 4096) jar(origin).set(name, value);
+      }
+      return response;
+    };
+    const signedIn = await send(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+      method: 'POST',
+      headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    return {
+      subject: ((await signedIn!.json()) as { user: { id: string } }).user.id,
+      /** Opens the player and answers its session, or null for the page of a signed-out visitor. */
+      async open() {
+        const page = `${app.PUBLIC_ORIGIN}/`;
+        let url = page;
+        for (let hop = 0; hop < 8; hop += 1) {
+          const headers = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html' };
+          const response = await send(url, { headers });
+          if (response === null) {
+            const cookie = [...jar(app.PUBLIC_ORIGIN)].map((pair) => pair.join('=')).join('; ');
+            return readSession(new Request(page, { headers: { cookie } }), app);
+          }
+          expect(response.status, await response.clone().text()).toBe(302);
+          url = new URL(response.headers.get('location')!, url).href;
+        }
+        throw new Error('The browser was sent around in circles');
+      },
+    };
+  }
+
+  test('does not grow its session, and the services read which guests it took in', async () => {
+    const { subject, open } = await browser();
+    const guests = Array.from({ length: 200 }, (_, n) => `merged-guest-${String(n).padStart(20, '0')}`);
+    for (const guest of guests)
+      await env.DB.prepare('insert into identity_link (from_user_id, to_user_id) values (?, ?)')
+        .bind(guest, subject)
+        .run();
+    const session = (await open())!;
+    expect(session.identity).toMatchObject({ sub: subject, linkedGuestCount: guests.length });
+    expect(new Set(await readLinkedGuests(session.accessToken, app))).toEqual(new Set(guests));
+    // A sign-out from Accounts ends that too.
+    await env.DB.prepare('delete from session where user_id = ?').bind(subject).run();
+    expect(await readLinkedGuests(session.accessToken, app)).toBeUndefined();
+  });
+
+  test('shows the page signed out, not a redirect without end, once a session is too large for a cookie', async () => {
+    const { subject, open } = await browser();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // Both tokens carry the display name, here one no form would take.
+    await env.DB.prepare(
+      `insert into profile (user_id, handle, display_name, created_at, updated_at) values (?1, 'large_name', ?2, 0, 0)
+       on conflict (user_id) do update set display_name = ?2`,
+    )
+      .bind(subject, 'x'.repeat(2000))
+      .run();
+    expect(await open()).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith('A sign-in could not be finished', expect.any(Error));
+    vi.mocked(console.warn).mockRestore();
   });
 });
 

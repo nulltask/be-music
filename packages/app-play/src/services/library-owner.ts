@@ -27,8 +27,8 @@ export function accountOwner(subject: string): string {
 /** Whose page it is, as the service answers. */
 export interface PageOwner {
   readonly owner: string;
-  /** The guests Accounts has merged into the account, by subject: a signed claim, which the browser cannot make up. */
-  readonly linkedGuests: readonly string[];
+  /** Whether Accounts has merged guests into the account (`takeOverLinkedGuests` asks which). */
+  readonly hasLinkedGuests: boolean;
 }
 
 export async function readLibraryOwner(doFetch: typeof fetch = fetch): Promise<PageOwner | undefined> {
@@ -41,13 +41,8 @@ export async function readLibraryOwner(doFetch: typeof fetch = fetch): Promise<P
     const session: unknown = response.ok ? await response.json() : undefined;
     const owner = libraryOwner(session);
     if (owner === undefined) return undefined;
-    const linked = (session as { user?: { linkedGuests?: unknown } } | null)?.user?.linkedGuests;
-    return {
-      owner,
-      linkedGuests: Array.isArray(linked)
-        ? linked.filter((id): id is string => typeof id === 'string' && id !== '')
-        : [],
-    };
+    const linked = (session as { user?: { linkedGuestCount?: unknown } } | null)?.user?.linkedGuestCount;
+    return { owner, hasLinkedGuests: typeof linked === 'number' && linked > 0 };
   } catch {
     return undefined;
   }
