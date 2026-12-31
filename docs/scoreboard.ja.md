@@ -36,7 +36,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
 - **CI/CD**: Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`main` と `devel` への push で全サービスをデプロイ
   します（docs/services.ja.md 2 章）。
 - **マイグレーションはデプロイより先に実行する**ので、どのマイグレーションも動いている旧コードと両立させます
-  （追加 → 切り替え → 削除）。D1 にはロールバックがありません。
+  （追加 → 切り替え → 削除）。これは CI が検査します（[versioning.ja.md 6 章](./versioning.ja.md#6-サービス)）。D1 にはロールバックがありません。
 - **プレビューを本番データに触れさせない。** プレビューの Worker は preview の Scoreboard につなぎ、Scoreboard の Worker 自身のプレビュー URL は無効にします。
 - **secrets**（`SESSION_SECRET` と、使う場合は `MODERATOR_SUBS`）は環境ごとに設定します。認証プロバイダーのシークレットと署名鍵は Accounts が持ちます。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
 - **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、`cf` は Cloudflare Vite プラグイン

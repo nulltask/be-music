@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -21,6 +21,31 @@ export function readMigrations(name: DatabasePackage): Migration[] {
     .filter((file) => file.endsWith('.sql'))
     .sort()
     .map((file) => ({ name: file, sql: readFileSync(join(directory, file), 'utf8') }));
+}
+
+/** What a package's `database.json` says of the database that neither its schema nor its migrations can. */
+export interface DatabaseNotes {
+  /**
+   * Tables and columns (`table.column`) that no code uses any more and a later migration may drop. The schema leaves
+   * them out, since Drizzle names every column it declares in its queries.
+   */
+  retired: readonly string[];
+  /** Tables that only raw SQL uses, which the schema leaves out. */
+  rawOnly: readonly string[];
+}
+
+export const databaseNotesPath = (name: DatabasePackage): string => `packages/${name}/database.json`;
+
+export function parseDatabaseNotes(text: string): DatabaseNotes {
+  const { retired = [], rawOnly = [], ...others } = JSON.parse(text) as Partial<DatabaseNotes>;
+  if (Object.keys(others).length > 0) throw new Error(`database.json: unknown ${Object.keys(others).join(', ')}`);
+  return { retired, rawOnly };
+}
+
+/** A package's notes; none when it has no file. */
+export function readDatabaseNotes(name: DatabasePackage): DatabaseNotes {
+  const path = resolve(import.meta.dirname, '../..', databaseNotesPath(name));
+  return parseDatabaseNotes(existsSync(path) ? readFileSync(path, 'utf8') : '{}');
 }
 
 export interface DatabaseColumn {
