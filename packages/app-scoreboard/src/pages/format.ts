@@ -1,44 +1,29 @@
-import { clearLampRank, computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
+import { clearLampRank, computeScoreRate, resolveDXRankLabel, type ClearLamp } from '@be-music/player-engine/ruleset';
 import { en, type Messages } from './i18n/en.ts';
 import type { PlayedRulesetId } from '../rulesets.ts';
 
-/** Display name and colour of each clear lamp, LR2 / beatoraja style, by the rank the Scoreboard stores it as. */
-export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string; meaning: string }>> = {
-  [clearLampRank('FAILED')]: { label: 'FAILED', color: '#7a1f2b', meaning: en.lampMeanings[1] },
-  [clearLampRank('ASSIST_EASY')]: {
-    label: 'ASSIST EASY',
-    color: '#8a5cf6',
-    meaning: en.lampMeanings[2],
-  },
-  [clearLampRank('LIGHT_ASSIST_EASY')]: {
-    label: 'LIGHT ASSIST EASY',
-    color: '#d946ef',
-    meaning: en.lampMeanings[10],
-  },
-  [clearLampRank('EASY')]: { label: 'EASY CLEAR', color: '#3fb950', meaning: en.lampMeanings[3] },
-  [clearLampRank('NORMAL')]: {
-    label: 'CLEAR',
-    color: '#3b82f6',
-    meaning: en.lampMeanings[4],
-  },
-  [clearLampRank('HARD')]: { label: 'HARD CLEAR', color: '#e5e7eb', meaning: en.lampMeanings[5] },
-  [clearLampRank('EX_HARD')]: {
-    label: 'EX HARD CLEAR',
-    color: '#f5c518',
-    meaning: en.lampMeanings[6],
-  },
-  [clearLampRank('FULL_COMBO')]: {
-    label: 'FULL COMBO',
-    color: '#22d3ee',
-    meaning: en.lampMeanings[7],
-  },
-  [clearLampRank('PERFECT')]: {
-    label: 'PERFECT',
-    color: '#f472b6',
-    meaning: en.lampMeanings[8],
-  },
-  [clearLampRank('MAX')]: { label: 'MAX', color: '#ffffff', meaning: en.lampMeanings[9] },
+/** Display name and colour of each clear lamp, LR2 / beatoraja style. NO PLAY has none: no result is stored with it. */
+const LAMPS: Readonly<Record<Exclude<ClearLamp, 'NO_PLAY'>, { label: string; color: string }>> = {
+  FAILED: { label: 'FAILED', color: '#7a1f2b' },
+  ASSIST_EASY: { label: 'ASSIST EASY', color: '#8a5cf6' },
+  LIGHT_ASSIST_EASY: { label: 'LIGHT ASSIST EASY', color: '#d946ef' },
+  EASY: { label: 'EASY CLEAR', color: '#3fb950' },
+  NORMAL: { label: 'CLEAR', color: '#3b82f6' },
+  HARD: { label: 'HARD CLEAR', color: '#e5e7eb' },
+  EX_HARD: { label: 'EX HARD CLEAR', color: '#f5c518' },
+  FULL_COMBO: { label: 'FULL COMBO', color: '#22d3ee' },
+  PERFECT: { label: 'PERFECT', color: '#f472b6' },
+  MAX: { label: 'MAX', color: '#ffffff' },
 };
+
+/** {@link LAMPS} with what each lamp means, by the rank the Scoreboard stores it as. */
+export const LAMP_STYLES: Readonly<Record<number, { label: string; color: string; meaning: string }>> =
+  Object.fromEntries(
+    Object.entries(LAMPS).map(([lamp, style]) => {
+      const rank = clearLampRank(lamp as ClearLamp);
+      return [rank, { ...style, meaning: en.lampMeanings[rank] }];
+    }),
+  );
 
 export function lampStyle(lamp: number): { label: string; color: string; meaning: string } {
   return LAMP_STYLES[lamp] ?? { label: 'NO PLAY', color: '#6b7280', meaning: 'Not played.' };

@@ -1,6 +1,6 @@
 import { courseMark } from './course-mark.ts';
 import type { BestRecord } from '@be-music/player-engine/records';
-import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import { CLEAR_LAMPS, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type { BrowseFavorites } from '../browse/state.ts';
 import {
   chartMusicKey,
@@ -107,21 +107,6 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   searchRegistryFailed: 'The Registry could not be searched',
   searchRegistryNone: 'Nothing found on the Registry',
 };
-
-/** The clear lamps the Records category lists a folder of, worst first, as the lamps rank. */
-export const RECORD_CATEGORY_LAMPS: readonly ClearLamp[] = [
-  'NO_PLAY',
-  'FAILED',
-  'ASSIST_EASY',
-  'LIGHT_ASSIST_EASY',
-  'EASY',
-  'NORMAL',
-  'HARD',
-  'EX_HARD',
-  'FULL_COMBO',
-  'PERFECT',
-  'MAX',
-];
 
 /** How the Records category names each lamp's folder. */
 const LAMP_FOLDER_LABELS: Readonly<Record<ClearLamp, string>> = {
@@ -491,7 +476,7 @@ export function recordFolders(
     listed.push(chart);
     byLamp.set(lamp, listed);
   }
-  return RECORD_CATEGORY_LAMPS.flatMap((lamp) => {
+  return CLEAR_LAMPS.flatMap((lamp) => {
     const listed = byLamp.get(lamp);
     return listed === undefined ? [] : [{ label: LAMP_FOLDER_LABELS[lamp], charts: listed }];
   });
