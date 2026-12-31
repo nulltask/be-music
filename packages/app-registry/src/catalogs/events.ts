@@ -3,7 +3,7 @@ import { newId, type RegistryData } from '../context.ts';
 /**
  * The changes that alter what catalogs list or say, and which catalogs each has the outbox build again
  * (docs/registry-spec.md section 8): every one a Release is in, only the native ones among them, a Package's, or those
- * that name a Publisher. The writers and `processOutbox` both read this table, so no event is written that nothing handles.
+ * that name a Publisher or a Track. The writers and `processOutbox` both read this table, so no event is written that nothing handles.
  */
 export const OUTBOX_EVENTS = {
   'release.published': 'release',
@@ -17,7 +17,8 @@ export const OUTBOX_EVENTS = {
   'package.yanked': 'package',
   'package.visibility-changed': 'package',
   'publisher.renamed': 'publisher',
-} as const satisfies Record<string, 'release' | 'native-release' | 'package' | 'publisher'>;
+  'track.renamed': 'track',
+} as const satisfies Record<string, 'release' | 'native-release' | 'package' | 'publisher' | 'track'>;
 
 export type OutboxEvent = keyof typeof OUTBOX_EVENTS;
 
@@ -29,9 +30,10 @@ interface OutboxSubjects {
   'native-release': { readonly releaseId: string };
   package: { readonly packageId: string };
   publisher: { readonly publisherId: string };
+  track: { readonly trackId: string };
 }
 
-/** What an event says: at least the Release, the Package or the Publisher that changed. */
+/** What an event says: at least the Release, the Package, the Publisher or the Track that changed. */
 export type OutboxPayload<Event extends OutboxEvent> = Readonly<Record<string, unknown>> &
   OutboxSubjects[(typeof OUTBOX_EVENTS)[Event]];
 

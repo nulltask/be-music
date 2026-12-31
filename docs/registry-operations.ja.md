@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
+- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで使い回され、それで準備したドラフトのマニフェストも変わりません。新しいイメージの出力に置き換える必要があるときは、レシピに新しい ID を付けてください（[バージョンとマイグレーション](./versioning.ja.md#6-サービス)）。`recipes.test.ts` は、ツールチェーンの名前を Dockerfile が入れるものに合わせ、レシピの新しいダイジェストを記録するまで失敗します。Durable Object スケジューリングポリシー（§2.4）では、実行中の Container が入れ替わるのは、これらのツールチェーンのどれかが変わったときだけです。イメージのそれ以外の変更は、Container が停止し、次に起動したときに反映されます。Container は、仕事のない状態が 5 分（動画用は 20 分）続くと停止します。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。新しいフィンガープリントをデプロイしたら、保存済みのものを計算し直します（§5.3）。
 
 ### 2.2 本番デプロイの前に
@@ -137,7 +137,7 @@ flowchart LR
 | 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER`          |
 | ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                           |
 | 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                                    |
-| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除   | `discardStaleStaging`（毎時）                                                    |
+| ステージングのファイル               | 公開か取り下げの後か、作者が 7 日放置すると削除（仕様 §9.3）    | `discardStaleStaging`（毎時）                                                    |
 | 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                            |
 | 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `src/convert/converter.ts` の `CONVERTER_INSTANCES`、`VIDEO_CONVERTER_INSTANCES` |
 
@@ -246,6 +246,21 @@ await recomputeFingerprints('courses');
 ### 6.2 リリースをすぐに取り下げる
 
 権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v0/admin/releases/:id/takedown` を呼びます。Registry はリリースの配信をすぐに止め（クライアントは取得済みの応答を最大 60 秒使い回すことがあります）、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
+
+権利の報告に判断を下すまで、その配布には新しいリビジョンを公開できず、同じ譜面ファイルは誰も公開できません（仕様 §10.1）。判断は早めに下してください。判断を待っている登録は、報告を却下すると 1 分以内に、受け付けを停止しているときは再開後に公開されます。取り下げたあとは、同じファイルをもう一度登録できます。再公開の審査は未実装なので、出し直されていないかを見て、あれば新しいリリースも取り下げてください。
+
+保留になるのは、報告されたリリースだけです。同じ譜面ファイルをすでに含んでいる、同じ配布の別のリビジョンやほかの Publisher のリリースは、公開されたままです。次の SQL で一覧し、侵害しているものは同じように取り下げます:
+
+```sql
+select distinct r.id, r.distribution_id, r.revision, r.visibility
+from releases held
+  join release_charts hc on hc.release_id = held.id
+  join chart_revisions hcr on hcr.id = hc.chart_revision_id
+  join chart_revisions cr on cr.sha256 = hcr.sha256
+  join release_charts rc on rc.chart_revision_id = cr.id
+  join releases r on r.id = rc.release_id
+where held.id = '<リリース ID>' and r.id <> held.id and r.state = 'published';
+```
 
 数分たってもカタログに残っているときは、アウトボックスを確認します: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`。8 回試して `failed` になったイベントはオペレーターを待っています。原因を直してから、`attempts = 0` で `pending` に戻してください。
 

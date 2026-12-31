@@ -26,7 +26,7 @@ import { SILENT_AUDIO } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { PlayDisposeOptions } from './play-options.ts';
-import type { PlayFrame, PlayIntent, PlayStage, PlayViewEvent } from '../../view/types.ts';
+import type { PlayFrame, PlayIntent, PlayStage } from '../../view/types.ts';
 import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
@@ -35,7 +35,7 @@ import type { PlaySession } from './play-session.ts';
 import type { GhostPaceScore, GhostPresentation, GhostSource } from './ghost/ghost.ts';
 import { canSeekPlay } from './play-seek.ts';
 import type { PlayMoment } from './play-session-theme.ts';
-import { playViewEventFromMoment } from './play-view-events.ts';
+import { PlayViewHistory, playViewEventFromMoment } from './play-view-events.ts';
 import { changePlayView, updateReplayView } from './play-view-settings.ts';
 import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 import { playChartLayeredSound } from '../chart-sounds.ts';
@@ -86,7 +86,10 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   private recordedOptions: ReplayOptionState | undefined;
   /** What the replay played back ran with, which no option change of it moves. */
   private replayedOptions: RecordedPlayOptions | undefined;
-  private pending: PlayViewEvent[] = [];
+  /** What happened in the play, for the views that draw it; the frames give each one what it has not had. */
+  private readonly history = new PlayViewHistory();
+  /** The view the frames are for; the session itself until a scene names one. */
+  private view: object = this;
   /** The play options the frames carry: the ones the play started with, and its display options as changed since. */
   private playOptions: PlayOptions;
   /** The options and the score targets of the last frame drawn, for the play's result. */
@@ -110,7 +113,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     }
   }
 
-  /** A moment the play raised for its view (the session's theme `moment`), queued for the next frame. */
+  /** A moment the play raised for its views (the session's theme `moment`), for the next frame. */
   public queueEvent(event: PlayMoment): void {
     if (event.kind === 'exit-close' && !this.failureSoundPlayed) {
       this.failureSoundPlayed = true;
@@ -123,7 +126,11 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       );
     }
     const mapped = playViewEventFromMoment(event);
-    if (mapped !== undefined) this.pending.push(mapped);
+    if (mapped !== undefined) this.history.add(mapped);
+  }
+
+  public drawnBy(view: object): void {
+    this.view = view;
   }
 
   /** The play is on the stage: its own input listens (the scene gave the play its host before the view attached). */
@@ -332,8 +339,7 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     }
     if (!play.paused && !play.disposed) updateReplayView(play, seconds);
     play.updateDisplayedScore();
-    const events = this.pending;
-    this.pending = [];
+    const events = this.history.take(this.view);
     const stage = resolvePlayStage(play);
     const bpm = play.displayBPM(seconds);
     // The ghost draws through the playfield the view reads, and only on a view that shows one; a ghost with no field of

@@ -1,4 +1,5 @@
-import type { OIDCEnv } from '../index.ts';
+import type { OIDCEnv, PublicProfile } from '../index.ts';
+import { API_SCOPE } from '../scopes.ts';
 
 const encode = (value: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(value));
 const base64URL = (bytes: ArrayBuffer | Uint8Array): string =>
@@ -52,7 +53,7 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
       handle,
       displayName: subject,
       avatarURL: `${origin}/profiles/${handle}/avatar?v=g`,
-    });
+    } satisfies PublicProfile);
   }
 
   const settings = {
@@ -113,7 +114,7 @@ export async function startTestAccounts<Env extends object>(env: Env, service: T
         sub,
         jti: crypto.randomUUID(),
         client_id: 'play',
-        scope: 'be-music:api',
+        scope: API_SCOPE,
         name: sub,
       };
       const signed = [{ alg: 'RS256', typ: 'at+jwt', kid: 'test' }, claims].map((part) => base64URL(encode(part)));

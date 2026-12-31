@@ -84,7 +84,7 @@ function openPage(): ScoreboardPanel {
 function finishPlay(panel: ScoreboardPanel, timeUs: number, exScore: number): void {
   panel.lockForPlay();
   panel.unlock();
-  panel.maybeSubmit(play(timeUs), CHART, exScore);
+  panel.maybeSubmit(panel.submitTerms, play(timeUs), CHART, exScore);
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 300));

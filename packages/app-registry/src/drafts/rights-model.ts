@@ -139,6 +139,13 @@ export function missingRightsUses(
   return RIGHTS_USES.filter((use) => rights?.[use] === true && declaration?.uses[use] !== true);
 }
 
+/** The SQL condition that `missingRightsUses` finds nothing missing for the draft the SQL alias `draft` names. */
+export const rightsDeclared = (draft: string) => `not exists (
+  select 1 from json_each(${draft}.config_json, '$.rights') asked
+  where asked.key in (${RIGHTS_USES.map((use) => `'${use}'`).join(', ')}) and asked.value = 1
+    and json_extract((select r.uses_json from rights_declarations r where r.draft_id = ${draft}.id
+                      order by r.declared_at desc, r.id desc limit 1), '$.' || asked.key) is not 1)`;
+
 /** The draft's latest declaration, or null. Declarations are append-only: the latest one stands. */
 export async function latestRightsDeclaration(c: RegistryData, draftId: string): Promise<RightsDeclarationView | null> {
   const [row] = await c

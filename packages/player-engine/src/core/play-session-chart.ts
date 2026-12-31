@@ -11,6 +11,8 @@ import {
 import { chartOfEveryBranch } from './every-branch.ts';
 import { isLaneObject } from './conditional-shared-objects.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
+import { listChartNotes } from './note-lists.ts';
+import type { NotePlaceField } from './note-state.ts';
 import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditional-end.ts';
 import {
   conditionalClock,
@@ -47,7 +49,7 @@ import {
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { withoutUndefined } from '@be-music/shared-utils/core';
+import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import { resolveEffectiveBattleMode } from './battle-mode.ts';
 import {
   preparePlaybackChart,
@@ -829,17 +831,20 @@ function settleSessionNotes(
 
 type ClockedNote = TimedPlayableNote | TimedLandmineNote;
 
-/** The beats and seconds a note was laid out at, before any branch moved it. */
-type NotePlace = Pick<TimedPlayableNote, 'beat' | 'seconds' | 'endBeat' | 'endSeconds' | 'visibleUntilBeat'>;
+/**
+ * The beats and seconds a note was laid out at, before any branch moved it. `visibleUntilBeat` is a mark, but also a beat
+ * of the clock the note leaves.
+ */
+type NotePlace = EveryField<Pick<TimedPlayableNote, NotePlaceField | 'visibleUntilBeat'>>;
 
+/**
+ * The places of the laid-out notes. The notes made of them follow: a judged FREE ZONE's by `moveJudgedZoneNotes`, and the
+ * preview of a PRACTICE loop reads its place from its note.
+ */
 function readNotePlaces(playbackChart: PreparedPlaybackChartData): Map<ClockedNote, NotePlace> {
   const places = new Map<ClockedNote, NotePlace>();
-  for (const notes of [
-    playbackChart.notes,
-    playbackChart.landmineNotes,
-    playbackChart.invisibleNotes,
-    playbackChart.dummyNotes ?? [],
-  ]) {
+  for (const { kind, notes } of listChartNotes(playbackChart)) {
+    if (kind !== 'laid out') continue;
     for (const note of notes) {
       const { beat, seconds } = note;
       const { endBeat, endSeconds, visibleUntilBeat }: Partial<NotePlace> = 'endBeat' in note ? note : {};

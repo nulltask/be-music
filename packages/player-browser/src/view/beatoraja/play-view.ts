@@ -14,7 +14,7 @@ import {
 } from '../shared/playfield/lr2-mania-visual.ts';
 import { resolveHiddenNoteChannels } from '../shared/playfield/hidden-note-channels.ts';
 import { resolveLaneDim } from '../shared/playfield/lane-brightness.ts';
-import { chartToPlaySeconds, type PlayedTempo } from '@be-music/player-engine/replay';
+import type { PlayedTempo } from '@be-music/player-engine/replay';
 import { resolveConstantVisibility, resolveWhiteNumber, resolveLaneCover } from '@be-music/player-scene-model';
 import { resolveBeatorajaAssignedLane, type BeatorajaLaneMove } from '@be-music/skin-beatoraja/scene';
 import { resolvePreparedLaneMoves, type PreparedLaneNotes } from './play/lane-moves.ts';
@@ -76,7 +76,7 @@ import type {
   PlayFrame,
   PlayIntent,
   PlayView,
-  PlayViewSetting,
+  PlayViewEvent,
   PlayViewTiming,
   PlayfieldSkin,
 } from '../types.ts';
@@ -237,8 +237,6 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly playedTempo: PlayedTempo;
   currentSeconds(): number;
   currentBeat(seconds: number): number;
-  /** True once the play's intro timeline has started. Absent on a stand-in that never starts. */
-  hasSceneStarted?(): boolean;
   isIntroPlaying(): boolean;
   resolveChartDurationSeconds(): number;
 }
@@ -341,21 +339,6 @@ export class BeatorajaPlayView implements PlayView {
   /** Keeps `host` for the GPU upload of what the play loads before the view is attached. */
   public prepareOn(host: PixiSceneHost): void {
     this.uploadHost = host;
-  }
-
-  /**
-   * Starts the skin's scene timers from the clock when this view joins a play already running. Those moments were
-   * delivered to the view it replaces; without them a beatoraja skin stays on its loading frame.
-   */
-  public joinRunningPlay(): void {
-    const bridge = this.bridge;
-    if (bridge === undefined || this.play.hasSceneStarted?.() !== true) return;
-    const now = this.play.playClock();
-    const chartStarted = !this.play.isIntroPlaying();
-    const { chartStartSeconds, playedTempo } = this.play;
-    const playedSeconds = chartToPlaySeconds(this.play.currentSeconds(), playedTempo, chartStartSeconds);
-    const at = chartStarted ? now - playedSeconds * 1000 : now;
-    bridge.joinRunning(at, chartStarted);
   }
 
   /**
@@ -625,7 +608,7 @@ export class BeatorajaPlayView implements PlayView {
     this.playOptions = frame.playOptions;
     for (const event of frame.events) {
       if (event.kind === 'load-end') this.loaded = true;
-      else if (event.kind === 'view-setting') this.showViewSetting(event.setting, frame.state);
+      else if (event.kind === 'view-setting') this.showViewSetting(event, frame.state);
     }
     // The BGA goes in once it has loaded (before READY), and its video plays on after a pause.
     if (!stage.hasBGA && !play.assetsLoading) stage.addBGA(this.bgaOf());
@@ -829,7 +812,7 @@ export class BeatorajaPlayView implements PlayView {
   };
 
   /** Shows what a key set, for a moment: the lane cover, the LIFT, HIDDEN+ or the hi-speed. */
-  private showViewSetting(setting: PlayViewSetting, state: PlayState): void {
+  private showViewSetting({ setting, atMs }: Extract<PlayViewEvent, { kind: 'view-setting' }>, state: PlayState): void {
     const cover = state.view.covers.find((entry) => entry.side === '1P') ?? state.view.covers[0];
     const percent = (fraction: number | undefined): number => Math.round((fraction ?? 0) * 100);
     let text: string;
@@ -857,7 +840,7 @@ export class BeatorajaPlayView implements PlayView {
     indicator.y = (this.stage?.height ?? 0) * 0.2;
     indicator.alpha = 1;
     indicator.visible = true;
-    this.indicatorShownAt = performance.now();
+    this.indicatorShownAt = performance.now() - (this.play.playClock() - atMs);
   }
 
   private indicatorNode(): Text {

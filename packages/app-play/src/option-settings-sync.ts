@@ -32,6 +32,7 @@ import {
   type LibraryList,
 } from './option-settings-merge.ts';
 import type { PlayerStorage } from './player-storage.ts';
+import { sendWithSession } from './session-renewal.ts';
 import { flushSharedStores } from './shared-store.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
@@ -540,9 +541,20 @@ export class OptionSettingsSync {
     return this.flush();
   }
 
-  private ownerHeaders(): Record<string, string> {
+  /** Sends a request for the page's owner. `init` is made for each try, whose time starts with it. */
+  private send(
+    init: () => Omit<RequestInit, 'headers'> & { readonly headers?: Record<string, string> },
+  ): Promise<Response> {
     const owner = currentLibraryOwner();
-    return owner ? { 'be-music-library-owner': owner } : {};
+    const send = () => {
+      const { headers, ...rest } = init();
+      return this.doFetch(PLAYER_SETTINGS_PATH, {
+        credentials: 'same-origin',
+        headers: { ...headers, ...(owner ? { 'be-music-library-owner': owner } : {}) },
+        ...rest,
+      });
+    };
+    return sendWithSession(send, { fetch: this.doFetch });
   }
 
   private local(): OptionSettingsDocument | undefined {
@@ -703,13 +715,11 @@ export class OptionSettingsSync {
     const owner = currentLibraryOwner();
     const local = this.local();
     try {
-      const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
-        headers: this.ownerHeaders(),
-        credentials: 'same-origin',
+      const response = await this.send(() => ({
         ...(cache ? { cache } : {}),
         // The server's document is about as large as the one this browser holds of it.
         signal: requestTimeout(local ? bytesOf(JSON.stringify(local)) : 0),
-      });
+      }));
       if (!response.ok) return undefined;
       const document = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
       if (owner !== currentLibraryOwner()) return undefined;
@@ -732,19 +742,17 @@ export class OptionSettingsSync {
       const conditional = owner?.startsWith('account-');
       const body = JSON.stringify(document);
       const bytes = bytesOf(body);
-      const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
+      const response = await this.send(() => ({
         method: 'PUT',
-        credentials: 'same-origin',
         headers: {
           'content-type': 'application/json',
-          ...this.ownerHeaders(),
           ...(conditional ? { 'be-music-settings-base': String(base?.document.updatedAt ?? -1) } : {}),
         },
         body,
         signal: requestTimeout(bytes),
         // A page that closes takes a larger document's request with it, and the next visit sends what is stored here.
         keepalive: bytes <= KEEPALIVE_MAX_BYTES,
-      });
+      }));
       if (owner !== currentLibraryOwner()) return undefined;
       if (response.ok || response.status === 413) this.refusedForSize = !response.ok;
       if (conditional && response.status === 409 && retry && !this.resetting) {

@@ -21,6 +21,8 @@ import type {
   PlayerUISeekSnapshot,
 } from './ui-signal-bus.ts';
 import { describePassedNote, noteOwesTailMiss } from './judge-core-score.ts';
+import { listChartNotes } from './note-lists.ts';
+import { clearJudgeMarks } from './note-state.ts';
 
 /**
  * Seeking: a command to the running play, handled by the play loop between two ticks (ADR 0016). The play is never
@@ -71,17 +73,12 @@ export function createSeekRebuildSink(summary: Readonly<PlayerUIFrameSummary>): 
   };
 }
 
-/** Clears what the judge marked on the play's notes (judged, the long-note visibility), so it can judge them again. */
+/** Clears what the judge marked on the play's notes, so it can judge them again. */
 export function resetPlayNotes(chart: SessionPlaybackChart): void {
-  for (const notes of [chart.notes, chart.renderNotes, chart.scorableNotes, chart.invisibleNotes]) {
-    for (const note of notes) {
-      note.judged = false;
-      delete note.missDeltaMs;
-      delete note.missIsBad;
-      note.visibleUntilBeat = undefined;
-    }
+  for (const { kind, notes } of listChartNotes(chart)) {
+    if (kind === 'repeated' || kind === 'unmarked') continue;
+    for (const note of notes) clearJudgeMarks(note);
   }
-  for (const mine of chart.landmineNotes) mine.judged = false;
 }
 
 /**

@@ -153,7 +153,7 @@ export function releaseBlobsOf(manifest: BMSReleaseManifestV0, ownOnly = false):
 }
 
 /** Title, artist and genre as the track search matches them: NFKC, lower case, one space between words. */
-export function trackSearchText(track: { title: string; artist: string; genre?: string }): string {
+export function trackSearchText(track: { title: string; artist: string; genre?: string | undefined }): string {
   return [track.title, track.artist, track.genre ?? '']
     .join(' ')
     .normalize('NFKC')
