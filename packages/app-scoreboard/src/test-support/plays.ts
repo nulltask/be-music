@@ -1,4 +1,4 @@
-import { clearLampRank } from '@be-music/player-engine/ruleset';
+import { clearLampRank, RULESET_REVISIONS, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { Env } from '../env.ts';
 import { ORIGIN, signInAnonymously } from './support.ts';
 
@@ -12,12 +12,14 @@ export interface Play {
   ex: number;
   lamp?: Parameters<typeof clearLampRank>[0];
   at?: number;
-  ruleset?: string;
+  ruleset?: RulesetId;
   assisted?: boolean;
   hidden?: boolean;
   unranked?: string;
   /** Why the result is unranked under its ruleset (`truncated`). */
   outcome?: string;
+  /** The revision of the ruleset its result is of; the current one unless given. */
+  revision?: string;
   /** The SHA-256 of the chart file it was played from. */
   fileSha256?: string;
   /** The gauge picked, the one the play ended on, and its value then. */
@@ -68,7 +70,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
   async function addPlay(player: Player, fingerprint: string, play: Play) {
     const { ex, lamp = 'FAILED', at = 1, ruleset = 'lr2', assisted = false, hidden = false, unranked = null } = play;
     const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false, replay = 'public' } = play;
-    const { outcome = null, fileSha256 = null } = play;
+    const { outcome = null, revision = RULESET_REVISIONS[ruleset], fileSha256 = null } = play;
     const id = `score-${(scores += 1)}`;
     const rank = clearLampRank(lamp);
     const chart = await env()
@@ -100,11 +102,12 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
       .DB.prepare(
         `insert into score_result (score_id, ruleset, ruleset_revision, ex_score, note_count, clear_lamp, miss_count,
        max_combo, gauge_type, gauge_final, judges, outcome)
-     values (?, ?, '1', ?, ?, ?, 5, 0, ?, ?, ?, ?)`,
+     values (?, ?, ?, ?, ?, ?, 5, 0, ?, ?, ?, ?)`,
       )
       .bind(
         id,
         ruleset,
+        revision,
         ex,
         judgments,
         rank,
@@ -114,7 +117,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
         outcome,
       )
       .run();
-    if (hidden || unranked !== null || outcome !== null) return id;
+    if (hidden || unranked !== null || outcome !== null || revision !== RULESET_REVISIONS[ruleset]) return id;
     await env()
       .DB.prepare(
         `insert or replace into best_score (user_id, chart_fingerprint, ruleset, assisted, best_ex, best_ex_score_id,
