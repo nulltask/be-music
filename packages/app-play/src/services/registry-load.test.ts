@@ -12,6 +12,7 @@ import {
   readRegistryReleases,
   runRegistryLoad,
   unreadCatalogReleases,
+  waitForLibrary,
   type RegistryLoad,
 } from './registry-load.ts';
 import type { RegistryReleaseFiles } from './registry-releases.ts';
@@ -136,6 +137,15 @@ describe('readRegistryReleases', () => {
     expect(signal.aborted).toBe(false);
   });
 
+  test('reads a single release for the chart a link opens on', async () => {
+    const read = vi.fn(async (url: string) => ({ folder: url }) as RegistryReleaseFiles);
+    const load = { signal: new AbortController().signal, progress: () => {} };
+    await readRegistryReleases(['a'], { ...load, opening: { chartId: 'c' } }, read);
+    expect(read).toHaveBeenLastCalledWith('a', expect.objectContaining({ opening: { chartId: 'c' } }));
+    await readRegistryReleases(['a'], load, read);
+    expect(read).toHaveBeenLastCalledWith('a', expect.not.objectContaining({ opening: expect.anything() }));
+  });
+
   test('counts the releases read, or the charts of a single one', async () => {
     const progress = vi.fn();
     const { signal } = new AbortController();
@@ -155,6 +165,27 @@ describe('readRegistryReleases', () => {
     progress.mockClear();
     await readRegistryReleases(['a'], { signal, progress }, read);
     expect(progress.mock.calls).toEqual([[1, 4]]);
+  });
+});
+
+describe('waitForLibrary', () => {
+  test('ends once the library is listed, or could not be', async () => {
+    expect(await waitForLibrary(Promise.resolve())).toBe(true);
+    expect(await waitForLibrary(Promise.reject(new Error('unreadable')))).toBe(true);
+  });
+
+  test('does not wait longer than told', async () => {
+    vi.useFakeTimers();
+    try {
+      const ended = vi.fn();
+      void waitForLibrary(new Promise(() => {}), 50).then(ended);
+      await vi.advanceTimersByTimeAsync(49);
+      expect(ended).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ended).toHaveBeenCalledExactlyOnceWith(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
