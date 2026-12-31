@@ -1,7 +1,10 @@
 import * as v from 'valibot';
 import { searchTextCondition } from '../browse/search-text.ts';
-import { IF_CHANGED, outboxStatement } from '../catalogs/events.ts';
+import { outboxRecord } from '../catalogs/events.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { toStatement } from '../d1.ts';
+import { runChange } from '../db/change.ts';
 import { PACKAGE_VISIBILITIES, type PackageState, type PackageVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
@@ -191,37 +194,22 @@ export async function createPackage(
         `insert into package_drafts (package_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify({ title: input.title, description, visibility }), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'package.create', id, { slug }),
+      toStatement(
+        c,
+        auditStatement(c, {
+          actorSub: actor.sub,
+          publisherId: publisher.id,
+          action: 'package.create',
+          targetId: id,
+          detail: { slug },
+        }),
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) throw new Problem(409, 'slug-taken', 'Another Package already uses this slug.');
     throw error;
   }
   return packageView(c, (await loadPackageRow(c, id))!);
-}
-
-function auditStatement(
-  c: AppContext,
-  actor: Actor,
-  publisherId: string,
-  action: string,
-  targetId: string,
-  detail: Record<string, unknown>,
-  condition = '1',
-) {
-  return c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
-  ).bind(
-    newId(c),
-    actor.sub,
-    publisherId,
-    action,
-    targetId,
-    c.get('requestId'),
-    c.get('deps').now(),
-    JSON.stringify(detail),
-  );
 }
 
 /** A Package anyone may read, or that the actor may edit; 404 otherwise. */
@@ -399,9 +387,9 @@ export async function updatePackageDraft(
   const now = c.get('deps').now();
   const DB = c.env.DB;
   const unchanged = `exists (select 1 from package_drafts where package_id = ?1 and generation = ?2)`;
-  const statements: D1PreparedStatement[] = [];
+  const replaceEntries: D1PreparedStatement[] = [];
   if (patch.entries !== undefined) {
-    statements.push(
+    replaceEntries.push(
       DB.prepare(`delete from package_draft_entries where package_id = ?1 and ${unchanged}`).bind(
         packageId,
         generation,
@@ -422,23 +410,23 @@ export async function updatePackageDraft(
       ),
     );
   }
-  statements.push(
-    DB.prepare(
+  const updated = await runChange(DB, {
+    before: replaceEntries,
+    change: DB.prepare(
       `update package_drafts set generation = ?2 + 1, metadata_json = ?3, updated_by_account_sub = ?4,
          updated_at = ?5 where package_id = ?1 and generation = ?2`,
     ).bind(packageId, generation, JSON.stringify(metadata), actor.sub, now),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'package.draft.update',
-      packageId,
-      { generation: generation + 1, fields: Object.keys(patch) },
-      'changes() > 0',
-    ),
-  );
-  const results = await DB.batch(statements);
-  if (results.at(-2)!.meta.changes === 0) throw draftChanged();
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'package.draft.update',
+        targetId: packageId,
+        detail: { generation: generation + 1, fields: Object.keys(patch) },
+      }),
+    ],
+  });
+  if (!updated) throw draftChanged();
   return readDraft(c, packageId);
 }
 
@@ -471,8 +459,8 @@ export async function publishPackage(
   const DB = c.env.DB;
   const allowed = entryAllowed({ release: 'r', packageId: '?1', visibility: '?6', ownerPublisherId: '?7' });
   const edition = `exists (select 1 from package_editions where id = ?1)`;
-  const [inserted] = await DB.batch([
-    DB.prepare(
+  const inserted = await runChange(DB, {
+    change: DB.prepare(
       `insert into package_editions (id, package_id, revision, title, digest, published_by_account_sub,
          published_at)
        select ?3, ?1, ?4, ?5, ?8, ?9, ?10
@@ -493,37 +481,38 @@ export async function publishPackage(
       now,
       draft.entries.length,
     ),
-    DB.prepare(
-      `insert into package_entries (edition_id, position, release_id, selected_chart_ids_json)
+    records: [
+      outboxRecord(c, 'package.published', { packageId, editionId, revision }),
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'package.publish',
+        targetId: packageId,
+        detail: { editionId, revision, digest, entries: draft.entries.length },
+      }),
+    ],
+    after: [
+      DB.prepare(
+        `insert into package_entries (edition_id, position, release_id, selected_chart_ids_json)
        select ?1, position, release_id, selected_chart_ids_json from package_draft_entries
        where package_id = ?2 and exists (select 1 from package_editions where id = ?1)`,
-    ).bind(editionId, packageId),
-    DB.prepare(
-      `update packages set state = 'published', current_edition_id = ?1, next_revision = ?3 + 1, title = ?4,
+      ).bind(editionId, packageId),
+      DB.prepare(
+        `update packages set state = 'published', current_edition_id = ?1, next_revision = ?3 + 1, title = ?4,
          description = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${edition}`,
-    ).bind(
-      editionId,
-      packageId,
-      revision,
-      draft.title,
-      draft.description,
-      draft.visibility,
-      packageSearchText(searchableSlug(row.id, row.slug), draft.title),
-      now,
-    ),
-    outboxStatement(c, 'package.published', { packageId, editionId, revision }, { sql: edition, params: [editionId] }),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'package.publish',
-      packageId,
-      { editionId, revision, digest, entries: draft.entries.length },
-      // Right after the outbox event, which is written only if the Edition was.
-      'changes() > 0',
-    ),
-  ]);
-  if (inserted!.meta.changes === 0) throw draftChanged();
+      ).bind(
+        editionId,
+        packageId,
+        revision,
+        draft.title,
+        draft.description,
+        draft.visibility,
+        packageSearchText(searchableSlug(row.id, row.slug), draft.title),
+        now,
+      ),
+    ],
+  });
+  if (!inserted) throw draftChanged();
   return packageView(c, (await loadPackageRow(c, packageId))!);
 }
 
@@ -536,14 +525,20 @@ export async function yankPackage(c: AppContext, actor: Actor, packageId: string
   if (row.state !== 'published') return packageView(c, row);
   const DB = c.env.DB;
   const now = c.get('deps').now();
-  await DB.batch([
-    DB.prepare(`update packages set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`).bind(
-      packageId,
-      now,
-    ),
-    outboxStatement(c, 'package.yanked', { packageId }, IF_CHANGED),
-    auditStatement(c, actor, row.owner_publisher_id, 'package.yank', packageId, {}, 'changes() > 0'),
-  ]);
+  await runChange(DB, {
+    change: DB.prepare(
+      `update packages set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`,
+    ).bind(packageId, now),
+    records: [
+      outboxRecord(c, 'package.yanked', { packageId }),
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'package.yank',
+        targetId: packageId,
+      }),
+    ],
+  });
   return packageView(c, (await loadPackageRow(c, packageId))!);
 }
 
@@ -562,28 +557,30 @@ export async function changePackageVisibility(
   if (row.visibility === visibility) return packageView(c, row);
   const DB = c.env.DB;
   const now = c.get('deps').now();
-  await DB.batch([
-    DB.prepare(`update packages set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
+  await runChange(DB, {
+    change: DB.prepare(`update packages set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
       packageId,
       visibility,
       now,
     ),
-    outboxStatement(c, 'package.visibility-changed', { packageId, visibility }, IF_CHANGED),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'package.visibility',
-      packageId,
-      { from: row.visibility, to: visibility },
-      'changes() > 0',
-    ),
-    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
-    DB.prepare(
-      `update package_drafts set generation = generation + 1,
+    records: [
+      outboxRecord(c, 'package.visibility-changed', { packageId, visibility }),
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'package.visibility',
+        targetId: packageId,
+        detail: { from: row.visibility, to: visibility },
+      }),
+    ],
+    after: [
+      // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
+      DB.prepare(
+        `update package_drafts set generation = generation + 1,
          metadata_json = json_set(metadata_json, '$.visibility', ?2) where package_id = ?1`,
-    ).bind(packageId, visibility),
-  ]);
+      ).bind(packageId, visibility),
+    ],
+  });
   return packageView(c, (await loadPackageRow(c, packageId))!);
 }
 

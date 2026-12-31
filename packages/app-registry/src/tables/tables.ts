@@ -1,7 +1,10 @@
 import * as v from 'valibot';
 import { searchTextCondition } from '../browse/search-text.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
+import { toStatement } from '../d1.ts';
+import { runChange } from '../db/change.ts';
 import { resolveChartHashes } from '../courses/resolve.ts';
 import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/definition.ts';
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
@@ -133,30 +136,6 @@ async function tableFor(c: AppContext, actor: Actor, tableId: string, action: 'a
   throw new Problem(403, 'forbidden', 'You cannot change this difficulty table.');
 }
 
-function auditStatement(
-  c: AppContext,
-  actor: Actor,
-  publisherId: string,
-  action: string,
-  targetId: string,
-  detail: Record<string, unknown>,
-  condition = '1',
-) {
-  return c.env.DB.prepare(
-    `insert into audit_events (id, actor_sub, publisher_id, action, target_id, request_id, created_at, detail_json)
-     select ?, ?, ?, ?, ?, ?, ?, ? where ${condition}`,
-  ).bind(
-    newId(c),
-    actor.sub,
-    publisherId,
-    action,
-    targetId,
-    c.get('requestId'),
-    c.get('deps').now(),
-    JSON.stringify(detail),
-  );
-}
-
 export const tableSearchText = (slug: string, name: string) =>
   `${slug} ${name}`.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -199,7 +178,16 @@ export async function createTable(
         `insert into difficulty_table_drafts (table_id, generation, metadata_json, updated_by_account_sub, updated_at)
          values (?, 1, ?, ?, ?)`,
       ).bind(id, JSON.stringify(metadata), actor.sub, now),
-      auditStatement(c, actor, publisher.id, 'table.create', id, { slug }),
+      toStatement(
+        c,
+        auditStatement(c, {
+          actorSub: actor.sub,
+          publisherId: publisher.id,
+          action: 'table.create',
+          targetId: id,
+          detail: { slug },
+        }),
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -418,9 +406,9 @@ export async function updateTableDraft(
   }
   const DB = c.env.DB;
   const unchanged = `exists (select 1 from difficulty_table_drafts where table_id = ?1 and generation = ?2)`;
-  const statements: D1PreparedStatement[] = [];
+  const entries: D1PreparedStatement[] = [];
   if (checked !== undefined) {
-    statements.push(
+    entries.push(
       DB.prepare(`delete from difficulty_table_draft_entries where table_id = ?1 and ${unchanged}`).bind(
         tableId,
         generation,
@@ -436,23 +424,23 @@ export async function updateTableDraft(
       ).bind(tableId, generation, JSON.stringify(checked.entries)),
     );
   }
-  statements.push(
-    DB.prepare(
+  const updated = await runChange(DB, {
+    before: entries,
+    change: DB.prepare(
       `update difficulty_table_drafts set generation = ?2 + 1, metadata_json = ?3, updated_by_account_sub = ?4,
          updated_at = ?5 where table_id = ?1 and generation = ?2`,
     ).bind(tableId, generation, JSON.stringify(metadata), actor.sub, c.get('deps').now()),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.draft.update',
-      tableId,
-      { generation: generation + 1, fields: Object.keys(patch) },
-      'changes() > 0',
-    ),
-  );
-  const results = await DB.batch(statements);
-  if (results.at(-2)!.meta.changes === 0) throw draftChanged();
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.draft.update',
+        targetId: tableId,
+        detail: { generation: generation + 1, fields: Object.keys(patch) },
+      }),
+    ],
+  });
+  if (!updated) throw draftChanged();
   return readDraft(c, tableId);
 }
 
@@ -497,38 +485,40 @@ export async function publishTable(c: AppContext, actor: Actor, tableId: string,
   const now = c.get('deps').now();
   const DB = c.env.DB;
   const published = `exists (select 1 from difficulty_table_revisions where id = ?1)`;
-  const [inserted] = await DB.batch([
-    DB.prepare(
+  const inserted = await runChange(DB, {
+    change: DB.prepare(
       `insert into difficulty_table_revisions (id, table_id, revision, header_key, data_key, digest, entry_count,
          published_by_account_sub, published_at)
        select ?3, ?1, ?4, ?5, ?6, ?7, ?8, ?9, ?10
        where exists (select 1 from difficulty_table_drafts where table_id = ?1 and generation = ?2)
          and exists (select 1 from difficulty_tables where id = ?1 and next_revision = ?4)`,
     ).bind(tableId, generation, revisionId, revision, headerKey, dataKey, digest, stored.length, actor.sub, now),
-    DB.prepare(
-      `update difficulty_tables set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.publish',
+        targetId: tableId,
+        detail: { revisionId, revision, digest, entries: stored.length },
+      }),
+    ],
+    after: [
+      DB.prepare(
+        `update difficulty_tables set state = 'published', current_revision_id = ?1, next_revision = ?3 + 1, name = ?4,
          symbol = ?5, visibility = ?6, search_text = ?7, updated_at = ?8 where id = ?2 and ${published}`,
-    ).bind(
-      revisionId,
-      tableId,
-      revision,
-      draft.name,
-      draft.symbol,
-      draft.visibility,
-      tableSearchText(searchableSlug(row.id, row.slug), draft.name),
-      now,
-    ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.publish',
-      tableId,
-      { revisionId, revision, digest, entries: stored.length },
-      'changes() > 0',
-    ),
-  ]);
-  if (inserted!.meta.changes === 0) {
+      ).bind(
+        revisionId,
+        tableId,
+        revision,
+        draft.name,
+        draft.symbol,
+        draft.visibility,
+        tableSearchText(searchableSlug(row.id, row.slug), draft.name),
+        now,
+      ),
+    ],
+  });
+  if (!inserted) {
     await bucket.delete([headerKey, dataKey]);
     throw draftChanged();
   }
@@ -540,12 +530,19 @@ export async function yankTable(c: AppContext, actor: Actor, tableId: string): P
   const row = await tableFor(c, actor, tableId, 'publish');
   if (row.state !== 'published') return tableView(c, row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(
+  await runChange(DB, {
+    change: DB.prepare(
       `update difficulty_tables set state = 'yanked', updated_at = ?2 where id = ?1 and state = 'published'`,
     ).bind(tableId, c.get('deps').now()),
-    auditStatement(c, actor, row.owner_publisher_id, 'table.yank', tableId, {}, 'changes() > 0'),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.yank',
+        targetId: tableId,
+      }),
+    ],
+  });
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);
 }
 
@@ -563,27 +560,27 @@ export async function changeTableVisibility(
   const row = await tableFor(c, actor, tableId, 'publish');
   if (row.visibility === visibility) return tableView(c, row);
   const DB = c.env.DB;
-  await DB.batch([
-    DB.prepare(`update difficulty_tables set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`).bind(
-      tableId,
-      visibility,
-      c.get('deps').now(),
-    ),
-    auditStatement(
-      c,
-      actor,
-      row.owner_publisher_id,
-      'table.visibility',
-      tableId,
-      { from: row.visibility, to: visibility },
-      'changes() > 0',
-    ),
-    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
-    DB.prepare(
-      `update difficulty_table_drafts set generation = generation + 1,
+  await runChange(DB, {
+    change: DB.prepare(
+      `update difficulty_tables set visibility = ?2, updated_at = ?3 where id = ?1 and visibility <> ?2`,
+    ).bind(tableId, visibility, c.get('deps').now()),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: row.owner_publisher_id,
+        action: 'table.visibility',
+        targetId: tableId,
+        detail: { from: row.visibility, to: visibility },
+      }),
+    ],
+    after: [
+      // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
+      DB.prepare(
+        `update difficulty_table_drafts set generation = generation + 1,
          metadata_json = json_set(metadata_json, '$.visibility', ?2) where table_id = ?1`,
-    ).bind(tableId, visibility),
-  ]);
+      ).bind(tableId, visibility),
+    ],
+  });
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);
 }
 

@@ -1,8 +1,9 @@
 import { computeManifestDigest, type BMSReleaseManifestV0, type CatalogChart } from '@be-music/registry-schema';
 import * as v from 'valibot';
-import { auditIfChangedStatement } from '../audit.ts';
-import { outboxStatement } from '../catalogs/events.ts';
+import { auditRecord } from '../audit.ts';
+import { outboxRecord } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
+import { changeStatements, runChange } from '../db/change.ts';
 import {
   courseFingerprints,
   type PublishedCourseDefinition,
@@ -189,29 +190,30 @@ async function recomputeRelease(c: AppContext, actor: Actor, input: Input<'relea
       });
     }
   }
-  await DB.batch([
-    DB.prepare(
-      `update chart_revisions set chart_fingerprint = json_extract(j.value, '$.fingerprint') from json_each(?1) j
+  await runChange(DB, {
+    before: [
+      DB.prepare(
+        `update chart_revisions set chart_fingerprint = json_extract(j.value, '$.fingerprint') from json_each(?1) j
        where chart_revisions.id = json_extract(j.value, '$.id')`,
-    ).bind(JSON.stringify(revisions)),
-    DB.prepare('update releases set metadata_manifest_digest = ?2, catalog_charts_json = ?3 where id = ?1').bind(
+      ).bind(JSON.stringify(revisions)),
+    ],
+    change: DB.prepare(
+      'update releases set metadata_manifest_digest = ?2, catalog_charts_json = ?3 where id = ?1',
+    ).bind(
       release.id,
       metadataDigest,
       catalogCharts === undefined ? release.catalog_charts_json : JSON.stringify(catalogCharts),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      action: 'release.recompute-fingerprints',
-      targetId: release.id,
-      detail: { charts: result.changed },
-    }),
-    outboxStatement(
-      c,
-      'release.catalog-metadata-refreshed',
-      { releaseId: release.id },
-      { sql: 'exists (select 1 from releases where id = ?1)', params: [release.id] },
-    ),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        action: 'release.recompute-fingerprints',
+        targetId: release.id,
+        detail: { charts: result.changed },
+      }),
+      outboxRecord(c, 'release.catalog-metadata-refreshed', { releaseId: release.id }),
+    ],
+  });
   return result;
 }
 
@@ -293,16 +295,18 @@ async function recomputeCourses(c: AppContext, actor: Actor, input: Input<'cours
     if (fingerprint === row.course_fingerprint) continue;
     result.changed.push({ courseId: row.id, from: row.course_fingerprint, to: fingerprint });
     statements.push(
-      DB.prepare('update course_revisions set course_fingerprint = ?2, definition_json = ?3 where id = ?1').bind(
-        row.revision_id,
-        fingerprint,
-        JSON.stringify(updated),
-      ),
-      auditIfChangedStatement(c, {
-        actorSub: actor.sub,
-        action: 'course.recompute-fingerprints',
-        targetId: row.id,
-        detail: { revisionId: row.revision_id, from: row.course_fingerprint, to: fingerprint },
+      ...changeStatements({
+        change: DB.prepare(
+          'update course_revisions set course_fingerprint = ?2, definition_json = ?3 where id = ?1',
+        ).bind(row.revision_id, fingerprint, JSON.stringify(updated)),
+        records: [
+          auditRecord(c, {
+            actorSub: actor.sub,
+            action: 'course.recompute-fingerprints',
+            targetId: row.id,
+            detail: { revisionId: row.revision_id, from: row.course_fingerprint, to: fingerprint },
+          }),
+        ],
       }),
     );
   }

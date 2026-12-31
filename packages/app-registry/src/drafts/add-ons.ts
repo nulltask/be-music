@@ -1,5 +1,6 @@
-import { auditIfChangedStatement } from '../audit.ts';
+import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import type { AddOnPolicy } from '../db/schema.ts';
 import { mayPublishFor, publisherAllows } from './access.ts';
 import { notFound } from '../http/problem.ts';
@@ -91,19 +92,21 @@ export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: strin
   if (track === null || (await publisherAllows(c, actor, track.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
-  await c.env.DB.batch([
-    c.env.DB.prepare('update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1').bind(
+  await runChange(c.env.DB, {
+    change: c.env.DB.prepare('update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1').bind(
       policy,
       trackId,
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: track.publisher_id,
-      action: 'track.add-on-policy',
-      targetId: trackId,
-      detail: { policy },
-    }),
-  ]);
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: track.publisher_id,
+        action: 'track.add-on-policy',
+        targetId: trackId,
+        detail: { policy },
+      }),
+    ],
+  });
 }
 
 export async function pendingAddOns(db: D1Database, trackId: string) {
@@ -137,23 +140,25 @@ export async function reviewAddOn(
   if (owner === null || (await publisherAllows(c, actor, owner.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
-  const [result] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const reviewed = await runChange(c.env.DB, {
+    change: c.env.DB.prepare(
       `update drafts set add_on_review_generation = generation, add_on_review = ?4, updated_at = ?5
      where id = ?1 and generation = ?2 and state = 'READY' and add_on_review_generation is not generation
        and exists (select 1 from releases r join distributions bd on bd.id = r.distribution_id
          join tracks t on t.id = bd.track_id where r.id = drafts.add_on_release_id and t.id = ?3
            and t.add_on_policy = 'approval' and r.state = 'published' and r.held_at is null and r.visibility = 'public')`,
     ).bind(draftId, generation, trackId, decision, c.get('deps').now()),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: owner.publisher_id,
-      action: 'draft.add-on-review',
-      targetId: draftId,
-      detail: { trackId, generation, decision },
-    }),
-  ]);
-  if (result!.meta.changes === 0) throw notFound('The pending add-on registration');
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: owner.publisher_id,
+        action: 'draft.add-on-review',
+        targetId: draftId,
+        detail: { trackId, generation, decision },
+      }),
+    ],
+  });
+  if (!reviewed) throw notFound('The pending add-on registration');
 }
 
 /** The pending generation's main BMS owner may try it before making a decision. */

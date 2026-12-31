@@ -2,9 +2,10 @@ import { rightsSchema, REGISTRY_LIMITS } from '@be-music/registry-schema';
 import { and, desc, eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
-import { auditIfChangedStatement, auditStatement } from '../audit.ts';
+import { auditRecord, auditStatement } from '../audit.ts';
 import { toStatement } from '../d1.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
+import { runChange } from '../db/change.ts';
 import {
   ADD_ON_POLICIES,
   distributions,
@@ -19,7 +20,7 @@ import { notFound, Problem, type ProblemCode } from '../http/problem.ts';
 import type { PublisherView } from '../publishers/publishers.ts';
 import { publisherAllows, requirePublisher, type DraftAction } from './access.ts';
 import {
-  draftRightsStatements,
+  draftRightsRecords,
   latestRightsDeclaration,
   makeRightsDeclaration,
   missingRightsUses,
@@ -401,8 +402,8 @@ export async function updateDraftConfig(
   };
   const DB = c.env.DB;
   const moved = `exists (select 1 from drafts where id = ?1 and generation = ?3)`;
-  const [updated] = await DB.batch([
-    toStatement(
+  const updated = await runChange(DB, {
+    change: toStatement(
       c,
       db
         .update(drafts)
@@ -415,31 +416,34 @@ export async function updateDraftConfig(
         })
         .where(and(eq(drafts.id, draftId), eq(drafts.generation, expectedGeneration), eq(drafts.state, draft.state))),
     ),
-    auditIfChangedStatement(c, {
-      actorSub: actor.sub,
-      publisherId: draft.publisherId,
-      action: 'draft.update',
-      targetId: draftId,
-      detail: { generation: next.generation, fields: Object.keys(patch) },
-    }),
-    ...(declaration === undefined ? [] : draftRightsStatements(c, declaration)),
+    records: [
+      auditRecord(c, {
+        actorSub: actor.sub,
+        publisherId: draft.publisherId,
+        action: 'draft.update',
+        targetId: draftId,
+        detail: { generation: next.generation, fields: Object.keys(patch) },
+      }),
+      ...(declaration === undefined ? [] : draftRightsRecords(c, declaration)),
+    ],
     // The stopped scan and the inventory it reads follow the draft to its new generation, or a retry would be refused
     // as a job of an older generation and the draft could only leave FAILED or CANCELLED by uploading again.
-    ...(stopped?.kind === 'scan'
-      ? [
-          DB.prepare(
-            `update jobs set generation = ?3
+    after:
+      stopped?.kind === 'scan'
+        ? [
+            DB.prepare(
+              `update jobs set generation = ?3
              where id = ?4 and draft_id = ?1 and generation = ?2 and state in ('failed', 'cancelled') and ${moved}`,
-          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
-          DB.prepare(
-            `update upload_inventory set generation = ?3
+            ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+            DB.prepare(
+              `update upload_inventory set generation = ?3
              where draft_id = ?1 and generation = ?2 and ${moved}
                and exists (select 1 from jobs where id = ?4 and generation = ?3)`,
-          ).bind(draftId, expectedGeneration, next.generation, stopped.id),
-        ]
-      : []),
-  ]);
-  if (updated!.meta.changes === 0) {
+            ).bind(draftId, expectedGeneration, next.generation, stopped.id),
+          ]
+        : [],
+  });
+  if (!updated) {
     // The scan started or finished between the read and the update: the draft is at the same generation in its next
     // state, so the edit is read again from there. A READY draft does not move without a new generation.
     if (scanning && retriesWhileScanning > 0) {
