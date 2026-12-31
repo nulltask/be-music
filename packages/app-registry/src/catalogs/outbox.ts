@@ -1,6 +1,7 @@
 import {
   advanceCatalogs,
   catalogsNamingPublisher,
+  catalogsNamingTrack,
   catalogsOfPackage,
   catalogsOfRelease,
   currentCatalog,
@@ -72,7 +73,7 @@ async function handleEvent(ctx: CatalogContext, type: string, payload: Record<st
 async function catalogsOfEvent(
   ctx: CatalogContext,
   type: string,
-  { releaseId, packageId, publisherId }: Record<string, unknown>,
+  { releaseId, packageId, publisherId, trackId }: Record<string, unknown>,
 ): Promise<CatalogTarget[]> {
   if (!isOutboxEvent(type)) throw new Error('unknown event');
   const scope = OUTBOX_EVENTS[type];
@@ -83,6 +84,10 @@ async function catalogsOfEvent(
   if (scope === 'publisher') {
     if (typeof publisherId !== 'string') throw new Error('the event names no Publisher');
     return catalogsNamingPublisher(ctx, publisherId);
+  }
+  if (scope === 'track') {
+    if (typeof trackId !== 'string') throw new Error('the event names no Track');
+    return catalogsNamingTrack(ctx, trackId);
   }
   if (typeof releaseId !== 'string') throw new Error('the event names no Release');
   const targets = await catalogsOfRelease(ctx, releaseId);

@@ -70,6 +70,7 @@ describe('the outbox', () => {
       'native-release': { releaseId: release.id },
       package: { packageId },
       publisher: { publisherId: release.publisherId },
+      track: { trackId: release.trackId },
     };
     for (const [type, scope] of Object.entries(OUTBOX_EVENTS)) {
       const before = await generations();
@@ -133,6 +134,7 @@ describe('the outbox', () => {
     ['an event that names no Release', 'release.published', {}],
     ['an event that names no Package', 'package.published', {}],
     ['an event that names no Publisher', 'publisher.renamed', {}],
+    ['an event that names no Track', 'track.renamed', {}],
   ])('keeps %s, and sets it aside after the last attempt', async (id, type, payload) => {
     await put(id, type, payload);
     let now = Date.now();
