@@ -224,7 +224,7 @@ export async function browseArtists(
       if (skipped > limit) {
         const before = await c.env.DB.prepare(`${preceding} order by id asc limit 1 offset ?`)
           .bind(...values, limit)
-          .first<{ id: string }>();
+          .first<Row<'publishers', 'id'>>();
         previousCursor = before?.id ?? null;
       }
     }
@@ -343,7 +343,7 @@ export async function browseTracks(
           `${matches} and (t.created_at, t.id) >= (?, ?) order by t.created_at, t.id limit 1 offset ?`,
         )
           .bind(...params, Number(time), id, limit)
-          .first<{ created_at: number; id: string }>();
+          .first<Row<'tracks', 'created_at' | 'id'>>();
         if (before) previousCursor = `${before.created_at}.${before.id}`;
       }
     }
