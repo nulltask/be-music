@@ -3,6 +3,7 @@ import { Rectangle, Sprite, Texture, TextureSource } from 'pixi.js';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import type { PlayStage } from '../types.ts';
 import { BGA_VIDEO_DRIFT_SECONDS, resolveBGAVideoResync, renderBGA, type BGARendererContext } from './bga-renderer.ts';
 
 describe('resolveBGAVideoResync', () => {
@@ -45,6 +46,7 @@ describe('POOR BGA on the pause-aware millisecond clock', () => {
     };
     const ctx = {
       play,
+      playFrame: { stage: 'playing' },
       options: {},
       bgaLayerPool: { begin: () => {}, end: () => {} },
       bgaTargetsScratch: [],
@@ -91,7 +93,6 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
       playClock: () => 0,
       audioContextStartTime: 1,
       playbackTempo: 1,
-      paused: false,
       bgaActiveVideos: {},
       bgaVideos: new Map(),
       bgaSubRegionOrigins: new Map(),
@@ -116,8 +117,10 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
         ['second', textures[2]!],
       ]),
     };
+    const frame: { stage: PlayStage } = { stage: 'playing' };
     const ctx = {
       play,
+      playFrame: frame,
       options: {},
       bgaTargetsScratch: [],
       bgaLayerPool: {
@@ -138,6 +141,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     return {
       ctx,
       play,
+      frame,
       textures,
       sprites,
       labels: () => sprites.map((sprite) => sprite.label),
@@ -441,7 +445,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
       expect(outgoing.play).toHaveBeenCalledTimes(2);
       outgoing.pause();
       incoming.pause();
-      state.play.paused = true;
+      state.frame.stage = 'paused';
       state.ctx.play.bgaActiveVideos = {};
       renderBGA(state.ctx, 9);
       expect([outgoing.currentTime, incoming.currentTime]).toEqual([9, 4]);
@@ -502,7 +506,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     expect(first.currentTime).toBe(1); // another cue on 07 restarts the same BMP
     first.pause();
     second.pause();
-    state.play.paused = true;
+    state.frame.stage = 'paused';
     state.play.bgaActiveVideos = {};
     renderBGA(state.ctx, 3);
     expect(first.currentTime).toBe(2);
@@ -673,7 +677,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     renderBGA(state.ctx, 3.3);
     expect(video.play).toHaveBeenCalledTimes(2);
     video.ended = false;
-    state.play.paused = true;
+    state.frame.stage = 'paused';
     renderBGA(state.ctx, 3.4);
     expect(video.play).toHaveBeenCalledTimes(2);
     state.dispose();
@@ -708,7 +712,6 @@ describe("a chart's own video on the built-in/LR2 renderer", () => {
       playClock: () => 0,
       audioContextStartTime: 1,
       playbackTempo: 1,
-      paused: false,
       bgaActiveVideos: {} as Record<string, unknown>,
       bgaVideos: new Map([[KEY, { video, objectURL: 'blob:own', file: { command, rate: 2, startSeconds: 1 } }]]),
       bgaSubRegionOrigins: new Map(),
@@ -724,8 +727,10 @@ describe("a chart's own video on the built-in/LR2 renderer", () => {
       ]),
       bgaLayerTextures: new Map<string, Texture>(),
     };
+    const frame: { stage: PlayStage } = { stage: 'playing' };
     const ctx = {
       play,
+      playFrame: frame,
       options: {},
       bgaTargetsScratch: [],
       bgaLayerPool: {
@@ -746,6 +751,7 @@ describe("a chart's own video on the built-in/LR2 renderer", () => {
     return {
       ctx,
       play,
+      frame,
       video,
       labels: () => sprites.map((sprite) => sprite.label),
       dispose: () => {
@@ -780,7 +786,7 @@ describe("a chart's own video on the built-in/LR2 renderer", () => {
     renderBGA(state.ctx, 7);
     expect(state.video.currentTime).toBe(5);
     state.video.pause();
-    state.play.paused = true;
+    state.frame.stage = 'paused';
     state.play.bgaActiveVideos = {};
     renderBGA(state.ctx, 3);
     expect(state.video.currentTime).toBe(7);

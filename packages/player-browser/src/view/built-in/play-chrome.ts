@@ -45,7 +45,7 @@ import type {
   BeMusicJudgmentState,
   BeMusicStage,
 } from '../../skin/be-music/types.ts';
-import type { PlayFrame, PlayfieldBGATarget, PlayfieldStage } from '../types.ts';
+import type { JudgeSideState, PlayFrame, PlayfieldBGATarget, PlayfieldStage, SecondPlayerStanding } from '../types.ts';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../stage/design.ts';
 import { BGA } from '../shared/play-constants.ts';
 import { resolveKeyBeamAlpha } from '../shared/playfield/key-beam.ts';
@@ -121,10 +121,22 @@ export interface PlayChromeContext {
   readonly play: PlayfieldRuntime;
   readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects' | 'nonstop' | 'practiceRange'>>;
   readonly audioFrame: AudioFeatures | undefined;
-  /** The frame being drawn, for what it carries beside the play: the best record, the course and the player. */
-  readonly playFrame?:
-    | Pick<PlayFrame, 'scoreTargets' | 'course' | 'playerName' | 'playOptions' | 'progress' | 'autoPlay'>
-    | undefined;
+  /** The frame being drawn. */
+  readonly playFrame: Pick<
+    PlayFrame,
+    | 'scoreTargets'
+    | 'course'
+    | 'playerName'
+    | 'playOptions'
+    | 'progress'
+    | 'autoPlay'
+    | 'state'
+    | 'standing'
+    | 'second'
+    | 'seconds'
+    | 'bpm'
+    | 'heldLanes'
+  >;
 }
 
 type SongInfoRuntime = Pick<
@@ -167,7 +179,7 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     cached.playVariant === ctx.play.chartPlayVariant &&
     cached.footPedalChannel === ctx.play.footPedalChannel &&
     cached.layoutMode === ctx.layoutMode &&
-    cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
+    cached.twoPlayer === ctx.play.twoPlayer &&
     cached.playSide === ctx.play.playSide &&
     cached.stage === stage
   ) {
@@ -179,14 +191,14 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     ctx.play.chartPlayVariant,
     ctx.layoutMode,
     stage,
-    ctx.play.secondPlayer !== undefined,
+    ctx.play.twoPlayer,
     ctx.play.playSide,
     ctx.play.footPedalChannel,
   );
   ctx.laneGeometryCache = {
     laneChannels: ctx.play.laneChannels,
     laneCount: ctx.play.laneChannels.length,
-    twoPlayer: ctx.play.secondPlayer !== undefined,
+    twoPlayer: ctx.play.twoPlayer,
     playSide: ctx.play.playSide,
     playVariant: ctx.play.chartPlayVariant,
     footPedalChannel: ctx.play.footPedalChannel,
@@ -198,33 +210,33 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
 }
 
 export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): SkinlessGameplayChromeRuntime {
-  const total = ctx.play.score.total > 0 ? ctx.play.score.total : 0;
-  const play = ctx.play.playState;
-  const seconds = ctx.play.currentSeconds();
+  const frame = ctx.playFrame;
+  const { state: play, seconds, second } = frame;
+  const { score, gauge, judgeSides: plates } = frame.standing;
+  const total = Math.max(0, score.total);
   const chartLengthSeconds = ctx.play.resolveChartDurationSeconds();
   const usesPlayer2 = ctx.play.laneChannels.some((channel) => resolvePlayLaneSide(ctx.play, channel) === '2P');
   const judgeSides: SkinlessGameplayJudgeState[] = [];
   // A chart's HIDJUDGE (#931) hides the judgment display as LR2's SILENT does.
   const hidesJudge =
-    ctx.playFrame?.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
+    frame.playOptions.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
     // The player's own switch (AC 34's 判定文字の表示位置, OFF).
-    ctx.playFrame?.playOptions.judgeDisplay === 'OFF';
-  const frame = ctx.playFrame;
-  const best = frame?.scoreTargets?.bestEXScore;
-  const target = frame?.scoreTargets?.targetEXScore;
-  const targetPace = frame?.scoreTargets?.targetPaceEXScore;
-  const targetLabel = frame?.scoreTargets?.targetLabel;
-  const judgmentTotals = countJudgmentTotals(ctx.play.score);
-  const targetDiff = resolveJudgeTargetDiff(frame?.playOptions, {
-    exScore: ctx.play.score.exScore,
+    frame.playOptions.judgeDisplay === 'OFF';
+  const best = frame.scoreTargets?.bestEXScore;
+  const target = frame.scoreTargets?.targetEXScore;
+  const targetPace = frame.scoreTargets?.targetPaceEXScore;
+  const targetLabel = frame.scoreTargets?.targetLabel;
+  const judgmentTotals = countJudgmentTotals(score);
+  const targetDiff = resolveJudgeTargetDiff(frame.playOptions, {
+    exScore: score.exScore,
     exScoreMax: total * 2,
     totalNotes: total,
-    perfect: ctx.play.score.perfect,
-    great: ctx.play.score.great,
-    good: ctx.play.score.good,
-    bad: ctx.play.score.bad,
-    poor: ctx.play.score.shownPoor,
+    perfect: score.perfect,
+    great: score.great,
+    good: score.good,
+    bad: score.bad,
+    poor: score.shownPoor,
     judgmentTotals,
     targetEXScore: target !== undefined && target > 0 ? target : undefined,
     targetPaceEXScore: target !== undefined && target > 0 ? targetPace : undefined,
@@ -233,16 +245,16 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     if (side === '2P' && !usesPlayer2) {
       continue;
     }
-    const state = ctx.play.judgeSideState[side];
+    const state = plates[side];
     // LR2's SILENT automatic judge timing shows no judgment or combo.
     if (state.judge && seconds <= state.until && !hidesJudge) {
       judgeSides.push({
         side,
         judge: state.judge,
         combo: state.combo,
-        details: resolveJudgeDetails(ctx.playFrame?.playOptions, state.timings, seconds),
+        details: resolveJudgeDetails(frame.playOptions, state.timings, seconds),
         // The 2P side of a BATTLE play is the second player's, whose score the target does not pace.
-        targetDiff: side === '2P' && ctx.play.secondPlayer !== undefined ? undefined : targetDiff,
+        targetDiff: side === '2P' && second !== undefined ? undefined : targetDiff,
       });
     }
   }
@@ -261,40 +273,40 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     targetEXScore: target !== undefined && target > 0 ? target : undefined,
     targetPaceEXScore: target !== undefined && target > 0 ? targetPace : undefined,
     targetLabel,
-    course: frame?.course,
-    playerName: frame?.playerName,
-    random1P: frame?.playOptions.random1P,
+    course: frame.course,
+    playerName: frame.playerName,
+    random1P: frame.playOptions.random1P,
     tempo: ctx.play.tempo,
     chartTitle: songInfo.chartTitle,
     chartArtist: songInfo.chartArtist,
     chartGenre: songInfo.chartGenre,
     songInfoFade: songInfo.songInfoFade,
-    // The scroll above runs on the chart's tempo; a NONSTOP readout shows the stage's own BPM — see `displayBPM`.
-    bpm: ctx.play.displayBPM(seconds) ?? bpm,
+    // The scroll above runs on the chart's tempo; a NONSTOP readout shows the stage's own BPM — see `PlayFrame.bpm`.
+    bpm: frame.bpm ?? bpm,
     // The player's hi-speed, as the select panel and the host show it (HS-FIX scales only the scroll).
     hiSpeed: play.view.hiSpeed.player,
     floatingHiSpeed: play.view.hiSpeed.floating ? true : undefined,
-    score: ctx.play.score.score,
-    exScore: ctx.play.score.exScore,
+    score: score.score,
+    exScore: score.exScore,
     exScoreMax: total * 2,
     combo: play.combo,
     maxCombo: play.maxCombo,
-    perfect: ctx.play.score.perfect,
-    great: ctx.play.score.great,
-    good: ctx.play.score.good,
-    bad: ctx.play.score.bad,
-    poor: ctx.play.score.shownPoor,
+    perfect: score.perfect,
+    great: score.great,
+    good: score.good,
+    bad: score.bad,
+    poor: score.shownPoor,
     judgmentTotals,
-    gauge: gaugePercent(ctx.play.gaugeState),
-    clearThreshold: gaugeBorderPercent(ctx.play.gaugeState),
+    gauge: gaugePercent(gauge),
+    clearThreshold: gaugeBorderPercent(gauge),
     laneCount: ctx.play.laneChannels.length,
     laneChannels: ctx.play.laneChannels,
     playVariant: resolveLanePlayVariant(ctx.play.chartPlayVariant, ctx.play.footPedalChannel),
-    lastJudge: seconds <= ctx.play.lastJudgeUntil && !hidesJudge ? ctx.play.lastJudge : undefined,
+    lastJudge: seconds <= frame.standing.lastJudgeUntil && !hidesJudge ? frame.standing.lastJudge : undefined,
     judgeSides,
-    rank: total <= 0 ? undefined : resolveDXRankLabel(ctx.play.score.exScore, total),
-    secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
-    autoplay: ctx.playFrame?.autoPlay === true,
+    rank: total <= 0 ? undefined : resolveDXRankLabel(score.exScore, total),
+    secondPlayer: second !== undefined ? secondPlayerRuntime(second) : undefined,
+    autoplay: frame.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
     // The camera fills the BGA frame even on a chart without a BGA; a BGA none of whose files loaded shows as none.
     hasBGA:
@@ -308,21 +320,24 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     chartBeat: currentBeat,
     scratchInputs: Object.fromEntries(ctx.play.scratchInputs ?? []),
     keyBeams: Object.fromEntries(
-      ctx.play.laneChannels.map((channel) => [channel, resolveKeyBeamAlpha(ctx.play, channel, 120, nowMs)]),
+      ctx.play.laneChannels.map((channel) => [
+        channel,
+        resolveKeyBeamAlpha(ctx.play, frame.heldLanes, channel, 120, nowMs),
+      ]),
     ),
     ghostSide: ctx.play.ghostSide || undefined,
     rulesetLabel: ctx.play.resolveJudgeRuleset(),
-    gaugeLabel: formatGaugeLabel(ctx.play.gaugeState.type) ?? 'GROOVE',
-    gaugeSurvival: ctx.play.gaugeState.survival === true,
-    fast: ctx.play.fastCount,
-    slow: ctx.play.slowCount,
+    gaugeLabel: formatGaugeLabel(gauge.type) ?? 'GROOVE',
+    gaugeSurvival: gauge.survival === true,
+    fast: frame.standing.fastCount,
+    slow: frame.standing.slowCount,
     totalNotes: total,
-    fullCombo: ctx.play.score.fullCombo,
+    fullCombo: score.fullCombo,
     // While assets load the count-in waits: the skin shows NOW LOADING instead.
     chartMs: ctx.play.assetsLoading ? undefined : ctx.play.resolveChartMs(),
     loading: ctx.play.assetsLoading,
-    loadingProgress: ctx.playFrame?.progress,
-    judgeAtMs: ctx.play.lastJudgeAt,
+    loadingProgress: frame.progress,
+    judgeAtMs: frame.standing.lastJudgeAt,
     impulseAtMs: ctx.play.lastImpulseAt,
     impulseKind: ctx.play.lastImpulseKind,
     effects: ctx.options.beMusicEffects ?? 'full',
@@ -333,7 +348,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     chart: ctx.play.chart,
     lastJudgeDeltaMs: play.lastJudgeDeltaMs,
     judgeTimings: recentJudgeTimings(play),
-    hidesJudgeCounts: ctx.playFrame?.playOptions.judgeCounts === false,
+    hidesJudgeCounts: frame.playOptions.judgeCounts === false,
     minBPM: ctx.play.shownBPMRange?.minBPM,
     maxBPM: ctx.play.shownBPMRange?.maxBPM,
     mainBPM: ctx.play.chartBPMRange?.mainBPM,
@@ -368,7 +383,7 @@ const NO_JUDGE_DETAILS: readonly BeMusicJudgeDetail[] = [];
  */
 export function resolveJudgeDetails(
   options: Pick<PlayOptions, 'judgeDetail' | 'judgeDetailSplit'> | undefined,
-  timings: PlayfieldRuntime['judgeSideState']['1P']['timings'],
+  timings: JudgeSideState['timings'],
   seconds: number,
 ): readonly BeMusicJudgeDetail[] {
   const mode = options?.judgeDetail ?? 'OFF';
@@ -412,7 +427,7 @@ function withLiftLines(ctx: BeMusicLayoutContext, layout: BeMusicGameplayLayout)
   const bga = layout.bga && resolveDisplayedBGA(ctx, layout.bga, resolveLaneGeometry(ctx));
   if (bga !== layout.bga) layout = { ...layout, bga };
   const judgeOffsetY = resolveJudgeOffsetY(
-    ctx.playFrame?.playOptions.judgePosition ?? 0,
+    ctx.playFrame.playOptions.judgePosition,
     layout.playfield.top,
     layout.playfield.judgementY,
   );
@@ -437,7 +452,7 @@ export interface BGATargetsContext extends LaneGeometryContext {
 export interface BeMusicLayoutContext extends LaneGeometryContext {
   readonly drawsLift?: boolean;
   /** The frame being drawn, for its judgment position. */
-  readonly playFrame?: PlayChromeContext['playFrame'];
+  readonly playFrame: Pick<PlayFrame, 'playOptions'>;
   beMusicLayout:
     | {
         twoPlayer: boolean;
@@ -556,7 +571,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
     cached.layoutMode === ctx.layoutMode &&
     cached.variant === ctx.play.chartPlayVariant &&
     cached.footPedalChannel === ctx.play.footPedalChannel &&
-    cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
+    cached.twoPlayer === ctx.play.twoPlayer &&
     cached.playSide === ctx.play.playSide &&
     cached.stage === stage
   ) {
@@ -568,13 +583,13 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
       playVariant: ctx.play.chartPlayVariant,
       ...(ctx.play.footPedalChannel !== undefined ? { footPedalChannel: ctx.play.footPedalChannel } : {}),
       layoutMode: ctx.layoutMode,
-      twoPlayer: ctx.play.secondPlayer !== undefined,
+      twoPlayer: ctx.play.twoPlayer,
       ...(ctx.play.playSide !== undefined ? { playSide: ctx.play.playSide } : {}),
     },
     stage,
   );
   ctx.beMusicLayout = {
-    twoPlayer: ctx.play.secondPlayer !== undefined,
+    twoPlayer: ctx.play.twoPlayer,
     playSide: ctx.play.playSide,
     layoutMode: ctx.layoutMode,
     channels: ctx.play.laneChannels,
@@ -588,6 +603,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
 
 /** What {@link renderBuiltInChrome} draws into: the chrome layers and pools, the BGA layer and the Be-Music binding. */
 export interface BuiltInChromeContext extends PlayChromeContext, BeMusicLayoutContext {
+  readonly playFrame: PlayChromeContext['playFrame'];
   readonly skinLayer: Container;
   readonly overlayLayer: Container;
   readonly bgaLayer: Container;
@@ -634,23 +650,23 @@ export function renderBuiltInChrome(
 }
 
 /** The 2P player's HUD figures in a two-player play, read off its own play state and scores. */
-function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer']>): BeMusicSecondPlayerRuntime {
+function secondPlayerRuntime(second: SecondPlayerStanding): BeMusicSecondPlayerRuntime {
   const total = Math.max(0, second.score.total);
   return {
     score: second.score.score,
     exScore: second.score.exScore,
     exScoreMax: total * 2,
-    combo: second.playState.combo,
-    maxCombo: second.playState.maxCombo,
+    combo: second.state.combo,
+    maxCombo: second.state.maxCombo,
     perfect: second.score.perfect,
     great: second.score.great,
     good: second.score.good,
     bad: second.score.bad,
     poor: second.score.shownPoor,
     judgmentTotals: countJudgmentTotals(second.score),
-    gauge: second.playState.gauge,
+    gauge: second.state.gauge,
     ...(second.gauge !== undefined && second.gauge.max > 0 ? { clearThreshold: gaugeBorderPercent(second.gauge) } : {}),
-    gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.playState.gaugeType) ?? 'GROOVE',
+    gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.state.gaugeType) ?? 'GROOVE',
     gaugeSurvival: second.gauge?.survival === true,
     ...(second.name !== undefined ? { name: second.name } : {}),
     ...(total > 0 ? { rank: resolveDXRankLabel(second.score.exScore, total) } : {}),

@@ -47,8 +47,8 @@ import {
 import { resolveBMZBPMLeadMs, withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { type ChartPlayVariant, type ResolvedChart } from '@be-music/chart-model';
-import type { PlayerGaugeSummary, PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { RulesetId, ScoreSummary } from '@be-music/player-engine/ruleset';
+import type { PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { CourseView, HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import { BEATORAJA_HI_SPEED_SCALE } from '@be-music/player-scene-model';
@@ -198,9 +198,6 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly invisibleNotes: readonly PlayerUIFrameNote[];
   /** The engine's latest frame; `undefined` before its first. */
   readonly engineFrame: Readonly<PlayerUIFramePayload> | undefined;
-  /** The engine's counts as the play started (all 0 but the total), for the intro before its first frame. */
-  readonly score: ScoreSummary;
-  readonly gaugeState: PlayerGaugeSummary;
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly bgaTextures: ReadonlyMap<string, Texture>;
   readonly bgaSubRegionOrigins?: ReadonlyMap<string, { x: number; y: number }>;
@@ -235,7 +232,6 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly chartStartSeconds: number;
   /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
   readonly playedTempo: PlayedTempo;
-  currentSeconds(): number;
   currentBeat(seconds: number): number;
   isIntroPlaying(): boolean;
   resolveChartDurationSeconds(): number;
@@ -302,6 +298,9 @@ export class BeatorajaPlayView implements PlayView {
   private loaded = false;
   private wasPaused = false;
   private state: PlayState | undefined;
+  /** The gauge and the chart second of the frame being drawn. */
+  private gauge: PlayFrame['standing']['gauge'] | undefined;
+  private seconds: number;
   private indicator: Text | undefined;
   private indicatorShownAt = 0;
   private disposed = false;
@@ -309,13 +308,14 @@ export class BeatorajaPlayView implements PlayView {
   public constructor(kit: BeatorajaKit, play: BeatorajaPlayRuntime, options: BeatorajaPlayViewOptions = {}) {
     this.kit = kit;
     this.play = play;
+    this.seconds = play.chartStartSeconds;
     this.options = options;
     this.timing = resolveBeatorajaPlayTiming(kit.kit.skin);
     this.chartImages = new BeatorajaViewChartImages(
       play.chart,
       options.source,
       options.nonstop !== undefined
-        ? { stages: options.nonstop.stages, currentSeconds: () => play.currentSeconds() }
+        ? { stages: options.nonstop.stages, currentSeconds: () => this.seconds }
         : undefined,
       { pomyuChara: true, loadScreenPhase: () => (play.assetsLoading ? 'loading' : 'ready') },
     );
@@ -511,7 +511,7 @@ export class BeatorajaPlayView implements PlayView {
         resolveChangedModeGauges: () =>
           changedModeGauges(
             this.play.preparedChart ?? {},
-            this.play.gaugeState.source ?? this.play.options?.judgeRuleset ?? 'lr2',
+            this.gauge?.source ?? this.play.options?.judgeRuleset ?? 'lr2',
             this.play.chartPlayVariant,
           ),
         resolveBPMGraphData: () => prepared.bpmGraph,
@@ -605,6 +605,8 @@ export class BeatorajaPlayView implements PlayView {
     stage.fitTo(host);
     const play = this.play;
     this.state = frame.state;
+    this.gauge = frame.standing.gauge;
+    this.seconds = frame.seconds;
     this.playOptions = frame.playOptions;
     for (const event of frame.events) {
       if (event.kind === 'load-end') this.loaded = true;

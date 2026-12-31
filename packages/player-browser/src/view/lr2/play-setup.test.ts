@@ -20,7 +20,6 @@ function createPlay(overrides: object = {}): PlayfieldRuntime {
     timingResolver: { tempoPoints: [{}] },
     hasBGA: false,
     shownBPMRange: { minBPM: 120, maxBPM: 120, mainBPM: 120 },
-    gaugeState: { effectiveTotal: 0 },
     ...overrides,
   } as unknown as PlayfieldRuntime;
 }
@@ -28,7 +27,8 @@ function createPlay(overrides: object = {}): PlayfieldRuntime {
 const PLAY = createPlay();
 const OPTIONS: PlayOptions = DEFAULT_PLAY_OPTIONS;
 const VOLUMES = { key: 0.5, bgm: 1 };
-const FRAME = { playOptions: OPTIONS, autoPlay: false, volumes: VOLUMES };
+const gaugeOf = (effectiveTotal: number, current = 20) => ({ standing: { gauge: { effectiveTotal, current } } });
+const FRAME = { playOptions: OPTIONS, autoPlay: false, volumes: VOLUMES, ...gaugeOf(0) };
 const SOURCE = readLR2PlaySetupSource(PLAY, FRAME);
 const SKIN = {
   customOps: [900],
@@ -39,25 +39,25 @@ const changed = (play: object, frame: object = {}) =>
 
 describe('LR2 play setup', () => {
   test('is the same while the play hands over the same values, in new objects too', () => {
-    const secondPlayer = (exScore: number) => ({ score: { exScore } });
+    const second = (exScore: number) => ({ second: { score: { exScore } } });
     expect(isSameLR2PlaySetupSource(SOURCE, changed({}))).toBe(true);
     const copies = { playOptions: { ...OPTIONS }, volumes: { ...VOLUMES } };
     expect(isSameLR2PlaySetupSource(SOURCE, changed({}, copies))).toBe(true);
-    const battle = changed({ secondPlayer: secondPlayer(0) });
-    expect(isSameLR2PlaySetupSource(battle, changed({ secondPlayer: secondPlayer(2) }))).toBe(true);
+    const battle = changed({}, second(0));
+    expect(isSameLR2PlaySetupSource(battle, changed({}, second(2)))).toBe(true);
     // Nor does what the engine says of the gauge besides its TOTAL count.
-    expect(isSameLR2PlaySetupSource(SOURCE, changed({ gaugeState: { effectiveTotal: 0, current: 80 } }))).toBe(true);
+    expect(isSameLR2PlaySetupSource(SOURCE, changed({}, gaugeOf(0, 80)))).toBe(true);
   });
 
   test.each<[string, object, object?]>([
-    ['the TOTAL', { gaugeState: { effectiveTotal: 260 } }],
+    ['the TOTAL', {}, gaugeOf(260)],
     ['the notes', { notes: [note('11'), note('12')] }],
     ['the timing', { timingResolver: { tempoPoints: [{}, {}] } }],
     ['the lanes', { laneChannels: ['16', '11', '21'] }],
     ['the play variant', { chartPlayVariant: '14' }],
     ['the BPM range', { shownBPMRange: { minBPM: 60, maxBPM: 240, mainBPM: 120 } }],
     ['the BGA', { hasBGA: true }],
-    ['a 2P player', { secondPlayer: {} }],
+    ['a 2P player', {}, { second: {} }],
     ['the play options', {}, { playOptions: { ...OPTIONS, hiSpeed: 9 } }],
     ['a volume', {}, { volumes: { ...VOLUMES, key: 1 } }],
     ['the player', {}, { playerName: 'DJ' }],
@@ -75,7 +75,7 @@ describe('LR2 play setup', () => {
   });
 
   test('is made of what its source holds', () => {
-    expect(createLR2PlaySetup(readLR2PlaySetupSource(PLAY), { autoPlay: true }, SKIN)).toMatchObject({
+    expect(createLR2PlaySetup(changed({}, { autoPlay: true }), {}, SKIN)).toMatchObject({
       bpmRange: { min: 120, max: 120 },
       features: { longNote: false, bpmChange: false, bga: false },
       options: { autoPlay: true, bga: 'ON' },
@@ -84,10 +84,10 @@ describe('LR2 play setup', () => {
       flipResult: true,
     });
     const later = changed(
-      { gaugeState: { effectiveTotal: 260 }, notes: [note('12', 4)], timingResolver: { tempoPoints: [{}, {}] } },
-      { playerName: 'DJ' },
+      { notes: [note('12', 4)], timingResolver: { tempoPoints: [{}, {}] } },
+      { playerName: 'DJ', ...gaugeOf(260) },
     );
-    expect(createLR2PlaySetup(later, { autoPlay: true }, SKIN)).toMatchObject({
+    expect(createLR2PlaySetup(later, {}, SKIN)).toMatchObject({
       gaugeTotal: 260,
       playerName: 'DJ',
       features: { longNote: true, bpmChange: true, bga: false },

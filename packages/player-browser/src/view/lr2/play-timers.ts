@@ -51,17 +51,25 @@ export interface LR2PlayTimerSource {
    */
   readonly keyBeamStartedAt: Map<string, number>;
   readonly keyBeamFadeStartedAt: Map<string, number>;
-  readonly pressedChannels: ReadonlySet<string>;
-  /** The gauge of the play, which may be full before the first note. */
-  readonly gaugeState?: LR2StartGauge;
-  /** The 2P player of a two-player play: its gauge as a seek leaves it, and that the full combo is one side's. */
-  readonly secondPlayer?:
-    | { readonly playState: { readonly gauge: number }; readonly gauge?: LR2StartGauge }
-    | undefined;
   playClock(): number;
   isIntroPlaying(): boolean;
-  currentSeconds(): number;
   currentBeat(seconds: number): number;
+}
+
+/** The view the timers run for, which has the play and the frame it draws. */
+export interface LR2PlayTimerView {
+  readonly play: LR2PlayTimerSource;
+  readonly playFrame: LR2PlayTimerFrame;
+}
+
+/** What the timers read of the frame being drawn (`PlayFrame`'s members of these names). */
+export interface LR2PlayTimerFrame {
+  readonly seconds: number;
+  readonly heldLanes: ReadonlySet<string>;
+  /** The gauge of the play, which may be full before the first note. */
+  readonly standing: { readonly gauge: LR2StartGauge };
+  /** The 2P player of a two-player play: its gauge as a seek leaves it, and that the full combo is one side's. */
+  readonly second?: { readonly state: { readonly gauge: number }; readonly gauge?: LR2StartGauge };
 }
 
 /** A player of the frame being drawn, for the timers no moment of the play starts ({@link LR2PlayTimers.follow}). */
@@ -94,7 +102,7 @@ type TimerHandle = ReturnType<typeof setTimeout>;
 
 /** The LR2 play screen's timers. See the module comment. */
 export class LR2PlayTimers {
-  private readonly play: LR2PlayTimerSource;
+  private readonly view: LR2PlayTimerView;
   /** The timers the view started, by id, with their start on the play clock. */
   private readonly started = new Map<number, number>();
   /** The skin's spans per timer: the longest keyframe time of its elements on that timer. */
@@ -114,8 +122,18 @@ export class LR2PlayTimers {
   private readonly lnHoldTimeouts = new Set<TimerHandle>();
   private disposed = false;
 
-  public constructor(play: LR2PlayTimerSource) {
-    this.play = play;
+  /** Takes the view that draws the play: its play and its frame are other ones at each draw. */
+  public constructor(view: LR2PlayTimerView) {
+    this.view = view;
+  }
+
+  private get play(): LR2PlayTimerSource {
+    return this.view.play;
+  }
+
+  /** The frame being drawn. */
+  private get frame(): LR2PlayTimerFrame {
+    return this.view.playFrame;
   }
 
   /**
@@ -196,9 +214,9 @@ export class LR2PlayTimers {
         return;
       case 'play-start':
         this.apply(resolveLR2PlayTimers({ kind: 'play-start', at: event.atMs }));
-        if (isFullFromStart(this.play.gaugeState, this.skin?.dialect)) this.startFullGauge('1P', event.atMs);
+        if (isFullFromStart(this.frame.standing.gauge, this.skin?.dialect)) this.startFullGauge('1P', event.atMs);
         // The engine tells of the 2P gauge later (`follow`), unless this view takes over a play that has it.
-        if (isFullFromStart(this.play.secondPlayer?.gauge, this.skin?.dialect)) this.startFullGauge('2P', event.atMs);
+        if (isFullFromStart(this.frame.second?.gauge, this.skin?.dialect)) this.startFullGauge('2P', event.atMs);
         return;
       case 'load-end':
       case 'exit-fade-out':
@@ -210,7 +228,7 @@ export class LR2PlayTimers {
         this.apply(
           resolveLR2PlayTimers({
             kind: 'full-combo',
-            ...(this.play.secondPlayer !== undefined ? { side: '1P' } : {}),
+            ...(this.frame.second !== undefined ? { side: '1P' } : {}),
             at: event.atMs,
           }),
         );
@@ -223,7 +241,7 @@ export class LR2PlayTimers {
             ? resolveBeatorajaJudgeTimers(this.judgeRegion(event), this.judgeRegions, event.atMs)
             : resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }),
         );
-        this.judgedAt.set(this.play.secondPlayer === undefined ? '1P' : event.side, event.atMs);
+        this.judgedAt.set(this.frame.second === undefined ? '1P' : event.side, event.atMs);
         this.stopFullGaugeBelowTop(event);
         if (this.bombJudge !== undefined && event.channel !== undefined && this.setsBombOff(event)) {
           this.startBomb(event.channel, event.atMs);
@@ -282,7 +300,7 @@ export class LR2PlayTimers {
     if (second === undefined || previous === undefined) return;
     if (second.gauge !== undefined && previous.gauge === undefined) {
       // The engine's first word on the 2P gauge is where it starts, not a rise.
-      if (isFullFromStart(this.play.secondPlayer?.gauge, this.skin?.dialect)) this.startFullGauge('2P', at);
+      if (isFullFromStart(this.frame.second?.gauge, this.skin?.dialect)) this.startFullGauge('2P', at);
     } else if (second.gauge !== undefined && previous.gauge !== undefined && second.gauge !== previous.gauge) {
       this.apply(resolveLR2PlayTimers({ kind: 'gauge', side: '2P', previous: previous.gauge, next: second.gauge, at }));
     }
@@ -337,9 +355,9 @@ export class LR2PlayTimers {
    * leaves the gauge as it is too, which no `gauge` moment tells of.
    */
   private stopFullGaugeBelowTop(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
-    const second = this.play.secondPlayer;
+    const second = this.frame.second;
     const side = second !== undefined ? event.side : '1P';
-    const gaugeState = side === '2P' ? second?.gauge : this.play.gaugeState;
+    const gaugeState = side === '2P' ? second?.gauge : this.frame.standing.gauge;
     if (gaugeState === undefined) return;
     const gauge = gaugePercent(gaugeState);
     this.apply(resolveLR2PlayTimers({ kind: 'gauge', side, previous: gauge, next: gauge, at: event.atMs }));
@@ -406,7 +424,7 @@ export class LR2PlayTimers {
   public elapsed(timer: number): number {
     if (timer === LR2_TIMER.RHYTHM) {
       if (this.play.chart === undefined) return 0;
-      const seconds = this.play.currentSeconds();
+      const seconds = this.frame.seconds;
       const beat = this.play.currentBeat(seconds);
       // A play that starts before its chart counts the beats of that measure too, which are below 0; an LR2 negative-BPM
       // reversal that scrolled back past the chart's start holds the timer.
@@ -439,7 +457,7 @@ export class LR2PlayTimers {
       if (elapsed >= fadeMs) {
         alpha = 0;
         this.play.keyBeamFadeStartedAt.delete(channel);
-        if (!this.play.pressedChannels.has(channel)) this.play.keyBeamStartedAt.delete(channel);
+        if (!this.frame.heldLanes.has(channel)) this.play.keyBeamStartedAt.delete(channel);
       } else {
         alpha = Math.max(0, 1 - elapsed / fadeMs);
       }
@@ -467,7 +485,7 @@ export class LR2PlayTimers {
     for (const timeout of this.lnHoldTimeouts) clearTimeout(timeout);
     this.lnHoldTimeouts.clear();
     this.lnHoldFadeOutStart.clear();
-    const gauge2P = this.play.secondPlayer?.playState.gauge;
+    const gauge2P = this.frame.second?.state.gauge;
     this.apply(resolveLR2PlayTimers({ kind: 'seek', gauge, ...(gauge2P !== undefined ? { gauge2P } : {}), at }));
     // The players jump with the seek: the next frame is what the timers go on from.
     this.players = undefined;

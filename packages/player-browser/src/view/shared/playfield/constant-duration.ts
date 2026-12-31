@@ -8,7 +8,7 @@ import type { PlayfieldContext } from './context.ts';
  * chart starts (`ChartConstantLatch`).
  */
 export function resolvePlayfieldConstantDurationMs(ctx: PlayfieldContext, seconds: number): number | undefined {
-  const playerConstant = ctx.playFrame?.playOptions.visualConstant === true;
+  const playerConstant = ctx.playFrame.playOptions.visualConstant === true;
   const play = ctx.play;
   const latchedMs =
     !playerConstant && chartDeclaredOptions(play.resolvedChart).constant
@@ -22,7 +22,7 @@ export function resolvePlayfieldConstantDurationMs(ctx: PlayfieldContext, second
       : undefined;
   return resolveConstantDurationMs({
     playerConstant,
-    playerDurationMs: ctx.playFrame?.playOptions.noteDurationMs,
+    playerDurationMs: ctx.playFrame.playOptions.noteDurationMs,
     latchedMs,
   });
 }

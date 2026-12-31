@@ -37,8 +37,6 @@ export type BeatorajaPlayBridgeSource = Pick<
   | 'chartPlayVariant'
   | 'judgeWindows'
   | 'exiting'
-  | 'score'
-  | 'gaugeState'
   | 'playClock'
   | 'chartStartSeconds'
   | 'playedTempo'
@@ -130,7 +128,7 @@ export function beatorajaPlayBridgeFrame(
   frame: PlayFrame,
   loaded: boolean,
 ): BeatorajaPlayBridgeFrame {
-  const engine = engineInput(play, loaded);
+  const engine = engineInput(play, frame.standing, loaded);
   return {
     autoState: { autoPlay: frame.autoPlay, bga: showsChartBGA(play.options?.bga, frame.autoPlay) },
     judgeTimingMs: frame.playOptions.judgeTimingMs,
@@ -175,14 +173,18 @@ function speedAt(chartSeconds: number, { tempo = 1, changes = [], baseSpeed = 1 
 }
 
 /** The engine's latest frame; before its first one, a loaded chart stands where the play starts. */
-function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): BeatorajaPlayEngineInput | undefined {
+function engineInput(
+  play: BeatorajaPlayBridgeSource,
+  standing: PlayFrame['standing'],
+  loaded: boolean,
+): BeatorajaPlayEngineInput | undefined {
   const frame = play.engineFrame;
   if (frame === undefined && !loaded) return undefined;
   const totalSeconds = play.resolveChartDurationSeconds();
   const { chartStartSeconds, playedTempo } = play;
   const playSecondsAt = (seconds: number): number => chartToPlaySeconds(seconds, playedTempo, chartStartSeconds);
   if (frame === undefined) {
-    const summary = { ...play.score, gauge: play.gaugeState };
+    const summary = { ...standing.score, gauge: standing.gauge };
     return {
       runSeconds: 0,
       playSecondsAt,

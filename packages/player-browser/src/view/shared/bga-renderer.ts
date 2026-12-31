@@ -40,8 +40,8 @@ type BGATrack = 'videoFile' | 'base' | 'layer' | 'layer2' | 'poor';
 export interface BGARendererContext {
   readonly play: PlayfieldRuntime;
   readonly options: Readonly<Pick<PlaySessionOptions, 'bga' | 'nonstop' | 'replay'>>;
-  /** The frame being drawn: AUTO may be switched during the play. */
-  readonly playFrame?: Pick<PlayFrame, 'autoPlay'> | undefined;
+  /** The frame being drawn: AUTO may be switched, and the play paused, while it runs. */
+  readonly playFrame: Pick<PlayFrame, 'autoPlay' | 'stage'>;
   readonly playfieldSkin: PlayfieldSkin;
   readonly bgaLayerPool: ChildPool;
   readonly bgaTargetsScratch: PlayfieldBGATarget[];
@@ -87,7 +87,7 @@ export function renderBGA(ctx: BGARendererContext, seconds: number, cueSeconds: 
     ctx.bgaLayerPool.end();
     return;
   }
-  if (bgaMode === 'AUTOPLAY_ONLY' && ctx.playFrame?.autoPlay !== true) {
+  if (bgaMode === 'AUTOPLAY_ONLY' && ctx.playFrame.autoPlay !== true) {
     ctx.bgaLayerPool.end();
     return;
   }
@@ -712,7 +712,7 @@ function syncBGAVideo(
     // Retry until it plays. A seek still in progress, an ended video, and a paused play stay as they are.
     if (video.seeking) return;
     if (video.paused) {
-      if (!ctx.play.paused && !video.ended) {
+      if (ctx.playFrame.stage !== 'paused' && !video.ended) {
         void video.play().catch(() => {
           // The next frame tries again.
         });
@@ -749,7 +749,7 @@ function syncBGAVideo(
     // the same-cue path on the following frames, retry once the buffer arrives.
   }
   // A paused play (one sought while paused) shows the cue's frame; resuming plays the active videos.
-  if (ctx.play.paused) return;
+  if (ctx.playFrame.stage === 'paused') return;
   void handle.video.play().catch(() => {
     // A rejection leaves the element paused. The same-cue path retries on the following frames.
   });

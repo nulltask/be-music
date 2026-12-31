@@ -38,7 +38,7 @@ const BE_MUSIC_ENTER_FADE_MS = 400;
 export interface PlayFrameContext extends PlayfieldContext, BGARendererContext {
   readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects' | 'bga' | 'nonstop'>>;
   /** The frame being drawn. */
-  readonly playFrame: PlayFrame | undefined;
+  readonly playFrame: PlayFrame;
   host: PixiSceneHost | undefined;
   readonly app: Application;
   readonly root: Container;

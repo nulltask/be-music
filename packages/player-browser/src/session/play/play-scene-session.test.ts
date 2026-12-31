@@ -128,9 +128,9 @@ describe('PlaySceneSession', () => {
 
   test('a view that shows the ghost draws the playfield it presents, brought to the frame’s second', () => {
     const play = new PlaySession();
-    const secondState = { gauge: 80 };
-    const presented = { presented: true, secondPlayer: { playState: secondState } } as never;
-    const ghost = { drawsOnPlayfield: true, update: vi.fn(), present: vi.fn(() => presented) };
+    const second = { state: { gauge: 80 }, name: 'Rival One' } as never;
+    const presented = { presented: true } as never;
+    const ghost = { drawsOnPlayfield: true, second, update: vi.fn(), present: vi.fn(() => presented) };
     play.ghost = ghost;
     let shows = false;
     const session = new PlaySceneSession(play, {
@@ -139,12 +139,14 @@ describe('PlaySceneSession', () => {
       showsGhost: () => shows,
     });
     // Another family's view has no field for it: the play draws as it is, and the ghost stands still.
-    expect(session.frame(0).playfield).toBe(play);
+    const alone = session.frame(0);
+    expect(alone.playfield).toBe(play);
+    expect(alone.second).toBeUndefined();
     expect(ghost.update).not.toHaveBeenCalled();
     shows = true;
     const frame = session.frame(10);
     expect(frame.playfield).toBe(presented);
-    expect(frame.state2P).toBe(secondState);
+    expect(frame.second).toBe(second);
     expect(play.secondPlayer).toBeUndefined();
     expect(ghost.present).toHaveBeenCalledWith(play);
     expect(ghost.update).toHaveBeenCalledWith(expect.any(Number), expect.any(Number));

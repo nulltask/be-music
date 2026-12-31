@@ -46,7 +46,7 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
       ? resolveLiftedLane(
           { x, w, top, bottom: originalBottom },
           lift,
-          !ctx.play.playState.view.covers.find((cover) => cover.side === side)?.absolute,
+          !ctx.playFrame.state.view.covers.find((cover) => cover.side === side)?.absolute,
         )
       : { x, w, top, bottom: originalBottom };
     const bottom = lane.bottom;
@@ -77,7 +77,7 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
   });
 
   if (!skinOwnsLanes && skinlessLanes.length > 0) {
-    const beat = ctx.play.currentBeat(ctx.play.currentSeconds());
+    const beat = ctx.play.currentBeat(ctx.playFrame.seconds);
     const binding = ctx.skinBinding;
     if (binding) binding.addLanes(skinlessLanes);
     else
@@ -86,7 +86,7 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
         lanes: skinlessLanes,
         beatPhase: beat - Math.floor(beat),
         nowMs: ctx.play.playClock(),
-        combo: ctx.play.playState.combo,
+        combo: ctx.playFrame.state.combo,
         effects: ctx.options.beMusicEffects ?? 'full',
         audio: ctx.audioFrame,
       });
@@ -98,5 +98,11 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
 
 /** How bright `channel`'s key beam is: every lane's, whatever the play variant. */
 function resolveFallbackLaneLaserAlpha(ctx: PlayfieldContext, channel: string): number {
-  return resolveKeyBeamAlpha(ctx.play, channel, ctx.playfieldSkin.keyOnFadeMs(channel), ctx.play.playClock());
+  return resolveKeyBeamAlpha(
+    ctx.play,
+    ctx.playFrame.heldLanes,
+    channel,
+    ctx.playfieldSkin.keyOnFadeMs(channel),
+    ctx.play.playClock(),
+  );
 }
