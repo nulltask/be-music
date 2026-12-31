@@ -101,6 +101,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.buildLibraryCategories', {
+    revision: 2,
     run: () => {
       sceneModelAPI.buildLibraryCategories({
         charts: BENCH_CHARTS,
