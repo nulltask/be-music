@@ -247,6 +247,21 @@ await recomputeFingerprints('courses');
 
 権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v0/admin/releases/:id/takedown` を呼びます。Registry はリリースの配信をすぐに止め（クライアントは取得済みの応答を最大 60 秒使い回すことがあります）、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
 
+権利の報告に判断を下すまで、その配布には新しいリビジョンを公開できず、同じ譜面ファイルは誰も公開できません（仕様 §10.1）。判断は早めに下してください。判断を待っている登録は、報告を却下すると 1 分以内に、受け付けを停止しているときは再開後に公開されます。取り下げたあとは、同じファイルをもう一度登録できます。再公開の審査は未実装なので、出し直されていないかを見て、あれば新しいリリースも取り下げてください。
+
+保留になるのは、報告されたリリースだけです。同じ譜面ファイルをすでに含んでいる、同じ配布の別のリビジョンやほかの Publisher のリリースは、公開されたままです。次の SQL で一覧し、侵害しているものは同じように取り下げます:
+
+```sql
+select distinct r.id, r.distribution_id, r.revision, r.visibility
+from releases held
+  join release_charts hc on hc.release_id = held.id
+  join chart_revisions hcr on hcr.id = hc.chart_revision_id
+  join chart_revisions cr on cr.sha256 = hcr.sha256
+  join release_charts rc on rc.chart_revision_id = cr.id
+  join releases r on r.id = rc.release_id
+where held.id = '<リリース ID>' and r.id <> held.id and r.state = 'published';
+```
+
 数分たってもカタログに残っているときは、アウトボックスを確認します: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`。8 回試して `failed` になったイベントはオペレーターを待っています。原因を直してから、`attempts = 0` で `pending` に戻してください。
 
 ### 6.3 マルウェア、ドメインの警告
