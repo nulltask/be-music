@@ -214,7 +214,6 @@ export class LibraryService {
   private readonly elements: LibraryServiceOptions['elements'];
   private readonly resolveChartHashes: LibraryServiceOptions['resolveChartHashes'];
   private readonly courseMaker: LibraryServiceOptions['courseMaker'];
-  private readonly showDiscovery: LibraryServiceOptions['showDiscovery'];
   private readonly selectView: LibraryServiceOptions['selectView'];
   private readonly showing: LibraryServiceOptions['showing'];
   private readonly setStatus: LibraryServiceOptions['setStatus'];
@@ -250,7 +249,6 @@ export class LibraryService {
     });
     this.unachieved = new UnachievedCharts(lists);
     this.bemuseSongs = new BemuseSongExtrasRegistry(options.bemuseReplayGain);
-    this.showDiscovery = options.showDiscovery;
     this.selectView = options.selectView;
     this.showing = options.showing;
     this.setStatus = options.setStatus;
@@ -904,7 +902,6 @@ export class LibraryService {
     if (revision !== this.folderRevision) return;
     this.listedFolderRevision = revision;
     this.collection = { ...this.collection, courseFolders, categories };
-    this.showDiscovery(categories.explore);
     this.listDrawnCourses();
   }
 
