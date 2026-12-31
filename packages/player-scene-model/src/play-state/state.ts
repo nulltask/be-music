@@ -125,15 +125,10 @@ export type PlayEvent =
   /** An engine frame: the running gauge and EX score, and the chart's length. */
   | { type: 'frame'; frame: PlayFrameInput }
   /**
-   * A judgment the engine published, at chart time `seconds` and play-clock `atMs`. It moves the combo, records its
-   * timing, and samples the graphs.
+   * A judgment the engine published (an empty POOR's too), at chart time `seconds` and play-clock `atMs`. It moves the
+   * combo, records its timing, and samples the graphs.
    */
   | { type: 'judge'; judge: PlayJudgeInput; seconds: number; atMs: number }
-  /**
-   * An empty POOR (or a miss) at chart time `seconds`: the gauge moved without a judgment of a note, so the graphs are
-   * sampled (the engine's `trigger-poor-bga` command; see {@link playEventFromUICommand}).
-   */
-  | { type: 'empty-poor'; seconds: number }
   /** A note went by after it had drawn its one miss (the engine's `note-passed` command): missed, without a judgment. */
   | { type: 'note-passed'; note: PlayPassedNote }
   /** The play's final judgment counts: a full combo's max combo is every note. */
@@ -147,20 +142,13 @@ export type PlayEvent =
   | HiSpeedCommand
   | LaneCoverCommand;
 
-/**
- * The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`,
- * `note-passed`).
- */
+/** The play event an engine UI command stands for, when it stands for one (`note-passed`). */
 export function playEventFromUICommand(
-  command: { kind: string; seconds?: number } | ({ kind: 'note-passed' } & PlayPassedNote),
+  command: { kind: string } | ({ kind: 'note-passed' } & PlayPassedNote),
 ): PlayEvent | undefined {
-  if (command.kind === 'note-passed') {
-    const { channel, seconds, deltaMs } = command as PlayPassedNote;
-    return { type: 'note-passed', note: { channel, seconds, deltaMs } };
-  }
-  return command.kind === 'trigger-poor-bga' && command.seconds !== undefined
-    ? { type: 'empty-poor', seconds: command.seconds }
-    : undefined;
+  if (command.kind !== 'note-passed') return undefined;
+  const { channel, seconds, deltaMs } = command as PlayPassedNote;
+  return { type: 'note-passed', note: { channel, seconds, deltaMs } };
 }
 
 /** The chart-time fraction of `seconds` over the play's chart, 0..1 (0 before the chart's length is known). */
@@ -412,8 +400,6 @@ export function reducePlayState(state: PlayState, event: PlayEvent): PlayState {
       return applyFrame(state, event.frame);
     case 'judge':
       return applyJudge(state, event.judge, event.seconds, event.atMs);
-    case 'empty-poor':
-      return { ...state, ...sample(state, event.seconds) };
     case 'note-passed':
       return { ...state, judgments: appendPlayHistory(state.judgments, passedNoteJudgment(event.note)) };
     case 'finish':

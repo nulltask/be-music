@@ -303,6 +303,16 @@ export function waitForBlock(state: JudgeCoreState, input: WaitingLaneInput): vo
   state.waitingInputs.push(isJudgingClosed(state) ? { ...input, closed: true } : input);
 }
 
+/**
+ * Shows the POOR image for a BAD, a POOR or an empty POOR, once the judgment has moved the combo. This is the only place
+ * that decides it: every host, skin family, bmson `miss` event and `#TEXT00` follows the effect. A mine shows none (LR2's
+ * `ApplyJudgeMine` leaves the miss layer alone, and beatoraja charges the gauge only).
+ */
+export function showPoorBGA(state: JudgeCoreState, seconds: number, emit: JudgeCoreEffectSink): void {
+  if (state.config.ruleset.poorBGAOnlyWithoutCombo && state.combo > 0) return;
+  emit({ kind: 'poor-bga', seconds });
+}
+
 /** What a judgment does to its note (see {@link applyResolvedManualJudge}). */
 export interface JudgedNote {
   readonly note: TimedPlayableNote;
@@ -340,7 +350,6 @@ export function applyResolvedManualJudge(
   });
   if (judge.kind === 'PERFECT' || judge.kind === 'GREAT' || judge.kind === 'GOOD') {
     applyFastSlow(summary, judge.kind, judge.signedDeltaMs);
-    emit({ kind: 'poor-bga', action: 'clear', seconds: atSeconds });
     setCombo(state, atSeconds, state.combo + 1, 'judge', emit, judge.kind, channel);
     if (!state.config.omitTraceEffects) {
       emit({
@@ -363,11 +372,11 @@ export function applyResolvedManualJudge(
       signedDeltaMs: judge.signedDeltaMs,
       ...(longNote ? { longNote } : {}),
     });
-    emit({ kind: 'poor-trace', action: 'clear', seconds: atSeconds });
     return;
   }
   if (judge.kind === 'BAD') {
     setCombo(state, atSeconds, 0, 'judge', emit, 'BAD', channel);
+    showPoorBGA(state, atSeconds, emit);
     if (!state.config.omitTraceEffects) {
       emit({
         kind: 'trace',
@@ -392,9 +401,8 @@ export function applyResolvedManualJudge(
     });
     return;
   }
-  emit({ kind: 'poor-bga', action: 'trigger', seconds: atSeconds });
-  emit({ kind: 'poor-trace', action: 'trigger', seconds: atSeconds });
   setCombo(state, atSeconds, 0, 'judge', emit, 'POOR', channel);
+  showPoorBGA(state, atSeconds, emit);
   if (!state.config.omitTraceEffects) {
     emit({
       kind: 'trace',

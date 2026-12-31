@@ -1981,13 +1981,16 @@ describe('BeatorajaPlayBridge — POOR BGA tracking', () => {
     expect(harness.bridge.isPoorBGAActive(12)).toBe(false);
     harness.command({ kind: 'trigger-poor-bga', seconds: 12 });
     expect(harness.bridge.isPoorBGAActive(12)).toBe(true);
-    // The next judgment's `clear-poor-bga` does not end it.
-    harness.command({ kind: 'clear-poor-bga' });
+    // The next judgment does not end it.
+    harness.judge({ judge: 'PERFECT', channel: '11', combo: 1 });
     expect(harness.bridge.isPoorBGAActive(12.2)).toBe(true);
     expect(harness.bridge.isPoorBGAActive(12.5)).toBe(false);
     // A later miss restarts the window.
     harness.command({ kind: 'trigger-poor-bga', seconds: 13 });
     expect(harness.bridge.isPoorBGAActive(13.4)).toBe(true);
+    // A seek does.
+    harness.command({ kind: 'clear-poor-bga' });
+    expect(harness.bridge.isPoorBGAActive(13.4)).toBe(false);
   });
 });
 

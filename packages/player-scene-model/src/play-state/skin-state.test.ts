@@ -26,7 +26,12 @@ describe('skinPlayState', () => {
     const shown = skinPlayState(played);
     expect(skinPlayState(played)).toBe(shown);
     expect(shown.gaugeHistory).toBe(shown.gaugeHistory);
-    const next = reducePlayState(played, { type: 'empty-poor', seconds: 6 });
+    const next = reducePlayState(played, {
+      type: 'judge',
+      judge: { judge: 'POOR', combo: 1, poor: 'empty' },
+      seconds: 6,
+      atMs: 6000,
+    });
     expect(skinPlayState(next)).not.toBe(shown);
     expect(skinPlayState(next).gaugeHistory).toHaveLength(3);
     expect(shown.gaugeHistory).toHaveLength(2);
