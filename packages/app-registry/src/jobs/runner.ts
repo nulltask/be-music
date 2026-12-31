@@ -1,6 +1,7 @@
 import type { RelayedStore } from '../storage/relay.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES } from '@be-music/registry-schema';
 import type { Converter, VideoConverter } from '../convert/converter.ts';
+import { isConverterUnavailable } from '../convert/failures.ts';
 import { ChangeRecord, NextChange, runChange } from '../db/change.ts';
 import type { Row } from '../db/rows.ts';
 import type { Env } from '../env.ts';
@@ -25,22 +26,24 @@ export const MAX_JOB_DEFERRALS = 24;
 export const jobRetryDelay = (deferrals: number) =>
   JOB_RETRY_DELAYS_MS[Math.min(Math.max(deferrals, 0), JOB_RETRY_DELAYS_MS.length - 1)]!;
 
-/**
- * Failures that say nothing about the job's input, so that it may well succeed later: its Worker stopped (a deployment,
- * the memory limit), D1 was overloaded, no Container could be had, or a Container of another version did not know a
- * recipe yet. The job is put off instead of failing once its attempts run out.
- */
-const PASSING_FAILURES = [
-  /^The job stopped before it finished\.$/,
-  /D1 DB is overloaded/,
-  /no container instance that can be provided/i,
-  /^The Container did not start/,
-  /^No such recipe: /,
-];
+/** The failure of a job whose Worker stopped while it ran: a deployment, or the memory limit. */
+export class JobStoppedError extends Error {
+  constructor() {
+    super('The job stopped before it finished.');
+  }
+}
 
-/** Whether a failure is one that passes (`PASSING_FAILURES`). */
-export function isPassingFailure(message: string): boolean {
-  return PASSING_FAILURES.some((pattern) => pattern.test(message));
+/**
+ * Whether a failure says nothing about the job's input, so that it may well succeed later: its Worker stopped, D1 was
+ * overloaded, or no Container was ready for a conversion (`isConverterUnavailable`). The job is put off instead of
+ * failing once its attempts run out. The causes of an error count too: a library reports D1's error as its own cause.
+ */
+export function isPassingFailure(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current instanceof JobStoppedError || isConverterUnavailable(current)) return true;
+    if (current.message.includes('D1 DB is overloaded')) return true;
+  }
+  return false;
 }
 
 /** Jobs one scheduled run claims at most. */
@@ -240,7 +243,7 @@ export async function failJobAttempt(
       .run();
     return 'retry';
   }
-  if (!(error instanceof PermanentJobError) && isPassingFailure(message)) {
+  if (!(error instanceof PermanentJobError) && isPassingFailure(error)) {
     const delays = JOB_RETRY_DELAYS_MS.slice(0, -1)
       .map((delay, deferrals) => `when ${deferrals} then ${delay}`)
       .join(' ');
@@ -306,7 +309,7 @@ export async function sweepJobs(runner: JobRunner, limit = JOBS_PER_RUN): Promis
     .bind(now, MAX_JOB_ATTEMPTS)
     .all<ClaimedJob>();
   for (const job of exhausted.results) {
-    await failJobAttempt(runner, job, new Error('The job stopped before it finished.'));
+    await failJobAttempt(runner, job, new JobStoppedError());
   }
   const due = await DB.prepare(
     `select id from jobs where state = 'queued' and retry_at <= ? order by retry_at, id limit ?`,

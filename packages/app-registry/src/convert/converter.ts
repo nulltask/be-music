@@ -1,4 +1,5 @@
 import type { ConversionOutcome, ConversionSource } from './batch.ts';
+import { isConverterUnavailable } from './failures.ts';
 import type { PreviewInputFile } from './preview-input.ts';
 import { MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
@@ -175,19 +176,6 @@ export const CONVERTER_REST_MAX_MS = 30_000;
 
 /** How long the batches wait for a Container while no batch ends, before the conversion fails. */
 export const CONVERTER_WAIT_MS = 3 * 60 * 1000;
-
-/**
- * Whether a conversion failed because its instance was not ready for it: the platform had no Container to give it
- * and says to try again, its Container did not start (`CONTAINER_NOT_STARTED`), or the instance still runs the code
- * of before a deployment and does not know a recipe that the deployment added (seen a minute after one; the instances
- * are replaced within minutes).
- */
-export function isConverterUnavailable(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    /no container instance|^The Container did not start|^No such recipe: /i.test(error.message)
-  );
-}
 
 /**
  * Runs tasks that each hold `weight` bytes while at most `limit` bytes are held, in the order asked; a task heavier
