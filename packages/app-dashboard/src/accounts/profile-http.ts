@@ -1,3 +1,4 @@
+import type { PublicProfile } from '@be-music/service-auth-client';
 import { percentDecoded } from '@be-music/service-web-theme';
 import { eq } from 'drizzle-orm';
 import { createAuth, type Env } from './auth.ts';
@@ -14,7 +15,7 @@ import {
 import { AVATAR_MAX_BYTES, avatarURL, generatedAvatarSVG, putAvatar, removeAvatar } from './avatars.ts';
 
 /** The public projection of a profile. Authentication details never leave Accounts. */
-export async function publicProfile(env: Env, subject: string) {
+export async function publicProfile(env: Env, subject: string): Promise<PublicProfile | null> {
   const found = await openDatabase(env.DB).query.profile.findFirst({ where: eq(profile.userId, subject) });
   return found
     ? {
