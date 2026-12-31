@@ -1305,8 +1305,18 @@ Generate catalogs only from published, Bemuse-compatible releases. Leave unliste
 | Compression ratio   | Not checked: the browser unpacks the ZIP (512 MiB at most), and the limits above apply to the files                                  |
 | Concurrent prepares | 4 in all and 2 per publisher, set by operations; free slots go round the publishers                                                  |
 | Unfinished uploads  | Aborted after 24 hours                                                                                                               |
-| Unpublished staging | 7 days after the last action (excluding processing); the uploaded files leave staging once a preparation stored them as blobs (§5.4) |
+| Unpublished staging | 7 days while it is the author's turn (see below); the uploaded files leave staging after the preparation stored them as blobs (§5.4) |
 | Manifest            | 8 MiB                                                                                                                                |
+
+The 7 days of unpublished staging run only while it is the author's turn. The cleanup keeps a draft whose author can only wait:
+
+- a submitted registration in the queue for its preparation;
+- a prepared add-on that the main BMS's publisher has not reviewed, or whose main BMS a moderator holds for review (an author who may review it themself waits for nobody);
+- a prepared registration that the Registry is about to publish by itself;
+- a prepared registration that a team member submitted and an owner or admin has to publish;
+- while the intake is paused, every draft whose next step it refuses: all but the prepared ones.
+
+The author has 7 days again from when the wait ends, whether or not that touched the draft: a rejection, a track closed to add-ons, a main BMS taken down, an intake open again. The hourly cleanup records in `drafts.waited_at` when it last found the draft waiting. Nothing limits how long a draft may wait.
 
 Measure with large real data and make the limits configurable. Estimate the Container's temporary disk from the peak of extracted, converted and original data together; 8 GB or more is the initial candidate. Decide after checking the instance types or custom sizes, prices and concurrency available on the actual account. Implement quotas, concurrency limits and budget alerts, with a way to stop accepting new jobs when something goes wrong. A Worker never reads a whole archive into an arrayBuffer.
 

@@ -273,6 +273,7 @@ export async function createDraft(
     createdAt: now,
     updatedAt: now,
     archivedAt: null,
+    waitedAt: null,
   };
   await db.batch([
     db.insert(drafts).values(row),

@@ -137,7 +137,7 @@ flowchart LR
 | 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER`          |
 | ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                           |
 | 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                                    |
-| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除   | `discardStaleStaging`（毎時）                                                    |
+| ステージングのファイル               | 公開か取り下げの後か、作者が 7 日放置すると削除（仕様 §9.3）    | `discardStaleStaging`（毎時）                                                    |
 | 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                            |
 | 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `src/convert/converter.ts` の `CONVERTER_INSTANCES`、`VIDEO_CONVERTER_INSTANCES` |
 
