@@ -37,7 +37,7 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
       innerDeadlinesUs,
       pendingInnerDeadlinesUs: [...innerDeadlinesUs],
       pressed: false,
-      hits: 0,
+      hits: new Set(),
       retireCursor: 0,
     });
   }
@@ -179,7 +179,7 @@ export function hitZoneInnerNote(
 ): void {
   zone.pressed = true;
   zone.pendingInnerDeadlinesUs[zone.inner.indexOf(note)] = Number.NEGATIVE_INFINITY;
-  if (countsAsZoneHit(judge)) zone.hits += 1;
+  if (countsAsZoneHit(judge)) zone.hits.add(note);
   note.judged = true;
   const channel = note.channel;
   if (waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
@@ -201,7 +201,7 @@ export function settlePressedJudgedZone(
 ): boolean {
   const zone = state.judgedZoneByNote?.get(note);
   if (zone === undefined) return false;
-  const judge = judgedZoneJudge(zone.pressed, zone.hits, zone.inner.filter((inner) => !isHidden(inner)).length);
+  const judge = judgedZoneJudge(zone.pressed, zone.hits.size, zone.inner.filter((inner) => !isHidden(inner)).length);
   if (judge === 4 || !markScorableJudged(state, note)) return false;
   applyResolvedManualJudge(
     state,
@@ -224,6 +224,36 @@ export function skipZoneInnerNotes(state: JudgeCoreState, fromSeconds: number): 
       if (note.seconds >= fromSeconds) continue;
       note.judged = true;
       zone.pendingInnerDeadlinesUs[index] = Number.NEGATIVE_INFINITY;
+    }
+  }
+}
+
+/** The inner notes of the zones hit GOOD or better so far. */
+export function collectZoneHits(state: JudgeCoreState): Set<TimedPlayableNote> {
+  const hits = new Set<TimedPlayableNote>();
+  for (const zone of state.judgedZones ?? []) for (const note of zone.hits) hits.add(note);
+  return hits;
+}
+
+/**
+ * Takes up the zones where AUTO leaves them at chart second `fromSeconds`. The inner notes judged by then are off the
+ * lane, and those in `hits` count towards their zone. AUTO turned the scratch in a zone that has started, as it holds a
+ * long note, so that zone is not missed any more.
+ */
+export function resumeJudgedZones(
+  state: JudgeCoreState,
+  hits: ReadonlySet<TimedPlayableNote>,
+  fromSeconds: number,
+): void {
+  const fromUs = toJudgeUs(fromSeconds);
+  for (const zone of state.judgedZones ?? []) {
+    if (zone.note.judged) continue;
+    if (zone.startUs <= fromUs) zone.pressed = true;
+    for (const [index, note] of zone.inner.entries()) {
+      if (!note.judged || isHidden(note)) continue;
+      zone.pressed = true;
+      zone.pendingInnerDeadlinesUs[index] = Number.NEGATIVE_INFINITY;
+      if (hits.has(note)) zone.hits.add(note);
     }
   }
 }
