@@ -1,6 +1,7 @@
 import type { ResolvedChart, ResolvedNote } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { unpickedBranch } from './conditional-branches.ts';
 import type { ConditionalPlay, ConditionalPlayNotes } from './conditional-play.ts';
 import {
@@ -143,7 +144,10 @@ export function createNoteSettler(
     const mines = [chart.mines, chart.potions, chart.dummyNotes];
     // The inner notes of the zones are settled with the judged notes: a tap is the one or the other by the branch.
     const lists = {
-      scorableNotes: [judgedCandidates(notes), [chart.notes]],
+      scorableNotes: [
+        judgedCandidates(notes),
+        [releaseTapsOfPastZones(notes, chart.notes, conditional.blocks[index]!)],
+      ],
       landmineNotes: [notes.landmineNotes.map((note) => ownCandidate(note, true)), mines],
       invisibleNotes: [notes.invisibleNotes.map((note) => ownCandidate(note, true)), [chart.invisibleNotes]],
       dummyNotes: [(notes.dummyNotes ?? []).map((note) => ownCandidate(note, false)), [chart.dummyNotes]],
@@ -286,6 +290,38 @@ function createDecidingBlocksReader(
     if (found === null) return undefined;
     return found.branches.length === 0 ? { blocks: [] } : { blocks: found.blocks, leaves: findLeavingBlock(found) };
   };
+}
+
+/**
+ * `charted`, the notes of the branches taken, for a play in which some FREE ZONEs were over before `block`. Such a zone
+ * keeps the end it was judged at, whatever end the branches have for it, so a tap from the block on that no other zone
+ * covers is a tap, which the judge judges, and not an inner note of a zone nobody will.
+ */
+function releaseTapsOfPastZones(
+  { scorableNotes }: ConditionalPlayNotes,
+  charted: readonly ResolvedNote[],
+  block: { readonly seconds: number },
+): readonly ResolvedNote[] {
+  const past = new Set<string>();
+  for (const { zone, conditionalHidden } of scorableNotes)
+    if (
+      zone !== undefined &&
+      conditionalHidden !== true &&
+      !isFromBlockOn({ seconds: zone.column.endSeconds! }, block.seconds)
+    )
+      past.add(laneObjectKey(zone.column.event));
+  if (past.size === 0) return charted;
+  const zones = charted.filter(({ judgedZone, event }) => judgedZone === true && !past.has(laneObjectKey(event)));
+  return charted.map((note) => {
+    if (note.zoneInner !== true) return note;
+    const isInner = zones.some(
+      ({ channel, beat, endBeat }) =>
+        judgedZoneLane(channel) === note.channel && beat <= note.beat && note.beat <= endBeat!,
+    );
+    if (isInner) return note;
+    const { zoneInner: _inner, ...tap } = note;
+    return tap;
+  });
 }
 
 /** Whether the note is judged already. One judged ahead of a block keeps its place. */

@@ -28,6 +28,22 @@ const KINDS: ReadonlyArray<[name: string, plays: number, player: RandomPlayer, p
   ['a FREE ZONE across blocks', 4, 'manual', ['blocks', 'zone-across-blocks']],
   ['a FREE ZONE across blocks no key is pressed ahead of', 6, 'manual-off-blocks', ['blocks', 'zone-across-blocks']],
   ['a FREE ZONE across blocks played by AUTO', 3, 'auto', ['blocks', 'zone-across-blocks', 'long-notes']],
+  ['a FREE ZONE over before a block', 4, 'manual', ['blocks', 'zone-before-block']],
+  [
+    'a FREE ZONE over before a block no key is pressed ahead of',
+    6,
+    'manual-off-blocks',
+    ['blocks', 'zone-before-block'],
+  ],
+  ['a FREE ZONE over before a block played by AUTO', 6, 'auto', ['blocks', 'zone-before-block', 'long-notes']],
+  ['blocks with a tempo of their own', 4, 'manual', ['blocks', 'tempo-of-blocks', 'long-notes', 'mines']],
+  [
+    'blocks with a tempo no key is pressed ahead of',
+    6,
+    'manual-off-blocks',
+    ['blocks', 'tempo-of-blocks', 'long-notes'],
+  ],
+  ['FREE ZONEs of blocks with a tempo played by AUTO', 3, 'auto', ['blocks', 'tempo-of-blocks', 'zone-across-blocks']],
   ['FREE ZONEs of blocks nobody judges', 3, 'auto', ['blocks', 'plain-zones', 'zones-of-blocks']],
   ['FREE ZONEs nobody judges beside one across blocks', 3, 'auto', ['blocks', 'plain-zones', 'zone-across-blocks']],
 ];
