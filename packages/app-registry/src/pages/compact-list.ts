@@ -40,11 +40,17 @@ const ABOVE_ROW_LINK =
  */
 export function compactRow(input: {
   title: RowContent;
+  avatar?: TemplateResult;
   /** The row's detail page. */
   href?: string;
   titleHint?: string;
+  /** The title limits its own lines instead of being cut to one. */
+  wrapTitle?: boolean;
   details?: readonly RowContent[];
+  metadata?: TemplateResult;
   end?: RowContent;
+  /** On a phone, `end` takes a line of its own under the title. */
+  wrapEnd?: boolean;
   extra?: RowContent;
 }): TemplateResult {
   const details = input.details?.filter((detail) => detail != null && detail !== '' && detail !== nothing) ?? [];
@@ -59,8 +65,14 @@ export function compactRow(input: {
       ? 'hover:bg-muted/50 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5'
       : `hover:bg-muted/50 relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 has-[[data-row-link]:focus-visible]:ring-3 has-[[data-row-link]:focus-visible]:ring-ring/50 has-[[data-row-link]:focus-visible]:ring-inset ${ABOVE_ROW_LINK}`;
   return html`<li class=${rowClass}>
-    <div class="min-w-0">
-      <div class="truncate text-sm leading-5 font-medium" title=${input.titleHint ?? nothing}>${title}</div>
+    <div class=${input.avatar ? 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3' : 'min-w-0'}>
+      ${input.avatar ? html`<span class="row-span-2 inline-flex">${input.avatar}</span>` : nothing}
+      <div
+        class=${`${input.wrapTitle ? '' : 'truncate '}text-sm leading-5 font-medium`}
+        title=${input.titleHint ?? nothing}
+      >
+        ${title}
+      </div>
       ${
         details.length === 0
           ? nothing
@@ -75,8 +87,9 @@ export function compactRow(input: {
               )}
             </div>`
       }
+      ${input.metadata ?? nothing}
     </div>
-    ${input.end == null || input.end === nothing ? nothing : html`<div class="flex items-center gap-x-2 text-end text-xs">${input.end}</div>`}
+    ${input.end == null || input.end === nothing ? nothing : html`<div class=${`${input.wrapEnd ? 'max-sm:col-span-full max-sm:mt-1.5 ' : ''}flex items-center gap-x-2 text-end text-xs`}>${input.end}</div>`}
     ${input.extra == null || input.extra === nothing ? nothing : html`<div class="col-span-full mt-1 min-w-0 text-xs">${input.extra}</div>`}
   </li>`;
 }

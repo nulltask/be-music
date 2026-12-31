@@ -1,6 +1,6 @@
 import { auditRecord } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
-import { runChange } from '../db/change.ts';
+import { runChange, type Change } from '../db/change.ts';
 import type { Cell, Row } from '../db/rows.ts';
 import type { AddOnPolicy } from '../db/schema.ts';
 import { mayPublishFor, publisherAllows } from './access.ts';
@@ -81,17 +81,28 @@ export async function addOnPolicyOf(db: D1Database, trackId: string): Promise<Ad
 
 /** Changes intake for a track owned by the actor's Publisher. */
 export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: string, policy: AddOnPolicy) {
+  await runChange(c.env.DB, await addOnPolicyChange(c, actor, trackId, policy));
+}
+
+/** The change of {@link setAddOnPolicy}. With `publicReleaseId`, it is made only while that Release is public. */
+export async function addOnPolicyChange(
+  c: AppContext,
+  actor: Actor,
+  trackId: string,
+  policy: AddOnPolicy,
+  publicReleaseId?: string,
+): Promise<Change> {
   const track = await c.env.DB.prepare('select publisher_id from tracks where id = ?')
     .bind(trackId)
     .first<Row<'tracks', 'publisher_id'>>();
   if (track === null || (await publisherAllows(c, actor, track.publisher_id, 'publish')) === undefined) {
     throw notFound('The track');
   }
-  await runChange(c.env.DB, {
-    change: c.env.DB.prepare('update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1').bind(
-      policy,
-      trackId,
-    ),
+  return {
+    change: c.env.DB.prepare(
+      `update tracks set add_on_policy = ?1 where id = ?2 and add_on_policy <> ?1
+         and (?3 is null or exists (select 1 from releases where id = ?3 and visibility = 'public'))`,
+    ).bind(policy, trackId, publicReleaseId ?? null),
     records: [
       auditRecord(c, {
         actorSub: actor.sub,
@@ -101,7 +112,7 @@ export async function setAddOnPolicy(c: AppContext, actor: Actor, trackId: strin
         detail: { policy },
       }),
     ],
-  });
+  };
 }
 
 export async function pendingAddOns(db: D1Database, trackId: string) {

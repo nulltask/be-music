@@ -48,12 +48,13 @@ test('continues after a failure, pauses, and retries only unfinished registratio
     await runBatch(items, async (item) => {
       sent.push(item.folder);
       item.draftId = item.folder + '-id';
-      if (item.folder === 'a') return { error: 'failed' };
+      if (item.folder === 'a') return { error: 'failed', detail: 'HTTP 503' };
       return item.folder === 'c' ? 'paused' : 'submitted';
     }),
   ).toBe('paused');
   expect(sent).toEqual(['a', 'b', 'c']);
   expect(items[1]?.files).toEqual([]);
+  expect(items[0]?.detail).toBe('HTTP 503');
   expect(items[0]?.files).toEqual(['a']);
   expect(
     await runBatch(items, async (item) => {
@@ -61,6 +62,7 @@ test('continues after a failure, pauses, and retries only unfinished registratio
       return item.folder === 'd' ? { error: 'failed' } : 'submitted';
     }),
   ).toBe('failed');
+  expect(items[0]?.detail).toBeUndefined();
   expect(sent.slice(3)).toEqual(['a-id', 'c-id', 'd']);
   expect(
     await runBatch(items, async (item) => {

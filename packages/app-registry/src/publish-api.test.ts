@@ -152,6 +152,8 @@ describe('publish', () => {
     const page = await trackPage(manifest.trackId);
     expect(page).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download`));
     expect(page).toContain('data-original-archive');
+    expect(page).not.toContain('data-download-menu');
+    expect(page).toContain('Download the files exactly as published.');
     // The track list offers the same ZIP as an icon button beside the play button.
     const list = await (await registry.request('/tracks')).text();
     expect(list).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download[^>]*data-row-archive`));
@@ -353,12 +355,16 @@ describe('publish', () => {
     const page = await (await registry.request(moved.headers.get('location')!)).text();
     expect(page).toMatch(new RegExp(`href="[^"]*${compact.url}"[^>]*download`));
     expect(page).toContain('data-compact-archive');
+    expect(page).toContain('data-download-menu');
+    expect(page).toContain('Compact ZIP technical details');
+    expect(page.indexOf('data-library=')).toBeLessThan(page.indexOf('data-download-menu'));
+    expect(page).toContain('You can play without adding this track');
     // With the original files on offer too, the track list's one download button takes those.
     const list = await (await registry.request('/tracks')).text();
     expect(list).toMatch(
       new RegExp(`href="[^"]*${manifest.distributions.originalArchive.url}"[^>]*download[^>]*data-row-archive`),
     );
-    // The row's buttons are only icons: each label shows as a tooltip too.
+    // Each action also has a tooltip.
     expect(list).toMatch(/data-row-archive[^>]*aria-label="([^"]+)"[^>]*data-tooltip="\1"/);
     expect(list).toMatch(/data-play\s[^>]*aria-label="([^"]+)"[^>]*data-tooltip="\1"/);
     expect(list).not.toMatch(new RegExp(`href="[^"]*${compact.url}"`));

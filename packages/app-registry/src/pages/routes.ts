@@ -4,6 +4,7 @@ import { readIntake, setIntake } from '../operations/intake.ts';
 import { Hono } from 'hono';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import {
+  activeUpdateId,
   createDraft,
   draftConfigSchema,
   draftView,
@@ -26,6 +27,7 @@ import { publisherAllows } from '../drafts/access.ts';
 import { commitInventory, loadJob } from '../drafts/inventory.ts';
 import { cancelJob, loadScanReport, retryJob } from '../drafts/jobs.ts';
 import { listMyDrafts } from '../drafts/list.ts';
+import { earlierRevisions, listMyTracks } from '../drafts/tracks.ts';
 import { declareRights, rightsDeclarationSchema, RIGHTS_USES, termsVersionOf } from '../drafts/rights.ts';
 import { setDraftArchived } from '../drafts/archive.ts';
 import { deleteDraft } from '../drafts/delete.ts';
@@ -55,7 +57,14 @@ import { mountStudioPages } from './studio-routes.ts';
 import { mountPublisherPages } from './publisher-routes.ts';
 import { mountReportPages } from './report-pages.ts';
 import { mountTablePages } from './table-routes.ts';
-import { CLIENT_JS, CLIENT_JS_HASH, UPLOAD_HASH_JS, UPLOAD_ZIP_JS } from './client.generated.ts';
+import {
+  EMBED_JS,
+  EMBED_JS_HASH,
+  CLIENT_JS,
+  CLIENT_JS_HASH,
+  UPLOAD_HASH_JS,
+  UPLOAD_ZIP_JS,
+} from './client.generated.ts';
 import {
   archivedDraftsBody,
   draftBody,
@@ -173,6 +182,7 @@ function mountDraftChangePages(pages: Hono<AppEnv>) {
         config: { ...(track === undefined ? {} : { track }), ...(rights === undefined ? {} : { rights }) },
       },
       draft.addOnReleaseId,
+      { resumeUpdate: true },
     );
     return seeOther(c, `/drafts/${next.id}`);
   });
@@ -252,7 +262,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   const trackId = draft.addOnReleaseId === null ? await trackOfDistribution(c, draft.distributionId) : null;
   // Tracks of the same work, as the Scoreboard files the charts: only a main registration names its track. Asked
   // alongside the add-on policy, so a slow Scoreboard adds no wait of its own.
-  const [trackAddOnPolicy, work] = await Promise.all([
+  const [earlier, updateId, trackAddOnPolicy, work] = await Promise.all([
+    release && draft.distributionId ? earlierRevisions(c, draft.distributionId, release.revision) : [],
+    release?.state === 'published' && draft.distributionId
+      ? activeUpdateId(c, publisher.id, draft.distributionId)
+      : null,
     trackId === null ? null : addOnPolicyOf(c.env.DB, trackId),
     report === null || draft.addOnReleaseId !== null
       ? undefined
@@ -264,6 +278,8 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
   ]);
   return {
     draft: view,
+    showArchive: c.env.SHOW_REGISTRATION_ARCHIVE === 'true',
+    ...(updateId ? { updateId } : {}),
     uploads,
     ...(draft.addOnReleaseId === null
       ? {}
@@ -280,6 +296,7 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
     report,
     prepared,
     release,
+    earlier,
     ...(share === undefined ? {} : { share }),
     ...(trackAddOnPolicy === null ? {} : { trackAddOnPolicy }),
     // Be-Music Play opens only a Release it can link to: a private one is previewed before it is published.
@@ -287,7 +304,11 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
       ? { embedURL: embedReleaseURL(c, release.manifestURL) }
       : {}),
     ...(grants === undefined ? {} : { publicGranted: grants.some((grant) => grant.scope === 'public_packages') }),
-    ...(notice === 'saved' || notice === 'stale' || notice === 'restored' ? { notice } : {}),
+    ...(notice === 'saved' ||
+    notice === 'stale' ||
+    (notice === 'restored' && c.env.SHOW_REGISTRATION_ARCHIVE === 'true')
+      ? { notice }
+      : {}),
     scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
     ...(work === undefined ? {} : { sameWork: work }),
   };
@@ -520,12 +541,10 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
   });
 }
 
-/**
- * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
- * post to the same paths the pages live under and call the same operations as the API, with its checks.
- */
-export function createPages() {
-  const pages = new Hono<AppEnv>();
+function mountPageAvailability(pages: Hono<AppEnv>) {
+  for (const path of [ARCHIVED_REGISTRATIONS_PATH, '/drafts/:id/archive', '/drafts/:id/restore']) {
+    pages.use(path, async (c, next) => (c.env.SHOW_REGISTRATION_ARCHIVE === 'true' ? next() : c.notFound()));
+  }
 
   // Keep the published table files available to existing clients while hiding the HTML pages and forms.
   for (const path of ['/courses/*', '/difficulty-tables/*', '/tables/*', '/studio/courses', '/studio/tables']) {
@@ -535,7 +554,16 @@ export function createPages() {
       return c.notFound();
     });
   }
+}
 
+/**
+ * The author pages (docs/registry-spec.md section 3.1), rendered on the server; the only script is the upload. Forms
+ * post to the same paths the pages live under and call the same operations as the API, with its checks.
+ */
+export function createPages() {
+  const pages = new Hono<AppEnv>();
+
+  mountPageAvailability(pages);
   pages.get('/assets/upload-zip.js', (c) =>
     c.body(UPLOAD_ZIP_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
@@ -547,6 +575,15 @@ export function createPages() {
     c.body(UPLOAD_HASH_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    }),
+  );
+
+  pages.get('/assets/embed.js', (c) =>
+    c.body(EMBED_JS, 200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      // The page asks for it by content hash (`?v=`), so a deployed change is fetched at once.
+      'cache-control': c.req.query('v') === EMBED_JS_HASH ? 'public, max-age=31536000, immutable' : 'no-cache',
       'x-content-type-options': 'nosniff',
     }),
   );
@@ -566,15 +603,19 @@ export function createPages() {
     if ('response' in author) return author.response;
     const frame = await frameFor(c, author.actor);
     const context = frame.context;
-    const drafts = await listMyDrafts(c, author.actor, { publisherId: context?.current.id, includePublication: true });
+    const cursor = c.req.query('cursor') || undefined;
+    const list = await listMyTracks(c, author.actor, { publisherId: context?.current.id, cursor });
     const notice = c.req.query('notice');
-    const archivedId = c.req.query('archived');
+    const showArchive = c.env.SHOW_REGISTRATION_ARCHIVE === 'true';
+    const archivedId = showArchive ? c.req.query('archived') : undefined;
     const input = {
       issuer: c.env.AUTH_ISSUER,
       context,
-      drafts,
+      showArchive,
+      list,
+      cursor: list.paged ? cursor : undefined,
       termsVersion: termsVersionOf(c),
-      ...(notice === 'deleted' || notice === 'restored' ? { notice } : {}),
+      ...(notice === 'deleted' || (showArchive && notice === 'restored') ? { notice } : {}),
       ...(archivedId !== undefined && UUID.test(archivedId) ? { archivedId } : {}),
     } as const;
     return page(c, frame, browseText(frame.locale).mine.tracks, draftsBody(frame.locale, input));
@@ -652,7 +693,25 @@ export function createPages() {
     const release = await releaseOfDraft(c, draftId);
     if (release === null || release.id !== text(form, 'releaseId'))
       throw new Problem(404, 'not-found', 'No such page.');
-    await changeReleaseVisibility(c, author.actor, release.id, visibilityOf(form, RELEASE_VISIBILITIES));
+    const visibility = visibilityOf(form, RELEASE_VISIBILITIES);
+    const combined = visibility === 'public' && text(form, 'editPublicSettings') === 'yes';
+    const policy = ADD_ON_POLICIES.find((item) => item === text(form, 'addOnPolicy'));
+    if (combined && form.has('addOnPolicy')) {
+      const { draft } = await loadDraftFor(c, author.actor, draftId);
+      if (!policy || draft.addOnReleaseId !== null) throw new Problem(422, 'invalid-body', 'Invalid add-on policy.');
+    }
+    await changeReleaseVisibility(
+      c,
+      author.actor,
+      release.id,
+      visibility,
+      combined
+        ? {
+            publicPackageAllowed: text(form, 'publicPackageAllowed') === 'yes',
+            ...(policy ? { addOnPolicy: policy } : {}),
+          }
+        : undefined,
+    );
     deliverOutbox(c);
     return seeOther(c, `/drafts/${draftId}?notice=saved`);
   });

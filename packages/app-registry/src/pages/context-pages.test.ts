@@ -42,30 +42,20 @@ describe('the Publisher context', () => {
     expect(registersAs(page)).toBe(artist);
     // The switcher is still there, to make a Team from: its button opens the form in a dialog.
     expect(page).toMatch(/<button[^>]*commandfor="new-team-dialog"[^>]*data-dialog-open="new-team-dialog"/);
-    expect(page).toMatch(
-      /<dialog[^>]*id="new-team-dialog"[\s\S]*?<form[^>]*action="\/teams"[\s\S]*?name="returnTo"\s+value="\/studio\/tracks"/,
-    );
+    expect(page).toMatch(/<dialog[^>]*id="new-team-dialog"[\s\S]*?<form[^>]*action="\/teams"[^>]*data-update/);
   });
 
-  test('a Team made from the switcher is acted as at once, on the page it was made from', async () => {
+  test('a Team is acted as once made, and its settings open', async () => {
     await registry.artistOf('ctx-new');
     const created = await post('/teams', 'ctx-new', {
       slug: 'ctx-fresh',
       displayName: 'Ctx Fresh',
-      returnTo: '/studio/packages',
     });
-    expect(created.headers.get('location')).toBe('/studio/packages');
+    expect(created.headers.get('location')).toMatch(/^\/teams\/[0-9a-f-]+\/manage$/);
     const cookie = created.headers.get('set-cookie')!.split(';')[0]!;
     const after = await text('/studio/packages', 'ctx-new', cookie);
     expect(after).toContain('action="/context"');
     expect(after).toMatch(/aria-current="true"[\s\S]*?Ctx Fresh/);
-    // A return address off the Registry is not followed.
-    const elsewhere = await post('/teams', 'ctx-new', {
-      slug: 'ctx-away',
-      displayName: 'Ctx Away',
-      returnTo: 'https://example.com/',
-    });
-    expect(elsewhere.headers.get('location')).toBe('/');
   });
 
   test('switching acts as a Team: its forms and lists follow, and the page returns where it was', async () => {

@@ -1,6 +1,8 @@
 import { generatedTeamAvatarSVG } from '@be-music/service-avatar';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from '../env.ts';
+import { profileBody } from './publisher-pages.ts';
+import { renderHTML } from '@be-music/service-web-theme/server';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 
 let env: Env;
@@ -37,6 +39,20 @@ describe('profile and Team pages', () => {
     expect((await post('/settings/artist', 'pub-amy', { links: 'http://example.com' })).status).toBe(400);
   });
 
+  test('introduce the Artist once, and link the public page only where the link above leads elsewhere', () => {
+    const artist = { id: 'a', kind: 'artist', slug: 'amy', displayName: 'Amy', bio: '', links: [] } as never;
+    const render = (locale: 'en' | 'ja', acting: boolean) => renderHTML(profileBody(locale, { artist, acting }));
+    const own = render('ja', true);
+    expect(own).toContain('クリエイターの公開ページに表示する、あなたの紹介です。');
+    expect(own).toContain('表示名・ユーザー名・アイコンは、Be-Music アカウントと共通です。');
+    expect(own).toContain('data-add="リンクを追加"');
+    expect(own).not.toContain('href="/artists/amy"');
+    const asTeam = render('en', false);
+    expect(asTeam).toContain('Your introduction on your public creator page.');
+    expect(asTeam).toContain('href="/artists/amy"');
+    expect(asTeam).toContain('You can add up to 8 links.');
+  });
+
   test('read the escapes of an address once, and know no page behind a malformed one', async () => {
     await registry.artistOf('pub-percent', '100%', 'Percent');
     const artist = await registry.request('/artists/100%25');
@@ -54,8 +70,14 @@ describe('profile and Team pages', () => {
     expect(created.status).toBe(303);
     const manage = created.headers.get('location')!;
     const id = /^\/teams\/([0-9a-f-]+)\/manage$/.exec(manage)![1]!;
+    const none = await text('/teams', 'pub-cat');
+    expect(none).toContain('You’re not in a team yet');
+    expect(none).toMatch(/data-empty-teams[^]*?data-dialog-open="new-team-dialog"/);
     const teams = await text('/teams', 'pub-ben');
-    expect(teams).toContain(`href="/teams/${id}/manage"`);
+    expect(teams).toMatch(new RegExp(`data-row-link\\s+href="/teams/${id}/manage"`));
+    expect(teams).toMatch(/href="\/teams\/pub-team"\s*>Public page/);
+    expect(teams).toContain('1 team<');
+    expect(teams.match(/action="\/teams"/g)).toHaveLength(1);
     // The profile no longer lists Teams; the Teams page and its nested navigation do.
     const profile = await text('/settings', 'pub-ben');
     expect(profile).not.toContain('id="teams"');

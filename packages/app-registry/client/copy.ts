@@ -12,7 +12,7 @@ const saying = new WeakMap<CopyButton, { presses: number; tooltip: string }>();
 
 /**
  * Copies a copy button's `data-copy` and says so: its tooltip reads its `data-copied` for a while, and `status`, a
- * live region, announces it. A copy the browser refuses changes nothing. Resolves to whether it copied.
+ * live region, announces it. A refused copy can display manual instructions. Resolves to whether it copied.
  */
 export async function copyFrom(
   button: CopyButton,
@@ -23,6 +23,8 @@ export async function copyFrom(
   const value = button.getAttribute('data-copy');
   const copied = button.getAttribute('data-copied');
   if (value === null || copied === null) return false;
+  const manual = button.getAttribute('data-manual');
+  if (manual && status) status.textContent = manual;
   try {
     await writeText(value);
   } catch {
@@ -51,6 +53,24 @@ export function mountCopyButtons(root: Document): void {
       event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-copy]') : null;
     if (button === null) return;
     const status = button.nextElementSibling?.matches('[data-copy-status]') ? button.nextElementSibling : null;
+    // Keep the ID available even while a browser waits for clipboard permission.
+    const id = button.parentElement?.querySelector('[data-release-id]');
+    if (id) root.getSelection()?.selectAllChildren(id);
     void copyFrom(button, status, (text) => navigator.clipboard.writeText(text));
   });
+}
+
+/** Select the entire snippet for manual copying if the clipboard is unavailable or blocked. */
+export async function copyEmbedCode(
+  field: Pick<HTMLTextAreaElement, 'value' | 'focus' | 'select'>,
+  write: (value: string) => Promise<void>,
+): Promise<boolean> {
+  try {
+    await write(field.value);
+    return true;
+  } catch {
+    field.focus();
+    field.select();
+    return false;
+  }
 }

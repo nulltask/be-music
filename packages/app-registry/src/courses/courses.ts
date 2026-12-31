@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { searchTextCondition } from '../browse/search-text.ts';
+import { searchTextCondition, searchTotal } from '../browse/search-text.ts';
 import { auditRecord, auditStatement } from '../audit.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
 import { toStatement } from '../d1.ts';
@@ -211,6 +211,7 @@ export async function loadPublishedCourse(c: AppContext, courseId: string) {
 export async function searchCourses(
   c: AppContext,
   query: SearchQuery & { fingerprint?: string; ownerPublisherId?: string },
+  includeTotal = false,
 ) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
@@ -233,13 +234,16 @@ export async function searchCourses(
     conditions.push('c.id < ?');
     params.push(query.cursor);
   }
-  const rows = await c.env.DB.prepare(
-    `${COURSE_SELECT} where ${conditions.join(' and ')} order by c.id desc limit ${limit + 1}`,
-  )
+  const matches = `${COURSE_SELECT} where ${conditions.join(' and ')}`;
+  const rows = await c.env.DB.prepare(`${matches} order by c.id desc limit ${limit + 1}`)
     .bind(...params)
     .all<CourseRow>();
   const items = rows.results.slice(0, limit);
-  return { items: items.map(courseView), nextCursor: rows.results.length > limit ? items.at(-1)!.id : null };
+  return {
+    ...(includeTotal ? { total: await searchTotal(c.env.DB, matches, params, rows.results.length, limit) } : {}),
+    items: items.map(courseView),
+    nextCursor: rows.results.length > limit ? items.at(-1)!.id : null,
+  };
 }
 
 export interface CourseDraftView {

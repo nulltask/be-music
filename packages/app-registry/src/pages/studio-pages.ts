@@ -2,9 +2,8 @@ import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { artistAvatarURL, publisherPath } from '../browse/browse.ts';
 import type { CourseView } from '../courses/courses.ts';
-import { FINAL_DRAFT_STATES } from '../drafts/drafts.ts';
-import type { DraftSummary } from '../drafts/list.ts';
-import type { PackageView } from '../packages/packages.ts';
+import type { MyTrackPage } from '../drafts/tracks.ts';
+import type { MyPackagePage } from '../packages/listing.ts';
 import type { PublisherContext } from '../publishers/context.ts';
 import type { TableView } from '../tables/tables.ts';
 import { actionIcon } from './action-icon.ts';
@@ -12,6 +11,7 @@ import { browseText } from './browse-text.ts';
 import { compactList } from './compact-list.ts';
 import { myCourseRow } from './course-pages.ts';
 import { draftRow } from './draft-pages.ts';
+import { myTrackRow, trackUpdatedAt } from './my-track-rows.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import { CREATE_ITEMS, PROFILE_PATH, STUDIO_TRACKS_PATH, TEAMS_PATH, teamManagePath } from './layout.ts';
 import { myPackageRow } from './package-pages.ts';
@@ -83,9 +83,10 @@ export interface StudioInput {
   showCoursesAndTables?: boolean | undefined;
   issuer?: string | undefined;
   context: PublisherContext;
-  /** The Publisher's registrations, as its list shows them (not archived). */
-  drafts: DraftSummary[];
-  packages: PackageView[];
+  /** The first page of the Publisher's tracks, as its list shows them (not archived). */
+  tracks: MyTrackPage;
+  /** The first page of its Packages. */
+  packages: MyPackagePage;
   courses: CourseView[];
   tables: TableView[];
 }
@@ -103,23 +104,24 @@ interface Tally {
 function tallies(t: Text, input: StudioInput): Tally[] {
   const published = <T extends { state: string }>(items: readonly T[], state: string) =>
     items.filter((item) => item.state === state).length;
-  const tracksPublished = published(input.drafts, 'PUBLISHED');
-  const tracksInProgress = input.drafts.filter((draft) => !FINAL_DRAFT_STATES.has(draft.state)).length;
+  const { tracks } = input.tracks;
+  const tracksPublished = tracks.filter((track) => track.latest?.state === 'published').length;
+  const tracksInProgress = tracks.reduce((sum, track) => sum + track.drafts.length, 0);
   const other = (items: readonly { state: string }[]) => t.drafts(published(items, 'draft'));
   return [
     {
       key: 'tracks',
       kind: 'track',
-      total: input.drafts.length,
+      total: input.tracks.total,
       published: tracksPublished,
       other: t.inProgress(tracksInProgress),
     },
     {
       key: 'packages',
       kind: 'package',
-      total: input.packages.length,
-      published: published(input.packages, 'published'),
-      other: other(input.packages),
+      total: input.packages.total,
+      published: published(input.packages.packages, 'published'),
+      other: other(input.packages.packages),
     },
     {
       key: 'courses',
@@ -217,12 +219,20 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
   const t = TEXT[locale];
   const current = input.context.current;
   const team = current.kind === 'team';
-  const attention = input.drafts.filter((draft) => NEEDS_ATTENTION.has(draft.state));
-  const recentTracks = byUpdate(input.drafts).slice(0, STUDIO_RECENT_TRACKS);
+  const attention = input.tracks.tracks
+    .flatMap((track) => track.drafts)
+    .filter((draft) => NEEDS_ATTENTION.has(draft.state));
+  const recentTracks = [...input.tracks.tracks]
+    .sort((a, b) => trackUpdatedAt(b).localeCompare(trackUpdatedAt(a)))
+    .slice(0, STUDIO_RECENT_TRACKS);
   const latest = <T extends { updatedAt: string }>(items: readonly T[]) =>
     byUpdate(items).slice(0, STUDIO_RECENT_OTHERS);
   const others = [
-    ['packages', 'package', latest(input.packages).map((pkg) => myPackageRow(locale, pkg, input.issuer, current.id))],
+    [
+      'packages',
+      'package',
+      latest(input.packages.packages).map((pkg) => myPackageRow(locale, pkg, input.issuer, current.id)),
+    ],
     ['courses', 'course', latest(input.courses).map((course) => myCourseRow(locale, course, input.issuer, current.id))],
     ['tables', 'table', latest(input.tables).map((table) => myTableRow(locale, table, input.issuer, current.id))],
   ] as const;
@@ -270,7 +280,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
         heading: t.recentTracks,
         href: STUDIO_TRACKS_PATH,
         seeAll: t.seeAll,
-        rows: recentTracks.map((draft) => draftRow(locale, draft, input.issuer, undefined, current.id)),
+        rows: recentTracks.map((track) => myTrackRow(locale, track, input.issuer, current.id)),
         empty: t.noTracks,
       })}
       <div class="grid min-w-0 content-start gap-8">

@@ -1,10 +1,12 @@
+import { addOnPolicyChange } from '../drafts/add-ons.ts';
+import { packageGrantChange } from '../packages/grants.ts';
 import { eq } from 'drizzle-orm';
 import { holdsOn, ReleaseHeld } from './holds.ts';
 import { auditRecord } from '../audit.ts';
 import { outboxRecord } from '../catalogs/events.ts';
 import type { Actor, AppContext } from '../context.ts';
-import { runChange } from '../db/change.ts';
-import { distributions, releases, type ReleaseVisibility } from '../db/schema.ts';
+import { changeStatements, runChange, type Change } from '../db/change.ts';
+import { distributions, releases, type AddOnPolicy, type ReleaseVisibility } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { readStoredManifest } from '../prepare/stored-manifest.ts';
@@ -25,6 +27,7 @@ export async function changeReleaseVisibility(
   actor: Actor,
   releaseId: string,
   visibility: ReleaseVisibility,
+  settings?: { publicPackageAllowed: boolean; addOnPolicy?: AddOnPolicy },
 ): Promise<ReleaseView> {
   const db = c.get('db');
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
@@ -36,8 +39,20 @@ export async function changeReleaseVisibility(
     distribution === undefined ? undefined : await publisherAllows(c, actor, distribution.publisherId, 'publish');
   if (row === undefined || distribution === undefined || publisher === undefined) throw notFound('The release');
   if (row.state !== 'published') throw new Problem(409, 'release-taken-down', 'The release was taken down.');
-  if (row.visibility === visibility) return releaseView(c, row);
+  // Disabled controls do not submit. Keep their stored values until the release becomes public again.
+  const options = visibility === 'public' ? settings : undefined;
+  if (row.visibility === visibility && options === undefined) return releaseView(c, row);
   const names = row.visibility === 'private' ? await manifestNames(c, row.manifestKey) : undefined;
+  // These follow the visibility: a hold that keeps the release from the public keeps them as they were, too.
+  const optionChanges: Change[] = [];
+  if (options !== undefined) {
+    const target = { scope: 'public_packages' } as const;
+    optionChanges.push(
+      packageGrantChange(c, actor, publisher.id, releaseId, target, options.publicPackageAllowed, true),
+    );
+    if (options.addOnPolicy !== undefined)
+      optionChanges.push(await addOnPolicyChange(c, actor, distribution.trackId, options.addOnPolicy, releaseId));
+  }
   const DB = c.env.DB;
   // Until a moderator decides on a rights report, what its hold covers reaches nobody new.
   const chartFiles = `select cr.sha256 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
@@ -57,7 +72,10 @@ export async function changeReleaseVisibility(
         detail: { from: row.visibility, to: visibility },
       }),
     ],
-    after: names === undefined ? [] : trackNameStatements(c, { releaseId, trackId: distribution.trackId }, names),
+    after: [
+      ...(names === undefined ? [] : trackNameStatements(c, { releaseId, trackId: distribution.trackId }, names)),
+      ...optionChanges.flatMap(changeStatements),
+    ],
   });
   const after = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
   if (!changed && after!.state === 'published' && after!.visibility !== visibility) {
