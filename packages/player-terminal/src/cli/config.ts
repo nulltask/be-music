@@ -131,20 +131,15 @@ export function createDefaultPersistedPlayerConfig(): PersistedPlayerConfig {
   };
 }
 
-export function resolveCLIConfigOverrideFlags(rawArgs: string[]): CLIConfigOverrideFlags {
-  let playMode = false;
-  let highSpeed = false;
-  for (const token of rawArgs) {
-    if (token === '--auto' || token === '--auto-scratch') {
-      playMode = true;
-    }
-    if (token === '--high-speed' || token.startsWith('--high-speed=')) {
-      highSpeed = true;
-    }
-  }
+/** Which persisted settings the options the user gave (`CLIArgs.given`) override. */
+export function resolveCLIConfigOverrideFlags({
+  given,
+}: {
+  readonly given: ReadonlySet<string>;
+}): CLIConfigOverrideFlags {
   return {
-    playMode,
-    highSpeed,
+    playMode: given.has('--auto') || given.has('--auto-scratch'),
+    highSpeed: given.has('--high-speed'),
   };
 }
 
