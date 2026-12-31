@@ -3,7 +3,8 @@
 // brings one account's values to the next. The exceptions are the device settings below, for a page that cannot tell
 // whose settings to open. Nothing here copies them into another owner's document.
 import type { OptionSettings, RawOptionSettings } from './option-settings.ts';
-import type { OptionStorageKey } from './player-storage.ts';
+import type { OptionStorageKey, PlayerStorage } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
 
 /** One `localStorage` key that every owner on this browser shares. */
 interface SharedKey {
@@ -19,7 +20,7 @@ export interface DeviceSetting extends SharedKey {
   readonly write: (settings: Partial<OptionSettings>) => string | undefined;
 }
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+type StorageLike = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 function parseObject(text: string): Record<string, unknown> {
   try {
@@ -121,28 +122,28 @@ export const FORMER_SHARED_KEYS: readonly SharedKey[] = [
   },
 ];
 
-function readKeys(keys: readonly SharedKey[], storage: Pick<Storage, 'getItem'> | undefined): RawOptionSettings {
+function readKeys(keys: readonly SharedKey[], storage: Pick<PlayerStorage, 'getItem'> | undefined): RawOptionSettings {
   const settings: RawOptionSettings = {};
   for (const { key, read } of keys) {
-    const text = storage?.getItem(key);
+    const text = storage?.getItem(storageKey(key));
     if (text !== null && text !== undefined) Object.assign(settings, read(text));
   }
   return settings;
 }
 
 /** What {@link writeDeviceSettings} last wrote, whoever the owner was. */
-export function readDeviceSettings(storage: Pick<Storage, 'getItem'> | undefined): RawOptionSettings {
+export function readDeviceSettings(storage: Pick<PlayerStorage, 'getItem'> | undefined): RawOptionSettings {
   return readKeys(DEVICE_SETTINGS, storage);
 }
 
 /** Every option the shared keys of earlier versions hold. */
-export function readFormerSharedSettings(storage: Pick<Storage, 'getItem'> | undefined): RawOptionSettings {
+export function readFormerSharedSettings(storage: Pick<PlayerStorage, 'getItem'> | undefined): RawOptionSettings {
   return readKeys([...FORMER_SHARED_KEYS, ...DEVICE_SETTINGS], storage);
 }
 
 export function writeDeviceSettings(settings: Partial<OptionSettings>, storage: StorageLike): void {
   for (const { key, write } of DEVICE_SETTINGS) {
     const text = write(settings);
-    if (text !== undefined) storage.setItem(key, text);
+    if (text !== undefined) storage.setItem(storageKey(key), text);
   }
 }

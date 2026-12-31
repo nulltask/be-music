@@ -4,6 +4,8 @@
 // or was stored for another version of what it describes. A due entry is fetched again, and when that fetch fails the
 // entry still serves, so a site that is down or a player offline keeps what was read last time.
 
+import type { CacheName, PlayerCaches } from '../player-storage.ts';
+
 /** One kept file: its bytes, when they were fetched, and the version of what they describe, if the reader names one. */
 export interface RemoteCacheEntry {
   readonly bytes: Uint8Array;
@@ -69,7 +71,7 @@ export async function readThroughRemoteCache(
 /** What the name of the entries' cache starts with, before the version of what it holds. */
 const REMOTE_CACHE_PREFIX = 'be-music-remote-v';
 /** The Cache Storage cache the entries live in. */
-export const REMOTE_CACHE_NAME = `${REMOTE_CACHE_PREFIX}0`;
+export const REMOTE_CACHE_NAME = 'be-music-remote-v0' satisfies CacheName;
 /** The made-up origin the keys are filed under, so a key is never a request the browser could match another way. */
 const KEY_ORIGIN = 'https://remote-cache.be-music.invalid/';
 const FETCHED_AT_HEADER = 'x-be-music-fetched-at';
@@ -79,23 +81,23 @@ function cacheRequestURL(key: string): string {
   return `${KEY_ORIGIN}?key=${encodeURIComponent(key)}`;
 }
 
-async function deleteOtherVersions(storage: CacheStorage, cacheName: string): Promise<void> {
-  const others = (await storage.keys()).filter((name) => name.startsWith(REMOTE_CACHE_PREFIX) && name !== cacheName);
+async function deleteOtherVersions(storage: Pick<CacheStorage, 'keys' | 'delete'>, current: CacheName): Promise<void> {
+  const others = (await storage.keys()).filter((name) => name.startsWith(REMOTE_CACHE_PREFIX) && name !== current);
   await Promise.all(others.map((name) => storage.delete(name)));
 }
 
 /** A store over Cache Storage, or `undefined` where the page has none (an insecure origin, a worker test). */
 export function createCacheStorageRemoteStore(
-  storage: CacheStorage | undefined = globalThis.caches,
-  cacheName: string = REMOTE_CACHE_NAME,
+  storage: (PlayerCaches & Pick<CacheStorage, 'keys' | 'delete'>) | undefined = globalThis.caches,
+  name: CacheName = REMOTE_CACHE_NAME,
 ): RemoteCacheStore | undefined {
   if (storage === undefined) return undefined;
   // Nothing reads the cache of another version, so it goes before this one opens.
   let cleared: Promise<unknown> | undefined;
   const open = async () => {
-    cleared ??= deleteOtherVersions(storage, cacheName).catch(() => undefined);
+    cleared ??= deleteOtherVersions(storage, name).catch(() => undefined);
     await cleared;
-    return storage.open(cacheName);
+    return storage.open(name);
   };
   return {
     async get(key) {

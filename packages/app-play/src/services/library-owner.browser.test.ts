@@ -7,8 +7,7 @@ import {
   currentLibraryOwner,
   libraryOwner,
   readLibraryOwner,
-  recentDatabase,
-  RECENT_DATABASE,
+  databaseName,
   setLibraryOwner,
   UNVERIFIED_OWNER,
 } from './library-owner.ts';
@@ -59,8 +58,8 @@ test('chart and course history stay with the verified account across visits', as
   const original = currentLibraryOwner();
   const account = libraryOwner({ user: { id: crypto.randomUUID() } });
   setLibraryOwner(account);
-  const name = recentDatabase()!;
-  expect(name).not.toBe(RECENT_DATABASE);
+  const name = databaseName('be-music-recent-plays')!;
+  expect(name).not.toBe('be-music-recent-plays');
   try {
     await charts.save({ id: 'first', title: 'First', playedAt: 1 }, []);
     await courses.save(

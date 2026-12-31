@@ -1,10 +1,9 @@
+import { openPlayerDatabase } from './library-owner.ts';
 import { planReplaySlotRevision } from './replay-slot-revision.ts';
 import type { ReplaySlotBackend } from './replay-slots.ts';
 
 /** The replay slots' database. */
 export const REPLAY_SLOT_DB_NAME = 'be-music-replays';
-/** Bumped when a store is added; the shape of what the stores hold is the storage revision's. */
-const REPLAY_SLOT_DB_VERSION = 2;
 /** Replay metadata and the slots selecting each replay. */
 const REPLAY_SLOTS_STORE = 'replaySlots';
 /** The gzip-compressed replay of each history entry, by its record key. */
@@ -16,7 +15,7 @@ const REVISION_KEY = 'revision';
 /** Opens the replay slots' database, creating its stores. Rejects where IndexedDB is unavailable or blocked. */
 function openReplaySlotDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(REPLAY_SLOT_DB_NAME, REPLAY_SLOT_DB_VERSION);
+    const request = openPlayerDatabase(REPLAY_SLOT_DB_NAME);
     request.onupgradeneeded = () => {
       for (const store of [REPLAY_SLOTS_STORE, REPLAY_SLOT_DATA_STORE, META_STORE]) {
         if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store);

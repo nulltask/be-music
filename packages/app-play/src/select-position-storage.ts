@@ -1,6 +1,7 @@
 // The select screen's position kept across visits: the open folders, the cursor and the bar under it, so the next visit
 // opens where the player left. Other key filters and views keep their sort. Searches and favourites stay out of the position.
-import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { storageKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import type { PlayerStorage } from './player-storage.ts';
 import {
   SUPPORTED_KEYS_FILTERS,
   SORT_CYCLE,
@@ -105,11 +106,11 @@ function parsePosition(value: unknown): BrowseSnapshot | undefined {
 
 /** The position kept from the last visit, or `undefined` when none is kept or storage is blocked. */
 export function readStoredSelectPosition(
-  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
+  storage: Pick<PlayerStorage, 'getItem'> | undefined = defaultStorage(),
 ): BrowseSnapshot | undefined {
   try {
     if (currentLibraryOwner() === UNVERIFIED_OWNER) return undefined;
-    return parseStoredSelectPosition(storage?.getItem(libraryKey(SELECT_POSITION_STORAGE_KEY)));
+    return parseStoredSelectPosition(storage?.getItem(storageKey(SELECT_POSITION_STORAGE_KEY)));
   } catch {
     return undefined;
   }
@@ -118,19 +119,19 @@ export function readStoredSelectPosition(
 /** Keeps the position of `snapshot` for the next visit; a snapshot with no bar under the cursor keeps the last one. */
 export function storeSelectPosition(
   snapshot: BrowseSnapshot | undefined,
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
+  storage: Pick<PlayerStorage, 'setItem'> | undefined = defaultStorage(),
 ): void {
   if (currentLibraryOwner() === UNVERIFIED_OWNER) return;
   const position = selectPositionOf(snapshot);
   if (position === undefined) return;
   try {
-    storage?.setItem(libraryKey(SELECT_POSITION_STORAGE_KEY), JSON.stringify(position));
+    storage?.setItem(storageKey(SELECT_POSITION_STORAGE_KEY), JSON.stringify(position));
   } catch {
     // Private windows / blocked storage: the next visit opens at the top.
   }
 }
 
-function defaultStorage(): Storage | undefined {
+function defaultStorage(): PlayerStorage | undefined {
   try {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {

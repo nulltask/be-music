@@ -11,14 +11,15 @@ import {
   type CourseStageRef,
 } from '@be-music/player-engine/course';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
-import { recentDatabase } from './library-owner.ts';
+import { DATABASES } from '../player-storage.ts';
+import { databaseName } from './library-owner.ts';
 import { RECENT_PLAYS_LIMIT, runRecentPlays } from './recent-plays.ts';
 import type { RegistryCourseStages } from './registry-course-stages.ts';
 
 /** The ID prefix of a course's row in Recent, apart from the row of the folder it was started from. */
 export const RECENT_COURSE_ID_PREFIX = 'recent-course:';
 
-const STORE_VERSION = 0;
+const STORE_VERSION = DATABASES['be-music-recent-plays'].records;
 const COURSE_KINDS: ReadonlySet<unknown> = new Set<CourseDefinition['kind']>(['grade', 'expert', 'nonstop']);
 
 /** A course played lately. */
@@ -104,11 +105,11 @@ export interface RecentCourseStore {
 
 export const indexedDBRecentCourseStore: RecentCourseStore = {
   async readAll() {
-    if (typeof indexedDB === 'undefined' || !recentDatabase()) return [];
+    if (typeof indexedDB === 'undefined' || !databaseName('be-music-recent-plays')) return [];
     return parseRecentCourses(await runRecentPlays<unknown[]>('courses', 'readonly', (store) => store.getAll()));
   },
   async save(course, dropped) {
-    if (typeof indexedDB === 'undefined' || !recentDatabase()) return;
+    if (typeof indexedDB === 'undefined' || !databaseName('be-music-recent-plays')) return;
     await runRecentPlays('courses', 'readwrite', (store) => {
       for (const key of dropped) store.delete(key);
       return store.put(serializeRecentCourse(course), recentCourseKey(course.definition));

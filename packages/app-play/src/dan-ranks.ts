@@ -13,6 +13,7 @@ import {
 import type { CourseKind } from '@be-music/player-engine/course';
 import { RULESET_IDS, type ClearLamp, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { BeMusicDanRank } from '@be-music/player-skin-sdk';
+import { LOCAL_STORAGE } from './player-storage.ts';
 
 /** `localStorage` key of the dan ranks. */
 export const DAN_RANKS_STORAGE_KEY = 'be-music.dan-ranks';
@@ -20,7 +21,7 @@ export const DAN_RANKS_STORAGE_KEY = 'be-music.dan-ranks';
  * The stored map's revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. Any other stamp is unreadable, and so is an absent store: both read as no rank yet.
  */
-const STORAGE_VERSION = 0;
+const STORAGE_VERSION = LOCAL_STORAGE[DAN_RANKS_STORAGE_KEY].document.version;
 
 const JUDGE_RULESETS: readonly RulesetId[] = RULESET_IDS;
 

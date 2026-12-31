@@ -11,7 +11,7 @@ import {
   writeOptionSettings,
   type OptionSettings,
 } from './option-settings.ts';
-import { LOCAL_OWNER, libraryKey, setLibraryOwner } from './services/library-owner.ts';
+import { LOCAL_OWNER, storageKey, setLibraryOwner } from './services/library-owner.ts';
 
 type Settings = Partial<OptionSettings>;
 
@@ -289,7 +289,7 @@ describe('two devices of one account', () => {
   test('without a full checkpoint from this version, the newer document has the options', async () => {
     const { server, doFetch, here } = await devices({ gauge: 'EASY' });
     const checkpoint = { version: 0, updatedAt: 1, settings: { favorites: undefined, externalSources: [] } };
-    here.setItem(libraryKey('be-music.settings-acknowledged'), JSON.stringify(checkpoint));
+    here.setItem(storageKey('be-music.settings-acknowledged'), JSON.stringify(checkpoint));
     writeOptionSettings({ version: 0, updatedAt: 3, settings: { gauge: 'HARD', hiSpeed: 3 } }, here);
     const page = await visit(here, doFetch);
     expect(page.settings).toMatchObject({ gauge: 'EASY', hiSpeed: 2 });
@@ -386,10 +386,85 @@ describe('an older version, beside a device with a newer one', () => {
     const { server, doFetch } = await older();
     const storage = memory();
     const checkpoint = { version: 0, updatedAt: 1, settings: { externalSources: [] } };
-    storage.setItem(libraryKey('be-music.settings-acknowledged'), JSON.stringify(checkpoint));
+    storage.setItem(storageKey('be-music.settings-acknowledged'), JSON.stringify(checkpoint));
     writeOptionSettings({ version: 0, updatedAt: 9, settings: { hiSpeed: 3 } }, storage);
     await visit(storage, doFetch);
     expect(server.stored?.settings).toMatchObject({ newOption: { level: 3 }, gauge: 'NEW-GAUGE', hiSpeed: 3 });
+  });
+});
+
+describe.each([
+  ['signed out', LOCAL_OWNER],
+  ['signed in', 'account-a'],
+])('beside a document of a later version, %s', (_name, owner) => {
+  const later = JSON.stringify({ version: 2, updatedAt: 99, settings: { gauge: 'NEW-SHAPE' } });
+
+  /** The storage of a browser whose settings a newer player wrote, with what it holds under each key. */
+  function newerBrowser() {
+    setLibraryOwner(owner);
+    const storage = memory();
+    storage.setItem(storageKey('be-music.option-settings'), later);
+    const keys = () => Array.from({ length: storage.length }, (_, index) => storage.key(index)!);
+    return { storage, contents: () => Object.fromEntries(keys().map((key) => [key, storage.getItem(key)])) };
+  }
+
+  /** An account whose requests are counted. */
+  function countedServer() {
+    const { server, doFetch } = accountServer();
+    const requests: unknown[] = [];
+    const counted: typeof fetch = (...request) => {
+      requests.push(request);
+      return doFetch(...request);
+    };
+    return { server, requests, doFetch: counted };
+  }
+
+  test('a change stays in memory: nothing is stored and nothing is sent', async () => {
+    const { storage, contents } = newerBrowser();
+    const { requests, doFetch } = countedServer();
+    const before = contents();
+    const page = await visit(storage, doFetch);
+    page.change({ gauge: 'HARD', masterVolume: 20, favorites: { music: ['m'], charts: [], courses: [] } });
+    await page.sync.flush();
+    await page.sync.retryPendingEdits();
+    expect(page.settings.gauge).toBe('HARD');
+    expect(contents()).toEqual(before);
+    expect(requests).toEqual([]);
+  });
+
+  test('one that arrives while the page is open stops its saves', async () => {
+    setLibraryOwner(owner);
+    const storage = memory();
+    const { server, doFetch } = accountServer();
+    const page = await visit(storage, doFetch);
+    page.change({ gauge: 'HARD' });
+    await page.sync.flush();
+    const sent = structuredClone(server.stored);
+    storage.setItem(storageKey('be-music.option-settings'), later);
+    page.change({ gauge: 'EASY' });
+    await page.sync.flush();
+    expect(storage.getItem(storageKey('be-music.option-settings'))).toBe(later);
+    expect(server.stored).toEqual(sent);
+  });
+
+  test('a reset leaves it, and asks the server for nothing', async () => {
+    const { storage } = newerBrowser();
+    storage.setItem('be-music.volumes', '{"master":20}');
+    const { requests, doFetch } = countedServer();
+    const page = await visit(storage, doFetch);
+    await page.sync.reset();
+    expect(storage.getItem(storageKey('be-music.option-settings'))).toBe(later);
+    expect(storage.getItem(storageKey('be-music.settings-reset-pending'))).toBeNull();
+    expect(storage.getItem('be-music.volumes')).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  test('one of a version from before versions started at 0 is replaced', async () => {
+    const { storage } = newerBrowser();
+    storage.setItem(storageKey('be-music.option-settings'), later.replace('"version":2', '"version":1'));
+    const page = await visit(storage, accountServer().doFetch);
+    page.change({ gauge: 'HARD' });
+    expect(stored(storage)?.gauge).toBe('HARD');
   });
 });
 

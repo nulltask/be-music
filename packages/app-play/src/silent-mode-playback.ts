@@ -6,12 +6,14 @@ import { html, nothing, render } from 'lit';
 // iPad users at the setting when sound starts with it off.
 
 import type { PlayerLang } from './player-copy.ts';
+import type { PlayerStorage } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
 import { applySilentModePlayback, type SystemAudioSessionHost } from '@be-music/player-browser/audio';
 
 export const SILENT_MODE_HINT_SEEN_STORAGE_KEY = 'be-music.silent-mode-hint-seen';
 
 /** Storage the player reads settings from: `localStorage`, or a stand-in in tests. */
-export type SettingStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingStorage = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 function defaultStorage(): SettingStorage | undefined {
   try {
@@ -23,7 +25,7 @@ function defaultStorage(): SettingStorage | undefined {
 
 export function readSilentModeHintSeen(storage: SettingStorage | undefined = defaultStorage()): boolean {
   try {
-    return storage?.getItem(SILENT_MODE_HINT_SEEN_STORAGE_KEY) === '1';
+    return storage?.getItem(storageKey(SILENT_MODE_HINT_SEEN_STORAGE_KEY)) === '1';
   } catch {
     // Unreadable storage: treat as seen, so a blocked store never shows the hint on every visit.
     return true;
@@ -32,7 +34,7 @@ export function readSilentModeHintSeen(storage: SettingStorage | undefined = def
 
 export function storeSilentModeHintSeen(storage: SettingStorage | undefined = defaultStorage()): void {
   try {
-    storage?.setItem(SILENT_MODE_HINT_SEEN_STORAGE_KEY, '1');
+    storage?.setItem(storageKey(SILENT_MODE_HINT_SEEN_STORAGE_KEY), '1');
   } catch {
     // Blocked storage: the hint stays hidden for this session anyway.
   }

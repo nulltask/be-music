@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
-import { libraryKey, setLibraryOwner } from './library-owner.ts';
+import { storageKey, setLibraryOwner } from './library-owner.ts';
 import {
   describeDatabase,
   describeLocalStorageKey,
@@ -65,8 +65,8 @@ describe('local data viewer', () => {
 
   test("says what the current owner's keys hold, and leaves other owners' keys out", () => {
     setLibraryOwner('guest');
-    const own = libraryKey('be-music.option-settings');
-    const unknown = libraryKey('be-music.unknown');
+    const own = storageKey('be-music.option-settings');
+    const unknown = 'be-music.owner:guest:be-music.unknown';
     const entries = listLocalStorage(
       storage({
         [own]: '{"a":1}',

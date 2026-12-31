@@ -1,64 +1,13 @@
-import { DATA_STORAGE_KEYS, OPTION_STORAGE_KEYS } from '../player-storage.ts';
-import { RECENT_DATABASE, recentDatabase, unscopedLibraryKey, visibleLibraryKey } from './library-owner.ts';
+import { DATABASES, type DatabaseName } from '../player-storage.ts';
+import { databaseName, registeredKey, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
 
-/** What each `localStorage` key of the player holds. */
-const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = { ...OPTION_STORAGE_KEYS, ...DATA_STORAGE_KEYS };
-
-/** What each IndexedDB database and store of the player holds. */
-const DATABASES: Readonly<Record<string, { description: string; stores: Readonly<Record<string, string>> }>> = {
-  'be-music': { description: 'Courses you made', stores: { courses: 'Saved courses' } },
-  'be-music-registry-courses': {
-    description: 'Courses you added from the Be-Music Registry',
-    stores: { courses: 'Each Course’s kept revision, by its Registry and Course ID' },
-  },
-  'be-music-recent-plays': {
-    description: 'Charts and courses you played or opened lately',
-    stores: {
-      plays: 'The newest 200 charts, with the title, artist, key mode and level each row showed',
-      courses: 'The newest 200 courses, with their stages and rules',
-    },
-  },
-  'be-music-replays': {
-    description: 'Replay history and slots',
-    stores: {
-      replaySlots: 'Replay history and slot selections',
-      replaySlotData: 'Replay files, gzip-compressed',
-      meta: 'Storage revision',
-    },
-  },
-  'be-music-charts': {
-    description: 'Parsed charts, so a folder dropped again loads faster',
-    stores: {
-      parsedCharts: 'Each chart’s parse result, by the SHA-256 of its file',
-      meta: 'The build that parsed them',
-    },
-  },
-  'be-music-scoreboard-outbox': {
-    description: 'Plays waiting to be submitted to the Scoreboard, and the bests it has',
-    stores: {
-      plays: 'Each play as it is submitted: its replay and chart documents',
-      bests: 'The best EX-SCORE the Scoreboard has taken, by account, ruleset, ranking and chart',
-    },
-  },
-  'be-music-loudness': {
-    description: 'Loudness measurements, so a chart is analyzed once for loudness normalization',
-    stores: { measurements: 'Each chart mix’s loudness and true peak, by a hash of its sounds and samples' },
-  },
-  'be-music-folders': {
-    description: 'Folders you opened or dropped, to open them again on the next visit',
-    stores: { folders: 'The remembered folders' },
-  },
-  'be-music-folder-snapshots': {
-    description: 'Cached folder contents for faster chart listings',
-    stores: {
-      folders: 'The folders that have a snapshot',
-      snapshots: 'Each folder’s file listing, and the size, modification time and parse key of its chart files',
-    },
-  },
-};
+/** The databases every owner has of their own. */
+const ACCOUNT_DATABASES = (Object.keys(DATABASES) as DatabaseName[]).filter(
+  (name) => DATABASES[name].scope === 'account',
+);
 
 /** One `localStorage` entry. */
 export interface LocalStorageEntry {
@@ -124,7 +73,7 @@ export function formatBytes(bytes: number): string {
 
 /** What a `localStorage` key holds, for the player's own keys, whether kept for the browser or for the library's owner. */
 export function describeLocalStorageKey(key: string): string | undefined {
-  return LOCAL_STORAGE_KEYS[unscopedLibraryKey(key)];
+  return registeredKey(key)?.holds;
 }
 
 /** Every `localStorage` entry: the player's own (`be-music.`) first, each group by key. */
@@ -173,8 +122,9 @@ export function viewStoredValue(value: unknown): StoredValueView {
 
 /** What a database, or one of its stores, holds, for the player's own. */
 export function describeDatabase(name: string, store?: string): string | undefined {
-  const database = DATABASES[name === recentDatabase() ? RECENT_DATABASE : name];
-  return store === undefined ? database?.description : database?.stores[store];
+  const databases: Readonly<Record<string, { holds: string; stores: Readonly<Record<string, string>> }>> = DATABASES;
+  const database = databases[ACCOUNT_DATABASES.find((own) => databaseName(own) === name) ?? name];
+  return store === undefined ? database?.holds : database?.stores[store];
 }
 
 /** The player's databases first, then the rest, each group by name. */
@@ -205,7 +155,8 @@ export async function readIndexedDB(factory: IDBFactory, limit = 200): Promise<S
   const listed = typeof factory.databases === 'function' ? await factory.databases() : [];
   const result: StoredDatabase[] = [];
   for (const info of sortDatabases(listed.flatMap((info) => (info.name ? [{ ...info, name: info.name }] : [])))) {
-    if (info.name.startsWith(RECENT_DATABASE) && info.name !== recentDatabase()) continue;
+    // Another owner's.
+    if (ACCOUNT_DATABASES.some((own) => info.name.startsWith(own) && info.name !== databaseName(own))) continue;
     const db = await openExisting(factory, info.name);
     if (db === undefined) continue;
     try {
