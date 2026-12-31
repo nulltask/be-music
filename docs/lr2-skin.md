@@ -312,7 +312,7 @@ TGA images are decoded by `tga.ts` and DDS images by `dds.ts` (the browser playe
 
 - `view/lr2/select-view.ts` (with `select-bars.ts`)
 - `view/lr2/decide-view.ts`
-- `view/lr2/play-view.ts` (with `play-elements.ts`, `play-timers.ts`, `play-turntable.ts` and `play-hud.ts`)
+- `view/lr2/play-view.ts` (with `play-setup.ts`, `play-elements.ts`, `play-timers.ts`, `play-turntable.ts` and `play-hud.ts`)
 - `view/lr2/result-view.ts`
 
 Shared code in `skin/lr2/` evaluates destination keyframes (`keyframes.ts`) and op-gated visibility (`scene-render.ts`), and draws source cells, numbers, sliders and bargraphs (`render.ts`) and texts (`skin-text.ts`) on an `LR2DrawSlice` (`draw-slice.ts`), which keeps the skin's order and reuses the sprites of the last frame.

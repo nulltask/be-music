@@ -22,6 +22,7 @@ import { visibilitySchema } from '../http/visibility.ts';
 import { COURSE_VISIBILITIES } from '../db/schema.ts';
 import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
+import { publicRead } from '../http/public-read.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import { privateJSON, uuidParam } from './v0.ts';
 
@@ -29,13 +30,12 @@ const COURSE_FINGERPRINT = /^bmcourse0:[0-9a-f]{64}$/;
 
 /** Courses and dan certifications (docs/registry-spec.md sections 3.7 and 7). */
 export function mountCourseRoutes(v0: Hono<AppEnv>): void {
-  v0.get('/courses', async (c) => {
+  publicRead(v0, '/courses', async (c) => {
     const fingerprint = c.req.query('fingerprint');
     if (fingerprint !== undefined && !COURSE_FINGERPRINT.test(fingerprint)) {
       throw new Problem(400, 'invalid-request', 'fingerprint must be a course fingerprint (bmcourse0:…).');
     }
     c.header('cache-control', 'public, max-age=60');
-    c.header('access-control-allow-origin', '*');
     return c.json(
       await searchCourses(c, {
         ...parseSearchQuery(c.req.query()),
@@ -62,10 +62,9 @@ export function mountCourseRoutes(v0: Hono<AppEnv>): void {
     }));
   });
 
-  v0.get('/courses/:id', async (c) => {
-    // A draft is shown to its editors, so the answer depends on who asks. Another origin reads it without credentials
-    // (Be-Music Play's add link), so it sees only what anyone may.
-    c.header('access-control-allow-origin', '*');
+  publicRead(v0, '/courses/:id', async (c) => {
+    // A draft is shown to its editors, so the answer depends on who asks. Another origin (Be-Music Play's add link)
+    // sees only what anyone may.
     return privateJSON(c, await loadCourse(c, await currentActor(c), uuidParam(c, 'id')));
   });
 
@@ -104,7 +103,7 @@ export function mountCourseRoutes(v0: Hono<AppEnv>): void {
     return privateJSON(c, await yankCourse(c, await requireAccount(c), uuidParam(c, 'id')));
   });
 
-  v0.get('/courses/:id/export', async (c) => {
+  publicRead(v0, '/courses/:id/export', async (c) => {
     const format = v.safeParse(v.picklist(COURSE_EXPORT_FORMATS), c.req.query('format'));
     if (!format.success) throw new Problem(400, 'invalid-request', 'format must be lr2crs or beatoraja.');
     const { course, revision } = await loadPublishedCourse(c, uuidParam(c, 'id'));
@@ -119,7 +118,6 @@ export function mountCourseRoutes(v0: Hono<AppEnv>): void {
       'content-type': file.contentType,
       'content-disposition': `attachment; filename="${course.slug}.${file.extension}"`,
       'cache-control': 'public, max-age=60',
-      'access-control-allow-origin': '*',
     });
   });
 }

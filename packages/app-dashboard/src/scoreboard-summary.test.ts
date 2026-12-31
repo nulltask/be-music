@@ -1,5 +1,6 @@
 import { renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
+import type { Answer, playerSummaryResponse } from '../../app-scoreboard/src/api/schemas.ts';
 import {
   formatPlayTime,
   parseScoreboardSummary,
@@ -8,7 +9,9 @@ import {
   scoreboardSummaryTemplate,
 } from './scoreboard-summary.ts';
 
-const SUMMARY = {
+// The schema `GET /api/v0/me/summary` answers by. The Scoreboard is deployed apart and shares no types with the
+// Dashboard, so a field renamed there fails to compile here instead of leaving the card unavailable.
+const SUMMARY: Answer<typeof playerSummaryResponse> = {
   accountId: 'sam',
   handle: 'dj_sam',
   plays: 1234,

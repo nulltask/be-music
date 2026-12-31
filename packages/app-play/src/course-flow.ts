@@ -169,13 +169,24 @@ export interface ActiveCourseReplay {
 }
 
 /** A stage of a running course as the player plays it: the run's plan, with the course as the skins show it there. */
-export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
+interface CourseStageFacts extends CourseRunStagePlan<LibraryChart> {
   courseInfo: CourseView;
   /** The course the stage is of. */
   definition: CourseDefinition;
-  /** The stage's recorded replay, when the run plays a course replay back: it plays with the state it carried in. */
-  replay?: BeMusicReplay;
 }
+
+/** A stage the player, or AUTO, plays. */
+export interface LiveCourseStage extends CourseStageFacts {
+  replay?: undefined;
+}
+
+/** A stage of a run that plays a course replay back. */
+export interface ReplayedCourseStage extends CourseStageFacts {
+  /** The stage's recorded replay: it plays with the state it carried in. */
+  replay: BeMusicReplay;
+}
+
+export type CourseStagePlay = LiveCourseStage | ReplayedCourseStage;
 
 /**
  * Starts a run of a course whose stages are all in the collection (`CourseRun` refuses one with a stage missing), or,
@@ -428,44 +439,6 @@ export function resolveCourseDanRankUpdate(
     },
     ruleset,
   );
-}
-
-/** What a play is, for the gameplay exits below. */
-export interface CoursePlayKind {
-  /** A stage of a running EXPERT / GRADE course. */
-  courseStage: boolean;
-  /** A NONSTOP course's stitched play. */
-  nonstop: boolean;
-}
-
-/**
- * Where ESC leads: a running course is given up and ends as a failed run (its course result shows), a NONSTOP run shows
- * its result as it stands, and a single chart goes back to the select screen.
- */
-export function resolveGameplayExit(play: CoursePlayKind): 'give-up-course' | 'nonstop-result' | 'select' {
-  if (play.courseStage) return 'give-up-course';
-  return play.nonstop ? 'nonstop-result' : 'select';
-}
-
-/**
- * Where F5 (restart) leads: a NONSTOP course is stitched and played again, as LR2 allows quick retry there; in a course
- * stage it gives the course up, since quick retry is off there; a single chart plays again.
- */
-export function resolveGameplayRestart(play: CoursePlayKind): 'restitch' | 'abandon-course' | 'replay' {
-  if (play.nonstop) return 'restitch';
-  return play.courseStage ? 'abandon-course' : 'replay';
-}
-
-/**
- * The overrides a single chart plays again with (F5): the play's own AUTO and replay, not the Options dialog's. Without
- * them an AUTO play started from a skin's AUTO button would start again as a manual play, and a replay as a live play
- * that keeps a record.
- */
-export function playAgainOverrides<L>(play: { autoPlay: boolean; replay?: L | undefined }): {
-  autoPlay: boolean;
-  replay?: L;
-} {
-  return { autoPlay: play.autoPlay, ...(play.replay !== undefined ? { replay: play.replay } : {}) };
 }
 
 /**

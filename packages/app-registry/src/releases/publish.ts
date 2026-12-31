@@ -22,7 +22,7 @@ import {
   type ReleaseVisibility,
 } from '../db/schema.ts';
 import { ADD_ON_MAY_PUBLISH, addOnBaseForRelease } from '../drafts/add-ons.ts';
-import { publisherAllows } from '../drafts/access.ts';
+import { mayPublishFor, publisherAllows } from '../drafts/access.ts';
 import { checkDraftPackage, type DraftConfig, generationMismatch, loadDraftFor } from '../drafts/drafts.ts';
 import { latestRightsDeclaration, missingRightsUses } from '../drafts/rights-model.ts';
 import type { Env } from '../env.ts';
@@ -34,9 +34,11 @@ import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
 import { isArchiveRole } from './archive-rights.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
+import { holdsOn, requireNoHold } from './holds.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 import { releaseBlobRows, releaseChartRows } from './release-rows.ts';
+import { trackNameStatements } from './track-names.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
@@ -240,6 +242,8 @@ export async function commitRelease(
   if (declaration === null || missing.length > 0) {
     throw new Problem(409, 'rights-undeclared', 'The rights declaration no longer covers this release.');
   }
+  const chartFiles = prepared.charts.map((chart) => chart.sha256);
+  await requireNoHold(c.env.DB, draft.distributionId, chartFiles);
 
   let distributionId = prepared.distributionId;
   let trackId = addOn?.track_id ?? prepared.trackId;
@@ -299,7 +303,11 @@ export async function commitRelease(
     }),
   );
   const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  if (row === undefined) throw generationMismatch();
+  if (row === undefined) {
+    // A report that arrived meanwhile refuses the write as well.
+    await requireNoHold(c.env.DB, draft.distributionId, chartFiles);
+    throw generationMismatch();
+  }
   return row;
 }
 
@@ -331,6 +339,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
   const { distributionId, trackId, releaseId, revision } = manifest;
   const DB = c.env.DB;
   const draftReady = draftReadyCondition(input.automatic);
+  const chartFiles = JSON.stringify(manifest.charts.map((chart) => chart.sha256));
   const released = `exists (select 1 from releases where id = ?1)`;
   const chartRows = JSON.stringify(releaseChartRows(manifest.charts, () => newId(c)));
   const catalogCharts = catalogChartsOf(manifest);
@@ -342,6 +351,7 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     ...trackAndDistributionStatements(DB, draftReady, {
       draftId,
       generation,
+      chartFiles,
       newDistribution,
       addOn,
       addOnPolicy,
@@ -357,11 +367,12 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     DB.prepare(
       `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, bemuse_prefix,
          state, visibility, rights_json, published_at, catalog_charts_json)
-       select ?3, ?4, ?1, ?5, ?6, ?7, ?8, 'published', ?9, ?10, ?11, ?13 where ${draftReady}
-         and (select next_revision from distributions where id = ?4 and publisher_id = ?12) = ?5`,
+       select ?4, ?5, ?1, ?6, ?7, ?8, ?9, 'published', ?10, ?11, ?12, ?14 where ${draftReady}
+         and (select next_revision from distributions where id = ?5 and publisher_id = ?13) = ?6`,
     ).bind(
       draftId,
       generation,
+      chartFiles,
       releaseId,
       distributionId,
       revision,
@@ -402,6 +413,8 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
     DB.prepare(
       `update drafts set state = 'PUBLISHED', distribution_id = ?2, updated_at = ?3 where id = ?4 and ${released}`,
     ).bind(releaseId, distributionId, now, draftId),
+    // A new Distribution's track was created with these names.
+    ...(newDistribution ? [] : trackNameStatements(c, { releaseId, trackId }, manifest.track)),
     ...joinPackageStatements(c, actor, draftId, releaseId),
     ...packageGrantStatements(c, draft.configJSON, actor.sub, releaseId, visibility),
     outboxStatement(
@@ -426,16 +439,15 @@ function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit):
   return statements;
 }
 
-/** The SQL condition that the draft is still READY at the chosen generation, with the automatic guards if asked. */
+/**
+ * The SQL condition that the draft (?1) is still READY at the chosen generation (?2) and that no held Release stops
+ * its chart files (?3, a JSON array of SHA-256), with the automatic guards if asked.
+ */
 function draftReadyCondition(automatic: boolean): string {
   // Repeat the automatic publication guards at the write, since roles and the Package can change
   // while R2 artifacts are being checked.
   const autoGuard = automatic
-    ? `and exists (select 1 from publishers p where p.id = d.publisher_id and p.status = 'active'
-        and (exists (select 1 from artists a where a.publisher_id = p.id
-                     and a.account_sub = json_extract(d.config_json, '$.publication.accountSub'))
-          or exists (select 1 from team_members m where m.team_id = p.id and m.role in ('owner', 'admin')
-                     and m.account_sub = json_extract(d.config_json, '$.publication.accountSub'))))
+    ? `and ${mayPublishFor('d.publisher_id', `json_extract(d.config_json, '$.publication.accountSub')`)}
       and (d.package_id is null or exists (
         select 1 from packages c join package_drafts cd on cd.package_id = c.id
         where c.id = d.package_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
@@ -445,7 +457,8 @@ function draftReadyCondition(automatic: boolean): string {
           and (select count(*) from package_draft_entries e where e.package_id = c.id) < ${MAX_PACKAGE_ENTRIES}))`
     : '';
   return `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
-    and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH} ${autoGuard})`;
+    and d.state = 'READY' and ${ADD_ON_MAY_PUBLISH}
+    and not exists (${holdsOn('d.distribution_id', 'select value from json_each(?3)')}) ${autoGuard})`;
 }
 
 /** The statements that create a new Distribution's track and Distribution and carry the add-on policy to the track. */
@@ -455,6 +468,7 @@ function trackAndDistributionStatements(
   input: {
     draftId: string;
     generation: number;
+    chartFiles: string;
     newDistribution: boolean;
     addOn: unknown;
     addOnPolicy: DraftConfig['addOnPolicy'];
@@ -465,8 +479,8 @@ function trackAndDistributionStatements(
     now: number;
   },
 ): D1PreparedStatement[] {
-  const { draftId, generation, newDistribution, addOn, addOnPolicy, trackId, distributionId, publisherId, track, now } =
-    input;
+  const { draftId, generation, chartFiles, newDistribution, addOn, addOnPolicy, trackId } = input;
+  const { distributionId, publisherId, track, now } = input;
   const statements: D1PreparedStatement[] = [];
   if (newDistribution) {
     statements.push(
@@ -475,11 +489,12 @@ function trackAndDistributionStatements(
         : [
             DB.prepare(
               `insert into tracks (id, publisher_id, title, artist, genre, search_text, created_at, add_on_policy)
-         select ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11 where ${draftReady}
-           and not exists (select 1 from distributions where id = ?10)`,
+         select ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12 where ${draftReady}
+           and not exists (select 1 from distributions where id = ?11)`,
             ).bind(
               draftId,
               generation,
+              chartFiles,
               trackId,
               publisherId,
               track.title,
@@ -493,16 +508,17 @@ function trackAndDistributionStatements(
           ]),
       DB.prepare(
         `insert into distributions (id, track_id, publisher_id, next_revision, current_release_id, created_at)
-         select ?3, ?4, ?5, 1, null, ?6 where ${draftReady} and not exists (select 1 from distributions where id = ?3)`,
-      ).bind(draftId, generation, distributionId, trackId, publisherId, now),
+         select ?4, ?5, ?6, 1, null, ?7 where ${draftReady} and not exists (select 1 from distributions where id = ?4)`,
+      ).bind(draftId, generation, chartFiles, distributionId, trackId, publisherId, now),
     );
   }
   // The registration's add-on policy reaches the track with the release; an add-on's track is the main package's.
   if (addOn === null && addOnPolicy !== undefined) {
     statements.push(
-      DB.prepare(`update tracks set add_on_policy = ?3 where id = ?4 and add_on_policy <> ?3 and ${draftReady}`).bind(
+      DB.prepare(`update tracks set add_on_policy = ?4 where id = ?5 and add_on_policy <> ?4 and ${draftReady}`).bind(
         draftId,
         generation,
+        chartFiles,
         addOnPolicy,
         trackId,
       ),

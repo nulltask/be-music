@@ -567,7 +567,9 @@ describe('search, resolution and reports', () => {
   });
 
   test('takes reports about Releases the reporter can see', async () => {
-    const { release } = await published('rep-ann');
+    // A chart of its own: nobody publishes the chart file of a held Release (held-releases-api.test.ts).
+    const files = { 'song/a.bms': `${TEST_CHART}\n#COMMENT Reported`, 'song/kick.wav': 'RIFF' };
+    const { release } = await published('rep-ann', { files });
     const filed = await registry.request('/v0/reports', {
       method: 'POST',
       as: 'rep-bob',

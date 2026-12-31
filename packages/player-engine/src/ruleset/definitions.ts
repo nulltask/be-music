@@ -54,6 +54,7 @@ import type { GaugeId } from './gauge-id.ts';
 import { DEFAULT_LONG_NOTE_TICK, type LongNoteTickRule } from './long-note.ts';
 import { resolvePlugoutDefaultTotal, resolvePlugoutGauge, resolvePlugoutGaugeId } from './plugout.ts';
 import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
+import { isRulesetId, type RulesetId } from './ruleset-id.ts';
 
 /**
  * The tables of the judge rulesets.
@@ -73,6 +74,7 @@ import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
  * (except the LR2 empty-POOR window, which is early-only).
  */
 
+export { isRulesetId, RULESET_IDS, type RulesetId } from './ruleset-id.ts';
 export {
   resolveDXGaugeUnit,
   resolveBeatorajaDefaultTotal,
@@ -98,16 +100,6 @@ export interface RulesetWindowTables {
   scratch: JudgeWindowSetUs;
   longNoteEnd: JudgeWindowSetUs;
   longScratchEnd: JudgeWindowSetUs;
-}
-
-/** Every supported judge ruleset id, in canonical display order. */
-export const RULESET_IDS = ['lr2', 'beatoraja', 'dx', 'plugout'] as const;
-
-export type RulesetId = (typeof RULESET_IDS)[number];
-
-/** Whether `value` names a judge ruleset. */
-export function isRulesetId(value: unknown): value is RulesetId {
-  return typeof value === 'string' && (RULESET_IDS as readonly string[]).includes(value);
 }
 
 export type BeatorajaJudgeAlgorithm = 'combo' | 'duration' | 'lowest' | 'score';
@@ -470,6 +462,15 @@ export interface PracticeRules {
   startGauge: number;
 }
 
+/** The gauge id each ruleset plays for the picks it may name in its own way. plugout names every one of its own. */
+const GAUGE_PICK_IDS: Readonly<
+  Record<Exclude<RulesetId, 'plugout'>, Readonly<Record<'ASSIST-EASY' | 'DEATH' | 'DEATH-CORRECTED', GaugeId>>>
+> = {
+  lr2: { 'ASSIST-EASY': 'ASSIST-EASY', DEATH: 'DEATH', 'DEATH-CORRECTED': 'DEATH-CORRECTED' },
+  beatoraja: { 'ASSIST-EASY': 'ASSIST-EASY', DEATH: 'HAZARD', 'DEATH-CORRECTED': 'HAZARD' },
+  dx: { 'ASSIST-EASY': 'ASSISTED-EASY', DEATH: 'EX-HARD', 'DEATH-CORRECTED': 'EX-HARD' },
+};
+
 /** Maps the replay's LR2-family gauge pick onto each ruleset's own gauge id. */
 function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): GaugeId {
   if (rulesetId === 'plugout') return resolvePlugoutGaugeId(playGauge);
@@ -477,19 +478,18 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): GaugeId
     case 'P-ATTACK':
     case 'G-ATTACK':
       return playGauge;
-    case 'ASSIST-EASY':
-      return rulesetId === 'dx' ? 'ASSISTED-EASY' : 'ASSIST-EASY';
     case 'EX-HARD':
       return 'EX-HARD';
     case 'EASY':
       return 'EASY';
     case 'HARD':
       return 'HARD';
+    case 'ASSIST-EASY':
     case 'DEATH':
     case 'DEATH-CORRECTED':
-      return rulesetId === 'lr2' ? playGauge : rulesetId === 'beatoraja' ? 'HAZARD' : 'EX-HARD';
+      return GAUGE_PICK_IDS[rulesetId][playGauge];
     default:
-      return rulesetId === 'lr2' ? 'GROOVE' : 'NORMAL';
+      return resolveGaugeShiftFallbackId(rulesetId);
   }
 }
 
@@ -508,22 +508,25 @@ function resolveSourceGauges(
   baseNoteCount: number,
   noteCount: number,
 ): { effectiveTotal: number; gaugeOf: (id: string) => GaugeSpec } {
-  if (source === 'lr2') {
-    const effectiveTotal = resolveEffectiveTotal('lr2', chart, noteCount);
-    return { effectiveTotal, gaugeOf: (id) => resolveLR2Gauge(id, effectiveTotal, noteCount) };
+  switch (source) {
+    case 'lr2': {
+      const effectiveTotal = resolveEffectiveTotal('lr2', chart, noteCount);
+      return { effectiveTotal, gaugeOf: (id) => resolveLR2Gauge(id, effectiveTotal, noteCount) };
+    }
+    case 'beatoraja': {
+      const effectiveTotal = resolveEffectiveTotal('beatoraja', chart, noteCount);
+      return { effectiveTotal, gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart) };
+    }
+    case 'plugout': {
+      const effectiveTotal = resolveEffectiveTotal('plugout', chart, noteCount);
+      return { effectiveTotal, gaugeOf: (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount) };
+    }
+    case 'dx':
+      return {
+        effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
+        gaugeOf: (id) => resolveDXGauge(id, noteCount),
+      };
   }
-  if (source === 'beatoraja') {
-    const effectiveTotal = resolveEffectiveTotal('beatoraja', chart, noteCount);
-    return { effectiveTotal, gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart) };
-  }
-  if (source === 'plugout') {
-    const effectiveTotal = resolveEffectiveTotal('plugout', chart, noteCount);
-    return { effectiveTotal, gaugeOf: (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount) };
-  }
-  return {
-    effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
-    gaugeOf: (id) => resolveDXGauge(id, noteCount),
-  };
 }
 
 /**
@@ -539,31 +542,35 @@ function resolveSourcePracticeGauges(
   noteCount: number,
   practice: PracticeRules,
 ): { effectiveTotal: number; gauge: GaugeSpec; gaugeOf: (id: string) => GaugeSpec } {
-  if (source === 'lr2') {
-    const effectiveTotal = readPracticeTotal('lr2', chart, practice);
-    const gaugeOf = (id: string): GaugeSpec => resolveLR2Gauge(id, effectiveTotal, noteCount);
-    return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
+  switch (source) {
+    case 'lr2': {
+      const effectiveTotal = readPracticeTotal('lr2', chart, practice);
+      const gaugeOf = (id: string): GaugeSpec => resolveLR2Gauge(id, effectiveTotal, noteCount);
+      return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
+    }
+    case 'beatoraja': {
+      const effectiveTotal = resolvePracticeTotal(chart, noteCount, practice);
+      return {
+        effectiveTotal,
+        gauge: resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode),
+        gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
+      };
+    }
+    case 'plugout': {
+      // plugout has no PRACTICE: PRACTICE's TOTAL (else the chart's) over the judgments issued, starting at `GAUGE VALUE`.
+      const effectiveTotal = readPracticeTotal('plugout', chart, practice);
+      const gaugeOf = (id: string): GaugeSpec => resolvePlugoutGauge(id, effectiveTotal, noteCount);
+      return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
+    }
+    case 'dx': {
+      const gaugeOf = (id: string): GaugeSpec => resolveDXGauge(id, noteCount);
+      return {
+        effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
+        gauge: startPracticeGauge(gaugeOf(practice.gauge), practice),
+        gaugeOf,
+      };
+    }
   }
-  if (source === 'beatoraja') {
-    const effectiveTotal = resolvePracticeTotal(chart, noteCount, practice);
-    return {
-      effectiveTotal,
-      gauge: resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode),
-      gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
-    };
-  }
-  if (source === 'plugout') {
-    // plugout has no PRACTICE: PRACTICE's TOTAL (else the chart's) over the judgments issued, starting at `GAUGE VALUE`.
-    const effectiveTotal = readPracticeTotal('plugout', chart, practice);
-    const gaugeOf = (id: string): GaugeSpec => resolvePlugoutGauge(id, effectiveTotal, noteCount);
-    return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
-  }
-  const gaugeOf = (id: string): GaugeSpec => resolveDXGauge(id, noteCount);
-  return {
-    effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
-    gauge: startPracticeGauge(gaugeOf(practice.gauge), practice),
-    gaugeOf,
-  };
 }
 
 /**
@@ -572,12 +579,17 @@ function resolveSourcePracticeGauges(
  * reported TOTAL follows the `lr2` curve.
  */
 function resolveDefaultTotal(rulesetId: RulesetId, baseNoteCount: number, laneMode: string): number {
-  if (rulesetId === 'plugout') return resolvePlugoutDefaultTotal(baseNoteCount);
-  if (rulesetId === 'beatoraja' && resolveBeatorajaMode(laneMode) === BEATORAJA_MODES.KEYBOARD)
-    return Math.max(300, (7.605 * (baseNoteCount + 100)) / (0.01 * baseNoteCount + 6.5));
-  return rulesetId === 'beatoraja'
-    ? resolveBeatorajaDefaultTotal(baseNoteCount)
-    : resolveLR2DefaultTotal(baseNoteCount);
+  switch (rulesetId) {
+    case 'lr2':
+    case 'dx':
+      return resolveLR2DefaultTotal(baseNoteCount);
+    case 'beatoraja':
+      return resolveBeatorajaMode(laneMode) === BEATORAJA_MODES.KEYBOARD
+        ? Math.max(300, (7.605 * (baseNoteCount + 100)) / (0.01 * baseNoteCount + 6.5))
+        : resolveBeatorajaDefaultTotal(baseNoteCount);
+    case 'plugout':
+      return resolvePlugoutDefaultTotal(baseNoteCount);
+  }
 }
 
 /** The index of a beatoraja PRACTICE gauge in the source's `GAUGE TYPE` order. */
@@ -885,33 +897,16 @@ function resolveRulesetTables(
     shiftGauges,
     borrowedGauges,
   };
-  if (rulesetId === 'lr2') return resolveLR2RulesetTables(ctx);
-  if (rulesetId === 'beatoraja') return resolveBeatorajaRulesetTables(ctx);
-  if (rulesetId === 'plugout') {
-    // Long notes count twice: the tail is a judgment of its own (0x43c050), and TOTAL's default counts it too.
-    const played = withoutLeftOutNotes(chart, options);
-    const noteCount = countJudgmentUnits(played.notes);
-    const effectiveTotal =
-      practice === undefined
-        ? resolveEffectiveTotal('plugout', played, noteCount)
-        : readPracticeTotal('plugout', played, practice);
-    return resolvePlugoutRuleset({
-      chart: played,
-      practice,
-      gaugeId,
-      gaugeSource,
-      noteCount,
-      effectiveTotal,
-      overrideBadMs,
-      constrain,
-      startPracticeGauge,
-      courseGauge: (total, notes) => courseGauge(total, notes),
-      shiftGauges,
-      borrowedGauges,
-    });
+  switch (rulesetId) {
+    case 'lr2':
+      return resolveLR2RulesetTables(ctx);
+    case 'beatoraja':
+      return resolveBeatorajaRulesetTables(ctx);
+    case 'dx':
+      return resolveDXRulesetTables(ctx);
+    case 'plugout':
+      return resolvePlugoutRulesetTables(ctx);
   }
-
-  return resolveDXRulesetTables(ctx);
 }
 
 /** What `resolveRulesetTables` hands each ruleset's branch: the play's resolved gauge pick and its shared helpers. */
@@ -1163,4 +1158,31 @@ function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     noteCount,
     moneyScore: false,
   };
+}
+
+/** plugout's windows, gauges and judging rules for a play (`resolveRulesetTables`). */
+function resolvePlugoutRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
+  const { chart, options, practice, gaugeId, gaugeSource, overrideBadMs, constrain, courseGauge } = ctx;
+  const { shiftGauges, borrowedGauges } = ctx;
+  // Long notes count twice: the tail is a judgment of its own (0x43c050), and TOTAL's default counts it too.
+  const played = withoutLeftOutNotes(chart, options);
+  const noteCount = countJudgmentUnits(played.notes);
+  const effectiveTotal =
+    practice === undefined
+      ? resolveEffectiveTotal('plugout', played, noteCount)
+      : readPracticeTotal('plugout', played, practice);
+  return resolvePlugoutRuleset({
+    chart: played,
+    practice,
+    gaugeId,
+    gaugeSource,
+    noteCount,
+    effectiveTotal,
+    overrideBadMs,
+    constrain,
+    startPracticeGauge,
+    courseGauge,
+    shiftGauges,
+    borrowedGauges,
+  });
 }

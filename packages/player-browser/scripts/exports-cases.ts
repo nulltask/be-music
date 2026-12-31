@@ -592,6 +592,12 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       registry.resolve('missing');
     },
   });
+  define('player-browser.resolveBeMusicSkinFeatures', {
+    run: () => {
+      playerBrowserAPI.resolveBeMusicSkinFeatures({ id: 'synesthesia' });
+      playerBrowserAPI.resolveBeMusicSkinFeatures({ id: 'missing' });
+    },
+  });
   define('player-browser.resolveSelectListWindow', {
     run: () => {
       playerBrowserAPI.resolveSelectListWindow(playerBrowserAPI.synesthesiaSkin.select.layout, 480, 50, 100);

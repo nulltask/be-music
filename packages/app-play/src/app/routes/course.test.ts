@@ -776,13 +776,14 @@ describe('CourseRoute: a course replay', () => {
     expect(h.deps.playChart).toHaveBeenLastCalledWith(
       CURRENT,
       expect.objectContaining({ id: 'a' }),
-      expect.objectContaining({ replay: first, autoPlay: false, courseStage: expect.objectContaining({ index: 0 }) }),
+      // The stage carries its replay, which says whether AUTO plays.
+      { courseStage: expect.objectContaining({ index: 0, replay: first }) },
     );
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: stage 1 / 2 (replay)');
     recordCourseStage(h.courses.active!, PLAYED_BACK);
     expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
-    expect(h.deps.playChart.mock.calls[1]![2]).toMatchObject({ replay: second, courseStage: { index: 1 } });
+    expect(h.deps.playChart.mock.calls[1]![2]).toMatchObject({ courseStage: { index: 1, replay: second } });
   });
 
   test('stops where the recorded run failed, and shows its course result without keeping anything', async () => {

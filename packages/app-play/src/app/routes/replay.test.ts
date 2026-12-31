@@ -125,7 +125,7 @@ describe('ReplayRoute', () => {
     await h.route.startReplayFromHistory(historyEntry);
     expect(h.deps.replaySlots.store.readHistoryText).toHaveBeenCalledWith(historyEntry.key);
     expect(h.deps.replaySlots.store.read).not.toHaveBeenCalled();
-    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { autoPlay: false, replay: log });
+    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { replay: log });
   });
 
   test('reports when a history entry cannot be read', async () => {
@@ -159,18 +159,18 @@ describe('ReplayRoute', () => {
     expect(h.deps.showMissingReplayCharts).not.toHaveBeenCalled();
   });
 
-  test('a replay plays back on its chart, with the mode it was recorded in', async () => {
+  test('a replay plays back on its chart, asking for no mode of its own', async () => {
     const h = harness();
     const log = replay({ sha256: 'SHA-B' });
     vi.mocked(parseReplay).mockReturnValueOnce(log);
     await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Replaying: Twin');
-    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { autoPlay: true, replay: log });
+    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { replay: log });
 
     const manual = replay({ sha256: 'sha-a' }, 'manual');
     vi.mocked(parseReplay).mockReturnValueOnce(manual);
     await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[0], { autoPlay: false, replay: manual });
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[0], { replay: manual });
   });
 
   test('a linked replay finds its chart by hash or fingerprint only, never by path or title', async () => {
@@ -261,7 +261,6 @@ describe('ReplayRoute', () => {
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 1)).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledOnce());
     expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[0], {
-      autoPlay: false,
       replay: replay({}, 'manual'),
     });
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Replaying slot 2: a');

@@ -88,7 +88,7 @@ async function readPage(
   if (options.snapshotId !== undefined) url.searchParams.set('snapshotId', options.snapshotId);
   const response = await (options.fetch ?? fetch)(url.href, readOptions(options.signal));
   if ((cursor !== undefined || options.snapshotId !== undefined) && response.status === 409)
-    throw new StaleCursorError('Refresh Discover');
+    throw new StaleCursorError('The Registry changed the list');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { body: await response.json(), url: url.href };
 }

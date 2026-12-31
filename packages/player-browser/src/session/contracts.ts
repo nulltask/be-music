@@ -38,6 +38,11 @@ export interface SceneSession<Frame, Intent> {
   releaseKeys?(): void;
   /** Something the player asked for on the view. */
   dispatch(intent: Intent): void;
+  /**
+   * `view` draws the frames from now on. A session whose frames carry only what happened since the last one gives each
+   * view all that it has not been given, so that one that takes over halfway misses nothing.
+   */
+  drawnBy?(view: object): void;
   /** Advances the session to `nowMs` and returns what the view draws. */
   frame(nowMs: number): Frame;
 }

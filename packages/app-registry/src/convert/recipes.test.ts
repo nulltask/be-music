@@ -1,10 +1,16 @@
 import { DEFAULT_SOUND_FONT } from '@be-music/audio-synth';
+import { sha256Hex } from '@be-music/shared-utils/hash';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   BEMUSE_OGG_RECIPE,
   DETACHED_RECIPE_IDS,
+  FFMPEG_TOOLCHAIN,
   PREVIEW_OGG_RECIPE,
+  PREVIEW_TOOLCHAIN,
   SOUND_FONT_SFE_RECIPE,
+  SOUND_FONT_TOOLCHAIN,
   conversionArgs,
   conversionBatchArgs,
   CONVERSION_RECIPES,
@@ -14,6 +20,48 @@ import {
   WEB_WEBP_RECIPE,
   WEB_VP9_RECIPE,
 } from './recipes.ts';
+
+describe('CONVERSION_RECIPES', () => {
+  test('keep their IDs only while they make the same files', () => {
+    const digests = Object.values(CONVERSION_RECIPES).map((recipe) => {
+      // The other two run a Node command of the image, whose own code is not covered here.
+      const args =
+        recipe.toolchain === FFMPEG_TOOLCHAIN
+          ? [1, 2].map((channels) => conversionArgs(recipe, 'in', 'out', channels))
+          : [];
+      return [recipe.recipeId, sha256Hex(JSON.stringify([recipe, args])).slice(0, 16)];
+    });
+    expect(
+      Object.fromEntries(digests),
+      'A recipe changed. The Registry reuses the files it has converted by the ID of the recipe, so give it a new ID ' +
+        'if its files would differ (docs/versioning.md section 6), and then record its digest here. Record the digest ' +
+        'alone if the files already converted are still what the recipe makes.',
+    ).toEqual({
+      'bemuse-ogg-0': '0f2ab14057527162',
+      'web-opus-0': '05c8fe4de6d53a60',
+      'web-png-0': 'b10b1b549b555011',
+      'web-webp-0': 'eae1749e27ec6724',
+      'web-vp9-0': '85acf941a0e63ea6',
+      'soundfont-sfe-vorbis-0': '3629a7b165601830',
+      'preview-ogg-0': 'd2512b9702061db2',
+    });
+  });
+
+  test('name the FFmpeg, the Node and the packages the Container image is built with', () => {
+    const root = join(import.meta.dirname, '../..');
+    const dockerfile = readFileSync(join(root, 'container/Dockerfile'), 'utf8');
+    const arg = (name: string) => new RegExp(`^ARG ${name}=(.+)$`, 'm').exec(dockerfile)?.[1];
+    const ffmpeg = /^ffmpeg-(.+)-linux64-(lgpl)-/.exec(arg('FFMPEG_ARCHIVE') ?? '');
+    expect(FFMPEG_TOOLCHAIN).toBe(`ffmpeg ${ffmpeg?.[1]} ${ffmpeg?.[2]} (BtbN ${arg('FFMPEG_RELEASE')})`);
+    const { dependencies } = JSON.parse(readFileSync(join(root, '../audio-synth/package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(SOUND_FONT_TOOLCHAIN).toBe(
+      `${FFMPEG_TOOLCHAIN}; node ${arg('NODE_VERSION')}; spessasynth_core ${dependencies['spessasynth_core']}`,
+    );
+    expect(PREVIEW_TOOLCHAIN).toBe(`${FFMPEG_TOOLCHAIN}; node ${arg('NODE_VERSION')}; @be-music/chart-audio-renderer`);
+  });
+});
 
 describe('conversionArgs for a video', () => {
   test('converts the first video stream to VP9 in WebM at constant quality, frame for frame', () => {

@@ -15,7 +15,6 @@ import {
   type ResultSceneOptions,
   type ControlSettings,
 } from '@be-music/player-browser/host';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { resolveReplayRecordPolicy, type BestRecord } from '@be-music/player-engine/records';
 import {
   resolveResultJingle,
@@ -44,6 +43,7 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import { resultFromCourseLog, resultFromData, type TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
+import { playAgain, type Play, type PlayStart } from '../play-kind.ts';
 import type { CourseResultLog, PlaySettlement, SettledPlay } from '../play-settlement.ts';
 import type { PlayDispose } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
@@ -118,16 +118,7 @@ export interface ResultRouteDeps {
   /** Where the result leads when no course goes on: the next chart of beatoraja's F10, or the select screen. */
   readonly goOn: (navigation: PlayerNavigation) => Promise<void>;
   /** Plays a chart again (R on the result). */
-  readonly playChart: (
-    navigation: PlayerNavigation,
-    chartEntry: LibraryChart,
-    overrides: {
-      autoPlay: boolean;
-      replay?: BeMusicReplay;
-      /** The play whose note arrangement the chart is played on again. */
-      fixedArrangement?: Pick<BeMusicReplay, 'chart' | 'play'>;
-    },
-  ) => Promise<void>;
+  readonly playChart: (navigation: PlayerNavigation, chartEntry: LibraryChart, start: PlayStart) => Promise<void>;
   /** Re-enables the options a play latched, once its result shows. */
   readonly unlockReplayOptions: () => void;
 }
@@ -156,22 +147,21 @@ export class ResultRoute {
    */
   public async showPlayResult(
     navigation: PlayerNavigation,
+    play: Play,
     data: PlayResult,
-    options: {
-      courseStage: boolean;
-      /** The chart as the play played it, which a skin's graphs plot. */
-      played: ResolvedPlayChart | undefined;
-    },
+    /** The chart as the play played it, which a skin's graphs plot. */
+    resolved: ResolvedPlayChart | undefined,
   ): Promise<void> {
-    const active = options.courseStage ? this.deps.courses.active : undefined;
+    const active = play.courseStage !== undefined ? this.deps.courses.active : undefined;
     const { settlement } = this.deps;
-    const settled = active !== undefined ? settlement.settleStage(active, data) : settlement.settlePlay(data);
+    const settled =
+      active !== undefined ? settlement.settleStage(active, play, data) : settlement.settlePlay(play, data);
     await this.showResult(navigation, {
       run: active !== undefined ? 'stage' : 'single',
       data: () => data,
       course: active !== undefined ? activeCourseInfo(active) : undefined,
       courseLog: undefined,
-      playChart: options.played?.chart,
+      playChart: resolved?.chart,
       nonstopRetry: undefined,
       settled,
     });
@@ -335,14 +325,14 @@ export class ResultRoute {
     });
     if (target === undefined) return undefined;
     if (target.kind === 'nonstop') return () => void this.leaveThen(target.retry);
-    const { chart, overrides } = target.play;
+    const { chart, play } = target.play;
     return (asked) =>
       void this.leaveThen(
         (next) =>
           void this.deps.playChart(
             next,
             chart,
-            withSameArrangement(overrides, asked?.sameArrangement === true ? result : undefined),
+            withSameArrangement(play, asked?.sameArrangement === true ? result : undefined),
           ),
       );
   }
@@ -407,17 +397,18 @@ function factsWithRecord({ record: _own, ...facts }: SceneChartFacts, record: Be
 }
 
 /**
- * A retry's overrides on the note arrangement of the play just finished (`played`), as beatoraja's REPLAY_SAME plays
- * it: only a live play's (not a replay's or an AUTO play's), and not an assisted one's, which beatoraja plays again on
- * a new arrangement (`MusicResult`: "アシストモード時は同じ譜面でリプレイできません"). Otherwise the overrides as they are.
+ * The start that plays `play` again, on the note arrangement of the play just finished (`played`) as beatoraja's
+ * REPLAY_SAME plays it: only a live play's (not a replay's or an AUTO play's), and not an assisted one's, which beatoraja
+ * plays again on a new arrangement (`MusicResult`: "アシストモード時は同じ譜面でリプレイできません").
  */
-export function withSameArrangement<T extends { autoPlay: boolean; replay?: BeMusicReplay }>(
-  overrides: T,
+export function withSameArrangement(
+  play: Play,
   played: Pick<PlayResult, 'replay' | 'fromReplay' | 'autoPlay'> | undefined,
-): T & { fixedArrangement?: Pick<BeMusicReplay, 'chart' | 'play'> } {
+): PlayStart {
+  const again = playAgain(play);
   const replay = played?.replay;
-  if (replay === undefined || played?.fromReplay === true || played?.autoPlay === true) return overrides;
-  if (overrides.autoPlay || overrides.replay !== undefined) return overrides;
-  if (!resolveReplayRecordPolicy(replay).updatesScore) return overrides;
-  return { ...overrides, fixedArrangement: { chart: replay.chart, play: replay.play } };
+  if (replay === undefined || played?.fromReplay === true || played?.autoPlay === true) return again;
+  if (again.autoPlay === true || again.replay !== undefined || again.courseStage !== undefined) return again;
+  if (again.nonstop !== undefined || !resolveReplayRecordPolicy(replay).updatesScore) return again;
+  return { ...again, fixedArrangement: { chart: replay.chart, play: replay.play } };
 }

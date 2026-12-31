@@ -32,6 +32,8 @@ import {
   JUDGE_LANE_REF_RANGE,
   TIMER_FADEOUT,
   TIMER_FAILED,
+  TIMER_FULLCOMBO_1P,
+  TIMER_FULLCOMBO_2P,
   TIMER_PLAY,
   TIMER_MUSIC_END,
   TIMER_READY,
@@ -373,6 +375,8 @@ export class BeatorajaPlayBridge {
   private nowMs = 0;
   private hasJudgment = false;
   private characterJudge: string | undefined;
+  /** The side of the latest judgment's lane. */
+  private judgedSide: BeatorajaSide = 1;
   private characterState: BeatorajaCharacterTimerState = { lastNotes: [0, 0] };
   private engine: BeatorajaPlayEngineInput | undefined;
   private state: PlayState | undefined;
@@ -641,11 +645,15 @@ export class BeatorajaPlayBridge {
     }
     this.startScene(sceneStartAt);
     this.chartPlayfield = frame.chartPlayfield ?? CHART_PLAYFIELD_IDENTITY;
-    this.endDueLanes(frame.nowMs);
     this.applyFrameFacts(frame);
     this.followAutoPlay(frame);
     if (frame.engine !== undefined) this.applyEngine(frame.engine, frame.hostNowMs ?? frame.nowMs);
-    for (const event of frame.events) this.handle(event);
+    // Each event at its own time: the first frame of a view that takes over a running play has all of them so far.
+    for (const event of frame.events) {
+      this.endDueLanes(event.atMs);
+      this.handle(event);
+    }
+    this.endDueLanes(frame.nowMs);
     // PLAY is the time played up to the engine's chart second, so it stands through a pause and moves with a seek; at
     // another tempo it runs as the play clock does, not as chart time does.
     if (this.timerStartedAt.has(TIMER_PLAY) && frame.engine !== undefined) {
@@ -782,18 +790,6 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * The scene, ready and play timers a view that joins mid-play starts at `atMs` (the play clock when the chart
-   * started, or now while the intro is still running). Later frames move the play timer onto the engine clock.
-   */
-  public joinRunning(atMs: number, chartStarted: boolean): void {
-    this.startScene(atMs);
-    if (!chartStarted) return;
-    this.markLoaded(atMs);
-    if (!this.timerStartedAt.has(TIMER_STARTINPUT)) this.timerStartedAt.set(TIMER_STARTINPUT, atMs);
-    if (!this.timerStartedAt.has(TIMER_PLAY)) this.timerStartedAt.set(TIMER_PLAY, atMs);
-  }
-
-  /**
    * Starts the scene's timer on the first frame shown, or when the play's scene starts, whichever comes first. The
    * preview timer (141) stays off: it runs only in beatoraja's chart preview, which Be-Music does not have.
    */
@@ -864,10 +860,13 @@ export class BeatorajaPlayBridge {
       case 'seek':
         this.applySeek(event);
         return;
+      case 'full-combo':
+        // The moment is the 1P player's in a two-player play, and on the side of the last note otherwise.
+        this.startOnce(!this.twoPlayer && this.judgedSide === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P);
+        return;
       // These change nothing the bridge keeps.
       case 'bomb':
       case 'bomb-retired':
-      case 'full-combo':
       case 'gauge':
       case 'view-setting':
         return;
@@ -1104,12 +1103,10 @@ export class BeatorajaPlayBridge {
     }
   }
 
-  /** Ends the flashes whose time has come by `nowMs`, each at its own time. */
+  /** Moves the time to `nowMs`, ending the flashes whose time has come by then, each at its own time. */
   private endDueLanes(nowMs: number): void {
-    if (this.pending.length === 0) return;
     const due = this.pending.filter((entry) => entry.atMs <= nowMs);
-    if (due.length === 0) return;
-    this.pending = this.pending.filter((entry) => entry.atMs > nowMs);
+    if (due.length > 0) this.pending = this.pending.filter((entry) => entry.atMs > nowMs);
     for (const entry of due) {
       this.nowMs = entry.atMs;
       if (this.pressedChannels.has(entry.channel) || this.lnHoldHeldByChannel.has(entry.channel)) continue;
@@ -1127,6 +1124,7 @@ export class BeatorajaPlayBridge {
     this.characterJudge = event.judge;
     const channel = event.channel;
     const placement = channel !== undefined ? this.placementOf(channel) : undefined;
+    this.judgedSide = placement?.side ?? 1;
     const combo = event.combo ?? this.state?.combo ?? 0;
     if (combo === 0 && event.emptyPoor !== true) this.carriedCombo = 0;
     const judge = {
@@ -1136,12 +1134,13 @@ export class BeatorajaPlayBridge {
       ...(event.emptyPoor === true ? { emptyPoor: true } : {}),
       ...(event.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: event.emptyPoorDeltaMs } : {}),
     };
-    const fullCombo = this.engine?.summary.fullCombo;
     const effect = resolveBeatorajaJudgeEffect(judge, placement, this.engine?.summary.total ?? 0, {
       bombs: !this.chartPlayfield.hideBombs,
       plates: this.judgePlates ?? 1,
       ...(this.bombJudge !== undefined ? { bombJudge: this.bombJudge } : {}),
-      ...(fullCombo !== undefined ? { fullCombo } : {}),
+      // The engine's own verdict is on the play as the frame has it, not as this judgment left it: the `full-combo`
+      // event says when.
+      ...(this.engine?.summary.fullCombo !== undefined ? { fullCombo: false } : {}),
     });
     const plate = placement?.plate ?? 1;
     const plateOps = this.plates[plate];

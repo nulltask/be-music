@@ -1,3 +1,5 @@
+import type { PublicProfile } from '@be-music/service-auth-client';
+import { startTestAccounts } from '@be-music/service-auth-client/test-support';
 import { describe, expect, it } from 'vite-plus/test';
 import { createApp } from './app.ts';
 import { accountAvatarURL, fetchAccountProfile, localDeveloper } from './auth.ts';
@@ -37,6 +39,22 @@ describe('fetchAccountProfile', () => {
       displayName: 'Local developer',
     });
     await expect(fetchAccountProfile(env, 'someone-else')).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('fetchAccountProfile from Accounts', () => {
+  it('reads every field Accounts answers, by the type both ends share', async () => {
+    const service = {
+      origin: 'https://registry.example',
+      clientId: 'registry',
+      audience: 'https://registry.example/v0',
+    };
+    const { env } = await startTestAccounts({} as Env, service);
+    expect(await fetchAccountProfile(env, 'dj-taro')).toEqual({
+      handle: 'dj_taro',
+      displayName: 'dj-taro',
+      avatarURL: `${new URL(env.AUTH_ISSUER).origin}/profiles/dj_taro/avatar?v=g`,
+    } satisfies PublicProfile);
   });
 });
 
