@@ -14,12 +14,13 @@ export interface DraftSummary {
   updatedAt: string;
 }
 
-/** A scanned or prepared draft whose current generation was sent to be published, which nothing blocks. */
+/** A scanned or prepared draft whose current generation was sent to be published, which nothing blocks or holds. */
 function isPublishing(state: DraftState, generation: number, publication: StoredDraftConfig['publication']) {
   return (
     (state === 'SCANNED' || state === 'READY') &&
     publication?.generation === generation &&
-    publication.blocked === undefined
+    publication.blocked === undefined &&
+    publication.heldBy === undefined
   );
 }
 

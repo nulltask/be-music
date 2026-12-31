@@ -247,6 +247,21 @@ Start every incident by writing down when it began, what users see and what you 
 
 Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
+Until the rights report is decided, the release's distribution takes no new revision and nobody publishes the same chart file (spec §10.1), so decide it promptly: a registration that waits for the decision is published within a minute of a dismissal, or once the intake resumes. After a takedown the same files can be registered again, because the review for that is not built; watch for it and take the new release down too.
+
+The hold covers the reported release alone. Other revisions of the distribution, and other publishers' releases, that already contain the same chart file stay available. List them, and take down those that infringe as well:
+
+```sql
+select distinct r.id, r.distribution_id, r.revision, r.visibility
+from releases held
+  join release_charts hc on hc.release_id = held.id
+  join chart_revisions hcr on hcr.id = hc.chart_revision_id
+  join chart_revisions cr on cr.sha256 = hcr.sha256
+  join release_charts rc on rc.chart_revision_id = cr.id
+  join releases r on r.id = rc.release_id
+where held.id = '<release ID>' and r.id <> held.id and r.state = 'published';
+```
+
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 
 ### 6.3 Malware or a domain warning
