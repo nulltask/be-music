@@ -232,6 +232,13 @@
       "when": 1798693786753,
       "tag": "0033_linked_guest_count",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798698491772,
+      "tag": "0034_chartset_asked_at",
+      "breakpoints": true
     }
   ]
 }
