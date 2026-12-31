@@ -3,12 +3,13 @@
 
 import { readLR2SkinWithConfig, type LR2PlaySkinMap, type LR2PlayVariant, type LR2Skin } from '@be-music/skin-lr2';
 import type { LR2SkinConfig } from '@be-music/skin-lr2';
-import type { OptionStorageKey } from '../../player-storage.ts';
+import { LOCAL_STORAGE } from '../../player-storage.ts';
 import { SharedMap } from '../../shared-store.ts';
+import { storageKey } from '../library-owner.ts';
 
-const STORAGE_KEY = 'be-music.lr2-skin-config' satisfies OptionStorageKey;
+const STORAGE_KEY = 'be-music.lr2-skin-config';
 /** The stored map's revision, `0` while the shape is still being defined. Any other stamp is unreadable. */
-const STORAGE_VERSION = 0;
+const STORAGE_VERSION = LOCAL_STORAGE[STORAGE_KEY].document.version;
 
 const OFFSET_AXES = ['x', 'y', 'w', 'h', 'r', 'a'] as const;
 
@@ -87,7 +88,7 @@ export function setStoredLR2SkinConfig(configs: StoredLR2SkinConfigs, entryPath:
 /** The picks for every skin file, the themes not mounted included, as this browser keeps them. */
 export function storedLR2SkinConfigs(): SharedMap<LR2SkinConfig> {
   return new SharedMap({
-    key: STORAGE_KEY,
+    key: storageKey(STORAGE_KEY),
     storage: () => window.localStorage,
     parse: parseStoredLR2SkinConfigs,
     serialize: serializeStoredLR2SkinConfigs,

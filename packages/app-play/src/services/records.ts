@@ -53,6 +53,7 @@ import {
 } from '../player-totals.ts';
 import { DAN_RANKS_STORAGE_KEY, listDanRanks, mergeDanRank, parseDanRanks, serializeDanRanks } from '../dan-ranks.ts';
 import { SharedStore } from '../shared-store.ts';
+import { storageKey } from './library-owner.ts';
 
 export interface RecordsServiceOptions {
   /** The library the charts are hashed from: the sources their files are in. */
@@ -78,7 +79,7 @@ const pageStorage = () => window.localStorage;
 
 /**
  * Makes `entries` the stored ones of `text`, in the same map. A text that holds none and does not read as an empty store
- * (`empty`) is another revision's, which leaves the entries as they are.
+ * (`empty`) is broken or of a retired version, which leaves the entries as they are.
  */
 function takeStoredEntries<T>(
   entries: Map<string, T>,
@@ -99,7 +100,7 @@ export class RecordsService {
   /** Finds the records of charts and courses that are not read yet. */
   private readonly recordKeys = new BestRecordKeyIndex(this.chartBestRecords);
   private readonly recordStore = new SharedStore({
-    key: CHART_BEST_RECORDS_STORAGE_KEY,
+    key: storageKey(CHART_BEST_RECORDS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       takeStoredEntries(this.chartBestRecords, text, parseChartBestRecords, serializeChartBestRecords(new Map()));
@@ -112,7 +113,7 @@ export class RecordsService {
   /** {@link currentDanRanks}'s answer, kept until a rank changes or the judge ruleset does. */
   private danRankList: { ruleset: RulesetId; list: readonly BeMusicDanRank[] } | undefined;
   private readonly danRankStore = new SharedStore({
-    key: DAN_RANKS_STORAGE_KEY,
+    key: storageKey(DAN_RANKS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       takeStoredEntries(this.danRanks, text, parseDanRanks, serializeDanRanks(new Map()));
@@ -123,11 +124,11 @@ export class RecordsService {
   /** What the player has played on this device over every chart and ruleset, persisted in `localStorage`. */
   private totals: PlayerTotals = EMPTY_PLAYER_TOTALS;
   private readonly totalsStore = new SharedStore({
-    key: PLAYER_TOTALS_STORAGE_KEY,
+    key: storageKey(PLAYER_TOTALS_STORAGE_KEY),
     storage: pageStorage,
     read: (text) => {
       const stored = parsePlayerTotals(text);
-      // A text that cannot be read (another revision's) leaves the totals as they are.
+      // A text that cannot be read (broken, or of a retired version) leaves the totals as they are.
       if (stored === EMPTY_PLAYER_TOTALS && text !== null) return false;
       this.totals = stored;
       return true;

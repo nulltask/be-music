@@ -1,6 +1,7 @@
 import { checkExternalURL } from './services/external-url.ts';
 import {
-  libraryKey,
+  storageKey,
+  formerSharedKey,
   currentLibraryOwner,
   UNVERIFIED_OWNER,
   OPTION_SETTINGS_STORAGE_KEY,
@@ -44,7 +45,13 @@ import {
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { readDeviceSettings, readFormerSharedSettings, writeDeviceSettings } from './device-settings.ts';
 import { LIBRARY_LISTS, withoutLists, withoutOptions, type LibraryList } from './option-settings-merge.ts';
-import { clearOptionKeys, type PlayerStorage } from './player-storage.ts';
+import {
+  clearOptionKeys,
+  isFromNewerPlayer,
+  LOCAL_STORAGE,
+  type PlayerStorage,
+  type StorageKey,
+} from './player-storage.ts';
 import { parseStoredPlayTempoSettings, type PlayTempoSettings } from './play-tempo-settings.ts';
 import {
   parseRecordingFormatKey,
@@ -73,7 +80,7 @@ export { OPTION_SETTINGS_STORAGE_KEY };
  * number moving. Any other stamp is unreadable. The worker copy uses the same number. A setting whose value is not one of
  * its choices is left out as a page reads it ({@link checkOptionSettings}), and keeps its default there.
  */
-const DOCUMENT_VERSION = 0;
+const DOCUMENT_VERSION = LOCAL_STORAGE[OPTION_SETTINGS_STORAGE_KEY].document.version;
 
 type RandomMode = PlayerGUIState['random1P'];
 type SkinEffects = PlayerGUIState['skinEffects'];
@@ -290,7 +297,7 @@ export interface OptionSettingsDocument {
   deleted?: true;
 }
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+type StorageLike = Pick<PlayerStorage, 'getItem' | 'setItem'>;
 
 const SKIN_FAMILIES: readonly SkinFamilyOverride[] = ['auto', 'default', 'lr2', 'beatoraja'];
 const SKIN_EFFECTS: readonly SkinEffects[] = ['full', 'reduced', 'off'];
@@ -670,15 +677,28 @@ export function checkLibraryLists(raw: RawOptionSettings): Pick<Partial<OptionSe
   return lists;
 }
 
+/**
+ * Whether a newer player wrote the settings of the page's owner. This one then starts at the defaults, keeps what is
+ * changed in memory, and neither stores nor sends any of it.
+ */
+export function optionSettingsAreNewer(storage: Pick<PlayerStorage, 'getItem'> | undefined): boolean {
+  try {
+    const text = storage?.getItem(storageKey(OPTION_SETTINGS_STORAGE_KEY));
+    return isFromNewerPlayer(text, LOCAL_STORAGE[OPTION_SETTINGS_STORAGE_KEY].document);
+  } catch {
+    return false;
+  }
+}
+
 /** The saved document, or nothing when this browser has never written one. */
 export function readStoredOptionSettings(
-  storage: Pick<Storage, 'getItem'> | undefined,
+  storage: Pick<PlayerStorage, 'getItem'> | undefined,
 ): OptionSettingsDocument | undefined {
   try {
-    const own = parseOptionSettingsDocument(storage?.getItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY)));
-    if (own || !currentLibraryOwner()) return own;
+    const own = parseOptionSettingsDocument(storage?.getItem(storageKey(OPTION_SETTINGS_STORAGE_KEY)));
+    if (own || !currentLibraryOwner() || optionSettingsAreNewer(storage)) return own;
     // Retain the device's controls on first use. Unattributed favourites stay in the original document.
-    const previous = parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
+    const previous = parseOptionSettingsDocument(storage?.getItem(formerSharedKey(OPTION_SETTINGS_STORAGE_KEY)));
     if (!previous || previous.deleted) return undefined;
     const settings = withoutLists(previous.settings);
     if (storage && mayImportDeviceSources(storage))
@@ -696,7 +716,7 @@ export function readStoredOptionSettings(
  * takes the device's own settings from the shared keys, and the first owner of this browser takes over what earlier
  * versions kept there. Later owners do not: those values may be another account's.
  */
-export function readPageOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): Partial<OptionSettings> {
+export function readPageOptionSettings(storage: Pick<PlayerStorage, 'getItem'> | undefined): Partial<OptionSettings> {
   const saved = checkOptionSettings(readStoredOptionSettings(storage)?.settings ?? {});
   try {
     // Every save writes the shared keys, so they are at least as new as the document of such a page.
@@ -1109,30 +1129,33 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
   };
 }
 
-/** Writes the document, the lists its owner's library reads, and the device settings (`DEVICE_SETTINGS`). */
+/**
+ * Writes the document, the lists its owner's library reads, and the device settings (`DEVICE_SETTINGS`); none of them
+ * over a newer player's document ({@link optionSettingsAreNewer}).
+ */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
-  if (!storage) return;
+  if (!storage || optionSettingsAreNewer(storage)) return;
   if (currentLibraryOwner() === UNVERIFIED_OWNER) document = { ...document, settings: withoutLists(document.settings) };
   const settings = checkOptionSettings(document.settings);
   try {
-    storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
+    storage.setItem(storageKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
     writeDeviceSettings(settings, storage);
     if (settings.courseTableURLs)
-      storage.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
+      storage.setItem(storageKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
     // Older clients send the table list without removal metadata. The previous list's
     // removals must not hide tables restored by the incoming list.
     if (settings.courseTableURLs || settings.removedDefaultCourseTableURLs) {
       storage.setItem(
-        libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
+        storageKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
         JSON.stringify(settings.removedDefaultCourseTableURLs ?? []),
       );
     }
     if (settings.bemuseServerURLs)
-      storage.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(settings.bemuseServerURLs));
+      storage.setItem(storageKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(settings.bemuseServerURLs));
     if (settings.externalSources) {
-      storage.setItem(libraryKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(settings.externalSources));
+      storage.setItem(storageKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(settings.externalSources));
     }
-    if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
+    if (settings.favorites) storage.setItem(storageKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }
@@ -1141,17 +1164,20 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
 /**
  * Returns the options kept in this browser to their defaults, and leaves everything else a player has: the lists of the
  * library and the favourites, which the document holds as well, and every key that is not an option's. The document of
- * earlier versions, which any owner may still start from, loses its options too.
+ * earlier versions, which any owner may still start from, loses its options too. A newer player's document stays as it is.
  */
 export function resetStoredOptions(updatedAt: number, storage: PlayerStorage | undefined): void {
   const own = readStoredOptionSettings(storage);
   clearOptionKeys(storage);
-  const reset = (key: string, document: OptionSettingsDocument | undefined): void => {
+  const reset = (key: StorageKey, document: OptionSettingsDocument | undefined): void => {
     if (document) storage?.setItem(key, JSON.stringify({ ...document, settings: withoutOptions(document.settings) }));
   };
   try {
-    reset(OPTION_SETTINGS_STORAGE_KEY, parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY)));
-    reset(libraryKey(OPTION_SETTINGS_STORAGE_KEY), own && { ...own, updatedAt });
+    reset(
+      formerSharedKey(OPTION_SETTINGS_STORAGE_KEY),
+      parseOptionSettingsDocument(storage?.getItem(formerSharedKey(OPTION_SETTINGS_STORAGE_KEY))),
+    );
+    reset(storageKey(OPTION_SETTINGS_STORAGE_KEY), own && { ...own, updatedAt });
   } catch {
     // Blocked storage holds nothing to reset.
   }

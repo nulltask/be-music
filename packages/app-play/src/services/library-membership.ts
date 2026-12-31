@@ -1,7 +1,7 @@
 import { sourceAddedAt } from './source-additions.ts';
 import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import { optionSettingsSync } from '../option-settings-sync.ts';
-import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
+import { currentLibraryOwner, storageKey, UNVERIFIED_OWNER } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
 import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
@@ -142,7 +142,7 @@ export class LibraryMembership {
   public constructor(relist: () => unknown) {
     this.relist = relist;
     this.store = new SharedStore({
-      key: libraryKey('be-music.library-membership'),
+      key: storageKey('be-music.library-membership'),
       storage: () => (this.owner === UNVERIFIED_OWNER ? undefined : globalThis.localStorage),
       read: (text) => this.read(text),
       write: () =>

@@ -6,6 +6,8 @@
 // reads as well. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which `/ffmpeg-core/`
 // refuses because that route reaches only the core's own files.
 
+import type { LOCAL_STORAGE } from '@be-music/app-play/player-storage';
+
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
 const DEVICE_COOKIE = '__Host-be-music.device';
@@ -20,12 +22,12 @@ const KEY_PREFIX = 'player-settings';
 
 /**
  * The document the player stores. Field checks happen when the browser reads it back. `0` while the shape is still
- * being defined: any other stamp is unreadable. The browser copy uses the same number.
+ * being defined: any other stamp is unreadable. Its type is the version of the browser copy, so the two change together.
  */
-const DOCUMENT_VERSION = 0;
+const DOCUMENT_VERSION: (typeof LOCAL_STORAGE)['be-music.option-settings']['document']['version'] = 0;
 
 interface OptionSettingsDocument {
-  version: 0;
+  version: typeof DOCUMENT_VERSION;
   updatedAt: number;
   settings: Record<string, unknown>;
   deleted?: true;

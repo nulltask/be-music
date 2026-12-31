@@ -1,4 +1,4 @@
-import { setLibraryOwner, UNVERIFIED_OWNER, libraryKey } from './services/library-owner.ts';
+import { setLibraryOwner, UNVERIFIED_OWNER, storageKey } from './services/library-owner.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   parseStoredSelectPosition,
@@ -151,7 +151,7 @@ test('isolates locations across accounts and never uses a shared unverified loca
     setLibraryOwner('guest');
     expect(readStoredSelectPosition(storage)).toBeUndefined();
     setLibraryOwner(UNVERIFIED_OWNER);
-    const key = libraryKey(SELECT_POSITION_STORAGE_KEY);
+    const key = storageKey(SELECT_POSITION_STORAGE_KEY);
     storage.setItem(key, JSON.stringify(position));
     expect(readStoredSelectPosition(storage)).toBeUndefined();
     storeSelectPosition(saved, storage);

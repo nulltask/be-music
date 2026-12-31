@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import type { StorageKey } from './player-storage.ts';
+import { storageKey } from './services/library-owner.ts';
 import {
   flushSharedStores,
   flushSharedStoresOnLeave,
@@ -38,7 +40,7 @@ function sharedStorage() {
 function openTab(use: () => SharedStorage | undefined, exclusive: ExclusiveRun | undefined = atOnce) {
   let words: string[] = [];
   const store = new SharedStore({
-    key: 'words',
+    key: 'words' as StorageKey,
     storage: use,
     read: (text) => {
       words = text === null ? [] : text.split(',');
@@ -209,10 +211,67 @@ describe('SharedStore saves that take turns', () => {
   });
 });
 
+describe("a newer player's document", () => {
+  const key = storageKey('be-music.player-totals');
+  const newer = '{"version":1,"plays":9}';
+
+  /** One tab's count, stored with the version of `be-music.player-totals`. */
+  function openCount(use: () => SharedStorage | undefined) {
+    let plays = 0;
+    const store = new SharedStore({
+      key,
+      storage: use,
+      read: (text) => {
+        plays = text === null ? 0 : (JSON.parse(text) as { plays: number }).plays;
+      },
+      write: () => JSON.stringify({ version: 0, plays }),
+      exclusive: atOnce,
+    });
+    const add = () => {
+      store.change(() => plays++);
+      store.save();
+    };
+    return { store, add, plays: () => plays };
+  }
+
+  test('is neither read nor written over, and what is changed beside it lasts the visit', () => {
+    const { values, use } = sharedStorage();
+    values.set(key, newer);
+    const tab = openCount(use);
+    expect(tab.plays()).toBe(0);
+    tab.add();
+    tab.add();
+    tab.store.flush();
+    expect(tab.plays()).toBe(2);
+    expect(values.get(key)).toBe(newer);
+  });
+
+  test('that a newer tab stores while this one is open stays as well', () => {
+    const { values, use } = sharedStorage();
+    const tab = openCount(use);
+    tab.add();
+    values.set(key, newer);
+    tab.add();
+    expect(tab.plays()).toBe(2);
+    expect(values.get(key)).toBe(newer);
+  });
+
+  test('that is gone again leaves room for what was changed meanwhile', () => {
+    const { values, use } = sharedStorage();
+    values.set(key, newer);
+    const tab = openCount(use);
+    tab.add();
+    values.set(key, '{"version":0,"plays":5}');
+    tab.add();
+    expect(tab.plays()).toBe(7);
+    expect(values.get(key)).toBe('{"version":0,"plays":7}');
+  });
+});
+
 describe('SharedMap', () => {
   const openMap = (use: () => SharedStorage | undefined) =>
     new SharedMap<number>({
-      key: 'levels',
+      key: 'levels' as StorageKey,
       storage: use,
       parse: (text) => new Map(Object.entries(JSON.parse(text ?? '{}') as Record<string, number>)),
       serialize: (entries) => JSON.stringify(Object.fromEntries(entries)),
@@ -270,7 +329,7 @@ describe('the page', () => {
 
   const openMap = (storage: SharedStorage) =>
     new SharedMap<number>({
-      key: 'levels',
+      key: 'levels' as StorageKey,
       storage: () => storage,
       parse: (text) => new Map(Object.entries(JSON.parse(text ?? '{}') as Record<string, number>)),
       serialize: (entries) => JSON.stringify(Object.fromEntries(entries)),

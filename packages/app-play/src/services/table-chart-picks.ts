@@ -1,6 +1,6 @@
 // The releases the player picked for difficulty table charts several releases deliver, kept across visits (the select
 // list spec, §6.5). A pick names the Distribution, not the release, so a newer release of it stands for the chart too.
-import { libraryKey } from './library-owner.ts';
+import { storageKey } from './library-owner.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 import { SharedMap, type SharedStorage } from '../shared-store.ts';
 
@@ -27,7 +27,7 @@ export class TableChartPicks {
 
   public constructor(storage: () => SharedStorage | undefined = () => globalThis.localStorage) {
     this.picks = new SharedMap({
-      key: libraryKey(TABLE_CHART_PICKS_STORAGE_KEY),
+      key: storageKey(TABLE_CHART_PICKS_STORAGE_KEY),
       storage,
       parse: parseTableChartPicks,
       serialize: (picks) => JSON.stringify(Object.fromEntries(picks)),

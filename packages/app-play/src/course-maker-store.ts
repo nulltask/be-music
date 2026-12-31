@@ -20,15 +20,14 @@ import {
   type RandomMixConditions,
   withNonstopConnection,
 } from '@be-music/player-engine/course';
+import { DATABASES } from './player-storage.ts';
+import { openPlayerDatabase } from './services/library-owner.ts';
 
 /**
  * The stored record's revision. `0` while the shape is still being defined: it may change incompatibly without the
- * number moving. Any other stamp is unreadable. IndexedDB's database version stays {@link DB_VERSION}: `open` cannot
- * be 0.
+ * number moving. Any other stamp is unreadable.
  */
-const STORE_VERSION = 0;
-const DB_NAME = 'be-music';
-const DB_VERSION = 1;
+const STORE_VERSION = DATABASES['be-music'].records;
 const STORE_NAME = 'courses';
 const RECORD_KEY = 'made';
 
@@ -165,7 +164,7 @@ export function parseMadeCourses(value: unknown): MadeCourses {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = openPlayerDatabase('be-music');
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
     };

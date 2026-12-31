@@ -11,7 +11,9 @@ import {
   type FolderDirectoryLike,
   type FolderListing,
 } from './folder-listing.ts';
+import { DATABASES } from '../player-storage.ts';
 import { isSameFolder } from './folder-handle.ts';
+import { openPlayerDatabase } from './library-owner.ts';
 import type { ChartDateBook } from './chart-additions.ts';
 
 /** A chart file of a snapshot: how the walk found it, and its parsed-chart cache key when the load worked one out. */
@@ -25,7 +27,7 @@ export interface FolderSnapshotChart extends FolderChartStat {
 }
 
 /** The snapshot's version. A folder whose snapshot names another is walked as if it had none. */
-const FOLDER_SNAPSHOT_VERSION = 0;
+const FOLDER_SNAPSHOT_VERSION = DATABASES['be-music-folder-snapshots'].records;
 
 /** A folder's listing ({@link FolderListing}) and its charts' cache keys, as of the last load. */
 export interface FolderSnapshot {
@@ -88,7 +90,7 @@ export function createIndexedDBFolderSnapshotStore(
   let opened: Promise<IDBDatabase> | undefined;
   const database = (): Promise<IDBDatabase> =>
     (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const open = factory.open(FOLDER_SNAPSHOT_DB_NAME, 1);
+      const open = openPlayerDatabase(FOLDER_SNAPSHOT_DB_NAME, factory);
       open.onupgradeneeded = () => {
         open.result.createObjectStore(FOLDERS_STORE, { autoIncrement: true });
         open.result.createObjectStore(SNAPSHOTS_STORE);

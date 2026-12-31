@@ -9,7 +9,7 @@
 // caches of earlier deploys. Page loads go to the network first, so an online start always gets the latest deploy even
 // before its worker takes over; only an offline (or very slow) start falls back to the cached shell.
 //
-// It imports nothing outside this directory: the bundle has to be a single classic script.
+// It imports only types from outside this directory: the bundle has to be a single classic script.
 
 import {
   FONT_CACHE_NAME,
@@ -26,6 +26,7 @@ import {
   staleSoundFontURLs,
   type PrecacheManifest,
 } from './routes.ts';
+import type { CacheName, PlayerCaches } from '../player-storage.ts';
 
 /** Written by the build (`scripts/service-worker-plugin.ts`). */
 declare const __BE_MUSIC_SW_MANIFEST__: PrecacheManifest;
@@ -46,6 +47,7 @@ interface ServiceWorkerScopeLike {
 }
 
 const scope = self as unknown as ServiceWorkerScopeLike;
+const playerCaches: PlayerCaches = caches;
 const manifest = __BE_MUSIC_SW_MANIFEST__;
 const shellCache = shellCacheName(manifest.version);
 const precached = new Set(manifest.urls);
@@ -53,7 +55,7 @@ const origin = scope.location.origin;
 
 scope.addEventListener('install', (event) => {
   // `reload` skips the HTTP cache, so the shell is this deploy's bytes, not a copy the browser kept.
-  const shell = caches
+  const shell = playerCaches
     .open(shellCache)
     .then((cache) => cache.addAll(manifest.urls.map((url) => new Request(url, { cache: 'reload' }))));
   event.waitUntil(
@@ -63,7 +65,7 @@ scope.addEventListener('install', (event) => {
 
 /** Caches the ffmpeg core of this build's version, unless an earlier install already did. */
 async function precacheFFmpegCore(): Promise<void> {
-  const cache = await caches.open(ffmpegCoreCacheName(manifest.ffmpegCoreVersion));
+  const cache = await playerCaches.open(ffmpegCoreCacheName(manifest.ffmpegCoreVersion));
   const missing: string[] = [];
   for (const url of ffmpegCoreURLs(manifest.ffmpegCoreVersion)) {
     if ((await cache.match(url)) === undefined) missing.push(url);
@@ -73,7 +75,7 @@ async function precacheFFmpegCore(): Promise<void> {
 
 /** Caches the UI fonts' files that an earlier install has not cached already, a few at a time. */
 async function precacheFonts(): Promise<void> {
-  const cache = await caches.open(FONT_CACHE_NAME);
+  const cache = await playerCaches.open(FONT_CACHE_NAME);
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < manifest.fontFiles.length) {
@@ -88,7 +90,7 @@ async function precacheFonts(): Promise<void> {
 
 /** Drops the font files of earlier builds that this one no longer names. */
 async function dropStaleFonts(): Promise<void> {
-  const cache = await caches.open(FONT_CACHE_NAME);
+  const cache = await playerCaches.open(FONT_CACHE_NAME);
   const cached = (await cache.keys()).map((request) => request.url);
   await Promise.all(staleFontURLs(cached, manifest.fontFiles).map((url) => cache.delete(url)));
 }
@@ -142,7 +144,7 @@ scope.addEventListener('fetch', (event) => {
 
 /** Keeps the SoundFont cache to the font asked for: an earlier build's font goes once a newer one is used. */
 async function dropStaleSoundFonts(current: string): Promise<void> {
-  const cache = await caches.open(SOUND_FONT_CACHE_NAME);
+  const cache = await playerCaches.open(SOUND_FONT_CACHE_NAME);
   const cached = (await cache.keys()).map((request) => request.url);
   await Promise.all(staleSoundFontURLs(cached, current).map((url) => cache.delete(url)));
 }
@@ -150,7 +152,7 @@ async function dropStaleSoundFonts(current: string): Promise<void> {
 /** Network first; the cached shell when the network fails, or when it has not answered in time and a shell is cached. */
 async function loadPage(request: Request): Promise<Response> {
   const network = fetch(request);
-  const cached = await caches.open(shellCache).then((cache) => cache.match(SHELL_URL));
+  const cached = await playerCaches.open(shellCache).then((cache) => cache.match(SHELL_URL));
   if (cached === undefined) return network;
   // A network failure after the timeout already served the shell is expected, not an error to report.
   network.catch(() => undefined);
@@ -167,8 +169,8 @@ async function loadPage(request: Request): Promise<Response> {
   }
 }
 
-async function cacheFirst(request: Request, cacheName: string): Promise<Response> {
-  const cache = await caches.open(cacheName);
+async function cacheFirst(request: Request, name: CacheName): Promise<Response> {
+  const cache = await playerCaches.open(name);
   const cached = await cache.match(request);
   if (cached !== undefined) return cached;
   const response = await fetch(request);

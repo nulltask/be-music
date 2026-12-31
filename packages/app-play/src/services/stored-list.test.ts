@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { storageKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { StoredList } from './stored-list.ts';
 
 // Without Web Locks a change is stored at once: these tests follow what one tab reads of another, not whose turn it is.
@@ -18,18 +18,22 @@ function memoryStorage() {
   };
 }
 
+/** Two keys of the account, which these tests keep a list of words and its length under. */
+const WORDS = 'be-music.bemuse-server-urls';
+const COUNT = 'be-music.course-table-urls';
+
 /** A list of words, with how many there are under a second key. */
 const wordList = () =>
   new StoredList<string>({
     read: (storage) => {
       try {
-        return JSON.parse(storage?.getItem(libraryKey('words')) ?? '["default"]') as string[];
+        return JSON.parse(storage?.getItem(storageKey(WORDS)) ?? '["default"]') as string[];
       } catch {
         return ['default'];
       }
     },
     clean: (words) => [...new Set(words)].filter((word) => word !== ''),
-    keys: { words: (words) => words, count: (words) => words.length },
+    keys: { [WORDS]: (words) => words, [COUNT]: (words) => words.length },
   });
 
 describe('StoredList', () => {
@@ -41,7 +45,7 @@ describe('StoredList', () => {
     expect(here.change((words) => [...words, 'here', ''], storage)).toEqual(['default', 'there', 'here']);
     expect(there.change((words) => words.filter((word) => word !== 'default'), storage)).toEqual(['there', 'here']);
     expect(here.current(storage)).toEqual(['there', 'here']);
-    expect(storage.values.get('count')).toBe('2');
+    expect(storage.values.get(COUNT)).toBe('2');
   });
 
   test('stores each owner’s list under a key of its own', () => {
@@ -51,7 +55,7 @@ describe('StoredList', () => {
     list.change(() => ['guest'], storage);
     setLibraryOwner('account-a');
     expect(list.current(storage)).toEqual(['default']);
-    expect([...storage.values.keys()]).toEqual(['be-music.owner:guest:words', 'be-music.owner:guest:count']);
+    expect([...storage.values.keys()]).toEqual([`be-music.owner:guest:${WORDS}`, `be-music.owner:guest:${COUNT}`]);
   });
 
   test('tells its listeners about each change, and about none when the edit left the list alone', () => {
@@ -95,8 +99,8 @@ describe('StoredList', () => {
     list.change((words) => [...words, 'a'], storage);
     expect(storage.values.size).toBe(0);
     list.change((words) => [...words, 'b'], storage);
-    expect(storage.values.get('words')).toBe('["default","a","b"]');
-    storage.values.set('words', '["elsewhere"]');
+    expect(storage.values.get(WORDS)).toBe('["default","a","b"]');
+    storage.values.set(WORDS, '["elsewhere"]');
     expect(list.current(storage)).toEqual(['elsewhere']);
   });
 });
@@ -206,12 +210,12 @@ describe('two tabs that edit in the same instant', () => {
     const { afterListsStored, StoredList: List } = await import('./stored-list.ts');
     const { flushSharedStores } = await import('../shared-store.ts');
     const storage = memoryStorage();
-    const [one, two] = ['one', 'two'].map(
+    const [one, two] = ([WORDS, COUNT] as const).map(
       (key) =>
         new List<string>({
-          read: (from) => JSON.parse(from?.getItem(key) ?? '[]') as string[],
+          read: (from) => JSON.parse(from?.getItem(storageKey(key)) ?? '[]') as string[],
           clean: (items) => [...items],
-          keys: { [key]: (items) => items },
+          keys: { [key]: (items: readonly string[]) => items },
         }),
     );
     one!.change((items) => [...items, 'a'], storage);

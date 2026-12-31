@@ -6,10 +6,11 @@
 // and the stored records are migrated step by step. A record that reads stays, even when its replay is one this build
 // cannot play: playing it says so, and the player deletes it.
 
+import { DATABASES } from '../player-storage.ts';
 import { parseReplayHistoryRecord, type ReplayHistoryRecord } from './replay-slots.ts';
 
 /** The revision this build writes. */
-export const REPLAY_SLOT_STORAGE_REVISION = 0;
+export const REPLAY_SLOT_STORAGE_REVISION = DATABASES['be-music-replays'].records;
 
 /**
  * Migrates one stored record from revision `n - 1` to `n`, keyed by `n`; `undefined` drops the record and its replay.

@@ -14,7 +14,7 @@ import {
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { BGACameraService } from './services/bga-camera.ts';
 import { readStoredFavorites, storedFavorites } from './services/favorites-storage.ts';
-import { LOCAL_OWNER, libraryKey, setLibraryOwner } from './services/library-owner.ts';
+import { LOCAL_OWNER, storageKey, setLibraryOwner } from './services/library-owner.ts';
 import { afterListsStored } from './services/stored-list.ts';
 
 function memory(): Storage {
@@ -133,9 +133,9 @@ describe.each([LOCAL_OWNER, 'guest', 'account-a'])('a reset as %s', (owner) => {
     const { storage, page } = await usedBrowser(owner);
     const kept: Record<string, string> = {
       'be-music.chart-level-edits': '{"a":{"playLevel":12}}',
-      [libraryKey('be-music.table-chart-picks')]: '["a"]',
-      [libraryKey('be-music.library-membership')]: '{}',
-      [libraryKey('be-music.kept-registry-charts')]: '[]',
+      [storageKey('be-music.table-chart-picks')]: '["a"]',
+      [storageKey('be-music.library-membership')]: '{}',
+      [storageKey('be-music.kept-registry-charts')]: '[]',
       'be-music.chart-best-records': '{}',
       'be-music.dan-ranks': '{}',
       'be-music.player-totals': '{}',
@@ -264,7 +264,7 @@ test('a reset an older version left unsent does not delete the lists from the se
   // It cleared the browser and kept this marker, to delete the document with.
   const storage = memory();
   storage.setItem(
-    libraryKey('be-music.settings-reset-pending'),
+    storageKey('be-music.settings-reset-pending'),
     JSON.stringify({ version: 0, updatedAt: ++clock, settings: {}, deleted: true }),
   );
   await visit(storage, server).reconcile();

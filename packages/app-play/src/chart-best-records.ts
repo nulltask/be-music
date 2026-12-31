@@ -14,6 +14,7 @@ import {
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
+import { LOCAL_STORAGE } from './player-storage.ts';
 import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
 /** `localStorage` key of the best records. */
@@ -23,7 +24,7 @@ export const CHART_BEST_RECORDS_STORAGE_KEY = 'be-music.chart-best-records';
  * moving. The current shape keys every record by its judge ruleset ({@link rulesetRecordKey}). Any other stamp is
  * unreadable.
  */
-const STORAGE_VERSION = 0;
+const STORAGE_VERSION = LOCAL_STORAGE[CHART_BEST_RECORDS_STORAGE_KEY].document.version;
 
 const JUDGE_RULESETS: readonly RulesetId[] = RULESET_IDS;
 
