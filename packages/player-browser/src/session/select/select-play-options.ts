@@ -12,6 +12,20 @@ import {
 } from '@be-music/player-scene-model';
 import type { SelectPolicy } from './select-policy.ts';
 
+/** The list options the play options hold. */
+export function listOptionsOf(options: PlayOptions): BrowseListOptions {
+  return { sort: options.sort, keysFilter: options.keysFilter, difficultyFilter: options.difficultyFilter };
+}
+
+/** `options` with the filters of `list`, or `options` itself when it has them. */
+export function withListFilters(
+  options: PlayOptions,
+  { keysFilter, difficultyFilter }: Pick<BrowseListOptions, 'keysFilter' | 'difficultyFilter'>,
+): PlayOptions {
+  if (options.keysFilter === keysFilter && options.difficultyFilter === difficultyFilter) return options;
+  return { ...options, keysFilter, difficultyFilter };
+}
+
 /** The sort or the key mode filter of a browse position one step on, in the policy's order (LR2's by default). */
 export function steppedListOption(
   { listCycles }: Pick<SelectPolicy, 'listCycles'>,
