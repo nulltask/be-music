@@ -161,6 +161,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     beatorajaTheme: () => undefined,
     confirmSkinDrop: async () => undefined,
     applyDroppedSkin: () => {},
+    restoreSkin: vi.fn(),
     ...overrides,
   });
   const opened = () => {
