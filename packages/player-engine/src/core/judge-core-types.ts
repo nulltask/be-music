@@ -400,10 +400,11 @@ export type JudgeCoreEffect =
     }
   /** A presentation cue for the gameplay UI (lane flashes, holds, long-note bars). */
   | { kind: 'ui'; command: PlayerUICommand }
-  /** The POOR BGA was triggered / cleared — delivered to every host, UI or not. */
-  | { kind: 'poor-bga'; action: 'trigger' | 'clear'; seconds: number }
-  /** The no-TUI trace's POOR BGA marker at this point of the output. */
-  | { kind: 'poor-trace'; action: 'trigger' | 'clear'; seconds: number }
+  /**
+   * The POOR image shows from here, for `DEFAULT_POOR_BGA_DISPLAY_SECONDS` (`showPoorBGA`). No later judgment ends it.
+   * Delivered to every host, UI or not.
+   */
+  | { kind: 'poor-bga'; seconds: number }
   /**
    * The judge readout: what the UI's judge / combo display shows. `longNote` marks a judgment of a long note (its head
    * in a charge mode, or the whole note), which LR2's automatic judge timing does not sample.

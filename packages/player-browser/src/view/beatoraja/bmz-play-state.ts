@@ -134,12 +134,11 @@ export class BMZPlayState {
 
   public handle(event: PlayViewEvent): void {
     if (event.kind === 'poor-bga') this.missSeconds = event.shown ? event.seconds : undefined;
-    else if (event.kind === 'seek') this.seek(event);
+    else if (event.kind === 'seek') this.seek();
   }
 
-  private seek({ judgments }: Extract<PlayViewEvent, { kind: 'seek' }>): void {
-    const last = judgments.at(-1);
-    this.missSeconds = last?.judge === 'BAD' || last?.judge === 'POOR' ? last.seconds : undefined;
+  private seek(): void {
+    this.missSeconds = undefined;
     for (let slot = 0; slot < JUDGE_AREAS; slot += 1) this.timers.delete(BMZ_TIMER.SPLIT_JUDGE + slot);
     this.timers.delete(BMZ_TIMER.RESULT_SETTLED);
     this.splitOps.clear();

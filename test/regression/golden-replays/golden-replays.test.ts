@@ -95,7 +95,15 @@ function describeRules(replay: BeMusicReplay, ruleset: RulesetId) {
         line(configOf(chart, { selectedGauge, course }).gauge),
       ]),
     );
-  const { windows: _windows, gauge: _gauge, id: _id, rulesetId: _rulesetId, ...rest } = configOf({});
+  const {
+    windows: _windows,
+    gauge: _gauge,
+    id: _id,
+    rulesetId: _rulesetId,
+    // What the screen shows, which no result depends on: a version does not cover it.
+    poorBGAOnlyWithoutCombo: _poorBGAOnlyWithoutCombo,
+    ...rest
+  } = configOf({});
   return {
     ...rest,
     windows: {

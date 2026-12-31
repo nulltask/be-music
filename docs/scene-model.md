@@ -247,7 +247,7 @@ FLIP, note arrangement and gauge type per side. `@be-music/player-skin-sdk` expo
 The play state (`PlayState`) is what every gameplay screen reads of a play: the running gauge and EX score with their
 graphs, the combo and max combo (and a course stage's course-wide combo), every timed judgment with the early / late
 count of each judgment, and the view — the hi-speed and the lane covers. It is immutable and fed by events through
-`reducePlayState`: the engine's frames and judgments, its `trigger-poor-bga` command (an empty POOR, through
+`reducePlayState`: the engine's frames and judgments (an empty POOR's too), its `note-passed` command (through
 `playEventFromUICommand`), a seek (`seek`, with the engine's `PlaySeekSnapshot`), the final summary, and the player's and
 the host's hi-speed and cover changes. No clock is read: chart time and play-clock time come in with the events.
 

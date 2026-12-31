@@ -249,7 +249,12 @@ export type PlayerUICommand =
   | { kind: 'hold-lane-until-beat'; channel: string; beat: number }
   | { kind: 'press-lane'; channel: string }
   | { kind: 'release-lane'; channel: string }
+  /**
+   * The POOR image shows from chart second `seconds`, for `DEFAULT_POOR_BGA_DISPLAY_SECONDS`. The engine alone decides
+   * which judgments show it (`showPoorBGA`), so a host only times it; a later judgment does not end it.
+   */
   | { kind: 'trigger-poor-bga'; seconds: number }
+  /** A seek took the play away from the miss: the POOR image is gone at once. */
   | { kind: 'clear-poor-bga' }
   /**
    * A long note's head was hit (or autoplayed) and the hold began. `beat` is the head's beat, which identifies the long

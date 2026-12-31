@@ -128,7 +128,14 @@ function createPlay(options: {
   const step = (
     seconds: number,
     frame: { exScore?: number; gauge?: number; counts?: Partial<PlayerSummary> },
-    judgments: readonly { judge: string; combo: number; channel?: string; deltaMs?: number; keepsNote?: true }[] = [],
+    judgments: readonly {
+      judge: string;
+      combo: number;
+      channel?: string;
+      deltaMs?: number;
+      poor?: 'empty';
+      keepsNote?: true;
+    }[] = [],
     commands: readonly PlayerUICommand[] = [],
   ): void => {
     clock.seconds = seconds;
@@ -142,8 +149,8 @@ function createPlay(options: {
     );
     for (const command of commands) uiSignals.pushCommand(command);
     for (const judgment of judgments) {
-      const { judge, combo, channel, deltaMs, keepsNote } = judgment;
-      stateSignals.publishJudgeCombo(judge, combo, channel, clock.ms, deltaMs, undefined, undefined, keepsNote);
+      const { judge, combo, channel, deltaMs, poor, keepsNote } = judgment;
+      stateSignals.publishJudgeCombo(judge, combo, channel, clock.ms, deltaMs, poor, undefined, keepsNote);
     }
     drainSharedEngineSignals(ctx);
   };
@@ -210,6 +217,12 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     const play = createPlay({ total: 4 });
     // At tempo 2, chart second 10 is not play-clock millisecond 10. A queued command has no judgment overwrite.
     play.step(10, {}, [], [{ kind: 'trigger-poor-bga', seconds: 20 }]);
+    expect(play.ctx.lastPoorAt).toBe(10000);
+    // No judgment moves or ends the window: which of them show the image is the engine's to say.
+    play.step(10.1, {}, [
+      { judge: 'PERFECT', combo: 1, channel: '11', deltaMs: 0 },
+      { judge: 'BAD', combo: 0, channel: '12', deltaMs: 90 },
+    ]);
     expect(play.ctx.lastPoorAt).toBe(10000);
     play.step(10.2, {}, [], [{ kind: 'clear-poor-bga' }]);
     expect(play.ctx.lastPoorAt).toBe(-Number.POSITIVE_INFINITY);
@@ -318,7 +331,12 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
   test('frames, judgments and empty POORs reach one PlayState', () => {
     const play = createPlay({ total: 4 });
     play.step(1, { exScore: 2, gauge: 22 }, [{ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -3 }]);
-    play.step(2, { exScore: 2, gauge: 20 }, [], [{ kind: 'trigger-poor-bga', seconds: 2 }]);
+    play.step(
+      2,
+      { exScore: 2, gauge: 20 },
+      [{ judge: 'POOR', combo: 1, channel: '11', poor: 'empty' }],
+      [{ kind: 'trigger-poor-bga', seconds: 2 }],
+    );
     play.step(3, { exScore: 3, gauge: 21 }, [{ judge: 'GREAT', combo: 2, channel: '12', deltaMs: 12 }]);
     play.step(4, { exScore: 3, gauge: 15 }, [{ judge: 'BAD', combo: 0, channel: '13', deltaMs: 40 }]);
     play.step(5, { exScore: 5, gauge: 17 }, [{ judge: 'PERFECT', combo: 1, channel: '14' }]);

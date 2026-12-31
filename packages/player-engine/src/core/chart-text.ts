@@ -14,19 +14,19 @@ export interface ChartTextStage {
   freezeSeconds?: number;
 }
 
+/** A miss that shows the POOR image, and `#TEXT00` with it. */
 export interface ChartTextInput {
   seconds: number;
-  action: 'trigger' | 'clear';
 }
 
 /** The same effects drive live presentation and silent AUTO/replay seek reconstruction. */
 export function resolveChartTextInput(effect: JudgeCoreEffect): ChartTextInput | undefined {
-  return effect.kind === 'poor-bga' ? { seconds: effect.seconds, action: effect.action } : undefined;
+  return effect.kind === 'poor-bga' ? { seconds: effect.seconds } : undefined;
 }
 
 /**
- * Be-Music's TEXT00 policy: miss text temporarily replaces channel-99 text for the shared miss-display interval.
- * A clear judgment ends it early. No host timer or wall clock participates; absent TEXT00 leaves normal text intact.
+ * Be-Music's TEXT00 policy: miss text temporarily replaces channel-99 text for as long as the POOR image shows.
+ * No host timer or wall clock participates; absent TEXT00 leaves normal text intact.
  */
 export class ChartTextController {
   private inputs: ChartTextInput[] = [];
@@ -91,7 +91,7 @@ export class ChartTextController {
     const input = this.inputs[findLastIndexAtOrBefore(this.inputs, at, (entry) => entry.seconds)];
     if (
       this.timeline.missText !== undefined &&
-      input?.action === 'trigger' &&
+      input !== undefined &&
       at < input.seconds + DEFAULT_POOR_BGA_DISPLAY_SECONDS
     ) {
       return this.timeline.missText;

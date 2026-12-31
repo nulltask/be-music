@@ -699,8 +699,9 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playEventFromUICommand', {
+    revision: 2,
     run: () => {
-      sceneModelAPI.playEventFromUICommand({ kind: 'trigger-poor-bga', seconds: 12 });
+      sceneModelAPI.playEventFromUICommand({ kind: 'note-passed', channel: '11', seconds: 12, deltaMs: -150 });
     },
   });
   define('player-scene-model.playProgress', {

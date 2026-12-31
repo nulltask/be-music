@@ -64,7 +64,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **intrinsic sample gain**: A linear gain attached to a keysound slot, independent of the playback bus and user volume. Composition uses it to preserve a source stage's level.
 - **audio preview**: Short audio played on Music Select. Qualify this as audio preview when deployment environments are also discussed. The runtime prefers `#PREVIEW` or bmson `info.preview_music`.
 - **BGA**: Background image or video displayed during gameplay. BGA timelines can have base, layer, layer2, and POOR cues.
-- **POOR BGA**: Dedicated visual shown during `POOR` judgment when the chart defines one.
+- **POOR BGA** (POOR image): Dedicated visual shown for half a second after a `BAD`, a `POOR` or an empty POOR when the chart defines one.
 - **STAGEFILE**: Loading-screen image shown after chart selection. It is separate from gameplay BGA.
 - **BACKBMP**: Skin special graphic slot backed by BMS `#BACKBMP` or bmson back-image metadata. Browser LR2 and beatoraja scenes can resolve it as chart imagery.
 - **BANNER**: Horizontal image shown in Music Select. BMS uses `#BANNER`; bmson uses `info.banner_image`.

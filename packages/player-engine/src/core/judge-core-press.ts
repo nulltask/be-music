@@ -68,6 +68,7 @@ import {
   lowerBoundByJudgeUs,
   resolveMissDeadlineUs,
   setCombo,
+  showPoorBGA,
   toJudgeClock,
   isJudgingClosed,
 } from './judge-core-score.ts';
@@ -1051,7 +1052,7 @@ function chargeEmptyPoor(
   }
   state.onJudgment?.({ kind: 'EMPTY_POOR', seconds: nowSec, channel: press.channel, settlesNote: false });
   emit({ kind: 'record-empty-poor' });
-  emit({ kind: 'poor-bga', action: 'trigger', seconds: nowSec });
+  showPoorBGA(state, nowSec, emit);
   if (!state.config.omitTraceEffects) {
     emit({
       kind: 'trace',

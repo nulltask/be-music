@@ -13,8 +13,8 @@ Resolve ordinary selections through chart-model's `buildChartTextTimeline` and `
 Use these Be-Music presentation rules where native behavior is unspecified:
 
 - Before the first channel-99 selection, ordinary text is empty. `TEXT00` is only a miss override, never initial text.
-- The actual judge effects that trigger or clear POOR BGA also drive the miss override. It lasts 0.5 chart seconds, with an exclusive end, or until an earlier clear effect. Absent `TEXT00` leaves ordinary text intact; explicitly empty `TEXT00` temporarily hides it.
-- Channel `99` continues updating the underlying selection during a miss. Clearing or expiry restores the selection at the current chart time.
+- The judge effect that shows the [POOR image](../player-judgment.md#poor-image) also drives the miss override. It lasts 0.5 chart seconds from the latest one, with an exclusive end; a hit does not end it, as it does not end the image. Absent `TEXT00` leaves ordinary text intact; explicitly empty `TEXT00` temporarily hides it.
+- Channel `99` continues updating the underlying selection during a miss. Expiry restores the selection at the current chart time.
 - Pause holds both selection and miss lifetime. Manual seek discards live miss history; AUTO and replay seek reconstruct it from silent judge effects. A fresh play owns fresh state.
 - Negative-BPM reversal freezes selection and miss state at its reversal time and ignores later judgment inputs.
 - Without a practice-range override, the final executable text cue keeps the chart open until at least one chart second after its selection, including a final clear. This lets hosts present cues after the last note.
