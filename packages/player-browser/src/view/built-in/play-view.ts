@@ -170,7 +170,7 @@ export class BuiltInPlayView
         playVariant: this.play.chartPlayVariant,
         ...(this.play.footPedalChannel !== undefined ? { footPedalChannel: this.play.footPedalChannel } : {}),
         layoutMode: this.layoutMode,
-        twoPlayer: this.play.secondPlayer !== undefined,
+        twoPlayer: this.play.twoPlayer,
       },
     );
   }
@@ -240,8 +240,7 @@ export class BuiltInPlayView
   }
 
   public draw(frame: PlayFrame): void {
-    this.play = frame.playfield;
-    this.playFrame = frame;
+    this.showFrame(frame);
     this.root.visible = frame.shown;
     if (!frame.shown) this.displayInfo.hide();
     if (!frame.shown) this.bpmChangeWarning.hide();
@@ -333,8 +332,8 @@ export class BuiltInPlayView
       state: skinPlayState(frame.state),
       runtime: this.resolveChromeRuntime(),
       playOptions: frame.playOptions,
-      emptyPoor: frame.playfield.score.emptyPoor,
-      ...(frame.state2P !== undefined ? { state2P: skinPlayState(frame.state2P) } : {}),
+      emptyPoor: frame.standing.score.emptyPoor,
+      ...(frame.second !== undefined ? { state2P: skinPlayState(frame.second.state) } : {}),
       course: frame.course,
       seconds: frame.seconds,
       bpm: frame.bpm,

@@ -12,15 +12,8 @@ import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { MineInPlay, NoteInPlay, ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { PlayedTempo } from '@be-music/player-engine/replay';
-import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { JudgmentKind } from '@be-music/player-engine/ruleset';
-import type {
-  DisplayedScore,
-  HiSpeedTransition,
-  LibraryChart,
-  PlaySide,
-  PlayState,
-} from '@be-music/player-scene-model';
+import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
+import type { HiSpeedTransition, LibraryChart, PlaySide } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicLaneKind, BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Graphics, Text, Texture } from 'pixi.js';
 import type { AudioAnalyzer, AudioFeatures } from '../../../runtime/audio-analysis.ts';
@@ -57,18 +50,14 @@ export type RuntimeNote = NoteInPlay;
 export type RuntimeMineNote = MineInPlay;
 
 /**
- * What the shared playfield and the built-in chrome read of the running play (`ctx.play`): the chart and its notes and
- * scroll, the lanes laid out (`laneX`, which the lanes pass fills), the play state and the engine's scores, the lane
- * effects and bombs, the BGA's timelines and textures, the clocks, the pause and the exit fade. The play session
- * (`PlaySession`) is one; the view reads it and writes only the lanes it lays out and the BGA videos it plays.
+ * What the shared playfield and the built-in chrome draw the running play with (`ctx.play`): the chart and its notes and
+ * scroll, the lanes laid out (`laneX`, which the lanes pass fills), the lane effects and bombs, the BGA's timelines and
+ * textures, the clocks and the exit fade. The play session (`PlaySession`) is one; the view reads it and writes only
+ * the lanes it lays out and the BGA videos it plays.
+ *
+ * It has nothing the frame has: how the play stands, the chart second, the pause and the held lanes are the
+ * `PlayFrame`'s alone, so every part of a view draws the same moment, and a ghost's second player reaches all of them.
  */
-/** A judgment's timing on a side's plate: the signed offset (ms, > 0 late) and until when it shows (chart seconds). */
-export interface JudgeSideTiming {
-  judge: JudgmentKind;
-  deltaMs: number;
-  until: number;
-}
-
 export interface PlayfieldRuntime {
   /** A seek (or a sought earlier course stage) made the play practice. */
   readonly practice?: boolean;
@@ -87,7 +76,7 @@ export interface PlayfieldRuntime {
   readonly conditionalChart?: BeMusicJSON | undefined;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
   readonly chartConstant: ChartConstantLatch;
-  readonly laneChannels: string[];
+  readonly laneChannels: readonly string[];
   readonly chartPlayVariant: ChartPlayVariant;
   /**
    * The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL): `laneChannels` are then seven keys, the
@@ -122,52 +111,19 @@ export interface PlayfieldRuntime {
   readonly playbackTempo: number;
   /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
   readonly playedTempo: PlayedTempo;
-  readonly playState: PlayState;
-  readonly score: DisplayedScore;
   /**
    * The side the player plays a single-play chart on (`PlaySessionOptions.playSide`). The built-in skins draw a 5 / 7
    * KEY chart's lanes on the 2P side for `'2P'`; LR2 and beatoraja skins place lanes by their own options.
    */
   readonly playSide?: PlaySide;
-  /**
-   * The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side): its scores, play state, the
-   * engine's gauge for it, and its name where it has one (a ghost's, such as the rival who set its run).
-   */
-  readonly secondPlayer:
-    | {
-        readonly score: DisplayedScore;
-        readonly playState: PlayState;
-        readonly gauge?: PlayerGaugeSummary;
-        readonly name?: string;
-      }
-    | undefined;
-  /** The score readout, easing toward the score after each judgment. */
-  readonly displayedScore: number;
-  readonly gaugeState: PlayerGaugeSummary;
-  readonly fastCount: number;
-  readonly slowCount: number;
-  readonly lastJudge: string;
-  readonly lastJudgeUntil: number;
-  readonly lastJudgeAt: number | undefined;
-  readonly judgeSideState: Record<
-    '1P' | '2P',
-    {
-      judge: JudgmentKind | '';
-      /** The POOR is an empty one, for a press no note was near. */
-      emptyPoor?: true;
-      until: number;
-      combo: number;
-      courseCombo?: number;
-      /** The timings the judge detail reads: the plate's own judgment's, and the last of the keys and of the scratch. */
-      timings?: { last?: JudgeSideTiming; keys?: JudgeSideTiming; scratch?: JudgeSideTiming };
-    }
-  >;
+  /** Whether the lanes are laid out for two players: LR2 BATTLE, or a replay ghost on the 2P side. */
+  readonly twoPlayer: boolean;
   readonly judgeWindows: BeMusicJudgeWindows | undefined;
   readonly lastImpulseAt: number | undefined;
   readonly lastImpulseKind: BeMusicLaneKind | undefined;
   /** The BPM the play scrolls at. What the HUD shows as the lowest and highest one is {@link shownBPMRange}. */
   readonly chartBPMRange: Pick<PlayTempoRange, 'mainBPM'> | undefined;
-  /** The lowest and highest BPM {@link displayBPM} shows over the play. */
+  /** The lowest and highest BPM `PlayFrame.bpm` shows over the play. */
   readonly shownBPMRange: ShownBPMRange | undefined;
   readonly playMoments: {
     failedAtMs?: number;
@@ -181,7 +137,6 @@ export interface PlayfieldRuntime {
   readonly scratchInputs?: ReadonlyMap<string, { angle: number; direction: 1 | -1; atMs: number }>;
   readonly lanePressedAt: Map<string, number>;
   readonly laneReleasedAt: Map<string, number>;
-  readonly pressedChannels: Set<string>;
   /**
    * The key beams by channel: when each came on, and when each began fading out after its key went up. The view
    * retires a beam whose fade has played out; a family maps the channels onto its own timers (the LR2 view onto LR2's
@@ -246,7 +201,6 @@ export interface PlayfieldRuntime {
   bgaActiveVideos: Record<string, { key: string; cueSeconds: number } | undefined>;
   readonly audioAnalyzer: AudioAnalyzer | undefined;
   readonly audioContextStartTime: number;
-  readonly paused: boolean;
   readonly disposed: boolean;
   readonly exiting: boolean;
   readonly exitFadeOutMs: number;
@@ -254,10 +208,8 @@ export interface PlayfieldRuntime {
   playClock(): number;
   /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
   readonly chartStartSeconds: number;
-  currentSeconds(): number;
   currentBeat(seconds: number): number;
   nowBPM(seconds: number): number | undefined;
-  displayBPM(seconds: number): number | undefined;
   isIntroPlaying(): boolean;
   isAutoplayedChannel(channel: string): boolean;
   /** The scratch lanes AUTO SCRATCH plays (empty when it is off, and under a full AUTO play's own switch). */
@@ -294,8 +246,11 @@ export interface PlayChrome {
 
 /** The view's members the playfield passes use (a play view's members of these names), with the running play as `play`. */
 export interface PlayfieldContext extends LaneGeometryContext {
-  /** The frame being drawn, for the options that only change what the playfield draws. */
-  readonly playFrame?: Pick<PlayFrame, 'playOptions' | 'viewPreferences' | 'autoPlay'> | undefined;
+  /** The frame being drawn. */
+  readonly playFrame: Pick<
+    PlayFrame,
+    'playOptions' | 'viewPreferences' | 'autoPlay' | 'state' | 'seconds' | 'stage' | 'heldLanes'
+  >;
   readonly drawsLift?: boolean;
   readonly options: Readonly<Pick<PlaySessionOptions, 'beMusicEffects'>>;
   /** How the family's skin answers the playfield: the stage, the lanes, the note and bomb cells, the effect lengths. */
