@@ -399,9 +399,8 @@ export interface PlayfieldNote {
 }
 
 /**
- * Something that happened in a play since the last frame, for the skin's timers and effects (the play session's
- * moments, and the engine's lane commands in the view's own words). `atMs` is on the
- * play clock.
+ * Something that happened in a play, for the skin's timers and effects (the play session's moments, and the engine's
+ * lane commands in the view's own words). `atMs` is when, on the play clock.
  */
 export type PlayViewEvent =
   | {
@@ -427,33 +426,47 @@ export type PlayViewEvent =
       readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo?: number;
+      /** The course's combo after the judgment, on a course stage. */
+      readonly courseCombo?: number;
       readonly atMs: number;
     }
   | { readonly kind: 'full-combo'; readonly atMs: number }
   /** The gauge moved, from `previous` to `next` percent of its maximum. */
   | { readonly kind: 'gauge'; readonly previous: number; readonly next: number; readonly atMs: number }
   | { readonly kind: 'bomb'; readonly channel: string; readonly atMs: number }
-  | { readonly kind: 'bomb-retired'; readonly channel: string }
+  | { readonly kind: 'bomb-retired'; readonly channel: string; readonly atMs: number }
   /** A lane's key went down or up, or flashed (an auto lane). */
-  | { readonly kind: 'lane'; readonly channel: string; readonly action: 'press' | 'release' | 'flash' }
+  | {
+      readonly kind: 'lane';
+      readonly channel: string;
+      readonly action: 'press' | 'release' | 'flash';
+      readonly atMs: number;
+    }
   /** An auto lane is held until `untilBeat` (a long note played by AUTO). */
-  | { readonly kind: 'lane-hold'; readonly channel: string; readonly untilBeat: number }
+  | { readonly kind: 'lane-hold'; readonly channel: string; readonly untilBeat: number; readonly atMs: number }
   | {
       readonly kind: 'long-note-start';
       readonly channel: string;
       readonly beat: number;
       readonly mode: 'ln' | 'cn' | 'hcn';
+      readonly atMs: number;
     }
-  | { readonly kind: 'long-note-end'; readonly channel: string; readonly outcome: 'complete' | 'dropped' }
+  | {
+      readonly kind: 'long-note-end';
+      readonly channel: string;
+      readonly outcome: 'complete' | 'dropped';
+      readonly atMs: number;
+    }
   /** A hell charge note (its head at `beat`) started gaining or draining the gauge, or passed the judgement line. */
   | {
       readonly kind: 'hell-charge';
       readonly channel: string;
       readonly beat: number;
       readonly state: 'gaining' | 'draining' | 'passed';
+      readonly atMs: number;
     }
   /** The POOR image shows (a miss at chart time `seconds`) or clears. */
-  | { readonly kind: 'poor-bga'; readonly shown: boolean; readonly seconds?: number }
+  | { readonly kind: 'poor-bga'; readonly shown: boolean; readonly seconds?: number; readonly atMs: number }
   /** The player's keys changed a view setting (the hi-speed, a lane cover): the frame's state has the new value. */
   | { readonly kind: 'view-setting'; readonly setting: PlayViewSetting; readonly atMs: number }
   /**
@@ -569,7 +582,11 @@ export interface PlayFrame {
    * tells.
    */
   readonly volumes?: Omit<SceneVolumes, 'master'> & Partial<Pick<SceneVolumes, 'master'>>;
-  /** What happened since the last frame, oldest first. */
+  /**
+   * What happened since the last frame, oldest first. The first frame of a view that takes over a running play has all
+   * that happened before it, since the play's start or its last seek: a view times what an event starts by its `atMs`,
+   * and needs nothing else to show what the view before it did.
+   */
   readonly events: readonly PlayViewEvent[];
   /** The play's mix, analysed for audio-reactive skins. */
   readonly audio: BeMusicAudioFrame;
