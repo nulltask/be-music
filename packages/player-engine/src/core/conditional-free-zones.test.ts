@@ -304,6 +304,38 @@ describe.each(RULESETS)('%s: a FREE ZONE of the branch taken', (judgeRuleset) =>
   });
 });
 
+describe.each(RULESETS)('%s: a FREE ZONE that began before the block', (judgeRuleset) => {
+  const block = (taken: readonly string[], byDefault: readonly string[]) => [
+    '#CONDITIONAL 2.5',
+    '#WHEN COMBO>=0',
+    ...taken,
+    '#DEFAULT',
+    ...byDefault,
+    '#ENDCONDITIONAL',
+  ];
+  const taps = (...times: number[]) => times.map((ms) => at(Math.floor(ms / 1000), '16', ms % 1000));
+  const press = (...times: number[]) => times.flatMap((ms) => tap(ms, '16', 30));
+
+  test.each(['manual', 'auto'] as const)(
+    'keeps its end when it was over by then, and the taps after it: %s',
+    async (driver) => {
+      // Alone, the zone lasts a beat, a quarter of a second. The branch has an end for it, past two taps.
+      const lines = ['#RANK 3', '#00111:01', '#002SG:01', ...taps(2100, 3000, 3200), ...block([at(3, 'SG', 500)], [])];
+      const script = [...tap(1000, '11', 30), ...press(2100, 3000, 3200)];
+      const { counts } = await playConditional({ lines, script, judgeRuleset, driver });
+      const over = ['#RANK 3', '#00111:01', '#002SG:01', at(2, 'SG', 250), ...taps(2100, 3000, 3200)];
+      expect(counts).toEqual((await playConditional({ lines: over, script, judgeRuleset, driver })).counts);
+      expect(counts).toMatchObject({ pgreat: 4, poor: 0 });
+    },
+  );
+
+  test('ends at the block when the branch has no end for it, and leaves out the tap there', async () => {
+    const lines = ['#RANK 3', '#00111:01', '#002SG:01', ...taps(2400, 2500, 3000), ...block([], [at(3, 'SG', 500)])];
+    const { counts } = await playConditional({ lines, script: [], judgeRuleset, driver: 'auto' });
+    expect(counts).toMatchObject({ pgreat: 4, poor: 0 });
+  });
+});
+
 test('a tap that went to the zone of the branch taken is judged again there, or as an older play had it', async () => {
   // The first block has the tap in a zone from 2.75 s on, whose end each branch of the second block puts elsewhere.
   const lines = [
