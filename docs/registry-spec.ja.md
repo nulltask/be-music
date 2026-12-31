@@ -982,7 +982,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 カタログ: `https://bemuse.ninja/?server=` + `encodeURIComponent(catalogURL)`
 
-公開ファイルのHTTPS、匿名GET/HEAD、CORS `Access-Control-Allow-Origin: *`（credentialなし）、適切なContent-Typeを提供する。Bemuse本体はブラウザから外部サーバへ直接アクセスするので、Registry と `USER_CONTENT_ORIGIN` は CORS を必ず返す。Registry は外部サーバの制限をサーバ側proxyで回避しない。Be-Music Play が CORS 非対応の外部 Bemuse サーバを読むときは、既存の `/__url-load-proxy` を引き続き使ってよい（Player の既存機能であり、Registry の配信とは別）。外部サーバ登録はv0ではユーザー個人の参照（Options の設定ドキュメント）に留め、レジストリへ再配信する場合は許諾と原本提供が必要。外部importerがダウンロードする素材は信頼せずサイズ・URL・ハッシュを確認する。
+公開ファイルのHTTPS、匿名GET/HEAD、CORS `Access-Control-Allow-Origin: *`（credentialなし）、適切なContent-Typeを提供する。Bemuse本体はブラウザから外部サーバへ直接アクセスするので、Registry と `USER_CONTENT_ORIGIN` は CORS を必ず返す。サインインせずに読める API とファイルはすべてこのヘッダーを返し（`http/public-read.ts` の `publicRead` で宣言する）、エラーと、回数制限による 429 も例外にしない。ヘッダーのない応答は、ブラウザが通信の失敗として扱うためである。サインインした作者だけに見せる応答には付けない。Registry は外部サーバの制限をサーバ側proxyで回避しない。Be-Music Play が CORS 非対応の外部 Bemuse サーバを読むときは、既存の `/__url-load-proxy` を引き続き使ってよい（Player の既存機能であり、Registry の配信とは別）。外部サーバ登録はv0ではユーザー個人の参照（Options の設定ドキュメント）に留め、レジストリへ再配信する場合は許諾と原本提供が必要。外部importerがダウンロードする素材は信頼せずサイズ・URL・ハッシュを確認する。
 
 ## 7. Registry HTTP API v0
 
