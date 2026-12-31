@@ -109,12 +109,13 @@ interface Harness {
   play: { current: PlayScene | undefined };
 }
 
-function harness(): Harness {
+function harness(paths: Record<string, string> = {}): Harness {
   const calls: string[] = [];
   const owners: AudioOwner[] = [];
   const select: Harness['select'] = { current: undefined };
   const play: Harness['play'] = { current: undefined };
   const options: BeatorajaThemeServiceOptions = {
+    skinPaths: () => paths,
     elements: {} as LoadingOverlayElements,
     audio: {
       setTheme: vi.fn(() => void calls.push('setTheme')),
@@ -158,6 +159,15 @@ beforeEach(() => {
 });
 
 describe('BeatorajaThemeService.loadBeatorajaTheme', () => {
+  test('restores only skin paths matching the saved scene type', async () => {
+    const { service } = harness({
+      [BEATORAJA_SKIN_TYPE.DECIDE]: DECIDE_B.entryPath,
+      [BEATORAJA_SKIN_TYPE.RESULT]: DECIDE_B.entryPath,
+    });
+    await drop(service, FULL());
+    expect(service.beatorajaSkinOverridesByType).toEqual(new Map([[BEATORAJA_SKIN_TYPE.DECIDE, DECIDE_B.entryPath]]));
+  });
+
   test('a new theme lets the previous one go, hands its files to the audio service and rebuilds the pickers', async () => {
     const { service, options, calls } = harness();
     service.beatorajaSkinOverridesByType.set(BEATORAJA_SKIN_TYPE.DECIDE, DECIDE_B.entryPath);

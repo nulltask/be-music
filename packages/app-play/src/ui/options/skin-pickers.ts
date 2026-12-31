@@ -88,6 +88,7 @@ export function rebuildBeatorajaSkinPickers(this: OptionsDialog): void {
         } else {
           this.beatorajaSkinOverridesByType.set(scene.typeCode, nextEntryPath);
         }
+        this.guiState.beatorajaSkinPaths = Object.fromEntries(this.beatorajaSkinOverridesByType);
         // Live-apply: if the user's pick matches the currently-mounted scene type, re-mount it
         // immediately against the new entry. Without this the Options dialog only takes effect on
         // the NEXT scene transition, which felt broken to the user (drop a theme, pick a skin,
