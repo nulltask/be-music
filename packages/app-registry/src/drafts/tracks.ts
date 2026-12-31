@@ -1,7 +1,8 @@
 import type { StoredDraftConfig } from './drafts.ts';
 import { isPublishing, type DraftSummary } from './list.ts';
 import type { Actor, AppContext } from '../context.ts';
-import type { DraftState, ReleaseState, ReleaseVisibility } from '../db/schema.ts';
+import type { Cell, Row } from '../db/rows.ts';
+import type { ReleaseState, ReleaseVisibility } from '../db/schema.ts';
 import { pageInfo, parseListCursor, type ListCursor, type PageInfo } from '../http/list-page.ts';
 
 /** Tracks one page of the author's list shows at most; the newest first. */
@@ -38,24 +39,19 @@ const MY_TRACKS = `with mine as (
       or exists (select 1 from team_members m where m.team_id = d.publisher_id and m.account_sub = ?1))
   ), tracks as (select track_key, max(created_at) as created_at from mine group by track_key)`;
 
-interface TrackDraftRow {
-  track_key: string;
-  track_created_at: number;
-  id: string;
-  state: DraftState;
-  generation: number;
-  add_on_release_id: string | null;
-  config_json: string;
-  updated_at: number;
-  publisher_id: string;
-  kind: 'artist' | 'team';
-  slug: string;
-  display_name: string;
-  revision: number | null;
-  visibility: ReleaseVisibility;
-  release_state: ReleaseState;
-  held_at: number | null;
-}
+/** A draft of a track, with its Release if it became one. */
+type TrackDraftRow = Row<
+  'drafts',
+  'id' | 'state' | 'generation' | 'add_on_release_id' | 'config_json' | 'updated_at' | 'publisher_id'
+> &
+  Row<'publishers', 'kind' | 'slug' | 'display_name'> & {
+    track_key: string;
+    track_created_at: number;
+    revision: Cell<'releases', 'revision'> | null;
+    visibility: Cell<'releases', 'visibility'>;
+    release_state: Cell<'releases', 'state'>;
+    held_at: Cell<'releases', 'held_at'>;
+  };
 
 function draftSummary(row: TrackDraftRow): DraftSummary {
   const { track, publication } = JSON.parse(row.config_json) as StoredDraftConfig;
@@ -183,13 +179,7 @@ export async function earlierRevisions(
      where distribution_id = ? and revision < ? order by revision desc`,
   )
     .bind(distributionId, revision)
-    .all<{
-      draft_id: string;
-      revision: number;
-      visibility: ReleaseVisibility;
-      state: ReleaseState;
-      published_at: number;
-    }>();
+    .all<Row<'releases', 'draft_id' | 'revision' | 'visibility' | 'state' | 'published_at'>>();
   return results.map((row) => ({
     draftId: row.draft_id,
     revision: row.revision,

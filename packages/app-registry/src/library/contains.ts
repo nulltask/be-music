@@ -1,5 +1,5 @@
 import { catalogTargetNames, type CatalogContext } from '../catalogs/build.ts';
-import type { Row } from '../db/rows.ts';
+import type { Cell, Row } from '../db/rows.ts';
 import type { SubscriptionKind } from '../db/schema.ts';
 
 /** Why something is in an Account's library: a subscription that lists it, with its target's current name. */
@@ -86,7 +86,7 @@ export async function libraryTrackIds(
     from json_each(?2) candidate join subscriptions s on s.account_sub = ?1
     where (${trackReasons('candidate.value')})`)
     .bind(accountSub, JSON.stringify([...new Set(ids)]))
-    .all<{ track_id: string; target_kind: SubscriptionKind; target_id: string }>();
+    .all<Row<'subscriptions', 'target_kind' | 'target_id'> & { track_id: Cell<'tracks', 'id'> }>();
   const names = await catalogTargetNames(
     ctx,
     rows.results.map((row) => ({ kind: row.target_kind, id: row.target_id })),

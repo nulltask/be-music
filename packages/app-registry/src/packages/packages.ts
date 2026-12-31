@@ -270,7 +270,7 @@ export async function searchPackages(
       if (skipped > limit) {
         const before = await c.env.DB.prepare(`${preceding} order by c.id asc limit 1 offset ?`)
           .bind(...values, limit)
-          .first<{ id: string }>();
+          .first<Row<'packages', 'id'>>();
         previousCursor = before?.id ?? null;
       }
     }
