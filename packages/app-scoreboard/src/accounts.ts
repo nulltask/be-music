@@ -1,7 +1,7 @@
 import { and, count, eq } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { avatarURL } from './avatars.ts';
-import { refreshPlayedChartListings } from './charts.ts';
+import { listPlayedCharts } from './charts.ts';
 import { passkey, profile, user } from './db/schema.ts';
 import { recountChartFileStatements } from './scores/chart-files.ts';
 
@@ -56,7 +56,7 @@ export async function claimAccount(db: Database, userId: string, now = Date.now(
       .where(and(eq(profile.userId, userId), eq(profile.displayName, 'Anonymous'))),
     // The player now counts towards listing the charts they played and confirming their files (the batch runs in order,
     // after the first update).
-    refreshPlayedChartListings(db, userId),
+    listPlayedCharts(db, { userIds: [userId] }),
     ...recountChartFileStatements(db, userId, now),
   ]);
 }
