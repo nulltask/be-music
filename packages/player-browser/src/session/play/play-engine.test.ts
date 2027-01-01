@@ -890,6 +890,7 @@ describe('ESC on a play whose notes are all judged', () => {
       exiting: false,
       chartEnded: false,
       notes: [{ beat: 8, seconds: 4 }],
+      autoSampleTriggers: [],
       timingResolver: { beatToSeconds: (beat: number) => beat / 2 },
       tempo: 1,
       theme: { ...h.ctx.theme, timing: () => ({ fadeOutMs: 500, closeMs: 0 }) },
