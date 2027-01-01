@@ -36,6 +36,15 @@
   display: none;
 }
 
+/* A tap leaves :hover on the control it hit, so on a touch screen the label would stay over the page until the next
+   tap elsewhere. A button or a link does its work on a tap, so it goes without; a badge has nothing but its tooltip. */
+@media (hover: none) {
+  :is(a, button)[data-tooltip]::before,
+  :is(a, button)[data-tooltip]::after {
+    display: none;
+  }
+}
+
 /* Basecoat clips a badge's overflow, which hides the badge's tooltip whole, and keeps a tooltip on one line, which cuts
    a sentence short. Let a badge's tooltip out, and wrap it within the screen. */
 .badge[data-tooltip] {
