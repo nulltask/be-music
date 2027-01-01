@@ -1,5 +1,11 @@
 # @be-music/service-web-theme
 
+## 0.9.0
+
+### Minor Changes
+
+- 55e503e: The shared footer now accepts related links and a localized beta notice. It groups navigation, notices and build details in separate rows and highlights the current service.
+
 ## 0.8.2
 
 ### Patch Changes

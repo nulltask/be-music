@@ -1,5 +1,12 @@
 # @be-music/app-dashboard
 
+## 0.5.4
+
+### Patch Changes
+
+- 55e503e: Group informational and donation links in the footer and link to the Be-Music introduction from Accounts.
+- Updated dependencies: `@be-music/service-web-theme@0.9.0`
+
 ## 0.5.3
 
 ### Patch Changes
