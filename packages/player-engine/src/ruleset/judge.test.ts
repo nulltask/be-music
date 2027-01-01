@@ -152,6 +152,38 @@ describe('beatoraja scaled BAD limits', () => {
     expect(bms.note.judges[3]).toEqual([-420000, 330000]);
   });
 
+  // `BMSPlayerRule.validate` converts on `int` values, by the 75 of `#RANK 2`, or the 70 of 9 KEY.
+  test.each([
+    ['7 KEY SP', 50, 37, [-7400, 7400], [-22200, 22200], [-55500, 55500], [-103600, 81400]],
+    ['7 KEY SP', 133, 99, [-19800, 19800], [-59400, 59400], [-148500, 148500], [-277200, 217800]],
+    ['7 KEY SP', 120, 90, [-18000, 18000], [-54000, 54000], [-135000, 135000], [-252000, 198000]],
+    ['9 KEY (PMS-STD)', 55, 38, [-20000, 20000], [-20000, 20000], [-44460, 44460], [-183000, 183000]],
+  ] as const)(
+    'drops the fraction of the judgerank: %s #DEFEXRANK %i is %i',
+    (laneMode, defExRank, judgeRank, ...judges) => {
+      const { windows } = resolveRuleset(facts({ laneMode, judgeRank: { defExRank } }), 'beatoraja');
+      expect(windows.note.judges).toEqual(judges);
+      const bmson = facts({
+        laneMode,
+        sourceFormat: 'bmson',
+        judgeRank: { rank: { value: judgeRank, unit: 'percent' } },
+      });
+      expect(windows).toEqual(resolveRuleset(bmson, 'beatoraja').windows);
+    },
+  );
+
+  test('a #DEFEXRANK that truncates to 0 judges at judgerank 100, as the second validation in beatoraja leaves it', () => {
+    const windows = (judgeRank: RulesetChartFacts['judgeRank']) =>
+      resolveRuleset(facts({ judgeRank }), 'beatoraja').windows;
+    expect(windows({ defExRank: 1 })).toEqual(windows({ rank: { value: 3, unit: 'index' } }));
+    expect(windows({ defExRank: 2 }).note.judges[0]).toEqual([-200, 200]);
+  });
+
+  test('keeps the fraction of a bmson judge_rank', () => {
+    const bmson = facts({ sourceFormat: 'bmson', judgeRank: { rank: { value: 37.5, unit: 'percent' } } });
+    expect(resolveRuleset(bmson, 'beatoraja').windows.note.judges[0]).toEqual([-7500, 7500]);
+  });
+
   test('keeps ordinary-rank scaling and PMS fixed BAD limits', () => {
     expect(resolveRuleset(facts(), 'beatoraja').windows.note.judges[3]).toEqual([-210000, 165000]);
     const pms = resolveRuleset(

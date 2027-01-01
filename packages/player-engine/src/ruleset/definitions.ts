@@ -358,8 +358,9 @@ function resolveBeatorajaJudgeRank(chart: RulesetChartFacts, rankTable: readonly
   const exRank = resolveExRankValue(chart.judgeRank);
   // bmson's judge_rank is the judgerank itself; a chart that omits it gets the format default, not BMS #RANK 2.
   if (chart.sourceFormat === 'bmson') return exRank ?? BMSON_DEFAULT_JUDGE_RANK;
-  // BMS #DEFEXRANK: value × (NORMAL-rule rank-2 percent) / 100.
-  if (exRank !== undefined) return (exRank * rankTable[2]!) / 100;
+  // BMS #DEFEXRANK: value × (the mode's rank-2 percent: 75, or 70 on 9 KEY) / 100, in integers. beatoraja validates a
+  // chart twice before it is played, and the second pass takes a judgerank of 0 (from `#DEFEXRANK 1`) for an unset one.
+  if (exRank !== undefined) return Math.trunc((exRank * rankTable[2]!) / 100) || BMSON_DEFAULT_JUDGE_RANK;
   const { rank } = chart.judgeRank;
   return (rank?.unit === 'index' ? rankTable[rank.value] : undefined) ?? rankTable[2]!;
 }
